@@ -2558,10 +2558,30 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1759
   workstream: W3
   lane: AUDITOR-CONVERGE
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1759
-  - head 401669a8 (origin/main merged; diff vs main is only lanes/AUDITOR.brief.md, sha256 a70703887de0f97c984cb48f038925f9a3461f26cf9248d814cb0d7ecc0146ff)
-  - CTO DIRECTIVE M-FR01-032 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:07Z)
-  owner: pool AUDITOR session_0144YsS4PAADzHenhW2ybtKn
-  tracking: 'CG#1759 @401669a8: audit'
+  - Quantum-L9/Cursor-Governance@cd29d57b (merged 2026-12-09T02:40:32Z, head 401669a8)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1759#issuecomment-7538049497 (AUDIT PASS at 401669a8)
+  - CTO ANSWER M-FR01-037 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:40Z)
+  wave: merged
+- id: FR-179
+  title: 'CI-COLLECTION-SEMANTIC-CONFLICT (P0, recurrence): #1749 added tests/ops/secrets and #1721 merged
+    the guard that every test directory is collected; each was green alone, together they turned main
+    red and #1712 was ejected from the merge group.'
+  sources:
+  - CTO ANSWER M-FR01-037 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:40Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1749
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1721
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1712
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1749 (adds tests/ops/secrets)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1721 (collection guard)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1712 (ejected from the merge group)
+  - CTO ANSWER M-FR01-037 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:40Z)
+  owner: CTO (integration)
+  tracking: 'remedy: CI-MAIN one-line Repo.mk PR (in flight); prevention: PRs touching CI collection or
+    adding test directories get a combined proof (cto_integrate) before enqueue'
