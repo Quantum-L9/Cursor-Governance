@@ -69,4 +69,14 @@ Pending at wind-down, sent to the master as D-ECC-BATCH: ECC-C1 to C9, ECC-C13, 
 
 - **CEG #751:** open, with no audit verdict. Its audit test is not on the branch.
 - **EIE #576:** open and unaudited.
-- **Unpushed branches in this CTO's tree:** UNKNOWN for B1, B2 and the auditor. Each lists its own in its stood-down line.
+## Unpushed branches and open questions at stand-down
+
+These come from each child's own `CTO-STATUS: stood-down` line, read at about 03:46Z.
+
+- **B1** (`session_013kCcgNpFhhfu7pgTvtr6vq`): stood down with no unpushed work. EIE #576 is published at `25be6aac92769668dc523607f9db41e8c732f91a`, with CI running at the freeze.
+  - B1's [S-4] CTO-QUESTION was unanswered at the freeze. It recomputed the Brief-SHA256 from the relayed brief as `b1b531ad…`; the CTO's ledger records `d47c7318…`.
+- **B2** (`session_013kCcgMUdUwFQHbvasZkJuM`): stood down holding unpushed work on CEG branch `agent/claude/ceg-740-adopt-v2`. The local head is `0a69cc36`; origin has `9668bf7c`. The freeze holds three commits there:
+  - `95c576bd`: the auditor's criterion test, frozen under [R-3]. It lacks an L9_META header, so `make validate` fails C-18 with it on the branch.
+  - `f4f6f861`: a merge of `main` (#752).
+  - `0a69cc36`: records the #752 P-11/P-12 dispositions in register C12 and handoff §3.
+- **Auditor** (`session_013kCcgP5MZ2iJarZiiuRb4J`): its handoff was pending at this read. `session_debt.py` refused `--pr 0`, so it was told to use `--pr 751`. Its final line is UNKNOWN here.
