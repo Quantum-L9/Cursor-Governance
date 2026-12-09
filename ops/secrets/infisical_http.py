@@ -19,8 +19,10 @@ from pathlib import Path
 from typing import Any
 
 _OPS_LIB = Path(__file__).resolve().parent.parent / "lib"
-if str(_OPS_LIB) not in sys.path:
-    sys.path.insert(0, str(_OPS_LIB))
+_SECRETS = Path(__file__).resolve().parent
+for _path in (_OPS_LIB, _SECRETS):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
 from safe_https import exchange  # noqa: E402
 
@@ -78,6 +80,18 @@ def infisical_req(
     return last_status, last_payload
 
 
+#: The last universal-auth refusal in this process: ``{"status", "error"}`` with
+#: the provider's body redacted, or empty after a successful login. Kept so a
+#: ``LOGIN_REFUSED`` says *why* (revoked, wrong secret, unreachable) instead of
+#: discarding the only evidence the provider returned.
+_LOGIN_REFUSAL: dict[str, Any] = {}
+
+
+def last_login_refusal() -> dict[str, Any] | None:
+    """The redacted evidence of the last refused login, or ``None``."""
+    return dict(_LOGIN_REFUSAL) if _LOGIN_REFUSAL else None
+
+
 def universal_auth_login(host: str, client_id: str, client_secret: str, *, retries: int = 2) -> str:
     """An access token for a machine identity, or "" on failure. Never logs values."""
     status, payload = infisical_req(
@@ -88,7 +102,21 @@ def universal_auth_login(host: str, client_id: str, client_secret: str, *, retri
         retries=retries,
     )
     token = str((payload or {}).get("accessToken") or "").strip()
-    return token if status == 200 else ""
+    _LOGIN_REFUSAL.clear()
+    if status == 200 and token:
+        return token
+    from provider_error import redact
+
+    provider_body = str(((payload or {}).get("error") if isinstance(payload, dict) else "") or "")
+    # The client secret never flows into the evidence: a body that echoes it is
+    # withheld whole; any other body is redacted for credential shapes.
+    evidence = (
+        "provider body withheld: it echoed the client secret"
+        if client_secret and client_secret in provider_body
+        else (redact(provider_body) or "no provider body")
+    )
+    _LOGIN_REFUSAL.update({"status": int(status), "error": evidence})
+    return ""
 
 
-__all__ = ["DEFAULT_HOST", "infisical_req", "universal_auth_login"]
+__all__ = ["DEFAULT_HOST", "infisical_req", "last_login_refusal", "universal_auth_login"]
