@@ -124,30 +124,14 @@ findings:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   workstream: W7
   lane: CI-MAIN
-  disposition: routed
+  disposition: fixed-verified
   evidence:
-  - https://github.com/Quantum-L9/Cursor-Governance/issues/1707
-  - Quantum-L9/Cursor-Governance@57ddc309:tests/ops/scripts/test_core_binary_lock.py#L226
-  - https://github.com/Quantum-L9/Cursor-Governance/actions/runs/48183798350/job/147893567879
-  - https://github.com/Quantum-L9/Cursor-Governance/actions/runs/48190999724/job/147918463925 (#1710 at
-    f09b2250, same failure)
-  - 'reproduced locally 2026-12-09 with a dangling /usr/bin symlink on a usrmerge host: FileExistsError
-    ''/bin/<link>''; os.path.lexists fixes it'
-  - 'builder edit refused by G13: ''tests/ops/scripts/test_core_binary_lock.py is auditor-authored (L9-Session-Role:
-    auditor commit 8e28b767); swarm_child may not change it'''
-  - auditor commit 122b4f46 is on no GitHub ref (REST 422 'No commit found'); exists only as a stranded
-    mbox
-  - CTO ANSWER M-FR01-026 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:53Z)
-  - 'main b0919779: Test Suite run 1 FAILED on this test (job 147962858982, runner image ubuntu-26.04
-    version 20261129.15.1); the re-run passed'
-  - 'main ddc4dcb2, ca00875d, b9303d8f, 47816d0f, 463d7896: Test Suite success'
-  owner: CI-MAIN
-  tracking: CG#1727 (CI-MAIN, P0); CG#1707
-  notes: 'Environment-dependent, not a deterministic main red (M-FR01-026): it fails only on a runner
-    image with the /bin -> /usr/bin alias plus a dangling /usr/bin symlink (grub-ntldr-img). Main''s own
-    runs are mostly green and the merge queue is not ejecting, but main does hit it intermittently (b0919779
-    run 1). P0 latent; fix is #1727 (lexists), landing through the auditor commit 717e4e94 once #1756
-    registers the auditor.'
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1771
+  - Quantum-L9/Cursor-Governance@9db9bbef (merged 2026-12-09T03:28:12Z, head 22318c25)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1771#issuecomment-7538840306 (AUDIT PASS at 22318c25)
+  - CTO ANSWER M-FR01-045 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T03:29Z)
+  notes: 'fixed by #1771 (the auditor''s bare-PATH fixture commit); resolves the environment-dependent
+    GitHub-runner failure'
 - id: FR-009
   title: 'The #1710 comment that #1693 fixed the binary-lock failure is wrong: #1693 only registered the
     PEC campaign-source tests.'
@@ -1431,12 +1415,13 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1718
   workstream: W4
   lane: PROTO-SWARM
-  disposition: routed
+  disposition: fixed-verified
   evidence:
-  - https://github.com/Quantum-L9/Cursor-Governance/pull/1718
-  - Quantum-L9/Cursor-Governance@96bfccbc (merged 2026-12-09T00:01:43Z, head 196e1554)
-  owner: PROTO-SWARM
-  tracking: MP2-FIX lane
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1772
+  - Quantum-L9/Cursor-Governance@1995dbef (merged 2026-12-09T03:28:12Z, head a666b9e7)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1772#issuecomment-7538865364 (AUDIT PASS at a666b9e7)
+  - CTO ANSWER M-FR01-045 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T03:29Z)
+  notes: 'the MP2-FIX repair (F1-F3) landed via #1772'
 - id: FR-104
   title: 'FR-NEW-REPARENT (P1): a CTO reparent needs an operator instruction id from the §6.2.13 store
     (session_role.py:1321-1333), but the operator_merge_instruction.py hook records only merge/decision
@@ -1873,13 +1858,17 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W7
   lane: CI-MAIN
-  disposition: routed
+  disposition: invalid-superseded
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1727
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  owner: CI-MAIN
-  tracking: CG#1727
-  notes: 'critical path; unblocks #1725, #1710 and main (FR-008)'
+  - 'https://github.com/Quantum-L9/Cursor-Governance/pull/1727#issuecomment-7538842661 (auditor concurrence,
+    FR-M10: superseded by #1771@22318c25, no unique change lost)'
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1727#issuecomment-7539309677 (closed as superseded
+    under FR-M10)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1771
+  - CTO ANSWER M-FR01-045 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T03:29Z)
+  notes: 'closed as superseded by #1771; GitHub reports #1727 merged because its head became reachable
+    from main through the stacked child #1771 (merged 2026-12-09T03:28:12Z)'
   wave: wave-2
 - id: FR-135
   title: 'CG #1743: potential AUTHORIZATION DEFECT: _lane_remediation() trusts acceptance paths read from
@@ -1967,13 +1956,18 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W4
   lane: PROTO-SWARM
-  disposition: routed
+  disposition: invalid-superseded
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1732
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  owner: PROTO-SWARM
-  tracking: CG#1732
+  - 'https://github.com/Quantum-L9/Cursor-Governance/pull/1732#issuecomment-7538867454 (auditor concurrence,
+    FR-M10: superseded by #1772@a666b9e7, no unique change lost)'
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1732#issuecomment-7539310162 (closed as superseded
+    under FR-M10)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1772
+  - CTO ANSWER M-FR01-045 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T03:29Z)
   wave: wave-3
+  notes: 'closed as superseded by #1772; GitHub reports #1732 merged because its head became reachable
+    from main through the stacked child #1772 (merged 2026-12-09T03:28:12Z)'
 - id: FR-141
   title: 'CG #1725: state/campaign.json absent and snapshot_sha256 null.'
   sources:
@@ -2576,12 +2570,26 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1712
   workstream: W7
   lane: CI-MAIN
-  disposition: routed
+  disposition: fixed-verified
   evidence:
-  - https://github.com/Quantum-L9/Cursor-Governance/pull/1749 (adds tests/ops/secrets)
-  - https://github.com/Quantum-L9/Cursor-Governance/pull/1721 (collection guard)
-  - https://github.com/Quantum-L9/Cursor-Governance/pull/1712 (ejected from the merge group)
-  - CTO ANSWER M-FR01-037 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:40Z)
-  owner: CTO (integration)
-  tracking: 'remedy: CI-MAIN one-line Repo.mk PR (in flight); prevention: PRs touching CI collection or
-    adding test directories get a combined proof (cto_integrate) before enqueue'
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1774
+  - Quantum-L9/Cursor-Governance@17c8332d (merged 2026-12-09T03:28:12Z, head 27471fd3)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1774#issuecomment-7538821459 (AUDIT PASS at 27471fd3)
+  - CTO ANSWER M-FR01-045 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T03:29Z)
+  notes: 'remedy landed: tests/ops/secrets is collected in the required test-fast selection; main green.
+    Prevention (cto_integrate combined proof before enqueue) is a CTO integration practice.'
+- id: FR-180
+  title: 'CG #1773: MEM-G6 grant, Memory auditor and lane seeded in memory-12-07-26 (the Memory CTO''s,
+    recorded for reference).'
+  sources:
+  - CTO ANSWER M-FR01-045 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T03:29Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1773
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: fixed-verified
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1773
+  - Quantum-L9/Cursor-Governance@8b37b511 (merged 2026-12-09T03:28:12Z, head 6e711b6d)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1773#issuecomment-7538744620 (AUDIT PASS at 6e711b6d)
+  - CTO ANSWER M-FR01-045 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T03:29Z)
+  notes: Memory CTO session_0144YsS1PeqpLHhHQpgMJLRH's PR; recorded for reference
