@@ -2479,7 +2479,7 @@
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes.py",
-      "sha256": "bf23fce2f1d8e270b93ffeddaf7719d678cf928c3efb51c4db7d08d842ca97b4"
+      "sha256": "0cf79ad18c986151d425306b903fdff39db62f904acd9c9096e11ad591bad850"
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes_audit.py",
