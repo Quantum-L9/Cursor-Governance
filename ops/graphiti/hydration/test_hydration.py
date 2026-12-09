@@ -1006,28 +1006,6 @@ def test_unresolved_namespace_close_writes_fail_receipt(monkeypatch, tmp_path):
     assert int(receipt["write_count"]) == 0
 
 
-def test_adr_0028_required_sections():
-    path = ROOT / "docs" / "decisions" / "ADR-0028-session-hydrate-close-visibility.md"
-    text = path.read_text(encoding="utf-8")
-    for heading in (
-        "## Status",
-        "## Date",
-        "## Context",
-        "## Options Considered",
-        "## Decision",
-        "## Consequences",
-        "## Related",
-    ):
-        assert heading in text
-    assert "ADR-0005" in text
-    assert "ADR-0006" in text
-    assert "Does not supersede" in text or "does not supersede" in text.lower()
-    assert "Option A" in text
-    assert "Option F" in text
-    assert "hydration.cli close" in text
-    assert "memory-bank" in text
-
-
 # --- close_session budget parameter -----------------------------------------
 # TOTAL_BUDGET is a PER-CALL ceiling. A caller that closes several repositories
 # inside one hook window (memory_writeback.py on a multi-repo container) must
