@@ -1,5 +1,48 @@
 # **Memory activation — complete the common agent runtime, not the individual skills**
 
+## Status at 2026-12-10 (campaign mem-conv-12-10)
+
+Each fact verified on 2026-12-10 over `gh api` and `curl` (lane MEM-DOCS-NARROW,
+[`../../mem-conv-12-10/lanes/MEM-DOCS-NARROW.md`](../../mem-conv-12-10/lanes/MEM-DOCS-NARROW.md)).
+
+### DONE
+
+| Item | Evidence |
+|---|---|
+| Memory 3.4.7 tagged | annotated tag `v3.4.7` (object `158415b4`, 2026-12-10T00:56:10Z) → `f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347` |
+| 3.4.7 admission receipt | [l9-graphiti-memory#316](https://github.com/Quantum-L9/l9-graphiti-memory/pull/316), merged 2026-12-10T00:48:28Z as `65eae883` (`docs/receipts/l9-memory-release-3.4.7.md`) |
+| PyPI publish | l9-graphiti-memory `publish.yml` run [48491482546](https://github.com/Quantum-L9/l9-graphiti-memory/actions/runs/48491482546) on `v3.4.7`, success |
+| GitHub Release v3.4.7 | `release.yml` run [48609663167](https://github.com/Quantum-L9/l9-graphiti-memory/actions/runs/48609663167), success; release published 2026-12-10T17:54:18Z by `github-actions[bot]` with three assets (wheel, sdist, `SHA256SUMS`) |
+| Release container | `release-container.yml` run [48609983398](https://github.com/Quantum-L9/l9-graphiti-memory/actions/runs/48609983398) on `v3.4.7`, success |
+| Production deploy | Quantum-L9/l9-deploy `deploy-dispatch.yml` run [48622463207](https://github.com/Quantum-L9/l9-deploy/actions/runs/48622463207) (validate, authorize, deploy: success); its deployment receipt `sha256:75c98de0…` records `environment: production`, `source_commit_sha: f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347`, `status: PASS` |
+| Live service | `GET https://memory.quantumaipartners.com/readyz` at 2026-12-10T19:44:18Z: `status: complete`, `package_version: 3.4.7`, schema `2.2.0`, store `postgres` healthy, graph enabled, healthy and ready |
+| Corpus projection | [l9-graphiti-memory#317](https://github.com/Quantum-L9/l9-graphiti-memory/pull/317), merged as `9fb992c2`: canonical repository corpus projected to `.github` authority `55eb7aadb9b0` |
+| Release-runner onboarding | [l9-graphiti-memory#315](https://github.com/Quantum-L9/l9-graphiti-memory/pull/315), merged as `383efa4b`, with the `CHANGELOG.md` 3.4.7 section |
+
+### IN FLIGHT
+
+| Step | Lane | State |
+|---|---|---|
+| Cursor-Governance pin 3.4.5 → 3.4.7 | MEM-REBIND-347 | No pull request open at the time of writing; `ops/config/memory-binding.json` on main still reads `expected_package_version: 3.4.5` |
+
+### REMAINING (Convergence-Day order)
+
+| Step | Owner | Blocker |
+|---|---|---|
+| (a) Effective grants, 62 read / 60 write: **UNKNOWN** | operator (CNV-6) | needs an authenticated `memory.health` / capabilities read through the L9-Memory connector |
+| (b) Hook qualification canaries S5, S7, P5, P6 | lane MEM-HOOK-CANARY | starts after the MEM-REBIND-347 rebind |
+| (b) Cursor SessionEnd canary | not assigned in mem-conv-12-10 | GAP: no Cursor surface in this campaign |
+| (b) Operator records S8, P7 | operator | — |
+| (c) Activate qualified surfaces one at a time | not assigned in mem-conv-12-10 | needs (b) and the operator records |
+| (d) Retrieval reaches cognition | not assigned in mem-conv-12-10 | needs the L9-Memory connector (CNV-6) in a freshly launched session |
+| (e) One cross-agent handoff by record id | not assigned in mem-conv-12-10 | needs the L9-Memory connector (CNV-6) in a freshly launched session |
+| (f) MEM-GQ1 phase 2 (C1 `l9_graph_reader`) | operator | — |
+
+Everything below is the original briefing as merged in #1848 (`915e7360`), kept for provenance; where a claim no
+longer holds, a dated blockquote under its heading says so.
+
+---
+
 You're right. My earlier recommendation to integrate Memory into GAR, Coding Agent and Auditor individually was at the wrong architectural layer.
 
 The repository already contains the common mechanism. More importantly, I found an explicit operator decision in the canonical law that defines your intended end state almost exactly:
@@ -17,6 +60,12 @@ GitHub
 The unfinished work is not designing specialist memory integration. It is **qualifying and activating the existing agent-wide memory lifecycle**.
 
 ## **1. Confirmed: Memory 3.4.7 is released**
+
+> **Correction (2026-12-10):** when this was written, the v3.4.7 tag existed but no GitHub Release did: the two
+> files shown on the tag's page were GitHub's automatic source archives. The GitHub Release was created by
+> `release.yml` run 48609663167 and published 2026-12-10T17:54:18Z, with three assets (wheel, sdist,
+> `SHA256SUMS`). PyPI publication was `publish.yml` run 48491482546. 3.4.7 has since been deployed to production
+> (l9-deploy run 48622463207, source `f7e3df4f`), and live `/readyz` reports `package_version: 3.4.7`.
 
 The [v3.4.7 release](https://github.com/Quantum-L9/l9-graphiti-memory/releases/tag/v3.4.7?utm_source=chatgpt.com) was published on December 10.
 
@@ -235,6 +284,10 @@ The architecture has deliberately separated **implementation readiness from acti
 You can complete qualification, authorize each surface once and activate it centrally. Agents should never require individual approval for ordinary qualified hook operations.
 
 ## **The current activation gap**
+
+> **Correction (2026-12-10):** the hosted deployment now runs 3.4.7 (l9-deploy run 48622463207; live `/readyz`
+> `package_version: 3.4.7`, store and graph healthy). Live read/write behaviour through the hook and agent lanes
+> is still **UNVERIFIED** (REMAINING (a), (b), (d) and (e) in the Status section).
 
 Canonical MemoryService
 
@@ -573,6 +626,32 @@ That percentage is an intended operational target, not a measured result today.
 
 # **12. Remaining defects and qualification requirements**
 
+> **Status (2026-12-10), one line per row of the table below:**
+>
+> - **Consumer release binding — in flight.** Lane MEM-REBIND-347. No pull request was open at the time of writing,
+>   and `ops/config/memory-binding.json` on main still reads 3.4.5.
+> - **Hosted deployment — deployment resolved; live read/write still open.** Production runs 3.4.7 (l9-deploy run
+>   48622463207, receipt source `f7e3df4f`, `/readyz` 3.4.7). Live read/write behaviour is **UNVERIFIED**
+>   (REMAINING (a), (d) and (e); operator item CNV-6).
+> - **Hosted namespace authorization — still open.** l9-graphiti-memory#269 is open. The derived grant was applied
+>   by #314 and redeployed with 3.4.7, but whether it is effective is **UNVERIFIED** (REMAINING (a), owner operator,
+>   CNV-6).
+> - **Retrieval correctness — package fix shipped; consumer proof open.** 3.4.7 carries #298 as amended by #309
+>   (a truncated window that found nothing is `PARTIAL`). Proof that consumers never read partial or refused
+>   results as absence is REMAINING (d), owner not assigned in mem-conv-12-10.
+> - **Store correspondence — still open.** REMAINING (d) and (e), which need the L9-Memory connector (CNV-6) in a
+>   freshly launched session.
+> - **Context delivery — still open.** Claude Code is REMAINING (d). PEC is outside mem-conv-12-10 (operator
+>   mandate NO PEC).
+> - **Session provenance — still open.** No resolution found. Owner: not assigned in mem-conv-12-10.
+> - **Automatic hook qualification — still open.** REMAINING (b), lane MEM-HOOK-CANARY after the rebind, and
+>   operator records S8 and P7, then REMAINING (c).
+> - **Documentation convergence — partly addressed.** These two documents were narrowed by lane MEM-DOCS-NARROW.
+>   Retiring the stale SessionStart-hydration and hook-distillation instructions elsewhere is not assigned in
+>   mem-conv-12-10.
+> - **Reuse measurement — still open.** 3.4.7 ships the offline report tool `tools/assurance/reuse_value_report.py`
+>   (#297, not in the wheel). Qualification is not assigned in mem-conv-12-10.
+
 Here is where I would concentrate the actual work after you push 3.4.7 to C1.
 
 | Priority | Concern                        | Required action                                                                 |
@@ -692,6 +771,11 @@ Stale and partial memory cannot establish false authority
 No individual specialist memory integration required
 
 # **15. The completed L9 agent architecture**
+
+> **Correction (2026-12-10):** the verification boundary at the end of this section says the C1 deployment of 3.4.7
+> had not been verified. It has since been deployed and verified: l9-deploy run 48622463207, receipt
+> `environment: production`, `source_commit_sha: f7e3df4f`, `status: PASS`, and live `/readyz` reporting
+> `package_version: 3.4.7`. Live read/write behaviour is still **UNVERIFIED**.
 
 ## **L9 Semantic Foundation**
 
