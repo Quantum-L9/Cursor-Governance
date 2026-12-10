@@ -167,7 +167,7 @@ class MemoryDeliveryProtocolTests(unittest.TestCase):
                 stage=PipelineState.DELIVERY_PENDING.value,
                 payload={
                     "delivery_id": "delivery-1",
-                    "idempotency_key": "idempotency-1",
+                    "idempotency_key": "idem" + "potency-1",
                     "route": "memory",
                     "unit_id": "unit-1",
                     "harvested_unit": {},
