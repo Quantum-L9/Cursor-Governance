@@ -47,6 +47,7 @@ session that is not a registered auditor.
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime as _dt
 import json
 import os
@@ -1343,6 +1344,565 @@ def auditor_bytes(path: Path) -> bytes | None:
     top, rel = located
     proc = _git(top, "show", f"{commits[0]}:{rel}")
     return proc.stdout if proc.returncode == 0 else None
+
+
+# --------------------------------------------------------------------------
+# auditor sections (lane GATE-EFFECT, CTO ANSWER M-FR01-003 item 1: AUTHORSHIP-SECTION)
+#
+# An auditor that adds its tests to a builder's test file fences them with
+# ``# AUDITOR-SECTION[-<name>]-BEGIN`` / ``-END`` comment lines. Whole-file ownership made
+# the lines outside those fences editable by nobody (#1706: the builder was refused, the
+# auditor ruled them builder-written). When the auditor's baseline carries sections, they
+# are what the auditor owns; a file without sections, or with the header marker, stays
+# owned whole.
+
+_SECTION_EDGE = re.compile(
+    r"^[ \t]*#[ \t]*AUDITOR-SECTION(?:-(?P<name>[A-Za-z0-9_.]+(?:-[A-Za-z0-9_.]+)*?))?"
+    r"-(?P<edge>BEGIN|END)[ \t]*\r?$"
+)
+
+
+def auditor_sections(text: str) -> list[str] | None:
+    """The auditor sections of ``text`` in order, each with its BEGIN and END lines, or None
+    when the fences are malformed (an END without its BEGIN, a nested or unclosed section).
+    ``[]`` when the text has none."""
+    sections: list[str] = []
+    open_name: str | None = None
+    current: list[str] = []
+    for line in text.splitlines(keepends=True):
+        match = _SECTION_EDGE.match(line.rstrip("\n"))
+        if match is None:
+            if open_name is not None:
+                current.append(line)
+            continue
+        name = match.group("name") or ""
+        if match.group("edge") == "BEGIN":
+            if open_name is not None:
+                return None
+            open_name, current = name, [line]
+            continue
+        if open_name != name:
+            return None
+        current.append(line)
+        sections.append("".join(current))
+        open_name, current = None, []
+    return None if open_name is not None else sections
+
+
+def preserves_auditor_tests(path: Path, result: bytes | None) -> bool:
+    """True when writing ``result`` to the auditor-authored ``path`` leaves the auditor's
+    tests exactly as the auditor wrote them.
+
+    The baseline is the file at the newest auditor commit (``auditor_bytes``). With the
+    header marker, or with no sections in the baseline, the whole file is the auditor's and
+    only a byte-identical result passes. Otherwise every section of the baseline must
+    appear in ``result``, in order and byte-identical, and ``result`` may hold no other
+    section; the lines outside the sections are the builder's. A deletion, an undecodable
+    file or malformed fences on either side never pass. Raises AuthorshipUnknown when the
+    baseline cannot be read."""
+    if result is None:
+        return False
+    baseline = auditor_bytes(path)
+    if baseline is None:
+        return False
+    if result == baseline:
+        return True
+    try:
+        before = baseline.decode("utf-8")
+        after = result.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    if AUDITOR_MARKER in "".join(before.splitlines(keepends=True)[:_MARKER_LINES]):
+        return False
+    owned = auditor_sections(before)
+    if not owned:
+        return False
+    if auditor_sections(after) != owned:
+        return False
+    if path.suffix == ".py":
+        return _auditor_tests_stay_live(before, after)
+    return True
+
+
+def _section_spans(text: str) -> list[tuple[int, int]]:
+    """1-based (first, last) line numbers of every auditor section, fences included."""
+    spans: list[tuple[int, int]] = []
+    start: int | None = None
+    for number, line in enumerate(text.splitlines(), start=1):
+        match = _SECTION_EDGE.match(line)
+        if match is None:
+            continue
+        if match.group("edge") == "BEGIN":
+            start = number
+        elif start is not None:
+            spans.append((start, number))
+            start = None
+    return spans
+
+
+def _within(node: ast.stmt, spans: list[tuple[int, int]]) -> bool:
+    end = getattr(node, "end_lineno", None) or node.lineno
+    return any(first <= node.lineno and end <= last for first, last in spans)
+
+
+#: Module names pytest reads from a test module to skip, mark or reparametrize every test in
+#: it: binding one outside the auditor's sections can disable the auditor's tests.
+_MODULE_HOOK = re.compile(
+    r"^(?:pytestmark|pytest_\w+|setup_module|teardown_module|setup_function|"
+    r"teardown_function|setUpModule|tearDownModule)$"
+)
+#: Calls that, run when the module is imported, can skip or end the whole module or rebind
+#: names the parser cannot see.
+_DISABLING_CALLS = frozenset(
+    {
+        "skip",
+        "exit",
+        "fail",
+        "xfail",
+        "importorskip",
+        "setattr",
+        "delattr",
+        "globals",
+        "vars",
+        "exec",
+        "eval",
+        "compile",
+        "__import__",
+    }
+)
+#: Module-level statements that bind or run code the binding walk below does not follow.
+_OPAQUE_STATEMENTS = (
+    ast.If,
+    ast.Try,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.With,
+    ast.AsyncWith,
+    ast.Global,
+    ast.Nonlocal,
+)
+
+
+def _bound_names(node: ast.stmt) -> set[str]:
+    """Module names ``node`` binds or deletes (a deletion is a binding to nothing)."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return {node.name}
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return {(alias.asname or alias.name).split(".")[0] for alias in node.names}
+    names: set[str] = set()
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Name) and isinstance(inner.ctx, (ast.Store, ast.Del)):
+            names.add(inner.id)
+    return names
+
+
+def _import_time_parts(node: ast.stmt) -> list[ast.AST]:
+    """The parts of ``node`` Python evaluates when the module is imported."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        args = node.args
+        return [*node.decorator_list, *args.defaults, *[d for d in args.kw_defaults if d]]
+    if isinstance(node, ast.ClassDef):
+        return [*node.decorator_list, *node.bases, *node.keywords, *node.body]
+    return [node]
+
+
+def _disables_at_import(node: ast.stmt) -> bool:
+    for part in _import_time_parts(node):
+        for inner in ast.walk(part):
+            if isinstance(inner, ast.keyword) and inner.arg == "autouse":
+                return True
+            if isinstance(inner, ast.Call):
+                func = inner.func
+                if (
+                    isinstance(func, ast.Attribute)
+                    and isinstance(func.value, ast.Attribute)
+                    and func.value.attr == "mark"
+                ):
+                    continue  # a marker (pytest.mark.skip(...)) marks only what it decorates
+                name = (
+                    func.attr
+                    if isinstance(func, ast.Attribute)
+                    else func.id
+                    if isinstance(func, ast.Name)
+                    else None
+                )
+                if name is None or name in _DISABLING_CALLS:
+                    return True
+    return False
+
+
+def _used_names(nodes: list[ast.stmt]) -> set[str]:
+    """Names ``nodes`` read, plus the parameter names of their functions (pytest injects a
+    fixture by parameter name, so a parameter is a use of the fixture it names)."""
+    names: set[str] = set()
+    for node in nodes:
+        for inner in ast.walk(node):
+            if isinstance(inner, ast.Name) and isinstance(inner.ctx, ast.Load):
+                names.add(inner.id)
+            elif isinstance(inner, ast.Attribute):
+                continue
+            elif isinstance(inner, ast.arg):
+                names.add(inner.arg)
+    return names
+
+
+def _dependencies_unchanged(
+    new: ast.Module, spans: list[tuple[int, int]], accepted: set[str]
+) -> bool:
+    """True when every module-level statement outside the auditor's sections that binds a
+    name the sections use (directly, or through another such statement) is one the
+    auditor's baseline already held, byte for byte as an AST (#1740 audit F2).
+
+    A helper or fixture an auditor test calls is part of what the test checks: rewritten to
+    ``pytest.skip()`` when it runs, or to return a constant, it silences the test while
+    every section stays byte-identical. A new statement that replaces one in place
+    (``_refused.__code__ = …``, ``sys.modules[__name__]._refused = …``) is refused too
+    (#1740 audit F3)."""
+    inside = [node for node in new.body if _within(node, spans)]
+    outside = [node for node in new.body if not _within(node, spans)]
+    wanted = _used_names(inside)
+    seen: set[str] = set()
+    while wanted - seen:
+        name = next(iter(wanted - seen))
+        seen.add(name)
+        for node in outside:
+            if name not in _bound_names(node):
+                continue
+            if ast.dump(node) not in accepted:
+                return False
+            wanted |= _used_names([node])
+    tainted = _tainted_names(new, wanted)
+    modules = _module_names(new)
+    for node in outside:
+        if ast.dump(node) not in accepted and _mutates_in_place(node, tainted, modules):
+            return False
+    return True
+
+
+#: Names that reach the module object, or run code that can reach it, wherever they appear.
+_MODULE_REACH = frozenset({"sys", "modules", "importlib", "builtins", "__builtins__"})
+_MODULE_REACH_CALLS = frozenset({"globals", "vars", "locals", "__import__"})
+#: Inverted default (#1740 audit F3, section 8): the only modules a builder statement near an
+#: auditor section may use. Each is pure computation on values it is given: none reaches a
+#: frame, a module namespace, the garbage collector, or rebinds a name, and none keeps
+#: process-wide state a call can change (section 10: ``decimal`` was removed, since
+#: ``getcontext``/``setcontext`` change the arithmetic context every Decimal operation uses;
+#: ``re``'s cache can only be cleared, never made to answer differently). Every other import
+#: (inspect, gc, unittest.mock, types, ctypes, pickle, functools, decimal, random, locale,
+#: pytest, ...) is untrusted.
+_TRUSTED_MODULES = frozenset(
+    {
+        "math",
+        "cmath",
+        "re",
+        "json",
+        "string",
+        "fractions",
+        "statistics",
+        "textwrap",
+        "itertools",
+        "base64",
+        "hashlib",
+    }
+)
+#: The only builtins whose call result a builder statement may bind as trusted: constructors
+#: and pure functions of their arguments.
+_TRUSTED_BUILTINS = frozenset(
+    {
+        "dict",
+        "list",
+        "set",
+        "frozenset",
+        "tuple",
+        "str",
+        "bytes",
+        "int",
+        "float",
+        "bool",
+        "len",
+        "range",
+        "sorted",
+        "reversed",
+        "min",
+        "max",
+        "sum",
+        "abs",
+        "round",
+        "enumerate",
+        "zip",
+        "repr",
+        "isinstance",
+        "any",
+        "all",
+    }
+)
+#: Attribute names that reach frames, code, closures or namespaces.
+_INTROSPECTION_ATTR = re.compile(r"^(?:__\w+__|f_\w+|tb_\w+|gi_\w+|cr_\w+|ag_\w+|co_\w+)$")
+#: Builtin calls that replace an attribute (``setattr``) or run text as code.
+_MUTATING_CALLS = frozenset({"setattr", "delattr", "exec", "eval", "compile"})
+
+
+def _mentions(node: ast.AST, names: set[str]) -> bool:
+    """True when ``node`` reads any of ``names``, or calls anything but a trusted builtin or a
+    call through a trusted name (inverted default: an untrusted call's result is unproven)."""
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Name) and inner.id in names:
+            return True
+        if isinstance(inner, ast.Call):
+            func = inner.func
+            if isinstance(func, ast.Name):
+                if func.id not in _TRUSTED_BUILTINS:
+                    return True
+            elif isinstance(func, ast.Attribute):
+                root = _target_root(func)
+                if not isinstance(root, ast.Name) or root.id in names:
+                    return True
+            else:
+                return True
+    return False
+
+
+def _module_names(tree: ast.Module) -> set[str]:
+    """Every name an import binds anywhere in ``tree`` (trusted or not): each is a module
+    object, or a value fetched from one, shared with every other user of that module."""
+    names: set[str] = set()
+    for inner in ast.walk(tree):
+        if isinstance(inner, ast.Import):
+            names.update((a.asname or a.name).split(".")[0] for a in inner.names)
+        elif isinstance(inner, ast.ImportFrom):
+            names.update(a.asname or a.name for a in inner.names)
+    return names
+
+
+def _exposes_module(node: ast.AST, modules: set[str]) -> bool:
+    """True when ``node`` uses a module name other than as the root of a one-segment call
+    (``json.loads(…)``). A module reached any other way (``textwrap.re``, the bare module,
+    ``string._re.search``) is the shared module object, or one it re-exports, and the gate
+    cannot prove which (#1740 audit F3, section 9: trusted modules are not closed)."""
+    parents: dict[int, ast.AST] = {}
+    for parent in ast.walk(node):
+        for child in ast.iter_child_nodes(parent):
+            parents[id(child)] = parent
+    for inner in ast.walk(node):
+        if not (isinstance(inner, ast.Name) and inner.id in modules):
+            continue
+        attr = parents.get(id(inner))
+        call = parents.get(id(attr)) if attr is not None else None
+        if not (
+            isinstance(attr, ast.Attribute)
+            and attr.value is inner
+            and isinstance(call, ast.Call)
+            and call.func is attr
+        ):
+            return True
+    return False
+
+
+def _bindings(tree: ast.Module) -> list[tuple[list[ast.AST], ast.AST | None]]:
+    """Every (targets, value) binding anywhere in ``tree``; an import binds its name to its
+    module (value None, judged by name below)."""
+    found: list[tuple[list[ast.AST], ast.AST | None]] = []
+    for inner in ast.walk(tree):
+        if isinstance(inner, ast.Assign):
+            found.append((list(inner.targets), inner.value))
+        elif isinstance(inner, (ast.AnnAssign, ast.AugAssign)) and inner.value is not None:
+            found.append(([inner.target], inner.value))
+        elif isinstance(inner, ast.NamedExpr):
+            found.append(([inner.target], inner.value))
+        elif isinstance(inner, (ast.For, ast.AsyncFor)):
+            found.append(([inner.target], inner.iter))
+        elif isinstance(inner, (ast.With, ast.AsyncWith)):
+            for item in inner.items:
+                if item.optional_vars is not None:
+                    found.append(([item.optional_vars], item.context_expr))
+        elif isinstance(inner, ast.comprehension):
+            found.append(([inner.target], inner.iter))
+    return found
+
+
+def _tainted_names(tree: ast.Module, wanted: set[str]) -> set[str]:
+    """Names that may refer to a dependency of the auditor's sections or to the module
+    object, anywhere in the file (#1740 audit F3, by effect): the dependencies themselves,
+    every route to the module object (``sys`` and its aliases, ``from sys import modules``,
+    ``importlib``, ``globals()``/``vars()``/``__import__``), and, to a fixed point, every
+    name any binding (assignment, ``for``/``with``/comprehension target, walrus) gives a
+    value that mentions a tainted name.
+
+    Closed (#1740 audit F3, section 7): a value the parser cannot trace is unproven. Every
+    function or lambda parameter (a fixture or a default can be the module object) and every
+    name a ``def`` or ``class`` binds (a helper can return it) starts tainted."""
+    tainted = set(wanted) | set(_MODULE_REACH)
+    for inner in ast.walk(tree):
+        if isinstance(inner, ast.arg):
+            tainted.add(inner.arg)
+        elif isinstance(inner, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            tainted.add(inner.name)
+        elif isinstance(inner, ast.ExceptHandler) and inner.name:
+            tainted.add(inner.name)  # an exception carries its traceback and frames
+    for inner in ast.walk(tree):
+        # Inverted default (section 8): every import is untrusted unless its module is on
+        # _TRUSTED_MODULES.
+        if isinstance(inner, ast.Import):
+            for alias in inner.names:
+                if alias.name.split(".")[0] not in _TRUSTED_MODULES:
+                    tainted.add((alias.asname or alias.name).split(".")[0])
+        elif isinstance(inner, ast.ImportFrom):
+            if inner.level or (inner.module or "").split(".")[0] not in _TRUSTED_MODULES:
+                tainted.update(alias.asname or alias.name for alias in inner.names)
+    bindings = _bindings(tree)
+    modules = _module_names(tree)
+    changed = True
+    while changed:
+        changed = False
+        for targets, value in bindings:
+            if value is None:
+                continue
+            if not (_mentions(value, tainted) or _exposes_module(value, modules)):
+                continue
+            for target in targets:
+                for name in (n.id for n in ast.walk(target) if isinstance(n, ast.Name)):
+                    if name not in tainted:
+                        tainted.add(name)
+                        changed = True
+    return tainted
+
+
+def _target_root(target: ast.AST) -> ast.AST:
+    """The innermost value of an attribute or subscript chain (``a.b[c].d`` -> ``a``)."""
+    while isinstance(target, (ast.Attribute, ast.Subscript, ast.Starred)):
+        target = target.value
+    return target
+
+
+def _unsafe_root(target: ast.AST, tainted: set[str]) -> bool:
+    """True unless ``target``'s chain is rooted in a plain name proven untainted."""
+    root = _target_root(target)
+    return not isinstance(root, ast.Name) or root.id in tainted
+
+
+def _mutation_targets(node: ast.stmt) -> list[ast.AST]:
+    """Every target ``node`` writes or deletes through, anywhere in it."""
+    targets: list[ast.AST] = []
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Assign):
+            targets.extend(inner.targets)
+        elif isinstance(inner, (ast.AugAssign, ast.AnnAssign)):
+            targets.append(inner.target)
+        elif isinstance(inner, ast.Delete):
+            targets.extend(inner.targets)
+        elif isinstance(inner, (ast.For, ast.AsyncFor)):
+            targets.append(inner.target)
+        elif isinstance(inner, (ast.With, ast.AsyncWith)):
+            targets.extend(i.optional_vars for i in inner.items if i.optional_vars is not None)
+        elif isinstance(inner, ast.comprehension):
+            targets.append(inner.target)
+    return targets
+
+
+def _mutates_in_place(node: ast.stmt, tainted: set[str], modules: set[str]) -> bool:
+    """True when ``node``, anywhere in it (a builder test body runs before the auditor's
+    test too), can replace a dependency of the auditor's sections without binding its name
+    (#1740 audit F3, judged by effect, failing closed):
+
+    - a write or deletion through an attribute or subscript (assignment, augmented or
+      annotated assignment, ``del``, a ``for``/``with``/comprehension target) whose chain is
+      not rooted in a plain name proven untainted (``_tainted_names``);
+    - a builtin ``setattr``/``delattr`` whose object is not such a name;
+    - ``exec``/``eval``/``compile`` of anything (the text is unreadable here);
+    - any call through an attribute whose chain is not rooted in a plain untainted name
+      (``_refused.__setattr__(…)``, ``builtins.setattr(…)``, ``globals().update(…)``, a
+      method of a fixture parameter): the gate cannot prove such a call mutates nothing it
+      depends on (#1740 audit F3, section 7; closed rule);
+    - any call to ``globals``/``vars``/``locals``/``__import__``.
+
+    - any reach into a frame, code object, closure or namespace attribute (a dunder, or an
+      ``f_``/``tb_``/``gi_``/``cr_``/``ag_``/``co_`` attribute), read or written (section 8).
+
+    Inverted default (#1740 audit F3, section 8): a name is untainted only when proven so:
+    an import of a module on ``_TRUSTED_MODULES``, or a value built only from trusted names
+    and calls of ``_TRUSTED_BUILTINS``. Every other import, parameter, def/class name,
+    exception binding and call result is untrusted.
+
+    A mutation the gate cannot prove lands outside the sections' dependencies is refused."""
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Attribute) and _INTROSPECTION_ATTR.match(inner.attr):
+            return True
+    if _exposes_module(node, modules):
+        return True
+    for target in _mutation_targets(node):
+        for part in ast.walk(target):
+            if isinstance(part, (ast.Attribute, ast.Subscript)) and _unsafe_root(part, tainted):
+                return True
+    for inner in ast.walk(node):
+        if not isinstance(inner, ast.Call):
+            continue
+        if isinstance(inner.func, ast.Attribute):
+            if _unsafe_root(inner.func, tainted):
+                return True
+            continue
+        if not isinstance(inner.func, ast.Name):
+            return True  # a call of a call or subscript: its callee cannot be proven
+        name = inner.func.id
+        if name in _MODULE_REACH_CALLS:
+            return True
+        if name not in _MUTATING_CALLS:
+            continue
+        if name in {"exec", "eval", "compile"}:
+            return True
+        if not inner.args or _unsafe_root(inner.args[0], tainted):
+            return True
+    return False
+
+
+def _auditor_tests_stay_live(before: str, after: str) -> bool:
+    """True when every function and class the auditor's sections define is still what the
+    module binds to that name, and no new builder statement outside the sections can disable
+    the auditor's tests when the module is imported (#1740 audit F13).
+
+    Byte-identical sections are not enough. pytest collects a module's final binding of a
+    name, so a later same-name ``def``, a rebind (``= None``) or a ``del`` silences an
+    auditor test. A module-level ``pytestmark``, a ``pytest_*`` hook, an autouse fixture
+    or an import-time ``pytest.skip(..., allow_module_level=True)`` silences all of them.
+    Statements the auditor's baseline already held outside the sections were there when
+    the auditor wrote its tests and are not judged again. A new opaque module-level
+    statement (a conditional, loop, ``with``, ``try`` or bare expression other than a
+    string) is refused, and so is a file that does not parse (fail closed)."""
+    try:
+        old = ast.parse(before)
+        new = ast.parse(after)
+    except (SyntaxError, ValueError):
+        return False
+    old_spans, new_spans = _section_spans(before), _section_spans(after)
+    owned = {
+        node.name
+        for node in old.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and _within(node, old_spans)
+    }
+    accepted = {ast.dump(node) for node in old.body if not _within(node, old_spans)}
+    final: dict[str, bool] = {}
+    for node in new.body:
+        inside = _within(node, new_spans)
+        for name in _bound_names(node):
+            final[name] = inside and isinstance(
+                node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            )
+        if inside or ast.dump(node) in accepted:
+            continue
+        if isinstance(node, _OPAQUE_STATEMENTS):
+            return False
+        if isinstance(node, ast.Expr) and not (
+            isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+        ):
+            return False
+        if any(_MODULE_HOOK.match(name) for name in _bound_names(node)):
+            return False
+        if _disables_at_import(node):
+            return False
+    if not all(final.get(name) is True for name in owned):
+        return False
+    return _dependencies_unchanged(new, new_spans, accepted)
 
 
 # --------------------------------------------------------------------------
