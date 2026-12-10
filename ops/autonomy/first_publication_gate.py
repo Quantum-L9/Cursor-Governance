@@ -597,16 +597,50 @@ _TRUSTED_PUSH_OPTIONS = frozenset({"-u", "--set-upstream", "-q", "--quiet", "--f
 _REMOTE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
-#: Configuration that changes where a push goes with no word of the line spelling it (#1743
-#: audit F8). Push-only keys count whenever set; ``url.*.insteadOf`` rewrites fetch and push
-#: alike, so it counts only when it rewrites this remote's URL.
+#: Configuration outside the remote's own section that chooses which remote a push goes to
+#: (#1743 audit F8). The remote's section and URL rewrites are judged by allowlist
+#: (``_remote_config_overrides``, audit F9), so only these two keys remain named.
 #: POSIX ERE for ``git config --get-regexp`` (git lowercases section and key names).
-_PUSH_REDIRECT_KEYS = (
-    r"^(branch\..*\.pushremote|remote\.pushdefault|remote\.[^.]+\.pushurl|"
-    r"url\..*\.pushinsteadof)$"
-)
+_PUSH_REMOTE_SELECTION_KEYS = r"^(branch\..*\.pushremote|remote\.pushdefault)$"
 #: push.default values under which a bare push sends only the current branch to its own name.
 _SAFE_PUSH_DEFAULTS = frozenset({"", "simple", "current"})
+#: The only keys a remote's section may hold for a grant to be read through it (CTO DECISION
+#: on #1743 audit F9): exactly one ``url`` and any ``fetch`` refspecs. Every other key
+#: (receivepack, uploadpack, mirror, vcs, proxy, pushurl, push, tagopt, anything future) can
+#: move the transfer or what is pushed without changing the URL.
+_REMOTE_SECTION_KEYS = frozenset({"url", "fetch"})
+#: URL rewrites (``url.<base>.insteadOf`` / ``pushInsteadOf``), POSIX ERE.
+_URL_REWRITE_KEYS = r"^url\..*\.(insteadof|pushinsteadof)$"
+#: Environment that changes how, or from which repository, git transfers (#1743 audit F9):
+#: ssh and proxy programs, the helper search path, allowed protocols, and the repository,
+#: object store or namespace a command reads. The gate refuses while any is set, and its own
+#: reads of the remote run without them.
+_TRANSPORT_ENV = frozenset(
+    {
+        "GIT_SSH",
+        "GIT_SSH_COMMAND",
+        "GIT_SSH_VARIANT",
+        "GIT_PROXY_COMMAND",
+        "GIT_EXEC_PATH",
+        "GIT_ALLOW_PROTOCOL",
+        "GIT_PROTOCOL_FROM_USER",
+        "GIT_DIR",
+        "GIT_COMMON_DIR",
+        "GIT_NAMESPACE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    }
+)
+
+
+def _transport_env_set() -> list[str]:
+    """Names of transport-changing git variables set in this process's environment."""
+    return sorted(name for name in _TRANSPORT_ENV if os.environ.get(name))
+
+
+def _transport_safe_env() -> dict[str, str]:
+    """This process's environment without the transport-changing git variables."""
+    return {key: value for key, value in os.environ.items() if key not in _TRANSPORT_ENV}
 
 
 def _git_config_lines(root: Path, *args: str) -> list[str] | None:
@@ -628,19 +662,64 @@ def _git_config_lines(root: Path, *args: str) -> list[str] | None:
     return [line for line in proc.stdout.splitlines() if line.strip()]
 
 
+def _remote_config_overrides(root: Path, name: str) -> list[str]:
+    """Why remote ``name`` is not exactly its URL and fetch refspecs (CTO DECISION on #1743
+    audit F9), read across every scope, includes included. Its section must hold one
+    ``url`` and nothing but ``fetch`` beside it; no URL rewrite may apply to that URL; and
+    git must resolve it to that URL for fetch and push alike. Anything unreadable is a
+    reason. A name with no ``url`` names no remote (git reads it as a path)."""
+    section = _git_config_lines(
+        root, "--includes", "--get-regexp", "^remote\\." + name.replace(".", "\\.") + "\\."
+    )
+    rewrites = _git_config_lines(root, "--includes", "--get-regexp", _URL_REWRITE_KEYS)
+    if section is None or rewrites is None:
+        return ["git configuration could not be read"]
+    prefix = f"remote.{name}."
+    urls: list[str] = []
+    found: list[str] = []
+    for line in section:
+        key, _, value = line.partition(" ")
+        variable = key[len(prefix) :] if key.startswith(prefix) else key
+        if variable == "url":
+            urls.append(value.strip())
+        elif variable not in _REMOTE_SECTION_KEYS:
+            found.append(f"config {key}")
+    if not urls:
+        # No such remote: git reads the word as a path, and no grant is read through it
+        # (verified_remote_main resolves no URL), so only keys already found count.
+        return found
+    if len(urls) > 1:
+        return [*found, f"remote {name!r} has {len(urls)} url entries, not exactly one"]
+    raw = urls[0]
+    for line in rewrites:
+        key, _, value = line.partition(" ")
+        if raw.startswith(value.strip()):
+            found.append(f"config {key} rewrites remote {name!r}")
+    fetch = _git_out(root, "remote", "get-url", name)
+    pushes = _git_out(root, "remote", "get-url", "--push", "--all", name)
+    if fetch is None or pushes is None:
+        return [*found, f"the URLs of remote {name!r} could not be resolved"]
+    if fetch.strip() != raw or [url for url in pushes.splitlines() if url.strip()] != [raw]:
+        found.append(f"remote {name!r} does not resolve to its configured URL alone")
+    return found
+
+
 def _push_refspec_overrides(root: Path | None, remote: str | None) -> list[str]:
-    """Configuration that can change WHAT a push sends, so the footprint judged is not the
-    one git will push (CTO DECISION on #1743 audit F8 (b)): a remote push refspec, a
-    push.default that can send other refs, or configuration that cannot be read. Any one
-    refuses the push."""
+    """Configuration or environment that can change WHAT a push sends, or how and where it
+    is transferred, so the push judged is not the push git makes (CTO DECISIONS on #1743
+    audit F8 (b) and F9): a remote section holding anything beyond its URL and fetch
+    refspecs, a URL rewrite of it, a push.default that can send other refs, a
+    transport-changing git variable in the environment, or configuration that cannot be
+    read. Any one refuses the push."""
     if root is None:
         return []
+    found = [f"environment {name}" for name in _transport_env_set()]
     name = remote or "origin"
-    refspecs = _git_config_lines(root, "--includes", "--get-all", f"remote.{name}.push")
+    if _REMOTE_NAME.match(name):
+        found += _remote_config_overrides(root, name)
     default = _git_config_lines(root, "--includes", "--get", "push.default")
-    if refspecs is None or default is None:
-        return ["git configuration could not be read"]
-    found = [f"remote.{name}.push={value}" for value in refspecs]
+    if default is None:
+        return [*found, "git configuration could not be read"]
     value = default[0].strip().lower() if default else ""
     if value not in _SAFE_PUSH_DEFAULTS:
         found.append(f"push.default={value}")
@@ -648,32 +727,16 @@ def _push_refspec_overrides(root: Path | None, remote: str | None) -> list[str]:
 
 
 def _push_destination_config(root: Path | None, remote: str | None) -> list[str]:
-    """Configuration that can change WHERE a push goes (CTO DECISION on #1743 audit F8 (a)),
-    read across every scope, includes included: a push-only redirect, an insteadOf that
-    rewrites this remote, a push URL other than the URL the grant was fetched from, or
-    configuration that cannot be read. Any one is a destination override: nothing beyond
-    the PR footprint is admitted."""
+    """Configuration that chooses WHICH remote a push goes to (CTO DECISION on #1743 audit
+    F8 (a)): ``branch.<b>.pushRemote`` or ``remote.pushDefault``, read across every scope,
+    includes included, or configuration that cannot be read. Any one is a destination
+    override: nothing beyond the PR footprint is admitted."""
     if root is None:
         return []
-    redirects = _git_config_lines(root, "--includes", "--get-regexp", _PUSH_REDIRECT_KEYS)
-    if redirects is None:
+    selection = _git_config_lines(root, "--includes", "--get-regexp", _PUSH_REMOTE_SELECTION_KEYS)
+    if selection is None:
         return ["git configuration could not be read"]
-    found = [f"config {line.split()[0]}" for line in redirects]
-    name = remote or "origin"
-    raw = _git_config_lines(root, "--includes", "--get", f"remote.{name}.url")
-    if raw is None:
-        return [*found, "git configuration could not be read"]
-    if not raw:
-        return found
-    fetch = _git_out(root, "remote", "get-url", name)
-    push = _git_out(root, "remote", "get-url", "--push", name)
-    if fetch is None or push is None:
-        return [*found, f"the URLs of remote {name!r} could not be resolved"]
-    if fetch.strip() != raw[0].strip():
-        found.append(f"url.*.insteadOf rewrites remote {name!r}")
-    if push.strip() != fetch.strip():
-        found.append(f"remote {name!r} pushes to a URL other than the one it fetches from")
-    return found
+    return [f"config {line.split()[0]}" for line in selection]
 
 
 def _line_destination_overrides(command: str) -> list[str]:
@@ -937,6 +1000,25 @@ def _git_out(root: Path, *args: str) -> str | None:
     return proc.stdout.strip()
 
 
+def _git_transport(root: Path, *args: str) -> str | None:
+    """``_git_out`` for a command that talks to a remote, run without the transport-changing
+    git variables (#1743 audit F9). ``args`` may begin with ``-c`` overrides."""
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(root), *args],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            env=_transport_safe_env(),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip()
+
+
 def _gh_out(args: list[str], cwd: Path) -> str | None:
     if shutil.which("gh") is None:
         return None
@@ -1063,15 +1145,39 @@ def _remote_branch_rev(root: Path, remote: str, branch: str) -> str | None:
     Asked of the remote itself, so a single-branch clone (no ``remote/branch``
     ref, no upstream) still gets an answer. Objects are fetched without
     writing any ref. None when the remote cannot be read.
+
+    The remote is read the way git reaches its URL and nothing else (#1743 audit F9): never
+    while a transport-changing git variable is set, with those variables removed from the
+    child's environment, and with the remote's ``uploadpack`` program fixed to the default
+    both by ``-c`` and by ``--upload-pack``, so configuration cannot serve the read from
+    another repository.
     """
-    listed = _git_out(root, "ls-remote", "--heads", remote, f"refs/heads/{branch}")
+    if _transport_env_set():
+        return None
+    neutral = (
+        "-c",
+        f"remote.{remote}.uploadpack=git-upload-pack",
+        "-c",
+        "protocol.ext.allow=never",
+    )
+    listed = _git_transport(
+        root,
+        *neutral,
+        "ls-remote",
+        "--upload-pack=git-upload-pack",
+        "--heads",
+        remote,
+        f"refs/heads/{branch}",
+    )
     if not listed:
         return None
     rev = listed.split()[0]
     if _git_out(root, "cat-file", "-e", f"{rev}^{{commit}}") is None:
-        _git_out(
+        _git_transport(
             root,
+            *neutral,
             "fetch",
+            "--upload-pack=git-upload-pack",
             "--quiet",
             "--no-tags",
             "--no-write-fetch-head",
@@ -1639,7 +1745,8 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
             if refspecs:
                 return _deny(
                     "git push",
-                    "configuration on disk can change what it sends ("
+                    "configuration or environment can change what it sends or where it is "
+                    "transferred ("
                     + "; ".join(refspecs)
                     + "), so the footprint judged is not the push git makes (fail closed)",
                     is_first=False,
