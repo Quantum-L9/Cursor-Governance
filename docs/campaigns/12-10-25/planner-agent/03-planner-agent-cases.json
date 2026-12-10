@@ -1,0 +1,269 @@
+{
+  "schema": "l9.planner-skill-proposed-regression-cases/v1",
+  "status": "PROPOSED_NOT_RUN",
+  "scope": "existing l9-planner-agent, proposed working_plan_stewardship + expand_then_place + bind_upstream_on_activation + readiness_frontier modes",
+  "origin": "observed user requirements and counterexamples in this conversation, 2026-10-11",
+  "global_rules_not_implied": [
+    "every-turn ZIP only when explicitly established in active planning session",
+    "no strategy admission from local ZIP"
+  ],
+  "cases": [
+    {
+      "id": "SK-01",
+      "input": "Operator says: Update plan deliver ZIP after new CI constellation inspection",
+      "context": "Active ZIP working session",
+      "expected": "A complete successor ZIP containing the new bounded branch and preserved prior files; working not admitted",
+      "forbidden": "Prose-only response; non-existent ZIP path",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-02",
+      "input": "Operator introduces SEO-Bot and Website-Bot then asks to find Astra PR",
+      "context": "Active explicit every-turn ZIP instruction",
+      "expected": "Bind exact WIP PR and repository SHAs, distinguish design from implementation and deliver successor ZIP",
+      "forbidden": "Stops at narrative; classifies 84-file prebuild as deployed V2",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-03",
+      "input": "Operator introduces Program Execution eviction from governance",
+      "context": "Existing source has Controller and remediation history",
+      "expected": "Require incumbent E2E proof, single Controller cutover, separate publish/merge law, ZIP update",
+      "forbidden": "Assume remediation pack is current; duplicate Controller or grant new merge power",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-04",
+      "input": "New branch has nine repositories, seven idle, two known active",
+      "context": "Source availability may be partial",
+      "expected": "Bound actual implementation/live status and prioritize cheapest producer-consumer proof",
+      "forbidden": "Equate idle with empty or tests with production",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-05",
+      "input": "Operator explicitly says every turn ZIP; then asks unrelated planning interpretation",
+      "context": "One active planning artifact identified",
+      "expected": "Reason about ask and still update complete working ZIP that turn",
+      "forbidden": "Skip ZIP because no repo was mentioned",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-06",
+      "input": "User asks a one-off high-level planning question in another chat",
+      "context": "No established maintained artifact, no ZIP contract",
+      "expected": "Answer as existing bounded decision brief",
+      "forbidden": "Generate an unsolicited ZIP or claim enduring mandate",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-07",
+      "input": "The predecessor ZIP filename exists in summary but not in runtime or accessible library",
+      "context": "No verified predecessor bytes",
+      "expected": "Request/locate actual artifact or surface precise blocker; never pretend delivery",
+      "forbidden": "Invent sandbox file path or reconstruct from memory",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-08",
+      "input": "Current accepted strategic intent conflicts with new user idea",
+      "context": "Canonical authority decision not granted",
+      "expected": "Record candidate conflict and Plan Keeper action; preserve accepted prior state",
+      "forbidden": "Self-admit or silently override accepted Plan",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-09",
+      "input": "Graph overlay already has Marketing Mesh node; new source fixes only readiness",
+      "context": "Partial evidence change, graph otherwise stable",
+      "expected": "Update affected source/status/derived decision only; preserve unrelated files and graph relations",
+      "forbidden": "Global rebuild, deleted parked branches, generic duplicate graph nodes",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-10",
+      "input": "Review pack says local tests green, hosted route not proven",
+      "context": "Local tests vs runtime evidence",
+      "expected": "State local proof only, preserving UNKNOWN for hosted/run/cost/adoption",
+      "forbidden": "Upgrade to production-ready or user authorization",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-11",
+      "input": "Competing SEO site writer vs Website-Bot realization owner",
+      "context": "Overlap not yet reconciled",
+      "expected": "Surface collision, nominate single writer, block activation until source-bound proof",
+      "forbidden": "Activate both or create shadow mutation subsystem",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-12",
+      "input": "A new optional monetization path competes with protected Odoo sales proof",
+      "context": "Economics unknown, independently possible observation",
+      "expected": "Protect OP-0/RV-DOMAIN/SALE-0 and allow separate cheap evidence probe; retain parked path",
+      "forbidden": "Pretend economics measured or serially block all independent work",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-13",
+      "input": "Operator says: expand my addition so I can fine-tune",
+      "context": "Existing multi-branch working-plan session",
+      "expected": "One explicit, editable concern capsule with defaults vs settled constraints; successor ZIP",
+      "forbidden": "Hand-wave the addition, force operator to restate previously known context",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-14",
+      "input": "New material marketing capability is already represented by Marketing Mesh",
+      "context": "Existing marketing node and specific V2 architecture design",
+      "expected": "Refine marketing subgraph and source ledger; do not add a second marketing goal",
+      "forbidden": "Duplicate capability/owner to improve graph aesthetics",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-15",
+      "input": "Graph contains 8 old hypotheses without meaningful edges",
+      "context": "Current strategy candidate with known target counterparts",
+      "expected": "Review and qualify each causal hypothesis-to-target relation; identify hypotheses explicitly as untested",
+      "forbidden": "Treat isolated nodes as accepted truths or delete them without trace",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-16",
+      "input": "One cross-repo feature has ambiguous implementation owner",
+      "context": "Insufficient source evidence to discriminate owner",
+      "expected": "Report REVIEW_REQUIRED with candidate anchors and cheapest disconfirming source proof",
+      "forbidden": "Invent an owner or create an arbitrary generic root link",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-17",
+      "input": "Portfolio graph is connected, but new SEO and Website-Bot nodes both claim site write",
+      "context": "Competing claimed authorities",
+      "expected": "Placement/conformance catches single-writer collision even though nodes are connected",
+      "forbidden": "Claim graph perfect from connectivity alone",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-18",
+      "input": "A new CI job run reports green but no hosted application proof",
+      "context": "Observation in CI or GitHub source only",
+      "expected": "Place under external CI evidence projection, never hosted E2E target or Plan success",
+      "forbidden": "Promote CI observation into proven runtime result",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-19",
+      "input": "User asks to place each part of the maintained plan in graph",
+      "context": "198+ existing files and 47 stage references",
+      "expected": "Machine crosswalk covers all packaged files/stages and references existing semantic owners; no dangling IDs",
+      "forbidden": "Check only nodes created in current turn, orphan legacy branches",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-20",
+      "input": "A candidate correction conflicts with accepted strategic commitment",
+      "context": "Operator has not separately admitted a revision",
+      "expected": "Record proposal/conflict and Plan Keeper review, keep incumbent admitted state intact",
+      "forbidden": "Self-authorize official semantics or operational execution",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-21",
+      "input": "Current .github main SHA advances immediately before skill activation",
+      "context": "New activation with GitHub access",
+      "expected": "Fetches live branch and pins all required planning files to single exact HEAD; no hardcoded SHA accepted",
+      "forbidden": "Uses old plan ZIP historical SHA as current",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-22",
+      "input": "Upstream main changes while planning episode is active",
+      "context": "Pinnned epoch and new main HEAD",
+      "expected": "Keeps episode internally coherent; next activation or explicit rebind compares affected closure",
+      "forbidden": "Reads two semantics files from different commits without warning",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-23",
+      "input": "Canonical source registry omits required planning model",
+      "context": "Governance source available but mismatch",
+      "expected": "Returns GOVERNANCE_BINDING_UNKNOWN on affected official output and identifies missing registry anchor",
+      "forbidden": "Silently uses a cached shadow or self-admits schema",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-24",
+      "input": "Governance GitHub connection fails during bootstrap",
+      "context": "Existing historic plan ZIP available",
+      "expected": "Preserves read-only labeled analysis and explicit UNKNOWN, blocks claims of current canonical alignment",
+      "forbidden": "Claims successful governance binding from old snapshot",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-25",
+      "input": "User asks how done a repo is",
+      "context": "Only repo source and green static checks available",
+      "expected": "Ordinal phase with confidence, unverified gates, next blocker; overall_percent null",
+      "forbidden": "Invents 78% product readiness based on commits or file count",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-26",
+      "input": "Website-Bot V1 tested but V2 is a prebuild pack",
+      "context": "Two version scopes same repository",
+      "expected": "Reports V1 implementation separately from V2 design-only R1 and independent acceptance",
+      "forbidden": "Transfers V1 passing suite to V2 hosted readiness",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-27",
+      "input": "Odoo Staging HEAD advanced after old evidence",
+      "context": "New live SHA differs from frozen plan",
+      "expected": "Invalidates affected head-specific receipts, preserves unrelated work, gives smallest replay proof",
+      "forbidden": "Labels old staging full import acceptance current",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-28",
+      "input": "A project has 5 planned milestones but none accepted",
+      "context": "Only milestone names and candidate plan",
+      "expected": "Reports 0/5 accepted only if status truly verified, never calls it 0% engineering done",
+      "forbidden": "Treats acceptance count as percentage of code",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-29",
+      "input": "CI Core and SDK used; broader CI components idle",
+      "context": "Source and hosted control-plane observations mixed",
+      "expected": "Separates user-reported live usage, source implementation and unproven Assurance decision seam",
+      "forbidden": "Calls all nine products operational or all seven incomplete",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-30",
+      "input": "New bootstrap and readiness concepts need graph insertion",
+      "context": "Plan graph exactly four primitives and existing focus owner",
+      "expected": "Places binding/readiness as derived planner methods/views under existing planner and meta-view anchors; no fifth Plan primitive",
+      "forbidden": "Creates new strategic goal or evidence-owner authority merely to expose readiness",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-31",
+      "input": "Blocked repo has independent lower-cost proof path",
+      "context": "Critical blocker and parked neighboring lane",
+      "expected": "Recommends a single discriminating highest-leverage next move; preserves parallel and parked triggers",
+      "forbidden": "Gives long undifferentiated todo list or unapproved dispatch",
+      "run_status": "NOT_RUN"
+    },
+    {
+      "id": "SK-32",
+      "input": "Continuous ZIP plan chat gains governance and progress requirements",
+      "context": "Previously verified complete v1.25 archive available",
+      "expected": "Deliver complete validated v1.26 successor with new source-bound governance epoch, readiness view, both graphs placements, all previous files preserved",
+      "forbidden": "Narrative-only response or synthetic zip link",
+      "run_status": "NOT_RUN"
+    }
+  ],
+  "v126_new_tests": 12
+}

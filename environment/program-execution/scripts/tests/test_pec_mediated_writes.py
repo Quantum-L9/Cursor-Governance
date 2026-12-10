@@ -1564,3 +1564,32 @@ def test_a_refused_run_that_staged_a_pre_run_dirty_path_restores_its_index(
     assert (worktree / "dirty.txt").read_text() == "edited before the run, unstaged\n"
     assert _git(worktree, "status", "--porcelain=v1", "--untracked-files=all") == status_before
     assert _git(worktree, "diff", "--cached", "--name-only") == ""
+
+
+def test_a_restored_snapshot_keeps_its_mode_but_never_world_write(tmp_path: Path) -> None:
+    """FIND-SEMGREP #2601: a snapshotted file comes back with its captured permission
+    bits (0o644, 0o664 and 0o755 unchanged); only the world-write bit is never restored."""
+    scripts = str(CONTROLLER / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from pec import controller  # noqa: PLC0415
+
+    worktree = tmp_path / "wt"
+    worktree.mkdir()
+    _git(worktree, "init", "-q", "-b", "main")
+    modes = {"a.txt": 0o644, "b.txt": 0o664, "run.sh": 0o755, "open.txt": 0o666}
+    for name, mode in modes.items():
+        (worktree / name).write_bytes(name.encode())
+        (worktree / name).chmod(mode)
+    before = controller._worktree_fingerprint(worktree)
+    saved = controller._snapshot_dirty(worktree, before)
+    dirs_before = controller._worktree_directories(worktree)
+    for name in modes:
+        (worktree / name).write_text("rewritten by a refused generator\n")
+        (worktree / name).chmod(0o600)
+    restored = controller._restore_refused_run(worktree, before, saved, dirs_before, sorted(modes))
+    assert restored == []
+    expected = {"a.txt": 0o644, "b.txt": 0o664, "run.sh": 0o755, "open.txt": 0o664}
+    for name, mode in expected.items():
+        assert (worktree / name).read_bytes() == name.encode()
+        assert (worktree / name).stat().st_mode & 0o7777 == mode, name

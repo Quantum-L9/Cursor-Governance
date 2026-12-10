@@ -1,6 +1,14 @@
 import json,subprocess,os,time
-FL=os.environ['FL_ROOT']+'/fl3'
-CLI=os.environ['FL_ROOT']+'/fl2/install/meta/node_modules/l9-meta-injector/scripts/repository-model-cli.js'
+def _fl_root():
+    # FIND-SEMGREP #2636: FL_ROOT reaches the node argv below, so it is validated once
+    # (an absolute path to an existing directory; it cannot start with '-') before use.
+    root=os.environ['FL_ROOT']
+    if not os.path.isabs(root) or not os.path.isdir(root):
+        raise SystemExit(f'FL_ROOT must be an absolute path to an existing directory: {root!r}')
+    return os.path.normpath(root)
+FL_ROOT=_fl_root()
+FL=FL_ROOT+'/fl3'
+CLI=FL_ROOT+'/fl2/install/meta/node_modules/l9-meta-injector/scripts/repository-model-cli.js'
 inv=json.load(open(f'{FL}/out/revision-inventory.json'))
 os.makedirs(f'{FL}/rmp',exist_ok=True)
 res=[]
@@ -12,7 +20,7 @@ for r in inv['repositories']:
         res.append({"repository":name,"status":"SKIPPED_EXISTING"}); continue
     base=['node',CLI,r['checkout'],'--name',name,'--revision',f"git:{r['frozen_revision']}",'--out',out]
     attempts=[]
-    for mode,extra in (("semantics_bound",['--semantics-root',os.environ['FL_ROOT']+'/fl3/src/.github']),("unbound",[])):
+    for mode,extra in (("semantics_bound",['--semantics-root',FL_ROOT+'/fl3/src/.github']),("unbound",[])):
         t=time.time()
         try: p=subprocess.run(base+extra,capture_output=True,text=True,timeout=1200); rc=p.returncode; err=(p.stderr or p.stdout)[-600:]
         except subprocess.TimeoutExpired: rc='timeout'; err='timeout after 1200s'
