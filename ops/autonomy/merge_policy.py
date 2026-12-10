@@ -746,6 +746,7 @@ def _merge_base(repo: str, pr: int, head_sha: str, merge_facts: Any) -> str | No
     reader = getattr(merge_facts, "merge_base", None)
     if not callable(reader):
         return None
+    # nosemgrep: l9.baseline.python.broad-except -- unproven: scan whole file
     try:
         sha = reader(repo, pr, head_sha)
     except Exception:  # noqa: BLE001 - unproven: the caller scans the whole file
@@ -1173,6 +1174,7 @@ def _live_checks(
 def _earlier_heads(
     repo: str, pr: int, head_sha: str, client: audit_verdict.VerdictClient
 ) -> list[audit_verdict.VerdictRecord]:
+    # nosemgrep: l9.baseline.python.broad-except -- VERDICT_MISSING stands
     try:
         comments: Iterable[Mapping[str, Any]] = list(client.issue_comments(repo, pr))
     except Exception:  # noqa: BLE001 - the VERDICT_MISSING finding already stands

@@ -105,6 +105,7 @@ def verdict(raw: str) -> tuple[str, str | None]:
         event, detail = None, f"not JSON: {exc}"
     else:
         detail = None
+    # nosemgrep: l9.baseline.python.broad-except -- fail closed: deny
     try:
         gate = _load_gate()
     except Exception:  # noqa: BLE001 — hook must fail closed
@@ -112,6 +113,7 @@ def verdict(raw: str) -> tuple[str, str | None]:
     normalized, why = normalize(event) if detail is None else (None, detail)
     if normalized is None:
         return "deny", gate.MALFORMED_EVENT_REASON.format(detail=why)
+    # nosemgrep: l9.baseline.python.broad-except -- fail closed: deny
     try:
         reason = gate.evaluate(
             normalized["tool_name"],
@@ -125,6 +127,7 @@ def verdict(raw: str) -> tuple[str, str | None]:
 
 
 def main() -> int:
+    # nosemgrep: l9.baseline.python.broad-except -- fail closed: deny
     try:
         permission, message = verdict(sys.stdin.read())
     except Exception:  # noqa: BLE001 — hook must fail closed

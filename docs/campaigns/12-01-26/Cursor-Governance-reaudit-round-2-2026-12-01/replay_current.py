@@ -241,6 +241,7 @@ class Train:
 
 # #1322 open_pr_after_gate.sh:306-330. Heredoc body transcribed as a function.
 def publish_kind(data, repo, base):
+    # nosemgrep: l9.baseline.python.broad-except -- faithful #1322 transcription
     try:
         queues = data["queues"]
         if not isinstance(queues, list):

@@ -963,6 +963,7 @@ def _unwrapped_publications(
     """
     if wrapper_subcommands(segment, _depth=_WRAPPER_DEPTH - 1):
         return cwd
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable segment keeps push
     try:
         inner_commands = unwrap_command(segment).commands
     except Exception:  # noqa: BLE001 - an unreadable segment must not hide a push
@@ -1538,6 +1539,7 @@ def _registered_session() -> tuple[str, set[str]] | None:
     """(the CTO this session registered under, this session's own ids) for a swarm child or
     an auditor, or None when the role is absent, another role, or unreadable."""
     roles = _session_role()
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable role: no registration
     try:
         record = roles.read_role(roles.current_session_id()) or {}
     except Exception:  # noqa: BLE001 - an unreadable role is no registration
@@ -1801,6 +1803,7 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
     """
     if not command or not command.strip():
         return None
+    # nosemgrep: l9.baseline.python.broad-except -- parse fault is never an allow
     try:
         forms = publication_forms(command, root=root)
     except Exception:  # noqa: BLE001 - a parse fault must not become an allow
@@ -1916,6 +1919,7 @@ def holds_assignment_receipt() -> bool:
     Only selects which decision applies; the receipt proves nothing by itself
     (``session_role.assignment_decision`` re-derives it from host evidence).
     """
+    # nosemgrep: l9.baseline.python.broad-except -- probe fault: stricter path
     try:
         roles = _session_role()
         sid = roles.current_session_id()

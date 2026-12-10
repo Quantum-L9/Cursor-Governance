@@ -793,6 +793,7 @@ def _healthz_url(gov: Path) -> str | None:
     """`/healthz` on the origin of the onboarding resource; no host in code."""
     import urllib.parse  # noqa: PLC0415
 
+    # nosemgrep: l9.baseline.python.broad-except -- unresolved is UNKNOWN
     try:
         import yaml  # noqa: PLC0415
 

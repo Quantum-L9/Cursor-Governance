@@ -464,6 +464,7 @@ class MemoryControlPlaneClient:
         this window. Never raises: a failed flush leaves every record owed.
         """
 
+        # nosemgrep: l9.baseline.python.broad-except -- flush never raises
         try:
             from ops.memory import hosted_hook_transport as hht
 

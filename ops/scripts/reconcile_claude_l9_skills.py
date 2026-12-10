@@ -142,6 +142,7 @@ def path_is_tracked(path: Path) -> bool:
     here = str(Path(__file__).resolve().parent)
     if here not in sys.path:
         sys.path.insert(0, here)
+    # nosemgrep: l9.baseline.python.broad-except -- unknown: destroy nothing
     try:
         from reconcile_claude_settings import _path_is_git_tracked
     except Exception:  # noqa: BLE001
