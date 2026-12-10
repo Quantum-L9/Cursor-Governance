@@ -5150,15 +5150,18 @@ _CLAUDE_SCRATCHPAD = re.compile(
 #: Claude Code scratchpad. ``<dir>/<scratchpad id>`` names the owning session and
 #: ``<dir>/by-session/<session id>`` names the session's one scratchpad.
 SCRATCHPAD_CLAIMS_DIR = Path.home() / ".l9" / "scratchpad-claims"
-#: The store's name. Only this module writes the store (claim_scratchpad); every session it
-#: constrains is refused it, whatever the role (audit #1828 F1: a CTO may write .l9/**).
+#: The store's name. This module is the store's intended writer (claim_scratchpad); the
+#: accident barrier in claim_store_bash_decision refuses visible writes to it for every role
+#: (audit #1828 F1: a CTO may write .l9/**). It is not a security boundary.
 _CLAIM_STORE_NAME = "scratchpad-claims"
 
 
 def in_claim_store(path: Path | str) -> bool:
     """True when ``path`` is the scratchpad claim store or inside it, as written or resolved.
 
-    Both the configured store and the canonical ``~/.l9/scratchpad-claims`` are protected."""
+    Both the configured store and the canonical ``~/.l9/scratchpad-claims`` are where the
+    claim store lives; the accident barrier in ``claim_store_bash_decision`` refuses visible
+    writes to them."""
     bases: set[str] = set()
     for root in (SCRATCHPAD_CLAIMS_DIR, Path.home() / ".l9" / _CLAIM_STORE_NAME):
         bases |= {os.path.normpath(str(root)), os.path.realpath(str(root))}
