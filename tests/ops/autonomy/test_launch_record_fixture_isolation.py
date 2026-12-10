@@ -11,6 +11,7 @@ importer. This test collects each importer in a separate interpreter.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -45,12 +46,17 @@ def test_audit_each_importer_collects_on_its_own(module: Path) -> None:
             str(module.relative_to(REPO_ROOT)),
         ],
         cwd=REPO_ROOT,
+        env={key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"},
         capture_output=True,
         text=True,
         check=False,
         timeout=120,
     )
-    assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
+    # Exit 2 is a collection error (the import this guards). Exit 5 is "no tests collected":
+    # the module imported, but a selection the CI run passes down (Analyze's test-fast)
+    # deselected every test in it. Only the import is at issue here.
+    assert result.returncode in (0, 5), result.stdout[-2000:] + result.stderr[-2000:]
+    assert "error" not in result.stdout.strip().splitlines()[-1].lower(), result.stdout[-2000:]
 
 
 # AUDITOR-SECTION-END
