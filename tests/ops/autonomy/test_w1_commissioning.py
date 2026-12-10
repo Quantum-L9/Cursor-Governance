@@ -35,6 +35,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import audit_verdict as av  # noqa: E402
 import first_publication_gate as fpg  # noqa: E402
