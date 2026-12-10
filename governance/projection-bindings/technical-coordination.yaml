@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 2.0.0-candidate
-#   updated: 2026-12-10
+#   version: 1.0.0
+#   updated: 2026-11-12
 # Same shape as skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml
 # and verified by the same adapter over the one shared consumer verifier.
 integration:
@@ -25,22 +25,15 @@ input:
   name: technical_coordination
   authority:
     repository: Quantum-L9/.github
-    projection_profile_ref: l9.projection/technical-coordination@2
-    # CANDIDATE PIN (HOLD, not admitted): Quantum-L9/.github main f45e1d3407ef0a21f407f4eb82ccff349b70a17a
-    # (#353 merged as 3e2f48f, candidate package, not registered), canonical-JSON digest of the record at
-    # docs/candidates/autonomy-activation-successors/records/projection_profiles.append.yaml:1-74.
-    # On admission replace both digests below with the admitted catalog entries' digests
-    # (docs/campaigns/convergence-12-10/lanes/AUTO-REBIND-PRESTAGE.md, re-pin steps).
-    # Predecessor @1 (ADR-036, v3.39.0, main f8e44d1): sha256:68c2727e…c036.
-    projection_profile_digest: sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca
+    projection_profile_ref: l9.projection/technical-coordination@1
+    # Admitted in Quantum-L9/.github v3.39.0 (ADR-036, #246, main f8e44d1).
+    projection_profile_digest: sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036
     projection_profile_class: consumer
     projection_profile_consumer: technical_coordination_role
-    composition_profile_ref: l9.compose/technical-coordination@2
-    # CANDIDATE PIN: main f45e1d34 docs/candidates/autonomy-activation-successors/records/composition_profiles.append.yaml:1-18.
-    # Predecessor @1: sha256:d41f63be…afb.
-    composition_profile_digest: sha256:ecd851ecc7d25b01f639af245df544178b5a8bb495af6ee379559f37b1c5c3f2
-    projection_payload_schema: l9.projection.technical-coordination/v2
-    composed_payload_schema: l9.composed-projection.technical-coordination/v2
+    composition_profile_ref: l9.compose/technical-coordination@1
+    composition_profile_digest: sha256:d41f63be6862c01c83f7fab2068af4046a9161d86435dd043bd1f0b4bde34afb
+    projection_payload_schema: l9.projection.technical-coordination/v1
+    composed_payload_schema: l9.composed-projection.technical-coordination/v1
     expected_source_classes:
       - vocabulary
       - invariants
@@ -79,26 +72,6 @@ admission:
       decided_at: "2026-11-12"
       authority_ref: >-
         Quantum-L9/.github ADR-036, Semantic Foundation v3.39.0, admitted by the repository owner in governed session session_017xwbxw3RduoWFP29VkobHR ("I want to formally admit these candidates"; "push Stages B and C as stacked branches") and merged to .github main as Quantum-L9/.github#246 (f8e44d1); bound into CTO mode on the owner's instruction "Merge the PR's in this seam enabling the projections" (2026-11-12).
-    # The @1 records above are history: they no longer match the bound subjects. No @2 record
-    # exists, so the resolver reports ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT)
-    # until the owner admits the successors. A consumer never authors the decision
-    # (L9-ADMISSION-001, self-admission forbidden). On admission, uncomment and fill the two
-    # records below from the admission record; authority_ref must cite
-    # `Quantum-L9/.github ADR-NNN` (G29).
-    # - candidate_ref: l9.projection/technical-coordination@2
-    #   candidate_digest: <admitted projection_profile_digest above>
-    #   decision: admit
-    #   admitted_revision: <admitted .github main SHA>
-    #   decided_at: "<YYYY-MM-DD>"
-    #   authority_ref: >-
-    #     Quantum-L9/.github ADR-NNN, Semantic Foundation vX.Y.Z, <admission PR and merge SHA>.
-    # - candidate_ref: l9.compose/technical-coordination@2
-    #   candidate_digest: <admitted composition_profile_digest above>
-    #   decision: admit
-    #   admitted_revision: <admitted .github main SHA>
-    #   decided_at: "<YYYY-MM-DD>"
-    #   authority_ref: >-
-    #     Quantum-L9/.github ADR-NNN, Semantic Foundation vX.Y.Z, <admission PR and merge SHA>.
 load_condition:
   when:
     - cto_mode_active

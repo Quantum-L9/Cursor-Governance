@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 2.0.0-candidate
-#   updated: 2026-12-10
+#   version: 1.0.0
+#   updated: 2026-10-22
 # This is a local consumption binding, not authority to admit the profile.
 schema: l9.cursor-governance.operating-plane-v2-binding/v1
 artifact_id: l9.cursor-governance/operating-plane-v2-binding@1
@@ -17,22 +17,16 @@ authority:
   authority_class: local_canonical_binding
 upstream:
   repository: Quantum-L9/.github
-  profile_ref: l9.projection/cursor-governance-operating-plane@3
+  profile_ref: l9.projection/cursor-governance-operating-plane@2
   profile_class: consumer
   profile_consumer: Cursor-Governance
   # Canonical-JSON digest of the catalog entry at the admitted revision; the producer
   # lock (generated/governance/operating_plane_v2/bundle.lock.json) pins the same value.
   # A different digest on main is STALE: rebind deliberately, never silently.
-  # CANDIDATE PIN (HOLD, not admitted): canonical-JSON digest of the @3 record at
-  # Quantum-L9/.github main f45e1d3407ef0a21f407f4eb82ccff349b70a17a (#353 merged as 3e2f48f),
-  # docs/candidates/autonomy-activation-successors/records/projection_profiles.append.yaml:75-185.
-  # Predecessor @2 (#196, 3dcdeaae, ADR-023): sha256:eeb6ccea…87c8. Re-pin steps:
-  # docs/campaigns/convergence-12-10/lanes/AUTO-REBIND-PRESTAGE.md.
-  profile_digest: 'sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026'
-  payload_schema: l9.projection.cursor-governance-operating-plane/v3
-  # CANDIDATE: the main revision carrying the unregistered candidate package; not admitted. On admission
-  # replace it with the admitted .github main SHA. (Predecessor @2: #196, 3dcdeaae.)
-  admitted_revision: 'f45e1d3407ef0a21f407f4eb82ccff349b70a17a'
+  profile_digest: 'sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8'
+  payload_schema: l9.projection.cursor-governance-operating-plane/v2
+  # Quantum-L9/.github#196, squash-merged to main as 3dcdeaae355b6de08562993f705084d7a3714bfd.
+  admitted_revision: '3dcdeaae355b6de08562993f705084d7a3714bfd'
   source_classes:
     - vocabulary
     - capabilities
@@ -65,17 +59,6 @@ admission:
         release record docs/semantic-foundation/v3.26.0 and ADR-023 at that revision; merged
         2026-10-22 on the repository owner's recorded instruction (merge-authority switch
         disabled, CANONICAL_LAW §6.2.16). RC-033 is not yet authored (ADR-023 records the gap).
-    # The @2 record above is history (and the G29 grandfather entry in
-    # verify_canonical_binding.py names it). No @3 record exists, so the subject is
-    # ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT) until the owner admits it; a
-    # consumer never authors the decision (L9-ADMISSION-001). On admission uncomment and fill
-    # from the admission record; authority_ref must cite `Quantum-L9/.github ADR-NNN` (G29).
-    # - candidate_ref: l9.projection/cursor-governance-operating-plane@3
-    #   candidate_digest: '<admitted profile_digest above>'
-    #   decision: admit
-    #   admitted_revision: '<admitted .github main SHA>'
-    #   authority_ref: >
-    #     Quantum-L9/.github ADR-NNN, Semantic Foundation vX.Y.Z, <admission PR and merge SHA>.
 constraints:
   upstream_canonical_content_is_read_only: true
   conformance_profile_owner: Quantum-L9/l9-conformance

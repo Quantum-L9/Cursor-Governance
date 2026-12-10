@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.2.0
-#   updated: 2026-12-10
+#   version: 1.1.0
+#   updated: 2026-11-12
 # The Cursor host's default projection binding: what every Cursor session reads without
 # opting in. SessionStart binds it automatically; no skill or command is involved.
 # It selects meaning; it grants no permission and admits nothing.
@@ -43,7 +43,7 @@ session_start:
 # (governance/authority-bindings/operating-plane-v2.yaml) and consumer adapter; this file
 # adds the domain projections on top of it and does not replace it.
 base:
-  ref: l9.projection/cursor-governance-operating-plane@3
+  ref: l9.projection/cursor-governance-operating-plane@2
   binding: governance/authority-bindings/operating-plane-v2.yaml
   adapter: ops/scripts/operating_plane_v2_projection.py
   required: true

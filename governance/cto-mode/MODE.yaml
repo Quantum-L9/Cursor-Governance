@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.11.0
-#   updated: 2026-12-10
+#   version: 1.10.0
+#   updated: 2026-12-07
 # Consumer-local contract for the opt-in CTO mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.cto-mode/v1
@@ -15,7 +15,7 @@ canonical: true
 organization_policy:
   binding: governance/authority-bindings/org-invariants.yaml
   role: cto
-  separate_from: l9.projection/cursor-governance-operating-plane@3
+  separate_from: l9.projection/cursor-governance-operating-plane@2
 authority:
   owner: Quantum-L9/Cursor-Governance
   scope: cto_mode_consumer_contract
@@ -47,11 +47,9 @@ selection:
   decided: >-
     2026-11-12, governed session session_017xwbxw3RduoWFP29VkobHR: the owner named
     l9.projection/technical-coordination@1 for this mode and then confirmed the seven
-    further canonical profiles below, each required. Doc 05 item A (2026-12-10) moves the
-    first to its successor l9.projection/technical-coordination@2 (adds L9-AUTONOMY-003 and
-    bounded_replanning); the selection is otherwise unchanged.
+    further canonical profiles below, each required.
   projections:
-    - ref: l9.projection/technical-coordination@2
+    - ref: l9.projection/technical-coordination@1
       binding: governance/projection-bindings/technical-coordination.yaml
       required: true
       purpose: Technical coordination role, integration responsibility, decision resolution and escalation

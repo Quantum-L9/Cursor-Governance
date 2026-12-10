@@ -39,7 +39,7 @@ Bound projections (all required):
 
 | Projection | Purpose |
 |---|---|
-| `l9.projection/technical-coordination@2` | Technical coordination role, integration responsibility, decision resolution and escalation |
+| `l9.projection/technical-coordination@1` | Technical coordination role, integration responsibility, decision resolution and escalation |
 | `l9.projection/architecture@1` | Architectural integrity, ownership boundaries, integration |
 | `l9.projection/governance@1` | Authority, delegation, permissions, escalation |
 | `l9.projection/evidence-provenance@1` | Verified progress, receipts, truthful completion |

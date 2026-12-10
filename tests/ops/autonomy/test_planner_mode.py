@@ -42,8 +42,8 @@ SELECTED = [
     CONTEXT,
 ]
 EXCLUDED = {
-    "l9.projection/cursor-governance-operating-plane@3",
-    "l9.projection/technical-coordination@2",
+    "l9.projection/cursor-governance-operating-plane@2",
+    "l9.projection/technical-coordination@1",
     "l9.projection/coding-agent-execution@1",
     "l9.projection/strategic-planner-value@1",
     "l9.projection/strategic-planner-interaction@1",

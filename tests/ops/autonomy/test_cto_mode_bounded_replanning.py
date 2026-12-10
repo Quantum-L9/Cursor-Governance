@@ -1,4 +1,4 @@
-"""P5: the CTO effective view carries bounded replanning by reference to L9-AUTONOMY-003.
+"""P5: the CTO effective view carries bounded replanning by reference to L9-AUTONOMY-002.
 
 The entry is read from the loaded technical-coordination composed view (never hand-written),
 cited by invariant id and the bundle's authority path@revision, and a technical-coordination
@@ -24,8 +24,8 @@ import cto_mode  # noqa: E402
 import projection_mode  # noqa: E402
 
 SID = "session-p5"
-TC = "l9.projection/technical-coordination@2"
-INVARIANT = "L9-AUTONOMY-003"
+TC = "l9.projection/technical-coordination@1"
+INVARIANT = "L9-AUTONOMY-002"
 TC_BUNDLE = REPO / "generated/governance/technical_coordination"
 
 
@@ -57,7 +57,7 @@ def test_active_carries_bounded_replanning_from_the_bound_projection(tmp_path: P
     assert entry["invariant"] == INVARIANT
     # The statement is the projected text, byte for byte: no paraphrased second copy.
     assert entry["statement"] == _bound_statement()
-    assert "evidence-backed trigger" in entry["statement"]
+    assert "affected dependency closure" in entry["statement"]
     assert entry["projection"] == TC
     assert entry["projection_ref"] == f"{TC}#l9.source/invariants@1"
     lock = json.loads((TC_BUNDLE / "bundle.lock.json").read_text())
@@ -73,8 +73,8 @@ def test_active_carries_bounded_replanning_from_the_bound_projection(tmp_path: P
 
 def test_the_law_text_is_not_written_in_the_mode() -> None:
     source = (REPO / "ops/autonomy/cto_mode.py").read_text()
-    assert "evidence-backed trigger" not in source
-    assert "evidence-backed trigger" not in (REPO / "governance/cto-mode/MODE.yaml").read_text()
+    assert "affected dependency closure" not in source
+    assert "affected dependency closure" not in (REPO / "governance/cto-mode/MODE.yaml").read_text()
 
 
 def test_contract_operating_protocol_is_unchanged_beside_it(tmp_path: Path) -> None:

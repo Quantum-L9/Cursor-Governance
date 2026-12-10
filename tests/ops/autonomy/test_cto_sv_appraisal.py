@@ -74,11 +74,9 @@ def test_active_view_carries_exactly_the_two_boundary_appraisals(tmp_path: Path)
         assert entry["numeric_score"] is False and entry["grants_permission"] is False
     assert entries[MASTER]["requires"] == "cross_repository_choice"
     reporting = entries[REPORTING]
-    # The affected-closure scope stays L9-AUTONOMY-002; the replanning entry it attaches to
-    # is L9-AUTONOMY-003 (doc 05 item B).
     assert reporting["closure_invariant"] == "L9-AUTONOMY-002"
     assert reporting["attached_to"] == "bounded_replanning"
-    assert projected["bounded_replanning"]["invariant"] == "L9-AUTONOMY-003"
+    assert projected["bounded_replanning"]["invariant"] == "L9-AUTONOMY-002"
     # The contract's own operating_protocol stays exactly the contract's.
     assert report["operating_protocol"] == cto_mode.load_contract()["operating_protocol"]
 
