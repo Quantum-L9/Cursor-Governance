@@ -1,5 +1,5 @@
 {
-  "generation_id": "d9732c9486d1785017531056d30fe905deffc016d2d755cccc9e22f30c4f3c8a",
+  "generation_id": "0b27c9eee9af8c3a389e64ed01aea61490ffc17b7e57b5da56ee1dfaf91f7142",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -384,7 +384,16 @@
           "release the lock",
           "release the phase lock",
           "phase lock",
-          "l4 release"
+          "l4 release",
+          "release job",
+          "release workflow",
+          "release run failed",
+          "failed",
+          "failing",
+          "debug",
+          "investigate",
+          "red",
+          "ci"
         ],
         "positive_signals": [
           "/l9-release-publication",
@@ -1606,6 +1615,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "a33cfb85fff8b100cd95e171864680427cc9a4fd4252998ea7eef7c935727c71",
+  "source_manifest_sha256": "93861aaca2bce631389039bdb0474aa3682da47e8545c91ebfa229b3fe21c1f1",
   "source_skill_corpus_sha256": "4cba4832825c1125e1ad798055265ab0b49159c212783e4f05ca17e92a1b602d"
 }

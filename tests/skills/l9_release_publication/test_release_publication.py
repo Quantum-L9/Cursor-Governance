@@ -486,6 +486,12 @@ def test_release_requests_route_to_this_skill(prompt):
         "write the release notes for 3.4.7",
         "release the phase lock on memory",
         "python3 ops/autonomy/l4_local.py authorize-release",
+        # audit #1837 F1: CI and workflow investigation is not a release request
+        "the release job failed in CI, investigate",
+        "debug the release workflow",
+        "why is the release run red",
+        "CI is failing on the release job",
+        "investigate the failed release for l9-graphiti-memory",
     ],
 )
 def test_non_release_prompts_do_not_route_here(prompt):

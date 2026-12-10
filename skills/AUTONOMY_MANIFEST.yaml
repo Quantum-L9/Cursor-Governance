@@ -581,6 +581,15 @@ claude_routing:
     - release the phase lock
     - phase lock
     - l4 release
+    - release job
+    - release workflow
+    - release run failed
+    - failed
+    - failing
+    - debug
+    - investigate
+    - red
+    - ci
     supporting: []
   - id: memory_consumer_rebind
     primary: l9-memory-consumer-rebind

@@ -144,7 +144,7 @@
     "pr_remediation_until_green": "sha256:53063846d19c7a8d4425a75f06cc1f73ce386c3be9aef86fb3b10ef2ca669fc8",
     "prompt_engineering": "sha256:6b5be160f11ce1c416fe8fc6d85a3bad490d64c2235e055043e1c26253bb4e82",
     "recursive_optimization": "sha256:a1e1054bfb315aba150efc236e9eae6ed2bbccd50da4d851e5c91416c5e8ef2e",
-    "release_publication": "sha256:2374263869fc7529b7d1780c18af4647caaf60793bf7917f00f7ae72bbc22cc3",
+    "release_publication": "sha256:fe92980d9e2b66dd964e78a3b633e2c277435d7ca8fc05f985b5f4c836db4e83",
     "repo_birth": "sha256:0786153e2cc60cedffb32cfdf48fc5fa27f5462f1bcf90068e8d567fdb585401",
     "repo_sync_ff": "sha256:dccb88615f3bac6658078df0cc35404dfe7cc87471b6b49012ae724a3010bae1",
     "secrets": "sha256:7aff35f09a77c8a5f4798769d279687cd9ddf365cef29c186b665e1c041fb503",
