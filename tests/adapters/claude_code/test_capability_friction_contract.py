@@ -68,12 +68,14 @@ def test_canonical_memory_operations_are_no_prompt() -> None:
         assert {prefix + tool for tool in required} <= allow
 
 
-# The account connector reaches Claude Code under two names. The terminal CLI
-# fetches claude.ai connectors itself and names their tools
+# The account connector's one nameable prefix. The terminal CLI fetches
+# claude.ai connectors itself and names their tools
 # mcp__claude_ai_<server>__<tool>, spaces and punctuation other than '-'
 # becoming '_' (code.claude.com/docs/en/permissions, MCP). Cloud sessions get
-# connectors from the cloud host; mcp__L9-Memory__ is kept for that path.
-HOSTED_MEMORY_PREFIXES = ("mcp__L9-Memory__", "mcp__claude_ai_L9-Memory__")
+# connectors from the cloud host as mcp__<connector-uuid>__<tool>, an opaque
+# account-specific id no allow rule can name (see the opaque-prefix tests below
+# and docs/campaigns/convergence-12-10/lanes/CONNECTOR-PREFIX.md).
+HOSTED_MEMORY_PREFIXES = ("mcp__claude_ai_L9-Memory__",)
 
 
 def test_relay_connector_calls_are_no_prompt_on_the_hosted_connector() -> None:
@@ -112,16 +114,28 @@ def test_hosted_connector_keeps_admin_and_generic_ingest_denied() -> None:
             assert prefix + tool not in allow
 
 
-def test_hosted_connector_prefixes_carry_identical_permissions() -> None:
-    """The CLI and cloud names of one connector must not drift apart."""
-    permissions = _settings(TEMPLATE)["permissions"]
-    cloud, cli = HOSTED_MEMORY_PREFIXES
-    for key in ("allow", "deny"):
-        entries = permissions[key]  # type: ignore[index]
-        on_cloud = {e[len(cloud) :] for e in entries if e.startswith(cloud)}
-        on_cli = {e[len(cli) :] for e in entries if e.startswith(cli)}
-        assert on_cloud, f"{key}: no {cloud} entries"
-        assert on_cloud == on_cli, f"{key}: {sorted(on_cloud ^ on_cli)}"
+#: Recorded as the cloud form pending a proof step; no surface ever showed it
+#: (the cloud host uses mcp__<connector-uuid>__), so it was retired by
+#: CONNECTOR-PREFIX and must not come back as a rule naming no real surface.
+RETIRED_CLOUD_PREFIX = "mcp__L9-Memory__"
+
+
+def test_retired_cloud_prefix_carries_no_permission_entry() -> None:
+    for path in (TEMPLATE, PROJECTED):
+        permissions = _settings(path)["permissions"]
+        for key in ("allow", "deny"):
+            stale = [
+                e
+                for e in permissions[key]  # type: ignore[index]
+                if e.startswith(RETIRED_CLOUD_PREFIX)
+            ]
+            assert not stale, f"{path.name} {key}: {stale}"
+
+
+def test_readiness_recognizes_exactly_the_pinned_named_prefixes() -> None:
+    import emit_claude_readiness as er  # noqa: PLC0415
+
+    assert set(er.CONNECTOR_TOOL_PREFIXES) == set(HOSTED_MEMORY_PREFIXES)
 
 
 #: Tool names observed in a hosted cloud session on 2026-12-10: claude.ai
