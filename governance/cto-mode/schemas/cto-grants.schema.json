@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "l9/cto-grants/v1",
   "title": "L9 CTO path grants v1",
-  "description": "Paths a master CTO grants the lane CTOs of one campaign (CTO-PATHS-GRANT). Lives at docs/campaigns/<campaign>/cto-grants.json and is authored by the master by pull request; coding_agent_binding_gate.py reads it only as committed at the fetched origin/main (git show origin/main:<path>), never from a working tree or an environment variable. A grant is honoured only for its grantee and only when its grantor is that grantee's registered reports-to (session_role.py register-cto); a self-grant, an unreadable origin/main, a missing or malformed file, or an unresolved campaign grants nothing. Grants no permission beyond those paths.",
+  "description": "Paths a master CTO grants the lane CTOs of one campaign (CTO-PATHS-GRANT). Lives at docs/campaigns/<campaign>/cto-grants.json and is authored by the master by pull request; coding_agent_binding_gate.py reads it only as committed at the fetched origin/main (git show origin/main:<path>), never from a working tree or an environment variable. A grant is honoured only for its grantee and only when its grantor is that grantee's registered reports-to (session_role.py register-cto); a self-grant, an unreadable origin/main, a missing or malformed file, or an unresolved campaign grants nothing. Grants no permission beyond those paths. The optional auditors list (AUD-PATCH-ROUTE) names the auditors the campaign's CTO launched: coding_agent_binding_gate.py accepts an auditor's commit that a builder applies with git am only when its Claude-Session trailer names an entry whose cto_session is that builder's CTO and whose author is the commit's author. An entry added by the auditor's own commit (self-registration) counts for nothing, and a missing list makes the route unavailable.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "campaign", "grants"],
@@ -16,6 +16,12 @@
     "grants": {
       "type": "array",
       "items": { "$ref": "#/$defs/grant" }
+    },
+    "auditors": {
+      "description": "Auditors the campaign's CTO launched. Written by a docs-only PR from one of that CTO's builders, on the CTO's instruction; never by the auditor itself.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/auditor" }
     }
   },
   "$defs": {
@@ -33,6 +39,33 @@
           "items": { "type": "string", "minLength": 1 }
         },
         "granted_at": { "type": "string", "minLength": 1 }
+      }
+    },
+    "auditor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session", "cto_session", "author", "brief_sha256"],
+      "properties": {
+        "session": {
+          "description": "The auditor's session id, as its commits' Claude-Session trailer names it.",
+          "type": "string",
+          "pattern": "^session_[A-Za-z0-9]+$"
+        },
+        "cto_session": {
+          "description": "The CTO that launched the auditor; the route serves only that CTO's builders.",
+          "type": "string",
+          "pattern": "^session_[A-Za-z0-9]+$"
+        },
+        "author": {
+          "description": "The git author identity of the auditor's commits, as 'Name <email>'.",
+          "type": "string",
+          "minLength": 1
+        },
+        "brief_sha256": {
+          "description": "sha256 of the auditor's launch record brief.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
       }
     }
   }

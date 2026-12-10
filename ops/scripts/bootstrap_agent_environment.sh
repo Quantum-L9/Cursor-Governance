@@ -7,7 +7,7 @@
 # NOT specific to one vendor's config format:
 #
 #   1. locked toolchain from uv.lock          (ensure_uv_environment.sh)
-#   2. canonical checker binaries             (gitleaks / uvx / pre-commit)
+#   2. canonical checker binaries             (gh + gitleaks from Core locks / uvx / pre-commit)
 #   3. capability plane                       RETIRED — never call bootstrap_agent_env.sh here
 #   4. repository-scoped identity             (Graphiti group, Sonar project)
 #   5. shared local git excludes
@@ -44,7 +44,6 @@ WORKSPACE="$PWD"
 SURFACE="${L9_GOVERNANCE_SURFACE:-unknown}"
 CHECK=0
 QUIET=0
-GITLEAKS_PIN="8.24.3"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -221,43 +220,74 @@ if ! command -v uvx >/dev/null 2>&1 && ! command -v uv >/dev/null 2>&1; then
   DEGRADED=$((DEGRADED + 1))
 fi
 
-if ! command -v gitleaks >/dev/null 2>&1 && [ "$CHECK" != "1" ]; then
-  say "installing gitleaks $GITLEAKS_PIN (canonical pin: l9-ci-core security.yml)"
-  gl_arch=$(uname -m)
-  case "$gl_arch" in
-    x86_64|amd64) gl_arch=x64 ;;
-    aarch64|arm64) gl_arch=arm64 ;;
-    *) gl_arch="" ;;
-  esac
-  gl_os=$(uname -s | tr '[:upper:]' '[:lower:]')
-  if [ -n "$gl_arch" ] && { [ "$gl_os" = "linux" ] || [ "$gl_os" = "darwin" ]; }; then
-    gl_url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_PIN}/gitleaks_${GITLEAKS_PIN}_${gl_os}_${gl_arch}.tar.gz"
-    gl_tmp=$(mktemp -d)
-    if curl -fsSL --proto '=https' --tlsv1.2 "$gl_url" -o "$gl_tmp/gitleaks.tar.gz" 2>/dev/null \
-      && tar -xzf "$gl_tmp/gitleaks.tar.gz" -C "$gl_tmp" gitleaks 2>/dev/null; then
-      gl_dest="$HOME/.local/bin"
-      mkdir -p "$gl_dest"
-      install -m 0755 "$gl_tmp/gitleaks" "$gl_dest/gitleaks" 2>/dev/null \
-        || cp "$gl_tmp/gitleaks" "$gl_dest/gitleaks"
-      chmod +x "$gl_dest/gitleaks" 2>/dev/null || true
-      case ":$PATH:" in *":$gl_dest:"*) : ;; *) PATH="$gl_dest:$PATH"; export PATH ;; esac
-    else
-      warn "gitleaks download failed — secret scanning will SKIP (allowlist github.com)"
+# gh and gitleaks at Core's locked versions (#1389). Core owns the pins
+# (l9-ci-core #438 binary locks, vendored byte for byte with a source record);
+# ops/scripts/core_binary_lock.py installs only an asset whose sha256 is the
+# lock's, refuses a mismatch with nothing installed, and keeps a verified asset
+# cached, so the cached cloud environment downloads once and later sessions
+# install offline. A binary on PATH at any other version is not accepted. The
+# lock-managed bin dir goes first on PATH so it shadows an image-provided copy.
+CBL="$GOV_DIR/ops/scripts/core_binary_lock.py"
+cbl_bin="$HOME/.local/bin"
+case ":$PATH:" in *":$cbl_bin:"*) : ;; *) PATH="$cbl_bin:$PATH"; export PATH ;; esac
+if [ -f "$CBL" ]; then
+  for cbl_tool in gitleaks gh; do
+    if cbl_ok=$("$GOV_PY" -B "$CBL" check "$cbl_tool" 2>&1); then
+      say "${cbl_ok#OK: }"
+      continue
     fi
-    rm -rf "$gl_tmp"
-  else
-    warn "no gitleaks build for ${gl_os}/${gl_arch} — secret scanning will SKIP"
-  fi
-fi
-
-if command -v gitleaks >/dev/null 2>&1; then
-  gl_have=$(gitleaks version 2>/dev/null | head -1 | awk '{print $NF}')
-  say "gitleaks: ${gl_have:-unknown} (canonical pin $GITLEAKS_PIN)"
-  [ -n "$gl_have" ] && [ "$gl_have" != "$GITLEAKS_PIN" ] \
-    && warn "gitleaks $gl_have != canonical pin $GITLEAKS_PIN"
+    if [ "$CHECK" != "1" ]; then
+      say "installing $cbl_tool from Core's binary lock (digest-verified)"
+      if cbl_out=$("$GOV_PY" -B "$CBL" install "$cbl_tool" 2>&1); then
+        say "$(printf '%s\n' "$cbl_out" | tail -n 1 | sed 's/^OK: //')"
+        continue
+      fi
+      warn "$cbl_tool NOT installed from Core's lock: ${cbl_out#ERROR: }"
+    else
+      warn "${cbl_ok#ERROR: }"
+    fi
+    [ "$cbl_tool" = gitleaks ] && warn "  the canonical gate will SKIP secret scanning (reported, not hidden)"
+    DEGRADED=$((DEGRADED + 1))
+  done
+elif command -v gitleaks >/dev/null 2>&1; then
+  warn "core_binary_lock.py missing — gitleaks present but its Core lock cannot be verified"
 else
   warn "gitleaks ABSENT — the canonical gate will SKIP secret scanning (reported, not hidden)"
   DEGRADED=$((DEGRADED + 1))
+fi
+
+# l9-semantic-compiler at the consumer pin (#931). The pin is the producer revision
+# every committed bundle lock records (ops/scripts/semantic_compiler_pin.py); nothing
+# here writes or chooses one. The compiler repository is private, so the source is a
+# session-attached checkout of Quantum-L9/l9-semantic-compiler-engine (beside the
+# workspace, inside it, or L9_SEMANTIC_COMPILER_SRC). An absent compiler with no
+# source is reported, not counted: most sessions never produce a projection bundle.
+# An install that fails, or a compiler that is installed but off the pin, is DEGRADED.
+SC_PIN="$GOV_DIR/ops/scripts/semantic_compiler_pin.py"
+if [ -f "$SC_PIN" ]; then
+  if sc_ok=$("$GOV_PY" -B "$SC_PIN" check 2>&1); then
+    say "${sc_ok#OK: }"
+  else
+    sc_src=""
+    for sc_try in "${L9_SEMANTIC_COMPILER_SRC:-}" \
+      "$(dirname "$WORKSPACE")/l9-semantic-compiler-engine" \
+      "$WORKSPACE/l9-semantic-compiler-engine"; do
+      [ -n "$sc_try" ] && [ -e "$sc_try/.git" ] && { sc_src="$sc_try"; break; }
+    done
+    if [ "$CHECK" != "1" ] && [ -n "$sc_src" ]; then
+      if sc_out=$("$GOV_PY" -B "$SC_PIN" install --source "$sc_src" 2>&1); then
+        say "$(printf '%s\n' "$sc_out" | tail -n 1 | sed 's/^OK: //')"
+      else
+        warn "l9-semantic-compiler install from $sc_src FAILED: $sc_out"
+        DEGRADED=$((DEGRADED + 1))
+      fi
+    elif printf '%s' "$sc_ok" | grep -q "ABSENT"; then
+      say "${sc_ok#ERROR: } — attach Quantum-L9/l9-semantic-compiler-engine to install it"
+    else
+      warn "l9-semantic-compiler is off the consumer pin: ${sc_ok#ERROR: }"
+      DEGRADED=$((DEGRADED + 1))
+    fi
+  fi
 fi
 
 # pre-commit is the CANONICAL_LAW §12 `make pr` gate, on every surface.

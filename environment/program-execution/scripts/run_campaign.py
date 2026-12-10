@@ -1070,15 +1070,23 @@ def campaign_stack_base(
         recorded = module.read_record(pec_workspace)
         if recorded is not None:
             return recorded
+        # Inside the PEC container there is no GitHub credential: the host
+        # resolved the base and passed it in (PE-STACK-BASE-HOST). That record
+        # is the resolver; it answers only for the base it was resolved for.
+        stack_on = os.environ.get(STACK_ON_ENV)
+        host_record = os.environ.get(module.HOST_RECORD_ENV, "")
+        if host_record and resolver is None:
+            resolver = module.host_resolver(host_record)
+            stack_on = stack_on or module.host_stack_on(host_record)
         if not isinstance(campaign_source, dict):
-            if os.environ.get(STACK_ON_ENV, "").strip():
+            if (stack_on or "").strip():
                 raise module.StackError(
                     "STACK_BASE_UNDECLARABLE",
                     f"{STACK_ON_ENV} is set but this campaign input has no campaign source",
                 )
             return None
         resolved = campaign_input_module().stack_base(
-            campaign_source, stack_on=os.environ.get(STACK_ON_ENV), resolver=resolver
+            campaign_source, stack_on=stack_on, resolver=resolver
         )
     except module.StackError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
@@ -1626,6 +1634,97 @@ def _bind_exclusive_remote_lineage(
 
 #: Where the donor workspace's HEAD is fetched into an exclusive target clone.
 DONOR_HEAD_REF = "refs/l9/donor/HEAD"
+
+
+#: Where a campaign's declared evidence refs are fetched (#1448).
+EVIDENCE_REF_PREFIX = "refs/l9/evidence/"
+_EVIDENCE_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_EVIDENCE_PULL = re.compile(r"^pull/[1-9][0-9]*/head$")
+_EVIDENCE_BRANCH = re.compile(r"^refs/heads/[A-Za-z0-9._/-]+$")
+_EVIDENCE_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+
+
+def declared_evidence_refs(document: Any) -> list[tuple[str, str]]:
+    """The campaign source's ``evidence_refs`` as ``(name, ref)`` pairs.
+
+    The schema refuses a malformed entry at intake. This re-checks at run time,
+    because a resumed or hook-supplied document did not necessarily pass intake,
+    and a ref this function cannot read must not be skipped silently.
+    """
+    if not isinstance(document, Mapping):
+        return []
+    entries = document.get("evidence_refs")
+    if entries is None:
+        return []
+    if not isinstance(entries, list):
+        raise CampaignError(
+            "campaign source evidence_refs must be a list", error_code="EVIDENCE_REF_INVALID"
+        )
+    declared: list[tuple[str, str]] = []
+    for entry in entries:
+        name = str(entry.get("name") or "") if isinstance(entry, Mapping) else ""
+        ref = str(entry.get("ref") or "") if isinstance(entry, Mapping) else ""
+        if not _EVIDENCE_NAME.match(name) or not (
+            _EVIDENCE_PULL.match(ref) or _EVIDENCE_BRANCH.match(ref) or _EVIDENCE_COMMIT.match(ref)
+        ):
+            raise CampaignError(
+                f"campaign source evidence_refs entry is invalid: {entry!r}",
+                error_code="EVIDENCE_REF_INVALID",
+            )
+        if any(name == seen for seen, _ in declared):
+            raise CampaignError(
+                f"campaign source evidence_refs declares {name!r} more than once",
+                error_code="EVIDENCE_REF_INVALID",
+            )
+        declared.append((name, ref))
+    return declared
+
+
+def fetch_evidence_refs(dest: Path, document: Any) -> dict[str, str]:
+    """Fetch every declared evidence ref from origin into ``refs/l9/evidence/<name>``.
+
+    Returns ``{name: sha}``. Task worktrees are linked worktrees of ``dest`` and
+    share its refs, so one fetch here serves every task. A ref origin cannot
+    serve is a CampaignError, never a skip: a task that cites it would
+    otherwise run without its evidence (#1448).
+    """
+    declared = declared_evidence_refs(document)
+    if not declared:
+        return {}
+    if not is_git_repo(dest):
+        raise CampaignError(
+            f"cannot fetch evidence refs: {dest} is not a git repository",
+            error_code="EVIDENCE_REF_UNAVAILABLE",
+        )
+    fetched: dict[str, str] = {}
+    for name, ref in declared:
+        local = f"{EVIDENCE_REF_PREFIX}{name}"
+        source = f"refs/{ref}" if _EVIDENCE_PULL.match(ref) else ref
+        result = run_cmd(
+            ["git", "-C", str(dest), "fetch", "--no-tags", "origin", f"+{source}:{local}"],
+            timeout=CLONE_TIMEOUT_S,
+            env=git_env(),
+        )
+        if result.returncode != 0:
+            raise CampaignError(
+                f"cannot fetch evidence ref {name!r} ({ref}) from origin into {dest}: "
+                f"{(result.stderr or result.stdout).strip()}",
+                error_code="EVIDENCE_REF_UNAVAILABLE",
+            )
+        head = run_cmd(
+            ["git", "-C", str(dest), "rev-parse", "--verify", "--quiet", f"{local}^{{commit}}"],
+            timeout=GIT_TIMEOUT_S,
+            env=git_env(),
+        )
+        sha = (head.stdout or "").strip()
+        if head.returncode != 0 or not sha:
+            raise CampaignError(
+                f"evidence ref {name!r} ({ref}) did not resolve to a commit in {dest}",
+                error_code="EVIDENCE_REF_UNAVAILABLE",
+            )
+        fetched[name] = sha
+        log(f"evidence ref {name} {ref}@{sha}")
+    return fetched
 
 
 def fetch_donor_head(dest: Path, donor: Path | None, repository_id: str) -> str:
@@ -2374,18 +2473,8 @@ def default_make_pr(pec_workspace: Path, campaign_id: str) -> dict[str, Any]:
     SSOT `make pr`; this runner only hands it the verified tree.
     """
     module = _load_script("campaign_publish", PE_ROOT / "scripts" / "campaign_publish.py")
-    launch_path = pec_workspace / "runtime" / "LAUNCH.json"
-    try:
-        launch = json.loads(launch_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise CampaignError(f"cannot publish: launch pointer unreadable at {launch_path}") from exc
-    target = Path(str(launch.get("target_worktree") or launch.get("target_tree") or ""))
-    blueprint = Path(str(launch.get("blueprint") or ""))
-    if not target.is_dir() or not blueprint.is_dir():
-        raise CampaignError(
-            f"cannot publish: launch pointer names no target/blueprint ({launch_path})"
-        )
-    authority, _invocation = admit_operator_invocation()
+    target, blueprint = _launch_target(pec_workspace)
+    authority, _invocation = admit_invocation()
     try:
         return module.publish_campaign(
             pec_workspace=pec_workspace,
@@ -2415,18 +2504,142 @@ def publication_stack(pec_workspace: Path) -> dict[str, Any] | None:
         raise CampaignError(str(exc), error_code=exc.code) from exc
 
 
+LAUNCH_PATH_UNRESOLVED = "LAUNCH_PATH_UNRESOLVED"
+LAUNCH_WORKTREE_REPAIR_FAILED = "LAUNCH_WORKTREE_REPAIR_FAILED"
+
+
+def _launch_root_map(launch: dict[str, Any], pec_workspace: Path) -> tuple[Path, Path] | None:
+    """``(recorded .l9 root, this machine's .l9 root)`` when the pointer was written elsewhere.
+
+    A PEC container mounts the host run directory at its HOME, so a pointer it
+    wrote names ``/pec/home/.l9/...`` while the host finds that same pointer
+    under ``<run_dir>/.l9``. The pointer's own ``pec_workspace``
+    (``<root>/programs/<cid>``) names the root it was written under; where the
+    pointer was read from names this machine's. None when they are the same
+    place (a container-native publish), or when the recorded workspace does not
+    have that shape, so nothing is re-rooted and an absent path is refused.
+    """
+    recorded = str(launch.get("pec_workspace") or "").strip()
+    if not recorded:
+        return None
+    recorded_ws = Path(recorded)
+    actual_ws = pec_workspace.resolve()
+    if not recorded_ws.is_absolute() or recorded_ws == actual_ws:
+        return None
+    if recorded_ws.exists() and recorded_ws.resolve() == actual_ws:
+        return None
+    if recorded_ws.parts[-2:] != actual_ws.parts[-2:] or actual_ws.parent.name != "programs":
+        return None
+    return recorded_ws.parent.parent, actual_ws.parent.parent
+
+
+def _launch_dir(
+    raw: str, field: str, root_map: tuple[Path, Path] | None, launch_path: Path
+) -> Path:
+    """The directory ``raw`` names on this machine, re-rooted when the pointer was written
+    elsewhere. Refused (LAUNCH_PATH_UNRESOLVED) when it cannot be resolved; never guessed."""
+    if not raw:
+        raise CampaignError(
+            f"cannot publish: launch pointer names no {field} ({launch_path}); "
+            f"{LAUNCH_PATH_UNRESOLVED}",
+            error_code=LAUNCH_PATH_UNRESOLVED,
+        )
+    path = Path(raw)
+    if root_map is not None:
+        # The pointer was written elsewhere, so its paths name that machine, not this
+        # one. Only a path inside the recorded root has a meaning here, and only once
+        # re-rooted: a path outside it, or one whose ``..`` climbs out of it, is never
+        # looked up on this filesystem, even when something happens to exist there.
+        recorded_root, host_root = root_map
+        if not path.is_absolute() or ".." in path.parts or not path.is_relative_to(recorded_root):
+            raise CampaignError(
+                f"cannot publish: launch pointer {field} {raw} is not inside the root "
+                f"{recorded_root} the pointer was written under, so it names nothing on this "
+                f"machine ({launch_path}); refusing to guess; {LAUNCH_PATH_UNRESOLVED}",
+                error_code=LAUNCH_PATH_UNRESOLVED,
+            )
+        mapped = host_root / path.relative_to(recorded_root)
+        if not mapped.resolve().is_relative_to(host_root.resolve()):
+            raise CampaignError(
+                f"cannot publish: launch pointer {field} {raw} re-roots to {mapped}, which "
+                f"resolves outside the run root {host_root} ({launch_path}); "
+                f"{LAUNCH_PATH_UNRESOLVED}",
+                error_code=LAUNCH_PATH_UNRESOLVED,
+            )
+        if mapped.is_dir():
+            return mapped
+        raise CampaignError(
+            f"cannot publish: launch pointer {field} {raw} re-roots from {recorded_root} "
+            f"to {mapped}, which is not a directory on this machine ({launch_path}); "
+            f"{LAUNCH_PATH_UNRESOLVED}",
+            error_code=LAUNCH_PATH_UNRESOLVED,
+        )
+    if path.is_dir():
+        return path
+    raise CampaignError(
+        f"cannot publish: launch pointer {field} {raw} is not a directory on this machine, "
+        "and the pointer records no pec_workspace this machine can re-root from "
+        f"({launch_path}); refusing to guess; {LAUNCH_PATH_UNRESOLVED}",
+        error_code=LAUNCH_PATH_UNRESOLVED,
+    )
+
+
+def _repair_relocated_worktrees(target: Path, pec_workspace: Path) -> None:
+    """Re-link the integration worktrees a relocated run carries to this machine's paths.
+
+    ``git worktree add`` inside the container wrote absolute container paths into
+    both links (the target's ``.git/worktrees/<name>/gitdir`` and the worktree's
+    ``.git`` file); on the host they name nothing, and the publisher would refuse
+    the worktree as foreign. ``git worktree repair <path>`` run in the moved main
+    worktree re-establishes both directions. Only worktrees under this campaign's
+    ``integration/`` are touched; a failed repair refuses publication.
+    """
+    integration = pec_workspace / "integration"
+    linked = sorted(p for p in integration.glob("*") if (p / ".git").is_file())
+    if not linked:
+        return
+    repaired = run_cmd(
+        ["git", "-C", str(target), "worktree", "repair", *(str(p) for p in linked)],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    if repaired.returncode != 0:
+        raise CampaignError(
+            f"cannot publish: git worktree repair in {target} failed for the relocated "
+            f"integration worktrees: {(repaired.stderr or repaired.stdout).strip()}; "
+            f"{LAUNCH_WORKTREE_REPAIR_FAILED}",
+            error_code=LAUNCH_WORKTREE_REPAIR_FAILED,
+        )
+
+
 def _launch_target(pec_workspace: Path) -> tuple[Path, Path]:
+    """The target checkout and Blueprint the launch pointer names, on this machine.
+
+    The one LAUNCH.json reader for publication: the runner's pr stage
+    (``campaign.until: pr``, inside the container) and ``pec-publish`` on the
+    host both come here. A pointer written in a PEC container is re-rooted from
+    the container's ``.l9`` to the host run directory's (``_launch_root_map``),
+    including pointers written before this re-rooting existed, and its
+    integration worktrees are re-linked; a container-native pointer is used as
+    written. Verification and stack proof stay with campaign_publish.
+    """
     launch_path = pec_workspace / "runtime" / "LAUNCH.json"
     try:
         launch = json.loads(launch_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise CampaignError(f"cannot publish: launch pointer unreadable at {launch_path}") from exc
-    target = Path(str(launch.get("target_worktree") or launch.get("target_tree") or ""))
-    blueprint = Path(str(launch.get("blueprint") or ""))
-    if not target.is_dir() or not blueprint.is_dir():
-        raise CampaignError(
-            f"cannot publish: launch pointer names no target/blueprint ({launch_path})"
-        )
+    if not isinstance(launch, dict):
+        raise CampaignError(f"cannot publish: launch pointer unreadable at {launch_path}")
+    root_map = _launch_root_map(launch, pec_workspace)
+    target = _launch_dir(
+        str(launch.get("target_worktree") or launch.get("target_tree") or ""),
+        "target",
+        root_map,
+        launch_path,
+    )
+    blueprint = _launch_dir(str(launch.get("blueprint") or ""), "blueprint", root_map, launch_path)
+    if root_map is not None:
+        _repair_relocated_worktrees(target, pec_workspace)
     return target, blueprint
 
 
@@ -2439,7 +2652,7 @@ def default_publish_task(pec_workspace: Path, campaign_id: str, task_id: str) ->
     """
     module = campaign_publish_module()
     target, blueprint = _launch_target(pec_workspace)
-    authority, _invocation = admit_operator_invocation()
+    authority, _invocation = admit_invocation()
     try:
         return module.publish_task(
             pec_workspace=pec_workspace,
@@ -7300,45 +7513,36 @@ def _campaign_authority_module() -> Any:
     return _load_script("pe_campaign_authority", PE_ROOT / "scripts/campaign_authority.py")
 
 
-def admit_operator_invocation() -> tuple[dict[str, Any], dict[str, Any]]:
-    """The profile's campaign authority and the operator's invocation for this run.
+def admit_invocation() -> tuple[dict[str, Any], dict[str, Any]]:
+    """The profile's campaign authority and the record of who invoked this run.
 
-    Program Execution is connected to the Autonomy Surface Profile and runs
-    only at the stage that profile names. At the `manual` stage that means an
-    explicit operator statement for every run -- fresh or resumed -- so the
-    runner refuses here, before it compiles, writes or executes anything.
+    Program Execution runs only at the stage the Autonomy Surface Profile names
+    (an absent block or an unknown stage still executes nothing). Who invokes
+    it is not a gate (CL16, operator decision 2026-12-08): any agent instructed
+    to use it may. The invocation record is traceability only; it never
+    refuses.
     """
     module = _campaign_authority_module()
     try:
         authority = module.load_campaign_authority(GOV_ROOT)
-        invocation = module.operator_invocation(authority)
     except module.CampaignAuthorityError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
-    return authority, invocation
-
-
-def require_coding_agent_mode(authority: dict[str, Any]) -> dict[str, Any]:
-    """The operator's /coding-agent session mode, or CODING_AGENT_MODE_OFF."""
-    module = _campaign_authority_module()
-    try:
-        return module.coding_agent_mode(authority)
-    except module.CampaignAuthorityError as exc:
-        raise CampaignError(str(exc), error_code=exc.code) from exc
+    return authority, module.invocation_record(authority)
 
 
 def default_bind_projection(authority: dict[str, Any]) -> dict[str, Any]:
-    """Bind at bootstrap and resume, only while the operator has /coding-agent on.
+    """Bind the run to the admitted coding-agent execution projection.
 
-    The session mode is read first (CODING_AGENT_MODE_OFF unless ACTIVE), the
-    pipeline then binds through the profile's own status reader, and the two
-    must name the same bundle revision and view digests
-    (CODING_AGENT_MODE_MISMATCH). Live path never honors a skip env; tests
-    inject Hooks.bind_projection.
+    The projection is a property of the run and its workers' contract, not of
+    the invoking session: the invoker's own /coding-agent mode is no
+    precondition (CL16). The binding is still refused unless the profile's own
+    status reader verifies the bundle as admitted and current, and a resume
+    under a different bundle is refused (PROJECTION_BINDING_DRIFT). Live path
+    never honors a skip env; tests inject Hooks.bind_projection.
     """
     module = _campaign_authority_module()
     try:
-        mode = module.coding_agent_mode(authority)
-        return module.bind_with_mode(module.bind_coding_projection(GOV_ROOT, authority), mode)
+        return module.bind_coding_projection(GOV_ROOT, authority)
     except module.CampaignAuthorityError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
 
@@ -7350,21 +7554,25 @@ def record_campaign_admission(
     *,
     trace: pe_trace.ExecutionTrace | None,
 ) -> None:
-    """Persist who asked for this run and what the pipeline was bound to."""
+    """Persist who invoked this run (audit only, CL16) and what the pipeline was bound to."""
     module = _campaign_authority_module()
+    record = dict(invocation)
+    if record.get("campaign_id") in (None, "", "unknown"):
+        record["campaign_id"] = pec_workspace.name
     try:
         module.record_projection_binding(pec_workspace, binding)
-        module.record_invocation(pec_workspace, invocation)
+        module.record_invocation(pec_workspace, record)
     except module.CampaignAuthorityError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
     emit(
         trace,
         "CAMPAIGN_ADMITTED",
         "authority",
-        "operator_invocation_and_projection_binding",
+        "invocation_record_and_projection_binding",
         metadata={
-            "stage": invocation.get("stage"),
-            "statement_digest": invocation.get("statement_digest"),
+            "stage": record.get("stage"),
+            "invoker_role": (record.get("invoker") or {}).get("role"),
+            "instruction_digest": record.get("instruction_digest"),
             "profile_ref": binding.get("profile_ref"),
             "bundle_revision": binding.get("bundle_revision"),
             "projection_status": binding.get("status"),
@@ -7498,7 +7706,7 @@ def resume_live_campaign(
     admit_resume_identity(pec_workspace, campaign_id)
     # A resumed run is a new run: it needs the operator's invocation again and
     # the projection must still be the one this campaign was bootstrapped under.
-    campaign_authority, invocation = admit_operator_invocation()
+    campaign_authority, invocation = admit_invocation()
     with traced(trace, "bootstrap", "bind_coding_projection"):
         projection_binding = (hooks.bind_projection or default_bind_projection)(campaign_authority)
     record_campaign_admission(pec_workspace, invocation, projection_binding, trace=trace)
@@ -7521,6 +7729,9 @@ def resume_live_campaign(
         else:
             with traced(trace, "reconcile", "ensure_target_history"):
                 ensure_target_history(target_path, repository_id)
+            # A resumed run re-fetches the source's declared evidence refs (#1448).
+            if resume_source.is_file():
+                fetch_evidence_refs(target_path, load_yaml(resume_source))
     log(f"execute {campaign_id}")
     timing = _load_script("pe_timing", PE_ROOT / "scripts/pe_timing.py")
     timer = resumed_stage_timer(timing, pec_workspace)
@@ -8049,6 +8260,18 @@ def _stage_blueprint(run: _CampaignRun) -> CampaignReport | None:
                 # drift is absorbable.
                 "source": shape,
             }
+    if not staged.reused and staged.value is not None:
+        # The stage cache is enabled only under --fast, so a plain prepare never
+        # persisted the shape a resume reads back, and the next `make campaign`
+        # stopped at RESUME_SOURCE_UNVERIFIED (#1393). Record it whatever the
+        # mode, against the key this compile just ran under.
+        record_compiled_source(
+            run.primed_root / campaign_id,
+            reuse.state,
+            key=compile_input,
+            value=dict(staged.value),
+            reason="compiled",
+        )
     compile_generation = str((staged.value or {}).get("generation") or compile_input)
 
     # The edited definitions are adopted after compile, because the relock reads
@@ -8188,13 +8411,26 @@ def _stage_admit(run: _CampaignRun) -> CampaignReport | None:
         # campaign/<id> at its declared base, never at the remote default
         # (ledger H3, #1485). Outside the provisioning cache: it is re-bound
         # every time, because the checkout above returns to the remote default.
+        recorded_before = (
+            Path(report.pec_workspace) / campaign_stack_module().STACK_RECORD
+        ).exists()
         stack = campaign_stack_base(Path(report.pec_workspace), run.campaign_source_doc)
         if stack is not None:
             try:
+                if not recorded_before and stack.get("resolved_via") == "host":
+                    # A record the host passed in is proven against origin
+                    # once, before the campaign binds to it (M-FR01-017). A
+                    # resume reuses the base it was already isolated at.
+                    campaign_stack_module().verify_host_record(target_path, stack)
                 bound = campaign_stack_module().bind_checkout(target_path, stack)
             except campaign_stack_module().StackError as exc:
                 raise CampaignError(str(exc), error_code=exc.code) from exc
             log(f"stack base #{stack['pull_request']} {stack['head_ref']}@{bound}")
+        # Declared evidence refs (#1448), also outside the cache: the checkout
+        # above may have been re-provisioned, and a named ref must be present
+        # before any task cites it.
+        if target_lifecycle != "pre_birth_local_execution_workspace":
+            fetch_evidence_refs(target_path, run.campaign_source_doc)
 
     with timer.stage("admission_evidence") as entry:
         if hooks.admit is None:
@@ -8289,7 +8525,7 @@ def _stage_runtime(run: _CampaignRun) -> CampaignReport:
 
     # The pipeline is bound to the coding-agent execution projection before a
     # runtime exists for it: an unverified binding bootstraps nothing.
-    campaign_authority, invocation = admit_operator_invocation()
+    campaign_authority, invocation = admit_invocation()
     with traced(trace, "bootstrap", "bind_coding_projection"):
         projection_binding = (hooks.bind_projection or default_bind_projection)(campaign_authority)
     bound_revision = str(projection_binding.get("bundle_revision"))[:12]
@@ -8756,6 +8992,7 @@ def _run_rendered_plan(
             donor=host_root,
             source_of_truth=source_of_truth,
         )
+        fetch_evidence_refs(target_path, document)
 
     run = _CampaignRun(
         fast=fast,
@@ -8835,7 +9072,7 @@ def _run_campaign_stages(
     requested_until = until
     until = normalize_until(until)
     hooks = hooks or Hooks()
-    campaign_authority, _invocation = admit_operator_invocation()
+    campaign_authority, _invocation = admit_invocation()
     fast = fast_mode(fast)
     timing = _load_script("pe_timing", PE_ROOT / "scripts/pe_timing.py")
     timer = timing.StageTimer()
@@ -8883,12 +9120,6 @@ def _run_campaign_stages(
     finished = _stage_classify_and_prime(run)
     if finished is not None:
         return finished
-    if hooks.bind_projection is None:
-        # The input is classified (a rejected input is answered first); refuse
-        # before isolation, compile or any write when the operator's
-        # /coding-agent mode is off. Bootstrap and resume check it again and
-        # bind against it, so a mode turned off mid-campaign still stops.
-        require_coding_agent_mode(campaign_authority)
     for stage in (
         _stage_isolate_and_emit,
         _stage_blueprint,
@@ -9104,8 +9335,192 @@ def attest_command(argv: list[str]) -> int:
     return 0
 
 
+RETRY_PARK_RECEIPT_SCHEMA = "l9.program-execution.retry-park-receipt.v1"
+#: Runtime state a retry from base parks, as (receipt label, path under $L9_ROOT).
+RETRY_PARKED_TREES = ("programs", "primed", "program-worktrees")
+
+
+def _tree_inventory(root: Path) -> dict[str, str]:
+    """sha256 of every regular file under ``root``; symlinks by their target."""
+    inventory: dict[str, str] = {}
+    for path in sorted(root.rglob("*")):
+        rel = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            inventory[rel] = f"symlink:{os.readlink(path)}"
+        elif path.is_file():
+            digest = hashlib.sha256()
+            with path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1 << 20), b""):
+                    digest.update(chunk)
+            inventory[rel] = f"sha256:{digest.hexdigest()}"
+    return inventory
+
+
+def _campaign_target_checkout(root: Path, campaign_id: str) -> Path | None:
+    """The campaign's target checkout: LAUNCH.json's, else program-worktrees/<cid>."""
+    candidates: list[Path] = []
+    launch_path = root / "programs" / campaign_id / "runtime" / "LAUNCH.json"
+    try:
+        launch = json.loads(launch_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        launch = {}
+    if isinstance(launch, dict):
+        named = str(launch.get("target_worktree") or launch.get("target_tree") or "")
+        if named:
+            candidates.append(Path(named))
+    candidates.append(root / "program-worktrees" / campaign_id)
+    return next((path for path in candidates if is_git_repo(path)), None)
+
+
+def _refuse_published_campaign_branch(root: Path, campaign_id: str) -> None:
+    """Refuse when origin carries campaign/<cid>, or when that cannot be determined."""
+    branch = f"campaign/{campaign_id}"
+    checkout = _campaign_target_checkout(root, campaign_id)
+    if checkout is None:
+        raise CampaignError(
+            f"{campaign_id}: no target checkout to ask whether origin carries {branch}; "
+            "refusing to park state whose publication cannot be determined",
+            error_code="RETRY_BRANCH_STATE_UNKNOWN",
+        )
+    origin = run_cmd(
+        ["git", "-C", str(checkout), "remote", "get-url", "origin"],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    if origin.returncode != 0:
+        # A pre-birth workspace has no remote at all, so nothing was published.
+        return
+    probe = run_cmd(
+        ["git", "-C", str(checkout), "ls-remote", "--heads", "origin", branch],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    if probe.returncode != 0:
+        raise CampaignError(
+            f"{campaign_id}: cannot read origin from {checkout} "
+            f"({(probe.stderr or probe.stdout).strip()}); refusing to park",
+            error_code="RETRY_BRANCH_STATE_UNKNOWN",
+        )
+    if probe.stdout.strip():
+        raise CampaignError(
+            f"{campaign_id}: origin/{branch} exists; the campaign is published. Retrying it "
+            "from base would orphan that branch -- close or publish it first",
+            error_code="RETRY_CAMPAIGN_PUBLISHED",
+        )
+
+
+def retry_from_base(*, campaign_id: str, root: Path) -> dict[str, Any]:
+    """Park a campaign's runtime state so the next `make campaign` starts from base (#1452).
+
+    Refuses while the Controller reports a live execution attempt, and while
+    origin carries ``campaign/<cid>``. Otherwise moves programs/<cid>,
+    primed/<cid> and program-worktrees/<cid> under
+    ``$L9_ROOT/parked/<cid>/<utc>/`` -- never inside programs/<cid>, which
+    ``quarantine_occupied`` would move -- and writes a receipt with the sha256
+    of every parked file. Nothing is deleted.
+    """
+    refuse_hash_campaign_id(campaign_id)
+    sources = {label: root / label / campaign_id for label in RETRY_PARKED_TREES}
+    present = {label: path for label, path in sources.items() if path.exists()}
+    if not present:
+        raise CampaignError(
+            f"no runtime state for {campaign_id} under {root}; nothing to retry from base",
+            error_code="CAMPAIGN_MISSING",
+        )
+    workspace = sources["programs"]
+    if (workspace / "runtime" / "state.sqlite").is_file():
+        status = pec_cmd(workspace, "status")
+        live = [item for item in status.get("live_execution_attempts") or [] if item]
+        if live:
+            raise CampaignError(
+                f"{campaign_id}: {len(live)} live execution attempt(s) "
+                f"({', '.join(str(item.get('task_id') or '?') for item in live)}); "
+                "settle them (pec fail / recover-execution) before retrying from base",
+                error_code="RETRY_LIVE_ATTEMPTS",
+            )
+    _refuse_published_campaign_branch(root, campaign_id)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    dest = root / "parked" / campaign_id / stamp
+    if dest.exists():
+        raise CampaignError(f"{dest} already exists; retry again in a second")
+    dest.mkdir(parents=True)
+    parked: list[dict[str, Any]] = []
+    try:
+        for label, path in present.items():
+            target = dest / label
+            path.rename(target)
+            inventory = _tree_inventory(target) if target.is_dir() else {}
+            parked.append(
+                {
+                    "label": label,
+                    "from": str(path),
+                    "to": str(target),
+                    "file_count": len(inventory),
+                    "tree_sha256": hashlib.sha256(
+                        json.dumps(inventory, sort_keys=True).encode("utf-8")
+                    ).hexdigest(),
+                    "files": inventory,
+                }
+            )
+    finally:
+        receipt: dict[str, Any] = {
+            "schema": RETRY_PARK_RECEIPT_SCHEMA,
+            "campaign_id": campaign_id,
+            "parked_at": stamp,
+            "reason": "run_campaign.py retry --from-base",
+            "complete": len(parked) == len(present),
+            "parked": parked,
+        }
+        receipt["receipt_sha256"] = hashlib.sha256(
+            json.dumps(receipt, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        _write_json_atomic(dest / "PARK_RECEIPT.json", receipt)
+    log(f"parked {campaign_id} → {dest}; the next make campaign starts from base")
+    return {
+        "status": "PARKED",
+        "campaign_id": campaign_id,
+        "parked_to": str(dest),
+        "receipt": str(dest / "PARK_RECEIPT.json"),
+        "receipt_sha256": receipt["receipt_sha256"],
+        "parked": [item["label"] for item in parked],
+    }
+
+
+def build_retry_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="run_campaign.py retry",
+        description=(
+            "Retry a campaign from its base: park its runtime state with a sha256 receipt so "
+            "the next make campaign for the same id rebuilds from scratch."
+        ),
+    )
+    parser.add_argument("--campaign", required=True, help="campaign id")
+    parser.add_argument(
+        "--from-base",
+        action="store_true",
+        required=True,
+        help="park programs/, primed/ and program-worktrees/ state under parked/<cid>/<utc>/",
+    )
+    parser.add_argument("--l9-root", type=Path, default=None)
+    return parser
+
+
+def retry_command(argv: list[str]) -> int:
+    args = build_retry_parser().parse_args(argv)
+    try:
+        root = (args.l9_root or campaign_runtime_root()).expanduser().resolve()
+        result = retry_from_base(campaign_id=str(args.campaign).strip(), root=root)
+    except CampaignError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return exc.exit_code
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
+    if raw and raw[0] == "retry":
+        return retry_command(raw[1:])
     if raw and raw[0] == "trace":
         return trace_command(raw[1:])
     if raw and raw[0] == "attest-resume-source":

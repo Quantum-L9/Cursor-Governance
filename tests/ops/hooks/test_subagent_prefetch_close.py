@@ -83,3 +83,86 @@ def test_stop_timeout_covers_session_end_budget() -> None:
     assert '"timeout": 45' in reconcile
     assert '"timeout": 30' in reconcile
     assert "reconcile_hooks_registry.py" in SETUP.read_text(encoding="utf-8")
+
+
+# --- MEM-G10: the subagentStart prefetch is an opt-in automatic read ----------
+# Operator decision MEM3 (2026-12-08): no automatic Memory retrieval runs by
+# default. graphiti-prefetch.sh runs its hydration compile only under the
+# GATES-002 opt-in (L9_MEMORY_WRITE_GATES=1, legacy GRAPHITI_WRITE_GATES=1).
+
+PREFETCH = ROOT / "ops" / "hooks" / "graphiti-prefetch.sh"
+COMMON = ROOT / "ops" / "hooks" / "graphiti_common.sh"
+_SWITCHES = (
+    "L9_MEMORY_WRITE_GATES",
+    "GRAPHITI_WRITE_GATES",
+    "L9_MEMORY_ENABLED",
+    "GRAPHITI_MEMORY_ENABLED",
+)
+
+
+def _run_prefetch(tmp_path: Path, env_switches: dict[str, str]) -> list[str]:
+    """Run the real hook in an isolated tree whose python records its argv.
+
+    The hook resolves ROOT as ``ops/hooks/../..`` and prefers
+    ``ROOT/.venv/bin/python3``; a recording stub there is the compile probe.
+    HOME is the temp dir so no machine ``~/.cursor/graphiti.env`` leaks in.
+    """
+    import os  # noqa: PLC0415
+    import shutil  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+
+    tree = tmp_path / "gov"
+    hooks = tree / "ops" / "hooks"
+    hooks.mkdir(parents=True)
+    shutil.copy2(PREFETCH, hooks / PREFETCH.name)
+    shutil.copy2(COMMON, hooks / COMMON.name)
+    cli = tree / "ops" / "graphiti" / "hydration" / "cli.py"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("", encoding="utf-8")
+    calls = tmp_path / "calls.log"
+    stub = tree / ".venv" / "bin" / "python3"
+    stub.parent.mkdir(parents=True)
+    stub.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "{calls}"\n', encoding="utf-8")
+    stub.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {k: v for k, v in os.environ.items() if k not in _SWITCHES}
+    env.update({"HOME": str(home), "CURSOR_PROJECT_DIR": str(tmp_path), **env_switches})
+    proc = subprocess.run(
+        ["bash", str(hooks / PREFETCH.name)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    if not calls.exists():
+        return []
+    return [line for line in calls.read_text(encoding="utf-8").splitlines() if line]
+
+
+def test_prefetch_gates_unset_invokes_no_compile(tmp_path: Path) -> None:
+    assert _run_prefetch(tmp_path, {}) == []
+
+
+def test_prefetch_gates_zero_invokes_no_compile(tmp_path: Path) -> None:
+    assert _run_prefetch(tmp_path, {"L9_MEMORY_WRITE_GATES": "0"}) == []
+
+
+def test_prefetch_gates_on_invokes_compile_as_before(tmp_path: Path) -> None:
+    calls = _run_prefetch(tmp_path, {"L9_MEMORY_WRITE_GATES": "1"})
+    assert len(calls) == 1
+    assert "-m ops.graphiti.hydration.cli compile" in calls[0]
+    assert f"--project-dir {tmp_path}" in calls[0]
+
+
+def test_prefetch_legacy_gates_alias_invokes_compile(tmp_path: Path) -> None:
+    calls = _run_prefetch(tmp_path, {"GRAPHITI_WRITE_GATES": "1"})
+    assert len(calls) == 1
+    assert "-m ops.graphiti.hydration.cli compile" in calls[0]
+
+
+def test_prefetch_memory_disabled_still_wins_over_gates(tmp_path: Path) -> None:
+    calls = _run_prefetch(tmp_path, {"L9_MEMORY_WRITE_GATES": "1", "L9_MEMORY_ENABLED": "0"})
+    assert calls == []

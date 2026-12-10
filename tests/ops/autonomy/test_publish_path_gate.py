@@ -63,7 +63,7 @@ def _pin_scope(monkeypatch: pytest.MonkeyPatch, scope: list[str] | None = None) 
     pinned = [] if scope is None else scope
     monkeypatch.setattr(
         "first_publication_gate._scope_expanding_files",
-        lambda root, branch, remote: list(pinned),
+        lambda root, branch, remote, source=None: list(pinned),
     )
 
 
@@ -482,7 +482,7 @@ def test_scope_expanding_push_of_an_open_pr_is_denied(
     # mock _scope_expanding_files so diff shows an unexpected new file
     monkeypatch.setattr(
         "first_publication_gate._scope_expanding_files",
-        lambda root, branch, remote: ["new_unrelated_module.py"],
+        lambda root, branch, remote, source=None: ["new_unrelated_module.py"],
     )
     reason = gate.evaluate("Bash", {"command": "git push origin HEAD"}, root=stacked_repo)
     assert reason is not None
@@ -630,6 +630,7 @@ def test_publication_forms_enumerate_every_push_refspec() -> None:
             "remote": "origin",
             "branch": "feat-a",
             "whole_repo": None,
+            "source": "feat-a",
             "form": "git push",
             "named_root": None,
             "git_dir": None,

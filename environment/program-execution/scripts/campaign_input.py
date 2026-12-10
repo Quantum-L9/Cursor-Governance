@@ -828,26 +828,112 @@ def _require_first_task(classification: Classification, document: dict[str, Any]
     )
 
 
-#: Per-target validations every task must declare for the paths it may write
-#: (registry/TARGET_VALIDATION_DEFAULTS.yaml).
+#: Per-target validation families every task must honour for the paths it may
+#: write (registry/TARGET_VALIDATION_DEFAULTS.yaml).
 TARGET_VALIDATION_DEFAULTS = (
     Path(__file__).resolve().parents[1] / "registry" / "TARGET_VALIDATION_DEFAULTS.yaml"
 )
+TARGET_VALIDATION_SCHEMA = "l9.pe-target-validation-defaults/v2"
+#: The families every registered target must declare (#1457-#1462). The registry
+#: restates this list; the two must agree, so neither can drop a family alone.
+TARGET_VALIDATION_FAMILIES = (
+    "lint",
+    "typecheck",
+    "generated",
+    "golden",
+    "governance_tests",
+    "static_analysis",
+    "consumer_tests",
+)
+
+
+def _family_errors(target: str, name: str, family: Any) -> list[str]:
+    """Why one family declaration is neither a mapped command set nor a waiver."""
+    where = f"{target} family {name!r}"
+    if not isinstance(family, dict):
+        return [f"{where} is not a mapping"]
+    waiver = family.get("waiver")
+    if waiver is not None:
+        if not isinstance(waiver, str) or not waiver.strip():
+            return [f"{where} waiver has no reason"]
+        if set(family) - {"waiver"}:
+            return [f"{where} is both a waiver and a command declaration"]
+        return []
+    errors: list[str] = []
+    check = family.get("required_check")
+    if not isinstance(check, str) or not check.strip():
+        errors.append(f"{where} names no required CI check and is not a waiver")
+    stand_in = family.get("stand_in")
+    if stand_in is not None and (not isinstance(stand_in, str) or not stand_in.strip()):
+        errors.append(f"{where} stand_in is empty")
+    rules = family.get("rules")
+    if not isinstance(rules, list) or not rules:
+        return [*errors, f"{where} declares no rules"]
+    for index, rule in enumerate(rules):
+        at = f"{where} rule {index}"
+        if not isinstance(rule, dict):
+            errors.append(f"{at} is not a mapping")
+            continue
+        if not [p for p in rule.get("paths") or [] if isinstance(p, str) and p.strip()]:
+            errors.append(f"{at} has no paths")
+        owed = [
+            *(rule.get("commands") or []),
+            *(rule.get("exact_path_commands") or []),
+            *(rule.get("outputs") or []),
+        ]
+        if not [item for item in owed if isinstance(item, str) and item.strip()]:
+            errors.append(f"{at} owes no command and no output")
+    return errors
 
 
 def _target_validation_defaults() -> dict[str, Any]:
-    """The registry's per-target rules. A missing or unreadable registry is refused.
+    """The registry's per-target families. A missing or incomplete registry is refused.
 
     An absent file used to read as "no rules", so deleting it silently switched
-    the lint gate off for every target (audit observation on #1550).
+    the lint gate off for every target (audit observation on #1550). A target
+    that omits a family, or a family that neither maps commands to a required CI
+    check nor waives them with a reason, is refused the same way: an incomplete
+    registry would otherwise read as "nothing owed" for the family it dropped.
     """
     if yaml is None or not TARGET_VALIDATION_DEFAULTS.is_file():
         raise RuntimeError(f"target validation defaults unreadable: {TARGET_VALIDATION_DEFAULTS}")
     data = yaml.safe_load(TARGET_VALIDATION_DEFAULTS.read_text(encoding="utf-8")) or {}
-    targets = data.get("targets") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or data.get("schema") != TARGET_VALIDATION_SCHEMA:
+        raise RuntimeError(
+            f"target validation defaults are not {TARGET_VALIDATION_SCHEMA}: "
+            f"{TARGET_VALIDATION_DEFAULTS}"
+        )
+    if tuple(data.get("families") or ()) != TARGET_VALIDATION_FAMILIES:
+        raise RuntimeError(
+            "target validation defaults declare families "
+            f"{list(data.get('families') or [])}, expected {list(TARGET_VALIDATION_FAMILIES)}"
+        )
+    targets = data.get("targets")
     if not isinstance(targets, dict):
         raise RuntimeError(
             f"target validation defaults have no targets map: {TARGET_VALIDATION_DEFAULTS}"
+        )
+    errors: list[str] = []
+    for target, rule in targets.items():
+        families = rule.get("families") if isinstance(rule, dict) else None
+        if not isinstance(families, dict):
+            errors.append(f"{target} declares no families")
+            continue
+        for name in TARGET_VALIDATION_FAMILIES:
+            if name not in families:
+                errors.append(f"{target} omits family {name!r}")
+            else:
+                errors.extend(_family_errors(str(target), name, families[name]))
+        errors.extend(
+            f"{target} declares unknown family {name!r}"
+            for name in families
+            if name not in TARGET_VALIDATION_FAMILIES
+        )
+    if errors:
+        raise RuntimeError(
+            "target validation defaults are incomplete (every target declares every family "
+            f"as commands mapped to a required CI check, or a waiver with a reason): "
+            f"{'; '.join(errors)}"
         )
     return targets
 
@@ -861,10 +947,11 @@ def _lint_target(entry: str, patterns: list[str]) -> str | None:
     The Controller's scope gate reads a glob-less entry as one exact path and a
     glob as every path it matches. So an exact path owes the validations when it
     matches a registry pattern. A glob owes them unless its last segment pins a
-    literal extension that no pattern can match (``docs/**/*.md``); its
-    validations cover the glob's literal directory prefix (``src/pkg/**`` ->
-    ``src/pkg``), which holds every file it can write. Decided from what the
-    entry can match, not from how it is spelled.
+    literal extension that no pattern can match (``docs/**/*.md``), or its
+    literal directory prefix and every pattern's are disjoint (``docs/**`` vs
+    ``rules/*``); its validations cover the glob's literal directory prefix
+    (``src/pkg/**`` -> ``src/pkg``), which holds every file it can write.
+    Decided from what the entry can match, not from how it is spelled.
     """
     import fnmatch
 
@@ -881,16 +968,154 @@ def _lint_target(entry: str, patterns: list[str]) -> str | None:
         if extension and not any(char in _SCOPE_GLOB_CHARS for char in extension):
             if not any(fnmatch.fnmatch(f"x.{extension}", p) for p in patterns):
                 return None
-    first = min(text.index(char) for char in _SCOPE_GLOB_CHARS if char in text)
-    prefix = text[:first]
+    prefix = _literal_prefix(text)
+    if not any(_prefixes_overlap(prefix, _literal_prefix(p)) for p in patterns):
+        return None
     root = prefix.rsplit("/", 1)[0] if "/" in prefix else ""
     return root or "."
+
+
+def _literal_prefix(text: str) -> str:
+    """The part of a pattern before its first glob character."""
+    hits = [text.index(char) for char in _SCOPE_GLOB_CHARS if char in text]
+    return text[: min(hits)] if hits else text
+
+
+def _prefixes_overlap(left: str, right: str) -> bool:
+    """True when a path could start with both literal prefixes."""
+    return left.startswith(right) or right.startswith(left)
+
+
+def _scope_covers(paths: list[str], output: str) -> bool:
+    """True when the writable scope can write ``output`` (an exact entry or a glob)."""
+    import fnmatch
+
+    for entry in paths:
+        text = entry.strip().replace("\\", "/")
+        if text == output or (
+            any(char in _SCOPE_GLOB_CHARS for char in text) and fnmatch.fnmatch(output, text)
+        ):
+            return True
+    return False
+
+
+def _wholly_excluded(entry: str, excluded: list[str]) -> bool:
+    """True when everything ``entry`` can write lies under an ``exclude_paths`` pattern.
+
+    An exact path is excluded when it matches a pattern; a glob only when its
+    literal prefix sits inside a pattern's literal prefix, since a wider glob
+    still writes outside the carve-out.
+    """
+    import fnmatch
+
+    if not excluded:
+        return False
+    if not any(char in _SCOPE_GLOB_CHARS for char in entry):
+        return any(fnmatch.fnmatch(entry, p) for p in excluded)
+    prefix = _literal_prefix(entry)
+    return any(prefix.startswith(_literal_prefix(p)) for p in excluded)
+
+
+def _rule_obligations(rule: dict[str, Any], paths: list[str]) -> tuple[list[str], list[str]]:
+    """The commands and derived outputs one family rule owes for a task's writable scope."""
+    patterns = [str(p) for p in rule.get("paths") or []]
+    excluded = [str(p) for p in rule.get("exclude_paths") or []]
+    commands: list[str] = []
+    outputs: list[str] = []
+    for path in paths:
+        text = str(path).strip().replace("\\", "/")
+        target = _lint_target(text, patterns)
+        if target is None:
+            continue
+        if _wholly_excluded(text, excluded):
+            continue
+        exact = target == text
+        for template in [
+            *(str(c) for c in rule.get("commands") or []),
+            *((str(c) for c in rule.get("exact_path_commands") or []) if exact else ()),
+        ]:
+            command = template.format(path=target) if "{path}" in template else template
+            if command not in commands:
+                commands.append(command)
+        for output in rule.get("outputs") or []:
+            if str(output) not in outputs:
+                outputs.append(str(output))
+    return commands, outputs
+
+
+#: Directory names a worker's writable scope may never enter (#1468): control
+#: state (.l9, .git), the governance symlink plane (.cursor-commands), and tool
+#: caches (.venv, node_modules, __pycache__). Formatters and linters ignore them,
+#: so a worker output there is never checked, and some are not the repository's.
+#: Restates pec.contracts.FORBIDDEN_WRITE_DIRECTORIES, which the Controller
+#: enforces at write time; a test holds the two equal.
+EXCLUDED_SCOPE_DIRECTORIES = (
+    ".l9",
+    ".cursor-commands",
+    ".git",
+    ".venv",
+    "node_modules",
+    "__pycache__",
+)
+
+
+def _excluded_directory_named_by(entry: str) -> str | None:
+    """The excluded directory a scope entry can name, or None.
+
+    The Controller reads a glob entry as every path ``fnmatchcase`` matches, so a
+    segment is tested as the glob it is, not as literal text: ``?l9``, ``.g?t``
+    and ``node_module?`` each name an excluded directory. A segment made only of
+    ``*`` matches every name; such a broad entry (``**/*.md``) stays valid here,
+    and the Controller's write-time check (pec.contracts.path_allowed) keeps its
+    writes out of the excluded directories.
+    """
+    import fnmatch
+
+    for segment in entry.split("/"):
+        if segment in ("", ".") or set(segment) == {"*"}:
+            continue
+        if not any(char in _SCOPE_GLOB_CHARS for char in segment):
+            if segment in EXCLUDED_SCOPE_DIRECTORIES:
+                return segment
+            continue
+        for name in EXCLUDED_SCOPE_DIRECTORIES:
+            if fnmatch.fnmatchcase(name, segment):
+                return name
+    return None
+
+
+def _require_writable_scope_outside_control_directories(
+    classification: Classification, document: dict[str, Any]
+) -> None:
+    """Refuse a writable-scope entry that lands under an excluded directory (#1468)."""
+    hits: list[str] = []
+    for task in document.get("tasks") or []:
+        if not isinstance(task, dict):
+            continue
+        for path in task.get("paths") or []:
+            text = str(path).strip().replace("\\", "/")
+            excluded = _excluded_directory_named_by(text)
+            if excluded:
+                hits.append(f"{task.get('id')}: {text} (under {excluded}/)")
+    if not hits:
+        return
+    raise CampaignInputRejected(
+        detected=classification.kind,
+        schema=classification.schema,
+        reason=(
+            "writable scope enters a directory no worker output may land in "
+            f"({', '.join(d + '/' for d in EXCLUDED_SCOPE_DIRECTORIES)}): {'; '.join(hits)}"
+        ),
+        fix="Move each listed path to a tracked, linted location. Nothing was executed and "
+        "no workspace was created.",
+        path=classification.path,
+    )
 
 
 def _require_target_validation_defaults(
     classification: Classification, document: dict[str, Any]
 ) -> None:
-    """Refuse a task that omits a validation its target requires for a path it may write."""
+    """Refuse a task that omits what its target's validation families owe for its scope."""
     try:
         defaults = _target_validation_defaults()
     except RuntimeError as exc:
@@ -898,8 +1123,9 @@ def _require_target_validation_defaults(
             detected=classification.kind,
             schema=classification.schema,
             reason=str(exc),
-            fix="Restore environment/program-execution/registry/TARGET_VALIDATION_DEFAULTS.yaml. "
-            "Nothing was executed and no workspace was created.",
+            fix="Restore environment/program-execution/registry/TARGET_VALIDATION_DEFAULTS.yaml "
+            "so every target declares every family. Nothing was executed and no workspace "
+            "was created.",
             path=classification.path,
         ) from exc
     target_ids = {
@@ -908,40 +1134,53 @@ def _require_target_validation_defaults(
         if isinstance(t, dict)
     }
     missing: list[str] = []
+    unscoped: list[str] = []
     for task in document.get("tasks") or []:
         if not isinstance(task, dict):
             continue
         rule = defaults.get(target_ids.get(str(task.get("target_id")), ""))
         if not isinstance(rule, dict):
             continue
-        patterns = [str(p) for p in rule.get("paths") or []]
-        required = [str(r) for r in rule.get("required") or []]
-        exact_only = [str(r) for r in rule.get("required_on_exact_paths") or []]
+        paths = [str(p) for p in task.get("paths") or []]
         declared = {
             " ".join(str(v.get("command_or_inspection") or "").split())
             for v in task.get("validation") or []
             if isinstance(v, dict)
         }
-        for path in task.get("paths") or []:
-            target = _lint_target(str(path), patterns)
-            if target is None:
-                continue
-            exact = target == str(path).strip().replace("\\", "/")
-            for template in required + (exact_only if exact else []):
-                command = template.format(path=target)
-                if command not in declared:
-                    missing.append(f"{task.get('id')}: {command}")
-    if not missing:
+        for name in TARGET_VALIDATION_FAMILIES:
+            family = rule["families"][name]
+            for family_rule in family.get("rules") or []:
+                commands, outputs = _rule_obligations(family_rule, paths)
+                missing.extend(
+                    f"{task.get('id')}: {command} ({name}, {family['required_check']})"
+                    for command in commands
+                    if command not in declared
+                )
+                unscoped.extend(
+                    f"{task.get('id')}: {output} ({name})"
+                    for output in outputs
+                    if not _scope_covers(paths, output)
+                )
+    if not missing and not unscoped:
         return
+    reasons = []
+    if missing:
+        reasons.append(
+            "tasks omit validations their target requires for the paths they write "
+            f"(registry/TARGET_VALIDATION_DEFAULTS.yaml): {'; '.join(missing)}"
+        )
+    if unscoped:
+        reasons.append(
+            "task scopes omit derived artifacts a generator rewrites when their paths "
+            f"change (registry/TARGET_VALIDATION_DEFAULTS.yaml): {'; '.join(unscoped)}"
+        )
     raise CampaignInputRejected(
         detected=classification.kind,
         schema=classification.schema,
-        reason=(
-            "tasks omit validations their target requires for the paths they write "
-            f"(registry/TARGET_VALIDATION_DEFAULTS.yaml): {'; '.join(missing)}"
-        ),
-        fix="Add each listed command as its own validation entry of that task. Nothing was "
-        "executed and no workspace was created.",
+        reason="; and ".join(reasons),
+        fix="Add each listed command as its own validation entry of that task, and each "
+        "listed derived artifact to that task's paths. Nothing was executed and no "
+        "workspace was created.",
         path=classification.path,
     )
 
@@ -978,6 +1217,7 @@ def preflight(
     if not isinstance(document, dict):  # pragma: no cover - classify guarantees this
         return []
     _require_first_task(classification, document)
+    _require_writable_scope_outside_control_directories(classification, document)
     _require_target_validation_defaults(classification, document)
     module = _compile_module()
     trees = target_trees(document, target_checkout)

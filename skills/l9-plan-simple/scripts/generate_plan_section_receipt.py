@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from paths import is_under, safe_cli_path
+from paths import is_under, safe_cli_input_path, safe_cli_path
 from plan_sections import (
     GAR_SKILL_REF,
     PLAN_SCHEMA_REL,
@@ -146,10 +146,10 @@ def main(argv: list[str] | None = None) -> int:
         help="GAR run file written by write_plan_run.py; required for status pass",
     )
     args = parser.parse_args(argv)
-    plan_json = safe_cli_path(args.plan_json)
-    plan_md = safe_cli_path(args.plan_md)
+    plan_json = safe_cli_input_path(args.plan_json)
+    plan_md = safe_cli_input_path(args.plan_md)
     out = safe_cli_path(args.out)
-    gar_run = safe_cli_path(args.gar_run) if args.gar_run else None
+    gar_run = safe_cli_input_path(args.gar_run) if args.gar_run else None
     try:
         receipt = build_receipt(
             plan_json,

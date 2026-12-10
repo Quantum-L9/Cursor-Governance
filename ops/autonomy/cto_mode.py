@@ -10,10 +10,12 @@ create_session arguments and the child's add_repo list (CTO mode only). assign-s
 CTO ASSIGN for an idle pool session with the brief inline, judged as launch-spec judges it
 (item 15) and carries ``brief_delivery`` (B7): a committed, pushed brief is cited by
 ``path@sha``, anything else travels inline; a container-local path is never what is sent.
-launch-spec's own output is unchanged (its acceptance test fixes its keys); the brief of a
-launched child is sent with assign-spec.
+launch-spec with ``--brief`` also carries the brief text as ``create_session.prompt`` (the
+child's seed prompt, SWARM-LAUNCH), so the CTO passes create_session unchanged; a launch with no
+brief (``--role cto``) carries no seed prompt.
 ``--mode lcto-pec`` selects /lcto-pec (governance/lcto-pec-mode/MODE.yaml): launch-spec --role cto
-renders the one sub-CTO from that contract and refuses a brief or --role coding-agent; on/off/status
+renders a sub-CTO from that contract (as many as the master decides, [M-89-A] 2026-12-08)
+and refuses a brief or --role coding-agent; on/off/status
 also record/remove the sub-CTO receipt under .l9/lcto-pec-mode/. Without the flag every command is
 /lcto, byte for byte, except that launch-spec refuses while this session holds that receipt.
 Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch refused.
@@ -35,7 +37,10 @@ code spans every word is a path, so an extension-less ``Makefile`` cannot pass a
 absent kind is ``builder`` (fail closed). The brief is judged after argparse's usage errors
 and before the stub-revision preflight, so ``--allow-stub-drift`` never overrides a refusal.
 An admitted spec carries ``"brief": {"path", "sha256", "kind"}``. ``--role cto`` needs no
-brief. The library ``projection_mode.build_launch_spec`` takes no brief.
+brief. ``--role auditor`` (lane A1) needs a ``Brief-Kind: auditor`` brief and refuses any other
+kind ``AUDITOR_ROLE_BRIEF_KIND_MISMATCH``; its prompt is the contract's auditor_system_prompt,
+and it carries the audit-verdict grammar exactly as a ``Brief-Kind: auditor`` launch does.
+The library ``projection_mode.build_launch_spec`` takes no brief.
 """
 
 from __future__ import annotations
@@ -60,6 +65,7 @@ from projection_mode import (  # noqa: E402
     ADMITTED,
     EXIT,
     REPO,
+    ROLE_AUDITOR,
     ROLE_CTO,
     SESSION_ENVS,
     ContractError,
@@ -392,9 +398,104 @@ AUDIT_VERDICT_INSTRUCTION = (
 )
 
 
+def with_audit_verdict(prompt: str) -> str:
+    """An auditor launch prompt with the B2 verdict instruction appended, as launch-spec emits."""
+    return prompt.rstrip("\n") + "\n" + AUDIT_VERDICT_INSTRUCTION
+
+
+def auditor_launch_prompt(contract: dict[str, Any], cto_session: str) -> str:
+    """The exact ``append_system_prompt`` of ``launch-spec --role auditor`` for ``cto_session``.
+
+    swarm_role_gate.py compares a /lcto-pec sub-CTO's auditor launch with it byte for byte.
+    """
+    from projection_mode import render_auditor_prompt  # noqa: PLC0415
+
+    return with_audit_verdict(render_auditor_prompt(contract, cto_session))
+
+
+def launch_caller_session() -> str:
+    """The cross-session id of the session running launch-spec, or "" when the host does
+    not name one (PROTO-NEST). create_session makes the caller the child's parent."""
+    from session_role import remote_session_id  # noqa: PLC0415 - session_role imports this
+
+    return remote_session_id()
+
+
+def _attach_launch_record(
+    spec: dict[str, Any], args: argparse.Namespace, brief: str, kind: str
+) -> str | None:
+    """CG#1623: render the auditor's complete seed with its launch record; or why not.
+
+    The caller must be in CTO mode (``session_role.cto_session_mode``: a role record ``cto``
+    or this session's /lcto marker in the workspace). The record binds the seed body, lane,
+    Lane-PR and parent, and names the commissioning event the child re-reads from the server.
+    """
+    import secrets  # noqa: PLC0415
+
+    import session_role  # noqa: PLC0415 - session_role imports this module
+
+    if kind != "auditor":
+        return "LAUNCH_RECORD_NEEDS_AUDITOR_BRIEF"
+    workspace = Path(args.workspace).resolve()
+    if session_role.cto_session_mode(args.session_id, workspace) is None:
+        return "LAUNCH_RECORD_CALLER_NOT_CTO"
+    event = str(args.commission_event).strip()
+    if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", event):
+        return "LAUNCH_RECORD_COMMISSION_EVENT_MALFORMED"
+    lane_pr = session_role._LANE_PR.search(brief)
+    if lane_pr is None:
+        return "LAUNCH_RECORD_LANE_PR_MISSING"
+    lane = (getattr(args, "launch_lane", None) or "").strip() or Path(args.brief).stem
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", lane):
+        return "LAUNCH_RECORD_LANE_MALFORMED"
+    verdict = AUDIT_VERDICT_INSTRUCTION.rstrip("\n")
+    body = f"CTO ASSIGN {lane}\n\n{brief.rstrip()}\n\n{verdict}"
+    launch = session_role.build_launch_record(
+        cto_session=args.cto_session.strip(),
+        lane=lane,
+        lane_pr=lane_pr.group("pr"),
+        body=body,
+        commission_event=event,
+        nonce=secrets.token_hex(16),
+    )
+    session = spec.setdefault("create_session", {})
+    session["prompt"] = body + "\n" + session_role.encode_launch_record(launch)
+    spec["launch_record"] = launch
+    return None
+
+
+#: SWARM-LAUNCH (FACTORY-RELIABILITY-01): a brief refusal names the form that clears it, so a
+#: CTO fixes the brief in one pass instead of reading judge_brief.
+REFUSAL_EXPECTED = {
+    "BRIEF_SPEC_ACCEPTANCE_MISSING": (
+        "a '## SPEC' section naming the lane spec as a .md path, e.g. 'Spec file: "
+        "docs/campaigns/<campaign>/lanes/<LANE>.md', and at least one '- ' list item that "
+        "is a concrete acceptance criterion (no TODO/TBD/n/a/deferral)"
+    ),
+    "BRIEF_PUBLISH_STEP_MISSING": (
+        "a '## PUBLISH' section naming 'PR_REMEDIATE=0 make pr' (or 'PR_REMEDIATE=0 l9 pr')"
+    ),
+}
+
+
 def _refuse(reason: str) -> int:
-    print(json.dumps({"mode": "REFUSED", "reason": reason}, sort_keys=True))
+    verdict = {"mode": "REFUSED", "reason": reason}
+    if reason in REFUSAL_EXPECTED:
+        verdict["expected"] = REFUSAL_EXPECTED[reason]
+    print(json.dumps(verdict, sort_keys=True))
     return BRIEF_REFUSED_EXIT
+
+
+def _seeded_with_brief(spec: dict[str, Any], brief: str) -> dict[str, Any]:
+    """SWARM-LAUNCH (FACTORY-RELIABILITY-01): the brief is the child's seed prompt.
+
+    ``create_session.prompt`` is the exact brief text whose sha256 the spec's brief record
+    carries, so the CTO passes create_session unchanged and never pastes the brief by hand.
+    A later, fuller seed (an auditor launch record) replaces it."""
+    session = spec.get("create_session")
+    if isinstance(session, dict):
+        session["prompt"] = brief
+    return spec
 
 
 # --- B7: brief delivery ------------------------------------------------------------------
@@ -507,6 +608,9 @@ LCTO_PEC_CONTRACT = REPO / "governance" / "lcto-pec-mode" / "MODE.yaml"
 LCTO_PEC_SCHEMA = "l9.cursor-governance.lcto-pec-mode/v1"
 LCTO_PEC_STATE_SCHEMA = "l9.lcto-pec-mode-session/v1"
 LCTO_PEC_STATE_REL = Path(".l9") / "lcto-pec-mode" / "session.json"
+#: [M-89-A] (operator directive "PEC Maximum Velocity", 2026-12-08): how many /lcto-pec
+#: sub-CTOs a master launches in a campaign is the master's decision. Not a number.
+LCTO_PEC_SUB_CTOS_PER_CAMPAIGN = "decided_by_master"
 LCTO_PEC_WORKER_CEILING = 8
 LCTO_PEC_WORKER_MODEL = "deepseek-v4-pro[1m]"
 LCTO_PEC_RECON_MODEL = "deepseek-flash[1m]"
@@ -540,6 +644,16 @@ LCTO_PEC_PROMPT_REQUIRED = (
     LCTO_PEC_RUNNER_CONFIG,
     "At most 8 workers per container",
     "Never call create_session for a coding agent",
+    # PEC-VELOCITY: the work-conserving fill rule and its check-in finding.
+    "WORK-CONSERVING",
+    'cto_campaign.py" pec-fill --queue',
+    "--pec-queue",
+    "IDLE_CAPACITY",
+    "Refill on each exit, never in waves",
+    # PEC MAXIMUM VELOCITY (operator directive ~14:55Z 2026-12-08), verbatim.
+    "Idle capacity while eligible work remains queued is an orchestration failure.",
+    "PROACTIVE DISPATCH",
+    "keep 8/8 containers productive",
     LCTO_PEC_WORKER_MODEL,
     LCTO_PEC_RECON_MODEL,
     "L9_PE_INFERENCE_ROUTE",
@@ -553,7 +667,27 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "the memory lane",
     "only on a CTO DIRECTIVE from the master",
     "PR_REMEDIATE=0 make pr",
+    # PROTO-PERSIST (operator directive 2026-12-08): the persisted protocol rules a to k.
+    "READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08)",
+    "ONE AUDITOR PER CTO",
+    "IDLE STAND-DOWN, THEN FRESH RELAUNCH",
+    "CL16 (operator decision 2026-12-08)",
+    "QUANTUM-L9/.GITHUB MERGES",
+    "Continue all independent lanes. Escalate only genuinely material decisions.",
+    "REUSE BEFORE LAUNCH",
+    "BOUNDED OPERATOR DELEGATION",
+    "ACT ON EVERY AUDIT VERDICT",
+    "AUDIT HELPERS (operator decision 2026-12-08",
+    "FIX-FIRST (operator directive 2026-12-08)",
+    "NESTING (PROTO-NEST",
 )
+#: PEC-VELOCITY: the contract's work_conserving block names the cap's one owner and the
+#: check-in finding, so the rule cannot be dropped while the prompt still cites it.
+LCTO_PEC_CAP_SOURCE = (
+    "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml "
+    "campaign_host.max_concurrent_containers"
+)
+LCTO_PEC_IDLE_FINDING = "IDLE_CAPACITY"
 _SEND_TOOL_NAMES = ("send_message", "SendMessage")
 #: A credential VALUE shape (``NAME=value``, a bearer or an ``sk-`` key) never appears in
 #: the contract or its rendered prompt; only the credential NAME does.
@@ -586,7 +720,11 @@ def load_lcto_pec_contract(path: Path | None = None) -> dict[str, Any]:
     model = workers.get("model") or {}
     launch = doc.get("launch") or {}
     checks = {
-        "launch.sub_ctos_per_master_campaign": launch.get("sub_ctos_per_master_campaign") == 1,
+        # [M-89-A] (operator, 2026-12-08): how many sub-CTOs is the master's decision; a
+        # contract that reinstates a numeric cap is refused.
+        "launch.sub_ctos_per_master_campaign": launch.get("sub_ctos_per_master_campaign")
+        == LCTO_PEC_SUB_CTOS_PER_CAMPAIGN,
+        "launch.launched_by": launch.get("launched_by") == "master_cto",
         "launch.coding_agent_role": launch.get("coding_agent_role") == "refused",
         "launch.hand_written_brief": launch.get("hand_written_brief") == "refused",
         "workers.exclusive": workers.get("exclusive") is True,
@@ -607,6 +745,12 @@ def load_lcto_pec_contract(path: Path | None = None) -> dict[str, Any]:
             str((doc.get("enforcement") or {}).get("no_cloud_coding_agents", "")).split()
         )
         == LCTO_PEC_ENFORCEMENT,
+        "work_conserving.cap_source": (doc.get("work_conserving") or {}).get("cap_source")
+        == LCTO_PEC_CAP_SOURCE,
+        "work_conserving.check_in_finding": (doc.get("work_conserving") or {}).get(
+            "check_in_finding"
+        )
+        == LCTO_PEC_IDLE_FINDING,
     }
     failed = sorted(name for name, ok in checks.items() if not ok)
     if failed:
@@ -641,7 +785,11 @@ def build_lcto_pec_launch_spec(
     title: str | None = None,
     tags: list[str] | None = None,
 ) -> dict[str, Any]:
-    """create_session arguments for the one /lcto-pec sub-CTO, from the contract only."""
+    """create_session arguments for one /lcto-pec sub-CTO, from the contract only.
+
+    Called once per sub-CTO: the master launches as many as it decides, each nested under
+    the master session through its tag and prompt.
+    """
     from projection_mode import (  # noqa: PLC0415
         LAUNCH_HOST,
         LAUNCH_SPEC_SCHEMA,
@@ -740,6 +888,54 @@ def lcto_pec_receipt(workspace: Path, session_id: str | None = None) -> dict[str
     return {**state, "path": str(path)}
 
 
+def lcto_pec_cto_address(held: dict[str, Any], current_session: str | None = None) -> str | None:
+    """The one id the /lcto-pec sub-CTO's own children address as their CTO, or None.
+
+    On Claude Code cloud a session has two ids: the host id the receipt is keyed by
+    (``resolve_session_id``, what PreToolUse sends as ``session_id``) and the cross-session id
+    ``session_<x>`` (``session_role.remote_session_id``), which create_session makes the
+    child's parent and which PROTO-NEST requires as ``--cto-session``. The receipt binds both;
+    the cross-session id is the canonical address when one is known, else the host id.
+
+    A receipt written before it bound the cross-session id resolves it from the live host only
+    when ``current_session`` is the receipt's own session. Fail closed: an unreadable receipt,
+    or one without an owning session, has no address.
+    """
+    if held.get("state") == "UNREADABLE":
+        return None
+    owner = held.get("session_id")
+    if not isinstance(owner, str) or not owner.strip():
+        return None
+    bound = held.get("remote_session_id")
+    if isinstance(bound, str) and bound.strip():
+        return bound.strip()
+    if current_session and current_session.strip() == owner.strip():
+        live = launch_caller_session()
+        if live:
+            return live
+    return owner.strip()
+
+
+def lcto_pec_launch_refusal(
+    held: dict[str, Any], role: str, cto_session: str, current_session: str | None = None
+) -> str | None:
+    """The launch-spec refusal for a /lcto-pec receipt holder, or None for its one auditor.
+
+    ONE AUDITOR PER CTO (governance/lcto-pec-mode/MODE.yaml): the sub-CTO launches one auditor
+    only, as its own child. Every other role (a coding agent, a CTO) stays refused. Fail
+    closed: an unreadable receipt, or one whose CTO address (``lcto_pec_cto_address``) is not
+    the auditor's ``--cto-session``, refuses the auditor too.
+    """
+    if role != ROLE_AUDITOR:
+        return "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION"
+    address = lcto_pec_cto_address(held, current_session)
+    if address is None:
+        return "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION"
+    if cto_session.strip() != address:
+        return "LCTO_PEC_AUDITOR_NOT_OWN_CHILD"
+    return None
+
+
 def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
     """Record this session's /lcto-pec receipt (narrowing only)."""
     from projection_mode import _ensure_state_git_exclude  # noqa: PLC0415
@@ -754,10 +950,15 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
         "schema": LCTO_PEC_STATE_SCHEMA,
         "mode": LCTO_PEC,
         "session_id": current,
+        # The cross-session id this session's children address as their CTO (cloud only).
+        "remote_session_id": launch_caller_session() or None,
         "contract": str(LCTO_PEC_CONTRACT),
         "contract_sha256": hashlib.sha256(LCTO_PEC_CONTRACT.read_bytes()).hexdigest(),
         "enforcement": LCTO_PEC_ENFORCEMENT,
-        "effect": "narrowing only: launch-spec refuses every session launch from this session",
+        "effect": (
+            "narrowing only: launch-spec refuses every session launch from this session "
+            "except its one auditor"
+        ),
     }
     for target in (path, lcto_pec_session_path(current)):
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1158,8 +1359,24 @@ class CtoMode(ProjectionMode):
                 "launch-spec: the child's brief (Markdown). A coding-agent launch needs a complete "
                 "one: Brief-Kind builder (the default) carries a ## PUBLISH step with "
                 "PR_REMEDIATE=0 make pr and a ## SPEC naming the lane spec (.md) with at least one "
-                "acceptance criterion; auditor is exempt; docs writes docs only"
+                "acceptance criterion; auditor is exempt; docs writes docs only. "
+                "--role auditor needs a Brief-Kind: auditor brief"
             ),
+        )
+        parser.add_argument(
+            "--commission-event",
+            default=None,
+            help=(
+                "launch-spec, Brief-Kind: auditor (CG#1623): the uuid of this CTO session's own "
+                "operator-typed /lcto event. Renders the complete seed (create_session.prompt) "
+                "ending in an L9-Launch-Record line the auditor verifies against the server. "
+                "Refused unless this session is in CTO mode. Absent: the spec is unchanged"
+            ),
+        )
+        parser.add_argument(
+            "--launch-lane",
+            default=None,
+            help="with --commission-event: the lane id named in the seed's CTO ASSIGN line",
         )
         parser.add_argument(
             "--mode",
@@ -1180,12 +1397,26 @@ class CtoMode(ProjectionMode):
             parser.error("launch-spec requires at least one --lane-repo")
         if not args.model or not args.model.strip():
             parser.error("launch-spec requires --model")
+        # PROTO-NEST: the host makes the calling session the child's parent, so the child's
+        # CTO (--cto-session) must be the caller. A launch for another CTO's pool, or from
+        # another session, is refused. A caller the host does not name (a local or
+        # operator-driven session) is not judged.
+        caller = launch_caller_session()
+        if caller and args.cto_session.strip() != caller:
+            return _refuse("LAUNCH_PARENT_NOT_CALLER")
         if args.mode == LCTO_PEC:
             return self._print_lcto_pec_launch_spec(args)
-        # Interim worker restriction (governance/lcto-pec-mode/MODE.yaml enforcement): a
-        # sub-CTO holding a /lcto-pec receipt launches no session. No receipt, no change.
-        if lcto_pec_receipt(args.workspace.resolve(), args.session_id) is not None:
-            return _refuse("LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION")
+        # Worker restriction (governance/lcto-pec-mode/MODE.yaml enforcement): a sub-CTO
+        # holding a /lcto-pec receipt launches no session except its one auditor (ONE AUDITOR
+        # PER CTO), as its own child; that launch still needs a Brief-Kind: auditor brief
+        # below. No receipt, no change.
+        held = lcto_pec_receipt(args.workspace.resolve(), args.session_id)
+        if held is not None:
+            refused = lcto_pec_launch_refusal(
+                held, args.role, args.cto_session, resolve_session_id(args.session_id)
+            )
+            if refused:
+                return _refuse(refused)
         record: dict[str, Any] | None = None
         if args.role != ROLE_CTO:
             if args.brief is None:
@@ -1196,6 +1427,11 @@ class CtoMode(ProjectionMode):
             except (OSError, UnicodeDecodeError):
                 return _refuse("BRIEF_UNREADABLE")
             reason, kind = judge_brief(text)
+            # A1: the auditor role takes an auditor brief only. A well-formed kind that is not
+            # auditor (an absent kind is builder) is refused for the role before its own checks.
+            kind_malformed = reason in ("BRIEF_KIND_UNKNOWN", "BRIEF_KIND_CONTRADICTORY")
+            if args.role == ROLE_AUDITOR and not kind_malformed and kind != "auditor":
+                return _refuse("AUDITOR_ROLE_BRIEF_KIND_MISMATCH")
             if reason:
                 return _refuse(reason)
             record = {
@@ -1212,16 +1448,18 @@ class CtoMode(ProjectionMode):
         if code != 0:
             sys.stdout.write(printed)
             return code
-        spec = json.loads(printed)
+        spec = _seeded_with_brief(json.loads(printed), text)
         spec["brief"] = record
+        if getattr(args, "commission_event", None):
+            refused = _attach_launch_record(spec, args, text, record["kind"])
+            if refused is not None:
+                return _refuse(refused)
         if record["kind"] == "auditor":
             spec["audit_verdict_template"] = AUDIT_VERDICT_TEMPLATE
             session = spec.get("create_session") or {}
             prompt = session.get("append_system_prompt")
             if isinstance(prompt, str):
-                session["append_system_prompt"] = (
-                    prompt.rstrip("\n") + "\n" + AUDIT_VERDICT_INSTRUCTION
-                )
+                session["append_system_prompt"] = with_audit_verdict(prompt)
         print(json.dumps(spec, indent=2, sort_keys=True))
         return 0
 
@@ -1293,7 +1531,7 @@ class CtoMode(ProjectionMode):
     # --- /lcto-pec: reached only with --mode lcto-pec -------------------------------------
 
     def _print_lcto_pec_launch_spec(self, args: argparse.Namespace) -> int:
-        """The one /lcto-pec sub-CTO's create_session arguments; never a coding agent."""
+        """One /lcto-pec sub-CTO's create_session arguments; never a coding agent."""
         if args.role != ROLE_CTO:
             return _refuse("LCTO_PEC_NO_CLOUD_CODING_AGENTS")
         if args.brief is not None:

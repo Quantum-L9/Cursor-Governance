@@ -26,7 +26,12 @@ from typing import Any
 
 from ops.memory.canonical_validation import CanonicalValidator, ValidationUnavailable
 from ops.memory.hook_carrier import HOSTED, REMOTE_CARRIERS, CarrierError, resolve_carrier
-from ops.memory.hook_envelope import HookEnvelope, envelope_for, operator_principal
+from ops.memory.hook_envelope import (
+    HookEnvelope,
+    envelope_for,
+    forbidden_for_hooks,
+    operator_principal,
+)
 from ops.memory.receipts import (
     CandidateReceipt,
     CapabilitiesReceipt,
@@ -158,6 +163,53 @@ _NO_FAULT_STATUSES = frozenset(
     }
 )
 _ENVIRONMENT_FAULT_STATUSES = frozenset({OutcomeStatus.BINDING_FAILED})
+
+
+def _read_status(receipt: HydrationReceipt | SearchReceipt) -> tuple[OutcomeStatus, str | None]:
+    """Map a hydrate or search receipt to an outcome without asserting absence.
+
+    ``NO_HITS`` says memory holds nothing for the read, so it needs a receipt
+    that proves it (L9-UNKNOWN-001): ``complete``, no served record, and a
+    known-empty set of records left out (hydrate: ``dropped_record_ids``;
+    search: ``candidate_window_truncated`` false). A receipt that served
+    nothing for any other reason failed to answer fully:
+
+    - the deadline expired (``deferred``) -> ``TIMEOUT``;
+    - partial, records dropped, the window truncated, or the evidence absent
+      -> ``PARTIAL_PROJECTION_DEGRADED``.
+
+    Returns the status and, when it is not a plain answer, the reason.
+    """
+
+    if receipt.status == "failed":
+        return OutcomeStatus.CANONICAL_UNAVAILABLE, None
+    if receipt.has_hits:
+        return OutcomeStatus.OK, None
+    if receipt.deadline_hit:
+        return (
+            OutcomeStatus.TIMEOUT,
+            "memory's deadline expired before the read completed "
+            f"(status={receipt.status}); no hit does not mean no memory",
+        )
+    if receipt.proven_empty:
+        return OutcomeStatus.NO_HITS, None
+    reasons = [f"status={receipt.status}"]
+    if isinstance(receipt, HydrationReceipt):
+        dropped = receipt.dropped_record_ids
+        if dropped is None:
+            reasons.append("dropped_record_ids not reported")
+        elif dropped:
+            reasons.append(f"{len(dropped)} matching record(s) dropped")
+    else:
+        truncated = receipt.candidate_window_truncated
+        if truncated is None:
+            reasons.append("candidate_window_truncated not reported")
+        elif truncated:
+            reasons.append("candidate window truncated")
+    return (
+        OutcomeStatus.PARTIAL_PROJECTION_DEGRADED,
+        "memory served no record but did not prove absence (" + "; ".join(reasons) + ")",
+    )
 
 
 def fault_class_for(status: OutcomeStatus | str) -> str:
@@ -657,8 +709,22 @@ class MemoryControlPlaneClient:
         the runtime is wrong and nothing canonical is degraded — the *caller*
         asked for more than its surface may. The error text starts with
         ``REJECTED:envelope`` so consumers can tell it from a memory rejection.
+
+        An operation the memory server forbids for every hook principal
+        (``HOOK_FORBIDDEN_OPERATIONS``: ``distill``, ``phase_lock``, …) is
+        refused on a hook surface first, whatever the binding or carrier: no
+        runtime state can make it admissible, so it never reaches a spawn, a
+        relay queue or the hosted endpoint (MEM-G6).
         """
 
+        if self.envelope is not None and forbidden_for_hooks(operation):
+            reason = self.envelope.violation(operation)
+            return self._outcome(
+                operation,
+                OutcomeStatus.REJECTED,
+                _Raw(None, None, "EnvelopeViolation", reason, 0),
+                error_override=reason,
+            )
         if not (self.binding.ok and self.binding.memory_cli):
             return self._outcome(
                 operation,
@@ -885,14 +951,15 @@ class MemoryControlPlaneClient:
                 namespaces=namespaces,
                 task_signature=task_signature,
             )
-        if receipt.status == "failed":
-            status = OutcomeStatus.CANONICAL_UNAVAILABLE
-        elif receipt.has_hits:
-            status = OutcomeStatus.OK
-        else:
-            status = OutcomeStatus.NO_HITS
+        status, detail = _read_status(receipt)
         return self._outcome(
-            "hydrate", status, raw, receipt, namespaces=namespaces, task_signature=task_signature
+            "hydrate",
+            status,
+            raw,
+            receipt,
+            namespaces=namespaces,
+            task_signature=task_signature,
+            error_override=detail,
         )
 
     def search(
@@ -1019,14 +1086,15 @@ class MemoryControlPlaneClient:
                 receipt,
                 hits=tuple(h for h in receipt.hits if _recorded_since(h.record, recorded_after)),
             )
-        if receipt.status == "failed":
-            status = OutcomeStatus.CANONICAL_UNAVAILABLE
-        elif receipt.has_hits:
-            status = OutcomeStatus.OK
-        else:
-            status = OutcomeStatus.NO_HITS
+        status, detail = _read_status(receipt)
         return self._outcome(
-            "search", status, raw, receipt, namespaces=namespaces, task_signature=task_signature
+            "search",
+            status,
+            raw,
+            receipt,
+            namespaces=namespaces,
+            task_signature=task_signature,
+            error_override=detail,
         )
 
     def write(
@@ -1131,16 +1199,22 @@ class MemoryControlPlaneClient:
         knowledge = candidate.get("knowledge") or {}
         primary_class = knowledge.get("primary_class") if isinstance(knowledge, Mapping) else None
         body = json.dumps(dict(candidate), sort_keys=True)
+        # Read the target namespace before the guard so the hook envelope's
+        # namespace bound (ADR-0033 B7) applies to candidate ingest too (MEM-G5).
+        # An unnamed candidate stays ``None``: the bound checks only a named one.
+        # A non-mapping ``source`` names no namespace; the guard then refuses it
+        # exactly as on main (no provenance), never a crash here.
+        namespace = str(source.get("namespace") or "") if isinstance(source, Mapping) else ""
+        namespaces = (namespace,) if namespace else ()
         if guard := self._guard(
             "ingest_candidate",
             memory_class=str(primary_class) if primary_class else None,
             records=1,
             byte_size=len(body.encode("utf-8")),
             provenance=bool(isinstance(source, Mapping) and source.get("repository")),
+            namespace=namespace or None,
         ):
             return guard
-        namespace = str((candidate.get("source") or {}).get("namespace") or "")
-        namespaces = (namespace,) if namespace else ()
         if relayed := self._relayed(
             "ingest_candidate",
             workspace=workspace,

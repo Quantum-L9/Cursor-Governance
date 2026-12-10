@@ -194,6 +194,96 @@ MERGE_PENDING_EXIT = 3
 #: Exit status for "the merge call returned success but GitHub does not show it merged".
 MERGE_UNVERIFIED_EXIT = 4
 
+#: Repositories no agent merges into on its own (operator directive 2026-12-08, lane
+#: MERGE-PERM). Compared case-insensitively. This tool enforces it; no permission rule
+#: is relied on.
+#:
+#: Operator clarification 2026-12-08 (lane DOTGITHUB-QUEUE), verbatim: "i said no agent
+#: can merge into https://github.com/Quantum-L9/.github without explicit instructions
+#: which im' giving don't tell me to merge them myself!" and "PRs to move into the merge
+#: queue now - merge que enabled for https://github.com/Quantum-L9/.github for faster
+#: merging - use the que do not merge these manually". So an agent enqueues a pull
+#: request here ONLY on the operator's explicit, host-recorded instruction naming this
+#: repository and that pull request, ONLY through ``--queue`` (the merge queue), and
+#: never merges one directly (``--run``) or through ``--train``.
+EXCLUDED_MERGE_REPOSITORIES = frozenset({"quantum-l9/.github"})
+#: Exit code of a refusal under EXCLUDED_MERGE_REPOSITORIES: never waiting on a grant.
+EXCLUDED_REPOSITORY_EXIT = 6
+MODE_RUN = "run"
+MODE_QUEUE = "queue"
+MODE_TRAIN = "train"
+
+
+def _normalized_repository(repo: str) -> str:
+    normalized = str(repo or "").strip().strip("'\"").strip("/").lower()
+    if normalized.endswith(".git") and not normalized.endswith("/.git"):
+        normalized = normalized[: -len(".git")]
+    return normalized
+
+
+def operator_instruction_for(repo: str, pr: str) -> tuple[bool, str]:
+    """Whether a live, corroborated operator instruction names ``repo#pr``.
+
+    The instruction is the one the host prompt hook recorded (CANONICAL_LAW
+    §6.2.13-§6.2.14, ``operator_merge_instruction.py``), read only from the
+    account's store, never through an environment override. It must still be in
+    force and unrevoked (``find_instruction``) and a human turn of its host
+    transcript must carry it (``receipt_verdict``). A relayed or agent-written
+    record is not one.
+    """
+    store = _instruction_store_path()
+    entry = omi.find_instruction(repo, pr, path=store)
+    if entry is None:
+        return False, f"no live operator instruction recorded for {repo}#{pr}"
+    verdict = omi.receipt_verdict(entry)
+    if not verdict.get("ok"):
+        return (
+            False,
+            f"the instruction for {repo}#{pr} is not corroborated: {verdict.get('reason')}",
+        )
+    return True, f"operator instruction {entry.get('id')} names {repo}#{pr}"
+
+
+def excluded_repository_refusal(
+    repo: str, *, mode: str = MODE_RUN, prs: list[str] | None = None
+) -> dict[str, str] | None:
+    """The refusal for a merge or enqueue into an excluded repository, or None.
+
+    Decided before any GitHub call, so a refused run issues no request at all. In
+    an excluded repository ``--run`` and ``--train`` are always refused; ``--queue``
+    passes only when every queued pull request carries the operator's recorded
+    instruction (:func:`operator_instruction_for`). Every other gate (the
+    queue-tip probe, the exact head, the required checks) still runs after this.
+    """
+    if _normalized_repository(repo) not in EXCLUDED_MERGE_REPOSITORIES:
+        return None
+    base = {"status": "REFUSED", "code": "MERGE_REPOSITORY_EXCLUDED", "repo": str(repo)}
+    if mode != MODE_QUEUE:
+        return {
+            **base,
+            "reason": (
+                "Quantum-L9/.github is never merged directly by an agent: on the operator's "
+                "explicit "
+                "recorded instruction naming the pull request, enqueue it with --queue "
+                "(operator directive 2026-12-08: use the queue, do not merge manually)."
+            ),
+        }
+    missing = []
+    for pr in prs or []:
+        ok, why = operator_instruction_for(repo, pr)
+        if not ok:
+            missing.append(why)
+    if not prs or missing:
+        return {
+            **base,
+            "reason": (
+                "Quantum-L9/.github is enqueued only on the operator's explicit instruction naming "
+                "this repository and each pull request (operator directive 2026-12-08): "
+                + ("; ".join(missing) if missing else "no pull request named")
+            ),
+        }
+    return None
+
 
 #: The human session breakglass merge_gate.py reads from the hook environment (D-02 F7).
 BREAKGLASS_ENV = "L9_MERGE_AUTHORIZED"
@@ -523,23 +613,38 @@ def dead_base(
     }
 
 
-def select_merge_method(repo: str, pr: str) -> dict[str, Any]:
-    """Return method, head, children and head retention. Raises RuntimeError if the probe fails."""
+PRESERVE_ANCESTRY_REASON = (
+    "--preserve-ancestry: the operator requires this PR's commits to remain ancestors "
+    "of the base, so only a merge commit is acceptable"
+)
+
+
+def select_merge_method(repo: str, pr: str, *, preserve_ancestry: bool = False) -> dict[str, Any]:
+    """Return method, head, children and head retention. Raises RuntimeError if the probe fails.
+
+    ``preserve_ancestry`` (#1420) is the operator's explicit demand for a merge
+    commit, e.g. a release PR whose commit must stay an ancestor of main. It is
+    never inferred; the selection records it so --run and --queue honour it.
+    """
     head, children = _stacked_children(repo, str(pr))
     lived = long_lived_head(repo, str(pr), head)
     long_lived = bool(lived["long_lived"])
     containers: list[int] = []
     containment_error = ""
-    if not (children or long_lived):
+    if not (children or long_lived or preserve_ancestry):
         # Only a would-be squash needs the containment answer.
         try:
             containers = [c for c in containing_prs(repo, str(pr)) if c not in children]
         except RuntimeError as exc:
             containment_error = str(exc)
     method = (
-        ANCESTRY_SAFE if children or long_lived or containers or containment_error else UNSTACKED
+        ANCESTRY_SAFE
+        if preserve_ancestry or children or long_lived or containers or containment_error
+        else UNSTACKED
     )
-    if long_lived:
+    if preserve_ancestry:
+        reason = PRESERVE_ANCESTRY_REASON
+    elif long_lived:
         reason = (
             f"head '{head}' is long-lived ({'; '.join(lived['reasons'])}); "
             "--merge keeps both branches' history joined and the head is never deleted"
@@ -579,6 +684,7 @@ def select_merge_method(repo: str, pr: str) -> dict[str, Any]:
         "head_long_lived": long_lived,
         "keep_head_reason": keep_head_reason,
         "method": method,
+        "preserve_ancestry": bool(preserve_ancestry),
         "reason": reason,
     }
 
@@ -630,6 +736,16 @@ def merge_commit_plan(repo: str, pr: str, selection: dict[str, Any]) -> dict[str
         "pr": int(pr) if str(pr).isdigit() else pr,
         "merge_commit_allowed": False,
     }
+    if selection.get("preserve_ancestry"):
+        return {
+            **record,
+            "status": "MERGE_PENDING",
+            "reason": (
+                "the repository forbids merge commits and --preserve-ancestry was named; "
+                "a squash would drop this PR's commits from the base's ancestry, so this is "
+                "a human merge"
+            ),
+        }
     if selection.get("head_long_lived"):
         return {
             **record,
@@ -1512,6 +1628,221 @@ UNBOUND_LEDGER_NAME = "merge-queue-unbound.json"
 QUEUE_POLL_SECONDS = 30
 QUEUE_TIMEOUT_SECONDS = 4 * 3600
 
+#: A clone of the target repository for the queue-tip probe, when the cwd is not one.
+QUEUE_REPO_PATH_ENV = "L9_QUEUE_REPO_PATH"
+#: Merge-group check conclusions that eject an entry.
+_GROUP_FAILURES = frozenset({"failure", "cancelled", "timed_out", "action_required", "stale"})
+
+
+# --- queue tip: does this PR merge onto what is already queued? --------------------------
+#
+# 2026-12-07, Cursor-Governance: #1573 and #1585 were clean against `main`, queued, and
+# ejected twice each, because each conflicted with a PR queued ahead of it on a
+# regenerated manifest. GitHub builds a merge group on the queue tip (main + every entry
+# ahead), never on main alone, and runs no custom merge driver while doing so. The tool
+# admitted them because nothing looked past main. It now probes the tip the way GitHub
+# builds it (github_merge_probe) before enqueuing, holds a PR that would be ejected, and
+# names the entry it collides with.
+
+
+def _origin_names(repo: str, clone: Path) -> bool:
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(clone), "remote", "get-url", "origin"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    url = (proc.stdout or "").strip().lower().removesuffix(".git").rstrip("/")
+    return proc.returncode == 0 and (
+        url.endswith("/" + repo.lower()) or url.endswith(":" + repo.lower())
+    )
+
+
+def queue_repo_clone(repo: str) -> Path | None:
+    """A local clone of ``repo`` to probe in: ``$L9_QUEUE_REPO_PATH``, else the cwd."""
+    for candidate in (os.environ.get(QUEUE_REPO_PATH_ENV, ""), "."):
+        if candidate and _origin_names(repo, Path(candidate)):
+            return Path(candidate).resolve()
+    return None
+
+
+def _git_fetch(clone: Path, refspecs: list[str]) -> None:
+    proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        ["git", "-C", str(clone), "fetch", "-q", "--no-tags", "origin", *refspecs],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=180,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or "").strip().splitlines()
+        raise RuntimeError("git fetch failed: " + (detail[-1] if detail else str(proc.returncode)))
+
+
+_GROUP_REF = re.compile(r"^refs/heads/gh-readonly-queue/(?P<base>.+)/pr-(?P<pr>[0-9]+)-[0-9a-f]+$")
+
+
+def queue_groups(repo: str, base: str) -> list[tuple[str, str, str]]:
+    """Live merge groups on ``base``: ``(pr, ref, commit sha)``. Raises RuntimeError.
+
+    GitHub leaves some group refs behind after their PR merged (``pr-1140-…`` was still
+    listed two weeks after #1140 merged), so only refs of PRs that are still open count:
+    a stale group in the tip would invent conflicts.
+    """
+    # No trailing slash: GitHub answers HTTP 400 "could not be canonicalized" to one.
+    prefix = f"heads/gh-readonly-queue/{base}"
+    listing = _gh_rest_json(f"repos/{repo}/git/matching-refs/{urllib.parse.quote(prefix)}")
+    if not isinstance(listing, list):
+        raise RuntimeError(f"git/matching-refs/{prefix} returned {type(listing).__name__}")
+    groups: list[tuple[str, str, str]] = []
+    for item in listing:
+        if not isinstance(item, dict):
+            continue
+        ref = str(item.get("ref") or "")
+        match = _GROUP_REF.match(ref)
+        sha = str(((item.get("object") or {}).get("sha")) or "").lower()
+        if match and match.group("base") == base and len(sha) == 40:
+            groups.append((match.group("pr"), ref, sha))
+    open_prs = {
+        number
+        for number in {n for n, _, _ in groups}
+        if str(_pull(repo, number).get("state") or "") == "open"
+    }
+    return [group for group in groups if group[0] in open_prs]
+
+
+def queue_tip_refusal(
+    repo: str, pr: str, head: str, base: str, ahead: list[tuple[str, str]]
+) -> dict[str, Any] | None:
+    """None when ``head`` merges onto the queue tip as GitHub would build it.
+
+    The tip is ``base`` + every live merge group + ``ahead`` (PRs enqueued earlier in this
+    run). A conflict is a MERGE_PENDING ``held`` record naming the colliding PRs and paths,
+    and whether the conflict is generated-only (regenerate after the blocker merges:
+    ``regen_refresh.py``). Fails closed: a tip that cannot be probed is not enqueued, since
+    a PR the tool cannot clear is exactly the one the queue ejects without a reason.
+    """
+    import github_merge_probe  # noqa: PLC0415
+
+    clone = queue_repo_clone(repo)
+    if clone is None:
+        return _pending(
+            repo,
+            pr,
+            head,
+            f"queue-tip probe unavailable: run from a clone of {repo} or set "
+            f"{QUEUE_REPO_PATH_ENV}; not enqueued",
+            queue_tip="unprobed",
+        )
+    try:
+        groups = queue_groups(repo, base)
+        refspecs = [f"+refs/heads/{base}:refs/remotes/origin/{base}"]
+        refspecs += [f"+{ref}:refs/l9-queue-probe/{ref.split('/', 2)[2]}" for _, ref, _ in groups]
+        refspecs += [f"+refs/pull/{n}/head:refs/l9-queue-probe/pull/{n}" for n, _ in ahead]
+        refspecs.append(f"+refs/pull/{int(pr)}/head:refs/l9-queue-probe/pull/{int(pr)}")
+        _git_fetch(clone, refspecs)
+        tip_revs = [sha for _, _, sha in groups] + [sha for _, sha in ahead]
+        result = github_merge_probe.probe(clone, f"origin/{base}", head, tip_revs)
+    except (RuntimeError, github_merge_probe.ProbeError) as exc:
+        return _pending(
+            repo, pr, head, f"queue-tip probe failed ({exc}); not enqueued", queue_tip="unprobed"
+        )
+    if result.clean:
+        return None
+    owner_of = {sha: n for n, _, sha in groups} | {sha: n for n, sha in ahead}
+    blockers = sorted({owner_of.get(rev, rev) for rev in result.blockers}, key=str)
+    kind = "generated-only" if result.generated_only else "textual"
+    who = ", ".join(f"#{b}" for b in blockers) if blockers else "the queue tip"
+    advice = (
+        "regenerate after the blocker merges (regen_refresh.py), then re-enqueue"
+        if result.generated_only
+        else "resolve against the blocker once it merges, then re-enqueue"
+    )
+    return _pending(
+        repo,
+        pr,
+        head,
+        f"held: would conflict ({kind}) with {who} on "
+        + ", ".join(result.conflicts[:5])
+        + f"; GitHub would eject it -- {advice}",
+        held=True,
+        queue_conflict={**result.to_dict(), "blocking_prs": blockers},
+    )
+
+
+def eject_cause(repo: str, pr: str, head: str) -> dict[str, Any]:
+    """Why GitHub took ``repo#pr`` out of the queue, from evidence a REST surface can read.
+
+    ``conflict`` (it no longer merges onto the base as GitHub merges), ``check_failed`` (a
+    merge-group run for this PR concluded red), or ``no_visible_cause`` (neither: the group
+    was invalidated or rebuilt; ``retryable``). Never raises: an unreadable cause is
+    ``undetermined`` and not retried.
+    """
+    import github_merge_probe  # noqa: PLC0415
+
+    try:
+        base = pr_base(repo, pr)
+        clone = queue_repo_clone(repo)
+        if clone is not None:
+            _git_fetch(
+                clone,
+                [
+                    f"+refs/heads/{base}:refs/remotes/origin/{base}",
+                    f"+refs/pull/{int(pr)}/head:refs/l9-queue-probe/pull/{int(pr)}",
+                ],
+            )
+            result = github_merge_probe.probe(clone, f"origin/{base}", head)
+            if not result.clean:
+                return {
+                    "eject_cause": "conflict",
+                    "retryable": False,
+                    "generated_only": result.generated_only,
+                    "conflicted_paths": result.conflicts,
+                    "eject_detail": (
+                        f"conflicts with {base} on "
+                        + ", ".join(result.conflicts[:5])
+                        + (" (generated-only: regen_refresh.py)" if result.generated_only else "")
+                    ),
+                }
+        runs = _gh_rest_json(f"repos/{repo}/actions/runs?event=merge_group&per_page=100")
+        prefix = f"gh-readonly-queue/{base}/pr-{int(pr)}-"
+        mine = [
+            run
+            for run in (runs or {}).get("workflow_runs") or []
+            if isinstance(run, dict) and str(run.get("head_branch") or "").startswith(prefix)
+        ]
+        if mine:
+            latest_sha = max(mine, key=lambda r: str(r.get("created_at") or "")).get("head_sha")
+            failed = sorted(
+                str(run.get("name") or "?")
+                for run in mine
+                if run.get("head_sha") == latest_sha
+                and str(run.get("conclusion") or "").lower() in _GROUP_FAILURES
+            )
+            if failed:
+                return {
+                    "eject_cause": "check_failed",
+                    "retryable": False,
+                    "failed_checks": failed,
+                    "eject_detail": "merge-group check failed: " + ", ".join(failed),
+                }
+        return {
+            "eject_cause": "no_visible_cause",
+            "retryable": clone is not None,
+            "eject_detail": (
+                "no conflict with the base and no red merge-group check: the group was "
+                "invalidated or rebuilt; safe to re-enqueue"
+                if clone is not None
+                else "no red merge-group check; conflict state unknown (no local clone)"
+            ),
+        }
+    except Exception as exc:  # noqa: BLE001 - diagnosis must never mask the eject itself
+        return {"eject_cause": "undetermined", "retryable": False, "eject_detail": str(exc)}
+
 
 def _rest_only() -> bool:
     """The skill's one definition of a REST-only surface (no duplicate copy here)."""
@@ -1773,7 +2104,7 @@ def _pending(repo: str, pr: str, head: str, reason: str, **extra: Any) -> dict[s
 
 
 def _queue_method_refusal(
-    repo: str, pr: str, head: str, rule: dict[str, Any]
+    repo: str, pr: str, head: str, rule: dict[str, Any], *, preserve_ancestry: bool = False
 ) -> dict[str, Any] | None:
     """MERGE_PENDING when the queue's merge method would break what --run would keep.
 
@@ -1792,6 +2123,17 @@ def _queue_method_refusal(
     ancestry); any other PR is admitted.
     """
     method = str(((rule.get("parameters") or {}).get("merge_method")) or "").upper()
+    if preserve_ancestry and method != "MERGE":
+        return _pending(
+            repo,
+            pr,
+            head,
+            f"--preserve-ancestry needs a merge commit, but the queue's merge method is "
+            f"{method or 'undeclared (UNKNOWN)'}; not enqueued",
+            method=ANCESTRY_SAFE,
+            queue_method=method or None,
+            preserve_ancestry=True,
+        )
     if not method:
         try:
             _, children = _stacked_children(repo, str(pr))
@@ -1835,8 +2177,17 @@ def _queue_method_refusal(
     return None
 
 
-def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
+#: Set by ``main`` from ``--preserve-ancestry``; queue admission reads it when no explicit
+#: value is passed, so every enqueue of that invocation demands a merge commit (#1420).
+_PRESERVE_ANCESTRY = False
+
+
+def admit_for_queue(
+    repo: str, pr: str, head: str, *, preserve_ancestry: bool | None = None
+) -> dict[str, Any] | None:
     """None when ``repo#pr`` may be enqueued at ``head``; otherwise its MERGE_PENDING record."""
+    if preserve_ancestry is None:
+        preserve_ancestry = _PRESERVE_ANCESTRY
     try:
         base = pr_base(repo, pr)
         rule = queue_rule(repo, base, pr)
@@ -1859,7 +2210,7 @@ def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
         return _pending(
             repo, pr, head, drift[1], queue_drift="live-queue-file-silent-or-unreadable"
         )
-    refusal = _queue_method_refusal(repo, pr, head, rule)
+    refusal = _queue_method_refusal(repo, pr, head, rule, preserve_ancestry=preserve_ancestry)
     if refusal is not None:
         return refusal
     auth = authorization_status(repo, pr, head)
@@ -2068,8 +2419,16 @@ def run_queue(
     timeout: float = QUEUE_TIMEOUT_SECONDS,
     sleep: Any = None,
     clock: Any = None,
+    requeue: int = 0,
 ) -> list[dict[str, Any]]:
-    """Enqueue ``items`` in the given order, then watch them with one watcher."""
+    """Enqueue ``items`` in the given order, then watch them with one watcher.
+
+    Each item is probed against the queue tip first (``queue_tip_refusal``): a PR that
+    GitHub could not build a merge group for is held, not enqueued. An EJECTED outcome
+    carries ``eject_cause``. With ``requeue`` > 0, an entry ejected with no visible cause
+    (no conflict with the base, no red merge-group check) is admitted and enqueued
+    again, at most ``requeue`` times, at the same granted head.
+    """
     import time  # noqa: PLC0415
 
     sleep = sleep or time.sleep
@@ -2089,25 +2448,62 @@ def run_queue(
         ]
     results: dict[str, dict[str, Any]] = {}
     watching: list[tuple[str, str]] = []
+    ahead: list[tuple[str, str]] = []
     stopped = False
+
+    def _admit_and_enqueue(pr: str, head: str) -> dict[str, Any]:
+        refusal = admit_for_queue(repo, pr, head)
+        if refusal is None:
+            try:
+                base = pr_base(repo, pr)
+            except RuntimeError as exc:
+                return _pending(repo, pr, head, f"base unreadable ({exc}); not enqueued")
+            refusal = queue_tip_refusal(repo, pr, head, base, list(ahead))
+        return refusal or enqueue_one(repo, pr, head)
+
     for pr, head in items:
         if stopped:
             results[pr] = _pending(repo, pr, head, "not enqueued: an earlier item is unbound")
             continue
-        refusal = admit_for_queue(repo, pr, head)
-        outcome = refusal or enqueue_one(repo, pr, head)
+        outcome = _admit_and_enqueue(pr, head)
         results[pr] = outcome
         if outcome["status"] == "QUEUED":
             watching.append((pr, head))
+            ahead.append((pr, head))
         elif outcome["status"] in ("UNBOUND_QUEUE_ENTRY", "DEQUEUE_UNSUPPORTED"):
             stopped = True
+    requeues: dict[str, int] = {}
     deadline = clock() + timeout
     while watching:
         for pr, head in list(watching):
             outcome = watch_step(repo, pr, head)
-            if outcome is not None:
-                results[pr] = outcome
-                watching.remove((pr, head))
+            if outcome is None:
+                continue
+            watching.remove((pr, head))
+            if (pr, head) in ahead:
+                ahead.remove((pr, head))
+            if outcome.get("status") == "EJECTED":
+                outcome.update(eject_cause(repo, pr, head))
+                outcome["reason"] = (
+                    f"{outcome['reason']} [{outcome['eject_cause']}: {outcome['eject_detail']}]"
+                )
+                used = requeues.get(pr, 0)
+                if outcome.get("retryable") and used < requeue:
+                    requeues[pr] = used + 1
+                    again = _admit_and_enqueue(pr, head)
+                    if again.get("status") == "QUEUED":
+                        print(
+                            f"REQUEUED {repo}#{pr} ({used + 1}/{requeue}): "
+                            + str(outcome.get("eject_detail")),
+                            file=sys.stderr,
+                        )
+                        watching.append((pr, head))
+                        ahead.append((pr, head))
+                        continue
+                    outcome = {**again, "previous_eject": outcome}
+            if requeues.get(pr):
+                outcome["requeued"] = requeues[pr]
+            results[pr] = outcome
         if not watching:
             break
         if clock() >= deadline:
@@ -2160,6 +2556,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="omit --delete-branch",
     )
+    parser.add_argument(
+        "--preserve-ancestry",
+        action="store_true",
+        help=(
+            "require a merge commit (never squash), e.g. a release PR whose commit must "
+            "remain an ancestor of the base; applies to --run and --queue (#1420)"
+        ),
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--print", action="store_true", dest="print_argv", help="print argv")
     mode.add_argument("--json", action="store_true", help="print selection JSON")
@@ -2170,10 +2574,27 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PR@SHA",
         help="enqueue these PRs in this order (merge_order, bottom-up) and watch them",
     )
+    mode.add_argument(
+        "--train",
+        nargs="+",
+        metavar="PR",
+        help=(
+            "drive these PRs through the merge queue until merged or stopped: board, "
+            "regen_refresh a generated-only conflict, enqueue at the live head, re-board "
+            "an eject (queue_train.py)"
+        ),
+    )
     parser.add_argument(
         "--head-sha",
         default="",
         help="exact head the human grant covers; required by --run",
+    )
+    parser.add_argument(
+        "--requeue",
+        type=int,
+        default=0,
+        metavar="N",
+        help="with --queue: re-enqueue an entry ejected with no visible cause up to N times",
     )
     parser.add_argument(
         "--long-lived-base",
@@ -2182,8 +2603,48 @@ def main(argv: list[str] | None = None) -> int:
         metavar="BRANCH",
         help="a base that is meant to last besides the default (repeatable); never a dead base",
     )
+    parser.add_argument(
+        "--max-attempts",
+        type=int,
+        default=3,
+        metavar="N",
+        help="with --train: enqueues and regenerations per PR before it is stopped",
+    )
+    parser.add_argument(
+        "--train-timeout",
+        type=float,
+        default=6 * 3600,
+        metavar="SECONDS",
+        help="with --train: stop waiting after this long",
+    )
     args = parser.parse_args(argv)
+    if args.run or args.queue or args.train:
+        mode = MODE_TRAIN if args.train else MODE_QUEUE if args.queue else MODE_RUN
+        queued: list[str] = []
+        if mode == MODE_QUEUE:
+            queued = [str(item).partition("@")[0].strip() for item in args.queue]
+        excluded = excluded_repository_refusal(args.repo, mode=mode, prs=queued)
+        if excluded is not None:
+            print(json.dumps(excluded, indent=2, sort_keys=True))
+            print(f"REFUSED: {excluded['reason']}", file=sys.stderr)
+            return EXCLUDED_REPOSITORY_EXIT
+    global _PRESERVE_ANCESTRY  # noqa: PLW0603 - one CLI invocation, one setting (#1420)
+    _PRESERVE_ANCESTRY = bool(args.preserve_ancestry)
 
+    if args.train:
+        import queue_train  # noqa: PLC0415
+
+        if any(not str(pr).isdigit() for pr in args.train):
+            parser.error("--train takes pull request numbers")
+        train = queue_train.Train(
+            args.repo,
+            [str(pr) for pr in args.train],
+            queue_train.live_tools(),
+            max_attempts=max(1, args.max_attempts),
+        )
+        code = queue_train.run(train, timeout=args.train_timeout)
+        print(json.dumps(train.report(), indent=2, sort_keys=True))
+        return code
     if args.queue:
         try:
             items = parse_items(args.queue)
@@ -2207,13 +2668,15 @@ def main(argv: list[str] | None = None) -> int:
                 for pr, head in items
             ]
             return _report_queue(args.repo, outcomes)
-        outcomes = run_queue(args.repo, items)
+        outcomes = run_queue(args.repo, items, requeue=max(0, args.requeue))
         return _report_queue(args.repo, outcomes)
     if not args.pr:
         parser.error("--pr is required unless --queue is given")
 
     try:
-        selection = select_merge_method(args.repo, args.pr)
+        selection = select_merge_method(
+            args.repo, args.pr, preserve_ancestry=args.preserve_ancestry
+        )
     except RuntimeError as exc:
         print(f"FAIL: stack probe: {exc}", file=sys.stderr)
         return 2

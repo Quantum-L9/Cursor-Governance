@@ -23,7 +23,8 @@ L9_TARGETS += \
 	program-execution-campaign-brief \
 	program-execution-controller-tests \
 	pec-container \
-	pec-publish
+	pec-publish \
+	pec-retry
 # ---------------------------------------------------------------------------
 # Campaign entrypoints
 # ---------------------------------------------------------------------------
@@ -183,8 +184,8 @@ program-execution-controller-tests:
 # Program Execution container (lane L3-P2A): one governed entrypoint that runs
 # a campaign in a container. Settings: environment/program-execution/container/
 # pec-container.yaml (CONFIG= overrides). DRY_RUN=1 prints the docker command and
-# the in-container steps without running them. Receipt:
-# $(WS)/.l9/pec-container/receipt.json. This fragment stays uncomposed:
+# the in-container steps without running them. Receipt, one per run:
+# $(WS)/.l9/pec-container/runs/<run id>/receipt.json. This fragment stays uncomposed:
 #   make -f ops/make/program-execution.mk PYTHON=.venv/bin/python pec-container \
 #     CAMPAIGN=<campaign source> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]
 # ---------------------------------------------------------------------------
@@ -224,3 +225,21 @@ pec-publish:
 	$(or $(PYTHON),.venv/bin/python) $(PE_ROOT)/scripts/run_campaign.py publish \
 		--campaign "$(CAMPAIGN)" \
 		$(if $(TASK),--task "$(TASK)")
+# ---------------------------------------------------------------------------
+# Program Execution retry-from-base entrypoint (issue #1452). Parks the
+# campaign's programs/, primed/ and program-worktrees/ state under
+# $(L9_ROOT)/parked/<cid>/<utc>/ with a sha256 receipt (PARK_RECEIPT.json), so
+# the next `make campaign` for the same id rebuilds from base. Refuses while
+# `pec status` reports a live execution attempt or origin carries
+# campaign/<cid>. Never deletes.
+#   make -f ops/make/program-execution.mk PYTHON=.venv/bin/python pec-retry \
+#     CAMPAIGN=<campaign id>
+# ---------------------------------------------------------------------------
+pec-retry:
+	@test -n "$(if $(filter command line,$(origin CAMPAIGN)),$(CAMPAIGN))" || ( \
+		echo "CAMPAIGN= campaign id is required on the command line" >&2; \
+		exit 2 \
+	)
+	$(or $(PYTHON),.venv/bin/python) $(PE_ROOT)/scripts/run_campaign.py retry \
+		--campaign "$(CAMPAIGN)" \
+		--from-base

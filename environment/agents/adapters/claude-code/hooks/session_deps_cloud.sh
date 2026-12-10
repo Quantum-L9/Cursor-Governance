@@ -190,10 +190,13 @@ toolchain_proven() {
     #   2  usage error, in practice "extra `dev` is not defined" — the dev
     #      resolution does not apply here, so fall through to the plain one.
     #      This is the ONLY case that may fall through.
-    ( cd "$repo" && uv sync --locked --extra dev --check >/dev/null 2>&1 )
+    # `--inexact` (#1303): packages a session added beside the lock (pytest,
+    # ruff, …) are not drift. An exact check would report them OUTDATED and the
+    # exact install below would then strip them on every resume.
+    ( cd "$repo" && uv sync --locked --inexact --extra dev --check >/dev/null 2>&1 )
     rc=$?
     if [ "$rc" -eq 2 ]; then
-      ( cd "$repo" && uv sync --locked --check >/dev/null 2>&1 ) || return 1
+      ( cd "$repo" && uv sync --locked --inexact --check >/dev/null 2>&1 ) || return 1
     elif [ "$rc" -ne 0 ]; then
       return 1
     fi
@@ -695,6 +698,43 @@ $ROOTS
 EOF
 }
 
+# --- Node dependencies (#1183) ---------------------------------------------
+# The lockfile names the package manager. pnpm used to run whatever lock the
+# repository shipped: on a package-lock.json repository it ignored the npm lock,
+# copied `file:` packages without their build, and left native modules (e.g.
+# better-sqlite3) without a binding.
+#
+# The install stays script-free (`--ignore-scripts`), as it always was here:
+# nothing in this hook establishes that running every dependency's lifecycle
+# scripts during an unattended SessionStart is safe. The lock's own rebuild
+# step then builds the packages that need it (native addons, `file:` packages).
+# A frozen install is never retried unfrozen: that would rewrite the lockfile
+# and dirty the checkout. Failures stay best-effort; readiness is proven later
+# from node_modules, never from the attempt.
+install_node_deps() {
+  local repo="$1"
+  (
+    cd "$repo" || exit 0
+    if [ -f package-lock.json ]; then
+      if have npm; then
+        npm ci --ignore-scripts && npm rebuild
+      else
+        echo "WARN: $repo has package-lock.json but npm is not on PATH" >&2
+      fi
+    elif [ -f pnpm-lock.yaml ]; then
+      if have pnpm; then
+        pnpm install --frozen-lockfile --ignore-scripts && pnpm rebuild
+      else
+        echo "WARN: $repo has pnpm-lock.yaml but pnpm is not on PATH" >&2
+      fi
+    elif have pnpm; then
+      pnpm install --ignore-scripts && pnpm rebuild
+    elif have npm; then
+      npm install --ignore-scripts && npm rebuild
+    fi
+  ) || echo "WARN: $repo node dependency install failed" >&2
+}
+
 # --- Per-repository install -------------------------------------------------
 install_repo() {
   local repo="$1" failed=0
@@ -708,7 +748,10 @@ install_repo() {
       echo "WARN: $repo ensure_uv_environment.sh apply failed" >&2
     fi
   elif [ -f "$repo/uv.lock" ] && have uv; then
-    if ! ( cd "$repo" && { uv sync --locked --extra dev 2>/dev/null || uv sync --locked 2>/dev/null; } ); then
+    # `--inexact` (#1303): install the lock without removing packages it does
+    # not name, so session tools survive a resume.
+    if ! ( cd "$repo" && { uv sync --locked --inexact --extra dev 2>/dev/null \
+        || uv sync --locked --inexact 2>/dev/null; } ); then
       failed=1
       echo "WARN: $repo uv sync --locked failed" >&2
     fi
@@ -719,10 +762,7 @@ install_repo() {
     fi
   fi
   if [ -f "$repo/package.json" ]; then
-    ( cd "$repo" && \
-      if have pnpm; then pnpm install --ignore-scripts || true
-      elif have npm; then npm ci --ignore-scripts 2>/dev/null || npm install --ignore-scripts || true
-      fi )
+    install_node_deps "$repo"
   fi
 
   # pre-commit — REQUIRED by CANONICAL_LAW §12 (mandatory `make pr` gate).

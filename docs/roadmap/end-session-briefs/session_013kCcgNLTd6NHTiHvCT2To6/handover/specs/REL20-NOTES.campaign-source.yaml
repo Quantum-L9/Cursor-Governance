@@ -1,0 +1,500 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: sce-rel-rel20-notes-r2
+  title: 'REL20-NOTES r2: v0.20.0 release delta and DRAFT notes, recovered and corrected'
+  version: 2.0.0
+  created_at: '2026-12-08T23:30:00Z'
+  status: operator_intake
+  owner: cto-compiler-lcto-pec
+  intended_host: Quantum-L9/l9-semantic-compiler-engine
+  intended_drop_path: .l9/pec-fill/specs/REL20-NOTES/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: Publish the v0.20.0 release delta inventory (DELTA.md) and DRAFT release notes
+    (RELEASE-NOTES.md) for l9-semantic-compiler, recovered from the preserved PEC run 9e62a5 output
+    and corrected for three defects the prior CTO recorded, so lane REL20-RESTAMP can stack on it.
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: sce-rel-rel20-notes-r2
+  name: 'REL20-NOTES r2: v0.20.0 release delta and DRAFT notes'
+  version: 2.0.0
+  owner: cto-compiler-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-08'
+  target_repository_id: Quantum-L9/l9-semantic-compiler-engine
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: Publish the v0.20.0 release delta inventory (DELTA.md, each commit classified) and DRAFT
+    release notes (RELEASE-NOTES.md, carrying the exact authority-revision line the release-identity
+    test requires) for the range 08e7f34 (exclusive) .. 9294e4e (inclusive).
+  problem_statement: The prior run (9e62a5) converged but was never published; its DELTA.md has no
+    class column, its RELEASE-NOTES.md lacks the exact `Authority revision:` line that
+    tests/test_release_identity.py requires once the version is 0.20.0, and it cites a container-local
+    commit 00d3b618 that does not exist in the repository.
+  target_state: docs/release/v0.20.0/DELTA.md and docs/release/v0.20.0/RELEASE-NOTES.md exist on the
+    campaign branch, satisfy every acceptance statement below, and the lane report records the spec.
+  scope:
+    include:
+    - docs/release/v0.20.0/DELTA.md
+    - docs/release/v0.20.0/RELEASE-NOTES.md
+    - docs/campaigns/sce-rel/REL20-NOTES/REPORT.md
+    exclude:
+    - src/**
+    - tests/**
+    - pyproject.toml
+    - CHANGELOG.md
+    - CLAUDE.md
+    - AGENTS.md
+    - authority/**
+    - semantics.lock.yaml
+    - requirements/**
+    - .github/workflows/**
+    - docs/release/v0.19.0/**
+    - remote mutation, push, PR, merge, tag, release, deploy
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+targets:
+- id: TARGET-001
+  name: l9-semantic-compiler-engine
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-semantic-compiler-engine
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-semantic-compiler-engine
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 9294e4ef50621e922fb3d68335c1f9d36a004a0a
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: cto-compiler-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'Admission binds the target at 9294e4ef50621e922fb3d68335c1f9d36a004a0a. The CTO recorded these
+    input facts. (A) Recovered draft: /workspace/.l9/pec-fill/specs/REL20-NOTES/recovered-164f091.patch
+    is the format-patch of PEC run 9e62a5 output (2 commits, DELTA.md and RELEASE-NOTES.md, sha256
+    14b6089ebaadb7a90aa91948aca09d102a8873da0e3754e67b383eb4be3fe2de) preserved in
+    Cursor-Governance#1711; git apply --check passes on 9294e4e. It is a starting point only; every fact
+    must still be re-derived from git output. (B) Foundation state observed by the CTO at 2026-12-08T22:10Z
+    (read-only git fetch of Quantum-L9/.github main): main is 575ed15e534530ae9f94af3b50fbdd37a12535dc;
+    Semantic Foundation v3.48.0 is admitted (ADR-045, .github#335); the v3.49.0 record is merged as a
+    CANDIDATE (.github#315, ad53cb1) and is not admitted. All 11 semantics.lock.yaml
+    current_global_sources entries whose source_revision is 95015fcb have blob_sha values present
+    unchanged in the 575ed15 tree. (C) Post-hoc audit of 9294e4e (commit comment, auditor
+    session_01X2K62GKdAPoELy353ptQVk, 2026-12-08T21:23:58Z): AUDIT FAIL on missing evidence, not a code
+    defect. Required CI (org-ci.yml workflow and the Analyze (central Core) context) never ran at that
+    SHA because it was pushed without a PR; the code judgement is correct with no gate weakened; v0.20.0
+    should not be cut until required CI has run over this change. (D) Recorded rulings
+    (Cursor-Governance#1711, master-accepted): REL-D1 the v0.19.0 tag is not moved; it resolves to
+    9294e4e (a direct-to-main commit) while the v0.19.0 pack was cut from 08e7f34 (#109); the next
+    release is v0.20.0 and its notes record this discrepancy. REL-D2 the next release is the pre-1.0
+    minor 0.20.0; the version bump is lane REL20-RESTAMP, which stacks on this change, so this lane
+    bumps nothing. The release authority claim is the compiler _CANONICAL_AUTHORITY_REVISION
+    Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598 (Semantic Foundation v3.47.0, ADR-044);
+    merged candidates are not admitted authority, so the v3.49.0 CANDIDATE record (.github#315) and the
+    .github#316 candidate are candidate pins only.'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-semantic-compiler-engine
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: rel20_notes
+  objective: Release delta inventory and DRAFT notes for v0.20.0.
+  owner: cto-compiler-lcto-pec
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-001
+  to: TASK-002
+  kind: finish_to_start
+- from: TASK-002
+  to: TASK-003
+  kind: finish_to_start
+waves:
+- id: W0
+  name: package_delivery
+  task_ids: &id001
+  - TASK-001
+  - TASK-002
+  - TASK-003
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: Classified release delta inventory
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/release/v0.20.0/DELTA.md for first-parent commits 08e7f3422d4ab6a21e56cec21bea1d61cf84b325
+    (exclusive) .. 9294e4ef50621e922fb3d68335c1f9d36a004a0a (inclusive), re-deriving every fact from
+    git output (git log --first-parent, git show --stat, git rev-parse, git describe). You may start
+    from the DELTA.md in the recovered draft (EVID-001), but keep its "Tag state" facts only after
+    re-running each command. Replace its numbered list with one Markdown table, newest first, with
+    exactly these columns: `| # | Commit | Class | Subject | PR |`. Commit is the full 40-hex SHA in
+    backticks; PR is `#N` taken from the subject or `none`. Class is exactly one of this closed
+    vocabulary, chosen from what `git show --stat <sha>` actually changes: `behavior-admitted`
+    (changes compiler behaviour or output under admitted authority), `behavior-candidate-gated`
+    (new behaviour reachable only through a pending-admission / candidate gate), `receipt-semantics`
+    (changes what a receipt, gate or refusal claims or blocks), `build-test` (build wiring or tests
+    only), `docs-record` (documentation, census or campaign records only). Add a "Class vocabulary"
+    section defining the five classes, a per-class count table whose counts sum to 36, and under the
+    table one sentence per non-docs-record commit naming the src/ or tests/ paths that justify its class.
+    Record 9294e4e as `PR none` and state it was pushed directly to main.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/release/v0.20.0/DELTA.md
+  consumers:
+  - cto_compiler
+  - rel20_restamp_lane
+  - rel20_build_lane
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: DELTA.md has one table row per first-parent commit in the range (36 rows, every SHA exactly
+      once, newest first), each with a Class from the closed five-value vocabulary, a vocabulary section,
+      per-class counts summing to 36, and a path justification for every non-docs-record commit. No fact
+      is recalled rather than taken from git output.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-001
+    method: command
+    command_or_inspection: >-
+      grep -qE '^\| *1 *\| *.9294e4ef50621e922fb3d68335c1f9d36a004a0a. *\| *(behavior-admitted|behavior-candidate-gated|receipt-semantics|build-test|docs-record) *\|' docs/release/v0.20.0/DELTA.md
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-LAST
+    method: command
+    command_or_inspection: >-
+      grep -qE '^\| *36 *\| *.2b9ea51aa2d406d7209f5466e5cf454e13ffc130. *\| *(behavior-admitted|behavior-candidate-gated|receipt-semantics|build-test|docs-record) *\|' docs/release/v0.20.0/DELTA.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - fact_recalled_instead_of_taken_from_git_output
+  - class_outside_the_closed_vocabulary
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-002
+  title: DRAFT v0.20.0 release notes with the exact authority claim
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/release/v0.20.0/RELEASE-NOTES.md, following the section style of
+    docs/release/v0.19.0/RELEASE-NOTES.md and starting from the recovered draft (EVID-001), with these
+    corrections. (1) Keep the first line `Status: DRAFT, not released` and the not-authority paragraph.
+    (2) Add a line reading: Version: `0.20.0` (target; the version bump is lane REL20-RESTAMP, which
+    stacks on this change). and keep the fact that pyproject.toml and SemanticCompiler.version read 0.19.0 at
+    9294e4e. (3) Add exactly one line, on its own, byte-for-byte:
+    Authority revision: `Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598`
+    followed by a sentence that this is _CANONICAL_AUTHORITY_REVISION in
+    src/l9_semantic_compiler/product/compiler.py (Semantic Foundation v3.47.0, ADR-044). No other line
+    may begin with `Authority revision:`. (4) Add a "Foundation state" section from EVID-001 part (B) that keeps
+    admitted and candidate apart: v3.48.0 admitted (ADR-045) at .github main 575ed15 with the 11 pinned
+    blobs unchanged, so no pin refresh; v3.49.0 merged as CANDIDATE only (.github#315) and
+    .github#316 a candidate; every candidate-gated change in DELTA.md stays behind its pending-admission
+    gate. (5) Remove every mention of commit 00d3b618 (it does not exist in the repository); say the
+    notes were assembled from DELTA.md and the repository at 9294e4ef50621e922fb3d68335c1f9d36a004a0a.
+    (6) Add a "v0.19.0 tag and pack discrepancy" section stating the REL-D1 facts of EVID-001 part (D) from DELTA.md: tag
+    v0.19.0 resolves to 9294e4e, the pack was cut from 08e7f34 (#109), 36 first-parent commits lie
+    between them, the GitHub Release v0.19.0 has no wheel or sdist assets, and the tag is not moved.
+    (7) Add a "Direct-to-main commit 9294e4e" section from EVID-001 part (C): audit FAIL on missing evidence
+    only; required CI had not run at that SHA; the release is cut only after required CI passes on a
+    revision containing it. (8) Replace "Changes by area" grouping so every area cites the DELTA.md
+    Class of its commits. (9) Keep `Artifacts` and `Consumer pins` as UNKNOWN. Assert no qualification,
+    audit PASS or CI result anywhere.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/release/v0.20.0/RELEASE-NOTES.md
+  consumers:
+  - cto_compiler
+  - rel20_restamp_lane
+  - rel20_build_lane
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-002
+    statement: 'RELEASE-NOTES.md carries exactly one whole line reading
+      "Authority revision: `Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598`", never
+      mentions 00d3b618, separates admitted from candidate Foundation state, records the v0.19.0
+      tag/pack discrepancy and the 9294e4e audit state, and asserts no qualification, audit PASS or
+      CI result.'
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-002
+    method: command
+    command_or_inspection: >-
+      grep -qE '^Authority revision: .Quantum-L9/\.github@95015fcb19fa5125073d38b1f706088676853598.$' docs/release/v0.20.0/RELEASE-NOTES.md
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-NO-PHANTOM
+    method: command
+    command_or_inspection: awk '/00d3b618/{exit 1}' docs/release/v0.20.0/RELEASE-NOTES.md
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-DRAFT
+    method: command
+    command_or_inspection: >-
+      grep -qxF 'Status: DRAFT, not released' docs/release/v0.20.0/RELEASE-NOTES.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - candidate_presented_as_admitted
+  - qualification_or_audit_result_asserted
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-003
+  title: Lane report carrying the lane spec
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/campaigns/sce-rel/REL20-NOTES/REPORT.md. Section "Lane spec" reproduces, verbatim,
+    the program objective, EVID-001 part (D), and the objective and acceptance of TASK-001 and TASK-002 of
+    this campaign source (lane REL20-NOTES r2, campaign SCE-REL, CTO-COMPILER). Section "Result" lists the
+    two files written, the per-class counts from DELTA.md, and the validation commands with their exit
+    status. Section "Non-goals": version bump (REL20-RESTAMP), tag, GitHub Release, wheel and sdist
+    (REL20-BUILD), requirements lock (DEPLOCK), merge.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/sce-rel/REL20-NOTES/REPORT.md
+  consumers:
+  - cto_compiler
+  - auditor
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-003
+    statement: REPORT.md exists with Lane spec, Result and Non-goals sections, the spec reproduced verbatim.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-003
+    method: command
+    command_or_inspection: grep -q '^## Lane spec' docs/campaigns/sce-rel/REL20-NOTES/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: rel20_notes_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: A worker could present a candidate pin as admitted authority or assert a qualification.
+  owner: cto-compiler-lcto-pec
+  likelihood: unlikely
+  impact: high
+  mitigations:
+  - EVID-001 part (D) and the negative cases.
+  - Independent audit before merge.
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: src/**
+  rationale: Notes lane changes no code.
+- id: DNB-002
+  statement: tests/**
+  rationale: Goldens and version pins are REL20-RESTAMP's.
+- id: DNB-003
+  statement: docs/release/v0.19.0/**
+  rationale: The published v0.19.0 record is immutable.
+- id: DNB-004
+  statement: .github/workflows/**
+  rationale: CI authority is not this campaign's.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails

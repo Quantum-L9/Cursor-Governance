@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 
@@ -49,4 +50,38 @@ def safe_cli_path(value: str | Path) -> Path:
     resolved = raw.resolve() if raw.is_absolute() else (base / raw).resolve()
     if not any(is_under(resolved, root) for root in confined_roots()):
         raise SystemExit(f"path escapes the working directory and plans store: {value}")
+    return resolved
+
+
+def read_only_roots() -> list[Path]:
+    """Extra roots a CLI may READ from, never write to (#863).
+
+    The system temp dir and ``$CLAUDE_SCRATCHPAD`` (when set) hold inputs an
+    agent staged for the plan pipeline. They are not write targets.
+    """
+    candidates = [tempfile.gettempdir(), os.environ.get("CLAUDE_SCRATCHPAD", "").strip()]
+    roots: list[Path] = []
+    for raw in candidates:
+        if not raw:
+            continue
+        try:
+            roots.append(Path(raw).expanduser().resolve())
+        except OSError:
+            continue
+    return roots
+
+
+def safe_cli_input_path(value: str | Path) -> Path:
+    """Resolve a READ-ONLY CLI input; also allow the temp dir and scratchpad.
+
+    Use only for paths the command reads. Outputs keep ``safe_cli_path``.
+    """
+    base = Path.cwd().resolve()
+    raw = Path(value)
+    resolved = raw.resolve() if raw.is_absolute() else (base / raw).resolve()
+    roots = confined_roots(*read_only_roots())
+    if not any(is_under(resolved, root) for root in roots):
+        raise SystemExit(
+            f"path escapes the working directory, plans store, temp dir and scratchpad: {value}"
+        )
     return resolved

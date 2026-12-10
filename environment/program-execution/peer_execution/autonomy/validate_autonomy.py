@@ -29,6 +29,7 @@ REQUIRED_FILES = (
     "join_controller.py",
     "merge_coordinator.py",
     "scope_disjoint.py",
+    "campaign_host.py",
     "sequence_allocator.py",
     "bootstrap.py",
     "cli.py",
@@ -80,15 +81,26 @@ def _concurrency_policy_failures() -> list[str]:
     # The scope-disjoint opt-in is the only way past 1, and it is judged by the
     # same function the campaign runner applies, so the two cannot disagree.
     failures.extend(_scope_disjoint_module().scope_disjoint_policy_failures(policy))
+    # PEC-VELOCITY: the per-host container cap and resource floor are required and
+    # judged by the same function pec_container.py applies at launch.
+    failures.extend(
+        _sibling_module(
+            "campaign_host.py", "pe_autonomy_campaign_host"
+        ).campaign_host_policy_failures(policy)
+    )
     return failures
 
 
 def _scope_disjoint_module():
-    """Load the sibling module by path: this file also runs as a script."""
+    return _sibling_module("scope_disjoint.py", "pe_autonomy_scope_disjoint")
+
+
+def _sibling_module(filename: str, name: str):
+    """Load a sibling module by path: this file also runs as a script."""
     import importlib.util  # noqa: PLC0415
 
-    path = HERE / "scope_disjoint.py"
-    spec = importlib.util.spec_from_file_location("pe_autonomy_scope_disjoint", path)
+    path = HERE / filename
+    spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:  # pragma: no cover - defensive
         raise RuntimeError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)

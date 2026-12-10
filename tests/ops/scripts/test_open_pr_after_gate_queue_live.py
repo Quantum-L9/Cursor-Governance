@@ -73,6 +73,20 @@ def _git(cwd: Path, *args: str) -> str:
     ).stdout.strip()
 
 
+def _autonomy_with_admitting_footprint(target: Path) -> None:
+    """The real ``ops/autonomy`` modules, with the #1616 footprint decision as an admitting
+    stand-in: this harness is not about the PR footprint, which is tested in
+    tests/ops/autonomy/test_open_pr_footprint_1616.py."""
+    target.mkdir(parents=True)
+    for entry in (ROOT / "ops" / "autonomy").iterdir():
+        if entry.name != "first_publication_gate.py":
+            (target / entry.name).symlink_to(entry)
+    (target / "first_publication_gate.py").write_text(
+        'import json\nprint(json.dumps({"allowed": True, "kind": "in_footprint"}))\n',
+        encoding="utf-8",
+    )
+
+
 def _run(tmp_path: Path, *, rules: Any, refs: Any, timeline: Any) -> dict[str, Any]:
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
@@ -101,9 +115,10 @@ def _run(tmp_path: Path, *, rules: Any, refs: Any, timeline: Any) -> dict[str, A
 
     gov = tmp_path / "gov"
     (gov / "ops" / "scripts").mkdir(parents=True)
-    for rel in ("ops/autonomy", "ops/scripts/lib", "ops/config", "skills", ".venv"):
+    for rel in ("ops/scripts/lib", "ops/config", "skills", ".venv"):
         if (ROOT / rel).exists():
             (gov / rel).symlink_to(ROOT / rel)
+    _autonomy_with_admitting_footprint(gov / "ops" / "autonomy")
 
     queue_file = tmp_path / "merge-queue.json"
     queue_file.write_text(json.dumps(QUEUE_LIST), encoding="utf-8")

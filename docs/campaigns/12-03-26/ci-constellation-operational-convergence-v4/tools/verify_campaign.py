@@ -633,7 +633,7 @@ def self_test(doc: dict, v3c: dict, v3a: dict) -> int:
     )
     mutate(
         "BLOCKED lane without an owner",
-        lambda d: _o(d, "CORE-SHADOW")["lane_state"].pop("blocker_owner"),
+        lambda d: _o(d, "CORE-ATTEST")["lane_state"].pop("blocker_owner"),
         "without a blocker and blocker_owner",
     )
     tampered = copy.deepcopy(doc)

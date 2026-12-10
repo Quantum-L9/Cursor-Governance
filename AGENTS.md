@@ -2927,3 +2927,116 @@ contains the exact line", this section is current.
 An agent never posts the line, never approves, and never relays a human's
 authorization (`.github` L9-ORG-007). Code:
 `ops/autonomy/github_merge_authorization.py`, `ops/autonomy/stack_safe_merge.py`.
+
+<!-- AUTHORIZED_INDEPENDENT_VERIFICATION_CONTRIBUTIONS_V1 -->
+## Authorized independent verification contributions (2026-12-08) — conformance-auditor-2026-12-08 lane A2; supersedes "Auditor tests reach a lane PR placeholder-first (2026-12-03, pec-hardening-2026-12 Q14)" only for verified, authorized independent verification contributions
+
+Append-only. Operator decision D4 of campaign conformance-auditor-2026-12-08.
+The governing text is `CANONICAL_LAW.md` §6.2.22
+(`AUTHORIZED_INDEPENDENT_VERIFICATION_CONTRIBUTIONS_V1`), which this section
+applies and does not restate. Org law: L9-AUDIT-001 and
+`l9.contract/independent-audit@1` at
+`Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39`. The
+placeholder-first section above stays on disk as written.
+
+1. **What changes.** A verified auditor under an explicitly authorized,
+   bounded assignment may add a new repository-native test file to the lane's
+   existing pull request through `make pr`, without a placeholder committed by
+   the builder in advance. The test path need not be named before audit, since
+   an auditor cannot always know which regression test it will need until it
+   has read the implementation.
+2. **Who counts as that auditor.** Identity, assignment, authorization and the
+   evidence of the outgoing change must all agree (law item 3). A
+   self-declared role, a session id, a commit trailer, an `auditor=true` field
+   or a digest is not enough, and `session_role.py register-auditor` (or any
+   registration) only narrows a session. A builder cannot become an auditor by
+   registering as one.
+3. **A test path is not test semantics.** Only a regression test reproducing
+   an in-scope defect, or a necessary test-only fixture within authorized
+   scope, is eligible. A test encoding an unapproved product requirement, test
+   configuration that disables existing checks, product code inside a test
+   directory, and any change to CI requiredness or publication policy are
+   denied (law item 4).
+4. **Intentional red.** The auditor's failing test is published as a VALID
+   criterion against a REJECTED implementation. It carries no blanket skip,
+   no green CI and no merge-gate waiver (law item 6).
+5. **Preservation.** The builder never edits, removes or disables the
+   auditor's test, including by disabling its collection, and repairs the
+   implementation until it passes. The obligation survives integration; only
+   authorized evolution that keeps it may replace the file (law item 7). The
+   rule from the section above that every audit verdict records the test
+   file's sha256 at the audited head still applies.
+6. **What stays.** Non-secret-shaped auditor fixtures (`FAKE-NOT-A-SECRET-<n>`)
+   still apply. Every other file-scope restriction of ADR-0052 and
+   `CANONICAL_LAW.md` §6.2.10 (2026-10-04) still applies to every other
+   contribution and every other contributor.
+7. **When it takes effect.** Only where the publication gate
+   (`ops/autonomy/first_publication_gate.py` and the canonical `make pr`
+   publisher, campaign lane A3) realizes those identity and scope checks on
+   the actual outgoing change. Until then placeholder-first, as written in
+   the section above, remains the operating path.
+
+This section changes no gate, test, status or admission field.
+
+<!-- PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1 -->
+## Program Execution: any instructed agent may invoke it (2026-12-08) — CL16; supersedes the invocation lines of "Program Execution manual stage (2026-11-12)" (lines 2466-2469) and "Program Execution registered stage (2026-11-13)" (lines 2509-2518)
+
+Append-only. Operating form of CANONICAL_LAW
+`PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1` (operator decision CL16,
+authorized directly in the builder's session on 2026-12-08). Line 2242 is
+about merge instructions and is unchanged.
+
+- Program Execution is a tool any agent instructed to use it may invoke: the
+  operator, a CTO, CTO-PEC, or a builder told to. Nothing refuses a run
+  because of who called. The superseded "only when the operator explicitly
+  asks", "never on your own initiative" and "never set
+  `L9_PE_OPERATOR_INVOCATION` yourself" lines no longer apply.
+- The entry is `make -C "$HOME/.cursor-governance" campaign INTENT=<path> WS="$PWD"`,
+  with no invocation variable. Classify the input first with
+  `make campaign-check-input INTENT=<path> WS="$PWD"`. To leave the requesting
+  instruction in the run's audit record, set `L9_PE_INVOCATION_INSTRUCTION` to
+  it (traceability only; never a gate).
+- `/coding-agent on` in the invoking session is no longer a precondition. The
+  run binds the coding-agent execution projection itself and still refuses a
+  projection that is not admitted and current, or a resume under another
+  bundle.
+- Unchanged: every limit on what a run may do — scope, paths, budgets,
+  provider, concurrency, verification and stack-proof, publication only through
+  the SSOT `make pr`, no merge from Program Execution, workers never
+  publishing, secrets by name. An invoking agent gains no authority it did not
+  already have; a campaign still escalates material decisions (ADR-035,
+  L9-AUTONOMY-001..003), and a decision is still accepted only by the operator.
+
+**CL16 full (2026-12-08), appended to the operating form above.** Operator
+decision, verbatim: "CL16 full. PEC invocation is unrestricted by agent identity
+or role. Retire the invoker gate entirely. Existing campaign authorization,
+scope, budgets, isolation, verification, publication and merge boundaries remain
+binding. Invocation confers no independent authority."
+
+- Invocation confers no independent authority: invoking Program Execution gives
+  you, the run and its workers nothing you did not already hold.
+- Existing campaign authorization, scope, budgets, isolation, verification,
+  publication and merge boundaries remain binding on every run, whoever invoked
+  it.
+
+## Hook lane does not distill (2026-12-09) — MEM23-ROOT; supersedes lines 1803-1804
+
+Append-only; records what MEM-G6 (#1791) and MEM23 (#1800) already made true,
+and adds no rule. In the "Both lanes end at `MemoryService`" bullet, the clause
+"sessionEnd hands the redacted excerpt to `l9-memory distill`" no longer holds:
+
+- Hook principals cannot distill or `phase_lock`. The memory server forbids
+  both for every hook principal (`HOOK_FORBIDDEN_OPERATIONS`, l9-graphiti-memory
+  `src/l9_graphite_memory/authz/hook_principal.py`), and no surface in
+  `ops/config/memory-hook-envelopes.json` admits either, so
+  `MemoryControlPlaneClient(surface=…)` refuses them (`REJECTED`, envelope).
+- The session-end close writes the close record (continuation capsule +
+  `memory.close`) and reports distill as skipped
+  (`report["distill"]["status"] == "SKIPPED"`, named in `warnings`;
+  `ops/graphiti/hydration/close_session.py`).
+- The rest of that bullet stands: Cursor-Governance holds no provider client,
+  model id, promotion rule, scorer or distill queue (C15).
+
+References: CANONICAL_LAW §8.19 (2026-12-09), ADR-0033
+(`docs/decisions/ADR-0033-two-lanes-one-memoryservice.md`),
+`rules/03-graphiti-memory.mdc`, `rules/87-cursor-memory-kernel.mdc`.

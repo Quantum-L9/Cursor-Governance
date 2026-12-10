@@ -1,0 +1,296 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: sce-rel-auth-recon
+  title: 'AUTH-RECON: compiler authority pins reconciled against Foundation main 575ed15'
+  version: 1.0.0
+  created_at: '2026-12-09T00:05:00Z'
+  status: operator_intake
+  owner: cto-compiler-lcto-pec
+  intended_host: Quantum-L9/l9-semantic-compiler-engine
+  intended_drop_path: .l9/pec-fill/specs/AUTH-RECON/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: Record, read-only, how every authority pin in the compiler's semantics.lock.yaml relates to
+    Quantum-L9/.github main 575ed15, keeping admitted semantics and merged candidates strictly apart, so
+    the v0.20.0 release and the gated lanes start from a verified authority picture.
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: sce-rel-auth-recon
+  name: 'AUTH-RECON'
+  version: 1.0.0
+  owner: cto-compiler-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-08'
+  target_repository_id: Quantum-L9/l9-semantic-compiler-engine
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: Write docs/campaigns/sce-rel/AUTH-RECON/REPORT.md, a per-pin reconciliation table of
+    semantics.lock.yaml against the provisioned authority checkout at .github main 575ed15, plus the
+    admitted-versus-candidate status of every Foundation coordinate the compiler code names.
+  problem_statement: The compiler pins 15 global sources. 11 carry source_revision 95015fcb (v3.47.0)
+    and their blobs are present unchanged at 575ed15. The other 4 (canonical_sources.yaml,
+    generic_compiler_manifest.yaml, projection_profiles.yaml, repository_classes.yaml) carry blob_sha
+    values found neither at 95015fcb nor at 575ed15, and generic_compiler_manifest.yaml and
+    projection_profiles.yaml differ between 95015fcb and 575ed15. v3.48.0 is admitted (ADR-045);
+    v3.49.0 is merged to .github main only as a CANDIDATE (.github#315). Nobody has recorded what each
+    difference means for the compiler.
+  target_state: The report states, for every pin, its recorded revision and blob, whether that blob is
+    present at 95015fcb and at 575ed15, the 575ed15 blob of the same path, and a classification; and it
+    lists each gated pass with its pending-admission coordinate and current admission status.
+  scope:
+    include:
+    - docs/campaigns/sce-rel/AUTH-RECON/REPORT.md
+    exclude:
+    - semantics.lock.yaml
+    - authority/**
+    - src/**
+    - tests/**
+    - remote mutation, push, PR, merge, tag, release, deploy
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+targets:
+- id: TARGET-001
+  name: l9-semantic-compiler-engine
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-semantic-compiler-engine
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-semantic-compiler-engine
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 9294e4ef50621e922fb3d68335c1f9d36a004a0a
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: cto-compiler-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'The PEC container provisions a read-only Quantum-L9/.github authority checkout at main
+    575ed15e534530ae9f94af3b50fbdd37a12535dc, exported as L9_AUTHORITY_ROOT. Revision 95015fcb19fa5125073d38b1f706088676853598
+    is reachable there. Gated passes named in the prior handoff: passes/pattern_port_obligations.py (F5
+    port_obligation_ir), passes/projection.py (F1, .github#315), passes/implementation.py,
+    passes/declared_selection.py and passes/distribution_plan.py (.github#316),
+    passes/repository_projection.py (l9.repository-projection/v1, no PR), passes/binding_selection.py
+    (.github#305).'
+  source_type: repository_inspection
+  source_location: Quantum-L9/.github@575ed15e534530ae9f94af3b50fbdd37a12535dc
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: auth_recon
+  objective: Authority pin reconciliation report.
+  owner: cto-compiler-lcto-pec
+  target_id: TARGET-001
+dependency_edges: []
+waves:
+- id: W0
+  name: package_delivery
+  task_ids: &id001
+  - TASK-001
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: Authority pin reconciliation report
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/campaigns/sce-rel/AUTH-RECON/REPORT.md using only git output from the authority
+    checkout at $L9_AUTHORITY_ROOT (git ls-tree, git rev-parse <rev>:<path>, git log --oneline) and the
+    compiler files. Section "Lane spec" reproduces this campaign program objective, problem statement
+    and this task objective verbatim (lane AUTH-RECON, campaign SCE-REL, CTO-COMPILER). Section
+    "Pins" is one table row per semantics.lock.yaml current_global_sources entry with columns: name,
+    recorded source_revision, recorded blob_sha, blob present at 95015fcb (yes/no and path), blob present
+    at 575ed15 (yes/no), 575ed15 blob of the same path, Class. Class is exactly one of: `unchanged`
+    (recorded blob equals the 575ed15 blob), `changed-at-main` (path differs at 575ed15), `other-pin`
+    (recorded blob is at neither revision; then find, with git log --all --find-object=<blob>, the
+    commit that introduced it, and give it or UNKNOWN). Section "Changed at main" gives, for each
+    changed-at-main path, git log --oneline 95015fcb..575ed15 -- <path> and whether each commit is part
+    of an admitted release or only a candidate, taken from the ADR and release records in the authority
+    checkout. Section "Gated passes" is one row per gated pass in EVID-001 with the coordinate its
+    gate names (read the source), and its admission status at 575ed15 (admitted / candidate / absent).
+    Section "Conclusion" says whether the v0.20.0 authority claim 95015fcb needs a pin refresh, with the
+    evidence. Never call a candidate admitted.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/sce-rel/AUTH-RECON/REPORT.md
+  consumers:
+  - cto_compiler
+  - rel20_notes_lane
+  - foundation_cto
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: REPORT.md has the Lane spec, Pins (15 rows), Changed at main, Gated passes and Conclusion
+      sections; every fact is git output; no candidate is called admitted.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-001
+    method: command
+    command_or_inspection: grep -q '^## Pins' docs/campaigns/sce-rel/AUTH-RECON/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-CONCLUSION
+    method: command
+    command_or_inspection: grep -q '^## Conclusion' docs/campaigns/sce-rel/AUTH-RECON/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - candidate_presented_as_admitted
+  - fact_recalled_instead_of_taken_from_git_output
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: auth_recon_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: A merged candidate could be reported as admitted semantics.
+  owner: cto-compiler-lcto-pec
+  likelihood: possible
+  impact: high
+  mitigations:
+  - Closed Class vocabulary and the negative case.
+  - Independent audit before merge.
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: semantics.lock.yaml
+  rationale: Read-only reconciliation; a pin refresh is a separate lane.
+- id: DNB-002
+  statement: authority/**
+  rationale: Vendored authority is not edited here.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails

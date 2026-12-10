@@ -94,6 +94,13 @@ def normalize_blueprint(root: Path) -> dict[str, Any]:
                 "authorization_ceiling": dict(raw.get("authorization_ceiling") or {}),
                 "required_acceptance": [item["id"] for item in raw.get("acceptance") or []],
                 "verification_mechanisms": verification_mechanisms,
+                # The Task Card's validation ledger, verbatim: verify reads
+                # `validation[]` here for declared-command coverage and for the
+                # `acceptance_ids` binding the acceptance_bound gate checks (W1-3;
+                # CTO ruling on #1803). Without the key both reads saw nothing.
+                "validation": [
+                    dict(item) for item in raw.get("validation") or [] if isinstance(item, dict)
+                ],
                 "required_validation_commands": required_commands,
                 "risk_tier": (raw.get("risk") or {}).get("tier", "T2"),
                 "source": raw,

@@ -12,7 +12,7 @@
     "ca_bundle",
     "infisical",
     "inference_route",
-    "operator",
+    "invocation_record",
     "governance",
     "runtime",
     "workers",
@@ -22,7 +22,8 @@
     "toolchain",
     "targets",
     "tools",
-    "github"
+    "github",
+    "context7"
   ],
   "$defs": {
     "envName": {
@@ -58,7 +59,15 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*([<>=!~]=?[A-Za-z0-9.*+!-]+)?$"
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*([<>=!~]=?[A-Za-z0-9.*+!-]+)?$"
+              },
+              {
+                "$comment": "A git-sourced dependency, pinned to the full commit its lock file resolved. A tag, branch or short id is refused.",
+                "pattern": "^git\\+https://github\\.com/Quantum-L9/[A-Za-z0-9._-]+\\.git@[0-9a-f]{40}$"
+              }
+            ]
           },
           "uniqueItems": true
         },
@@ -83,6 +92,15 @@
         },
         "node": {
           "type": "boolean"
+        },
+        "installable": {
+          "type": "boolean"
+        },
+        "architecture_extractor": {
+          "enum": [
+            "deterministic",
+            "claude-code"
+          ]
         }
       }
     }
@@ -195,15 +213,15 @@
         }
       }
     },
-    "operator": {
+    "invocation_record": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "invocation_env_name"
+        "instruction_env_names"
       ],
       "properties": {
-        "invocation_env_name": {
-          "$ref": "#/$defs/envName"
+        "instruction_env_names": {
+          "$ref": "#/$defs/envNames"
         }
       }
     },
@@ -410,7 +428,7 @@
             "additionalProperties": false,
             "required": [
               "host_path",
-              "version",
+              "core_lock",
               "version_args",
               "container_path"
             ],
@@ -418,9 +436,12 @@
               "host_path": {
                 "type": "string"
               },
-              "version": {
+              "core_lock": {
                 "type": "string",
-                "pattern": "^[0-9]+(\\.[0-9]+)+$"
+                "enum": [
+                  "gh",
+                  "gitleaks"
+                ]
               },
               "version_args": {
                 "type": "array",
@@ -464,6 +485,18 @@
       }
     },
     "github": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "credential_env_names"
+      ],
+      "properties": {
+        "credential_env_names": {
+          "$ref": "#/$defs/envNames"
+        }
+      }
+    },
+    "context7": {
       "type": "object",
       "additionalProperties": false,
       "required": [

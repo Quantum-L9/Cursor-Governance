@@ -14,7 +14,7 @@
 - State: BLOCKED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - Blocker: attestation is red on every Core main push (e.g. run 47473433554 at 7d41ba9b: 'FAIL required status-check freshness'); operator decision D27=B in the CTO decisions record (owner: Org admin)
 
-## Frontier (amendment A2)
+## Frontier (amendment A4)
 
 - Rank: 6 (with CORE-ATTEST, SDK-REL-2)
 - Objective: Owner decisions on control-plane attestation and SDK 2.0.0 release

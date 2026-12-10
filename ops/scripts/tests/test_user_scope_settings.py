@@ -112,11 +112,17 @@ class UserScopeSettingsTests(unittest.TestCase):
         # gate it always behaved as (it denies) — 2026-11-15.
         # hook_timeout_posttool.py (PostToolUse, every tool) is an observer that
         # names a PreToolUse hook the host timed out — 2026-12-03 (HOOK-TIMING-LEDGER).
-        self.assertEqual(len(commands), 24, "every L9 hook registration must reach user scope")
+        # session_assignment_posttool.py (PostToolUse on get_session|get_event) is an
+        # observer that records an auditor's host-observed CTO assignment — 2026-12-08 (A3).
+        # coding_agent_scope_backstop_wrap.py (Stop) is the GATE-FX D5 backstop for the CTO
+        # no-code rule, an observer that never blocks a stop on its own fault — 2026-12-08
+        # (GATE-FX-2).
+        self.assertEqual(len(commands), 26, "every L9 hook registration must reach user scope")
         self.assertEqual(sum("--class gate" in c for c in commands), 6)
-        self.assertEqual(sum("--class observer" in c for c in commands), 18)
+        self.assertEqual(sum("--class observer" in c for c in commands), 20)
         names = {c.rsplit(" ", 1)[-1].rstrip("'") for c in commands}
-        self.assertEqual(len(names), 22, "twenty-two distinct hook scripts")
+        self.assertEqual(len(names), 24, "twenty-four distinct hook scripts")
+        self.assertIn("coding_agent_scope_backstop_wrap.py", names)
         self.assertIn("hook_timeout_posttool.py", names)
         self.assertIn("swarm_role_gate_wrap.py", names)
         self.assertIn("session_end_close.py", names)
@@ -132,8 +138,12 @@ class UserScopeSettingsTests(unittest.TestCase):
         ]
         self.assertEqual(
             [c.rsplit(" ", 1)[-1].rstrip("'") for c in stop_commands],
-            ["memory_writeback.py", "governance_handoff_writeback.py"],
-            "both post-publish handoff hooks reach user scope, in one parallel Stop group",
+            [
+                "memory_writeback.py",
+                "governance_handoff_writeback.py",
+                "coding_agent_scope_backstop_wrap.py",
+            ],
+            "both post-publish handoff hooks and the CTO scope backstop reach user scope",
         )
 
     def test_managed_keys_are_all_present(self) -> None:

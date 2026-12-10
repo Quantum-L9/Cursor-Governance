@@ -43,6 +43,21 @@ def test_the_sentinel_matches_the_mode_contract() -> None:
     assert swarm_role_gate.CHILD_REPORTING_SENTINEL in mode
 
 
+def test_the_launch_denial_names_the_launch_spec_flags(cto: None) -> None:
+    """D10=A (#1182): the denial names the exact launch-spec flags, so no agent guesses."""
+    import cto_mode
+
+    reason = swarm_role_gate.evaluate(CREATE, _launch(None))
+    assert reason == swarm_role_gate.LAUNCH_REASON
+    assert "--cto-session <self> --model <m>" in reason
+    flags = ("--cto-session", "--model", "--lane-repo", "--brief")
+    for flag in flags:
+        assert flag in reason
+    # Every flag the message names is a real cto_mode.py launch-spec option.
+    known = set(cto_mode.MODE._parser()._option_string_actions)
+    assert set(flags) <= known
+
+
 def test_a_hand_written_brief_is_denied(cto: None) -> None:
     assert swarm_role_gate.evaluate(CREATE, _launch(None)) == swarm_role_gate.LAUNCH_REASON
     assert (

@@ -247,7 +247,9 @@ def test_the_override_is_decided_before_any_credential_is_bound() -> None:
     assert asked == []
 
 
-def test_hook_credentials_are_listed_and_bind_only_when_their_values_exist() -> None:
+def test_hook_credentials_are_listed_and_bind_only_when_their_values_exist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The committed mirror lists both names (2026-11-20, lane MEM-HOOK).
 
     Listing makes the names bindable without the live list; the carrier is
@@ -262,7 +264,10 @@ def test_hook_credentials_are_listed_and_bind_only_when_their_values_exist() -> 
     if secrets not in sys.path:
         sys.path.insert(0, secrets)
     import capability_bind as bind
+    import infisical_cli_login
 
+    # An explicit empty mapping must not inherit this machine's identity file.
+    monkeypatch.setattr(infisical_cli_login, "file_identity", lambda: None)
     bind.remember_vault_names(frozenset())
     bind.reset_cache()
     try:
@@ -712,3 +717,136 @@ def test_no_credential_or_token_reaches_any_output(
     for secret in SECRETS:
         for text in haystacks:
             assert secret not in text
+
+
+# --- MEM-G3: a hosted result settles only by the operation's allowlist --------
+# Memory contract (l9_graphite_memory 3.4.5 = memory main 655e54c): WriteStatus
+# admitted/duplicate/quarantined/rejected/superseded; candidate status
+# admitted/duplicate/quarantined/rejected; close status OperationStatus.
+
+
+def _owe_entry(tmp_path: Path, operation: str, arguments: dict[str, Any]) -> str:
+    return str(
+        relay.enqueue(tmp_path, surface="pr-publish", operation=operation, arguments=arguments)[
+            "id"
+        ]
+    )
+
+
+@pytest.mark.parametrize("status", ["admitted", "duplicate", "ADMITTED"])
+def test_drain_acks_admitted_and_duplicate_writes_with_their_status(
+    endpoint, tmp_path, status
+) -> None:
+    ident = _owe(tmp_path, "a")
+    endpoint.receipt = {**endpoint.receipt, "status": status}
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert report["acked"] == [ident]
+    assert relay.acks(tmp_path)[ident]["status"] == status.lower()
+
+
+def test_drain_rejects_a_quarantined_write_unchanged(endpoint, tmp_path) -> None:
+    ident = _owe(tmp_path, "a")
+    endpoint.receipt = {**endpoint.receipt, "status": "quarantined"}
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert report["rejected"] == [ident] and report["acked"] == []
+    assert ident not in relay.acks(tmp_path)
+
+
+@pytest.mark.parametrize("status", ["committed", "accepted", "pending", "ok", "", "complete"])
+def test_an_unknown_status_with_a_uuid_receipt_is_not_acked_and_stays_owed(
+    endpoint, tmp_path, status
+) -> None:
+    ident = _owe(tmp_path, "a")
+    endpoint.receipt = {**endpoint.receipt, "status": status}
+    result = _transport(endpoint).call("write", {"namespace": NS, "content": "a"})
+    assert result.unavailable and not result.ok and result.receipt_id is None
+    assert "does not settle 'write'" in (result.reason or "")
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert report["acked"] == [] and report["rejected"] == []
+    assert report["stopped"] and "does not prove a commit" in report["stopped"]
+    assert ident not in relay.acks(tmp_path)
+    assert [row["id"] for row in relay.pending(tmp_path)] == [ident]
+
+
+def test_superseded_on_a_plain_write_is_not_acked(endpoint, tmp_path) -> None:
+    ident = _owe(tmp_path, "a")
+    endpoint.receipt = {**endpoint.receipt, "status": "superseded"}
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert report["acked"] == []
+    assert [row["id"] for row in relay.pending(tmp_path)] == [ident]
+
+
+def test_superseded_on_a_write_that_named_supersedes_is_acked(endpoint, tmp_path) -> None:
+    ident = _owe_entry(
+        tmp_path,
+        "write",
+        {"namespace": NS, "content": "a", "supersedes": [str(uuid.uuid4())]},
+    )
+    endpoint.receipt = {**endpoint.receipt, "status": "superseded"}
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert report["acked"] == [ident]
+    assert relay.acks(tmp_path)[ident]["status"] == "superseded"
+
+
+def _continuation(supersedes: list[str]) -> dict[str, Any]:
+    return {
+        "candidate": {
+            "source": {"namespace": NS, "repository": "Quantum-L9/X"},
+            "knowledge": {},
+            "supersedes": supersedes,
+        }
+    }
+
+
+def test_superseded_on_a_close_continuation_with_a_predecessor_is_acked(endpoint, tmp_path) -> None:
+    """The session close supersedes its predecessor continuation (close_session.py)."""
+
+    ident = _owe_entry(tmp_path, "ingest_candidate", _continuation([str(uuid.uuid4())]))
+    endpoint.receipt = {**endpoint.receipt, "status": "superseded"}
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert report["acked"] == [ident]
+    assert relay.acks(tmp_path)[ident]["status"] == "superseded"
+
+
+def test_superseded_on_a_close_continuation_without_a_predecessor_stays_owed(
+    endpoint, tmp_path
+) -> None:
+    ident = _owe_entry(tmp_path, "ingest_candidate", _continuation([]))
+    endpoint.receipt = {**endpoint.receipt, "status": "superseded"}
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert report["acked"] == []
+    assert [row["id"] for row in relay.pending(tmp_path)] == [ident]
+
+
+@pytest.mark.parametrize(
+    ("status", "acked"),
+    [("complete", True), ("partial", False), ("deferred", False), ("admitted", False)],
+)
+def test_close_settles_only_on_complete(endpoint, tmp_path, status, acked) -> None:
+    ident = _owe_entry(tmp_path, "close", {"namespace": NS, "summary": "s"})
+    endpoint.receipt = {**endpoint.receipt, "status": status}
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert (report["acked"] == [ident]) is acked
+    assert (ident in relay.acks(tmp_path)) is acked
+
+
+def test_a_failed_close_keeps_the_refused_verdict(endpoint, tmp_path) -> None:
+    ident = _owe_entry(tmp_path, "close", {"namespace": NS, "summary": "s"})
+    endpoint.receipt = {**endpoint.receipt, "status": "failed"}
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert report["rejected"] == [ident]
+
+
+def test_drain_never_acks_an_ok_result_that_carries_no_settled_status(tmp_path) -> None:
+    """A transport answering OK without a settled status cannot deliver the entry."""
+
+    ident = _owe(tmp_path, "a")
+
+    class _NoStatus:
+        def call(self, operation: str, arguments: Mapping[str, Any]) -> hht.HostedResult:
+            return hht.HostedResult(hht.VERDICT_OK, "memory.ingest", receipt_id=str(uuid.uuid4()))
+
+    report = hht.drain(tmp_path, transport=_NoStatus())  # type: ignore[arg-type]
+    assert report["acked"] == []
+    assert report["stopped"] and "ack refused" in report["stopped"]
+    assert [row["id"] for row in relay.pending(tmp_path)] == [ident]

@@ -72,14 +72,28 @@ def setup(tmp_path: Path, monkeypatch):
     config["runtime"]["run_root"] = str(tmp_path / "runs")
     tools = tmp_path / "tools"
     tools.mkdir()
-    for name, line in (("gh", "gh version 2.89.0 (2026-03-26)"), ("gitleaks", "8.24.3")):
+    pinned = {
+        name: pec.core_locked_version(spec["core_lock"])
+        for name, spec in config["tools"]["mounts"].items()
+    }
+    for name, line in (
+        ("gh", f"gh version {pinned['gh']} (fixture)"),
+        ("gitleaks", pinned["gitleaks"]),
+    ):
         tool = tools / name
         tool.write_text(f"#!/bin/sh\necho '{line}'\n", encoding="utf-8")
         tool.chmod(0o755)
         config["tools"]["mounts"][name]["host_path"] = str(tool)
-    pinned = {name: spec["version"] for name, spec in config["tools"]["mounts"].items()}
     # Probing runs a host binary; tests that fake subprocess keep the pin honest here.
     monkeypatch.setattr(pec, "host_tool_version", lambda path, _args: pinned.get(path.name))
+    # PEC-VELOCITY admission reads the host (docker ps, memory, load); these tests
+    # control it: an empty host with ample resources, and a launch lock in tmp.
+    monkeypatch.setattr(pec, "running_campaign_containers", lambda: [])
+    monkeypatch.setattr(
+        pec, "host_resources", lambda: {"available_memory_mb": 1e6, "available_cpus": 64.0}
+    )
+    monkeypatch.setattr(pec, "LAUNCH_LOCK", tmp_path / "launch.lock")
+    monkeypatch.delenv("L9_PEC_QUEUE", raising=False)
     config_path = tmp_path / "pec-container.yaml"
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
     environ = {
@@ -186,7 +200,7 @@ def test_no_secret_value_in_argv_env_stdout_or_receipt(setup, capsys) -> None:
         os.environ.update(old)
     assert code == 0
     out = capsys.readouterr()
-    receipt = (setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8")
+    receipt = _only_receipt(setup.ws).read_text(encoding="utf-8")
     for value in ALL_SECRETS:
         assert value not in out.out + out.err
         assert value not in receipt
@@ -215,12 +229,19 @@ def test_a_complete_host_has_no_blocker(setup) -> None:
     [
         ("L9_INFISICAL_CLIENT_SECRET", "INFISICAL_IDENTITY_UNSET"),
         ("L9_INFISICAL_CLIENT_ID", "INFISICAL_IDENTITY_UNSET"),
-        ("L9_PE_OPERATOR_INVOCATION", "OPERATOR_INVOCATION_REQUIRED"),
     ],
 )
 def test_missing_identity_or_operator_words_is_blocked(setup, drop, code) -> None:
     environ = {k: v for k, v in setup.env.items() if k != drop}
     assert code in _codes(_plan(setup, environ=environ))
+
+
+def test_no_invocation_text_is_not_a_blocker(setup) -> None:
+    """CL16: who invokes is not a gate; an absent instruction is only unrecorded."""
+    environ = {k: v for k, v in setup.env.items() if k != "L9_PE_OPERATOR_INVOCATION"}
+    plan = _plan(setup, environ=environ)
+    assert plan.blockers == []
+    assert "L9_PE_OPERATOR_INVOCATION" not in plan.forwarded_env_names
 
 
 def test_missing_route_file_is_blocked_not_a_fallback(setup) -> None:
@@ -261,6 +282,13 @@ def test_workspace_and_campaign_must_exist(setup, tmp_path) -> None:
 # --- dry-run and run ------------------------------------------------------------
 
 
+def _only_receipt(ws: Path) -> Path:
+    """The one run's receipt: each run writes its own (PEC-VELOCITY)."""
+    receipts = pec.run_receipts(ws)
+    assert len(receipts) == 1, receipts
+    return receipts[0]
+
+
 def _run_main(setup, monkeypatch, *extra: str) -> int:
     for key, value in setup.env.items():
         monkeypatch.setenv(key, value)
@@ -289,7 +317,7 @@ def test_dry_run_prints_the_command_and_steps_and_runs_nothing(setup, monkeypatc
     assert out.splitlines()[1].startswith("docker run --detach")
     for name, _ in pec.IN_CONTAINER_STEPS:
         assert f"PEC-STEP {name}:" in out
-    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
     assert receipt["status"] == "dry_run"
     assert receipt["container_id"] is None
     assert receipt["campaign"]["path"] == str(setup.campaign)
@@ -300,7 +328,7 @@ def test_blocked_run_never_calls_docker(setup, monkeypatch) -> None:
     monkeypatch.setattr(pec.subprocess, "run", lambda *a, **k: pytest.fail("docker called"))
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
-    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
     assert receipt["status"] == "blocked"
 
 
@@ -343,7 +371,7 @@ def test_run_records_container_id_and_status(
     monkeypatch.setattr(pec.subprocess, "Popen", FakeLogs)
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == code
-    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
     assert receipt["container_id"] == "c0ffee123"
     assert receipt["status"] == status
     # Host provisioning (H1, H2) runs before the container starts.
@@ -365,7 +393,7 @@ def test_host_provisioning_failure_blocks_before_docker(setup, monkeypatch) -> N
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
     assert not any(argv[0] == "docker" for argv in calls)
-    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
     assert receipt["status"] == "blocked"
     assert receipt["blockers"][-1]["code"] == "HOST_PROVISION_FAILED"
 
@@ -438,7 +466,7 @@ def test_a_missing_mounted_tool_blocks_before_any_docker_run(setup, monkeypatch,
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
     assert not any(argv and argv[0] in ("docker", "bash", "git") for argv in calls)
-    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
     assert {
         "code": "TOOL_MISSING",
         "detail": "gitleaks: not found on the host to mount read-only",
@@ -467,7 +495,8 @@ def test_a_tool_at_the_wrong_version_is_blocked(setup) -> None:
         version_of=lambda _p, _a: "8.0.0",
     )
     details = [b["detail"] for b in plan.blockers if b["code"] == "TOOL_VERSION_MISMATCH"]
-    assert len(details) == 2 and any("pinned 8.24.3" in d for d in details)
+    gitleaks = pec.core_locked_version("gitleaks")
+    assert len(details) == 2 and any(f"Core lock {gitleaks}" in d for d in details)
 
 
 def test_an_unprovided_make_pr_tool_is_named(setup) -> None:
@@ -491,12 +520,11 @@ def test_the_make_pr_tool_list_covers_what_the_gate_scripts_call() -> None:
         "gitleaks" in scripts["run_pr_security.sh"] and "have uv" in scripts["run_pr_security.sh"]
     )
     assert {"gh", "gitleaks", "git", "python3", "uv", "make", "bash"} <= required
-    pin = re.search(
-        r'^GITLEAKS_PIN="([^"]+)"',
-        (REPO / "ops/scripts/bootstrap_agent_environment.sh").read_text(encoding="utf-8"),
-        re.MULTILINE,
-    )
-    assert pin and config["tools"]["mounts"]["gitleaks"]["version"] == pin.group(1)
+    # Core owns the gh and gitleaks pins (l9-ci-core #438): each mount names its lock and
+    # carries no version of its own.
+    for name, spec in config["tools"]["mounts"].items():
+        assert spec["core_lock"] == name and "version" not in spec
+        assert re.fullmatch(r"[0-9]+(\.[0-9]+)+", pec.core_locked_version(name))
 
 
 def test_inner_script_blocks_when_a_make_pr_tool_is_absent(tmp_path: Path) -> None:
