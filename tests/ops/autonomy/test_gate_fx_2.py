@@ -452,3 +452,40 @@ def test_the_claim_store_predicate_covers_both_stores(
     assert not gate.in_claim_store(Path.home() / ".l9" / "other")
     assert gate.claim_scratchpad("111", "session-a")
     assert (relocated / "111").is_file()
+
+
+# --- B4 audit #1828 F2: the claim-store rule is judged by effect, not by name ----------------
+
+_HOME = Path.home()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"find {_HOME}/.l9 -name '*-claims' -exec rm -rf {{}} +",
+        "find ~/.l9 -delete",
+        "find ~ -name x -delete",
+        f'printf s > {_HOME}/.l9/scratchpad-"claims"/111',
+        f'cd {_HOME}/.l9 && rm -f scratchpad-"claims"/111',
+        f"part=scratchpad; printf s > {_HOME}/.l9/$part-claims/111",
+        "python3 -c \"import pathlib; pathlib.Path.home().joinpath('.l9', 'scratchpad-' + "
+        "'claims', '111').write_text('x')\"",
+    ],
+)
+def test_a_command_that_reaches_the_claim_store_is_refused(tmp_path: Path, command: str) -> None:
+    assert gate.claim_store_bash_decision(command, tmp_path) is not None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "find . -name '*.pyc' -delete",
+        "find ~/.l9 -name x -print",
+        "python3 -c \"import json; json.dump({}, open('.l9/pr/pr-intent.json', 'w'))\"",
+        "printf x > .l9/pr/x",
+        "rm -rf build",
+        "python3 ops/autonomy/l4_local.py authorize-release",
+    ],
+)
+def test_ordinary_work_near_the_store_is_not_refused(tmp_path: Path, command: str) -> None:
+    assert gate.claim_store_bash_decision(command, tmp_path) is None

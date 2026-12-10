@@ -5090,16 +5090,130 @@ def in_claim_store(path: Path | str) -> bool:
     )
 
 
-def claim_store_bash_decision(command: str) -> Decision | None:
-    """Refuse any Bash command that names the claim store (None = no ruling)."""
-    configured = {str(SCRATCHPAD_CLAIMS_DIR), os.path.realpath(str(SCRATCHPAD_CLAIMS_DIR))}
-    if _CLAIM_STORE_NAME in command or any(path in command for path in configured):
-        return Decision(
-            False,
-            f"{SCRATCHPAD_CLAIMS_DIR} decides which session owns which scratchpad; only the "
-            "binding gate writes it, so no session reads, writes or deletes it with a command "
-            "(audit #1828 F1).",
-        )
+#: find primaries that write, delete or run a program on each file found.
+_FIND_ACTIONS = frozenset({"-exec", "-execdir", "-ok", "-okdir", "-delete"})
+
+#: A home-directory reference in a command or an inline program (``~``, ``$HOME``,
+#: ``Path.home()``, ``expanduser``, ``os.environ['HOME']``, ``homedir``).
+_HOME_REFERENCE = re.compile(r"(?:^|[\s'\"=(:])~|\bHOME\b|\bhome\s*\(|expanduser|homedir", re.I)
+
+
+def _covers_claim_store(path: str) -> bool:
+    """True when ``path`` is the claim store, inside it, or an ancestor of it (a walk or a
+    recursive delete from it reaches the store). A sibling such as ``~/.l9/gov-worktrees``
+    is neither."""
+    forms = {os.path.normpath(path)}
+    try:
+        forms.add(os.path.realpath(path))
+    except OSError:
+        pass
+    stores: set[str] = set()
+    for root in (SCRATCHPAD_CLAIMS_DIR, Path.home() / ".l9" / _CLAIM_STORE_NAME):
+        stores |= {os.path.normpath(str(root)), os.path.realpath(str(root))}
+    for form in forms:
+        for store in stores:
+            if form == store or form.startswith(store + "/"):
+                return True
+            if store.startswith(form.rstrip("/") + "/"):
+                return True
+    return False
+
+
+def _reaches_state_root(text: str, variables: dict[str, list[str]], here: Path) -> bool:
+    """True when a word of ``text``, as the shell would expand it, covers the claim store
+    (``_covers_claim_store``), or, next to a home reference (``Path.home()``, ``~``,
+    ``$HOME``), names ``.l9`` as a path component the way an inline program spells it."""
+    homeward = bool(_HOME_REFERENCE.search(text))
+    try:
+        words = shlex.split(text, comments=True)
+    except ValueError:
+        words = _tolerant_words(text)
+    for word in words:
+        for token in _expand_word(os.path.expanduser(word), variables, here) or [word]:
+            candidate = Path(token) if Path(token).is_absolute() else here / token
+            if (token.startswith(("/", "~", ".")) or "/" in token) and _covers_claim_store(
+                candidate.as_posix()
+            ):
+                return True
+            if homeward and ".l9" in re.split(r"[^A-Za-z0-9_.-]+", token):
+                return True
+    return False
+
+
+def claim_store_bash_decision(
+    command: str,
+    cwd: Path,
+    *,
+    budget_s: float = BASH_DECISION_BUDGET_S,
+    clock: Callable[[], float] = time.monotonic,
+) -> Decision | None:
+    """Refuse a Bash command, for every role, whose effect reaches the claim store.
+
+    Judged by effect (audit #1828 F1/F2), not by the store's name: every write target the
+    command shows is resolved the way the CTO write-target scan resolves it (quoting,
+    variables, ``cd``, nested shells), and a target in the store refuses. A write the scan
+    cannot determine (an inline interpreter, ``find -exec``, a glob) refuses when any of the
+    command's resolved words reaches ``~/.l9``, the store's parent: unknown is never allowed
+    near the store. None = no ruling."""
+    law = (
+        f"{SCRATCHPAD_CLAIMS_DIR} decides which session owns which scratchpad; only the "
+        "binding gate writes it, so no session writes or deletes it with a command "
+        "(audit #1828)."
+    )
+    if not command.strip():
+        return None
+    deadline = clock() + budget_s
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        judged = [(command, None)]
+    variables = _command_variables(judged, cwd)
+    leading = _leading_cd(command, cwd)
+    cwds: list[Path] = [leading or cwd]
+    previous: tuple[str, str | None] | None = None
+    fed_segments = _pipe_fed_segments(command)
+    for segment, stdin in judged:
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            words = _tolerant_words(segment)
+        is_fed = _is_fed(segment, fed_segments)
+        piped = _literal_stdout(*previous) if previous and is_fed else None
+        previous = (segment, stdin)
+        for here in list(cwds):
+            try:
+                targets = _segment_write_targets(
+                    segment, stdin, words, here, variables, deadline, clock, piped=piped, fed=is_fed
+                )
+            except _Undeterminable as exc:
+                if _reaches_state_root(segment, variables, here):
+                    return Decision(
+                        False,
+                        f"cannot determine what {segment.strip()[:120]!r} writes ({exc}) and it "
+                        f"reaches ~/.l9; {law}",
+                    )
+                continue
+            for target in targets:
+                if in_claim_store(target):
+                    return Decision(
+                        False, f"{segment.strip()[:120]!r} writes {target.as_posix()}; {law}"
+                    )
+            # find's actions run on whatever it walks; the scan models no target for them.
+            program = _peel_launchers(words)
+            if (
+                program
+                and Path(program[0]).name == "find"
+                and _FIND_ACTIONS.intersection(program[1:])
+                and _reaches_state_root(segment, variables, here)
+            ):
+                return Decision(
+                    False,
+                    f"{segment.strip()[:120]!r} runs find actions over ~/.l9, the claim "
+                    f"store's parent; {law}",
+                )
+        for target in _cd_targets(words, cwds, variables):
+            if target not in cwds:
+                cwds.append(target)
     return None
 
 
@@ -5676,7 +5790,7 @@ def evaluate(
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        claim_store = claim_store_bash_decision(str(command or ""))
+        claim_store = claim_store_bash_decision(str(command or ""), cwd)
         if claim_store is not None:
             return claim_store
         own_ids = (session_id or "", roles.remote_session_id())
