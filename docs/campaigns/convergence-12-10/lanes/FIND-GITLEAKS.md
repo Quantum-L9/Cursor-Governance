@@ -23,6 +23,21 @@ history, an intermediate spec commit carried DSN shape notation that matched
 `l9-postgres-url-password`. That history is not rewritten, and no
 `.gitleaksignore` entry was added.
 
+## Plan copies moved to the superseded shelf
+
+Editing a plan under `docs/plans/backlog/` or `docs/plans/partial/` requires
+a pipeline section receipt (`skills/l9-plan-simple/scripts/admit_plan.py`).
+These legacy copies never had one. Per CTO ANSWER (option a), both were moved
+with `git mv` to `docs/plans/superseded/`, which `admit_plan.py` exempts as
+`SHELVED`. A shelf-origin suffix keeps the names distinct:
+`cursor_agent_enforcement_upgrade_34a6997e.backlog.plan.md` and
+`cursor_agent_enforcement_upgrade_34a6997e.partial.plan.md`.
+
+Preservation evidence: after the line-53 fix, each copy is byte-identical to
+`docs/plans/partially-built/cursor_agent_enforcement_upgrade_34a6997e.plan.md`
+(`cmp` equal; sha256 prefix `8e3bfe5f4f12` for all three). The plan itself is
+retained in `partially-built/`, and no copy anywhere carries the literal.
+
 ## Reconciliation
 
 The issue's **New** section lists 16 gitleaks ids: #2222–#2225, #2228–#2234,
@@ -33,8 +48,8 @@ The issue's **New** section lists 16 gitleaks ids: #2222–#2225, #2228–#2234,
 
 | Alert | Rule | Location | Class | Evidence | Commit |
 |---|---|---|---|---|---|
-| #2222 | generic-api-key | `docs/plans/backlog/cursor_agent_enforcement_upgrade_34a6997e.plan.md:53` | real — fixed (rotation: operator) | A 31-char high-entropy default for `NEO4J_PASSWORD` in an `os.getenv` call, quoted from the retired `agents/cursor/cursor_neo4j_query.py` "Current (VULNERABLE)" block. It matched no placeholder or upstream default, and the same value is in 13 commits of history. Escalated as `CTO-BLOCKER: SECURITY`, then master-verified, and the operator is rotating it. The line is now `os.environ["NEO4J_PASSWORD"]`, with no default. History is not rewritten. | this PR |
-| #2223 | generic-api-key | `docs/plans/partial/cursor_agent_enforcement_upgrade_34a6997e.plan.md:53` | real — fixed (rotation: operator) | same value and fix as #2222 | this PR |
+| #2222 | generic-api-key | `docs/plans/backlog/cursor_agent_enforcement_upgrade_34a6997e.plan.md:53` (now `docs/plans/superseded/cursor_agent_enforcement_upgrade_34a6997e.backlog.plan.md:53`) | real — fixed (rotation: operator) | A 31-char high-entropy default for `NEO4J_PASSWORD` in an `os.getenv` call, quoted from the retired `agents/cursor/cursor_neo4j_query.py` "Current (VULNERABLE)" block. It matched no placeholder or upstream default, and the same value is in 13 commits of history. Escalated as `CTO-BLOCKER: SECURITY`, then master-verified, and the operator is rotating it. The line is now `os.environ["NEO4J_PASSWORD"]`, with no default. History is not rewritten. | this PR |
+| #2223 | generic-api-key | `docs/plans/partial/cursor_agent_enforcement_upgrade_34a6997e.plan.md:53` (now `docs/plans/superseded/cursor_agent_enforcement_upgrade_34a6997e.partial.plan.md:53`) | real — fixed (rotation: operator) | same value and fix as #2222 | this PR |
 | #2224 | generic-api-key | `docs/plans/partially-built/cursor_agent_enforcement_upgrade_34a6997e.plan.md:53` | real — fixed (rotation: operator) | same value and fix as #2222 | this PR |
 | #2225 | l9-postgres-url-password | `docs/plans/partially-built/e2e_blocker_wiring_4122e38d.plan.md:84` | fixture-fixed | a `postgres` DSN for user `l9bot` on 127.0.0.1 whose password has the shape `aaaaaaaaaa-aaaa`, a self-describing local-validation placeholder. Replaced with `${DB_PASSWORD}`, which gitleaks' default env-interpolation allowlist accepts. The doc keeps its meaning: the dev-stack DSN shape. | this PR |
 | #2228 | generic-api-key | `environment/agents/generated-data/tests/integration/test_memory_delivery_protocol.py:170` | fixture-fixed | `idempotency_key` test identifier `<aaaaaaaaaaa-9>`, not a credential. Built from two parts and unchanged at runtime. | this PR |
