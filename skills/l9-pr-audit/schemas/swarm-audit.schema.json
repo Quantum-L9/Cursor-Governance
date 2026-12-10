@@ -404,8 +404,8 @@
     "evidence_binding": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["subject", "files", "digest"],
-      "description": "Binds the audited subject to the sha256 of every bundle file except swarm-audit.json. digest is the sha256 of the canonical JSON of subject and files: the one evidence reference a verdict cites.",
+      "required": ["subject", "files", "document", "digest"],
+      "description": "Binds the audited subject to the sha256 of every bundle file except swarm-audit.json, and to document: the sha256 of the canonical JSON of swarm-audit.json without evidence_binding, so observations recorded only in the document (base discrimination) are covered. digest is the sha256 of the canonical JSON of subject, files and document: the one evidence reference a verdict cites.",
       "properties": {
         "subject": {
           "type": "object",
@@ -432,6 +432,9 @@
           "additionalProperties": {
             "$ref": "#/$defs/sha256"
           }
+        },
+        "document": {
+          "$ref": "#/$defs/sha256"
         },
         "digest": {
           "$ref": "#/$defs/sha256"

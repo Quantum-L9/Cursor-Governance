@@ -145,10 +145,14 @@ owns that grammar (AUD:384).
 
 ## Evidence binding
 
-`evidence_binding` records three things:
+`evidence_binding` records four things:
 - the audited subject: repository, PR, base and head;
 - the sha256 of every bundle file except `swarm-audit.json`;
-- `digest`, the sha256 of the canonical JSON of those two.
+- `document`, the sha256 of `swarm-audit.json` without `evidence_binding`. It covers
+  observations stored only in the document, such as base discrimination, which `verify`
+  cannot re-derive. Two runs that observed different outcomes therefore never share a digest,
+  and an edit to such an observation fails `verify`;
+- `digest`, the sha256 of the canonical JSON of the three above.
 
 A verdict cites that digest, or the document's sha256, which covers the digest. It is a
 compact pointer to verified evidence, not a second store of findings (AUD:381-386).

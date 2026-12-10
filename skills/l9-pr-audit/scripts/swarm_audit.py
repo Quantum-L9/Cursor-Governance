@@ -704,15 +704,22 @@ def conclusion(judgment: dict[str, Any]) -> dict[str, Any]:
 
 
 def bind_evidence(bundle: Path, doc: dict[str, Any]) -> dict[str, Any]:
-    """The audited subject plus the sha256 of every bundle file but the document itself."""
+    """The audited subject, every bundle file's sha256, and the document's own content.
+
+    ``document`` hashes the document without this binding. Observations recorded only in the
+    document (base discrimination, which ``verify`` cannot re-derive) are therefore covered:
+    two runs that observed different outcomes never share a digest.
+    """
     files = {
         p.relative_to(bundle).as_posix(): sha256_file(p)
         for p in sorted(bundle.rglob("*"))
         if p.is_file() and p.relative_to(bundle).as_posix() != DOC_NAME
     }
     subject = {k: doc[k] for k in ("repository", "pr_number", "base_sha", "head_sha")}
-    digest = sha256_bytes(dump({"subject": subject, "files": files}).encode())
-    return {"subject": subject, "files": files, "digest": digest}
+    body = {k: v for k, v in doc.items() if k != "evidence_binding"}
+    document = sha256_bytes(dump(body).encode())
+    digest = sha256_bytes(dump({"subject": subject, "files": files, "document": document}).encode())
+    return {"subject": subject, "files": files, "document": document, "digest": digest}
 
 
 def _finish(out: Path, doc: dict[str, Any], judgment: Any) -> dict[str, Any]:

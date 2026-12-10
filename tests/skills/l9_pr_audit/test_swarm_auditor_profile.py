@@ -870,10 +870,54 @@ def test_evidence_binding_names_the_subject_and_every_file(bundle: Path) -> None
         if p.is_file() and p.name != "swarm-audit.json"
     }
     assert binding["files"] == files
+    body = {k: v for k, v in doc.items() if k != "evidence_binding"}
+    document = hashlib.sha256(
+        (json.dumps(body, indent=2, sort_keys=True) + "\n").encode()
+    ).hexdigest()
+    assert binding["document"] == document
     canonical = json.dumps(
-        {"subject": binding["subject"], "files": files}, indent=2, sort_keys=True
+        {"subject": binding["subject"], "files": files, "document": document},
+        indent=2,
+        sort_keys=True,
     )
     assert binding["digest"] == hashlib.sha256((canonical + "\n").encode()).hexdigest()
+
+
+def test_document_only_observations_are_in_the_digest(workspace: dict[str, Path]) -> None:
+    """Base discrimination lives only in swarm-audit.json; opposite outcomes must not share a
+    digest, and an edit to it must fail verify (Codex review on PR #1911)."""
+    weak = "from src.calc import is_adult\n\n\ndef test_adult():\n    assert callable(is_adult)\n"
+    digests = {}
+    for name, test_src in (("strong", TEST_SRC), ("weak", weak)):
+        snap = _snapshot(
+            [_file("src/calc.py", BASE_SRC, HEAD_SRC), _file("tests/test_calc.py", None, test_src)]
+        )
+        workspace["snapshot"].write_text(json.dumps(snap))
+        out = workspace["root"] / name
+        done = _run_cli(
+            "run",
+            "--snapshot",
+            workspace["snapshot"],
+            "--out",
+            out,
+            "--base-tree",
+            workspace["base"],
+            "--test-command",
+            _test_command(),
+        )
+        assert done.returncode == 0, done.stderr
+        doc = _doc(out)
+        digests[doc["probes"]["base_discrimination"]["outcome"]] = doc["evidence_binding"]["digest"]
+    assert set(digests) == {"FAILS_ON_BASE", "PASSES_ON_BASE"}
+    assert digests["FAILS_ON_BASE"] != digests["PASSES_ON_BASE"]
+
+    strong = workspace["root"] / "strong"
+    _edit(
+        strong,
+        lambda d: d["probes"]["base_discrimination"].__setitem__("outcome", "PASSES_ON_BASE"),
+    )
+    errors = swarm.verify(strong)
+    assert any("evidence binding does not re-derive" in e for e in errors), errors
 
 
 def test_verify_rejects_an_added_file(bundle: Path) -> None:
