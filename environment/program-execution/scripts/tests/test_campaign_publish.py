@@ -222,6 +222,50 @@ class CampaignPublishTests(unittest.TestCase):
         self._refused(fixture, "NOTHING_TO_PUBLISH")
         self.assertEqual(fixture.makes(), [])
 
+    # W1-2 (PE-HARDEN): an empty or duplicate publish is refused. Witness
+    # memory#307: a run whose campaign added nothing to its source (another
+    # open PR's head, ahead of main) published that head again as a new PR.
+
+    def _rebase_source_on_other_work(self, fixture: Fixture) -> str:
+        """Record the campaign as built on another PR's head, ahead of the base."""
+        _git(fixture.workspace, "reset", "-q", "--hard", "HEAD~1")
+        (fixture.workspace / "other.txt").write_text("another PR's work\n", encoding="utf-8")
+        _git(fixture.workspace, "add", "other.txt")
+        _git(fixture.workspace, "commit", "-m", "other PR")
+        source = _git(fixture.workspace, "rev-parse", "HEAD")
+        publish.write_integration_source(
+            fixture.pec,
+            branch="campaign/demo",
+            source_ref="origin/pr-305",
+            source_revision=source,
+        )
+        return source
+
+    def test_a_campaign_that_added_nothing_to_its_source_is_not_republished(self) -> None:
+        fixture = Fixture(self.root)
+        source = self._rebase_source_on_other_work(fixture)
+        self.assertEqual(_git(fixture.workspace, "rev-parse", "HEAD"), source)
+        self._refused(fixture, "NOTHING_TO_PUBLISH")
+        self.assertEqual(fixture.makes(), [])
+
+    def test_campaign_commits_that_net_to_nothing_over_the_source_are_refused(self) -> None:
+        fixture = Fixture(self.root)
+        self._rebase_source_on_other_work(fixture)
+        (fixture.workspace / "work.txt").write_text("verified\n", encoding="utf-8")
+        _git(fixture.workspace, "add", "work.txt")
+        _git(fixture.workspace, "commit", "-m", "pec: work")
+        _git(fixture.workspace, "rm", "-q", "work.txt")
+        _git(fixture.workspace, "commit", "-m", "pec: undo")
+        self._refused(fixture, "NOTHING_TO_PUBLISH")
+        self.assertEqual(fixture.makes(), [])
+
+    def test_commits_ahead_with_an_empty_diff_against_the_base_are_refused(self) -> None:
+        fixture = Fixture(self.root)
+        _git(fixture.workspace, "rm", "-q", "work.txt")
+        _git(fixture.workspace, "commit", "-m", "pec: undo")
+        self._refused(fixture, "NOTHING_TO_PUBLISH")
+        self.assertEqual(fixture.makes(), [])
+
     def test_failed_make_pr_is_a_failure_with_its_log(self) -> None:
         fixture = Fixture(self.root)
         fixture.make_result = 2

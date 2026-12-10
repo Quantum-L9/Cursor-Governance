@@ -42,7 +42,7 @@ class VerifyLifecycleTest(unittest.TestCase):
             temp = Path(raw)
             _, repo, workspace = bootstrap_repo(temp)
             register_contract(temp, workspace)
-            _contract, prepared = prepare_attempt(temp, workspace)
+            _contract, prepared = prepare_attempt(temp, workspace, commit=False)
             worktree = Path(prepared["worktree"])
             _commit(worktree, "docs/result.txt")
 
@@ -86,7 +86,7 @@ class VerifyLifecycleTest(unittest.TestCase):
             _, repo, workspace = bootstrap_repo(temp)
             register_contract(temp, workspace)
             contract, prepared = prepare_attempt(
-                temp, workspace, declared_changed=["docs/never-written.txt"]
+                temp, workspace, declared_changed=["docs/never-written.txt"], commit=False
             )
             worktree = Path(prepared["worktree"])
             # The first attempt's prepared sample output is not repair work for
