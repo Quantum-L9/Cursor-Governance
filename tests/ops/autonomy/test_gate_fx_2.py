@@ -473,6 +473,9 @@ _HOME = Path.home()
         f"cd {_HOME}/.l9 && python3 -c \"open('scratchpad-' + 'claims/111', 'w')\"",
         f"D={_HOME}/.l9 python3 -c \"import os; open(os.environ['D'] + '/x', 'w')\"",
         f"cd {_HOME}/.l9/scratchpad-claims && ls | xargs rm -f",
+        f"cd {_HOME} && python3 -c \"open('.l9/scratchpad-' + 'claims/111', 'w')\"",
+        f"cd {_HOME} && perl -e 'unlink glob(\".l9/scratchpad-claims/*\")'",
+        f"env --chdir={_HOME}/.l9 python3 -c \"open('scratchpad-' + 'claims/1', 'w')\"",
     ],
 )
 def test_a_command_that_reaches_the_claim_store_is_refused(tmp_path: Path, command: str) -> None:
@@ -491,6 +494,7 @@ def test_a_command_that_reaches_the_claim_store_is_refused(tmp_path: Path, comma
         f"cd {_HOME}/.l9/gov-worktrees/w && python3 -c \"open('out.txt', 'w')\"",
         "git ls-files '*.pyc' | xargs rm -f",
         "OUT=build/x python3 -c \"import os; open(os.environ['OUT'], 'w')\"",
+        "env --chdir=build python3 -c \"open('x', 'w')\"",
     ],
 )
 def test_ordinary_work_near_the_store_is_not_refused(tmp_path: Path, command: str) -> None:

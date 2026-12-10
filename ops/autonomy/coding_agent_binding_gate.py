@@ -5123,22 +5123,17 @@ def _covers_claim_store(path: str) -> bool:
 
 
 def _runs_at_state_root(here: Path) -> bool:
-    """True when ``here`` is the claim store's parent (``~/.l9``), the store, or inside it:
-    a relative path an inline program builds there can name the store without any word of
-    the command doing so (audit #1828 section 3)."""
-    for store in (SCRATCHPAD_CLAIMS_DIR, Path.home() / ".l9" / _CLAIM_STORE_NAME):
-        for base in {os.path.normpath(str(store)), os.path.realpath(str(store))}:
-            parent = os.path.dirname(base)
-            for form in {os.path.normpath(str(here)), os.path.realpath(str(here))}:
-                if form in (base, parent) or form.startswith(base + "/"):
-                    return True
-    return False
+    """True when ``here`` is the claim store, inside it, or any ancestor of it (``~/.l9``,
+    the home directory, ``/``): a relative path an inline program builds there can name the
+    store without any word of the command doing so (audit #1828 sections 3 and 4). A
+    sibling such as ``~/.l9/gov-worktrees/<w>`` is none of these."""
+    return _covers_claim_store(str(here))
 
 
 def _reaches_state_root(text: str, variables: dict[str, list[str]], here: Path) -> bool:
-    """True when the segment runs at the claim store's parent or inside the store
+    """True when the segment runs at an ancestor of the claim store or inside it
     (``_runs_at_state_root``), when a word of ``text`` (or the value of a ``NAME=value``
-    assignment), as the shell would expand it, covers the claim store
+    assignment or of a ``--option=value``), as the shell would expand it, covers the claim store
     (``_covers_claim_store``), or when, next to a home reference (``Path.home()``, ``~``,
     ``$HOME``), it names ``.l9`` as a path component the way an inline program spells it."""
     if _runs_at_state_root(here):
@@ -5154,6 +5149,9 @@ def _reaches_state_root(text: str, variables: dict[str, list[str]], here: Path) 
         assigned = _ASSIGNMENT.fullmatch(word)
         if assigned and assigned.group(2):
             words.append(assigned.group(2))
+        elif word.startswith("--") and "=" in word:
+            # a long option's attached value (``env --chdir=<dir>``, ``--output=<file>``)
+            words.append(word.split("=", 1)[1])
     for word in words:
         for token in _expand_word(os.path.expanduser(word), variables, here) or [word]:
             candidate = Path(token) if Path(token).is_absolute() else here / token
