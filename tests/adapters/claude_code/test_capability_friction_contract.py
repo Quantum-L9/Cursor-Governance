@@ -124,6 +124,60 @@ def test_hosted_connector_prefixes_carry_identical_permissions() -> None:
         assert on_cloud == on_cli, f"{key}: {sorted(on_cloud ^ on_cli)}"
 
 
+#: Tool names observed in a hosted cloud session on 2026-12-10: claude.ai
+#: connectors arrive as mcp__<connector-uuid>__<tool>, the operator's name never
+#: appears (docs/campaigns/convergence-12-10/lanes/CONNECTOR-PREFIX.md).
+OBSERVED_HOSTED_CONNECTOR_TOOLS = (
+    "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__batch",
+    "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__update",
+    "mcp__69aa048e-0094-4183-94e1-110fbcfe1f9a__execute_sql",
+    "mcp__69aa048e-0094-4183-94e1-110fbcfe1f9a__deploy_edge_function",
+)
+
+
+def _allow_matches(rule: str, tool: str) -> bool:
+    """Claude Code's allow semantics for an MCP tool name.
+
+    code.claude.com/docs/en/permissions (MCP; Tool name wildcards): mcp__<server>
+    and mcp__<server>__* match the whole server, '*' is honoured only after a
+    literal mcp__<server>__ prefix, and an unanchored glob such as mcp__* is
+    skipped.
+    """
+    from fnmatch import fnmatchcase  # noqa: PLC0415
+
+    if not rule.startswith("mcp__"):
+        return False
+    head, sep, tail = rule[len("mcp__") :].partition("__")
+    if any(c in head for c in "*?["):
+        return False  # glob in the server segment: skipped as an allow rule
+    if not sep:
+        return tool.startswith(f"mcp__{head}__")
+    return fnmatchcase(tool, rule)
+
+
+def test_no_allow_rule_globs_the_server_segment() -> None:
+    """The opaque hosted prefix cannot be pre-approved by a server glob: Claude
+    Code skips such an allow rule, and a broad one would approve every server."""
+    allow = _settings(TEMPLATE)["permissions"]["allow"]  # type: ignore[index]
+    for rule in allow:
+        if rule.startswith("mcp__"):
+            server = rule[len("mcp__") :].split("__", 1)[0]
+            assert not any(c in server for c in "*?["), rule
+
+
+def test_allow_rules_approve_no_other_hosted_connector_tool() -> None:
+    allow = _settings(TEMPLATE)["permissions"]["allow"]  # type: ignore[index]
+    for tool in OBSERVED_HOSTED_CONNECTOR_TOOLS:
+        hits = [rule for rule in allow if _allow_matches(rule, tool)]
+        assert not hits, f"{tool} approved by {hits}"
+
+
+def test_template_records_the_observed_hosted_prefix_form() -> None:
+    comment = " ".join(_settings(TEMPLATE)["_comment"])  # type: ignore[arg-type]
+    assert "mcp__<connector-uuid>__" in comment
+    assert "CONNECTOR-PREFIX.md" in comment
+
+
 def test_graphql_and_raw_publish_are_not_standing_approvals() -> None:
     allow = set(_settings(TEMPLATE)["permissions"]["allow"])  # type: ignore[index]
     forbidden = {
