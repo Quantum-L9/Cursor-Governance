@@ -1,0 +1,90 @@
+# --- L9_META ---
+# l9_schema: 1
+# artifact_type: ci_workflow
+# component: code_scanning_read
+# tags: [ci, codeql, security, governance, quantum-l9]
+# retrieval: on_demand
+# status: active
+# --- /L9_META ---
+#
+# Read code-scanning alerts with the run's own GITHUB_TOKEN (security-events:
+# read) and keep them as an artifact receipt. No App token, PAT or secret, so
+# reading alerts needs no operator action (VAULT-ACCESS E2). Read-only: it
+# never dismisses, reopens or uploads anything.
+#
+# First use: the #1654 post-hoc read of CodeQL alerts #179-186
+#   (numbers: 179-186). Then general CodeQL triage (numbers empty, state open).
+
+name: "Code scanning read"
+
+on:
+  workflow_dispatch:
+    inputs:
+      numbers:
+        description: "Alert numbers to read whatever their state, e.g. 179-186,190. Empty lists by state."
+        required: false
+        default: ""
+        type: string
+      state:
+        description: "State to list when numbers is empty."
+        required: false
+        default: open
+        type: choice
+        options: [open, closed, dismissed, fixed]
+      tool:
+        description: "Tool name filter when listing (e.g. CodeQL). Empty for all."
+        required: false
+        default: CodeQL
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  read:
+    name: Read code-scanning alerts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBERS: ${{ inputs.numbers }}
+          STATE: ${{ inputs.state }}
+          TOOL: ${{ inputs.tool }}
+        run: |
+          set -euo pipefail
+          status=0
+          python3 ops/scripts/read_code_scanning_alerts.py \
+            --repo "$REPO" --numbers "$NUMBERS" --state "$STATE" --tool "$TOOL" \
+            --out code-scanning-read.json || status=$?
+          {
+            echo "### Code scanning read"
+            echo
+            echo '```json'
+            head -c 60000 code-scanning-read.json
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Keep the receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: code-scanning-read
+          path: code-scanning-read.json
+          if-no-files-found: warn
+          retention-days: 30

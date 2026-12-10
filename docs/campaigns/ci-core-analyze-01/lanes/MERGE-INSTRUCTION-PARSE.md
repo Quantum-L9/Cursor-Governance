@@ -82,3 +82,24 @@ is not a pull-request reference (`merge #12, #14, 1x5, #15`, `- #5x2`,
 and the notes name the entry. Revocations stand. A withheld or undirected batch
 line is unchanged (reported, never refused). Tests:
 `tests/ops/autonomy/test_operator_merge_instruction_list_refusal.py`.
+
+## Remediation of auditor finding F2 (#1690@8fbabf7c; PROTO-SWARM, CTO REMEDIATE)
+
+A batch line no longer authorizes merely because another sentence authorizes a merge:
+
+- It needs a merge directive that itself reaches past the PR it names ("Merge #335
+  first", "then the batches", "and the rest", "merge the batches below", a colon list).
+  "Merge #1." alone directs no batch, so a question about a listed PR, or any other
+  single merge, never widens to the batch.
+- A conditional directive ("Merge #1 first after CI is green") directs no batch: a
+  batch may never be less conditioned than the merge it is read from (F2b).
+- "Then hold", "and stop", "leave the rest", "pause", "no more", "that's it" restrict the
+  prompt like "only" does (F2a).
+- A header saying stale, rebase, conflicts, broken, dirty or behind withholds its list.
+
+Withheld or undirected batch PRs are still reported by number. Evidence: the
+auditor's AUDITOR-SECTION-2 (commit `aa03eee4`, applied to a scratch copy whose
+sha256 begins `20e50da40c05` because the binding gate refuses its `git am` here)
+passes with the lane's tests (29 passed); every suite that imports the parser passes
+(838). Still open (helper observation, not filed): a header's own ordering condition
+("Eligible after #335 lands") is not carried onto its PRs.

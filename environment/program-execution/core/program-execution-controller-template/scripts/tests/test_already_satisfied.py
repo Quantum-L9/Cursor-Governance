@@ -150,7 +150,8 @@ class AlreadySatisfiedTests(unittest.TestCase):
             register_contract(temp, workspace, output=OUTPUT)
             verification = _attempt_without_change(temp, workspace)
             self.assertEqual(verification["verdict"], "FAILED")
-            self.assertEqual(verification["outcome"], "changed")
+            # The candidate is the base: never "changed" (PE-HARDEN).
+            self.assertEqual(verification["outcome"], "no_change")
             self.assertEqual(verification["gates"]["scope"], "FAIL")
             self.assertEqual(verification["gates"]["no_change_required"], "FAIL")
             self.assertEqual(verification["gates"]["validation"], "FAIL")

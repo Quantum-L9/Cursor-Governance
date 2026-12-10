@@ -1070,15 +1070,23 @@ def campaign_stack_base(
         recorded = module.read_record(pec_workspace)
         if recorded is not None:
             return recorded
+        # Inside the PEC container there is no GitHub credential: the host
+        # resolved the base and passed it in (PE-STACK-BASE-HOST). That record
+        # is the resolver; it answers only for the base it was resolved for.
+        stack_on = os.environ.get(STACK_ON_ENV)
+        host_record = os.environ.get(module.HOST_RECORD_ENV, "")
+        if host_record and resolver is None:
+            resolver = module.host_resolver(host_record)
+            stack_on = stack_on or module.host_stack_on(host_record)
         if not isinstance(campaign_source, dict):
-            if os.environ.get(STACK_ON_ENV, "").strip():
+            if (stack_on or "").strip():
                 raise module.StackError(
                     "STACK_BASE_UNDECLARABLE",
                     f"{STACK_ON_ENV} is set but this campaign input has no campaign source",
                 )
             return None
         resolved = campaign_input_module().stack_base(
-            campaign_source, stack_on=os.environ.get(STACK_ON_ENV), resolver=resolver
+            campaign_source, stack_on=stack_on, resolver=resolver
         )
     except module.StackError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
@@ -2465,17 +2473,7 @@ def default_make_pr(pec_workspace: Path, campaign_id: str) -> dict[str, Any]:
     SSOT `make pr`; this runner only hands it the verified tree.
     """
     module = _load_script("campaign_publish", PE_ROOT / "scripts" / "campaign_publish.py")
-    launch_path = pec_workspace / "runtime" / "LAUNCH.json"
-    try:
-        launch = json.loads(launch_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise CampaignError(f"cannot publish: launch pointer unreadable at {launch_path}") from exc
-    target = Path(str(launch.get("target_worktree") or launch.get("target_tree") or ""))
-    blueprint = Path(str(launch.get("blueprint") or ""))
-    if not target.is_dir() or not blueprint.is_dir():
-        raise CampaignError(
-            f"cannot publish: launch pointer names no target/blueprint ({launch_path})"
-        )
+    target, blueprint = _launch_target(pec_workspace)
     authority, _invocation = admit_invocation()
     try:
         return module.publish_campaign(
@@ -2506,18 +2504,142 @@ def publication_stack(pec_workspace: Path) -> dict[str, Any] | None:
         raise CampaignError(str(exc), error_code=exc.code) from exc
 
 
+LAUNCH_PATH_UNRESOLVED = "LAUNCH_PATH_UNRESOLVED"
+LAUNCH_WORKTREE_REPAIR_FAILED = "LAUNCH_WORKTREE_REPAIR_FAILED"
+
+
+def _launch_root_map(launch: dict[str, Any], pec_workspace: Path) -> tuple[Path, Path] | None:
+    """``(recorded .l9 root, this machine's .l9 root)`` when the pointer was written elsewhere.
+
+    A PEC container mounts the host run directory at its HOME, so a pointer it
+    wrote names ``/pec/home/.l9/...`` while the host finds that same pointer
+    under ``<run_dir>/.l9``. The pointer's own ``pec_workspace``
+    (``<root>/programs/<cid>``) names the root it was written under; where the
+    pointer was read from names this machine's. None when they are the same
+    place (a container-native publish), or when the recorded workspace does not
+    have that shape, so nothing is re-rooted and an absent path is refused.
+    """
+    recorded = str(launch.get("pec_workspace") or "").strip()
+    if not recorded:
+        return None
+    recorded_ws = Path(recorded)
+    actual_ws = pec_workspace.resolve()
+    if not recorded_ws.is_absolute() or recorded_ws == actual_ws:
+        return None
+    if recorded_ws.exists() and recorded_ws.resolve() == actual_ws:
+        return None
+    if recorded_ws.parts[-2:] != actual_ws.parts[-2:] or actual_ws.parent.name != "programs":
+        return None
+    return recorded_ws.parent.parent, actual_ws.parent.parent
+
+
+def _launch_dir(
+    raw: str, field: str, root_map: tuple[Path, Path] | None, launch_path: Path
+) -> Path:
+    """The directory ``raw`` names on this machine, re-rooted when the pointer was written
+    elsewhere. Refused (LAUNCH_PATH_UNRESOLVED) when it cannot be resolved; never guessed."""
+    if not raw:
+        raise CampaignError(
+            f"cannot publish: launch pointer names no {field} ({launch_path}); "
+            f"{LAUNCH_PATH_UNRESOLVED}",
+            error_code=LAUNCH_PATH_UNRESOLVED,
+        )
+    path = Path(raw)
+    if root_map is not None:
+        # The pointer was written elsewhere, so its paths name that machine, not this
+        # one. Only a path inside the recorded root has a meaning here, and only once
+        # re-rooted: a path outside it, or one whose ``..`` climbs out of it, is never
+        # looked up on this filesystem, even when something happens to exist there.
+        recorded_root, host_root = root_map
+        if not path.is_absolute() or ".." in path.parts or not path.is_relative_to(recorded_root):
+            raise CampaignError(
+                f"cannot publish: launch pointer {field} {raw} is not inside the root "
+                f"{recorded_root} the pointer was written under, so it names nothing on this "
+                f"machine ({launch_path}); refusing to guess; {LAUNCH_PATH_UNRESOLVED}",
+                error_code=LAUNCH_PATH_UNRESOLVED,
+            )
+        mapped = host_root / path.relative_to(recorded_root)
+        if not mapped.resolve().is_relative_to(host_root.resolve()):
+            raise CampaignError(
+                f"cannot publish: launch pointer {field} {raw} re-roots to {mapped}, which "
+                f"resolves outside the run root {host_root} ({launch_path}); "
+                f"{LAUNCH_PATH_UNRESOLVED}",
+                error_code=LAUNCH_PATH_UNRESOLVED,
+            )
+        if mapped.is_dir():
+            return mapped
+        raise CampaignError(
+            f"cannot publish: launch pointer {field} {raw} re-roots from {recorded_root} "
+            f"to {mapped}, which is not a directory on this machine ({launch_path}); "
+            f"{LAUNCH_PATH_UNRESOLVED}",
+            error_code=LAUNCH_PATH_UNRESOLVED,
+        )
+    if path.is_dir():
+        return path
+    raise CampaignError(
+        f"cannot publish: launch pointer {field} {raw} is not a directory on this machine, "
+        "and the pointer records no pec_workspace this machine can re-root from "
+        f"({launch_path}); refusing to guess; {LAUNCH_PATH_UNRESOLVED}",
+        error_code=LAUNCH_PATH_UNRESOLVED,
+    )
+
+
+def _repair_relocated_worktrees(target: Path, pec_workspace: Path) -> None:
+    """Re-link the integration worktrees a relocated run carries to this machine's paths.
+
+    ``git worktree add`` inside the container wrote absolute container paths into
+    both links (the target's ``.git/worktrees/<name>/gitdir`` and the worktree's
+    ``.git`` file); on the host they name nothing, and the publisher would refuse
+    the worktree as foreign. ``git worktree repair <path>`` run in the moved main
+    worktree re-establishes both directions. Only worktrees under this campaign's
+    ``integration/`` are touched; a failed repair refuses publication.
+    """
+    integration = pec_workspace / "integration"
+    linked = sorted(p for p in integration.glob("*") if (p / ".git").is_file())
+    if not linked:
+        return
+    repaired = run_cmd(
+        ["git", "-C", str(target), "worktree", "repair", *(str(p) for p in linked)],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    if repaired.returncode != 0:
+        raise CampaignError(
+            f"cannot publish: git worktree repair in {target} failed for the relocated "
+            f"integration worktrees: {(repaired.stderr or repaired.stdout).strip()}; "
+            f"{LAUNCH_WORKTREE_REPAIR_FAILED}",
+            error_code=LAUNCH_WORKTREE_REPAIR_FAILED,
+        )
+
+
 def _launch_target(pec_workspace: Path) -> tuple[Path, Path]:
+    """The target checkout and Blueprint the launch pointer names, on this machine.
+
+    The one LAUNCH.json reader for publication: the runner's pr stage
+    (``campaign.until: pr``, inside the container) and ``pec-publish`` on the
+    host both come here. A pointer written in a PEC container is re-rooted from
+    the container's ``.l9`` to the host run directory's (``_launch_root_map``),
+    including pointers written before this re-rooting existed, and its
+    integration worktrees are re-linked; a container-native pointer is used as
+    written. Verification and stack proof stay with campaign_publish.
+    """
     launch_path = pec_workspace / "runtime" / "LAUNCH.json"
     try:
         launch = json.loads(launch_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise CampaignError(f"cannot publish: launch pointer unreadable at {launch_path}") from exc
-    target = Path(str(launch.get("target_worktree") or launch.get("target_tree") or ""))
-    blueprint = Path(str(launch.get("blueprint") or ""))
-    if not target.is_dir() or not blueprint.is_dir():
-        raise CampaignError(
-            f"cannot publish: launch pointer names no target/blueprint ({launch_path})"
-        )
+    if not isinstance(launch, dict):
+        raise CampaignError(f"cannot publish: launch pointer unreadable at {launch_path}")
+    root_map = _launch_root_map(launch, pec_workspace)
+    target = _launch_dir(
+        str(launch.get("target_worktree") or launch.get("target_tree") or ""),
+        "target",
+        root_map,
+        launch_path,
+    )
+    blueprint = _launch_dir(str(launch.get("blueprint") or ""), "blueprint", root_map, launch_path)
+    if root_map is not None:
+        _repair_relocated_worktrees(target, pec_workspace)
     return target, blueprint
 
 
@@ -5840,6 +5962,10 @@ def _finish_peer_unit(
     contract = unit["contract"]
     writable = unit["writable"]
     attempt_number: int | None = None
+    # The effects this dispatch made, judged against its pre-dispatch baseline.
+    # A resumed SUBMITTED/VERIFYING unit has no window here and commits nothing:
+    # whatever it left uncommitted is refused by the Controller, fail closed.
+    effected: list[str] = []
     if not unit["already_submitted"]:
         if outcome is None:
             raise CampaignError(f"missing Peer Execution outcome for {task_id}")
@@ -5890,6 +6016,7 @@ def _finish_peer_unit(
         # Mediation coverage precedes the Controller: an unmediated write must
         # never become a recorded Program attempt.
         actual_changed = _require_mediated_effects(unit, trace=trace, workspace=workspace)
+        effected = list(actual_changed)
         with traced(trace, "commit", "record_attempt", task_id=task_id):
             recorded = pec_cmd(workspace, "record-attempt", task_id, "--receipt", str(receipt_path))
         if isinstance(recorded.get("attempt"), int):
@@ -5915,6 +6042,23 @@ def _finish_peer_unit(
     else:
         root_artifact_id = None
 
+    # PE's commit boundary comes BEFORE the Controller's verdict, so the verdict
+    # binds to the committed candidate revision (PE-HARDEN). Verifying the
+    # dirty tree and committing afterwards let three live runs reach
+    # PASSED_LOCAL "changed" with candidate_sha == base_sha, then publish
+    # nothing or the unchanged base. Provider execution owns mutation; PE
+    # stages exactly the effects it observed against the pre-dispatch baseline.
+    # Without commit authority nothing is committed and a write stays dirty --
+    # which the Controller refuses, because a dirty tree never verifies.
+    if effected and contract_allows_commit(contract):
+        write_and_commit_output(
+            worktree,
+            unit["rel"],
+            unit["title"],
+            writable=writable,
+            commit_authorized=True,
+            observed=effected,
+        )
     with timer.stage("task_verify", task_id=task_id):
         verification = traced_verify(workspace, task_id, trace=trace, attempt_number=attempt_number)
     if unit["already_submitted"]:
@@ -5944,24 +6088,16 @@ def _finish_peer_unit(
             f"failed gates={json.dumps(failed_gates(verification), sort_keys=True)}; "
             f"incomplete gates={json.dumps(incomplete_gates(verification), sort_keys=True)}"
         )
-    # Commit only the exact work the Controller just verified. Provider execution
-    # owns mutation; PE retains the local commit boundary. A read-only contract
-    # whose verdict observed no changes has nothing to commit and skips the
-    # boundary: `local_write` is not commit authority, so the commit step runs
-    # only when the contract requests commit or the verdict observed work.
-    observed_paths = [str(path) for path in (verification.get("observed_changed_files") or [])]
-    if contract_allows_commit(contract) or observed_paths:
-        candidate = write_and_commit_output(
-            worktree,
-            unit["rel"],
-            unit["title"],
-            writable=writable,
-            commit_authorized=contract_allows_commit(contract),
-            observed=observed_paths,
+    # The candidate is what the Controller verified, never a later commit:
+    # nothing is committed after the verdict, and a moved HEAD is refused here
+    # rather than published as if it had been verified.
+    candidate = target_head_sha(worktree)
+    verified = str(verification.get("candidate_sha") or "")
+    if candidate != verified:
+        raise CampaignError(
+            f"{task_id}: worktree HEAD {candidate[:12]} is not the verified candidate "
+            f"{verified[:12] or '<none>'}; refuse to complete unverified work"
         )
-    else:
-        candidate = target_head_sha(worktree)
-        log(f"{task_id}: read-only verdict observed no changes; nothing to commit")
     emit(
         trace,
         "TASK_LOCAL_COMMIT",
@@ -8289,9 +8425,17 @@ def _stage_admit(run: _CampaignRun) -> CampaignReport | None:
         # campaign/<id> at its declared base, never at the remote default
         # (ledger H3, #1485). Outside the provisioning cache: it is re-bound
         # every time, because the checkout above returns to the remote default.
+        recorded_before = (
+            Path(report.pec_workspace) / campaign_stack_module().STACK_RECORD
+        ).exists()
         stack = campaign_stack_base(Path(report.pec_workspace), run.campaign_source_doc)
         if stack is not None:
             try:
+                if not recorded_before and stack.get("resolved_via") == "host":
+                    # A record the host passed in is proven against origin
+                    # once, before the campaign binds to it (M-FR01-017). A
+                    # resume reuses the base it was already isolated at.
+                    campaign_stack_module().verify_host_record(target_path, stack)
                 bound = campaign_stack_module().bind_checkout(target_path, stack)
             except campaign_stack_module().StackError as exc:
                 raise CampaignError(str(exc), error_code=exc.code) from exc

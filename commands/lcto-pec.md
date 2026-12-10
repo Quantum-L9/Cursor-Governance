@@ -62,6 +62,81 @@ carries it as `WORK-CONSERVING`.
 | Shared coordinator (C) | Liveness, merge bar, audit, publication and brief delivery follow `governance/cto-mode/MODE.yaml` `operating_protocol.coordinator`; worker trust, write mediation, timeouts, PATCH_LEDGER and container lifecycle stay this mode's |
 | End-session (CP-1) | Three briefs: the two standard handoffs plus `03-cto-protocol-brief.md` (ranks above them; includes /lcto vs /lcto-pec), via `session_debt.py handoff --briefs-root` |
 
+## Protocol changes persisted (2026-12-08)
+
+Operator directive, verbatim: "i want all changes to cto protocol and cto-pec protocol
+made Persitent and published to https://github.com/Quantum-L9/Cursor-Governance so i
+don't need to repeat myself on the next campaign". Append only: each rule below that
+contradicts an earlier line names it and supersedes it; the earlier line stays as written.
+The same rules are `operating_protocol.invariants` and the rendered reporting-CTO and
+CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
+
+- **READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08)**, "update CTO Protocol -
+  don't ask me for read only access - IT'S APPROVED BY DEFAULT": read-only access to any
+  Quantum-L9 repository a lane, an audit or a worker needs (add_repo without push, clone,
+  fetch, REST GET) is pre-authorized; never ask the master or the operator for it. Write
+  or push access, secrets, admin settings, C1 and deploys are unchanged.
+- **ONE AUDITOR PER CTO**, "each cto should have 1 auditor agent": every CTO, CTO-PEC
+  included, has exactly one auditor, launched as its own child with
+  `cto_mode.py launch-spec --role auditor`; never a second auditor.
+- **IDLE STAND-DOWN, THEN FRESH RELAUNCH**, "get cto's to have idle agents endsession and
+  publish their 2 briefs then stand down and archive them - launch new ones when new work
+  is ready to execute". An agent is idle when it has no lane in flight, every PR it owns
+  is merged or closed, and no ASSIGN is pending. It runs /end-session, publishes its 2
+  end-session briefs, runs the branch inventory (ARCHIVE-CHECK, which must be clean) and
+  writes CTO-STATUS: stood-down; its CTO then archives it. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle. When new ready work exists,
+  the CTO launches fresh agents as its own children, up to its pool cap. This supersedes
+  the fixed-pool rule "no session is launched after bootstrap except one replacement"
+  (`invariants.fixed_reusable_pool`).
+- **REUSE BEFORE LAUNCH** (master ruling 2026-12-08): reuse an existing session with fresh
+  context before launching a new one.
+- **CL16 (operator decision 2026-12-08)**, verbatim: "CL16 full. PEC invocation is
+  unrestricted by agent identity or role. Retire the invoker gate entirely. Existing
+  campaign authorization, scope, budgets, isolation, verification, publication and merge
+  boundaries remain binding. Invocation confers no independent authority." Law:
+  `CANONICAL_LAW.md` and `AGENTS.md`, "Program Execution … (2026-12-08) — CL16".
+- **QUANTUM-L9/.GITHUB MERGES**, "i said no agent can merge into
+  https://github.com/Quantum-L9/.github without explicit instructions which im' giving
+  don't tell me to merge them myself!" and "use the que do not merge these manually": an
+  agent merges into Quantum-L9/.github ONLY on an explicit operator instruction naming
+  the pull request, and ONLY through the merge queue (`stack_safe_merge.py --queue` on the
+  operator's host-recorded instruction); never `--run`, never `--train`, never a manual
+  merge. This supersedes "agents never merge into Quantum-L9/.github"
+  (`invariants.read_only_repository_access`) and "nobody merges into Quantum-L9/.github"
+  (the reporting-CTO prompt).
+- **BOUNDED OPERATOR DELEGATION**, typed by the operator in the Foundation CTO's session:
+  "i authorize YOU to pass these instructions down to the swarm so i don't have to -
+  please do it". It is an exception to L-1, not a repeal: only when the operator types
+  such a delegation in a CTO's own session do that CTO's relays carry operator authority,
+  to your own pool only (that CTO's pool) and for that campaign only, recorded with the
+  operator's quote. No self-grant, never across pools, and never a Quantum-L9/.github
+  merge unless the operator named the PR.
+- Continue all independent lanes. Escalate only genuinely material decisions.
+- **ACT ON EVERY AUDIT VERDICT** (operator directive 2026-12-08, verbatim: "Make this a
+  permanent part of cto protocol — after every audit verdict, act in the same turn,
+  either sending me the PR to merge or passing the fix back. No builder waits on a CTO
+  answer."): after every audit verdict the CTO acts in the same turn: on PASS it sends
+  the PR to merge (recorded with cto_campaign.py send record --kind READY --pr
+  <repo>#<n>), on FAIL it passes the fix back to the builder (CTO REMEDIATE). (1) Before
+  any ready-to-merge, the CTO confirms the audited head equals the live head. (2) As a
+  corollary, every builder CTO-QUESTION is answered in the turn it arrives. (3) The
+  check-in tick (cto_campaign.py tick) emits VERDICT_UNACTED for any audit verdict, and
+  QUESTION_UNANSWERED for any builder question, that is older than one check-in with no
+  CTO action after it, and READY_HEAD_MISMATCH or READY_UNAUDITED for a ready-to-merge
+  line whose head is not the audited live head.
+- **AUDIT HELPERS (operator decision 2026-12-08, verbatim: "audit helpers yes")**: it
+  supersedes "never launch a subagent or another session to review for you" for every
+  auditor (Cursor-Governance, Memory, CTO-PEC, Foundation). An auditor may use READ-ONLY
+  helper subagents to gather evidence per head (diff summaries, test runs, file reads);
+  it still reads every diff itself, decides every verdict and posts each one. Verdicts may
+  be posted in completion order rather than relayed order. Helpers never write, push,
+  comment, approve or decide. Each verdict records which evidence came from a helper.
+- **CTO-PEC auditor.** ONE AUDITOR PER CTO supersedes "you launch no auditor" in the
+  sub-CTO prompt. `launch-spec --role auditor --cto-session <own session> --brief
+  <Brief-Kind: auditor brief>` and `swarm_role_gate.py` admit that one launch from a
+  `/lcto-pec` session; a second live auditor is still refused (G13). A refused auditor
+  launch is a CTO-BLOCKER to the master.
+
 ## Execution
 
 **Master CTO** (in `/lcto` mode) launches the sub-CTO:
@@ -78,9 +153,9 @@ carries it as `WORK-CONSERVING`.
    It turns `/lcto` mode on for the session and records the restriction in
    `.l9/lcto-pec-mode/session.json` and in a session-keyed record under
    `~/.l9/lcto-pec-mode/sessions/`. From then on `cto_mode.py launch-spec` refuses every
-   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`), and the
-   PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its `create_session` calls,
-   in any working directory.
+   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`) except its one
+   auditor, and the PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its
+   `create_session` calls except that auditor launch, in any working directory.
 3. Read the JSON `mode` exactly as `/lcto`; `lcto_pec` carries this mode's state.
    `status --mode lcto-pec` works the same way. `off --mode lcto-pec` turns `/lcto` mode
    off but keeps the restriction: the session cannot lift it (L9-AUTH-001).

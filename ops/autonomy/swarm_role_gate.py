@@ -51,8 +51,11 @@ G13 role gates (amendment 2026-12-02):
 
 /lcto-pec (governance/lcto-pec-mode/MODE.yaml): a session whose workspace holds its own
 ``.l9/lcto-pec-mode/session.json`` receipt (``cto_mode.py on --mode lcto-pec``) is a sub-CTO
-whose workers are PEC container coding agents; its ``create_session`` is denied. The mode is
-read from that receipt, never from session_role; without a receipt nothing changes.
+whose workers are PEC container coding agents; its ``create_session`` is denied, except its
+one auditor (ONE AUDITOR PER CTO): a launch whose prompt is exactly
+``cto_mode.py launch-spec --role auditor`` for its own session. That launch then meets the
+reporting-CTO, G13 one-live-auditor-per-pool and HOLD checks unchanged. The mode is read from
+that receipt, never from session_role; without a receipt nothing changes.
 
 Contract: stdin is the Claude PreToolUse payload; a deny prints the standard
 ``permissionDecision: deny`` document and exits 0; no decision exits 0 silently.
@@ -65,6 +68,9 @@ import json
 import os
 import re
 import sys
+import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -346,29 +352,174 @@ def _unarchive_reason(
 HoldReader = Any
 
 
-def read_hold(workspace: Path) -> tuple[str, str] | None:
-    """None when no campaign is recorded here; else ("held"|"unknown"|"clear", detail)."""
+#: read_hold's whole wall-clock budget (#1667). The gate decides inside the 5 s launch budget
+#: (FACTORY-RELIABILITY-01 SWARM-LAUNCH): this deadline plus interpreter start-up and the
+#: launcher stays under 5 s. The hook's registered timeout (15 s) stays larger, so the host
+#: never kills the hook first; a killed hook is a non-blocking error to the host, which runs the
+#: tool (fail open), so main()'s watchdog (WATCHDOG_S) answers deny for any stall. A read
+#: past the deadline is a deny, never an allow: a slow registry (live reads measured
+#: 1.5-5.6 s on 2026-12-08) costs a retried launch, not an unjudged one.
+HOLD_DEADLINE_S = 3.5
+#: How long one repository's read hold state is reused (#1667). Only a read that succeeded is
+#: kept; an unreadable state is never cached, so it is read again on the next call.
+HOLD_CACHE_TTL_S = 30.0
+_HOLD_CACHE_SCHEMA = "l9.swarm-hold-cache/v1"
+#: CTO ANSWER [M-80] (b): a cached entry may only ever make the gate MORE restrictive. Only a
+#: `held` answer is cached, and a cached `held` short-circuits to deny. A `clear` or `absent`
+#: is never cached, so it always comes from a live read inside the deadline, and no live read
+#: inside the deadline is a deny. A forged cache entry can therefore only deny a launch, never
+#: admit one: the cache is not a trust source for an allow.
+_CACHEABLE = frozenset({"held"})
+
+
+def hold_cache_dir() -> Path:
+    override = os.environ.get("L9_HOLD_CACHE_DIR", "").strip()
+    return Path(override) if override else Path.home() / ".l9" / "cto" / "hold-cache"
+
+
+def _cache_path(campaign: str, repo: str) -> Path:
+    key = hashlib.sha256(f"{campaign}\0{repo}".encode()).hexdigest()[:32]
+    return hold_cache_dir() / f"{key}.json"
+
+
+def _cached(campaign: str, repo: str, now: float) -> str | None:
+    """The fresh cached state of ``repo`` for ``campaign`` ("absent"|"clear"|"held"), else None.
+
+    Wall-clock time (``time.time``) ages the entry, because it outlives this process. An entry
+    from the future, for another key, or in any unexpected shape is not a hit."""
+    try:
+        entry = json.loads(_cache_path(campaign, repo).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(entry, dict) or entry.get("schema") != _HOLD_CACHE_SCHEMA:
+        return None
+    if entry.get("campaign") != campaign or entry.get("repo") != repo:
+        return None
+    state, at = entry.get("state"), entry.get("at")
+    if state not in _CACHEABLE or not isinstance(at, (int, float)):
+        return None
+    if not 0 <= now - at <= HOLD_CACHE_TTL_S:
+        return None
+    return str(state)
+
+
+def _remember(campaign: str, repo: str, state: str, now: float) -> None:
+    """Best effort: a cache that cannot be written only costs the next call a read."""
+    if state not in _CACHEABLE:
+        return
+    path = _cache_path(campaign, repo)
+    entry: dict[str, str | float] = {
+        "schema": _HOLD_CACHE_SCHEMA,
+        "campaign": campaign,
+        "repo": repo,
+        "state": state,
+        "at": now,
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(entry), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        return
+
+
+def _classify(record: dict[str, Any]) -> tuple[str, str]:
+    """One repository's registry record as (state, detail): absent, clear, held or unknown."""
+    status = record.get("status")
+    if status == "absent":
+        return "absent", ""
+    if status != "ok":
+        return "unknown", f"{status} {record.get('reason') or ''}".strip()
+    hold = record.get("hold") or {}
+    return ("held", "") if hold.get("held") else ("clear", "")
+
+
+def read_hold(
+    workspace: Path,
+    *,
+    deadline_s: float = HOLD_DEADLINE_S,
+    clock: Callable[[], float] = time.monotonic,
+    wall: Callable[[], float] = time.time,
+    use_cache: bool = False,
+) -> tuple[str, str] | None:
+    """None when no campaign is recorded here; else ("held"|"unknown"|"clear", detail).
+
+    Every repository not answered by a fresh cache entry is read concurrently, each read
+    bounded by what is left of ``deadline_s`` (#1667). Answers are then judged in the
+    campaign's repository order, exactly as the sequential reader did, so the first held or
+    unreadable repository decides. A repository with no answer when the deadline passes is
+    unreadable: the caller denies (fail closed), never allows by default.
+
+    ``use_cache`` reuses a repository's state read in the last HOLD_CACHE_TTL_S seconds and
+    records fresh reads; the hook's own path (``hook_read_hold``) turns it on."""
     if not (workspace / ".l9" / "cto-mode" / "campaign.json").exists():
         return None
+    deadline = clock() + deadline_s
     try:
         import cto_campaign  # noqa: PLC0415 - loaded only when a campaign exists
         import cto_claims  # noqa: PLC0415
 
         campaign = cto_campaign.load_campaign(workspace)
+        name = str(campaign["campaign"])
+        repos = [str(repo) for repo in campaign["repos"]]
         client = cto_claims.GhRest()
-        for repo in campaign["repos"]:
-            record = cto_claims.read_records(client, repo=repo, campaign=campaign["campaign"])
-            status = record.get("status")
-            if status == "absent":
-                continue
-            if status != "ok":
-                return "unknown", f"{repo}: {status} {record.get('reason') or ''}".strip()
-            hold = record.get("hold") or {}
-            if hold.get("held"):
-                return "held", f"{campaign['campaign']}|{repo}"
+        try:
+            client.deadline = deadline
+        except AttributeError:
+            pass  # a client without a deadline still runs under the join below
+        now = wall()
+        answers: dict[str, tuple[str, str]] = {}
+        for repo in repos if use_cache else ():
+            state = _cached(name, repo, now)
+            if state is not None:
+                answers[repo] = (state, "")
+        lock = threading.Lock()
+        done = threading.Event()
+        pending = [repo for repo in repos if repo not in answers]
+
+        def read(repo: str) -> None:
+            try:
+                answer = _classify(cto_claims.read_records(client, repo=repo, campaign=name))
+            except Exception as exc:  # noqa: BLE001 - an unreadable hold is a held launch
+                answer = ("unknown", f"{type(exc).__name__}: {exc}"[:300])
+            with lock:
+                answers[repo] = answer
+                if all(r in answers for r in repos):
+                    done.set()
+
+        if pending:
+            for repo in pending:
+                # Daemon threads: a read still running at the deadline never holds the hook
+                # open; its gh call is bounded by the same deadline anyway.
+                threading.Thread(target=read, args=(repo,), daemon=True).start()
+            done.wait(max(0.0, deadline - clock()))
+        with lock:
+            settled = dict(answers)
+        for repo in pending if use_cache else ():
+            if repo in settled:
+                _remember(name, repo, settled[repo][0], now)
+        for repo in repos:
+            if repo not in settled:
+                unread = len([r for r in repos if r not in settled])
+                return (
+                    "unknown",
+                    f"deadline: {unread} of {len(repos)} campaign repositories unread after "
+                    f"{deadline_s:g}s (first: {repo})",
+                )
+            state, detail = settled[repo]
+            if state == "held":
+                return "held", f"{name}|{repo}"
+            if state == "unknown":
+                return "unknown", f"{repo}: {detail}".strip()
     except Exception as exc:  # noqa: BLE001 - an unreadable hold is a held launch
         return "unknown", f"{type(exc).__name__}: {exc}"[:300]
     return "clear", ""
+
+
+def hook_read_hold(workspace: Path) -> tuple[str, str] | None:
+    """The hook's reader: read_hold with the short-TTL cache (#1667)."""
+    return read_hold(workspace, use_cache=True)
 
 
 def _hold_reason(short: str, event: dict[str, Any] | None, reader: HoldReader) -> str | None:
@@ -399,7 +550,8 @@ LCTO_PEC_REASON = (
     "denied: this session is a /lcto-pec sub-CTO (receipt {receipt}). Its workers are "
     "exclusively PEC coding agents in Docker containers started with "
     "make -f ops/make/program-execution.mk pec-container; it "
-    "launches no session (governance/lcto-pec-mode/MODE.yaml workers.cloud_coding_agents). "
+    "launches no session but its one auditor, exactly as cto_mode.py launch-spec --role auditor "
+    "prints it (governance/lcto-pec-mode/MODE.yaml workers.cloud_coding_agents). "
     "Ask the master CTO with a CTO-QUESTION line instead."
 )
 
@@ -458,7 +610,46 @@ def _lcto_pec_reason(
         held = {"path": str(receipt), "state": "UNREADABLE"}
     if held is None:
         return None
+    if _is_lcto_pec_auditor_launch((event or {}).get("tool_input"), held, session):
+        # ONE AUDITOR PER CTO: the sub-CTO's one auditor is admitted here; the reporting-CTO,
+        # G13 one-live-auditor-per-pool and HOLD checks after this still apply unchanged.
+        return None
     return LCTO_PEC_REASON.format(receipt=held.get("path") or receipt)
+
+
+def _is_lcto_pec_auditor_launch(tool_input: Any, held: dict[str, Any], session: str | None) -> bool:
+    """True only for the sub-CTO's own auditor, launched exactly as launch-spec prints it.
+
+    The receipt must be readable and name this session (the host id PreToolUse sends), the
+    prompt must be byte for byte ``cto_mode.auditor_launch_prompt`` for the receipt's CTO
+    address (``cto_mode.lcto_pec_cto_address``: the cross-session id on cloud), and no
+    ``role:cto`` tag may ride on it. Anything else (a coding agent, a CTO, an edited prompt,
+    another CTO's auditor) stays denied. A contract that cannot be loaded admits nothing
+    (fail closed).
+    """
+    if not isinstance(tool_input, dict) or not _is_auditor_launch(tool_input):
+        return False
+    owner = held.get("session_id")
+    if held.get("state") == "UNREADABLE" or not isinstance(owner, str) or not owner.strip():
+        return False
+    if not session or session.strip() != owner.strip():
+        return False
+    tags = tool_input.get("tags")
+    tag_values = tags if isinstance(tags, list) else [tags]
+    if any(isinstance(tag, str) and tag.strip().lower() == CTO_ROLE_TAG for tag in tag_values):
+        return False
+    try:
+        import cto_mode  # noqa: PLC0415 - loaded only for a /lcto-pec auditor launch
+
+        # The auditor registers against the sub-CTO's canonical address: its cross-session id
+        # on cloud (what create_session makes the parent), else its host id.
+        address = cto_mode.lcto_pec_cto_address(held, session)
+        if address is None:
+            return False
+        expected = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), address)
+    except Exception:  # noqa: BLE001 - an unreadable contract admits no launch
+        return False
+    return tool_input.get("append_system_prompt") == expected
 
 
 def is_cross_session_tool(tool_name: str) -> bool:
@@ -493,7 +684,7 @@ def evaluate(
     denied = _pool_reason(short, event, session_id, master)
     if denied:
         return denied
-    denied = _hold_reason(short, event, hold_reader or read_hold)
+    denied = _hold_reason(short, event, hold_reader or hook_read_hold)
     if denied:
         return denied
     if _is_auditor_launch((event or {}).get("tool_input")):
@@ -501,27 +692,93 @@ def evaluate(
     return _launch_reason(tool_name, event)
 
 
-def main() -> int:
-    raw = sys.stdin.read()
-    try:
-        event = json.loads(raw) if raw.strip() else {}
-    except (json.JSONDecodeError, ValueError):
-        return 0
-    if not isinstance(event, dict):
-        return 0
-    reason = evaluate(str(event.get("tool_name") or ""), event)
-    if reason:
-        print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PreToolUse",
-                        "permissionDecision": "deny",
-                        "permissionDecisionReason": reason,
-                    }
+MALFORMED_EVENT_REASON = (
+    "denied: the PreToolUse event is malformed ({detail}); the swarm role gate cannot "
+    "tell which tool or session this is, so it fails closed (INV-1, #1667)."
+)
+
+
+def _event_tool_name(event: dict[str, Any]) -> str | None:
+    """The event's tool name, or None when it is missing, empty or not a string.
+
+    The gate is registered only for remote tools, so every event it receives names one. An
+    event without a usable name is incomplete and must be denied, never read as "some other
+    tool" (#1684, FW-D6 criterion 4)."""
+    name = event.get("tool_name")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    return name
+
+
+#: #1667's killed-hook gap: the host treats a killed hook as a non-blocking error and runs the
+#: tool. Whatever stalls the decision, main() answers deny once this many seconds have passed
+#: since it started, so the gate always answers inside the 5 s launch budget (SWARM-LAUNCH) and
+#: long before the registered 15 s timeout. It exceeds HOLD_DEADLINE_S, so a hold read that
+#: ends at its own deadline still answers with its own reason.
+WATCHDOG_S = 4.5
+WATCHDOG_REASON = (
+    "denied: the swarm role gate did not decide within {seconds:g}s; it answers deny rather "
+    "than let the host kill it and run the tool unjudged (#1667, fail closed)."
+)
+_ANSWER_LOCK = threading.Lock()
+_answered = False
+
+
+def _answer(reason: str | None) -> bool:
+    """Print the hook's one answer; False when another answer was already printed."""
+    global _answered  # noqa: PLW0603 - one answer per process, shared with the watchdog
+    with _ANSWER_LOCK:
+        if _answered:
+            return False
+        _answered = True
+        if reason:
+            payload = {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": reason,
                 }
+            }
+            sys.stdout.write(json.dumps(payload) + "\n")
+        sys.stdout.flush()
+        return True
+
+
+def _watchdog() -> None:
+    if _answer(WATCHDOG_REASON.format(seconds=WATCHDOG_S)):
+        os._exit(0)  # the decision is printed; nothing still running may change it
+
+
+def main() -> int:
+    global _answered  # noqa: PLW0603 - each call to main() owes exactly one answer
+    with _ANSWER_LOCK:
+        _answered = False
+    timer = threading.Timer(WATCHDOG_S, _watchdog)
+    timer.daemon = True
+    timer.start()
+    raw = sys.stdin.read()
+    reason: str | None
+    try:
+        event = json.loads(raw) if raw.strip() else None
+        if event is None:
+            raise ValueError("empty event")
+    except (json.JSONDecodeError, ValueError) as exc:
+        event, reason = None, MALFORMED_EVENT_REASON.format(detail=f"unparseable: {exc}"[:200])
+    else:
+        if not isinstance(event, dict):
+            reason = MALFORMED_EVENT_REASON.format(
+                detail=f"a {type(event).__name__}, not a JSON object"
             )
-        )
+        else:
+            tool_name = _event_tool_name(event)
+            if tool_name is None:
+                reason = MALFORMED_EVENT_REASON.format(
+                    detail="tool_name is missing, empty or not a string"
+                )
+            else:
+                reason = evaluate(tool_name, event)
+    timer.cancel()
+    _answer(reason)
     return 0
 
 

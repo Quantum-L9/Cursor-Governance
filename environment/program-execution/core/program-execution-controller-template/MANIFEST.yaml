@@ -85,7 +85,7 @@ files:
 - path: schemas/task-contract.schema.json
   sha256: f726cd87888e0fb97aff83850abf69c3ecd8bc0d2eea709cda20a4ca4f8ca046
 - path: schemas/verification-receipt.schema.json
-  sha256: 7e00d07a60acb4be167ee4060ac35ba9962c349dfe181735500016fcf7239ebc
+  sha256: e900d0cee2a4773736e231a4858b59e3509e210613760819f75e03b5f2226744
 - path: schemas/waiver.schema.json
   sha256: 6ff6e71f1a820ae05bbd795a50ac96e176bf971ccb8f6e9051f4da1623b087c7
 - path: scripts/instantiate.py
@@ -95,7 +95,7 @@ files:
 - path: scripts/pec/attempts.py
   sha256: 906ae53d09632b9b0a9501c0d209ad47218d6e43d0e6e6a69a3ed86c7d7e3ec3
 - path: scripts/pec/blueprint.py
-  sha256: f036839ffc5f4a2034097c1e6b377e28b6f7a07163f70872634a4a896928611f
+  sha256: 7bf75ebf4aa8d980d4b94074cc5bb70232c3440edea18503a605274a55936780
 - path: scripts/pec/cli.py
   sha256: 2ce31b9bc6f0f8eef505940dc31a0e655481c626abb794f8f3974e7493dc30ff
 - path: scripts/pec/common.py
@@ -103,7 +103,7 @@ files:
 - path: scripts/pec/contracts.py
   sha256: 4e58c3f8bf289230612369e9174020e1c3ada7a55ffd8bd50238b81ed01b9080
 - path: scripts/pec/controller.py
-  sha256: 553a3c96afd6c46245ad325402ae5ee008132531d93790fd3393d737612914b6
+  sha256: 8445cfef536b2725dc78cc67f71b2d6123bbad6890114a5984a75bfe65c952c3
 - path: scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
 - path: scripts/pec/exec_env.py
@@ -117,7 +117,7 @@ files:
 - path: scripts/pec/preflight.py
   sha256: 0d19f9d29aca2432bd13bb045bb0d549bf573e136d77bfd6212b29abbaf96c07
 - path: scripts/pec/reasons.py
-  sha256: 794b8d69220d4526e1616ad626723723f8bd6b9aa8b0f5c8f5e981fe70d16287
+  sha256: 9202ddea8fdf43613a829e3d14da104633736e7b8b37b9f85718231e4844ca84
 - path: scripts/pec/replan.py
   sha256: 8f880f6be1df4e0b62f4d04adb855f76d5f38233f385d4dac0ef4c93f56d98ce
 - path: scripts/pec/runtime.py
@@ -137,9 +137,11 @@ files:
 - path: scripts/tests/conftest.py
   sha256: b3d9da00e556b20d1376da61c9bfaeaac4dbf491395335dcfcf6e82e326c7c93
 - path: scripts/tests/helpers.py
-  sha256: fca60da4d908e66faf0376d5bb4b586c468cc7cb668c690fa3f5321b01cd934e
+  sha256: 505a2dd390098ccc40501ab589774ca0b1ce0bca9ee0dabecc9c039400a2b882
+- path: scripts/tests/test_acceptance_bound_gate.py
+  sha256: 7b5dd145b59250ae202d3bd60c1f33a281c075ebfd9dffd4d86799a73e51969a
 - path: scripts/tests/test_already_satisfied.py
-  sha256: ea88dc514f7d4b0974070299ea8db2dc264f3b050aef8cd7787fcf0144678543
+  sha256: 5037bdbeb77d3dbe8ca05805ce3c3d69d1b466a791b8dfd5a4e2315cb8ecbd74
 - path: scripts/tests/test_approval.py
   sha256: fe0af2376fe8d861074474c1f586a9a7c1f8abc06c85aadc320bb6d35e09f1bb
 - path: scripts/tests/test_authority_and_kernel_lineage.py
@@ -149,7 +151,7 @@ files:
 - path: scripts/tests/test_bootstrap_admission.py
   sha256: b480c969090f1b58c7b6f60934947749e09c14cf59a0a08faac8c92dcba51a72
 - path: scripts/tests/test_campaign_fan_in.py
-  sha256: 3b94d8f22aaa97053fa80a7e342795f8f379199b65405707148d8b65356b9c56
+  sha256: eca708546f2c88e96176359bab4a1666a7c8409f8efc4108b693f3536491b14b
 - path: scripts/tests/test_campaign_status.py
   sha256: 31cb4d4d20f262bc3eacc1a3c2d19628bb47ff105c9e9d36213e8a8943e9cb49
 - path: scripts/tests/test_changed_files.py
@@ -161,7 +163,7 @@ files:
 - path: scripts/tests/test_decision_unknown.py
   sha256: 83203a741cab8e49e4a49f7adb313c221f63a9f546448a86ace25960ceabc174
 - path: scripts/tests/test_declared_verify_checks.py
-  sha256: e2e33f6941d0a13b8f7ce4aa3f5d34bd364c8994df338a200a06d7caded34e36
+  sha256: 547e06a7f422b5fd9e5aec4b4b33e4dee7f18a6dd0d988b3d82c9bb6c3ee6347
 - path: scripts/tests/test_deferral_repairs.py
   sha256: 8fd96068f7442f96de8af2abc401ff1cbf3800cfe227b2bccef55869d2dbeadf
 - path: scripts/tests/test_do_not_build_verify.py
@@ -173,7 +175,7 @@ files:
 - path: scripts/tests/test_exec_env_truncation.py
   sha256: 0395821cfbd0e63920d091a808f8b8b30f9ba2ef1a62b188ed3e90c5790d16e9
 - path: scripts/tests/test_execution_attempts.py
-  sha256: 4465504d42ebd5d783019e3373f3d1e5fd175321568951c32197622bcad409b9
+  sha256: f80a948be72388b4ab7fe7fa4ad71dcbfb29a7190f377f1247ecb240b144562b
 - path: scripts/tests/test_execution_recovery.py
   sha256: 23fe5e654e89a90791404ff89ab7f93750c4f1901cfe89dbb6b4699cbec19b98
 - path: scripts/tests/test_fail_task.py
@@ -181,7 +183,7 @@ files:
 - path: scripts/tests/test_gate_derivation.py
   sha256: 5ee690f2aec3cd94c76e587d11b788a0bf7fc1abbde594a37b65875ab4341e53
 - path: scripts/tests/test_generator_reproducibility.py
-  sha256: 03c8494098e7809fe4d35e0884fb537c9918c8a5f826820d638c386eec91a681
+  sha256: 5a660b93563c99e03628556e0f445878d0fe40d93cb7a91f539cf13839e5ed0e
 - path: scripts/tests/test_import_graph.py
   sha256: ca6bcfa79727f80b322e47f5fdaa228eaabf96e758e3ba13897aefcbdd734e01
 - path: scripts/tests/test_kernel_verdict.py
@@ -239,11 +241,13 @@ files:
 - path: scripts/tests/test_unified_loop_seams.py
   sha256: 86c162c17093ea52f24681d8c0447aad3c270b7ecf1e4615d65e81a3f6baa2cf
 - path: scripts/tests/test_v3_hardening_repairs.py
-  sha256: fb36648f407d097c0a5cd5e3cbe63d42dbdaec9117baa0c7f08027d5266983bf
+  sha256: 8d27a10bce649ef0bff38d47f1240e60ad5e7aea23b7fa779458ace9fd0f1aaa
+- path: scripts/tests/test_verify_binds_committed_candidate.py
+  sha256: 2e704180a75f152729743b26d44bfb1dbc3ffdb137ea917213a28e6f0fa3f4ae
 - path: scripts/tests/test_verify_committed_work.py
-  sha256: c8cc87f837178654df0aa58f2f8c893546c87cc8c793bf45223a4d93a05fda56
+  sha256: 506f5db28ebc0087638319a9576a1eaa207d6e3a0a7872642f13875e28d2313c
 - path: scripts/tests/test_verify_lifecycle.py
-  sha256: b2f92409c58ab833bce1948719bc1c42cb914e7e6497507158d6201310eda27b
+  sha256: f6df7d43af776ef82fc65c556728234986eddf4612a9c5b0e6b72c21ebdf953f
 - path: scripts/tests/test_waived_gate.py
   sha256: 93ed81d61f51f0667b13edcac458fd269d16cf48fed04287fb2c2542203f8ad6
 - path: scripts/tests/test_wave_dependency.py

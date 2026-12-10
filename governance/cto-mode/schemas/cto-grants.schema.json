@@ -62,7 +62,7 @@
           "minLength": 1
         },
         "brief_sha256": {
-          "description": "sha256 of the auditor's launch record brief.",
+          "description": "sha256 of the auditor brief file's bytes: the brief.sha256 that cto_mode.py launch-spec prints for the brief it launched the auditor with. Produce it with ops/scripts/validate_cto_grants.py --auditor-entry --brief <file> (CG#1699); a digest that cannot be recomputed from the brief is not written.",
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
         }

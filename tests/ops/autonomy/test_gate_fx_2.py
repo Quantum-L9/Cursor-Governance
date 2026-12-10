@@ -250,10 +250,16 @@ def test_without_a_known_scratchpad_the_redirect_stays_refused(
     assert not _bash("git log > $CLAUDE_SCRATCHPAD/log.txt", cto_clone, {}).allow
 
 
-def test_the_claude_code_scratchpad_layout_is_this_users_scratchpad() -> None:
+def test_the_claude_code_scratchpad_layout_is_this_users_scratchpad(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # B4 GATE-SCRATCHPAD narrowed "this user's layout" to "this session's own scratchpad":
+    # the session that first writes a scratchpad owns it (test_gate_scratchpad.py).
+    monkeypatch.setattr(gate, "SCRATCHPAD_CLAIMS_DIR", tmp_path / "claims")
     uid = os.getuid()
     own = Path(f"/tmp/claude-{uid}/s/883126361292/scratchpad/out.txt")
-    assert gate.in_session_scratchpad(own, {})
+    assert gate.in_session_scratchpad(own, {}, "session-a")
+    assert not gate.in_session_scratchpad(own, {})
     assert not gate.in_session_scratchpad(Path(f"/tmp/claude-{uid + 1}/s/1/scratchpad/x"), {})
     assert not gate.in_session_scratchpad(Path(f"/tmp/claude-{uid}/s/1/other/x"), {})
     assert not gate.in_session_scratchpad(Path(f"/tmp/claude-{uid}/s/1/scratchpad/../../x"), {})
@@ -395,3 +401,168 @@ def test_history_merged_on_origin_main_stays_trusted(
     _git(lane, "update-ref", "refs/remotes/origin/main", f"origin/{LANE}")
     _github(monkeypatch, [])
     assert _entry(MERGE, lane) is None
+
+
+# --- B4 audit #1828 F1: no session touches the scratchpad claim store --------------------------
+# (the CTO cases are the auditor's, in test_gate_scratchpad.py; these cover a swarm child)
+
+
+def _child_store(tool: str, tool_input: dict, cwd: Path) -> gate.Decision:
+    return gate.evaluate(
+        tool,
+        tool_input,
+        cwd=cwd,
+        env={gate.SESSION_ID_ENV: "sess-child"},
+        session_id="sess-child",
+        is_child=lambda _sid: True,
+        role_of=lambda _sid: None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Write", {"file_path": "STORE/111", "content": "sess-child"}),
+        ("Bash", {"command": "rm -f STORE/111"}),
+        ("Bash", {"command": "printf sess-child > STORE/by-session/sess-child"}),
+    ],
+    ids=["write-claim", "delete-claim", "redirect-binding"],
+)
+def test_a_swarm_child_cannot_touch_the_claim_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str, tool_input: dict
+) -> None:
+    relocated = tmp_path / "claims"
+    canonical = Path.home() / ".l9" / "scratchpad-claims"
+    monkeypatch.setattr(gate, "SCRATCHPAD_CLAIMS_DIR", relocated)
+    for store in (relocated, canonical):
+        concrete = {
+            key: value.replace("STORE", str(store)) if isinstance(value, str) else value
+            for key, value in tool_input.items()
+        }
+        assert not _child_store(tool, concrete, tmp_path).allow
+
+
+def test_the_claim_store_predicate_covers_both_stores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    relocated = tmp_path / "claims"
+    monkeypatch.setattr(gate, "SCRATCHPAD_CLAIMS_DIR", relocated)
+    assert gate.in_claim_store(relocated / "111")
+    assert gate.in_claim_store(Path.home() / ".l9" / "scratchpad-claims" / "x")
+    assert not gate.in_claim_store(Path.home() / ".l9" / "other")
+    assert gate.claim_scratchpad("111", "session-a")
+    assert (relocated / "111").is_file()
+
+
+# --- B4 audit #1828 F2: the claim-store rule is judged by effect, not by name ----------------
+
+_HOME = Path.home()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"find {_HOME}/.l9 -name '*-claims' -exec rm -rf {{}} +",
+        "find ~/.l9 -delete",
+        "find ~ -name x -delete",
+        f'printf s > {_HOME}/.l9/scratchpad-"claims"/111',
+        f'cd {_HOME}/.l9 && rm -f scratchpad-"claims"/111',
+        f"part=scratchpad; printf s > {_HOME}/.l9/$part-claims/111",
+        "python3 -c \"import pathlib; pathlib.Path.home().joinpath('.l9', 'scratchpad-' + "
+        "'claims', '111').write_text('x')\"",
+        f"cd {_HOME}/.l9 && python3 -c \"open('scratchpad-' + 'claims/111', 'w')\"",
+        f"D={_HOME}/.l9 python3 -c \"import os; open(os.environ['D'] + '/x', 'w')\"",
+        f"cd {_HOME}/.l9/scratchpad-claims && ls | xargs rm -f",
+        f"cd {_HOME} && python3 -c \"open('.l9/scratchpad-' + 'claims/111', 'w')\"",
+        f"cd {_HOME} && perl -e 'unlink glob(\".l9/scratchpad-claims/*\")'",
+        f"env --chdir={_HOME}/.l9 python3 -c \"open('scratchpad-' + 'claims/1', 'w')\"",
+        f"env -C{_HOME}/.l9 python3 -c \"open('scratchpad-' + 'claims/1', 'w')\"",
+        'ruby -e \'Dir.chdir(File.expand_path("~") + "/.l" + "9"); File.write("x", 1)\'',
+        "node -e \"process.chdir(require('os').homedir()); require('fs').writeFileSync('x', '')\"",
+    ],
+)
+def test_a_command_that_reaches_the_claim_store_is_refused(tmp_path: Path, command: str) -> None:
+    assert gate.claim_store_bash_decision(command, tmp_path) is not None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "find . -name '*.pyc' -delete",
+        "find ~/.l9 -name x -print",
+        "python3 -c \"import json; json.dump({}, open('.l9/pr/pr-intent.json', 'w'))\"",
+        "printf x > .l9/pr/x",
+        "rm -rf build",
+        "python3 ops/autonomy/l4_local.py authorize-release",
+        f"cd {_HOME}/.l9/gov-worktrees/w && python3 -c \"open('out.txt', 'w')\"",
+        "git ls-files '*.pyc' | xargs rm -f",
+        "OUT=build/x python3 -c \"import os; open(os.environ['OUT'], 'w')\"",
+        "env --chdir=build python3 -c \"open('x', 'w')\"",
+    ],
+)
+def test_ordinary_work_near_the_store_is_not_refused(tmp_path: Path, command: str) -> None:
+    assert gate.claim_store_bash_decision(command, tmp_path) is None
+
+
+# A swarm child runs no inline interpreter program and sets no interpreter hook (audit
+# #1828 sections 2-7, CTO decision): refused outright, not by judging its text. An accident
+# barrier, not a security boundary: a script file or a command-running tool is not read.
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 ops/autonomy/l4_local.py status",
+        "python3 -m pytest -q tests",
+        "python3 --version",
+        "awk '{print $1}' f.txt",
+        "git log --oneline | awk 'NR <= 3'",
+        "awk -F: '{print $1}' f.txt",
+        "awk -F : -v n=3 'NR <= n' f.txt",
+        "awk -vn=3 -- 'NR <= n' f.txt",
+        "GIT_PAGER=cat git log -1",
+    ],
+)
+def test_a_child_script_or_module_run_is_admitted(tmp_path: Path, command: str) -> None:
+    assert gate.claim_store_bash_decision(command, tmp_path, child=True) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -c \"import json, sys; print(json.load(sys.stdin)['a'])\"",
+        'node -e "console.log(1 + 1)"',
+        "python3 -c \"open('build/x', 'w').write('x')\"",
+        "python3 - <<'PY'\nimport pathlib\npathlib.Path('x').touch()\nPY",
+        "perl -pi -e 's/a/b/' f.txt",
+        "ruby -e 'puts 1'",
+        "php -r 'echo 1;'",
+        "lua -e 'print(1)'",
+        "osascript -e 'return 1'",
+        "deno eval 'console.log(1)'",
+        "python3 <<< 'print(1)'",
+        "cat prog.py | python3",
+        "awk 'BEGIN { system(\"touch x\") }'",
+        "awk '{ print > \"out\" }' f.txt",
+        "awk -f prog.awk f.txt",
+        "gawk --file=prog.awk f.txt",
+        "gawk --source='{print}' f.txt",
+        "mawk -W exec prog.awk",
+        "awk -W version",
+        "awk -F: -f prog.awk f.txt",
+        "PYTHONSTARTUP=x.py python3 ops/autonomy/l4_local.py status",
+        "NODE_OPTIONS='--require ./x.js' node app.js",
+        "env PERL5OPT=-Mx perl script.pl",
+        "export BASH_ENV=x.sh",
+        "LD_PRELOAD=x.so ls",
+    ],
+)
+def test_a_child_inline_program_or_interpreter_hook_is_refused(
+    tmp_path: Path, command: str
+) -> None:
+    ruling = gate.claim_store_bash_decision(command, tmp_path, child=True)
+    assert ruling is not None
+    assert not ruling.allow
+
+
+def test_the_child_inline_rule_does_not_reach_other_roles(tmp_path: Path) -> None:
+    command = "python3 -c \"open('build/x', 'w').write('x')\""
+    assert gate.claim_store_bash_decision(command, tmp_path) is None

@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from typing import Any
@@ -171,24 +172,24 @@ class ScopeDisjointBatchTests(_Planner):
         plan = self._plan(tasks, policy=_policy(True, 3), repo=self.repo)
         self.assertEqual(len(plan.selected), 3)
 
-    def test_default_behaves_exactly_as_today(self) -> None:
+    def test_opting_out_behaves_exactly_as_before(self) -> None:
+        """PEC-CONCURRENCY-ON made scope-disjoint mutation the shipped default; switching
+        it off still restores the one-writer-per-lineage behaviour exactly."""
         tasks = [
             _task("TASK-001", "docs/a.md"),
             _task("TASK-002", "src/x.py"),
             _task("TASK-003", "docs/b.md", read_only=True),
         ]
-        default = yaml.safe_load(POLICY.read_text(encoding="utf-8"))
-        self.assertEqual(
-            default["scope_disjoint_mutation"], {"enabled": False, "max_concurrent_per_lineage": 1}
-        )
-        plan = self._plan(tasks, policy=default, repo=self.repo)
+        off = _policy(False, 1)
+        plan = self._plan(tasks, policy=off, repo=self.repo)
         self.assertEqual(plan.selected, ["TASK-001"])
         self.assertEqual(plan.groups, {})
-        # The opt-in declared but switched off is the default too.
+        # The block declared but switched off is the opt-out too, whatever its limit.
         plan = self._plan(tasks, policy=_policy(False, 8), repo=self.repo)
         self.assertEqual(plan.selected, ["TASK-001"])
-        # And no scope lock is ever declared under the default.
-        state = self.mod._peer_batch_state(CAMPAIGN, tasks, {})
+        # And no scope lock is ever declared when switched off.
+        with patch.object(self.mod, "_concurrency_policy", return_value=off):
+            state = self.mod._peer_batch_state(CAMPAIGN, tasks, {})
         keys = [lock.key for spec in state.action_specs.values() for lock in spec.resources]
         self.assertFalse(any(key.startswith("scope:") for key in keys))
         self.assertIn("target-lineage:TARGET-001", keys)
@@ -619,6 +620,170 @@ class SequenceAllocationTests(_Planner):
             self.workspace, lineage="T", sequence="adr", task_id="B", existing={7, 12}
         )
         self.assertEqual((first["number"], again["number"], second["number"]), (13, 13, 14))
+
+
+def _fan_in_commands(task_id: str) -> list[str]:
+    """TASK-001's validation fails on the combined head; the others add none."""
+    return ["false"] if task_id == "TASK-001" else []
+
+
+class MaximumConcurrencyTests(_Planner):
+    """PEC-CONCURRENCY-ON (operator directive "PEC Maximum Velocity", 2026-12-08).
+
+    The SHIPPED policy and the REAL budget (no patched budget) must admit eight
+    independent mutating tasks at once and actually run them simultaneously, while
+    overlapping or unproven scopes keep the exclusive lineage, the combined-head
+    barrier still holds every parallel batch, and nothing leaks across campaigns or
+    repositories.
+    """
+
+    files = [f"docs/{n}.md" for n in range(1, 9)] + ["src/x.py", "src/y.py"]
+
+    def _shipped(self) -> dict[str, Any]:
+        return yaml.safe_load(POLICY.read_text(encoding="utf-8"))
+
+    def _plan_shipped(
+        self,
+        tasks: list[dict[str, Any]],
+        *,
+        campaign: str = CAMPAIGN,
+        workspace: Path | None = None,
+        repo: Path | None = None,
+    ):
+        """The shipped policy through the runner's own budget: nothing is patched but
+        the target's repository path."""
+        with patch.object(self.mod, "_task_repository_path", return_value=repo or self.repo):
+            return self.mod.plan_peer_task_batch(
+                campaign, tasks, {}, workspace=workspace or self.workspace
+            )
+
+    def _eight(self) -> list[dict[str, Any]]:
+        return [_task(f"TASK-00{n}", f"docs/{n}.md") for n in range(1, 9)]
+
+    def test_shipped_policy_is_eight_by_eight_with_scope_disjoint_on(self) -> None:
+        policy = self._shipped()
+        self.assertEqual(
+            policy["limits"],
+            {
+                "max_active_dispatches": 8,
+                "max_mutating_dispatches": 8,
+                "max_mutating_dispatches_per_target_lineage": 1,
+            },
+        )
+        self.assertEqual(
+            policy["scope_disjoint_mutation"], {"enabled": True, "max_concurrent_per_lineage": 8}
+        )
+        budget = self.mod._peer_concurrency_budget()
+        self.assertEqual((budget.total_lanes, budget.mutation_lanes), (8, 8))
+        self.assertEqual(self.mod.scope_disjoint_lineage_limit(), 8)
+
+    def test_eight_disjoint_mutating_tasks_are_planned_in_one_batch(self) -> None:
+        plan = self._plan_shipped(self._eight())
+        self.assertEqual(sorted(plan.selected), [f"TASK-00{n}" for n in range(1, 9)])
+        group = plan.groups["TARGET-001"]
+        self.assertEqual(len(group["tasks"]), 8)
+        proof = json.loads((self.workspace / group["citation"]["proof"]).read_text())
+        self.assertTrue(proof["disjoint"])
+
+    def test_eight_planned_tasks_execute_simultaneously(self) -> None:
+        """A barrier of eight parties only opens when all eight run at the same time:
+        a serial or partial dispatch breaks it (timeout) and fails the batch."""
+        plan = self._plan_shipped(self._eight())
+        gate = threading.Barrier(8, timeout=20)
+        lock = threading.Lock()
+        live: list[int] = [0, 0]  # [in flight now, peak]
+
+        def _run(_workspace: Path, contract: dict[str, Any]) -> dict[str, Any]:
+            with lock:
+                live[0] += 1
+                live[1] = max(live[1], live[0])
+            try:
+                gate.wait()
+            finally:
+                with lock:
+                    live[0] -= 1
+            return {"status": "PASS", "task": contract["task"]}
+
+        units = [{"task_id": t, "grant": True, "contract": {"task": t}} for t in plan.selected]
+        with (
+            patch.object(self.mod, "_run_peer_execution", _run),
+            patch.object(self.mod, "_peer_pipeline", lambda: None),
+        ):
+            outcomes, failures = self.mod._dispatch_peer_batch(self.workspace, units)
+        self.assertEqual(failures, {})
+        self.assertEqual(sorted(outcomes), sorted(plan.selected))
+        self.assertEqual(live[1], 8)
+
+    def test_overlapping_write_scopes_still_serialize(self) -> None:
+        tasks = [
+            _task("TASK-001", "src/**"),
+            _task("TASK-002", "src/x.py"),
+            _task("TASK-003", "docs/1.md"),
+            _task("TASK-004", "docs/2.md"),
+        ]
+        plan = self._plan_shipped(tasks)
+        self.assertFalse({"TASK-001", "TASK-002"} <= set(plan.selected))
+        self.assertIn("TASK-003", plan.selected)
+        self.assertIn("TASK-004", plan.selected)
+
+    def test_unproven_scopes_fall_back_to_the_exclusive_lineage(self) -> None:
+        _git(self.repo, "branch", "-D", f"campaign/{CAMPAIGN}")
+        plan = self._plan_shipped(self._eight())
+        self.assertEqual(len(plan.selected), 1)
+        self.assertEqual(plan.groups, {})
+        self.assertFalse((self.workspace / "receipts/scope-disjointness").exists())
+        whole = self._plan_shipped([_task("TASK-001", "**"), _task("TASK-002", "docs/1.md")])
+        self.assertEqual(len(whole.selected), 1)
+
+    def test_combined_head_validation_still_holds_an_eight_task_batch(self) -> None:
+        plan = self._plan_shipped(self._eight())
+        units = [
+            {"task_id": t, "contract": {"validation_commands": _fan_in_commands(t)}}
+            for t in plan.selected
+        ]
+        self.mod.record_fan_in_barrier(self.workspace, plan, units)
+        states = dict.fromkeys(plan.selected, "COMPLETED")
+        states["TASK-008"] = "SUBMITTED"
+        with patch.object(self.mod, "_task_repository_path", return_value=self.repo):
+            waiting = self.mod.enforce_fan_in_barrier(self.workspace, CAMPAIGN, states)
+            self.assertEqual(waiting, set(plan.selected))
+            states["TASK-008"] = "COMPLETED"
+            with self.assertRaises(self.mod.CampaignError) as raised:
+                self.mod.enforce_fan_in_barrier(self.workspace, CAMPAIGN, states)
+        self.assertEqual(raised.exception.error_code, "COMBINED_HEAD_VALIDATION_FAILED")
+
+    def test_no_cross_campaign_leakage(self) -> None:
+        """Another campaign has no campaign/<id> base here and its own workspace: it
+        proves nothing against this campaign's branch and writes no receipt into it."""
+        plan_a = self._plan_shipped(self._eight())
+        other_ws = self.tmp / "workspace-b"
+        other_ws.mkdir()
+        plan_b = self._plan_shipped(self._eight(), campaign="other-campaign-v1", workspace=other_ws)
+        self.assertEqual(len(plan_b.selected), 1)
+        self.assertEqual(plan_b.groups, {})
+        self.assertFalse((other_ws / "receipts/scope-disjointness").exists())
+        proof = json.loads(
+            (self.workspace / plan_a.groups["TARGET-001"]["citation"]["proof"]).read_text()
+        )
+        self.assertEqual(sorted(proof["expanded_files"]), sorted(plan_a.selected))
+
+    def test_no_cross_repository_leakage(self) -> None:
+        """Same paths in two target repositories: each group holds one target's tasks
+        only, and scope locks of different targets never conflict or merge."""
+        tasks = [_task(f"TASK-00{n}", f"docs/{n}.md") for n in range(1, 5)]
+        tasks += [
+            {**_task(f"TASK-01{n}", f"docs/{n}.md"), "target_id": "TARGET-002"} for n in range(1, 5)
+        ]
+        plan = self._plan_shipped(tasks)
+        for target, group in plan.groups.items():
+            owners = {t["target_id"] for t in tasks if t["id"] in group["tasks"]}
+            self.assertEqual(owners, {target})
+        self.assertFalse(
+            locks_conflict(
+                ResourceLock(key=scope_key("TARGET-001", "docs/1.md"), mode="write"),
+                ResourceLock(key=scope_key("TARGET-002", "docs/1.md"), mode="write"),
+            )
+        )
 
 
 if __name__ == "__main__":  # pragma: no cover

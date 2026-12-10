@@ -2856,3 +2856,33 @@ Invocation confers no independent authority."
 8. **Existing boundaries remain binding.** Campaign authorization, scope,
    budgets, isolation, verification, publication and merge boundaries apply to
    every run exactly as they did before CL16, whoever invoked it.
+
+## 8.19 Hook principals neither distill nor take a phase lock (2026-12-09) — MEM23-ROOT; supersedes §8.6 items 1, 2 and 5 hook-lane distill phrasing
+
+Append-only. This section adds no law: it records what MEM-G6 (#1791) and
+MEM23 (#1800) already made true, so that §8.6 no longer reads otherwise.
+
+1. **Supersedes §8.6 item 1.** Automatic hooks use purpose-bounded
+   write / ingest_candidate / close operations with restricted hook principals.
+   They do not distill and do not take `memory.phase_lock`.
+2. **Supersedes the hook row of the §8.6 item 2 table.** The hook route is
+   `ops/memory/control_plane_client.py` bounded `write` / `ingest_candidate` /
+   `close` → `MemoryService`; `distill` is not on it. The memory server forbids
+   `distill` and `phase_lock` for every hook principal (`HOOK_FORBIDDEN_OPERATIONS`,
+   l9-graphiti-memory `src/l9_graphite_memory/authz/hook_principal.py`), and no
+   surface in `ops/config/memory-hook-envelopes.json` admits either, so
+   `MemoryControlPlaneClient(surface=…)` refuses them client-side (`REJECTED`,
+   envelope).
+3. **Supersedes the "(`l9-memory distill`)" attribution in §8.6 item 5.**
+   Extraction, admission and promotion remain `MemoryService`'s, but a
+   session-end hook does not invoke them through distill. The session-end close
+   writes the close record (continuation capsule + `memory.close`) and reports
+   distill as skipped: `report["distill"]["status"] == "SKIPPED"`, named in
+   `warnings` (`ops/graphiti/hydration/close_session.py`). Distillation of a
+   session is not a hook-lane operation.
+4. **Unchanged.** The agent lane (§8.6 item 3), the envelope mechanism
+   (§8.6 item 4), "no local cognition" and the gate scope (§8.6 item 6) stand
+   as written. References: ADR-0033
+   (`docs/decisions/ADR-0033-two-lanes-one-memoryservice.md`),
+   `rules/03-graphiti-memory.mdc` and `rules/87-cursor-memory-kernel.mdc`
+   (both "Updated: 2026-12-09 — MEM-G6 / MEM23").

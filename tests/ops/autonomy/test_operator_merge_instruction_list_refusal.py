@@ -42,7 +42,10 @@ def _authorized(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
         ("Merge #12, #14 and PR-15.", "PR-15"),
         ("merge #12 #14 #15a", "#15a"),
         ("Merge these, in this order:\n- #51\n- #5x2\n- #53", "#5x2"),
-        ("Merge #1.\nBatch 1: Immediately eligible: #335, #3o8, #311", "#3o8"),
+        # The batch must be directed for its list to bind at all: since #1690's F2
+        # remediation a bare "Merge #1." directs no batch (an undirected batch is reported,
+        # never refused), so the directive reaches past #1 with "then the batches".
+        ("Merge #1, then the batches.\nBatch 1: Immediately eligible: #335, #3o8, #311", "#3o8"),
     ],
 )
 def test_a_list_with_one_unparseable_entry_is_refused_whole_naming_the_token(

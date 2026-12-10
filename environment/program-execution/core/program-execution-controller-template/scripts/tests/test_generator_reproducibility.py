@@ -16,6 +16,7 @@ Spec: docs/campaigns/ci-core-analyze-01/lanes/PEC-GENERATORS.md. Through the rea
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -29,6 +30,7 @@ from helpers import (
     CONTROLLER_ROOT,
     SCRIPTS,
     cleanup_worktree,
+    commit_candidate,
     make_blueprint,
     make_repo,
     run_cli,
@@ -60,6 +62,28 @@ GEN_NET = (
     "Path('gen/out.txt').write_text('generated\\n')\n"
 )
 GEN_FAIL = "import sys\nsys.exit(3)\n"
+# [M-127] (d): a lock-file generator whose output is full of sha256 pins. It computes
+# them, as a real lock tool does, so no pin is in the base tree's source.
+LOCK = "gen/lock.txt"
+LOCK_PINS = [hashlib.sha256(f"pkg{n}".encode()).hexdigest() for n in range(3)]
+LOCK_TEXT = "".join(f"pkg{n}==1.0 --hash=sha256:{pin}\n" for n, pin in enumerate(LOCK_PINS))
+GEN_LOCK = (
+    "import hashlib\nfrom pathlib import Path\n"
+    "Path('gen').mkdir(exist_ok=True)\n"
+    "lines = [f'pkg{n}==1.0 --hash=sha256:' + hashlib.sha256(f'pkg{n}'.encode()).hexdigest()"
+    " for n in range(3)]\n"
+    f"Path({LOCK!r}).write_text(''.join(line + '\\n' for line in lines))\n"
+)
+HAND_PIN = "d" * 64
+# [M-127] (e): a generator that reads origin/<base>, as promotion_canary.py's render does.
+ORIGIN_OUT = "gen/origin.txt"
+GEN_ORIGIN = (
+    "import subprocess\nfrom pathlib import Path\n"
+    "sha = subprocess.run(['git', 'rev-parse', 'origin/main'], check=True,\n"
+    "                     capture_output=True, text=True).stdout.strip()\n"
+    "Path('gen').mkdir(exist_ok=True)\n"
+    f"Path({ORIGIN_OUT!r}).write_text(sha + '\\n')\n"
+)
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -73,6 +97,8 @@ def _seed(repo: Path) -> None:
         "tools/gen_out.py": GEN_OUT,
         "tools/gen_net.py": GEN_NET,
         "tools/gen_fail.py": GEN_FAIL,
+        "tools/gen_lock.py": GEN_LOCK,
+        "tools/gen_origin.py": GEN_ORIGIN,
         ".gitignore": "*.cache\n",
     }
     for rel, content in files.items():
@@ -150,6 +176,7 @@ class _Task:
         path = write_json(self.temp / "attempt.json", receipt)
         ws = str(self.workspace)
         run_cli("record-attempt", TASK, "--workspace", ws, "--receipt", str(path))
+        commit_candidate(self.worktree)
         return run_cli("verify", TASK, "--workspace", ws)
 
     def close(self) -> None:
@@ -323,3 +350,83 @@ class GeneratorDeclarationRefusals(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GeneratorOutputPins(unittest.TestCase):
+    """[M-127] (d): pins_resolvable attributes the pins of a declared generator's
+    REPRODUCED output to that generator; a hand-added pin, or a pin in an output that
+    did not reproduce, still fails."""
+
+    LOCK_GEN = [{"command": "python3 tools/gen_lock.py", "outputs": ["gen/**"]}]
+
+    def _verify(self, files: dict[str, str]) -> dict[str, Any]:
+        raw = TemporaryDirectory()
+        self.addCleanup(raw.cleanup)
+        task = _Task(Path(raw.name), self.LOCK_GEN)
+        self.addCleanup(task.close)
+        task.write({OUTPUT: "ok\n", **files})
+        return task.verify([OUTPUT, *files])
+
+    def _pin_findings(self, result: dict[str, Any]) -> list[dict[str, str]]:
+        return [f for f in result["declared_check_findings"] if f["gate"] == "pins_resolvable"]
+
+    def test_pins_in_a_reproduced_generator_output_are_attributed(self) -> None:
+        result = self._verify({LOCK: LOCK_TEXT})
+        self.assertEqual(result["gates"]["pins_resolvable"], "PASS", self._pin_findings(result))
+        self.assertEqual(result["gates"]["generators_reproducible"], "PASS", result["gates"])
+        self.assertEqual(
+            result["pin_attributions"],
+            [
+                {
+                    "generator_index": 0,
+                    "command": "python3 tools/gen_lock.py",
+                    "path": LOCK,
+                    "pins": sorted(f"sha256:{pin}" for pin in LOCK_PINS),
+                }
+            ],
+        )
+
+    def test_a_hand_added_pin_outside_any_generator_output_still_fails(self) -> None:
+        result = self._verify({LOCK: LOCK_TEXT, "docs/pins.txt": f"sha256:{HAND_PIN}\n"})
+        findings = self._pin_findings(result)
+        self.assertEqual([f["path"] for f in findings], ["docs/pins.txt"], findings)
+        self.assertEqual(result["gates"]["pins_resolvable"], "FAIL")
+
+    def test_pins_in_an_output_that_did_not_reproduce_still_fail(self) -> None:
+        edited = LOCK_TEXT + f"extra==1.0 --hash=sha256:{HAND_PIN}\n"
+        result = self._verify({LOCK: edited})
+        self.assertEqual(result["gates"]["generators_reproducible"], "FAIL", result["gates"])
+        paths = {f["path"] for f in self._pin_findings(result)}
+        self.assertEqual(paths, {LOCK}, self._pin_findings(result))
+        self.assertEqual(result["pin_attributions"], [])
+
+    def test_a_hand_written_file_under_the_output_pattern_is_not_attributed(self) -> None:
+        """The pattern alone proves nothing: the generator must have written the file."""
+        result = self._verify({LOCK: LOCK_TEXT, "gen/hand.txt": f"sha256:{HAND_PIN}\n"})
+        findings = self._pin_findings(result)
+        self.assertEqual([f["path"] for f in findings], ["gen/hand.txt"], findings)
+
+
+class GeneratorReadsOriginBase(unittest.TestCase):
+    """[M-127] (e): the replay checkout carries origin/<base> at the run's recorded
+    base_sha, read-only, never the live tip."""
+
+    def test_a_generator_reading_origin_base_reproduces_at_base_sha(self) -> None:
+        raw = TemporaryDirectory()
+        self.addCleanup(raw.cleanup)
+        task = _Task(
+            Path(raw.name), [{"command": "python3 tools/gen_origin.py", "outputs": ["gen/**"]}]
+        )
+        self.addCleanup(task.close)
+        contract = json.loads(Path(task.rendered["contract"]).read_text(encoding="utf-8"))
+        base_sha = contract["base_sha"]
+        # The live repository moves on after the run started: the replay must not see it.
+        (task.repo / "later.txt").write_text("later\n", encoding="utf-8")
+        _git(task.repo, "add", "later.txt")
+        _git(task.repo, "commit", "-q", "-m", "later")
+        task.write({OUTPUT: "ok\n", ORIGIN_OUT: base_sha + "\n"})
+        result = task.verify([OUTPUT, ORIGIN_OUT])
+        findings = [
+            f for f in result["declared_check_findings"] if f["gate"] == "generators_reproducible"
+        ]
+        self.assertEqual(result["gates"]["generators_reproducible"], "PASS", findings)

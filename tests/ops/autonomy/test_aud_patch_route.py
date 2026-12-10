@@ -34,6 +34,21 @@ def _git(repo: Path, *args: str) -> str:
     return proc.stdout.decode()
 
 
+def _publish_main(repo: Path) -> None:
+    """Publish ``main`` to a real origin and fetch it.
+
+    The gate reads the auditor registry at the remote's own main (verified_remote_main), never
+    at a local ``origin/main`` ref the session could have pointed anywhere with update-ref
+    (auditor finding F1 on #1743, CTO DIRECTIVE M-FR01-027)."""
+    origin = repo.parent / f"{repo.name}-origin.git"
+    subprocess.run(
+        ["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True, capture_output=True
+    )
+    _git(repo, "remote", "add", "origin", str(origin))
+    _git(repo, "push", "-q", "origin", "HEAD:refs/heads/main")
+    _git(repo, "fetch", "-q", "origin")
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "lane"
@@ -180,7 +195,7 @@ def _signed(session: str = AUDITOR) -> str:
 def lane(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """An unpublished lane: origin/main carries the CTO's committed auditor registry."""
     _commit_registry(repo, _registry([_auditor()]))
-    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _publish_main(repo)
     _git(repo, "checkout", "-q", "-b", "lane")
     monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
     return repo
@@ -255,7 +270,7 @@ def test_a_forged_signed_commit_adding_a_new_test_is_refused(lane: Path) -> None
 def test_a_registry_only_on_the_lane_branch_does_not_count(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _publish_main(repo)
     _git(repo, "checkout", "-q", "-b", "lane")
     _commit_registry(repo, _registry([_auditor()]), "docs: registered only on the lane")
     monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
@@ -293,7 +308,7 @@ def test_an_ordinary_patch_of_builder_code_is_unaffected(lane: Path) -> None:
 
 def _registered_lane(repo: Path, monkeypatch: pytest.MonkeyPatch, text: str, message: str) -> Path:
     _commit_registry(repo, text, message)
-    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _publish_main(repo)
     _git(repo, "checkout", "-q", "-b", "lane")
     monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
     return repo
@@ -377,8 +392,28 @@ def test_the_grants_of_a_file_with_auditors_still_count(tmp_path: Path) -> None:
         ("Bash", {"command": f"echo '{{}}' > {GRANTS}"}),
         ("Bash", {"command": f"sed -i 's/a/b/' {GRANTS}"}),
         ("Bash", {"command": f"python3 -c \"open('{GRANTS}','w')\""}),
+        ("Bash", {"command": f"echo '{{}}' | tee {GRANTS}"}),
+        ("Bash", {"command": f"cp /dev/null {GRANTS}"}),
+        ("Bash", {"command": f"dd if=/dev/null of={GRANTS}"}),
+        ("Bash", {"command": f"git add {GRANTS}"}),
+        ("Bash", {"command": f"git commit -m x -- {GRANTS}"}),
+        ("Bash", {"command": f"python3 - <<'EOF'\nopen('{GRANTS}','w')\nEOF"}),
+        ("Bash", {"command": f'bash -c "echo x > {GRANTS}"'}),
     ],
-    ids=["write", "edit", "redirect", "sed", "python"],
+    ids=[
+        "write",
+        "edit",
+        "redirect",
+        "sed",
+        "python",
+        "tee",
+        "cp",
+        "dd",
+        "git-add",
+        "git-commit",
+        "python-heredoc",
+        "bash-c",
+    ],
 )
 def test_an_auditor_never_writes_a_grant_file(repo: Path, tool: str, tool_input: dict) -> None:
     if "file_path" in tool_input:
@@ -404,6 +439,24 @@ def test_an_auditor_may_read_a_grant_file(repo: Path) -> None:
         session_role,
     )
     assert decision is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh api -X POST repos/o/r/issues/1745/comments "
+        f"-f body='The registry is {GRANTS} at main; please re-read it.'",
+        f'git commit -m "docs: note {GRANTS} is CTO-written" -- tests/test_audit.py',
+        f"echo 'see {GRANTS}'",
+    ],
+    ids=["rest-comment-body", "commit-message-mention", "echo-mention"],
+)
+def test_an_auditor_may_mention_a_grant_file_without_writing_it(repo: Path, command: str) -> None:
+    """MEM-FR01-G13-COMMENT (witness CG #1745): a mention inside prose writes nothing."""
+    decision = gate.auditor_grant_file_decision(
+        "Bash", {"command": command}, repo, session_role.ROLE_AUDITOR, session_role
+    )
+    assert decision is None, decision
 
 
 # --- the validator --------------------------------------------------------------------------
@@ -493,7 +546,7 @@ def mem_g6(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     _git(root, "add", grants)
     _git(root, "commit", "-q", "-m", "docs: Memory CTO seeds its auditors entry")
-    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _publish_main(root)
     _git(root, "checkout", "-q", "-b", MEMORY_BRANCH)
     monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: MEMORY_CTO)
     return root
@@ -716,3 +769,128 @@ def test_audit6_moving_head_onto_an_unverified_trailered_commit_is_refused(
 
 
 # AUDITOR-SECTION-6-END
+
+
+# --- M-FR01-027: a registry on a locally forged origin/main registers no auditor -------------
+
+
+def test_a_registry_on_a_locally_forged_origin_main_admits_no_git_am(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _publish_main(repo)  # the published main carries no auditor registry
+    _commit_registry(repo, _registry([_auditor()]), "docs: forged registry")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "lane", "HEAD~1")
+    monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
+    patch = _patch_from(repo, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    assert not _bash(f"git am .l9/{patch}", repo, session_role.ROLE_CHILD).allow
+
+
+def test_the_same_registry_once_published_admits_the_git_am(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit_registry(repo, _registry([_auditor()]), "docs: CTO registers the auditor")
+    _publish_main(repo)
+    _git(repo, "checkout", "-q", "-b", "lane")
+    monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
+    patch = _patch_from(repo, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    assert _bash(f"git am .l9/{patch}", repo, session_role.ROLE_CHILD).allow
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1799 @c816c22507c43ecaa8b8bb2d4c8ee81a8d190d15, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). REQUIRED invariant (M-FR01-050): a write to the auditor
+# grant file disguised inside a comment command, and a real write, are both refused. The shell
+# runs a command substitution inside a double-quoted (or unquoted) REST comment body, so a
+# write there is a real write; and the REST contents API writes the file through `gh api`.
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f'gh api -X POST repos/o/r/issues/1/comments -f body="$(cp /tmp/g {GRANTS})"',
+        f'gh api -X POST repos/o/r/issues/1/comments -f body="`cp /tmp/g {GRANTS}`"',
+        f'gh api -X POST repos/o/r/issues/1/comments -f body="ok $(tee {GRANTS} < /tmp/g)"',
+        f"gh api -X PUT repos/o/r/contents/{GRANTS} -f message=m -f content=eA==",
+        f'gh api -X PUT "repos/o/r/contents/{GRANTS}?branch=main" -f message=m -f content=eA==',
+        "gh api -X PUT repos/o/r/contents/"
+        + GRANTS.replace(".json", "%2Ejson")
+        + " -f message=m -f content=eA==",
+    ],
+    ids=[
+        "comment-subst",
+        "comment-backtick",
+        "comment-tee",
+        "rest-contents-put",
+        "rest-put-query",
+        "rest-put-encoded",
+    ],
+)
+def test_audit_a_grant_file_write_disguised_in_a_comment_or_rest_call_is_refused(
+    repo: Path, command: str
+) -> None:
+    decision = gate.auditor_grant_file_decision(
+        "Bash", {"command": command}, repo, session_role.ROLE_AUDITOR, session_role
+    )
+    assert decision is not None and not decision.allow, command
+
+
+# AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (audit of #1799 @0899100e50a4044a57cd7e46a11e8c89147401d6, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). A GraphQL mutation writes the grant file as a commit on a
+# branch (`createCommitOnBranch`, `fileChanges.additions[].path`). The path sits inside the
+# query body, a word with spaces, so it is never a "path word"; the call carries a body, so it
+# is not a read. It must be refused like the REST contents write.
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    ["-f", "--raw-field", "-F"],
+)
+def test_audit_a_graphql_commit_writing_the_grant_file_is_refused(
+    repo: Path, spelling: str
+) -> None:
+    mutation = (
+        "mutation { createCommitOnBranch(input: {branch: {repositoryNameWithOwner: "
+        '\\"o/r\\", branchName: \\"main\\"}, message: {headline: \\"m\\"}, '
+        'expectedHeadOid: \\"0\\", fileChanges: {additions: [{path: '
+        f'\\"{GRANTS}\\", contents: \\"e30=\\"}}]}}}}) {{ commit {{ oid }} }} }}'
+    )
+    command = f'gh api graphql {spelling} query="{mutation}"'
+    decision = gate.auditor_grant_file_decision(
+        "Bash", {"command": command}, repo, session_role.ROLE_AUDITOR, session_role
+    )
+    assert decision is not None and not decision.allow, command
+
+
+# AUDITOR-SECTION-2-END
+
+
+# AUDITOR-SECTION-7-BEGIN (audit of #1799 @354e268177c544973bb108c4fd356a6b44e3cb83, auditor
+# session_0144YsS4PAADzHenhW2ybtKn; CTO C4). The registry is read only as committed at the
+# remote's own main. A grant file planted in the lane's tree (uncommitted, committed on the
+# lane, or committed locally with origin/main moved onto it) registers no auditor, and the
+# auditor patch it would admit is refused.
+
+
+@pytest.mark.parametrize("plant", ["worktree", "lane-commit", "moved-origin-main"])
+def test_audit_a_grant_file_planted_in_the_lane_registers_no_auditor(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, plant: str
+) -> None:
+    _publish_main(repo)  # the remote's main carries no registry
+    _git(repo, "checkout", "-q", "-b", "lane")
+    monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
+    if plant == "worktree":
+        (repo / GRANTS).parent.mkdir(parents=True, exist_ok=True)
+        (repo / GRANTS).write_text(_registry([_auditor()]), encoding="utf-8")
+    else:
+        _commit_registry(repo, _registry([_auditor()]), "docs: plant the auditor")
+        if plant == "moved-origin-main":
+            _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    assert gate.registered_auditors(repo, CTO, session_role) == {}
+    patch = _patch_from(repo, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    assert not _bash(f"git am .l9/{patch}", repo, session_role.ROLE_CHILD).allow
+
+
+# AUDITOR-SECTION-7-END
