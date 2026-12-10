@@ -46,8 +46,14 @@ full-suite gate is intentional), F7 (a known degraded mode).
 - **F6 keeps the merge precondition where it is.** A stack base still does not
   satisfy the required-CI condition: required CI is judged once the PR is
   retargeted to the default branch (bottom-up stack merge). This lane makes the
-  state explicit; it does not decide that "none declared" is green. Whether it
-  should is a gate change, asked of the CTO as a CTO-QUESTION.
+  state explicit; it does not decide that "none declared" is green.
+- **CTO ANSWER (F6): a non-default base is never ready on its own.** A PR whose
+  base is not the default branch (a stack base, or a PR stacked on an unmerged
+  PR) is reported by `ready-check` as NOT READY with
+  `STACKED_ON_UNMERGED_BASE`, naming the base, `required CI: none declared
+  (stack base)`, and the way out. A base `ready-check` cannot read is
+  `STACK_BASE_UNREADABLE`, also not ready (fail closed). `fetch_pull` now reads
+  the base and the repository's default branch.
 - **F2 stays strict.** No new tolerance: trailing prose after `success`, and prose
   in place of a lane-spec reference, are still refused. Only the messages, the
   docstring, `--help` and the prompt change.
@@ -86,3 +92,4 @@ declared and judged.
 
 - `tests/ops/autonomy/test_git_guardrails_fresh_clone.py` (F1)
 - `tests/ops/autonomy/test_audit_friction_verdict.py` (F2, F6, F8)
+- `tests/ops/autonomy/test_ready_check_stack_base.py` (F6, CTO ANSWER)
