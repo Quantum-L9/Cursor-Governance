@@ -48,6 +48,8 @@ Bound projections (all required):
 | `l9.projection/identity-attribution@1` | Actor identity, responsibility, accountability |
 | `l9.projection/strategic-value@1` | Portfolio prioritization, value tradeoffs |
 
+`strategic-value@1` is conditional (`explicit_task_requirement`) on the Cursor host binding, as in `.github` `domain_consumer_bindings.yaml:182-183`. Invoking `/lcto` is that explicit requirement: the CTO role view lists it (`.github` `strategy/alignment/agent_views.yaml:107`), so this mode binds it as required ([SV-ACTIVATION](../docs/campaigns/12-10-26/autonomy/lanes/SV-ACTIVATION.md)).
+
 1. From the workspace you are working in (do not change directory), run the
    governance clone's script with its locked interpreter:
    `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --workspace "$PWD"`.
