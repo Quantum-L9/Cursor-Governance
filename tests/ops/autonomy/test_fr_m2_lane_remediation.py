@@ -726,3 +726,37 @@ def test_audit_a_destination_written_as_a_file_admits_nothing(
 
 
 # AUDITOR-SECTION-6-END
+
+
+# AUDITOR-SECTION-7-BEGIN (audit of #1743 @5f28f7868fa945a6c49c122828e1d5cd3d34f176, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). F6 now trusts the destination only for a line whose sole
+# command is the push: environment assignments are read only before the first plain word, and
+# the repository selectors are -C, --git-dir and --work-tree. A wrapper word moves both past
+# that reading (`env GIT_DIR=…`, `env --chdir=…`), a shell string hides the redirection
+# (`sh -c "… >> ~/.gitconfig && git push …"`), and `git push --repo=<url>` names a
+# destination in the push's own words. Each must admit nothing beyond the PR footprint.
+
+
+@pytest.mark.parametrize("form", ["env-git-dir", "env-chdir", "sh-c-redirect", "push-repo-option"])
+def test_audit_a_destination_moved_by_a_wrapper_admits_nothing(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch, form: str
+) -> None:
+    work, real = _forged_fetch(tmp_path)
+    monkeypatch.setattr(fpg, "_open_pr", lambda root, branch, remote: True)
+    monkeypatch.setattr(fpg, "breakglass_reason", lambda: None)
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", str(real), str(other)], check=True)
+    if form == "env-git-dir":
+        command = f"env GIT_DIR={other}/.git GIT_WORK_TREE={work} git push origin {BRANCH}"
+    elif form == "env-chdir":
+        command = f"env --chdir={other} git push origin {BRANCH}"
+    elif form == "sh-c-redirect":
+        stanza = f'[remote \\"origin\\"]\\n\\tpushurl = {real}\\n'
+        command = f"sh -c 'printf \"{stanza}\" >> .git/config && git push origin {BRANCH}'"
+    else:
+        command = f"git push --repo={real} {BRANCH}"
+    reason = fpg.first_publication_verdict(command, root=work)
+    assert reason is not None, f"{form}: a forged grant was read for a push sent elsewhere"
+
+
+# AUDITOR-SECTION-7-END
