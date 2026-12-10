@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "l9.pr-audit.swarm-audit/v1",
+  "$id": "l9.pr-audit.swarm-audit/v2",
   "title": "l9-pr-audit swarm-auditor profile output",
-  "description": "Written by scripts/swarm_audit.py run: the deterministic census, closure seeds and beyond-CI probe dispositions for one PR head, produced by one auditor in one session. It is evidence for that auditor's own verdict, not an assembled audit.json: it projects no readiness or convergence and grants no permission. Its topology is fixed to single-auditor and it can never carry independent-verifier evidence (SKILL.md, swarm-auditor profile, Conflict A).",
+  "description": "Written by scripts/swarm_audit.py run (and conclude): the deterministic census, closure seeds and beyond-CI probe dispositions for one PR head, produced by one auditor in one session, plus the auditor's own dispositions of every item that machinery left owed, the audit's conclusion and a digest binding the subject to every bundle file. It is evidence for that auditor's verdict, not an assembled audit.json: it projects no merge readiness or convergence and grants no permission. Its topology is fixed to single-auditor and it can never carry independent-verifier evidence (SKILL.md, swarm-auditor profile, Conflict A). v2 (2026-12-10, lane AUD-SUCC-SKILL, AUD:229, AUD:353-370, AUD:485-486) adds the required bind, judgment, conclusion and evidence_binding sections and inputs.judgment; a v1 document lacks them and does not validate, which is why the version moves.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -23,11 +23,15 @@
     "mutation_candidates_unexecuted",
     "auditor_judgment_required",
     "admitted_subjects_declared",
-    "composition"
+    "composition",
+    "bind",
+    "judgment",
+    "conclusion",
+    "evidence_binding"
   ],
   "properties": {
     "schema": {
-      "const": "l9.pr-audit.swarm-audit/v1"
+      "const": "l9.pr-audit.swarm-audit/v2"
     },
     "profile": {
       "const": "swarm-auditor"
@@ -61,7 +65,7 @@
     "inputs": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["snapshot", "frozen_set", "combined_proof", "composition_evidence"],
+      "required": ["snapshot", "frozen_set", "combined_proof", "composition_evidence", "judgment"],
       "properties": {
         "snapshot": {
           "$ref": "#/$defs/file"
@@ -91,6 +95,17 @@
           "items": {
             "$ref": "#/$defs/file"
           }
+        },
+        "judgment": {
+          "description": "The auditor's judgment ($defs/judgment_input), bound by swarm_audit.py conclude; null before conclude.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/file"
+            }
+          ]
         }
       }
     },
@@ -277,9 +292,287 @@
           "uniqueItems": true
         }
       }
+    },
+    "bind": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canonical_authority", "commission"],
+      "description": "The lifecycle's Bind step (AUD:187-189). The PR Audit domain-consumer binding does not exist upstream (F-AUD-DCB), so canonical authority is PENDING and no binding is assumed; the commission is the session role record's to establish, not this script's.",
+      "properties": {
+        "canonical_authority": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "coordinate", "reason"],
+          "properties": {
+            "status": {
+              "const": "PENDING"
+            },
+            "coordinate": {
+              "const": "F-AUD-DCB"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "commission": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "reason"],
+          "properties": {
+            "status": {
+              "const": "NOT_EVALUATED"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "judgment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supplied",
+        "owed",
+        "adverse",
+        "dispositions",
+        "findings",
+        "unknown",
+        "undispositioned",
+        "complete"
+      ],
+      "description": "Every item the deterministic machinery left open (owed) and the auditor's disposition of each. Adverse items carry deterministic evidence against the change and can never be PASS. complete is true only when every owed item is dispositioned and none is UNKNOWN.",
+      "properties": {
+        "supplied": {
+          "type": "boolean"
+        },
+        "owed": {
+          "$ref": "#/$defs/item_list"
+        },
+        "adverse": {
+          "$ref": "#/$defs/item_list"
+        },
+        "dispositions": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/item"
+          },
+          "additionalProperties": {
+            "enum": ["PASS", "FINDING", "UNKNOWN"]
+          }
+        },
+        "findings": {
+          "$ref": "#/$defs/item_list"
+        },
+        "unknown": {
+          "$ref": "#/$defs/item_list"
+        },
+        "undispositioned": {
+          "$ref": "#/$defs/item_list"
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      }
+    },
+    "conclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "findings", "blockers"],
+      "description": "The audit's own outcome, never merge readiness. FINDINGS when the auditor recorded any finding; otherwise UNRESOLVED while any blocker remains (the pending Bind, an undispositioned or UNKNOWN item); NO_FINDINGS only when nothing remains.",
+      "properties": {
+        "outcome": {
+          "enum": ["FINDINGS", "UNRESOLVED", "NO_FINDINGS"]
+        },
+        "findings": {
+          "$ref": "#/$defs/item_list"
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(bind:F-AUD-DCB|(probe|composition|mutation):[^\\s]+)$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "evidence_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "files", "digest"],
+      "description": "Binds the audited subject to the sha256 of every bundle file except swarm-audit.json. digest is the sha256 of the canonical JSON of subject and files: the one evidence reference a verdict cites.",
+      "properties": {
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "pr_number", "base_sha", "head_sha"],
+          "properties": {
+            "repository": {
+              "type": "string"
+            },
+            "pr_number": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "base_sha": {
+              "$ref": "#/$defs/sha"
+            },
+            "head_sha": {
+              "$ref": "#/$defs/sha"
+            }
+          }
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/sha256"
+          }
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
     }
   },
   "$defs": {
+    "item": {
+      "type": "string",
+      "pattern": "^(probe|composition|mutation):[^\\s]+$"
+    },
+    "item_list": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "uniqueItems": true
+    },
+    "judgment_input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "repository", "pr_number", "head_sha", "dispositions"],
+      "description": "l9.pr-audit.swarm-judgment/v1: the commissioned auditor's own dispositions of the owed items of one bundle, passed to swarm_audit.py conclude. It binds the audited subject; it may disposition only owed items and never judges adverse evidence PASS.",
+      "properties": {
+        "schema": {
+          "const": "l9.pr-audit.swarm-judgment/v1"
+        },
+        "repository": {
+          "type": "string",
+          "pattern": "^[^/\\s]+/[^/\\s]+$"
+        },
+        "pr_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "head_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "dispositions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/judgment_entry"
+          }
+        }
+      }
+    },
+    "judgment_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item", "disposition", "rationale"],
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/item"
+        },
+        "disposition": {
+          "enum": ["PASS", "FINDING", "UNKNOWN"]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "description": "Locators of the evidence the auditor observed (path:line, command and result, check run). A positive or finding claim needs at least one.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "requirement": {
+          "description": "The governing requirement a finding violates (AUD:362).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["statement", "authority"],
+          "properties": {
+            "statement": {
+              "type": "string",
+              "minLength": 1
+            },
+            "authority": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "needed": {
+          "description": "The evidence that would resolve an UNKNOWN.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "disposition": {
+                "const": "FINDING"
+              }
+            }
+          },
+          "then": {
+            "required": ["requirement", "evidence"],
+            "properties": {
+              "evidence": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "disposition": {
+                "const": "PASS"
+              }
+            }
+          },
+          "then": {
+            "required": ["evidence"],
+            "properties": {
+              "evidence": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "disposition": {
+                "const": "UNKNOWN"
+              }
+            }
+          },
+          "then": {
+            "required": ["needed"]
+          }
+        }
+      ]
+    },
     "sha": {
       "type": "string",
       "pattern": "^[0-9a-fA-F]{40,64}$"
