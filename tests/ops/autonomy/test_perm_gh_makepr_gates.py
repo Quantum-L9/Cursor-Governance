@@ -48,16 +48,48 @@ def _git(*args: str, cwd: Path = REPO) -> str:
     ).stdout
 
 
-def _template(ref: str | None = None) -> dict:
-    if ref is None:
-        return json.loads((REPO / TEMPLATE_REL).read_text(encoding="utf-8"))
-    return json.loads(_git("show", f"{ref}:{TEMPLATE_REL}"))
-
-
 #: Quantum-L9/Cursor-Governance main immediately before this change (the #1832
 #: merge). A fixed revision, not the merge-base: once merged, the merge-base is
 #: the change itself and a diff against it proves nothing.
 BASELINE = "b082b426c790b0c783c8cd0d6c4e47b265b144b3"
+
+#: The template exactly as it stood at BASELINE. CI checks out shallow clones
+#: (the central Core Analyze job, merge groups), where BASELINE is not an
+#: object, so `git show BASELINE:...` exits 128. The baseline is read from this
+#: committed copy instead; test_baseline_fixture_matches_the_revision proves the
+#: copy against the revision wherever the revision is present.
+BASELINE_FIXTURE = (
+    Path(__file__).resolve().parent
+    / "perm_gh_makepr_baseline"
+    / "settings.template.b082b426.json"
+)
+
+
+def _template(ref: str | None = None) -> dict:
+    if ref is None:
+        return json.loads((REPO / TEMPLATE_REL).read_text(encoding="utf-8"))
+    assert ref == BASELINE, ref
+    return json.loads(BASELINE_FIXTURE.read_text(encoding="utf-8"))
+
+
+def _has_object(rev: str) -> bool:
+    probe = subprocess.run(
+        ["git", "-C", str(REPO), "cat-file", "-e", f"{rev}^{{commit}}"],
+        capture_output=True,
+        check=False,
+    )
+    return probe.returncode == 0
+
+
+def test_baseline_fixture_matches_the_revision() -> None:
+    if not _has_object(BASELINE):
+        pytest.skip(
+            f"{BASELINE} is not in this clone (shallow checkout); the fixture is "
+            "proven against it in every full clone, including the developer's"
+        )
+    assert BASELINE_FIXTURE.read_text(encoding="utf-8") == _git(
+        "show", f"{BASELINE}:{TEMPLATE_REL}"
+    )
 
 
 def test_the_make_pr_forms_are_allowed_and_were_not_before() -> None:
