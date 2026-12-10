@@ -44,6 +44,8 @@ def root(tmp_path: Path) -> Path:
 
 
 def _queue(root: Path, lanes: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
+    # A queue names its repository: without one, open-PR disjointness is unproven.
+    extra.setdefault("repo", "o/r")
     return {
         "schema": pec_fill.QUEUE_SCHEMA,
         "grants_permission": False,
@@ -394,3 +396,269 @@ def test_tick_names_a_lost_runner(root: Path, tmp_path: Path, monkeypatch) -> No
     queue = _write(root, _queue(root, [_lane("A", "running", runner_pid=99)]))
     result = _tick(workspace, queue, running=1)
     assert any(line.startswith("PEC-LOST lane A: runner pid 99") for line in result["liveness"])
+
+
+# --- PE-COMPILER (FACTORY-RELIABILITY-01) finding (f): a halt launches nothing ------
+#
+# Master handoff #1710, "PEC finding (f)": after operator HALT [M-163] the
+# queue-exit refill auto-launched lane T-4A. Every launch path must read the halt.
+
+
+def _halted_fill(path: Path, **kw: Any) -> tuple[dict[str, Any], list[str]]:
+    return _fill(path, running=0, **kw)
+
+
+def test_a_queue_halt_launches_nothing_at_check_in(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A"), _lane("B")], halt="operator HALT [M-163]"))
+    result, launched = _halted_fill(path)
+    assert launched == []
+    assert result["halted"] == "operator HALT [M-163]"
+    assert result["idle_lines"] == []  # a halt is not idle capacity
+    states = {x["lane"]: x["state"] for x in json.loads(path.read_text())["lanes"]}
+    assert states == {"A": "queued", "B": "queued"}
+
+
+def test_a_halt_holds_on_queue_exit_and_still_records_the_exit(root: Path) -> None:
+    lanes = [_lane("A", "running"), _lane("B"), _lane("C")]
+    path = _write(root, _queue(root, lanes, halt="campaign halt"))
+    env = {pec_fill.QUEUE_ENV: str(path), pec_fill.LANE_ENV: "A"}
+    launched: list[str] = []
+
+    def launcher(lane: dict[str, Any], _queue_path: Path) -> dict[str, Any]:
+        launched.append(lane["lane"])
+        return {"pid": 1}
+
+    original = pec_fill.fill
+
+    def fill(queue_path: Path, **kw: Any) -> dict[str, Any]:
+        return original(
+            queue_path,
+            launcher=launcher,
+            counter=lambda: 0,
+            cap=8,
+            open_prs=lambda _repo: {},
+            **kw,
+        )
+
+    pec_fill.fill = fill
+    try:
+        result = pec_fill.on_container_exit("succeeded", env)
+    finally:
+        pec_fill.fill = original
+    assert launched == []
+    assert result is not None and result["halted"] == "campaign halt"
+    assert result["refilled"] is False
+    lanes_after = {x["lane"]: x for x in json.loads(path.read_text())["lanes"]}
+    assert lanes_after["A"]["state"] == "done"  # the exit is still recorded
+    assert lanes_after["B"]["state"] == "queued" and lanes_after["C"]["state"] == "queued"
+
+
+def test_an_operator_halt_file_beside_the_queue_launches_nothing(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")]))
+    (path.parent / pec_fill.HALT_FILE).write_text("operator HALT\n", encoding="utf-8")
+    result, launched = _halted_fill(path, exited=None)
+    assert launched == [] and result["halted"] == "operator HALT"
+
+
+def test_an_empty_halt_file_still_halts(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")]))
+    (path.parent / pec_fill.HALT_FILE).write_text("", encoding="utf-8")
+    result, launched = _halted_fill(path)
+    assert launched == [] and result["halted"]
+
+
+def test_the_halt_environment_variable_launches_nothing(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(pec_fill.HALT_ENV, "operator HALT via env")
+    path = _write(root, _queue(root, [_lane("A")]))
+    result, launched = _halted_fill(path)
+    assert launched == [] and result["halted"] == "operator HALT via env"
+
+
+def test_observe_reports_the_halt_and_no_idle_capacity(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")], halt="hold"))
+    result = pec_fill.observe(path, counter=lambda: 0, cap=8, open_prs=lambda _r: {})
+    assert result["halted"] == "hold"
+    assert result["launch"] == [] and result["idle_lines"] == []
+
+
+def test_without_a_halt_the_fill_still_launches(root: Path, monkeypatch) -> None:
+    monkeypatch.delenv(pec_fill.HALT_ENV, raising=False)
+    path = _write(root, _queue(root, [_lane("A")]))
+    result, launched = _halted_fill(path)
+    assert launched == ["A"] and result["halted"] is None
+
+
+def test_a_non_string_halt_is_refused_by_name(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")], halt=True))
+    with pytest.raises(pec_fill.PecFillError, match="halt"):
+        pec_fill.load_queue(path)
+
+
+# --- PE-COMPILER finding (e): a continuation lane does not collide with its own PR --
+
+
+def test_a_continuation_lane_is_not_serialised_behind_its_own_pr(root: Path) -> None:
+    lane = _lane("A", paths=["ops/x.py"], own_pr="o/r#12")
+    queue = _queue(root, [lane], repo="o/r")
+    result = pec_fill.compute(
+        queue, running=0, cap=8, open_pr_paths={"o/r#12": ["ops/x.py", "tests/test_x.py"]}
+    )
+    assert result["ready"] == ["A"], result["waiting"]
+
+
+def test_a_continuation_lane_still_collides_with_another_pr(root: Path) -> None:
+    lane = _lane("A", paths=["ops/x.py"], own_pr="o/r#12")
+    queue = _queue(root, [lane], repo="o/r")
+    result = pec_fill.compute(
+        queue,
+        running=0,
+        cap=8,
+        open_pr_paths={"o/r#12": ["ops/x.py"], "o/r#13": ["ops/x.py"]},
+    )
+    assert result["ready"] == []
+    assert result["waiting"]["A"] == (
+        "serial: path overlap with open PR o/r#13 (ops/x.py ~ ops/x.py)"
+    )
+
+
+def test_a_lane_without_own_pr_still_collides_with_that_pr(root: Path) -> None:
+    queue = _queue(root, [_lane("A", paths=["ops/x.py"])], repo="o/r")
+    result = pec_fill.compute(queue, running=0, cap=8, open_pr_paths={"o/r#12": ["ops/x.py"]})
+    assert result["ready"] == []
+
+
+@pytest.mark.parametrize("own_pr", ["#12", "12", 12, "o/r#0", "other/repo#12", ""])
+def test_own_pr_must_name_a_pr_of_the_queue_repository(root: Path, own_pr: Any) -> None:
+    path = _write(root, _queue(root, [_lane("A", own_pr=own_pr)], repo="o/r"))
+    with pytest.raises(pec_fill.PecFillError, match="own_pr"):
+        pec_fill.load_queue(path)
+
+
+def test_a_halt_is_named_in_the_check_in_lines(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")], halt="operator HALT [M-163]"))
+    result = pec_fill.observe(path, counter=lambda: 0, cap=8, open_prs=lambda _r: {})
+    assert pec_fill.wait_lines(result)[0] == "PEC-HALTED: no lane launches (operator HALT [M-163])"
+
+
+# --- PE-COMPILER (CTO ANSWER M-FR01-003): the launcher forwards CONFIG= ------------
+#
+# SCE-REL friction #2 (#1711): make_launcher built the runner argv without CONFIG=, so
+# a lane needing a non-default pec-container config ran under the default one.
+
+
+class _Proc:
+    pid = 4242
+
+
+def _launch_argv(
+    root: Path, monkeypatch: pytest.MonkeyPatch, lane: dict[str, Any], **queue_extra: Any
+) -> list[str]:
+    seen: dict[str, Any] = {}
+
+    def popen(argv: list[str], **_kw: Any) -> _Proc:
+        seen["argv"] = argv
+        return _Proc()
+
+    monkeypatch.setattr(pec_fill.subprocess, "Popen", popen)
+    path = _write(root, _queue(root, [lane], **queue_extra))
+    queue = pec_fill.load_queue(path)
+    pec_fill.make_launcher(queue["lanes"][0], path, queue)
+    return seen["argv"]
+
+
+def test_the_launcher_forwards_a_lanes_config(root: Path, monkeypatch) -> None:
+    argv = _launch_argv(root, monkeypatch, _lane("A", config="/cfg/lane.yaml"))
+    assert "CONFIG=/cfg/lane.yaml" in argv
+
+
+def test_the_launcher_falls_back_to_the_queues_config(root: Path, monkeypatch) -> None:
+    argv = _launch_argv(root, monkeypatch, _lane("A"), config="/cfg/queue.yaml")
+    assert "CONFIG=/cfg/queue.yaml" in argv
+
+
+def test_a_lanes_config_wins_over_the_queues(root: Path, monkeypatch) -> None:
+    argv = _launch_argv(
+        root, monkeypatch, _lane("A", config="/cfg/lane.yaml"), config="/cfg/queue.yaml"
+    )
+    assert [a for a in argv if a.startswith("CONFIG=")] == ["CONFIG=/cfg/lane.yaml"]
+
+
+def test_no_config_passes_no_config(root: Path, monkeypatch) -> None:
+    argv = _launch_argv(root, monkeypatch, _lane("A"))
+    assert not any(a.startswith("CONFIG=") for a in argv)
+
+
+@pytest.mark.parametrize("where", ["lane", "queue"])
+def test_a_malformed_config_is_refused_by_name(root: Path, where: str) -> None:
+    lane = _lane("A", config="") if where == "lane" else _lane("A")
+    extra = {"config": 7} if where == "queue" else {}
+    path = _write(root, _queue(root, [lane], **extra))
+    with pytest.raises(pec_fill.PecFillError, match="config"):
+        pec_fill.load_queue(path)
+
+
+def test_fill_hands_the_queues_config_to_the_launcher(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")], config="/cfg/queue.yaml"))
+    seen: list[Any] = []
+
+    def launcher(lane: dict[str, Any], _queue_path: Path) -> dict[str, Any]:
+        seen.append(lane.get("config"))
+        return {"pid": 1}
+
+    pec_fill.fill(path, launcher=launcher, counter=lambda: 0, cap=8, open_prs=lambda _r: {})
+    assert seen == ["/cfg/queue.yaml"]
+    assert "config" not in json.loads(path.read_text())["lanes"][0]  # the queue is not rewritten
+
+
+# --- PE-COMPILER (CTO ANSWER FR-M7) pe-pec-fill-overlap-open-pr ---------------------
+#
+# A queue that named no ``repo`` read open pull requests as none at all ({}), so every
+# lane was "disjoint" from every open PR and pec-fill launched lanes over them. A
+# renamed file was also listed only under its new name.
+
+
+def test_a_queue_without_a_repo_proves_no_disjointness_and_launches_nothing(root: Path) -> None:
+    queue = _queue(root, [_lane("A")])
+    queue.pop("repo", None)
+    path = _write(root, queue)
+    result = pec_fill.fill(
+        path,
+        launcher=lambda lane, _q: {"pid": 1},
+        counter=lambda: 0,
+        cap=8,
+        open_prs=lambda _repo: {},
+    )
+    assert result["launched"] == []
+    assert result["waiting"]["A"].startswith("not ready: open pull request paths unknown")
+    assert "repo" in result["waiting"]["A"]
+
+
+def test_observe_without_a_repo_reports_the_same_wait(root: Path) -> None:
+    queue = _queue(root, [_lane("A")])
+    queue.pop("repo", None)
+    path = _write(root, queue)
+    result = pec_fill.observe(path, counter=lambda: 0, cap=8, open_prs=lambda _r: {})
+    assert result["ready"] == [] and result["idle_lines"] == []
+
+
+def test_a_renamed_files_old_path_is_part_of_the_open_prs_footprint(monkeypatch) -> None:
+    pages = {
+        "repos/o/r/pulls?state=open&per_page=100&page=1": [{"number": 7}],
+        "repos/o/r/pulls/7/files?per_page=100&page=1": [
+            {"filename": "src/new.py", "previous_filename": "src/old.py", "status": "renamed"},
+            {"filename": "src/other.py", "status": "modified"},
+        ],
+    }
+
+    class _Done:
+        def __init__(self, body: Any) -> None:
+            self.returncode, self.stdout, self.stderr = 0, json.dumps(body), ""
+
+    monkeypatch.setattr(pec_fill.subprocess, "run", lambda argv, **_kw: _Done(pages[argv[-1]]))
+    assert sorted(pec_fill.gh_open_pr_paths("o/r")["o/r#7"]) == [
+        "src/new.py",
+        "src/old.py",
+        "src/other.py",
+    ]

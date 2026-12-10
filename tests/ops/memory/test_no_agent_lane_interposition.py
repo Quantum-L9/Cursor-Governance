@@ -300,7 +300,6 @@ def test_no_doctrine_makes_an_agent_write_wait_on_a_ceremony() -> None:
     surfaces = [
         REPO / "skills/l9-graphiti-memory/SKILL.md",
         REPO / "skills/l9-end-session/SKILL.md",
-        REPO / "docs/MEMORY_PIPELINE_MAP.md",
         REPO / "ops/memory/README.md",
         REPO / "environment/agents/adapters/claude-code/memory/memory-enforcement.contract.json",
         *sorted((REPO / "rules").glob("*.mdc")),

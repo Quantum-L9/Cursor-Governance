@@ -192,8 +192,8 @@ files:
   sha256: 49713e146de1991478f9f30e5f443c79d41d0fe75a13038fa59395199d6485b7
   bytes: 374
 - path: program-execution-blueprint-template/schemas/task-cards.schema.json
-  sha256: bc5f373da3830152b17e940e9cc458ddf3d9654293b641bd3246f0667551bc44
-  bytes: 13633
+  sha256: ecfd645df806cc0a8b4281d114fdc51ee48b1c45cfbea65fce05a72f5d3ddf2f
+  bytes: 14843
 - path: program-execution-blueprint-template/schemas/unknown-register.schema.json
   sha256: 6e84ce48972fb1f8bb951990c8b54873fd96a86c1c3c468679458c73d5c60239
   bytes: 2140
@@ -333,8 +333,8 @@ files:
   sha256: f726cd87888e0fb97aff83850abf69c3ecd8bc0d2eea709cda20a4ca4f8ca046
   bytes: 9792
 - path: program-execution-controller-template/schemas/verification-receipt.schema.json
-  sha256: 7e00d07a60acb4be167ee4060ac35ba9962c349dfe181735500016fcf7239ebc
-  bytes: 5095
+  sha256: c23ef54cb3fd83fc032cc684ed628e6b4e6f46fa71e1ec9134c701a7f8e8438f
+  bytes: 6074
 - path: program-execution-controller-template/schemas/waiver.schema.json
   sha256: 6ff6e71f1a820ae05bbd795a50ac96e176bf971ccb8f6e9051f4da1623b087c7
   bytes: 1221
@@ -348,8 +348,8 @@ files:
   sha256: 906ae53d09632b9b0a9501c0d209ad47218d6e43d0e6e6a69a3ed86c7d7e3ec3
   bytes: 8576
 - path: program-execution-controller-template/scripts/pec/blueprint.py
-  sha256: f036839ffc5f4a2034097c1e6b377e28b6f7a07163f70872634a4a896928611f
-  bytes: 27540
+  sha256: 7bf75ebf4aa8d980d4b94074cc5bb70232c3440edea18503a605274a55936780
+  bytes: 28007
 - path: program-execution-controller-template/scripts/pec/cli.py
   sha256: 2ce31b9bc6f0f8eef505940dc31a0e655481c626abb794f8f3974e7493dc30ff
   bytes: 27521
@@ -360,8 +360,8 @@ files:
   sha256: 4e58c3f8bf289230612369e9174020e1c3ada7a55ffd8bd50238b81ed01b9080
   bytes: 42050
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: 553a3c96afd6c46245ad325402ae5ee008132531d93790fd3393d737612914b6
-  bytes: 253316
+  sha256: 307a797f3edd97b0fdf36c76c7da6d0c81851c26dd31ee4f6188deded316ab94
+  bytes: 268056
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
@@ -381,8 +381,8 @@ files:
   sha256: 0d19f9d29aca2432bd13bb045bb0d549bf573e136d77bfd6212b29abbaf96c07
   bytes: 12464
 - path: program-execution-controller-template/scripts/pec/reasons.py
-  sha256: 794b8d69220d4526e1616ad626723723f8bd6b9aa8b0f5c8f5e981fe70d16287
-  bytes: 4570
+  sha256: 9202ddea8fdf43613a829e3d14da104633736e7b8b37b9f85718231e4844ca84
+  bytes: 4725
 - path: program-execution-controller-template/scripts/pec/replan.py
   sha256: 8f880f6be1df4e0b62f4d04adb855f76d5f38233f385d4dac0ef4c93f56d98ce
   bytes: 17899
@@ -477,8 +477,8 @@ files:
   sha256: 5ee690f2aec3cd94c76e587d11b788a0bf7fc1abbde594a37b65875ab4341e53
   bytes: 12820
 - path: program-execution-controller-template/scripts/tests/test_generator_reproducibility.py
-  sha256: 03c8494098e7809fe4d35e0884fb537c9918c8a5f826820d638c386eec91a681
-  bytes: 13819
+  sha256: bed419a2420e6292bc904808caece21d52f53705635f98043d2a60648c37cf24
+  bytes: 19023
 - path: program-execution-controller-template/scripts/tests/test_import_graph.py
   sha256: ca6bcfa79727f80b322e47f5fdaa228eaabf96e758e3ba13897aefcbdd734e01
   bytes: 6768
@@ -630,8 +630,8 @@ files:
   sha256: f6d7dce38cac015d0549f1c4d499d840c99d9a9b7e350fd81f171a1f9956b31b
   bytes: 981
 - path: shared/schemas/campaign-source.schema.json
-  sha256: 8d5918256bcb435227a719688e20d09f086677512c62236658ae4ba39220f050
-  bytes: 20946
+  sha256: b5ab16fada66b6d5379deaa9120be221a22e0b98d024d811424de45b8a732f28
+  bytes: 22351
 - path: shared/schemas/evidence-reference.schema.json
   sha256: a40c5ddc764d4c99bfe0c501def26ac26ad025d5cc799e9aa0bf412cdf125ba8
   bytes: 2076
@@ -688,4 +688,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 227
-  total_bytes: 1379724
+  total_bytes: 1403884

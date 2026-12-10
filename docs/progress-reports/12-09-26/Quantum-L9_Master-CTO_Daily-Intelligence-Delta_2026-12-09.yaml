@@ -1,0 +1,85 @@
+---
+title: Quantum-L9 | Master CTO Daily Intelligence Delta (First Light II)
+recipient: Quantum-L9 Master CTO
+also_addressed_to:
+- role: GAR (l9-global-architect)
+  intake: none_found
+- role: Strategic Planner
+  intake: none_found (writes only via Plan Keeper; no inbound feed)
+- role: CI CTO
+  intake: none_found (no mode or intake defined)
+status: advisory_non_admitted
+intent: Decision support from the corrected Meta v4.6.0 / Topology v4.1.0 pair; not an execution contract.
+grants_permission: false
+execution_performed: false
+assurance: Self-verified by the producing agent. Not independent assurance.
+reporting:
+  snapshot_frozen_at_utc: '2026-12-09T21:45:22Z'
+  baseline: First Light (2026-12-09, same day; frozen revisions reprocessed unchanged)
+producer_pair:
+  meta_injector: {version: 4.6.0, commit: d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf, release: https://github.com/Quantum-L9/l9-meta-injector/releases/tag/v4.6.0}
+  constellation_topology: {version: 4.1.0, commit: ec92dc81cbbf38dfebbbb06b71940b080126d35c, release: https://github.com/Quantum-L9/l9-constellation-topology/releases/tag/v4.1.0, meta_pin: d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf}
+  tag_signature: v4.1.0 annotated tag is unsigned (github-actions[bot])
+artifacts:
+  executive_report: 01-first-light-ii-executive-report.md
+  runbook: 02-daily-observation-runbook.md
+  manifest: first-light-ii/MANIFEST.json
+  omitted_from_repository: per-partition uncertainty-json (about 9 MB); hashes are listed in MANIFEST.json
+signals:
+- id: topology:pair-correction-effect
+  classification: intelligence_quality_change
+  observed_facts:
+  - Same 61 frozen revisions; validation and determinism passed on 4/4 partitions.
+  - Capabilities 307 -> 376 (+38 command, +31 library-export).
+  - Consumer-pinned dependencies 2 -> 9; UNPINNED 10 -> 2.
+  - UNSUPPORTED_PREDICATE unknowns 84 -> 68.
+  - Fixture-only dependency compiler-engine <- Gate_SDK removed.
+  - 47 of 76 missing-owner findings now state declared review responsibility.
+  open_defect: missing-ci still reported for IdeaOS, Mack-5.0 and l9-state despite .l9/ci.json; Meta does not observe that file (new Meta observation required; out of sprint scope).
+- id: constellation:stale-meta-writer-pins
+  classification: actionable_dependency_drift
+  observed_facts:
+  - L9-Ops-MCP .l9/meta-authority.yaml writer ref 983654d (2026-11-03) is 206 commits behind Meta v4.6.0.
+  - l9-state .l9/meta-authority.yaml writer ref 66aeecf (= v4.4.0) is 97 commits behind v4.6.0.
+  coverage_note: Topology does not project meta-authority writer pins; found by manual verification. Topology's "Meta -> Topology only" impact result is therefore not a complete consumer list.
+- id: constellation:stale-gate-sdk-pins
+  classification: actionable_dependency_drift
+  observed_facts:
+  - IdeaOS pins Gate_SDK e20f6c4 (38 behind HEAD 160c7a5).
+  - Mack-5.0 pins Gate_SDK e9f829f (37 behind).
+  - l9-ci-debt-lsp pins l9-ci-sdk 3595cfa (5 behind 9a178c5).
+  - Gate_SDK v1 = 5c1cfc2 (4 behind HEAD); the latest tag is v1.3.4.
+  - Enrichment.Inference.Engine and Cognitive.Engine.Graphs consume Gate_SDK unpinned.
+- id: constellation:vendored-unreleased-llm-router
+  classification: integration_opportunity
+  observed_facts:
+  - SEO-Bot and Website-Bot vendor identical built @quantum-l9/llm-router 1.3.1 under packages/llm-router.
+  - LLM-Router latest tag is v1.3.0; no v1.3.1 exists.
+  - SEO-Bot cites LLM-Router #129 at b2dc76e (not on main); Website-Bot cites #128 at b2ded2a (on main).
+  proposed_action: Release LLM-Router, then replace both vendored copies with the released package.
+- id: constellation:change-impact-fl2-to-current
+  classification: change_impact
+  observed_facts:
+  - Governance partition claims added 3234, removed 1581, value-changed 7.
+  - Core internal action pins moved 0e64377 -> b892d2a (50 references).
+  - Resolution-aware downstream impact from Meta reaches l9-constellation-topology only (0 unresolved, 0 held edges).
+  - Core-SDK and Core-deploy coupling direction UNKNOWN (no declared direction).
+- id: memory:topology-publication
+  classification: blocked_prerequisite
+  observed_facts:
+  - plan-publication works on a bounded packet (4848 candidates, 4276 memory.ingest intents) and dispatches nothing.
+  - Full partitions are refused by the 256 MB write bound (not raised).
+  blockers:
+  - No executor for Topology publication plans (U-004, l9-graphiti-memory).
+  - No topology surface in ops/config/memory-hook-envelopes.json.
+  - Agent-lane memory MCP tools absent on this surface (readiness R4/R5).
+decision_demonstrated:
+  decision: Qualify Meta v4.6.0 against Topology v4.1.0 as the packet-contract pair; treat writer-pin consumers as a separate adoption pass.
+  evidence: Resolution-aware impact from Meta resolves only Topology; Topology pin MATCHES_OBSERVED. Manual verification found the two writer-pinned consumers that the projection does not observe.
+  recommended_campaign: Meta v4.6.0 adoption (L9-Ops-MCP, l9-state writer refs) plus Gate_SDK re-pins (IdeaOS, Mack-5.0).
+coverage_and_unknowns:
+- Two repositories empty or unreadable at the freeze.
+- Gate_SDK, l9-ci-sdk and LLM-Router history read from public clones (outside session REST scope).
+- Not observed by Topology: meta-authority writer pins, vendored SOURCE.txt lineage, .l9/ci.json org CI.
+- Change impact computed on the governance partition only.
+- Recipient knowledge state and automated intake for every recipient are UNKNOWN.
