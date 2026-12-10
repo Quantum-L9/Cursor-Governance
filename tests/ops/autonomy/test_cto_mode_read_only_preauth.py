@@ -44,10 +44,11 @@ READ_ONLY_AS_QUESTION = (
     "A repository outside your brief's campaign set is a CTO-QUESTION",
 )
 TEMPLATES = ("child_system_prompt", "auditor_system_prompt", "reporting_cto_system_prompt")
-#: The child prompt's .github sentence, byte-identical to origin/main before this lane.
+#: The child prompt's .github sentence, byte-identical to origin/main before this lane. It is the
+#: non-lane prohibition; DOTGITHUB-ATTACH follows it with the one lane-repository exception.
 GITHUB_CHILD_RULE = (
     "Quantum-L9/.github is never cloned, branched, or pushed by you, and you never call "
-    "add_repo for it."
+    "add_repo for it. The one exception is a lane whose repository is Quantum-L9/.github:"
 )
 GITHUB_AUDITOR_RULE = "never clone governance or Quantum-L9/.github yourself"
 
