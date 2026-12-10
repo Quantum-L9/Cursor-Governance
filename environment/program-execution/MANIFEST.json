@@ -2295,7 +2295,7 @@
     },
     {
       "path": "scripts/tests/test_acceptance_binding.py",
-      "sha256": "23d0570f90bc1c12b8fcdac0f4ac5f74f9e01261304830e3e68b90448d2feaf1"
+      "sha256": "cb529ad593d198c0ba94dab920b4b583b2b3c3355bdbe5482332bc8de2a5f9c0"
     },
     {
       "path": "scripts/tests/test_activation_receipt.py",
