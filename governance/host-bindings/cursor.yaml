@@ -81,6 +81,13 @@ domains:
     binding: governance/projection-bindings/identity-attribution.yaml
     activation: hosted_skill_requirement
     purpose: Actor identity and accountability
+  # Conditional exactly as Quantum-L9/.github semantics/domain_consumer_bindings.yaml:182-183
+  # (cursor@1) declares it. A task that requires it names the activation:
+  # `host_binding.py --activate explicit_task_requirement` (domain_consumer_bindings.yaml:65-66),
+  # or an opt-in mode in manual_bindings above. /planner, /architect and /lcto bind it as
+  # required from their own contracts: strategic-planner@1 requires it (:143), and the planner,
+  # cto and architect role views list it (strategy/alignment/agent_views.yaml:42,107,140).
+  # Record: docs/campaigns/12-10-26/autonomy/lanes/SV-ACTIVATION.md.
   - ref: l9.projection/strategic-value@1
     binding: governance/projection-bindings/strategic-value.yaml
     activation: explicit_task_requirement
