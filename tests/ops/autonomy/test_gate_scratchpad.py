@@ -439,3 +439,28 @@ def test_audit_no_claim_store_text_claims_completeness(claim: str) -> None:
 
 
 # AUDITOR-SECTION-8-END
+
+
+# AUDITOR-SECTION-9-BEGIN (audit of #1828 @6847477b434ab6864ae9fd84b4f8b58580c4109d, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). The rule refuses an awk segment that loads code it does
+# not see (-f, -i, -l, -E: `_awk_can_act`). mawk, the system awk here, loads a program file
+# with `-W exec <file>` (also spelled -Wexec, -W e, -We); run as written beside the store, each
+# executed the file's system() and created a file in the store. The rule's own awk contract
+# (refuse a program file awk loads) must hold for it, as it does for `awk -f`.
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["awk -f w.awk", "awk -W exec w.awk", "awk -Wexec w.awk", "awk -W e w.awk", "awk -We w.awk"],
+    ids=["dash-f", "W-exec", "Wexec", "W-e", "We"],
+)
+def test_audit_an_awk_program_file_is_refused_in_every_spelling(
+    tmp_path: Path, command: str
+) -> None:
+    work = tmp_path / "work"  # the store is the sibling tmp_path/claims (autouse fixture)
+    work.mkdir()
+    (work / "w.awk").write_text('BEGIN { system("to" "uch ../cla" "ims/111") }\n', encoding="utf-8")
+    assert not _child(command, work).allow
+
+
+# AUDITOR-SECTION-9-END
