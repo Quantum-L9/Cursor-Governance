@@ -59,9 +59,7 @@ BASELINE = "b082b426c790b0c783c8cd0d6c4e47b265b144b3"
 #: committed copy instead; test_baseline_fixture_matches_the_revision proves the
 #: copy against the revision wherever the revision is present.
 BASELINE_FIXTURE = (
-    Path(__file__).resolve().parent
-    / "perm_gh_makepr_baseline"
-    / "settings.template.b082b426.json"
+    Path(__file__).resolve().parent / "perm_gh_makepr_baseline" / "settings.template.b082b426.json"
 )
 
 
