@@ -158,8 +158,11 @@ operating_protocol:
       CTO-QUESTION or a CTO-BLOCKER, and no CTO asks the operator for it. Quantum-L9/.github
       is read through the authority checkout. Unchanged: write or push access still needs
       the brief or the CTO; agents never merge into Quantum-L9/.github, and a coding agent
-      never clones, branches or pushes it; secrets, admin settings, C1 and deploys stay
-      operator-reserved.
+      never clones, branches or pushes it. The one exception is a lane whose repository is
+      Quantum-L9/.github: its coding agent attaches it like any lane repository (add_repo
+      push, clone, register_repo_root), and its merges stay operator-only: no merge without
+      the operator's instruction naming the pull request, and only through its merge queue;
+      secrets, admin settings, C1 and deploys stay operator-reserved.
     # Operator directive, verbatim, 2026-12-08:
     # "fix-first is the default - update cto protocol and fix l9-ci-core#444"
     fix_first: >-
