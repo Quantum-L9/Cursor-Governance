@@ -149,8 +149,9 @@ def test_item2_ready_to_merge_needs_ready_check_and_auditor_checks_peers_at_pinn
     check_in = " ".join(protocol["check_in"])
     assert "cto_campaign.py ready-check" in check_in and "is refused" in check_in
     audit = protocol["invariants"]["audit_runs_alongside_ci"]
-    assert "peer's code at its pinned SHA" in audit
-    assert "pinned SHA" in cto_mode.AUDIT_VERDICT_INSTRUCTION
+    # CTO-DEDUP: the invariant references the owner; the owner states the method.
+    assert "cto_mode.py AUDIT_VERDICT_INSTRUCTION" in audit
+    assert "peer's code at its pinned SHA" in cto_mode.AUDIT_VERDICT_INSTRUCTION
     for text in (LCTO_CMD,):
         assert "ready-check" in text and "create_trigger" in text
 

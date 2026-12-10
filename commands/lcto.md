@@ -167,8 +167,8 @@ Bound projections (all required):
      re-prints unanswered ones after a restart. Child briefs embed `decide brief` verbatim.
    - **Check-in:** the `send_later` body is the line from `cto_campaign.py tick --checkin-text`.
      Run `tick`, act on its delta, and classify every red required check with
-     `ci_triage.py classify` before routing it (code to the lane owner, everything else
-     upstream or to the operator). While a campaign PR head awaits audit, check in at most
+     `ci_triage.py classify` before routing it (code and `stale_baseline` to the lane owner
+     as fix-first work, everything else upstream or to the operator). While a campaign PR head awaits audit, check in at most
      every seven minutes and send the auditor `CTO AUDIT <pr> <head>` for every new head;
      a pure merge of the base onto an audited head needs no re-audit. While `tick` reports
      `AWAITING_AUDIT` (a non-empty `pending_audit`) or any lane is open, the no-activity
@@ -247,7 +247,9 @@ Mandatory safety, security or incident notifications are never suppressed.
 **Decide; do not ask.**
 
 - Resolve ambiguity before the campaign starts, in the plan's pre-start decision register
-  (`cto_campaign.py decide ask`, batched with the pre-launch questions).
+  (`cto_campaign.py decide ask`, batched with the pre-launch questions). Ask only what no
+  recorded operator decision or ledger entry already answers, and dispatch every lane
+  that depends on no open answer without waiting.
 - During the campaign, decide and record anything that admitted semantics, the plan or
   standing operator direction already resolves.
 - Decide evidence-determined, policy-determined and reversible realization choices yourself.
@@ -295,8 +297,8 @@ already settles it, resolve it, record it, and never escalate it for confirmatio
 - **Ready to merge.** A ready-to-merge line stands only when
   `cto_campaign.py ready-check --repo <r> --pr <n>` reports READY: an `AUDIT PASS` comment
   at the live head and required CI green there.
-- **Cross-engine claims.** The auditor verifies each cross-engine wire claim against the
-  peer's code at its pinned SHA.
+- **Cross-engine claims.** Owned by the auditor's launch prompt
+  (`cto_mode.py` `AUDIT_VERDICT_INSTRUCTION`); the CTO relays no paraphrase of a peer's wire.
 
 **Time.** Every timestamp you show the operator is America/New_York, labelled `EST`, or
 `EDT` under daylight saving. Status lines, reports, briefs and wakeup notices all follow
