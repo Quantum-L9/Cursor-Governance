@@ -631,6 +631,7 @@ def _semantic_precheck(src: dict[str, Any]) -> list[str]:
             )
         _decision_authority(decision, src)
     _require_unknown_compile_shape(src)
+    _require_acceptance_bound(src)
     _require_register_keys(src, "risk", "risks", RISK_REQUIRED)
     _require_register_keys(src, "prohibited path", "prohibited_paths", PROHIBITED_PATH_REQUIRED)
     _require_unique_task_ids(src)
@@ -789,23 +790,125 @@ def normalize_task_validation(item: dict[str, Any], suffix: str) -> list[dict[st
                 "expected_result": "PASS",
             }
         )
-    acceptance = item.get("acceptance") or []
+    acceptance = [row for row in item.get("acceptance") or [] if isinstance(row, dict)]
     if not entries and acceptance:
-        entries.append(
-            {
-                "id": f"VAL-{suffix}",
-                "method": "inspection",
-                "command_or_inspection": str(acceptance[0]["statement"]).strip(),
-                "environment": ("planning" if item.get("id") == "TASK-001" else "local"),
-                "expected_result": "PASS",
-            }
-        )
+        # Every criterion, not only the first (W1-3): the rest used to vanish here.
+        for number, row in enumerate(acceptance, start=1):
+            entries.append(
+                {
+                    "id": f"VAL-{suffix}" if number == 1 else f"VAL-{suffix}-{number:02d}",
+                    "method": "inspection",
+                    "command_or_inspection": str(row.get("statement") or "").strip(),
+                    "environment": ("planning" if item.get("id") == "TASK-001" else "local"),
+                    "expected_result": "PASS",
+                }
+            )
     return entries
 
 
+def acceptance_binding_errors(item: dict[str, Any]) -> list[str]:
+    """Criteria of a writing task that no command validation proves (W1-3).
+
+    Witness REL20-NOTES: verify decides CONVERGED from command validations only,
+    so a criterion bound to none is prose nothing checks, and a run can converge
+    while failing it. Each criterion of a task that permits local_write must name,
+    in ``validation_ids``, at least one terminal (command, command_and_inspection
+    or external_adapter) validation of the same task. A read-only task is exempt.
+    """
+    if not _is_mutating_task(item):
+        return []
+    task_id = str(item.get("id") or "")
+    terminal = {
+        str(raw.get("id") or "").strip()
+        for raw in item.get("validation") or []
+        if isinstance(raw, dict)
+        and str(raw.get("id") or "").strip()
+        and _normalized_validation_method(raw, task_id) in _EXECUTABLE_VALIDATION_METHODS
+        and str(raw.get("command_or_inspection") or raw.get("command") or "").strip()
+    }
+    errors: list[str] = []
+    for row in item.get("acceptance") or []:
+        if not isinstance(row, dict):
+            continue
+        criterion = str(row.get("id") or "?")
+        statement = str(row.get("statement") or "").strip()
+        bound = [str(ref) for ref in row.get("validation_ids") or []]
+        if not bound:
+            errors.append(
+                f"task {task_id!r} acceptance {criterion!r} ({statement!r}) names no "
+                "validation_ids; bind it to the command validation(s) of this task that "
+                "prove it"
+            )
+            continue
+        unproven = [ref for ref in bound if ref not in terminal]
+        if unproven:
+            errors.append(
+                f"task {task_id!r} acceptance {criterion!r} names validation_ids {unproven} "
+                "that are not command validations of this task (an inspection yields no "
+                f"verdict); terminal validations: {sorted(terminal) or 'none'}"
+            )
+    return errors
+
+
+#: The campaign-source schema_version from which an unbound criterion is refused.
+#: 2.0.0 sources (the digest-pinned legacy campaigns and every copy of them) still
+#: compile unchanged (CTO ASSIGN W1-3); `acceptance_gate_findings` still names their
+#: unbound criteria for any caller that asks.
+ACCEPTANCE_BINDING_VERSION = "2.1.0"
+
+
+def _version_tuple(value: Any) -> tuple[int, ...]:
+    try:
+        return tuple(int(part) for part in str(value).split("."))
+    except ValueError:
+        return ()
+
+
+def acceptance_gate_findings(src: dict[str, Any]) -> tuple[bool, list[str]]:
+    """(refuse, findings) for the W1-3 acceptance binding under the version gate."""
+    findings = [
+        error
+        for task in src.get("tasks") or []
+        if isinstance(task, dict)
+        for error in acceptance_binding_errors(task)
+    ]
+    enforced = _version_tuple(src.get("schema_version")) >= _version_tuple(
+        ACCEPTANCE_BINDING_VERSION
+    )
+    return enforced and bool(findings), findings
+
+
+def _require_acceptance_bound(src: dict[str, Any]) -> None:
+    """Refuse, closed, at 2.1.0 every criterion no command validation proves."""
+    refuse, findings = acceptance_gate_findings(src)
+    if refuse:
+        raise CompileError(
+            "acceptance not bound to verification (a run could converge without it):\n  - "
+            + "\n  - ".join(findings)
+        )
+
+
 def _task_validations(item: dict[str, Any], suffix: str) -> list[dict[str, Any]]:
-    """Lower exactly the normalized ledger preflight already inspected."""
-    return normalize_task_validation(item, suffix)
+    """Lower exactly the normalized ledger preflight already inspected.
+
+    Each entry a criterion binds through ``acceptance[].validation_ids`` carries
+    the inverse, ``acceptance_ids``: the field the Controller's acceptance_bound
+    gate reads from the lock (W1-3, the verify half). An entry no criterion names
+    carries no such key, so a source with no binding keeps the gate dormant.
+    """
+    proves: dict[str, list[str]] = {}
+    for row in item.get("acceptance") or []:
+        if not isinstance(row, dict) or not str(row.get("id") or "").strip():
+            continue
+        for ref in row.get("validation_ids") or []:
+            ids = proves.setdefault(str(ref), [])
+            if str(row["id"]) not in ids:
+                ids.append(str(row["id"]))
+    entries = normalize_task_validation(item, suffix)
+    for entry in entries:
+        if proves.get(entry["id"]):
+            entry["acceptance_ids"] = list(proves[entry["id"]])
+    return entries
 
 
 def _task_kernel_profile(item: dict[str, Any]) -> str:

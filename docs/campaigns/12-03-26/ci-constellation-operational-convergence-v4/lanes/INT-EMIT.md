@@ -15,7 +15,7 @@
 - State: MERGED (as of 2026-12-08; evidence `evidence/RECONCILE-2026-12-08.md`)
 - l9-ci-debt-intelligence#126: merged as `31a8da77e98926837f8e96258891038b92110779` into main; PR head `ad64fee77acc7608bda8cb2cc002083b749b9da5`
 
-## Frontier (amendment A3)
+## Frontier (amendment A4)
 
 - Rank: 5 (with INT-EMIT)
 - Objective: Executable, evidence-selected prevention candidates (never fingerprints, D22)

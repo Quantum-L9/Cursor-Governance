@@ -1,0 +1,343 @@
+schema: l9.product-topology/v1
+product:
+  id: l9.cognitive-runtime
+  kind: dependency
+  archetype_ref: l9.dependency-archetype/semantic-subsystem@1
+  name: l9-cognitive-runtime-next
+  versioning_family: semantic_version
+  status: candidate
+identity:
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  semantic_scope: mission_bound_cognitive_demand
+  canonical_repository: Quantum-L9/l9-cognitive-runtime-next
+  dimensions:
+    product:
+      identity_ref: l9.product/l9-cognitive-runtime
+    release:
+      identity_ref: l9.release/l9-cognitive-runtime
+  resolution:
+    contract_ref: l9.contract/identity-resolution@1
+    assertion_schema_ref: l9.schema/identity-assertion@1
+    unknown_policy: fail_closed
+    evidence_source_refs: []
+  identity_contract_refs:
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+purpose:
+  statement: Determine and evaluate the applicable cognitive and contextual requirements of an externally resolved
+    mission at its current decision boundary, identify the gap between required intelligence and demonstrated
+    available context, and produce the smallest actionable preparation delta for automatic external fulfillment
+    and delivery without expanding authority.
+  primary_responsibility: Generic, deterministic demand, applicability, and coverage relative to owner-resolved
+    requirements for the supplied role, domain, mission, and decision. Improve preparation and alignment without
+    claiming complete real-world knowledge, correct reasoning, authorization, task execution, or independent
+    acceptance.
+  capability_refs:
+  - l9.cognitive-runtime.capability/mission-demand
+  objectives:
+  - Make existing cognitive capabilities reusable through explicit mission demand and verified coverage
+  - Minimize additional context and avoid repeated work without discarding mandatory requirements
+  - Prove net value relative to the current host and skill baseline
+  - Make the right intelligence available before the decision or action that needs it, rather than requiring
+    an agent to remember to search.
+  - Support dynamic role-, domain-, mission-, and decision-specific composition without embedding any consuming
+    domain in Cog.
+  - 'Enable prevention-first learning: reduce recurrence of applicable learned failures and expensive retrospective
+    correction through independently measured consumer outcomes.'
+  non_goals:
+  - Natural-language intent interpretation as authoritative truth
+  - Strategic action selection or architectural judgment
+  - A second capability catalog, semantic compiler, authority resolver, or projection producer
+  - Context retrieval, memory writes, source-of-truth acquisition, or provider selection
+  - Host binding, mode activation, permission checks as an authority owner, or delegation
+  - Agent orchestration, scheduling, execution, publication, deployment, or merge
+  - Durable state, hosted service, database, graph, new transport, or LLM in the deterministic core
+  - Migration of the donor's historical constitutional kernels or fixed phase doctrine
+  - Node runtime or Gate registration during this campaign
+  - Rebirth by migrating the legacy implementation wholesale
+  - Hardcoded agent roles, domain rules, named provider integrations, a second intelligence corpus, or a global
+    context registry.
+  - Guaranteeing model attention or correctness merely because content was retrieved or delivered.
+  - A standalone Cog plugin server, alternative Gate, or Cog-owned host hook; a consumer may expose Cog-backed
+    context through its own authorized interface.
+boundary:
+  owns:
+  - Relation between declared mission requirements and independently verified applicable coverage
+  - Derived residual demand for requirements that are not demonstrated satisfied
+  - Preservation of requirement, satisfaction predicate, source and witness association
+  - Re-evaluation when material mission or demand coordinates change
+  - Deterministic, bounded task-specific result representation
+  - Compose the applicable declared baseline, role, domain, mission, current decision, and transitive capability
+    requirements from supplied verified coordinates; preserve unknown conditions.
+  - Distinguish requirement demand, usable evidence, context not yet delivered, demonstrated delivery, and
+    execution/acceptance evidence; output only the relevant preparation delta.
+  - Recompute demand after material changes and evaluate externally fulfilled context repeatedly without owning
+    retrieval or session state.
+  does_not_own:
+  - global_semantics
+  - semantic_projection_and_lowering
+  - resolved_mission_intent
+  - host_skill_binding_and_authorization
+  - capability_and_requirement_resolution
+  - evidence_and_source_authenticity
+  - context_acquisition
+  - independent_outcome_assessment
+  - campaign_continuity
+  - Gate transport, runtime registration or routing
+  - provider identity, host lifecycle or independent runtime identity
+  - failure_corpus_or_learning_promotion
+  - world_model_or_relationship_inference
+  - source_capability_discovery_and_route_selection
+  - hook_invocation_or_context_injection
+  - agent_behavior_attribution_or_effectiveness_authority
+  authority_boundary_refs:
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/derived-artifact@1
+requirements:
+  contract_refs:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/requirement-resolution@1
+  - l9.contract/semantic-resolution@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/unknown-and-degradation@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/hard-constraint@1
+  - l9.contract/derived-artifact@1
+  hard_constraints:
+  - Cog consumes existing verified records and applicable resolution results; it does not treat untrusted labels,
+    raw memory, a provider name, or its own deterministic output as proof of authority or permission.
+  - Use existing requirement, capability and resolution semantics; do not create global meaning.
+  - Mandatory baseline and hard requirements are non-compensable; explicit missing applicability cannot be
+    ignored.
+  - No side effects or network, LLM, ambient mutable state, provider SDK, scheduler, or persistent store in
+    the deterministic core.
+  - Same exact effective semantic inputs produce equivalent canonical outputs; preserve requirement provenance.
+  - Preparation is not permission, invocation, completion, semantic admission, or independent acceptance.
+  - Do not register Gate actions or deploy an independent runtime.
+  - Do not copy or reactivate historical constitutional kernels.
+  - 'Generic core: role, domain, mission and decision are supplied semantic coordinates and owner-declared
+    applicability predicates, not built-in coding, architecture, CI, customer or provider vocabulary.'
+  - Separate requirements needed for the current decision from requirements whose evidence can only exist after
+    execution; retain later obligations without requiring their future outcomes before preparation.
+  - Context source availability, retrieval, verified evidence, and delivery to the current active context are
+    distinct; none proves actual application or correct behavior.
+  - For adopted governed agent use, the consuming host must invoke Cog automatically at defined decision boundaries;
+    agent memory or a discretionary prompt cannot be the sole trigger.
+  - External fulfillment is read-only for context acquisition and scoped to the authenticated consumer; only
+    owner-verified inputs can satisfy hard demand. Unavailable, denied, stale, incompatible, conflicting, incomplete
+    or undelivered material remains explicit.
+  - Unknown or unsupported mandatory preparation blocks only the affected decision under the governing host
+    policy; optional advisory enrichment must not grant or relax permission.
+  - A change in relevant scope, authorization, governing coordinates, applicability or active context invalidates
+    affected reuse; no silent stale coverage after compaction or changed grants.
+  - Use context and outcomes as evidence for external owner learning; Cog must not promote lessons, alter policy,
+    expand grants, or self-certify prevention.
+  soft_objectives:
+  - Minimize incremental cognitive preparation cost after hard requirements are met
+  - Reuse existing mechanisms before adding local code or global law
+  - Reduce repeated retrieval, context tokens, latency and unnecessary inference through exact-coordinate reuse
+    and delta delivery.
+  - Maximize independently observed first-attempt correctness and prevention of learned errors per unit of
+    consumer cost, rather than maximizing context volume or number of rules.
+capabilities:
+  provides:
+  - capability_ref: l9.cognitive-runtime.capability/mission-demand
+    contract_refs:
+    - l9.cognitive-runtime.contract/mission-demand@1
+  requires: []
+consumption:
+  model: local_composition
+  public_entry_modes:
+  - python_api
+  invocation_contract_refs:
+  - l9.cognitive-runtime.contract/mission-demand@1
+  consumer_requirements:
+  - Externally resolved mission and exact authorized scope; role, domain and current decision coordinates;
+    verified applicable baseline, owner-resolved declarations and evidence. Caller owns authentication, authorization
+    and acquisition.
+  - Adopted governed agents use a host-owned automatic hook at mission/role assignment, each turn, before consequential
+    actions, after context compaction, and on material change or observed failure. A host may reuse unchanged
+    results only with exact effective inputs, current evidence and delivery state; otherwise evaluate again.
+  - Hosts fulfill demand using authorized existing source interfaces, preferably in parallel when independent;
+    return evidence and re-evaluate until applicable preparation is fulfilled or a bounded terminal limitation
+    is reported.
+  - Host delivers the smallest useful verified context delta and supplies observable delivery evidence; preserve
+    required context on compaction or role/mission changes. Host enforces mandatory preparation where required
+    by governing policy.
+  - A remote consumer may use a compatible authenticated MCP/plugin facade implemented by an existing host
+    such as Ops-MCP; the host locally composes the same Cog dependency. No Cog-owned remote invocation or implicit
+    Gate registration. Remote invocation or hook support is a consumer qualification, not a property of Cog.
+  - Use canonical transport and Gate for remote Node capabilities when applicable; local dependencies and authoritative
+    projections retain their native governed interfaces. No direct database access or alternative routing authority
+    is delegated to Cog.
+  - An unavailable optional source or unsupported automatic hook must be reported accurately. Standalone local
+    compilation and dependency birth are independent of live multi-source integration and mandatory adoption.
+  forbidden_consumption_modes:
+  - remote_invocation_as_canonical_consumption
+  - implicit_gate_registration
+  - agent_prompt_as_semantic_authority
+deployment:
+  model: consumer_bound_artifact
+  deployment_unit: python_package
+  runtime_boundary: consumer_process
+  scaling_boundary: consumer_owned
+  failure_boundary: consumer_owned
+  upgrade_boundary: exact_dependency_release_binding
+  artifact_forms:
+  - python_package
+  deployment_constraints:
+  - No independent service, Node, runtime identity, Gate registration, Docker or hosted deployment is required.
+architecture:
+  required_pattern_refs:
+  - l9.pattern/dependency-package@1
+  optional_pattern_refs:
+  - l9.pattern/reference-model-conformance@1
+  structural_constraints:
+  - Pure semantic core; public local API; caller supplies verified records and fulfills demand externally.
+  - No new capability resolver, projection compiler, registry, control plane, scheduler, agent framework or
+    context acquisition service.
+  - Do not choose a deployment topology to justify retaining the donor.
+  - Host-facing requirements specify the automatic plan/fulfill/re-evaluate/deliver loop; they do not introduce
+    a Cog service or a new workflow engine. External consumer resolves all capabilities and owns session lifecycle.
+  - Same pure local contract supports arbitrary consuming domains and future sources through verified owner-declared
+    requirement/evidence semantics; no source-specific core branches.
+  - 'Preserve one-way composition: local hosts and any qualified Ops-MCP successor may import Cog; Cog never
+    imports those hosts, Memory, CEG, Gate or CI implementations.'
+contracts:
+  public:
+  - l9.cognitive-runtime.contract/mission-demand@1
+  consumed:
+  - l9.contract/requirement-resolution@1
+  - l9.contract/semantic-resolution@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/unknown-and-degradation@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/hard-constraint@1
+  - l9.contract/derived-artifact@1
+  produced: []
+  required:
+  - l9.contract/requirement-resolution@1
+  - l9.contract/semantic-resolution@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/unknown-and-degradation@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/hard-constraint@1
+  - l9.contract/derived-artifact@1
+interfaces:
+  public_programmatic_surfaces:
+  - id: mission_demand
+    capability_ref: l9.cognitive-runtime.capability/mission-demand
+    contract_ref: l9.cognitive-runtime.contract/mission-demand@1
+  actions: []
+ports:
+  inbound:
+  - port_ref: l9.cognitive-runtime.port/mission-demand
+    contract_refs:
+    - l9.cognitive-runtime.contract/mission-demand@1
+    capability_ref: l9.cognitive-runtime.capability/mission-demand
+  outbound: []
+adapters:
+  inbound: []
+  outbound: []
+relationships:
+  products: []
+  relationship_constraints:
+  - Existing semantic and evidence sources are supplied externally; no new runtime dependency on their providers
+    is asserted.
+  - Build-time Semantic Compiler consumption is not runtime ownership or a mandatory Cog-to-compiler network
+    call.
+  - 'Potential integrations are consumer-owned and conditional: no new hard runtime dependency on Ops-MCP,
+    Memory, CEG, Topology, CI providers or a specific agent host.'
+  - Ops-MCP is a candidate external fulfillment and MCP delivery host, not an authority owner, mandatory Cog
+    dependency, or replacement for Gate. Its modernization, retirement assessment, and legacy-consumer migration
+    are separate owner work.
+  - Independent providers may fulfill the same declared need only through compatible, scoped, verified evidence;
+    do not infer interchangeable semantics from a shared label.
+providers:
+  allowed: []
+  prohibited:
+  - llm_in_deterministic_core
+  - provider_as_semantic_owner
+  - external_context_acquisition_inside_core
+  provider_independence_required: true
+state:
+  owns_authoritative_state: false
+  persistence_ports: []
+  cache_authority: none
+runtime:
+  participation_model: consumer_bound_dependency
+  process_model: consumer_owned_process
+  resource_model: consumer_owned
+communication:
+  constellation_boundary_required: false
+  transport_contract_refs: []
+  forbidden_paths:
+  - gate_registration
+  - remote_agent_gateway
+  - implicit_constellation_identity
+effects:
+  effect_classes:
+  - derived_artifact_production
+  consequential_operations: []
+admission:
+  subject: exact_product_topology
+  authority_ref: l9.authority/product-admission
+  requirements:
+  - Explicit operator acceptance of identity and local-composition ProductKind; exact owner semantics; resolved
+    ProductManifest; compatible local package; independently verified conformance; explicit admission by applicable
+    authority.
+  decision_ref: null
+lifecycle:
+  family_ref: product_topology
+  applicable_state_refs:
+  - candidate
+  - admission_evaluated
+  - awaiting_authority
+  - admitted
+  - published
+  - current
+  - superseded
+  - retired
+conformance:
+  profile_refs: []
+  required_classes:
+  - core
+  final_conformance_required: true
+build:
+  compilation_profile_ref: l9.compilation/product-build@1
+  source_owned_surfaces:
+  - product-topology.yaml
+  - repository-spec.yaml
+  - workflow-spec.yaml
+  generated_surfaces:
+  - Only outputs proven realizable by admitted or qualified explicit compiler bindings
+provenance:
+  authority_ref: Quantum-L9/l9-cognitive-runtime-next
+  source_revision: 50621935a3b745c52313f443fd802212b6a5daa9
+  source_refs:
+  - Quantum-L9/l9-cognitive-runtime@50621935a3b745c52313f443fd802212b6a5daa9:docs/CONTEXT_PLANNING_BRIDGE.md
+  - Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
+  - Quantum-L9/.github@7ed3ac561c24443b4d687511beab8be940ef527f
+  - Quantum-L9/L9-Ops-MCP@e372d303ee03cefc56f0179098eb6a2ebb011257:docs/integrations/HYDRATOR_INTEGRATION.md
+  current_revision: l9.cognitive-runtime.root/product-topology@candidate-0.3
+unknowns:
+  material:
+  - 'U03: Exact native WorkflowSpec/RepositorySpec owner authority and workflow contract coordinate support
+    at the selected engine and factory pin.'
+  - 'U04: Cog-local capability/effect-class ownership and independent conformance profile and native target-binding
+    closure.'
+  - 'U07: Native representation and compilation of decision-scoped applicability, staged satisfaction predicates
+    and observed context delivery must be qualified against the existing requirement/contract vocabulary; do
+    not invent a global primitive to avoid a compiler gap.'
+  non_material:
+  - Live host hook support, remote MCP deployment, and actual Memory, CEG, CI and future-source integrations
+    are adoption proof obligations; not required for isolated core birth.
+  - Ops-MCP host selection is proposed; resolve live consumer inventory, security migration and comparison
+    with other qualified hosts before production adoption.
+  - The operational L9 world-model placement is pending cross-owner decision; Cog does not depend on a particular
+    graph store or topology publication destination.

@@ -14,7 +14,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-core#419: merged as `a52254e48c272bb02ea2c339246ace91d11bf233` into main; PR head `9000d3a31ca3252e3544176e1240b92b646fd0e7`, audited head `9000d3a31ca3252e3544176e1240b92b646fd0e7`
 
-## Frontier (amendment A3)
+## Frontier (amendment A4)
 
 - Rank: 4 (with CORE-419, CORE-SHADOW, SDK-154, S-MYPY)
 - Objective: Core/SDK stabilization, no consumer ripple (D19)
