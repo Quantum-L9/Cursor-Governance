@@ -1,0 +1,345 @@
+"""SUPERSEDE-VERIFY: a later AUDIT PASS clears an earlier FAIL only when it is verified.
+
+Witness: l9-state#14 @9acc6daa, where ready-check refused a legitimate later PASS with
+SUPERSEDE_IDENTITY_UNVERIFIED because no verifier existed. The four conditions: the same
+registered auditor, the live head, posted after the FAIL, a grant matching a recorded
+decision. Everything else keeps refusing.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+
+import audit_verdict as av  # noqa: E402
+import campaign_pack  # noqa: E402
+import merge_policy as mp  # noqa: E402
+import supersede_verify as sv  # noqa: E402
+
+REPO = "Quantum-L9/l9-state"
+PR = 14
+HEAD = "9" * 40
+OLD_HEAD = "8" * 40
+AUDITOR = "session_AUD1"
+OTHER = "session_AUD2"
+TEST_PATH = "tests/test_state_audit.py"
+TEST_BYTES = b"def test_state():\n    assert True\n"
+TEST_SHA = hashlib.sha256(TEST_BYTES).hexdigest()
+FILES = {
+    "Repo.mk": b"REPO_TEST_FAST_PATHS := \\\n\ttests\n",
+    "pyproject.toml": (
+        b'[tool.pytest.ini_options]\naddopts = "--import-mode=importlib"\ntestpaths = ["tests"]\n'
+    ),
+    TEST_PATH: TEST_BYTES,
+}
+DECISION = {
+    "id": "CA-D20",
+    "asked_at": "2026-12-09T20:00:00Z",
+    "question": "May the scope-only finding be cleared?",
+    "options": [{"key": "a", "text": "clear it"}],
+    "recommended": "a",
+    "state": "answered",
+    "answer": "a: clear the scope-only finding",
+    "answered_at": "2026-12-09T21:00:00Z",
+    "supersedes": None,
+}
+
+
+@pytest.fixture(autouse=True)
+def _lane_spec_is_published(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        campaign_pack,
+        "check",
+        lambda repo, path, commit, client: campaign_pack.PackSpec(repo, path, commit),
+    )
+
+
+def _comment(
+    verdict: str, comment_id: int, created_at: str, *, auditor: str = AUDITOR, head: str = HEAD
+) -> dict[str, Any]:
+    body = [
+        f"AUDIT {verdict} {REPO}#{PR}@{head}",
+        "",
+        f"Auditor: {auditor}",
+        f"Required CI at {head}: 1/1 success",
+        f"Lane spec: {REPO}:docs/lane.md@{'f' * 40}",
+    ]
+    if verdict == "PASS":
+        body += ["", "Audit tests:", f"- {TEST_PATH} sha256:{TEST_SHA}"]
+    return {
+        "id": comment_id,
+        "created_at": created_at,
+        "issue_url": f"https://api.github.com/repos/{REPO}/issues/{PR}",
+        "body": "\n".join(body),
+    }
+
+
+def _fail_then_pass(
+    *,
+    fail_at: str = "2026-12-09T22:00:00Z",
+    pass_at: str = "2026-12-09T22:30:00Z",
+    fail_auditor: str = AUDITOR,
+    pass_auditor: str = AUDITOR,
+    grant: str = "CA-D20",
+) -> list[dict[str, Any]]:
+    fail = _comment("FAIL", 20, fail_at, auditor=fail_auditor)
+    granted = _comment("PASS", 21, pass_at, auditor=pass_auditor)
+    granted["body"] += f"\nSupersedes: 20\nGrant: {grant} — the scope-only finding"
+    return [fail, granted]
+
+
+class Fakes:
+    def __init__(self, comments: list[dict[str, Any]]) -> None:
+        self.comments = comments
+
+    def pull_head(self, repo: str, pr: int) -> str:
+        return HEAD
+
+    def issue_comments(self, repo: str, pr: int) -> list[dict[str, Any]]:
+        return self.comments
+
+    def required_contexts(self, repo: str, pr: int) -> list[str]:
+        return ["ci"]
+
+    def context_states(self, repo: str, sha: str) -> dict[str, str]:
+        return {"ci": "success"}
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        return FILES.get(path)
+
+
+def _verifier(
+    registered: set[str] | None = frozenset({AUDITOR}),  # type: ignore[assignment]
+    decisions: list[dict[str, Any]] | None = None,
+) -> sv.SupersedeVerifier:
+    ledger = [DECISION] if decisions is None else decisions
+    return sv.SupersedeVerifier(
+        lambda: None if registered is None else set(registered), lambda: ledger
+    )
+
+
+def _evaluate(comments: list[dict[str, Any]], verifier: Any) -> mp.Precondition:
+    fakes = Fakes(comments)
+    return mp.evaluate(
+        REPO,
+        PR,
+        HEAD,
+        verdict_client=fakes,
+        checks_client=fakes,
+        tree_client=fakes,
+        supersede_verifier=verifier,
+    )
+
+
+def _codes(result: mp.Precondition) -> list[str]:
+    return [finding.code for finding in result.findings]
+
+
+def _record(
+    verdict: str, comment_id: int, issued_at: str, *, auditor: str = AUDITOR, head: str = HEAD
+) -> av.VerdictRecord:
+    return av.VerdictRecord(
+        repo=REPO,
+        pr=PR,
+        head_sha=head,
+        verdict=verdict,
+        auditor=auditor,
+        comment_id=comment_id,
+        issued_at=issued_at,
+        supersedes=20 if verdict == "PASS" else None,
+        grant=av.Grant("CA-D20", "scope") if verdict == "PASS" else None,
+    )
+
+
+# ---------------------------------------------------------------- accepted
+
+
+def test_a_verified_supersede_clears_the_fail() -> None:
+    result = _evaluate(_fail_then_pass(), _verifier())
+    assert result.met, result.findings
+    assert result.verdict_comment == 21
+
+
+def test_without_a_verifier_the_supersede_still_refuses() -> None:
+    result = _evaluate(_fail_then_pass(), None)
+    assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED]
+
+
+# ---------------------------------------------------------------- refused
+
+
+def test_a_different_auditor_is_refused() -> None:
+    result = _evaluate(_fail_then_pass(pass_auditor=OTHER), _verifier({AUDITOR, OTHER}))
+    assert not result.met
+    why = _verifier({AUDITOR, OTHER})(
+        REPO,
+        PR,
+        HEAD,
+        _record("PASS", 21, "2026-12-09T22:30:00Z", auditor=OTHER),
+        _record("FAIL", 20, "2026-12-09T22:00:00Z"),
+    )
+    assert why is not None and "only the same auditor" in why
+
+
+def test_an_unregistered_poster_is_refused() -> None:
+    result = _evaluate(_fail_then_pass(), _verifier({OTHER}))
+    assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED]
+    assert "not an auditor registered" in result.findings[0].detail
+
+
+def test_a_stale_head_is_refused() -> None:
+    why = _verifier()(
+        REPO,
+        PR,
+        HEAD,
+        _record("PASS", 21, "2026-12-09T22:30:00Z", head=OLD_HEAD),
+        _record("FAIL", 20, "2026-12-09T22:00:00Z", head=OLD_HEAD),
+    )
+    assert why is not None and "not at the live head" in why
+
+
+def test_a_pass_posted_before_the_fail_is_refused() -> None:
+    result = _evaluate(
+        _fail_then_pass(fail_at="2026-12-09T22:30:00Z", pass_at="2026-12-09T22:00:00Z"),
+        _verifier(),
+    )
+    assert not result.met
+    why = _verifier()(
+        REPO,
+        PR,
+        HEAD,
+        _record("PASS", 21, "2026-12-09T22:00:00Z"),
+        _record("FAIL", 20, "2026-12-09T22:30:00Z"),
+    )
+    assert why is not None and "not after the FAIL" in why
+
+
+@pytest.mark.parametrize("registry", ["none", "raises"])
+def test_an_undeterminable_identity_is_refused(registry: str) -> None:
+    if registry == "none":
+        verifier = _verifier(None)
+    else:
+
+        def boom() -> set[str]:
+            raise RuntimeError("git ls-tree timed out")
+
+        verifier = sv.SupersedeVerifier(boom, lambda: [DECISION])
+    result = _evaluate(_fail_then_pass(), verifier)
+    assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED]
+    assert "undeterminable" in result.findings[0].detail
+
+
+@pytest.mark.parametrize(
+    ("ledger", "fragment"),
+    [
+        ([], "not a recorded decision"),
+        ([{**DECISION, "state": "pending", "answer": None}], "not answered"),
+        ([{**DECISION, "state": "retracted"}], "not answered"),
+        ([{**DECISION, "answered_at": "2026-12-09T23:00:00Z"}], "not before comment 21"),
+    ],
+    ids=["unrecorded", "pending", "retracted", "answered-after"],
+)
+def test_a_grant_not_matching_a_recorded_decision_is_refused(
+    ledger: list[dict[str, Any]], fragment: str
+) -> None:
+    result = _evaluate(_fail_then_pass(), _verifier(decisions=ledger))
+    assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED]
+    assert fragment in result.findings[0].detail
+
+
+def test_a_verifier_fault_is_refused() -> None:
+    def broken(*_args: Any) -> str | None:
+        raise RuntimeError("boom")
+
+    result = _evaluate(_fail_then_pass(), broken)
+    assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED]
+
+
+# ---------------------------------------------------------------- the registry at a verified sha
+
+
+def _git(root: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", *args],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def _grants(*sessions: str) -> str:
+    return json.dumps(
+        {
+            "schema": "l9.cto-grants/v1",
+            "campaign": "STATE-01",
+            "grants": [],
+            "auditors": [
+                {
+                    "session": session,
+                    "cto_session": "session_CTO1",
+                    "author": "Claude <noreply@anthropic.com>",
+                    "brief_sha256": "a" * 64,
+                }
+                for session in sessions
+            ],
+        }
+    )
+
+
+def test_the_registry_names_cto_registered_auditors_only(tmp_path: Path) -> None:
+    root = tmp_path / "gov"
+    (root / "docs" / "campaigns" / "STATE-01").mkdir(parents=True)
+    _git(tmp_path, "init", "-q", "-b", "main", str(root))
+    grants = root / "docs" / "campaigns" / "STATE-01" / "cto-grants.json"
+    grants.write_text(_grants(AUDITOR))
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "register auditor\n\nClaude-Session: https://x/session_CTO1")
+    grants.write_text(_grants(AUDITOR, OTHER))
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "self-register\n\nL9-Session-Role: auditor")
+    sha = _git(root, "rev-parse", "HEAD")
+    assert sv.registered_auditor_sessions(root, sha) == {AUDITOR}
+    assert sv.registered_auditor_sessions(root, "0" * 40) is None
+
+
+def test_an_unverifiable_main_registers_no_one(tmp_path: Path) -> None:
+    verifier = sv.SupersedeVerifier.for_governance(tmp_path, lambda: [DECISION])
+    result = _evaluate(_fail_then_pass(), verifier)
+    assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED]
+    assert "undeterminable" in result.findings[0].detail
+
+
+def test_ready_check_hands_its_verifier_to_the_merge_precondition(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import cto_campaign  # noqa: PLC0415 - sibling module
+
+    seen: dict[str, Any] = {}
+
+    def evaluate(*_args: Any, **kwargs: Any) -> mp.Precondition:
+        seen.update(kwargs)
+        return mp.Precondition(repo=REPO, pr=PR, head_sha=HEAD)
+
+    monkeypatch.setattr(mp, "evaluate", evaluate)
+    verifier = _verifier()
+    cto_campaign.ready_check(
+        REPO,
+        PR,
+        fetch=lambda repo, pr: {"state": "open", "head": HEAD},
+        verdict_client=object(),
+        checks_client=object(),
+        merge_facts=object(),
+        all_checks=lambda repo, sha: [],
+        supersede_verifier=verifier,
+    )
+    assert seen["supersede_verifier"] is verifier
