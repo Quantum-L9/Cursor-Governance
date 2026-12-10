@@ -33,6 +33,7 @@ def _write_private_json(path: Path, payload: dict) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     payload_text = json.dumps(payload, indent=2) + "\n"
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    # nosemgrep: l9.baseline.python.broad-except -- cleanup, then re-raise
     try:
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:

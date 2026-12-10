@@ -143,6 +143,7 @@ def read_role(session_id: str, home: Path | None = None) -> dict[str, Any] | Non
 
 def is_child(session_id: str | None = None, home: Path | None = None) -> bool:
     """True only for a session that registered as a swarm child. Never raises."""
+    # nosemgrep: l9.baseline.python.broad-except -- role probe never raises
     try:
         record = read_role(current_session_id(session_id), home)
     except Exception:  # noqa: BLE001 - a role probe never breaks a hook
@@ -151,6 +152,7 @@ def is_child(session_id: str | None = None, home: Path | None = None) -> bool:
 
 
 def child_record(session_id: str | None = None, home: Path | None = None) -> dict[str, Any]:
+    # nosemgrep: l9.baseline.python.broad-except -- role probe never raises
     try:
         record = read_role(current_session_id(session_id), home)
     except Exception:  # noqa: BLE001
@@ -160,6 +162,7 @@ def child_record(session_id: str | None = None, home: Path | None = None) -> dic
 
 def reporting_cto_record(session_id: str | None = None, home: Path | None = None) -> dict[str, Any]:
     """The record of a CTO that reports to a master CTO, or {}. Never raises."""
+    # nosemgrep: l9.baseline.python.broad-except -- role probe never raises
     try:
         record = read_role(current_session_id(session_id), home)
     except Exception:  # noqa: BLE001 - a role probe never breaks a hook
@@ -170,6 +173,7 @@ def reporting_cto_record(session_id: str | None = None, home: Path | None = None
 def role_of(session_id: str | None = None, home: Path | None = None) -> str | None:
     """``swarm_child`` | ``cto`` | ``auditor``, ``None`` when unregistered, ``unknown``
     when a record file exists but cannot be read as this session's record. Never raises."""
+    # nosemgrep: l9.baseline.python.broad-except -- role probe never raises
     try:
         sid = current_session_id(session_id)
         if not sid:
@@ -203,6 +207,7 @@ def cto_session_mode(
     a CTO.
     """
     sid = current_session_id(session_id)
+    # nosemgrep: l9.baseline.python.broad-except -- role probe never raises
     try:
         import cto_mode  # noqa: PLC0415 - cto_mode imports this module; loaded lazily
 
@@ -2017,6 +2022,7 @@ def recorded_instruction(
     wanted = (instruction_id or "").strip()
     if not wanted:
         return None
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable store: no instruction
     try:
         import operator_merge_instruction as omi  # noqa: PLC0415 - sibling, loaded when used
 

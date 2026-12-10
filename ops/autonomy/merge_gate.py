@@ -1737,6 +1737,7 @@ def _forces_push(command: str) -> bool:
     (an alias) is still judged by the pattern on its own command (fail closed), and a
     command the parser cannot read falls back to the pattern on the whole line.
     """
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable: wider old rule
     try:
         commands = unwrap_command(strip_heredoc_bodies(command)).commands
     except Exception:  # noqa: BLE001 - an unreadable command keeps the old, wider rule
@@ -1790,6 +1791,7 @@ def _guardrail_destroys(command: str) -> bool | None:
     except ImportError:  # pragma: no cover - package import
         from ops.autonomy import git_guardrails  # type: ignore[no-redef]
     probe = git_guardrails.StaticProbe(published_head=False, unique_commits=False, lease_known=True)
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable: old patterns judge
     try:
         decision = git_guardrails.evaluate_command(
             command, git_guardrails.GuardContext(env={}, probe=probe)
@@ -1873,6 +1875,7 @@ def _executes_never_waived(command: str) -> bool:
         return True
     if any(patterned(body) for body in _expanding_heredoc_bodies(command)):
         return True
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable: wider old rule
     try:
         unwrapped = unwrap_command(command)
     except Exception:  # noqa: BLE001 - an unreadable command keeps the old, wider rule

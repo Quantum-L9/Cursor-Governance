@@ -62,6 +62,7 @@ def open_runtime(workspace: Path) -> tuple[StateDB, EventLedger]:
     except StateError as exc:
         raise ControllerError(str(exc), error_code=exc.error_code) from exc
     ledger = EventLedger(workspace / "ledger" / "events.jsonl", anchor_store=db)
+    # nosemgrep: l9.baseline.python.broad-except -- close, then re-raise
     try:
         reconcile_runtime(db, ledger, workspace)
     except Exception:

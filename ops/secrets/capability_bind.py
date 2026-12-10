@@ -139,6 +139,7 @@ def _listed_vault_names(env: Mapping[str, str] | None = None) -> frozenset[str]:
     if _VAULT_NAMES is not None:
         return _VAULT_NAMES
     listed: set[str] = set()
+    # nosemgrep: l9.baseline.python.broad-except -- listing fault: use mirror
     try:
         profile = _machine_profile() if env is None else _machine_profile(env)
         if profile is None:

@@ -208,6 +208,7 @@ def _derived_agent_id() -> str:
     The fallback used to be the literal ``cursor``, so every Claude Code publish
     fact was tagged ``agent:cursor``. Derivation comes first; "" when unknown.
     """
+    # nosemgrep: l9.baseline.python.broad-except -- never blocks a publish
     try:
         if str(OWN_ROOT) not in sys.path:
             sys.path.insert(0, str(OWN_ROOT))

@@ -63,6 +63,7 @@ def verified_main(root: Path, remote: str = "origin") -> str | None:
         import first_publication_gate as fpg  # noqa: PLC0415
     except ImportError:  # pragma: no cover - package import
         from ops.autonomy import first_publication_gate as fpg  # noqa: PLC0415
+    # nosemgrep: l9.baseline.python.broad-except -- unverifiable main: nothing
     try:
         shared = getattr(fpg, "verified_remote_main", None)
         if callable(shared):
@@ -173,6 +174,7 @@ class SupersedeVerifier:
 
     def _registry(self) -> set[str] | None:
         if not self._read:
+            # nosemgrep: l9.baseline.python.broad-except -- unreadable registry: no one
             try:
                 self._cache = self._registered()
             except Exception:  # noqa: BLE001 - an unreadable registry registers no one

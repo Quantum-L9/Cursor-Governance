@@ -75,6 +75,7 @@ def verified_pec_worker(roots: list[str], environ: dict[str, str] | None = None)
     flag such as ``L9_PE_WORKER=1`` is not evidence and is never read.
     """
     env = dict(os.environ if environ is None else environ)
+    # nosemgrep: l9.baseline.python.broad-except -- fault is not verified
     try:
         hook = _load(_PE_AUTHORITY / "worker_effect_hook.py", "session_debt_pe_effect_hook")
         authority = hook.recorded_authority(hook.claimed_authority(env))
