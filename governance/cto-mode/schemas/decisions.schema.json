@@ -58,7 +58,19 @@
           "type": "string",
           "minLength": 1
         },
-        "retracted_reason": { "type": "string", "minLength": 1 }
+        "retracted_reason": { "type": "string", "minLength": 1 },
+        "supersede_target": {
+          "description": "SUPERSEDE-VERIFY: the one AUDIT FAIL this decision may clear, and the option whose answer clears it. A later PASS citing this decision supersedes that FAIL only when it is on this repo and PR, supersedes exactly this comment, and the decision was answered with clearing_option. Set at `decide ask`; a decision without it clears nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repo", "pr", "fail_comment", "clearing_option"],
+          "properties": {
+            "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+            "pr": { "type": "integer", "minimum": 1 },
+            "fail_comment": { "type": "integer", "minimum": 1 },
+            "clearing_option": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" }
+          }
+        }
       },
       "allOf": [
         {

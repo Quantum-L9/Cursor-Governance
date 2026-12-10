@@ -589,3 +589,50 @@ def test_audit6_pr_board_never_merges_when_the_workflow_map_names_no_suite(
 
 
 # AUDITOR-SECTION-6-END
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1838/#1841 @97078c86001e6b034b6a253d4f2d8f06cfee0877, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). Operator ruling relayed by the CTO (2026-12-10, about 01:10Z):
+# ready-check excludes exactly the check named "SonarCloud Code Analysis" from
+# FIX_FIRST_CHECK_RED, citing the ruling, and every other check still blocks. The pair under
+# audit carries no such exclusion. These pin it, matching on the exact name only.
+
+SONAR = "SonarCloud Code Analysis"
+
+
+@pytest.mark.usefixtures("audited_and_required_green")
+def test_audit_sonarcloud_alone_red_does_not_block() -> None:
+    verdict = _ready(
+        [
+            {"name": "Analyze", "kind": "check", "result": "success"},
+            {"name": SONAR, "kind": "check", "result": "failure"},
+        ]
+    )
+    assert verdict["ready"] is True, verdict["findings"]
+
+
+@pytest.mark.usefixtures("audited_and_required_green")
+def test_audit_sonarcloud_red_with_another_red_still_blocks_on_the_other() -> None:
+    verdict = _ready(
+        [
+            {"name": SONAR, "kind": "check", "result": "failure"},
+            {"name": "Optional scanner", "kind": "check", "result": "failure"},
+        ]
+    )
+    assert verdict["ready"] is False
+    assert any("Optional scanner" in finding for finding in verdict["findings"])
+    assert not any(SONAR in finding for finding in verdict["findings"])
+
+
+@pytest.mark.usefixtures("audited_and_required_green")
+@pytest.mark.parametrize(
+    "name",
+    ["SonarCloud Code Analysis (fork)", "sonarcloud code analysis", "SonarCloud", "SonarQube"],
+)
+def test_audit_a_near_name_still_blocks(name: str) -> None:
+    verdict = _ready([{"name": name, "kind": "check", "result": "failure"}])
+    assert verdict["ready"] is False
+    assert verdict["findings"][0].startswith("FIX_FIRST_CHECK_RED")
+
+
+# AUDITOR-SECTION-END
