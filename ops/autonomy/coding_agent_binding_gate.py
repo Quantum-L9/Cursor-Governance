@@ -635,6 +635,13 @@ def role_scope_decision(
     session_ids: tuple[str, ...] = (),
 ) -> Decision | None:
     """Where an auditor or a registered CTO may write at all (None = no ruling)."""
+    if in_claim_store(path):
+        return Decision(
+            False,
+            f"{path} is in the scratchpad claim store; only the binding gate writes it, so no "
+            "session may (audit #1828 F1: a forged or deleted claim would hand one session "
+            "another's scratchpad).",
+        )
     if role == roles.ROLE_AUDITOR:
         rel = roles.scope_path(path)
         if roles.is_test_path(rel):
@@ -5259,7 +5266,392 @@ def cto_ff_sync(words: list[str], here: Path, own: Path) -> bool:
 
 
 #: The Claude Code session scratchpad: ``<tmp>/claude-<uid>/s/<id>/scratchpad``.
-_CLAUDE_SCRATCHPAD = re.compile(r"^(?P<tmp>/.*)/claude-(?P<uid>\d+)/s/[^/]+/scratchpad(?:/|$)")
+_CLAUDE_SCRATCHPAD = re.compile(
+    r"^(?P<tmp>/.*)/claude-(?P<uid>\d+)/s/(?P<sid>[^/]+)/scratchpad(?:/|$)"
+)
+
+#: Which session owns which Claude Code scratchpad (B4 GATE-SCRATCHPAD). Nothing the gate
+#: sees ties a scratchpad id (``s/<id>``) to the hook's ``session_id``, so the binding is a
+#: first claim: a session's first scratchpad write binds that id to the session, and from
+#: then on only that session may write there and that session may write in no other
+#: Claude Code scratchpad. ``<dir>/<scratchpad id>`` names the owning session and
+#: ``<dir>/by-session/<session id>`` names the session's one scratchpad.
+SCRATCHPAD_CLAIMS_DIR = Path.home() / ".l9" / "scratchpad-claims"
+#: The store's name. This module is the store's intended writer (claim_scratchpad); the
+#: accident barrier in claim_store_bash_decision refuses visible writes to it for every role
+#: (audit #1828 F1: a CTO may write .l9/**). It is not a security boundary.
+_CLAIM_STORE_NAME = "scratchpad-claims"
+
+
+def in_claim_store(path: Path | str) -> bool:
+    """True when ``path`` is the scratchpad claim store or inside it, as written or resolved.
+
+    Both the configured store and the canonical ``~/.l9/scratchpad-claims`` are where the
+    claim store lives; the accident barrier in ``claim_store_bash_decision`` refuses visible
+    writes to them."""
+    bases: set[str] = set()
+    for root in (SCRATCHPAD_CLAIMS_DIR, Path.home() / ".l9" / _CLAIM_STORE_NAME):
+        bases |= {os.path.normpath(str(root)), os.path.realpath(str(root))}
+    text = str(path)
+    forms = {os.path.normpath(text), os.path.realpath(text)}
+    return any(
+        form == base or form.startswith(base.rstrip("/") + "/") for form in forms for base in bases
+    )
+
+
+#: find primaries that write, delete or run a program on each file found.
+_FIND_ACTIONS = frozenset({"-exec", "-execdir", "-ok", "-okdir", "-delete"})
+
+#: Programs that run a command on operands read from stdin (``ls | xargs rm``).
+_STDIN_OPERAND_RUNNERS = frozenset({"xargs", "parallel"})
+
+#: A home-directory reference in a command or an inline program (``~``, ``$HOME``,
+#: ``Path.home()``, ``expanduser``, ``os.environ['HOME']``, ``homedir``).
+_HOME_REFERENCE = re.compile(r"(?:^|[\s'\"=(:])~|\bHOME\b|\bhome\s*\(|expanduser|homedir", re.I)
+
+
+def _covers_claim_store(path: str) -> bool:
+    """True when ``path`` is the claim store, inside it, or an ancestor of it (a walk or a
+    recursive delete from it reaches the store). A sibling such as ``~/.l9/gov-worktrees``
+    is neither."""
+    forms = {os.path.normpath(path)}
+    try:
+        forms.add(os.path.realpath(path))
+    except OSError:
+        pass
+    stores: set[str] = set()
+    for root in (SCRATCHPAD_CLAIMS_DIR, Path.home() / ".l9" / _CLAIM_STORE_NAME):
+        stores |= {os.path.normpath(str(root)), os.path.realpath(str(root))}
+    for form in forms:
+        for store in stores:
+            if form == store or form.startswith(store + "/"):
+                return True
+            if store.startswith(form.rstrip("/") + "/"):
+                return True
+    return False
+
+
+#: A working-directory change inside an inline program (Python, Ruby, Node, Perl, shell).
+_INLINE_CHDIR = re.compile(r"(?<![-\w])(?:os\.|Dir\.|process\.|posix\.)?f?chdir(?:\s*\(|\s+[\"'$])")
+
+
+def _runs_at_state_root(here: Path) -> bool:
+    """True when ``here`` is the claim store, inside it, or any ancestor of it (``~/.l9``,
+    the home directory, ``/``): a relative path an inline program builds there can name the
+    store without any word of the command doing so (audit #1828 sections 3 and 4). A
+    sibling such as ``~/.l9/gov-worktrees/<w>`` is none of these."""
+    return _covers_claim_store(str(here))
+
+
+def _reaches_state_root(text: str, variables: dict[str, list[str]], here: Path) -> bool:
+    """True when the segment runs at an ancestor of the claim store or inside it
+    (``_runs_at_state_root``), when a word of ``text`` (or the value of a ``NAME=value``
+    assignment or of a ``--option=value``), as the shell would expand it, covers the claim store
+    (``_covers_claim_store``), or when, next to a home reference (``Path.home()``, ``~``,
+    ``$HOME``), it names ``.l9`` as a path component the way an inline program spells it."""
+    if _runs_at_state_root(here):
+        return True
+    # An inline program that moves its own working directory can build any relative path
+    # from there; where it lands is not determinable, so it fails closed (audit section 5).
+    if _INLINE_CHDIR.search(text):
+        return True
+    homeward = bool(_HOME_REFERENCE.search(text))
+    try:
+        parsed = shlex.split(text, comments=True)
+    except ValueError:
+        parsed = _tolerant_words(text)
+    words: list[str] = []
+    for word in parsed:
+        words.append(word)
+        assigned = _ASSIGNMENT.fullmatch(word)
+        if assigned and assigned.group(2):
+            words.append(assigned.group(2))
+        elif word.startswith("--") and "=" in word:
+            # a long option's attached value (``env --chdir=<dir>``, ``--output=<file>``)
+            words.append(word.split("=", 1)[1])
+        elif len(word) > 2 and word[0] == "-" and word[1] != "-":
+            # a short option's attached value (``env -C<dir>``, ``-o<file>``)
+            words.append(word[2:])
+    for word in words:
+        for token in _expand_word(os.path.expanduser(word), variables, here) or [word]:
+            candidate = Path(token) if Path(token).is_absolute() else here / token
+            if (token.startswith(("/", "~", ".")) or "/" in token) and _covers_claim_store(
+                candidate.as_posix()
+            ):
+                return True
+            if homeward and ".l9" in re.split(r"[^A-Za-z0-9_.-]+", token):
+                return True
+    return False
+
+
+#: Environment variables that make an interpreter or a shell load or run code the command
+#: does not show (a startup file, a preload, a debugger hook, an option string). A swarm
+#: child that sets one is refused whatever it then runs (audit #1828 section 7).
+_INTERPRETER_HOOK_ENV = re.compile(
+    r"PYTHON\w*|NODE_OPTIONS|NODE_PATH|NODE_REPL_EXTERNAL_MODULE|RUBYOPT|RUBYLIB|"
+    r"PERL5OPT|PERL5LIB|PERLLIB|PERL5DB|PERL_UNICODE|LUA_INIT\w*|LUA_PATH\w*|LUA_CPATH\w*|"
+    r"PHPRC|PHP_INI_SCAN_DIR|LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_\w+|BASH_ENV|ENV|"
+    r"ZDOTDIR|SHELLOPTS|BASHOPTS|PROMPT_COMMAND|PS4|AWKPATH|AWKLIBPATH|JAVA_TOOL_OPTIONS|"
+    r"_JAVA_OPTIONS"
+)
+
+#: Interpreters that run program text given inline, beyond the ones command_parse knows.
+_EXTRA_INLINE_INTERPRETERS = frozenset({"lua", "luajit", "osascript", "tclsh", "wish", "Rscript"})
+
+#: awk dialects. awk has no eval, so a program that names none of these cannot run a
+#: command or write a file; one that names any of them can.
+_AWK = frozenset({"awk", "gawk", "mawk", "nawk", "busybox-awk"})
+_AWK_EFFECT = re.compile(r"system|>|\||getline|@include|@load")
+#: The only awk options the rule admits, each taking one value (attached or the next word):
+#: ``-F`` (field separator) and ``-v`` (variable). Any other option, every ``-W…`` and
+#: ``--…`` form included, may load a program file or extension and is refused (audit
+#: #1828 section 9: mawk ``-W exec <file>``).
+_AWK_INERT_VALUED_OPTIONS = frozenset({"-F", "-v"})
+
+#: Exact commands a swarm child may run although they carry an inline program, matched as
+#: whole strings. Deliberately empty: no inline program is admitted by judging its text.
+_CHILD_INLINE_ALLOWED: frozenset[str] = frozenset()
+
+
+def _sets_interpreter_hook(words: list[str]) -> str | None:
+    """The interpreter-hook variable a segment assigns (``NAME=value`` as a prefix, through
+    ``env`` or ``export``), else None."""
+    for word in words:
+        assigned = _ASSIGNMENT.fullmatch(word)
+        if assigned and _INTERPRETER_HOOK_ENV.fullmatch(assigned.group(1)):
+            return assigned.group(1)
+    return None
+
+
+def _runs_inline_program(command: list[str]) -> bool:
+    """True when an interpreter segment runs program text rather than a script file (which
+    the gate does not read): ``-c``/``-e``/``eval``, or a program read from stdin (a
+    heredoc, a here-string, a pipe, or input the command does not show). ``-m <module>``,
+    a script path and an informational option (``--version``) run no inline program."""
+    if not command:
+        return False
+    name = Path(command[0]).name
+    if not (_command_parse().is_interpreter(command[0]) or name in _EXTRA_INLINE_INTERPRETERS):
+        return False
+    argv: list[str] = [command[0]]
+    for word in command[1:]:
+        if word.startswith("<") or re.match(r"\d*>|&>", word):
+            break
+        argv.append(word)
+    if _INFORMATIONAL_OPTIONS.intersection(argv[1:]):
+        return False
+    program, _index = _interpreter_program(argv)
+    if program is not None:
+        return True
+    if len(argv) >= 3 and argv[1] in {"eval", "e"}:
+        return True
+    if "-m" in argv[1:]:
+        return False
+    scripts = _non_options(argv[1:])
+    return not scripts or scripts[0] == "-"
+
+
+def _awk_can_act(command: list[str]) -> bool:
+    """True when an awk segment can run a command or write a file. Options are an
+    allowlist (``_AWK_INERT_VALUED_OPTIONS`` and ``--``); any other option may load code
+    the gate does not see. The program is the first operand and is refused when it names
+    an effect, or when there is none."""
+    args = command[1:]
+    index = 0
+    while index < len(args):
+        word = args[index]
+        if word == "--":
+            index += 1
+            break
+        if not word.startswith("-") or word == "-":
+            break
+        option = word[:2]
+        if option not in _AWK_INERT_VALUED_OPTIONS:
+            return True
+        index += 1 if len(word) > 2 else 2
+    program = args[index] if index < len(args) else ""
+    return bool(_AWK_EFFECT.search(program)) or not program
+
+
+def _child_inline_decision(words: list[str], segment: str, law: str) -> Decision | None:
+    """A swarm child runs no inline interpreter program and sets no interpreter hook: the
+    gate does not judge program text, so such a program is refused outright (audit #1828
+    sections 2-7, CTO decision). Part of an accident barrier, not a security boundary (see
+    ``claim_store_bash_decision``)."""
+    if segment.strip() in _CHILD_INLINE_ALLOWED:
+        return None
+    advice = "write files with the Edit or Write tool"
+    hook = _sets_interpreter_hook(words)
+    if hook is not None:
+        return Decision(
+            False,
+            f"a swarm child sets {hook}, which makes an interpreter run code the command "
+            f"does not show; {advice}; {law}",
+        )
+    command = _peel_launchers(list(words))
+    if not command:
+        return None
+    name = Path(command[0]).name
+    if name in _AWK:
+        if _awk_can_act(command):
+            return Decision(
+                False,
+                f"a swarm child's {name} program can run a command or write a file; "
+                f"{advice}; {law}",
+            )
+        return None
+    if _runs_inline_program(command):
+        return Decision(
+            False,
+            f"a swarm child runs no inline {name} program (-c, -e, eval, heredoc, "
+            f"here-string or stdin): what it writes cannot be determined; {advice}; {law}",
+        )
+    return None
+
+
+def claim_store_bash_decision(
+    command: str,
+    cwd: Path,
+    *,
+    budget_s: float = BASH_DECISION_BUDGET_S,
+    clock: Callable[[], float] = time.monotonic,
+    child: bool = False,
+) -> Decision | None:
+    """Refuse a Bash command whose visible effect reaches the claim store.
+
+    This is an accident barrier, not a security boundary; a child running arbitrary
+    programs can bypass it. It reads only the command text: a script file, a tool that runs
+    a command from its own arguments, or a path a program computes is not seen (audit
+    #1828 F5, recorded residual risk). An owner-verifiable store is lane
+    GATE-SCRATCHPAD-B.
+
+    What it refuses, for every role: a write target the command shows that resolves into
+    the store, the way the CTO write-target scan resolves it (quoting, variables, ``cd``,
+    nested shells); and a write the scan cannot determine (``find -exec``, ``xargs``, a
+    glob) when a resolved word, an attached option value or the working directory covers
+    the store or an ancestor of it. For a swarm child (``child``) it also refuses every
+    inline interpreter program and every interpreter-hook environment assignment
+    (``_child_inline_decision``; audit #1828 sections 2-7, CTO decision). None = no
+    ruling."""
+    law = (
+        f"{SCRATCHPAD_CLAIMS_DIR} decides which session owns which scratchpad; only the "
+        "binding gate may write it; do not write or delete it with a command "
+        "(audit #1828)."
+    )
+    if not command.strip():
+        return None
+    deadline = clock() + budget_s
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        judged = [(command, None)]
+    variables = _command_variables(judged, cwd)
+    leading = _leading_cd(command, cwd)
+    cwds: list[Path] = [leading or cwd]
+    previous: tuple[str, str | None] | None = None
+    fed_segments = _pipe_fed_segments(command)
+    for segment, stdin in judged:
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            words = _tolerant_words(segment)
+        is_fed = _is_fed(segment, fed_segments)
+        piped = _literal_stdout(*previous) if previous and is_fed else None
+        previous = (segment, stdin)
+        if child:
+            inline = _child_inline_decision(words, segment, law)
+            if inline is not None:
+                return inline
+        for here in list(cwds):
+            try:
+                targets = _segment_write_targets(
+                    segment, stdin, words, here, variables, deadline, clock, piped=piped, fed=is_fed
+                )
+            except _Undeterminable as exc:
+                if _reaches_state_root(segment, variables, here):
+                    return Decision(
+                        False,
+                        f"cannot determine what {segment.strip()[:120]!r} writes ({exc}) and it "
+                        f"reaches ~/.l9; {law}",
+                    )
+                continue
+            for target in targets:
+                if in_claim_store(target):
+                    return Decision(
+                        False, f"{segment.strip()[:120]!r} writes {target.as_posix()}; {law}"
+                    )
+            # find's actions run on whatever it walks; the scan models no target for them.
+            program = _peel_launchers(words)
+            if (
+                program
+                and Path(program[0]).name == "find"
+                and _FIND_ACTIONS.intersection(program[1:])
+                and _reaches_state_root(segment, variables, here)
+            ):
+                return Decision(
+                    False,
+                    f"{segment.strip()[:120]!r} runs find actions over ~/.l9, the claim "
+                    f"store's parent; {law}",
+                )
+            # xargs runs its command on operands read from stdin, which the scan never sees.
+            if _STDIN_OPERAND_RUNNERS.intersection(
+                Path(word).name for word in words
+            ) and _reaches_state_root(segment, variables, here):
+                return Decision(
+                    False,
+                    f"{segment.strip()[:120]!r} runs a command on operands it reads from "
+                    f"stdin, at or inside ~/.l9, the claim store's parent; {law}",
+                )
+        for target in _cd_targets(words, cwds, variables):
+            if target not in cwds:
+                cwds.append(target)
+    return None
+
+
+#: Claude Code sets it in the hook process to the session id its hook payload carries.
+SESSION_ID_ENV = "CLAUDE_CODE_SESSION_ID"
+_CLAIM_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+
+
+def _read_claim(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def _write_claim(path: Path, value: str) -> str | None:
+    """Create ``path`` holding ``value`` unless it exists; return what it holds after."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return _read_claim(path)
+    except OSError:
+        return None
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(value)
+    return value
+
+
+def claim_scratchpad(scratch_id: str, session_id: str | None) -> bool:
+    """True when Claude Code scratchpad ``scratch_id`` is ``session_id``'s own (first claim).
+
+    Fail closed: no session id, a malformed id, another session's claim, a session that
+    already owns a different scratchpad, or an unwritable claim store all refuse."""
+    if not session_id or not _CLAIM_NAME.match(scratch_id) or not _CLAIM_NAME.match(session_id):
+        return False
+    owner_path = SCRATCHPAD_CLAIMS_DIR / scratch_id
+    mine_path = SCRATCHPAD_CLAIMS_DIR / "by-session" / session_id
+    owner = _read_claim(owner_path)
+    if owner is not None:
+        return owner == session_id
+    mine = _read_claim(mine_path)
+    if mine is not None and mine != scratch_id:
+        return False
+    if _write_claim(mine_path, scratch_id) != scratch_id:
+        return False
+    return _write_claim(owner_path, session_id) == session_id
 
 
 def _scratch_root_names() -> tuple[str, ...]:
@@ -5277,18 +5669,24 @@ def _scratch_roots(env: Any) -> list[str]:
     return roots
 
 
-def in_session_scratchpad(path: Path, env: Any) -> bool:
+def in_session_scratchpad(path: Path, env: Any, session_id: str | None = None) -> bool:
     """True when ``path`` is inside this session's own scratchpad (lane GATE-FX-2, item 3).
 
     A scratchpad is a root an environment variable names (``git_guardrails.SCRATCH_ROOT_ENV``)
     or the Claude Code layout ``<tmp>/claude-<uid>/s/<id>/scratchpad`` of this OS user (the
     temp directory is ``/tmp``, ``/private/tmp`` or the interpreter's temp directory). The
     path is judged as written and as resolved, so ``..`` and a symlink out of the scratchpad
-    are not inside it."""
+    are not inside it.
+
+    A Claude Code layout path counts only when it is the session's own scratchpad
+    (``claim_scratchpad``). The session is ``session_id``, else the hook process's own
+    ``CLAUDE_CODE_SESSION_ID`` (the same id Claude Code puts in the hook payload). Another
+    session's scratchpad, any ``/tmp`` path outside the layout, and no session are refused."""
     import tempfile  # noqa: PLC0415
 
     forms = {os.path.normpath(path.as_posix()), os.path.realpath(path.as_posix())}
     roots = _scratch_roots(env)
+    session = session_id or str((env or {}).get(SESSION_ID_ENV) or "") or None
     tmps = {"/tmp", "/private/tmp", os.path.normpath(tempfile.gettempdir())}
 
     def inside(form: str) -> bool:
@@ -5297,7 +5695,9 @@ def in_session_scratchpad(path: Path, env: Any) -> bool:
                 if form == base or form.startswith(base.rstrip("/") + "/"):
                     return True
         match = _CLAUDE_SCRATCHPAD.match(form)
-        return bool(match and match.group("tmp") in tmps and int(match.group("uid")) == os.getuid())
+        if not (match and match.group("tmp") in tmps and int(match.group("uid")) == os.getuid()):
+            return False
+        return claim_scratchpad(match.group("sid"), session)
 
     return all(inside(form) for form in forms)
 
@@ -5798,6 +6198,12 @@ def evaluate(
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        child_probe = is_child if is_child is not None else roles.is_child
+        claim_store = claim_store_bash_decision(
+            str(command or ""), cwd, child=bool(child_probe(session_id))
+        )
+        if claim_store is not None:
+            return claim_store
         own_ids = (session_id or "", roles.remote_session_id())
         # CTO_NO_CODE_BY_EFFECT_V1 (validate_cto_write_effect.py): the Bash branch itself judges
         # every write target; _bash_chain repeats it for commands git runs later (an `exec`).
@@ -5826,7 +6232,7 @@ def evaluate(
     # A file in the session's own scratchpad is no code change: the mode precondition is
     # for changing a repository (lane GATE-EFFECT witness: a swarm child's Write of a probe
     # file into its scratchpad was refused because no mode state sits above /tmp).
-    scratch = target is not None and in_session_scratchpad(anchor, env)
+    scratch = target is not None and in_session_scratchpad(anchor, env, session_id)
     if not scratch and child_probe(session_id):
         child = child_mode_decision(anchor, target, session_id)
         if not child.allow:
