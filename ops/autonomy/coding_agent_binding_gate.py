@@ -611,6 +611,19 @@ def _own_brief_path(rel: str, session_ids: tuple[str, ...]) -> bool:
     return bool(rest) and owner in {sid for sid in session_ids if sid}
 
 
+def _own_brief_directory(rel: str, session_ids: tuple[str, ...]) -> bool:
+    """True for exactly this session's own end-session briefs directory (B5).
+
+    Only ``mkdir`` may name it: creating the directory was refused while every file in it
+    was admitted. A file write naming the directory path itself stays refused (it would
+    replace the directory), as does another session's directory and the shared parent."""
+    prefix = END_SESSION_BRIEFS + "/"
+    if not rel.startswith(prefix):
+        return False
+    owner = rel[len(prefix) :]
+    return bool(owner) and "/" not in owner and owner in {sid for sid in session_ids if sid}
+
+
 def role_scope_decision(
     path: Path,
     role: str | None,
@@ -5204,10 +5217,15 @@ def cto_bash_write_decision(
             # Redirected output into the scratchpad: exempt once per redirect, so the same
             # path written another way in this segment (`tee x > x`) is still judged.
             exempt = _scratch_redirects(segment, stdin, here, variables, env)
+            program = _command_words(list(words))
+            makes_dirs = bool(program) and Path(program[0]).name == "mkdir"
             for target in targets:
                 key = os.path.normpath(target.as_posix())
                 if key in exempt:
                     exempt.remove(key)
+                    continue
+                if makes_dirs and _own_brief_directory(roles.scope_path(Path(key)), session_ids):
+                    # B5: `mkdir` of the session's own briefs directory (never a file there).
                     continue
                 if key not in verdicts:
                     verdicts[key] = is_allowed_write(
