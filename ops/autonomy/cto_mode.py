@@ -1340,7 +1340,8 @@ def sv_appraisal_entries(
             )
         if boundary == SV_BOUNDARY_REPORTING and bounded.get("status") == "UNAVAILABLE":
             entry.update(
-                status="UNAVAILABLE", reason="bounded_replanning (L9-AUTONOMY-002) is unavailable"
+                status="UNAVAILABLE",
+                reason=f"bounded_replanning ({BOUNDED_REPLANNING_INVARIANT}) is unavailable",
             )
         entries[boundary] = entry
     return entries
