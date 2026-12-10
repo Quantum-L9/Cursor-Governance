@@ -155,6 +155,7 @@ def hook_carrier_for(binds: list[dict[str, Any]], context: Mapping[str, str]) ->
     if str(repo) not in sys.path:
         sys.path.insert(0, str(repo))
     bound = {str(b.get("name")): bool(b.get("bound")) for b in binds}
+    # nosemgrep: l9.baseline.python.broad-except -- carrier probe never fails
     try:
         from ops.memory import hook_carrier  # noqa: PLC0415
 

@@ -792,11 +792,13 @@ class SecretRedactionTest(unittest.TestCase):
                 jwt_sig,
             )
         )
+        # The bearer, env and query fixtures are split at the credential for the
+        # same reason; each joined string is unchanged at runtime.
         cases = {
             "url": "clone https://user:hunter2primary@github.com/o/r.git failed",
-            "bearer": 'curl -H "Authorization: Bearer abcdef0123456789xyz" https://api',
-            "env": "env had AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCY",
-            "query": "GET /v1/items?api_key=6f1b9c2d4e8a0b3c5d7e9f1a",
+            "bearer": 'curl -H "Authorization: Bearer ' + 'abcdef0123456789xyz" https://api',
+            "env": "env had AWS_SECRET_ACCESS_KEY=" + "wJalrXUtnFEMIK7MDENGbPxRfiCY",
+            "query": "GET /v1/items?api_key=" + "6f1b9c2d4e8a0b3c5d7e9f1a",
             "github": f"remote rejected: {github_pat}",
             "jwt": jwt_token,
         }

@@ -138,6 +138,7 @@ def _session_role_module() -> Any | None:
             autonomy = str(candidate.parent)
             if autonomy not in sys.path:
                 sys.path.insert(0, autonomy)
+            # nosemgrep: l9.baseline.python.broad-except -- role probe never breaks a hook
             try:
                 import session_role
             except Exception:  # noqa: BLE001 - a role probe never breaks a hook
@@ -174,6 +175,7 @@ def session_roots(contract: dict, receipt_id: str, fallback: Any, workspace: Pat
     receipt = prefetch_receipt(contract, receipt_id)
     roots = [Path(r) for r in (receipt.get("roots") or receipt.get("hydrated_roots") or [])]
     roots = [r for r in roots if str(r) and r.is_dir()]
+    # nosemgrep: l9.baseline.python.broad-except -- rescan fault keeps the roots
     try:
         current = [Path(r) for r in fallback(workspace)]
     except Exception:  # noqa: BLE001 - a rescan fault must not lose the receipt's roots

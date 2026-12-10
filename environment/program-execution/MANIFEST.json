@@ -2467,7 +2467,7 @@
     },
     {
       "path": "scripts/tests/test_pe_trace.py",
-      "sha256": "6cbb0771431841792634c14b26987cf6f2d097fd68c3e5d6684b84e6d0aad601"
+      "sha256": "31deb1e2ff2a6c8dd6d6a6373b7333b2cf615c649aace3f99c2e8d7f6002296b"
     },
     {
       "path": "scripts/tests/test_pe_worker.py",
@@ -2699,7 +2699,7 @@
     },
     {
       "path": "tests/hardening/test_concurrent_worktree_isolation.py",
-      "sha256": "fcf544cfb5eb6c1ee2af0b3dbffc89af12ac449b4d561eb5045c5324e0b53830"
+      "sha256": "b482cf2410b63238bd61ca93c0912f0450231342ddccc9a63b942ab54d634c1d"
     },
     {
       "path": "tests/hardening/test_hardening_authority.py",

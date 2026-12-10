@@ -67,7 +67,10 @@ merge and cancels nothing; a withheld header ("Blocked:", "not eligible") never
 does, and numbers inside a header ("Eligible after #335 lands") are conditions,
 not targets. Every pull request the operator's text names that no instruction
 bound is reported by number in the hook's output; nothing is recorded silently
-or partially, and "all open" is never expanded into numbers.
+or partially, and "all open" is never expanded into numbers. A directed list cut
+short by an entry that is not a pull request ("merge #12, #14, 1x5") is refused
+whole: no authorization in the prompt is recorded and the entry is named
+(PROTO-SWARM item 2); revocations stand.
 
 A cohort instruction ("all open PRs in <owner/name>") snapshots the
 repository's open pull requests through the GitHub REST path at recording time;
@@ -133,7 +136,7 @@ admission or deployment authority (INV-DECISION-ACCEPT-01).
 Metadata:
   layer: ops
   role: merge_authorization
-  version: 4.2.0
+  version: 4.3.0
 """
 
 from __future__ import annotations
@@ -1055,6 +1058,18 @@ def _objects_after(
     "merge all the PRs" is a contextual object, not a cohort. A run that opens
     with a plural PR noun carries bare numbers ("PRs 96, 97 and 98").
     """
+    cohort, refs, _residue = _object_run(tail, glue=glue, known_owners=known_owners)
+    return cohort, refs
+
+
+def _object_run(
+    tail: str, *, glue: re.Pattern[str], known_owners: frozenset[str] = frozenset()
+) -> tuple[re.Match[str] | None, list[tuple[str | None, int]], str]:
+    """:func:`_objects_after` plus the text left after the reference run (PROTO-SWARM).
+
+    The residue lets the caller see a list cut short by an entry that is not a pull
+    request ("merge #12, #14, 1x5"); it is empty when there is no run.
+    """
     cohort = _COHORT_TAIL.match(tail)
     if cohort and (
         cohort.group("open1")
@@ -1062,7 +1077,7 @@ def _objects_after(
         or cohort.group("open3")
         or cohort.group("repo")
     ):
-        return cohort, []
+        return cohort, [], ""
     stripped = glue.match(tail)
     rest = tail[stripped.end() :] if stripped else tail
     # M-111: "merge Quantum-L9/.github PRs #41, #42" -- the list states its repository once.
@@ -1076,14 +1091,63 @@ def _objects_after(
             rest = rest[lead.end() :]
     run = _REF_RUN.match(rest)
     if not run:
-        return None, []
+        return None, [], ""
     refs = _refs_in_run(run.group(0), known_owners)
+    end = run.end()
     if refs and _PLURAL_PR_LEAD.match(run.group(0)):
         more = _BARE_CONTINUATION.match(rest, run.end())
         if more:
             repo = refs[-1][0]
             refs.extend((repo, int(n)) for n in _BARE_NUMBER.findall(more.group(0)))
-    return None, _carry_list_repo(refs, lead_repo)
+            end = more.end()
+    return None, _carry_list_repo(refs, lead_repo), rest[end:]
+
+
+#: PROTO-SWARM item 2: the entry a list separator introduces after a reference run. An
+#: entry joined by a comma, "and", "&" or "plus" that carries a digit or "#" was meant as
+#: a pull request; one joined by plain whitespace counts only when it opens with "#".
+_LIST_ENTRY_AFTER = re.compile(
+    r"(?:\s*,\s*(?:and\s+)?|\s+(?:and/or|and|&|plus)\s+)(?P<tok>[^\s,;]+)"
+    r"|\s+(?P<hash>#[^\s,;]*)",
+    re.I,
+)
+
+
+def _unparsed_list_entry(residue: str) -> str | None:
+    """The list entry that cut a reference run short, else None (PROTO-SWARM item 2).
+
+    ``merge #12, #14, 1x5, #15`` leaves ", 1x5, #15": "1x5" is named. A residue that
+    continues in words ("in 5 minutes", "and then close #20") names nothing.
+    """
+    match = _LIST_ENTRY_AFTER.match(residue)
+    if not match:
+        return None
+    token = (match.group("hash") or match.group("tok") or "").rstrip(".:!?)")
+    if match.group("hash") or "#" in token or re.search(r"\d", token):
+        return token or None
+    return None
+
+
+def _unparsed_list_line(text: str, known_owners: frozenset[str] = frozenset()) -> str | None:
+    """The entry of a list line that is not a pull request, else None (PROTO-SWARM item 2).
+
+    Applies to a line :func:`_list_refs` could not read: one that opens with a reference
+    or a bullet and names a pull request (``- #5x2``, ``#335, #3o8, #311``).
+    """
+    bullet = _LIST_BULLET.match(text)
+    rest = _LIST_BULLET.sub("", text.strip(), count=1).strip()
+    rest = rest[: _LIST_END.search(rest).start()] if rest else rest  # type: ignore[union-attr]
+    lead = _LIST_REPO_LEAD.match(rest)
+    if lead:
+        rest = rest[lead.end() :]
+    if not rest:
+        return None
+    run = _REF_RUN.match(rest)
+    if run:
+        return _unparsed_list_entry(rest[run.end() :])
+    if (bullet or rest.startswith("#")) and re.search(r"#|\d", rest):
+        return rest.split()[0].rstrip(".,;:!?)")
+    return None
 
 
 def _carry_list_repo(
@@ -1412,6 +1476,30 @@ def _batch_line(
     return None
 
 
+def _unparsed_batch_line(
+    sentence: str, known_owners: frozenset[str] = frozenset()
+) -> tuple[str, bool] | None:
+    """``(token, withheld)`` of a batch line whose list has a non-PR entry, else None.
+
+    PROTO-SWARM item 2: "Batch 1: eligible: #335, #3o8, #311" is a batch line that
+    :func:`_batch_line` cannot read; it names "#3o8" instead of dropping the line.
+    """
+    stripped = _LIST_BULLET.sub("", sentence, count=1)
+    for index in range(len(stripped) - 1, -1, -1):
+        if stripped[index] != ":":
+            continue
+        header, tail = stripped[:index], stripped[index + 1 :]
+        if not tail.strip().startswith("#"):
+            continue
+        if not _BATCH_HEADER.search(header):
+            return None
+        token = _unparsed_list_line(tail, known_owners)
+        if token is None:
+            return None
+        return token, bool(_HEADER_WITHHELD.search(header))
+    return None
+
+
 def _named_numbers(sentences: list[str], known_owners: frozenset[str]) -> list[int]:
     """Every pull-request number the operator's text names, in order (M-111 reporting)."""
     named: list[int] = []
@@ -1544,12 +1632,20 @@ def parse_prompt(
     consumed: set[int] = set()
     batches: list[tuple[str, list[tuple[str | None, int]], bool]] = []
     list_headed = False
+    #: PROTO-SWARM item 2: (token, text) of directed list entries that are not pull
+    #: requests, and (token, line, withheld) of batch lines cut short by one.
+    unparsed: list[tuple[str, str]] = []
+    unparsed_batches: list[tuple[str, str, bool]] = []
     for position, sentence in enumerate(sentences):
         if position in consumed:
             continue
         batch = _batch_line(sentence, known)
         if batch is not None:
             batches.append((sentence, batch[1], batch[2]))
+            continue
+        broken = _unparsed_batch_line(sentence, known)
+        if broken is not None:
+            unparsed_batches.append((broken[0], sentence, broken[1]))
             continue
         if _is_question(sentence):
             continue
@@ -1586,11 +1682,14 @@ def parse_prompt(
                 continue
             tail = clause[end:]
             condition = _clause_condition(clauses, index, end, following)
-            cohort, refs = _objects_after(tail, glue=_GLUE, known_owners=known)
+            cohort, refs, residue = _object_run(tail, glue=_GLUE, known_owners=known)
             if cohort is not None:
                 _cohort(KIND_AUTHORIZE, cohort, said, sentence_slugs, condition)
                 continue
             if refs:
+                entry = _unparsed_list_entry(residue)
+                if entry is not None:
+                    unparsed.append((entry, said))
                 source = "range" if len(refs) > len(_PR_REF.findall(tail)) else "prompt"
                 _refs(KIND_AUTHORIZE, refs, said, source, sentence_slugs, condition)
                 continue
@@ -1603,6 +1702,11 @@ def parse_prompt(
                         continue
                     items = _list_refs(sentences[later], known)
                     if items is None:
+                        entry = _unparsed_list_line(sentences[later], known)
+                        if entry is not None:
+                            consumed.add(later)
+                            unparsed.append((entry, sentences[later]))
+                            continue
                         break
                     consumed.add(later)
                     listed.extend(items)
@@ -1676,6 +1780,22 @@ def parse_prompt(
         if withheld or not directed or cancelled:
             continue
         _refs(KIND_AUTHORIZE, refs, line, "batch", _slug_candidates(line, known))
+    # PROTO-SWARM item 2: a directed list is never partially parsed. One entry that is
+    # not a pull request refuses every authorization in the prompt and is named;
+    # revocations stand, since refusing an authorization never widens authority.
+    unparsed.extend(
+        (token, line)
+        for token, line, withheld in unparsed_batches
+        if not (withheld or not directed or cancelled)
+    )
+    if unparsed:
+        found[:] = [item for item in found if item["kind"] != KIND_AUTHORIZE]
+        for token, line in unparsed:
+            notes.append(
+                f"merge instruction refused whole: the list entry '{token}' in "
+                f"'{line.strip()[:80]}' is not a pull request reference, so no pull request "
+                "in this prompt was authorized; restate the list with every entry as #N"
+            )
     # M-111: every pull request the operator named that no instruction bound is said,
     # by number, whenever the prompt carries merge intent. Never silent, never partial.
     if found or notes or batches:

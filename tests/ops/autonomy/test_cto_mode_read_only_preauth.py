@@ -44,10 +44,11 @@ READ_ONLY_AS_QUESTION = (
     "A repository outside your brief's campaign set is a CTO-QUESTION",
 )
 TEMPLATES = ("child_system_prompt", "auditor_system_prompt", "reporting_cto_system_prompt")
-#: The child prompt's .github sentence, byte-identical to origin/main before this lane.
+#: The child prompt's .github sentence, byte-identical to origin/main before this lane. It is the
+#: non-lane prohibition; DOTGITHUB-ATTACH follows it with the one lane-repository exception.
 GITHUB_CHILD_RULE = (
     "Quantum-L9/.github is never cloned, branched, or pushed by you, and you never call "
-    "add_repo for it."
+    "add_repo for it. The one exception is a lane whose repository is Quantum-L9/.github:"
 )
 GITHUB_AUDITOR_RULE = "never clone governance or Quantum-L9/.github yourself"
 
@@ -219,8 +220,31 @@ def test_github_never_push_and_never_merge_rules_still_render() -> None:
     assert "nobody merges into Quantum-L9/.github" in prompts["cto"]
     invariant = _protocol()["invariants"]["read_only_repository_access"]
     assert "agents never merge into Quantum-L9/.github" in invariant
-    assert "never clones, branches or pushes it" in invariant
+    # DOTGITHUB-ATTACH-2: the non-lane prohibition stands, a .github lane attaches it, and its
+    # merges stay operator-only through the merge queue (the child prompt's wording, #1854).
+    assert (
+        "a coding agent never clones, branches or pushes it. The one exception is a lane whose "
+        "repository is Quantum-L9/.github: its coding agent attaches it like any lane repository "
+        "(add_repo push, clone, register_repo_root), and its merges stay operator-only: no merge "
+        "without the operator's instruction naming the pull request, and only through its merge "
+        "queue;" in invariant
+    )
     assert "secrets, admin settings, C1 and deploys stay" in invariant
+
+
+def test_invariant_and_child_prompt_state_the_same_dot_github_lane_exception() -> None:
+    """DOTGITHUB-ATTACH-2: the invariant and the child prompt carry one .github lane rule."""
+    invariant = _protocol()["invariants"]["read_only_repository_access"]
+    child = _rendered()["child"]
+    shared = (
+        "(add_repo push, clone, register_repo_root), and its merges stay operator-only: no merge "
+        "without the operator's instruction naming the pull request, and only through its merge "
+        "queue"
+    )
+    assert shared in invariant
+    assert shared in child
+    assert "The one exception is a lane whose repository is Quantum-L9/.github:" in invariant
+    assert "The one exception is a lane whose repository is Quantum-L9/.github:" in child
 
 
 def test_auditor_first_action_binding_from_1611_still_renders() -> None:

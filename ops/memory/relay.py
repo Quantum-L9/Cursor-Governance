@@ -373,6 +373,7 @@ def _discharge_close(workspace: Path, arguments: Mapping[str, Any], receipt: str
     key = str(arguments.get("idempotency_key") or "")
     if not session_id or not key:
         return
+    # nosemgrep: l9.baseline.python.broad-except -- ack stands; obligation visible
     try:
         from ops.graphiti.hydration import session_latches as latches
     except Exception:  # noqa: BLE001 - the ack stands; the obligation stays visible

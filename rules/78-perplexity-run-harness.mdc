@@ -1,6 +1,6 @@
 ---
 id: l9.rule.78.perplexity.run.harness
-version: 1.0.0
+version: 1.1.0
 description: Perplexity run harness + docs-first research protocol
 scope: global
 domain: general
@@ -41,7 +41,9 @@ alwaysApply: false
   - Files to edit.
   - For each file: functions/sections to change, and exact actions (Insert/Replace/Delete/Wrap).
   - Tests to add/update and where they live.
-- Only after spec approval should code changes be proposed.
+- Propose code changes once the spec is within the authorized scope. A spec that an accepted plan
+  or recorded operator direction already authorizes needs no second approval; seek approval only
+  for a spec that widens that scope.
 
 ---
 

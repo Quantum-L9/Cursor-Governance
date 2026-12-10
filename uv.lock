@@ -535,8 +535,8 @@ requires-dist = [
     { name = "claude-agent-sdk", marker = "extra == 'agent-sdk'", specifier = "==0.2.189" },
     { name = "cryptography", specifier = ">=42,<51" },
     { name = "jsonschema", specifier = ">=4.22,<5" },
-    { name = "l9-graphite-memory", specifier = "==3.4.5" },
-    { name = "l9-graphite-memory", extras = ["postgres"], specifier = "==3.4.5" },
+    { name = "l9-graphite-memory", specifier = "==3.4.7" },
+    { name = "l9-graphite-memory", extras = ["postgres"], specifier = "==3.4.7" },
     { name = "langgraph", specifier = ">=0.2" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=2.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = "==2.3.0" },
@@ -845,15 +845,15 @@ wheels = [
 
 [[package]]
 name = "l9-graphite-memory"
-version = "3.4.5"
+version = "3.4.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a6/b2/98d4698005078dd461e9467cae7c1b7548c1f56a79cc600c72c3fd44739d/l9_graphite_memory-3.4.5.tar.gz", hash = "sha256:7ecd82a67e7ea0b9be4fd0a9c55f914acdcdbe56a72cd8e0935050b19b5d260b", size = 1885648, upload-time = "2026-12-03T23:58:38.534Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/39/49/f92857e24eb03804169a2e7cbf5e46bac80d0068d8223111aebf920bab37/l9_graphite_memory-3.4.7.tar.gz", hash = "sha256:823baae28f93d1787be58221e1a2dd285306e0a81e9b74ecb95ccf856161000b", size = 2043136, upload-time = "2026-12-10T15:18:15.839Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/ef/28cfa5500ecc13a02e3e87d5ac601c8ba99307fb9df4cabbd8012c1b08e4/l9_graphite_memory-3.4.5-py3-none-any.whl", hash = "sha256:7fe9b36f1c3d980ce065d63c2af817d0f7c5e4c853e8d6e69150f6e4d09ee5fc", size = 570259, upload-time = "2026-12-03T23:58:37.209Z" },
+    { url = "https://files.pythonhosted.org/packages/32/29/dd29f5f7b298c5a187967ca25cd8d72753d92e901c9dbe13293b88d525c2/l9_graphite_memory-3.4.7-py3-none-any.whl", hash = "sha256:411a7769a22c269817d04cbe0c47e602f17d4a9019d7cb00b0029fa5bc22c5b1", size = 577056, upload-time = "2026-12-10T15:18:14.126Z" },
 ]
 
 [package.optional-dependencies]

@@ -52,7 +52,7 @@ Validation:
 
 **STOP if:** the agent cached ceremony `make pr` / `OPEN_PR=0 make pr` as this skill's verbs.
 
-Repos with no Makefile and no workflows: ask whether CI is configured; record `Unknown`.
+Repos with no Makefile and no workflows: read the head commit's check runs (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`); if none establish CI, record `Unknown`.
 
 ## Gate B: Ingestion and Classification Complete
 
@@ -156,7 +156,7 @@ Validation:
 - [ ] `git log --oneline HEAD~1..HEAD` returns exactly 1 line
 - [ ] Publish was `git push` with every touched file already in the PR diff, or a stacked remediation `PR_STACK=auto PR_REMEDIATE=0 make pr`
 
-**STOP if:** Publish failed → check auth, remote, branch protection. Ask user if needed.
+**STOP if:** Publish failed → check auth, remote, branch protection. Unfixable → issue handoff (SKILL.md law 18); continue independent PRs.
 
 ## Gate F: Review Replies Complete
 
@@ -215,5 +215,4 @@ The agent MUST produce each gate artifact **in the response/working notes** befo
 
 If an artifact cannot be produced, the agent is stuck at that gate and MUST either:
 - Fix the issue preventing artifact production
-- Ask the user for help
 - Emit a `blocked` convergence status

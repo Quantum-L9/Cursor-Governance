@@ -26,7 +26,7 @@ When Converge loads this file it is the **per-PR ingest** half of [remediation-p
 
 ## Steps
 
-1. **Identify PR** — number/URL from user or list open PRs. STOP if missing.
+1. **Identify PR** — number/URL from user, else list open PRs and diagnose them.
 2. **Audit bind (optional).** Same-head `/l9-pr-audit` `remediation-handoff.json` via `scripts/require_audit.py`. Absent or stale is not STOP.
 
 ```bash

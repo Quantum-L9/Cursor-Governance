@@ -112,6 +112,7 @@ def _stalled_live(repo: str, pr: str, verdict: dict[str, Any]) -> bool:
     pending = [str(name) for name in verdict.get("pending_required") or []]
     if not pending:
         return False
+    # nosemgrep: l9.baseline.python.broad-except -- unknown is not stalled
     try:
         head = ssm.live_head_sha(repo, pr)
         commit = ssm._gh_rest_json(f"repos/{repo}/commits/{head}")

@@ -49,6 +49,7 @@ def _default_gate() -> Path | None:
         return fallback if fallback.is_file() else None
     if str(autonomy) not in sys.path:
         sys.path.insert(0, str(autonomy))
+    # nosemgrep: l9.baseline.python.broad-except -- resolver fault: no gate path
     try:
         from resolve_execution_gate import resolve_gate  # noqa: PLC0415
 

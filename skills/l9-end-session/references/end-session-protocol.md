@@ -44,16 +44,20 @@ ADR-0030, ADR-0031, ADR-0032. Protocol spec: `end-session.yaml`.
 
 ```bash
 GOV="$HOME/.cursor-governance"
-PY="$GOV/.venv/bin/python"
 WS="${CURSOR_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$(pwd)}}"
-SID="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1])).get("session_id") or "")' \
-  "$WS/.l9/memory/previous_opened.json" 2>/dev/null)"
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.cli health --workspace "$WS")
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.graphiti.hydration.cli repair-write \
-  --project-dir "$WS" --session-id "${SID:?no prior session}" \
+SID="$(jq -r '.session_id // ""' "$WS/.l9/memory/previous_opened.json" 2>/dev/null)"
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.cli health --workspace "$WS")
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.graphiti.hydration.cli repair-write \
+  --project-dir "$WS" --session-id "${SID:?no_prior_session}" \
   --objective "{TASK}" --next "{NEXT}" --files "{FILES}" --blocker "{BLOCKER}")
 ```
 
+- Every step runs as written in every session, swarm children included
+  (#1890). It sets no `PYTHONPATH`, because `python -m` from `$GOV` already
+  imports from `$GOV`. It runs no `python -c`; `jq` reads the JSON. It names
+  the interpreter `"$GOV/.venv/bin/python"`, never a `"$PY"` variable that the
+  execution and merge gates cannot read as a command word. Its `${SID:?…}`
+  message has no spaces.
 - No `--agent-id`, no `L9_MEMORY_AGENT_ID`: identity is derived, and a
   differing configured value is refused as identity drift.
 - If health fails or the write is refused, report the gap. Do not fall back to
@@ -66,9 +70,9 @@ per atomic fact on the `l9-graphite-memory` MCP server, its arguments built by
 the contract builder and passed unchanged (`l9.agent_memory_write.v1`):
 
 ```bash
-NS="$(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.cli resolve --workspace "$WS" \
-  | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["namespace"]["write_namespace_hint"])')"
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.agent_write build \
+NS="$(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.cli resolve --workspace "$WS" \
+  | jq -r '.namespace.write_namespace_hint')"
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.agent_write build \
   --namespace "$NS" --class insight --content "{one terse fact}" --tag "{topic}")
 ```
 
@@ -81,9 +85,9 @@ CLI; the model never substitutes it for the agent write.
 ### 3. Handoffs (only after a publication)
 
 ```bash
-"$PY" "$GOV/ops/autonomy/session_debt.py" handoff --workspace "$WS" \
+"$GOV/.venv/bin/python" "$GOV/ops/autonomy/session_debt.py" handoff --workspace "$WS" \
   --pr {PR} --objective "{TASK}" --status "{STATUS}" --next "{NEXT}"
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.reports.publish handoffs --workspace "$WS")
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.reports.publish handoffs --workspace "$WS")
 ```
 
 The first generates both briefs from the debt ledger; the second delivers them

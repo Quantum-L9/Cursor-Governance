@@ -570,6 +570,10 @@ def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     assert "CTO-STATUS: idle" in text
     assert "never rebase or force-push" in text
     assert "Do not subscribe to" not in text
+    # CTO-DEDUP: the brief points at the child prompt's OWN YOUR PR, which owns the method.
+    briefs = " ".join(protocol["child_brief_must_include"])
+    assert "owned by child_system_prompt OWN YOUR PR" in briefs
+    assert "Subscribe to your PR's activity at publication" in text
     check_in = " ".join(protocol["check_in"])
     assert "CTO REMEDIATE" in check_in
     assert "Never push to a lane's branch" in check_in
@@ -742,8 +746,11 @@ def test_audit_runs_alongside_ci_and_ready_is_reported_on_arrival() -> None:
         "never launch a subagent or another session to review for you"
         in (protocol["child_system_prompt"])
     )
-    # A pure merge of the base carries the verdict only when the trees prove it.
-    assert "git merge-tree --write-tree B A" in audit
+    # A pure merge of the base carries the verdict only when the proof holds; CTO-DEDUP: the
+    # proof is merge_policy.py's and the auditor's method is its launch prompt's, by reference.
+    assert "ops/autonomy/merge_policy.py (PR-P B2) owns what proves a" in audit
+    assert "AUDIT_VERDICT_INSTRUCTION" in audit
+    assert "never against the CTO's relay" in cto_mode.AUDIT_VERDICT_INSTRUCTION
     assert "without re-auditing" in audit
     assert "Any other new head is audited again" in audit
     assert "never held for a check-in or batched" in audit
@@ -920,12 +927,36 @@ def test_child_launch_source_is_cursor_governance_for_every_lane() -> None:
     assert "launch-spec" in rules
 
 
+def test_dot_github_lane_is_attached_with_push_as_the_child_prompt_says() -> None:
+    """DOTGITHUB-ATTACH: launch-spec's add_repo list attaches a .github lane with push, so the
+    child prompt must permit that attach for a .github lane (and only for it)."""
+    lanes = projection_mode._lane_coordinates(["Quantum-L9/.github"])
+    assert projection_mode._attachment_list(lanes) == [
+        {"owner": "Quantum-L9", "repo": ".github", "access": "push"}
+    ]
+    assert (
+        projection_mode._attachment_list(
+            projection_mode._lane_coordinates(["Quantum-L9/Cursor-Governance"])
+        )
+        == []
+    )
+
+
 def test_child_prompt_never_clones_dot_github_and_keeps_the_frozen_prefixes() -> None:
     text = projection_mode.render_child_prompt(cto_mode.load_contract(), "session_cto_f")
     assert "clone Quantum-L9/.github" not in text
     assert "WITHOUT --depth" not in text
     assert "never clone governance or Quantum-L9/.github yourself" in text
-    assert "Quantum-L9/.github is never cloned, branched, or pushed by you" in text
+    assert "governance is never cloned by you" in text
+    # DOTGITHUB-ATTACH: the non-lane prohibition stands; a .github lane attaches it.
+    assert (
+        "Quantum-L9/.github is never cloned, branched, or pushed by you, and you never call "
+        "add_repo for it. The one exception is a lane whose repository is Quantum-L9/.github:"
+        in text
+    )
+    assert "attach it like any lane repository (add_repo push, clone, register_repo_root)" in text
+    assert "its merges stay operator-only" in text
+    assert "only through its merge queue" in text
     for prefix in FROZEN_PREFIXES:
         assert prefix in text
     assert "--authority-root <resolved>" in text
