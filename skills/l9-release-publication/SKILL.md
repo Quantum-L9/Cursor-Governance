@@ -159,12 +159,14 @@ The policy around those side effects:
 
 ## Python 3.12 and the container
 
-The release runner runs the engine on **Python 3.12**. The source is Core's
-`.github/workflows/release-runner.yml`: both its discovery job and its release job set
-`actions/setup-python` with `python-version: "3.12"` (lines 51-53 and 109-111 at the
-pinned revision `499268ce`). Core's `pyproject.toml` only says
-`requires-python = ">=3.11"`, so the 3.12 requirement is the runner's, not the package
-metadata's.
+The release runner runs the engine on **Python 3.12**. The sources, at the pinned
+revision `e878e94b`:
+
+- Core's `.github/workflows/release-runner.yml` sets `actions/setup-python` with
+  `python-version: "3.12"` in its discovery job (line 99) and `python-version: "3.12.14"`
+  in its release job (line 171). The release job's selection is a copy of Core's
+  toolchain lock (the workflow comment above line 171).
+- Core's `pyproject.toml` requires `requires-python = ">=3.12"` (line 5).
 
 The trial therefore runs inside a Docker container with Python 3.12, never on the host
 interpreter. The image is the governance sandbox image from
@@ -176,8 +178,9 @@ pin's revision:
   (`.github/actions/install-consumer-ci/toolchain-lock.json`, `"python": "3.12.14"` at
   the pinned revision).
 - **Tools:** it carries `git` and `make`. The trial adds `uv` at the version Core's
-  runner installs (`astral-sh/setup-uv` `version: "0.11.32"`, same workflow) for the
-  `python-uv` adapter.
+  runner installs (`astral-sh/setup-uv` `version: "0.13.8"`, line 174, the same value as
+  the lock's `"uv"`) for the `python-uv` adapter. The make-v1 phases' stamped `uv.toml`
+  refuses any other uv.
 
 If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, report
 **BLOCKED** with its error. Never fall back to the host Python or any other interpreter.
@@ -315,7 +318,7 @@ docker run --rm --network host -v "$WS:$WS" -v "$GOV:$GOV:ro" "${CA_ARGS[@]}" \
   -e GH_TOKEN -e HTTPS_PROXY -e https_proxy -e NO_PROXY -e XDG_CACHE_HOME=/tmp/l9-cache \
   -w "$GOV" --entrypoint sh "$IMAGE" -c \
   'git config --global --add safe.directory "*" \
-   && pip install --quiet --root-user-action=ignore --disable-pip-version-check uv==0.11.32 \
+   && pip install --quiet --root-user-action=ignore --disable-pip-version-check uv==0.13.8 \
    && make release PYTHON=python3 WS="$0" DRY_RUN=1' "$WS"
 
 # Dispatch, only on the operator's order and after the trial passed at this same main tip
