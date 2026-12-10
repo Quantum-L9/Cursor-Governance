@@ -3599,9 +3599,29 @@ def auditor_grant_file_decision(
             return denial
         if _gh_api_reads(program):
             continue
+        if _gh_graphql_write_naming_grants(program):
+            return denial
         if any(_names_grant_path(word) for word in words):
             return denial
     return None
+
+
+def _gh_graphql_write_naming_grants(program: list[str]) -> bool:
+    """True for a ``gh api graphql`` call that can write and names the grant file (#1799 F3).
+
+    A GraphQL commit (``createCommitOnBranch``) carries the file's path inside the query, a
+    word with spaces, so the path-word rule never sees it. The request is judged instead: a
+    mutation naming the grant file, or a body read from a file the gate cannot see
+    (``--input``), is a write of it. A read-only query that mentions the file writes nothing,
+    and a REST comment whose prose names it is not GraphQL (MEM-FR01-G13-COMMENT)."""
+    if len(program) < 3 or Path(program[0]).name != "gh" or program[1] != "api":
+        return False
+    if "graphql" not in [word.lower() for word in program[2:] if not word.startswith("-")]:
+        return False
+    text = _decoded(" ".join(program))
+    if any(word == "--input" or word.startswith("--input=") for word in program):
+        return True
+    return _GRANT_FILE_NAME in text and "mutation" in text
 
 
 #: ``gh api`` options that send a request body, which makes gh default to POST.

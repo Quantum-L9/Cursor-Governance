@@ -569,6 +569,31 @@ def _destination_overrides(keys: list[str]) -> list[str]:
     return [key for key in keys if _DESTINATION_KEY.match(key)]
 
 
+#: Environment that decides which git configuration a push reads: a GIT_CONFIG* form, or a
+#: HOME / XDG_CONFIG_HOME whose global gitconfig can set the remote's push URL.
+_CONFIG_ENV = r"(?:GIT_CONFIG\w*|HOME|XDG_CONFIG_HOME)"
+#: Destination configuration set by the command line OUTSIDE the push's own words (#1743
+#: audit F5): an assignment or ``export`` of that environment in any segment, or a
+#: ``git config`` write of a remote URL, a URL rewrite or an include that runs before the
+#: push. The gate judges the whole line before anything runs, so each one counts.
+_LINE_DESTINATION = (
+    re.compile(rf"(?:^|[\s;&|(]){_CONFIG_ENV}=", re.I),
+    re.compile(
+        r"\bgit\b[^;&|\n]*\bconfig\b[^;&|\n]*"
+        r"(?:\bremote\.[^\s=]*\.(?:push)?url\b|\burl\.\S|\binclude(?:if)?\.)",
+        re.I,
+    ),
+)
+
+
+def _line_destination_overrides(command: str) -> list[str]:
+    """Destination configuration ``command`` sets anywhere on its line (fail closed)."""
+    found: list[str] = []
+    for pattern in _LINE_DESTINATION:
+        found.extend(match.group(0).strip(" ;&|(") for match in pattern.finditer(command))
+    return found
+
+
 def publication_forms(command: str, root: Path | None = None) -> list[dict[str, Any]]:
     """Every publication a command would perform, in order.
 
@@ -1360,6 +1385,7 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         return None
     if breakglass_reason():
         return None
+    line_overrides = _line_destination_overrides(strip_heredoc_bodies(command))
     for form in forms:
         if form["form"] == "gh pr create":
             return _deny("gh pr create", "it opens a pull request outside make pr", is_first=True)
@@ -1387,7 +1413,8 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         branch = form.get("branch") or "the current branch"
         if branch == "HEAD":
             branch = "the current branch"
-        if answer is True and form.get("destination_overrides"):
+        destination = [*(form.get("destination_overrides") or []), *line_overrides]
+        if answer is True and destination:
             # Auditor finding F4 on #1743: grants and the auditor registry are read from the
             # repository the configured remote names, but this push sets configuration for its
             # own run that can send it elsewhere (`git -c remote.origin.pushurl=…`, a URL
@@ -1395,7 +1422,7 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
             # beyond the PR's own footprint: no grant, no auditor admission.
             outside = _scope_expanding_files(push_root, form.get("branch"), form.get("remote"))
             if outside is None or outside:
-                overrides = ", ".join(form["destination_overrides"])
+                overrides = ", ".join(destination)
                 return _deny(
                     "git push",
                     f"it sets its own destination configuration ({overrides}), so nothing "
