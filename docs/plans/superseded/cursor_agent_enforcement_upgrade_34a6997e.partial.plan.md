@@ -50,7 +50,7 @@ The `agents/cursor/` directory has 10 files. Analysis showed:
 **Current (VULNERABLE):**
 
 ```python
-NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "FVmgaD1diPcz41zRbYLLP0UzyGvAi4E")
+NEO4J_PASSWORD = os.environ["NEO4J_PASSWORD"]
 ```
 
 **Fix:** Remove the hardcoded default. If env var is missing, fail loudly:

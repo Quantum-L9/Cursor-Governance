@@ -121,7 +121,7 @@ metadata:
   name: my-app-secrets
 type: Opaque
 stringData:
-  database-url: postgresql://user:pass@host:5432/db
+  database-url: postgresql://user:${DB_PASSWORD}@host:5432/db
   api-key: sk-abc123
 ```
 
