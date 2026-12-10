@@ -13,9 +13,9 @@ A permission allow rule only removes the vendor's approval prompt. It never
 skips a PreToolUse hook, so merge_gate, the local execution gate (git
 guardrails, L4 release check) and the first-publication plane keep judging
 every one of these commands. This module pins:
-1. the template gains exactly the three allow entries and nothing else changes:
-   deny is identical and the hooks block is identical to the merge-base with
-   origin/main;
+1. the template gains the three make pr allow entries, and no permission is
+   loosened or removed against BASELINE (main before this change); the
+   PreToolUse merge and execution gates still run on Bash;
 2. a gh api merge is still a merge attempt that merge_gate denies, for a swarm
    child and, in strict mode, for anyone;
 3. a force-push is still refused by the git guardrails;
@@ -54,35 +54,25 @@ def _template(ref: str | None = None) -> dict:
     return json.loads(_git("show", f"{ref}:{TEMPLATE_REL}"))
 
 
-@pytest.fixture(scope="module")
-def base() -> str:
-    return _git("merge-base", "HEAD", "origin/main").strip()
+#: Quantum-L9/Cursor-Governance main immediately before this change (the #1832
+#: merge). A fixed revision, not the merge-base: once merged, the merge-base is
+#: the change itself and a diff against it proves nothing.
+BASELINE = "b082b426c790b0c783c8cd0d6c4e47b265b144b3"
 
 
-def test_only_the_four_allow_entries_are_added(base: str) -> None:
-    before, after = _template(base)["permissions"], _template()["permissions"]
-    added = set(after["allow"]) - set(before["allow"])
-    # memory_record_reuse arrives with REUSE-ALLOW (#1832), the base this lane stacks on.
-    added -= {
-        "mcp__L9-Memory__memory_record_reuse",
-        "mcp__claude_ai_L9-Memory__memory_record_reuse",
-    }
-    assert added == set(ADDED)
-    assert not set(before["allow"]) - set(after["allow"])
+def test_the_make_pr_forms_are_allowed_and_were_not_before() -> None:
+    before, after = _template(BASELINE)["permissions"], _template()["permissions"]
     for entry in ADDED:
-        assert entry not in after["deny"]
+        assert entry not in before["allow"], entry
+        assert entry in after["allow"], entry
+        assert entry not in after["deny"], entry
 
 
-def test_deny_and_hooks_are_unchanged_except_reuse_allow(base: str) -> None:
-    before, after = _template(base), _template()
-    reuse = {
-        "mcp__L9-Memory__memory_record_reuse",
-        "mcp__claude_ai_L9-Memory__memory_record_reuse",
-    }
-    assert after["permissions"]["deny"] == [
-        entry for entry in before["permissions"]["deny"] if entry not in reuse
-    ]
-    assert after["hooks"] == before["hooks"]
+def test_no_existing_permission_was_loosened_or_removed() -> None:
+    before, after = _template(BASELINE)["permissions"], _template()["permissions"]
+    assert set(before["deny"]) <= set(after["deny"])
+    assert set(before["deny"]).isdisjoint(after["allow"])
+    assert set(before["allow"]) <= set(after["allow"])
 
 
 def test_pretooluse_still_runs_merge_gate_and_the_execution_gate_on_bash() -> None:

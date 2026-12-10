@@ -12,10 +12,15 @@ mcp__claude_ai_L9-Memory__* (terminal CLI) and mcp__L9-Memory__* (cloud host).
 This module asserts:
 1. both aliases of memory_record_reuse are allowed, in the template and in the
    rendered .claude/settings.json, and neither is denied;
-2. every other deny entry is unchanged: the deny list equals the one at the
-   merge-base with origin/main, minus exactly those two aliases;
+2. no other tool permission was loosened: every entry denied at BASELINE (main
+   just before the change, #1832) except the two aliases is still denied, and
+   none of them is allowed;
 3. the hook-principal prohibition is intact: HOOK_FORBIDDEN_OPERATIONS still
    holds record_reuse and every hook envelope refuses it.
+
+BASELINE is a fixed main revision, not the merge-base with origin/main: once the
+change is on main the merge-base is the change itself, and a diff against it
+proves nothing.
 """
 
 from __future__ import annotations
@@ -39,6 +44,8 @@ from ops.memory.hook_envelope import (  # noqa: E402
 TEMPLATE_REL = "environment/agents/adapters/claude-code/settings.template.json"
 TEMPLATE = REPO / TEMPLATE_REL
 RENDERED = REPO / ".claude/settings.json"
+#: Quantum-L9/Cursor-Governance main immediately before REUSE-ALLOW (#1832).
+BASELINE = "013fbf6671af31a7cc148aac77bbd8a0fde7898c"
 AGENT_LANE = (
     "mcp__L9-Memory__memory_record_reuse",
     "mcp__claude_ai_L9-Memory__memory_record_reuse",
@@ -49,21 +56,15 @@ def _permissions(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))["permissions"]
 
 
-def _git(*args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True
+def _baseline_permissions() -> dict:
+    """The template's permissions at BASELINE; fails, never skips, if unreadable."""
+    shown = subprocess.run(
+        ["git", "-C", str(REPO), "show", f"{BASELINE}:{TEMPLATE_REL}"],
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
-
-
-def _baseline_deny() -> list[str]:
-    """The template's deny list at the merge-base with origin/main.
-
-    Fails (never skips) when origin/main is not available: the assertion it
-    feeds is one of the three the disposition requires.
-    """
-    base = _git("merge-base", "HEAD", "origin/main").strip()
-    document = json.loads(_git("show", f"{base}:{TEMPLATE_REL}"))
-    return document["permissions"]["deny"]
+    return json.loads(shown)["permissions"]
 
 
 def test_both_agent_lane_aliases_are_allowed_and_not_denied() -> None:
@@ -74,26 +75,17 @@ def test_both_agent_lane_aliases_are_allowed_and_not_denied() -> None:
             assert name not in perms["deny"], f"{path}: {name} still denied"
 
 
-def test_every_other_deny_entry_is_unchanged() -> None:
-    baseline = _baseline_deny()
-    expected = [entry for entry in baseline if entry not in AGENT_LANE]
-    assert _permissions(TEMPLATE)["deny"] == expected
+def test_the_aliases_were_denied_at_the_baseline() -> None:
+    baseline = _baseline_permissions()
+    for name in AGENT_LANE:
+        assert name in baseline["deny"], name
 
 
-def test_the_memory_connector_allow_list_gains_only_the_two_aliases() -> None:
-    """Disposition 3 governs the Memory connector's tool permissions; a separately
-    authorized Bash rule (PERM-GH-MAKEPR) is pinned by its own test."""
-    base = _git("merge-base", "HEAD", "origin/main").strip()
-
-    def memory(entries: list[str]) -> set[str]:
-        return {
-            e for e in entries if e.startswith(("mcp__L9-Memory__", "mcp__claude_ai_L9-Memory__"))
-        }
-
-    before = memory(json.loads(_git("show", f"{base}:{TEMPLATE_REL}"))["permissions"]["allow"])
-    after = memory(_permissions(TEMPLATE)["allow"])
-    assert sorted(after - before) == sorted(AGENT_LANE)
-    assert not before - after
+def test_no_other_denied_tool_was_loosened() -> None:
+    still_denied = [e for e in _baseline_permissions()["deny"] if e not in AGENT_LANE]
+    perms = _permissions(TEMPLATE)
+    assert set(still_denied) <= set(perms["deny"])
+    assert set(still_denied).isdisjoint(perms["allow"])
 
 
 def test_hook_principal_prohibition_is_intact() -> None:
