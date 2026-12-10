@@ -55,7 +55,7 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -952,6 +952,12 @@ def fetch_pull(repo: str, pr: int) -> dict[str, Any]:
         "mergeable_state": str(payload.get("mergeable_state") or "unknown"),
         "draft": bool(payload.get("draft")),
         "merge_commit": str(payload.get("merge_commit_sha") or "") if merged else "",
+        # AUD-FRICTION F6: what the PR merges into, and the branch whose ruleset declares
+        # required CI. Empty when unreadable; ready-check refuses that (fail closed).
+        "base": str(((payload.get("base") or {}).get("ref")) or ""),
+        "default_branch": str(
+            (((payload.get("base") or {}).get("repo") or {}).get("default_branch")) or ""
+        ),
     }
 
 
@@ -1702,6 +1708,10 @@ def _verdict_since(workspace: Path) -> dict[str, str]:
 #: no base-red, pre-existing or "kept" exemption, and no parameter that selects one.
 FIX_FIRST_GREEN = frozenset({"success", "neutral", "skipped"})
 FIX_FIRST_PENDING = frozenset({"queued", "in_progress", "waiting", "requested", "pending"})
+# Operator ruling, 2026-12-10, verbatim: "ignore SonarCloud and don't mantion it AGAIN".
+# Only this exact check name is exempt from FIX_FIRST_CHECK_RED; every other red check,
+# including near-names, still blocks.
+FIX_FIRST_RED_EXEMPT = frozenset({"SonarCloud Code Analysis"})
 
 
 _ACTIONS_RUN = re.compile(r"/actions/runs/(\d+)(?:/|$)")
@@ -1789,6 +1799,8 @@ def fix_first_findings(checks: Sequence[dict[str, str]]) -> list[str]:
         if result in FIX_FIRST_GREEN:
             continue
         code = "FIX_FIRST_CHECK_PENDING" if result in FIX_FIRST_PENDING else "FIX_FIRST_CHECK_RED"
+        if code == "FIX_FIRST_CHECK_RED" and item.get("name") in FIX_FIRST_RED_EXEMPT:
+            continue
         findings.append(
             f"{code}: {item.get('kind')} {item.get('name')} is {result}; "
             + (
@@ -1798,6 +1810,36 @@ def fix_first_findings(checks: Sequence[dict[str, str]]) -> list[str]:
             )
         )
     return findings
+
+
+#: AUD-FRICTION F6 (CTO ANSWER): a PR whose base is not the default branch is never ready
+#: on its own; its base has no ruleset, so no required CI is declared for it.
+STACKED_ON_UNMERGED_BASE = "STACKED_ON_UNMERGED_BASE"
+STACK_BASE_UNREADABLE = "STACK_BASE_UNREADABLE"
+
+
+def _stack_base_findings(repo: str, pr: int, pull: Mapping[str, Any]) -> list[str]:
+    """The ready line's stack-base findings for one pull (F6). A pull fact without base
+    keys (a caller that does not model the base) adds none; an empty base is unreadable."""
+    if "base" not in pull and "default_branch" not in pull:
+        return []
+    base, default = str(pull.get("base") or ""), str(pull.get("default_branch") or "")
+    if not base or not default:
+        return [
+            f"{STACK_BASE_UNREADABLE}: {repo}#{pr}'s base or the repository's default branch "
+            "could not be read; a base that cannot be read is never ready (fail closed)"
+        ]
+    if base == default:
+        return []
+    return [
+        f"{STACKED_ON_UNMERGED_BASE}: {repo}#{pr} targets {base}, not {default}; required "
+        f"CI: none declared (stack base). It becomes eligible once {base} has merged and "
+        f"it has merged {default} in, with required CI green on {default}'s ruleset"
+    ]
+
+
+def _blocks_on_base(findings: Sequence[str]) -> bool:
+    return any(f.startswith((STACKED_ON_UNMERGED_BASE, STACK_BASE_UNREADABLE)) for f in findings)
 
 
 def ready_check(
@@ -1847,6 +1889,7 @@ def ready_check(
         merge_facts=merge_facts or merge_policy.GhMergeFacts(),
     )
     findings = [f"{f.code}: {f.detail}" for f in result.findings]
+    findings.extend(_stack_base_findings(repo, pr, pull))
     try:
         head_checks = (all_checks or live_head_checks)(repo, pull["head"])
     except Exception as exc:  # noqa: BLE001 - unreadable is never green
@@ -1857,7 +1900,7 @@ def ready_check(
         "repo": repo,
         "pr": pr,
         "head": pull["head"],
-        "ready": bool(result.met) and not fix_first,
+        "ready": bool(result.met) and not fix_first and not _blocks_on_base(findings),
         "findings": findings + fix_first,
         "verdict_comment": result.verdict_comment,
         "grants_permission": False,
@@ -2797,6 +2840,7 @@ def decide_ask(
     recommended: str | None,
     supersedes: str | None,
     mirror_check: Callable[[str], None] | None = None,
+    supersede_target: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if not _DECISION_ID.match(decision_id):
         raise CampaignError(f"decision id {decision_id!r} is invalid: it {_DECISION_ID_RULE}")
@@ -2826,6 +2870,11 @@ def decide_ask(
         raise CampaignError(f"duplicate option keys: {keys}")
     if recommended is not None and recommended not in keys:
         raise CampaignError(f"--recommended {recommended!r} is not an option key {keys}")
+    if supersede_target is not None and supersede_target.get("clearing_option") not in keys:
+        raise CampaignError(
+            f"--clearing-option {supersede_target.get('clearing_option')!r} is not an option "
+            f"key {keys}"
+        )
     if supersedes is not None:
         prior = _find(document, supersedes)
         if prior is None:
@@ -2847,9 +2896,31 @@ def decide_ask(
         "answered_at": None,
         "supersedes": supersedes,
     }
+    if supersede_target is not None:
+        decision["supersede_target"] = dict(supersede_target)
     document["decisions"].append(decision)
     save_decisions(workspace, document)
     return decision
+
+
+def _supersede_target(args: argparse.Namespace) -> dict[str, Any] | None:
+    """The ``supersede_target`` the four ``decide ask`` flags name: all four, or none."""
+    values = {
+        "repo": getattr(args, "supersede_repo", None),
+        "pr": getattr(args, "supersede_pr", None),
+        "fail_comment": getattr(args, "supersede_fail_comment", None),
+        "clearing_option": getattr(args, "clearing_option", None),
+    }
+    given = [key for key, value in values.items() if value is not None]
+    if not given:
+        return None
+    if len(given) != len(values):
+        missing = sorted(set(values) - set(given))
+        raise CampaignError(
+            "--supersede-repo, --supersede-pr, --supersede-fail-comment and --clearing-option "
+            f"go together; missing {missing}"
+        )
+    return values
 
 
 def decide_answer(
@@ -3213,6 +3284,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--option", action="append", required=True, dest="options")
     p_ask.add_argument("--recommended")
     p_ask.add_argument("--supersedes")
+    # SUPERSEDE-VERIFY: the one AUDIT FAIL this decision may clear (all four, or none).
+    p_ask.add_argument("--supersede-repo", help="owner/name of the PR whose FAIL this may clear")
+    p_ask.add_argument("--supersede-pr", type=int, help="that PR's number")
+    p_ask.add_argument("--supersede-fail-comment", type=int, help="the FAIL verdict comment id")
+    p_ask.add_argument("--clearing-option", help="the option key whose answer clears that FAIL")
     p_ask.add_argument("--json", action="store_true")
     p_ans = dec_sub.add_parser("answer", help="record the operator's answer")
     p_ans.add_argument("--id", required=True, dest="decision_id")
@@ -3257,7 +3333,31 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _supersede_verifier(workspace: Path) -> Any:
+    """SUPERSEDE-VERIFY: a later AUDIT PASS clears a FAIL only when its auditor is registered at
+    this governance repository's verified main and its grant is in this CTO's decisions ledger.
+    The verifier reads nothing until a supersede is judged."""
+    import supersede_verify  # noqa: PLC0415 - sibling module
+
+    return supersede_verify.SupersedeVerifier.for_governance(
+        Path(__file__).resolve().parents[2],
+        lambda: load_decisions(workspace)["decisions"],
+    )
+
+
 def run(args: argparse.Namespace) -> int:
+    """Run one CLI command with this CTO's supersede verifier active for exactly that call."""
+    import supersede_verify  # noqa: PLC0415 - sibling module
+
+    workspace = args.workspace.expanduser().resolve()
+    token = supersede_verify.ACTIVE.set(_supersede_verifier(workspace))
+    try:
+        return _run(args)
+    finally:
+        supersede_verify.ACTIVE.reset(token)
+
+
+def _run(args: argparse.Namespace) -> int:
     workspace = args.workspace.expanduser().resolve()
     json_out = bool(getattr(args, "json", False))
     if args.command == "init":
@@ -3530,6 +3630,7 @@ def run(args: argparse.Namespace) -> int:
                 mirror_check=(
                     mirror_id_check(workspace) if campaign_path(workspace).exists() else None
                 ),
+                supersede_target=_supersede_target(args),
             )
             text = render_question(decision)
             if json_out:

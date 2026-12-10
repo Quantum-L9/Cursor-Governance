@@ -16,7 +16,7 @@ class VerifyCommittedWorkTest(unittest.TestCase):
             temp = Path(raw)
             _, repo, workspace = bootstrap_repo(temp)
             register_contract(temp, workspace)
-            _contract, prepared = prepare_attempt(temp, workspace)
+            _contract, prepared = prepare_attempt(temp, workspace, commit=False)
             worktree = Path(prepared["worktree"])
 
             # Worker commits the task work instead of leaving it dirty.

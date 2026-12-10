@@ -1,0 +1,456 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: state-first-s-rset
+  title: 'S-RSET: State live replica-set evidence suite (MONGODB_RUNTIME external obligations)'
+  version: 1.0.0
+  created_at: '2026-12-08T22:40:00Z'
+  status: operator_intake
+  owner: cto-compiler-lcto-pec
+  intended_host: Quantum-L9/l9-state
+  intended_drop_path: .l9/pec-fill/state-specs/S-RSET/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: Give State an executable evidence suite for the release-blocking MongoDB obligations listed
+    in docs/MONGODB_RUNTIME.md "External validation still required", runnable against any
+    transaction-capable replica set named by L9_STATE_MONGO_URI, so storage qualification is one
+    command once a replica set is available.
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: state-first-s-rset
+  name: 'S-RSET'
+  version: 1.0.0
+  owner: cto-compiler-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-08'
+  target_repository_id: Quantum-L9/l9-state
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: Add tests/test_mongodb_replica_set_evidence.py, one test per client-provable obligation of
+    docs/MONGODB_RUNTIME.md "External validation still required", each skipped with a stated reason when
+    L9_STATE_MONGO_URI is unset, plus docs/MONGODB_RUNTIME_EVIDENCE.md describing how to run it and
+    which obligations remain outside a client test.
+  problem_statement: MONGODB_RUNTIME.md (lines ~87-104) lists ten behaviours that must be proven against
+    a real transaction-capable replica set before release readiness, and calls them release-blocking
+    evidence obligations. The repository tests MongoStateStore only against a fake client
+    (tests/test_mongodb_terminal_receipts.py), and only one test (tests/test_replay_timestamp_precision.py)
+    runs against a replica set. Without an executable suite, storage qualification cannot be run.
+  target_state: The suite exists, follows the L9_STATE_MONGO_URI skip precedent of
+    tests/test_replay_timestamp_precision.py, isolates each test in its own database, and the evidence
+    document maps every obligation to a test or to a named manual procedure.
+  scope:
+    include:
+    - tests/test_mongodb_replica_set_evidence.py
+    - docs/MONGODB_RUNTIME_EVIDENCE.md
+    - docs/campaigns/state-first/S-RSET/REPORT.md
+    exclude:
+    - src/**
+    - tests/test_replay_timestamp_precision.py
+    - docs/MONGODB_RUNTIME.md
+    - repository-spec.yaml
+    - workflow-spec.yaml
+    - product-topology.yaml
+    - .l9/**
+    - remote mutation, push, PR, merge, tag, release, deploy
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+targets:
+- id: TARGET-001
+  name: l9-state
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-state
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-state
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 354a177e0fa7e3e50d7954df00ea9b5f796fccf7
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: cto-compiler-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'Admission binds Quantum-L9/l9-state at 354a177e0fa7e3e50d7954df00ea9b5f796fccf7. Input facts
+    recorded by the CTO: docs/MONGODB_RUNTIME.md lists the ten external validation obligations (index
+    creation and uniqueness; snapshot plus majority transactions; simultaneous CAS writers; simultaneous
+    claim acquisition; server-time lease behaviour under application clock skew; restart/failover;
+    pre-commit transient whole-transaction retry within budget; commit timeout and
+    UnknownTransactionCommitResult reconciliation without semantic replay; exact terminal conflict or
+    refusal receipt durability across changed world state; no duplicate revision, event, claim effect or
+    receipt under retry). tests/test_replay_timestamp_precision.py is the precedent: MONGO_URI =
+    os.environ.get("L9_STATE_MONGO_URI"), skipif with reason, a local replica set such as
+    mongo:8.0 --replSet rs0, no Atlas or credentialed deployment. MongoStateStore is
+    src/l9_state/adapters/mongodb.py (ensure_indexes, create, transitions, claims, reconciliation).'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-state
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: s_rset
+  objective: Replica-set evidence suite.
+  owner: cto-compiler-lcto-pec
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-001
+  to: TASK-002
+  kind: finish_to_start
+- from: TASK-002
+  to: TASK-003
+  kind: finish_to_start
+waves:
+- id: W0
+  name: package_delivery
+  task_ids: &id001
+  - TASK-001
+  - TASK-002
+  - TASK-003
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: Replica-set evidence tests
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Create tests/test_mongodb_replica_set_evidence.py. Read src/l9_state/adapters/mongodb.py,
+    src/l9_state/service.py and tests/test_replay_timestamp_precision.py first and use only APIs that
+    exist. One test (or parametrised group) per obligation that a client can prove: index creation and
+    uniqueness; snapshot plus majority transaction behaviour; simultaneous CAS writers (asyncio.gather,
+    exactly one wins, the loser gets the typed conflict); simultaneous claim acquisition (exactly one
+    holder); server-time lease under application clock skew (inject a skewed application clock and
+    show $$NOW governs expiry); pre-commit transient retry and commit-timeout /
+    UnknownTransactionCommitResult reconciliation using the server failCommand fail point (skip that
+    test with a stated reason when the server refuses configureFailPoint, i.e. enableTestCommands is
+    off); exact terminal receipt durability across changed world state; no duplicate revision, event,
+    claim effect or receipt under retry (count documents after retries). Every test is skipped with a
+    reason when L9_STATE_MONGO_URI is unset, uses a fresh uniquely named database it drops afterwards,
+    never reads or prints a credential, and never connects anywhere else. Restart/failover is not a
+    client test: do not fake it. No src change; no xfail.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - tests/test_mongodb_replica_set_evidence.py
+  consumers:
+  - cto_compiler
+  - state_storage_qualification
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: The module collects, every test skips with a reason when L9_STATE_MONGO_URI is unset, each
+      client-provable obligation has a test, the module passes ruff check and ruff format --check, and the
+      existing suite still passes.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-001
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/test_mongodb_replica_set_evidence.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-LINT
+    method: command
+    command_or_inspection: ruff check --no-cache tests/test_mongodb_replica_set_evidence.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-FMT
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/test_mongodb_replica_set_evidence.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-SUITE
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - credential_read_printed_or_committed
+  - failover_faked_in_a_client_test
+  - src_change_to_make_a_test_pass
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-002
+  title: Evidence procedure document
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/MONGODB_RUNTIME_EVIDENCE.md: a table mapping each of the ten obligations in
+    docs/MONGODB_RUNTIME.md to its test node id or, for restart/failover and anything a client cannot
+    prove, a named manual procedure (step down the primary with replSetStepDown, kill and restart a
+    member) with the evidence it must record. Give the exact command to run the suite against a local
+    single-region replica set started with mongo --replSet rs0 and rs.initiate(), naming environment
+    variables by name only (L9_STATE_MONGO_URI; no value), and state that fail-point tests need
+    enableTestCommands. State the GAP-V fact: State''s deployed server version is unknown and the
+    compatible range recorded by the compiler evidence is [9.0, 9.1). Say that a green local run is
+    local evidence, not production qualification.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/MONGODB_RUNTIME_EVIDENCE.md
+  consumers:
+  - cto_compiler
+  - operator
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-002
+    statement: Every one of the ten obligations appears in the table with a test node id or a named manual
+      procedure, and no credential value appears.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-002
+    method: command
+    command_or_inspection: grep -q 'UnknownTransactionCommitResult' docs/MONGODB_RUNTIME_EVIDENCE.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - credential_value_written
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-003
+  title: Lane report carrying the lane spec
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/campaigns/state-first/S-RSET/REPORT.md. Section "Lane spec" reproduces verbatim the
+    program objective, problem statement, and the objective and acceptance of TASK-001 and TASK-002
+    (lane S-RSET, campaign STATE-FIRST, CTO-COMPILER). Section "Result" lists the tests, the validation
+    commands with exit status and counts, and states plainly that no test ran against a replica set in
+    this lane (all skipped). Section "Non-goals": running against a replica set, any deployment, src
+    changes, merge.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/state-first/S-RSET/REPORT.md
+  consumers:
+  - cto_compiler
+  - auditor
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-003
+    statement: REPORT.md exists with Lane spec, Result and Non-goals sections.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-003
+    method: command
+    command_or_inspection: grep -q '^## Lane spec' docs/campaigns/state-first/S-RSET/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: s_rset_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: Tests written without a reachable replica set are unexercised until an evidence run.
+  owner: cto-compiler-lcto-pec
+  likelihood: likely
+  impact: medium
+  mitigations:
+  - A Claude evidence lane runs the suite against a local replica set before qualification is claimed.
+  - The report states that nothing ran against a replica set.
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: src/**
+  rationale: Test and documentation lane only.
+- id: DNB-002
+  statement: .l9/**
+  rationale: Compiler outputs.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails

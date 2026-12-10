@@ -67,7 +67,7 @@ ui-operator = [
 # required for make pr. Optional because each platform wheel bundles the Claude
 # Code CLI (~100 MB). Install: uv sync --locked --extra dev --extra agent-sdk
 agent-sdk = [
-    "claude-agent-sdk==0.2.182",
+    "claude-agent-sdk==0.2.189",
 ]
 # In-place minor/patch pin replacement (playwright 1.63.0 to 1.64.0,
 # claude-agent-sdk 0.2.163 to 0.2.168). The remediation commit message
@@ -99,6 +99,11 @@ exclude = [
     "current_work/harvested",
     "C_GOV_FILES",
     "docs/plans",
+    # docs/** is documentation, not code: generic code-quality scans never
+    # read it (operator P0 MAIN-RED directive). Machine-consumed artifacts that
+    # live there are checked by their own validators.
+    "docs",
+    "docs/**",
     "**/.cursor-commands",
     "**/.cursor",
     "environment/generated/llm-rules",
@@ -165,6 +170,7 @@ exclude = [
     "C_GOV_FILES",
     "\\.cursor-commands",
     "\\.cursor",
+    "^docs/",
 ]
 
 # No `tests/` convention: pytest discovers from root. The repository has several
@@ -187,6 +193,7 @@ norecursedirs = [
     ".cursor",
     ".claude",
     ".git",
+    "docs",
 ]
 # addopts carries ONLY genuine non-test false positives — test-shaped files that
 # are not tests at all. Active-suite separation (Claude Code autonomy,

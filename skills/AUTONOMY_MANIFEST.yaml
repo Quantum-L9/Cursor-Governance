@@ -102,7 +102,7 @@ tiers:
   - skill: l9-bounded-autonomy
     reason: parallel Tasks and background PR-poll under an explicit authorization packet — high blast radius, explicit only
   - skill: l9-release-publication
-    reason: cuts and publishes immutable release tags and GitHub Releases for any L9 repository — pushes a tag ref through the publication-plane receipt, ships version bumps through make pr, and merges only on operator order; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation
+    reason: releases an L9 repository through Core's release runner via make release — checks the runner preconditions (current registry member, .l9/release.json, merged to main), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1 and verifies the tag and Release, routing a non-enrolled or receipt-gated repository to its own workflow; never tags or creates a Release itself; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation
   - skill: l9-memory-consumer-rebind
     reason: pins a consumer onto one published memory release and publishes that pin through make pr — high blast radius, explicit only, hint_allowed so a matching rebind prompt surfaces Read/attach; hydrate, host deploy, retag, and live MCP cutover stay out
   - skill: l9-e2e-blocker-resolution
@@ -528,6 +528,8 @@ claude_routing:
     supporting:
     - l9-structured-reasoning
     negative_signals:
+    - release l9-graphiti-memory
+    - release of l9-graphiti-memory
     - memory consumer rebind
     - published memory wheel
     - pin l9-graphite-memory release
@@ -537,6 +539,11 @@ claude_routing:
     hint_allowed: true
     required_any:
     - /l9-release-publication
+    - release
+    - releasing
+    - make release
+    - l9 release
+    - release runner
     - cut a release tag
     - cut the release tag
     - publish a release tag
@@ -545,19 +552,44 @@ claude_routing:
     - advance the major tag
     positive_signals:
     - /l9-release-publication
+    - release
+    - releasing
+    - make release
+    - l9 release
+    - release runner
+    - cut a release
+    - cut a new release
+    - ship a release
+    - publish a release
+    - publish the release
+    - dispatch the release
     - cut a release tag
     - cut the release tag
     - publish a release tag
-    - publish the release
-    - cut a new release
     - advance the major tag
+    - major tag
     - github release
+    - release.json
+    - cto assign
     negative_signals:
     - release notes
     - changelog draft
     - deploy the release
     - rebind memory release
     - npm publish
+    - release the lock
+    - release the phase lock
+    - phase lock
+    - l4 release
+    - release job
+    - release workflow
+    - release run failed
+    - failed
+    - failing
+    - debug
+    - investigate
+    - red
+    - ci
     supporting: []
   - id: memory_consumer_rebind
     primary: l9-memory-consumer-rebind

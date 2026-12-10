@@ -388,21 +388,24 @@ def auditor_file_decision(
         )
     if not protected:
         return None
-    try:
-        expected = roles.auditor_bytes(path)
-    except roles.AuthorshipUnknown:
-        expected = None
     result = _resulting_bytes(tool_name, tool_input, path)
-    if expected is not None and result is not None and result == expected:
-        return Decision(True, f"byte-identical apply of the auditor's {path}")
+    try:
+        preserved = roles.preserves_auditor_tests(path, result)
+    except roles.AuthorshipUnknown:
+        preserved = False
+    if preserved:
+        return Decision(
+            True, f"the auditor's tests in {path} stay byte-identical (whole file or sections)"
+        )
     who = role or "an unregistered session"
     return Decision(
         False,
         f"{path} is auditor-authored ({roles.AUDITOR_TRAILER} commit or "
-        f"{roles.AUDITOR_MARKER} marker); {who} may not change it. A builder never edits, "
-        f"moves or deletes the auditor's tests: fix the code until they pass, or raise a "
-        f"CTO-QUESTION if a test is wrong. Only a byte-identical apply of the newest auditor "
-        f"commit is allowed. {ROLE_LAW}.",
+        f"{roles.AUDITOR_MARKER} marker); {who} may not change the auditor's tests. A builder "
+        f"never edits, moves or deletes them: fix the code until they pass, or raise a "
+        f"CTO-QUESTION if a test is wrong. Allowed: a byte-identical apply of the newest "
+        f"auditor commit, or, when that commit fences its tests in AUDITOR-SECTION "
+        f"BEGIN/END lines, a change that leaves every section byte-identical. {ROLE_LAW}.",
     )
 
 
@@ -458,7 +461,7 @@ def cto_grant_file_bash_decision(
     except _TooDeep:
         return denial
     variables = _command_variables(judged, cwd)
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [cwd] + ([leading] if leading is not None else [])
     for segment, stdin in judged:
         try:
@@ -611,6 +614,19 @@ def _own_brief_path(rel: str, session_ids: tuple[str, ...]) -> bool:
     return bool(rest) and owner in {sid for sid in session_ids if sid}
 
 
+def _own_brief_directory(rel: str, session_ids: tuple[str, ...]) -> bool:
+    """True for exactly this session's own end-session briefs directory (B5).
+
+    Only ``mkdir`` may name it: creating the directory was refused while every file in it
+    was admitted. A file write naming the directory path itself stays refused (it would
+    replace the directory), as does another session's directory and the shared parent."""
+    prefix = END_SESSION_BRIEFS + "/"
+    if not rel.startswith(prefix):
+        return False
+    owner = rel[len(prefix) :]
+    return bool(owner) and "/" not in owner and owner in {sid for sid in session_ids if sid}
+
+
 def role_scope_decision(
     path: Path,
     role: str | None,
@@ -619,6 +635,13 @@ def role_scope_decision(
     session_ids: tuple[str, ...] = (),
 ) -> Decision | None:
     """Where an auditor or a registered CTO may write at all (None = no ruling)."""
+    if in_claim_store(path):
+        return Decision(
+            False,
+            f"{path} is in the scratchpad claim store; only the binding gate writes it, so no "
+            "session may (audit #1828 F1: a forged or deleted claim would hand one session "
+            "another's scratchpad).",
+        )
     if role == roles.ROLE_AUDITOR:
         rel = roles.scope_path(path)
         if roles.is_test_path(rel):
@@ -1244,7 +1267,19 @@ def _patch_writes_auditor_files(
     """Auditor-authored paths a patch would change away from the auditor's bytes.
 
     The patch is the file the segment names, or, when it names none, the heredoc body it
-    reads on stdin (``git apply <<'EOF'``)."""
+    reads on stdin (``git apply <<'EOF'``). A patch that is only read changes nothing:
+    ``git apply --check`` / ``--stat`` / ``--numstat`` / ``--summary`` without ``--apply``,
+    and ``patch --dry-run`` (#1679: a builder's ``git apply --check`` of a patch touching
+    an auditor test was refused as a write to it)."""
+    command = _command_words(list(words))
+    program = Path(command[0]).name if command else ""
+    if program == "git" and _git_verb(command) == "apply":
+        if _GIT_APPLY_READS.intersection(command) and not any(
+            _spells_apply(word) for word in command
+        ):
+            return []
+    if program == "patch" and "--dry-run" in command:
+        return []
     argument = _patch_argument(words)
     if argument:
         patch = Path(argument)
@@ -1276,8 +1311,11 @@ def _patch_writes_auditor_files(
             continue
         current = path.read_text(encoding="utf-8") if path.is_file() else ""
         post = _post_image(current, section)
-        allowed = roles.auditor_bytes(path)
-        if post is None or allowed is None or post.encode() != allowed:
+        try:
+            preserved = post is not None and roles.preserves_auditor_tests(path, post.encode())
+        except roles.AuthorshipUnknown:
+            preserved = False
+        if not preserved:
             changed.append(path)
     return changed
 
@@ -1923,28 +1961,40 @@ _LIST_SOURCES = frozenset({"cat", "head", "tail", "sort", "uniq", "tac"})
 _LIST_READ_BYTES = 65536
 
 
-#: `cd <absolute dir> &&` opening a command: the directory every later segment runs from.
-_LEADING_CD = re.compile(r"\A\s*(?:cd|pushd)\s+(?P<dir>/[^\s;&|<>$`'\"\\()*?\[\]{}~]+)\s*&&")
+#: `cd <literal dir> &&` opening a command: the directory every later segment runs from.
+_LEADING_CD = re.compile(r"\A\s*(?:cd|pushd)\s+(?P<dir>(?!-)[^\s;&|<>$`'\"\\()*?\[\]{}~]+)\s*&&")
 #: Anything that can take a command back to the directory it started in.
 _RETURNS_TO_START = re.compile(r"\bcd\s+-(?:\s|$|;|&|\|)|\bpopd\b|OLDPWD|\bcd\s*(?:$|;|&|\|)")
 
 
-def _leading_cd(command: str) -> Path | None:
-    """The directory a command opens with `cd <absolute dir> &&` into, else None.
+def _leading_cd(command: str, cwd: Path | None = None) -> Path | None:
+    """The directory a command opens with `cd <dir> &&` into, else None.
 
-    Only a literal absolute directory that exists, only when every later command is chained
-    with `&&`, and only when nothing can return to the starting directory (`cd -`, `popd`,
-    `OLDPWD`, a bare `cd`); otherwise the hook's cwd stays judged too (fail closed).
+    Only a literal directory that exists, only when every later command is chained with
+    `&&`, and only when nothing can return to the starting directory (`cd -`, `popd`,
+    `OLDPWD`, a bare `cd`); otherwise the hook's cwd stays judged too (fail closed). A
+    relative directory is resolved against ``cwd``, the directory the shell starts in, as
+    `cd` resolves it (lexically: `..` steps back up the path as written); without ``cwd``
+    only an absolute directory counts. Witness (lane GATE-EFFECT): a CTO's relative
+    `cd <briefs dir> && cat a b > PE-HARDEN.md` was judged as writing
+    `<hook cwd>/PE-HARDEN.md` and refused, though after `&&` the `cat` runs only inside
+    the directory the `cd` entered.
     """
     match = _LEADING_CD.match(command)
     if match is None:
         return None
     rest = command[match.end() :]
     # Only `&&` chains: after `;`, `||`, a newline or `&` a later command runs even when
-    # the cd failed, in the starting directory.
-    if _RETURNS_TO_START.search(rest) or re.search(r";|\|\||\n|(?<!&)&(?!&)", rest):
+    # the cd failed, in the starting directory. The `&` of a redirection (`2>&1`, `>&2`,
+    # `&>file`) is not a background job (lane GATE-EFFECT witness).
+    if _RETURNS_TO_START.search(rest) or re.search(r";|\|\||\n|(?<![&<>])&(?![&>])", rest):
         return None
-    target = Path(os.path.normpath(match.group("dir")))
+    written = Path(match.group("dir"))
+    if not written.is_absolute():
+        if cwd is None:
+            return None
+        written = cwd / written
+    target = Path(os.path.normpath(written))
     return target if _is_directory(target) else None
 
 
@@ -2090,7 +2140,7 @@ def bash_auditor_decision(
     # so its own cwd is that directory and the hook's cwd is not one it can write relative
     # paths in (witness: relative paths judged against the hook cwd, relayed by
     # session_01FYrDGW2Q8cMDHfRpVvLxCH for PR-G). Kept when the command can return there.
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [leading or cwd]
     workspaces = _Workspaces([cwd] + ([leading] if leading is not None else []))
 
@@ -2312,7 +2362,7 @@ def auditor_trailer_forge_decision(
         judged = _executed_segments(command)
     except _TooDeep:
         return None  # bash_auditor_decision refuses an over-deep command itself
-    here = _leading_cd(command) or cwd
+    here = _leading_cd(command, cwd) or cwd
     who = role or "an unregistered session"
     # An editor the command sets anywhere (`export GIT_EDITOR=…; git commit`) writes the
     # message of every later commit it opens (auditor round 1, D1).
@@ -2417,8 +2467,17 @@ def auditor_trailer_forge_decision(
         if any(_TRAILER_WORD.match(value) for value in trailers):
             return _forged(who, segment, roles)
         message = _commit_message(verb, args, stdin, repo)
-        if message is None or _RUNTIME_TEXT.search(message):
-            # `-m "$(cat f)"`, `-m "$M"`, a backtick: the message is made when the command runs.
+        if message is None:
+            return _unreadable(who, segment, roles)
+        # `-m "$(cat f)"`, `-m "$M"`, a backtick: the message is made when the command runs.
+        # Only text the shell expands is judged so: a `-m` value, and a heredoc on stdin whose
+        # delimiter is unquoted. A message file, or a quoted heredoc, is read literally, so a
+        # backtick in it is text (lane GATE-EFFECT witness: `git commit -F <file>` and
+        # `git commit -F - <<'MSG'` refused for code spans in the message).
+        expanded = list(_option_values(args, _COMMIT_MESSAGE_OPTIONS))
+        if stdin is not None and not _LITERAL_HEREDOC.search(segment):
+            expanded.append(stdin)
+        if any(_RUNTIME_TEXT.search(part) for part in expanded):
             return _unreadable(who, segment, roles)
         if roles._carries_auditor_trailer(message):
             return _forged(who, segment, roles)
@@ -3300,6 +3359,9 @@ def _prepared_messages(repo: Path, names: tuple[str, ...]) -> list[str] | None:
 #: Message text the shell produces at run time: a command substitution, a backtick or a
 #: variable expansion (a single-quoted `$` is lost to shlex, so it is read the same way).
 _RUNTIME_TEXT = re.compile(r"\$\(|`|\$\{?[A-Za-z_]")
+#: A heredoc whose delimiter is quoted (`<<'EOF'`, `<<"EOF"`, `<<\EOF`): its body is literal.
+#: Not a here-string (`<<< "$X"` expands inside double quotes).
+_LITERAL_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*['\"\\]")
 
 
 def _heredoc_opener(segment: str) -> str:
@@ -3398,16 +3460,40 @@ def _lane_cto_session(roles: Any) -> str | None:
     return cto if isinstance(cto, str) and cto.strip() else None
 
 
+def _verified_grants_ref(workspace: Path) -> str | None:
+    """The remote's own main tip (``first_publication_gate.verified_remote_main``), or None.
+
+    GRANTS_REF names ``origin/main``, but the local ref of that name is one the gated
+    session can move (``git update-ref``): a registry read there binds to whatever commit
+    the session pointed it at (auditor finding F1 on #1743). Every auditor-registry read
+    resolves the sha through the one shared helper instead (CTO DIRECTIVE M-FR01-027). A
+    helper fault is None: fail closed."""
+    try:
+        import first_publication_gate as fpg  # noqa: PLC0415 - the one verified-main reader
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy import first_publication_gate as fpg
+    try:
+        return fpg.verified_remote_main(workspace)
+    except Exception:  # noqa: BLE001 - an unverifiable main grants nothing
+        return None
+
+
 def _self_registered(
-    workspace: Path, rel: str, session: str, roles: Any, deadline: float, clock: Any
+    workspace: Path,
+    rel: str,
+    session: str,
+    roles: Any,
+    deadline: float,
+    clock: Any,
+    ref: str = GRANTS_REF,
 ) -> bool:
-    """True when a commit at GRANTS_REF that added ``session`` to ``rel`` is that auditor's
+    """True when a commit at ``ref`` that added ``session`` to ``rel`` is that auditor's
     own (its Claude-Session names it, or it carries the auditor trailer), or when that cannot
     be read: an auditor never registers itself (CTO ANSWER AUD-PATCH-ROUTE)."""
     try:
         done = roles._git_bounded(
             workspace,
-            ["log", "--format=%B%x00", f"-S{session}", GRANTS_REF, "--", rel],
+            ["log", "--format=%B%x00", f"-S{session}", ref, "--", rel],
             deadline,
             clock,
         )
@@ -3437,20 +3523,28 @@ def registered_auditors(
     *,
     budget_s: float = GRANT_READ_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
+    ref: str | None = None,
 ) -> dict[str, str]:
     """{auditor session id: author identity} that ``cto_session`` registered.
 
     Read from the ``auditors`` field of every ``docs/campaigns/<campaign>/cto-grants.json``
-    as committed at GRANTS_REF (a builder's container holds no CTO pool record). An entry
+    as committed at the remote's own main (``ref``, a sha the caller already verified, or
+    ``_verified_grants_ref``; never the local ``origin/main`` ref, which the session can
+    move; an unverifiable main names no auditor). A builder's container holds no CTO pool
+    record. An entry
     counts when its ``cto_session`` is the builder's CTO and no commit that added it is the
     auditor's own. A missing field, an unreadable ref, a git call past the budget or a
     malformed file yields nothing (fail closed: the route is unavailable, never granted by
     default)."""
     deadline = clock() + budget_s
+    if ref is None:
+        ref = _verified_grants_ref(workspace)
+    if ref is None:
+        return {}
     try:
         listing = roles._git_bounded(
             workspace,
-            ["ls-tree", "-r", "--name-only", GRANTS_REF, "--", "docs/campaigns"],
+            ["ls-tree", "-r", "--name-only", ref, "--", "docs/campaigns"],
             deadline,
             clock,
         )
@@ -3464,7 +3558,7 @@ def registered_auditors(
         if len(parts) != 4 or parts[3] != "cto-grants.json":
             continue
         try:
-            shown = roles._git_bounded(workspace, ["show", f"{GRANTS_REF}:{rel}"], deadline, clock)
+            shown = roles._git_bounded(workspace, ["show", f"{ref}:{rel}"], deadline, clock)
             document = json.loads(shown.stdout.decode("utf-8")) if shown.returncode == 0 else None
         except Exception:  # noqa: BLE001 - one unreadable grant file names no auditor
             continue
@@ -3473,7 +3567,7 @@ def registered_auditors(
         for entry in document.get("auditors", []):
             if entry["cto_session"] != cto_session:
                 continue
-            if _self_registered(workspace, rel, entry["session"], roles, deadline, clock):
+            if _self_registered(workspace, rel, entry["session"], roles, deadline, clock, ref):
                 continue
             found[entry["session"]] = entry["author"].strip()
     return found
@@ -3482,15 +3576,51 @@ def registered_auditors(
 _GRANT_FILE_NAME = "cto-grants.json"
 
 
+def _decoded(text: str) -> str:
+    """``text`` with percent-escapes decoded until stable (a REST path may spell the
+    grant file ``cto-grants%2Ejson``, or encode the escape again), lowercased."""
+    from urllib.parse import unquote  # noqa: PLC0415 - only on the grant-file path
+
+    for _ in range(4):
+        decoded = unquote(text)
+        if decoded == text:
+            break
+        text = decoded
+    return text.lower()
+
+
 def _names_campaign_grants(text: str) -> bool:
-    return _GRANT_FILE_NAME in text
+    return _GRANT_FILE_NAME in _decoded(text)
+
+
+def _names_grant_path(word: str) -> bool:
+    """True when ``word`` names a grant file as a path: the word, or its value after a
+    ``key=`` / ``--option=`` prefix, is one whitespace-free path whose last component is
+    the grant file. A URL's query or fragment (``…/cto-grants.json?branch=main``) and
+    percent-escapes do not hide the name (#1799 audit). Prose that mentions the file (a
+    comment body, a commit message with words around the name) is not a path and writes
+    nothing (MEM-FR01-G13-COMMENT)."""
+    values = [word]
+    if "=" in word:
+        values.append(word.split("=", 1)[1])
+    for value in values:
+        path = _decoded(value).split("?", 1)[0].split("#", 1)[0]
+        if path and not any(ch.isspace() for ch in path) and Path(path).name == _GRANT_FILE_NAME:
+            return True
+    return False
 
 
 def auditor_grant_file_decision(
     tool_name: str, tool_input: Any, cwd: Path, role: str | None, roles: Any
 ) -> Decision | None:
     """An auditor never writes a campaign grant file, so it cannot register itself in the
-    ``auditors`` field (CTO ANSWER AUD-PATCH-ROUTE). None = no ruling."""
+    ``auditors`` field (CTO ANSWER AUD-PATCH-ROUTE). None = no ruling.
+
+    Judged by effect, not by the name appearing in the text (CTO DIRECTIVE M-FR01-030): a
+    shell segment that names the file is refused when it redirects into it, feeds it stdin,
+    runs program text (an interpreter or a shell), or passes the file as a path argument to
+    anything but a read. A segment whose only mention is inside prose (a REST comment body,
+    witness CG #1745) writes nothing and is not refused."""
     if role != roles.ROLE_AUDITOR:
         return None
     denial = Decision(
@@ -3518,9 +3648,68 @@ def auditor_grant_file_decision(
             words = shlex.split(segment, comments=True)
         except ValueError:
             return denial
-        if stdin is not None or not _segment_reads(words):
+        if stdin is not None:
+            return denial
+        if _segment_reads(words):
+            continue
+        program = _command_words(list(words))
+        if not program:
+            return denial
+        import command_parse  # noqa: PLC0415 - sibling module, as _executed_segments
+
+        if command_parse.is_interpreter(program[0]) or command_parse.is_shell(program[0]):
+            return denial
+        if _gh_api_reads(program):
+            continue
+        if _gh_graphql_write_naming_grants(program):
+            return denial
+        if any(_names_grant_path(word) for word in words):
             return denial
     return None
+
+
+def _gh_graphql_write_naming_grants(program: list[str]) -> bool:
+    """True for a ``gh api graphql`` call that can write and names the grant file (#1799 F3).
+
+    A GraphQL commit (``createCommitOnBranch``) carries the file's path inside the query, a
+    word with spaces, so the path-word rule never sees it. The request is judged instead: a
+    mutation naming the grant file, or a body read from a file the gate cannot see
+    (``--input``), is a write of it. A read-only query that mentions the file writes nothing,
+    and a REST comment whose prose names it is not GraphQL (MEM-FR01-G13-COMMENT)."""
+    if len(program) < 3 or Path(program[0]).name != "gh" or program[1] != "api":
+        return False
+    if "graphql" not in [word.lower() for word in program[2:] if not word.startswith("-")]:
+        return False
+    text = _decoded(" ".join(program))
+    if any(word == "--input" or word.startswith("--input=") for word in program):
+        return True
+    return _GRANT_FILE_NAME in text and "mutation" in text
+
+
+#: ``gh api`` options that send a request body, which makes gh default to POST.
+_GH_API_BODY = frozenset({"-f", "-F", "--field", "--raw-field", "--input"})
+_GH_API_METHOD = frozenset({"-X", "--method"})
+
+
+def _gh_api_reads(program: list[str]) -> bool:
+    """True when ``program`` is a ``gh api`` call that only reads: no body option (one
+    makes gh send POST) and either no method or an explicit GET/HEAD. Any other method,
+    an unreadable method, or a body is a write (fail closed)."""
+    if len(program) < 2 or Path(program[0]).name != "gh" or program[1] != "api":
+        return False
+    method = None
+    words = program[2:]
+    for index, word in enumerate(words):
+        flag, has_value, value = word.partition("=")
+        if flag in _GH_API_BODY or any(
+            word.startswith(short) and len(word) > 2 for short in ("-f", "-F")
+        ):
+            return False
+        if flag in _GH_API_METHOD:
+            method = value if has_value else (words[index + 1] if index + 1 < len(words) else "")
+        elif word.startswith("-X") and len(word) > 2:
+            method = word[2:]
+    return method is None or method.upper() in {"GET", "HEAD"}
 
 
 def _trailer_values(message: str, token: str, roles: Any) -> list[str]:
@@ -3721,7 +3910,7 @@ def auditor_patch_route_decision(
         judged = _executed_segments(command)
     except _TooDeep:
         return None, accepted
-    here = _leading_cd(command) or cwd
+    here = _leading_cd(command, cwd) or cwd
     registered: dict[str, str] | None = None
     who = role or "an unregistered session"
     for segment, stdin in judged:
@@ -3896,6 +4085,15 @@ _GIT_COMMIT_VALUED = frozenset(
     }
 )
 _GIT_APPLY_READS = frozenset({"--check", "--stat", "--numstat", "--summary"})
+
+
+def _spells_apply(word: str) -> bool:
+    """True for ``--apply`` and every abbreviation of it: git's option parser accepts a
+    unique prefix of a long option, so ``--appl`` applies the patch (#1736 audit). ``--a``
+    and ``--ap`` are counted too (fail closed)."""
+    return len(word) > 2 and word.startswith("--a") and "--apply".startswith(word)
+
+
 _PATCH_PATHS = re.compile(r"(?m)^(?:\+\+\+ b/|--- a/|rename (?:from|to) |copy to )(.+?)\s*$")
 
 
@@ -4779,6 +4977,66 @@ def _is_fed(segment: str, fed: set[str] | None) -> bool:
     return fed is None or segment.strip() in fed
 
 
+#: A ``$NAME`` / ``${NAME}`` command word at the start of a command (after a list operator).
+_COMMAND_VARIABLE = re.compile(
+    r"(?P<lead>(?:\A|[;&|\n(])\s*)\$(?:\{(?P<braced>[A-Za-z_]\w*)\}|(?P<name>[A-Za-z_]\w*))(?=\s|$)"
+)
+#: Characters that would make a value's text mean more than its words when spliced in.
+_SHELL_META = re.compile(r"[;&|<>()$`\\\n'\"]")
+
+
+#: One `NAME=value` opening a command line, ended by `;`, `&&` or a newline.
+_OPENING_VALUE = re.compile(
+    r"\A\s*(?:export\s+)?(?P<name>[A-Za-z_]\w*)="
+    r"(?:\"(?P<dq>[^\"]*)\"|'(?P<sq>[^']*)'|(?P<bare>[^\s;&|<>()$`'\"\\]*))"
+    r"[ \t]*(?:;|&&|\n)"
+)
+
+
+def _opening_values(command: str) -> dict[str, str]:
+    """``NAME=value`` settings that open ``command``, each ended by ``;``, ``&&`` or a
+    newline: the only ones certain to have run before any later command of the line. A
+    value is kept only when it is plain words (no shell metacharacters, quotes inside or
+    expansions)."""
+    found: dict[str, str] = {}
+    rest = command
+    while True:
+        match = _OPENING_VALUE.match(rest)
+        if match is None:
+            return found
+        value = next(v for v in match.group("dq", "sq", "bare") if v is not None)
+        if match.group("dq") is not None:
+            # Inside double quotes the shell expands $HOME; it is the one name resolved here.
+            home = str(Path.home())
+            value = value.replace("${HOME}", home).replace("$HOME", home)
+        if value.strip() and not _SHELL_META.search(value):
+            found[match.group("name")] = value
+        else:
+            found.pop(match.group("name"), None)
+        rest = rest[match.end() :]
+
+
+def _expand_command_variables(command: str, cwd: Path) -> str:
+    """``command`` with each unquoted ``$NAME`` command word replaced by the plain value an
+    opening setting of the same line gave it (``_opening_values``); otherwise unchanged.
+
+    The shell word-splits such a word into the command it runs, so that command is what is
+    judged. Without this, the shared parser also reads the words after ``$NAME`` as a
+    command of their own, and a CTO's ``D="python3 …/cto_campaign.py decide"; $D ask
+    --question "…checks write…"`` was refused as writing ``ask`` (CTO witness, lane
+    GATE-EFFECT). A setting after the use, inside a subshell or behind a condition is not
+    certain to have run, so its variable is left as written and judged as before (audit,
+    CTO DIRECTIVE M-FR01-017)."""
+    plain = _opening_values(command)
+
+    def splice(found: re.Match[str]) -> str:
+        name = found.group("braced") or found.group("name")
+        value = plain.get(name)
+        return found.group(0) if value is None else found.group("lead") + value
+
+    return _COMMAND_VARIABLE.sub(splice, command)
+
+
 def _segment_write_targets(
     segment: str,
     stdin: str | None,
@@ -5008,7 +5266,392 @@ def cto_ff_sync(words: list[str], here: Path, own: Path) -> bool:
 
 
 #: The Claude Code session scratchpad: ``<tmp>/claude-<uid>/s/<id>/scratchpad``.
-_CLAUDE_SCRATCHPAD = re.compile(r"^(?P<tmp>/.*)/claude-(?P<uid>\d+)/s/[^/]+/scratchpad(?:/|$)")
+_CLAUDE_SCRATCHPAD = re.compile(
+    r"^(?P<tmp>/.*)/claude-(?P<uid>\d+)/s/(?P<sid>[^/]+)/scratchpad(?:/|$)"
+)
+
+#: Which session owns which Claude Code scratchpad (B4 GATE-SCRATCHPAD). Nothing the gate
+#: sees ties a scratchpad id (``s/<id>``) to the hook's ``session_id``, so the binding is a
+#: first claim: a session's first scratchpad write binds that id to the session, and from
+#: then on only that session may write there and that session may write in no other
+#: Claude Code scratchpad. ``<dir>/<scratchpad id>`` names the owning session and
+#: ``<dir>/by-session/<session id>`` names the session's one scratchpad.
+SCRATCHPAD_CLAIMS_DIR = Path.home() / ".l9" / "scratchpad-claims"
+#: The store's name. This module is the store's intended writer (claim_scratchpad); the
+#: accident barrier in claim_store_bash_decision refuses visible writes to it for every role
+#: (audit #1828 F1: a CTO may write .l9/**). It is not a security boundary.
+_CLAIM_STORE_NAME = "scratchpad-claims"
+
+
+def in_claim_store(path: Path | str) -> bool:
+    """True when ``path`` is the scratchpad claim store or inside it, as written or resolved.
+
+    Both the configured store and the canonical ``~/.l9/scratchpad-claims`` are where the
+    claim store lives; the accident barrier in ``claim_store_bash_decision`` refuses visible
+    writes to them."""
+    bases: set[str] = set()
+    for root in (SCRATCHPAD_CLAIMS_DIR, Path.home() / ".l9" / _CLAIM_STORE_NAME):
+        bases |= {os.path.normpath(str(root)), os.path.realpath(str(root))}
+    text = str(path)
+    forms = {os.path.normpath(text), os.path.realpath(text)}
+    return any(
+        form == base or form.startswith(base.rstrip("/") + "/") for form in forms for base in bases
+    )
+
+
+#: find primaries that write, delete or run a program on each file found.
+_FIND_ACTIONS = frozenset({"-exec", "-execdir", "-ok", "-okdir", "-delete"})
+
+#: Programs that run a command on operands read from stdin (``ls | xargs rm``).
+_STDIN_OPERAND_RUNNERS = frozenset({"xargs", "parallel"})
+
+#: A home-directory reference in a command or an inline program (``~``, ``$HOME``,
+#: ``Path.home()``, ``expanduser``, ``os.environ['HOME']``, ``homedir``).
+_HOME_REFERENCE = re.compile(r"(?:^|[\s'\"=(:])~|\bHOME\b|\bhome\s*\(|expanduser|homedir", re.I)
+
+
+def _covers_claim_store(path: str) -> bool:
+    """True when ``path`` is the claim store, inside it, or an ancestor of it (a walk or a
+    recursive delete from it reaches the store). A sibling such as ``~/.l9/gov-worktrees``
+    is neither."""
+    forms = {os.path.normpath(path)}
+    try:
+        forms.add(os.path.realpath(path))
+    except OSError:
+        pass
+    stores: set[str] = set()
+    for root in (SCRATCHPAD_CLAIMS_DIR, Path.home() / ".l9" / _CLAIM_STORE_NAME):
+        stores |= {os.path.normpath(str(root)), os.path.realpath(str(root))}
+    for form in forms:
+        for store in stores:
+            if form == store or form.startswith(store + "/"):
+                return True
+            if store.startswith(form.rstrip("/") + "/"):
+                return True
+    return False
+
+
+#: A working-directory change inside an inline program (Python, Ruby, Node, Perl, shell).
+_INLINE_CHDIR = re.compile(r"(?<![-\w])(?:os\.|Dir\.|process\.|posix\.)?f?chdir(?:\s*\(|\s+[\"'$])")
+
+
+def _runs_at_state_root(here: Path) -> bool:
+    """True when ``here`` is the claim store, inside it, or any ancestor of it (``~/.l9``,
+    the home directory, ``/``): a relative path an inline program builds there can name the
+    store without any word of the command doing so (audit #1828 sections 3 and 4). A
+    sibling such as ``~/.l9/gov-worktrees/<w>`` is none of these."""
+    return _covers_claim_store(str(here))
+
+
+def _reaches_state_root(text: str, variables: dict[str, list[str]], here: Path) -> bool:
+    """True when the segment runs at an ancestor of the claim store or inside it
+    (``_runs_at_state_root``), when a word of ``text`` (or the value of a ``NAME=value``
+    assignment or of a ``--option=value``), as the shell would expand it, covers the claim store
+    (``_covers_claim_store``), or when, next to a home reference (``Path.home()``, ``~``,
+    ``$HOME``), it names ``.l9`` as a path component the way an inline program spells it."""
+    if _runs_at_state_root(here):
+        return True
+    # An inline program that moves its own working directory can build any relative path
+    # from there; where it lands is not determinable, so it fails closed (audit section 5).
+    if _INLINE_CHDIR.search(text):
+        return True
+    homeward = bool(_HOME_REFERENCE.search(text))
+    try:
+        parsed = shlex.split(text, comments=True)
+    except ValueError:
+        parsed = _tolerant_words(text)
+    words: list[str] = []
+    for word in parsed:
+        words.append(word)
+        assigned = _ASSIGNMENT.fullmatch(word)
+        if assigned and assigned.group(2):
+            words.append(assigned.group(2))
+        elif word.startswith("--") and "=" in word:
+            # a long option's attached value (``env --chdir=<dir>``, ``--output=<file>``)
+            words.append(word.split("=", 1)[1])
+        elif len(word) > 2 and word[0] == "-" and word[1] != "-":
+            # a short option's attached value (``env -C<dir>``, ``-o<file>``)
+            words.append(word[2:])
+    for word in words:
+        for token in _expand_word(os.path.expanduser(word), variables, here) or [word]:
+            candidate = Path(token) if Path(token).is_absolute() else here / token
+            if (token.startswith(("/", "~", ".")) or "/" in token) and _covers_claim_store(
+                candidate.as_posix()
+            ):
+                return True
+            if homeward and ".l9" in re.split(r"[^A-Za-z0-9_.-]+", token):
+                return True
+    return False
+
+
+#: Environment variables that make an interpreter or a shell load or run code the command
+#: does not show (a startup file, a preload, a debugger hook, an option string). A swarm
+#: child that sets one is refused whatever it then runs (audit #1828 section 7).
+_INTERPRETER_HOOK_ENV = re.compile(
+    r"PYTHON\w*|NODE_OPTIONS|NODE_PATH|NODE_REPL_EXTERNAL_MODULE|RUBYOPT|RUBYLIB|"
+    r"PERL5OPT|PERL5LIB|PERLLIB|PERL5DB|PERL_UNICODE|LUA_INIT\w*|LUA_PATH\w*|LUA_CPATH\w*|"
+    r"PHPRC|PHP_INI_SCAN_DIR|LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_\w+|BASH_ENV|ENV|"
+    r"ZDOTDIR|SHELLOPTS|BASHOPTS|PROMPT_COMMAND|PS4|AWKPATH|AWKLIBPATH|JAVA_TOOL_OPTIONS|"
+    r"_JAVA_OPTIONS"
+)
+
+#: Interpreters that run program text given inline, beyond the ones command_parse knows.
+_EXTRA_INLINE_INTERPRETERS = frozenset({"lua", "luajit", "osascript", "tclsh", "wish", "Rscript"})
+
+#: awk dialects. awk has no eval, so a program that names none of these cannot run a
+#: command or write a file; one that names any of them can.
+_AWK = frozenset({"awk", "gawk", "mawk", "nawk", "busybox-awk"})
+_AWK_EFFECT = re.compile(r"system|>|\||getline|@include|@load")
+#: The only awk options the rule admits, each taking one value (attached or the next word):
+#: ``-F`` (field separator) and ``-v`` (variable). Any other option, every ``-W…`` and
+#: ``--…`` form included, may load a program file or extension and is refused (audit
+#: #1828 section 9: mawk ``-W exec <file>``).
+_AWK_INERT_VALUED_OPTIONS = frozenset({"-F", "-v"})
+
+#: Exact commands a swarm child may run although they carry an inline program, matched as
+#: whole strings. Deliberately empty: no inline program is admitted by judging its text.
+_CHILD_INLINE_ALLOWED: frozenset[str] = frozenset()
+
+
+def _sets_interpreter_hook(words: list[str]) -> str | None:
+    """The interpreter-hook variable a segment assigns (``NAME=value`` as a prefix, through
+    ``env`` or ``export``), else None."""
+    for word in words:
+        assigned = _ASSIGNMENT.fullmatch(word)
+        if assigned and _INTERPRETER_HOOK_ENV.fullmatch(assigned.group(1)):
+            return assigned.group(1)
+    return None
+
+
+def _runs_inline_program(command: list[str]) -> bool:
+    """True when an interpreter segment runs program text rather than a script file (which
+    the gate does not read): ``-c``/``-e``/``eval``, or a program read from stdin (a
+    heredoc, a here-string, a pipe, or input the command does not show). ``-m <module>``,
+    a script path and an informational option (``--version``) run no inline program."""
+    if not command:
+        return False
+    name = Path(command[0]).name
+    if not (_command_parse().is_interpreter(command[0]) or name in _EXTRA_INLINE_INTERPRETERS):
+        return False
+    argv: list[str] = [command[0]]
+    for word in command[1:]:
+        if word.startswith("<") or re.match(r"\d*>|&>", word):
+            break
+        argv.append(word)
+    if _INFORMATIONAL_OPTIONS.intersection(argv[1:]):
+        return False
+    program, _index = _interpreter_program(argv)
+    if program is not None:
+        return True
+    if len(argv) >= 3 and argv[1] in {"eval", "e"}:
+        return True
+    if "-m" in argv[1:]:
+        return False
+    scripts = _non_options(argv[1:])
+    return not scripts or scripts[0] == "-"
+
+
+def _awk_can_act(command: list[str]) -> bool:
+    """True when an awk segment can run a command or write a file. Options are an
+    allowlist (``_AWK_INERT_VALUED_OPTIONS`` and ``--``); any other option may load code
+    the gate does not see. The program is the first operand and is refused when it names
+    an effect, or when there is none."""
+    args = command[1:]
+    index = 0
+    while index < len(args):
+        word = args[index]
+        if word == "--":
+            index += 1
+            break
+        if not word.startswith("-") or word == "-":
+            break
+        option = word[:2]
+        if option not in _AWK_INERT_VALUED_OPTIONS:
+            return True
+        index += 1 if len(word) > 2 else 2
+    program = args[index] if index < len(args) else ""
+    return bool(_AWK_EFFECT.search(program)) or not program
+
+
+def _child_inline_decision(words: list[str], segment: str, law: str) -> Decision | None:
+    """A swarm child runs no inline interpreter program and sets no interpreter hook: the
+    gate does not judge program text, so such a program is refused outright (audit #1828
+    sections 2-7, CTO decision). Part of an accident barrier, not a security boundary (see
+    ``claim_store_bash_decision``)."""
+    if segment.strip() in _CHILD_INLINE_ALLOWED:
+        return None
+    advice = "write files with the Edit or Write tool"
+    hook = _sets_interpreter_hook(words)
+    if hook is not None:
+        return Decision(
+            False,
+            f"a swarm child sets {hook}, which makes an interpreter run code the command "
+            f"does not show; {advice}; {law}",
+        )
+    command = _peel_launchers(list(words))
+    if not command:
+        return None
+    name = Path(command[0]).name
+    if name in _AWK:
+        if _awk_can_act(command):
+            return Decision(
+                False,
+                f"a swarm child's {name} program can run a command or write a file; "
+                f"{advice}; {law}",
+            )
+        return None
+    if _runs_inline_program(command):
+        return Decision(
+            False,
+            f"a swarm child runs no inline {name} program (-c, -e, eval, heredoc, "
+            f"here-string or stdin): what it writes cannot be determined; {advice}; {law}",
+        )
+    return None
+
+
+def claim_store_bash_decision(
+    command: str,
+    cwd: Path,
+    *,
+    budget_s: float = BASH_DECISION_BUDGET_S,
+    clock: Callable[[], float] = time.monotonic,
+    child: bool = False,
+) -> Decision | None:
+    """Refuse a Bash command whose visible effect reaches the claim store.
+
+    This is an accident barrier, not a security boundary; a child running arbitrary
+    programs can bypass it. It reads only the command text: a script file, a tool that runs
+    a command from its own arguments, or a path a program computes is not seen (audit
+    #1828 F5, recorded residual risk). An owner-verifiable store is lane
+    GATE-SCRATCHPAD-B.
+
+    What it refuses, for every role: a write target the command shows that resolves into
+    the store, the way the CTO write-target scan resolves it (quoting, variables, ``cd``,
+    nested shells); and a write the scan cannot determine (``find -exec``, ``xargs``, a
+    glob) when a resolved word, an attached option value or the working directory covers
+    the store or an ancestor of it. For a swarm child (``child``) it also refuses every
+    inline interpreter program and every interpreter-hook environment assignment
+    (``_child_inline_decision``; audit #1828 sections 2-7, CTO decision). None = no
+    ruling."""
+    law = (
+        f"{SCRATCHPAD_CLAIMS_DIR} decides which session owns which scratchpad; only the "
+        "binding gate may write it; do not write or delete it with a command "
+        "(audit #1828)."
+    )
+    if not command.strip():
+        return None
+    deadline = clock() + budget_s
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        judged = [(command, None)]
+    variables = _command_variables(judged, cwd)
+    leading = _leading_cd(command, cwd)
+    cwds: list[Path] = [leading or cwd]
+    previous: tuple[str, str | None] | None = None
+    fed_segments = _pipe_fed_segments(command)
+    for segment, stdin in judged:
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            words = _tolerant_words(segment)
+        is_fed = _is_fed(segment, fed_segments)
+        piped = _literal_stdout(*previous) if previous and is_fed else None
+        previous = (segment, stdin)
+        if child:
+            inline = _child_inline_decision(words, segment, law)
+            if inline is not None:
+                return inline
+        for here in list(cwds):
+            try:
+                targets = _segment_write_targets(
+                    segment, stdin, words, here, variables, deadline, clock, piped=piped, fed=is_fed
+                )
+            except _Undeterminable as exc:
+                if _reaches_state_root(segment, variables, here):
+                    return Decision(
+                        False,
+                        f"cannot determine what {segment.strip()[:120]!r} writes ({exc}) and it "
+                        f"reaches ~/.l9; {law}",
+                    )
+                continue
+            for target in targets:
+                if in_claim_store(target):
+                    return Decision(
+                        False, f"{segment.strip()[:120]!r} writes {target.as_posix()}; {law}"
+                    )
+            # find's actions run on whatever it walks; the scan models no target for them.
+            program = _peel_launchers(words)
+            if (
+                program
+                and Path(program[0]).name == "find"
+                and _FIND_ACTIONS.intersection(program[1:])
+                and _reaches_state_root(segment, variables, here)
+            ):
+                return Decision(
+                    False,
+                    f"{segment.strip()[:120]!r} runs find actions over ~/.l9, the claim "
+                    f"store's parent; {law}",
+                )
+            # xargs runs its command on operands read from stdin, which the scan never sees.
+            if _STDIN_OPERAND_RUNNERS.intersection(
+                Path(word).name for word in words
+            ) and _reaches_state_root(segment, variables, here):
+                return Decision(
+                    False,
+                    f"{segment.strip()[:120]!r} runs a command on operands it reads from "
+                    f"stdin, at or inside ~/.l9, the claim store's parent; {law}",
+                )
+        for target in _cd_targets(words, cwds, variables):
+            if target not in cwds:
+                cwds.append(target)
+    return None
+
+
+#: Claude Code sets it in the hook process to the session id its hook payload carries.
+SESSION_ID_ENV = "CLAUDE_CODE_SESSION_ID"
+_CLAIM_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+
+
+def _read_claim(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def _write_claim(path: Path, value: str) -> str | None:
+    """Create ``path`` holding ``value`` unless it exists; return what it holds after."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return _read_claim(path)
+    except OSError:
+        return None
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(value)
+    return value
+
+
+def claim_scratchpad(scratch_id: str, session_id: str | None) -> bool:
+    """True when Claude Code scratchpad ``scratch_id`` is ``session_id``'s own (first claim).
+
+    Fail closed: no session id, a malformed id, another session's claim, a session that
+    already owns a different scratchpad, or an unwritable claim store all refuse."""
+    if not session_id or not _CLAIM_NAME.match(scratch_id) or not _CLAIM_NAME.match(session_id):
+        return False
+    owner_path = SCRATCHPAD_CLAIMS_DIR / scratch_id
+    mine_path = SCRATCHPAD_CLAIMS_DIR / "by-session" / session_id
+    owner = _read_claim(owner_path)
+    if owner is not None:
+        return owner == session_id
+    mine = _read_claim(mine_path)
+    if mine is not None and mine != scratch_id:
+        return False
+    if _write_claim(mine_path, scratch_id) != scratch_id:
+        return False
+    return _write_claim(owner_path, session_id) == session_id
 
 
 def _scratch_root_names() -> tuple[str, ...]:
@@ -5026,18 +5669,24 @@ def _scratch_roots(env: Any) -> list[str]:
     return roots
 
 
-def in_session_scratchpad(path: Path, env: Any) -> bool:
+def in_session_scratchpad(path: Path, env: Any, session_id: str | None = None) -> bool:
     """True when ``path`` is inside this session's own scratchpad (lane GATE-FX-2, item 3).
 
     A scratchpad is a root an environment variable names (``git_guardrails.SCRATCH_ROOT_ENV``)
     or the Claude Code layout ``<tmp>/claude-<uid>/s/<id>/scratchpad`` of this OS user (the
     temp directory is ``/tmp``, ``/private/tmp`` or the interpreter's temp directory). The
     path is judged as written and as resolved, so ``..`` and a symlink out of the scratchpad
-    are not inside it."""
+    are not inside it.
+
+    A Claude Code layout path counts only when it is the session's own scratchpad
+    (``claim_scratchpad``). The session is ``session_id``, else the hook process's own
+    ``CLAUDE_CODE_SESSION_ID`` (the same id Claude Code puts in the hook payload). Another
+    session's scratchpad, any ``/tmp`` path outside the layout, and no session are refused."""
     import tempfile  # noqa: PLC0415
 
     forms = {os.path.normpath(path.as_posix()), os.path.realpath(path.as_posix())}
     roots = _scratch_roots(env)
+    session = session_id or str((env or {}).get(SESSION_ID_ENV) or "") or None
     tmps = {"/tmp", "/private/tmp", os.path.normpath(tempfile.gettempdir())}
 
     def inside(form: str) -> bool:
@@ -5046,7 +5695,9 @@ def in_session_scratchpad(path: Path, env: Any) -> bool:
                 if form == base or form.startswith(base.rstrip("/") + "/"):
                     return True
         match = _CLAUDE_SCRATCHPAD.match(form)
-        return bool(match and match.group("tmp") in tmps and int(match.group("uid")) == os.getuid())
+        if not (match and match.group("tmp") in tmps and int(match.group("uid")) == os.getuid()):
+            return False
+        return claim_scratchpad(match.group("sid"), session)
 
     return all(inside(form) for form in forms)
 
@@ -5108,6 +5759,7 @@ def cto_bash_write_decision(
     env = os.environ if env is None else env
     if role != roles.ROLE_CTO or not command.strip():
         return None
+    command = _expand_command_variables(command, cwd)
     deadline = clock() + budget_s
     law = (
         "a CTO does not code: it writes only .l9/**, its own "
@@ -5128,7 +5780,7 @@ def cto_bash_write_decision(
         value = env.get(root_name) if hasattr(env, "get") else None
         if value and root_name not in variables:
             variables[root_name] = [value]
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [leading or cwd]
     verdicts: dict[str, bool] = {}
     previous: tuple[str, str | None] | None = None
@@ -5141,6 +5793,17 @@ def cto_bash_write_decision(
         is_fed = _is_fed(segment, fed_segments)
         piped = _literal_stdout(*previous) if previous and is_fed else None
         previous = (segment, stdin)
+        program = _peel_launchers(list(words))
+        if program and _VARIABLE.fullmatch(program[0]):
+            # The program is whatever the shell holds in that variable when the line runs;
+            # this line did not set it first (`_expand_command_variables`), so what it
+            # writes is unknown (audit, CTO DIRECTIVE M-FR01-017).
+            return Decision(
+                False,
+                f"{segment.strip()[:120]!r} runs the program held in {program[0]}, which this "
+                f"command does not set before it, so what it writes is undeterminable (fail "
+                f"closed). {law}",
+            )
         for here in list(cwds):
             if clock() > deadline:
                 return _budget_denial(segment.strip()[:80], "CTO write-target scan", budget_s)
@@ -5159,10 +5822,15 @@ def cto_bash_write_decision(
             # Redirected output into the scratchpad: exempt once per redirect, so the same
             # path written another way in this segment (`tee x > x`) is still judged.
             exempt = _scratch_redirects(segment, stdin, here, variables, env)
+            program = _command_words(list(words))
+            makes_dirs = bool(program) and Path(program[0]).name == "mkdir"
             for target in targets:
                 key = os.path.normpath(target.as_posix())
                 if key in exempt:
                     exempt.remove(key)
+                    continue
+                if makes_dirs and _own_brief_directory(roles.scope_path(Path(key)), session_ids):
+                    # B5: `mkdir` of the session's own briefs directory (never a file there).
                     continue
                 if key not in verdicts:
                     verdicts[key] = is_allowed_write(
@@ -5397,14 +6065,14 @@ def assignment_store_bash_decision(
     whose source is in the store is a link into it. A command that never names the store
     gets no ruling (its effects cannot reach it by a path the gate can see).
     """
-    if not command.strip() or not _names_store(command, env):
+    if not command.strip() or not _names_store(_without_siblings(command), env):
         return None
     try:
         judged = _executed_segments(command)
     except _TooDeep:
         return Decision(False, f"cannot tell what this nested command writes; {_STORE_LAW}")
     variables = _command_variables(judged, cwd)
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [leading or cwd]
     deadline = time.monotonic() + BASH_DECISION_BUDGET_S
     previous: tuple[str, str | None] | None = None
@@ -5433,7 +6101,8 @@ def assignment_store_bash_decision(
                 )
             except _Undeterminable as exc:
                 if any(
-                    text is not None and _names_store(text, env) for text in (segment, stdin, piped)
+                    text is not None and _names_store(_without_siblings(text), env)
+                    for text in (segment, stdin, piped)
                 ):
                     return Decision(
                         False,
@@ -5453,6 +6122,19 @@ def assignment_store_bash_decision(
             if target not in cwds:
                 cwds.append(target)
     return None
+
+
+#: ``.l9/cto`` as the prefix of a sibling name such as ``.l9/cto-mode`` (the CTO's own state),
+#: not the store's parent directory ``.l9/cto``.
+_STORE_SIBLING = re.compile(r"\.l9/cto(?=[\w.-])")
+
+
+def _without_siblings(text: str | None) -> str:
+    """``text`` with every ``.l9/cto<suffix>`` sibling name blanked, so naming the store's
+    parent is judged on ``.l9/cto`` as a whole path component (lane GATE-EFFECT witness: a
+    program that wrote one repository file was refused because its text mentioned
+    ``.l9/cto-mode``). The other store names are judged as before."""
+    return _STORE_SIBLING.sub(".l9/~", text or "")
 
 
 def _bash_chain(
@@ -5516,6 +6198,12 @@ def evaluate(
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        child_probe = is_child if is_child is not None else roles.is_child
+        claim_store = claim_store_bash_decision(
+            str(command or ""), cwd, child=bool(child_probe(session_id))
+        )
+        if claim_store is not None:
+            return claim_store
         own_ids = (session_id or "", roles.remote_session_id())
         # CTO_NO_CODE_BY_EFFECT_V1 (validate_cto_write_effect.py): the Bash branch itself judges
         # every write target; _bash_chain repeats it for commands git runs later (an `exec`).
@@ -5541,7 +6229,11 @@ def evaluate(
         if ruling is not None and not ruling.allow:
             return ruling
     child_probe = is_child if is_child is not None else roles.is_child
-    if child_probe(session_id):
+    # A file in the session's own scratchpad is no code change: the mode precondition is
+    # for changing a repository (lane GATE-EFFECT witness: a swarm child's Write of a probe
+    # file into its scratchpad was refused because no mode state sits above /tmp).
+    scratch = target is not None and in_session_scratchpad(anchor, env, session_id)
+    if not scratch and child_probe(session_id):
         child = child_mode_decision(anchor, target, session_id)
         if not child.allow:
             return child

@@ -89,6 +89,10 @@
             "total": {
               "type": "integer",
               "minimum": 0
+            },
+            "none_declared": {
+              "description": "AUD-FRICTION F6: the line was 'Required CI at <40-hex sha>: none declared (stack base)'; the base declares no required checks. Present only when true; never green.",
+              "const": true
             }
           }
         }
