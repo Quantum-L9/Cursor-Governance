@@ -24,15 +24,15 @@ upstream:
   # lock (generated/governance/operating_plane_v2/bundle.lock.json) pins the same value.
   # A different digest on main is STALE: rebind deliberately, never silently.
   # CANDIDATE PIN (HOLD, not admitted): canonical-JSON digest of the @3 record at
-  # Quantum-L9/.github#353 head b680d2e272a4fb071870c2c0063e3d5219eee953,
+  # Quantum-L9/.github main f45e1d3407ef0a21f407f4eb82ccff349b70a17a (#353 merged as 3e2f48f),
   # docs/candidates/autonomy-activation-successors/records/projection_profiles.append.yaml:75-185.
   # Predecessor @2 (#196, 3dcdeaae, ADR-023): sha256:eeb6ccea…87c8. Re-pin steps:
   # docs/campaigns/convergence-12-10/lanes/AUTO-REBIND-PRESTAGE.md.
   profile_digest: 'sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026'
   payload_schema: l9.projection.cursor-governance-operating-plane/v3
-  # CANDIDATE: the #353 head, which is not on .github main and is not admitted. On admission
+  # CANDIDATE: the main revision carrying the unregistered candidate package; not admitted. On admission
   # replace it with the admitted .github main SHA. (Predecessor @2: #196, 3dcdeaae.)
-  admitted_revision: 'b680d2e272a4fb071870c2c0063e3d5219eee953'
+  admitted_revision: 'f45e1d3407ef0a21f407f4eb82ccff349b70a17a'
   source_classes:
     - vocabulary
     - capabilities

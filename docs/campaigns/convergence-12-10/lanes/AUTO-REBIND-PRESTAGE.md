@@ -11,16 +11,21 @@ activation doc 05, items A/B/C
 Mode: coding-agent ACTIVE, `l9.projection/coding-agent-execution@1`, bundle `@acbd296b0714`,
 authority checkout `$HOME/.l9/authority/.github` at origin/main `55eb7aadb9b0`.
 
-## 1. Candidate coordinates (read from `Quantum-L9/.github` pull/353 head over git, read-only)
+## 1. Candidate coordinates (on `Quantum-L9/.github` main, read-only)
 
-Candidate commit: **`b680d2e272a4fb071870c2c0063e3d5219eee953`** (parent `604619a`, base
-`.github` main `55eb7aadb9b0e1ea39e67e8ad6a7cfc04fce20ed`). Pack root
-`docs/candidates/autonomy-activation-successors/` (abbreviated `PACK/`). The pack declares
-itself unregistered and unadmitted (`PACK/README.md:3`). At this commit `semantics/` does not
-yet contain the successors: they are records to be applied at admission (`PACK/README.md` §
-Application).
+**REBIND 2026-12-10 (CTO):** #353 merged to `.github` main as `3e2f48f`. Coordinates are now
+cited at main **`f45e1d3407ef0a21f407f4eb82ccff349b70a17a`**, which follows the v3.55.0
+admission through #349 at `88f6f96c`. Pack root `docs/candidates/autonomy-activation-successors/`
+(abbreviated `PACK/`). Its two record files and three schemas are byte-identical to the #353
+head `b680d2e2` that this lane first read (file sha256: projection records `9ba2fb68…`,
+composition records `d645a489…`, schemas as below). The digests below are therefore unchanged.
+The pack is a **candidate package**: it declares itself unregistered and unadmitted
+(`PACK/README.md:3`). At `f45e1d34`, `semantics/projection_profiles.yaml` contains no
+`technical-coordination@2` and no `cursor-governance-operating-plane@3`. Application is HOLD
+(`PACK/README.md:90`). coding-agent mode re-run against an authority checkout at `f45e1d34`:
+ACTIVE, `coding-agent-execution@1` ADMITTED_AND_CURRENT.
 
-| Coordinate | Candidate value | Source (`#353` path:line) |
+| Coordinate | Candidate value | Source (main `f45e1d34` path:line) |
 |---|---|---|
 | `l9.projection/technical-coordination@2` profile digest | `sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca` | `PACK/records/projection_profiles.append.yaml:1-74` |
 | `l9.compose/technical-coordination@2` profile digest | `sha256:ecd851ecc7d25b01f639af245df544178b5a8bb495af6ee379559f37b1c5c3f2` | `PACK/records/composition_profiles.append.yaml:1-18` |
@@ -48,7 +53,7 @@ Invariants and terms carried:
 | OP@3 | all global invariants, AUTONOMY-001/002/003 included | `:149` |
 
 The invariants themselves are on `.github` (`semantics/invariants.yaml:324` 001, `:337` 002,
-`:349` 003 at `b680d2e2`; terms in `semantics/vocabulary.yaml:716,1515,1527,1539`).
+`:349` 003, read at `b680d2e2`; terms in `semantics/vocabulary.yaml:716,1515,1527,1539`).
 
 ## 2. What this branch changes
 
@@ -88,8 +93,17 @@ The invariants themselves are on `.github` (`semantics/invariants.yaml:324` 001,
 
 ## 3. Re-pin steps on admission (run these and nothing else)
 
+**Trigger (not before):** `.github` `semantics/projection_profiles.yaml` registers
+`technical-coordination@2` and `cursor-governance-operating-plane@3`, and
+`semantics/composition_profiles.yaml` registers `compose/technical-coordination@2`, at an
+admitted release. The FND-A5 application (`PACK/README.md:90`), the release record and the
+owner's ADMIT must all be on main. Merging the candidate package (`3e2f48f`) is not that event.
+Until then no admitted consumption is claimed.
+
 Inputs from the CTO relay: the admitted `.github` main SHA `<ADM>`, the admitted catalog
-digests of TC@2 / compose@2 / OP@3, and the admission ADR id and release version.
+digests of TC@2 / compose@2 / OP@3, and the admission ADR id and release version. Verify
+each digest yourself with the producer's `_canonical_digest` over the registered entry at
+`<ADM>` before pinning it.
 
 1. `governance/projection-bindings/technical-coordination.yaml`
    - `input.authority.projection_profile_digest` → admitted TC@2 digest
