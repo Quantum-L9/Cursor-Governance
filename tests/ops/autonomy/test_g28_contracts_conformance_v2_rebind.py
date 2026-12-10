@@ -241,12 +241,27 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
 # binds. Each entry names the binding that holds that admission. Amended 2026-12-04 on the
 # operator's instruction: .github 7ed3ac5 (v3.48.0, chatgpt actor and surface) changed
 # actor_registry and surface_registry, so identity-attribution@1 at acbd296 was
-# NOT_CURRENT_AT_AUTHORITY_MAIN and /lcto was BLOCKED. Any other bundle still pins the
-# admitted head exactly.
+# NOT_CURRENT_AT_AUTHORITY_MAIN and /lcto was BLOCKED. Amended 2026-12-10 (lane
+# PROJECTION-CONVERGE, docs/campaigns/convergence-12-10/lanes/PROJECTION-CONVERGE.md):
+# .github v3.55.0 (f45e1d3) changed the vocabulary source, so pr-audit@1, signals@1 and
+# strategic-value@1 were re-produced there with unchanged profile and compose digests.
+# Any other bundle still pins the admitted head exactly.
 REPINNED = {
     "l9.projection/identity-attribution@1": (
         "7ed3ac561c24443b4d687511beab8be940ef527f",
         "governance/projection-bindings/identity-attribution.yaml",
+    ),
+    "l9.projection/pr-audit@1": (
+        "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
+        "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml",
+    ),
+    "l9.projection/signals@1": (
+        "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
+        "governance/projection-bindings/signals.yaml",
+    ),
+    "l9.projection/strategic-value@1": (
+        "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
+        "governance/projection-bindings/strategic-value.yaml",
     ),
 }
 

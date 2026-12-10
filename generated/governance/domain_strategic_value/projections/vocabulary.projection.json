@@ -64,10 +64,10 @@
       }
     }
   },
-  "projection_digest": "sha256:ce39b35e6f9cdf47b5a607d8cb8128e9ee2d73511ca1a93f7ebea9fdc2743bed",
+  "projection_digest": "sha256:e60506ac4f65fe5fd7054cce4b919f7a2ff0900a0adefff72af097bf3e536ffa",
   "projection_profile_digest": "sha256:1c417874bfc3a16648906d01bda3e80040269fab3120738aa29b932c4cc7f1d4",
   "projection_profile_ref": "l9.projection/strategic-value@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
+  "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
   "source_ref": "l9.source/vocabulary@1"
 }
