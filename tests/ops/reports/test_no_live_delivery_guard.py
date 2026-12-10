@@ -7,9 +7,17 @@ guard (``_no_live_handoff_delivery``) is the fix; this pins it.
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import pytest
 
 from ops.reports import handoff_delivery as hd
+
+
+def _is_github_host(url: str) -> bool:
+    """True when the URL's host is github.com or one of its subdomains (exact parse)."""
+    host = urlsplit(url).hostname or ""
+    return host == "github.com" or host.endswith(".github.com")
 
 
 def test_friction_intake_points_at_a_nonexistent_sink_under_pytest() -> None:
@@ -29,4 +37,4 @@ def test_deliver_with_the_default_transport_files_nothing(
     pub = {"repo": "Org/website-bot", "number": 42, "label": "Org/website-bot#42"}
     items = [{"id": "fixture-friction", "detail": "d", "section": "environment friction"}]
     result = hd.deliver("governance-handoff", pub, "body", friction=items)
-    assert result.urls == [] or not any("github.com" in u for u in result.urls)
+    assert result.urls == [] or not any(_is_github_host(u) for u in result.urls)

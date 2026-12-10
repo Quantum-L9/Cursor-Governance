@@ -58,7 +58,10 @@ class RenderInfisicalConnectorTests(unittest.TestCase):
             secret_file = root / "client-secret"
             output = root / "connector.json"
             secret_file.write_text("renderer-test-secret", encoding="utf-8")
-            os.chmod(secret_file, 0o644)
+            # Group-readable is enough to trip the renderer's `mode & 0o077`
+            # refusal without making the fixture world-readable
+            # (code-scanning #2219).
+            os.chmod(secret_file, 0o640)
             result = subprocess.run(
                 self._command(secret_file, output), capture_output=True, text=True
             )
