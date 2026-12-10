@@ -414,7 +414,9 @@ def test_a_malformed_verdict_naming_the_head_beside_a_pass_is_refused() -> None:
         (None, "REQUIRED_CI_MISSING"),
         (f"Required CI at {OLD}: 6/6 success", "REQUIRED_CI_SHA_MISMATCH"),
         (f"Required CI at {HEAD}: 5/6 success", "REQUIRED_CI_NOT_GREEN"),
-        (f"Required CI at {HEAD}: 0/0 success", "REQUIRED_CI_NOT_GREEN"),
+        # AUD-FRICTION F6: a base with no required checks is stated explicitly, never as
+        # "0/0 success" (now REQUIRED_CI_MALFORMED at parse), and is still never green.
+        (f"Required CI at {HEAD}: none declared (stack base)", "REQUIRED_CI_NONE_DECLARED"),
     ],
     ids=["missing", "other-sha", "one-red", "no-checks"],
 )

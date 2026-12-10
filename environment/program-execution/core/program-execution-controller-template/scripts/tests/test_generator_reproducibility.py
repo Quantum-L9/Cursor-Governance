@@ -30,6 +30,7 @@ from helpers import (
     CONTROLLER_ROOT,
     SCRIPTS,
     cleanup_worktree,
+    commit_candidate,
     make_blueprint,
     make_repo,
     run_cli,
@@ -175,6 +176,7 @@ class _Task:
         path = write_json(self.temp / "attempt.json", receipt)
         ws = str(self.workspace)
         run_cli("record-attempt", TASK, "--workspace", ws, "--receipt", str(path))
+        commit_candidate(self.worktree)
         return run_cli("verify", TASK, "--workspace", ws)
 
     def close(self) -> None:

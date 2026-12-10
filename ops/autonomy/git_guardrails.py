@@ -383,6 +383,11 @@ class Probe:
         """True when a pre-operation binary patch can be written and verified."""
         return False
 
+    def remote_branch_merged(self, slug: str, branch: str) -> bool:
+        """True when ``branch`` on this checkout's origin (which must be ``slug``) has a live
+        tip already reachable from ``refs/remotes/origin/main``."""
+        raise ProbeError("remote branch merge state unavailable")
+
 
 @dataclass(frozen=True)
 class StaticProbe(Probe):
@@ -395,6 +400,7 @@ class StaticProbe(Probe):
     unique_commits: bool | None = None
     lease_known: bool | None = None
     capture_capable: bool = False
+    merged_remote_branch: bool | None = None
 
     def dirty_paths(self) -> tuple[DirtyPath, ...]:
         return self.dirty
@@ -422,6 +428,11 @@ class StaticProbe(Probe):
 
     def can_capture_patch(self) -> bool:
         return self.capture_capable
+
+    def remote_branch_merged(self, slug: str, branch: str) -> bool:
+        if self.merged_remote_branch is None:
+            raise ProbeError("remote branch merge state unavailable")
+        return self.merged_remote_branch
 
 
 class LiveProbe(Probe):
@@ -502,6 +513,30 @@ class LiveProbe(Probe):
         except ProbeError:
             return False
         return True
+
+    def remote_branch_merged(self, slug: str, branch: str) -> bool:
+        url = self._git("config", "--get", "remote.origin.url").strip()
+        match = _ORIGIN_SLUG.search(url)
+        if match is None or match.group("slug").lower() != slug.lower():
+            raise ProbeError(f"{slug} is not this checkout's origin ({url})")
+        listed = self._git("ls-remote", "origin", f"refs/heads/{branch}", timeout=20).split()
+        if not listed:
+            raise ProbeError(f"origin has no branch {branch}")
+        tip = listed[0]
+        main = self._git("rev-parse", "--verify", "-q", "refs/remotes/origin/main").strip()
+        self._git("cat-file", "-e", f"{tip}^{{commit}}")  # the tip must be held locally
+        try:
+            proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+                ["git", "-C", str(self.root), "merge-base", "--is-ancestor", tip, main],
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ProbeError(f"merge-base failed: {exc}") from exc
+        if proc.returncode not in {0, 1}:
+            raise ProbeError(f"merge-base exited {proc.returncode}")
+        return proc.returncode == 0
 
 
 # ---------------------------------------------------------------------------
@@ -1647,6 +1682,9 @@ def _classify_gh(ctx: GuardContext, words: Sequence[str]) -> Finding:
                 recoverability=Recoverability.DETERMINISTIC_REGENERATION,
                 blast_radius=BlastRadius.UNKNOWN,
             )
+        merged = _gh_api_merged_branch_delete(ctx, args) if method == "DELETE" else None
+        if merged is not None:
+            return merged
         if method == "DELETE":
             return _deny(
                 Effect.REMOTE_REF_DELETE,
@@ -1713,6 +1751,50 @@ def _classify_gh(ctx: GuardContext, words: Sequence[str]) -> Finding:
 _GH_QUEUE_DISARM_PATH = re.compile(
     r"(?:https://api\.github\.com)?/?repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pulls/[0-9]+/ccr/auto_merge/?"
 )
+
+
+#: ``repos/{o}/{r}/git/refs/heads/{branch}``: the REST route that deletes one branch.
+_GH_BRANCH_REF_PATH = re.compile(
+    r"(?:https://api\.github\.com)?/?repos/(?P<slug>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)"
+    r"/git/refs/heads/(?P<branch>[A-Za-z0-9_./-]+?)/?"
+)
+_ORIGIN_SLUG = re.compile(r"github\.com[:/](?P<slug>[^/\s]+/[^/\s]+?)(?:\.git)?/?$")
+
+
+def _gh_api_merged_branch_delete(ctx: GuardContext, args: Sequence[str]) -> Finding | None:
+    """A GUARD for a REST DELETE of a branch whose live tip is already on origin/main, else
+    None (the caller keeps the irreversible-DELETE deny).
+
+    Deleting such a branch loses no commit: its tip stays reachable from main, and the ref
+    can be recreated at that tip (#1700, #1661; lane GATE-EFFECT). It holds only for the one
+    path named, a branch that is not protected (main, master, release/*, campaign/*), on
+    this checkout's own origin, with the tip held locally and an ancestor of
+    ``refs/remotes/origin/main``. A squash-merged branch (tip not an ancestor), an
+    unreadable remote, or any other doubt stays denied (I015)."""
+    paths = [arg.strip("'\"") for arg in args if not arg.startswith("-") and "/" in arg]
+    if len(paths) != 1:
+        return None
+    match = _GH_BRANCH_REF_PATH.fullmatch(paths[0])
+    if match is None or ".." in match.group("branch"):
+        return None
+    branch = match.group("branch")
+    if ctx.branch_sensitivity(branch) is Sensitivity.PROTECTED_BRANCH:
+        return None
+    try:
+        merged = ctx.probe.remote_branch_merged(match.group("slug"), branch)
+    except ProbeError:
+        return None
+    if not merged:
+        return None
+    return _guard(
+        Effect.REMOTE_REF_DELETE,
+        "gh api DELETE merged branch",
+        f"origin's {branch} tip is already reachable from origin/main, so deleting the ref "
+        "loses no commit and the branch can be recreated at that tip",
+        sensitivity=Sensitivity.SHARED_BRANCH,
+        recoverability=Recoverability.BACKUP_REF,
+        blast_radius=BlastRadius.REMOTE_BRANCH,
+    )
 
 
 def _gh_api_is_queue_disarm(args: Sequence[str]) -> bool:
@@ -2436,7 +2518,13 @@ def command_requires_human(command: str, *, root: Path | None = None) -> str | N
         command = resolve_literal_variables(command)
         groups = _repository_groups(command, root)
         for group_root, group_command in groups:
-            ctx = live_context(group_root)
+            if group_root is not None and group_root in fresh_clone_targets(command, root):
+                # F1 (lane AUD-FRICTION): a checkout this command creates into a new,
+                # empty directory holds nothing but what the clone wrote; judge it as a
+                # disposable checkout with nothing at risk, never by the session root.
+                ctx = live_context(group_root, probe=StaticProbe(), disposable_repo=True)
+            else:
+                ctx = live_context(group_root)
             decision = evaluate_command(group_command, ctx, resolve_variables=False)
             result = run_guards(decision, ctx)
             if not result.allowed:
@@ -2453,6 +2541,159 @@ def command_requires_human(command: str, *, root: Path | None = None) -> str | N
     return None
 
 
+#: ``git clone`` options that take a separate value word.
+_CLONE_VALUE_OPTIONS = frozenset(
+    {
+        "-b",
+        "--branch",
+        "-o",
+        "--origin",
+        "-c",
+        "--config",
+        "-u",
+        "--upload-pack",
+        "-j",
+        "--jobs",
+        "--depth",
+        "--reference",
+        "--reference-if-able",
+        "--filter",
+        "--template",
+        "--shallow-since",
+        "--shallow-exclude",
+        "--server-option",
+        "--bundle-uri",
+        "--ref-format",
+    }
+)
+#: ``git clone`` shapes that leave no ordinary worktree at the target.
+_CLONE_NOT_A_WORKTREE = frozenset({"--bare", "--mirror", "--separate-git-dir", "--no-checkout"})
+
+
+def _clone_target(segment: str, directory: Path | None) -> Path | None:
+    """The explicit, literal target directory of a ``git clone`` segment, resolved."""
+    words = _strip_env_prefix(segment_words(segment))
+    if not words or PurePosixPath(words[0]).name != "git":
+        return None
+    sub, args = _git_subcommand(words)
+    if sub != "clone":
+        return None
+    positional: list[str] = []
+    index = 0
+    while index < len(args):
+        word = args[index]
+        if word == "--":
+            positional.extend(args[index + 1 :])
+            break
+        name = word.split("=", 1)[0]
+        if name in _CLONE_NOT_A_WORKTREE:
+            return None
+        if word.startswith("-"):
+            if word in _CLONE_VALUE_OPTIONS:
+                index += 1
+            index += 1
+            continue
+        positional.append(word)
+        index += 1
+    if len(positional) != 2:
+        return None
+    raw = positional[1]
+    if any(char in raw for char in "$`*?[]{}~") or not raw:
+        return None
+    target = Path(raw)
+    if not target.is_absolute():
+        if directory is None:
+            return None
+        target = directory / target
+    return Path(os.path.normpath(target))
+
+
+def _is_new_and_empty(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return False
+        if not path.exists():
+            return True
+        return path.is_dir() and not any(path.iterdir())
+    except OSError:
+        return False
+
+
+def fresh_clone_targets(command: str, root: Path | None) -> frozenset[Path]:
+    """Targets this command clones into that are new, empty directories (AUD-FRICTION F1).
+
+    A target qualifies when its ``git clone`` names it literally, it does not exist or is
+    an empty directory now, and no segment before the clone runs in it. Anything else --
+    an existing directory with content, a dynamic target, a bare or no-checkout clone --
+    is not fresh, and is judged as before.
+    """
+    seen: set[Path] = set()
+    fresh: set[Path] = set()
+    for segment, directory in segments_with_directories(command, root, nested=False):
+        target = _clone_target(segment, directory)
+        if target is not None and target not in seen and _is_new_and_empty(target):
+            fresh.add(target)
+        if directory is not None:
+            seen.add(Path(os.path.normpath(directory)))
+    return frozenset(fresh)
+
+
+#: What points a git command at a repository other than its cwd: a global option,
+#: a ``-c core.worktree=…`` override, or a GIT_* location variable.
+_REPOSITORY_REDIRECT_OPTIONS = ("--git-dir", "--work-tree")
+_REPOSITORY_REDIRECT_ENV = re.compile(
+    r"^(?:GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY)="
+)
+
+
+def _names_another_repository(segment: str) -> bool:
+    """True when a segment says which repository it acts on other than by its cwd.
+
+    Such a segment is never judged as part of a fresh clone, whatever its cwd: it can
+    name an existing worktree (``--git-dir``/``--work-tree``, ``GIT_DIR``/``GIT_WORK_TREE``),
+    and it is judged as it would be without the clone (auditor finding on #1685).
+    """
+    for word in segment_words(segment):
+        if _REPOSITORY_REDIRECT_ENV.match(word) or word.startswith(_REPOSITORY_REDIRECT_OPTIONS):
+            return True
+        if "core.worktree" in word.casefold() or "core.bare" in word.casefold():
+            return True
+    return False
+
+
+def _fresh_target_of(segment: str, directory: Path | None, fresh: frozenset[Path]) -> Path | None:
+    """The fresh clone a segment runs in (or creates), or None."""
+    if _names_another_repository(segment):
+        return None
+    target = _clone_target(segment, directory)
+    if target is not None and target in fresh:
+        return target
+    if directory is None:
+        return None
+    here = Path(os.path.normpath(directory))
+    for candidate in fresh:
+        if here == candidate or candidate in here.parents:
+            return candidate
+    return None
+
+
+def _joined_by_and(command: str, segments: list[str]) -> list[bool] | None:
+    """For each top-level segment, whether ``&&`` joins it to the next one; None if unknown.
+
+    Unknown (the bash-faithful scanner fails, finds an empty segment, or disagrees with the
+    segments the directories were computed for) means no segment joins a fresh clone:
+    every segment is judged by its own directory, exactly as without F1 (fail closed).
+    """
+    import command_parse  # noqa: PLC0415 - the same scanner split_segments uses
+
+    scanned = command_parse._scan_records(strip_heredoc_bodies(command))
+    if scanned is None or scanned.anomalous:
+        return None
+    if [record.text for record in scanned.records] != segments:
+        return None
+    return [record.op == "&&" for record in scanned.records]
+
+
 def _repository_groups(command: str, root: Path | None) -> list[tuple[Path | None, str]]:
     """The command split by the repository each segment actually runs in (#971).
 
@@ -2466,9 +2707,25 @@ def _repository_groups(command: str, root: Path | None) -> list[tuple[Path | Non
     """
     order: list[Path | None] = []
     segments: dict[Path | None, list[str]] = {}
-    for segment, directory in segments_with_directories(command, root, nested=False):
+    fresh = fresh_clone_targets(command, root)
+    placed = segments_with_directories(command, root, nested=False)
+    joined = _joined_by_and(command, [segment for segment, _ in placed])
+    chained: set[Path] = set()  # fresh targets cloned earlier in the current `&&` chain
+    for index, (segment, directory) in enumerate(placed):
+        if joined is None or (index > 0 and not joined[index - 1]):
+            chained = set()
         key: Path | None = root
-        if directory is not None and directory != root:
+        clone = _fresh_target_of(segment, directory, fresh)
+        if clone is not None and joined is not None:
+            created = _clone_target(segment, directory) == clone
+            if created or clone in chained:
+                # F1b (auditor, #1685): only a segment that cannot run unless the clone
+                # succeeded runs inside it; anything after `;`, `||` or `|` may run in the
+                # session when the clone failed, and is judged there as before.
+                key = clone
+            if created:
+                chained.add(clone)
+        elif directory is not None and directory != root:
             key = git_toplevel(directory) or root
         if key not in segments:
             order.append(key)

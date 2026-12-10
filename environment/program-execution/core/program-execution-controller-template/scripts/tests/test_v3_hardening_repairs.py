@@ -183,7 +183,8 @@ class CandidateIdentityTests(unittest.TestCase):
             repo, workspace = self._campaign(temp)
             verification, worktree = _verified(temp, workspace)
             self.assertEqual(sorted(verification["observed_file_digests"]), ["docs/result.txt"])
-            _commit_all(worktree, "verified work")
+            # The verified state IS the committed candidate: nothing to commit after.
+            self.assertEqual(_git(worktree, "rev-parse", "HEAD"), verification["candidate_sha"])
             _gate_pass(workspace, verification["evidence_id"])
             done = _complete(workspace, "TASK-001", verification["evidence_id"])
             self.assertEqual(done["status"], "COMPLETED")
@@ -220,14 +221,20 @@ class CandidateIdentityTests(unittest.TestCase):
             cleanup_worktree(repo, workspace)
 
     def test_uncommitted_verified_changes_do_not_integrate(self) -> None:
+        # PE-HARDEN moved this refusal upstream: uncommitted work never earns a
+        # PASSED_LOCAL verdict, so there is no verdict for integration to honor.
         with TemporaryDirectory() as raw:
             temp = Path(raw)
             repo, workspace = self._campaign(temp)
-            verification, _worktree = _verified(temp, workspace)
-            _gate_pass(workspace, verification["evidence_id"])
+            prepare_attempt(temp, workspace, commit=False)
+            verification = run_cli("verify", "TASK-001", "--workspace", str(workspace))
+            self.assertEqual(verification["verdict"], "FAILED", verification["gates"])
+            self.assertEqual(verification["gates"]["candidate_committed"], "FAIL")
             refused = _complete(workspace, "TASK-001", verification["evidence_id"], expect=2)
-            self.assertIn("does not match the verified changes", refused["error"])
-            self.assertEqual(_state(workspace, "TASK-001"), "PASSED_LOCAL")
+            self.assertNotEqual(_state(workspace, "TASK-001"), "COMPLETED", refused)
+            self.assertEqual(
+                _git(repo, "rev-parse", CAMPAIGN_BRANCH), _git(repo, "rev-parse", "HEAD")
+            )
             cleanup_worktree(repo, workspace)
 
 
@@ -262,7 +269,8 @@ class DependencyFanInTests(unittest.TestCase):
                 "claim", "TASK-002", "--workspace", str(workspace), "--holder", "worker", expect=2
             )
             self.assertIn("dependency_not_complete:TASK-001", refused["error"])
-            _commit_all(worktree, "verified work")
+            # PE committed the work before the verdict (prepare_attempt); nothing
+            # is committed after it (PE-HARDEN).
             _gate_pass(workspace, verification["evidence_id"])
             done = _complete(workspace, "TASK-001", verification["evidence_id"])
             self.assertEqual(done["status"], "COMPLETED")

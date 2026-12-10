@@ -240,8 +240,13 @@ def test_unreadable_live_checks_are_reported_never_passed() -> None:
 
 
 def test_no_required_checks_declared_is_not_a_pass() -> None:
-    result = _evaluate(FakeVerdicts([_verdict(LIVE, ci="0/0")]), FakeChecks({}, contexts=()))
-    assert merge_policy.LIVE_CHECKS_NOT_GREEN in _codes(result)
+    # AUD-FRICTION F6: the state is named explicitly (REQUIRED_CI_NONE_DECLARED), and the
+    # verdict states it as "none declared (stack base)", never "0/0 success"; still not met.
+    verdict = _verdict(LIVE, ci=None)
+    verdict["body"] += f"\nRequired CI at {LIVE}: none declared (stack base)"
+    result = _evaluate(FakeVerdicts([verdict]), FakeChecks({}, contexts=()))
+    assert merge_policy.REQUIRED_CI_NONE_DECLARED in _codes(result)
+    assert not result.met
 
 
 def test_a_fail_verdict_is_a_verify_refusal() -> None:

@@ -28,6 +28,7 @@ from typing import Any
 from helpers import (
     SCRIPTS,
     cleanup_worktree,
+    commit_candidate,
     make_blueprint,
     make_repo,
     run_cli,
@@ -141,6 +142,7 @@ class DeclaredVerifyChecks(unittest.TestCase):
                 str(receipt_path),
             )
             try:
+                commit_candidate(worktree)
                 return run_cli("verify", TASK, "--workspace", str(workspace))
             finally:
                 cleanup_worktree(repo, workspace, TASK)

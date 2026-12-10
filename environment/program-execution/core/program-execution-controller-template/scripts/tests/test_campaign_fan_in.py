@@ -52,7 +52,9 @@ def _commit_worktree(worktree: Path, message: str) -> str:
 def _complete(
     temp: Path, workspace: Path, *, task_id: str = "TASK-001", output: str = "docs/result.txt"
 ) -> dict:
-    contract, prepared = prepare_attempt(temp, workspace, task_id=task_id, output=output)
+    contract, prepared = prepare_attempt(
+        temp, workspace, task_id=task_id, output=output, commit=False
+    )
     _commit_worktree(Path(prepared["worktree"]), f"{task_id} verified work")
     verification = run_cli("verify", task_id, "--workspace", str(workspace))
     assert verification["verdict"] == "PASSED_LOCAL", verification
@@ -166,7 +168,7 @@ class CampaignFanInTests(unittest.TestCase):
             _, repo, workspace = bootstrap_repo(temp)
             _make_campaign_branch(repo)
             register_contract(temp, workspace)
-            contract, prepared = prepare_attempt(temp, workspace)
+            contract, prepared = prepare_attempt(temp, workspace, commit=False)
             _commit_worktree(Path(prepared["worktree"]), "TASK-001 verified work")
             # Move the campaign branch after claim with conflicting content at
             # the same path, without touching the primary checkout.
@@ -247,7 +249,7 @@ class CampaignFanInTests(unittest.TestCase):
             _, repo, workspace = bootstrap_repo(temp)
             before = _make_campaign_branch(repo)
             register_contract(temp, workspace)
-            _contract, prepared = prepare_attempt(temp, workspace)
+            _contract, prepared = prepare_attempt(temp, workspace, commit=False)
             candidate_sha = _commit_worktree(Path(prepared["worktree"]), "TASK-001 verified work")
             verification = run_cli("verify", "TASK-001", "--workspace", str(workspace))
             self.assertEqual(verification["verdict"], "PASSED_LOCAL")
