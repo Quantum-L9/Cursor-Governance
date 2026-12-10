@@ -11,6 +11,9 @@ repos:
     rev: v6.0.0
     hooks:
       - id: check-merge-conflict
+        # docs/** is documentation; a ======= divider there is prose (main-red
+        # 2026-12-09). Same scope as the CI conflict-marker scan in l9-lint-test.yml.
+        exclude: "^docs/"
       - id: end-of-file-fixer
         # Committed dist/ is tsc output, verified byte-identical by the consumer's
         # own check:dist gate. tsc emits no trailing newline, so appending one here
@@ -20,6 +23,10 @@ repos:
         # (Quantum-L9/Cursor-Governance#374). Flat files at
         # docs/plans/claude-code/*.plan.md stay normalised.
         exclude: "^(dist/|docs/plans/claude-code/[^/]+/)"
+        # Stored unified diffs (*.patch, *.diff; identify tag `diff`) are
+        # byte-exact too: a hunk ending on a blank context line lost it and
+        # `git apply` reported a corrupt patch (Cursor-Governance#1077).
+        exclude_types: [diff]
       - id: trailing-whitespace
         # Two trailing spaces are a Markdown hard line break, not stray
         # whitespace. This gate runs the GOVERNANCE config against consumer
@@ -37,6 +44,8 @@ repos:
         # still emptied and single trailing spaces are still removed.
         args: ["--markdown-linebreak-ext=md,mdc"]
         exclude: "^(dist/|docs/plans/claude-code/[^/]+/)"
+        # *.patch / *.diff: a blank context line is a single space (#1077).
+        exclude_types: [diff]
       - id: check-added-large-files
         args: ["--maxkb=1000"]
       - id: check-yaml
@@ -83,6 +92,12 @@ repos:
       - id: max-velocity
         name: Committed execution profiles stay at maximum_velocity
         entry: python3 ops/scripts/validate_max_velocity.py
+        language: system
+        pass_filenames: false
+
+      - id: tests-no-docs
+        name: No test resolves a path under docs/
+        entry: python3 ops/scripts/validate_tests_no_docs.py
         language: system
         pass_filenames: false
 

@@ -14,7 +14,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-debt-resolver#85: merged as `fbad19417f635fedef7d9901b1d95de06501d2e4` into main; PR head `70d127f6c0482c225433f536a9191f92f4cf42ec`, audited head `70d127f6c0482c225433f536a9191f92f4cf42ec`
 
-## Frontier (amendment A2)
+## Frontier (amendment A4)
 
 - Rank: 2 (with RES-FEEDBACK, RES-KNOWLEDGE)
 - Objective: Real SDK evidence in failed-run feedback (producer found, NF17)

@@ -15,7 +15,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-debt-lsp#96: merged as `7a3ae4c7fe9323d978da85e7620997efa3910a42` into main; PR head `132bcae7d56026ba441e8f4a06f0a332416f3723`, audited head `132bcae7d56026ba441e8f4a06f0a332416f3723`
 
-## Frontier (amendment A2)
+## Frontier (amendment A4)
 
 - Rank: 3 (with SDK-EVAL-IMPL, LSP-SDK-BIND, E2E-EDITOR-SDK)
 - Objective: Implement accepted ADR 0026 and bind the editor to it (operator decision D10)

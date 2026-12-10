@@ -14,7 +14,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-debt-intelligence#120: merged as `c4350c3dc6b09001cb99907fde1e5fee60305baa` into main; PR head `abf7bf2710753eaa652793cbef3b2d3732ea99d4`, audited head `abf7bf2710753eaa652793cbef3b2d3732ea99d4`
 
-## Frontier (amendment A2)
+## Frontier (amendment A4)
 
 - Rank: 1 (with INT-DEEP)
 - Objective: Trustworthy Intelligence deep-suite verdict (red x10 since 2026-11-24 on one test defect)

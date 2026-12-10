@@ -70,6 +70,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -131,7 +132,22 @@ class Rest(Protocol):
 
 
 class GhRest:
-    """``gh api`` REST. Raises ClaimsError with a short detail."""
+    """``gh api`` REST. Raises ClaimsError with a short detail.
+
+    ``deadline`` (a ``time.monotonic()`` instant, optional) bounds every call: each one gets
+    only the time left before it, and a call that would start after it raises. A caller with
+    a budget (the swarm role gate, #1667) sets it; every other caller keeps
+    GH_TIMEOUT_SECONDS per call."""
+
+    deadline: float | None = None
+
+    def _timeout(self) -> float:
+        if self.deadline is None:
+            return GH_TIMEOUT_SECONDS
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise ClaimsError("gh api: the caller's deadline has passed")
+        return min(GH_TIMEOUT_SECONDS, left)
 
     def _run(self, args: list[str], stdin: str | None = None) -> Any:
         if not shutil.which("gh"):
@@ -142,7 +158,7 @@ class GhRest:
                 input=stdin,
                 capture_output=True,
                 text=True,
-                timeout=GH_TIMEOUT_SECONDS,
+                timeout=self._timeout(),
                 check=False,
             )
         except (OSError, subprocess.SubprocessError) as exc:

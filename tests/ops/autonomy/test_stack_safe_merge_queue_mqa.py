@@ -63,6 +63,14 @@ def queue_base(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
         ssm, "long_lived_head", lambda repo, pr, head: {"long_lived": False, "reasons": []}
     )
     monkeypatch.setattr(ssm, "containing_prs", lambda repo, pr: [])
+    # Queue-tip probe and eject diagnosis read git and GitHub; covered on their own in
+    # test_stack_safe_merge_queue_tip.py.
+    monkeypatch.setattr(ssm, "queue_tip_refusal", lambda *a, **k: None)
+    monkeypatch.setattr(
+        ssm,
+        "eject_cause",
+        lambda *a, **k: {"eject_cause": "undetermined", "retryable": False, "eject_detail": ""},
+    )
 
     def _count(name: str):
         def call(*args: Any, **kwargs: Any) -> None:

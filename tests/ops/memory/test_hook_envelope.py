@@ -277,6 +277,12 @@ def test_a_refused_write_does_not_consume_the_tally(bound, fake_cli) -> None:
 
 
 def test_session_end_envelope_admits_the_close_path_end_to_end(bound, fake_cli, tmp_path) -> None:
+    """MEM-G6: the session-end close path is ingest + close; distill is not part of it.
+
+    memory's hook principal never performs distill (l9-graphiti-memory
+    authz/hook_principal.py HOOK_FORBIDDEN_OPERATIONS), so the envelope
+    refuses it as REJECTED:envelope before any spawn and charges nothing.
+    """
     fake_cli.reply(
         "ingest-governed-candidate",
         0,
@@ -302,10 +308,12 @@ def test_session_end_envelope_admits_the_close_path_end_to_end(bound, fake_cli, 
     )
     assert closed.status is OutcomeStatus.OK
     distilled = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
-    assert distilled.status is OutcomeStatus.OK
-    assert client._records_committed == 1 + 1 + 2
+    assert distilled.status is OutcomeStatus.REJECTED
+    assert (distilled.error or "").startswith(REJECTED_PREFIX)
+    assert "'distill'" in (distilled.error or "")
+    assert client._records_committed == 1 + 1
     for argv, _cwd, _stdin in fake_cli.calls:
-        assert argv[1] in {"ingest-governed-candidate", "close", "distill"}
+        assert argv[1] in {"ingest-governed-candidate", "close"}
 
 
 # ---------------------------------------------------------------------------
@@ -343,6 +351,8 @@ def _distill_argvs(fake_cli: FakeMemoryCli) -> list[list[str]]:
 def test_hook_distill_emits_only_options_the_bound_release_parses(
     bound, fake_cli, tmp_path
 ) -> None:
+    """MEM-G6: a hook surface emits no distill argv at all; the one form that
+    still spawns distill (the operator form) emits only parsed options."""
     from ops.memory.control_plane_client import DISTILL_CLI_OPTIONS
 
     _scripted_distill(fake_cli, candidates=2)
@@ -352,15 +362,22 @@ def test_hook_distill_emits_only_options_the_bound_release_parses(
     outcome = client.distill(
         workspace=WS, namespace="cursor-governance", source_path=excerpt, repository="o/r"
     )
-    assert outcome.status is OutcomeStatus.OK
-    preflight, commit = _distill_argvs(fake_cli)
-    for argv in (preflight, commit):
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert _distill_argvs(fake_cli) == [], "a hook surface never reaches memory's distill"
+    assert client._records_committed == 0
+    operator = _client(bound, fake_cli, None)
+    assert (
+        operator.distill(
+            workspace=WS, namespace="cursor-governance", source_path=excerpt, repository="o/r"
+        ).status
+        is OutcomeStatus.OK
+    )
+    for argv in _distill_argvs(fake_cli):
         options = {a for a in argv[2:] if a.startswith("--")}
         assert options <= DISTILL_CLI_OPTIONS, options
         assert "--max-records" not in argv
         assert argv[2] == str(excerpt) and argv[argv.index("--group-id") + 1] == "cursor-governance"
-    assert "--dry-run" in preflight and "--dry-run" not in commit
-    assert client._records_committed == 2
     # The declared contract and the client's mirror of it agree.
     binding = json.loads((ROOT / "ops/config/memory-binding.json").read_text(encoding="utf-8"))
     declared = binding["bounded_hook_cli_commands"]["distill"]
@@ -371,6 +388,8 @@ def test_hook_distill_emits_only_options_the_bound_release_parses(
 def test_hook_distill_refuses_before_write_when_candidates_exceed_remaining(
     bound, fake_cli, tmp_path
 ) -> None:
+    """MEM-G6: distill is refused before any write — and before even the
+    counting pass — whatever the candidate count."""
     fake_cli.reply("close", 0, close_payload())
     _scripted_distill(fake_cli, candidates=8)
     excerpt = tmp_path / "excerpt.md"
@@ -384,17 +403,17 @@ def test_hook_distill_refuses_before_write_when_candidates_exceed_remaining(
     assert outcome.status is OutcomeStatus.REJECTED
     assert outcome.fault_class == FAULT_CANONICAL
     assert (outcome.error or "").startswith(REJECTED_PREFIX)
-    assert "max_records=8" in outcome.error and "requested 8" in outcome.error
-    assert "refused before write" in outcome.error
-    # Only the counting pass crossed the boundary; nothing was asked to commit.
-    (only,) = _distill_argvs(fake_cli)
-    assert "--dry-run" in only
+    assert "'distill'" in (outcome.error or "")
+    # Nothing crossed the boundary: no counting pass, no commit.
+    assert _distill_argvs(fake_cli) == []
     assert client._records_committed == 1
 
 
 def test_hook_distill_commits_when_the_count_fits_the_remaining_allowance(
     bound, fake_cli, tmp_path
 ) -> None:
+    """MEM-G6: remaining allowance never admits a hook-lane distill; only the
+    operator form commits a distill whose count would have fit."""
     fake_cli.reply("close", 0, close_payload())
     _scripted_distill(fake_cli, candidates=7)
     excerpt = tmp_path / "excerpt.md"
@@ -402,41 +421,49 @@ def test_hook_distill_commits_when_the_count_fits_the_remaining_allowance(
     client = _client(bound, fake_cli, "claude-session-end")  # max_records=8, 1 used by close
     client.close(workspace=WS, namespace="cursor-governance", summary="done", session_id="s-1")
     outcome = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
-    assert outcome.status is OutcomeStatus.OK
-    assert client._records_committed == 8
-    # The surface is now full: the next distill is refused before spawn.
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert client._records_committed == 1
+    # A repeat is refused the same way, before spawn.
     fake_cli.calls.clear()
     again = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
     assert again.status is OutcomeStatus.REJECTED and fake_cli.calls == []
+    operator = _client(bound, fake_cli, None)
+    assert (
+        operator.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt).status
+        is OutcomeStatus.OK
+    )
 
 
 def test_hook_distill_preflight_verdict_stands_when_there_is_nothing_to_commit(
     bound, fake_cli, tmp_path
 ) -> None:
+    """MEM-G6: the envelope verdict stands before any preflight; whatever memory
+    would have answered (nothing to distill, or a rejection), no pass is spawned."""
     excerpt = tmp_path / "excerpt.md"
     excerpt.write_text("redacted\n", encoding="utf-8")
     client = _client(bound, fake_cli, "cursor-session-end")
     _scripted_distill(fake_cli, candidates=0)
-    assert (
-        client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt).status
-        is OutcomeStatus.NO_HITS
-    )
-    assert len(_distill_argvs(fake_cli)) == 1, "no candidates: the commit pass is not spawned"
+    first = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
+    assert first.status is OutcomeStatus.REJECTED
+    assert (first.error or "").startswith(REJECTED_PREFIX)
+    assert _distill_argvs(fake_cli) == [], "no preflight pass is spawned"
     fake_cli.calls.clear()
     fake_cli.reply(
         "distill", 2, distill_payload(status="failed", record_ids=(), rejected_items=("x",))
     )
-    assert (
-        client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt).status
-        is OutcomeStatus.REJECTED
-    )
-    assert len(_distill_argvs(fake_cli)) == 1
+    second = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
+    assert second.status is OutcomeStatus.REJECTED
+    assert (second.error or "").startswith(REJECTED_PREFIX)
+    assert _distill_argvs(fake_cli) == []
     assert client._records_committed == 0
 
 
 def test_hook_distill_reports_a_source_that_moved_between_count_and_commit(
     bound, fake_cli, tmp_path
 ) -> None:
+    """MEM-G6: a hook surface never reaches a counting pass, so a source that
+    would have moved between count and commit is never read nor charged."""
     excerpt = tmp_path / "excerpt.md"
     excerpt.write_text("redacted\n", encoding="utf-8")
 
@@ -450,9 +477,10 @@ def test_hook_distill_reports_a_source_that_moved_between_count_and_commit(
     fake_cli.on("distill", handler)
     client = _client(bound, fake_cli, "cursor-session-end")
     outcome = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
-    assert outcome.status is OutcomeStatus.INVALID_RECEIPT
-    assert "changed between the counting pass and the commit" in (outcome.error or "")
-    assert client._records_committed == 1, "what memory wrote is still charged to the surface"
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert _distill_argvs(fake_cli) == []
+    assert client._records_committed == 0, "nothing memory wrote is charged to the surface"
 
 
 def test_operator_distill_has_no_preflight(bound, fake_cli, tmp_path) -> None:
@@ -790,3 +818,401 @@ def test_host_session_start_hook_is_context_only(host: str) -> None:
             assert token not in command, f"{rel}: SessionStart hook contains {token!r}"
         assert "ops/config/memory-auth0-onboarding.yaml" in command
         assert "memory.write_agent" in command
+
+
+# ---------------------------------------------------------------------------
+# MEM-G5: the namespace bound applies to candidate ingest
+# ---------------------------------------------------------------------------
+
+_CANDIDATE_ADMITTED = {
+    "status": "admitted",
+    "candidate_id": "cursor-continuation:x",
+    "namespace": "cursor-governance",
+    "record_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "write_receipt_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+    "storage_committed": True,
+    "memory_state": "active",
+    "reason": None,
+}
+
+
+def _bounded_client(bound, fake_cli: FakeMemoryCli) -> MemoryControlPlaneClient:
+    """claude-session-end (admits ingest_candidate) bound to {cursor-governance}."""
+
+    import dataclasses  # noqa: PLC0415
+
+    client = _client(bound, fake_cli, "claude-session-end")
+    assert client.envelope is not None
+    client.envelope = dataclasses.replace(
+        client.envelope, namespaces=frozenset({"cursor-governance"})
+    )
+    return client
+
+
+def _in_namespace(namespace: str | None) -> dict:
+    candidate = _candidate()
+    source = dict(candidate["source"])
+    if namespace is None:
+        source.pop("namespace", None)
+    else:
+        source["namespace"] = namespace
+    return {**candidate, "source": source}
+
+
+@pytest.mark.parametrize("carrier", ["local", "relay"])
+def test_candidate_outside_the_declared_namespaces_is_refused_before_spawn_or_relay(
+    bound, fake_cli, tmp_path, monkeypatch, carrier
+) -> None:
+    from ops.memory import relay  # noqa: PLC0415
+    from ops.memory.hook_carrier import CARRIER_ENV  # noqa: PLC0415
+
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setenv(CARRIER_ENV, carrier)
+    client = _bounded_client(bound, fake_cli)
+    outcome = client.ingest_candidate(_in_namespace("website-bot"), workspace=str(tmp_path))
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert "may write only to cursor-governance" in (outcome.error or "")
+    assert "'website-bot'" in (outcome.error or "")
+    assert outcome.fault_class == FAULT_CANONICAL
+    assert fake_cli.calls == [], "an envelope refusal must never reach the memory CLI"
+    assert relay.pending(tmp_path) == [], "an envelope refusal must never be relayed"
+
+
+def test_candidate_in_a_declared_namespace_reaches_the_next_stage(bound, fake_cli) -> None:
+    fake_cli.reply("ingest-governed-candidate", 0, _CANDIDATE_ADMITTED)
+    client = _bounded_client(bound, fake_cli)
+    outcome = client.ingest_candidate(_in_namespace("cursor-governance"), workspace=WS)
+    assert outcome.status is OutcomeStatus.OK, outcome.error
+    assert any("ingest-governed-candidate" in args for args, _cwd, _stdin in fake_cli.calls)
+
+
+@pytest.mark.parametrize("namespace", [None, ""])
+def test_candidate_with_no_namespace_is_not_bound_by_the_namespace_list(
+    bound, fake_cli, namespace
+) -> None:
+    """Unchanged from main: an unnamed candidate is not checked against namespaces."""
+
+    fake_cli.reply("ingest-governed-candidate", 0, _CANDIDATE_ADMITTED)
+    client = _bounded_client(bound, fake_cli)
+    outcome = client.ingest_candidate(_in_namespace(namespace), workspace=WS)
+    assert outcome.status is OutcomeStatus.OK, outcome.error
+    assert any("ingest-governed-candidate" in args for args, _cwd, _stdin in fake_cli.calls)
+
+
+def test_audit_mem_g5_candidate_with_a_non_mapping_source_is_refused_as_on_main(
+    bound, fake_cli
+) -> None:
+    """Auditor finding (MEM-G5): a candidate naming no namespace behaves as on main.
+
+    A candidate whose ``source`` is not a mapping names no namespace. On main the
+    envelope guard runs first and refuses it on a provenance-required surface
+    (``provenance`` is False when ``source`` is not a mapping), so the caller gets
+    ``REJECTED:envelope`` and nothing reaches the memory CLI. Reading
+    ``source.namespace`` before the guard must not turn that refusal into a crash.
+    """
+
+    client = _client(bound, fake_cli, "claude-session-end")
+    assert client.envelope is not None and client.envelope.provenance_required
+    candidate = {**_candidate(), "source": "not-a-mapping"}
+    outcome = client.ingest_candidate(candidate, workspace=WS)
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert fake_cli.calls == [], "an envelope refusal must never reach the memory CLI"
+
+
+# ---------------------------------------------------------------------------
+# MEM-G6 locked tests (auditor-authored; campaign MEM-FR01, spec M-MEM-002,
+# decision MEM-FR01-D2: A). distill and phase_lock are not hook-lane
+# operations: memory's hook principal refuses both server-side
+# (l9-graphiti-memory src/l9_graphite_memory/authz/hook_principal.py
+# HOOK_FORBIDDEN_OPERATIONS), so the client-side envelope must refuse them
+# too, before any spawn, relay or network call. Fakes only; no network.
+# The builder never edits these tests.
+# ---------------------------------------------------------------------------
+
+_MEM_G6_FORBIDDEN = frozenset({"distill", "phase_lock"})
+
+#: allowed_operations per surface as on origin/main @ 703a991 (blob 0669ee07
+#: of this file, ops/config/memory-hook-envelopes.json at that commit).
+_MEM_G6_MAIN_ALLOWED: dict[str, frozenset[str]] = {
+    "cursor-session-start": frozenset(
+        {"resolve", "health", "capabilities", "hydrate", "search", "conflicts"}
+    ),
+    "claude-session-start": frozenset({"resolve", "health", "capabilities"}),
+    "manus-session-start": frozenset({"resolve", "health", "capabilities"}),
+    "cursor-session-end": frozenset(
+        {
+            "resolve",
+            "health",
+            "capabilities",
+            "hydrate",
+            "search",
+            "ingest_candidate",
+            "close",
+            "distill",
+            "write",
+        }
+    ),
+    "claude-session-end": frozenset(
+        {
+            "resolve",
+            "health",
+            "capabilities",
+            "hydrate",
+            "search",
+            "ingest_candidate",
+            "close",
+            "distill",
+        }
+    ),
+    "manus-session-end": frozenset({"resolve", "health", "capabilities"}),
+    "plan-prefetch": frozenset(
+        {"resolve", "health", "capabilities", "hydrate", "search", "conflicts"}
+    ),
+    "pr-publish": frozenset({"resolve", "health", "write"}),
+    "pe-sgd-ingest": frozenset({"resolve", "health", "write"}),
+    "claude-governance-handoff": frozenset({"resolve", "health", "write"}),
+}
+_MEM_G6_MAIN_READ_OPERATIONS = frozenset(
+    {
+        "resolve",
+        "health",
+        "capabilities",
+        "hydrate",
+        "search",
+        "conflicts",
+        "verify_phase_lock",
+        "cursor_client_status",
+        "cursor_client_verify",
+    }
+)
+_MEM_G6_MAIN_WRITE_OPERATIONS = frozenset(
+    {"write", "ingest_candidate", "close", "distill", "phase_lock", "write_probe"}
+)
+_MEM_G6_CARRIERS = ("local", "relay", "hosted")
+
+
+def _mem_g6_document() -> dict:
+    return json.loads(hook_envelope.ENVELOPES_PATH.read_text(encoding="utf-8"))
+
+
+class _MemG6NoRemote:
+    """Records every touch of a relay outbox, hosted transport or socket."""
+
+    def __init__(self) -> None:
+        self.touched: list[str] = []
+
+    def hosted_transport(self) -> object:
+        recorder = self
+
+        class _Transport:
+            def __getattr__(self, name: str) -> object:
+                recorder.touched.append(f"hosted.{name}")
+                raise AssertionError(f"hosted transport touched: {name}")
+
+        return _Transport()
+
+    def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import socket  # noqa: PLC0415
+
+        from ops.memory import relay  # noqa: PLC0415
+
+        def _relay(*_a: object, **_k: object) -> object:
+            self.touched.append("relay.enqueue")
+            raise AssertionError("relay outbox touched")
+
+        def _connect(*_a: object, **_k: object) -> object:
+            self.touched.append("socket.connect")
+            raise AssertionError("network touched")
+
+        monkeypatch.setattr(relay, "enqueue", _relay)
+        monkeypatch.setattr(socket.socket, "connect", _connect)
+        monkeypatch.setattr(socket, "create_connection", _connect)
+
+
+def test_mem_g6_no_surface_allows_distill_or_phase_lock() -> None:
+    """MEM-G6 (1): no surface lists distill or phase_lock in allowed_operations."""
+
+    document = _mem_g6_document()
+    offenders = {
+        name: sorted(set(surface["allowed_operations"]) & _MEM_G6_FORBIDDEN)
+        for name, surface in document["surfaces"].items()
+        if set(surface["allowed_operations"]) & _MEM_G6_FORBIDDEN
+    }
+    assert offenders == {}, f"hook surfaces still admit forbidden operations: {offenders}"
+    for envelope in load_envelopes().values():
+        assert not (envelope.allowed_operations & _MEM_G6_FORBIDDEN), envelope.surface
+
+
+def test_mem_g6_write_operations_list_neither_distill_nor_phase_lock() -> None:
+    """MEM-G6 (2): write_operations lists neither distill nor phase_lock."""
+
+    writes = set(_mem_g6_document()["write_operations"])
+    assert not (writes & _MEM_G6_FORBIDDEN), sorted(writes & _MEM_G6_FORBIDDEN)
+
+
+@pytest.mark.parametrize("carrier", _MEM_G6_CARRIERS)
+@pytest.mark.parametrize("surface", sorted(_MEM_G6_MAIN_ALLOWED))
+def test_mem_g6_hook_distill_is_rejected_by_the_envelope_before_any_effect(
+    bound, fake_cli, tmp_path, monkeypatch, surface, carrier
+) -> None:
+    """MEM-G6 (3): every hook surface refuses distill as REJECTED:envelope
+    before any spawn, relay or network call, on every carrier."""
+
+    assert surface in hook_surfaces()
+    monkeypatch.setenv("L9_MEMORY_HOOK_CARRIER", carrier)
+    guard = _MemG6NoRemote()
+    guard.install(monkeypatch)
+    excerpt = tmp_path / "excerpt.md"
+    excerpt.write_text("redacted\n", encoding="utf-8")
+    client = MemoryControlPlaneClient(
+        bound,
+        runner=fake_cli.run,
+        session_id="s-1",
+        surface=surface,
+        hosted_transport=guard.hosted_transport(),
+    )
+    outcome = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
+    assert outcome.status is OutcomeStatus.REJECTED, (surface, carrier, outcome.status)
+    assert (outcome.error or "").startswith(REJECTED_PREFIX), outcome.error
+    assert "'distill'" in (outcome.error or "")
+    assert fake_cli.calls == [], "an envelope refusal must never reach the memory CLI"
+    assert guard.touched == [], guard.touched
+    assert client._records_committed == 0
+
+
+@pytest.mark.parametrize("carrier", _MEM_G6_CARRIERS)
+@pytest.mark.parametrize("surface", sorted(_MEM_G6_MAIN_ALLOWED))
+def test_mem_g6_hook_phase_lock_is_rejected_by_the_envelope_before_any_effect(
+    bound, fake_cli, monkeypatch, surface, carrier
+) -> None:
+    """MEM-G6 (4): every hook surface refuses phase_lock as REJECTED:envelope
+    before any spawn, relay or network call, on every carrier."""
+
+    assert surface in hook_surfaces()
+    monkeypatch.setenv("L9_MEMORY_HOOK_CARRIER", carrier)
+    guard = _MemG6NoRemote()
+    guard.install(monkeypatch)
+    client = MemoryControlPlaneClient(
+        bound,
+        runner=fake_cli.run,
+        session_id="s-1",
+        surface=surface,
+        hosted_transport=guard.hosted_transport(),
+    )
+    outcome = client.phase_lock(
+        workspace=WS, namespace="cursor-governance", task_signature="mem-g6"
+    )
+    assert outcome.status is OutcomeStatus.REJECTED, (surface, carrier, outcome.status)
+    assert (outcome.error or "").startswith(REJECTED_PREFIX), outcome.error
+    assert "'phase_lock'" in (outcome.error or "")
+    assert fake_cli.calls == [], "an envelope refusal must never reach the memory CLI"
+    assert guard.touched == [], guard.touched
+
+
+@pytest.mark.parametrize("surface", ["cursor-session-end", "claude-session-end"])
+def test_mem_g6_session_end_close_writes_the_close_and_reports_distill_skipped(
+    bound, fake_cli, tmp_path, monkeypatch, surface
+) -> None:
+    """MEM-G6 (5): close_session still writes its close record and reports
+    distill as skipped — not failed, and not ok."""
+
+    from memory_boundary_fixtures import search_payload  # noqa: PLC0415
+
+    from ops.graphiti.hydration import close_session as cs  # noqa: PLC0415
+    from ops.graphiti.hydration.session_latches import (  # noqa: PLC0415
+        STATUS_CLOSED_CANONICALLY,
+    )
+    from ops.memory.namespace_context import NamespaceContext  # noqa: PLC0415
+
+    for name in (
+        "CURSOR_AGENT",
+        "CLAUDECODE",
+        "CLAUDE_CODE_ENTRYPOINT",
+        "CLAUDE_CODE_SESSION_ID",
+        "CLAUDE_CODE_REMOTE",
+        "L9_MEMORY_AGENT_ID",
+        "L9_MEMORY_DISTILL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CURSOR_AGENT", "1")
+    monkeypatch.setenv("L9_MEMORY_HOOK_CARRIER", "local")
+    monkeypatch.setenv("L9_MEMORY_SESSION_STATE_DIR", str(tmp_path / "state"))
+    project = tmp_path / "Cursor-Governance"
+    project.mkdir()
+    context = NamespaceContext(
+        workspace=str(project),
+        git_root=str(project),
+        repository_identity="Quantum-L9/Cursor-Governance",
+        write_namespace_hint="cursor-governance",
+        read_namespace_hints=("cursor-governance", "l9-workspace"),
+        method="registry",
+    )
+    monkeypatch.setattr(cs, "resolve_namespace_context", lambda *_a, **_k: context)
+    monkeypatch.setattr(cs, "repository_state_digest", lambda _p: "c" * 40)
+    monkeypatch.setattr(cs, "load_transcript_excerpt", lambda **_k: ("user: ship the PR", "test"))
+    client = MemoryControlPlaneClient(
+        bound, runner=fake_cli.run, session_id="sess", surface=surface
+    )
+    monkeypatch.setattr(cs, "memory_client", lambda *_a, **_k: client)
+    fake_cli.reply("search", 0, search_payload())
+    fake_cli.reply(
+        "ingest-governed-candidate",
+        0,
+        {
+            "status": "admitted",
+            "candidate_id": "cursor-continuation:x",
+            "namespace": "cursor-governance",
+            "record_id": "66666666-6666-6666-6666-666666666666",
+            "write_receipt_id": "55555555-5555-5555-5555-555555555555",
+            "storage_committed": True,
+            "memory_state": "active",
+            "reason": None,
+            "superseded_record_ids": [],
+        },
+    )
+    fake_cli.reply("close", 0, close_payload())
+    fake_cli.reply("distill", 0, distill_payload())
+
+    report = cs.close_session(
+        project_dir=project, session_id="sess", agent_id="cursor", surface=surface
+    )
+
+    # The close record is still written.
+    assert report["status"] == STATUS_CLOSED_CANONICALLY, report
+    assert report["close"] is not None and report["close"]["status"] == "OK", report["close"]
+    assert any(argv[1] == "close" for argv, _cwd, _stdin in fake_cli.calls)
+    assert [w["kind"] for w in report["writes"] if w["kind"] == "close"] == ["close"]
+    # Distill never reaches memory from the hook lane ...
+    assert not any(argv[1] == "distill" for argv, _cwd, _stdin in fake_cli.calls)
+    # ... and is reported as skipped: not ok, and not failed.
+    distill_writes = [w for w in report["writes"] if w["kind"] == "distill"]
+    assert not any(w["status"] == "OK" for w in distill_writes), distill_writes
+    distill = report.get("distill")
+    if distill is not None:
+        assert str(distill.get("status", "")).lower() == "skipped", distill
+    assert any(w.startswith("distill skipped") for w in report["warnings"]), report["warnings"]
+    failed = [
+        w
+        for w in report["warnings"]
+        if w.startswith("distill") and not w.startswith("distill skipped")
+    ]
+    assert failed == [], f"distill reported as failed: {failed}"
+
+
+def test_mem_g6_every_other_operation_and_surface_keeps_its_main_admission() -> None:
+    """MEM-G6 (6): allowed_operations, minus distill and phase_lock, equals
+    main's for every surface; no surface is added or removed, and the read and
+    write operation lists change only by those two names."""
+
+    document = _mem_g6_document()
+    assert set(document["surfaces"]) == set(_MEM_G6_MAIN_ALLOWED)
+    for name, main_allowed in _MEM_G6_MAIN_ALLOWED.items():
+        current = frozenset(document["surfaces"][name]["allowed_operations"])
+        assert current == main_allowed - _MEM_G6_FORBIDDEN, (name, sorted(current))
+        assert envelope_for(name).allowed_operations == main_allowed - _MEM_G6_FORBIDDEN, name
+    assert frozenset(document["read_operations"]) == _MEM_G6_MAIN_READ_OPERATIONS
+    assert (
+        frozenset(document["write_operations"]) == _MEM_G6_MAIN_WRITE_OPERATIONS - _MEM_G6_FORBIDDEN
+    )

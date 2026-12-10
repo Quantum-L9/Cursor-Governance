@@ -15,7 +15,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-sdk#160: merged as `e6db9e7281e370b50ad0b26fb329b2b4a1b18031` into main; PR head `4887a4d5add67d30a6877c182b4cdaeda1a3e50f`, audited head `4887a4d5add67d30a6877c182b4cdaeda1a3e50f`
 
-## Frontier (amendment A2)
+## Frontier (amendment A4)
 
 - Rank: 4 (with SDK-R1-COVERAGE, CORE-CODEQL-OOM, LSP-CONSENT-REMEDIATION)
 - Objective: Mid-campaign corrections ruled by the CTO or operator (coverage truth, CodeQL memory, consent)

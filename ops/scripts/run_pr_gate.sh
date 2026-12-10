@@ -35,6 +35,9 @@ cd "$WS"
 export WS PR_BASE PR_SECURITY_ADVISORY
 
 _GATE_RECEIPT="$WS/.l9/pr/gate-receipt.json"
+#: A3b expected-red marker (CA-Q3 Q3): written by the pytest stage only when every
+#: failure is confined to an admitted auditor contribution; read once at the end.
+_EXPECTED_RED="$WS/.l9/pr/expected-red.json"
 _GATE_FAILURE="$WS/.l9/pr/gate-failure.json"
 _GATE_LOG="$WS/.l9/pr/last-gate.log"
 _GATE_TIMING="$WS/.l9/pr/gate-timing.json"
@@ -403,6 +406,7 @@ changed_file="$(mktemp)"
 precommit_log="$(mktemp)"
 py_list="$(mktemp)"
 mkdir -p "$WS/.l9/pr"
+rm -f "$_EXPECTED_RED"
 : >"$_GATE_LOG"
 trap '_gate_on_exit' EXIT
 git status --porcelain >"$status_before"
@@ -488,9 +492,10 @@ _gate_commit_writer_dirt() {
   # caller had just issued — so `make pr` invalidated its own precondition and
   # failed at the remote check with "L4 receipt stale", telling the operator to
   # re-run authorize-release and the whole gate. _gate_extend_l4_receipt below
-  # re-binds the receipt across this commit instead. Capture HEAD first: extend
-  # -release refuses unless the sha it is handed is exactly what the receipt
-  # attests.
+  # re-binds the receipt across this commit instead, but only when the
+  # declared writers reproduce it (rebind-writers, #1069 / CL12). Capture HEAD
+  # first: the CLI refuses unless the sha it is handed is exactly what the
+  # receipt attests.
   # `if` consumes a failed read, so no `|| true` is needed and the swallowed-
   # failure ratchet (test_bootstrap_invariants SWALLOW_BASELINE) stays at its
   # measured count. An unreadable HEAD leaves this empty, which makes
@@ -555,16 +560,17 @@ _gate_extend_l4_receipt() {
   # Re-bind the L4 release receipt across the commit _gate_commit_writer_dirt
   # just authored, so `make pr` stops invalidating its own precondition.
   #
-  # Safe because of what that commit contains and what extend-release checks.
-  # Content: formatter output and regenerated artifacts the gate itself wrote —
-  # never authored work, which fails classification earlier. Checks: the CLI
-  # refuses unless the receipt attests exactly $before AND $before is an
-  # ancestor of the new HEAD on the same branch, so a rewritten history still
-  # forces a fresh authorize-release. And the tree this commit produced is
-  # validated by the remainder of THIS gate run (readers, validators, security),
-  # which is the same standard _reattest_recovered_head applies in
-  # open_pr_after_gate.sh.
-  local before="${1:-}" head="" l4_cli
+  # Only on reproduced material equivalence (#1069, decision CL12):
+  # `l4_local.py rebind-writers` replays the declared writers (pre-commit
+  # fixers and the pinned ruff, at the versions the receipt recorded) on the
+  # authorized bytes of every path this commit changed, substitutes the
+  # generator outputs the receipt captured, and requires the reconstruction
+  # to hash to the authorized tree exactly. It refuses with "L4 receipt stale"
+  # on any other delta, a writer or generator version change, or rewritten
+  # history. On success it writes a NEW receipt for the new head whose lineage
+  # names the original. Branch and ancestry alone (extend-release) are not
+  # enough: they let anything in this commit inherit the authorization.
+  local before="${1:-}" head="" l4_cli out=""
   l4_cli="$GOV_ROOT/ops/autonomy/l4_local.py"
   if git -C "$WS" rev-parse HEAD >/dev/null 2>&1; then
     head="$(git -C "$WS" rev-parse HEAD)"
@@ -573,16 +579,15 @@ _gate_extend_l4_receipt() {
   [ "$before" != "$head" ] || return 0          # nothing was committed
   [ -f "$l4_cli" ] || return 0
   [ "${L9_L4_LOCAL_AUTONOMY:-1}" != "0" ] || return 0
-  if python3 "$l4_cli" --workspace "$WS" extend-release \
-      --from-head "$before" \
-      --reason "make pr gate writer rewrites (formatter + generated artifacts)" \
-      >/dev/null 2>&1; then
-    echo "OK: L4 receipt extended across the gate's writer-rewrite commit (${before:0:12} -> ${head:0:12})"
+  if out="$(python3 "$l4_cli" --workspace "$WS" rebind-writers \
+      --from-head "$before" --generator-root "$GOV_ROOT" 2>&1 >/dev/null)"; then
+    echo "OK: new L4 receipt for the gate's writer-rewrite commit, reproduced by the declared writers (${before:0:12} -> ${head:0:12})"
   else
     # Never silent, and never fatal here: the remote check downstream is the
     # authority and refuses with its own message. Saying nothing would make a
-    # failed extension look like a successful one.
-    echo "WARN: L4 receipt not extended across the gate commit — authorize-release will be required" >&2
+    # failed re-bind look like a successful one.
+    echo "WARN: L4 receipt not re-bound across the gate commit — authorize-release will be required" >&2
+    printf '%s\n' "$out" | sed 's/^/      /' >&2
   fi
 }
 
@@ -673,6 +678,33 @@ _gate_run_sync() {
     --changed-file "$changed_file"
 }
 
+_gate_run_pe_manifests() {
+  echo "--- program-execution manifests ---"
+  # Program Execution owns these generators (#696); sync_generated_artifacts.py stays free
+  # of any PE surface. A PR that changed a hashed PE file without regenerating used to
+  # publish stale manifests: CI checks only the controller template, so the root and core
+  # manifests were caught by nobody, and the merge queue saw them only as conflicts
+  # (2026-12-07). Regenerate here, in the order .gitattributes documents; the writer-dirt
+  # commit below picks the result up like any other heal.
+  if ! grep -Eq '^environment/program-execution/' "$changed_file"; then
+    echo "OK: skip PE manifests (environment/program-execution unchanged)"
+    return 0
+  fi
+  local pe="$WS/environment/program-execution"
+  if [[ ! -f "$pe/scripts/generate_manifest.py" || ! -f "$pe/core/scripts/generate_manifest.py" ]]; then
+    echo "OK: skip PE manifests (no Program Execution generators in this workspace)"
+    return 0
+  fi
+  local target
+  for target in core/program-execution-controller-template core/program-execution-blueprint-template core; do
+    if [[ -f "$pe/$target/MANIFEST.yaml" ]]; then
+      (cd "$WS" && python3 -B "$pe/core/scripts/generate_manifest.py" "$pe/$target") >/dev/null || return 1
+    fi
+  done
+  (cd "$WS" && python3 -B "$pe/scripts/generate_manifest.py") >/dev/null || return 1
+  echo "OK: PE manifests regenerated"
+}
+
 _gate_run_projection_heal() {
   echo "--- local-activation heal ---"
   is_local=0
@@ -735,6 +767,10 @@ _heal_tmp="$(mktemp)"
 set +e
 _gate_run_sync >"$_heal_tmp" 2>&1
 _heal_rc=$?
+if [[ "$_heal_rc" -eq 0 ]]; then
+  _gate_run_pe_manifests >>"$_heal_tmp" 2>&1
+  _heal_rc=$?
+fi
 if [[ "$_heal_rc" -eq 0 ]]; then
   _gate_run_projection_heal >>"$_heal_tmp" 2>&1
   _heal_rc=$?
@@ -862,6 +898,55 @@ _gate_run_uv_lock() {
   fi
 }
 
+# A3b expected-red (CA-Q3 Q3; SPEC A3b §2.4). Called only after the scoped pytest run
+# failed. Succeeds only when ALL hold, else the stage fails exactly as before:
+#   1. the contribution decision admits this branch's outgoing commits (the session
+#      holds an assignment receipt and is the open PR's assigned auditor; exit 3 =
+#      no receipt = not applicable);
+#   2. it names at least one newly contributed test file;
+#   3. each such file, run alone, exits 1 (tests failed) - never a collection error,
+#      interrupt, usage error or "nothing collected": a broken file is no criterion;
+#   4. the same scoped run with every contributed file --ignore'd exits 0, so the
+#      failure is confined to the contributed criteria.
+# It then writes $_EXPECTED_RED. Nothing is marked green: the end of the gate writes no
+# PASS receipt for this tree, CI on the PR stays red, and no merge gate is waived.
+_gate_expected_red() {
+  local decision rc=0 files f run_rc
+  decision="$("$_pytest_py" "$GOV_ROOT/ops/autonomy/first_publication_gate.py" contribution \
+    --root "$WS" --branch "$(git -C "$WS" rev-parse --abbrev-ref HEAD)" --remote origin \
+    --if-receipt 2>/dev/null | tail -n 1)" || rc=$?
+  [[ "$rc" -eq 0 ]] || return 1
+  files="$(printf '%s' "$decision" | "$_pytest_py" -c \
+    'import json,sys; print("\n".join(json.load(sys.stdin).get("contributed") or []))')" || return 1
+  [[ -n "$files" ]] || return 1
+  local ignore_args=()
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    run_rc=0
+    (cd "$WS" && "$_pytest_py" -m pytest -q -p no:cacheprovider -- "$f") >/dev/null 2>&1 \
+      || run_rc=$?
+    if [[ "$run_rc" -ne 1 ]]; then
+      echo "NOTE: $f exits $run_rc alone (not a failing criterion); not expected-red"
+      return 1
+    fi
+    ignore_args+=("--ignore=$f")
+  done <<<"$files"
+  run_rc=0
+  "$_pytest_py" "$SCRIPT_DIR/run_python_test_suites.py" \
+    --profile local \
+    ${_pytest_repo_root_args[@]+"${_pytest_repo_root_args[@]}"} \
+    --changed-file "$changed_file" \
+    -- "${pytest_args[@]}" "${ignore_args[@]}" >/dev/null 2>&1 || run_rc=$?
+  if [[ "$run_rc" -ne 0 ]]; then
+    echo "NOTE: the run still fails without the contributed files; not expected-red"
+    return 1
+  fi
+  printf '%s\n' "$decision" >"$_EXPECTED_RED"
+  echo "EXPECTED-RED: $(printf '%s' "$files" | tr '\n' ' ')fail on this head" \
+    "(implementation REJECTED; criterion contributed by the assigned auditor)"
+  return 0
+}
+
 _gate_run_pytest() {
   echo "--- pytest ---"
   # Host publish knobs must not leak into overlap / remediates tests.
@@ -907,11 +992,18 @@ _gate_run_pytest() {
     # an empty array unbound and aborts the gate. macOS ships 3.2 as /bin/bash and
     # the Makefile resolves `bash` from PATH, so publishing from a governance
     # checkout there (WS == GOV_ROOT leaves this array empty) never reached pytest.
+    _pytest_rc=0
     "$_pytest_py" "$SCRIPT_DIR/run_python_test_suites.py" \
       --profile local \
       ${_pytest_repo_root_args[@]+"${_pytest_repo_root_args[@]}"} \
       --changed-file "$changed_file" \
-      -- "${pytest_args[@]}"
+      -- "${pytest_args[@]}" || _pytest_rc=$?
+    if [[ "$_pytest_rc" -ne 0 ]]; then
+      if _gate_expected_red; then
+        return 0
+      fi
+      return "$_pytest_rc"
+    fi
   else
     echo "OK: skip pytest (no changed Python files)"
   fi
@@ -1162,6 +1254,16 @@ _scratch_hold_restore
 if ! _scratch_hold_status; then
   echo "FAIL: open scratch hold(s) after gate — restore before shipping"
   exit 1
+fi
+
+if [[ -f "$_EXPECTED_RED" ]]; then
+  # A3b expected-red: publication proceeds, but this tree is never recorded as a
+  # pass (no PASS receipt to reuse, no STOP LOOPING latch: the red is intended).
+  rm -f "$_GATE_RECEIPT" "$_GATE_FAILURE"
+  _gate_failed=0
+  echo "RESULT: EXPECTED-RED — the assigned auditor's contributed criteria fail on this head;" \
+    "publishing them, nothing marked green, CI stays red (CA-Q3)"
+  exit 0
 fi
 
 if [[ "$PR_SECURITY_ADVISORY" == "1" ]]; then

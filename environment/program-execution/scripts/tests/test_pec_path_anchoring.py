@@ -109,6 +109,31 @@ class ControllerGateShapeTests(unittest.TestCase):
         self.assertFalse(all(path_allowed(p, patterns) for p in ["docs/a.md", "x/docs/b.md"]))
 
 
+#: The validations the fixture's target (Quantum-L9/Cursor-Governance) owes for a
+#: Python scope since lane PE-A registered its families
+#: (registry/TARGET_VALIDATION_DEFAULTS.yaml). An accepted-scope case declares
+#: them so the assertion stays about path anchoring, not about the families.
+def _owed_python_validations(source: dict, target: str, *, exact: bool) -> None:
+    commands = [f"ruff check --no-cache {target}"]
+    if exact:
+        commands.append(f"ruff format --check --no-cache {target}")
+    commands += [
+        "python3 ops/scripts/validate_python_contract.py",
+        f"bandit -lll -q {target}",
+    ]
+    validation = source["tasks"][0].setdefault("validation", [])
+    for index, command in enumerate(commands, len(validation) + 1):
+        validation.append(
+            {
+                "id": f"VAL-PEA-{index:03d}",
+                "method": "command",
+                "command_or_inspection": command,
+                "environment": "repo_local",
+                "expected_result": "PASS",
+            }
+        )
+
+
 def _source_with_scope(paths: list[str]) -> dict:
     source = yaml.safe_load(FIXTURE_SOURCE.read_text(encoding="utf-8"))
     for index, task in enumerate(source.get("tasks") or [], start=1):
@@ -156,11 +181,15 @@ class CheckInputBareDirectoryTests(unittest.TestCase):
         self.assertIn("'migrations/versions/**'", str(ctx.exception))
 
     def test_glob_scope_is_accepted_at_check_input(self) -> None:
-        code, output = self._check_input(_source_with_scope(["tests/**"]))
+        source = _source_with_scope(["tests/**"])
+        _owed_python_validations(source, "tests", exact=False)
+        code, output = self._check_input(source)
         self.assertEqual(code, 0, output)
 
     def test_exact_file_scope_is_accepted_at_check_input(self) -> None:
-        code, output = self._check_input(_source_with_scope(["tests/test_x.py"]))
+        source = _source_with_scope(["tests/test_x.py"])
+        _owed_python_validations(source, "tests/test_x.py", exact=True)
+        code, output = self._check_input(source)
         self.assertEqual(code, 0, output)
 
     def test_refusal_matches_what_write_time_would_do(self) -> None:

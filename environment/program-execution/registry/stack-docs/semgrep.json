@@ -1,0 +1,10 @@
+{
+  "bytes": 55607,
+  "digest": "sha256:02b566a89bca5cc7f9aff9001ce4be62ca69c0705aedf065c2a9004b99e54b52",
+  "fetched_at": "2026-12-08T03:54:53Z",
+  "http_status": 200,
+  "name": "semgrep",
+  "schema": "l9.program-execution.stack-docs-record.v1",
+  "snapshot": "semgrep.md.gz",
+  "source_url": "https://docs.semgrep.dev/cli-reference.md"
+}

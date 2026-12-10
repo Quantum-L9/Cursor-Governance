@@ -24,6 +24,11 @@ Commands:
   tick --checkin-text       print the fixed check-in prompt (no network)
   tick --lane-matrix PATH   also report the LANE_MATRIX lane graph: ready / blocked
                             lanes (lane_graph.py; outside the PR delta digest)
+  tick --pec-queue PATH     /lcto-pec: also report IDLE_CAPACITY when running PEC
+                            containers < the host cap while lanes are READY, and each
+                            waiting lane's recorded reason (pec_fill.py, PEC-VELOCITY)
+  pec-fill --queue PATH     /lcto-pec: launch the READY lanes until running equals the
+                            host cap (work-conserving; container exits refill too)
   decide ask|answer|pending|brief|show
   adopt --from S --cto-session N
                             record a CTO handoff: campaign.json's cto_session moves
@@ -63,6 +68,7 @@ if str(_HERE) not in sys.path:
 import campaign_pack  # noqa: E402 - sibling module (G27)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
 import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
+import pec_fill  # noqa: E402 - sibling module (PEC-VELOCITY work-conserving fill)
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
 DECISIONS_SCHEMA = "l9.cto-decisions/v1"
@@ -294,12 +300,136 @@ def _published_spec(
 
 
 def _require_spec(entry: dict[str, Any]) -> None:
-    """A lane is registered or launched only against a published spec (G27)."""
+    """A lane is registered or launched only against a published spec (G27).
+
+    The one exception is a planned assignment (#1446, CL8): under SPEC-IN-PR the spec rides
+    the lane's own PR, which does not exist at launch. An entry that records the launch brief
+    (``assignment.brief_sha256``) may sit in an open-work state with its spec unpublished.
+    It is never represented as published: ``spec`` stays absent, ``assignment.spec_state`` is
+    ``unpublished``, and every qualification and ready check still requires the bound spec.
+    """
     if entry.get("lane") and not entry.get("spec"):
+        if _planned_assignment(entry) and entry.get("state") in OPEN_WORK_STATES:
+            return
         raise CampaignError(
             f"lane {entry['lane']!r} has no published pack spec; pass --spec <path> with the "
-            "lane's spec committed and pushed (G27)"
+            "lane's spec committed and pushed (G27), or record the planned assignment at launch "
+            "with --brief-sha256 (state assigned, spec unpublished)"
         )
+
+
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+#: The line a lane spec carries to name the brief it implements (#1446, CL8).
+_SPEC_BRIEF_LINE = re.compile(r"^[\s>*-]*`?Brief-SHA256:\s*`?([0-9a-f]{64})`?\s*$", re.MULTILINE)
+
+
+def _planned_assignment(entry: dict[str, Any]) -> bool:
+    assignment = entry.get("assignment")
+    return isinstance(assignment, dict) and bool(assignment.get("brief_sha256"))
+
+
+def declared_brief(spec_text: str) -> str | None:
+    """The ``Brief-SHA256:`` digest a lane spec declares, or None when it declares none."""
+    found = _SPEC_BRIEF_LINE.findall(spec_text)
+    return found[-1] if found else None
+
+
+SpecReader = Callable[[Path, dict[str, str]], "bytes | None"]
+
+
+def read_published_spec(workspace: Path, spec: dict[str, str]) -> bytes | None:
+    """The spec's bytes at its published commit: this checkout first, then origin over REST.
+
+    None when neither can read it; the caller records the digest as unresolved.
+    """
+    shown = subprocess.run(
+        ["git", "show", f"{spec['commit']}:{spec['path']}"],
+        cwd=workspace,
+        capture_output=True,
+        check=False,
+    )
+    if shown.returncode == 0:
+        return shown.stdout
+    import base64  # noqa: PLC0415 - only on the REST fallback
+
+    try:
+        body = _gh_api(f"repos/{spec['repo']}/contents/{spec['path']}?ref={spec['commit']}")
+    except CampaignError:
+        return None
+    if not isinstance(body, dict) or body.get("encoding") != "base64":
+        return None
+    try:
+        return base64.b64decode(str(body.get("content") or ""))
+    except ValueError:
+        return None
+
+
+def _bind_assignment_spec(
+    workspace: Path, entry: dict[str, Any], reader: SpecReader | None
+) -> None:
+    """Bind the published spec to the planned assignment and compare it with the brief."""
+    assignment = entry["assignment"]
+    for key in ("spec_sha256", "spec_brief_sha256", "reconciled"):
+        assignment.pop(key, None)
+    assignment["spec_state"] = "published"
+    assignment["spec_bound_at"] = now_iso()
+    content = (reader or read_published_spec)(workspace, entry["spec"])
+    if content is None:
+        assignment["spec_digest"] = "unreadable"
+        return
+    assignment["spec_digest"] = "read"
+    assignment["spec_sha256"] = hashlib.sha256(content).hexdigest()
+    declared = declared_brief(content.decode("utf-8", errors="replace"))
+    if declared:
+        assignment["spec_brief_sha256"] = declared
+
+
+def assignment_findings(entry: dict[str, Any]) -> list[str]:
+    """Why a planned assignment may not be called ready, or [] (#1446, CL8; G27 unchanged)."""
+    if not _planned_assignment(entry):
+        return []
+    assignment = entry["assignment"]
+    lane = entry.get("lane") or "-"
+    if not entry.get("spec") or assignment.get("spec_state") != "published":
+        return [
+            f"LANE_SPEC_UNPUBLISHED: lane {lane} is assigned on brief "
+            f"{assignment['brief_sha256'][:12]} but no published spec is bound (G27)"
+        ]
+    if assignment.get("spec_digest") != "read":
+        return [
+            f"LANE_SPEC_UNREADABLE: lane {lane}: the bound spec "
+            f"{entry['spec']['path']}@{entry['spec']['commit'][:12]} could not be read, so its "
+            "agreement with the brief is unresolved"
+        ]
+    declared = assignment.get("spec_brief_sha256")
+    if declared == assignment["brief_sha256"]:
+        return []
+    reconciled = assignment.get("reconciled")
+    if isinstance(reconciled, dict) and reconciled.get("spec_sha256") == assignment.get(
+        "spec_sha256"
+    ):
+        return []
+    return [
+        f"LANE_SPEC_DIVERGES: lane {lane}: the published spec "
+        f"{entry['spec']['path']}@{entry['spec']['commit'][:12]} declares brief "
+        f"{(declared or 'none')[:12]}, the assignment was launched on brief "
+        f"{assignment['brief_sha256'][:12]}; reconcile with `pool set --reconcile-brief "
+        "<reason>` before ready-to-merge"
+    ]
+
+
+def lane_ready_findings(document: dict[str, Any], repo: str, pr: int) -> list[str]:
+    """Findings for the pool entries that hold ``repo#pr``; [] when none does."""
+    findings: list[str] = []
+    single = document.get("repos") or []
+    for entry in document.get("pool") or []:
+        if pr not in (entry.get("prs") or []):
+            continue
+        entry_repo = entry.get("repo") or (single[0] if len(single) == 1 else None)
+        if entry_repo and entry_repo.lower() != repo.lower():
+            continue
+        findings.extend(assignment_findings(entry))
+    return findings
 
 
 def _require_resulting_lane(entry: dict[str, Any]) -> None:
@@ -332,8 +462,17 @@ def pool_set(
     origin: campaign_pack.OriginClient | None = None,
     parked_on: int | None = None,
     introduces_invariant: str | None = None,
+    brief_sha256: str | None = None,
+    reconcile_brief: str | None = None,
+    spec_reader: SpecReader | None = None,
 ) -> dict[str, Any]:
     """Upsert one pool entry by agent; fields not given keep their value.
+
+    ``brief_sha256`` records the planned assignment at launch (#1446, CL8): the brief's
+    digest, state ``assigned`` and ``spec_state: unpublished``. A later ``spec`` binds the
+    published spec, records its digest and the brief it declares (``Brief-SHA256:``), and
+    ``assignment_findings`` reports a divergence until ``reconcile_brief`` records why the
+    published spec stands in for the brief.
 
     ``parked_on`` records the state ``parked-on <pr>`` (B9): the agent's PR waits only on
     merge, so the agent counts toward ASSIGN eligibility. ``introduces_invariant`` names a
@@ -356,7 +495,23 @@ def pool_set(
     if lane is not None:
         if (lane or None) != entry["lane"]:
             entry.pop("spec", None)
+            entry.pop("assignment", None)
         entry["lane"] = lane or None
+    if brief_sha256 is not None:
+        digest = brief_sha256.strip().lower()
+        if not _SHA256.match(digest):
+            raise CampaignError(
+                f"--brief-sha256 must be 64 lowercase hex digits, not {brief_sha256!r}"
+            )
+        if not entry.get("lane"):
+            raise CampaignError("--brief-sha256 records a lane's planned assignment; pass --lane")
+        entry["assignment"] = {
+            "brief_sha256": digest,
+            "assigned_at": now_iso(),
+            "spec_state": "unpublished",
+        }
+        if state is None and entry.get("state") not in OPEN_WORK_STATES:
+            state = "assigned"
     if parked_on is not None:
         if state not in (None, "parked-on"):
             raise CampaignError(f"--parked-on sets state parked-on, not {state!r}")
@@ -377,6 +532,22 @@ def pool_set(
             entry.pop("introduces_invariant", None)
     if spec is not None:
         entry["spec"] = _published_spec(workspace, spec, origin)
+        if _planned_assignment(entry):
+            _bind_assignment_spec(workspace, entry, spec_reader)
+    if reconcile_brief is not None:
+        if not _planned_assignment(entry) or entry["assignment"].get("spec_state") != "published":
+            raise CampaignError(
+                "--reconcile-brief needs a planned assignment with its published spec bound"
+            )
+        if entry["assignment"].get("spec_digest") != "read":
+            raise CampaignError("the bound spec could not be read; nothing to reconcile against")
+        if not reconcile_brief.strip():
+            raise CampaignError("--reconcile-brief needs the reason the spec stands for the brief")
+        entry["assignment"]["reconciled"] = {
+            "reason": reconcile_brief.strip(),
+            "spec_sha256": entry["assignment"]["spec_sha256"],
+            "at": now_iso(),
+        }
     _require_resulting_lane(entry)
     if prs is not None:
         entry["prs"] = list(dict.fromkeys(prs))
@@ -441,9 +612,17 @@ def render_pool(document: dict[str, Any]) -> str:
         if state == "parked-on":
             state = f"parked-on #{entry.get('parked_on')}"
         assignable = "  assignable" if assignable_entry(entry) else ""
+        spec_note = ""
+        if _planned_assignment(entry):
+            assignment = entry["assignment"]
+            spec_note = f"  spec={assignment.get('spec_state')}"
+            spec_note += f"  brief={assignment['brief_sha256'][:12]}"
+            findings = assignment_findings(entry)
+            if entry.get("spec") and findings:
+                spec_note += "  " + findings[0].split(":", 1)[0]
         lines.append(
             f"  {entry['agent']}  lane={entry['lane'] or '-'}  state={state}  "
-            f"prs={prs}  session={entry['session']}{assignable}"
+            f"prs={prs}  session={entry['session']}{spec_note}{assignable}"
         )
     return "\n".join(lines)
 
@@ -453,14 +632,36 @@ def assignable_entry(entry: dict[str, Any]) -> bool:
     return entry.get("state") in ASSIGNABLE_STATES
 
 
+def inventory_branch_states(inventory: dict[str, Any]) -> dict[str, str]:
+    """Branch name -> inventory status, across one or several repositories' reports."""
+    reports = inventory.get("repositories") or [inventory]
+    states: dict[str, str] = {}
+    for report in reports:
+        for item in report.get("branches") or []:
+            name, status = str(item.get("branch") or ""), str(item.get("status") or "")
+            if name and states.get(name, "CLEAN") == "CLEAN":
+                states[name] = status
+    return states
+
+
 def reconcile_stand_down(
-    workspace: Path, *, agent: str, final_line: str, unpushed: Sequence[str]
+    workspace: Path,
+    *,
+    agent: str,
+    final_line: str,
+    unpushed: Sequence[str],
+    inventory: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Match the host's unpushed work against the child's final ``stood-down`` line (B9).
 
     The host (``get_session`` / the worker) reports ``unpushed`` branches; the child's last
     line must be ``CTO-STATUS: stood-down`` and must name every one of them. Only a match
     moves the pool entry to ``stood-down``; a mismatch leaves it and names each gap.
+
+    ARCHIVE-CHECK: the host flag counts a merged branch whose remote was deleted as
+    unpushed. With the child's ``branch_inventory.py`` report (``l9.branch-inventory/v1``),
+    the inventory is the gate and the host flag is advisory: the report must be clean, and
+    a host-reported branch the inventory proves CLEAN is no longer a gap.
     """
     document = load_campaign(workspace)
     entry = next((e for e in document["pool"] if e["agent"] == agent), None)
@@ -470,8 +671,22 @@ def reconcile_stand_down(
     gaps: list[str] = []
     if not line.startswith("CTO-STATUS: stood-down"):
         gaps.append(f"final line is not `CTO-STATUS: stood-down`: {line[:120]!r}")
+    advisory: list[str] = []
+    states: dict[str, str] = {}
+    if inventory is not None:
+        if inventory.get("schema") != "l9.branch-inventory/v1":
+            schema = inventory.get("schema")
+            gaps.append(f"inventory schema is {schema!r}, not l9.branch-inventory/v1")
+        elif not inventory.get("clean"):
+            blocking = [str(item) for item in inventory.get("blocking") or []]
+            for report in inventory.get("repositories") or []:
+                blocking += [str(item) for item in report.get("blocking") or []]
+            gaps.append("branch inventory is not clean: " + ("; ".join(blocking) or "unknown"))
+        states = inventory_branch_states(inventory)
     for branch in dict.fromkeys(b.strip() for b in unpushed if b.strip()):
-        if branch not in line:
+        if states.get(branch) == "CLEAN":
+            advisory.append(branch)
+        elif branch not in line:
             gaps.append(f"host reports unpushed {branch}, the final line does not list it")
     if not gaps:
         entry["state"] = "stood-down"
@@ -483,6 +698,8 @@ def reconcile_stand_down(
         "reconciled": not gaps,
         "gaps": gaps,
         "unpushed": list(unpushed),
+        "inventory_checked": inventory is not None,
+        "host_unpushed_cleared_by_inventory": advisory,
     }
 
 
@@ -1101,6 +1318,126 @@ def pending_audit(
     return lines, entries, waiting
 
 
+#: MODE.yaml key holding the RELAY-DUE threshold in minutes; absent means one check-in cadence.
+RELAY_DUE_KEY = ("operating_protocol", "audit_relay", "relay_due_after_min")
+MODE_PATH = Path(__file__).resolve().parents[2] / "governance" / "cto-mode" / "MODE.yaml"
+#: The tag the auditor launch spec puts on an auditor session (`launch-spec --role auditor`).
+AUDITOR_TAG = "role:auditor"
+
+
+def relay_due_threshold_min(cadence_min: int, mode_path: Path | None = None) -> int:
+    """RELAY-DUE threshold: ``operating_protocol.audit_relay.relay_due_after_min`` in MODE.yaml
+    when it is a positive integer, else one check-in cadence (``cadence_min``)."""
+    try:
+        import yaml  # noqa: PLC0415 - governance venv dependency
+
+        node: Any = yaml.safe_load((mode_path or MODE_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError, ImportError):
+        return cadence_min
+    for key in RELAY_DUE_KEY:
+        node = node.get(key) if isinstance(node, dict) else None
+    if isinstance(node, int) and not isinstance(node, bool) and node > 0:
+        return node
+    return cadence_min
+
+
+def _auditor_states(dump: Any, auditors: Sequence[str]) -> dict[str, str]:
+    """{auditor session: idle|busy|failed|absent} from a saved list_sessions response.
+
+    The auditors are the sessions named with ``--auditor``, else every row tagged
+    ``role:auditor``. Idle means the session ended its turn (status ``idle`` or bucket
+    ``completed``/``review_ready``) with a live worker; a failed or disconnected auditor is
+    not idle (``stalled_children`` reports it)."""
+    rows = {str(r.get("id") or r.get("session_id") or ""): r for r in _rows_of(dump)}
+    named = list(auditors) or [
+        session
+        for session, row in rows.items()
+        if session and AUDITOR_TAG in [str(tag) for tag in (row.get("tags") or [])]
+    ]
+    states: dict[str, str] = {}
+    for session in named:
+        row = rows.get(session)
+        if row is None:
+            states[session] = "absent"
+            continue
+        bucket = str(row.get("status_bucket") or "")
+        status = str(row.get("status") or "")
+        if bucket == "failed" or row.get("connection_status") == "disconnected":
+            states[session] = "failed"
+        elif status == "idle" or bucket in {"completed", "review_ready"}:
+            states[session] = "idle"
+        else:
+            states[session] = "busy"
+    return states
+
+
+def relay_due(
+    pending: Sequence[dict[str, Any]] | None,
+    children: Any,
+    auditors: Sequence[str],
+    threshold_min: int,
+    now: datetime,
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """``RELAY-DUE`` for each head awaiting audit past ``threshold_min`` while an auditor is idle.
+
+    Detection only (CTO ASSIGN RELAY-DUE): the CTO re-sends ``CTO AUDIT <pr> <head>``; this
+    sends nothing. A head under the threshold, or with no idle auditor, yields nothing. When
+    a head is past the threshold but the auditor's state cannot be read (no ``--children``
+    dump, or no auditor named or tagged), a ``RELAY-DUE-UNKNOWN`` line says so instead of
+    staying silent."""
+    lines: list[str] = []
+    entries: list[dict[str, Any]] = []
+    overdue = []
+    for entry in pending or []:
+        since = _parse_time(str(entry.get("since") or ""))
+        if since is None:
+            continue
+        waited = now - since
+        if waited.total_seconds() >= threshold_min * 60:
+            overdue.append((entry, since))
+    if not overdue:
+        return lines, entries
+    states = _auditor_states(children, auditors) if children is not None else {}
+    idle = sorted(session for session, state in states.items() if state == "idle")
+    for entry, since in overdue:
+        key, head = str(entry["pr"]), str(entry["head"])
+        age = _age(since, now)
+        if children is None or not states:
+            why = "no --children dump" if children is None else "no auditor named or tagged"
+            lines.append(
+                f"RELAY-DUE-UNKNOWN {key} head {_short(head)} waited {age} "
+                f"(threshold {threshold_min}m): auditor state unreadable ({why})"
+            )
+            continue
+        if not idle:
+            absent = sorted(session for session, state in states.items() if state == "absent")
+            if absent:
+                # A named auditor the dump does not list (a mistyped id, a page the listing did
+                # not return) has no readable state: say so, never stay silent (auditor D6).
+                lines.append(
+                    f"RELAY-DUE-UNKNOWN {key} head {_short(head)} waited {age} "
+                    f"(threshold {threshold_min}m): auditor state unreadable "
+                    f"({', '.join(absent)} not in the --children dump)"
+                )
+            continue
+        auditor = idle[0]
+        number = key.rpartition("#")[2]
+        lines.append(
+            f"RELAY-DUE {key} head {_short(head)} auditor {auditor} waited {age} "
+            f"(threshold {threshold_min}m): re-send CTO AUDIT {number} {head}"
+        )
+        entries.append(
+            {
+                "pr": key,
+                "head": head,
+                "auditor": auditor,
+                "since": entry.get("since"),
+                "threshold_min": threshold_min,
+            }
+        )
+    return lines, entries
+
+
 def _awaiting_since(workspace: Path) -> dict[str, str]:
     """First-seen times of heads awaiting audit, from the last snapshot whatever its digest."""
     try:
@@ -1111,6 +1448,358 @@ def _awaiting_since(workspace: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
 
 
+# PROTO-PERSIST item m (operator directive, verbatim, 2026-12-08): "Make this a permanent part
+# of cto protocol — after every audit verdict, act in the same turn, either sending me the PR to
+# merge or passing the fix back. No builder waits on a CTO answer." Detection only, outside the
+# delta digest, like AWAITING_AUDIT and RELAY-DUE: the tick sends nothing.
+_READY_LINE = re.compile(r"CTO-STATUS: ready-to-merge (?P<pr>\S+) (?P<head>[0-9a-fA-F]{7,40})\b")
+
+
+def _pr_key(token: str, keys: Sequence[str]) -> str | None:
+    """The observation key (``<repo>#<n>``) a PR token names, or None when none or several."""
+    token = token.strip().rstrip(".,;:")
+    if token in keys:
+        return token
+    number = token.rpartition("#")[2]
+    if not number.isdigit():
+        return None
+    found = [key for key in keys if key.rpartition("#")[2] == number]
+    if "#" in token and token.rpartition("#")[0]:
+        found = [key for key in found if key.lower() == token.lower()]
+    return found[0] if len(found) == 1 else None
+
+
+def _builder_sessions(pool: Sequence[dict[str, Any]], key: str, single: str | None) -> set[str]:
+    repo, _, number = key.rpartition("#")
+    return {
+        str(entry.get("session"))
+        for entry in pool
+        if entry.get("session")
+        and int(number) in [int(n) for n in entry.get("prs") or []]
+        and (entry.get("repo") or single) == repo
+    }
+
+
+def _acted_after(
+    sends: Sequence[dict[str, Any]], key: str, builders: set[str], since: datetime
+) -> bool:
+    """True when a send after ``since`` names PR ``key`` or goes to one of its builders."""
+    keys = [key]
+    for send in sends:
+        sent = _parse_time(str(send.get("sent_at_utc") or ""))
+        if sent is None or sent < since:
+            continue
+        named = send.get("pr")
+        if (named and _pr_key(str(named), keys) == key) or send.get("to") in builders:
+            return True
+    return False
+
+
+_AUDITED_LINE = re.compile(
+    r"CTO-STATUS: audited (?P<pr>\S+) (?P<head>[0-9a-fA-F]{7,40}) (?P<verdict>PASS|FAIL)\b"
+)
+
+
+def _verdict_posted(event_lines: Sequence[str], keys: Sequence[str]) -> dict[str, datetime]:
+    """When each ``repo#pr@<head prefix>`` verdict was posted, from the auditor's own
+    ``CTO-STATUS: audited <pr> <head> PASS|FAIL`` line (earliest one wins)."""
+    posted: dict[str, datetime] = {}
+    for line in event_lines:
+        _, _, rest = line.partition(" ")
+        stamp_raw, _, text = rest.partition(" ")
+        match = _AUDITED_LINE.search(text)
+        stamp = _parse_time(stamp_raw)
+        key = _pr_key(match["pr"], keys) if match else None
+        if match is None or stamp is None or key is None:
+            continue
+        slot = f"{key}@{match['head'].lower()}"
+        if slot not in posted or stamp < posted[slot]:
+            posted[slot] = stamp
+    return posted
+
+
+def verdict_unacted(
+    observations: dict[str, dict[str, Any]],
+    states: dict[str, str],
+    since: dict[str, str],
+    sends: Sequence[dict[str, Any]],
+    pool: Sequence[dict[str, Any]],
+    single: str | None,
+    cadence_min: int,
+    now: datetime,
+    *,
+    posted_after: dict[str, str] | None = None,
+    previous_tick: datetime | None = None,
+    event_lines: Sequence[str] = (),
+) -> tuple[list[str], dict[str, str], dict[str, str]]:
+    """``VERDICT_UNACTED`` for each live-head verdict older than one check-in with no CTO action.
+
+    ``states`` maps ``repo#pr`` to the verdict state at its live head; ``since`` carries when
+    each ``repo#pr@head`` verdict was first seen by a tick, so the age grows across ticks.
+
+    An action counts when it follows the verdict itself, not the tick that first saw it (auditor
+    finding on #1670: a CTO that acts in the same turn acts before the next check-in observes
+    the verdict). The verdict's time is the auditor's own ``CTO-STATUS: audited`` line when the
+    events dump carries one; otherwise the verdict was posted after the previous tick that did
+    not see it (``previous_tick``, carried in ``posted_after``), so any action since then counts.
+    """
+    lines: list[str] = []
+    seen: dict[str, str] = {}
+    bounds: dict[str, str] = {}
+    carried = posted_after or {}
+    posted = _verdict_posted(event_lines, sorted(observations))
+    stamp = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    for key, obs in sorted(observations.items()):
+        head = obs.get("head")
+        verdict = states.get(key)
+        if obs.get("state") != "open" or not head or verdict not in ("PASS", "FAIL"):
+            continue
+        slot = f"{key}@{head}"
+        first = since.get(slot) or stamp
+        seen[slot] = first
+        if slot in carried:
+            bound = carried[slot]
+        elif slot in since:
+            bound = first  # seen before this rule existed: no earlier bound is known
+        else:
+            bound = (
+                previous_tick.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+                if previous_tick is not None and previous_tick <= now
+                else stamp
+            )
+        bounds[slot] = bound
+        parsed = _parse_time(first) or now
+        if (now - parsed).total_seconds() < cadence_min * 60:
+            continue
+        verdict_at = next(
+            (
+                at
+                for s, at in posted.items()
+                if s.startswith(f"{key}@") and str(head).lower().startswith(s.rpartition("@")[2])
+            ),
+            None,
+        )
+        cutoff = verdict_at or _parse_time(bound) or parsed
+        if _acted_after(sends, key, _builder_sessions(pool, key, single), cutoff):
+            continue
+        action = (
+            "send it to merge (send record --kind READY --pr)"
+            if verdict == "PASS"
+            else ("pass the fix back to its builder (CTO REMEDIATE)")
+        )
+        lines.append(
+            f"VERDICT_UNACTED {key} head {_short(head)} verdict {verdict} "
+            f"waited {_age(parsed, now)}: {action}"
+        )
+    return lines, seen, bounds
+
+
+def question_unanswered(
+    event_lines: Sequence[str],
+    sends: Sequence[dict[str, Any]],
+    pool: Sequence[dict[str, Any]],
+    cadence_min: int,
+    now: datetime,
+) -> list[str]:
+    """``QUESTION_UNANSWERED`` for a builder's CTO-QUESTION older than one check-in, unanswered.
+
+    A builder is a pool session. An answer is any ANSWER, DIRECTIVE, REMEDIATE or ASSIGN
+    recorded to that session at or after the question."""
+    builders = {str(entry.get("session")) for entry in pool if entry.get("session")}
+    found: list[tuple[datetime, str]] = []
+    for line in event_lines:
+        session, _, rest = line.partition(" ")
+        stamp_raw, _, text = rest.partition(" ")
+        if session not in builders or not text.startswith("CTO-QUESTION:"):
+            continue
+        asked = _parse_time(stamp_raw)
+        if asked is None or (now - asked).total_seconds() < cadence_min * 60:
+            continue
+        answered = any(
+            s.get("to") == session
+            and s.get("kind") in ("ANSWER", "DIRECTIVE", "REMEDIATE", "ASSIGN")
+            and (sent := _parse_time(str(s.get("sent_at_utc") or ""))) is not None
+            and sent >= asked
+            for s in sends
+        )
+        if not answered:
+            found.append(
+                (
+                    asked,
+                    f"QUESTION_UNANSWERED {session} waited {_age(asked, now)}: {text[:160]}",
+                )
+            )
+    return [text for _, text in sorted(found, key=lambda item: item[0])]
+
+
+def ready_head_lines(
+    event_lines: Sequence[str],
+    observations: dict[str, dict[str, Any]],
+    states: dict[str, str],
+) -> list[str]:
+    """Corollary 1: the latest ready-to-merge line per PR must name the audited live head.
+
+    ``READY_HEAD_MISMATCH`` when it names another head; ``READY_UNAUDITED`` when it names the
+    live head but the verdict there is not PASS. PRs no longer open are skipped."""
+    keys = sorted(observations)
+    latest: dict[str, tuple[datetime, str]] = {}
+    for line in event_lines:
+        _, _, rest = line.partition(" ")
+        stamp_raw, _, text = rest.partition(" ")
+        match = _READY_LINE.search(text)
+        stamp = _parse_time(stamp_raw)
+        if not match or stamp is None:
+            continue
+        key = _pr_key(match["pr"], keys)
+        if key is None:
+            continue
+        if key not in latest or stamp >= latest[key][0]:
+            latest[key] = (stamp, match["head"].lower())
+    lines: list[str] = []
+    for key, (_, claimed) in sorted(latest.items()):
+        obs = observations[key]
+        live = str(obs.get("head") or "").lower()
+        if obs.get("state") != "open" or not live:
+            continue
+        if not live.startswith(claimed):
+            lines.append(
+                f"READY_HEAD_MISMATCH {key} ready at {claimed[:7]} live {_short(live)}: "
+                "confirm the audited head equals the live head before any ready-to-merge"
+            )
+        elif states.get(key) != "PASS":
+            lines.append(
+                f"READY_UNAUDITED {key} head {_short(live)} verdict {states.get(key, 'MISSING')}"
+            )
+    return lines
+
+
+def _snapshot_field(workspace: Path, name: str) -> Any:
+    try:
+        document = _read_json(snapshot_path(workspace))
+    except (FileNotFoundError, CampaignError):
+        return None
+    return document.get(name) if isinstance(document, dict) else None
+
+
+def _verdict_posted_after(workspace: Path) -> dict[str, str]:
+    found = _snapshot_field(workspace, "verdict_posted_after")
+    return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
+
+
+def _verdict_since(workspace: Path) -> dict[str, str]:
+    """First-seen times of live-head verdicts, from the last snapshot whatever its digest."""
+    try:
+        document = _read_json(snapshot_path(workspace))
+    except (FileNotFoundError, CampaignError):
+        return {}
+    found = document.get("verdict_since") if isinstance(document, dict) else None
+    return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
+
+
+#: FIX-FIRST (operator directive, verbatim, 2026-12-08: "fix-first is the default - update cto
+#: protocol and fix l9-ci-core#444"). Check-run conclusions and commit-status states that
+#: keep a head from being offered for merge. A check red at base is red here too: there is
+#: no base-red, pre-existing or "kept" exemption, and no parameter that selects one.
+FIX_FIRST_GREEN = frozenset({"success", "neutral", "skipped"})
+FIX_FIRST_PENDING = frozenset({"queued", "in_progress", "waiting", "requested", "pending"})
+
+
+_ACTIONS_RUN = re.compile(r"/actions/runs/(\d+)(?:/|$)")
+
+
+def _run_workflow(repo: str, details_url: str, cache: dict[str, str]) -> str:
+    """The workflow id behind an Actions check run; empty for a check of another app.
+
+    An unreadable workflow run raises: a check whose identity cannot be read is never
+    merged with another check of the same name.
+    """
+    match = _ACTIONS_RUN.search(details_url)
+    if not match:
+        return ""
+    run_id = match.group(1)
+    if run_id not in cache:
+        run = _gh_api(f"repos/{repo}/actions/runs/{run_id}")
+        workflow = run.get("workflow_id") if isinstance(run, dict) else None
+        if workflow in (None, ""):
+            raise CampaignError(f"workflow of Actions run {run_id} unreadable")
+        cache[run_id] = str(workflow)
+    return cache[run_id]
+
+
+def live_head_checks(repo: str, head: str) -> list[dict[str, str]]:
+    """Every check run and commit status at ``head``, required or not (REST, paged).
+
+    Each item is ``{"name", "kind", "result"}`` with ``result`` the run's conclusion (or its
+    status while it has none) or the status context's state. Unreadable raises.
+    """
+    found: list[dict[str, str]] = []
+    # A check re-run in a newer workflow run (a PR edit re-triggers it, cancelling the older
+    # run) leaves both runs on the head. Only the newest run of a check is its current state;
+    # a superseded cancelled run is not a red check. A check is its app, its workflow and its
+    # name: two apps, or two workflows of one app, may report the same name, and neither may
+    # hide the other's red run. The workflow of an Actions run is read from its workflow run
+    # (`/actions/runs/<id>` in details_url); a re-trigger is a new run of the same workflow,
+    # so it still supersedes. The newest run is the higher run id: ids grow with creation, and
+    # a queued re-run that has not started yet has no start time to order by.
+    latest: dict[tuple[str, str, str], tuple[int, str]] = {}
+    workflows: dict[str, str] = {}
+    page = 1
+    while True:
+        payload = _gh_api(f"repos/{repo}/commits/{head}/check-runs?per_page=100&page={page}")
+        runs = (payload or {}).get("check_runs") if isinstance(payload, dict) else None
+        if not isinstance(runs, list):
+            raise CampaignError(f"check runs at {head} unreadable")
+        for run in runs:
+            app = run.get("app") if isinstance(run.get("app"), dict) else {}
+            workflow = _run_workflow(repo, str(run.get("details_url") or ""), workflows)
+            key = (
+                str(app.get("id") or app.get("slug") or ""),
+                workflow,
+                str(run.get("name") or "?"),
+            )
+            result = str(run.get("conclusion") or run.get("status") or "unknown")
+            run_id = int(run.get("id") or 0)
+            if key not in latest or run_id > latest[key][0]:
+                latest[key] = (run_id, result)
+        if len(runs) < 100:
+            break
+        page += 1
+    for key in sorted(latest):
+        found.append({"name": key[2], "kind": "check", "result": latest[key][1]})
+    page = 1
+    while True:
+        combined = _gh_api(f"repos/{repo}/commits/{head}/status?per_page=100&page={page}")
+        statuses = (combined or {}).get("statuses") if isinstance(combined, dict) else None
+        if not isinstance(statuses, list):
+            raise CampaignError(f"commit statuses at {head} unreadable")
+        for status in statuses:
+            name, state = str(status.get("context") or "?"), str(status.get("state") or "unknown")
+            found.append({"name": name, "kind": "status", "result": state})
+        if len(statuses) < 100:
+            break
+        page += 1
+    return found
+
+
+def fix_first_findings(checks: Sequence[dict[str, str]]) -> list[str]:
+    """Every check at the head that is not green, as a refusal. Base-red counts as red."""
+    findings: list[str] = []
+    for item in sorted(checks, key=lambda c: (c.get("name") or "", c.get("kind") or "")):
+        result = str(item.get("result") or "unknown")
+        if result in FIX_FIRST_GREEN:
+            continue
+        code = "FIX_FIRST_CHECK_PENDING" if result in FIX_FIRST_PENDING else "FIX_FIRST_CHECK_RED"
+        findings.append(
+            f"{code}: {item.get('kind')} {item.get('name')} is {result}; "
+            + (
+                "wait for it"
+                if code == "FIX_FIRST_CHECK_PENDING"
+                else "fix it first as a lane in this campaign (red at base is still red)"
+            )
+        )
+    return findings
+
+
 def ready_check(
     repo: str,
     pr: int,
@@ -1119,12 +1808,16 @@ def ready_check(
     verdict_client: Any = None,
     checks_client: Any = None,
     merge_facts: Any = None,
+    all_checks: Callable[[str, str], Sequence[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     """Item 2: may ``CTO-STATUS: ready-to-merge`` stand for ``repo#pr`` at its live head?
 
     Only when ``merge_policy.evaluate`` (the merge precondition's own reader) finds a
     well-formed ``AUDIT PASS <repo>#<pr>@<head>`` comment at the live head (or a proven pure
-    merge of the base into an audited head, B2) and every required check green there.
+    merge of the base into an audited head, B2) and every required check green there, and
+    (FIX-FIRST, 2026-12-08) every other check run and commit status at that head is green
+    too: a failing check, required or not, and whether or not it also fails at base, refuses
+    the ready line. Unreadable checks refuse it. There is no accept-known-failure option.
     Anything else refuses the ready line, naming each finding.
     Read-only: it merges nothing and grants nothing.
     """
@@ -1153,12 +1846,19 @@ def ready_check(
         checks_client=checks_client,
         merge_facts=merge_facts or merge_policy.GhMergeFacts(),
     )
+    findings = [f"{f.code}: {f.detail}" for f in result.findings]
+    try:
+        head_checks = (all_checks or live_head_checks)(repo, pull["head"])
+    except Exception as exc:  # noqa: BLE001 - unreadable is never green
+        fix_first = [f"FIX_FIRST_CHECKS_UNREADABLE: {exc}"]
+    else:
+        fix_first = fix_first_findings(head_checks)
     return {
         "repo": repo,
         "pr": pr,
         "head": pull["head"],
-        "ready": bool(result.met),
-        "findings": [f"{f.code}: {f.detail}" for f in result.findings],
+        "ready": bool(result.met) and not fix_first,
+        "findings": findings + fix_first,
         "verdict_comment": result.verdict_comment,
         "grants_permission": False,
     }
@@ -1170,9 +1870,16 @@ def ready_check(
 #: Pool states that mean a lane still has work in flight.
 OPEN_WORK_STATES = frozenset({"assigned", "working", "question", "blocked"})
 SENDS_SCHEMA = "l9.cto-sends/v1"
-SEND_KINDS = ("ASSIGN", "ANSWER", "DIRECTIVE", "REMEDIATE", "TRANSFER")
+#: READY (PROTO-PERSIST item m): the CTO sent an audited PR on to merge; recorded with ``--pr``
+#: so the check-in tick sees the verdict acted on.
+SEND_KINDS = ("ASSIGN", "ANSWER", "DIRECTIVE", "REMEDIATE", "TRANSFER", "READY")
 #: A wake after a usage-limit reset waits this long past the reset (MODE.yaml check_in).
 USAGE_RESET_GRACE_MIN = 2
+#: Mirrors decisions.schema.json ``decisions[].id`` (#1351).
+_DECISION_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
+_DECISION_ID_RULE = (
+    "must start with a letter and contain only letters, digits, '_', '.' or '-' (e.g. D15, CG-D3)"
+)
 _SEND_ID = re.compile(r"^[A-Za-z][A-Za-z0-9._-]{0,63}$")
 
 
@@ -1192,18 +1899,29 @@ def load_sends(workspace: Path) -> dict[str, Any]:
     return document
 
 
-def record_send(workspace: Path, *, send_id: str, to: str, kind: str) -> dict[str, Any]:
-    """Record one ANSWER/DIRECTIVE/... the CTO sent; its id must be echoed back (B1)."""
+def record_send(
+    workspace: Path, *, send_id: str, to: str, kind: str, pr: str | None = None
+) -> dict[str, Any]:
+    """Record one ANSWER/DIRECTIVE/... the CTO sent; its id must be echoed back (B1).
+
+    ``pr`` (``<repo>#<n>`` or ``<n>``) names the pull request the send acts on, so the
+    check-in tick counts it as the CTO's action on that PR's audit verdict (item m).
+    """
     if not _SEND_ID.match(send_id):
         raise CampaignError(f"send id {send_id!r} must match {_SEND_ID.pattern}")
     if kind not in SEND_KINDS:
         raise CampaignError(f"send kind {kind!r} is not one of {', '.join(SEND_KINDS)}")
     if not to.strip():
         raise CampaignError("--to names the receiving session")
+    if kind == "READY" and not (pr and str(pr).strip()):
+        # Without the PR, a READY send can never count as acting on that PR's verdict.
+        raise CampaignError("a READY send names the PR it sent to merge (--pr <repo>#<n>)")
     document = load_sends(workspace)
     if any(s.get("id") == send_id for s in document["sends"]):
         raise CampaignError(f"send id {send_id} already recorded")
     entry = {"id": send_id, "to": to.strip(), "kind": kind, "sent_at_utc": now_iso(), "acked": None}
+    if pr is not None and str(pr).strip():
+        entry["pr"] = str(pr).strip()
     document["sends"].append(entry)
     _write_json(sends_path(workspace), document)
     return entry
@@ -1266,19 +1984,56 @@ def unacked_lines(
 
 
 def _rows_of(dump: Any) -> list[dict[str, Any]]:
+    if isinstance(dump, dict) and "data" not in dump and isinstance(dump.get("ccr"), dict):
+        dump = dump["ccr"]  # the host's list_sessions page, as the MCP tool returns it
     rows = dump.get("data") if isinstance(dump, dict) else dump
     if not isinstance(rows, list):
         raise CampaignError("children dump is neither a list_sessions response nor a list")
     return [row for row in rows if isinstance(row, dict)]
 
 
-def stalled_children(dump: Any, pool: Sequence[dict[str, Any]]) -> list[str]:
+#: A child whose host record has not moved this long after creation, and that carries no task
+#: or post-turn summary, was created but never started its first turn (SWARM-LAUNCH).
+NEVER_STARTED_ACTIVITY_S = 60
+#: How old such a record must be before it is reported: a just-created child gets this long to
+#: start.
+NEVER_STARTED_GRACE_S = 300
+
+
+def _host_state(value: Any, prefix: str) -> str:
+    """A host state as the bare lower-case word: ``SESSION_STATUS_BUCKET_FAILED`` -> ``failed``."""
+    text = str(value or "").strip().lower()
+    return text[len(prefix) :] if text.startswith(prefix) else text
+
+
+def _never_started(row: dict[str, Any], now: datetime) -> datetime | None:
+    """The creation time of a child that was created and never started, else None."""
+    if row.get("task_summary") or row.get("post_turn_summary"):
+        return None
+    created = _parse_time(str(row.get("created_at") or ""))
+    updated = _parse_time(str(row.get("updated_at") or ""))
+    if created is None or updated is None:
+        return None
+    if (updated - created).total_seconds() > NEVER_STARTED_ACTIVITY_S:
+        return None
+    if (now - created).total_seconds() < NEVER_STARTED_GRACE_S:
+        return None
+    return created
+
+
+def stalled_children(
+    dump: Any, pool: Sequence[dict[str, Any]], *, now: datetime | None = None
+) -> list[str]:
     """``STALLED`` lines from a saved ``list_sessions(children: true)`` response.
 
     A child is stalled when its last turn failed, when its worker disconnected, or when it
-    is idle while its pool lane still has open work. Every tick wakes each one (MODE.yaml
-    check_in). A child absent from the pool is reported as such, never ignored.
+    is idle while its pool lane still has open work. A child that was created and never
+    started its first turn is ``NEVER-STARTED``: relaunch it (SWARM-LAUNCH). Every tick wakes
+    each one (MODE.yaml check_in). A child absent from the pool is reported as such, never
+    ignored. Host spellings (``SESSION_STATUS_BUCKET_FAILED``, ``session_status``) and the
+    bare words are read alike.
     """
+    moment = now or datetime.now(UTC)
     by_session = {str(entry.get("session")): entry for entry in pool if entry.get("session")}
     lines: list[str] = []
     for row in _rows_of(dump):
@@ -1288,9 +2043,15 @@ def stalled_children(dump: Any, pool: Sequence[dict[str, Any]]) -> list[str]:
         entry = by_session.get(session)
         lane = (entry or {}).get("lane") or "-"
         state = (entry or {}).get("state") or "-"
-        bucket = str(row.get("status_bucket") or "")
-        status = str(row.get("status") or "")
-        if bucket == "failed":
+        bucket = _host_state(row.get("status_bucket"), "session_status_bucket_")
+        status = _host_state(row.get("status") or row.get("session_status"), "session_status_")
+        created = _never_started(row, moment)
+        if created is not None and entry is not None:
+            lines.append(
+                f"NEVER-STARTED {session} (lane {lane}): created "
+                f"{operator_time.format_operator_time(created)}, no turn since; relaunch it"
+            )
+        elif bucket == "failed":
             lines.append(f"STALLED {session} failed (lane {lane}); wake it")
         elif row.get("connection_status") == "disconnected":
             lines.append(f"STALLED {session} disconnected (lane {lane}); wake it")
@@ -1324,6 +2085,42 @@ def usage_wake_lines(resets: Sequence[str]) -> tuple[list[str], list[dict[str, s
             f"(usage-limit reset + {USAGE_RESET_GRACE_MIN} min): schedule send_later"
         )
     return lines, wakes
+
+
+def parentage_lines(dump: Any, pool: Sequence[dict[str, Any]], cto_session: str) -> list[str]:
+    """PROTO-NEST: each pool session's host parent, from a saved ``list_sessions`` response.
+
+    Operator directive 2026-12-08: "surgically add to cto protocol: master cto must nest all
+    sub-cto children under master cto to keep the workspace organized... and each sub-cto
+    must nest their coding-agent children under them". A pool session is the campaign CTO's
+    child, so its ``parent_session_id`` is ``cto_session``:
+
+    * ``MISPARENTED`` when it names another session: launched from the wrong parent or for
+      another CTO's pool (a finding);
+    * ``OPERATOR-LAUNCHED`` when it has none: the operator started it directly (the desktop
+      app, a Foundation writer). It is recorded, never failed.
+    A pool session the dump does not list is left to ``pool_summary_lines`` (UNKNOWN)."""
+    rows = {str(r.get("id") or r.get("session_id") or ""): r for r in _rows_of(dump)}
+    lines: list[str] = []
+    for entry in pool:
+        session = str(entry.get("session") or "")
+        row = rows.get(session)
+        if not session or row is None:
+            continue
+        lane = entry.get("lane") or "-"
+        parent = str(row.get("parent_session_id") or "").strip()
+        if not parent:
+            lines.append(
+                f"OPERATOR-LAUNCHED {session} (lane {lane}): no parent session; recorded, "
+                "not a finding"
+            )
+        elif parent != cto_session:
+            lines.append(
+                f"MISPARENTED {session} (lane {lane}): parent {parent}, not this campaign's CTO "
+                f"{cto_session}; launch its replacement from {cto_session} or move the lane to "
+                "the campaign of its parent"
+            )
+    return lines
 
 
 def pool_summary_lines(dump: Any, pool: Sequence[dict[str, Any]]) -> list[str]:
@@ -1441,6 +2238,13 @@ def tick(
     audit: bool = False,
     audit_checker: Callable[[str, int, str], str] | None = None,
     audit_reader: Callable[[str, int, str], str] | None = None,
+    auditors: Sequence[str] = (),
+    now: datetime | None = None,
+    mode_path: Path | None = None,
+    pec_queue: Path | None = None,
+    pec_counter: Callable[[], int] | None = None,
+    pec_cap: int | None = None,
+    pec_open_prs: Callable[[str], Any] | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     # Parsed before anything is observed or written: a bad matrix changes no state.
@@ -1468,6 +2272,9 @@ def tick(
     if children is not None:
         liveness.extend(stalled_children(children, campaign.get("pool") or []))
         liveness.extend(pool_summary_lines(children, campaign.get("pool") or []))
+        liveness.extend(
+            parentage_lines(children, campaign.get("pool") or [], str(campaign["cto_session"]))
+        )
     wake_lines, wakes = usage_wake_lines(usage_resets)
     liveness.extend(wake_lines)
     event_lines = digest_dump(events, since=None, session=None) if events is not None else []
@@ -1480,6 +2287,22 @@ def tick(
     )
     liveness.extend(unanswered_question_lines(workspace, event_lines))
     liveness.extend(invariant_lines(campaign))
+    # PEC-VELOCITY (operator directive 2026-12-08: "don't let work that can be done sit
+    # in que needlessly EVER"): every check-in computes the READY set of the /lcto-pec
+    # lane queue; running < cap with ready > 0 is IDLE_CAPACITY. Level-triggered,
+    # outside the delta digest; an unreadable queue or count is named, never skipped.
+    pec_result: dict[str, Any] | None = None
+    if pec_queue is not None:
+        try:
+            pec_result = pec_fill.observe(
+                pec_queue, counter=pec_counter, cap=pec_cap, open_prs=pec_open_prs
+            )
+        except pec_fill.PecFillError as exc:
+            liveness.append(f"PEC_QUEUE UNKNOWN {pec_queue}: {exc}")
+        else:
+            liveness.extend(pec_result["idle_lines"])
+            liveness.extend(pec_result.get("lost_lines") or [])
+            liveness.extend(pec_fill.wait_lines(pec_result))
 
     # Item 1: the previous check-in, reported so a master can see a dormant CTO. The registry
     # copy (cto_claims put_checkin) is PR-G's; this is the campaign's own record.
@@ -1488,10 +2311,62 @@ def tick(
     awaiting_lines: list[str] = []
     pending: list[dict[str, Any]] | None = None
     waiting_since: dict[str, str] = {}
+    verdict_states: dict[str, str] = {}
     if audit_reader is not None:
+        # One verdict read per head per tick, shared by AWAITING_AUDIT and item m.
+        raw_reader = audit_reader
+        verdict_cache: dict[tuple[str, int, str], str] = {}
+
+        def cached_reader(repo: str, pr: int, head: str) -> str:
+            slot = (repo, pr, head)
+            if slot not in verdict_cache:
+                verdict_cache[slot] = raw_reader(repo, pr, head)
+            return verdict_cache[slot]
+
+        for key, obs in observations.items():
+            if obs.get("state") == "open" and obs.get("head"):
+                repo_name, _, number = key.rpartition("#")
+                verdict_states[key] = cached_reader(repo_name, int(number), str(obs["head"]))
+
         awaiting_lines, pending, waiting_since = pending_audit(
-            observations, audit_reader, _awaiting_since(workspace), datetime.now(UTC)
+            observations, cached_reader, _awaiting_since(workspace), now or datetime.now(UTC)
         )
+    # RELAY-DUE: a head an idle auditor has not picked up within the threshold (CTO ASSIGN
+    # RELAY-DUE). Detection only, outside the delta digest, like AWAITING_AUDIT.
+    relay_lines, relay_entries = relay_due(
+        pending,
+        children,
+        auditors,
+        relay_due_threshold_min(int(campaign["checkin"]["cadence_min"]), mode_path),
+        now or datetime.now(UTC),
+    )
+    # Item m (PROTO-PERSIST): an audit verdict or a builder question the CTO has not acted on
+    # within one check-in, and a ready-to-merge line whose head is not the audited live head.
+    moment = now or datetime.now(UTC)
+    cadence = int(campaign["checkin"]["cadence_min"])
+    sends_now = load_sends(workspace)["sends"]
+    pool_now = campaign.get("pool") or []
+    single_repo = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
+    previous_tick_raw = _snapshot_field(workspace, "tick_at")
+    unacted_lines, verdict_seen, verdict_bounds = verdict_unacted(
+        observations,
+        verdict_states,
+        _verdict_since(workspace),
+        sends_now,
+        pool_now,
+        single_repo,
+        cadence,
+        moment,
+        posted_after=_verdict_posted_after(workspace),
+        previous_tick=_parse_time(str(previous_tick_raw)) if previous_tick_raw else None,
+        event_lines=event_lines,
+    )
+    question_lines = question_unanswered(event_lines, sends_now, pool_now, cadence, moment)
+    ready_lines = (
+        ready_head_lines(event_lines, observations, verdict_states)
+        if audit_reader is not None
+        else []
+    )
     previous_tick = campaign["checkin"].get("last_tick_at")
     previous_stamp = _parse_time(str(previous_tick)) if previous_tick else None
     last_checkin = operator_time.format_operator_time(previous_stamp) if previous_stamp else "never"
@@ -1508,6 +2383,9 @@ def tick(
             "observations": observations,
             "notices_seen": sorted(seen | set(fresh)),
             "awaiting_since": waiting_since,
+            "verdict_since": verdict_seen,
+            "verdict_posted_after": verdict_bounds,
+            "tick_at": moment.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         },
     )
     result: dict[str, Any] = {
@@ -1522,6 +2400,11 @@ def tick(
         "audit_lines": audit_lines(observations, audit_checker) if audit else [],
         "awaiting_audit": awaiting_lines,
         "pending_audit": pending,
+        "relay_due": relay_lines,
+        "relay_due_entries": relay_entries,
+        "verdict_unacted": unacted_lines,
+        "question_unanswered": question_lines,
+        "ready_head": ready_lines,
         "audit_liveness": "EVALUATED" if pending is not None else "NOT_EVALUATED",
         # The no-activity stop never applies while a head awaits audit, or while that could
         # not be determined (MODE.yaml transport.claude-code.cto_wakeup).
@@ -1536,6 +2419,8 @@ def tick(
         "checkin_text": checkin_text(workspace),
         "ticked_at": campaign["checkin"]["last_tick_at"],
     }
+    if pec_queue is not None:
+        result["pec_fill"] = pec_result
     if all_open:
         # Reported every time it is asked for; it is not part of the delta digest.
         result["foreign"] = foreign_open_prs(campaign, targets)
@@ -1785,7 +2670,8 @@ def reassemble_chunks(dump: Any) -> dict[str, dict[str, Any]]:
 TRANSFER_SECTIONS = ("LANES", "PRS", "AUDIT", "DECISIONS", "SCHEDULE", "MERGE BAR")
 TRANSFER_MERGE_BAR = (
     "ready-to-merge only when `cto_campaign.py ready-check` finds an AUDIT PASS "
-    "audit_verdict.py comment at the exact live head and required CI green there"
+    "audit_verdict.py comment at the exact live head and every check green there, required "
+    "or not (fix-first: a check red at base is red; it becomes a lane, never a merge option)"
 )
 
 
@@ -1912,6 +2798,8 @@ def decide_ask(
     supersedes: str | None,
     mirror_check: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
+    if not _DECISION_ID.match(decision_id):
+        raise CampaignError(f"decision id {decision_id!r} is invalid: it {_DECISION_ID_RULE}")
     document = load_decisions(workspace)
     existing = _find(document, decision_id)
     if existing is not None:
@@ -2135,6 +3023,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="state parked-on <pr>: the PR waits only on merge; the agent is ASSIGN-eligible (B9)",
     )
     p_pset.add_argument(
+        "--brief-sha256",
+        dest="brief_sha256",
+        help=(
+            "record the planned assignment at launch: the brief's sha256; the lane may then be "
+            "assigned with its spec unpublished until --spec binds it (#1446, CL8)"
+        ),
+    )
+    p_pset.add_argument(
+        "--reconcile-brief",
+        dest="reconcile_brief",
+        help="why the bound published spec stands for the launch brief it diverges from",
+    )
+    p_pset.add_argument(
         "--introduces-invariant",
         dest="introduces_invariant",
         help="the repo-wide invariant this lane introduces (item 13); empty clears it",
@@ -2147,6 +3048,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_prec.add_argument("--final-line", required=True, dest="final_line")
     p_prec.add_argument(
         "--unpushed", action="append", default=[], help="branch the host reports unpushed"
+    )
+    p_prec.add_argument(
+        "--inventory",
+        type=Path,
+        default=None,
+        help="the child's branch_inventory.py JSON report; it gates, the host flag is advisory",
     )
     p_prec.add_argument("--json", action="store_true")
     p_pshow = pool_sub.add_parser("show", help="print the pool")
@@ -2202,16 +3109,44 @@ def build_parser() -> argparse.ArgumentParser:
         help="saved list_events dump ({session: response}): sends echoed there are acked (B1)",
     )
     p_tick.add_argument(
+        "--auditor",
+        action="append",
+        default=[],
+        dest="auditors",
+        help="auditor session id for RELAY-DUE (repeatable); default: --children rows tagged "
+        "role:auditor",
+    )
+    p_tick.add_argument(
         "--lane-matrix",
         type=Path,
         default=None,
         help="LANE_MATRIX.md to report as a lane graph (ready / blocked lanes)",
     )
 
+    p_tick.add_argument(
+        "--pec-queue",
+        type=Path,
+        default=None,
+        help="/lcto-pec lane queue (l9.pec-lane-queue/v1): report IDLE_CAPACITY and each "
+        "waiting lane's reason (PEC-VELOCITY)",
+    )
+
+    p_fill = sub.add_parser(
+        "pec-fill",
+        help="/lcto-pec: launch READY lanes until running PEC containers equal the host cap",
+    )
+    p_fill.add_argument("--queue", type=Path, required=True, help="l9.pec-lane-queue/v1 file")
+    p_fill.add_argument("--exited", default=None, help="lane whose container just exited")
+    p_fill.add_argument(
+        "--status", default=None, help="that container's receipt status (with --exited)"
+    )
+    p_fill.add_argument("--dry-run", action="store_true", help="compute READY; launch nothing")
+    p_fill.add_argument("--json", action="store_true")
+
     p_ready = sub.add_parser(
         "ready-check",
-        help="refuse a ready-to-merge line unless AUDIT PASS is at the live head and required "
-        "CI is green there (item 2)",
+        help="refuse a ready-to-merge line unless AUDIT PASS is at the live head and every "
+        "check is green there, required or not, base-red included (item 2, fix-first)",
     )
     p_ready.add_argument("--repo", required=True)
     p_ready.add_argument("--pr", required=True, type=int)
@@ -2223,6 +3158,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_srec.add_argument("--id", required=True, dest="send_id")
     p_srec.add_argument("--to", required=True)
     p_srec.add_argument("--kind", required=True, choices=SEND_KINDS)
+    p_srec.add_argument(
+        "--pr",
+        default=None,
+        help="the PR this send acts on (<repo>#<n> or <n>); READY needs it (item m)",
+    )
     p_srec.add_argument("--json", action="store_true")
     p_sack = send_sub.add_parser("ack", help="mark a send acknowledged by hand")
     p_sack.add_argument("--id", required=True, dest="send_id")
@@ -2260,7 +3200,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec = sub.add_parser("decide", help="operator decision ledger")
     dec_sub = p_dec.add_subparsers(dest="decide_command", required=True)
     p_ask = dec_sub.add_parser("ask", help="record a question; prints the text to send")
-    p_ask.add_argument("--id", required=True, dest="decision_id")
+    p_ask.add_argument(
+        "--id",
+        required=True,
+        dest="decision_id",
+        help=(
+            f"decision id; {_DECISION_ID_RULE}; under a campaign it must also start "
+            "with that campaign's decision_prefix"
+        ),
+    )
     p_ask.add_argument("--question", required=True)
     p_ask.add_argument("--option", action="append", required=True, dest="options")
     p_ask.add_argument("--recommended")
@@ -2342,6 +3290,8 @@ def run(args: argparse.Namespace) -> int:
                 spec=args.spec,
                 parked_on=args.parked_on,
                 introduces_invariant=args.introduces_invariant,
+                brief_sha256=args.brief_sha256,
+                reconcile_brief=args.reconcile_brief,
             )
             if json_out:
                 _emit({"pool_entry": entry})
@@ -2349,8 +3299,15 @@ def run(args: argparse.Namespace) -> int:
                 print(json.dumps(entry, sort_keys=True))
             return 0
         if args.pool_command == "reconcile":
+            inventory_doc = (
+                json.loads(args.inventory.read_text(encoding="utf-8")) if args.inventory else None
+            )
             outcome = reconcile_stand_down(
-                workspace, agent=args.agent, final_line=args.final_line, unpushed=args.unpushed
+                workspace,
+                agent=args.agent,
+                final_line=args.final_line,
+                unpushed=args.unpushed,
+                inventory=inventory_doc,
             )
             if json_out:
                 _emit(outcome)
@@ -2396,6 +3353,8 @@ def run(args: argparse.Namespace) -> int:
             events=_read_json(args.events) if args.events else None,
             audit=args.audit,
             audit_reader=audit_state,
+            auditors=args.auditors,
+            pec_queue=args.pec_queue,
         )
         if json_out:
             _emit(result)
@@ -2411,6 +3370,11 @@ def run(args: argparse.Namespace) -> int:
                 f"CHECK-IN NOT STOPPABLE: {len(result['awaiting_audit'])} campaign head(s) "
                 "await audit; relay each to the auditor and keep the 7-minute cadence"
             )
+        if result["relay_due"]:
+            print("\n".join(result["relay_due"]))
+        for key in ("verdict_unacted", "question_unanswered", "ready_head"):
+            if result[key]:
+                print("\n".join(result[key]))
         if result["audit_lines"]:
             print("\n".join(result["audit_lines"]))
         if result.get("foreign"):
@@ -2418,8 +3382,40 @@ def run(args: argparse.Namespace) -> int:
         if result.get("lane_lines"):
             print("\n".join(result["lane_lines"]))
         return 0
+    if args.command == "pec-fill":
+        if (args.exited is None) != (args.status is None):
+            print("cto_campaign: pec-fill --exited and --status go together", file=sys.stderr)
+            return 2
+        try:
+            result = pec_fill.fill(
+                args.queue, exited=args.exited, status=args.status, dry_run=args.dry_run
+            )
+        except pec_fill.PecFillError as exc:
+            print(f"cto_campaign: pec-fill: {exc}", file=sys.stderr)
+            return 1
+        if json_out:
+            _emit(result)
+            return 0
+        print(
+            f"PEC-FILL running={result['running']} cap={result['cap']} "
+            f"ready={len(result['ready'])} launched="
+            + (", ".join(item["lane"] for item in result["launched"]) or "none")
+        )
+        for line in result["idle_lines"] + pec_fill.wait_lines(result):
+            print(line)
+        return 0
     if args.command == "ready-check":
         verdict = ready_check(args.repo, args.pr)
+        if campaign_path(workspace).exists():
+            # #1446, CL8: a lane assigned on a brief is ready only with its published spec
+            # bound and agreeing with that brief (or the divergence reconciled).
+            lane_findings = lane_ready_findings(load_campaign(workspace), args.repo, args.pr)
+            if lane_findings:
+                verdict = {
+                    **verdict,
+                    "ready": False,
+                    "findings": [*verdict["findings"], *lane_findings],
+                }
         if json_out:
             _emit(verdict)
         elif verdict["ready"]:
@@ -2434,7 +3430,9 @@ def run(args: argparse.Namespace) -> int:
         return 0 if verdict["ready"] else 3
     if args.command == "send":
         if args.send_command == "record":
-            entry = record_send(workspace, send_id=args.send_id, to=args.to, kind=args.kind)
+            entry = record_send(
+                workspace, send_id=args.send_id, to=args.to, kind=args.kind, pr=args.pr
+            )
             if json_out:
                 _emit(entry)
             else:

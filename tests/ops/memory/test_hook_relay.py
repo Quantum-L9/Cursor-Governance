@@ -207,24 +207,26 @@ def _queue(tmp_path: Path) -> str:
 def test_ack_with_a_connector_receipt_clears_the_entry(tmp_path) -> None:
     ident = _queue(tmp_path)
     receipt = str(uuid.uuid4())
-    row = relay.ack(tmp_path, ident, receipt)
+    row = relay.ack(tmp_path, ident, receipt, "admitted")
     assert row["receipt_id"] == receipt
     assert relay.pending(tmp_path) == []
-    assert relay.ack(tmp_path, ident, str(uuid.uuid4()))["receipt_id"] == receipt, "first ack wins"
+    assert relay.ack(tmp_path, ident, str(uuid.uuid4()), "admitted")["receipt_id"] == receipt, (
+        "first ack wins"
+    )
 
 
 @pytest.mark.parametrize("bad", ["", "done", "12345", "receipt-ok"])
 def test_ack_refuses_anything_but_a_receipt_uuid(tmp_path, bad) -> None:
     ident = _queue(tmp_path)
     with pytest.raises(relay.RelayError, match="not a connector receipt id"):
-        relay.ack(tmp_path, ident, bad)
+        relay.ack(tmp_path, ident, bad, "admitted")
     assert len(relay.pending(tmp_path)) == 1
 
 
 def test_ack_refuses_an_unknown_entry(tmp_path) -> None:
     _queue(tmp_path)
     with pytest.raises(relay.RelayError, match="no outbox entry"):
-        relay.ack(tmp_path, "0" * 16, str(uuid.uuid4()))
+        relay.ack(tmp_path, "0" * 16, str(uuid.uuid4()), "admitted")
 
 
 def test_unrelayed_operation_is_refused(tmp_path) -> None:
@@ -234,10 +236,38 @@ def test_unrelayed_operation_is_refused(tmp_path) -> None:
 
 def test_cli_ack_and_status(tmp_path, capsys) -> None:
     ident = _queue(tmp_path)
-    assert relay.main(["--workspace", str(tmp_path), "ack", ident, "--receipt", "nope"]) == 1
+    assert (
+        relay.main(
+            [
+                "--workspace",
+                str(tmp_path),
+                "ack",
+                ident,
+                "--receipt",
+                "nope",
+                "--status",
+                "admitted",
+            ]
+        )
+        == 1
+    )
     assert "REFUSED" in capsys.readouterr().err
     receipt = str(uuid.uuid4())
-    assert relay.main(["--workspace", str(tmp_path), "ack", ident, "--receipt", receipt]) == 0
+    assert (
+        relay.main(
+            [
+                "--workspace",
+                str(tmp_path),
+                "ack",
+                ident,
+                "--receipt",
+                receipt,
+                "--status",
+                "admitted",
+            ]
+        )
+        == 0
+    )
     capsys.readouterr()
     assert relay.main(["--workspace", str(tmp_path), "status"]) == 0
     assert json.loads(capsys.readouterr().out) == {
@@ -253,7 +283,9 @@ def test_instruction_names_the_tool_arguments_and_ack(tmp_path) -> None:
     text = relay.instruction(tmp_path, relay.pending(tmp_path))
     assert "memory.write_agent" in text
     assert '"content": "c"' in text
-    assert f"python -m ops.memory.relay ack {ident} --receipt <receipt_id>" in text
+    assert (
+        f"python -m ops.memory.relay ack {ident} --receipt <receipt_id> --status <status>" in text
+    )
     assert "no memory.ingest, no operator CLI write" in text
 
 
@@ -264,7 +296,21 @@ def test_workspace_is_accepted_before_or_after_the_subcommand(tmp_path, capsys) 
     ident = _queue(tmp_path)
     receipt = str(uuid.uuid4())
     # The order the Stop hook's instruction uses, and the order this module documents.
-    assert relay.main(["ack", ident, "--receipt", receipt, "--workspace", str(tmp_path)]) == 0
+    assert (
+        relay.main(
+            [
+                "ack",
+                ident,
+                "--receipt",
+                receipt,
+                "--status",
+                "admitted",
+                "--workspace",
+                str(tmp_path),
+            ]
+        )
+        == 0
+    )
     capsys.readouterr()
     assert relay.main(["--workspace", str(tmp_path), "status"]) == 0
     assert json.loads(capsys.readouterr().out)["pending"] == 0
@@ -279,6 +325,7 @@ def test_the_instruction_command_parses_as_printed(tmp_path, capsys) -> None:
     argv = shlex.split(line.split("then:", 1)[1])[3:]  # drop "python -m ops.memory.relay"
     receipt = str(uuid.uuid4())
     argv = [receipt if part == "<receipt_id>" else part for part in argv]
+    argv = ["admitted" if part == "<status>" else part for part in argv]
     assert relay.main(argv) == 0
     assert relay.pending(tmp_path) == []
     assert ident in capsys.readouterr().out
@@ -316,7 +363,7 @@ def test_acking_a_relayed_close_discharges_the_session_obligation(tmp_path) -> N
     )
     assert latches.receipt_is_close_gap(latches.load_close_receipt(tmp_path, "sess-1"))
     receipt = str(uuid.uuid4())
-    relay.ack(tmp_path, str(entry["id"]), receipt)
+    relay.ack(tmp_path, str(entry["id"]), receipt, "complete")
     closed = latches.load_close_receipt(tmp_path, "sess-1")
     assert latches.receipt_is_successful_close(closed)
     assert closed["canonical_operation_id"] == receipt
@@ -337,7 +384,7 @@ def test_a_close_ack_for_another_key_leaves_the_obligation_open(tmp_path) -> Non
             "idempotency_key": "close:1",
         },
     )
-    relay.ack(tmp_path, str(entry["id"]), str(uuid.uuid4()))
+    relay.ack(tmp_path, str(entry["id"]), str(uuid.uuid4()), "complete")
     assert latches.receipt_is_close_gap(latches.load_close_receipt(tmp_path, "sess-1"))
 
 
@@ -402,7 +449,7 @@ def test_a_refusal_must_quote_a_reason(tmp_path) -> None:
 
 def test_an_acknowledged_entry_cannot_be_rejected(tmp_path) -> None:
     ident = _queue(tmp_path)
-    relay.ack(tmp_path, ident, str(uuid.uuid4()))
+    relay.ack(tmp_path, ident, str(uuid.uuid4()), "admitted")
     with pytest.raises(relay.RelayError, match="already acknowledged"):
         relay.reject(tmp_path, ident, "late refusal")
 
@@ -411,3 +458,75 @@ def test_instruction_names_the_refusal_route(tmp_path) -> None:
     _queue(tmp_path)
     text = relay.instruction(tmp_path, relay.pending(tmp_path))
     assert "python -m ops.memory.relay reject" in text
+
+
+# --- MEM-G3: an ack records the settled status, and only an allowed one -------
+
+
+def test_ack_records_the_settled_status(tmp_path) -> None:
+    ident = _queue(tmp_path)
+    row = relay.ack(tmp_path, ident, str(uuid.uuid4()), "Duplicate")
+    assert row["status"] == "duplicate"
+    assert relay.acks(tmp_path)[ident]["status"] == "duplicate"
+
+
+@pytest.mark.parametrize("status", ["", "committed", "quarantined", "rejected", "superseded"])
+def test_an_ack_without_an_allowed_status_is_refused_and_stays_owed(tmp_path, status) -> None:
+    ident = _queue(tmp_path)
+    with pytest.raises(relay.RelayError, match="does not settle 'write'"):
+        relay.ack(tmp_path, ident, str(uuid.uuid4()), status)
+    assert relay.acks(tmp_path) == {}
+    assert [row["id"] for row in relay.pending(tmp_path)] == [ident]
+
+
+def test_cli_ack_refuses_a_status_that_does_not_settle(tmp_path, capsys) -> None:
+    ident = _queue(tmp_path)
+    receipt = str(uuid.uuid4())
+    argv = ["--workspace", str(tmp_path), "ack", ident, "--receipt", receipt]
+    assert relay.main([*argv, "--status", "pending"]) == 1
+    assert "REFUSED" in capsys.readouterr().err
+    assert len(relay.pending(tmp_path)) == 1
+    with pytest.raises(SystemExit):
+        relay.main(argv)  # --status is required
+    capsys.readouterr()
+
+
+def test_close_ack_requires_complete(tmp_path) -> None:
+    entry = relay.enqueue(
+        tmp_path,
+        surface="claude-session-end",
+        operation="close",
+        arguments={"namespace": NS, "summary": "s"},
+    )
+    ident = str(entry["id"])
+    for status in ("partial", "admitted", "superseded"):
+        with pytest.raises(relay.RelayError, match="does not settle 'close'"):
+            relay.ack(tmp_path, ident, str(uuid.uuid4()), status)
+    assert relay.ack(tmp_path, ident, str(uuid.uuid4()), "complete")["status"] == "complete"
+
+
+def test_superseded_settles_only_a_record_that_asked_for_supersession() -> None:
+    plain = {"namespace": NS, "content": "c"}
+    assert not relay.is_settled("write", plain, "superseded")
+    assert relay.is_settled("write", {**plain, "supersedes": ["r"]}, "superseded")
+    candidate = {"candidate": {"source": {}, "supersedes": ["prev"]}}
+    assert relay.is_settled("ingest_candidate", candidate, "superseded")
+    assert not relay.is_settled("ingest_candidate", {"candidate": {"source": {}}}, "superseded")
+    assert not relay.is_settled("close", {"supersedes": ["prev"]}, "superseded")
+    assert not relay.is_settled("distill", {}, "complete")
+
+
+def test_a_legacy_ack_row_without_status_still_reads_as_acknowledged(tmp_path) -> None:
+    ident = _queue(tmp_path)
+    receipt = str(uuid.uuid4())
+    acks_path = relay.relay_dir(tmp_path) / relay.ACKS_NAME
+    acks_path.write_text(
+        json.dumps({"id": ident, "receipt_id": receipt, "acked_at": "2026-12-01T00:00:00+00:00"})
+        + "\n",
+        encoding="utf-8",
+    )
+    assert relay.pending(tmp_path) == []
+    assert relay.acks(tmp_path)[ident]["receipt_id"] == receipt
+    assert "status" not in relay.acks(tmp_path)[ident]
+    # A repeat ack returns the recorded row unchanged (first ack wins).
+    assert relay.ack(tmp_path, ident, str(uuid.uuid4()), "admitted")["receipt_id"] == receipt

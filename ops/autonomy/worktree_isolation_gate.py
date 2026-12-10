@@ -148,6 +148,9 @@ _CHECKOUT_BRANCH = re.compile(
 )
 
 _DIFF_NAME = re.compile(r"\bgit\s+diff\b", re.I)
+#: A pipe (not `||`), and the list operators that end the command feeding one.
+_SINGLE_PIPE = re.compile(r"(?<!\|)\|(?!\|)")
+_LIST_OPERATOR = re.compile(r"&&|\|\||;|\n")
 _ADD = re.compile(r"\bgit\s+add\b", re.I)
 
 
@@ -159,13 +162,51 @@ def _authorized(env_key: str) -> bool:
     return bool(os.environ.get(env_key, "").strip())
 
 
+def _pipe_feeder(before: str) -> str:
+    """The command that feeds a pipe: the text back to the last list operator at the top
+    level. Operators inside a ``{ …; }`` or ``( … )`` group belong to the group, so a
+    grouped ``{ git diff --name-only; } | xargs git add`` is fed by the whole group (#1736
+    audit), not by the empty text after its inner ``;``."""
+    depth = 0
+    start = 0
+    index = 0
+    while index < len(before):
+        char = before[index]
+        prev = before[index - 1] if index else " "
+        nxt = before[index + 1] if index + 1 < len(before) else " "
+        if char == "(" or (char == "{" and prev in " \t\n;&|(" and nxt in " \t\n"):
+            depth += 1
+        elif depth and (char == ")" or (char == "}" and prev in " \t\n;")):
+            depth -= 1
+        elif depth == 0:
+            match = _LIST_OPERATOR.match(before, index)
+            if match:
+                start = match.end()
+                index = match.end()
+                continue
+        index += 1
+    return before[start:]
+
+
 def _is_diff_name_pipe_add(command: str) -> bool:
     """True for ``git diff --name-only | while read; do git add`` scoop loops."""
     if "|" not in command:
         return False
     if not _DIFF_NAME.search(command) or not _ADD.search(command):
         return False
-    return ("--name-only" in command) or ("--name-status" in command)
+    # The scoop is the diff's file list flowing through a pipe into `git add`: judge each
+    # pipe by the command that feeds it and what runs after it, not by the words appearing
+    # anywhere in the line (lane GATE-EFFECT witness: `git add -- <paths> && git merge-tree
+    # --name-only … && git diff --stat … | tail -1` was refused as a scoop loop).
+    for pipe in _SINGLE_PIPE.finditer(command):
+        feeder = _pipe_feeder(command[: pipe.start()])
+        if not _DIFF_NAME.search(feeder):
+            continue
+        if ("--name-only" in feeder or "--name-status" in feeder) and _ADD.search(
+            command[pipe.end() :]
+        ):
+            return True
+    return False
 
 
 def _is_branch_switch(command: str) -> bool:
@@ -180,8 +221,27 @@ def _is_branch_switch(command: str) -> bool:
     return bool(_CHECKOUT_BRANCH.search(command))
 
 
-def _working_tree_dirty(root: Path | None) -> bool:
-    """True when the git worktree has staged/unstaged/untracked changes."""
+#: Governance runtime state written into the workspace by ``make pr`` and
+#: ``l4_local.py`` (``.l9/pr/``, ``.l9/autonomy/``). Untracked, it is nobody's
+#: in-flight work: a consumer clone whose ``.gitignore`` does not cover it was
+#: refused a branch switch on that state alone (#1219).
+_RUNTIME_STATE_PREFIX = ".l9/"
+
+
+def _is_untracked_runtime_state(line: str) -> bool:
+    """True for a ``git status --porcelain`` line naming untracked ``.l9/`` state."""
+    if not line.startswith("?? "):
+        return False
+    path = line[3:].strip().strip('"')
+    return path.startswith(_RUNTIME_STATE_PREFIX)
+
+
+def _working_tree_dirty(root: Path | None, *, ignore_runtime_state: bool = False) -> bool:
+    """True when the git worktree has staged/unstaged/untracked changes.
+
+    With *ignore_runtime_state*, untracked governance runtime state under
+    ``.l9/`` does not count. A tracked ``.l9/`` file that changed still does.
+    """
     if root is None or not (root / ".git").exists():
         return False
     proc = subprocess.run(
@@ -192,7 +252,10 @@ def _working_tree_dirty(root: Path | None) -> bool:
     )
     if proc.returncode != 0:
         return False
-    return bool(proc.stdout.strip())
+    lines = [line for line in proc.stdout.splitlines() if line.strip()]
+    if ignore_runtime_state:
+        lines = [line for line in lines if not _is_untracked_runtime_state(line)]
+    return bool(lines)
 
 
 # Never-lose scratch: forced cleans answer the guardrail; public-temp holds are denied.
@@ -335,6 +398,88 @@ def _git_words(segment: str) -> tuple[list[str], int] | None:
     return words, index
 
 
+#: `git init` options that take the next word as their value.
+_INIT_VALUED = frozenset(
+    {"-b", "--initial-branch", "--template", "--separate-git-dir", "--object-format", "--shared"}
+)
+
+
+def _fresh_repository_segments(
+    pairs: list[tuple[str, Path | None]],
+) -> set[tuple[str, Path]]:
+    """(segment, directory) pairs that run in a repository an earlier ``git init`` of the
+    same command creates where nothing exists yet (lane GATE-EFFECT).
+
+    Such a repository holds no work but what the command itself puts there, so its dirt is
+    its own: before this, the directory did not exist when the hook ran, ``git_toplevel``
+    found nothing, and the segment was judged by the session checkout's dirt (witness: a
+    `git checkout` in a scratch repository this command had just made was refused as a
+    branch switch in the lane worktree). A directory that already exists is judged as
+    before; `git init` re-initialises an existing repository without emptying it."""
+    created: set[Path] = set()
+    fresh: set[tuple[str, Path]] = set()
+    #: Paths an earlier command names (``ln -s <protected> <path>``, ``mv``, ``cp``): what
+    #: ``git init`` later finds there was not made by it, so it is not a fresh repository.
+    named: set[Path] = set()
+    for segment, directory in pairs:
+        if directory is None:
+            continue
+        here = Path(os.path.normpath(directory))
+        parsed = _git_words(segment)
+        if parsed is None:
+            words = segment_words(segment)
+            if words and PurePosixPath(words[0]).name != "mkdir":
+                for word in words[1:]:
+                    if word.startswith("-") or not _STATIC_DIR.match(word):
+                        continue
+                    written = Path(word)
+                    named.add(
+                        Path(os.path.normpath(written if written.is_absolute() else here / written))
+                    )
+            continue
+        words, index = parsed
+        # --git-dir / --work-tree / -c core.worktree / a GIT_* assignment point the segment
+        # at another work tree.
+        redirected = (
+            bool(_repo_option_paths(words, index, here))
+            or bool(_GIT_ENV_ASSIGNMENT.search(segment))
+            or any(
+                (word == "-c" and i + 1 < index and _GIT_REPO_CONFIG.match(words[i + 1]))
+                or (word.startswith("-c") and _GIT_REPO_CONFIG.match(word[2:]))
+                for i, word in enumerate(words[:index])
+            )
+        )
+        if here in created and not redirected:
+            fresh.add((segment, directory))
+        if index >= len(words) or words[index] != "init":
+            continue
+        operands: list[str] = []
+        rest = words[index + 1 :]
+        skip = False
+        for word in rest:
+            if skip:
+                skip = False
+                continue
+            if word in _INIT_VALUED:
+                skip = True
+                continue
+            if not word.startswith("-"):
+                operands.append(word)
+        target = here
+        if operands:
+            written = Path(operands[0])
+            if not _STATIC_DIR.match(operands[0]):
+                continue
+            target = Path(os.path.normpath(written if written.is_absolute() else here / written))
+        if not target.exists() and not target.is_symlink() and target not in named:
+            created.add(target)
+    return fresh
+
+
+#: A directory operand the gate can pin: no expansion, glob or quoting left in it.
+_STATIC_DIR = re.compile(r"^[^\s$`'\"\\*?\[\]{}~]+$")
+
+
 def _repo_option_paths(words: list[str], stop: int, base: Path) -> list[Path | None]:
     """Resolved ``--git-dir`` / ``--work-tree`` values before the subcommand."""
     found: list[Path | None] = []
@@ -418,7 +563,17 @@ def _segment_targets_scratch(segment: str, directory: Path | None) -> bool:
     return all(_strictly_inside(path, scratch) for path in candidates)
 
 
-def _deny_shared_git(command: str, *, dirty: bool, scratch: bool = False) -> str | None:
+def _deny_shared_git(
+    command: str,
+    *,
+    dirty: bool,
+    scratch: bool = False,
+    switch_dirty: bool | None = None,
+) -> str | None:
+    # `switch_dirty` is the tree's dirt for the branch-switch rule alone, which
+    # disregards untracked `.l9/` runtime state (#1219); None means `dirty`.
+    if switch_dirty is None:
+        switch_dirty = dirty
     # Subcommand-position checks: only argv[1] can trigger revert/reset, so a
     # commit message like `git commit -m "mention git revert"` never matches.
     command = _without_git_globals(command)
@@ -439,7 +594,7 @@ def _deny_shared_git(command: str, *, dirty: bool, scratch: bool = False) -> str
             "worktree, or set L9_GIT_RESET_AUTHORIZED=<reason>."
         )
     if (
-        dirty
+        switch_dirty
         and not scratch
         and _is_branch_switch(command)
         and not _authorized("L9_GIT_SWITCH_AUTHORIZED")
@@ -518,21 +673,27 @@ def command_violates_worktree_isolation(command: str, *, root: Path | None = Non
     # `cd <scratch clone> && git checkout --detach <sha>` was judged by the
     # session checkout's dirt and refused. Unknown targets keep the session root.
     targets: dict[str, list[Path | None]] = {}
-    for segment, directory in segments_with_directories(command, root):
+    pairs = segments_with_directories(command, root)
+    for segment, directory in pairs:
         if segment_head(segment) == "git":
             targets.setdefault(segment, []).append(directory)
-    dirt: dict[Path | None, bool] = {}
+    # An earlier `export GIT_DIR=…` anywhere moves every later segment: no exemption then.
+    fresh = set() if _GIT_ENV_ASSIGNMENT.search(sanitized) else _fresh_repository_segments(pairs)
+    dirt: dict[tuple[Path | None, bool], bool] = {}
 
-    def dirty_for(segment: str) -> bool:
+    def dirty_for(segment: str, *, ignore_runtime_state: bool = False) -> bool:
         # The same text can run in several repositories; any dirty one counts.
         verdict = False
         for directory in targets.get(segment) or [root]:
+            if directory is not None and (segment, directory) in fresh:
+                continue  # a repository this command creates: no work but its own
             repo = root
             if directory is not None and directory != root:
                 repo = git_toplevel(directory) or root
-            if repo not in dirt:
-                dirt[repo] = _working_tree_dirty(repo)
-            verdict = verdict or dirt[repo]
+            key = (repo, ignore_runtime_state)
+            if key not in dirt:
+                dirt[key] = _working_tree_dirty(repo, ignore_runtime_state=ignore_runtime_state)
+            verdict = verdict or dirt[key]
         return verdict
 
     # Never-lose scratch patterns (forced clean, public-temp hold creation) span
@@ -557,7 +718,12 @@ def command_violates_worktree_isolation(command: str, *, root: Path | None = Non
         scratch = scratch_for(segment)
         if scratch:
             exempt.add(segment)
-        reason = _deny_shared_git(segment, dirty=dirty_for(segment), scratch=scratch)
+        reason = _deny_shared_git(
+            segment,
+            dirty=dirty_for(segment),
+            scratch=scratch,
+            switch_dirty=dirty_for(segment, ignore_runtime_state=True),
+        )
         if reason:
             return reason
         if not scratch:

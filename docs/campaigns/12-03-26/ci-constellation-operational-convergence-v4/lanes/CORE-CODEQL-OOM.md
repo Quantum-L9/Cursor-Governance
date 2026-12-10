@@ -16,7 +16,7 @@
 - l9-ci-core#431: merged as `a6e5b4ca7b8f646e08750f32b2c21b4e87f13c98` into main; PR head `9baa91e8543f9945c29ea3fbea90940bc30e1ac0`, audited head `9baa91e8543f9945c29ea3fbea90940bc30e1ac0`
 - Note: A post-merge meta-injector CodeQL run is UNKNOWN (S12).
 
-## Frontier (amendment A2)
+## Frontier (amendment A4)
 
 - Rank: 4 (with SDK-R1-COVERAGE, CORE-CODEQL-OOM, LSP-CONSENT-REMEDIATION)
 - Objective: Mid-campaign corrections ruled by the CTO or operator (coverage truth, CodeQL memory, consent)

@@ -1,0 +1,10 @@
+{
+  "bytes": 19841,
+  "digest": "sha256:bca162fbcc888e37e8f54e511a33d94198a2422d496bde2b342e1ca3a635aa76",
+  "fetched_at": "2026-12-08T03:54:53Z",
+  "http_status": 200,
+  "name": "actionlint",
+  "schema": "l9.program-execution.stack-docs-record.v1",
+  "snapshot": "actionlint.md.gz",
+  "source_url": "https://raw.githubusercontent.com/rhysd/actionlint/011a6d15e749bb3f2d771eed9c7aa0e7e3e10ee7/docs/usage.md"
+}

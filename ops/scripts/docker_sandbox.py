@@ -70,6 +70,20 @@ EXACT_VERSION = re.compile(r"^\d+(?:\.\d+)+$")
 PIN_LINE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 DAEMON_START_SECONDS = 45
+# Run state a dockerd (and the containerd it supervises) leaves behind: each pid
+# file with the sockets it owns. A resumed session keeps these files but not the
+# processes, and a fresh dockerd then waits on the dead containerd socket until
+# "timeout waiting for containerd to start" (#1264).
+DAEMON_RUN_STATE: tuple[tuple[Path, tuple[Path, ...]], ...] = (
+    (Path("/var/run/docker.pid"), (Path("/var/run/docker.sock"),)),
+    (
+        Path("/var/run/docker/containerd/containerd.pid"),
+        (
+            Path("/var/run/docker/containerd/containerd.sock"),
+            Path("/var/run/docker/containerd/containerd-debug.sock"),
+        ),
+    ),
+)
 # Pull-through mirrors tried after Docker Hub. Hosted sessions share outbound
 # IPs, so anonymous Docker Hub pulls are rate-limited (HTTP 429) long before a
 # single session pulls anything. mirror.gcr.io serves the official images under
@@ -346,6 +360,52 @@ def digest_for(ref: str, digests: list[str]) -> str | None:
     return digests[0] if digests else None
 
 
+def _pid_alive(pidfile: Path) -> bool:
+    """True when ``pidfile`` names a running process (unreadable counts as dead)."""
+    try:
+        pid = int(pidfile.read_text().strip())
+    except (OSError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def clear_stale_daemon_state() -> list[Path]:
+    """Remove pid files and sockets whose owning process is gone.
+
+    Only state whose pid file is absent, unreadable, or names a dead process is
+    removed; a live process keeps its files. Returns what was removed.
+    """
+    removed: list[Path] = []
+    for pidfile, sockets in DAEMON_RUN_STATE:
+        if _pid_alive(pidfile):
+            continue
+        for path in (pidfile, *sockets):
+            if path.exists() or path.is_symlink():
+                try:
+                    path.unlink()
+                except OSError:
+                    continue
+                removed.append(path)
+    return removed
+
+
+def _stop(proc: subprocess.Popen) -> None:
+    proc.terminate()
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=10)
+
+
 def start_daemon() -> None:
     if daemon_up():
         return
@@ -353,8 +413,10 @@ def start_daemon() -> None:
         raise SandboxError("Docker is not installed (need both the docker CLI and dockerd)")
     if os.geteuid() != 0:
         raise SandboxError("no Docker daemon is running and this user cannot start one")
+    clear_stale_daemon_state()
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
     log = (STATE_DIR / "dockerd.log").open("ab")
-    subprocess.Popen(
+    proc = subprocess.Popen(
         dockerd_argv(registry_mirrors()),
         stdout=log,
         stderr=log,
@@ -366,6 +428,10 @@ def start_daemon() -> None:
         if daemon_up():
             return
         time.sleep(1)
+    # Never leave a hung dockerd or its dead run state behind: the next
+    # `ensure` would otherwise meet the same stale containerd socket (#1264).
+    _stop(proc)
+    clear_stale_daemon_state()
     raise SandboxError(
         f"dockerd did not become ready within {DAEMON_START_SECONDS}s; "
         f"see {STATE_DIR / 'dockerd.log'}"

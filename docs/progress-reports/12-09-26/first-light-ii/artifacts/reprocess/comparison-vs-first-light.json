@@ -1,0 +1,761 @@
+{
+ "schema": "first-light.comparison/v1",
+ "before": "fl/ana/analysis.json",
+ "after": "fl2/ana/analysis.json",
+ "partitions": {
+  "P1-platform": {
+   "before": {
+    "packet_id": "packet:a282be868bd730fc133226ac2e580351d0429baa4a707d6624518899ab39f276",
+    "semantic_hash": "sha256:a282be868bd730fc133226ac2e580351d0429baa4a707d6624518899ab39f276",
+    "artifacts": 14792,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:973c527d23a40cd7595fc9912f0edb756ccd64c94b170f7a49ea72bc9265c1d0",
+    "semantic_hash": "sha256:973c527d23a40cd7595fc9912f0edb756ccd64c94b170f7a49ea72bc9265c1d0",
+    "artifacts": 14792,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  },
+  "P2-governance": {
+   "before": {
+    "packet_id": "packet:b8bce9023d7676e68a589ca29b007d67a58c339378514ff7ccb4b23f1c3bdc1c",
+    "semantic_hash": "sha256:b8bce9023d7676e68a589ca29b007d67a58c339378514ff7ccb4b23f1c3bdc1c",
+    "artifacts": 11328,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:b66c4008b1aa952b31458737618aac926145e401befcc2b6e7eef39b4d002084",
+    "semantic_hash": "sha256:b66c4008b1aa952b31458737618aac926145e401befcc2b6e7eef39b4d002084",
+    "artifacts": 11328,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  },
+  "P3-applications-a": {
+   "before": {
+    "packet_id": "packet:d3428962614274a01a971c49dacd3804a5b877522374b7c50b9273e2b2e53282",
+    "semantic_hash": "sha256:d3428962614274a01a971c49dacd3804a5b877522374b7c50b9273e2b2e53282",
+    "artifacts": 10308,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:7445f87fd83adfcec0018b1e1a2dc6617824aa81844e0a7bdba1c8c559bcca06",
+    "semantic_hash": "sha256:7445f87fd83adfcec0018b1e1a2dc6617824aa81844e0a7bdba1c8c559bcca06",
+    "artifacts": 10308,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  },
+  "P4-applications-b": {
+   "before": {
+    "packet_id": "packet:280fea7aa90ba38aeba0fa5ea359fd1f83263a875c2c9c414f28d92e2df9b818",
+    "semantic_hash": "sha256:280fea7aa90ba38aeba0fa5ea359fd1f83263a875c2c9c414f28d92e2df9b818",
+    "artifacts": 10309,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:3d67ee79f614306902bf2fa3f895e28085fbf3dcffc34809c1e755f445e42f07",
+    "semantic_hash": "sha256:3d67ee79f614306902bf2fa3f895e28085fbf3dcffc34809c1e755f445e42f07",
+    "artifacts": 10309,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  }
+ },
+ "capabilities": {
+  "by_kind.command": {
+   "before": 0,
+   "after": 38,
+   "change": 38
+  },
+  "by_kind.http-route": {
+   "before": 303,
+   "after": 303,
+   "change": 0
+  },
+  "by_kind.library-export": {
+   "before": 0,
+   "after": 31,
+   "change": 31
+  },
+  "by_kind.service-action": {
+   "before": 4,
+   "after": 4,
+   "change": 0
+  },
+  "integration_gaps.BUILT_UNREACHABLE": {
+   "before": 2,
+   "after": 2,
+   "change": 0
+  },
+  "integration_gaps.EXPOSED_UNCONSUMED": {
+   "before": 279,
+   "after": 346,
+   "change": 67
+  },
+  "production_implementation": {
+   "before": 2,
+   "after": 2,
+   "change": 0
+  },
+  "total": {
+   "before": 307,
+   "after": 376,
+   "change": 69
+  },
+  "with_suspected_overlap": {
+   "before": 110,
+   "after": 139,
+   "change": 29
+  }
+ },
+ "dependencies": {
+  "by_direction_basis.DECLARED_CONTRACT": {
+   "before": 1,
+   "after": 1,
+   "change": 0
+  },
+  "by_direction_basis.DECLARED_DEPENDENCY": {
+   "before": 9,
+   "after": 8,
+   "change": -1
+  },
+  "by_direction_basis.UNDECLARED": {
+   "before": 3,
+   "after": 5,
+   "change": 2
+  },
+  "by_revision_status.DIFFERS_FROM_OBSERVED": {
+   "before": 0,
+   "after": 3,
+   "change": 3
+  },
+  "by_revision_status.MATCHES_OBSERVED": {
+   "before": 0,
+   "after": 1,
+   "change": 1
+  },
+  "by_revision_status.NOT_APPLICABLE": {
+   "before": 3,
+   "after": 5,
+   "change": 2
+  },
+  "by_revision_status.SYMBOLIC_PIN": {
+   "before": 0,
+   "after": 3,
+   "change": 3
+  },
+  "by_revision_status.UNPINNED": {
+   "before": 10,
+   "after": 2,
+   "change": -8
+  },
+  "by_status.RESOLVED": {
+   "before": 10,
+   "after": 9,
+   "change": -1
+  },
+  "by_status.UNKNOWN": {
+   "before": 3,
+   "after": 5,
+   "change": 2
+  },
+  "total": {
+   "before": 13,
+   "after": 14,
+   "change": 1
+  },
+  "with_consumer_pins": {
+   "before": 2,
+   "after": 9,
+   "change": 7
+  }
+ },
+ "risks": {
+  "adr_gap/low": {
+   "before": 37,
+   "after": 37,
+   "change": 0
+  },
+  "ci_gap/high": {
+   "before": 19,
+   "after": 19,
+   "change": 0
+  },
+  "governance_gap/medium": {
+   "before": 16,
+   "after": 16,
+   "change": 0
+  },
+  "ownership_gap/medium": {
+   "before": 58,
+   "after": 58,
+   "change": 0
+  }
+ },
+ "uncertainty": {
+  "AMBIGUOUS_RESOLUTION": {
+   "before": 13,
+   "after": 13,
+   "change": 0
+  },
+  "CONFLICTING_DECLARATIONS": {
+   "before": 19,
+   "after": 19,
+   "change": 0
+  },
+  "INCOMPLETE_COVERAGE": {
+   "before": 97,
+   "after": 96,
+   "change": -1
+  },
+  "MISSING_PRODUCER_OBSERVATION": {
+   "before": 62,
+   "after": 67,
+   "change": 5
+  },
+  "UNSUPPORTED_PREDICATE": {
+   "before": 84,
+   "after": 68,
+   "change": -16
+  }
+ },
+ "dependency_relations_new": [
+  {
+   "consumer": null,
+   "producer": null,
+   "coupled": [
+    "repo:Quantum-L9/l9-ci-core",
+    "repo:Quantum-L9/l9-ci-sdk"
+   ],
+   "status": "UNKNOWN",
+   "direction_basis": "UNDECLARED",
+   "revision_status": "NOT_APPLICABLE",
+   "observed_producer_revision": null,
+   "consumer_pins": [],
+   "reason": "A workflow checkout couples these repositories, but no contract or dependency declares which one consumes the other.",
+   "partition": "P4-applications-b"
+  },
+  {
+   "consumer": null,
+   "producer": null,
+   "coupled": [
+    "repo:Quantum-L9/l9-ci-core",
+    "repo:Quantum-L9/l9-deploy"
+   ],
+   "status": "UNKNOWN",
+   "direction_basis": "UNDECLARED",
+   "revision_status": "NOT_APPLICABLE",
+   "observed_producer_revision": null,
+   "consumer_pins": [],
+   "reason": "A workflow checkout couples these repositories, but no contract or dependency declares which one consumes the other.",
+   "partition": "P1-platform"
+  }
+ ],
+ "dependency_relations_gone": [
+  {
+   "consumer": "repo:Quantum-L9/l9-semantic-compiler-engine",
+   "producer": "repo:Quantum-L9/Gate_SDK",
+   "coupled": [],
+   "status": "RESOLVED",
+   "direction_basis": "DECLARED_DEPENDENCY",
+   "revision_status": "UNPINNED",
+   "observed_producer_revision": null,
+   "consumer_pins": [],
+   "reason": "Direction rests on a declared dependency; the consumer declares no pin, so the consumed revision is unstated.",
+   "partition": "P1-platform"
+  }
+ ],
+ "dependency_relations_changed": [
+  {
+   "before": {
+    "consumer": null,
+    "producer": null,
+    "coupled": [
+     "repo:Quantum-L9/.github",
+     "repo:Quantum-L9/l9-graphiti-memory"
+    ],
+    "status": "UNKNOWN",
+    "direction_basis": "UNDECLARED",
+    "revision_status": "NOT_APPLICABLE",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:28a8eef572361a391e4fb73b5ed2182b5cec201725f9e40372ce607196fb506c",
+      "declaring_repository_id": "repo:Quantum-L9/l9-graphiti-memory",
+      "evidence_refs": [
+       "evidence:e882b2404d2dbf9f1589572d67fc504b37ebd49fc181ce488f3bfccaf13750f4"
+      ],
+      "ref": "d4397e53f8f4c23458a80f87db9552463ad9e26f",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:eab65895c51b1663a3232ddf92b3f2365db57b4ec038944452777ce99c2caa05",
+      "declaring_repository_id": "repo:Quantum-L9/l9-graphiti-memory",
+      "evidence_refs": [
+       "evidence:9316c81a5b83350e45f9599f7065b6b77bd4626c443f7d8efdc4b2a44fc5436e"
+      ],
+      "ref": "d4397e53f8f4c23458a80f87db9552463ad9e26f",
+      "ref_kind": "commit"
+     }
+    ],
+    "reason": "A workflow checkout couples these repositories, but no contract or dependency declares which one consumes the other.",
+    "partition": "P1-platform"
+   },
+   "after": {
+    "consumer": null,
+    "producer": null,
+    "coupled": [
+     "repo:Quantum-L9/.github",
+     "repo:Quantum-L9/l9-graphiti-memory"
+    ],
+    "status": "UNKNOWN",
+    "direction_basis": "UNDECLARED",
+    "revision_status": "NOT_APPLICABLE",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:28a8eef572361a391e4fb73b5ed2182b5cec201725f9e40372ce607196fb506c",
+      "declaring_repository_id": "repo:Quantum-L9/l9-graphiti-memory",
+      "evidence_refs": [
+       "evidence:bae40134a1fb02896e04d230f4de58716e4d1591e020de866214f00937d15567"
+      ],
+      "ref": "d4397e53f8f4c23458a80f87db9552463ad9e26f",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:eab65895c51b1663a3232ddf92b3f2365db57b4ec038944452777ce99c2caa05",
+      "declaring_repository_id": "repo:Quantum-L9/l9-graphiti-memory",
+      "evidence_refs": [
+       "evidence:fedadd445c93717332ad6f7a99e231eb56d65394912720e55bf79fcc0d597b67"
+      ],
+      "ref": "d4397e53f8f4c23458a80f87db9552463ad9e26f",
+      "ref_kind": "commit"
+     }
+    ],
+    "reason": "A workflow checkout couples these repositories, but no contract or dependency declares which one consumes the other.",
+    "partition": "P1-platform"
+   }
+  },
+  {
+   "before": {
+    "consumer": "repo:Quantum-L9/l9-constellation-topology",
+    "producer": "repo:Quantum-L9/l9-meta-injector",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_CONTRACT",
+    "revision_status": "UNPINNED",
+    "observed_producer_revision": null,
+    "consumer_pins": [],
+    "reason": "Direction rests on a declared packet contract; the consumer declares no pin, so the consumed revision is unstated.",
+    "partition": "P4-applications-b"
+   },
+   "after": {
+    "consumer": "repo:Quantum-L9/l9-constellation-topology",
+    "producer": "repo:Quantum-L9/l9-meta-injector",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_CONTRACT",
+    "revision_status": "MATCHES_OBSERVED",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:1fdaa253c3e698dc7948b56396cd05b70fbf6e111958a095dafee8ea702c1512",
+      "declaring_repository_id": "repo:Quantum-L9/l9-constellation-topology",
+      "evidence_refs": [
+       "evidence:c01c0fc78b3c031ee1300159d1b4abe1ee323d2bb351de1253186503279883d2"
+      ],
+      "ref": "22b1949bf1ca895f8d3082f84e4859a3a281c3b8",
+      "ref_kind": "commit"
+     }
+    ],
+    "reason": "Direction rests on a declared packet contract; the consumer pins the observed producer revision.",
+    "partition": "P4-applications-b"
+   }
+  },
+  {
+   "before": {
+    "consumer": "repo:Quantum-L9/Constellation.Gate",
+    "producer": "repo:Quantum-L9/Gate_SDK",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "UNPINNED",
+    "observed_producer_revision": null,
+    "consumer_pins": [],
+    "reason": "Direction rests on a declared dependency; the consumer declares no pin, so the consumed revision is unstated.",
+    "partition": "P1-platform"
+   },
+   "after": {
+    "consumer": "repo:Quantum-L9/Constellation.Gate",
+    "producer": "repo:Quantum-L9/Gate_SDK",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "SYMBOLIC_PIN",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:5a730b38c80a4c00c0b76a259554999e626d98578da3fdb9f8fe9aca6f33da42",
+      "declaring_repository_id": "repo:Quantum-L9/Constellation.Gate",
+      "evidence_refs": [
+       "evidence:2f93051bab1c26ae097ba6d4d5b6758352d30a96370c0c43bfdb6621aea9b0a1"
+      ],
+      "ref": "v1",
+      "ref_kind": "symbolic"
+     }
+    ],
+    "reason": "Direction rests on a declared dependency; the consumer pins a tag or branch the packet cannot resolve to a commit.",
+    "partition": "P1-platform"
+   }
+  },
+  {
+   "before": {
+    "consumer": "repo:Quantum-L9/l9-conformance",
+    "producer": "repo:Quantum-L9/Gate_SDK",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "UNPINNED",
+    "observed_producer_revision": null,
+    "consumer_pins": [],
+    "reason": "Direction rests on a declared dependency; the consumer declares no pin, so the consumed revision is unstated.",
+    "partition": "P1-platform"
+   },
+   "after": {
+    "consumer": "repo:Quantum-L9/l9-conformance",
+    "producer": "repo:Quantum-L9/Gate_SDK",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "SYMBOLIC_PIN",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:5d4d11385c4631a72656ea363618a71476da84bb515c34c12f7581cc477856e4",
+      "declaring_repository_id": "repo:Quantum-L9/l9-conformance",
+      "evidence_refs": [
+       "evidence:38545db4c2359284b3398fb83e8a7b219883a801ede28dad6d8fe2604f2cf633"
+      ],
+      "ref": "v1",
+      "ref_kind": "symbolic"
+     }
+    ],
+    "reason": "Direction rests on a declared dependency; the consumer pins a tag or branch the packet cannot resolve to a commit.",
+    "partition": "P1-platform"
+   }
+  },
+  {
+   "before": {
+    "consumer": "repo:Quantum-L9/l9-state",
+    "producer": "repo:Quantum-L9/Gate_SDK",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "UNPINNED",
+    "observed_producer_revision": null,
+    "consumer_pins": [],
+    "reason": "Direction rests on a declared dependency; the consumer declares no pin, so the consumed revision is unstated.",
+    "partition": "P1-platform"
+   },
+   "after": {
+    "consumer": "repo:Quantum-L9/l9-state",
+    "producer": "repo:Quantum-L9/Gate_SDK",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "SYMBOLIC_PIN",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:76b5edc9b9b050d28a60c6837c6c68396fec0197ab2214a7d0ae720556b2dc68",
+      "declaring_repository_id": "repo:Quantum-L9/l9-state",
+      "evidence_refs": [
+       "evidence:2e94dc14ca5c3bba9104fcb4a7cc38803419c5c941628cdb19d5de188a4b1a66"
+      ],
+      "ref": "v1",
+      "ref_kind": "symbolic"
+     }
+    ],
+    "reason": "Direction rests on a declared dependency; the consumer pins a tag or branch the packet cannot resolve to a commit.",
+    "partition": "P1-platform"
+   }
+  },
+  {
+   "before": {
+    "consumer": "repo:Quantum-L9/l9-ci-debt-lsp",
+    "producer": "repo:Quantum-L9/l9-ci-sdk",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "UNPINNED",
+    "observed_producer_revision": null,
+    "consumer_pins": [],
+    "reason": "Direction rests on a declared dependency; the consumer declares no pin, so the consumed revision is unstated.",
+    "partition": "P1-platform"
+   },
+   "after": {
+    "consumer": "repo:Quantum-L9/l9-ci-debt-lsp",
+    "producer": "repo:Quantum-L9/l9-ci-sdk",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "DIFFERS_FROM_OBSERVED",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:d6533cf968acf7006083d24d64ae1313ca8cf07443e1d8871891a2e42cc43ded",
+      "declaring_repository_id": "repo:Quantum-L9/l9-ci-debt-lsp",
+      "evidence_refs": [
+       "evidence:55d1a805cffe926374da650a5b5be15d722b5fa19f2ec4dfae3f4609e4fd30c8"
+      ],
+      "ref": "3595cfa78f693f14a0932a31b7fb2f424532cb1c",
+      "ref_kind": "commit"
+     }
+    ],
+    "reason": "Direction rests on a declared dependency; the consumer pins a different producer commit, so changes at the observed revision reach it only latently.",
+    "partition": "P1-platform"
+   }
+  },
+  {
+   "before": {
+    "consumer": null,
+    "producer": null,
+    "coupled": [
+     "repo:Quantum-L9/.github",
+     "repo:Quantum-L9/Cursor-Governance"
+    ],
+    "status": "UNKNOWN",
+    "direction_basis": "UNDECLARED",
+    "revision_status": "NOT_APPLICABLE",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:28a7642606152065331a6baa0da17a2205d05b6d85503fd9009b410a36ffd93e",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:db2c01b4a09bb312c2d8ec4d3026b6a02200a546c42c8193c60900be96fe8544"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:58b1e4af411d0d93fc2d184b30af6b7f05c23326296cbf02e189f70fe424c736",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:1113744bd366a022aaace56006b6049ecc1b427429d311dc84580582a6c98120"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:5f99b6bfc09dec15668ebf2aaad56ecc848de992183ae8d0b6a7c939f09bafa7",
+      "declaring_repository_id": "repo:Quantum-L9/Cursor-Governance",
+      "evidence_refs": [
+       "evidence:69d9b39c720b2afc218824d8269e42a7619aae8f7f950373f07185e14047edb0"
+      ],
+      "ref": "main",
+      "ref_kind": "symbolic"
+     },
+     {
+      "claim_id": "claim:81538e7da71614f354e5a4f601267b4db5c7e5afc921d839191333ad22dc4e76",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:84962971c7c95f6335d50909991e717d4a20af83ee80cf4ec9489f6b2f01f768"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:846828587cb5b90c56a3378a22f98ec4a1f892286d5ffe7ff02a0504f2dafc59",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:1ba8f82da51b428c0cc76da7ddf542a6f6caa187a84887cfa440b7926dc6fd54"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:a80cf13ee46e5832d69f84fe5f176e98d0a10bd942298a62672290a2eaf4f52a",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:013ac97a4171fe07c59e14fc749f4abab92e7a998b851ef2b082ff9760ba4603"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:c03b4d612c7ff99ea620904a656ec294f8dce8d407f3e7ad6f1829df22ffea7e",
+      "declaring_repository_id": "repo:Quantum-L9/Cursor-Governance",
+      "evidence_refs": [
+       "evidence:186c3449d1442c29d27575add5458218e20beb42d02cd33269f56d1716717c58"
+      ],
+      "ref": "main",
+      "ref_kind": "symbolic"
+     }
+    ],
+    "reason": "A workflow checkout couples these repositories, but no contract or dependency declares which one consumes the other.",
+    "partition": "P2-governance"
+   },
+   "after": {
+    "consumer": null,
+    "producer": null,
+    "coupled": [
+     "repo:Quantum-L9/.github",
+     "repo:Quantum-L9/Cursor-Governance"
+    ],
+    "status": "UNKNOWN",
+    "direction_basis": "UNDECLARED",
+    "revision_status": "NOT_APPLICABLE",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:28a7642606152065331a6baa0da17a2205d05b6d85503fd9009b410a36ffd93e",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:38b890c8e825b9b550b028acb9aa97db55f9dcf5b29d2cf9cdc92bd258b82c17"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:58b1e4af411d0d93fc2d184b30af6b7f05c23326296cbf02e189f70fe424c736",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:e8653b0920a5e10446604d38098be8b0b16e47ee176d3a0462bc8737ad935e1f"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:5f99b6bfc09dec15668ebf2aaad56ecc848de992183ae8d0b6a7c939f09bafa7",
+      "declaring_repository_id": "repo:Quantum-L9/Cursor-Governance",
+      "evidence_refs": [
+       "evidence:f36f890974c75b463f7e02896a8323683fb40d0fa3d825e55a90094907c765bd"
+      ],
+      "ref": "main",
+      "ref_kind": "symbolic"
+     },
+     {
+      "claim_id": "claim:81538e7da71614f354e5a4f601267b4db5c7e5afc921d839191333ad22dc4e76",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:4267bda8694033a83ecee7889247b36ea992414aa09ef2e9430709f256089ef0"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:846828587cb5b90c56a3378a22f98ec4a1f892286d5ffe7ff02a0504f2dafc59",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:824a737bcef247a131fcb1f381bd60b8e4aa777f31c80f2185f58e0e07ae4cce"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:a80cf13ee46e5832d69f84fe5f176e98d0a10bd942298a62672290a2eaf4f52a",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:a5168a0911b0be8edeb889c57e1419579402716c6520fc017e7e3332dfc8f497"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:c03b4d612c7ff99ea620904a656ec294f8dce8d407f3e7ad6f1829df22ffea7e",
+      "declaring_repository_id": "repo:Quantum-L9/Cursor-Governance",
+      "evidence_refs": [
+       "evidence:53de19c9637386a2ee15bf2e99eebd52d01c40872082cc2505e072b91cff1b98"
+      ],
+      "ref": "main",
+      "ref_kind": "symbolic"
+     }
+    ],
+    "reason": "A workflow checkout couples these repositories, but no contract or dependency declares which one consumes the other.",
+    "partition": "P2-governance"
+   }
+  },
+  {
+   "before": {
+    "consumer": "repo:Quantum-L9/IdeaOS",
+    "producer": "repo:Quantum-L9/Gate_SDK",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "UNPINNED",
+    "observed_producer_revision": null,
+    "consumer_pins": [],
+    "reason": "Direction rests on a declared dependency; the consumer declares no pin, so the consumed revision is unstated.",
+    "partition": "P3-applications-a"
+   },
+   "after": {
+    "consumer": "repo:Quantum-L9/IdeaOS",
+    "producer": "repo:Quantum-L9/Gate_SDK",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "DIFFERS_FROM_OBSERVED",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:1df2b49f81951b472b9f9af3f5a694eb77c4b07a08b199e60a93dc30c1984af3",
+      "declaring_repository_id": "repo:Quantum-L9/IdeaOS",
+      "evidence_refs": [
+       "evidence:a9cd4202e2bb609dee1873653f5cdad16f7edf285ee87c58faa6300415e01e99"
+      ],
+      "ref": "e20f6c4ef71cd82f3a4cf6152b1090286e9970c4",
+      "ref_kind": "commit"
+     }
+    ],
+    "reason": "Direction rests on a declared dependency; the consumer pins a different producer commit, so changes at the observed revision reach it only latently.",
+    "partition": "P3-applications-a"
+   }
+  },
+  {
+   "before": {
+    "consumer": "repo:Quantum-L9/Mack-5.0",
+    "producer": "repo:Quantum-L9/Gate_SDK",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "UNPINNED",
+    "observed_producer_revision": null,
+    "consumer_pins": [],
+    "reason": "Direction rests on a declared dependency; the consumer declares no pin, so the consumed revision is unstated.",
+    "partition": "P4-applications-b"
+   },
+   "after": {
+    "consumer": "repo:Quantum-L9/Mack-5.0",
+    "producer": "repo:Quantum-L9/Gate_SDK",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "DIFFERS_FROM_OBSERVED",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:7e39743e340a5bb8e95b91a43003750ea43eb8bb27044986245afb9864fa7ba4",
+      "declaring_repository_id": "repo:Quantum-L9/Mack-5.0",
+      "evidence_refs": [
+       "evidence:90ddcf27424cf600c058651e7a2add96082ce4b77d80b2cec4dba4de72700954"
+      ],
+      "ref": "e9f829f982110be13752da8f18c7a9692e8ed908",
+      "ref_kind": "commit"
+     }
+    ],
+    "reason": "Direction rests on a declared dependency; the consumer pins a different producer commit, so changes at the observed revision reach it only latently.",
+    "partition": "P4-applications-b"
+   }
+  }
+ ],
+ "risks_retired": [],
+ "risks_new": []
+}

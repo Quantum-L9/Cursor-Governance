@@ -82,6 +82,16 @@ GENERATOR_UNDECLARED = "GENERATOR_UNDECLARED"
 GENERATOR_SCRIPT_MISSING = "GENERATOR_SCRIPT_MISSING"
 GENERATOR_WORKTREE_UNREADABLE = "GENERATOR_WORKTREE_UNREADABLE"
 GENERATOR_REFUSED = "GENERATOR_REFUSED"
+# Lane PEC-GENERATORS: a generator asked for a host its `network` does not declare.
+GENERATOR_NETWORK_UNDECLARED = "GENERATOR_NETWORK_UNDECLARED"
+# [M-123]: the target's interpreter and environment could not be resolved for a generator.
+GENERATOR_EXEC_ENV_UNRESOLVED = "GENERATOR_EXEC_ENV_UNRESOLVED"
+# Declared verify checks (PE-B): `pec verify --source-checkout REPOSITORY_ID=PATH`
+SOURCE_CHECKOUT_INVALID = "SOURCE_CHECKOUT_INVALID"
+
+# Owner decisions (P1-E, owner decision D1 = C; #1499 decision CL11 = A)
+DECISION_ACCEPTANCE_REQUIRES_OPERATOR = "DECISION_ACCEPTANCE_REQUIRES_OPERATOR"
+DECISION_OPERATOR_UNCORROBORATED = "DECISION_OPERATOR_UNCORROBORATED"
 
 ALL_REASON_CODES: frozenset[str] = frozenset(
     value for name, value in globals().items() if name.isupper() and isinstance(value, str)

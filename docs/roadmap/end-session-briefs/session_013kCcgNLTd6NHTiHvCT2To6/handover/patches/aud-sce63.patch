@@ -1,0 +1,73 @@
+From 0f1ed339a2e5f8a585e0a26a0a60940ab30b7278 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 22:24:21 +0000
+Subject: [PATCH] test(audit SCE#63): the PR caller must pass the read token
+ its pinned callee needs
+
+Audit finding (AUD-MASTER) at e45dbd41: governance-pr.yml@d0d29272 checks out
+the private Cursor-Governance composer with secrets.L9_GITHUB_READ_TOKEN, and
+the caller passes no secrets, so actions/checkout@3d3c42e5 gets an empty
+required token and `pr / body` fails on every non-Dependabot PR. Dependabot
+PRs skip that job, so CI never ran the new pin. Fails at e45dbd41.
+
+L9-Session-Role: auditor
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013kCcgKCMdCyvRbtjmoJ81Q
+---
+ ...test_audit_governance_caller_read_token.py | 44 +++++++++++++++++++
+ 1 file changed, 44 insertions(+)
+ create mode 100644 tests/test_audit_governance_caller_read_token.py
+
+diff --git a/tests/test_audit_governance_caller_read_token.py b/tests/test_audit_governance_caller_read_token.py
+new file mode 100644
+index 0000000..dfc7914
+--- /dev/null
++++ b/tests/test_audit_governance_caller_read_token.py
+@@ -0,0 +1,44 @@
++"""Audit (AUD-MASTER) of Quantum-L9/l9-semantic-compiler-engine#63 at e45dbd41.
++
++The governance caller's ``pr`` job calls Quantum-L9/.github's reusable
++``governance-pr.yml`` at a pinned SHA. From d0d292721046cc5e6e5083ee798aa652728d9af1
++that callee declares ``workflow_call.secrets.L9_GITHUB_READ_TOKEN`` (governance-pr.yml:20-24)
++and, unless ``composer_from_cache`` is set, checks out the private
++Quantum-L9/Cursor-Governance composer with ``token: ${{ secrets.L9_GITHUB_READ_TOKEN }}``
++(governance-pr.yml:115-127). A called workflow does not inherit caller secrets, so a
++caller that passes none hands actions/checkout an empty ``token``, which
++actions/checkout@3d3c42e5 refuses (``core.getInput('token', {required: true})``,
++src/input-helper.ts:157): the ``pr / body`` job fails on every non-Dependabot pull
++request. The org's canonical caller, Quantum-L9/.github policies/governance-caller.yml,
++passes the secret by name, and .github ops/test-read-token-boundary.js requires it.
++
++Dependabot PRs skip the ``body`` job, so this PR's own CI never runs the new pin.
++"""
++
++from __future__ import annotations
++
++from pathlib import Path
++
++import yaml
++
++ROOT = Path(__file__).resolve().parents[1]
++CALLER = ROOT / ".github" / "workflows" / "governance.yml"
++SECRET = "L9_GITHUB_READ_TOKEN"
++CALLEE = "Quantum-L9/.github/.github/workflows/governance-pr.yml@"
++#: governance-pr.yml pins whose callee declares no workflow_call secrets (read at that SHA).
++PINS_WITHOUT_READ_TOKEN = {"dd780b957b301acf5443013708105b7a76e3aa7b"}
++
++
++def test_audit_pr_caller_passes_the_read_token_its_pinned_callee_checks_out_with() -> None:
++    jobs = yaml.safe_load(CALLER.read_text(encoding="utf-8"))["jobs"]
++    pr = jobs["pr"]
++    uses = str(pr["uses"]).split("#")[0].strip()
++    assert uses.startswith(CALLEE), uses
++    pin = uses.removeprefix(CALLEE)
++    if pin in PINS_WITHOUT_READ_TOKEN:
++        return
++    secrets = pr.get("secrets")
++    assert secrets != "inherit", "pass the read token by name, not secrets: inherit"
++    assert isinstance(secrets, dict) and str(secrets.get(SECRET, "")).replace(" ", "") == (
++        "${{secrets.%s}}" % SECRET
++    ), f"governance-pr.yml@{pin} checks out Cursor-Governance with {SECRET}; caller passes {secrets!r}"
+-- 
+2.43.0
+

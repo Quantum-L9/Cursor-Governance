@@ -5,7 +5,7 @@ Brief-Kind: builder
 
 ## CAMPAIGN
 
-- Campaign `CI-CONSTELLATION-OPERATIONAL-CONVERGENCE` revision 4, amendment A2. Pack `docs/campaigns/12-03-26/ci-constellation-operational-convergence-v4/` (README.md, DECISIONS.md, LANE_MATRIX.md, FRONTIER.md).
+- Campaign `CI-CONSTELLATION-OPERATIONAL-CONVERGENCE` revision 4, amendment A4. Pack `docs/campaigns/12-03-26/ci-constellation-operational-convergence-v4/` (README.md, DECISIONS.md, LANE_MATRIX.md, FRONTIER.md).
 - REPOSITORIES: `l9-ci-debt-resolver` (read-only); every other repository read-only.
 - Base: `l9-ci-debt-resolver 4da3302d8f2aa9fad35d47ac589c216fd9627ed5; l9-ci-debt-lsp 2f912a7dee0cdeba27f2d5479c310eedcc05fecb; l9-ci-debt-intelligence 3838b5a6f41a00a056aab55a220fc94041874282`.
 - Read-only lane: use the pinned checkouts at the base SHAs; write only the lane receipt outside every repository.

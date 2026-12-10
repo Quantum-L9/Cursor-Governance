@@ -2600,3 +2600,289 @@ Implemented by `ops/autonomy/github_merge_authorization.py` and
 `ops/autonomy/stack_safe_merge.py` (`authorization_status`); tested by
 `tests/ops/autonomy/test_d02e_merge_authorization_evidence.py`. The
 merge-authority switch (§6.2.16) is unchanged.
+
+## 6.2.21 Queue tooling probes as GitHub merges and closes its own loop (2026-12-07) — amends 6.2.17 items 1 and 2 for branches with a GitHub merge queue only
+
+Operator instruction (2026-12-07): merge-queue friction blocks downstream work and the queue cannot be rolled out to other repositories until it is resolved.
+
+1. **GitHub semantics.** A conflict check whose answer decides queue admission, a board verdict or a refresh runs without the clone-local `l9-generated` merge driver (`ops/autonomy/github_merge_probe.py`), because GitHub never runs it. A clone-configured merge is not evidence that GitHub can merge.
+2. **Tip admission.** `stack_safe_merge.py --queue` enqueues only a PR that merges onto the queue tip (base, live merge groups of open PRs, earlier items of the same run). A PR that would not is held with the blocking PR named. A tip that cannot be probed is not enqueued.
+3. **Eject cause.** An ejected entry is reported with its cause; only an eject with no visible cause may be re-enqueued automatically, and only a bounded number of times.
+4. **Refresh.** A PR whose only conflict with its base is in regenerated files may be refreshed by `ops/autonomy/regen_refresh.py`: one fast-forward merge commit of the base plus the output of the owning generators, validated and re-probed, pushed to the PR's own branch. It never pushes to a fork, to a PR in the queue, or past any conflict in a non-generated path. This is the in-scope remediation push of rule 48; it is not a publication.
+5. **Train.** `stack_safe_merge.py --train` composes 2-4 and stays the only enqueue route of 6.2.17. Because it enqueues heads that a refresh creates, merge_gate admits it only where no per-head grant is required: the merge-authority switch is disabled (6.2.16), or every named PR is routine. Under strict enforcement, `--queue <pr>@<sha>` per granted head remains the route.
+6. **Unchanged.** Merge authority, `--admin`, force-push, hard reset, the queue's required checks and thread resolution. The rollout bar for another repository is section 7 of `docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/facts/merge-queue-activation-runbook.md`.
+
+<!-- AUTHORIZED_INDEPENDENT_VERIFICATION_CONTRIBUTIONS_V1 -->
+## 6.2.22 Authorized independent verification contributions (2026-12-08) — conformance-auditor-2026-12-08 lane A2; supersedes §6.2.10 (2026-10-04) items 2 and 3 and the §6.2.20 item 1 refusal route only for verified, authorized independent verification contributions; takes effect only when the publication gate realizes it
+
+Append-only. Operator decision D4 of campaign conformance-auditor-2026-12-08
+approved this text for authoring and publication. Spec:
+`docs/campaigns/12-08-26/conformance-auditor/A2-law-amendment.md`. Org law is
+cited at `Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39` and is
+not restated here: L9-AUDIT-001 (`semantics/invariants.yaml:359-376`) and
+`l9.contract/independent-audit@1` (`semantics/contracts.yaml:1454-1521`).
+§6.2.10 (2026-10-04), §6.2.20 and every section above stay on disk as written.
+This section narrows a local restriction within the scope those org texts
+already admit (L9-MONOTONIC-001). It adds no publication path, grants no merge
+authority, and admits nothing.
+
+1. **A verification contribution is not scope expansion.** Under L9-AUDIT-001
+   and `l9.contract/independent-audit@1`, an independently authored
+   executable correctness criterion that evaluates an obligation the lane is
+   already authorized to meet is a contribution to the subject's verification
+   criteria. It is not product implementation, and it does not expand the
+   lane's authorized objective. A new test file can enlarge a pull request's
+   physical file footprint without enlarging what the lane is authorized to
+   change.
+2. **What an authorized auditor may publish.** A verified auditor acting under
+   an explicitly authorized, bounded assignment may contribute such criteria
+   to the lane's existing pull request, including new repository-native test
+   files, through the canonical `make pr` ceremony and no other route.
+3. **Identity, assignment, authorization and evidence must all agree.** The
+   contribution is eligible only when all four hold for the exact outgoing
+   change, at the moment it takes effect, including the publisher's
+   preparation and retry paths:
+   - **Identity:** the executing instance is attributed to an auditor by
+     trustworthy evidence that resolves through the org identity model, not
+     by the session's own statement.
+   - **Assignment:** an assignment authorized outside the auditing session
+     names this lane, this pull request and the auditor responsibility.
+   - **Authorization:** the effects the assignment permits cover this change.
+   - **Evidence:** the change actually published is confined to verification
+     contributions, against the current head, the authorized tree and the
+     conflict checks.
+
+   A self-declared role, a session id, a commit trailer, an `auditor=true`
+   field or a digest, alone or together, is none of these.
+   `ops/autonomy/session_role.py` registration only narrows a session and
+   never grants this effect. A builder that registers itself as an auditor
+   acquires nothing.
+4. **A test path is not test semantics.** A file under a test directory is not
+   for that reason a verification contribution. Path classification is a
+   mechanical boundary, not proof of purpose:
+
+   | Change | Disposition |
+   |---|---|
+   | New regression test reproducing an in-scope defect | Eligible |
+   | Necessary test-only fixture within authorized scope | Eligible |
+   | Test encoding an unapproved product requirement | Denied |
+   | Test configuration disabling existing checks | Denied |
+   | Product implementation hidden inside a test directory | Denied |
+   | Auditor changing CI requiredness or publication policy | Denied |
+
+   The eligible profile starts narrow: repository-native regression tests.
+   Broader fixtures, test infrastructure and production code go through their
+   existing owners and authority.
+5. **What the auditor still may not do.** The auditor may not modify product
+   implementation, introduce a new product requirement, weaken an existing
+   verification criterion, alter enforcement policy, self-authorize
+   publication, or merge the audited change.
+6. **Intentional red.** A contributed criterion can be VALID while the
+   implementation it evaluates is REJECTED, and both statements stand at
+   once. An expected failure is specific to the contributed criterion,
+   reproducible on the defective subject, and distinguishable from a broken
+   test, an infrastructure failure or an unrelated regression. Publishing a
+   valid criterion does not establish that the implementation is correct. No
+   blanket test skip, no CI reported green, and no waiver of the merge gate
+   follows from it; a rejected verdict still precludes integration.
+7. **Criterion preservation.** A contributed criterion survives remediation
+   and integration as executable, repository-owned regression protection.
+   During remediation the builder does not edit, remove or disable it,
+   including by leaving its bytes intact and disabling its collection. After
+   integration, what is preserved is the correctness obligation, not
+   necessarily the filename: modification, replacement or retirement requires
+   authorized evolution that keeps the obligation. Four proofs are kept: the
+   failure on the defective revision, the published criterion's identity,
+   bytes and provenance bound to its finding, its pass on the corrected
+   revision, and its presence in the integrated tree's applicable test path.
+   Existing Git provenance, audit verdicts and test protection carry them; no
+   new registry is created.
+8. **What is superseded, and only for these contributions.** For a verified,
+   authorized independent verification contribution (items 1–3), and for
+   nothing else:
+   - the §6.2.10 (2026-10-04) item 2 rule that a file outside the original
+     pull request's footprint requires a new stacked pull request does not
+     apply, and item 3's scope-expansion denial does not apply to it;
+   - the placeholder-first path in `AGENTS.md` ("Auditor tests reach a lane PR
+     placeholder-first (2026-12-03, pec-hardening-2026-12 Q14)") is not
+     required, as recorded in `AGENTS.md`
+     `AUTHORIZED_INDEPENDENT_VERIFICATION_CONTRIBUTIONS_V1`;
+   - §6.2.20 item 1 is satisfied on the lane's own pull request, so no second
+     pull request is opened for it.
+
+   Every other scope restriction, publication control, security control,
+   concurrency check and authority boundary stays in force. No alternate
+   publication mechanism and no general-purpose bypass is authorized.
+9. **Precondition of effect.** Items 2 and 8 take effect only where the
+   publication gate (`ops/autonomy/first_publication_gate.py` and the
+   canonical `make pr` publisher, campaign lane A3) realizes the identity,
+   assignment and contribution-scope checks of items 3 and 4 on the actual
+   outgoing change. Until that realization is merged, placeholder-first
+   remains the operating path, and the gate's current refusal of a new file
+   on an open pull request stands. Whether a given gate realizes this section
+   is UNKNOWN until it is shown.
+
+This section changes no gate, test, status or admission field.
+
+## 8.18 Automatic hook-lane Memory writes default off (2026-12-08)
+
+Append-only. Operator decision MEM16 (2026-12-08, relayed by the master CTO
+and recorded in campaign memory-12-07-26): "Automatic SessionEnd and
+PR-publish Memory writes default OFF until independently qualified and
+explicitly authorized. Preserve manual authorized writes, existing durable
+records and unsettled delivery obligations (do not drop the relay queue).
+Accelerate qualification; don't abandon continuous intelligence."
+
+1. **Two switches, both default off.** Each is read in its hook before any
+   Memory I/O. Only the exact value `1` enables it; unset, empty or any other
+   value is off.
+   - `L9_MEMORY_SESSION_END_WRITES=1` enables the automatic SessionEnd close:
+     Claude `environment/agents/adapters/claude-code/hooks/session_end_close.py`
+     and Cursor `ops/hooks/graphiti-session-end.sh` (which subagentStop also
+     runs).
+   - `L9_MEMORY_PR_PUBLISH_WRITES=1` enables the automatic PR-publish write,
+     `ops/hooks/pr_publish_memory_write.py`.
+2. **Off means no Memory call.** The hook makes no Memory operation of any
+   kind (no close, distill, ingest_candidate, write or relay drain) and prints
+   one stderr line naming its switch. Local work that is not Memory I/O is
+   unchanged: Claude's `session_end_preserve` refs, Cursor's local
+   `skipped_disabled` close receipt and transcript archive, and the
+   PR-publish local receipt `.l9/pr/pr-publish-memory.json`.
+3. **Preserved.** Manual authorized writes are untouched: the operator CLI
+   (`python -m ops.memory.cli`), the agent lane `memory.write_agent` and
+   `memory.phase_lock` → `memory.write_governed`, and `/end-session` repair.
+   Existing durable records are untouched. The relay queue
+   (`<workspace>/.l9/memory/relay/`) is neither drained nor deleted by a hook
+   whose switch is off: owed entries stay owed.
+4. **Amends.** This section amends, for these two hooks only, the text that
+   describes their writes as running by default:
+   - §8.6 item 2's table row "Automatic hook (SessionStart / End, prefetch, PR
+     publish, PE/SGD ingest)" (CANONICAL_LAW.md line 1151): the SessionEnd and
+     PR-publish writes run only under their switch.
+   - §8.12 item 4 (line 2109) and §8.15 item 4 (lines 2226-2240) describe the
+     Claude Stop hook's drain and post-publish close. Those live in
+     `environment/agents/adapters/claude-code/hooks/memory_writeback.py`
+     (`:393` drain, `:727` close) and
+     `governance_handoff_writeback.py` (`:244` write). This section does not
+     switch them; whether MEM16 covers them is an open campaign question, and
+     until it is answered they run as §8.15 states.
+   - §8.15 items 2-3 (lines 2204-2225), the bounded flush: unchanged for any
+     record a switched-on hook queues.
+5. **Unchanged.** SessionStart stays memory health-only (§8.9). Automatic
+   Memory reads are already default off (CG#1621, merge 1f5353b). No envelope,
+   grant, namespace, hook registration or hosted-service setting changes.
+6. **Turning a switch on** requires the evidence and the authorizing operator
+   record listed in
+   `docs/campaigns/memory-12-07-26/memory-hook-write-qualification-plan.md`.
+   No switch is turned on by this section.
+
+SSOT: this section; the three hooks named in item 1; their tests
+`environment/agents/adapters/claude-code/tests/test_session_end_close.py` and
+`tests/ops/hooks/test_pr_publish_memory_write.py`.
+
+<!-- PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1 -->
+## Program Execution: explicit operator invocation retired (2026-12-08) — CL16; supersedes PROGRAM_EXECUTION_MANUAL_STAGE_V1 items 2–3 and PROGRAM_EXECUTION_REGISTERED_STAGE_V1 items 2–3 on who may invoke and when
+
+Append-only. Operator decision CL16, typed by the operator in the master CTO's
+session on 2026-12-08 and relayed verbatim: "this is a concept that needs to be
+retired... CTO-PEC is the operator of PEC and any other agent that is instructed
+to use it - there should NOT be a constraint on who is able to utilize PEC and
+leverage it's abilities". Authorized directly in the builder's session on
+2026-12-08: "CL16 authorized: retire the operator-invocation gate in
+campaign_authority.py. Any agent instructed to use PEC may use it." It
+supersedes CL15 (a CTO-role gate), which was never built. The superseded
+sections stay on disk as the record.
+
+1. **No gate on who invokes.** Any agent instructed to use Program Execution
+   may invoke it: the operator, a CTO, CTO-PEC, or a builder told to. The
+   runner refuses nobody because of who is calling. The explicit-operator
+   statement (`L9_PE_OPERATOR_INVOCATION` as a precondition,
+   `OPERATOR_INVOCATION_REQUIRED`, `OPERATOR_INVOCATION_NOT_A_STATEMENT`) and
+   the rule that an agent never starts a campaign on its own initiative are
+   retired. No component synthesizes an invocation either
+   (`ops/make/campaign.mk` writes none, #1635).
+2. **An audit record, not a gate.** `runtime/INVOCATION.json` records, for
+   traceability only, the invoking host session, its registered role when a
+   session-role record exists under the account's home (read from the account's
+   home, never through an environment override), the campaign id, the stage, and
+   the requesting instruction text when one was given
+   (`L9_PE_INVOCATION_INSTRUCTION`, or the legacy `L9_PE_OPERATOR_INVOCATION`).
+   A missing field is recorded as `unknown`. The record never refuses.
+3. **The invoker's `/coding-agent` mode is not a precondition.** The run binds
+   the coding-agent execution projection itself, for its workers, at bootstrap
+   and resume: it is still refused unless the binding's own status reader
+   verifies the bundle admitted and current (`PROJECTION_NOT_BOUND`,
+   `PROJECTION_ADMISSION_NOT_PROVED`), and a resume under another bundle is
+   still refused (`PROJECTION_BINDING_DRIFT`). `CODING_AGENT_MODE_OFF` and
+   `CODING_AGENT_MODE_MISMATCH` no longer gate a run.
+4. **Discoverability.** Routing a skill to Program Execution or advertising it
+   at SessionStart is no longer forbidden. None is configured by this section
+   (`campaign_execution.ambient_routing: not_configured`).
+5. **Every limit on WHAT a run may do is unchanged**, because none of them is
+   about who is calling: the `campaign_execution` block and its stage (absence
+   is still retirement), repository, path and scope limits, budgets, provider,
+   the lane ceiling and concurrency (`max_active_dispatches`), verification
+   gates including stack-proof, the one-way autonomy dependency, publication
+   only through the SSOT `make pr` (PROGRAM_EXECUTION_MAKE_PR_FINISH_V1), no
+   merge from Program Execution, workers never publishing, and secrets by name
+   only.
+6. **No authority is widened.** Program Execution campaigns, whoever invokes
+   them, stay under ADR-035 and `Quantum-L9/.github` L9-AUTONOMY-001..003:
+   bounded decision autonomy, with material decisions escalated. An agent that
+   invokes Program Execution gains no authority it did not already have, and a
+   campaign's material-decision and escalation path does not depend on the
+   invoker (a decision is still accepted only by the operator, corroborated by a
+   host-recorded `accept decision <id>` receipt, #1615). `Quantum-L9/.github`
+   holds no operator-only Program Execution invariant (checked at its main
+   `0203266` by the Foundation CTO), so no org amendment is needed.
+
+SSOT: `ops/autonomy/surface_profile.yaml` (`campaign_execution.invocation:
+unrestricted`), `environment/program-execution/scripts/campaign_authority.py`
+(`invocation_record`), `environment/program-execution/scripts/run_campaign.py`
+(`admit_invocation`, `default_bind_projection`),
+`environment/program-execution/container/pec_container.py`.
+
+**CL16 full (2026-12-08), appended to PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1.**
+Operator decision, typed in the master CTO's session at about 13:50Z, verbatim:
+"CL16 full. PEC invocation is unrestricted by agent identity or role. Retire the
+invoker gate entirely. Existing campaign authorization, scope, budgets,
+isolation, verification, publication and merge boundaries remain binding.
+Invocation confers no independent authority."
+
+7. **Invocation confers no independent authority.** Invoking Program Execution
+   grants the invoker, the run and its workers nothing beyond what they already
+   hold. It authorizes no campaign, decision, scope, publication, merge,
+   admission or deployment.
+8. **Existing boundaries remain binding.** Campaign authorization, scope,
+   budgets, isolation, verification, publication and merge boundaries apply to
+   every run exactly as they did before CL16, whoever invoked it.
+
+## 8.19 Hook principals neither distill nor take a phase lock (2026-12-09) — MEM23-ROOT; supersedes §8.6 items 1, 2 and 5 hook-lane distill phrasing
+
+Append-only. This section adds no law: it records what MEM-G6 (#1791) and
+MEM23 (#1800) already made true, so that §8.6 no longer reads otherwise.
+
+1. **Supersedes §8.6 item 1.** Automatic hooks use purpose-bounded
+   write / ingest_candidate / close operations with restricted hook principals.
+   They do not distill and do not take `memory.phase_lock`.
+2. **Supersedes the hook row of the §8.6 item 2 table.** The hook route is
+   `ops/memory/control_plane_client.py` bounded `write` / `ingest_candidate` /
+   `close` → `MemoryService`; `distill` is not on it. The memory server forbids
+   `distill` and `phase_lock` for every hook principal (`HOOK_FORBIDDEN_OPERATIONS`,
+   l9-graphiti-memory `src/l9_graphite_memory/authz/hook_principal.py`), and no
+   surface in `ops/config/memory-hook-envelopes.json` admits either, so
+   `MemoryControlPlaneClient(surface=…)` refuses them client-side (`REJECTED`,
+   envelope).
+3. **Supersedes the "(`l9-memory distill`)" attribution in §8.6 item 5.**
+   Extraction, admission and promotion remain `MemoryService`'s, but a
+   session-end hook does not invoke them through distill. The session-end close
+   writes the close record (continuation capsule + `memory.close`) and reports
+   distill as skipped: `report["distill"]["status"] == "SKIPPED"`, named in
+   `warnings` (`ops/graphiti/hydration/close_session.py`). Distillation of a
+   session is not a hook-lane operation.
+4. **Unchanged.** The agent lane (§8.6 item 3), the envelope mechanism
+   (§8.6 item 4), "no local cognition" and the gate scope (§8.6 item 6) stand
+   as written. References: ADR-0033
+   (`docs/decisions/ADR-0033-two-lanes-one-memoryservice.md`),
+   `rules/03-graphiti-memory.mdc` and `rules/87-cursor-memory-kernel.mdc`
+   (both "Updated: 2026-12-09 — MEM-G6 / MEM23").

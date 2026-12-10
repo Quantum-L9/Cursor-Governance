@@ -115,7 +115,9 @@ def _pin(monkeypatch: pytest.MonkeyPatch, answer: bool | None, scope: list[str])
     monkeypatch.setattr(
         open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": answer
     )
-    monkeypatch.setattr(fpg, "_scope_expanding_files", lambda root, branch, remote: list(scope))
+    monkeypatch.setattr(
+        fpg, "_scope_expanding_files", lambda root, branch, remote, source=None: list(scope)
+    )
 
 
 RETRIED = "cd {r} && for i in 1 2 3 4; do git push origin feat && break; sleep 2; done"

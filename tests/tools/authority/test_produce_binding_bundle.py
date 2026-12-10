@@ -604,3 +604,71 @@ def test_committed_pin_names_what_the_driver_and_verifier_use() -> None:
         "added_selection_review",
         "cross_domain_composition",
     }
+
+
+# --- #932: a local revision other than HEAD builds from a temporary detached worktree ---
+
+
+def _worktrees(root: Path) -> list[str]:
+    return [
+        line
+        for line in _git(root, "worktree", "list", "--porcelain").splitlines()
+        if line.startswith("worktree ")
+    ]
+
+
+def test_driver_builds_a_local_non_head_revision_identically(
+    authority: Authority, stub: str, bundle: Path, tmp_path: Path
+) -> None:
+    pinned = authority.head
+    authority.amend(_binding(unresolved=[]))  # HEAD moves past the pinned revision
+    assert _git(authority.root, "rev-parse", "HEAD") != pinned
+    before = _worktrees(authority.root)
+    status_before = _git(authority.root, "status", "--porcelain")
+
+    out = tmp_path / "rebuilt"
+    head = authority.head
+    authority.head = pinned
+    try:
+        produced = _produce(authority, stub, out)
+        assert produced.returncode == 0, produced.stderr
+        # Nothing about the output changes: the old-revision build is byte-identical.
+        assert _produce(authority, stub, bundle, "--check").returncode == 0
+    finally:
+        authority.head = head
+    assert {p.relative_to(out) for p in out.rglob("*")} == {
+        p.relative_to(bundle) for p in bundle.rglob("*")
+    }
+    for path in bundle.rglob("*"):
+        if path.is_file():
+            assert (out / path.relative_to(bundle)).read_bytes() == path.read_bytes()
+    # The temporary worktree is gone and the authority checkout is untouched.
+    assert _worktrees(authority.root) == before
+    assert _git(authority.root, "rev-parse", "HEAD") == head
+    assert _git(authority.root, "status", "--porcelain") == status_before
+
+
+def test_driver_removes_the_temporary_worktree_when_production_fails(
+    authority: Authority, tmp_path: Path
+) -> None:
+    pinned = authority.head
+    authority.amend(_binding(unresolved=[]))
+    before = _worktrees(authority.root)
+    failing = tmp_path / "failing_compiler.py"
+    failing.write_text("import sys\nsys.exit('fixture compiler failure')\n")
+    authority_at_pin = Authority.__new__(Authority)
+    authority_at_pin.root, authority_at_pin.head = authority.root, pinned
+    produced = _produce(authority_at_pin, f"{sys.executable} {failing}", tmp_path / "x")
+    assert produced.returncode != 0
+    assert "HEAD is not" not in produced.stderr
+    assert _worktrees(authority.root) == before
+
+
+def test_driver_still_refuses_a_revision_absent_locally(
+    authority: Authority, stub: str, tmp_path: Path
+) -> None:
+    absent = Authority.__new__(Authority)
+    absent.root, absent.head = authority.root, "d" * 40
+    produced = _produce(absent, stub, tmp_path / "x")
+    assert produced.returncode == 3
+    assert "is not present" in produced.stderr

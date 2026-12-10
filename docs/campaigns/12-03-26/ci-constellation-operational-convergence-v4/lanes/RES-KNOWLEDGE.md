@@ -15,7 +15,7 @@
 - l9-ci-debt-resolver#86: merged as `0e392ae57a4dd2eb5dbe4cb114f6a4ae90f74e44` into main; PR head `2b3681df98e582be5803de402a0cbf90cf137846`, audited head `2b3681df98e582be5803de402a0cbf90cf137846`
 - l9-ci-debt-resolver#88: merged as `a0c000ca9ca0fdccc8f61e47c4f731915679c8a2` into main; PR head `ec5f8542198faaf16a91a17bd54099f331a25853`, audited head `974e00b09cd9afe1ad99932d0efd06764320cccd` (the PR head is a merge of main onto the audited commit; nothing else)
 
-## Frontier (amendment A2)
+## Frontier (amendment A4)
 
 - Rank: 2 (with RES-FEEDBACK, RES-KNOWLEDGE)
 - Objective: Real SDK evidence in failed-run feedback (producer found, NF17)

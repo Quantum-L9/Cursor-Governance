@@ -114,11 +114,14 @@ def test_unreadable_file_fails_closed_for_the_merge(queue_file, raw) -> None:
     assert ssm.queue_drift(REPO, "main", False)[0] == "refuse"
 
 
-def test_shipped_queue_file_declares_exactly_cursor_governance_main(monkeypatch) -> None:
-    # MQ-d activation (decisions OC, MQC-1): the shipped file names exactly this repository's
-    # main. An empty list, an extra entry or another base fails.
+def test_shipped_queue_file_declares_exactly_the_activated_queues(monkeypatch) -> None:
+    # MQ-d activation (decisions OC, MQC-1): the shipped file names this repository's main,
+    # plus Quantum-L9/.github main ([M-90] DOTGITHUB-QUEUE-ACTIVATE). An empty list, an extra
+    # entry or another base fails.
     monkeypatch.delenv(merge_gate.MERGE_QUEUE_FILE_ENV, raising=False)
-    assert merge_gate.load_merge_queues() == frozenset({(REPO.lower(), "main")})
+    assert merge_gate.load_merge_queues() == frozenset(
+        {(REPO.lower(), "main"), ("quantum-l9/.github", "main")}
+    )
     assert ssm.queue_drift(REPO, "main", True) is None
     assert ssm.queue_drift(REPO, "release", False) is None
 
