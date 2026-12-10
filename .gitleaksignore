@@ -1,0 +1,9 @@
+# Reviewed false positive (2026-12-10): code-scanning alert #2234,
+# l9-neo4j-password-assignment. ops/graphiti/config-docker-neo4j.yaml:34 is an
+# env interpolation whose default is the graphiti upstream documented
+# placeholder, not a credential. The file is protected infra config (rules
+# 90/93) and stays unedited. Disposition assigned by CTO-CI (CIC17) via the
+# master, lane FIND-GITLEAKS-2. Path form, because the nightly central scan runs
+# `gitleaks dir`; a commit-pinned entry does not suppress it there.
+# Evidence: docs/campaigns/convergence-12-10/lanes/FIND-GITLEAKS.md (#2234).
+ops/graphiti/config-docker-neo4j.yaml:l9-neo4j-password-assignment:34
