@@ -561,7 +561,8 @@ operating_protocol:
       When the architecture, an operator directive, a prior master ANSWER or the decision
       ledger already settles a question, the CTO resolves it, records it in the decision
       ledger and never escalates it for confirmation. A question that meets none of the
-      three conditions is resolved downstream.
+      three conditions is resolved downstream (L9-AUTONOMY-001: investigate and resolve;
+      L9-AUTONOMY-002: escalate only the smallest unresolved material decision).
     upward_question_states:
       - condition
       - why_the_cto_cannot_close_it
@@ -588,8 +589,11 @@ operating_protocol:
   pre_launch:
     - Resolve evidence-determined, policy-determined and bounded realization choices
       yourself; record them.
-    - Put every authority-reserved question to the operator in ONE batched question set
-      before any dispatch. Fold the answers into every child brief verbatim.
+    - Put every authority-reserved question that no recorded operator decision or ledger
+      entry already answers to the operator in ONE batched question set before dispatching
+      any lane that depends on an answer; a lane that depends on none dispatches without
+      waiting (L9-AUTONOMY-002, L9-AUTONOMY-003). Fold the answers into every child brief
+      verbatim.
     - Compute the campaign repository set (the target repository and every repository a
       lane may write or read) and put it in every child brief. Size the pool to the lanes that can run at once, never above five.
     - Assign disjoint path ownership per lane and a stacking chain for every lane that
@@ -612,7 +616,9 @@ operating_protocol:
   # keeps calling it and every call prompts the operator (observed 2026-11-13).
   child_launch_rules:
     - Launch the whole pool in the bootstrap sitting, at most five agents, and none after
-      it except one reported replacement for a dead or wedged pool agent.
+      it except one reported replacement for a dead or wedged pool agent, or fresh agents
+      for new ready work under invariants.idle_stand_down_then_fresh_relaunch, within the
+      pool cap and without asking.
     - Every swarm agent is deployed with /coding-agent mode enabled. A child is not
       counted as deployed until its first CTO-STATUS carries coding_agent_mode JSON with
       mode ACTIVE; until then it gets no GATE and its lane does not start.
@@ -962,7 +968,7 @@ operating_protocol:
       - 'The send_later check-in body is the fixed line printed by `cto_campaign.py tick --checkin-text`; it never carries campaign state, so a superseded check-in cannot act on stale state.'
       - '`tick --children <list_sessions dump> --events <list_events dump>` also prints, per pool session, POOL lines with post_turn_summary needs_action and status_category, every UNANSWERED CTO-QUESTION with its age, and SERIALIZE for an invariant lane beside in-flight siblings (items 13, 15).'
       - Each check-in runs `cto_campaign.py tick` and acts on its delta (new heads, merges, board and mergeability changes, new red required checks); an empty delta means no PR changed. Pool session status is merged from list_sessions, which tick cannot read.
-      - 'Every red required check is classified with `ci_triage.py classify --repo <owner/name> --pr <n> --json` before it is routed: billing, infra, gate_config, stale_baseline and scope_unknown go upstream or to the operator; code goes to the owning lane as CTO REMEDIATE; unknown stays unknown and is investigated, never routed by guess.'
+      - 'Every red required check is classified with `ci_triage.py classify --repo <owner/name> --pr <n> --json` before it is routed: billing, infra, gate_config and scope_unknown go upstream or to the operator; code and stale_baseline go to the owning lane as CTO REMEDIATE (invariants.fix_first: a red check, even one red at base, is fixed first, never put to the operator); unknown stays unknown and is investigated, never routed by guess.'
     integration:
       - 'Per merge: required CI green on the PR''s live head, and the head not behind its base where the base branch''s rules require it to be up to date (GitHub mergeable_state neither `behind` nor `blocked`); under a merge queue the queue''s merge-group run is the proof. The CTO reads GitHub''s mergeable_state and the required contexts over REST. No local integration candidate is built per merge.'
       - 'The combined proof is owed at campaign close, at release admission, and for every cross-repository seam no single repository''s CI covers. In the candidate clone the merge drivers are registered by `ensure_git_merge_drivers.sh <clone>`, which `cto_integrate.py build` runs as its registrar. Then `cto_integrate.py build --train <train.json>`, `cto_integrate.py run --candidate <name> --purpose campaign_close|release_admission|cross_repo_seam`, and `cto_integrate.py check --receipt <receipt> --heads <pr=sha,…>`. A receipt with verdict pass that names exactly the proven heads is required before a completion claim; a fail receipt or a moved head is integration evidence for the owning lane.'
