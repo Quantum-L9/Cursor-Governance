@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publication plane: all publications happen only through ``make pr``.
+"""Publication plane: steers publications to ``make pr`` (an accident barrier).
 
 CANONICAL_LAW §6.2.4 removed name-based gating of ``git``/``gh``: a command is
 judged by its effect, never by its spelling. This plane is the effect-based
@@ -23,13 +23,24 @@ and never earn a denial here. Destructive effect stays with ``git_guardrails``.
 
 Human/ops breakglass: ``L9_LOCAL_PUSH_AUTHORIZED=<reason>`` or a scoped
 expiring publish-path receipt (``ops/autonomy/breakglass_receipt.py``).
+
+**Boundary.** This plane is an accident barrier; the server-side ruleset and token
+scope are the security boundary. It judges what it can read locally: the command line,
+the repository's configuration and environment, and the history git shows. It makes no
+claim to see every way a local process can move a push or change what a push sends.
+Residual local forms remain, for example other git configuration, environment or
+tooling that changes transport or history, and processes that run outside the judged
+command. The destination and history checks below (#1743 audits F4-F10) narrow the forms
+found so far; none of them is a completeness claim.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -202,12 +213,17 @@ def _git_invocation(words: list[str]) -> tuple[list[str], dict[str, Any]]:
       repository, not the ambient one.
     * ``aliases``: ``-c alias.NAME=VALUE`` definitions on the command line,
       which make ``git p …`` a push.
+    * ``config_overrides``: configuration the command sets for this one run
+      (``-c KEY=…``, ``--config-env=KEY=ENV``, and the ``GIT_CONFIG_*`` /
+      ``GIT_CONFIG_PARAMETERS`` environment forms), by key; an environment form
+      whose keys cannot be read is recorded by its variable name.
     """
     context: dict[str, Any] = {
         "named_root": None,
         "git_dir": None,
         "work_tree": None,
         "aliases": {},
+        "config_overrides": [],
     }
     index = 0
     # Leading environment assignments (`GIT_DIR=… git push`) select a
@@ -218,6 +234,10 @@ def _git_invocation(words: list[str]) -> tuple[list[str], dict[str, Any]]:
             context["git_dir"] = value
         elif key == "GIT_WORK_TREE":
             context["work_tree"] = value
+        elif key.startswith("GIT_CONFIG_KEY_"):
+            context["config_overrides"].append(value.lower())
+        elif key.startswith("GIT_CONFIG"):
+            context["config_overrides"].append(key)
         index += 1
     index += 1  # the `git` executable itself
     while index < len(words):
@@ -241,8 +261,17 @@ def _git_invocation(words: list[str]) -> tuple[list[str], dict[str, Any]]:
                 context["work_tree"] = value
             elif base == "-c":
                 key, _, setting = value.partition("=")
+                context["config_overrides"].append(key.lower())
                 if key.lower().startswith("alias."):
                     context["aliases"][key[len("alias.") :]] = setting
+            continue
+        if base == "--config-env":
+            key = value.partition("=")[0] if has_value else ""
+            if not has_value:
+                key = words[index + 1].partition("=")[0] if index + 1 < len(words) else ""
+                index += 1
+            context["config_overrides"].append(key.lower() or "--config-env")
+            index += 1
             continue
         if word.startswith("-"):
             index += 1
@@ -363,9 +392,10 @@ def _classify_push(args: list[str]) -> list[dict[str, Any]]:
     if delete:
         return []
     remote = positional[0] if positional else "origin"
+    implicit = not positional
     refspecs = positional[1:]
     if not refspecs:
-        return [{"remote": remote, "branch": None, "whole_repo": None}]
+        return [{"remote": remote, "branch": None, "whole_repo": None, "remote_implicit": implicit}]
     forms: list[dict[str, Any]] = []
     for refspec in refspecs:
         branch = _refspec_branch(refspec)
@@ -553,6 +583,307 @@ def _with_cd(selectors: dict[str, Any], cwd: str | None) -> dict[str, Any]:
     return {**selectors, "named_root": joined}
 
 
+#: Configuration a push can set for its own run that changes WHERE it writes: the remote's
+#: URLs, URL rewrites, and includes (which can carry either). An environment form
+#: (``GIT_CONFIG*``) is recorded by variable name and always counts.
+_DESTINATION_KEY = re.compile(
+    r"^(?:remote\.[^=]*\.(?:url|pushurl)|url\..*|include\..*|includeif\..*|GIT_CONFIG.*"
+    r"|--config-env)$",
+    re.I,
+)
+
+
+def _destination_overrides(keys: list[str]) -> list[str]:
+    """The overrides among ``keys`` that can change where a push writes."""
+    return [key for key in keys if _DESTINATION_KEY.match(key)]
+
+
+#: The only options a push may carry for its configured destination to be trusted (#1743
+#: audit F7, CTO DECISION: an allowlist, failing closed). Everything else on the line is an
+#: override: a wrapper word, an assignment, an operator, a redirection, a substitution, a
+#: repository selector, or an option not listed here.
+_TRUSTED_PUSH_OPTIONS = frozenset({"-u", "--set-upstream", "-q", "--quiet", "--force-with-lease"})
+#: A remote named by its configured name, never a path or URL (which names a destination).
+_REMOTE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+#: Configuration outside the remote's own section that chooses which remote a push goes to
+#: (#1743 audit F8). The remote's section and URL rewrites are judged by allowlist
+#: (``_remote_config_overrides``, audit F9), so only these two keys remain named.
+#: POSIX ERE for ``git config --get-regexp`` (git lowercases section and key names).
+#: Like every check in this block, an accident barrier, not a security boundary (module
+#: docstring): the server-side ruleset and token scope are the boundary.
+_PUSH_REMOTE_SELECTION_KEYS = r"^(branch\..*\.pushremote|remote\.pushdefault)$"
+#: push.default values under which a bare push sends only the current branch to its own name.
+_SAFE_PUSH_DEFAULTS = frozenset({"", "simple", "current"})
+#: The only keys a remote's section may hold for a grant to be read through it (CTO DECISION
+#: on #1743 audit F9): exactly one ``url`` and any ``fetch`` refspecs. Every other key
+#: (receivepack, uploadpack, mirror, vcs, proxy, pushurl, push, tagopt, anything future) can
+#: move the transfer or what is pushed without changing the URL.
+_REMOTE_SECTION_KEYS = frozenset({"url", "fetch"})
+#: URL rewrites (``url.<base>.insteadOf`` / ``pushInsteadOf``), POSIX ERE.
+_URL_REWRITE_KEYS = r"^url\..*\.(insteadof|pushinsteadof)$"
+#: Environment that changes how, or from which repository, git transfers (#1743 audit F9):
+#: ssh and proxy programs, the helper search path, allowed protocols, and the repository,
+#: object store or namespace a command reads; and environment that changes the history the
+#: gate reads (replace refs, grafts, shallow file; audit F10). The gate refuses while any is
+#: set, and its own reads of the remote run without them. The variables found so far, not
+#: a complete list.
+_TRANSPORT_ENV = frozenset(
+    {
+        "GIT_SSH",
+        "GIT_SSH_COMMAND",
+        "GIT_SSH_VARIANT",
+        "GIT_PROXY_COMMAND",
+        "GIT_EXEC_PATH",
+        "GIT_ALLOW_PROTOCOL",
+        "GIT_PROTOCOL_FROM_USER",
+        "GIT_DIR",
+        "GIT_COMMON_DIR",
+        "GIT_NAMESPACE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        # History the gate reads but the pushed pack does not carry (#1743 audit F10).
+        "GIT_REPLACE_REF_BASE",
+        "GIT_GRAFT_FILE",
+        "GIT_SHALLOW_FILE",
+    }
+)
+
+
+def _transport_env_set() -> list[str]:
+    """Names of transport-changing git variables set in this process's environment."""
+    return sorted(name for name in _TRANSPORT_ENV if os.environ.get(name))
+
+
+def _transport_safe_env() -> dict[str, str]:
+    """This process's environment without the transport-changing git variables, and with
+    replace refs ignored (``GIT_NO_REPLACE_OBJECTS``, #1743 audit F10)."""
+    env = {key: value for key, value in os.environ.items() if key not in _TRANSPORT_ENV}
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
+def _history_env() -> dict[str, str]:
+    """This process's environment with replace refs ignored (#1743 audit F10), so the gate's
+    reads of a branch's files and history do not see a replacement that ``refs/replace/*``
+    substitutes locally and the pushed pack does not carry."""
+    env = dict(os.environ)
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
+def _git_config_lines(root: Path, *args: str) -> list[str] | None:
+    """``git config`` output lines; [] when nothing matches; None when config is unreadable."""
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(root), "config", *args],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode == 1:
+        return []
+    if proc.returncode != 0:
+        return None
+    return [line for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _remote_config_overrides(root: Path, name: str) -> list[str]:
+    """Why remote ``name`` is not exactly its URL and fetch refspecs (CTO DECISION on #1743
+    audit F9), read across every scope, includes included. Its section must hold one
+    ``url`` and nothing but ``fetch`` beside it; no URL rewrite may apply to that URL; and
+    git must resolve it to that URL for fetch and push alike. Anything unreadable is a
+    reason. A name with no ``url`` names no remote (git reads it as a path)."""
+    section = _git_config_lines(
+        root, "--includes", "--get-regexp", "^remote\\." + name.replace(".", "\\.") + "\\."
+    )
+    rewrites = _git_config_lines(root, "--includes", "--get-regexp", _URL_REWRITE_KEYS)
+    if section is None or rewrites is None:
+        return ["git configuration could not be read"]
+    prefix = f"remote.{name}."
+    urls: list[str] = []
+    found: list[str] = []
+    for line in section:
+        key, _, value = line.partition(" ")
+        variable = key[len(prefix) :] if key.startswith(prefix) else key
+        if variable == "url":
+            urls.append(value.strip())
+        elif variable not in _REMOTE_SECTION_KEYS:
+            found.append(f"config {key}")
+    if not urls:
+        # No such remote: git reads the word as a path, and no grant is read through it
+        # (verified_remote_main resolves no URL), so only keys already found count.
+        return found
+    if len(urls) > 1:
+        return [*found, f"remote {name!r} has {len(urls)} url entries, not exactly one"]
+    raw = urls[0]
+    for line in rewrites:
+        key, _, value = line.partition(" ")
+        if raw.startswith(value.strip()):
+            found.append(f"config {key} rewrites remote {name!r}")
+    fetch = _git_out(root, "remote", "get-url", name)
+    pushes = _git_out(root, "remote", "get-url", "--push", "--all", name)
+    if fetch is None or pushes is None:
+        return [*found, f"the URLs of remote {name!r} could not be resolved"]
+    if fetch.strip() != raw or [url for url in pushes.splitlines() if url.strip()] != [raw]:
+        found.append(f"remote {name!r} does not resolve to its configured URL alone")
+    return found
+
+
+def _push_refspec_overrides(root: Path | None, remote: str | None) -> list[str]:
+    """Configuration or environment that can change WHAT a push sends, or how and where it
+    is transferred, so the push judged is not the push git makes (CTO DECISIONS on #1743
+    audit F8 (b) and F9): a remote section holding anything beyond its URL and fetch
+    refspecs, a URL rewrite of it, a push.default that can send other refs, a
+    transport-changing git variable in the environment, or configuration that cannot be
+    read. Any one refuses the push."""
+    if root is None:
+        return []
+    found = [f"environment {name}" for name in _transport_env_set()]
+    name = remote or "origin"
+    if _REMOTE_NAME.match(name):
+        found += _remote_config_overrides(root, name)
+    default = _git_config_lines(root, "--includes", "--get", "push.default")
+    if default is None:
+        return [*found, "git configuration could not be read"]
+    value = default[0].strip().lower() if default else ""
+    if value not in _SAFE_PUSH_DEFAULTS:
+        found.append(f"push.default={value}")
+    return found + _substituted_history(root)
+
+
+def _substituted_history(root: Path) -> list[str]:
+    """History the gate would read differently from the objects a push sends (#1743 audit
+    F10): a replace ref (``refs/replace/*``) or a grafts file. The gate's own reads ignore
+    replace refs (``_history_env``); their presence still refuses, since a reader outside
+    this module honours them. A shallow clone needs nothing here: its boundary commits read
+    as parentless, which can only attribute more files to the push, never fewer, and the
+    footprint itself is a tree diff. Outside a repository there is no history to substitute
+    (and nothing for git to push); inside one, anything unreadable is a reason."""
+    if _git_out(root, "rev-parse", "--git-dir") is None:
+        return []
+    replaced = _git_out(root, "for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/")
+    grafts = _git_out(root, "rev-parse", "--git-path", "info/grafts")
+    if replaced is None or grafts is None:
+        return ["the repository's replace refs or grafts could not be read"]
+    found = [f"replace ref {replaced}"] if replaced else []
+    path = Path(grafts)
+    if not path.is_absolute():
+        path = root / path
+    if path.exists():
+        found.append(f"grafts file {grafts}")
+    return found
+
+
+def _push_remote_overrides(root: Path | None, form: dict[str, Any]) -> list[str]:
+    """Why the remote or branch a push writes is not the one judged (#1743 audit F10).
+
+    A push that names no remote goes where git resolves it: ``branch.<b>.pushRemote``, then
+    ``remote.pushDefault``, then ``branch.<b>.remote``, then ``origin``. The gate judges
+    ``origin``, so git's own resolution (``%(push:remotename)``) and that order, read across
+    every scope with includes, must both name it. A push that names no refspec sends the
+    current branch; its ``branch.<b>.merge``, when set, must name that same branch. Anything
+    unreadable is a reason."""
+    if root is None or form.get("branch") is not None:
+        return []
+    try:
+        from l4_local import current_branch
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.l4_local import current_branch
+    branch = current_branch(root)
+    if not branch or branch == "HEAD":
+        return []
+    judged = str(form.get("remote") or "origin")
+    found: list[str] = []
+    merge = _git_config_lines(root, "--includes", "--get-all", f"branch.{branch}.merge")
+    if merge is None:
+        return ["git configuration could not be read"]
+    if any(value.strip() != f"refs/heads/{branch}" for value in merge):
+        found.append(f"branch.{branch}.merge={','.join(v.strip() for v in merge)}")
+    if not form.get("remote_implicit"):
+        return found
+    resolved = _git_out(root, "for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}")
+    order: list[str | None] = []
+    for key in (f"branch.{branch}.pushremote", "remote.pushdefault", f"branch.{branch}.remote"):
+        value = _git_config_lines(root, "--includes", "--get", key)
+        if value is None:
+            return [*found, "git configuration could not be read"]
+        order.append(value[-1].strip() if value else None)
+    if resolved is None:
+        return [*found, f"the push remote of {branch!r} could not be resolved"]
+    chosen = next((value for value in order if value), "origin")
+    for source, name in (("git", resolved or "origin"), ("configuration", chosen)):
+        if name != judged:
+            found.append(
+                f"a bare push of {branch!r} goes to remote {name!r} ({source}), not {judged!r}"
+            )
+    return found
+
+
+def _push_destination_config(root: Path | None, remote: str | None) -> list[str]:
+    """Configuration that chooses WHICH remote a push goes to (CTO DECISION on #1743 audit
+    F8 (a)): ``branch.<b>.pushRemote`` or ``remote.pushDefault``, read across every scope,
+    includes included, or configuration that cannot be read. Any one is a destination
+    override: nothing beyond the PR footprint is admitted."""
+    if root is None:
+        return []
+    selection = _git_config_lines(root, "--includes", "--get-regexp", _PUSH_REMOTE_SELECTION_KEYS)
+    if selection is None:
+        return ["git configuration could not be read"]
+    return [f"config {line.split()[0]}" for line in selection]
+
+
+def _line_destination_overrides(command: str) -> list[str]:
+    """Why ``command`` may send a push somewhere other than its configured remote (fail closed).
+
+    The destination is trusted only when the whole line is one bare ``git push``: the word
+    ``git``, then ``push``, then only allowlisted options, a remote name and refspecs. Any
+    other shape is reported, and the verdict then admits nothing beyond the PR footprint
+    (#1743 audit F5-F7: a wrapper word, an assignment, a redirection or a second command can
+    each move the destination past a spelling match). A push within its footprint is not
+    affected by this: the verdict consults it only when files outside the footprint would be
+    admitted.
+    """
+    text = command.strip()
+    if not text:
+        return ["an empty line"]
+    if "\n" in text:
+        return ["more than one line"]
+    if "`" in text or "$(" in text or "${" in text:
+        return ["a command or parameter substitution"]
+    try:
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        words = list(lexer)
+    except ValueError:
+        return ["an unparsable line"]
+    if len(words) < 2 or words[0] != "git" or words[1] != "push":
+        return [f"the line is not a bare git push ({' '.join(words[:3])})"]
+    found: list[str] = []
+    positional: list[str] = []
+    for word in words[2:]:
+        if word.startswith("-"):
+            option = word.split("=", 1)[0]
+            if option not in _TRUSTED_PUSH_OPTIONS or (
+                "=" in word and option != "--force-with-lease"
+            ):
+                found.append(f"option {word}")
+        elif any(ch in word for ch in ";&|<>()"):
+            found.append(f"shell operator {word}")
+        elif "=" in word:
+            found.append(f"assignment {word.split('=', 1)[0]}")
+        else:
+            positional.append(word)
+    if positional and not _REMOTE_NAME.match(positional[0]):
+        found.append(f"remote {positional[0]} is not a configured remote name")
+    return found
+
+
 def publication_forms(command: str, root: Path | None = None) -> list[dict[str, Any]]:
     """Every publication a command would perform, in order.
 
@@ -672,9 +1003,12 @@ def _segment_publications(
         return
     if subcommand != "push":
         return
+    overrides = _destination_overrides(context["config_overrides"])
     for push in _classify_push(args):
         push["form"] = "git push"
         push.update(selectors)
+        if overrides:
+            push["destination_overrides"] = overrides
         found.append(push)
 
 
@@ -756,6 +1090,26 @@ def _git_out(root: Path, *args: str) -> str | None:
             text=True,
             timeout=10,
             check=False,
+            env=_history_env(),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip()
+
+
+def _git_transport(root: Path, *args: str) -> str | None:
+    """``_git_out`` for a command that talks to a remote, run without the transport-changing
+    git variables (#1743 audit F9). ``args`` may begin with ``-c`` overrides."""
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(root), *args],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            env=_transport_safe_env(),
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -890,15 +1244,39 @@ def _remote_branch_rev(root: Path, remote: str, branch: str) -> str | None:
     Asked of the remote itself, so a single-branch clone (no ``remote/branch``
     ref, no upstream) still gets an answer. Objects are fetched without
     writing any ref. None when the remote cannot be read.
+
+    The read removes the transport overrides found so far (#1743 audit F9): it is refused
+    while a named transport-changing git variable is set, runs with those variables removed
+    from the child's environment, and fixes the remote's ``uploadpack`` program to the
+    default both by ``-c`` and by ``--upload-pack``. This is an accident barrier, not a
+    security boundary (module docstring).
     """
-    listed = _git_out(root, "ls-remote", "--heads", remote, f"refs/heads/{branch}")
+    if _transport_env_set():
+        return None
+    neutral = (
+        "-c",
+        f"remote.{remote}.uploadpack=git-upload-pack",
+        "-c",
+        "protocol.ext.allow=never",
+    )
+    listed = _git_transport(
+        root,
+        *neutral,
+        "ls-remote",
+        "--upload-pack=git-upload-pack",
+        "--heads",
+        remote,
+        f"refs/heads/{branch}",
+    )
     if not listed:
         return None
     rev = listed.split()[0]
     if _git_out(root, "cat-file", "-e", f"{rev}^{{commit}}") is None:
-        _git_out(
+        _git_transport(
             root,
+            *neutral,
             "fetch",
+            "--upload-pack=git-upload-pack",
             "--quiet",
             "--no-tags",
             "--no-write-fetch-head",
@@ -1043,6 +1421,304 @@ def _open_pr(root: Path | None, branch: str | None, remote: str | None) -> bool 
     return open_pr_for_branch(root, target, remote=remote or "origin")
 
 
+#: A campaign's CTO grant file (cto-grants.schema.json), read only as committed at the
+#: published main: authored by the master CTO by pull request, never by a lane branch.
+_GRANT_FILE = re.compile(
+    r"^docs/campaigns/(?P<campaign>[A-Za-z0-9][A-Za-z0-9._-]*)/cto-grants\.json$"
+)
+_GRANT_KEYS = frozenset({"grantor", "grantee", "paths", "granted_at"})
+_SESSION_TRAILER = re.compile(r"^Claude-Session:\s*(\S+)\s*$", re.MULTILINE | re.IGNORECASE)
+
+
+def _valid_grant(entry: Any) -> bool:
+    if not isinstance(entry, dict) or set(entry) != _GRANT_KEYS:
+        return False
+    if not all(isinstance(entry[k], str) and entry[k].strip() for k in _GRANT_KEYS - {"paths"}):
+        return False
+    paths = entry["paths"]
+    return (
+        isinstance(paths, list)
+        and bool(paths)
+        and all(isinstance(path, str) and path.strip() and ".." not in path for path in paths)
+    )
+
+
+def _issued_by(root: Path, ref: str, rel: str, grantee: str) -> bool:
+    """True when a commit at ``ref`` that added ``grantee`` to ``rel`` names ``grantee`` as
+    its own session, or when that cannot be read (a grantee never issues its own grant)."""
+    log = _git_out(root, "log", "--format=%x01%B", f"-S{grantee}", ref, "--", rel)
+    if log is None:
+        return True
+    bodies = [body for body in log.split("\x01") if body.strip()]
+    if not bodies:
+        return True
+    for body in bodies:
+        for value in _SESSION_TRAILER.findall(body):
+            if value.rstrip("/").rsplit("/", 1)[-1] == grantee:
+                return True
+    return False
+
+
+_REMOTE_IDENTITY = re.compile(
+    r"^(?:(?:ssh|git\+ssh)://)?(?:[^@/]+@)?(?P<host>[^:/]+)[:/](?P<slug>[^/]+/[^/]+?)(?:\.git)?/?$"
+)
+_HTTP_IDENTITY = re.compile(
+    r"^(?:https?|git)://(?:[^@/]+@)?(?P<host>[^/:]+)(?::\d+)?/(?P<slug>[^/]+/[^/]+?)(?:\.git)?/?$"
+)
+
+
+def _remote_identity(url: str) -> str | None:
+    """The repository a remote URL names: ``host/owner/name`` (lowercased) for a hosted URL,
+    the resolved directory for a local path or ``file://`` URL, else None (unknown)."""
+    url = url.strip()
+    if not url:
+        return None
+    for pattern in (_HTTP_IDENTITY, _REMOTE_IDENTITY):
+        match = pattern.match(url)
+        if match and "://" not in match.group("slug"):
+            return f"{match.group('host')}/{match.group('slug')}".lower()
+    if url.startswith("file://"):
+        url = url[len("file://") :]
+    if url.startswith("/") or url.startswith("."):
+        try:
+            return str(Path(url).resolve())
+        except OSError:
+            return None
+    return None
+
+
+def _push_bound_to_fetch(root: Path, remote: str) -> bool:
+    """True when every URL ``git push <remote>`` writes to names the repository its fetch
+    URL names, both read after ``insteadOf`` / ``pushInsteadOf`` rewrites (``git remote
+    get-url`` applies them). A grant read from the fetch URL authorises only a push that
+    lands in that same repository (auditor finding F3 on #1743); anything unreadable or
+    different is False (fail closed)."""
+    fetch = _git_out(root, "remote", "get-url", remote)
+    pushes = _git_out(root, "remote", "get-url", "--push", "--all", remote)
+    if not fetch or not pushes:
+        return False
+    named = _remote_identity(fetch)
+    if named is None:
+        return False
+    return all(_remote_identity(url) == named for url in pushes.splitlines() if url.strip())
+
+
+def verified_remote_main(root: Path, remote: str = "origin") -> str | None:
+    """The tip of ``remote``'s main as the remote itself publishes it, or None (fail closed).
+
+    ``refs/remotes/<remote>/main`` is a local ref the gated session can move
+    (``git update-ref``), so a grant or registry read there binds to whatever the session
+    put there (auditor finding F1 on #1743). The tip is asked of the remote (``ls-remote``;
+    its objects fetched without writing any ref, ``_remote_branch_rev``) and, when the remote
+    is a GitHub repository, must equal REST ``commits/main``. Anything unreadable or
+    disagreeing is None. Every reader of CTO grants and registries in this gate reads at this
+    sha, never at the local ref (CTO DIRECTIVE M-FR01-027).
+
+    The remote asked is the one the push writes to: when the push URL (after rewrites)
+    names a different repository from the fetch URL, there is no verified main (auditor
+    finding F3 on #1743)."""
+    if not _push_bound_to_fetch(root, remote):
+        return None
+    sha = _remote_branch_rev(root, remote, "main")
+    if not sha:
+        return None
+    try:
+        from open_pr_probe import repo_slug
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.open_pr_probe import repo_slug
+    slug = repo_slug(root, remote)
+    if slug is not None:
+        published = _rest_json([f"repos/{slug}/commits/main"], cwd=root)
+        if not isinstance(published, dict) or published.get("sha") != sha:
+            return None
+    return sha
+
+
+def _registered_session() -> tuple[str, set[str]] | None:
+    """(the CTO this session registered under, this session's own ids) for a swarm child or
+    an auditor, or None when the role is absent, another role, or unreadable."""
+    roles = _session_role()
+    try:
+        record = roles.read_role(roles.current_session_id()) or {}
+    except Exception:  # noqa: BLE001 - an unreadable role is no registration
+        return None
+    if record.get("role") not in {roles.ROLE_CHILD, roles.ROLE_AUDITOR}:
+        return None
+    cto = str(record.get("cto_session") or "").strip()
+    own = {
+        value.strip()
+        for value in (record.get("remote_session_id"), record.get("session_id"))
+        if isinstance(value, str) and value.strip()
+    }
+    return (cto, own) if cto and own else None
+
+
+def _verified_auditor_tests(root: Path, rev: str, expanded: list[str]) -> list[str]:
+    """Test paths whose every outgoing commit is a verified registered-auditor commit.
+
+    Verified as the binding gate verifies an auditor commit a builder applies with
+    ``git am`` (CTO ANSWER Q1): ``coding_agent_binding_gate.registered_auditors`` reads the
+    ``auditors`` field of the committed ``cto-grants.json`` at the remote's own main
+    (``verified_remote_main``) for this session's
+    CTO (an entry the auditor added itself counts for nothing), and
+    ``verify_auditor_commit`` requires the auditor trailer, exactly one ``Claude-Session``
+    naming a registered auditor, the registered author, and test paths only. The trailer
+    alone is forgeable text and admits nothing."""
+    registered = _registered_session()
+    if registered is None:
+        return []
+    cto = registered[0]
+    try:
+        import coding_agent_binding_gate as binding  # noqa: PLC0415 - the one auditor reader
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy import coding_agent_binding_gate as binding
+    roles = _session_role()
+    # The registry is read at the remote's own main, never the local origin/main ref
+    # (auditor finding F1; one shared helper, CTO DIRECTIVE M-FR01-027).
+    verified = verified_remote_main(root)
+    if verified is None:
+        return []
+    auditors = binding.registered_auditors(root, cto, roles, ref=verified)
+    if not auditors:
+        return []
+    admitted: list[str] = []
+    for path in expanded:
+        if not roles.is_test_path(path):
+            continue
+        listed = _git_out(root, "rev-list", f"{rev}..HEAD", "--", path)
+        shas = [sha for sha in (listed or "").split() if sha]
+        commits = binding._picked_commits(root, shas) if shas else None
+        if not commits:
+            continue
+        if all(
+            binding.verify_auditor_commit(commit, auditors, roles) is None for commit in commits
+        ):
+            admitted.append(path)
+    return admitted
+
+
+def _granted_remediation(root: Path, remote: str) -> list[str]:
+    """Path patterns this session's CTO granted it in a committed ``cto-grants.json``.
+
+    Only a grant read at the remote's own main (``verified_remote_main``; never the local
+    ``refs/remotes/<remote>/main``, the lane branch, the working tree or a document the
+    session itself published) counts, only when its grantee is this
+    session, its grantor is the CTO this session registered under (swarm child or auditor),
+    it is not a self-grant, and no commit of the grantee's own added it. Any read that fails
+    grants nothing."""
+    registered = _registered_session()
+    if registered is None:
+        return []
+    cto, own = registered
+    ref = verified_remote_main(root, remote)
+    if ref is None:
+        return []
+    listing = _git_out(root, "ls-tree", "-r", "--name-only", ref, "--", "docs/campaigns")
+    patterns: list[str] = []
+    for rel in (listing or "").splitlines():
+        match = _GRANT_FILE.match(rel.strip())
+        if match is None:
+            continue
+        try:
+            document = json.loads(_git_out(root, "show", f"{ref}:{rel.strip()}") or "")
+        except ValueError:
+            continue
+        if not isinstance(document, dict) or document.get("schema") != "l9.cto-grants/v1":
+            continue
+        if document.get("campaign") != match.group("campaign"):
+            continue
+        for entry in document.get("grants") or []:
+            if not _valid_grant(entry) or entry["grantor"] == entry["grantee"]:
+                continue
+            if entry["grantor"] != cto or entry["grantee"] not in own:
+                continue
+            if _issued_by(root, ref, rel.strip(), entry["grantee"]):
+                continue
+            patterns.extend(entry["paths"])
+    return patterns
+
+
+#: A lane spec document: docs/campaigns/<campaign>/<LANE>.md or .../lanes/<LANE>.md.
+_LANE_SPEC = re.compile(
+    r"^docs/campaigns/[A-Za-z0-9][A-Za-z0-9._-]*/(?:lanes/)?[A-Za-z0-9][A-Za-z0-9._-]*\.md$"
+)
+
+
+def _is_lane_spec(path: str) -> bool:
+    return bool(_LANE_SPEC.match(path)) and PurePosixPath(path).name.lower() != "readme.md"
+
+
+def _lane_spec_admission(
+    root: Path, branch: str | None, remote: str, expanded: list[str]
+) -> list[str]:
+    """The lane's one spec document, when this push adds it to a PR that carries none yet.
+
+    SPEC-IN-PR/CL8 requires the lane spec inside the lane's PR, and the footprint check
+    refused it as scope expansion (witnesses: l9-ci-core#467
+    ``docs/campaigns/ci-fr01/COST-JUDGE-467.md``, core#462). Exactly one path is admitted:
+    none when the PR already carries a lane spec, none when the push adds two. Only the path
+    is judged, never the content, so a spec authorises no other file (M-FR01-017)."""
+    try:
+        from l4_local import current_branch
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.l4_local import current_branch
+    specs = [path for path in expanded if _is_lane_spec(path)]
+    if len(specs) != 1:
+        return []
+    target = branch if branch and branch != "HEAD" else current_branch(root)
+    if not target or target == "HEAD":
+        return []
+    pr_files = _open_pr_files(root, target, remote)
+    if pr_files is None or any(_is_lane_spec(path) for path in pr_files):
+        return []
+    return specs
+
+
+def _lane_remediation(
+    root: Path | None, branch: str | None, remote: str | None, expanded: list[str]
+) -> list[str]:
+    """The outgoing out-of-footprint files the lane's CTO authorised as its remediation
+    (ruling FR-M2, bound per CTO DIRECTIVE M-FR01-017).
+
+    Authorisation comes only from a CTO-issued grant committed at the published main
+    (``_granted_remediation``): a path matching a pattern the session's CTO granted it
+    (``fnmatch``, or a granted directory prefix), the CTO-PATHS-GRANT semantics. A lane spec
+    on the remote branch is a document the builder publishes itself, so it authorises
+    nothing (the two-publication bypass: publish a spec naming a file, then push the file).
+    Neither does the auditor trailer, which is text any commit can carry (A3b, CA-Q3).
+    Witnesses: #1732, #1727, #1716, #1695.
+
+    One more path is admitted with no grant: the lane's own spec document
+    (``_lane_spec_admission``, CTO DIRECTIVE M-FR01-021, SPEC-IN-PR/CL8). Its presence
+    authorises nothing else; its content is never read."""
+    if root is None or not expanded:
+        return []
+    admitted = _lane_spec_admission(root, branch, remote or "origin", expanded)
+    target = branch if branch and branch != "HEAD" else None
+    if target is None:
+        try:
+            from l4_local import current_branch
+        except ImportError:  # pragma: no cover - package import
+            from ops.autonomy.l4_local import current_branch
+        target = current_branch(root)
+    rev = _remote_branch_rev(root, remote or "origin", target) if target else None
+    if rev:
+        admitted.extend(
+            path for path in _verified_auditor_tests(root, rev, expanded) if path not in admitted
+        )
+    patterns = _granted_remediation(root, remote or "origin")
+    if not patterns:
+        return admitted
+    for path in expanded:
+        if path in admitted:
+            continue
+        for pattern in patterns:
+            if fnmatch.fnmatch(path, pattern) or path.startswith(pattern.rstrip("/") + "/"):
+                admitted.append(path)
+                break
+    return admitted
+
+
 def open_pr_update_decision(
     root: Path | None,
     branch: str | None,
@@ -1079,6 +1755,8 @@ def open_pr_update_decision(
                 "cannot run; an unknown scope is not an in-scope push (E6)"
             ),
         }
+    admitted = _lane_remediation(root, branch, remote, expanded) if expanded else []
+    expanded = [path for path in expanded if path not in admitted]
     if expanded and holds_assignment_receipt():
         # A3b: a session holding an auditor assignment receipt is judged by the
         # contribution decision instead; every other session keeps the refusal below.
@@ -1133,6 +1811,7 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         return None
     if breakglass_reason():
         return None
+    line_overrides = _line_destination_overrides(strip_heredoc_bodies(command))
     for form in forms:
         if form["form"] == "gh pr create":
             return _deny("gh pr create", "it opens a pull request outside make pr", is_first=True)
@@ -1160,6 +1839,40 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         branch = form.get("branch") or "the current branch"
         if branch == "HEAD":
             branch = "the current branch"
+        if answer is True:
+            refspecs = [
+                *_push_refspec_overrides(push_root, form.get("remote")),
+                *_push_remote_overrides(push_root, form),
+            ]
+            if refspecs:
+                return _deny(
+                    "git push",
+                    "configuration or environment can change what it sends or where it is "
+                    "transferred ("
+                    + "; ".join(refspecs)
+                    + "), so the footprint judged is not the push git makes (fail closed)",
+                    is_first=False,
+                )
+        destination = [
+            *(form.get("destination_overrides") or []),
+            *line_overrides,
+            *(_push_destination_config(push_root, form.get("remote")) if answer is True else []),
+        ]
+        if answer is True and destination:
+            # Auditor finding F4 on #1743: grants and the auditor registry are read from the
+            # repository the configured remote names, but this push sets configuration for its
+            # own run that can send it elsewhere (`git -c remote.origin.pushurl=…`, a URL
+            # rewrite, an include, a GIT_CONFIG_* environment form). Nothing is admitted
+            # beyond the PR's own footprint: no grant, no auditor admission.
+            outside = _scope_expanding_files(push_root, form.get("branch"), form.get("remote"))
+            if outside is None or outside:
+                overrides = ", ".join(destination)
+                return _deny(
+                    "git push",
+                    f"it sets its own destination configuration ({overrides}), so nothing "
+                    f"outside {branch!r}'s PR footprint is admitted: {outside or 'unreadable'}",
+                    is_first=False,
+                )
         if answer is True:
             update = open_pr_update_decision(
                 push_root,
@@ -1256,6 +1969,7 @@ def _authored_at(root: Path, tip: str, path: str) -> bool | None:
         capture_output=True,
         check=False,
         timeout=20,
+        env=_history_env(),
     )
     if shown.returncode == 0 and any(
         roles.AUDITOR_MARKER in line
@@ -1279,6 +1993,7 @@ def _head_bytes(root: Path) -> Any:
             capture_output=True,
             check=False,
             timeout=20,
+            env=_history_env(),
         )
         return proc.stdout if proc.returncode == 0 else None
 
