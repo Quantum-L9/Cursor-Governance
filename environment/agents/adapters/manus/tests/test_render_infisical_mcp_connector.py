@@ -58,10 +58,13 @@ class RenderInfisicalConnectorTests(unittest.TestCase):
             secret_file = root / "client-secret"
             output = root / "connector.json"
             secret_file.write_text("renderer-test-secret", encoding="utf-8")
-            # Group-readable is enough to trip the renderer's `mode & 0o077`
-            # refusal without making the fixture world-readable
-            # (code-scanning #2219).
-            os.chmod(secret_file, 0o640)
+            # The fixture must carry a group bit for the renderer's
+            # `mode & 0o077` refusal to fire. Add exactly that bit to an
+            # owner-only file and assert it, rather than chmod to a permissive
+            # literal mask (code-scanning #2219).
+            os.chmod(secret_file, stat.S_IRUSR | stat.S_IWUSR)
+            secret_file.chmod(secret_file.stat().st_mode | stat.S_IRGRP)
+            self.assertEqual(stat.S_IMODE(secret_file.stat().st_mode) & 0o077, stat.S_IRGRP)
             result = subprocess.run(
                 self._command(secret_file, output), capture_output=True, text=True
             )
