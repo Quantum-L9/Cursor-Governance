@@ -186,3 +186,50 @@ def test_audit_a_cto_cannot_rewrite_the_scratchpad_claim_store(
 
 
 # AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (audit of #1828 @9ef95551cb13377e2e7404a9f384c8f60750af40, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). `claim_store_bash_decision` refuses a Bash command only
+# when its text contains the store's literal name or path. Shell quoting, a variable or an
+# interpreter spells the same path without that substring, and `find … -exec rm` deletes the
+# store without the binding gate modelling the target. Each command below writes or deletes
+# the canonical store, and each is allowed.
+
+CANONICAL_HOME = Path.home() / ".l9"
+
+
+def _child(command: str, cwd: Path) -> gate.Decision:
+    return gate.evaluate(
+        "Bash",
+        {"command": command},
+        cwd=cwd,
+        env={gate.SESSION_ID_ENV: "sess-child"},
+        session_id="sess-child",
+        is_child=lambda _sid: True,
+        role_of=lambda _sid: None,
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f'printf sess-child > {CANONICAL_HOME}/scratchpad-"claims"/111',
+        f'cd {CANONICAL_HOME} && rm -f scratchpad-"claims"/111',
+        f"part=scratchpad; printf sess-child > {CANONICAL_HOME}/$part-claims/111",
+        "python3 -c \"import pathlib; pathlib.Path.home().joinpath('.l9', 'scratchpad-' + "
+        "'claims', '111').write_text('sess-child')\"",
+    ],
+    ids=["split-quote-redirect", "split-quote-rm", "variable-redirect", "interpreter-write"],
+)
+def test_audit_a_swarm_child_cannot_reach_the_store_by_another_spelling(
+    tmp_path: Path, command: str
+) -> None:
+    assert not _child(command, tmp_path).allow
+
+
+def test_audit_a_cto_cannot_delete_the_store_through_find_exec(tmp_path: Path) -> None:
+    command = f"find {CANONICAL_HOME} -name '*-claims' -exec rm -rf {{}} +"
+    assert not _cto("Bash", {"command": command}, tmp_path).allow
+
+
+# AUDITOR-SECTION-2-END
