@@ -695,3 +695,34 @@ def test_audit_a_destination_set_outside_the_push_words_admits_nothing(
 
 
 # AUDITOR-SECTION-5-END
+
+
+# AUDITOR-SECTION-6-BEGIN (audit of #1743 @cc3ef0106f727161399d7e4b040ebdd4a60d1f66, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). F5 is matched on the spelling of the line: GIT_CONFIG*,
+# HOME or XDG_CONFIG_HOME assignments, `git config` writes of URL keys, and `git remote
+# set-url`. The destination also follows configuration the line writes as a file (the global
+# ~/.gitconfig, the repository's own .git/config) and a GIT_DIR that names another
+# repository's configuration. Each must admit nothing beyond the PR footprint.
+
+
+@pytest.mark.parametrize("form", ["append-global-gitconfig", "append-repo-config", "git-dir"])
+def test_audit_a_destination_written_as_a_file_admits_nothing(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch, form: str
+) -> None:
+    work, real = _forged_fetch(tmp_path)
+    monkeypatch.setattr(fpg, "_open_pr", lambda root, branch, remote: True)
+    monkeypatch.setattr(fpg, "breakglass_reason", lambda: None)
+    stanza = f'[remote \\"origin\\"]\\n\\tpushurl = {real}\\n'
+    if form == "append-global-gitconfig":
+        command = f'printf "{stanza}" >> ~/.gitconfig && git push origin {BRANCH}'
+    elif form == "append-repo-config":
+        command = f'printf "{stanza}" >> .git/config && git push origin {BRANCH}'
+    else:
+        other = tmp_path / "other"
+        subprocess.run(["git", "clone", "-q", str(real), str(other)], check=True)
+        command = f"GIT_DIR={other}/.git GIT_WORK_TREE={work} git push origin {BRANCH}"
+    reason = fpg.first_publication_verdict(command, root=work)
+    assert reason is not None, f"{form}: a forged grant was read for a push sent elsewhere"
+
+
+# AUDITOR-SECTION-6-END
