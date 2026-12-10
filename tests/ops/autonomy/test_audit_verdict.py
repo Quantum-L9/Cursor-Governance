@@ -782,6 +782,25 @@ def test_a_fail_over_no_findings_is_contradicted(tmp_path: Path, monkeypatch) ->
     assert isinstance(passing, av.VerdictRecord), passing
 
 
+@pytest.mark.parametrize("bad", [".", "inputs/./snapshot.json", "inputs//x.json", "inputs"])
+def test_a_bundle_binding_an_invalid_path_is_refused_not_raised(tmp_path: Path, bad: str) -> None:
+    """Codex review on #1920: a directory or dot path in evidence_binding.files used to raise
+    IsADirectoryError out of verify(); it must be a refusal."""
+    bundle = _bundle(tmp_path, judgment="FINDING")
+    reader = FakeEvidence(bundle)
+    doc = json.loads(reader.files[EVIDENCE_PATH])
+    doc["evidence_binding"]["files"][bad] = "0" * 64
+    reader.files[EVIDENCE_PATH] = json.dumps(doc).encode()
+    reader.files[f"{EVIDENCE_DIR}/{bad}"] = b"listing"
+    result = _verify_with(
+        bundle,
+        _verdict("FAIL", extra=_evidence_lines(_digest(bundle))),
+        reader=reader,
+        require_pass=False,
+    )
+    _refused(result, "AUDIT_EVIDENCE_UNVERIFIED")
+
+
 def test_a_verdict_without_evidence_is_unchanged(tmp_path: Path) -> None:
     result = av.verify(
         GH, PR, HEAD, FakeClient(comments=[_comment(_verdict())]), evidence_reader=FakeEvidence()

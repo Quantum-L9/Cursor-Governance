@@ -1117,8 +1117,14 @@ def _swarm_audit() -> Any:
 
 
 def _safe_relative(path: str) -> bool:
+    """A plain relative file path: no absolute root, no empty, ``.`` or ``..`` segment."""
     parts = path.split("/")
-    return bool(path) and not path.startswith("/") and ".." not in parts and "\\" not in path
+    return (
+        bool(path)
+        and not path.startswith("/")
+        and "\\" not in path
+        and all(part not in ("", ".", "..") for part in parts)
+    )
 
 
 def verify_skill_evidence(record: VerdictRecord, reader: EvidenceReader) -> Refusal | None:
@@ -1172,8 +1178,13 @@ def verify_skill_evidence(record: VerdictRecord, reader: EvidenceReader) -> Refu
                     f"{prefix}{rel} is absent at {evidence.commit}; the bundle binds it",
                 )
             target = root / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            except OSError as exc:  # a file/directory collision is malformed evidence
+                return Refusal(
+                    AUDIT_EVIDENCE_UNVERIFIED, f"{where} binds a path it cannot hold: {rel} ({exc})"
+                )
         try:
             errors = _swarm_audit().verify(root)
         except Exception as exc:  # noqa: BLE001 - a verifier fault verifies nothing
