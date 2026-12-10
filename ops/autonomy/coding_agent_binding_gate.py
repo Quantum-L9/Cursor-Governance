@@ -71,6 +71,7 @@ Operator breakglass (human/ops only, a reason, never a bare flag):
 
 from __future__ import annotations
 
+import ast
 import email
 import email.header
 import fnmatch
@@ -5254,14 +5255,160 @@ def _reaches_state_root(text: str, variables: dict[str, list[str]], here: Path) 
     return False
 
 
+#: Words that give an inline program a way to write, move its working directory, run a
+#: process, or reach a name built at run time. Matched as substrings, case-insensitively,
+#: so a spelling variant is still a match (audit #1828 sections 2-6, CTO decision: an
+#: inline program a swarm child runs is admitted only when it is provably read-only).
+_WRITE_CAPABLE = re.compile(
+    r"open|write|save|dump|put|flush|subprocess|system|popen|exec|spawn|fork|shutil|"
+    r"unlink|remove|rmdir|rename|replace|mkdir|makedirs|mknod|mkfifo|chmod|chown|utime|"
+    r"touch|truncate|link|copy|move|chdir|cwd|path|getattr|setattr|delattr|attrgetter|"
+    r"methodcaller|operator|__|importlib|eval|compile|globals|locals|vars|builtins|"
+    r"modules|ctypes|cffi|socket|tempfile|marshal|pickle|shelve|dbm|sqlite|codecs|"
+    r"decode|fromhex|chr|bytes|sendfile|splice|dup|kill|signal|file|\bio\b|dir|fs|"
+    r"child_process|require|qx|syscall|sysopen|`|>|\||&|\$\(",
+    re.IGNORECASE,
+)
+
+#: Modules a provably read-only Python one-liner may import: none of them opens a file,
+#: runs a process, or reaches an attribute by a name built at run time.
+_READ_ONLY_IMPORTS = frozenset(
+    {
+        "json",
+        "sys",
+        "re",
+        "math",
+        "collections",
+        "itertools",
+        "functools",
+        "textwrap",
+        "string",
+        "datetime",
+        "hashlib",
+        "statistics",
+        "pprint",
+        "difflib",
+        "fnmatch",
+        "typing",
+        "dataclasses",
+        "decimal",
+        "fractions",
+        "random",
+        "uuid",
+        "time",
+        "ast",
+        "tomllib",
+        "base64",
+        "binascii",
+        "unicodedata",
+        "heapq",
+        "bisect",
+        "enum",
+        "numbers",
+        "keyword",
+    }
+)
+
+
+def _inline_program(
+    command: list[str], stdin: str | None, segment: str, piped: str | None
+) -> tuple[bool, str | None]:
+    """(runs an inline program, its text or None when the command does not show it) for
+    an interpreter segment. A script file, ``-m <module>`` or an informational option is
+    no inline program."""
+    if not command or not _command_parse().is_interpreter(command[0]):
+        return False, None
+    argv: list[str] = [command[0]]
+    here_string = _here_string(segment)
+    for index, word in enumerate(command[1:], start=1):
+        if word == "<<<":
+            if index + 1 < len(command):
+                here_string = command[index + 1]
+            break
+        if word.startswith("<") or re.match(r"\d*>|&>", word):
+            break
+        argv.append(word)
+    if _INFORMATIONAL_OPTIONS.intersection(argv[1:]):
+        return False, None
+    program, _index = _interpreter_program(argv)
+    if program is None and len(argv) >= 3 and argv[1] in {"eval", "e"}:
+        program = argv[2]
+    if program is not None:
+        return True, program
+    if "-m" in argv[1:]:
+        return False, None
+    scripts = _non_options(argv[1:])
+    if scripts and scripts[0] != "-":
+        return False, None
+    for source in (stdin, here_string, piped):
+        if source is not None:
+            return True, source
+    return True, None
+
+
+def _inline_read_only(program: str, interpreter: str, options: list[str]) -> bool:
+    """True only when an inline program is provably read-only: no write-capable word, no
+    in-place edit option, and (for Python) only allowlisted imports. Never decided by
+    searching for the target a program might reach."""
+    if any(re.fullmatch(r"-[a-zA-Z]*i\S*", option) for option in options):
+        return False  # perl/ruby -i: edit files in place
+    if _WRITE_CAPABLE.search(program):
+        return False
+    if Path(interpreter).name.startswith("python"):
+        try:
+            tree = ast.parse(program)
+        except (SyntaxError, ValueError):
+            return False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or ""]
+            else:
+                continue
+            if any(name.split(".")[0] not in _READ_ONLY_IMPORTS for name in names):
+                return False
+    return True
+
+
+def _child_inline_decision(
+    words: list[str], stdin: str | None, segment: str, piped: str | None, law: str
+) -> Decision | None:
+    """A swarm child's inline program is undeterminable unless it is provably read-only:
+    refused by construction, never by searching for the claim store's spelling."""
+    command = _peel_launchers(list(words))
+    inline, program = _inline_program(command, stdin, segment, piped)
+    if not inline:
+        return None
+    name = Path(command[0]).name
+    if program is None:
+        return Decision(
+            False,
+            f"a swarm child's {name} program is not shown in the command, so what it "
+            f"writes cannot be determined; {law}",
+        )
+    if _inline_read_only(program, command[0], command[1:]):
+        return None
+    return Decision(
+        False,
+        f"a swarm child's inline {name} program can write, so where it writes cannot be "
+        f"determined; write files with the Edit or Write tool instead; {law}",
+    )
+
+
 def claim_store_bash_decision(
     command: str,
     cwd: Path,
     *,
     budget_s: float = BASH_DECISION_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
+    child: bool = False,
 ) -> Decision | None:
     """Refuse a Bash command, for every role, whose effect reaches the claim store.
+
+    For a swarm child (``child``) an inline interpreter program is admitted only when it
+    is provably read-only (``_inline_read_only``); any other is undeterminable and refused
+    by construction (audit #1828 sections 2-6, CTO decision).
 
     Judged by effect (audit #1828 F1/F2), not by the store's name: every write target the
     command shows is resolved the way the CTO write-target scan resolves it (quoting,
@@ -5294,6 +5441,10 @@ def claim_store_bash_decision(
         is_fed = _is_fed(segment, fed_segments)
         piped = _literal_stdout(*previous) if previous and is_fed else None
         previous = (segment, stdin)
+        if child:
+            inline = _child_inline_decision(words, stdin, segment, piped, law)
+            if inline is not None:
+                return inline
         for here in list(cwds):
             try:
                 targets = _segment_write_targets(
@@ -5930,7 +6081,10 @@ def evaluate(
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        claim_store = claim_store_bash_decision(str(command or ""), cwd)
+        child_probe = is_child if is_child is not None else roles.is_child
+        claim_store = claim_store_bash_decision(
+            str(command or ""), cwd, child=bool(child_probe(session_id))
+        )
         if claim_store is not None:
             return claim_store
         own_ids = (session_id or "", roles.remote_session_id())

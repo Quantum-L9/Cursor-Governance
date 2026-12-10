@@ -502,3 +502,43 @@ def test_a_command_that_reaches_the_claim_store_is_refused(tmp_path: Path, comma
 )
 def test_ordinary_work_near_the_store_is_not_refused(tmp_path: Path, command: str) -> None:
     assert gate.claim_store_bash_decision(command, tmp_path) is None
+
+
+# A swarm child's inline program is admitted only when provably read-only (audit #1828
+# sections 2-6, CTO decision): refused by construction, not by spelling the store.
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -c \"import json, sys; print(json.load(sys.stdin)['a'])\"",
+        'node -e "console.log(1 + 1)"',
+        "python3 -c \"import re; print(re.sub('a', 'b', 'abc'))\"",
+        "python3 ops/autonomy/l4_local.py status",
+        "python3 -m pytest -q tests",
+        "python3 --version",
+    ],
+)
+def test_a_child_read_only_inline_program_is_admitted(tmp_path: Path, command: str) -> None:
+    assert gate.claim_store_bash_decision(command, tmp_path, child=True) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -c \"open('build/x', 'w').write('x')\"",
+        "python3 - <<'PY'\nimport pathlib\npathlib.Path('x').touch()\nPY",
+        'python3 -c "import os; print(os.getcwd())"',
+        "perl -pi -e 's/a/b/' f.txt",
+        "ruby -e 'puts 1 > 0'",
+        "python3 -c \"import sys; sys.modules['o' + 's']\"",
+        "cat prog.py | python3",
+    ],
+)
+def test_a_child_inline_program_that_can_write_is_refused(tmp_path: Path, command: str) -> None:
+    ruling = gate.claim_store_bash_decision(command, tmp_path, child=True)
+    assert ruling is not None
+    assert not ruling.allow
+
+
+def test_the_child_inline_rule_does_not_reach_other_roles(tmp_path: Path) -> None:
+    command = "python3 -c \"open('build/x', 'w').write('x')\""
+    assert gate.claim_store_bash_decision(command, tmp_path) is None
