@@ -233,3 +233,33 @@ def test_audit_a_cto_cannot_delete_the_store_through_find_exec(tmp_path: Path) -
 
 
 # AUDITOR-SECTION-2-END
+
+
+# AUDITOR-SECTION-3-BEGIN (audit of #1828 @3ff7555eceb6b0efc0d2b602670fcec44637468c, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). The by-effect rule refuses a write it cannot determine
+# only when a word of that segment reaches ~/.l9. It never asks where the segment runs, or
+# what an environment assignment holds. A swarm child that first changes directory into
+# ~/.l9 (or into the store itself), or passes ~/.l9 through an environment variable, can
+# then write or delete the store from an inline program or xargs whose own words name
+# neither.
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"cd {CANONICAL_HOME} && python3 -c \"open('scratchpad-' + 'claims/111', 'w')"
+        ".write('sess-child')\"",
+        f"D={CANONICAL_HOME} python3 -c \"import os; open(os.environ['D'] + '/scratchpad-' + "
+        "'claims/111', 'w').write('sess-child')\"",
+        f"cd {CANONICAL_HOME} && perl -e 'unlink glob(\"scratchpad-claims/*\")'",
+        f"cd {CANONICAL_HOME}/scratchpad-claims && ls | xargs rm -f",
+    ],
+    ids=["cd-then-interpreter", "env-assigned-root", "cd-then-perl-glob", "cd-into-store-xargs"],
+)
+def test_audit_where_an_undeterminable_write_runs_is_judged_too(
+    tmp_path: Path, command: str
+) -> None:
+    assert not _child(command, tmp_path).allow
+
+
+# AUDITOR-SECTION-3-END
