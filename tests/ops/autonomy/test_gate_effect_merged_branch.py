@@ -417,3 +417,21 @@ def test_f3_inverted_an_unproven_value_is_refused_even_when_harmless(
     deps_repo: Path, tail: str
 ) -> None:
     assert not _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
+
+
+# Closure (#1740 audit F3, section 9): a module name is never a mutation root, and a module is
+# reached only through a one-segment call; anything else may be a shared module object.
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\nimport re\n\n\ndef test_builder_first() -> None:\n"
+        "    re.search = lambda *a, **k: None\n",
+        "\n\nimport textwrap\n\n\ndef test_builder_first() -> None:\n"
+        "    mod = textwrap.re\n    mod.search = lambda *a, **k: None\n",
+        "\n\nimport json\n\n\ndef test_builder_first() -> None:\n"
+        "    assert json.decoder.re.search('x', 'x')\n",
+    ],
+    ids=["trusted-module-root", "re-export-bound-locally", "deep-chain-call"],
+)
+def test_f3_closure_a_module_reached_beyond_one_call_is_refused(deps_repo: Path, tail: str) -> None:
+    assert not _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow

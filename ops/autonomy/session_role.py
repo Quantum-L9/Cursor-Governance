@@ -1573,8 +1573,9 @@ def _dependencies_unchanged(
                 return False
             wanted |= _used_names([node])
     tainted = _tainted_names(new, wanted)
+    modules = _module_names(new)
     for node in outside:
-        if ast.dump(node) not in accepted and _mutates_in_place(node, tainted):
+        if ast.dump(node) not in accepted and _mutates_in_place(node, tainted, modules):
             return False
     return True
 
@@ -1659,6 +1660,42 @@ def _mentions(node: ast.AST, names: set[str]) -> bool:
     return False
 
 
+def _module_names(tree: ast.Module) -> set[str]:
+    """Every name an import binds anywhere in ``tree`` (trusted or not): each is a module
+    object, or a value fetched from one, shared with every other user of that module."""
+    names: set[str] = set()
+    for inner in ast.walk(tree):
+        if isinstance(inner, ast.Import):
+            names.update((a.asname or a.name).split(".")[0] for a in inner.names)
+        elif isinstance(inner, ast.ImportFrom):
+            names.update(a.asname or a.name for a in inner.names)
+    return names
+
+
+def _exposes_module(node: ast.AST, modules: set[str]) -> bool:
+    """True when ``node`` uses a module name other than as the root of a one-segment call
+    (``json.loads(…)``). A module reached any other way (``textwrap.re``, the bare module,
+    ``string._re.search``) is the shared module object, or one it re-exports, and the gate
+    cannot prove which (#1740 audit F3, section 9: trusted modules are not closed)."""
+    parents: dict[int, ast.AST] = {}
+    for parent in ast.walk(node):
+        for child in ast.iter_child_nodes(parent):
+            parents[id(child)] = parent
+    for inner in ast.walk(node):
+        if not (isinstance(inner, ast.Name) and inner.id in modules):
+            continue
+        attr = parents.get(id(inner))
+        call = parents.get(id(attr)) if attr is not None else None
+        if not (
+            isinstance(attr, ast.Attribute)
+            and attr.value is inner
+            and isinstance(call, ast.Call)
+            and call.func is attr
+        ):
+            return True
+    return False
+
+
 def _bindings(tree: ast.Module) -> list[tuple[list[ast.AST], ast.AST | None]]:
     """Every (targets, value) binding anywhere in ``tree``; an import binds its name to its
     module (value None, judged by name below)."""
@@ -1711,11 +1748,14 @@ def _tainted_names(tree: ast.Module, wanted: set[str]) -> set[str]:
             if inner.level or (inner.module or "").split(".")[0] not in _TRUSTED_MODULES:
                 tainted.update(alias.asname or alias.name for alias in inner.names)
     bindings = _bindings(tree)
+    modules = _module_names(tree)
     changed = True
     while changed:
         changed = False
         for targets, value in bindings:
-            if value is None or not _mentions(value, tainted):
+            if value is None:
+                continue
+            if not (_mentions(value, tainted) or _exposes_module(value, modules)):
                 continue
             for target in targets:
                 for name in (n.id for n in ast.walk(target) if isinstance(n, ast.Name)):
@@ -1757,7 +1797,7 @@ def _mutation_targets(node: ast.stmt) -> list[ast.AST]:
     return targets
 
 
-def _mutates_in_place(node: ast.stmt, tainted: set[str]) -> bool:
+def _mutates_in_place(node: ast.stmt, tainted: set[str], modules: set[str]) -> bool:
     """True when ``node``, anywhere in it (a builder test body runs before the auditor's
     test too), can replace a dependency of the auditor's sections without binding its name
     (#1740 audit F3, judged by effect, failing closed):
@@ -1785,6 +1825,8 @@ def _mutates_in_place(node: ast.stmt, tainted: set[str]) -> bool:
     for inner in ast.walk(node):
         if isinstance(inner, ast.Attribute) and _INTROSPECTION_ATTR.match(inner.attr):
             return True
+    if _exposes_module(node, modules):
+        return True
     for target in _mutation_targets(node):
         for part in ast.walk(target):
             if isinstance(part, (ast.Attribute, ast.Subscript)) and _unsafe_root(part, tainted):
