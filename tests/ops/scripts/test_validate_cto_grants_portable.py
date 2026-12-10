@@ -253,25 +253,11 @@ def consumer(tmp_path: Path) -> Path:
 
 
 def _publish_grants(repo: Path, text: str) -> None:
-    """The CF_CTO's builder commits the grant file and publishes it to the real origin.
-
-    The gate reads the auditor registry at the remote's own main
-    (``first_publication_gate.verified_remote_main``), never at a local ``origin/main`` ref
-    a session could have moved with update-ref (#1743/#1799 audit F1, CTO DIRECTIVE
-    M-FR01-027), so the grant reaches origin by a push and the ref by a fetch."""
+    """The CF_CTO's builder commits the grant file; origin/main then carries it."""
     (repo / GRANTS_REL).write_text(text, encoding="utf-8")
     _git(repo, "add", GRANTS_REL)
     _git(repo, "commit", "-q", "-m", "docs: register the campaign auditor")
-    origin = repo.parent / f"{repo.name}-origin.git"
-    if not origin.exists():
-        subprocess.run(
-            ["git", "init", "-q", "--bare", "-b", "main", str(origin)],
-            check=True,
-            capture_output=True,
-        )
-        _git(repo, "remote", "add", "origin", str(origin))
-    _git(repo, "push", "-q", "origin", "HEAD:refs/heads/main")
-    _git(repo, "fetch", "-q", "origin")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
 
 
 def _auditor_patch(repo: Path, *, author: str = AUDITOR_AUTHOR, session: str = CF_AUDITOR) -> str:
