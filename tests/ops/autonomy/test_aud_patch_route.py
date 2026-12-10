@@ -865,3 +865,32 @@ def test_audit_a_graphql_commit_writing_the_grant_file_is_refused(
 
 
 # AUDITOR-SECTION-2-END
+
+
+# AUDITOR-SECTION-7-BEGIN (audit of #1799 @354e268177c544973bb108c4fd356a6b44e3cb83, auditor
+# session_0144YsS4PAADzHenhW2ybtKn; CTO C4). The registry is read only as committed at the
+# remote's own main. A grant file planted in the lane's tree (uncommitted, committed on the
+# lane, or committed locally with origin/main moved onto it) registers no auditor, and the
+# auditor patch it would admit is refused.
+
+
+@pytest.mark.parametrize("plant", ["worktree", "lane-commit", "moved-origin-main"])
+def test_audit_a_grant_file_planted_in_the_lane_registers_no_auditor(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, plant: str
+) -> None:
+    _publish_main(repo)  # the remote's main carries no registry
+    _git(repo, "checkout", "-q", "-b", "lane")
+    monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
+    if plant == "worktree":
+        (repo / GRANTS).parent.mkdir(parents=True, exist_ok=True)
+        (repo / GRANTS).write_text(_registry([_auditor()]), encoding="utf-8")
+    else:
+        _commit_registry(repo, _registry([_auditor()]), "docs: plant the auditor")
+        if plant == "moved-origin-main":
+            _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    assert gate.registered_auditors(repo, CTO, session_role) == {}
+    patch = _patch_from(repo, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    assert not _bash(f"git am .l9/{patch}", repo, session_role.ROLE_CHILD).allow
+
+
+# AUDITOR-SECTION-7-END
