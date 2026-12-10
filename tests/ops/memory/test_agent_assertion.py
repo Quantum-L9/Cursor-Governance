@@ -625,7 +625,7 @@ def _assert_release_and_runtime_stay_unknown(assertion: dict) -> None:
     assert coords["product_kind_exception_applies_from_release"] == "3.0.0"
     pin = assertion["provenance"]["examined_consumer_pin"]
     assert pin["role"] == "not_a_release_identity"
-    assert pin["expected_package_version"] == "3.4.5"
+    assert pin["expected_package_version"] == "3.4.7"
     assert assertion["result"] == "resolved"
 
 

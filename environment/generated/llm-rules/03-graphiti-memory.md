@@ -122,7 +122,7 @@ not a substitute MCP transport. A package that only knows stdio is
 `UPSTREAM_BLOCKED`. Live Auth0 and mobile proof stay UNKNOWN. Law:
 CANONICAL_LAW §8.10.
 Tag `v3.0.0` is deployed (2026-11-16). This repository's package pin is
-3.4.5 (`ops/config/memory-binding.json`; `pyproject.toml` / `uv.lock`). Do not
+3.4.7 (`ops/config/memory-binding.json`; `pyproject.toml` / `uv.lock`). Do not
 install another version in place of that pin.
 
 <!-- generated-from: rules/03-graphiti-memory.mdc; do-not-edit -->

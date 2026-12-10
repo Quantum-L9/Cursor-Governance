@@ -2905,3 +2905,36 @@ requirement. Applies L9-AUTONOMY-001 and L9-AUTONOMY-002 (read by id through
    inspection (step 1) and governing authority cannot establish. Investigate
    first; ask only for what remains unknown, and keep working on steps that do
    not depend on it. Guessing stays forbidden.
+
+<!-- MEMORY_RELEASE_347_V1 -->
+## 8.20 Memory release 3.4.7 (2026-12-10) — supersedes the 3.4.5 consumer pin recorded in `LAW_STRUCTURAL_CORRECTIONS_V1` item C7
+
+Append-only. §8.17 stays the historical record of the 3.4.0 pin, and
+`LAW_STRUCTURAL_CORRECTIONS_V1` item C7 stays the historical record of the
+3.4.5 pin. This section is the live package pin. It does not retag `v3.4.7`,
+does not republish the wheel, and does not put a database connection string in
+git. §8.16 item 3 (identity authority `d0d29272`) stays.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347`. Annotated tag `v3.4.7`, tag
+   object `158415b42f8737a9691b76e677228dc0ebe786fa`. Package
+   `l9-graphite-memory==3.4.7`, including the `postgres` extra at the same pin.
+2. **Wheel.** Official published artifact
+   `l9_graphite_memory-3.4.7-py3-none-any.whl`, sha256
+   `411a7769a22c269817d04cbe0c47e602f17d4a9019d7cb00b0029fa5bc22c5b1`.
+   Sdist `l9_graphite_memory-3.4.7.tar.gz`, sha256
+   `823baae28f93d1787be58221e1a2dd285306e0a81e9b74ecb95ccf856161000b`.
+   Publish run `48491482546`. PyPI and the GitHub release asset are the same
+   bytes, and both equal the memory release receipt
+   `docs/receipts/l9-memory-release-3.4.7.md`. `pyproject.toml` / `uv.lock` pin
+   that registry wheel. There is no path override.
+   `scripts/build_release_artifacts.sh` at `SOURCE_DATE_EPOCH=1784592000` is the
+   release recipe. `build_backend_constraint` is `setuptools==84.2.1`.
+3. **Contract.** `memory-control-plane/v1`, memory schema `2.2.0`, and
+   admission policy `memory-admission/v4` are unchanged.
+   `installed_record_digest` stays unpinned.
+4. **Store.** Cursor reaches the hosted Memory resource at
+   `https://memory.quantumaipartners.com/mcp`. Host `/readyz` reports
+   package `3.4.7` (production deploy l9-deploy run `48622463207`). This pin
+   does not migrate a ledger and does not publish a database port.
