@@ -48,6 +48,7 @@ Exit codes: 0 success, 1 state or telemetry error, 2 usage.
 from __future__ import annotations
 
 import argparse
+import contextvars
 import hashlib
 import json
 import os
@@ -1812,6 +1813,156 @@ def fix_first_findings(checks: Sequence[dict[str, str]]) -> list[str]:
     return findings
 
 
+def hold_findings(read: Callable[[], dict[str, Any]]) -> list[str]:
+    """CAMPAIGN_HOLD while the campaign's registry record is HELD; unreadable is never released."""
+    try:
+        record = read()
+    except Exception as exc:  # noqa: BLE001 - an unread hold is never a release
+        return [f"CAMPAIGN_HOLD_UNKNOWN: the campaign hold could not be read ({exc})"]
+    status = record.get("status")
+    if status == "absent":
+        return []
+    hold = record.get("hold")
+    if status != "ok" or not isinstance(hold, dict):
+        why = record.get("reason") or f"registry status {status}"
+        return [f"CAMPAIGN_HOLD_UNKNOWN: the campaign hold could not be read ({why})"]
+    if hold.get("held"):
+        return [f"CAMPAIGN_HOLD: the campaign is HELD since {hold.get('since') or 'unknown'}"]
+    return []
+
+
+def campaign_auditor_findings(
+    repo: str, pr: int, head: str, auditors: Sequence[str], client: Any
+) -> list[str]:
+    """Why the campaign auditor's verdict does not carry ``repo#pr`` at ``head`` (empty if it does).
+
+    Any well-formed ``AUDIT PASS|FAIL`` line at the head counts by its declared ``Auditor:``.
+    A FAIL by a campaign auditor refuses; so does the absence of a PASS by one of them.
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling module
+
+    try:
+        comments = list(client.issue_comments(repo, pr))
+    except Exception as exc:  # noqa: BLE001 - unreadable verdicts are never a PASS
+        return [f"CAMPAIGN_AUDITOR_UNREADABLE: {repo}#{pr} comments could not be read ({exc})"]
+    named = set(auditors)
+    passed = False
+    failed: list[str] = []
+    for comment in comments:
+        body = str(comment.get("body") or "")
+        line = audit_verdict._VERDICT_LINE.match(audit_verdict._first_line(body))
+        if line is None or line.group("sha") != head:
+            continue
+        if line.group("repo").lower() != repo.lower() or int(line.group("pr")) != pr:
+            continue
+        who = audit_verdict._AUDITOR_LINE.search(body)
+        auditor = who.group("value") if who else ""
+        if auditor not in named:
+            continue
+        if line.group("verdict") == "PASS":
+            passed = True
+        else:
+            failed.append(f"comment {comment.get('id')}")
+    out: list[str] = []
+    if failed:
+        out.append(
+            f"CAMPAIGN_AUDITOR_FAIL: a campaign auditor's AUDIT FAIL is at {head[:12]} "
+            f"({', '.join(failed)})"
+        )
+    if not passed:
+        out.append(
+            f"CAMPAIGN_AUDITOR_PASS_MISSING: no AUDIT PASS by {', '.join(sorted(named))} at "
+            f"{head[:12]}"
+        )
+    return out
+
+
+#: M-FR01-011: GitHub mergeable states under which a ready line never stands. "unknown" is
+#: GitHub still computing it: not proven mergeable, so not ready (L9-UNKNOWN-001).
+NOT_MERGEABLE_STATES = frozenset({"dirty", "behind", "blocked", "unknown"})
+#: The campaign's registered auditor sessions (M-FR01-011), beside campaign.json.
+AUDITORS_FILE = "auditors.json"
+AUDITORS_SCHEMA = "l9.cto-auditors/v1"
+
+
+def auditors_path(workspace: Path) -> Path:
+    return campaign_path(workspace).parent / AUDITORS_FILE
+
+
+def registered_auditors(workspace: Path) -> list[str]:
+    """The campaign's registered auditor sessions; empty when none is registered.
+
+    An unreadable or malformed file is an error, never "no auditor" (L9-UNKNOWN-001).
+    """
+    path = auditors_path(workspace)
+    if not path.exists():
+        return []
+    document = _read_json(path)
+    sessions = document.get("auditors") if isinstance(document, dict) else None
+    if (
+        not isinstance(document, dict)
+        or document.get("schema") != AUDITORS_SCHEMA
+        or not isinstance(sessions, list)
+        or not all(isinstance(item, str) and item for item in sessions)
+    ):
+        raise CampaignError(f"{path} is not a {AUDITORS_SCHEMA} document")
+    return list(sessions)
+
+
+def set_auditors(workspace: Path, sessions: Sequence[str]) -> list[str]:
+    """Register the campaign's auditor sessions (replacing any earlier registration)."""
+    load_campaign(workspace)  # only a campaign has auditors
+    unique = list(dict.fromkeys(s for s in sessions if s))
+    if not unique:
+        raise CampaignError("auditor set needs at least one --session")
+    _write_json(
+        auditors_path(workspace),
+        {
+            "schema": AUDITORS_SCHEMA,
+            "grants_permission": False,
+            "auditors": unique,
+            "updated_at": now_iso(),
+        },
+    )
+    return unique
+
+
+#: The campaign's ready gate for the ``ready_check`` in progress (M-FR01-003/011): the CLI sets
+#: it for one call, so ``ready_check``'s own parameters (pinned by test_cto_fix_first: no
+#: bypass parameter) stay unchanged. None outside a campaign CLI call: no campaign gate.
+READY_GATE: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "READY_GATE", default=None
+)
+
+
+def campaign_ready_gate(
+    verdict: dict[str, Any],
+    *,
+    auditors: Sequence[str] = (),
+    hold: Callable[[], dict[str, Any]] | None = None,
+    client: Any = None,
+) -> dict[str, Any]:
+    """``verdict`` refused under the campaign's own gates (CTO ANSWER M-FR01-003).
+
+    With ``hold`` (the campaign's registry record reader) a HELD campaign refuses the ready
+    line (CAMPAIGN_HOLD), and so does a hold that cannot be read (CAMPAIGN_HOLD_UNKNOWN).
+    With ``auditors`` (the campaign's auditor sessions) the AUDIT PASS at the live head must
+    be one of theirs, and a FAIL by one of them there refuses. A verdict with no live head
+    is left as it is (it is already refused).
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling module
+
+    head = verdict.get("head")
+    found = hold_findings(hold) if hold is not None else []
+    if auditors and isinstance(head, str) and head:
+        found += campaign_auditor_findings(
+            verdict["repo"], verdict["pr"], head, auditors, client or audit_verdict.GhRestClient()
+        )
+    if not found:
+        return verdict
+    return {**verdict, "ready": False, "findings": [*verdict["findings"], *found]}
+
+
 #: AUD-FRICTION F6 (CTO ANSWER): a PR whose base is not the default branch is never ready
 #: on its own; its base has no ruleset, so no required CI is declared for it.
 STACKED_ON_UNMERGED_BASE = "STACKED_ON_UNMERGED_BASE"
@@ -1896,7 +2047,14 @@ def ready_check(
         fix_first = [f"FIX_FIRST_CHECKS_UNREADABLE: {exc}"]
     else:
         fix_first = fix_first_findings(head_checks)
-    return {
+    # M-FR01-011: #1717 was reported READY while GitHub showed mergeable_state "dirty".
+    mergeable = pull.get("mergeable_state")
+    if mergeable in NOT_MERGEABLE_STATES:
+        fix_first.append(
+            f"MERGEABLE_STATE_{str(mergeable).upper()}: GitHub reports mergeable_state "
+            f"{mergeable!r} at {pull['head'][:12]}; merge the base or repair it first"
+        )
+    verdict = {
         "repo": repo,
         "pr": pr,
         "head": pull["head"],
@@ -1905,6 +2063,12 @@ def ready_check(
         "verdict_comment": result.verdict_comment,
         "grants_permission": False,
     }
+    gate = READY_GATE.get()
+    if gate is None:
+        return verdict
+    return campaign_ready_gate(
+        verdict, auditors=gate["auditors"], hold=gate["hold"], client=verdict_client
+    )
 
 
 # --------------------------------------------------------------------------
@@ -2269,6 +2433,56 @@ def invariant_lines(campaign: dict[str, Any]) -> list[str]:
     return lines
 
 
+#: PROTO-SWARM item 4: a child's ready line, ``CTO-STATUS: ready-to-merge <pr> <head sha>``
+#: as :func:`events_digest` prefixes it with ``<session> <time>``.
+_READY_STATUS_LINE = re.compile(
+    r"^(?P<session>\S+) \S+ CTO-STATUS:\s*ready-to-merge\s+"
+    r"(?:(?P<repo>[\w.-]+/[\w.-]+))?#?(?P<pr>[1-9][0-9]*)\s+(?:@\s*)?(?P<sha>[0-9a-fA-F]{7,40})\b"
+)
+
+
+def ready_head_mismatch_lines(
+    event_lines: Sequence[str], observations: dict[str, dict[str, Any]]
+) -> list[str]:
+    """READY_HEAD_MISMATCH for each campaign PR whose latest ready line names a stale head.
+
+    A ready line binds the head it names only (PROTO-SWARM item 4): when the live head
+    differs it is void, and is said every tick. A live head that could not be read is
+    READY_HEAD_UNKNOWN, never a match. A bare ``#N`` resolves to the one campaign PR with
+    that number; a ready line for a PR outside the campaign is not judged here.
+    """
+    latest: dict[str, tuple[str, str]] = {}
+    for line in event_lines:
+        match = _READY_STATUS_LINE.match(line)
+        if not match:
+            continue
+        number = match.group("pr")
+        if match.group("repo"):
+            key = f"{match.group('repo')}#{number}"
+        else:
+            keys = [k for k in observations if k.endswith(f"#{number}")]
+            if len(keys) != 1:
+                continue
+            key = keys[0]
+        if key in observations:
+            latest[key] = (match.group("sha").lower(), match.group("session"))
+    out: list[str] = []
+    for key in sorted(latest):
+        sha, session = latest[key]
+        head = str(observations[key].get("head") or "").lower()
+        if not head or observations[key].get("state") == "unknown":
+            out.append(
+                f"READY_HEAD_UNKNOWN {key} ready@{sha[:12]} ({session}): the live head could "
+                "not be read, so the ready line is not confirmed"
+            )
+        elif not head.startswith(sha):
+            out.append(
+                f"READY_HEAD_MISMATCH {key} ready@{sha[:12]} live@{head[:12]} ({session}): "
+                "the ready line is void at the live head; re-run ready-check"
+            )
+    return out
+
+
 def tick(
     workspace: Path,
     *,
@@ -2329,6 +2543,7 @@ def tick(
         )
     )
     liveness.extend(unanswered_question_lines(workspace, event_lines))
+    liveness.extend(ready_head_mismatch_lines(event_lines, observations))
     liveness.extend(invariant_lines(campaign))
     # PEC-VELOCITY (operator directive 2026-12-08: "don't let work that can be done sit
     # in que needlessly EVER"): every check-in computes the READY set of the /lcto-pec
@@ -3214,6 +3429,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_fill.add_argument("--dry-run", action="store_true", help="compute READY; launch nothing")
     p_fill.add_argument("--json", action="store_true")
 
+    p_auditor = sub.add_parser("auditor", help="the campaign's registered auditor sessions")
+    auditor_sub = p_auditor.add_subparsers(dest="auditor_command", required=True)
+    p_auditor_set = auditor_sub.add_parser("set", help="register the campaign's auditor(s)")
+    p_auditor_set.add_argument(
+        "--session", action="append", required=True, dest="sessions", help="repeatable"
+    )
+    p_auditor_set.add_argument("--json", action="store_true")
+    auditor_sub.add_parser("show", help="print the registered auditors").add_argument(
+        "--json", action="store_true"
+    )
+
     p_ready = sub.add_parser(
         "ready-check",
         help="refuse a ready-to-merge line unless AUDIT PASS is at the live head and every "
@@ -3221,6 +3447,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_ready.add_argument("--repo", required=True)
     p_ready.add_argument("--pr", required=True, type=int)
+    p_ready.add_argument(
+        "--auditor",
+        action="append",
+        default=[],
+        dest="auditors",
+        help="the campaign auditor session; its AUDIT PASS must be at the live head (repeatable)",
+    )
     p_ready.add_argument("--json", action="store_true")
 
     p_send = sub.add_parser("send", help="ledger of ids carried by ANSWER/DIRECTIVE sends (B1)")
@@ -3504,8 +3737,39 @@ def _run(args: argparse.Namespace) -> int:
         for line in result["idle_lines"] + pec_fill.wait_lines(result):
             print(line)
         return 0
+    if args.command == "auditor":
+        sessions = (
+            set_auditors(workspace, args.sessions)
+            if args.auditor_command == "set"
+            else registered_auditors(workspace)
+        )
+        if json_out:
+            _emit({"auditors": sessions})
+        else:
+            print("AUDITORS " + (", ".join(sessions) or "none registered"))
+        return 0
     if args.command == "ready-check":
-        verdict = ready_check(args.repo, args.pr)
+        hold_reader = None
+        if campaign_path(workspace).exists():
+            # M-FR01-003: a CTO HOLD in the registry refuses every ready line of the campaign.
+            held_campaign = load_campaign(workspace)
+            hold_repo = (
+                args.repo if args.repo in held_campaign["repos"] else held_campaign["repos"][0]
+            )
+
+            def hold_reader() -> dict[str, Any]:
+                return _claims().read_records(
+                    registry_rest(), repo=hold_repo, campaign=held_campaign["campaign"]
+                )
+
+        auditors = args.auditors or (
+            registered_auditors(workspace) if campaign_path(workspace).exists() else []
+        )
+        token = READY_GATE.set({"auditors": list(auditors), "hold": hold_reader})
+        try:
+            verdict = ready_check(args.repo, args.pr)
+        finally:
+            READY_GATE.reset(token)
         if campaign_path(workspace).exists():
             # #1446, CL8: a lane assigned on a brief is ready only with its published spec
             # bound and agreeing with that brief (or the divergence reconciled).

@@ -10,6 +10,14 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
+
+
+def _is_github_api(url: str) -> bool:
+    """True when the URL is an https request to api.github.com (host compared exactly)."""
+    parts = urlsplit(url)
+    return parts.scheme == "https" and parts.hostname == "api.github.com"
+
 
 ADAPTER = Path(__file__).resolve().parents[1]
 MODULE_PATH = ADAPTER / "infisical_mcp_server.py"
@@ -300,7 +308,7 @@ class InfisicalObservedReadinessTests(unittest.TestCase):
                         "universal_auth_login"
                         if url.endswith("/login")
                         else "capability_upstream"
-                        if url.startswith("https://api.github.com")
+                        if _is_github_api(url)
                         else "capability_secret_resolution"
                         if "/secrets/GITHUB_TOKEN?" in url
                         else "secret_metadata"
@@ -469,7 +477,7 @@ class InfisicalObservedReadinessTests(unittest.TestCase):
                             }
                         if channel == "capability" and "/secrets/GITHUB_TOKEN?" in url:
                             return {"secret": {"secretKey": "GITHUB_TOKEN", "secretValue": secret}}
-                        if channel == "capability" and url.startswith("https://api.github.com"):
+                        if channel == "capability" and _is_github_api(url):
                             return {"full_name": {"nested": ["prefix-" + secret + "-suffix"]}}
                         return fake(method, url, headers, body)
 
