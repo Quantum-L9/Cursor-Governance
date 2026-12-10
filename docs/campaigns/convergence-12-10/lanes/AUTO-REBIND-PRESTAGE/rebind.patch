@@ -34,7 +34,7 @@ index 6d2ac6f95..dbac13f5b 100644
  | `l9.projection/governance@1` | Authority, delegation, permissions, escalation |
  | `l9.projection/evidence-provenance@1` | Verified progress, receipts, truthful completion |
 diff --git a/governance/authority-bindings/operating-plane-v2.yaml b/governance/authority-bindings/operating-plane-v2.yaml
-index 35ff75d0d..9204c3f78 100644
+index 35ff75d0d..4d55d7e62 100644
 --- a/governance/authority-bindings/operating-plane-v2.yaml
 +++ b/governance/authority-bindings/operating-plane-v2.yaml
 @@ -5,8 +5,8 @@
@@ -63,16 +63,16 @@ index 35ff75d0d..9204c3f78 100644
 -  payload_schema: l9.projection.cursor-governance-operating-plane/v2
 -  # Quantum-L9/.github#196, squash-merged to main as 3dcdeaae355b6de08562993f705084d7a3714bfd.
 -  admitted_revision: '3dcdeaae355b6de08562993f705084d7a3714bfd'
-+  # CANDIDATE PIN (HOLD, not admitted): canonical-JSON digest of the @3 record at
-+  # Quantum-L9/.github main f45e1d3407ef0a21f407f4eb82ccff349b70a17a (#353 merged as 3e2f48f),
-+  # docs/candidates/autonomy-activation-successors/records/projection_profiles.append.yaml:75-185.
++  # PRE-ADMISSION PIN (not admitted): canonical-JSON digest of the @3 entry registered at
++  # Quantum-L9/.github#358 (v3.56.0) head 4a74376c2c5a42b5e1f94eed5370f5c655c9e3d6,
++  # semantics/projection_profiles.yaml:3797-3907.
 +  # Predecessor @2 (#196, 3dcdeaae, ADR-023): sha256:eeb6ccea…87c8. Re-pin steps:
 +  # docs/campaigns/convergence-12-10/lanes/AUTO-REBIND-PRESTAGE.md.
 +  profile_digest: 'sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026'
 +  payload_schema: l9.projection.cursor-governance-operating-plane/v3
-+  # CANDIDATE: the main revision carrying the unregistered candidate package; not admitted. On admission
++  # PRE-ADMISSION: the #358 head, not merged and not admitted. On admission
 +  # replace it with the admitted .github main SHA. (Predecessor @2: #196, 3dcdeaae.)
-+  admitted_revision: 'f45e1d3407ef0a21f407f4eb82ccff349b70a17a'
++  admitted_revision: '4a74376c2c5a42b5e1f94eed5370f5c655c9e3d6'
    source_classes:
      - vocabulary
      - capabilities
@@ -183,7 +183,7 @@ index b4fad130c..486da0b93 100644
    adapter: ops/scripts/operating_plane_v2_projection.py
    required: true
 diff --git a/governance/projection-bindings/technical-coordination.yaml b/governance/projection-bindings/technical-coordination.yaml
-index 9ac275028..a4b1bbb6c 100644
+index 9ac275028..24028035a 100644
 --- a/governance/projection-bindings/technical-coordination.yaml
 +++ b/governance/projection-bindings/technical-coordination.yaml
 @@ -5,8 +5,8 @@
@@ -205,9 +205,9 @@ index 9ac275028..a4b1bbb6c 100644
 -    # Admitted in Quantum-L9/.github v3.39.0 (ADR-036, #246, main f8e44d1).
 -    projection_profile_digest: sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036
 +    projection_profile_ref: l9.projection/technical-coordination@2
-+    # CANDIDATE PIN (HOLD, not admitted): Quantum-L9/.github main f45e1d3407ef0a21f407f4eb82ccff349b70a17a
-+    # (#353 merged as 3e2f48f, candidate package, not registered), canonical-JSON digest of the record at
-+    # docs/candidates/autonomy-activation-successors/records/projection_profiles.append.yaml:1-74.
++    # PRE-ADMISSION PIN (not admitted): Quantum-L9/.github#358 (v3.56.0) head
++    # 4a74376c2c5a42b5e1f94eed5370f5c655c9e3d6, canonical-JSON digest of the registered entry at
++    # semantics/projection_profiles.yaml:3723-3796.
 +    # On admission replace both digests below with the admitted catalog entries' digests
 +    # (docs/campaigns/convergence-12-10/lanes/AUTO-REBIND-PRESTAGE.md, re-pin steps).
 +    # Predecessor @1 (ADR-036, v3.39.0, main f8e44d1): sha256:68c2727e…c036.
@@ -219,7 +219,7 @@ index 9ac275028..a4b1bbb6c 100644
 -    projection_payload_schema: l9.projection.technical-coordination/v1
 -    composed_payload_schema: l9.composed-projection.technical-coordination/v1
 +    composition_profile_ref: l9.compose/technical-coordination@2
-+    # CANDIDATE PIN: main f45e1d34 docs/candidates/autonomy-activation-successors/records/composition_profiles.append.yaml:1-18.
++    # PRE-ADMISSION PIN: #358 4a74376c semantics/composition_profiles.yaml:522-539.
 +    # Predecessor @1: sha256:d41f63be…afb.
 +    composition_profile_digest: sha256:ecd851ecc7d25b01f639af245df544178b5a8bb495af6ee379559f37b1c5c3f2
 +    projection_payload_schema: l9.projection.technical-coordination/v2

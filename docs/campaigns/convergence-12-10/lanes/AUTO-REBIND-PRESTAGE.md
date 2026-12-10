@@ -17,7 +17,36 @@ CTO REBIND and CTO ANSWER (a) of 2026-12-10. Mode: coding-agent ACTIVE,
 `l9.projection/coding-agent-execution@1`, bundle `@acbd296b0714`, authority checkout
 `$HOME/.l9/authority/.github` at origin/main `f45e1d3407ef`.
 
-## 1. Candidate coordinates (on `Quantum-L9/.github` main, read-only)
+## 1. Successor coordinates
+
+### 1a. As registered in `.github#358` (v3.56.0 apply; open, not merged, not admitted)
+
+These are the coordinates the patch pins (CTO REBIND, 23:45Z). Read-only from
+`pull/358/head` at **`4a74376c2c5a42b5e1f94eed5370f5c655c9e3d6`** (`a8de607e` registers the
+successors, `25b301c7` cuts the v3.56.0 candidate record and proposes ADR-047). `.github` main is
+still `f45e1d34`.
+
+| Coordinate | Value | Source (#358 `4a74376c` path:line) |
+|---|---|---|
+| `l9.projection/technical-coordination@2` profile digest | `sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca` | `semantics/projection_profiles.yaml:3723-3796` |
+| `l9.compose/technical-coordination@2` profile digest | `sha256:ecd851ecc7d25b01f639af245df544178b5a8bb495af6ee379559f37b1c5c3f2` | `semantics/composition_profiles.yaml:522-539` |
+| `l9.projection/cursor-governance-operating-plane@3` profile digest | `sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026` | `semantics/projection_profiles.yaml:3797-3907` |
+| payload schemas | TC v2 `:3789`, compose v2 `composition_profiles.yaml:537`, OP v3 `:3903` | same files |
+| `L9-AUTONOMY-003` / `bounded_replanning` selectors | TC@2 `:3771` / `:3745`; OP@3 `bounded_replanning` `:3833` | `semantics/projection_profiles.yaml` |
+| Schema files (sha256 of file) | OP v3 `e753e133…`; TC v2 projection `c4dabccd…`; TC v2 composition `28661f29…` | `semantics/*.schema.yaml` |
+
+Each digest was computed with the producer's own `_canonical_digest` over the registered entry.
+The predecessors in the same files reproduce exactly (TC@1 `68c2727e…`, compose@1 `d41f63be…`,
+OP@2 `eeb6ccea…`).
+
+**Difference from the `docs/candidates` package (§1b):** none in any profile digest, payload
+schema or selector. The TC v2 projection and composition schema files differ (`4848c822…` →
+`c4dabccd…`, `a27f4fea…` → `28661f29…`) because they were re-rendered at the #358 base. The
+pack's README predicted this: their `derivation.candidate_digest` binds the authority revision.
+The OP v3 schema is unchanged. No Cursor-Governance binding pins a schema file hash, so the
+patch needs no change for it.
+
+### 1b. Earlier candidate package (history)
 
 #353 merged to `.github` main as `3e2f48f`. The coordinates are cited at main
 **`f45e1d3407ef0a21f407f4eb82ccff349b70a17a`**, which follows the v3.55.0 admission through
@@ -59,8 +88,8 @@ The invariants themselves are on `.github` (`semantics/invariants.yaml:324` 001,
 
 ## 2. What the patch changes
 
-`rebind.patch`: base Cursor-Governance `b56447378dd0`, 18 files, sha256
-`f5ec002aa69756b2aefe02a75b64486cc8e7e726d7f85f56e55e3c743878eb31`. `git apply --check`
+`rebind.patch`: base Cursor-Governance `b3d95ef24855` (this branch after merging `main`), 18 files, sha256
+`849527923cd20424eff8c3a4f47158f93f454b7347da100ee657480ef1b5afb4`, pinned to `.github#358` `4a74376c` (§1a). `git apply --check`
 passes on this branch's tree.
 
 | Item | File | Change |
@@ -110,26 +139,32 @@ Not in the patch:
 registers `technical-coordination@2` and `cursor-governance-operating-plane@3`, and
 `semantics/composition_profiles.yaml` registers `compose/technical-coordination@2`. That means
 the FND-A5 application (`PACK/README.md:90`), the release record and the owner's ADMIT are all
-on main. The candidate-package merge (`3e2f48f`) is not that event.
+on main. The candidate-package merge (`3e2f48f`) is not that event. Concretely: `.github#358`
+(v3.56.0) merges to main and the owner admits it (ADR-047).
 
-Inputs from the CTO relay: the admitted `.github` main SHA `<ADM>`, and the admission ADR id
-and release version. Compute each admitted digest yourself with the producer's
-`_canonical_digest` over the registered entry at `<ADM>`.
+**Short form:** bump the `.github` coordinate from the #358 head `4a74376c` to #358's merge
+commit `<ADM>`, swap any digest that changed, regenerate, done. The patch already pins every
+digest to the entries registered in #358 (§1a). If #358 merges unchanged, steps 2's digest
+fields stay as they are and only `<ADM>`, the decision records and the comments change.
+
+Inputs from the CTO relay: `<ADM>`, the admission ADR id and the release version. Recompute
+each digest with the producer's `_canonical_digest` over the registered entry at `<ADM>`, and
+compare it with §1a.
 
 1. **Apply the patch** on a branch off current `origin/main`:
    `git apply docs/campaigns/convergence-12-10/lanes/AUTO-REBIND-PRESTAGE/rebind.patch`.
-   If `cto_mode.py` or `MODE.yaml` moved since `b56447378dd0`, use `git apply -3`, merge by
+   If `cto_mode.py` or `MODE.yaml` moved since `b3d95ef24855`, use `git apply -3`, merge by
    hand, and keep each hunk's meaning.
-2. **Swap the digests and the revision:**
+2. **Bump the coordinate to `<ADM>`, swap any changed digest:**
    - `governance/projection-bindings/technical-coordination.yaml`: set
      `projection_profile_digest` and `composition_profile_digest` to the admitted values.
      Uncomment the two `admission.decisions` templates and fill `candidate_digest`,
      `admitted_revision: <ADM>`, `decided_at` and `authority_ref` (which must cite
-     `Quantum-L9/.github ADR-NNN`, rule G29). Drop the `CANDIDATE PIN` comments. Change
+     `Quantum-L9/.github ADR-NNN`, rule G29). Drop the `PRE-ADMISSION PIN` comments. Change
      `version: 2.0.0-candidate` to `2.0.0`.
    - `governance/authority-bindings/operating-plane-v2.yaml`: set `upstream.profile_digest` to
      the admitted OP@3 value and `upstream.admitted_revision` to `<ADM>`. Uncomment and fill the
-     OP@3 decision template the same way. Drop the `CANDIDATE` comments and drop `-candidate`
+     OP@3 decision template the same way. Drop the `PRE-ADMISSION` comments and drop `-candidate`
      from the version.
 3. **Regenerate** with the owning generator, at the compiler revision CI pins:
 
@@ -147,7 +182,7 @@ and release version. Compute each admitted digest yourself with the producer's
 4. Run the §5 targeted tests, then `make pr`. CI's bundle verify and trusted replay run against
    `<ADM>`.
 
-If an admitted digest equals the candidate digest in §1, its field does not change in step 2.
+If an admitted digest equals the §1a digest, its field does not change in step 2.
 
 ## 4. Rehearsal (scratch only, not committed)
 
