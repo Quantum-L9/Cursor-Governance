@@ -40,6 +40,21 @@ Configuration the push command sets for its own run can also move it. That cover
 the remote's URLs, URL rewrites or includes. With any such override, nothing is admitted
 beyond the PR's own footprint (F4, `_destination_overrides`).
 
+Later rounds narrowed further local forms. F5-F7 accept only a bare `git push` line
+(`_line_destination_overrides`). F8 and F9 limit the remote's configured section to one
+`url` and its `fetch` refspecs, refuse URL rewrites of it and a `push.default` beyond
+`simple`/`current`, refuse named transport-changing environment, and read main without
+those overrides. F10 resolves the remote of a push with no remote word as git does, and
+reads history without replace refs, refusing while replace refs or grafts exist.
+
+## Boundary
+
+This gate is an accident barrier; the server-side ruleset and token scope are the
+security boundary. It judges what it can read locally and makes no completeness claim.
+Residual local forms remain, for example other configuration, environment or tooling that
+changes transport or history, and processes outside the judged command. Closing those
+belongs to the server-side rules, not to further local spelling checks.
+
 ## Acceptance
 
 - Allow: `tests/ops/autonomy/test_fr_m2_lane_remediation.py::test_a_granted_auditor_test_file_is_admitted_on_the_lane_pr`, `test_a_file_under_a_granted_directory_is_admitted`, `test_an_auditor_session_is_admitted_by_its_own_grant`.
