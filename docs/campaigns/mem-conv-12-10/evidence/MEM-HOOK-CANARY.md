@@ -16,9 +16,14 @@ Status: **NOT RUN — waiting for the CTO's `GATE` (MEM-REBIND-347, CG pin 3.4.7
 
 ## Method
 
-- **Entry points.** S7/S5: the registered Claude `SessionEnd` command
-  (`l9_hook_exec.sh --class observer session_end_close.py`) fed this session's
-  SessionEnd payload on stdin. P6/P5: this lane PR's first `make pr`.
+- **Entry points (CTO ANSWER MCV-D3).** After `GATE`, `origin/main` at the
+  MEM-REBIND-347 merge is merged into the lane branch. S7/S5: the registered Claude
+  `SessionEnd` command form (`l9_hook_exec.sh --class observer session_end_close.py`),
+  run from the lane worktree `/root/.l9/gov-worktrees/claude-code__mem-hook-canary`
+  at that bound revision, fed this session's SessionEnd payload on stdin. P6/P5:
+  this lane PR's first `make pr`, from the same worktree. The shared governance
+  clone `$HOME/.cursor-governance` is not fast-forwarded. Each run records its path
+  and `git rev-parse HEAD`.
 - **Switch hygiene.** Each canary command sets its switch inline for that one
   process only. Every other command is shown with the switch unset (`env | grep`).
 - **Token count (§8.15).** The hook transport issues no log line per token, and
@@ -30,7 +35,11 @@ Status: **NOT RUN — waiting for the CTO's `GATE` (MEM-REBIND-347, CG pin 3.4.7
   request: the OIDC discovery GET (at most once per process,
   `ops/memory/hosted_hook_transport.py` `_token_endpoint`) plus token POSTs.
   Method validated against `curl https://memory.quantumaipartners.com/readyz`
-  (one SNI ClientHello observed).
+  (one SNI ClientHello observed). Accepted by the CTO (MCV-D3) with these limits:
+  it counts issuer **connections**, not tokens; each process that requests a token
+  also makes one discovery request, so tokens = issuer connections minus one
+  discovery per token-requesting process; it cannot see whether the issuer granted
+  or refused a request.
 - **Read-back.** By receipt id through a sanctioned read route only; never the
   operator CLI `write`/`ingest`, never the provider.
 
