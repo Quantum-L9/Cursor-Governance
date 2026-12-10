@@ -5275,7 +5275,11 @@ _EXTRA_INLINE_INTERPRETERS = frozenset({"lua", "luajit", "osascript", "tclsh", "
 #: command or write a file; one that names any of them can.
 _AWK = frozenset({"awk", "gawk", "mawk", "nawk", "busybox-awk"})
 _AWK_EFFECT = re.compile(r"system|>|\||getline|@include|@load")
-_AWK_CODE_OPTIONS = frozenset({"-f", "--file", "-i", "--include", "-l", "--load", "-E", "--exec"})
+#: The only awk options the rule admits, each taking one value (attached or the next word):
+#: ``-F`` (field separator) and ``-v`` (variable). Any other option, every ``-W…`` and
+#: ``--…`` form included, may load a program file or extension and is refused (audit
+#: #1828 section 9: mawk ``-W exec <file>``).
+_AWK_INERT_VALUED_OPTIONS = frozenset({"-F", "-v"})
 
 #: Exact commands a swarm child may run although they carry an inline program, matched as
 #: whole strings. Deliberately empty: no inline program is admitted by judging its text.
@@ -5321,12 +5325,24 @@ def _runs_inline_program(command: list[str]) -> bool:
 
 
 def _awk_can_act(command: list[str]) -> bool:
-    """True when an awk segment can run a command or write a file: a program file or an
-    extension it loads (which the gate does not see), or a program naming an effect."""
-    if any(word.split("=", 1)[0] in _AWK_CODE_OPTIONS for word in command[1:]):
-        return True
-    operands = [word for word in command[1:] if not word.startswith("-")]
-    program = operands[0] if operands else ""
+    """True when an awk segment can run a command or write a file. Options are an
+    allowlist (``_AWK_INERT_VALUED_OPTIONS`` and ``--``); any other option may load code
+    the gate does not see. The program is the first operand and is refused when it names
+    an effect, or when there is none."""
+    args = command[1:]
+    index = 0
+    while index < len(args):
+        word = args[index]
+        if word == "--":
+            index += 1
+            break
+        if not word.startswith("-") or word == "-":
+            break
+        option = word[:2]
+        if option not in _AWK_INERT_VALUED_OPTIONS:
+            return True
+        index += 1 if len(word) > 2 else 2
+    program = args[index] if index < len(args) else ""
     return bool(_AWK_EFFECT.search(program)) or not program
 
 
