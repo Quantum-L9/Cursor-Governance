@@ -19,6 +19,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import coding_agent_binding_gate as binding  # noqa: E402
 import first_publication_gate as fpg  # noqa: E402
