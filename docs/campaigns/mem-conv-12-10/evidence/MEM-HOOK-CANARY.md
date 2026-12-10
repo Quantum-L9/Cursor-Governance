@@ -139,3 +139,15 @@ Status: **GATE MCV-G2 received 2026-12-10T22:26Z. S7 FAIL, S5 PASS (refusal path
 - Read-back: not possible; the record has no hosted receipt id.
 - Side observation (not a fix in this lane): the `make pr` line says the Stop hook "will ask for it", while SessionStart states the Stop
   hook "drains them itself and never asks you for them".
+
+## Interpreter versions at each canary (CTO ANSWER MCV-D6)
+
+These were checked after the runs, from the install time of each package's `dist-info` directory (`stat`, 2026-12-10T22:46Z). Neither canary
+ran on a 3.4.5 interpreter.
+
+| Interpreter | Installed | `dist-info` mtime | Canary that used it | Canary time |
+|---|---|---|---|---|
+| `$HOME/.cursor-governance/.venv` | `l9_graphite_memory-3.4.7.dist-info` | 2026-12-10 22:26:42Z (binding self-heal after the pin move) | S7/S5 (`l9_hook_exec.sh:777`) | 22:28:04Z |
+| `/root/.l9/gov-worktrees/claude-code__mem-hook-canary/.venv` | `l9_graphite_memory-3.4.7.dist-info` | 2026-12-10 22:29:56Z (synced by `make pr` preparation, 4 s after it started) | P6/P5 publish write (`ops/hooks/pr_publish_memory_write.py` `_interpreter`: own root's `.venv` first) | write 22:31:24Z |
+
+Earlier in the session, before GATE (19:24Z), the worktree interpreter was 3.4.5 (`pip show`). That state did not reach either canary.
