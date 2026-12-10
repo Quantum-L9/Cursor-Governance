@@ -21,7 +21,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
-import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -115,25 +115,25 @@ def check(repo_root: Path) -> int:
 
 
 def write(repo_root: Path) -> int:
-    """Write the manifest atomically, preserving an existing file's mode."""
+    """Write the manifest atomically, preserving an existing file's mode.
+
+    The manifest is a git-tracked, credential-free projection. A fresh file
+    takes the process umask like any other checkout file; an existing file's
+    mode is copied, never re-derived from a hard-coded mask (code-scanning
+    #626/#627 flagged the former literal 0o644).
+    """
     path = manifest_path(repo_root)
     rendered = render(repo_root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    mode = 0o644
-    if path.exists():
-        mode = path.stat().st_mode & 0o777
     temporary = path.with_suffix(path.suffix + ".tmp")
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            fd = -1
+        with temporary.open("w", encoding="utf-8", newline="\n") as handle:
             handle.write(rendered)
+        if path.exists():
+            shutil.copymode(path, temporary)
     except BaseException:
-        if fd >= 0:
-            os.close(fd)
         temporary.unlink(missing_ok=True)
         raise
-    os.chmod(temporary, mode)
     temporary.replace(path)
     print(f"WROTE — {path} ({len(rendered.splitlines())} lines)")
     return 0

@@ -5772,6 +5772,7 @@ def _restore_refused_run(
     """
     import os
     import shutil
+    import stat
 
     unrestorable: list[str] = []
     # The pre-run index first (audit #1691): a refused generator that `git add`ed its
@@ -5815,7 +5816,8 @@ def _restore_refused_run(
             if snapshot[0] == "file":
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(snapshot[1])
-                os.chmod(path, snapshot[2])
+                # Restore the captured permission bits, never world-write (FIND-SEMGREP #2601).
+                os.chmod(path, stat.S_IMODE(snapshot[2]) & ~stat.S_IWOTH)
             elif snapshot[0] == "link":
                 path.parent.mkdir(parents=True, exist_ok=True)
                 os.symlink(snapshot[1], path)
