@@ -20,15 +20,23 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import session_role  # noqa: E402
+from launch_record_fixture import (  # noqa: E402
+    commission_input,
+    commission_response,
+    launched_seed,
+)
 
 HOOK = ROOT / "environment/agents/adapters/claude-code/hooks/session_assignment_posttool.py"
 HOST = "host-session-1"
 REMOTE = "session_auditor"
 CTO = "session_cto"
 PR = "Quantum-L9/Cursor-Governance#4242"
-SEED = f"CTO ASSIGN A9 [M-A9].\n\nBrief-Kind: auditor\nLane-PR: {PR}\n# Lane A9 audit\n"
+SEED_BODY = f"CTO ASSIGN A9 [M-A9].\n\nBrief-Kind: auditor\nLane-PR: {PR}\n# Lane A9 audit\n"
+# CG#1623: the seed a commissioned CTO launches ends in its launch record.
+SEED = launched_seed(SEED_BODY, CTO)
 SEED_UUID = "2fa0df67-0000-4000-8000-000000000001"
 
 
@@ -111,6 +119,10 @@ def _assigned_auditor(env: Path, *, parent: str = CTO, seed: str = SEED) -> Host
     session_role.register_auditor(CTO)
     host = Host(env)
     _observe(host.call(session_role.SESSION_TOOL, {}, _session_response(parent)))
+    # CG#1623: the auditor reads its parent's commissioning event from the server.
+    _observe(
+        host.call(session_role.ASSIGNMENT_TOOL, commission_input(parent), commission_response())
+    )
     _observe(
         host.call(
             session_role.ASSIGNMENT_TOOL,
@@ -137,6 +149,7 @@ def test_the_hook_entrypoint_records_from_a_real_payload(env: Path) -> None:
     host = Host(env)
     for payload in (
         host.call(session_role.SESSION_TOOL, {}, _session_response()),
+        host.call(session_role.ASSIGNMENT_TOOL, commission_input(CTO), commission_response()),
         host.call(session_role.ASSIGNMENT_TOOL, {"session_id": REMOTE}, _event_response()),
     ):
         # The real hook entrypoint, in a subprocess whose account-home locator points at

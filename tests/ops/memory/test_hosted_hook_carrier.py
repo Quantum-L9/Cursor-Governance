@@ -247,7 +247,9 @@ def test_the_override_is_decided_before_any_credential_is_bound() -> None:
     assert asked == []
 
 
-def test_hook_credentials_are_listed_and_bind_only_when_their_values_exist() -> None:
+def test_hook_credentials_are_listed_and_bind_only_when_their_values_exist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The committed mirror lists both names (2026-11-20, lane MEM-HOOK).
 
     Listing makes the names bindable without the live list; the carrier is
@@ -262,7 +264,10 @@ def test_hook_credentials_are_listed_and_bind_only_when_their_values_exist() -> 
     if secrets not in sys.path:
         sys.path.insert(0, secrets)
     import capability_bind as bind
+    import infisical_cli_login
 
+    # An explicit empty mapping must not inherit this machine's identity file.
+    monkeypatch.setattr(infisical_cli_login, "file_identity", lambda: None)
     bind.remember_vault_names(frozenset())
     bind.reset_cache()
     try:

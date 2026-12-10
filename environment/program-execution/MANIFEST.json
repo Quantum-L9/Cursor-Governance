@@ -2191,11 +2191,11 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "b39e42b98cd83b64bec0e7a98b263198e52672f417ffe2cccb3841d00a9ab517"
+      "sha256": "0296cc7c76b40796a99b009af259843efce848dde1e05bdef8971035435a0858"
     },
     {
       "path": "scripts/context7_stack_proof.py",
-      "sha256": "87fbb189c9bbbdfadca2cbe84910753b15b4b2b8fddcba88d36ad3ca481acada"
+      "sha256": "7fd5fa735b6791a6ae4faa40e14114474de02729114284f9183ff5f1bf86c524"
     },
     {
       "path": "scripts/evidence_causality.py",
@@ -2292,6 +2292,10 @@
     {
       "path": "scripts/tests/pe_prepare_bench.py",
       "sha256": "8168c60f751ab950034ccbdc7a5e3dba903f6b5bde38ebe0c2b59f6353fc4685"
+    },
+    {
+      "path": "scripts/tests/test_acceptance_binding.py",
+      "sha256": "cb529ad593d198c0ba94dab920b4b583b2b3c3355bdbe5482332bc8de2a5f9c0"
     },
     {
       "path": "scripts/tests/test_activation_receipt.py",
@@ -2519,7 +2523,7 @@
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes.py",
-      "sha256": "0cf79ad18c986151d425306b903fdff39db62f904acd9c9096e11ad591bad850"
+      "sha256": "6515df36d21d9c13fdf275b1df70287330e4184f5917e46ac3d93cc706515533"
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes_audit.py",
@@ -2679,7 +2683,7 @@
     },
     {
       "path": "templates/campaign-source-v2/CAMPAIGN_SOURCE.yaml",
-      "sha256": "b91551c8fe6ff10369687adb84e7f9e048074c172d9e431977079d129e5def63"
+      "sha256": "46d49e9114560a0a6b59a45b6a6909bfcad22c85a4ff1d34a24d4f32d311f88b"
     },
     {
       "path": "templates/campaign-source-v2/README.md",
