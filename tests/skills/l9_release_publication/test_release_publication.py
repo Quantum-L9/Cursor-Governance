@@ -502,3 +502,24 @@ def test_non_release_prompts_do_not_route_here(prompt):
 def test_memory_prompts_still_route_to_the_memory_skill():
     decision = _route("hydrate l9-graphiti-memory decisions")
     assert decision is not None and decision["primary"] == "l9-graphiti-memory"
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1837 @cd5789e7cec24ba38ff5c97f8505ae5e72f3550f, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). Lane C added the bare word "release" to the route's
+# required_any and positive_signals. Prompts that are about a CI job or a workflow named
+# release, not a request to cut one, now route here. At main (86db90c8) they routed nowhere.
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "the release job failed in CI, investigate",
+        "debug why the release workflow is red on main",
+    ],
+)
+def test_audit_a_ci_investigation_does_not_route_to_the_release_skill(prompt):
+    decision = _route(prompt)
+    assert decision is None or decision["primary"] != "l9-release-publication", decision
+
+
+# AUDITOR-SECTION-END
