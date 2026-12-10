@@ -1,5 +1,48 @@
 # **Graphiti Memory — the missing shared intelligence layer of the CTO swarm**
 
+## Status at 2026-12-10 (campaign mem-conv-12-10)
+
+Each fact verified on 2026-12-10 over `gh api` and `curl` (lane MEM-DOCS-NARROW,
+[`../../mem-conv-12-10/lanes/MEM-DOCS-NARROW.md`](../../mem-conv-12-10/lanes/MEM-DOCS-NARROW.md)).
+
+### DONE
+
+| Item | Evidence |
+|---|---|
+| Memory 3.4.7 tagged | annotated tag `v3.4.7` (object `158415b4`, 2026-12-10T00:56:10Z) → `f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347` |
+| 3.4.7 admission receipt | [l9-graphiti-memory#316](https://github.com/Quantum-L9/l9-graphiti-memory/pull/316), merged 2026-12-10T00:48:28Z as `65eae883` (`docs/receipts/l9-memory-release-3.4.7.md`) |
+| PyPI publish | l9-graphiti-memory `publish.yml` run [48491482546](https://github.com/Quantum-L9/l9-graphiti-memory/actions/runs/48491482546) on `v3.4.7`, success |
+| GitHub Release v3.4.7 | `release.yml` run [48609663167](https://github.com/Quantum-L9/l9-graphiti-memory/actions/runs/48609663167), success; release published 2026-12-10T17:54:18Z by `github-actions[bot]` with three assets (wheel, sdist, `SHA256SUMS`) |
+| Release container | `release-container.yml` run [48609983398](https://github.com/Quantum-L9/l9-graphiti-memory/actions/runs/48609983398) on `v3.4.7`, success |
+| Production deploy | Quantum-L9/l9-deploy `deploy-dispatch.yml` run [48622463207](https://github.com/Quantum-L9/l9-deploy/actions/runs/48622463207) (validate, authorize, deploy: success); its deployment receipt `sha256:75c98de0…` records `environment: production`, `source_commit_sha: f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347`, `status: PASS` |
+| Live service | `GET https://memory.quantumaipartners.com/readyz` at 2026-12-10T19:44:18Z: `status: complete`, `package_version: 3.4.7`, schema `2.2.0`, store `postgres` healthy, graph enabled, healthy and ready |
+| Corpus projection | [l9-graphiti-memory#317](https://github.com/Quantum-L9/l9-graphiti-memory/pull/317), merged as `9fb992c2`: canonical repository corpus projected to `.github` authority `55eb7aadb9b0` |
+| Release-runner onboarding | [l9-graphiti-memory#315](https://github.com/Quantum-L9/l9-graphiti-memory/pull/315), merged as `383efa4b`, with the `CHANGELOG.md` 3.4.7 section |
+
+### IN FLIGHT
+
+| Step | Lane | State |
+|---|---|---|
+| Cursor-Governance pin 3.4.5 → 3.4.7 | MEM-REBIND-347 | No pull request open at the time of writing; `ops/config/memory-binding.json` on main still reads `expected_package_version: 3.4.5` |
+
+### REMAINING (Convergence-Day order)
+
+| Step | Owner | Blocker |
+|---|---|---|
+| (a) Effective grants, 62 read / 60 write: **UNKNOWN** | operator (CNV-6) | needs an authenticated `memory.health` / capabilities read through the L9-Memory connector |
+| (b) Hook qualification canaries S5, S7, P5, P6 | lane MEM-HOOK-CANARY | starts after the MEM-REBIND-347 rebind |
+| (b) Cursor SessionEnd canary | not assigned in mem-conv-12-10 | GAP: no Cursor surface in this campaign |
+| (b) Operator records S8, P7 | operator | — |
+| (c) Activate qualified surfaces one at a time | not assigned in mem-conv-12-10 | needs (b) and the operator records |
+| (d) Retrieval reaches cognition | not assigned in mem-conv-12-10 | needs the L9-Memory connector (CNV-6) in a freshly launched session |
+| (e) One cross-agent handoff by record id | not assigned in mem-conv-12-10 | needs the L9-Memory connector (CNV-6) in a freshly launched session |
+| (f) MEM-GQ1 phase 2 (C1 `l9_graph_reader`) | operator | — |
+
+Everything below is the original briefing as merged in #1848 (`915e7360`), kept for provenance; where a claim no
+longer holds, a dated blockquote under its heading says so.
+
+---
+
 I think your instinct is right, and the repository evidence supports a much more direct integration than I initially envisioned.
 
 **We should not require GAR to produce another PR every time a Coding Agent encounters an architectural question.** That would convert normal engineering collaboration into unnecessary repository transactions.
@@ -9,6 +52,11 @@ The distinction we need is between **resolving architectural uncertainty** and *
 Graphiti Memory can make the first nearly frictionless while preserving the governance required for the second.
 
 ## **1. Is Graphiti Memory ready?**
+
+> **Correction (2026-12-10):** the coordinates in the table below are superseded. The latest release is **3.4.7**
+> (tag `v3.4.7` on `f7e3df4f`, receipt l9-graphiti-memory#316), and production runs 3.4.7 (l9-deploy run
+> 48622463207; live `/readyz` reports `package_version: 3.4.7`). Cursor-Governance's binding still reads 3.4.5;
+> the rebind is lane MEM-REBIND-347. See the Status section above.
 
 There is considerably stronger evidence of readiness than the older repository documentation suggests.
 
@@ -265,6 +313,11 @@ P0
 
 **Hosted namespace authorization**
 
+> **Status (2026-12-10): still open.** Issue l9-graphiti-memory#269 is open. The derived hosted grant was written
+> to the secret store by l9-graphiti-memory#314 (merged 2026-12-09T23:59:38Z), and production was redeployed with
+> 3.4.7 (l9-deploy run 48622463207). Whether the grant is now effective is **UNVERIFIED**: it is REMAINING (a),
+> owner operator (CNV-6).
+
 [Issue #269](https://github.com/Quantum-L9/l9-graphiti-memory/issues/269?utm_source=chatgpt.com) documents a real Claude Code write refusal against a repository namespace, despite the corresponding governance registry assignment. A decision was consequently written into other namespaces.
 
 The hosted grant derivation and redeployment need to be verified. This directly affects cross-repository swarm handoffs.&#x20;
@@ -278,6 +331,9 @@ GitHub
 P0
 
 **Commissioned session attribution**
+
+> **Status (2026-12-10): still open.** No evidence of a resolution was found. Owner: not assigned in
+> mem-conv-12-10.
 
 The hosted OAuth contract can establish an actor through a verified subject/client binding. That does not automatically distinguish a particular GAR session from a Coding Agent or Auditor session using the same account connector.
 
@@ -293,6 +349,10 @@ P0
 
 **Execution-surface compatibility**
 
+> **Status (2026-12-10): still open.** Whether a freshly launched session loads the L9-Memory connector is
+> unproven; it is the blocker of REMAINING (d) and (e), owner operator (CNV-6). PEC worker qualification is outside
+> mem-conv-12-10, which runs under the operator mandate NO PEC.
+
 Claude Code's account connector depends on its active authentication mechanism. API-key sessions and third-party-provider sessions may not load it. PEC workers therefore need explicit qualification through their authorized client path.
 
 Do not assume that working memory in the Master CTO's session means every spawned specialist can access it.&#x20;
@@ -306,6 +366,10 @@ GitHub
 P1
 
 **Live graph and active-memory qualification**
+
+> **Status (2026-12-10): partly resolved.** Live `/readyz` (2026-12-10T19:44:18Z) reports the graph enabled,
+> healthy and ready; the active store and awareness bus are not selected. GRAPH-ON qualification is still open as
+> MEM-GQ1 phase 2 (C1 `l9_graph_reader`), owner operator (REMAINING (f)).
 
 Redis active memory, leases, presence and awareness-bus functionality exist in the implementation. However, the latest release receipt explicitly excludes live GRAPH-ON and production-composition qualification.
 
