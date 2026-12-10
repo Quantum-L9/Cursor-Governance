@@ -1,6 +1,7 @@
 # Lane CODING-AGENT-BIND — bind and invoke the existing Coding Agent skill
 
-Status: **HELD on a skill-policy decision** (CTO-QUESTION `skill-policy`). The
+Status: **HELD on an operator decision** (CTO-QUESTION `skill-policy` answered
+with option 2, which the platform refused; see section 1). The
 prompt rewording is drafted below and is not applied: applied today it would
 instruct every commissioned builder to take a step the host refuses.
 
@@ -42,6 +43,21 @@ The block is mechanical and sits in the host, not in L9 routing:
 | Projection | `~/.claude/skills/l9-coding-agent` → SSOT skill (present) | Installed and user-invocable as `/l9-coding-agent`; absent from the model's skill list. |
 | `skills/AUTONOMY_MANIFEST.yaml` (entry `l9-coding-agent`, reason "would hijack ordinary coding routing if auto-invoked; slash or explicit invoke only") | explicit_only | `ops/skill_routing/route_prompt.py` never scores it; routing only. |
 | Rule `l9-skill-routing` "campaign packet" | prose | Authorizes an explicit_only skill *by policy*; it does not lift the host's `disable-model-invocation`. A CTO brief may count as a campaign packet, but no packet reaches the Skill tool's check. |
+
+Option (2) of section 4, a seeded `/l9-coding-agent` invoke at commissioning,
+was then chosen by the master CTO with skill policy unchanged (CTO ANSWER
+`skill-policy`, 2026-12-10). The authorized test launch was refused by the
+platform before any session started. `create_session` refusal, verbatim:
+
+```text
+create_session: the new session's prompt can't open with "/" or a <system-reminder> tag, which Claude Code may read as a command. Open it with words instead, and say in plain words what to do.
+```
+
+So both routes are mechanically closed today: a builder cannot invoke the skill
+through the Skill tool (`disable-model-invocation`), and a CTO cannot seed the
+invoke as a builder's opening slash command (`create_session` prompt rule). The
+remaining options, removing `disable-model-invocation` or relaxing doc 02's
+"actual invocation" wording, are an operator decision routed by the master CTO.
 
 A swarm child also cannot take the error's own remedy ("ask the user"): its
 launch prompt forbids addressing the operator. And the error forbids
@@ -131,7 +147,8 @@ Making step 3 executable needs one of these, each outside a builder's authority:
    builder with an initial prompt that begins `/l9-coding-agent <brief>`, which
    the host treats as an explicit slash invoke. Only the commissioned builder
    gets the skill. This changes the CTO's dispatch template (cto_mode launch
-   spec) and is unproven here: a child cannot send itself a slash command.
+   spec). Chosen by the master CTO and **refused by the platform**: a
+   `create_session` prompt cannot open with "/" (section 1).
 
 Option 2 is the narrower one: it binds invocation to the commissioning boundary,
 which is where doc 02 puts it. Whichever is chosen, the wording in section 3
