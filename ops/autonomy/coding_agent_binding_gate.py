@@ -5290,10 +5290,10 @@ def _sets_interpreter_hook(words: list[str]) -> str | None:
 
 
 def _runs_inline_program(command: list[str]) -> bool:
-    """True when an interpreter segment runs program text rather than a script file the gate
-    can see: ``-c``/``-e``/``eval``, or a program read from stdin (a heredoc, a here-string,
-    a pipe, or input the command does not show). ``-m <module>``, a script path and an
-    informational option (``--version``) run no inline program."""
+    """True when an interpreter segment runs program text rather than a script file (which
+    the gate does not read): ``-c``/``-e``/``eval``, or a program read from stdin (a
+    heredoc, a here-string, a pipe, or input the command does not show). ``-m <module>``,
+    a script path and an informational option (``--version``) run no inline program."""
     if not command:
         return False
     name = Path(command[0]).name
@@ -5328,12 +5328,13 @@ def _awk_can_act(command: list[str]) -> bool:
 
 
 def _child_inline_decision(words: list[str], segment: str, law: str) -> Decision | None:
-    """A swarm child runs no inline interpreter program and sets no interpreter hook: what
-    such a program writes is undeterminable, so it is refused by construction, never by
-    judging its text (audit #1828 sections 2-7, CTO decision)."""
+    """A swarm child runs no inline interpreter program and sets no interpreter hook: the
+    gate does not judge program text, so such a program is refused outright (audit #1828
+    sections 2-7, CTO decision). Part of an accident barrier, not a security boundary (see
+    ``claim_store_bash_decision``)."""
     if segment.strip() in _CHILD_INLINE_ALLOWED:
         return None
-    advice = "write files with the Edit or Write tool, or run a script file the gate can read"
+    advice = "write files with the Edit or Write tool"
     hook = _sets_interpreter_hook(words)
     if hook is not None:
         return Decision(
@@ -5370,21 +5371,25 @@ def claim_store_bash_decision(
     clock: Callable[[], float] = time.monotonic,
     child: bool = False,
 ) -> Decision | None:
-    """Refuse a Bash command, for every role, whose effect reaches the claim store.
+    """Refuse a Bash command whose visible effect reaches the claim store.
 
-    For a swarm child (``child``) every inline interpreter program and every
-    interpreter-hook environment assignment is refused by construction
-    (``_child_inline_decision``; audit #1828 sections 2-7, CTO decision).
+    This is an accident barrier, not a security boundary; a child running arbitrary
+    programs can bypass it. It reads only the command text: a script file, a tool that runs
+    a command from its own arguments, or a path a program computes is not seen (audit
+    #1828 F5, recorded residual risk). An owner-verifiable store is lane
+    GATE-SCRATCHPAD-B.
 
-    Judged by effect (audit #1828 F1/F2), not by the store's name: every write target the
-    command shows is resolved the way the CTO write-target scan resolves it (quoting,
-    variables, ``cd``, nested shells), and a target in the store refuses. A write the scan
-    cannot determine (an inline interpreter, ``find -exec``, a glob) refuses when any of the
-    command's resolved words reaches ``~/.l9``, the store's parent: unknown is never allowed
-    near the store. None = no ruling."""
+    What it refuses, for every role: a write target the command shows that resolves into
+    the store, the way the CTO write-target scan resolves it (quoting, variables, ``cd``,
+    nested shells); and a write the scan cannot determine (``find -exec``, ``xargs``, a
+    glob) when a resolved word, an attached option value or the working directory covers
+    the store or an ancestor of it. For a swarm child (``child``) it also refuses every
+    inline interpreter program and every interpreter-hook environment assignment
+    (``_child_inline_decision``; audit #1828 sections 2-7, CTO decision). None = no
+    ruling."""
     law = (
         f"{SCRATCHPAD_CLAIMS_DIR} decides which session owns which scratchpad; only the "
-        "binding gate writes it, so no session writes or deletes it with a command "
+        "binding gate may write it; do not write or delete it with a command "
         "(audit #1828)."
     )
     if not command.strip():

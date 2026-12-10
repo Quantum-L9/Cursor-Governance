@@ -505,7 +505,8 @@ def test_ordinary_work_near_the_store_is_not_refused(tmp_path: Path, command: st
 
 
 # A swarm child runs no inline interpreter program and sets no interpreter hook (audit
-# #1828 sections 2-7, CTO decision): refused by construction, never by judging its text.
+# #1828 sections 2-7, CTO decision): refused outright, not by judging its text. An accident
+# barrier, not a security boundary: a script file or a command-running tool is not read.
 @pytest.mark.parametrize(
     "command",
     [
