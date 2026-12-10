@@ -1809,7 +1809,6 @@ def ready_check(
     checks_client: Any = None,
     merge_facts: Any = None,
     all_checks: Callable[[str, str], Sequence[dict[str, str]]] | None = None,
-    supersede_verifier: Any = None,
 ) -> dict[str, Any]:
     """Item 2: may ``CTO-STATUS: ready-to-merge`` stand for ``repo#pr`` at its live head?
 
@@ -1839,7 +1838,6 @@ def ready_check(
         import stack_safe_merge  # noqa: PLC0415 - reuse its live required-check reader
 
         checks_client = stack_safe_merge.LiveRequiredChecks()
-    verifier = {} if supersede_verifier is None else {"supersede_verifier": supersede_verifier}
     result = merge_policy.evaluate(
         repo,
         pr,
@@ -1847,7 +1845,6 @@ def ready_check(
         verdict_client=verdict_client or audit_verdict.GhRestClient(),
         checks_client=checks_client,
         merge_facts=merge_facts or merge_policy.GhMergeFacts(),
-        **verifier,
     )
     findings = [f"{f.code}: {f.detail}" for f in result.findings]
     try:
@@ -3260,7 +3257,31 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _supersede_verifier(workspace: Path) -> Any:
+    """SUPERSEDE-VERIFY: a later AUDIT PASS clears a FAIL only when its auditor is registered at
+    this governance repository's verified main and its grant is in this CTO's decisions ledger.
+    The verifier reads nothing until a supersede is judged."""
+    import supersede_verify  # noqa: PLC0415 - sibling module
+
+    return supersede_verify.SupersedeVerifier.for_governance(
+        Path(__file__).resolve().parents[2],
+        lambda: load_decisions(workspace)["decisions"],
+    )
+
+
 def run(args: argparse.Namespace) -> int:
+    """Run one CLI command with this CTO's supersede verifier active for exactly that call."""
+    import supersede_verify  # noqa: PLC0415 - sibling module
+
+    workspace = args.workspace.expanduser().resolve()
+    token = supersede_verify.ACTIVE.set(_supersede_verifier(workspace))
+    try:
+        return _run(args)
+    finally:
+        supersede_verify.ACTIVE.reset(token)
+
+
+def _run(args: argparse.Namespace) -> int:
     workspace = args.workspace.expanduser().resolve()
     json_out = bool(getattr(args, "json", False))
     if args.command == "init":
@@ -3408,15 +3429,7 @@ def run(args: argparse.Namespace) -> int:
             print(line)
         return 0
     if args.command == "ready-check":
-        import supersede_verify  # noqa: PLC0415 - sibling module
-
-        # SUPERSEDE-VERIFY: a later PASS clears a FAIL only when the auditor is registered at
-        # this governance repository's verified main and the grant is in this CTO's ledger.
-        verifier = supersede_verify.SupersedeVerifier.for_governance(
-            Path(__file__).resolve().parents[2],
-            lambda: load_decisions(workspace)["decisions"],
-        )
-        verdict = ready_check(args.repo, args.pr, supersede_verifier=verifier)
+        verdict = ready_check(args.repo, args.pr)
         if campaign_path(workspace).exists():
             # #1446, CL8: a lane assigned on a brief is ready only with its published spec
             # bound and agreeing with that brief (or the divergence reconciled).

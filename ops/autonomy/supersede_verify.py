@@ -22,6 +22,7 @@ unparseable time, a missing ledger entry. The verifier only answers; it grants n
 
 from __future__ import annotations
 
+import contextvars
 import json
 import subprocess
 from collections.abc import Callable, Iterable, Mapping
@@ -31,6 +32,13 @@ from typing import Any
 
 #: A verifier returns None when the supersede is verified, else why it is not.
 Reason = str | None
+
+#: The verifier for the CLI call in progress (``cto_campaign.py`` sets it once per run, so
+#: ``ready_check``'s own parameters stay unchanged; test_cto_fix_first pins them). None: no
+#: verifier, so every supersede of a FAIL keeps refusing.
+ACTIVE: contextvars.ContextVar[Callable[..., Reason] | None] = contextvars.ContextVar(
+    "SUPERSEDE_VERIFIER", default=None
+)
 
 _GRANTS_FILE = "cto-grants.json"
 _AUDITOR_TRAILER = "L9-Session-Role: auditor"

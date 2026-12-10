@@ -319,27 +319,25 @@ def test_an_unverifiable_main_registers_no_one(tmp_path: Path) -> None:
     assert "undeterminable" in result.findings[0].detail
 
 
-def test_ready_check_hands_its_verifier_to_the_merge_precondition(
-    monkeypatch: pytest.MonkeyPatch,
+def test_evaluate_uses_the_active_verifier() -> None:
+    token = sv.ACTIVE.set(_verifier())
+    try:
+        assert _evaluate(_fail_then_pass(), None).met
+    finally:
+        sv.ACTIVE.reset(token)
+    assert sv.ACTIVE.get() is None
+    assert _codes(_evaluate(_fail_then_pass(), None)) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED]
+
+
+def test_the_cto_cli_activates_a_governance_verifier_for_one_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import argparse
+
     import cto_campaign  # noqa: PLC0415 - sibling module
 
-    seen: dict[str, Any] = {}
-
-    def evaluate(*_args: Any, **kwargs: Any) -> mp.Precondition:
-        seen.update(kwargs)
-        return mp.Precondition(repo=REPO, pr=PR, head_sha=HEAD)
-
-    monkeypatch.setattr(mp, "evaluate", evaluate)
-    verifier = _verifier()
-    cto_campaign.ready_check(
-        REPO,
-        PR,
-        fetch=lambda repo, pr: {"state": "open", "head": HEAD},
-        verdict_client=object(),
-        checks_client=object(),
-        merge_facts=object(),
-        all_checks=lambda repo, sha: [],
-        supersede_verifier=verifier,
-    )
-    assert seen["supersede_verifier"] is verifier
+    seen: list[Any] = []
+    monkeypatch.setattr(cto_campaign, "_run", lambda args: seen.append(sv.ACTIVE.get()) or 0)
+    assert cto_campaign.run(argparse.Namespace(workspace=tmp_path)) == 0
+    assert isinstance(seen[0], sv.SupersedeVerifier)
+    assert sv.ACTIVE.get() is None

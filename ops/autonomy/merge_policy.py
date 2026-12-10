@@ -62,6 +62,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import audit_verdict
+import supersede_verify
 
 SCHEMA = "l9.merge-policy.v1"
 MODES = ("off", "report", "enforce")
@@ -1212,7 +1213,9 @@ def evaluate(
     With ``merge_facts``, a head with no verdict of its own that only merges the base into an
     audited head carries that PASS (``pure_merge_carry``); the live checks still decide. Audit tests
     the PASS names are re-read at the live head (``audit_test_findings``) through ``tree_client``,
-    else the verdict client when it can read files, else GitHub REST.
+    else the verdict client when it can read files, else GitHub REST. A supersede of a FAIL is
+    judged by ``supersede_verifier``, else the active one (``supersede_verify.ACTIVE``, set by the
+    ``cto_campaign.py`` CLI), else it refuses.
     """
     live, findings = _live_checks(repo, pr, head_sha, checks_client)
     result: audit_verdict.VerdictRecord | audit_verdict.Refusal = audit_verdict.verify(
@@ -1239,7 +1242,10 @@ def evaluate(
         findings.insert(0, _verdict_findings(result, earlier, head_sha))
     else:
         comment = result.comment_id
-        superseded = _supersede_finding(repo, pr, result, verdict_client, supersede_verifier)
+        verifier = (
+            supersede_verifier if supersede_verifier is not None else supersede_verify.ACTIVE.get()
+        )
+        superseded = _supersede_finding(repo, pr, result, verdict_client, verifier)
         if superseded is not None:
             findings.insert(0, superseded)
         if result.audit_tests:
