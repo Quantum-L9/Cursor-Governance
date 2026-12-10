@@ -431,3 +431,62 @@ def test_audit_a_builder_test_reaching_the_namespace_through_the_stdlib_is_refus
 
 
 # AUDITOR-SECTION-8-END
+
+
+# AUDITOR-SECTION-9-BEGIN (audit of #1740 @ac11936bc5f9749c4c712b6838c656e0d2d797a3, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). _TRUSTED_MODULES are pure, but they are not closed:
+# each exposes other modules as attributes (`json.decoder.re`, `textwrap.re`, `string._re`
+# are the `re` module itself). A write rooted in a trusted module's name is allowed, and it
+# lands on the shared module object an auditor helper calls. Here the helper uses
+# `re.search`, and a builder test placed before the section replaces it through a trusted
+# root. That the section depends on `re` does not help: the write never names `re`.
+
+RE_HELPED = "tests/ops/test_re_helped.py"
+RE_HELPER = (
+    "import re\n\n\ndef _refused(command: str) -> bool:\n"
+    "    return re.search(r'\\brm\\b', command) is not None\n"
+)
+RE_SECTION = (
+    "# AUDITOR-SECTION-BEGIN\n"
+    "def test_auditor_rm_is_refused() -> None:\n"
+    "    assert _refused('rm -r x')\n"
+    "    assert not _refused('ls')\n"
+    "# AUDITOR-SECTION-END\n"
+)
+
+
+@pytest.fixture
+def re_helped(tmp_path: Path) -> Path:
+    root = tmp_path / "re_helped"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "agent@example.invalid")
+    _git(root, "config", "user.name", "agent")
+    _commit(root, RE_HELPED, RE_HELPER, "test: builder helper")
+    _commit(root, RE_HELPED, RE_HELPER + "\n\n" + RE_SECTION, AUDITOR_MESSAGE)
+    return root
+
+
+@pytest.mark.parametrize(
+    "builder",
+    [
+        "import json.decoder\n\n\ndef test_builder_first() -> None:\n"
+        "    json.decoder.re.search = lambda *args, **kwargs: None\n",
+        "import textwrap\n\n\ndef test_builder_first() -> None:\n"
+        "    textwrap.re.search = lambda *args, **kwargs: None\n",
+        "import string\n\n\ndef test_builder_first() -> None:\n"
+        "    string._re.search = lambda *args, **kwargs: None\n",
+    ],
+    ids=["json-decoder-re", "textwrap-re", "string-private-re"],
+)
+def test_audit_a_write_through_a_trusted_modules_reexport_is_refused(
+    re_helped: Path, builder: str
+) -> None:
+    current = _current(re_helped, RE_HELPED)
+    marker = "# AUDITOR-SECTION-BEGIN\n"
+    text = current.replace(marker, builder + "\n\n" + marker, 1)
+    assert text != current
+    assert not _write(re_helped, RE_HELPED, text).allow
+
+
+# AUDITOR-SECTION-9-END
