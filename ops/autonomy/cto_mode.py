@@ -970,20 +970,25 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
     return path
 
 
-# Bounded replanning (campaign scu-2026-12, lane P5). The CTO's standing defaults carry the
-# bound invariant L9-AUTONOMY-002 by reference: its id and statement are read from the loaded
-# technical-coordination composed view, never written here, and cited by the bundle's authority
-# revision. The reference is declared in code because governance/cto-mode/MODE.yaml and the
-# contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
-BOUNDED_REPLANNING_INVARIANT = "L9-AUTONOMY-002"
-BOUNDED_REPLANNING_PROJECTION = "l9.projection/technical-coordination@1"
+# Bounded replanning (campaign scu-2026-12, lane P5; corrected by doc 05 item B). The CTO's
+# standing defaults carry the bound invariant L9-AUTONOMY-003 (autonomous revision of future
+# work, ADR-035) by reference: its id and statement are read from the loaded
+# technical-coordination@2 composed view, never written here, and cited by the bundle's
+# authority revision. The reference is declared in code because governance/cto-mode/MODE.yaml
+# and the contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
+BOUNDED_REPLANNING_INVARIANT = "L9-AUTONOMY-003"
+BOUNDED_REPLANNING_PROJECTION = "l9.projection/technical-coordination@2"
+# The reporting CTO's strategic-value boundary is scoped to the blocker's affected dependency
+# closure, which is L9-AUTONOMY-002's obligation, not 003's. It was carried by the replanning
+# constant above; it keeps its own id so correcting that constant does not move the closure.
+AFFECTED_CLOSURE_INVARIANT = "L9-AUTONOMY-002"
 BOUNDED_REPLANNING_SOURCE_CLASS = "invariants"
 BOUNDED_REPLANNING_SOURCE_PATH = "semantics/invariants.yaml"
 BOUNDED_REPLANNING_ABSENT = "BOUNDED_REPLANNING_INVARIANT_ABSENT"
 
 
 def bounded_replanning(composed: Path) -> dict[str, Any] | None:
-    """The bound L9-AUTONOMY-002 entry from a technical-coordination composed view, or None."""
+    """The bound L9-AUTONOMY-003 entry from a technical-coordination composed view, or None."""
     try:
         doc = json.loads(composed.read_text(encoding="utf-8"))
         lock = json.loads((composed.parent / "bundle.lock.json").read_text(encoding="utf-8"))
@@ -1068,7 +1073,7 @@ SV_APPRAISALS: dict[str, Any] = {
             "role": "reporting_cto",
             "decision": "replan around a blocker",
             "requires": "choice_within_affected_closure",
-            "closure_invariant": BOUNDED_REPLANNING_INVARIANT,
+            "closure_invariant": AFFECTED_CLOSURE_INVARIANT,
             "attached_to": "bounded_replanning",
         },
     },
@@ -1229,7 +1234,7 @@ def check_sv_appraisals(section: Any) -> dict[str, Any]:
     reporting = boundaries[SV_BOUNDARY_REPORTING]
     if (
         not isinstance(reporting, dict)
-        or reporting.get("closure_invariant") != BOUNDED_REPLANNING_INVARIANT
+        or reporting.get("closure_invariant") != AFFECTED_CLOSURE_INVARIANT
         or reporting.get("requires") != "choice_within_affected_closure"
     ):
         raise ContractError("SV_APPRAISAL_CLOSURE_UNBOUND")
@@ -1294,7 +1299,7 @@ def appraise_boundary(boundary: str, request: Any) -> dict[str, Any]:
         if outside:
             raise planner.AppraisalError(f"APPRAISAL_OUTSIDE_AFFECTED_CLOSURE: {outside}")
         scope = {
-            "closure_invariant": BOUNDED_REPLANNING_INVARIANT,
+            "closure_invariant": AFFECTED_CLOSURE_INVARIANT,
             "blocker": blocker,
             "affected": affected,
             "choice": choice,
@@ -1660,6 +1665,7 @@ __all__ = [
     "ADMITTED",
     "BOUNDED_REPLANNING_ABSENT",
     "BOUNDED_REPLANNING_INVARIANT",
+    "AFFECTED_CLOSURE_INVARIANT",
     "bounded_replanning",
     "SV_APPRAISALS",
     "SV_BOUNDARIES",
