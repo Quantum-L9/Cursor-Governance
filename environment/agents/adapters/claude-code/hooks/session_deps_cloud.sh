@@ -128,7 +128,11 @@ file_hash() {
 
 fingerprint() {
   local repo="$1" stamp_input="" f
-  for f in uv.lock pyproject.toml .python-version requirements.txt requirements.lock constraints.txt package.json pnpm-lock.yaml package-lock.json .pre-commit-config.yaml; do
+  # ops/config/memory-binding.json pins the memory release (expected version
+  # and wheel digest) that the governance venv owner seals in. A pin that moves
+  # there must invalidate the stamp like a lock change (#1906); absent in a
+  # repository that does not bind memory, so it costs nothing there.
+  for f in uv.lock pyproject.toml .python-version requirements.txt requirements.lock constraints.txt package.json pnpm-lock.yaml package-lock.json .pre-commit-config.yaml ops/config/memory-binding.json; do
     if [ -f "$repo/$f" ]; then
       stamp_input="$stamp_input|$f:$(file_hash "$repo/$f")"
     fi

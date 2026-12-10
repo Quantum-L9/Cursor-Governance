@@ -308,7 +308,49 @@ _seal_memory_artifact() {
   return 0
 }
 
-if [ "$current" = "$expected" ] && [ -x "$VENV_PYTHON" ] && [ -z "$_arch_mismatch" ]; then
+# The proof (`check`) must not call an environment applied while the memory
+# distribution installed in it is not the release ops/config/memory-binding.json
+# pins (#1906). The fingerprint covers pyproject.toml and uv.lock only, so a pin
+# moved in the binding alone, or a venv that drifted under an unchanged
+# fingerprint, was reported proven while runtime_binding reported it UNBOUND.
+# Fail closed: an unreadable binding, an absent distribution or any probe error
+# is unproven. Compared only where the lock carries the memory distribution and
+# a binding exists; otherwise there is no pin to hold the venv to.
+_memory_pin_installed() {
+  local binding="$GOV_ROOT/ops/config/memory-binding.json" out="" rc=0
+  [ -f "$binding" ] || return 0
+  grep -q '^name = "l9-graphite-memory"$' "$GOV_ROOT/uv.lock" 2>/dev/null || return 0
+  out="$("$VENV_PYTHON" -B -I - "$binding" 2>&1 <<'PY'
+import json
+import sys
+from importlib import metadata
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    binding = json.load(handle)
+name = binding["distribution"]
+expected = binding["expected_package_version"]
+try:
+    installed = metadata.version(name)
+except metadata.PackageNotFoundError:
+    installed = "absent"
+if installed != expected:
+    print(f"{name} {installed} installed, binding pins {expected}")
+    sys.exit(1)
+PY
+)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "UV: memory pin not applied (${out##*$'\n'}); synchronization required" >&2
+    return 1
+  fi
+  return 0
+}
+
+# The pin is part of the cache-hit proof itself, not a check-only add-on: in
+# `check` a drifted venv falls through to "synchronization required", and in
+# `apply` (runtime_binding's environment heal) it re-synchronizes instead of
+# being reported cached and left unbound.
+if [ "$current" = "$expected" ] && [ -x "$VENV_PYTHON" ] && [ -z "$_arch_mismatch" ] \
+   && _memory_pin_installed; then
   # Diagnostic, not a machine result: stdout in this chain is the sessionStart
   # JSON payload, so every human-readable line must go to stderr (F-08).
   echo "UV: cached locked environment" >&2
