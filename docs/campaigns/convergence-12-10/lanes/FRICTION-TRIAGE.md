@@ -1,0 +1,149 @@
+# Lane FRICTION-TRIAGE: session-friction issues #1891, #1892, #1893
+
+Brief-Kind: builder · Repository: Quantum-L9/Cursor-Governance · 2026-12-10
+
+Authority: master CTO closure directive, item 5: "fix any that is an
+existing-tool defect within freeze; record the rest". The architecture is
+frozen, so this lane adds no new mechanism and no new gate, and weakens no
+gate's fail-closed behaviour.
+
+Classes:
+- (a): an existing-tool defect, meaning the tool does something its own
+  contract or docs say it must not.
+- (b): intended fail-closed behaviour, or a change that would add a mechanism
+  or relax a gate.
+
+Evidence provenance: three read-only helper agents gathered the first
+citations, one per issue. Every path:line below was re-read in this session
+before the decision, and each verdict is this session's own.
+
+All three issues have a single occurrence, reported from PR #1884.
+
+## #1891 gitleaks-event-scope-flags-history: class (b), recorded
+
+**Friction:** the PR gitleaks check scans every commit in base..head. One
+intermediate commit with secret-shaped text keeps a PR red unless history is
+rewritten. The workaround was a single-commit replacement PR.
+
+**Tool:** the PR secret scan does not run in this repository. It runs in the
+central Core `security.yml` (Quantum-L9/l9-ci-core) and is enforced inside
+the required check "Analyze (central Core)" (`.github/workflows/l9-lint-test.yml:172`).
+None of this repository's 17 workflows invokes gitleaks. The in-repo record
+of Core's scope is
+`docs/campaigns/12-03-26/L9_CI_Unified_Leverage_Campaign_v1.7.1/evidence/HARVEST_LEDGER.md:122`:
+"event scope is base..head for a pull request or merge group".
+
+**Documented contract:** history is in scope, and the repository's own
+documentation says so throughout.
+- `SECURITY.md:65`: "**gitleaks** — secret scanning on every commit".
+- `AGENTS.md:2772-2773`: "secret scanners read history, so a sentinel that was
+  later replaced still fails them".
+- `.gitleaks.toml:3`: "Full git-history secret archaeology stays an org/CI
+  concern."
+
+No document says the PR scan covers only the diff or only the final tree.
+
+**Sanctioned remedy already on record:** the same failure was met before and
+resolved in the same way.
+- `docs/campaigns/convergence-12-10/lanes/FIND-GITLEAKS.md:21-24`: #1853 was
+  replaced by a single-commit PR, and no `.gitleaksignore` entry was added.
+- `docs/end-session-briefs/2026-11-30-layer3-memory-agent-interaction-repair-v1/GOVERNANCE_FRICTION_BRIEF.md`
+  F2: refusing a self-written `.gitleaksignore` was judged correct.
+- The prevention is `AGENTS.md:2772` (never make fixtures secret-shaped).
+
+**Decision:** (b). The scanner behaves as its documented contract says, and
+fails closed. Narrowing it to the final tree would relax a security gate, and
+the scanner is in another repository. Possible improvements, all of them new
+mechanisms and therefore out of freeze:
+- the local gate (`ops/scripts/run_pr_security.sh:221-283`, which scans
+  changed files only, by design per `:2-3`) could also run a base..HEAD
+  `gitleaks git` scan, so the failure is caught before push;
+- the fixture-shape line could be added to the coding-agent prompt.
+
+## #1892 legacy-plan-edit-needs-pipeline-receipt: class (a)
+
+**Friction:** a one-line security edit to a plan under `docs/plans/backlog/` or
+`docs/plans/partial/` fails `plan-pipeline-admit` (`G_ADMIT: no section receipt`).
+Legacy plans never had a section receipt. The workaround was `git mv` into
+`docs/plans/superseded/`.
+
+**Tool:** `skills/l9-plan-simple/scripts/admit_plan.py`, run by the
+pre-commit hook `plan-pipeline-admit` (`.pre-commit-config.yaml:145-150`) on
+the PR's changed files (`ops/scripts/run_pr_precommit.sh:228`).
+- `admit_plan.py:23`: `SHELVED = ("/built/", "/archive/", "/superseded/",
+  "/partially-built/", "/campaigns/")`.
+- `admit_plan.py:87-94`: any tracked `*.plan.md` that is not on a `SHELVED`
+  path and has no `.section-receipt.json` returns `G_ADMIT: no section receipt
+  beside …`.
+
+**Documented contract:** the gate covers current plans only, and the parked
+shelves are not current.
+- Design plan, `docs/plans/fail_closed_plan_pipeline.plan.json`. Its risk
+  mitigation for "Admission on every plan file blocks /ff corpus edits" is
+  "Exempt _TEMPLATE.plan.md and apply the gate to kind simple status current
+  plans in the changed-file set". Its blast radius says "Historical plans
+  outside the diff stay as they are".
+- `docs/plans/README.md:20-31`: "Only **top-level** `*.plan.md` files are live".
+  The root holds `current` plans. `stale/` is "Open unbuilt work, parked — not
+  current (`backlog/` / `pending/` fold here)", with status `stale`.
+  `partially-built/` has status `partially-built`.
+- The code exempts the not-current `partially-built/` shelf but not the
+  not-current `stale/` shelf or its legacy folder names `backlog/`,
+  `pending/` and `partial/`. Every plan on those shelves is a historical,
+  non-current plan, and the gate still demands a receipt for it.
+
+**Fix (pending CTO go-ahead, because it changes a gate's decision logic):**
+- Add the documented parked shelves `/stale/`, `/backlog/`, `/pending/` and
+  `/partial/` to `SHELVED`.
+- Correct the docstring, which also omits `superseded`.
+- Add a regression test that fails on main.
+
+What the fix leaves unchanged:
+- Fail-closed behaviour for current plans: a root or other unshelved plan with
+  no receipt is still refused, and test V4
+  (`tests/skills/l9_plan_simple/test_plan_pipeline.py:168-187`) still passes.
+- Shelf matching still needs both slashes, so a filename such as
+  `x_partial.plan.md` is not exempted.
+
+## #1893 context7-gate-on-markdown-spec-edit: class (b), recorded; prior CTO judgement re-checked
+
+**Friction:** the Context7 stack-proof gate blocked an Edit to a campaign spec
+Markdown table that used no library API. The workaround was loading
+`l9-context7-docs`.
+
+**Tool:** `environment/agents/adapters/claude-code/hooks/context7_stack_pretool.py`,
+registered as a gate on `Edit|Write|NotebookEdit` for every path
+(`.claude/settings.json:95-99`;
+`environment/agents/adapters/claude-code/settings.template.json:177-181`).
+- `:13-21`: it fires when the path matches `STACK_NAME_RE` or when the path or
+  the first 500 characters of the new text match `STACK_BODY_RE =
+  \b(api[_-]?key|mcp__|docker compose|pip install|npm install|language_name)\b`.
+- `:40-51, :96`: it applies no extension or directory filter.
+- `:99`: loading `l9-context7-docs`, calling the Context7 MCP, or a
+  `stack-proof.json` PASS receipt clears it.
+
+**Re-check of the stated trigger:** the CTO note says the gate fires because
+the text mentions an MCP tool name. The evidence does not support that.
+- `\bmcp__\b` does not match a full tool name such as
+  `mcp__context7__query-docs`. Tested in this session: `_` is a word
+  character, so there is no word boundary after `mcp__`.
+- The PR #1884 Markdown patch (`FIND-GITLEAKS.md`) contains table rows with
+  the gitleaks rule id `generic-api-key`, which matches `api[_-]?key`. That is
+  the trigger.
+
+**Documented contract:**
+- The hook docstring (`:2`) says "Deny first Edit/Write of stack files". The
+  code defines a stack file by path or body pattern (`:13-21`).
+- The deny text (`:101-104`) names "API/MCP/install/Docker".
+- `rules/22-context7-auto-invoke.mdc` and `skills/l9-context7-docs/SKILL.md`
+  only widen coverage ("Do not skip because the edit is 'just config'"). The
+  rule's skip list has only the no-secrets clause, and the skill's skip list
+  is about private data, not file types.
+- No contract, rule, skill or test exempts Markdown, `docs/`, or text without
+  a library API.
+
+**Decision:** (b). The implementation matches its own contract. Exempting
+Markdown or docs, or requiring a real library API, would narrow the gate's
+trigger. That is a gate relaxation, so the prior "recorded only" judgement
+stands on this evidence. The trigger it names is corrected to the
+`api[_-]?key` body pattern matching a rule id.
