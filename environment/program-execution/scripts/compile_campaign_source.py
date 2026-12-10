@@ -9,11 +9,13 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -69,6 +71,7 @@ from peer_execution.validation_command import (  # noqa: E402
     path_outside_repository,
     validation_command_error,
 )
+from peer_execution.validation_gate import gate_refused_validation_error  # noqa: E402
 
 PE_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = PE_ROOT / "core/shared/schemas/campaign-source.schema.json"
@@ -135,9 +138,11 @@ def validate_campaign_source(data: dict[str, Any]) -> list[str]:
         Draft202012Validator(schema).iter_errors(data),
         key=lambda item: list(item.path),
     )
-    return [
-        f"{'.'.join(str(part) for part in err.path) or '<root>'}: {err.message}" for err in errors
-    ] + _allowed_command_ceiling_errors(data)
+    return (
+        [f"{'.'.join(str(part) for part in err.path) or '<root>'}: {err.message}" for err in errors]
+        + _allowed_command_ceiling_errors(data)
+        + _generator_validation_overlap_errors(data)
+    )
 
 
 def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
@@ -169,6 +174,45 @@ def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
                         f"tasks.{index}.allowed_commands.{position}: {entry!r}: {problem}"
                     )
                     break
+    return errors
+
+
+def _command_argv(command: str) -> tuple[str, ...]:
+    try:
+        return tuple(shlex.split(command))
+    except ValueError:
+        return tuple(command.split())
+
+
+def _generator_validation_overlap_errors(data: dict[str, Any]) -> list[str]:
+    """A generator command declared as a validation command too (lane PEC-GENERATORS).
+
+    Draft 2020-12 cannot say "no item of A equals an item of B" across sibling
+    fields, so the rule sits beside the schema in the same entry point. The
+    Source Contract and the worker allow-list renderer refuse the same pair, so a
+    source cannot pass check-input and then fail at registration or launch.
+    Commands compare as argv (shlex tokens): spacing between tokens never decides.
+    """
+    errors: list[str] = []
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    for index, task in enumerate(tasks if isinstance(tasks, list) else []):
+        if not isinstance(task, dict):
+            continue
+        validations = {
+            _command_argv(text)
+            for entry in task.get("validation") or []
+            if isinstance(entry, dict)
+            for text in [str(entry.get("command_or_inspection") or entry.get("command") or "")]
+            if text.strip()
+        }
+        generators = task.get("generators")
+        for position, item in enumerate(generators if isinstance(generators, list) else []):
+            command = item.get("command") if isinstance(item, dict) else None
+            if isinstance(command, str) and _command_argv(command) in validations:
+                errors.append(
+                    f"tasks.{index}.generators.{position}: {command!r} is also a validation "
+                    "command; a generator may never be declared as a validation command"
+                )
     return errors
 
 
@@ -587,6 +631,7 @@ def _semantic_precheck(src: dict[str, Any]) -> list[str]:
             )
         _decision_authority(decision, src)
     _require_unknown_compile_shape(src)
+    _require_acceptance_bound(src)
     _require_register_keys(src, "risk", "risks", RISK_REQUIRED)
     _require_register_keys(src, "prohibited path", "prohibited_paths", PROHIBITED_PATH_REQUIRED)
     _require_unique_task_ids(src)
@@ -745,23 +790,125 @@ def normalize_task_validation(item: dict[str, Any], suffix: str) -> list[dict[st
                 "expected_result": "PASS",
             }
         )
-    acceptance = item.get("acceptance") or []
+    acceptance = [row for row in item.get("acceptance") or [] if isinstance(row, dict)]
     if not entries and acceptance:
-        entries.append(
-            {
-                "id": f"VAL-{suffix}",
-                "method": "inspection",
-                "command_or_inspection": str(acceptance[0]["statement"]).strip(),
-                "environment": ("planning" if item.get("id") == "TASK-001" else "local"),
-                "expected_result": "PASS",
-            }
-        )
+        # Every criterion, not only the first (W1-3): the rest used to vanish here.
+        for number, row in enumerate(acceptance, start=1):
+            entries.append(
+                {
+                    "id": f"VAL-{suffix}" if number == 1 else f"VAL-{suffix}-{number:02d}",
+                    "method": "inspection",
+                    "command_or_inspection": str(row.get("statement") or "").strip(),
+                    "environment": ("planning" if item.get("id") == "TASK-001" else "local"),
+                    "expected_result": "PASS",
+                }
+            )
     return entries
 
 
+def acceptance_binding_errors(item: dict[str, Any]) -> list[str]:
+    """Criteria of a writing task that no command validation proves (W1-3).
+
+    Witness REL20-NOTES: verify decides CONVERGED from command validations only,
+    so a criterion bound to none is prose nothing checks, and a run can converge
+    while failing it. Each criterion of a task that permits local_write must name,
+    in ``validation_ids``, at least one terminal (command, command_and_inspection
+    or external_adapter) validation of the same task. A read-only task is exempt.
+    """
+    if not _is_mutating_task(item):
+        return []
+    task_id = str(item.get("id") or "")
+    terminal = {
+        str(raw.get("id") or "").strip()
+        for raw in item.get("validation") or []
+        if isinstance(raw, dict)
+        and str(raw.get("id") or "").strip()
+        and _normalized_validation_method(raw, task_id) in _EXECUTABLE_VALIDATION_METHODS
+        and str(raw.get("command_or_inspection") or raw.get("command") or "").strip()
+    }
+    errors: list[str] = []
+    for row in item.get("acceptance") or []:
+        if not isinstance(row, dict):
+            continue
+        criterion = str(row.get("id") or "?")
+        statement = str(row.get("statement") or "").strip()
+        bound = [str(ref) for ref in row.get("validation_ids") or []]
+        if not bound:
+            errors.append(
+                f"task {task_id!r} acceptance {criterion!r} ({statement!r}) names no "
+                "validation_ids; bind it to the command validation(s) of this task that "
+                "prove it"
+            )
+            continue
+        unproven = [ref for ref in bound if ref not in terminal]
+        if unproven:
+            errors.append(
+                f"task {task_id!r} acceptance {criterion!r} names validation_ids {unproven} "
+                "that are not command validations of this task (an inspection yields no "
+                f"verdict); terminal validations: {sorted(terminal) or 'none'}"
+            )
+    return errors
+
+
+#: The campaign-source schema_version from which an unbound criterion is refused.
+#: 2.0.0 sources (the digest-pinned legacy campaigns and every copy of them) still
+#: compile unchanged (CTO ASSIGN W1-3); `acceptance_gate_findings` still names their
+#: unbound criteria for any caller that asks.
+ACCEPTANCE_BINDING_VERSION = "2.1.0"
+
+
+def _version_tuple(value: Any) -> tuple[int, ...]:
+    try:
+        return tuple(int(part) for part in str(value).split("."))
+    except ValueError:
+        return ()
+
+
+def acceptance_gate_findings(src: dict[str, Any]) -> tuple[bool, list[str]]:
+    """(refuse, findings) for the W1-3 acceptance binding under the version gate."""
+    findings = [
+        error
+        for task in src.get("tasks") or []
+        if isinstance(task, dict)
+        for error in acceptance_binding_errors(task)
+    ]
+    enforced = _version_tuple(src.get("schema_version")) >= _version_tuple(
+        ACCEPTANCE_BINDING_VERSION
+    )
+    return enforced and bool(findings), findings
+
+
+def _require_acceptance_bound(src: dict[str, Any]) -> None:
+    """Refuse, closed, at 2.1.0 every criterion no command validation proves."""
+    refuse, findings = acceptance_gate_findings(src)
+    if refuse:
+        raise CompileError(
+            "acceptance not bound to verification (a run could converge without it):\n  - "
+            + "\n  - ".join(findings)
+        )
+
+
 def _task_validations(item: dict[str, Any], suffix: str) -> list[dict[str, Any]]:
-    """Lower exactly the normalized ledger preflight already inspected."""
-    return normalize_task_validation(item, suffix)
+    """Lower exactly the normalized ledger preflight already inspected.
+
+    Each entry a criterion binds through ``acceptance[].validation_ids`` carries
+    the inverse, ``acceptance_ids``: the field the Controller's acceptance_bound
+    gate reads from the lock (W1-3, the verify half). An entry no criterion names
+    carries no such key, so a source with no binding keeps the gate dormant.
+    """
+    proves: dict[str, list[str]] = {}
+    for row in item.get("acceptance") or []:
+        if not isinstance(row, dict) or not str(row.get("id") or "").strip():
+            continue
+        for ref in row.get("validation_ids") or []:
+            ids = proves.setdefault(str(ref), [])
+            if str(row["id"]) not in ids:
+                ids.append(str(row["id"]))
+    entries = normalize_task_validation(item, suffix)
+    for entry in entries:
+        if proves.get(entry["id"]):
+            entry["acceptance_ids"] = list(proves[entry["id"]])
+    return entries
 
 
 def _task_kernel_profile(item: dict[str, Any]) -> str:
@@ -1121,6 +1268,108 @@ def _target_tree_entry_kind(checkout: Path, revision: str, path: str) -> str:
     return "absent"
 
 
+def _blob_at(checkout: Path, revision: str, path: str) -> str | None:
+    """The blob id ``path`` holds at ``revision`` in ``checkout``; None when it holds none.
+
+    Read-only. A revision the checkout does not hold cannot decide anything, so it
+    raises instead of reading as "absent". A path that names a tree, a symlink or a
+    submodule is not a file specimen and reads as None.
+    """
+    has_rev = subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if has_rev.returncode != 0:
+        raise CompileError(
+            f"target checkout {str(checkout)!r} has no commit {revision!r}, so specimen "
+            f"{path!r} cannot be checked at it. Fetch that revision into the checkout, or "
+            "name a checkout that holds it"
+        )
+    listed = subprocess.run(
+        ["git", "-C", str(checkout), "ls-tree", "-z", revision, "--", path],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if listed.returncode != 0:
+        raise CompileError(
+            f"cannot read {path!r} at {revision} in {str(checkout)!r}: "
+            f"{(listed.stderr or listed.stdout).strip()}"
+        )
+    for record in listed.stdout.split("\0"):
+        meta, _, name = record.partition("\t")
+        fields = meta.split()
+        if name == path and len(fields) == 3 and fields[1] == "blob" and fields[0] != "120000":
+            return fields[2]
+    return None
+
+
+def specimen_currency(src: dict[str, Any], trees: dict[str, Path], *, checked: bool) -> list[str]:
+    """Refuse a stale evidence specimen; return warnings for specimens no tree can decide.
+
+    Each ``specimens[]`` entry names the revision it was taken at and the blob it held
+    there (#1470). With a checkout of its target, the declared blob must be the file at
+    that revision, and the file must hold the same blob at the target's
+    ``expected_revision`` (``HEAD`` when unpinned): otherwise the evidence describes a
+    tree the campaign no longer runs against. ``checked`` is False for a direct compile
+    (no target-tree check was asked for); then no tree is read and nothing is warned.
+    """
+    targets = {
+        str(item.get("id")): item for item in src.get("targets") or [] if isinstance(item, dict)
+    }
+    warnings: list[str] = []
+    seen: set[str] = set()
+    for specimen in src.get("specimens") or []:
+        if not isinstance(specimen, dict):
+            continue
+        specimen_id = str(specimen.get("id") or "")
+        if specimen_id in seen:
+            raise CompileError(f"specimen id {specimen_id!r} is declared more than once")
+        seen.add(specimen_id)
+        target = targets.get(str(specimen.get("target_id") or ""))
+        if target is None:
+            raise CompileError(
+                f"specimen {specimen_id!r} names target {specimen.get('target_id')!r}, "
+                "which the campaign does not declare"
+            )
+        if not checked:
+            continue
+        repository = str(target.get("repository_id") or "").strip().lower()
+        checkout = trees.get(repository)
+        path = str(specimen.get("path") or "")
+        if checkout is None:
+            warnings.append(
+                f"specimen {specimen_id!r} ({path}) could not be checked current: no readable "
+                "checkout of its target repository. Re-run with --target-checkout or "
+                "TARGET_CHECKOUT"
+            )
+            continue
+        revision = str(specimen.get("revision") or "")
+        declared = str(specimen.get("blob") or "")
+        taken = _blob_at(checkout, revision, path)
+        if taken != declared:
+            raise CompileError(
+                f"specimen {specimen_id!r} declares blob {declared} for {path!r} at "
+                f"{revision}, but that revision holds {taken or 'no file there'}. Record the "
+                "blob the specimen was actually taken from"
+            )
+        expected = str(target.get("expected_revision") or "").strip()
+        unpinned = expected in _UNPINNED_REVISIONS or expected in UNDECLARED_EXPECTED_REVISIONS
+        current_rev = "HEAD" if unpinned else expected
+        current = _blob_at(checkout, current_rev, path)
+        if current != declared:
+            raise CompileError(
+                f"specimen {specimen_id!r} is stale: {path!r} was {declared} at {revision}, "
+                f"but is {current or 'absent'} at {current_rev}, the revision this campaign "
+                "runs against. Retake the specimen at the current revision"
+            )
+    return warnings
+
+
 def _bare_directory_name_error(location: str, *, checkout: Path, revision: str) -> str | None:
     """Refuse a slash-less, glob-less scope entry that names a directory.
 
@@ -1191,6 +1440,32 @@ def undeclarable_expected_revisions(src: dict[str, Any]) -> list[str]:
     return found
 
 
+def _refuse_gate_refused_validation(task_id: str, entry: dict[str, Any]) -> None:
+    """Refuse a validation the worker's own execution gate would refuse.
+
+    Such a validation can never pass: the worker reports it BLOCKED and the
+    controller then scores that honest claim against its own passing run. The
+    verdict is the gate's classifier, via `gate_refused_validation_error`.
+    """
+    if entry["method"] not in _EXECUTABLE_VALIDATION_METHODS:
+        return
+    command = entry["command_or_inspection"]
+    reason = gate_refused_validation_error(command)
+    if reason is not None:
+        raise CompileError(
+            f"task {task_id!r} validation {entry['id']!r} declares command "
+            f"{command!r}, which {reason}"
+        )
+
+
+def _refuse_gate_refused_validations(src: dict[str, Any]) -> None:
+    """`_refuse_gate_refused_validation` over every task's lowered ledger."""
+    for task in src.get("tasks") or []:
+        task_id = str(task.get("id") or "")
+        for entry in normalize_task_validation(task, task_id.split("-")[-1]):
+            _refuse_gate_refused_validation(task_id, entry)
+
+
 def preflight_campaign_source_document(
     src: dict[str, Any], *, target_trees: dict[str, Path] | None = None
 ) -> list[str]:
@@ -1231,6 +1506,16 @@ def preflight_campaign_source_document(
             "commit the campaign was written against, or UNKNOWN when there is none; a branch "
             "name would let the run start on a tree its author did not name"
         )
+    evidence_names = [
+        str(item.get("name")) for item in src.get("evidence_refs") or [] if isinstance(item, dict)
+    ]
+    duplicated = sorted({name for name in evidence_names if evidence_names.count(name) > 1})
+    if duplicated:
+        raise CompileError(
+            f"evidence_refs declare a name more than once: {', '.join(duplicated)}. Each is "
+            "fetched into refs/l9/evidence/<name>; a repeated name would let one silently "
+            "replace another (#1448)"
+        )
     program = src.get("program")
     required_program_fields = (
         "id",
@@ -1256,6 +1541,7 @@ def preflight_campaign_source_document(
             + ", ".join(missing_program_fields)
         )
     warnings = _semantic_precheck(src)
+    warnings.extend(specimen_currency(src, trees, checked=target_trees is not None))
 
     task_pattern = re.compile(blueprint_task_id_pattern())
     gate_pattern = re.compile(blueprint_gate_id_pattern())
@@ -1312,6 +1598,7 @@ def preflight_campaign_source_document(
                     f"{command!r}, which the peer permission ceiling refuses: {reason}. "
                     "Declare one shell operation per validation entry"
                 )
+            _refuse_gate_refused_validation(task_id, entry)
 
     for gate in src.get("gates") or []:
         gate_id = str(gate.get("id") or "")
@@ -1435,23 +1722,16 @@ def _bind_stack_proof(src: dict[str, Any], stack_proof: Path | None) -> dict[str
     module = importlib.util.module_from_spec(proof_mod)
     proof_mod.loader.exec_module(module)
     receipt = module.load_receipt(stack_proof)
-    inferred = module.infer_tools(
-        {
-            "campaign_id": src["metadata"]["campaign_id"],
-            "objective": src.get("program", {}).get("objective") or src.get("objective") or "",
-            "problem_statement": src.get("program", {}).get("problem_statement") or "",
-            "tasks": src.get("tasks") or [],
-        }
+    # The same projection the stack-proof stage inferred from (campaign_input.seed_view's
+    # fields): the bind can never require a tool the stage did not prove from one source.
+    # Its target resolver is this module's, so a refusal raises this module's CompileError.
+    module._COMPILER = SimpleNamespace(
+        resolve_campaign_target_repository=resolve_campaign_target_repository,
+        resolve_campaign_target=resolve_campaign_target,
     )
+    seed_like = module.inference_seed(src)
+    inferred = module.infer_tools(seed_like)
     errors = module.validate_receipt(receipt, inferred)
-    seed_like = {
-        "campaign_id": src["metadata"]["campaign_id"],
-        "objective": str(src.get("program", {}).get("objective") or src.get("objective") or ""),
-        "problem_statement": str(
-            src.get("program", {}).get("problem_statement") or src.get("problem_statement") or ""
-        ),
-        "tasks": src.get("tasks") or [],
-    }
     errors.extend(module.seed_contradicts(seed_like, receipt))
     if errors:
         raise CompileError("stack-proof bind failed: " + "; ".join(errors))
@@ -1609,6 +1889,7 @@ def _compile_into(
     # Source defects are decided before the stack-proof receipt is bound, so an
     # unexecutable source is refused with nothing bound and nothing created.
     warnings = _semantic_precheck(src)
+    _refuse_gate_refused_validations(src)
     stack_receipt = _bind_stack_proof(src, stack_proof)
     warnings.extend(provenance_warnings)
     warnings.extend(normalize_definition_status(src))
@@ -2072,6 +2353,13 @@ def _compile_into(
                 # Mediated writes (P1-B): declared verbatim; the Source Contract validates them.
                 **({"git_sources": item["git_sources"]} if item.get("git_sources") else {}),
                 **({"generators": item["generators"]} if item.get("generators") else {}),
+                # PE-B: declared verify checks, carried verbatim; the Source Contract
+                # validates them and the Controller evaluates them at verify.
+                **{
+                    field: item[field]
+                    for field in ("invariant_paths", "git_blob_equals", "declared_pins")
+                    if item.get(field)
+                },
                 "objective": str(item["objective"]).strip(),
                 "authority_basis_ids": item["authority_basis_ids"],
                 "required_decision_ids": item.get("required_decision_ids") or [],

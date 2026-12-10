@@ -118,6 +118,148 @@
           }
         }
       ]
+    },
+    "closures": {
+      "description": "Optional (lane A4, CA-D12): the closure record of each finding the comment describes ('**Finding F<n>: <title>**' followed by '- **<Field>:** <text>' lines). Absent when the comment describes none. witness_tests are the (path, sha256) pairs its negative regression witness names with a full digest.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["finding", "title", "fields", "witness_tests"],
+        "properties": {
+          "finding": {
+            "type": "string",
+            "pattern": "^F[0-9]+$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "exact_failing_subject": {
+                "type": "string"
+              },
+              "causal_mechanism": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "minimum_fix": {
+                "type": "string"
+              },
+              "negative_regression_witness": {
+                "type": "string"
+              },
+              "independent_verification": {
+                "type": "string"
+              },
+              "consumer_census": {
+                "type": "string"
+              },
+              "live_recovery_evidence": {
+                "type": "string"
+              },
+              "prevention_opportunity": {
+                "type": "string"
+              },
+              "unknowns": {
+                "type": "string"
+              }
+            }
+          },
+          "witness_tests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path", "sha256"],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "audit_tests": {
+      "description": "Optional (lane A4): the auditor-contributed tests the verdict rests on, from its 'Audit tests:' block; an empty list for 'Audit tests: none'; absent when the comment has no block. A PASS naming an expect 'fail' test is refused, and merge_policy refuses READY unless each test is present at the live head with this sha256, collected by a required check, and not skipped, xfailed or collection-disabled.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256", "expect"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "expect": {
+            "enum": ["pass", "fail"]
+          }
+        }
+      }
+    },
+    "obligations": {
+      "description": "Optional (lane A4, master directive): composition obligations from 'Obligation <name>: PASS|FAIL|UNKNOWN|NOT_APPLICABLE' lines. Absent when the comment states none. A PASS listing a FAIL or UNKNOWN obligation is refused. A PASS stating any other obligation except integrated_subject_review as PASS (a registration, admission or registration-style claim) must also state native_consumer_resolution, else it is refused NATIVE_CONSUMER_EVIDENCE_MISSING (lane W1, M-W1-2). native_consumer_resolution NOT_APPLICABLE closes such a claim only when every closure Consumer census the verdict states is a plain zero (none, zero, 0, no consumers) (M-W1-3, CA-D23).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "state", "note"],
+        "properties": {
+          "name": {
+            "enum": [
+              "admitted_subjects_verifiable",
+              "owner_authority",
+              "predecessor_identity",
+              "classification_preserved",
+              "native_consumer_resolution",
+              "integrated_subject_review"
+            ]
+          },
+          "state": {
+            "enum": ["PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE"]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "supersedes": {
+      "description": "Optional (M-A4-3): the comment id of an earlier verdict this one supersedes, from its 'Supersedes: <comment id>' line; always paired with grant. verify() honors it only for an earlier verdict on the same PR at the same head by the same auditor, and refuses it for a FAIL whose executable criterion (an expect:fail audit test or a closure witness test) is still red at that head.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "grant": {
+      "description": "Optional (M-A4-3): the clearing grant a superseding verdict cites, from its 'Grant: <decision id> \u2014 <scope>' line; always paired with supersedes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "scope"],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$"
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   },
   "$defs": {

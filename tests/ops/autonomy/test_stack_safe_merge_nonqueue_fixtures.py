@@ -832,24 +832,20 @@ EXPECTED: dict[str, dict[str, Any]] = {
             ["api", "--method", "DELETE", "repos/Quantum-L9/l9-ci-sdk/git/refs/heads/fix/leaf"],
         ],
     },
+    # Contract change, not a weakened pin: operator directive 2026-12-08 (lane MERGE-PERM,
+    # amended by lane DOTGITHUB-QUEUE) never lets an agent merge Quantum-L9/.github
+    # directly, so --run is still refused before any GitHub call; only --queue on the
+    # operator's recorded instruction may pass. Every other expectation is unchanged.
     "org-only-.github:clean": {
-        "exit": 0,
-        "status": "MERGED",
-        "reason": None,
-        "method": "squash",
-        "writes": [
-            [
-                "api",
-                "--method",
-                "PUT",
-                "repos/Quantum-L9/.github/pulls/53/merge",
-                "-f",
-                "merge_method=squash",
-                "-f",
-                "sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            ],
-            ["api", "--method", "DELETE", "repos/Quantum-L9/.github/git/refs/heads/fix/leaf"],
-        ],
+        "exit": 6,
+        "status": "REFUSED",
+        "reason": (
+            "Quantum-L9/.github is never merged directly by an agent: on the operator's "
+            "explicit recorded instruction naming the pull request, enqueue it with --queue "
+            "(operator directive 2026-12-08: use the queue, do not merge manually)."
+        ),
+        "method": None,
+        "writes": [],
     },
     "org-only-CEG:clean": {
         "exit": 0,

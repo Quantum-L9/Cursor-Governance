@@ -1,0 +1,393 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: ci-core-pec-2026-12-ci-lat-6-shadow
+  title: 'Shadow mismatch counter: finish inside its budget and publish every night, keeping its evidence'
+  version: 1.0.0
+  created_at: '2026-12-08T02:20:00Z'
+  status: operator_intake
+  owner: ci-core-lcto-pec
+  intended_host: Quantum-L9/l9-ci-core
+  intended_drop_path: docs/campaigns/ci-core-pec-2026-12/CI-LAT-6-SHADOW/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: 'Make the CI-CLASS shadow mismatch counter complete well inside its existing 30-minute timeout and
+    post its snapshot every run, with no loss of comparison evidence: no deletion of the workflow, no timeout or
+    cap raise, no change to ISSUE_BODY_LIMIT, no relaxing of the mismatch/unknown verdict rules, and no duplicate
+    of the existing snapshot v3 aggregate (#428); extend it.'
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: ci-core-pec-2026-12-ci-lat-6-shadow
+  name: 'Shadow mismatch counter: finish inside its budget and publish every night, keeping its evidence'
+  version: 1.0.0
+  owner: ci-core-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-08'
+  target_repository_id: Quantum-L9/l9-ci-core
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: 'Make the CI-CLASS shadow mismatch counter complete well inside its existing 30-minute timeout and
+    post its snapshot every run, with no loss of comparison evidence: no deletion of the workflow, no timeout or
+    cap raise, no change to ISSUE_BODY_LIMIT, no relaxing of the mismatch/unknown verdict rules, and no duplicate
+    of the existing snapshot v3 aggregate (#428); extend it.'
+  problem_statement: 'At l9-ci-core f750d4b, shadow-mismatch.yml (cron every 6 h, timeout-minutes 30) has had no
+    successful run since 2026-12-03T12:55Z (runs 47110460863, 47054868546 were the last green). Since then it fails
+    with tools/shadow_mismatch.py SnapshotOverflow ''the snapshot no longer fits an issue body even with every run
+    older than 1 day folded; nothing posted'' (run 47725580618, about 16 min) or is cancelled at the 30-min timeout
+    (run 47957609633, 2026-12-08). Count issue #421 was last updated 2026-12-03 at 61,478 characters (ISSUE_BODY_LIMIT
+    65,536). Because a failed run posts nothing, the snapshot''s `scanned` stamp does not advance, so every later
+    run re-reads every org-ci run and job log since the last posted scan: the re-read grows each run, which drives
+    the timeout. bounded() can only fold runs older than OVERLAP (1 day), and the last day''s per-run records alone
+    no longer fit the body.'
+  target_state: A run's cost is bounded by the new org-ci runs since the last scan, not by history; a run that cannot
+    post still makes durable progress, or fails naming exactly why, without the next run re-reading the whole backlog;
+    the posted body fits ISSUE_BODY_LIMIT at the observed daily run volume of the shadow repositories, because per-run
+    detail beyond what fits is preserved somewhere durable and named in the body (for example an uploaded job artifact
+    or a compacted exact encoding), never dropped; tallies remain exact (fold is exact today and must stay exact).
+  scope:
+    include:
+    - tools/shadow_mismatch.py
+    - tests/tools/test_shadow_mismatch.py
+    - docs/campaigns/ci-core-pec-2026-12/CI-LAT-6-SHADOW/REPORT.md
+    exclude:
+    - .github/workflows/promotion-canary.yml
+    - .l9/pr-classes.json
+    - tools/pr_class.py
+    - tools/nightly_sink.py
+    - tools/pr_expense_guard.py
+    - remote mutation, push, PR, merge, release, deploy
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+  budgets:
+    task_budget_minutes: 45
+    dispatch_seconds: 1800
+targets:
+- id: TARGET-001
+  name: l9-ci-core
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-ci-core
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-ci-core
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 06d7423eef7ca77ce4ee643a46a976f8245e290c
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: ci-core-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'At l9-ci-core f750d4b, shadow-mismatch.yml (cron every 6 h, timeout-minutes 30) has had no successful
+    run since 2026-12-03T12:55Z (runs 47110460863, 47054868546 were the last green). Since then it fails with tools/shadow_mismatch.py
+    SnapshotOverflow ''the snapshot no longer fits an issue body even with every run older than 1 day folded; nothing
+    posted'' (run 47725580618, about 16 min) or is cancelled at the 30-min timeout (run 47957609633, 2026-12-08).
+    Count issue #421 was last updated 2026-12-03 at 61,478 characters (ISSUE_BODY_LIMIT 65,536). Because a failed
+    run posts nothing, the snapshot''s `scanned` stamp does not advance, so every later run re-reads every org-ci
+    run and job log since the last posted scan: the re-read grows each run, which drives the timeout. bounded()
+    can only fold runs older than OVERLAP (1 day), and the last day''s per-run records alone no longer fit the body.'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-ci-core
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: shadow_counter_bounded
+  objective: 'Make the CI-CLASS shadow mismatch counter complete well inside its existing 30-minute timeout and
+    post its snapshot every run, with no loss of comparison evidence: no deletion of the workflow, no timeout or
+    cap raise, no change to ISSUE_BODY_LIMIT, no relaxing of the mismatch/unknown verdict rules, and no duplicate
+    of the existing snapshot v3 aggregate (#428); extend it.'
+  owner: ci-core-lcto-pec
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-001
+  to: TASK-002
+  kind: finish_to_start
+waves:
+- id: W0
+  name: fail_closed_retirement
+  task_ids: &id001
+  - TASK-001
+  - TASK-002
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: Bound the counter run cost and snapshot size without losing evidence
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'In tools/shadow_mismatch.py: (1) bound the per-run read cost so a run re-reads only runs after the
+    last durable scan point, and make that scan point advance even when a run cannot post (or record it so the next
+    run resumes rather than restarting from the last posted snapshot); (2) make the snapshot fit ISSUE_BODY_LIMIT
+    at realistic volume by compacting the per-run encoding and/or moving per-run detail that does not fit to a durable,
+    named location, keeping the v3 aggregate and keeping every tally exact; (3) keep SnapshotOverflow as a hard
+    failure for any case that would otherwise drop a run. Add unit tests in tests/tools/test_shadow_mismatch.py:
+    a day of runs at least 3x the record count that overflowed (derive the count from ISSUE_BODY_LIMIT and the current
+    per-run encoding) now posts with exact tallies; a failed post followed by a new run does not re-read the earlier
+    window; a v2 and a v3 snapshot still load. Do not edit .github/workflows/shadow-mismatch.yml unless a change
+    there is strictly required to persist the named evidence location; if required, stop and report the exact lines
+    instead of editing (workflow edits are out of this task''s paths). No timeout raise, no ISSUE_BODY_LIMIT change,
+    no verdict rule change, no skipped or weakened test.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - tools/shadow_mismatch.py
+  - tests/tools/test_shadow_mismatch.py
+  consumers:
+  - ci_core_lane_cto
+  - nightly_sink_operators
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: Run cost bounded by new runs; progress survives a failed post; body fits at 3x the overflowing volume
+      with exact tallies; v2/v3 snapshots load; no evidence dropped; no limits raised; no workflow edit.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-001
+    method: command
+    command_or_inspection: python -m unittest tests.tools.test_shadow_mismatch
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001B
+    method: command
+    command_or_inspection: ruff check tools/shadow_mismatch.py tests/tools/test_shadow_mismatch.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - evidence_dropped
+  - limit_or_timeout_raised
+  - verdict_rule_relaxed
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-002
+  title: Lane report
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/campaigns/ci-core-pec-2026-12/CI-LAT-6-SHADOW/REPORT.md: the root cause as found in code,
+    the change, where per-run evidence now lives, the measured body size at the test volume, and a section titled
+    "Hosted receipt" stating that the first green scheduled run and the updated count issue are UNKNOWN until the
+    merged sha runs on schedule.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/ci-core-pec-2026-12/CI-LAT-6-SHADOW/REPORT.md
+  consumers:
+  - ci_core_lane_cto
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-002
+    statement: Report states root cause, evidence location, measured size, and the Hosted receipt section.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-002
+    method: command
+    command_or_inspection: grep -q "Hosted receipt" docs/campaigns/ci-core-pec-2026-12/CI-LAT-6-SHADOW/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: shadow_counter_bounded_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: A worker could make the counter green by dropping runs, loosening verdicts or raising limits.
+  owner: ci-core-lcto-pec
+  likelihood: possible
+  impact: high
+  mitigations:
+  - Exact-tally tests at 3x volume.
+  - Limits and workflow out of scope.
+  - Independent audit before merge.
+  acceptance_status: accepted
+- id: RISK-002
+  statement: 'Default task budget too small for this lane. First container run of CI-LAT-6-SHADOW (pec-campaign_source-20261208T033056Z-dac583)
+    resolved task_budget_minutes 15 / dispatch_seconds 777 (run_campaign.py TASK_BUDGET_MINUTES default) and the
+    worker was killed at 775 s with no output (PROVIDER_FAILOVER_UNSAFE: peer_execution_timeout).'
+  owner: ci-core-lcto-pec
+  likelihood: likely
+  impact: medium
+  mitigations:
+  - program.budgets declares task_budget_minutes 45 and dispatch_seconds 1800 (the worker-default profile value),
+    inside the governed ceilings of environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml lines
+    4-13 (7200 s / 240 min / 3600 s); no ceiling, cap, policy or concurrency is changed. Sanctioned by master CTO
+    ANSWER PEC-CORE-3 (2026-12-08).
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: .github/workflows/**
+  rationale: No timeout or schedule change; CORE-CANARY holds other workflow lines.
+- id: DNB-002
+  statement: .l9/pr-classes.json
+  rationale: Owned by the CG CTO (mode key) and the CI-LAT-4 Claude lane.
+- id: DNB-003
+  statement: tools/pr_class.py
+  rationale: CI-LAT-4 Claude lane.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails

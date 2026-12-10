@@ -34,10 +34,13 @@ def test_locked_ruff_writer_leaves_excluded_fixtures_untouched(tmp_path: Path) -
         '[tool.ruff]\nextend-exclude = ["fixtures"]\n', encoding="utf-8"
     )
     (repo / "fixtures" / "bad.py").write_text(FIXTURE, encoding="utf-8")
-    (repo / "src" / "ok.py").write_text(SOURCE, encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "init")
     _git(repo, "branch", "-M", "main")
+    # The in-scope file is the branch's own new file. A file already unformatted
+    # at the merge base is deliberately left unformatted (#890), so it could not
+    # prove the writer ran; a new file is formatted exactly as before.
+    (repo / "src" / "ok.py").write_text(SOURCE, encoding="utf-8")
 
     changed = tmp_path / "changed.txt"
     changed.write_text("fixtures/bad.py\nsrc/ok.py\n", encoding="utf-8")

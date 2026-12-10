@@ -71,6 +71,7 @@ if str(_HERE) not in sys.path:
 from command_parse import (  # noqa: E402
     extract_named_roots,
     make_workspace_raw,
+    resolve_literal_variables,
     segment_head,
     segment_words,
     split_segments,
@@ -1419,7 +1420,13 @@ def resolve_pwd_workspace(command: str, event: dict[str, Any]) -> str:
     to the -C checkout, and judged the governance clone's release receipt
     instead of the consumer's. The rewritten command is only what the gate
     evaluates; the shell still runs the original.
+
+    A variable the same command assigned a literal (`S=/repo; make pr WS=$S`)
+    is resolved first, by the shared ``resolve_literal_variables`` (#1417):
+    without it the gate refused that WS= as dynamic. A variable assigned any
+    other way stays unresolvable and is refused by name.
     """
+    command = resolve_literal_variables(command)
     if not _PWD_WORKSPACE.search(command):
         return command
     cwd = _shell_cwd(command, event)
@@ -1451,8 +1458,10 @@ def _unresolved_workspace_reason(raw: str) -> str:
     return (
         f"L4: make names WS={raw}, which this gate cannot resolve to a checkout, so it "
         "cannot tell whose release receipt authorizes the publish. Pass a literal path "
-        '(WS=/abs/path/to/repo) or WS="$PWD" from that checkout (a leading `cd <repo> &&` '
-        "is followed; a later cd is not)."
+        '(WS=/abs/path/to/repo), WS="$PWD" from that checkout (a leading `cd <repo> &&` '
+        "is followed; a later cd is not), or a variable this same command assigned a "
+        "literal path before the make (`R=/abs/repo; make pr WS=$R`; not via $(...), a "
+        "pipeline, `||`, or a `NAME=value make` prefix)."
     )
 
 

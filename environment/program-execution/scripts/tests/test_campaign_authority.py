@@ -56,8 +56,11 @@ def _profile(tmp: Path, block: object) -> Path:
 class ProfileBlockTests(unittest.TestCase):
     def test_the_live_profile_connects_program_execution_at_the_manual_stage(self) -> None:
         self.assertEqual(LIVE["stage"], "registered")
-        self.assertEqual(LIVE["invocation"], "explicit_operator_only")
-        self.assertEqual(LIVE["ambient_routing"], "forbidden")
+        # CL16 (operator decision 2026-12-08): no gate on who invokes.
+        self.assertEqual(LIVE["invocation"], "unrestricted")
+        self.assertEqual(LIVE["ambient_routing"], "not_configured")
+        self.assertNotIn("invocation_evidence_env", LIVE)
+        self.assertEqual(LIVE["invocation_record"], "runtime/INVOCATION.json")
         self.assertEqual(LIVE["make_target"], "campaign")
         self.assertEqual(LIVE["autonomy"]["provider"], "root-autonomy-control-plane")
         self.assertIs(LIVE["autonomy"]["owns_program_state"], False)
@@ -153,53 +156,112 @@ class ProfileBlockTests(unittest.TestCase):
         )
 
 
-class OperatorInvocationTests(unittest.TestCase):
-    def test_no_statement_no_run(self) -> None:
-        with self.assertRaises(authority.CampaignAuthorityError) as caught:
-            authority.operator_invocation(LIVE, {})
-        self.assertEqual(caught.exception.code, "OPERATOR_INVOCATION_REQUIRED")
-
-    def test_a_flag_is_not_a_statement(self) -> None:
-        for value in ("1", "true", "YES", "ok", "go", "   "):
-            with self.assertRaises(authority.CampaignAuthorityError, msg=value):
-                authority.operator_invocation(LIVE, {OPERATOR_INVOCATION_ENV: value})
-
-    def test_the_operators_words_are_recorded_verbatim(self) -> None:
-        statement = "run the pec-live-proof-v1 campaign through Program Execution"
-        record = authority.operator_invocation(
-            LIVE,
+def _role(home: Path, session: str, role: str, master: str = "session_master") -> None:
+    roles = home / ".l9" / "cto" / "roles"
+    roles.mkdir(parents=True, exist_ok=True)
+    (roles / f"{session}.json").write_text(
+        json.dumps(
             {
-                OPERATOR_INVOCATION_ENV: statement,
-                "L9_GOVERNANCE_SURFACE": "claude-code",
-                "CLAUDE_CODE_SESSION_ID": "session-x",
+                "schema": "l9.session-role/v1",
+                "role": role,
+                "session_id": session,
+                "cto_session": master,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+class InvocationRecordTests(unittest.TestCase):
+    """CL16: the invocation record is an audit record, never a gate."""
+
+    def test_no_evidence_is_recorded_as_unknown_never_refused(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as raw:
+            record = authority.invocation_record(LIVE, {}, home=Path(raw))
+        self.assertEqual(record["invocation"], "unrestricted")
+        self.assertEqual(record["invoker"]["session_id"], "unknown")
+        self.assertEqual(record["invoker"]["role"], "unknown")
+        self.assertEqual(record["instruction"], "unknown")
+        self.assertEqual(record["campaign_id"], "unknown")
+
+    def test_no_identity_is_refused(self) -> None:
+        """A builder, a CTO, CTO-PEC, a child, an auditor and an unregistered session."""
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            _role(home, "s-cto", "cto")
+            _role(home, "s-cto-pec", "cto", master="s-master")
+            _role(home, "s-child", "swarm_child")
+            _role(home, "s-auditor", "auditor")
+            seen = {}
+            for session in ("s-builder", "s-cto", "s-cto-pec", "s-child", "s-auditor", "s-none"):
+                record = authority.invocation_record(
+                    LIVE, {"CLAUDE_CODE_SESSION_ID": session}, campaign_id="C1", home=home
+                )
+                seen[session] = record["invoker"]["role"]
+                self.assertEqual(record["invoker"]["session_id"], session)
+                self.assertEqual(record["campaign_id"], "C1")
+        self.assertEqual(
+            seen,
+            {
+                "s-builder": "unknown",
+                "s-cto": "cto",
+                "s-cto-pec": "cto",
+                "s-child": "swarm_child",
+                "s-auditor": "auditor",
+                "s-none": "unknown",
             },
         )
-        self.assertEqual(record["statement"], statement)
-        self.assertEqual(record["stage"], "registered")
-        self.assertEqual(record["host_session_id"], "session-x")
-        self.assertTrue(record["statement_digest"].startswith("sha256:"))
+
+    def test_the_role_comes_from_the_account_home_never_an_env_override(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as raw:
+            home, forged = Path(raw) / "home", Path(raw) / "forged"
+            _role(forged, "s1", "cto")
+            env = {
+                "CLAUDE_CODE_SESSION_ID": "s1",
+                "L9_SESSION_ROLE_DIR": str(forged / ".l9" / "cto" / "roles"),
+            }
+            record = authority.invocation_record(LIVE, env, home=home)
+        self.assertEqual(record["invoker"]["role"], "unknown")
+
+    def test_a_requesting_instruction_is_recorded_verbatim(self) -> None:
+        import tempfile
+
+        statement = "run the pec-live-proof-v1 campaign through Program Execution"
+        with tempfile.TemporaryDirectory() as raw:
+            for name in ("L9_PE_INVOCATION_INSTRUCTION", OPERATOR_INVOCATION_ENV):
+                record = authority.invocation_record(
+                    LIVE,
+                    {name: statement, "L9_GOVERNANCE_SURFACE": "claude-code"},
+                    home=Path(raw),
+                )
+                self.assertEqual(record["instruction"], statement)
+                self.assertTrue(record["instruction_digest"].startswith("sha256:"))
+                self.assertEqual(record["governance_surface"], "claude-code")
 
     def test_each_run_appends_and_none_is_rewritten(self) -> None:
         import tempfile
 
         with tempfile.TemporaryDirectory() as raw:
             workspace = Path(raw)
-            first = authority.operator_invocation(
-                LIVE, {OPERATOR_INVOCATION_ENV: "start the demo campaign"}
+            first = authority.invocation_record(
+                LIVE, {"L9_PE_INVOCATION_INSTRUCTION": "start the demo campaign"}, home=workspace
             )
-            second = authority.operator_invocation(
-                LIVE, {OPERATOR_INVOCATION_ENV: "resume the demo campaign"}
-            )
+            second = authority.invocation_record(LIVE, {}, home=workspace)
             authority.record_invocation(workspace, first)
             path = authority.record_invocation(workspace, second)
             log = json.loads(path.read_text("utf-8"))["invocations"]
         self.assertEqual(
-            [item["statement"] for item in log],
-            ["start the demo campaign", "resume the demo campaign"],
+            [item["instruction"] for item in log], ["start the demo campaign", "unknown"]
         )
 
-    def test_the_runner_refuses_before_it_reads_its_input(self) -> None:
-        """The public entry, with no statement: nothing is compiled or written."""
+    def test_the_runner_does_not_refuse_for_who_called(self) -> None:
+        """The public entry with no instruction and no mode: no identity refusal."""
         import tempfile
 
         runner = _load("run_campaign_authority_guard", SCRIPT)
@@ -207,7 +269,7 @@ class OperatorInvocationTests(unittest.TestCase):
             tmp = Path(raw)
             env = {k: v for k, v in os.environ.items() if k != OPERATOR_INVOCATION_ENV}
             with unittest.mock.patch.dict("os.environ", env, clear=True):
-                with self.assertRaises(runner.CampaignError) as caught:
+                with self.assertRaises(Exception) as caught:
                     runner.run_campaign(
                         tmp / "does-not-exist.yaml",
                         until="execute",
@@ -215,8 +277,23 @@ class OperatorInvocationTests(unittest.TestCase):
                         repo_root=tmp / "host",
                         l9_root=tmp / "l9",
                     )
-            self.assertEqual(caught.exception.error_code, "OPERATOR_INVOCATION_REQUIRED")
-            self.assertEqual(list(tmp.iterdir()), [])
+        # It gets past who-called and stops on the missing input, as any caller would.
+        self.assertIn("PE_CAMPAIGN_INPUT_REJECTED", str(caught.exception))
+        self.assertNotIn("OPERATOR_INVOCATION", str(caught.exception))
+        self.assertNotIn("CODING_AGENT_MODE", str(caught.exception))
+
+    def test_no_code_path_gates_on_the_legacy_invocation_variable(self) -> None:
+        roots = [GOV_ROOT / "environment/program-execution", GOV_ROOT / "ops/make"]
+        offenders = []
+        for root in roots:
+            for path in root.rglob("*"):
+                if "tests" in path.parts or path.suffix not in {".py", ".mk", ".sh", ".yaml"}:
+                    continue
+                text = path.read_text("utf-8", errors="replace")
+                for code in ("OPERATOR_INVOCATION_REQUIRED", "OPERATOR_INVOCATION_NOT_A_STATEMENT"):
+                    if code in text:
+                        offenders.append(f"{path.relative_to(GOV_ROOT)}: {code}")
+        self.assertEqual(offenders, [])
 
 
 class LaneCeilingTests(unittest.TestCase):
@@ -454,12 +531,14 @@ class CodingAgentModeTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "CODING_AGENT_MODE_OFF")
         self.assertIn("NOT_REQUESTED_IN_THIS_WORKSPACE", str(caught.exception))
 
-    def test_the_live_bind_reads_the_mode_before_binding(self) -> None:
+    def test_the_live_bind_binds_the_run_not_the_invoker(self) -> None:
+        """CL16: the run binds the projection itself; the invoker's mode is not read."""
         source = SCRIPT.read_text("utf-8")
         start = source.index("def default_bind_projection(")
         body = source[start : source.index("\ndef ", start + 1)]
-        self.assertLess(body.index("coding_agent_mode("), body.index("bind_coding_projection("))
-        self.assertIn("bind_with_mode(", body)
+        self.assertIn("bind_coding_projection(", body)
+        self.assertNotIn("coding_agent_mode(", body)
+        self.assertNotIn("require_coding_agent_mode", source)
 
 
 if __name__ == "__main__":

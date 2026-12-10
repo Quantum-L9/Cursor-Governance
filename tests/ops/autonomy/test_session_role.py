@@ -187,29 +187,42 @@ def test_reparent_without_an_operator_instruction_is_refused(roles: Path) -> Non
     assert record is not None and record["cto_session"] == "s_master"
 
 
-def _recorded_instruction(tmp: Path) -> tuple[Path, str]:
-    """A live instruction written by the real host prompt hook recorder (the §6.2.13 store)."""
-    import time  # noqa: PLC0415
+def _recorded_instruction(tmp: Path, master: str = "s_new_master") -> tuple[Path, str]:
+    """A live reparent written by the real host prompt hook recorder (the §6.2.13 store).
 
+    FR-NEW-REPARENT: only a ``reparent`` receipt naming the new master, carried by a typed human
+    turn of the session's host transcript, moves a sub-CTO; a merge instruction never does
+    (tests/ops/autonomy/test_cto_reparent_instruction.py)."""
     import operator_merge_instruction as omi  # noqa: PLC0415
 
     store = tmp / "operator-merge-instructions.json"
-    recorded = omi.record_instructions(
-        "merge Quantum-L9/Cursor-Governance#1568 once its checks pass",
+    prompt = f"report to {master}"
+    transcript = tmp / "transcript.jsonl"
+    transcript.write_text(
+        json.dumps(
+            {
+                "type": "user",
+                "sessionId": "s_sub",
+                "turnOrigin": "human",
+                "origin": {"kind": "human"},
+                "message": {"role": "user", "content": prompt},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    recorded = omi.capture_reparent_instructions(
+        prompt,
         host="claude-code",
-        session_id="sess-operator",
-        cwd=None,
+        session_id="s_sub",
         path=store,
-        now=time.time(),
-        cwd_repo=None,
-        open_pull_requests=lambda repo: [1568],
         provenance={
             "hook_event_name": "UserPromptSubmit",
-            "session_id": "sess-operator",
-            "transcript_path": str(tmp / "transcript.jsonl"),
+            "session_id": "s_sub",
+            "transcript_path": str(transcript),
             "cwd": None,
         },
-    )
+    )["recorded"]
     assert recorded, "the recorder wrote no instruction"
     return store, str(recorded[0]["id"])
 
@@ -217,13 +230,16 @@ def _recorded_instruction(tmp: Path) -> tuple[Path, str]:
 def test_reparent_with_a_recorded_instruction_records_both_masters(
     roles: Path, tmp_path: Path
 ) -> None:
-    store, instruction = _recorded_instruction(tmp_path)
+    store, instruction = _recorded_instruction(tmp_path, "session_NewMaster01")
     session_role.register_cto("s_master", session_id="s_sub")
     path = session_role.register_cto(
-        "s_new_master", session_id="s_sub", instruction_id=instruction, instruction_store=store
+        "session_NewMaster01",
+        session_id="s_sub",
+        instruction_id=instruction,
+        instruction_store=store,
     )
     record = json.loads(path.read_text(encoding="utf-8"))
-    assert record["cto_session"] == "s_new_master"
+    assert record["cto_session"] == "session_NewMaster01"
     assert record["reparented_from"] == "s_master"
     assert record["reparent_instruction_id"] == instruction
 
@@ -231,7 +247,7 @@ def test_reparent_with_a_recorded_instruction_records_both_masters(
 def test_reparent_with_an_unknown_id_is_refused_even_when_the_store_has_others(
     roles: Path, tmp_path: Path
 ) -> None:
-    store, _ = _recorded_instruction(tmp_path)
+    store, _ = _recorded_instruction(tmp_path, "session_NewMaster01")
     session_role.register_cto("s_master", session_id="s_sub")
     with pytest.raises(ValueError, match="REPARENT_INSTRUCTION_NOT_RECORDED"):
         session_role.register_cto(

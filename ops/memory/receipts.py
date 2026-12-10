@@ -45,6 +45,36 @@ def _optional_str(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
+def _optional_id_tuple(raw: dict[str, Any], key: str) -> tuple[str, ...] | None:
+    """A list of ids the receipt carries, or ``None`` when it does not carry the key.
+
+    ``None`` is *unknown*, never an empty answer (L9-UNKNOWN-001): a receipt
+    that omits ``dropped_record_ids`` has not said that nothing was dropped.
+    A value that is present but not a list is equally unproven.
+    """
+
+    if key not in raw:
+        return None
+    value = raw[key]
+    if value is None or not isinstance(value, list | tuple):
+        return None
+    return tuple(str(item) for item in value)
+
+
+def _optional_int(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _optional_bool(raw: dict[str, Any], key: str) -> bool | None:
+    value = raw.get(key)
+    return value if isinstance(value, bool) else None
+
+
 def result_digest(payload: Any) -> str:
     """Stable digest of a receipt for integration evidence (never the content)."""
 
@@ -140,6 +170,40 @@ class ResolveReceipt:
         )
 
 
+#: Status memory reports when a read with a deadline ran out of time
+#: (``OperationStatus.DEFERRED``): what was served before expiry, never an
+#: empty success.
+DEADLINE_STATUS = "deferred"
+#: The only status under which an empty read can mean "memory holds nothing".
+COMPLETE_STATUS = "complete"
+
+
+@dataclass(frozen=True)
+class RecordAttributionView:
+    """Who wrote a hydrated record and the trust ranking used (memory M-G)."""
+
+    record_id: str
+    author: str | None
+    recorded_at: str | None
+    effective_trust: float | None
+
+    @classmethod
+    def parse(cls, raw: Any) -> RecordAttributionView | None:
+        if not isinstance(raw, dict) or raw.get("record_id") is None:
+            return None
+        trust = raw.get("effective_trust")
+        try:
+            effective_trust = None if trust is None else float(trust)
+        except (TypeError, ValueError):
+            effective_trust = None
+        return cls(
+            record_id=str(raw["record_id"]),
+            author=_optional_str(raw.get("author")),
+            recorded_at=_optional_str(raw.get("recorded_at")),
+            effective_trust=effective_trust,
+        )
+
+
 @dataclass(frozen=True)
 class HydrationSection:
     memory_class: str
@@ -147,6 +211,34 @@ class HydrationSection:
     record_ids: tuple[str, ...]
     tokens_estimated: int
     highest_score: float
+    #: Matching records of this class memory did not serve (token budget or
+    #: deadline). ``None`` when the receipt did not carry the field: unknown,
+    #: not "nothing was dropped".
+    dropped_record_ids: tuple[str, ...] | None = None
+    #: One attribution per served record. ``None`` when the receipt did not
+    #: carry the field.
+    attributions: tuple[RecordAttributionView, ...] | None = None
+    #: Whether the receipt carried this section's own ``record_ids`` as a list.
+    #: False means unknown: :attr:`record_ids` is then empty, and no consumer
+    #: may fill it from another section.
+    record_ids_reported: bool = True
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any]) -> HydrationSection:
+        attributions: tuple[RecordAttributionView, ...] | None = None
+        if isinstance(raw.get("attributions"), list | tuple):
+            parsed = (RecordAttributionView.parse(item) for item in raw["attributions"])
+            attributions = tuple(item for item in parsed if item is not None)
+        return cls(
+            memory_class=str(raw.get("memory_class", "")),
+            content=str(raw.get("content", "")),
+            record_ids=_optional_id_tuple(raw, "record_ids") or (),
+            tokens_estimated=int(raw.get("tokens_estimated") or 0),
+            highest_score=float(raw.get("highest_score") or 0.0),
+            dropped_record_ids=_optional_id_tuple(raw, "dropped_record_ids"),
+            attributions=attributions,
+            record_ids_reported=_optional_id_tuple(raw, "record_ids") is not None,
+        )
 
 
 @dataclass(frozen=True)
@@ -160,18 +252,17 @@ class HydrationReceipt:
     result_digest: str
     warnings: tuple[str, ...]
     raw: dict[str, Any] = field(repr=False)
+    #: The deadline the request carried, echoed by memory. ``None`` either when
+    #: the request had none or when the receipt did not carry the field;
+    #: :attr:`deadline_ms_reported` tells the two apart.
+    deadline_ms: int | None = None
+    deadline_ms_reported: bool = False
 
     @classmethod
     def parse(cls, raw: dict[str, Any]) -> HydrationReceipt:
         _require(raw, "receipt_id", "status", "task", "result_digest", "sections")
         sections = tuple(
-            HydrationSection(
-                memory_class=str(item.get("memory_class", "")),
-                content=str(item.get("content", "")),
-                record_ids=tuple(str(value) for value in item.get("record_ids") or ()),
-                tokens_estimated=int(item.get("tokens_estimated") or 0),
-                highest_score=float(item.get("highest_score") or 0.0),
-            )
+            HydrationSection.parse(item)
             for item in raw.get("sections") or []
             if isinstance(item, dict)
         )
@@ -185,6 +276,54 @@ class HydrationReceipt:
             result_digest=str(raw["result_digest"]),
             warnings=tuple(str(item) for item in raw.get("warnings") or ()),
             raw=raw,
+            deadline_ms=_optional_int(raw.get("deadline_ms")),
+            deadline_ms_reported="deadline_ms" in raw,
+        )
+
+    @property
+    def dropped_record_ids(self) -> tuple[str, ...] | None:
+        """Every record memory matched and did not serve, or ``None`` if unknown.
+
+        Unknown when any section omits ``dropped_record_ids``: one silent
+        section is enough that the receipt cannot prove nothing was left out.
+        """
+
+        seen: dict[str, None] = {}
+        for section in self.sections:
+            if section.dropped_record_ids is None:
+                return None
+            for record_id in section.dropped_record_ids:
+                seen.setdefault(record_id, None)
+        return tuple(seen)
+
+    @property
+    def attributions(self) -> tuple[RecordAttributionView, ...] | None:
+        """Attributions across sections, or ``None`` if any section omits them."""
+
+        collected: list[RecordAttributionView] = []
+        for section in self.sections:
+            if section.attributions is None:
+                return None
+            collected.extend(section.attributions)
+        return tuple(collected)
+
+    @property
+    def deadline_hit(self) -> bool:
+        """The receipt states that the read's deadline expired."""
+
+        return self.status == DEADLINE_STATUS
+
+    @property
+    def proven_empty(self) -> bool:
+        """Memory proved it holds nothing for this read.
+
+        Only a ``complete`` receipt with no served record and a known, empty
+        set of dropped records proves absence. Anything else that served
+        nothing failed to answer fully; it never says "no memory exists".
+        """
+
+        return (
+            self.status == COMPLETE_STATUS and not self.has_hits and self.dropped_record_ids == ()
         )
 
     @property
@@ -249,6 +388,10 @@ class SearchReceipt:
     namespaces_authorized: tuple[str, ...]
     hits: tuple[SearchHitView, ...]
     raw: dict[str, Any] = field(repr=False)
+    #: Memory's ``candidate_window_truncated``: the canonical store's recency
+    #: window held fewer records than matched, so a match may lie beyond it.
+    #: ``None`` when the receipt did not carry the field (unknown).
+    candidate_window_truncated: bool | None = None
 
     @classmethod
     def parse(cls, raw: dict[str, Any]) -> SearchReceipt:
@@ -271,11 +414,32 @@ class SearchReceipt:
             namespaces_authorized=tuple(str(v) for v in raw["namespaces_authorized"]),
             hits=tuple(hits),
             raw=raw,
+            candidate_window_truncated=_optional_bool(raw, "candidate_window_truncated"),
         )
 
     @property
     def has_hits(self) -> bool:
         return bool(self.hits)
+
+    @property
+    def deadline_hit(self) -> bool:
+        """The receipt states that the read's deadline expired."""
+
+        return self.status == DEADLINE_STATUS
+
+    @property
+    def proven_empty(self) -> bool:
+        """Memory proved no record matches: complete, no hit, window not truncated.
+
+        An absent ``candidate_window_truncated`` is unknown, so it does not
+        prove the window held every match.
+        """
+
+        return (
+            self.status == COMPLETE_STATUS
+            and not self.has_hits
+            and self.candidate_window_truncated is False
+        )
 
 
 @dataclass(frozen=True)
@@ -549,6 +713,8 @@ class PhaseLockVerificationReceipt:
 __all__ = [
     "ACCEPTED_CANDIDATE_STATUSES",
     "ACCEPTED_WRITE_STATUSES",
+    "COMPLETE_STATUS",
+    "DEADLINE_STATUS",
     "CandidateReceipt",
     "CapabilitiesReceipt",
     "CloseReceipt",
@@ -560,6 +726,7 @@ __all__ = [
     "InvalidReceiptError",
     "PhaseLockReceipt",
     "PhaseLockVerificationReceipt",
+    "RecordAttributionView",
     "ResolveReceipt",
     "SearchHitView",
     "SearchReceipt",

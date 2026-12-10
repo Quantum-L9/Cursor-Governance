@@ -1,28 +1,188 @@
-# Program Execution target validation defaults (scu-2026-12 lane M, M-PEC10).
+# Program Execution target validation defaults.
 #
-# Read by scripts/campaign_input.py preflight. For a campaign-source.v2 whose
-# target repository is listed here, every writable-scope entry that can write a
-# file matching one of `paths` owes a validation command for each entry of
-# `required`, with `{path}` replaced by its lint target: an exact path is its own
-# target; a glob's target is its literal directory prefix (src/pkg/** -> src/pkg).
-# An exact path additionally owes each entry of `required_on_exact_paths`: the
-# task owns that whole file, while a glob's directory also holds files it did not
-# write. A source that omits one is refused at intake, before isolation, compile
-# or bootstrap. A missing or unreadable registry is refused too.
+# scu-2026-12 lane M (M-PEC10) introduced the per-target lint gate; lane PE-A
+# (campaign ci-core-analyze-01, issues #1457-#1462, #1474) generalised it into
+# validation FAMILIES, so a campaign's validation derives from the target's
+# required CI checks instead of from what one campaign author remembered.
+#
+# Read by scripts/campaign_input.py preflight, which refuses, before isolation,
+# compile or bootstrap:
+#   * a missing or unreadable registry, or one whose schema is not v2;
+#   * a registered target that does not declare EVERY family in `families`
+#     (an incomplete registry refuses every campaign, not only that target's);
+#   * a family that is neither a command declaration mapped to a named
+#     required CI check nor an explicit waiver with a reason;
+#   * a task that omits a command its target's families owe for a path it may
+#     write, or that omits from its writable scope a derived artifact (an
+#     `outputs` entry) whose generator its write would make stale (#1474).
+#
+# A family is exactly one of:
+#   waiver: <reason>            - nothing is owed; the reason says why that is
+#                                 honest (advisory check, no such surface, or
+#                                 a fact not yet verified from here).
+#   required_check: <name>      - the named CI check the commands stand for,
+#   rules: [...]                  and the rules that owe them.
+# A family whose local command only approximates its CI check (CodeQL has no
+# local equivalent) also carries `stand_in: <statement>`; a stand-in is never
+# recorded as equivalent to the check it stands in for.
+#
+# A rule:
+#   paths:   fnmatch patterns a writable-scope entry can write (`*` crosses /).
+#   commands: owed by a task whose scope entry can write a matching path. A
+#            command containing {path} is formatted with the entry's lint
+#            target: an exact path is its own target; a glob's target is its
+#            literal directory prefix (src/pkg/** -> src/pkg). A command
+#            without {path} is owed verbatim.
+#   exclude_paths: patterns carved out of `paths` (optional).
+#   exact_path_commands: owed only by an exact path (the task owns the whole
+#            file; a glob's directory also holds files it did not write).
+#   outputs: derived artifacts the rule's generator rewrites when a matching
+#            path changes. Each must be inside the task's writable scope.
 #
 # Why: worker code passed task validation (pytest only) and then failed the
-# repository CI lint gate (l9-graphiti-memory#274, C408), because nothing made
-# the campaign author add the linter the CI runs. A default here applies to
-# every campaign for that target, not only to the ones an author remembers.
-schema: l9.pe-target-validation-defaults/v1
+# repository CI lint gate (l9-graphiti-memory#274, C408); campaign validation
+# then also missed generated-artifact, governance-test, golden and CodeQL
+# checks CI ran (#1457-#1462), and a scope omitted the manifest its change
+# necessarily regenerated (#1474).
+schema: l9.pe-target-validation-defaults/v2
+families:
+  - lint
+  - typecheck
+  - generated
+  - golden
+  - governance_tests
+  - static_analysis
+  - consumer_tests
 targets:
   Quantum-L9/l9-graphiti-memory:
-    # The repository's CI gate is `make validate` -> `ruff check .`
-    # (Repo.mk repo-check); ruff is pinned in the PEC container memory target.
-    # CI does not run `ruff format --check`, and 13 files on memory main
-    # (7e6568b) would fail it, so it is owed only on a file the task owns.
-    paths: ["*.py"]
-    required:
-      - "ruff check --no-cache {path}"
-    required_on_exact_paths:
-      - "ruff format --check --no-cache {path}"
+    families:
+      lint:
+        # The repository's CI gate is `make validate` -> `ruff check .`
+        # (Repo.mk repo-check); ruff is pinned in the PEC container memory
+        # target. CI does not run `ruff format --check`, and 13 files on memory
+        # main (7e6568b) would fail it, so it is owed only on a file the task
+        # owns.
+        required_check: make validate (ruff check .)
+        rules:
+          - paths: ["*.py"]
+            commands:
+              - "ruff check --no-cache {path}"
+            exact_path_commands:
+              - "ruff format --check --no-cache {path}"
+      typecheck:
+        waiver: >-
+          Not verified from Cursor-Governance: this registry has no record of a
+          required type-check on l9-graphiti-memory. Replace with the check and
+          its command once the target's required checks are read.
+      generated:
+        waiver: >-
+          Not verified from Cursor-Governance: no generated-artifact check is
+          recorded for l9-graphiti-memory. Replace once the target's required
+          checks are read.
+      golden:
+        waiver: >-
+          Not verified from Cursor-Governance: no golden-file suite is recorded
+          for l9-graphiti-memory. Replace once the target's required checks are
+          read.
+      governance_tests:
+        waiver: >-
+          Not verified from Cursor-Governance: the target's required test check
+          is not recorded here; task validation names its own pytest selection.
+          Replace once the target's required checks are read.
+      static_analysis:
+        waiver: >-
+          Not verified from Cursor-Governance: no static-analysis required
+          check is recorded for l9-graphiti-memory. Replace once the target's
+          required checks are read.
+      consumer_tests:
+        waiver: >-
+          Not verified from Cursor-Governance: no consumer suite is recorded for
+          l9-graphiti-memory. Replace once the target's required checks are
+          read.
+  Quantum-L9/Cursor-Governance:
+    # Required checks (rulesets "main-protection" and "L9 canonical CI
+    # required", read 2026-12-08): Lint and Type Check, Test Suite,
+    # Root-file append-only gate, governance-self-check, repo-hygiene,
+    # Analyze (central Core).
+    families:
+      lint:
+        # .github/workflows/l9-lint-test.yml job "Lint and Type Check":
+        # `ruff check .` and `ruff format --check .`.
+        required_check: Lint and Type Check
+        rules:
+          - paths: ["*.py"]
+            commands:
+              - "ruff check --no-cache {path}"
+            exact_path_commands:
+              - "ruff format --check --no-cache {path}"
+      typecheck:
+        waiver: >-
+          The mypy step of "Lint and Type Check" is continue-on-error
+          (advisory, pre-existing type debt), so CI does not gate on it and a
+          campaign is not made to either.
+      generated:
+        # .github/workflows/governance-self-check.yml step "Generated-artifact
+        # drift" (ops/scripts/sync_generated_artifacts.py), plus the Program
+        # Execution adapter-layer manifest (scripts/generate_manifest.py,
+        # checked by scripts/validate_manifest.py in the PE suites).
+        required_check: governance-self-check
+        rules:
+          - paths: ["environment/program-execution/*"]
+            # core/ carries its own MANIFEST.yaml and is not an input of
+            # MANIFEST.json (generate_manifest.EXCLUDED_TOP_LEVEL).
+            exclude_paths: ["environment/program-execution/core/*"]
+            outputs:
+              - environment/program-execution/MANIFEST.json
+            commands:
+              - "python3 environment/program-execution/scripts/validate_manifest.py"
+          - paths: ["rules/*"]
+            outputs:
+              - rules/RULES-MANIFEST.json
+              - rules/RULES-MANIFEST.yaml
+              - rules/RULES-MANIFEST.md
+            commands:
+              - "python3 ops/scripts/validate_rules_manifest.py"
+          - paths: ["skills/*"]
+            outputs:
+              - ops/generated/skill-registry.json
+            commands:
+              - "python3 ops/scripts/build_claude_skill_registry.py --check"
+          - paths: ["commands/*"]
+            outputs:
+              - commands/COMMANDS_MANIFEST.yaml
+            commands:
+              - "python3 ops/scripts/validate_commands_manifest.py"
+      golden:
+        # Golden vectors and traces are asserted by the PE conformance suite
+        # and the autonomy golden suite, both inside "Test Suite".
+        required_check: Test Suite
+        rules:
+          - paths: ["environment/program-execution/peer_execution/*"]
+            commands:
+              - "python3 -m pytest -q environment/program-execution/conformance/test_golden_vectors.py"
+          - paths: ["autonomy/*"]
+            commands:
+              - "python3 -m pytest -q autonomy/tests/golden"
+      governance_tests:
+        # "Test Suite" opens with the test topology contract; the bounded
+        # selection itself (make test-fast) is CI's. A Python change owes the
+        # contract, and its own pytest selection stays the task's to name.
+        required_check: Test Suite
+        rules:
+          - paths: ["*.py"]
+            commands:
+              - "python3 ops/scripts/validate_python_contract.py"
+      static_analysis:
+        required_check: Analyze (central Core)
+        stand_in: >-
+          bandit -lll is a local stand-in for CodeQL, which has no local
+          equivalent. It is not equivalent: CodeQL still decides on the PR.
+        rules:
+          - paths: ["*.py"]
+            commands:
+              - "bandit -lll -q {path}"
+      consumer_tests:
+        waiver: >-
+          Cursor-Governance consumers are other repositories; their suites run
+          in their own CI, and cross-repository memory checks
+          (memory-cross-repo.yml) are not a required check here.

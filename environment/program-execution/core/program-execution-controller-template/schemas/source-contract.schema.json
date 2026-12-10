@@ -167,6 +167,16 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "network": {
+            "description": "Exact hosts this generator may reach (lane PEC-GENERATORS), e.g. a package index. Every generator run goes through a Controller proxy that forwards only these; a request to any other host refuses the run by name.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+            }
           }
         }
       }
@@ -223,6 +233,51 @@
       "minLength": 1,
       "not": {
         "pattern": "REPLACE_WITH"
+      }
+    },
+    "invariant_paths": {
+      "description": "Repository files that must stay byte-identical to the task base (PE-B, #1449). The Controller checks them before it runs any validation command; a changed, deleted or base-absent path fails the invariant_paths gate.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?![/~])(?!.*(?:^|/)\\.\\.(?:/|$))[^*?\\[\\]\\x00]+$"
+      }
+    },
+    "git_blob_equals": {
+      "description": "Files that must equal a git blob (PE-B, #1450): path is the worktree file, source is git:<repository_id>@<rev>:<path>, compared with git hash-object (no -w). A source that does not resolve is FAIL, never skipped.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "source"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?![/~])(?!.*(?:^|/)\\.\\.(?:/|$))[^*?\\[\\]\\x00]+$"
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^git:[^@\\s]+@[^:\\s]+:\\S+$"
+          }
+        }
+      }
+    },
+    "declared_pins": {
+      "description": "Digests and commit pins the task may introduce although the base tree does not carry them (PE-B, #1465): a sha256 digest (bare or sha256:-prefixed) or a 40-hex commit. Every other sha256: digest or uses: @sha pin the change adds fails the pins_resolvable gate.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(?:(?:sha256:)?[0-9a-f]{64}|[0-9a-f]{40})$"
       }
     }
   }

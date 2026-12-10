@@ -667,3 +667,75 @@ def test_cursor_pwd_workspace_uses_the_reported_cwd(
     }
     permission, message = cursor_shell_verdict(json.dumps(event))
     assert permission == "allow", message
+
+
+# --- WS=$NAME where the same command assigned NAME a literal (#1417) ----------
+
+
+@pytest.mark.parametrize("ws", ["$R", '"$R"', "${R}", '"${R}"'])
+def test_claude_ws_variable_assigned_a_literal_uses_its_receipt(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    main_repo: Path,
+    tmp_path: Path,
+    l4_on: None,
+    ws: str,
+) -> None:
+    consumer = _released(make_repo(tmp_path / "consumer"), "feat/var")
+    container = tmp_path / "container"
+    container.mkdir()
+    command = f'R={consumer}; PR_REMEDIATE=0 make -C "{main_repo}" pr WS={ws}'
+    out = _claude_verdict(monkeypatch, capsys, command, container)
+    assert '"deny"' not in out, out
+
+
+def test_cursor_ws_variable_assigned_a_literal_uses_its_receipt(
+    main_repo: Path, tmp_path: Path, l4_on: None
+) -> None:
+    consumer = _released(make_repo(tmp_path / "consumer"), "feat/var-cursor")
+    event = {
+        "command": f'R="{consumer}" && PR_REMEDIATE=0 make -C "{main_repo}" pr WS="$R"',
+        "cwd": str(main_repo),
+        "workspace_roots": [str(main_repo)],
+    }
+    permission, message = cursor_shell_verdict(json.dumps(event))
+    assert permission == "allow", message
+
+
+def test_ws_variable_names_the_unreleased_checkout_not_the_dash_c_receipt(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    main_repo: Path,
+    tmp_path: Path,
+    l4_on: None,
+) -> None:
+    _released(main_repo, "feat/gov-var")
+    consumer = make_repo(tmp_path / "consumer")
+    command = f'R={consumer}; PR_REMEDIATE=0 make -C "{main_repo}" pr WS=$R'
+    out = _claude_verdict(monkeypatch, capsys, command, main_repo)
+    assert '"deny"' in out, out
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "R=$(pwd); ",
+        "R={consumer}; R=$(pwd); ",
+        "false && R={consumer}; ",
+        "R={consumer} ",
+        "",
+    ],
+)
+def test_ws_variable_not_provably_literal_is_refused_by_name(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    l4_on: None,
+    prefix: str,
+) -> None:
+    """Even with R exported to the hook, only a literal assigned earlier resolves WS=$R."""
+    consumer = _released(make_repo(tmp_path / "consumer"), "feat/var-dyn")
+    monkeypatch.setenv("R", str(consumer))
+    command = prefix.format(consumer=consumer) + "PR_REMEDIATE=0 make pr WS=$R"
+    out = _claude_verdict(monkeypatch, capsys, command, consumer)
+    assert '"deny"' in out and "literal path" in out, out

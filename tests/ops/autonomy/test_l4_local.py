@@ -131,7 +131,8 @@ def test_gate_denies_mid_execution_remote_mutation(
     # lacks; an unreadable scope denies (G01b/X4). Pin it in-scope so this keeps
     # testing that L4 phase does not decide the push.
     monkeypatch.setattr(
-        "first_publication_gate._scope_expanding_files", lambda root, branch, remote: []
+        "first_publication_gate._scope_expanding_files",
+        lambda root, branch, remote, source=None: [],
     )
     assert evaluate("Bash", {"command": "git push -u origin HEAD"}, root=stacked_repo) is None
 
@@ -261,6 +262,20 @@ def test_begin_then_authorize_needs_no_kernel_artifacts(
         "authorized_at",
         "pr_template",
         "doctrine",
+        # #1069 (CL12): the exact-tree binding split into governing inputs and
+        # generator outputs, the generator identity, the pre-freeze heal record,
+        # and the identity a rebound receipt's lineage names. Still tree
+        # binding only; no kernel field.
+        "receipt_id",
+        "authorization_kind",
+        "generated_heal",
+        "generator",
+        "input_digest",
+        "generated_outputs",
+        # L4-1069b: the declared writers' identity, for rebind-writers, and the
+        # Program Execution manifest generator's (None outside a PE workspace).
+        "writers",
+        "pe_generator",
     }
     for doc in (state, receipt, json.loads(state_path(stacked_repo).read_text())):
         assert not any("kernel" in key for key in doc)

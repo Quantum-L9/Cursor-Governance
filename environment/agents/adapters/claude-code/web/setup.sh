@@ -3,7 +3,7 @@
 # L9 Claude Code — cloud sandbox provisioning (Web · Mobile · --cloud)
 #
 # THIN SURFACE CALLER. This file owns only what Anthropic's ephemeral Linux
-# sandbox uniquely needs as MACHINE-LEVEL provisioning — a GitHub CLI, the
+# sandbox uniquely needs as MACHINE-LEVEL provisioning — Core-locked gh, the
 # governance clone, and the adapter install. Every piece of adapter wiring
 # lives in the one shared installer and is delegated to it:
 #
@@ -58,20 +58,20 @@ if [ "${L9_GOVERNANCE_BOOTSTRAPPED:-}" = "1" ]; then
   trap 'l9_bootstrap_epilogue "$?"' EXIT
 fi
 
-# 1) GitHub CLI — needed for CI logs, reviews, pushes.
-if ! have gh; then
-  log "Installing GitHub CLI (gh)"
-  if have apt-get; then
-    curl -fsSL --proto '=https' --tlsv1.2 https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-      | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg 2>/dev/null || true
-    sudo chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg 2>/dev/null || true
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-      | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null 2>&1 || true
-    sudo apt-get update -qq && sudo apt-get install -y gh || echo "WARN: gh install failed"
-  else
-    echo "WARN: no apt-get; install gh from https://cli.github.com (sandbox should be Debian/Ubuntu)"
-  fi
-fi
+# 1) gh and gitleaks at Core's locked versions, digest-verified (#1389). Core
+#    owns the pins (l9-ci-core #438 binary locks, vendored in this clone);
+#    core_binary_lock.py installs only an asset whose sha256 is the lock's and
+#    keeps the verified asset cached, so this cached environment downloads once
+#    and every session's bootstrap installs offline. Stdlib only: the locked
+#    venv does not exist yet. A failure is reported, never an unverified install.
+_L9_SETUP_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_L9_SETUP_GOV="$(cd "$_L9_SETUP_HERE/../../../../.." && pwd)"
+case ":$PATH:" in *":$HOME/.local/bin:"*) : ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
+log "gh + gitleaks from Core's binary locks"
+for _l9_tool in gh gitleaks; do
+  python3 "$_L9_SETUP_GOV/ops/scripts/core_binary_lock.py" install "$_l9_tool" \
+    || echo "WARN: $_l9_tool not installed from Core's lock — the bootstrap retries and reports it"
+done
 
 # 2) gh — platform proxy only. A real PAT here is a contract violation (S3/S7).
 if [ -n "${GH_TOKEN:-}" ] && [ "$GH_TOKEN" != "proxy-injected" ]; then
@@ -80,8 +80,6 @@ if [ -n "${GH_TOKEN:-}" ] && [ "$GH_TOKEN" != "proxy-injected" ]; then
 fi
 # The probe lives in ops/scripts/lib so it is testable and shared; see that file
 # for why `gh auth status` alone is the wrong question on a proxied surface.
-_L9_SETUP_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-_L9_SETUP_GOV="$(cd "$_L9_SETUP_HERE/../../../../.." && pwd)"
 if [ -f "$_L9_SETUP_GOV/ops/scripts/lib/gh_auth_probe.sh" ]; then
   # shellcheck source=../../../../../ops/scripts/lib/gh_auth_probe.sh
   source "$_L9_SETUP_GOV/ops/scripts/lib/gh_auth_probe.sh"

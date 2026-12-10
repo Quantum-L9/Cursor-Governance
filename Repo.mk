@@ -230,6 +230,9 @@ REPO_TEST_FAST_PATHS += \
 	skills/l9-coding-agent/tests/test_selection_partition.py \
 	tests/ops/audit
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
+# A5 (conformance-auditor-2026-12-08): the PR-audit skill suite ran in no required
+# pull-request check, so its swarm-auditor tests never ran on a lane's head.
+REPO_TEST_FAST_PATHS += tests/skills/l9_pr_audit
 # P-CI (2026-12-03, campaign pec-hardening-2026-12): the Program Execution,
 # autonomy and environment test roots ran in no required pull-request check, so
 # a lane's tests and its auditor's tests never ran on its own head. Literal
@@ -245,6 +248,7 @@ REPO_TEST_FAST_PATHS += \
 # scu-2026-12 (#1563): the campaign handoff audit runs on its own pull request.
 # Literal file only; tests/governance/policy stays on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/governance/test_scu_2026_12_handoff_audit.py
+REPO_TEST_FAST_PATHS += tests/governance/test_authorized_independent_verification_contributions_audit.py
 # CG-ARC-01 ARC-G (2026-12-07): tests/org_policy (the org-policy validator,
 # the D5 grammar-identity witnesses and the auditor's digest-binding tests) ran
 # only in validate-org-policy, which is not a required check. Literal path.
@@ -254,12 +258,32 @@ REPO_TEST_FAST_PATHS += tests/org_policy
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_compose_pr_problem_intent.py
 # COMPOSER-INTENT audit F1: the auditor's in-place-edit test, literal file only.
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_compose_pr_problem_intent_audit.py
+# PE-D (#1473, 2026-12-08): the reply_threads cited-commit gate tests run on
+# their own pull request. Literal file only; the rest of
+# tests/skills/l9_pr_remediation stays on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_cited_commits.py
+REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_threads_cited_commits.py
+REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_live_origin.py
+# MAIN-RED (2026-12-08): the PEC-HOST-PUBLISH campaign-source tests (#1669) ran
+# in no required pull-request check. Literal file only; tests/governance/policy
+# stays on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/governance/test_ci_core_pec_campaign_sources.py
+# CI-MAIN (FACTORY-RELIABILITY-01, 2026-12-08): tests/governance runs whole, so
+# tests/governance/policy leaves the shrink-only baseline: it ran in no required
+# pull-request check. The literal tests/governance files above stay; pytest
+# collects each test once. Literal directory; 38 tests, under a second.
+REPO_TEST_FAST_PATHS += tests/governance
+# CI-MAIN (FACTORY-RELIABILITY-01, 2026-12-09): #1749 added tests/ops/secrets/
+# test_vault_access.py while #1721 made every collected test directory a
+# required-check obligation; tests/ops/secrets ran in no required check, so main
+# went red. Literal directory.
+REPO_TEST_FAST_PATHS += tests/ops/secrets
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
 .PHONY: repo-test-fast
 repo-test-fast: venv ## Run the bounded pull-request test selection (literal paths)
-	TESTING=true PYTHONPATH="$(CURDIR)" $(PYTHON) -m pytest $(REPO_TEST_FAST_PATHS) \
+	TESTING=true PYTHONPATH="$(CURDIR)$${PYTHONPATH:+:$$PYTHONPATH}" $(PYTHON) -m pytest $(REPO_TEST_FAST_PATHS) \
 		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider \
 		--cov=. --cov-report=xml --cov-report=term \
 		--cov-fail-under=$(REPO_TEST_FAST_COV_FAIL_UNDER)

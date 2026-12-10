@@ -48,10 +48,21 @@ inference_route:
   # The provider whose route must exist and whose credential must bind.
   provider: claude-code-direct
 
-operator:
-  # The operator's own words for this run, forwarded by name only
-  # (campaign_authority.py OPERATOR_INVOCATION_REQUIRED). Never synthesized.
-  invocation_env_name: L9_PE_OPERATOR_INVOCATION
+context7:
+  # The Context7 key the in-container stack-proof uses (rule 22), forwarded by
+  # NAME only when the caller's environment holds it; otherwise
+  # context7_stack_proof.py binds it in-process from Infisical through
+  # ops/secrets/capability_bind.py with the forwarded machine identity. Never a
+  # value in this file, argv, the route file or an env template. Unbound is a
+  # stack-proof FAIL naming CONTEXT7_API_KEY, never a skip (PEC-DELEG).
+  credential_env_names: [CONTEXT7_API_KEY]
+
+invocation_record:
+  # Optional requesting-instruction text for the run's audit record
+  # (runtime/INVOCATION.json), forwarded by NAME only when the caller sets it.
+  # Never a gate: any agent instructed to use Program Execution may invoke it
+  # (CL16, operator decision 2026-12-08). Never synthesized.
+  instruction_env_names: [L9_PE_INVOCATION_INSTRUCTION, L9_PE_OPERATOR_INVOCATION]
 
 governance:
   # What cli/bootstrap.sh clones inside the container (clone-if-absent).
@@ -97,7 +108,15 @@ toolchain:
 targets:
   # Selected by the WS checkout's origin (owner/name); `default` otherwise.
   default:
-    python_packages: [jsonschema, PyYAML]
+    # build, setuptools and wheel are pinned so a task that builds a wheel
+    # (`python -m build`, a test that packages the project) can run: a fresh
+    # venv carries none of them, and a worker cannot pip install (#1401).
+    python_packages:
+      - jsonschema
+      - PyYAML
+      - build==1.5.0
+      - setuptools==84.2.1
+      - wheel==0.48.0
     requirements_files: [requirements-ci.txt]
     validation_command: ""
     node: false
@@ -152,16 +171,262 @@ targets:
     requirements_files: [requirements.txt]
     validation_command: ""
     node: false
+  # Core (ci-core-analyze-01 lane PEC-TARGET). Not an installable package: its
+  # pyproject is tool configuration plus a `dev` extra, and its tests run as
+  # `python -m unittest` over tools/ and tests/ from the repository root.
+  # `installable: false` replaces the editable install, which failed to build
+  # (ExecEnvError, CI-LAT-6-SHADOW), with the toolchain interpreter and the
+  # repository root on PYTHONPATH. Validation runs exactly as declared; an
+  # undeclared target that cannot be installed stays a named failure.
+  # Toolchain: the repository's own setup, installed from its own files at run
+  # time so its pins are never copied here. l9-ci-core Repo.mk:34-36
+  # `repo-setup` installs requirements-ci.txt (PyYAML==6.0.3,
+  # types-PyYAML==6.0.12.20260724; = pyproject.toml:18-19 `dev`), then
+  # requirements-repo-runtime.txt (jsonschema==4.26.0, mypy==2.3.0,
+  # ruff==0.16.1, types-jsonschema==4.26.0.20261006).
+  Quantum-L9/l9-ci-core:
+    installable: false
+    pythonpath: [.]
+    python_packages: []
+    requirements_files: [requirements-ci.txt, requirements-repo-runtime.txt]
+    validation_command: ""
+    node: false
+  # Meta-injector (PEC-TARGETS-META-TOP). A TypeScript package, not a Python
+  # one: no pyproject.toml and no requirements file at b581b78, so nothing is
+  # pip-installed, and exec_env attempts no editable install (it installs only a
+  # tree with a pyproject.toml). Node comes from the host mount (node_host_dir):
+  # package.json:35 devEngines requires node >=22.13.0, and CI runs Node 22
+  # (.github/workflows/ci.yml:37). Validation is the repository's own local gate
+  # (CLAUDE.md "Verify before pushing"): `npm ci` with --ignore-scripts as CI
+  # installs (ci.yml:39), `npm run lint` (package.json:66, eslint) and
+  # `npm run validate` (package.json:86, the canonical aggregate gate).
+  # `architecture_extractor: deterministic` sets L9_ARCHITECTURE_EXTRACTOR in
+  # the container, so compile_architecture_intent uses the lexical reader
+  # (compiler/architecture_extractor.py:642) instead of the mounted Claude CLI.
+  Quantum-L9/l9-meta-injector:
+    python_packages: []
+    requirements_files: []
+    validation_command: "npm ci --ignore-scripts && npm run lint && npm run validate"
+    node: true
+    architecture_extractor: deterministic
+  # Constellation topology (PEC-TARGETS-META-TOP). An installable setuptools
+  # package under src/l9_constellation_topology (pyproject.toml:3, 46-47) that
+  # ships no requirements file (uv.lock only), so its toolchain is pinned here
+  # to uv.lock at 308c514: the runtime dependencies (pyproject.toml:20-24) and
+  # the `dev` extra CI syncs (pyproject.toml:32-39; l9-pr-validate.yml
+  # `uv sync --frozen --no-build --extra dev`). uv.lock lines: pydantic :331,
+  # pyyaml :500, jsonschema :129, pytest :470, pytest-cov :486, ruff :656,
+  # mypy :252, build :28, types-pyyaml :681. Each task worktree still gets the
+  # project installed editable (exec_env); `pythonpath: [src]` lets the baseline
+  # in /workspace import it as compile.yml does (PYTHONPATH=src). Validation is
+  # the PR gate's checks (l9-pr-validate.yml: compile, ruff format --check,
+  # ruff check, mypy, validate_contracts.py) plus the test suite Core runs as
+  # `make test` (Repo.mk:37-38). requires-python >=3.12 (pyproject.toml:10).
+  Quantum-L9/l9-constellation-topology:
+    pythonpath: [src]
+    python_packages:
+      - pydantic==2.14.2
+      - PyYAML==6.0.3
+      - jsonschema==4.26.0
+      - pytest==9.1.1
+      - pytest-cov==7.1.0
+      - ruff==0.15.22
+      - mypy==1.20.2
+      - build==1.6.1
+      - types-PyYAML==6.0.12.20261030
+    requirements_files: []
+    validation_command: >-
+      python -m compileall src tests scripts -q
+      && python -m pytest -q -p no:cacheprovider
+      && ruff format --check .
+      && ruff check .
+      && mypy src/l9_constellation_topology
+      && python scripts/validate_contracts.py
+    node: false
+    architecture_extractor: deterministic
+  # State (PEC-TARGETS-R). An installable setuptools package under src/
+  # (pyproject.toml), locked by uv.lock at 354a177. Runtime and `dev` extra
+  # pins come from that uv.lock: fastapi, jsonschema, pydantic, PyYAML,
+  # rfc8785, pymongo, pytest-asyncio and the type stubs. constellation-node-sdk
+  # is a git source; it is pinned to the exact commit uv.lock resolved for
+  # Gate_SDK `v1` (bc1c74c). ruff, mypy and pytest come from the repository's
+  # own Core-stamped requirements-ci.txt, the file `make setup` installs
+  # (Repo.mk repo-setup). Validation is the repository's documented local gate
+  # (AGENTS.md "Execution phases": make validate, make check, make test), run
+  # with PYTHON=python so it uses the toolchain interpreter on PATH.
+  Quantum-L9/l9-state:
+    pythonpath: [src]
+    python_packages:
+      - git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b
+      - fastapi==0.141.1
+      - jsonschema==4.26.0
+      - pydantic==2.13.4
+      - PyYAML==6.0.3
+      - rfc8785==0.1.4
+      - pymongo==4.18.2
+      - pytest-asyncio==1.5.0
+      - types-PyYAML==6.0.12.20261113
+      - types-jsonschema==4.26.0.20261006
+    requirements_files: [requirements-ci.txt]
+    validation_command: >-
+      make validate PYTHON=python
+      && make check PYTHON=python
+      && make test PYTHON=python
+    node: false
+  # Semantic compiler (PEC-TARGETS-R). An installable setuptools package under
+  # src/. It ships no uv.lock at 9294e4e. Its toolchain is the repository's own
+  # Core-pinned requirements-ci.txt (ruff, mypy, pytest, types-PyYAML,
+  # types-jsonschema), which `make setup` installs (Repo.mk repo-setup).
+  # pyproject.toml declares the runtime dependencies as ranges only (PyYAML>=6.0,
+  # jsonschema>=4.20). They are pinned here to the versions the Core stubs in
+  # requirements-ci.txt are cut for (types-PyYAML 6.0.12.x, types-jsonschema
+  # 4.26.0.x). setuptools and wheel use the build-system pins in
+  # pyproject.toml; the `dev` extra needs setuptools. Validation is the
+  # repository's make-v2 gate (make validate, make check, make test).
+  Quantum-L9/l9-semantic-compiler-engine:
+    pythonpath: [src]
+    python_packages:
+      - PyYAML==6.0.3
+      - jsonschema==4.26.0
+      - setuptools==80.9.0
+      - wheel==0.45.1
+    requirements_files: [requirements-ci.txt]
+    validation_command: >-
+      make validate PYTHON=python
+      && make check PYTHON=python
+      && make test PYTHON=python
+    node: false
+  # Enrichment Inference Engine (PEC-TARGETS-R). An installable package
+  # (setuptools find over app*, tools*) whose one lock is uv.lock at 3763140.
+  # Every pin below is that lock's resolution of the project dependencies plus
+  # the `dev` and `ci` groups, which `make setup` installs as the `full`
+  # profile (tools/deps/install_locked.sh). The extras are spelled as their
+  # locked members: uvicorn[standard] is uvloop, httptools, watchfiles,
+  # websockets and python-dotenv, and sqlalchemy[asyncio] is greenlet.
+  # constellation-node-sdk is pinned to the commit uv.lock resolved for
+  # Gate_SDK `v1` (5c1cfc2). ruff, mypy and pytest are excluded from uv.lock
+  # ([tool.uv] exclude-dependencies). They are pinned to the Core consumer pins
+  # at the installer's CORE_REF ff4d6c9 (l9-ci-core
+  # .github/actions/install-consumer-ci/requirements-consumer-ci.txt).
+  # Tests import app/ from the repository root (Repo.mk PYTHONPATH=.).
+  # Validation is the documented local gate (CLAUDE.md: make validate, make
+  # check, make test). repo-validate checks the Gate_SDK tag over the network.
+  Quantum-L9/Enrichment.Inference.Engine:
+    pythonpath: [.]
+    python_packages:
+      - git+https://github.com/Quantum-L9/Gate_SDK.git@5c1cfc2049b7d8d762d6a08289b465929d6f732e
+      - aiofiles==25.1.0
+      - asyncpg==0.32.0
+      - defusedxml==0.7.1
+      - fastapi==0.163.1
+      - uvicorn==0.54.0
+      - uvloop==0.23.0
+      - httptools==0.9.0
+      - watchfiles==1.3.0
+      - websockets==17.3
+      - python-dotenv==1.2.4
+      - httpx==0.28.1
+      - pydantic==2.14.3
+      - pydantic-settings==2.16.3
+      - PyYAML==6.0.3
+      - redis==8.1.0
+      - sqlalchemy==2.1.6
+      - greenlet==3.5.6
+      - alembic==1.20.1
+      - structlog==26.1.0
+      - perplexityai==0.46.1
+      - opentelemetry-api==1.45.2
+      - opentelemetry-sdk==1.45.2
+      - opentelemetry-exporter-otlp-proto-grpc==1.45.2
+      - opentelemetry-instrumentation-fastapi==0.66b2
+      - opentelemetry-instrumentation-httpx==0.66b2
+      - opentelemetry-instrumentation-redis==0.66b2
+      - pytest-asyncio==1.5.0
+      - pytest-httpx==0.36.2
+      - pytest-cov==7.1.0
+      - respx==0.23.1
+      - coverage==7.17.3
+      - jsonschema==4.26.0
+      - types-PyYAML==6.0.12.20261113
+      - pytest-xdist==3.8.0
+      - pytest-timeout==2.4.0
+      - ruff==0.16.1
+      - mypy==2.3.0
+      - pytest==9.1.1
+    requirements_files: []
+    validation_command: "make validate && make check && make test"
+    node: false
+  # Cognitive Engine Graphs (PEC-TARGETS-R). Not an installable package:
+  # [tool.uv] package = false. exec_env already detects that and takes its
+  # unpacked-project path (exec_env._uv_package_disabled), so no `installable`
+  # declaration is needed. Tests run from the repository root (Repo.mk
+  # PYTHONPATH=.), so `.` is on PYTHONPATH for the baseline. Every pin
+  # below is uv.lock at d5493ec: the project dependencies plus the `dev` and
+  # `ci` groups and the `tools` group's yamllint, which `make setup` installs as
+  # the `full` profile. uvicorn[standard] is spelled as its locked members.
+  # testcontainers[neo4j] adds only neo4j, which is already pinned.
+  # constellation-node-sdk is pinned to the commit uv.lock resolved for
+  # Gate_SDK `v1` (5c1cfc2). uv is pinned from tools/deps/uv-bootstrap.txt.
+  # repo-validate runs `uv lock --check`, and uv is excluded from the lock.
+  # ruff, mypy and pytest are pinned to the Core consumer pins at the
+  # installer's CORE_REF `v2`, which is ff4d6c9. Validation is the documented
+  # local gate (AGENTS.md: make validate, make check, make test). make test is
+  # the unit suite and needs neither Docker nor Neo4j. Repo.mk uses `python3`
+  # when no .venv exists, which is the toolchain interpreter on PATH.
+  Quantum-L9/Cognitive.Engine.Graphs:
+    pythonpath: [.]
+    python_packages:
+      - git+https://github.com/Quantum-L9/Gate_SDK.git@5c1cfc2049b7d8d762d6a08289b465929d6f732e
+      - fastapi==0.163.1
+      - uvicorn==0.54.0
+      - uvloop==0.23.0
+      - httptools==0.9.0
+      - watchfiles==1.3.0
+      - websockets==17.4
+      - python-dotenv==1.2.4
+      - neo4j==5.28.8
+      - pydantic==2.14.3
+      - pydantic-settings==2.16.3
+      - PyYAML==6.0.3
+      - types-PyYAML==6.0.12.20250915
+      - python-multipart==0.0.34
+      - apscheduler==3.11.3
+      - httpx==0.28.1
+      - structlog==26.1.0
+      - prometheus-client==0.26.0
+      - numpy==2.5.5
+      - openai==1.109.1
+      - asyncpg==0.32.0
+      - pytest-asyncio==1.5.0
+      - pytest-cov==7.1.0
+      - pytest-mock==3.17.0
+      - pytest-xdist==3.8.0
+      - pytest-timeout==2.4.0
+      - faker==40.54.0
+      - jsonschema==4.26.0
+      - openapi-spec-validator==0.9.0
+      - hypothesis==6.170.15
+      - testcontainers==4.13.3
+      - yamllint==1.38.0
+      - uv==0.13.8
+      - ruff==0.16.1
+      - mypy==2.3.0
+      - pytest==9.1.1
+    requirements_files: []
+    validation_command: "make validate && make check && make test"
+    node: false
 
 tools:
   # Static binaries mounted read-only from the host at a pinned version (H1).
-  # The host binary's reported version must equal `version`, else BLOCKED
+  # The host binary's reported version must equal its Core lock's, else BLOCKED
   # before dispatch. Empty host_path = the tool on the caller's PATH.
-  # gitleaks: pinned by ops/scripts/bootstrap_agent_environment.sh GITLEAKS_PIN.
-  # gh: the repository declares no gh pin; this one is declared here.
+  # The version is Core's: `core_lock` names the l9-ci-core #438 binary lock
+  # vendored under ops/config/vendor/l9-ci-core (ops/scripts/core_binary_lock.py),
+  # which the bootstrap installs from with digest verification. No version is
+  # written here; a host binary at any other version is BLOCKED.
   mounts:
-    gh: {host_path: "", version: "2.89.0", version_args: ["--version"], container_path: /opt/l9-tools/bin/gh}
-    gitleaks: {host_path: "", version: "8.24.3", version_args: ["version"], container_path: /opt/l9-tools/bin/gitleaks}
+    gh: {host_path: "", core_lock: gh, version_args: ["--version"], container_path: /opt/l9-tools/bin/gh}
+    gitleaks: {host_path: "", core_lock: gitleaks, version_args: ["version"], container_path: /opt/l9-tools/bin/gitleaks}
   # Every tool `make pr` calls inside the container. Source: ops/make/publish.mk
   # target `pr` -> ops/scripts/pr_preflight.sh, run_pr_gate.sh (git, python3),
   # open_pr_after_gate.sh (gh, git, python3, make), run_pr_security.sh

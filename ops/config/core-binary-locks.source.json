@@ -1,0 +1,18 @@
+{
+  "schema": "l9.vendored-core-binary-locks/v1",
+  "description": "Core's integrity-verified binary locks (Quantum-L9/l9-ci-core #438, CORE-PINS), vendored byte for byte. Cursor-Governance carries no gh or gitleaks pin of its own: ops/scripts/core_binary_lock.py installs from these files and every other consumer (bootstrap, setup path, PEC container) reads the version through it. Re-vendor by copying Core main's bytes and updating commit and sha256 together.",
+  "repository": "Quantum-L9/l9-ci-core",
+  "commit": "f750d4bbc740b88637035c01f395c58e9efd3ddd",
+  "locks": {
+    "gh": {
+      "path": ".github/actions/install-consumer-ci/locks/gh-2.106.1.json",
+      "sha256": "f38641026e7eb222a67680c6718b5896e60e190857376b54f57fde9de00d4c09",
+      "vendored_at": "ops/config/vendor/l9-ci-core/binary-locks/gh-2.106.1.json"
+    },
+    "gitleaks": {
+      "path": ".github/actions/install-consumer-ci/locks/gitleaks-8.24.3.json",
+      "sha256": "95412e10bdd3e820c208b9e05ee39311732559b246c68619590d9243750ad191",
+      "vendored_at": "ops/config/vendor/l9-ci-core/binary-locks/gitleaks-8.24.3.json"
+    }
+  }
+}

@@ -243,6 +243,731 @@ def is_test_path(path: str | Path) -> bool:
     return bool(_TEST_DIR.search(text) or _TEST_FILE.search(text))
 
 
+# --------------------------------------------------------------------------
+# auditor contribution scope (A3, conformance-auditor-2026-12-08)
+#
+# What an assigned auditor may add OUTSIDE a lane PR's file footprint: new
+# repository-native regression test files and nothing else. A path under tests/
+# is not by itself a verification contribution (advisory source §6), so the
+# classifier also refuses every file that configures or disables collection and
+# every added test that skips or neutralises itself. It judges changes only; who
+# may contribute is a separate identity decision (SPEC §2) this function never
+# makes. Pure: no git, no network, no clock.
+
+#: A collected test module: ``tests/**/test_*.py`` (any depth of ``tests``).
+_CONTRIBUTION_TEST = re.compile(r"(^|/)tests/([^/]+/)*test_[^/]+\.py$")
+#: Path components pytest never collects here (pyproject ``norecursedirs``).
+_UNCOLLECTED_PARTS = frozenset(
+    {"_archived", "_archive", "archive", "archived", "current_work", "C_GOV_FILES"}
+)
+#: Files that configure, widen or disable test collection or CI requiredness.
+_COLLECTION_CONFIG_NAMES = frozenset(
+    {
+        "conftest.py",
+        "__init__.py",
+        "pytest.ini",
+        "pyproject.toml",
+        "setup.cfg",
+        "setup.py",
+        "tox.ini",
+        "noxfile.py",
+        ".coveragerc",
+        "python-contract.json",
+    }
+)
+#: Constructs by which an added test file would skip or neutralise itself.
+_SELF_DISABLING = re.compile(
+    r"\bpytest\s*\.\s*(?:skip|importorskip|exit)\b"
+    r"|\bpytest\s*\.\s*mark\s*\.\s*(?:skip|skipif|xfail)\b"
+    r"|\b(?:skip|skipif|xfail|importorskip)\s*\("
+    r"|\bunittest\s*\.\s*skip"
+    r"|\bcollect_ignore(?:_glob)?\b"
+    r"|^\s*pytestmark\s*="
+    r"|\b__test__\s*=\s*False\b",
+    re.M,
+)
+
+
+def contribution_path_reason(status: str, path: str) -> str | None:
+    """Why one out-of-footprint change is not a verification contribution, or None.
+
+    ``status`` is git's ``--name-status`` letter against the PR's remote tip. Only an
+    added (``A``) collected test module qualifies; a modify, delete, rename or copy
+    outside the footprint is an implementation-scope change, whatever the path.
+    """
+    text = path.replace("\\", "/").lstrip("/")
+    parts = text.split("/")
+    name = parts[-1]
+    if status[:1] != "A":
+        return f"{text}: {status[:1] or '?'} outside the PR footprint (only new test files)"
+    if name in _COLLECTION_CONFIG_NAMES:
+        return f"{text}: collection or test configuration"
+    if text.startswith(".github/") or any(p.startswith(".") for p in parts[:-1]):
+        return f"{text}: CI or hidden path"
+    if any(p in _UNCOLLECTED_PARTS for p in parts):
+        return f"{text}: under a directory pytest does not collect"
+    if not _CONTRIBUTION_TEST.search(text):
+        return f"{text}: not a collected test module (tests/**/test_*.py)"
+    return None
+
+
+def contribution_scope_reasons(
+    changes: list[tuple[str, str]], read_bytes: Callable[[str], bytes | None]
+) -> list[str]:
+    """Every reason the out-of-footprint ``changes`` are not admissible; [] admits.
+
+    ``changes`` is ``[(status, path)]``; ``read_bytes(path)`` returns the outgoing bytes
+    of an added path, or None when they cannot be read (refused: unknown is not a pass).
+    An empty ``changes`` list is no contribution at all and is refused as such.
+    """
+    if not changes:
+        return ["no out-of-footprint change to judge"]
+    reasons: list[str] = []
+    for status, path in changes:
+        reason = contribution_path_reason(status, path)
+        if reason:
+            reasons.append(reason)
+            continue
+        data = read_bytes(path)
+        if data is None:
+            reasons.append(f"{path}: outgoing bytes unreadable")
+            continue
+        match = _SELF_DISABLING.search(data.decode("utf-8", errors="replace"))
+        if match:
+            reasons.append(f"{path}: disables or skips itself ({match.group(0).strip()!r})")
+    return reasons
+
+
+#: A3 assignment receipt (SPEC §2.4, master ruling CA-Q3 / M-A3-5). Written only by the
+#: host PostToolUse observer (``session_assignment_posttool.py``) from the tool RESPONSES
+#: of this session's own get_session and get_event; every reader re-checks it against the
+#: host-written transcript, so a receipt file alone proves nothing.
+ASSIGNMENT_SCHEMA = "l9.session-assignment/v1"
+ASSIGNMENT_RECORDER = "host_posttooluse_observer"
+ASSIGNMENT_TOOL = "mcp__claude-code-remote__get_event"
+SESSION_TOOL = "mcp__claude-code-remote__get_session"
+SEED_ORIGIN = "mcp_create_session"
+_ASSIGN_LINE = re.compile(r"^CTO ASSIGN (?P<lane>[A-Za-z0-9._-]+)\b", re.M)
+_BRIEF_KIND = re.compile(r"^Brief-Kind:[ \t]*(?P<kind>\S+)[ \t]*$", re.M)
+_LANE_PR = re.compile(r"^Lane-PR:[ \t]*(?P<pr>[\w.-]+/[\w.-]+#\d+)[ \t]*$", re.M)
+
+
+def assignment_dir(home: Path | None = None) -> Path:
+    override = os.environ.get("L9_SESSION_ASSIGNMENT_DIR", "").strip()
+    if override:
+        return Path(override)
+    return (home or Path.home()) / ".l9" / "cto" / "assignments"
+
+
+def assignment_path(session_id: str, home: Path | None = None, suffix: str = "") -> Path:
+    return assignment_dir(home) / f"{_SAFE.sub('_', session_id)[:160]}{suffix}.json"
+
+
+# Evidence locations for the publication decision (A3b audit F1, #1646). The
+# decision runs inside processes an agent launches (``make pr``, a raw push), whose
+# HOME and L9_* variables the agent sets. So the role record, the receipt store and
+# the host transcript it reads are located from the account's home in the password
+# database (``account_home``, as the merge-authority stores are), never from HOME or
+# an environment override. Tests patch ``_account_home`` in-process.
+
+
+def _account_home() -> Path:
+    try:
+        from account_home import account_home
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.account_home import account_home
+    return account_home()
+
+
+def evidence_role_path(session_id: str) -> Path:
+    return _account_home() / ".l9" / "cto" / "roles" / f"{_SAFE.sub('_', session_id)[:160]}.json"
+
+
+def evidence_assignment_path(session_id: str, suffix: str = "") -> Path:
+    name = f"{_SAFE.sub('_', session_id)[:160]}{suffix}.json"
+    return _account_home() / ".l9" / "cto" / "assignments" / name
+
+
+def _evidence_role(session_id: str) -> dict[str, Any] | None:
+    """This session's role record at the account-anchored location, or None."""
+    if not session_id:
+        return None
+    try:
+        data = json.loads(evidence_role_path(session_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+        return None
+    return data if data.get("session_id") == session_id else None
+
+
+def _as_json(response: Any) -> Any:
+    """A tool response as JSON: MCP text blocks and JSON strings are unwrapped."""
+    if isinstance(response, dict) and isinstance(response.get("content"), list):
+        response = response["content"]
+    if isinstance(response, list):
+        texts = [b.get("text") for b in response if isinstance(b, dict) and b.get("type") == "text"]
+        response = texts[0] if len(texts) == 1 else None
+    if isinstance(response, str):
+        try:
+            return json.loads(response)
+        except ValueError:
+            return None
+    return response
+
+
+def _seed_event(response: Any) -> dict[str, str] | None:
+    """{uuid, origin, text} from a get_event tool response holding exactly one event."""
+    response = _as_json(response)
+    if not isinstance(response, dict):
+        return None
+    nested = response.get("ccr")
+    ccr: dict[str, Any] = nested if isinstance(nested, dict) else response
+    data = ccr.get("data")
+    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+        return None
+    user = data[0].get("user")
+    catchall = user.get("internal_anthropic_catchall") if isinstance(user, dict) else None
+    message = catchall.get("message") if isinstance(catchall, dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    origin = catchall.get("inbound_origin") if isinstance(catchall, dict) else None
+    uuid = user.get("uuid") if isinstance(user, dict) else None
+    if not all(isinstance(v, str) and v for v in (origin, content, uuid)):
+        return None
+    return {"uuid": str(uuid), "origin": str(origin), "text": str(content)}
+
+
+def _session_record(response: Any) -> tuple[str, str] | None:
+    """(id, parent_session_id) from a get_session tool response, or None."""
+    response = _as_json(response)
+    if not isinstance(response, dict):
+        return None
+    nested = response.get("ccr")
+    ccr: dict[str, Any] = nested if isinstance(nested, dict) else response
+    sid, parent = ccr.get("id"), ccr.get("parent_session_id")
+    if isinstance(sid, str) and sid and isinstance(parent, str) and parent:
+        return sid, parent
+    return None
+
+
+def _digest(text: str) -> str:
+    import hashlib  # noqa: PLC0415
+
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def seed_assignment(text: str) -> dict[str, str] | None:
+    """{lane, lane_pr} when ``text`` is an auditor assignment seed, else None."""
+    kind, lane, pr = _BRIEF_KIND.search(text), _ASSIGN_LINE.search(text), _LANE_PR.search(text)
+    if not (kind and kind.group("kind") == "auditor" and lane and pr):
+        return None
+    return {"lane": lane.group("lane"), "lane_pr": pr.group("pr")}
+
+
+# --- CG#1623: the CTO launch record ---------------------------------------------------
+# Equality of the server parent with the ``cto_session`` the auditor registered under does
+# not prove the parent is a commissioned CTO: any session can launch a child, and the child
+# chooses what it registers. ``cto_mode.py launch-spec --commission-event`` (from a session in
+# CTO mode) appends one ``L9-Launch-Record:`` line to the auditor's seed. It binds the seed
+# body (sha256), lane, Lane-PR and parent, and names the parent's commissioning event: the
+# operator's own typed ``/lcto`` in the parent session. The child re-reads that event from
+# the server (``get_event`` on the parent) and accepts only a human-typed ``/lcto``. A model
+# can write a record but cannot type an operator message into its own session.
+
+LAUNCH_RECORD_SCHEMA = "l9.cto-launch-record/v1"
+LAUNCH_RECORD_PREFIX = "L9-Launch-Record:"
+COMMISSION_COMMAND = "/lcto"
+#: inbound origins of events a session or tool produced, never an operator typing.
+_MACHINE_ORIGINS = frozenset({SEED_ORIGIN, "send_message", "mcp_send_message", "trigger"})
+#: Keys the server records on a user event the session itself produced (a tool result).
+_TOOL_RESULT_KEYS = ("tool_use_result", "tool_result_meta", "parent_tool_use_id")
+_COMMISSION = re.compile(
+    r"(?:^|<command-name>)" + re.escape(COMMISSION_COMMAND) + r"(?:\s|</command-name>|$)"
+)
+
+
+def encode_launch_record(record: dict[str, Any]) -> str:
+    """The seed line carrying ``record`` (canonical JSON, base64url, no padding)."""
+    import base64  # noqa: PLC0415
+
+    raw = json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return f"{LAUNCH_RECORD_PREFIX} {base64.urlsafe_b64encode(raw).decode('ascii').rstrip('=')}"
+
+
+def build_launch_record(
+    *, cto_session: str, lane: str, lane_pr: str, body: str, commission_event: str, nonce: str
+) -> dict[str, Any]:
+    return {
+        "schema": LAUNCH_RECORD_SCHEMA,
+        "role": ROLE_AUDITOR,
+        "cto_session": cto_session,
+        "lane": lane,
+        "lane_pr": lane_pr,
+        "body_sha256": _digest(body),
+        "commission": {"session": cto_session, "event_uuid": commission_event},
+        "nonce": nonce,
+    }
+
+
+def split_launch_record(text: str) -> tuple[dict[str, Any] | None, str, str | None]:
+    """(record, body, error) from a seed. The record is the seed's last non-empty line and
+    the only ``L9-Launch-Record:`` line; the body is everything before it."""
+    import base64  # noqa: PLC0415
+
+    lines = text.rstrip("\n").split("\n")
+    marked = [i for i, line in enumerate(lines) if line.startswith(LAUNCH_RECORD_PREFIX)]
+    if not marked:
+        return None, text, "seed carries no L9-Launch-Record (CG#1623)"
+    if len(marked) != 1 or marked[0] != len(lines) - 1:
+        return None, text, "L9-Launch-Record must be the seed's single last line"
+    body = "\n".join(lines[:-1])
+    token = lines[-1][len(LAUNCH_RECORD_PREFIX) :].strip()
+    try:
+        record = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+    except (ValueError, TypeError):
+        return None, body, "L9-Launch-Record does not decode"
+    if not isinstance(record, dict) or record.get("schema") != LAUNCH_RECORD_SCHEMA:
+        return None, body, f"L9-Launch-Record is not {LAUNCH_RECORD_SCHEMA}"
+    return record, body, None
+
+
+def launch_record_reasons(seed_text: str, *, parent: str) -> tuple[list[str], dict[str, Any]]:
+    """Why the seed's launch record does not bind this seed to ``parent`` (the server parent).
+
+    Returns (reasons, commission) where commission is the record's {session, event_uuid}."""
+    record, body, error = split_launch_record(seed_text)
+    if record is None:
+        return [str(error)], {}
+    reasons: list[str] = []
+    if record.get("role") != ROLE_AUDITOR:
+        reasons.append("launch record is not an auditor launch")
+    if not parent or record.get("cto_session") != parent:
+        reasons.append("launch record names another parent than the server's")
+    if record.get("body_sha256") != _digest(body):
+        reasons.append("launch record body digest differs from the seed body")
+    assigned = seed_assignment(body)
+    if assigned is None or (
+        record.get("lane") != assigned["lane"]
+        or str(record.get("lane_pr") or "").lower() != assigned["lane_pr"].lower()
+    ):
+        reasons.append("launch record lane or Lane-PR differs from the seed's")
+    raw = record.get("commission")
+    commission: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    if commission.get("session") != parent or not commission.get("event_uuid"):
+        reasons.append("launch record commission does not name the parent's own event")
+    return reasons, commission
+
+
+def _event_text(content: Any) -> str | None:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        raw = [b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+        texts = [t for t in raw if isinstance(t, str)]
+        if texts and len(texts) == len(raw):
+            return "\n".join(texts)
+    return None
+
+
+def commission_event_reason(response: Any, event_uuid: str) -> str | None:
+    """None when ``response`` (a get_event result) is the operator's own typed ``/lcto``."""
+    response = _as_json(response)
+    ccr = response.get("ccr") if isinstance(response, dict) else None
+    ccr = ccr if isinstance(ccr, dict) else response
+    data = ccr.get("data") if isinstance(ccr, dict) else None
+    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+        return "commission result is not one server event"
+    user = data[0].get("user")
+    if not isinstance(user, dict):
+        return "commission result is not the named event"
+    catchall = user.get("internal_anthropic_catchall")
+    if not isinstance(catchall, dict) or user.get("uuid") != event_uuid:
+        return "commission result is not the named event"
+    if catchall.get("text_not_typed") or catchall.get("inbound_origin") in _MACHINE_ORIGINS:
+        return "commission event was not typed by the operator"
+    if catchall.get("inbound_origin"):
+        return f"commission event origin {catchall['inbound_origin']!r} is not an operator's"
+    message = catchall.get("message")
+    blocks = message.get("content") if isinstance(message, dict) else None
+    tool_made = any(catchall.get(key) for key in _TOOL_RESULT_KEYS) or (
+        isinstance(blocks, list)
+        and any(not isinstance(b, dict) or b.get("type") != "text" for b in blocks)
+    )
+    if tool_made:
+        return "commission event is a tool result, not an operator's message"
+    platform = catchall.get("client_platform")
+    if not isinstance(platform, str) or not platform.strip():
+        return "commission event carries no operator client evidence"
+    text = _event_text(message.get("content")) if isinstance(message, dict) else None
+    if not text or not _COMMISSION.search(text.strip()):
+        return f"commission event does not invoke {COMMISSION_COMMAND}"
+    return None
+
+
+def _transcript_tool_calls(transcript: Path, tool_name: str) -> list[tuple[Any, Any]]:
+    """Every (input, result content) pair the host transcript records for ``tool_name``:
+    an assistant ``tool_use`` answered by a non-error user ``tool_result``."""
+    uses: dict[str, Any] = {}
+    results: dict[str, Any] = {}
+    try:
+        lines = transcript.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        message = record.get("message") if isinstance(record, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if record.get("type") == "assistant" and block.get("type") == "tool_use":
+                if block.get("name") == tool_name and isinstance(block.get("id"), str):
+                    uses[block["id"]] = block.get("input")
+            elif (
+                record.get("type") == "user"
+                and block.get("type") == "tool_result"
+                and not block.get("is_error")
+                and isinstance(block.get("tool_use_id"), str)
+            ):
+                results[block["tool_use_id"]] = block.get("content")
+    return [(uses[k], results[k]) for k in uses if k in results]
+
+
+def commission_reasons(transcript: Path, commission: dict[str, Any]) -> list[str]:
+    """[] when this session's host transcript holds a ``get_event`` of the parent's
+    commissioning event and the server returned the operator's typed ``/lcto``."""
+    session, uuid = str(commission.get("session") or ""), str(commission.get("event_uuid") or "")
+    last = "host transcript holds no get_event of the parent's commissioning event"
+    for tool_input, content in _transcript_tool_calls(transcript, ASSIGNMENT_TOOL):
+        if not isinstance(tool_input, dict) or tool_input.get("session_id") != session:
+            continue
+        if tool_input.get("event_uuid") != uuid:
+            continue
+        reason = commission_event_reason(content, uuid)
+        if reason is None:
+            return []
+        last = reason
+    return [last]
+
+
+def _targets_own_session(tool_input: Any, remote_id: str, *, required: bool) -> bool:
+    """The tool call addressed this session: its ``session_id`` argument, compared against
+    the id the host gives this session (never taken from the argument itself)."""
+    named = tool_input.get("session_id") if isinstance(tool_input, dict) else None
+    if named in (None, ""):
+        return not required
+    return bool(remote_id) and named == remote_id
+
+
+def observe_assignment(
+    event: dict[str, Any], *, remote_id: str | None = None, home: Path | None = None
+) -> str | None:
+    """Apply one PostToolUse payload; returns what was recorded, or None.
+
+    The observing session is the payload's ``session_id`` (host id) and the host's remote id
+    for it (``remote_session_id``, from the hook process environment); a tool argument never
+    names it. Recorded, and nothing else:
+
+    * ``get_session`` of this session, whose server ``id`` is this session: the parent the
+      server reports (``<sid>.parent.json``);
+    * ``get_event`` of this session, when the event is the ``mcp_create_session`` seed with
+      ``Brief-Kind: auditor``, a ``CTO ASSIGN`` line and a ``Lane-PR:``, and a parent was
+      already observed that equals this session's registered CTO: the receipt (``<sid>.json``).
+    """
+    if event.get("hook_event_name") != "PostToolUse":
+        return None
+    sid = str(event.get("session_id") or "").strip()
+    tool = str(event.get("tool_name") or "")
+    use_id = str(event.get("tool_use_id") or "")
+    transcript = str(event.get("transcript_path") or "")
+    own = remote_id if remote_id is not None else remote_session_id()
+    if not (sid and own and use_id and transcript):
+        return None
+    provenance = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": tool,
+        "session_id": sid,
+        "transcript_path": transcript,
+        "tool_use_id": use_id,
+    }
+    if tool == SESSION_TOOL:
+        if not _targets_own_session(event.get("tool_input"), own, required=False):
+            return None
+        observed = _session_record(event.get("tool_response"))
+        if observed is None or observed[0] != own:
+            return None
+        _write_json(
+            evidence_assignment_path(sid, ".parent"),
+            {
+                "schema": ASSIGNMENT_SCHEMA + "#parent",
+                "recorder": ASSIGNMENT_RECORDER,
+                "session_id": sid,
+                "remote_session_id": own,
+                "parent_session_id": observed[1],
+                "provenance": provenance,
+            },
+        )
+        return f"parent {observed[1]}"
+    if tool != ASSIGNMENT_TOOL:
+        return None
+    if not _targets_own_session(event.get("tool_input"), own, required=True):
+        return None
+    seed = _seed_event(event.get("tool_response"))
+    if seed is None or seed["origin"] != SEED_ORIGIN:
+        return None
+    assignment = seed_assignment(seed["text"])
+    if assignment is None:
+        return None
+    try:
+        parent = json.loads(evidence_assignment_path(sid, ".parent").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    role = _evidence_role(sid)
+    cto = str(role.get("cto_session") or "") if role and role.get("role") == ROLE_AUDITOR else ""
+    if not cto or parent.get("parent_session_id") != cto or parent.get("session_id") != sid:
+        return None
+    _write_json(
+        evidence_assignment_path(sid),
+        {
+            "schema": ASSIGNMENT_SCHEMA,
+            "recorder": ASSIGNMENT_RECORDER,
+            "session_id": sid,
+            "remote_session_id": own,
+            "parent_session_id": cto,
+            "seed_event_uuid": seed["uuid"],
+            "seed_sha256": _digest(seed["text"]),
+            **assignment,
+            "recorded_at": _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "provenance": {
+                **provenance,
+                "parent_tool_use_id": str((parent.get("provenance") or {}).get("tool_use_id")),
+            },
+        },
+    )
+    return f"assignment {assignment['lane']} {assignment['lane_pr']}"
+
+
+def _write_json(path: Path, document: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def _transcript_tool_call(transcript: Path, tool_use_id: str) -> tuple[str, Any, Any] | None:
+    """(tool name, tool input, tool result content) the host transcript records for
+    ``tool_use_id``. Only an assistant ``tool_use`` and the non-error user ``tool_result``
+    answering it count; text a model wrote or relayed into a turn is never a tool result."""
+    name: str | None = None
+    tool_input: Any = None
+    result: Any = None
+    found = False
+    try:
+        lines = transcript.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        message = record.get("message") if isinstance(record, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if (
+                record.get("type") == "assistant"
+                and block.get("type") == "tool_use"
+                and block.get("id") == tool_use_id
+            ):
+                name, tool_input = str(block.get("name") or ""), block.get("input")
+            elif (
+                record.get("type") == "user"
+                and block.get("type") == "tool_result"
+                and block.get("tool_use_id") == tool_use_id
+                and not block.get("is_error")
+            ):
+                result, found = block.get("content"), True
+    return (name, tool_input, result) if name and found else None
+
+
+def host_transcript(session_id: str, home: Path | None = None) -> Path | None:
+    """This host session's own transcript, derived from the host, never from a receipt.
+
+    Claude Code writes it at ``~/.claude/projects/<project slug>/<host session id>.jsonl``.
+    Exactly one such file, resolved through symlinks and still inside the projects
+    directory, is accepted; none, several, or one that resolves elsewhere is None.
+    """
+    if not session_id or _SAFE.sub("_", session_id) != session_id:
+        return None
+    projects = (home or Path.home()) / ".claude" / "projects"
+    try:
+        root = projects.resolve(strict=True)
+        found = {p.resolve(strict=True) for p in projects.glob(f"*/{session_id}.jsonl")}
+    except OSError:
+        return None
+    found = {p for p in found if p.is_file() and root in p.parents}
+    return found.pop() if len(found) == 1 else None
+
+
+def assignment_reasons(
+    receipt: Any,
+    *,
+    session_id: str,
+    cto_session: str,
+    lane_pr: str,
+    transcript: Path | None,
+    remote_id: str,
+) -> list[str]:
+    """Why ``receipt`` does not attest that this session is ``lane_pr``'s assigned auditor.
+
+    [] attests. Nothing is taken from what the receipt SAYS. ``transcript`` and
+    ``remote_id`` are the host's own (``host_transcript``, ``remote_session_id``), never the
+    receipt's: a receipt pointing at a JSONL file of the model's choosing proves nothing
+    (audit F1, #1637). Every call re-derives from that transcript this session's own
+    ``get_event`` tool call and result (the ``mcp_create_session`` seed with
+    ``Brief-Kind: auditor``, a ``CTO ASSIGN`` line and ``Lane-PR``, uuid- and digest-equal
+    to the receipt) and its own ``get_session`` call and result (server parent == the CTO).
+    A model-written receipt, a relayed transcript line, a self-posted comment, a
+    ``send_message`` ASSIGN or any other agent-generated approval presented as a CTO or
+    human authorization has no such tool result and fails (M-A3-4).
+    """
+    if not isinstance(receipt, dict) or receipt.get("schema") != ASSIGNMENT_SCHEMA:
+        return [f"not a {ASSIGNMENT_SCHEMA} receipt"]
+    reasons: list[str] = []
+    raw = receipt.get("provenance")
+    provenance: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    remote = remote_id
+    if receipt.get("recorder") != ASSIGNMENT_RECORDER:
+        reasons.append(f"recorder is not the {ASSIGNMENT_RECORDER}")
+    if provenance.get("hook_event_name") != "PostToolUse":
+        reasons.append("not recorded by a PostToolUse hook")
+    if provenance.get("tool_name") != ASSIGNMENT_TOOL:
+        reasons.append(f"evidence tool is not {ASSIGNMENT_TOOL}")
+    if not session_id or receipt.get("session_id") != session_id:
+        reasons.append("receipt names another host session")
+    if provenance.get("session_id") != session_id:
+        reasons.append("hook provenance names another host session")
+    if not remote:
+        reasons.append("the host gives this session no remote session id")
+    elif receipt.get("remote_session_id") != remote:
+        reasons.append("receipt names another remote session than the host's")
+    if transcript is None:
+        reasons.append("this session's host transcript cannot be located")
+    if reasons or transcript is None:
+        return reasons
+    use_id = str(provenance.get("tool_use_id") or "")
+    observed = _transcript_tool_call(transcript, use_id) if use_id else None
+    if observed is None:
+        return ["host transcript holds no matching get_event tool result"]
+    name, tool_input, content = observed
+    if name != ASSIGNMENT_TOOL:
+        return [f"host transcript tool is {name!r}, not {ASSIGNMENT_TOOL}"]
+    seed = _seed_event(content)
+    if seed is None:
+        return ["host tool result is not one server event"]
+    if not _targets_own_session(tool_input, remote, required=True):
+        reasons.append("the get_event call addressed another session")
+    if seed["origin"] != SEED_ORIGIN:
+        reasons.append(f"event inbound_origin {seed['origin']!r} is not {SEED_ORIGIN!r}")
+    if receipt.get("seed_event_uuid") != seed["uuid"]:
+        reasons.append("receipt seed uuid differs from the host-observed event")
+    if receipt.get("seed_sha256") != _digest(seed["text"]):
+        reasons.append("receipt seed digest differs from the host-observed seed")
+    assigned = seed_assignment(seed["text"])
+    if assigned is None:
+        reasons.append("seed is not a Brief-Kind: auditor assignment with CTO ASSIGN and Lane-PR")
+    elif assigned["lane_pr"].lower() != lane_pr.lower():
+        reasons.append(f"seed does not assign {lane_pr}")
+    # The parent comes from a second host-observed tool result, never from the receipt: a
+    # builder that launched a session with an auditor seed is that session's parent.
+    parent_use = str(provenance.get("parent_tool_use_id") or "")
+    parent_seen = _transcript_tool_call(transcript, parent_use) if parent_use else None
+    record = _session_record(parent_seen[2]) if parent_seen else None
+    if not parent_seen or parent_seen[0] != SESSION_TOOL or record is None:
+        reasons.append(f"host transcript holds no {SESSION_TOOL} tool result")
+    elif record[0] != remote or not _targets_own_session(parent_seen[1], remote, required=False):
+        reasons.append("the get_session result describes another session")
+    elif not cto_session or record[1] != cto_session:
+        reasons.append("host-observed parent session is not this session's CTO")
+    else:
+        # CG#1623: equality is not registration. The seed must carry the parent's launch
+        # record, and the parent's commissioning event must be the operator's typed /lcto.
+        launch, commission = launch_record_reasons(seed["text"], parent=record[1])
+        reasons.extend(launch)
+        if not launch:
+            reasons.extend(commission_reasons(transcript, commission))
+    return reasons
+
+
+#: Reason every assignment decision carries until a host-attestation capability exists
+#: (master ruling CA-Q7 = INERT, CTO ANSWER M-A3-14; tracked in #1623).
+HOST_ATTESTATION_UNAVAILABLE = "HOST_ATTESTATION_UNAVAILABLE"
+
+
+def host_attestation(receipt: dict[str, Any], session_id: str) -> str | None:
+    """None when the host itself attests that ``receipt`` was written by the host observer
+    from a real tool response; otherwise the reason it cannot.
+
+    Everything else the decision checks lives in files a process in the container can
+    write, and ``observe_assignment`` is callable in-process with a fabricated payload (A3b
+    audit, CA-Q7). Only evidence the model cannot produce closes that, and no such
+    capability exists yet, so this always refuses: the contribution decision fails closed
+    and placeholder-first stays operative. Tests that exercise the future admit path patch
+    this function in-process and say so.
+    """
+    del receipt, session_id
+    return (
+        f"{HOST_ATTESTATION_UNAVAILABLE}: no host attestation capability exists "
+        "(CA-Q7, #1623); placeholder-first stays operative"
+    )
+
+
+def assignment_decision(
+    lane_pr: str, session_id: str | None = None, home: Path | None = None
+) -> list[str]:
+    """Reasons this host session is NOT ``lane_pr``'s assigned auditor; [] when it is.
+
+    Reads this session's role record (must be ``auditor``; its ``cto_session`` names the CTO)
+    and its receipt, then re-checks the receipt against host evidence. Every one of them is
+    located from the account's home (``_account_home``), never from HOME or an environment
+    override (audit F1, #1646). Never raises: an unreadable record or receipt is a reason,
+    so callers deny. ``home`` is ignored and kept only for call compatibility.
+    """
+    del home
+    sid = current_session_id(session_id)
+    try:
+        role = _evidence_role(sid)
+        if not role or role.get("role") != ROLE_AUDITOR:
+            return ["this session is not a registered auditor"]
+        receipt = json.loads(evidence_assignment_path(sid).read_text(encoding="utf-8"))
+        reasons = assignment_reasons(
+            receipt,
+            session_id=sid,
+            cto_session=str(role.get("cto_session") or ""),
+            lane_pr=lane_pr,
+            transcript=host_transcript(sid, _account_home()),
+            remote_id=remote_session_id(),
+        )
+        if not reasons:
+            attested = host_attestation(receipt, sid)
+            if attested is not None:
+                reasons.append(attested)
+        return reasons
+    except (OSError, ValueError) as exc:
+        return [f"assignment receipt unreadable ({type(exc).__name__})"]
+    except Exception as exc:  # noqa: BLE001 - an authorization probe never passes on a fault
+        return [f"assignment check failed ({type(exc).__name__}: {exc})"]
+
+
 class AuthorshipUnknown(Exception):
     """git could not answer inside a repository: callers fail closed."""
 
@@ -761,6 +1486,37 @@ def recorded_instruction(
     return None if revoked else dict(match)
 
 
+def recorded_reparent(
+    instruction_id: str,
+    reports_to: str,
+    *,
+    session_id: str,
+    store: Path | None = None,
+    now: float | None = None,
+    consume: bool = False,
+) -> dict[str, Any]:
+    """The verdict on reparenting ``session_id``'s CTO to ``reports_to`` on ``instruction_id``.
+
+    FR-NEW-REPARENT: ``operator_merge_instruction.reparent_verdict`` over the §6.2.13 store,
+    bound to the instruction, the identity (the receipt was typed in ``session_id``) and the
+    destination, used once. A merge or decision receipt is never a reparent. An unreadable
+    store is a refusal, never a pass.
+    """
+    try:
+        import operator_merge_instruction as omi  # noqa: PLC0415 - sibling, loaded when used
+
+        return omi.reparent_verdict(
+            instruction_id,
+            reports_to,
+            session_id=session_id,
+            store=store or omi.account_store_path(),
+            now=now,
+            consume=consume,
+        )
+    except Exception as exc:  # noqa: BLE001 - an unreadable store is no instruction
+        return {"ok": False, "code": "UNREADABLE", "reason": f"{type(exc).__name__}: {exc}"}
+
+
 def register_cto(
     reports_to: str,
     session_id: str | None = None,
@@ -776,9 +1532,10 @@ def register_cto(
     ``directive_digest`` is the sha256 of the master directive that set the reporting line
     (B4): a later reader checks the line against that directive, not against memory.
     Changing an existing reporting line to another master is ``CTO REPARENT`` (item 4). It
-    needs ``instruction_id``, an instruction the host prompt hook recorded and that is still in
-    force (:func:`recorded_instruction`, the CANONICAL_LAW §6.2.13 store), on the CLI and in
-    the library alike. A relayed request or a made-up id never moves a sub-CTO. A first
+    needs ``instruction_id``, a reparent receipt for that master the host prompt hook recorded
+    from the operator's typed turn and that is still in force (:func:`recorded_reparent`, the
+    CANONICAL_LAW §6.2.13 store), on the CLI and in the library alike. A merge instruction
+    never moves a sub-CTO. A relayed request or a made-up id never moves a sub-CTO. A first
     registration, or re-registering under the same master, needs none. ``require_instruction``
     is kept for callers that name it; passing False does not lift the check.
     """
@@ -798,11 +1555,20 @@ def register_cto(
             "REPARENT_NEEDS_OPERATOR_INSTRUCTION: this CTO already reports to "
             f"{prior['cto_session'] if prior else ''}; CTO REPARENT needs --instruction-id"
         )
-    if reparent and recorded_instruction(str(instruction_id), store=instruction_store) is None:
-        raise ValueError(
-            f"REPARENT_INSTRUCTION_NOT_RECORDED: no live operator instruction {instruction_id!r} "
-            "recorded by the host prompt hook; CTO REPARENT needs the operator's own record"
+    if reparent:
+        verdict = recorded_reparent(
+            str(instruction_id),
+            reports_to,
+            session_id=sid,
+            store=instruction_store,
+            consume=True,
         )
+        if not verdict.get("ok"):
+            raise ValueError(
+                f"REPARENT_INSTRUCTION_NOT_RECORDED: {verdict.get('code')}: "
+                f"{verdict.get('reason')}; CTO REPARENT needs the operator's own "
+                "'report to <master session>' typed in this session, used once"
+            )
     extra: dict[str, Any] = {}
     if directive_digest:
         extra["directive_digest"] = directive_digest
@@ -854,6 +1620,7 @@ def main(argv: list[str] | None = None) -> int:
             "trailer",
             "status",
             "clear",
+            "launch-record",
         ),
     )
     parser.add_argument("--cto-session", "--reports-to", dest="cto_session", default="")
@@ -869,7 +1636,20 @@ def main(argv: list[str] | None = None) -> int:
         help="register-cto under a new master (CTO REPARENT): the operator-recorded "
         "instruction id from the prompt hook (item 4)",
     )
+    parser.add_argument(
+        "--line",
+        default=None,
+        help="launch-record (CG#1623): the seed's L9-Launch-Record line; prints the decoded "
+        "record, whose commission names the parent event the auditor reads with get_event",
+    )
     args = parser.parse_args(argv)
+    if args.command == "launch-record":
+        record, _body, error = split_launch_record(args.line or "")
+        if record is None:
+            print(json.dumps({"record": None, "error": error}))
+            return 2
+        print(json.dumps(record, sort_keys=True))
+        return 0
     if args.command == "register-cto":
         try:
             path = register_cto(

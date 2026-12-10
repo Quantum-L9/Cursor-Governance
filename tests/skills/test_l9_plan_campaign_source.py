@@ -200,7 +200,9 @@ def test_the_handoff_names_the_stamped_plan_only_after_the_stamp(
     )
     assert code == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["next"] == [f"make campaign {plan_md.resolve()}"]
+    assert result["next"] == [
+        f'make -C "$HOME/.cursor-governance" campaign INTENT={plan_md.resolve()} WS="$PWD"'
+    ]
     assert (out.parent / "blueprint").is_dir()
     recorded = plan_md.read_text(encoding="utf-8")
     for key in ("campaign_source", "campaign_source_sha256", "campaign_blueprint"):
@@ -301,7 +303,9 @@ def test_persisted_blueprint_keeps_each_validation_command(
     assert str(out.resolve()) in recorded
     assert str((out.parent / "blueprint").resolve()) in recorded
     assert "# body" in recorded.split("---", 2)[-1]
-    assert result["next"] == [f"make campaign {plan_md.resolve()}"]
+    assert result["next"] == [
+        f'make -C "$HOME/.cursor-governance" campaign INTENT={plan_md.resolve()} WS="$PWD"'
+    ]
 
 
 def _plan_kernel_gate():
@@ -345,10 +349,15 @@ def test_skill_self_test_stamp_contract_is_executed(tmp_path: Path) -> None:
     module = _self_test_module()
     errors: list[str] = []
     plan_md = module.campaign_stamp_plan(str(tmp_path))
-    module.campaign_stamp_next_line(
-        errors, f"ADMITTED\nmake campaign {plan_md.resolve()}\n", plan_md
-    )
+    next_line = f'make -C "$HOME/.cursor-governance" campaign INTENT={plan_md.resolve()} WS="$PWD"'
+    module.campaign_stamp_next_line(errors, f"ADMITTED\n{next_line}\n", plan_md)
     assert errors == []
+    # The retired form (CL16) no longer satisfies the contract.
+    retired: list[str] = []
+    module.campaign_stamp_next_line(
+        retired, f"ADMITTED\nmake campaign {plan_md.resolve()}\n", plan_md
+    )
+    assert retired
     module.campaign_stamp_requires_plan_md(errors, str(tmp_path))
     assert errors == []
 

@@ -135,9 +135,11 @@ fi
 
 # Generated-heal paths left dirty by deterministic preparation are committed
 # before publication (#862): the gate validated the tree WITH them, so pushing
-# without them publishes a tree nothing validated. Content is unchanged by the
-# commit, so the L4 tree digest below still binds the same bytes. Any other
-# dirt keeps the WARN. A classification or commit failure blocks publication.
+# without them publishes a tree nothing validated. The commit itself changes no
+# bytes, but the heal that produced them ran AFTER authorize-release, so the
+# attested tree is not this one; _rebind_l4_after_generated_heal below handles
+# that (#1069). Any other dirt keeps the WARN. A classification or commit
+# failure blocks publication.
 # BEGIN generated-heal-commit
 _commit_generated_heal() {
   local prefixes path prefix line
@@ -177,9 +179,32 @@ _commit_generated_heal() {
   echo "OK: committed generated heal — publishing the tree the gate validated"
 }
 # END generated-heal-commit
+# #1069 (CL12): a heal after authorize-release moves the tree past the attested
+# subject. authorize-release now heals before it freezes, so this is the
+# residual case. rebind-generated writes a NEW receipt for the new head, linked
+# to the original's lineage, only when it independently verifies the delta is
+# generated output of an unchanged generator over unchanged inputs; otherwise
+# it refuses, and the L4 remote check below fails "L4 receipt stale" as before.
+# Never fatal here: that remote check is the authority.
+_rebind_l4_after_generated_heal() {
+  local prior="$1" now
+  now="$(git rev-parse HEAD)"
+  [[ -n "$prior" && "$now" != "$prior" ]] || return 0
+  [[ -f "$L4_CLI" && "${L9_L4_LOCAL_AUTONOMY:-1}" != "0" ]] || return 0
+  echo "--- L4 re-attest generated heal (${prior:0:12} -> ${now:0:12}) ---"
+  if python3 "$L4_CLI" --workspace "$WS" rebind-generated \
+      --from-head "$prior" --generator-root "$GOV_ROOT" >/dev/null; then
+    echo "OK: new L4 receipt for ${now:0:12} (generated-only delta, lineage to ${prior:0:12})"
+  else
+    echo "WARN: generated heal not re-attested — the L4 remote check below decides" >&2
+  fi
+}
+L4_CLI="${GOV_ROOT}/ops/autonomy/l4_local.py"
+_heal_prior_head="$(git rev-parse HEAD)"
 if [[ -n "$(_meaningful_dirty)" ]]; then
   _commit_generated_heal || exit 1
 fi
+_rebind_l4_after_generated_heal "$_heal_prior_head"
 
 meaningful="$(_meaningful_dirty || true)"
 if [[ -n "$meaningful" ]]; then
@@ -406,6 +431,33 @@ PY
         ;;
     esac
   }
+  # CANONICAL_LAW §6.2.10 item 2 / ADR-0052 (#1616): an update to an open PR is judged by
+  # the same decision the raw-push plane applies (first_publication_gate
+  # .open_pr_update_decision, via its `footprint` CLI), for every session. Outgoing
+  # non-generated files outside the PR's footprint refuse and route to a stacked child PR;
+  # a session holding an auditor assignment receipt is admitted only for what A3b's
+  # contribution_admission admits (CA-Q3); an unreadable footprint refuses (E6). A first
+  # publication (no open PR number) is not judged here. Called before every attempt, so a
+  # retry after fetch + merge is judged on the new tree and the remote tip it read; a
+  # decision is never reused. Any non-zero exit refuses and nothing is pushed.
+  _refuse_out_of_footprint_update() {
+    [ -n "${pr_number:-}" ] || return 0
+    local py="python3" out rc=0
+    [ -x "${GOV_ROOT:-}/.venv/bin/python" ] && py="${GOV_ROOT}/.venv/bin/python"
+    out="$("$py" "${SCRIPT_DIR:-${GOV_ROOT:-}/ops/scripts}/../autonomy/first_publication_gate.py" \
+      footprint --root "$WS" --branch "$branch" --remote origin 2>&1)" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      echo "OK: update to PR #${pr_number} admitted (${out##*$'\n'})"
+      return 0
+    fi
+    echo "FAIL: update to PR #${pr_number} refused by the §6.2.10 / ADR-0052 footprint check; nothing pushed: ${out##*$'\n'}" >&2
+    echo "      Files outside the open PR's footprint publish as a stacked child PR. Run each line below as its own call, in order:" >&2
+    echo "  Run: git switch -c ${branch}-stack" >&2
+    echo "  Run: python3 ops/autonomy/l4_local.py begin" >&2
+    echo "  Run: python3 ops/autonomy/l4_local.py authorize-release" >&2
+    echo "  Run: PR_STACK=auto PR_REMEDIATE=0 make pr" >&2
+    return 1
+  }
   # Outside the workspace so the tree stays clean; removed on every return.
   push_err="$(mktemp "${TMPDIR:-/tmp}/l9-push-err.XXXXXX")" || return 1
   # shellcheck disable=SC2064  # expand now: the path is fixed for this call
@@ -414,6 +466,7 @@ PY
     # Re-read membership before every attempt. A PR can enter the queue
     # between a rejected push and its retry (MQ-e item 1).
     _refuse_push_to_queued_pr || return 1
+    _refuse_out_of_footprint_update || return 1
     # stderr is captured, then replayed unchanged, so a queue refusal can be
     # told apart from a non-fast-forward (MQ-e item 1).
     pushed=0

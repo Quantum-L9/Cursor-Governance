@@ -3,7 +3,7 @@
 
 - Repository: `l9-ci-debt-intelligence`
 - Base: `Intelligence main at execution`
-- PR ownership: new branch
+- PR ownership: merged: l9-ci-debt-intelligence#126
 - Order dependencies: T-PROBE, SDK-EVAL-API accepted
 - Work units (V3): IN-06, IN-07, IN-12
 - Acceptance cases: K01, K02, K08
@@ -12,10 +12,10 @@
 
 ## Lane state
 
-- State: IN_PROGRESS (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
-- Blocker: in progress (builder-intel), Path A per operator decision D14=C in the CTO decisions record (owner: builder-intel)
+- State: MERGED (as of 2026-12-08; evidence `evidence/RECONCILE-2026-12-08.md`)
+- l9-ci-debt-intelligence#126: merged as `31a8da77e98926837f8e96258891038b92110779` into main; PR head `ad64fee77acc7608bda8cb2cc002083b749b9da5`
 
-## Frontier (amendment A2)
+## Frontier (amendment A4)
 
 - Rank: 5 (with INT-EMIT)
 - Objective: Executable, evidence-selected prevention candidates (never fingerprints, D22)

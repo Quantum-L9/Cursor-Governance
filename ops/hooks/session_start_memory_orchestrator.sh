@@ -76,7 +76,9 @@ fi
 HYDRATE_MD="Graphiti disabled — no resume memory"
 
 # Open latch is local visibility (ADR-0028). Write it even when Graphiti is disabled
-# so a later enabled session can still see the skipped_disabled close-gap.
+# so the next session still sees how the prior close ended: CLOSE_GAP for a close
+# owed, CLOSE_DISABLED for one switched off, CLOSE_GRAPHITI_DISABLED for one skipped
+# because Graphiti was disabled (neither of the last two is a gap).
 PY="${GOV_ROOT}/.venv/bin/python3"
 [ -x "$PY" ] || PY="python3"
 
@@ -175,6 +177,25 @@ from ops.graphiti.hydration.session_latches import close_gap_reason
 print(close_gap_reason(Path(sys.argv[1]), sys.argv[2]))' "$REPO" "$CURSOR_SESSION_ID" 2>/dev/null || true)"
   if [ -n "$CLOSE_GAP_TEXT" ]; then
     HYDRATE_MD="$(printf '%s\nCLOSE_GAP %s\nREPAIR: /end-session' "$HYDRATE_MD" "$CLOSE_GAP_TEXT")"
+  else
+    # Not a gap: the same status lines Claude's memory_prefetch.py close_lines prints.
+    # A close switched off (CANONICAL_LAW §8.18) and one skipped because Graphiti was
+    # disabled are different causes, each with its own status and no repair prompt.
+    CLOSE_SKIP_TEXT="$(cd "$GOV_ROOT" && PYTHONPATH="$GOV_ROOT${PYTHONPATH:+:$PYTHONPATH}" \
+      "$PY" -c 'import sys
+from pathlib import Path
+from ops.graphiti.hydration.session_latches import close_disabled_reason, graphiti_disabled_reason
+root, sid = Path(sys.argv[1]), sys.argv[2]
+off = close_disabled_reason(root, sid)
+if off:
+    print("CLOSE_DISABLED " + off)
+else:
+    no_graphiti = graphiti_disabled_reason(root, sid)
+    if no_graphiti:
+        print("CLOSE_GRAPHITI_DISABLED " + no_graphiti)' "$REPO" "$CURSOR_SESSION_ID" 2>/dev/null || true)"
+    if [ -n "$CLOSE_SKIP_TEXT" ]; then
+      HYDRATE_MD="$(printf '%s\n%s' "$HYDRATE_MD" "$CLOSE_SKIP_TEXT")"
+    fi
   fi
 fi
 
