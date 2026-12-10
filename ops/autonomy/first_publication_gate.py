@@ -573,9 +573,9 @@ def _destination_overrides(keys: list[str]) -> list[str]:
 #: HOME / XDG_CONFIG_HOME whose global gitconfig can set the remote's push URL.
 _CONFIG_ENV = r"(?:GIT_CONFIG\w*|HOME|XDG_CONFIG_HOME)"
 #: Destination configuration set by the command line OUTSIDE the push's own words (#1743
-#: audit F5): an assignment or ``export`` of that environment in any segment, or a
-#: ``git config`` write of a remote URL, a URL rewrite or an include that runs before the
-#: push. The gate judges the whole line before anything runs, so each one counts.
+#: audit F5): an assignment or ``export`` of that environment in any segment, a ``git config``
+#: write of a remote URL, a URL rewrite or an include, or a ``git remote set-url``, each of
+#: which runs before the push. The gate judges the whole line before anything runs.
 _LINE_DESTINATION = (
     re.compile(rf"(?:^|[\s;&|(]){_CONFIG_ENV}=", re.I),
     re.compile(
@@ -583,6 +583,7 @@ _LINE_DESTINATION = (
         r"(?:\bremote\.[^\s=]*\.(?:push)?url\b|\burl\.\S|\binclude(?:if)?\.)",
         re.I,
     ),
+    re.compile(r"\bgit\b[^;&|\n]*\bremote\b[^;&|\n]*\bset-url\b", re.I),
 )
 
 
