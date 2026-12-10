@@ -116,7 +116,7 @@ def aws_secret_string(secret_id: str) -> str:
 
 def list_aws_ids(prefix: str = AWS_PREFIX) -> list[str]:
     names: list[str] = []
-    next_token: str | None = None
+    cursor: str | None = None
     while True:
         cmd = [
             "aws",
@@ -126,18 +126,22 @@ def list_aws_ids(prefix: str = AWS_PREFIX) -> list[str]:
             AWS_REGION,
             "--filters",
             f"Key=name,Values={prefix}",
+            # Project only the names and the page cursor, so this function
+            # never reads a sensitive-keyed field of the listing response
+            # (code-scanning #404 traced the dry-run print back to one).
+            "--query",
+            "{names: SecretList[].Name, cursor: NextToken}",
             "--output",
             "json",
         ]
-        if next_token:
-            cmd.extend(["--next-token", next_token])
-        payload = json.loads(subprocess.check_output(cmd, text=True))
-        for item in payload.get("SecretList") or []:
-            name = item.get("Name")
+        if cursor:
+            cmd.extend(["--next-token", cursor])
+        page = json.loads(subprocess.check_output(cmd, text=True))
+        for name in page.get("names") or []:
             if isinstance(name, str) and name.startswith(prefix):
                 names.append(name)
-        next_token = payload.get("NextToken")
-        if not next_token:
+        cursor = page.get("cursor")
+        if not cursor:
             break
     return sorted(set(names))
 

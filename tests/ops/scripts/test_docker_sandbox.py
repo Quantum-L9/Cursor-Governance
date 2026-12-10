@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import urllib.parse
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[3] / "ops" / "scripts"
@@ -194,7 +195,8 @@ class FakeDocker:
         self.calls.append(args)
         if args[:2] == ["docker", "pull"]:
             ref = args[-1]
-            failed = self.mirror_fails if ref.startswith("mirror.gcr.io/") else self.hub_fails
+            registry = urllib.parse.urlsplit(f"//{ref}").hostname
+            failed = self.mirror_fails if registry == "mirror.gcr.io" else self.hub_fails
             if failed:
                 return subprocess.CompletedProcess(args, 1, "", "toomanyrequests: 429")
             self.pulled.add(ref)
