@@ -85,13 +85,15 @@ phase_1_repair_continuation:
   name: "Repair the continuation record"
   required: true
   command: |
-    GOV="$HOME/.cursor-governance"; PY="$GOV/.venv/bin/python"
+    GOV="$HOME/.cursor-governance"
     WS="${CURSOR_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$(pwd)}}"
-    SID="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1])).get("session_id") or "")' "$WS/.l9/memory/previous_opened.json")"
-    (cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.cli health --workspace "$WS")
-    (cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.graphiti.hydration.cli repair-write \
-      --project-dir "$WS" --session-id "$SID" --objective "{TASK}" --next "{NEXT}")
+    SID="$(jq -r '.session_id // ""' "$WS/.l9/memory/previous_opened.json")"
+    (cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.cli health --workspace "$WS")
+    (cd "$GOV" && "$GOV/.venv/bin/python" -m ops.graphiti.hydration.cli repair-write \
+      --project-dir "$WS" --session-id "${SID:?no_prior_session_in_previous_opened.json}" \
+      --objective "{TASK}" --next "{NEXT}")
   notes:
+    - "runs as written in every session, swarm children included (#1890): no PYTHONPATH, no python -c, the interpreter named \"$GOV/.venv/bin/python\" (never a $PY command word), a space-free ${SID:?} message"
     - "repair-write writes the continuation AND stamps the close receipt; ops.memory.cli write does neither"
     - "no --agent-id / L9_MEMORY_AGENT_ID: a configured identity that differs from the derived one is refused"
     - "a receipt already closed_canonically is skipped unless --supersede"
@@ -102,8 +104,10 @@ phase_2_lessons:
   command: |
     # Arguments built by the contract builder (l9.agent_memory_write.v1),
     # passed unchanged to MCP memory.write_agent on l9-graphite-memory.
-    (cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.agent_write build \
-      --namespace "{namespace from ops.memory.cli resolve}" --class insight \
+    NS="$(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.cli resolve --workspace "$WS" \
+      | jq -r '.namespace.write_namespace_hint')"
+    (cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.agent_write build \
+      --namespace "$NS" --class insight \
       --content "{one terse fact}" --tag "{topic}")
   notes:
     - "one atomic fact per write (ADR-0037)"
@@ -113,9 +117,9 @@ phase_3_handoffs:
   name: "Handoffs (only after a publication)"
   required: false
   command: |
-    "$PY" "$GOV/ops/autonomy/session_debt.py" handoff --workspace "$WS" \
+    "$GOV/.venv/bin/python" "$GOV/ops/autonomy/session_debt.py" handoff --workspace "$WS" \
       --pr {PR} --objective "{TASK}" --status "{STATUS}" --next "{NEXT}"
-    (cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.reports.publish handoffs --workspace "$WS")
+    (cd "$GOV" && "$GOV/.venv/bin/python" -m ops.reports.publish handoffs --workspace "$WS")
 
 phase_4_report:
   name: "Report"

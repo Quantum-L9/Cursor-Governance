@@ -107,6 +107,7 @@ def test_handoffs_are_delivered_by_ops_reports_publish() -> None:
 CHILD_RUNNABLE = (
     "commands/end-session.md",
     "skills/l9-end-session/references/end-session-protocol.md",
+    "end-session.yaml",
 )
 #: Forms a gate refuses: ``coding_agent_binding_gate`` refuses a swarm child that sets an
 #: interpreter-hook variable or runs inline program text; the execution gate refuses

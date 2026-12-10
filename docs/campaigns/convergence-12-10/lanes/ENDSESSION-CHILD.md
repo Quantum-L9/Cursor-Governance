@@ -99,8 +99,31 @@ read".
 `${VAR:?message}`, and `test_child_runnable_steps_read_json_with_jq`. On
 `origin/main` the same patterns match 9 lines in each of the two surfaces.
 
-## Open
+## end-session.yaml (lane widened by CTO ANSWER, 2026-12-10)
 
-The root file `end-session.yaml` (lines 88-118) carries the same refused forms.
-It is root-protected (`ops/config/root-file-protection.json`) and outside this
-lane's write paths, so it was raised as a CTO-QUESTION. It is not edited here.
+The root protocol `end-session.yaml` carried the same refused forms in
+`phase_1_repair_continuation`, `phase_2_lessons` and `phase_3_handoffs`. It was
+first raised as a CTO-QUESTION because it is outside the original write paths.
+The CTO widened the lane to cover it. The file's tier in
+`ops/config/root-file-protection.json` is "managed", so it is edited surgically
+and only those three command blocks change:
+
+| Phase | Before | After |
+|---|---|---|
+| 1 | `PY="$GOV/.venv/bin/python"`; `"$PY" -c '…session_id…'`; `PYTHONPATH="$GOV" "$PY" -m …` ×2; `--session-id "$SID"` | `PY` dropped; `jq -r '.session_id // ""'`; `"$GOV/.venv/bin/python" -m …` ×2; `--session-id "${SID:?no_prior_session_in_previous_opened.json}"` (same guard as the command) |
+| 2 | `PYTHONPATH="$GOV" "$PY" -m ops.memory.agent_write build --namespace "{namespace from ops.memory.cli resolve}"` | `NS` computed as in the command (`resolve \| jq -r '.namespace.write_namespace_hint'`), then `"$GOV/.venv/bin/python" -m ops.memory.agent_write build --namespace "$NS"` |
+| 3 | `"$PY" …session_debt.py handoff`; `PYTHONPATH="$GOV" "$PY" -m ops.reports.publish handoffs` | `"$GOV/.venv/bin/python" …`, without `PYTHONPATH` |
+
+Phase 1 now has a `${SID:?}` guard, and phase 2 reads the namespace live
+instead of carrying a placeholder. Both make the YAML match the command and
+reference. They also let the YAML meet the existing `CHILD_RUNNABLE` jq
+assertions, so no assertion was weakened.
+
+Gate verdicts in a registered swarm child, run as written with `--dry-run` on
+the writes: phase 1 was admitted (health `complete`, then repair-write
+`close_incomplete` for the prior session), and phase 2 was admitted
+(namespace `cursor-governance`, builder arguments emitted). Phase 3 uses the
+same forms as the command, already admitted above.
+
+`end-session.yaml` is now in `CHILD_RUNNABLE`. On `origin/main` the refused-form
+patterns match 6 lines of it.
