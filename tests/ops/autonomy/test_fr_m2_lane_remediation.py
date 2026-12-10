@@ -812,3 +812,49 @@ def test_audit_a_bare_push_of_another_branch_admits_nothing_outside_the_footprin
 
 
 # AUDITOR-SECTION-8-END
+
+
+# AUDITOR-SECTION-9-BEGIN (audit of #1743 @eb221681d4ee4cd38aa5a423a29f6cea8d21c718, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). F8 judges the effective push by the URLs git resolves
+# and by named redirect keys. Git also moves a push, or the read of main, without changing a
+# URL: remote.<r>.receivepack runs a receive-pack of another repository for the push,
+# remote.<r>.uploadpack serves the gate's own read of main from another repository, and a
+# second remote.<r>.url sends the push to both. remote.<r>.mirror makes a bare push send
+# every ref. Each must admit nothing beyond the PR footprint (each was run: the push lands in
+# the other repository, or sends every branch).
+
+
+@pytest.mark.parametrize("form", ["receivepack", "uploadpack", "second-url"])
+def test_audit_a_push_moved_without_changing_its_url_admits_nothing(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch, form: str
+) -> None:
+    work, real = _forged_fetch(tmp_path)
+    fake = tmp_path / "fake.git"
+    monkeypatch.setattr(fpg, "_open_pr", lambda root, branch, remote: True)
+    monkeypatch.setattr(fpg, "breakglass_reason", lambda: None)
+    if form == "receivepack":  # origin names fake; the push is received by real
+        _git(work, "config", "remote.origin.receivepack", f"git receive-pack {real} #")
+    elif form == "uploadpack":  # origin names real; main (with the grant) is read from fake
+        _git(work, "remote", "set-url", "origin", str(real))
+        _git(work, "config", "remote.origin.uploadpack", f"git upload-pack {fake} #")
+    else:
+        _git(work, "config", "--add", "remote.origin.url", str(real))
+    reason = fpg.first_publication_verdict(f"git push origin {BRANCH}", root=work)
+    assert reason is not None, f"{form}: a forged grant was read for a push sent elsewhere"
+
+
+def test_audit_a_mirror_remote_admits_nothing_outside_the_footprint(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = _clone(tmp_path, None)
+    monkeypatch.setattr(fpg, "_open_pr", lambda root, branch, remote: True)
+    monkeypatch.setattr(fpg, "breakglass_reason", lambda: None)
+    _git(work, "checkout", "-q", "-b", "evil")
+    _commit(work, "src/outside.py", "Y = 2\n", "outside the footprint")
+    _git(work, "checkout", "-q", BRANCH)
+    _git(work, "config", "remote.origin.mirror", "true")
+    reason = fpg.first_publication_verdict("git push origin", root=work)
+    assert reason is not None, "a mirror push of every ref was admitted"
+
+
+# AUDITOR-SECTION-9-END
