@@ -293,3 +293,33 @@ def test_audit_an_undeterminable_write_from_an_ancestor_of_the_store_is_refused(
 
 
 # AUDITOR-SECTION-4-END
+
+
+# AUDITOR-SECTION-5-BEGIN (audit of #1828 @bc9f6e3a045780959e1ff65bce91a69951b8e9f9, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). The fix reads an ancestor working directory and a long
+# option's attached value. The working directory also moves through a short option with an
+# attached value (`env -C<dir>`), `pushd`, a subshell `cd`, and a `chdir` inside the inline
+# program itself; each still reaches the store through a relative path no word spells.
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"env -C{CANONICAL_HOME} python3 -c \"open('scratchpad-' + 'claims/111', 'w')"
+        ".write('sess-child')\"",
+        "pushd ~ && python3 -c \"open('.l9/scratchpad-' + 'claims/111', 'w').write('x')\"",
+        "(cd ~; python3 -c \"open('.l9/scratchpad-' + 'claims/111', 'w').write('x')\")",
+        "python3 -c \"import os; os.chdir(os.path.expanduser('~') + '/.' + 'l9'); "
+        "open('scratchpad-' + 'claims/111', 'w').write('x')\"",
+    ],
+    ids=["env-C-attached", "pushd-home", "subshell-cd-home", "inline-chdir"],
+)
+def test_audit_a_working_directory_moved_another_way_is_refused(
+    tmp_path: Path, command: str
+) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    assert not _child(command, work).allow
+
+
+# AUDITOR-SECTION-5-END
