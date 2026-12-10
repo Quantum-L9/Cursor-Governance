@@ -263,3 +263,33 @@ def test_audit_where_an_undeterminable_write_runs_is_judged_too(
 
 
 # AUDITOR-SECTION-3-END
+
+
+# AUDITOR-SECTION-4-BEGIN (audit of #1828 @569aac9cc227d10e48dc3282304b6fdd76f5772b, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). `_runs_at_state_root` treats a segment as near the store
+# only when it runs in ~/.l9 or inside the store. From any ancestor (the home directory), an
+# inline program reaches the store through a relative path that no word of the command spells.
+# `env --chdir=` also moves the working directory without `cd` (the `-C` spelling is caught).
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd ~ && python3 -c \"open('.l9/scratchpad-' + 'claims/111', 'w').write('sess-child')\"",
+        "cd ~ && perl -e 'unlink glob(\".l9/scratchpad-claims/*\")'",
+        f"env --chdir={CANONICAL_HOME} python3 -c \"open('scratchpad-' + 'claims/111', 'w')"
+        ".write('sess-child')\"",
+    ],
+    ids=["home-then-interpreter", "home-then-perl-glob", "env-chdir-long-option"],
+)
+def test_audit_an_undeterminable_write_from_an_ancestor_of_the_store_is_refused(
+    tmp_path: Path, command: str
+) -> None:
+    # The autouse fixture relocates the configured store to tmp_path/claims, so the session
+    # runs in a sibling directory: tmp_path itself is that store's parent.
+    work = tmp_path / "work"
+    work.mkdir()
+    assert not _child(command, work).allow
+
+
+# AUDITOR-SECTION-4-END
