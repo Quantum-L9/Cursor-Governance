@@ -55,7 +55,7 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -952,6 +952,12 @@ def fetch_pull(repo: str, pr: int) -> dict[str, Any]:
         "mergeable_state": str(payload.get("mergeable_state") or "unknown"),
         "draft": bool(payload.get("draft")),
         "merge_commit": str(payload.get("merge_commit_sha") or "") if merged else "",
+        # AUD-FRICTION F6: what the PR merges into, and the branch whose ruleset declares
+        # required CI. Empty when unreadable; ready-check refuses that (fail closed).
+        "base": str(((payload.get("base") or {}).get("ref")) or ""),
+        "default_branch": str(
+            (((payload.get("base") or {}).get("repo") or {}).get("default_branch")) or ""
+        ),
     }
 
 
@@ -1806,6 +1812,36 @@ def fix_first_findings(checks: Sequence[dict[str, str]]) -> list[str]:
     return findings
 
 
+#: AUD-FRICTION F6 (CTO ANSWER): a PR whose base is not the default branch is never ready
+#: on its own; its base has no ruleset, so no required CI is declared for it.
+STACKED_ON_UNMERGED_BASE = "STACKED_ON_UNMERGED_BASE"
+STACK_BASE_UNREADABLE = "STACK_BASE_UNREADABLE"
+
+
+def _stack_base_findings(repo: str, pr: int, pull: Mapping[str, Any]) -> list[str]:
+    """The ready line's stack-base findings for one pull (F6). A pull fact without base
+    keys (a caller that does not model the base) adds none; an empty base is unreadable."""
+    if "base" not in pull and "default_branch" not in pull:
+        return []
+    base, default = str(pull.get("base") or ""), str(pull.get("default_branch") or "")
+    if not base or not default:
+        return [
+            f"{STACK_BASE_UNREADABLE}: {repo}#{pr}'s base or the repository's default branch "
+            "could not be read; a base that cannot be read is never ready (fail closed)"
+        ]
+    if base == default:
+        return []
+    return [
+        f"{STACKED_ON_UNMERGED_BASE}: {repo}#{pr} targets {base}, not {default}; required "
+        f"CI: none declared (stack base). It becomes eligible once {base} has merged and "
+        f"it has merged {default} in, with required CI green on {default}'s ruleset"
+    ]
+
+
+def _blocks_on_base(findings: Sequence[str]) -> bool:
+    return any(f.startswith((STACKED_ON_UNMERGED_BASE, STACK_BASE_UNREADABLE)) for f in findings)
+
+
 def ready_check(
     repo: str,
     pr: int,
@@ -1853,6 +1889,7 @@ def ready_check(
         merge_facts=merge_facts or merge_policy.GhMergeFacts(),
     )
     findings = [f"{f.code}: {f.detail}" for f in result.findings]
+    findings.extend(_stack_base_findings(repo, pr, pull))
     try:
         head_checks = (all_checks or live_head_checks)(repo, pull["head"])
     except Exception as exc:  # noqa: BLE001 - unreadable is never green
@@ -1863,7 +1900,7 @@ def ready_check(
         "repo": repo,
         "pr": pr,
         "head": pull["head"],
-        "ready": bool(result.met) and not fix_first,
+        "ready": bool(result.met) and not fix_first and not _blocks_on_base(findings),
         "findings": findings + fix_first,
         "verdict_comment": result.verdict_comment,
         "grants_permission": False,
