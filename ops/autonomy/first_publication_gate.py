@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publication plane: all publications happen only through ``make pr``.
+"""Publication plane: steers publications to ``make pr`` (an accident barrier).
 
 CANONICAL_LAW §6.2.4 removed name-based gating of ``git``/``gh``: a command is
 judged by its effect, never by its spelling. This plane is the effect-based
@@ -23,6 +23,15 @@ and never earn a denial here. Destructive effect stays with ``git_guardrails``.
 
 Human/ops breakglass: ``L9_LOCAL_PUSH_AUTHORIZED=<reason>`` or a scoped
 expiring publish-path receipt (``ops/autonomy/breakglass_receipt.py``).
+
+**Boundary.** This plane is an accident barrier; the server-side ruleset and token
+scope are the security boundary. It judges what it can read locally: the command line,
+the repository's configuration and environment, and the history git shows. It makes no
+claim to see every way a local process can move a push or change what a push sends.
+Residual local forms remain, for example other git configuration, environment or
+tooling that changes transport or history, and processes that run outside the judged
+command. The destination and history checks below (#1743 audits F4-F10) narrow the forms
+found so far; none of them is a completeness claim.
 """
 
 from __future__ import annotations
@@ -602,6 +611,8 @@ _REMOTE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 #: (#1743 audit F8). The remote's section and URL rewrites are judged by allowlist
 #: (``_remote_config_overrides``, audit F9), so only these two keys remain named.
 #: POSIX ERE for ``git config --get-regexp`` (git lowercases section and key names).
+#: Like every check in this block, an accident barrier, not a security boundary (module
+#: docstring): the server-side ruleset and token scope are the boundary.
 _PUSH_REMOTE_SELECTION_KEYS = r"^(branch\..*\.pushremote|remote\.pushdefault)$"
 #: push.default values under which a bare push sends only the current branch to its own name.
 _SAFE_PUSH_DEFAULTS = frozenset({"", "simple", "current"})
@@ -616,7 +627,8 @@ _URL_REWRITE_KEYS = r"^url\..*\.(insteadof|pushinsteadof)$"
 #: ssh and proxy programs, the helper search path, allowed protocols, and the repository,
 #: object store or namespace a command reads; and environment that changes the history the
 #: gate reads (replace refs, grafts, shallow file; audit F10). The gate refuses while any is
-#: set, and its own reads of the remote run without them.
+#: set, and its own reads of the remote run without them. The variables found so far, not
+#: a complete list.
 _TRANSPORT_ENV = frozenset(
     {
         "GIT_SSH",
@@ -653,9 +665,9 @@ def _transport_safe_env() -> dict[str, str]:
 
 
 def _history_env() -> dict[str, str]:
-    """This process's environment with replace refs ignored (#1743 audit F10): every read of
-    a branch's files or history judges the objects a push sends, never a replacement that
-    ``refs/replace/*`` substitutes locally and the pushed pack does not carry."""
+    """This process's environment with replace refs ignored (#1743 audit F10), so the gate's
+    reads of a branch's files and history do not see a replacement that ``refs/replace/*``
+    substitutes locally and the pushed pack does not carry."""
     env = dict(os.environ)
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
     return env
@@ -1233,11 +1245,11 @@ def _remote_branch_rev(root: Path, remote: str, branch: str) -> str | None:
     ref, no upstream) still gets an answer. Objects are fetched without
     writing any ref. None when the remote cannot be read.
 
-    The remote is read the way git reaches its URL and nothing else (#1743 audit F9): never
-    while a transport-changing git variable is set, with those variables removed from the
-    child's environment, and with the remote's ``uploadpack`` program fixed to the default
-    both by ``-c`` and by ``--upload-pack``, so configuration cannot serve the read from
-    another repository.
+    The read removes the transport overrides found so far (#1743 audit F9): it is refused
+    while a named transport-changing git variable is set, runs with those variables removed
+    from the child's environment, and fixes the remote's ``uploadpack`` program to the
+    default both by ``-c`` and by ``--upload-pack``. This is an accident barrier, not a
+    security boundary (module docstring).
     """
     if _transport_env_set():
         return None
