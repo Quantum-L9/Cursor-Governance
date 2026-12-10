@@ -92,18 +92,41 @@ shelves are not current.
   `pending/` and `partial/`. Every plan on those shelves is a historical,
   non-current plan, and the gate still demands a receipt for it.
 
-**Fix (pending CTO go-ahead, because it changes a gate's decision logic):**
-- Add the documented parked shelves `/stale/`, `/backlog/`, `/pending/` and
-  `/partial/` to `SHELVED`.
-- Correct the docstring, which also omits `superseded`.
-- Add a regression test that fails on main.
+**Fix (CTO ANSWER 2026-12-10: approved as class (a), bounded):**
+- Add `/stale/` to `SHELVED` (`admit_plan.py:23-30`).
+- Correct the docstring, which omitted `superseded` and `stale` and did not
+  state the gate's current-plan scope.
+- Add regression tests in `tests/skills/l9_plan_simple/test_plan_pipeline.py`:
+  - `test_admit_exempts_the_stale_shelf` fails on `origin/main`. This was
+    shown by running it against main's `admit_plan.py`, which reports
+    `1 failed`.
+  - `test_admit_still_fails_closed_off_the_shelves` asserts that a
+    receipt-less plan is still refused at the plans root, in an unshelved
+    directory, when named `stale_notes.plan.md`, and under `not-stale/`.
 
-What the fix leaves unchanged:
-- Fail-closed behaviour for current plans: a root or other unshelved plan with
-  no receipt is still refused, and test V4
-  (`tests/skills/l9_plan_simple/test_plan_pipeline.py:168-187`) still passes.
-- Shelf matching still needs both slashes, so a filename such as
-  `x_partial.plan.md` is not exempted.
+Fail-closed behaviour is preserved:
+- Test V4 still rejects a frontmatter-less plan off the shelves.
+- Shelf matching still needs both slashes.
+- `tests/skills/l9_plan_simple/` passes in full: 58 passed.
+
+**Shelf evidence: why only `stale/`.** Every reference agrees that only the
+plans root is current. The sources disagree on which other folders are
+sanctioned shelves:
+
+| Folder | `docs/plans/README.md` | `skills/l9-audit-plans/references/shelves.md` / `SKILL.md` |
+|---|---|---|
+| `stale/` | `:30` shelf, "parked — not current" | `:22` live shelf, "not current"; `SKILL.md:43` |
+| `backlog/`, `pending/` | `:30` "fold here" (into `stale/`) | `:13` "does not fold"; `:31-32` "not a shelf"; `SKILL.md:46` "are not shelves. Do not create them." |
+| `partial/` | not mentioned | `:30` "not a shelf"; `SKILL.md:46` |
+
+`stale/` is the only one of the four that both sources treat as a sanctioned
+shelf. `backlog/`, `pending/` and `partial/` have contradictory evidence or
+none, so they are not added here. That decision went back to the CTO as a
+CTO-QUESTION.
+
+This matters because the #1884 friction plans were in `backlog/` and
+`partial/`, and 165 tracked plans still sit in those two folders. The `stale/`
+exemption alone does not remove the friction for an edit made there.
 
 ## #1893 context7-gate-on-markdown-spec-edit: class (b), recorded; prior CTO judgement re-checked
 
