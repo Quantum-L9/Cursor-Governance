@@ -927,9 +927,12 @@ def test_dot_github_lane_is_attached_with_push_as_the_child_prompt_says() -> Non
     assert projection_mode._attachment_list(lanes) == [
         {"owner": "Quantum-L9", "repo": ".github", "access": "push"}
     ]
-    assert projection_mode._attachment_list(
-        projection_mode._lane_coordinates(["Quantum-L9/Cursor-Governance"])
-    ) == []
+    assert (
+        projection_mode._attachment_list(
+            projection_mode._lane_coordinates(["Quantum-L9/Cursor-Governance"])
+        )
+        == []
+    )
 
 
 def test_child_prompt_never_clones_dot_github_and_keeps_the_frozen_prefixes() -> None:
