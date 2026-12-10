@@ -470,6 +470,9 @@ _HOME = Path.home()
         f"part=scratchpad; printf s > {_HOME}/.l9/$part-claims/111",
         "python3 -c \"import pathlib; pathlib.Path.home().joinpath('.l9', 'scratchpad-' + "
         "'claims', '111').write_text('x')\"",
+        f"cd {_HOME}/.l9 && python3 -c \"open('scratchpad-' + 'claims/111', 'w')\"",
+        f"D={_HOME}/.l9 python3 -c \"import os; open(os.environ['D'] + '/x', 'w')\"",
+        f"cd {_HOME}/.l9/scratchpad-claims && ls | xargs rm -f",
     ],
 )
 def test_a_command_that_reaches_the_claim_store_is_refused(tmp_path: Path, command: str) -> None:
@@ -485,6 +488,9 @@ def test_a_command_that_reaches_the_claim_store_is_refused(tmp_path: Path, comma
         "printf x > .l9/pr/x",
         "rm -rf build",
         "python3 ops/autonomy/l4_local.py authorize-release",
+        f"cd {_HOME}/.l9/gov-worktrees/w && python3 -c \"open('out.txt', 'w')\"",
+        "git ls-files '*.pyc' | xargs rm -f",
+        "OUT=build/x python3 -c \"import os; open(os.environ['OUT'], 'w')\"",
     ],
 )
 def test_ordinary_work_near_the_store_is_not_refused(tmp_path: Path, command: str) -> None:

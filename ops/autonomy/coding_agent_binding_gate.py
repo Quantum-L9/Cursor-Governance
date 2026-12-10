@@ -5093,6 +5093,9 @@ def in_claim_store(path: Path | str) -> bool:
 #: find primaries that write, delete or run a program on each file found.
 _FIND_ACTIONS = frozenset({"-exec", "-execdir", "-ok", "-okdir", "-delete"})
 
+#: Programs that run a command on operands read from stdin (``ls | xargs rm``).
+_STDIN_OPERAND_RUNNERS = frozenset({"xargs", "parallel"})
+
 #: A home-directory reference in a command or an inline program (``~``, ``$HOME``,
 #: ``Path.home()``, ``expanduser``, ``os.environ['HOME']``, ``homedir``).
 _HOME_REFERENCE = re.compile(r"(?:^|[\s'\"=(:])~|\bHOME\b|\bhome\s*\(|expanduser|homedir", re.I)
@@ -5119,15 +5122,38 @@ def _covers_claim_store(path: str) -> bool:
     return False
 
 
+def _runs_at_state_root(here: Path) -> bool:
+    """True when ``here`` is the claim store's parent (``~/.l9``), the store, or inside it:
+    a relative path an inline program builds there can name the store without any word of
+    the command doing so (audit #1828 section 3)."""
+    for store in (SCRATCHPAD_CLAIMS_DIR, Path.home() / ".l9" / _CLAIM_STORE_NAME):
+        for base in {os.path.normpath(str(store)), os.path.realpath(str(store))}:
+            parent = os.path.dirname(base)
+            for form in {os.path.normpath(str(here)), os.path.realpath(str(here))}:
+                if form in (base, parent) or form.startswith(base + "/"):
+                    return True
+    return False
+
+
 def _reaches_state_root(text: str, variables: dict[str, list[str]], here: Path) -> bool:
-    """True when a word of ``text``, as the shell would expand it, covers the claim store
-    (``_covers_claim_store``), or, next to a home reference (``Path.home()``, ``~``,
-    ``$HOME``), names ``.l9`` as a path component the way an inline program spells it."""
+    """True when the segment runs at the claim store's parent or inside the store
+    (``_runs_at_state_root``), when a word of ``text`` (or the value of a ``NAME=value``
+    assignment), as the shell would expand it, covers the claim store
+    (``_covers_claim_store``), or when, next to a home reference (``Path.home()``, ``~``,
+    ``$HOME``), it names ``.l9`` as a path component the way an inline program spells it."""
+    if _runs_at_state_root(here):
+        return True
     homeward = bool(_HOME_REFERENCE.search(text))
     try:
-        words = shlex.split(text, comments=True)
+        parsed = shlex.split(text, comments=True)
     except ValueError:
-        words = _tolerant_words(text)
+        parsed = _tolerant_words(text)
+    words: list[str] = []
+    for word in parsed:
+        words.append(word)
+        assigned = _ASSIGNMENT.fullmatch(word)
+        if assigned and assigned.group(2):
+            words.append(assigned.group(2))
     for word in words:
         for token in _expand_word(os.path.expanduser(word), variables, here) or [word]:
             candidate = Path(token) if Path(token).is_absolute() else here / token
@@ -5210,6 +5236,15 @@ def claim_store_bash_decision(
                     False,
                     f"{segment.strip()[:120]!r} runs find actions over ~/.l9, the claim "
                     f"store's parent; {law}",
+                )
+            # xargs runs its command on operands read from stdin, which the scan never sees.
+            if _STDIN_OPERAND_RUNNERS.intersection(
+                Path(word).name for word in words
+            ) and _reaches_state_root(segment, variables, here):
+                return Decision(
+                    False,
+                    f"{segment.strip()[:120]!r} runs a command on operands it reads from "
+                    f"stdin, at or inside ~/.l9, the claim store's parent; {law}",
                 )
         for target in _cd_targets(words, cwds, variables):
             if target not in cwds:
