@@ -435,3 +435,26 @@ def test_f3_inverted_an_unproven_value_is_refused_even_when_harmless(
 )
 def test_f3_closure_a_module_reached_beyond_one_call_is_refused(deps_repo: Path, tail: str) -> None:
     assert not _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
+
+
+# Section 10: a module with process-wide state is not trusted; a pure trusted one still is.
+@pytest.mark.parametrize(
+    ("tail", "allowed"),
+    [
+        (
+            "\n\nimport decimal\n\n\ndef test_builder_dec() -> None:\n"
+            "    ctx = decimal.localcontext()\n    ctx.prec = 2\n",
+            False,
+        ),
+        (
+            "\n\nimport fractions\n\n\ndef test_builder_frac() -> None:\n"
+            "    values = [fractions.Fraction(1, 3)]\n    values[0] = 1\n",
+            True,
+        ),
+    ],
+    ids=["decimal-localcontext", "fractions-pure"],
+)
+def test_f3_shared_state_module_is_untrusted_pure_one_is_not(
+    deps_repo: Path, tail: str, allowed: bool
+) -> None:
+    assert _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow is allowed

@@ -1585,8 +1585,12 @@ _MODULE_REACH = frozenset({"sys", "modules", "importlib", "builtins", "__builtin
 _MODULE_REACH_CALLS = frozenset({"globals", "vars", "locals", "__import__"})
 #: Inverted default (#1740 audit F3, section 8): the only modules a builder statement near an
 #: auditor section may use. Each is pure computation on values it is given: none reaches a
-#: frame, a module namespace, the garbage collector, or rebinds a name. Every other import
-#: (inspect, gc, unittest.mock, types, ctypes, pickle, functools, pytest, ...) is untrusted.
+#: frame, a module namespace, the garbage collector, or rebinds a name, and none keeps
+#: process-wide state a call can change (section 10: ``decimal`` was removed, since
+#: ``getcontext``/``setcontext`` change the arithmetic context every Decimal operation uses;
+#: ``re``'s cache can only be cleared, never made to answer differently). Every other import
+#: (inspect, gc, unittest.mock, types, ctypes, pickle, functools, decimal, random, locale,
+#: pytest, ...) is untrusted.
 _TRUSTED_MODULES = frozenset(
     {
         "math",
@@ -1594,7 +1598,6 @@ _TRUSTED_MODULES = frozenset(
         "re",
         "json",
         "string",
-        "decimal",
         "fractions",
         "statistics",
         "textwrap",
