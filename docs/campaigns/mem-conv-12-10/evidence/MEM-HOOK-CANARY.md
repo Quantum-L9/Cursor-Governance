@@ -57,8 +57,8 @@ Status: **GATE MCV-G2 received 2026-12-10T22:26Z. S7 FAIL, S5 PASS (refusal path
 |---|---|---|---|---|---|---|
 | S7 | see S7/S5 run | 0 (hook is fail-open) | none: no hosted receipt; close `close_incomplete`, both records `RELAYED` | 1 token request (refused) | not possible: no receipt id | **FAIL**: the issuer refused the hook token (`HTTP 400 invalid_request`), so nothing reached the hosted service |
 | S5 | same run | 0 | — | issuer TLS sessions 2 = 1 discovery + 1 token request, one process (pid 6701); 0 sessions to the memory host | n/a | **PASS (refusal path only)**: ≤1 token request per SessionEnd; the refused request was not repeated in-process (second record: `not re-requested in this process`). Grant path and the 15-min window are not exercised (no token was granted) |
-| P6 | — | — | — | — | — | NOT RUN (gate) |
-| P5 | — | — | — | — | — | NOT RUN (gate) |
+| P6 | see P6/P5 run | 0 | none: publish receipt `status` `RELAYED`; record `4a680bebedaa8916` queued, not sent | 0 during the publish | not possible: no receipt id | **FAIL (no hosted receipt)**: the queued record has no hosted receipt. Only a flush can carry it, and the hook client's token was refused at 22:28Z (S7). Flush observation below |
+| P5 | same run | 0 | queued entry `carrier:hosted`, reason `batched until the session close (flushed at 15 min or 20 records)` | 0 issuer and 0 memory-host TLS sessions across the whole `make pr` process tree | n/a | **PASS (queue half)**: the publish queued and did not send (§8.15 item 2). One-token-per-window flush: see flush observation |
 | Cursor SessionEnd | — | — | — | — | — | GAP: no Cursor surface in this campaign (master ruling) |
 
 ## S7 / S5 run — Claude SessionEnd canary (2026-12-10T22:28:04Z–22:28:13Z)
@@ -107,3 +107,35 @@ Status: **GATE MCV-G2 received 2026-12-10T22:26Z. S7 FAIL, S5 PASS (refusal path
   which this run cannot confirm. The canary was not retried.
 - Side observation: the close capsule's `repository_state_digest` is `96c2dc4a…`, the HEAD of the session workspace named in the payload `cwd`
   (`/home/user/Cursor-Governance`), not the lane worktree.
+
+## P6 / P5 run — this PR's first publish (2026-12-10T22:29:52Z–22:31:24Z)
+
+- Path: `/root/.l9/gov-worktrees/claude-code__mem-hook-canary`, `git rev-parse HEAD` = `583d5c8cce89fb98e32bb1532dbfa33ed79650d1`
+  (after `l4_local.py begin --contract-id MEM-HOOK-CANARY` and `authorize-release`, two separate calls).
+- Switch before: `env | grep -E 'L9_MEMORY_(SESSION_END|PR_PUBLISH)_WRITES'` → no match (`switches unset before`).
+- Command (switch on for this one process tree only):
+
+  ```bash
+  strace -f -qq -e trace=write,sendto,sendmsg -s 4096 \
+    -o "|grep -a -E 'auth0|quantumaipartners' > st_p6.txt" \
+    env L9_MEMORY_PR_PUBLISH_WRITES=1 PR_REMEDIATE=0 make pr
+  ```
+
+- Exit: `0`. Switch after: same `env | grep` → no match. Every later publish of this PR runs plain `PR_REMEDIATE=0 make pr`.
+- `make pr` tail: `Opened: https://github.com/Quantum-L9/Cursor-Governance/pull/1903`,
+  `RESULT: PASS — PR open; lane published, owner remediates`,
+  `pr publish memory: RELAYED (queued for the account Memory connector; the Stop hook will ask for it)`.
+- Publish receipt `.l9/pr/pr-publish-memory.json`: `status` `RELAYED`, `returncode` 0, `timed_out` false, `kind` `pickup_context`,
+  `idempotency_key` `pr-publish:Quantum-L9/Cursor-Governance#1903@583d5c8cce89fb98e32bb1532dbfa33ed79650d1`,
+  `summary_identity` verified (repo, number, head_sha, head compared; none mismatched), `written_at` `2026-12-10T22:31:24.456305+00:00`.
+- Queued relay entry (lane worktree `.l9/memory/relay/outbox.jsonl`): id `4a680bebedaa8916`, `operation` `write`,
+  `surface` `pr-publish`, `carrier` `hosted`, `namespace` `cursor-governance`, `memory_class` `episodic`,
+  `tags` `["pr-publish","agent:claude-code","session_continuation","carrier:hosted"]`,
+  `reason` `batched until the session close (flushed at 15 min or 20 records)`, `created_at` `2026-12-10T22:31:24.363800+00:00`.
+  The entry names `memory.write_agent` (the relay's connector tool); the hosted drain maps `write` to `memory.ingest`
+  (`ops/memory/hosted_hook_transport.py` `HOSTED_TOOLS`).
+- Token observation: the filtered trace kept 47 lines. None is a TLS ClientHello; they are file and log writes that mention the host names.
+  Issuer sessions 0, memory-host sessions 0 → the publish requested no token and sent nothing.
+- Read-back: not possible; the record has no hosted receipt id.
+- Side observation (not a fix in this lane): the `make pr` line says the Stop hook "will ask for it", while SessionStart states the Stop
+  hook "drains them itself and never asks you for them".
