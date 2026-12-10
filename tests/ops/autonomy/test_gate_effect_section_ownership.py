@@ -389,3 +389,45 @@ def test_audit_a_builder_test_that_reaches_a_dependency_another_way_is_refused(
 
 
 # AUDITOR-SECTION-7-END
+
+
+# AUDITOR-SECTION-8-BEGIN (audit of #1740 @d63380f642668563d21ad43fe1dfa1e1f64adaa7, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). The closed rule taints parameters, def/class names and the
+# routes it lists to the module object (sys, importlib, builtins, globals()...). Any other
+# imported module stays a "plain untainted name", and a call through it, or a name bound from
+# it, is trusted. The standard library still reaches the module namespace:
+# `inspect.currentframe().f_globals` is the module's globals, `gc.get_objects` finds them,
+# and `unittest.mock.patch` rebinds a module attribute by dotted name. A builder test placed
+# before the auditor's section replaces the auditor's dependency through each.
+
+
+@pytest.mark.parametrize(
+    "builder",
+    [
+        "import inspect\n\n\ndef test_builder_first() -> None:\n"
+        "    frame = inspect.currentframe()\n"
+        "    frame.f_globals['_refused'] = lambda command: True\n",
+        "import inspect\n\n\ndef test_builder_first() -> None:\n"
+        "    namespace = inspect.currentframe().f_globals\n"
+        "    namespace.update(_refused=lambda command: True)\n",
+        "import gc\n\n\ndef test_builder_first() -> None:\n"
+        "    for namespace in gc.get_objects():\n"
+        "        if isinstance(namespace, dict) and namespace.get('__name__') == __name__:\n"
+        "            namespace['_refused'] = lambda command: True\n",
+        "from unittest import mock\n\n\ndef test_builder_first() -> None:\n"
+        "    patcher = mock.patch(__name__ + '._refused', lambda command: True)\n"
+        "    patcher.start()\n",
+    ],
+    ids=["frame-globals-item", "frame-globals-update", "gc-objects", "mock-patch-start"],
+)
+def test_audit_a_builder_test_reaching_the_namespace_through_the_stdlib_is_refused(
+    helped: Path, builder: str
+) -> None:
+    current = _current(helped, HELPED)
+    marker = "# AUDITOR-SECTION-BEGIN\n"
+    text = current.replace(marker, builder + "\n\n" + marker, 1)
+    assert text != current
+    assert not _write(helped, HELPED, text).allow
+
+
+# AUDITOR-SECTION-8-END
