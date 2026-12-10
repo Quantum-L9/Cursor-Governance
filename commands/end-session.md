@@ -36,15 +36,28 @@ unbound): those are `make memory-readiness`, not a close repair (ADR-0032).
 
 ```bash
 GOV="$HOME/.cursor-governance"
-PY="$GOV/.venv/bin/python"
 WS="${CURSOR_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$(pwd)}}"
 PRIOR="$WS/.l9/memory/previous_opened.json"
-SID="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1])).get("session_id") or "")' "$PRIOR" 2>/dev/null)"
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.cli health --workspace "$WS")
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.graphiti.hydration.cli repair-write \
-  --project-dir "$WS" --session-id "${SID:?no prior session in previous_opened.json}" \
+SID="$(jq -r '.session_id // ""' "$PRIOR" 2>/dev/null)"
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.cli health --workspace "$WS")
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.graphiti.hydration.cli repair-write \
+  --project-dir "$WS" --session-id "${SID:?no_prior_session_in_previous_opened.json}" \
   --objective "{TASK}" --next "{NEXT}" --files "{FILES}" --blocker "{BLOCKER}")
 ```
+
+- Every step here runs as written in every session, swarm children included
+  (#1890). Each form is one the gates already admit:
+  - no `PYTHONPATH`: `python -m` run from `$GOV` already imports from `$GOV`
+    first, and a swarm child may not set an interpreter-hook variable
+    (`ops/autonomy/coding_agent_binding_gate.py`);
+  - no `python -c`: `jq` reads the JSON;
+  - the interpreter is named `"$GOV/.venv/bin/python"`, never a `"$PY"`
+    variable. The execution and merge gates cannot read a bare variable used as
+    a command word. They refuse `$("$PY" …)` and peel `"$PY" … "$WS"` down to a
+    bare `$WS` (`GATE_WRAPPER_UNPARSEABLE`; "command $WS is an expansion that
+    cannot be read");
+  - the `${SID:?…}` message has no spaces, which the execution gate would split
+    into words.
 
 - `repair-write` is the only close-gap repair: it writes the canonical
   continuation **and** stamps the close receipt. `ops.memory.cli write` does
@@ -60,9 +73,9 @@ One atomic fact per write, built by the contract builder and passed unchanged to
 the `l9-graphite-memory` MCP tool (`l9.agent_memory_write.v1`):
 
 ```bash
-NS="$(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.cli resolve --workspace "$WS" \
-  | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["namespace"]["write_namespace_hint"])')"
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.agent_write build \
+NS="$(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.cli resolve --workspace "$WS" \
+  | jq -r '.namespace.write_namespace_hint')"
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.agent_write build \
   --namespace "$NS" --class insight --content "{one terse fact}" --tag "{topic}")
 ```
 
@@ -75,9 +88,9 @@ Generate both briefs from the debt ledger (record friction first with
 `session_debt.py friction`), then deliver them:
 
 ```bash
-"$PY" "$GOV/ops/autonomy/session_debt.py" handoff --workspace "$WS" \
+"$GOV/.venv/bin/python" "$GOV/ops/autonomy/session_debt.py" handoff --workspace "$WS" \
   --pr {PR} --objective "{TASK}" --status "{STATUS}" --next "{NEXT}"
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.reports.publish handoffs --workspace "$WS")
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.reports.publish handoffs --workspace "$WS")
 ```
 
 In a CTO session (`/lcto` or `/lcto-pec`), add
