@@ -233,7 +233,10 @@ AGENT_WRITE_TOKEN = "memory.write_agent"
 MEMORY_DOCTRINE_REQUIRED_TOKENS: dict[str, tuple[str, ...]] = {
     "rules/03-graphiti-memory.mdc": (AGENT_WRITE_TOKEN,),
     "rules/87-cursor-memory-kernel.mdc": (AGENT_WRITE_TOKEN,),
-    "rules/97-graph-layer-boundary.mdc": (AGENT_WRITE_TOKEN, "ContinuationCapsuleV2"),
+    "rules/97-graph-layer-boundary.mdc": (
+        AGENT_WRITE_TOKEN,
+        "ContinuationCapsuleV2",
+    ),
     "rules/98-graphiti-memory-gate.mdc": (AGENT_WRITE_TOKEN,),
     "environment/generated/llm-rules/03-graphiti-memory.md": (AGENT_WRITE_TOKEN,),
     "environment/generated/llm-rules/87-cursor-memory-kernel.md": (AGENT_WRITE_TOKEN,),
