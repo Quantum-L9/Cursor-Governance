@@ -45,12 +45,13 @@ DECISION = {
     "id": "CA-D20",
     "asked_at": "2026-12-09T20:00:00Z",
     "question": "May the scope-only finding be cleared?",
-    "options": [{"key": "a", "text": "clear it"}],
+    "options": [{"key": "a", "text": "clear it"}, {"key": "b", "text": "keep the FAIL"}],
     "recommended": "a",
     "state": "answered",
-    "answer": "a: clear the scope-only finding",
+    "answer": "a",
     "answered_at": "2026-12-09T21:00:00Z",
     "supersedes": None,
+    "supersede_target": {"repo": REPO, "pr": PR, "fail_comment": 20, "clearing_option": "a"},
 }
 
 
@@ -245,8 +246,40 @@ def test_an_undeterminable_identity_is_refused(registry: str) -> None:
         ([{**DECISION, "state": "pending", "answer": None}], "not answered"),
         ([{**DECISION, "state": "retracted"}], "not answered"),
         ([{**DECISION, "answered_at": "2026-12-09T23:00:00Z"}], "not before comment 21"),
+        ([{**DECISION, "answer": "b"}], "not its clearing option 'a'"),
+        (
+            [{**DECISION, "supersede_target": {**DECISION["supersede_target"], "pr": PR + 1}}],
+            f"not {REPO}#{PR} FAIL comment 20",
+        ),
+        (
+            [
+                {
+                    **DECISION,
+                    "supersede_target": {
+                        **DECISION["supersede_target"],
+                        "repo": "Quantum-L9/l9-other",
+                    },
+                }
+            ],
+            f"not {REPO}#{PR} FAIL comment 20",
+        ),
+        (
+            [{**DECISION, "supersede_target": {**DECISION["supersede_target"], "fail_comment": 7}}],
+            "FAIL comment 7, not",
+        ),
+        ([{k: v for k, v in DECISION.items() if k != "supersede_target"}], "no supersede_target"),
     ],
-    ids=["unrecorded", "pending", "retracted", "answered-after"],
+    ids=[
+        "unrecorded",
+        "pending",
+        "retracted",
+        "answered-after",
+        "wrong-answer",
+        "another-pr",
+        "another-repo",
+        "another-fail",
+        "unbound",
+    ],
 )
 def test_a_grant_not_matching_a_recorded_decision_is_refused(
     ledger: list[dict[str, Any]], fragment: str
@@ -341,3 +374,62 @@ def test_the_cto_cli_activates_a_governance_verifier_for_one_call(
     assert cto_campaign.run(argparse.Namespace(workspace=tmp_path)) == 0
     assert isinstance(seen[0], sv.SupersedeVerifier)
     assert sv.ACTIVE.get() is None
+
+
+# ---------------------------------------------------------------- recording the binding
+
+
+def _workspace(tmp_path: Path) -> Path:
+    return tmp_path / "ws"
+
+
+def test_decide_ask_records_the_supersede_target(tmp_path: Path) -> None:
+    import cto_campaign  # noqa: PLC0415 - sibling module
+
+    target = {"repo": REPO, "pr": PR, "fail_comment": 20, "clearing_option": "a"}
+    decision = cto_campaign.decide_ask(
+        _workspace(tmp_path),
+        decision_id="CA-D21",
+        question="Clear the scope-only FAIL on #14?",
+        options=["a:clear it", "b:keep the FAIL"],
+        recommended="a",
+        supersedes=None,
+        supersede_target=target,
+    )
+    assert decision["supersede_target"] == target
+    stored = cto_campaign.load_decisions(_workspace(tmp_path))["decisions"]
+    assert stored[0]["supersede_target"] == target
+
+
+def test_decide_ask_refuses_a_clearing_option_that_is_not_an_option(tmp_path: Path) -> None:
+    import cto_campaign  # noqa: PLC0415 - sibling module
+
+    with pytest.raises(cto_campaign.CampaignError, match="clearing-option"):
+        cto_campaign.decide_ask(
+            _workspace(tmp_path),
+            decision_id="CA-D22",
+            question="Clear it?",
+            options=["a:clear it"],
+            recommended=None,
+            supersedes=None,
+            supersede_target={"repo": REPO, "pr": PR, "fail_comment": 20, "clearing_option": "z"},
+        )
+
+
+def test_the_four_binding_flags_go_together() -> None:
+    import argparse
+
+    import cto_campaign  # noqa: PLC0415 - sibling module
+
+    def ns(**kw: Any) -> argparse.Namespace:
+        base = dict.fromkeys(
+            ("supersede_repo", "supersede_pr", "supersede_fail_comment", "clearing_option")
+        )
+        return argparse.Namespace(**{**base, **kw})
+
+    assert cto_campaign._supersede_target(ns()) is None
+    assert cto_campaign._supersede_target(
+        ns(supersede_repo=REPO, supersede_pr=PR, supersede_fail_comment=20, clearing_option="a")
+    ) == {"repo": REPO, "pr": PR, "fail_comment": 20, "clearing_option": "a"}
+    with pytest.raises(cto_campaign.CampaignError, match="go together"):
+        cto_campaign._supersede_target(ns(supersede_repo=REPO, supersede_pr=PR))

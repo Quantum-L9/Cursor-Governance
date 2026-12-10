@@ -13,7 +13,8 @@ when all four hold:
 (b) it names the live head;
 (c) it was posted after the FAIL (GitHub ``created_at``, strictly later);
 (d) its ``Grant:`` decision is a recorded decision in the CTO ledger
-    (``l9.cto-decisions/v1``) that is ``answered``, carries an answer, and was answered
+    (``l9.cto-decisions/v1``) whose ``supersede_target`` names exactly this FAIL (repo,
+    PR and FAIL comment id), that was answered with that target's ``clearing_option``, and
     no later than the superseding verdict was posted.
 
 Anything unverified keeps refusing: an unreadable registry, an unverifiable main, an
@@ -224,6 +225,29 @@ class SupersedeVerifier:
             return f"grant {grant.decision} is not a recorded decision"
         if decision.get("state") != "answered" or not str(decision.get("answer") or "").strip():
             return f"decision {grant.decision} is {decision.get('state')!r}, not answered"
+        # The decision must be about this FAIL, and answered with the option that clears it.
+        target = decision.get("supersede_target")
+        if not isinstance(target, Mapping):
+            return (
+                f"decision {grant.decision} names no supersede_target, so it clears no FAIL "
+                "(record it with decide ask --supersede-repo/--supersede-pr/"
+                "--supersede-fail-comment/--clearing-option)"
+            )
+        if (
+            str(target.get("repo") or "").lower() != str(superseded.repo).lower()
+            or target.get("pr") != superseded.pr
+            or target.get("fail_comment") != superseded.comment_id
+        ):
+            return (
+                f"decision {grant.decision} is about {target.get('repo')}#{target.get('pr')} "
+                f"FAIL comment {target.get('fail_comment')}, not "
+                f"{superseded.repo}#{superseded.pr} FAIL comment {superseded.comment_id}"
+            )
+        if decision.get("answer") != target.get("clearing_option"):
+            return (
+                f"decision {grant.decision} was answered {decision.get('answer')!r}, not its "
+                f"clearing option {target.get('clearing_option')!r}"
+            )
         answered = _time(decision.get("answered_at"))
         if answered is None or answered > posted:
             return (
