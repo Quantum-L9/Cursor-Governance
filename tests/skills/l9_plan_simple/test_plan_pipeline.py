@@ -165,6 +165,35 @@ def test_admit_exempts_built_shelf_regardless_of_case(tmp_path: Path) -> None:
     assert check_plan(plan) == []
 
 
+_LEGACY_PLAN = "# Parked\n\nWritten, never started, no section receipt.\n"
+
+
+def test_admit_exempts_the_stale_shelf(tmp_path: Path) -> None:
+    """#1892: a plan on the not-current ``stale/`` shelf is historical, outside the
+    gate's current-plan scope, and is admitted without a section receipt."""
+    for shelf in ("stale", "STALE"):
+        plan = tmp_path / "docs" / "plans" / shelf / "parked.plan.md"
+        plan.parent.mkdir(parents=True)
+        plan.write_text(_LEGACY_PLAN, encoding="utf-8")
+        assert check_plan(plan) == [], shelf
+
+
+def test_admit_still_fails_closed_off_the_shelves(tmp_path: Path) -> None:
+    """#1892 bound: a receipt-less plan at the plans root, in an unshelved
+    directory, or named like a shelf without being on one, is still refused."""
+    for rel in (
+        "docs/plans/current.plan.md",
+        "docs/plans/somewhere/current.plan.md",
+        "docs/plans/stale_notes.plan.md",
+        "docs/plans/not-stale/current.plan.md",
+    ):
+        plan = tmp_path / rel
+        plan.parent.mkdir(parents=True, exist_ok=True)
+        plan.write_text(_LEGACY_PLAN, encoding="utf-8")
+        errors = check_plan(plan)
+        assert any(err.startswith("G_ADMIT: no section receipt") for err in errors), rel
+
+
 def test_v4_admit_rejects_a_title_and_paragraph() -> None:
     hold = _hold("v4")
     hold.mkdir(parents=True, exist_ok=True)
