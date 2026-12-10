@@ -39,7 +39,7 @@ commands (executors, DAGs, bootstrap, or protocols with no 1:1 skill name).
 | `/l9-plan-build` | Plan-simple + kernels + Build DAG |
 | `/l9-audit-plans` | Leftover-todo refine (moves no plans) — skill `l9-audit-plans` (not `commands/`) |
 | `/lcto` | L CTO strategic mode |
-| `/lcto-pec` | L CTO PEC mode: one sub-CTO whose workers are DeepSeek PEC coding agents in Docker containers |
+| `/lcto-pec` | L CTO PEC mode: sub-CTOs (as many as the master decides) whose workers are DeepSeek PEC coding agents in Docker containers |
 | `/architect` | Architect mode: opt-in architecture + strategic-planning projections |
 | `/coding-agent` | Coding-agent mode: opt-in coding-agent execution projection |
 | `/planner` | Planner mode: opt-in strategic-planning projections + Plan Keeper context (read-only) |

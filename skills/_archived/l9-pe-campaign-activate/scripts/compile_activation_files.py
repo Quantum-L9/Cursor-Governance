@@ -333,6 +333,14 @@ def build_source(intent: dict[str, Any], *, stamp: str) -> dict[str, Any]:
         if not validation:
             raise CompileError(f"task {task_id}: ready task requires validation[]")
         task_ids.append(task_id)
+        # What the brief declared for this task survives into the source (FR-M7):
+        # pe-markdown-no-generators and pe-markdown-route-budgets.
+        declared: dict[str, Any] = {}
+        generators = [dict(g) for g in item.get("generators") or [] if isinstance(g, dict)]
+        if generators:
+            declared["generators"] = generators
+        if isinstance(item.get("budgets"), dict) and item["budgets"]:
+            declared["budgets"] = dict(item["budgets"])
         tasks.append(
             {
                 "id": task_id,
@@ -379,6 +387,7 @@ def build_source(intent: dict[str, Any], *, stamp: str) -> dict[str, Any]:
                     "external_message": False,
                 },
                 "completion_gate_ids": [gate_id],
+                **declared,
             }
         )
         gates.append(
@@ -422,6 +431,11 @@ def build_source(intent: dict[str, Any], *, stamp: str) -> dict[str, Any]:
 
     plan_status = str(intent.get("plan_status") or "").strip()
     program_definition = "ready" if plan_status in SEAL_PLAN_STATUSES else "draft"
+    program_budgets = (
+        {"budgets": dict(intent["budgets"])}
+        if isinstance(intent.get("budgets"), dict) and intent["budgets"]
+        else {}
+    )
     return {
         "schema": "l9.program-execution.campaign-source.v2",
         "schema_version": "2.0.0",
@@ -513,6 +527,7 @@ def build_source(intent: dict[str, Any], *, stamp: str) -> dict[str, Any]:
                 "NOT_CONVERGED",
                 "INCONCLUSIVE",
             ],
+            **program_budgets,
         },
         "targets": [
             {

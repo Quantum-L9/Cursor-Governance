@@ -1,0 +1,744 @@
+From c751ef5cc346ce5ad64764e7356eee3b2f7e2916 Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Wed, 9 Dec 2026 01:12:15 +0000
+Subject: [PATCH 1/3] pec: README output
+
+---
+ .../semantic-compiler-foundation/README.md    | 11 +++
+ .../semantics/workflow_spec.schema.yaml       |  1 -
+ src/l9_semantic_compiler/passes/validate.py   | 71 ++++++++++++++++++-
+ src/l9_semantic_compiler/product/compiler.py  | 11 ++-
+ .../resources/workflow_calculus.yaml          | 61 ++++++++++++++++
+ .../resources/workflow_spec.schema.yaml       |  1 -
+ 6 files changed, 152 insertions(+), 4 deletions(-)
+ create mode 100644 src/l9_semantic_compiler/resources/workflow_calculus.yaml
+
+diff --git a/authority/admitted/semantic-compiler-foundation/README.md b/authority/admitted/semantic-compiler-foundation/README.md
+index db2d19b..acf2e2f 100644
+--- a/authority/admitted/semantic-compiler-foundation/README.md
++++ b/authority/admitted/semantic-compiler-foundation/README.md
+@@ -48,3 +48,14 @@ Those three should not be invented in global `.github` semantics.
+ ## v0.5 effect
+ 
+ Once this pack is admitted and the compiler rebinds to the new `.github` revision, v0.5 may validate `l9.receipt/compiler-stage@1` and enable selective cross-attempt stage reuse when all currentness predicates pass.
++
++## Operator amendment (2026-12-08): workflow.calculus_ref is optional
++
++The operator ruled: "`workflow.calculus_ref` is optional. A WorkflowSpec may omit it; when present it
++must be non-blank and must equal the `artifact_id` of the workflow calculus the compiler holds. The
++semantic rule `calculus_ref_must_resolve` is retained, and an absent `calculus_ref` is recorded
++explicitly, never fabricated."
++
++Changed file: `semantics/workflow_spec.schema.yaml` — `calculus_ref` removed from
++`properties.workflow.required` only; every other byte unchanged. New sha256:
++`16c7e59d6230ce29660c2c4974fa2f1fe9f47bfc62ce3ccccd72b18f1d67f1dd`.
+diff --git a/authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml b/authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml
+index de85eba..a30a7ec 100644
+--- a/authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml
++++ b/authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml
+@@ -34,7 +34,6 @@ properties:
+       - version
+       - status
+       - semantic_owner
+-      - calculus_ref
+   purpose:
+     type: object
+     required:
+diff --git a/src/l9_semantic_compiler/passes/validate.py b/src/l9_semantic_compiler/passes/validate.py
+index ec459a8..1b25926 100644
+--- a/src/l9_semantic_compiler/passes/validate.py
++++ b/src/l9_semantic_compiler/passes/validate.py
+@@ -269,9 +269,14 @@ def validate_schema_node(value: Any, descriptor: Any) -> bool:
+ WORKFLOW_SPEC_SCHEMA_REF = "l9.schema/workflow-spec@1"
+ _WORKFLOW_SPEC_SCHEMA_RESOURCE = "workflow_spec.schema.yaml"
+ _WORKFLOW_SPEC_SCHEMA_SHA256 = (
+-    "547e6e3bc1438c46da6dc57848c8c6d111989148b83721f16fb9aa22f941b644"
++    "16c7e59d6230ce29660c2c4974fa2f1fe9f47bfc62ce3ccccd72b18f1d67f1dd"
++)
++_WORKFLOW_CALCULUS_RESOURCE = "workflow_calculus.yaml"
++_WORKFLOW_CALCULUS_SHA256 = (
++    "a0094d1bb0242dc7b24ebe332bd18a813ba9953012e70890f618f9009690a0c6"
+ )
+ _BLANK_RULE = "blank_or_omitted_values_must_not_be_silently_defaulted"
++_CALCULUS_REF_MUST_RESOLVE_RULE = "calculus_ref_must_resolve"
+ 
+ 
+ @functools.cache
+@@ -296,6 +301,34 @@ def workflow_spec_schema() -> dict[str, Any]:
+     return schema
+ 
+ 
++@functools.cache
++def workflow_calculus() -> dict[str, Any]:
++    """The packaged workflow calculus document, digest-verified.
++
++    The admitted calculus (l9.workflow-calculus/global@1) ships as a byte-exact copy of
++    authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml, loaded with
++    importlib.resources exactly like :func:`workflow_spec_schema` so the installed wheel never reads
++    the ``authority/`` tree. Its ``artifact_id`` is read from the document itself, never hard-coded.
++    """
++    raw = (
++        resources.files("l9_semantic_compiler")
++        / "resources"
++        / _WORKFLOW_CALCULUS_RESOURCE
++    ).read_bytes()
++    if hashlib.sha256(raw).hexdigest() != _WORKFLOW_CALCULUS_SHA256:
++        raise InvalidSpec(
++            "packaged workflow calculus bytes do not match their binding",
++            diagnostics={"resource": _WORKFLOW_CALCULUS_RESOURCE},
++        )
++    document = yaml.safe_load(raw)
++    if not isinstance(document, dict):
++        raise InvalidSpec(
++            "packaged workflow calculus is not a mapping",
++            diagnostics={"resource": _WORKFLOW_CALCULUS_RESOURCE},
++        )
++    return document
++
++
+ def _is_blank(value: Any) -> bool:
+     return value is None or (isinstance(value, str) and not value.strip())
+ 
+@@ -346,6 +379,42 @@ def _validate_workflow_spec(document: dict) -> None:
+                 "rule": rule,
+             },
+         )
++    _validate_workflow_calculus_ref(document)
++
++
++def _validate_workflow_calculus_ref(document: dict) -> None:
++    """Resolve a declared ``workflow.calculus_ref`` against the packaged workflow calculus.
++
++    ``calculus_ref`` is optional: an absent declaration passes. A present one must not be blank
++    (the schema's ``blank_or_omitted_values_must_not_be_silently_defaulted`` rule) and must name the
++    ``artifact_id`` of the workflow calculus this compiler ships (rule ``calculus_ref_must_resolve``).
++    The artifact identity is read from the packaged document, never hard-coded, and never resolved
++    through the ``authority/`` tree at runtime.
++    """
++    workflow = document.get("workflow")
++    if not isinstance(workflow, dict) or "calculus_ref" not in workflow:
++        return
++    calculus_ref = workflow["calculus_ref"]
++    if _is_blank(calculus_ref):
++        raise InvalidSpec(
++            f"WorkflowSpec workflow.calculus_ref: blank value must not be silently "
++            f"defaulted ({WORKFLOW_SPEC_SCHEMA_REF})",
++            diagnostics={
++                "schema_ref": WORKFLOW_SPEC_SCHEMA_REF,
++                "field": "workflow.calculus_ref",
++                "rule": _BLANK_RULE,
++            },
++        )
++    if calculus_ref != workflow_calculus().get("artifact_id"):
++        raise InvalidSpec(
++            f"WorkflowSpec workflow.calculus_ref: {calculus_ref!r} does not resolve to "
++            f"the workflow calculus ({WORKFLOW_SPEC_SCHEMA_REF})",
++            diagnostics={
++                "schema_ref": WORKFLOW_SPEC_SCHEMA_REF,
++                "field": "workflow.calculus_ref",
++                "rule": _CALCULUS_REF_MUST_RESOLVE_RULE,
++            },
++        )
+ 
+ 
+ SEED_SCHEMAS = {
+diff --git a/src/l9_semantic_compiler/product/compiler.py b/src/l9_semantic_compiler/product/compiler.py
+index 89f43bb..9d9a232 100644
+--- a/src/l9_semantic_compiler/product/compiler.py
++++ b/src/l9_semantic_compiler/product/compiler.py
+@@ -2991,6 +2991,15 @@ def compile_product(
+         **({"unresolved_unknowns": unresolved_records} if unresolved_records else {}),
+     }
+     manifest["manifest_digest"] = digest(manifest)
++    workflow = w.get("workflow")
++    workflow_ir: dict[str, Any] = {
++        "schema": "l9.workflow-ir/v1",
++        "source_digest": wload.digest,
++        "payload": w,
++    }
++    if not isinstance(workflow, dict) or "calculus_ref" not in workflow:
++        workflow_ir["calculus_ref"] = None
++        workflow_ir["calculus_ref_status"] = "not_declared"
+     return ProductBuild(
+         {
+             "schema": "l9.product-topology-ir/v1",
+@@ -2998,7 +3007,7 @@ def compile_product(
+             "payload": t,
+         },
+         {"schema": "l9.repository-ir/v1", "source_digest": rload.digest, "payload": r},
+-        {"schema": "l9.workflow-ir/v1", "source_digest": wload.digest, "payload": w},
++        workflow_ir,
+         manifest,
+         resolved,
+         tuple(manifest_unresolved),
+diff --git a/src/l9_semantic_compiler/resources/workflow_calculus.yaml b/src/l9_semantic_compiler/resources/workflow_calculus.yaml
+new file mode 100644
+index 0000000..4c1f695
+--- /dev/null
++++ b/src/l9_semantic_compiler/resources/workflow_calculus.yaml
+@@ -0,0 +1,61 @@
++schema: l9.workflow-calculus/v1
++artifact_id: l9.workflow-calculus/global@1
++canonical: true
++authority:
++  owner: Quantum-L9/.github
++  scope: l9_global_workflow_calculus
++  authority_class: canonical
++purpose: >
++  Define generic machine-readable workflow semantics for ordered or graph-based
++  execution without assuming that every workflow is a compiler, CI pipeline,
++  agent process, deployment, or state machine of one specific implementation.
++primitives:
++  workflow:
++    required:
++      - identity
++      - purpose
++      - inputs
++      - transitions
++      - terminal_states
++  step:
++    required:
++      - id
++      - operation
++      - preconditions
++      - inputs
++      - outputs
++  transition:
++    required:
++      - from
++      - to
++      - guard
++  result:
++    values:
++      - success
++      - failed
++      - blocked
++      - unknown
++  recovery_frontier:
++    definition: Deepest workflow point whose required prior evidence remains current for a declared continuation contract.
++composition:
++  ordered:
++    rule: A successor step may consume only outputs admitted by the workflow contract as predecessor inputs.
++  graph:
++    rule: A step may execute only when every required incoming dependency is satisfied under the declared workflow contract.
++currentness:
++  material_input_change: invalidate_affected_transitive_dependents
++  profile_change: invalidate_profile_dependents
++  governing_authority_change: reevaluate_affected_steps
++  historical_results_are_immutable: true
++recovery:
++  generic_rules:
++    - interruption_does_not_rewrite_completed_history
++    - continuation_requires_current_predecessor_evidence_when_the_workflow_contract_requires_it
++    - stale_predecessor_evidence_must_not_be_consumed
++    - recovery_frontier_is_evidence_derived_not_authority_creating
++rules:
++  - workflow_definition_does_not_grant_execution_authority
++  - workflow_success_does_not_imply_semantic_admission
++  - step_implementation_does_not_define_step_correctness
++  - missing_required_input_remains_blocking_or_unknown_per_workflow_contract
++  - workflow_specialization_may_narrow_but_not_weaken_applicable_global_semantics
+diff --git a/src/l9_semantic_compiler/resources/workflow_spec.schema.yaml b/src/l9_semantic_compiler/resources/workflow_spec.schema.yaml
+index de85eba..a30a7ec 100644
+--- a/src/l9_semantic_compiler/resources/workflow_spec.schema.yaml
++++ b/src/l9_semantic_compiler/resources/workflow_spec.schema.yaml
+@@ -34,7 +34,6 @@ properties:
+       - version
+       - status
+       - semantic_owner
+-      - calculus_ref
+   purpose:
+     type: object
+     required:
+-- 
+2.43.0
+
+
+From 07073ceec287afc2b1349dc1a50f33cc5014720a Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Wed, 9 Dec 2026 01:23:41 +0000
+Subject: [PATCH 2/3] pec: Repo output
+
+---
+ Repo.mk                                 |   2 +
+ tests/test_witness_state_unmodified.py  | 144 ++++++++++++++++++++++++
+ tests/test_workflow_spec_seed_schema.py |  88 ++++++++++-----
+ 3 files changed, 207 insertions(+), 27 deletions(-)
+ create mode 100644 tests/test_witness_state_unmodified.py
+
+diff --git a/Repo.mk b/Repo.mk
+index 4ad67fb..2a44858 100644
+--- a/Repo.mk
++++ b/Repo.mk
+@@ -97,6 +97,8 @@ REPO_TEST_SLOW += tests/test_schema_synthesis_end_to_end.py
+ REPO_TEST_SLOW += tests/test_state_runtime_acceptance.py
+ # Expense, 10.6 s: W2-3 birth before realization: compiles the A10 State specimen and its birth closure.
+ REPO_TEST_SLOW += tests/test_w2_3_birth_before_realization.py
++# Expense, 16.4 s: state witness: the unmodified l9-state specimen through birth-closure and node-build --birth-ready, twice each, byte-identical.
++REPO_TEST_SLOW += tests/test_witness_state_unmodified.py
+ 
+ # make-v2's bounded pull-request selection. Core's required check runs this,
+ # not repo-test, on pull requests, merge groups and pushes; its expense judge
+diff --git a/tests/test_witness_state_unmodified.py b/tests/test_witness_state_unmodified.py
+new file mode 100644
+index 0000000..0da6f31
+--- /dev/null
++++ b/tests/test_witness_state_unmodified.py
+@@ -0,0 +1,144 @@
++"""State witness (W4-STATE G10, operator ruling 2026-12-08): the untouched specimen compiles.
++
++The pinned specimen ``tests/specimens/l9-state-354a177`` omits ``workflow.calculus_ref``. Before
++the operator ruling that omission was refused at Stage 1, so tests overlaid a temporary
++``calculus_ref`` onto a copied WorkflowSpec to reach the later stages. The ruling made
++``workflow.calculus_ref`` optional, so this module prepares the specimen offline exactly as
++``tests/test_harness_data_files.py`` ``_prepared`` does but WITHOUT the overlay, then proves the
++compiler's ``birth-closure`` and ``node-build --birth-ready`` both accept the untouched
++WorkflowSpec -- each run twice into fresh directories, byte-identically -- and that the
++WorkflowSpec IR records the absent ``calculus_ref`` explicitly, never fabricated.
++
++Offline only: nothing here reads a network, executes State code, or writes under
++``tests/specimens``. No skip, no xfail.
++"""
++
++from __future__ import annotations
++
++import shutil
++import tarfile
++from pathlib import Path
++
++import pytest
++import yaml
++
++from l9_semantic_compiler.cli import main
++
++ROOT = Path(__file__).resolve().parents[1]
++SPECIMEN = ROOT / "tests/specimens/l9-state-354a177"
++REVISION = "354a177e0fa7e3e50d7954df00ea9b5f796fccf7"
++PACKAGE = "l9_state_node"
++
++
++def _prepared(tmp_path: Path) -> Path:
++    # The same offline preparation as tests/test_harness_data_files.py ``_prepared``,
++    # minus the overlay_calculus_ref call: the omitted calculus_ref must pass Stage 1.
++    root = tmp_path / "l9-state-354a177"
++    shutil.copytree(SPECIMEN, root)
++    shutil.copytree(
++        ROOT / "authority/admitted/.github", root / "authority/admitted/.github"
++    )
++    with tarfile.open(root / "source.tar.gz") as tar:
++        tar.extractall(root, filter="data")
++    (root / "tests").mkdir(exist_ok=True)
++    lock = yaml.safe_load((ROOT / "semantics.lock.yaml").read_text())
++    authority = {
++        k: lock["authority"][k]
++        for k in ("repository", "baseline_revision", "current_global_sources")
++    }
++    revisions = {
++        s["source_revision"]
++        for s in authority["current_global_sources"].values()
++        if s.get("source_revision")
++    }
++    (revision,) = revisions
++    authority["effective_revision"] = f"Quantum-L9/.github@{revision}"
++    (root / "semantics.lock.yaml").write_text(
++        yaml.safe_dump(
++            {"schema": lock["schema"], "authority": authority}, sort_keys=False
++        )
++    )
++    return root
++
++
++def _tree(root: Path) -> dict[str, bytes]:
++    return {
++        str(path.relative_to(root)): path.read_bytes()
++        for path in sorted(root.rglob("*"))
++        if path.is_file()
++    }
++
++
++def _birth_closure(root: Path, out: Path) -> int:
++    return main(
++        [
++            "birth-closure",
++            "--output-dir",
++            str(out),
++            "--source-root",
++            str(root),
++            "--source-revision",
++            REVISION,
++        ]
++    )
++
++
++def _node_build(root: Path, out: Path, capsys) -> tuple[int, dict]:
++    capsys.readouterr()  # discard any earlier command output
++    code = main(
++        [
++            "node-build",
++            "--output-dir",
++            str(out),
++            "--source-root",
++            str(root),
++            "--birth-ready",
++            "--source-revision",
++            REVISION,
++        ]
++    )
++    report = yaml.safe_load(capsys.readouterr().out)
++    return code, report
++
++
++@pytest.fixture(scope="module")
++def specimen(tmp_path_factory) -> Path:
++    return _prepared(tmp_path_factory.mktemp("witness"))
++
++
++def test_the_unmodified_specimen_builds_birth_ready_twice_byte_identically(
++    specimen, tmp_path, capsys
++):
++    # The specimen is untouched: no overlay added a calculus_ref back.
++    workflow = yaml.safe_load((specimen / "workflow-spec.yaml").read_text())
++    assert "calculus_ref" not in workflow["workflow"]
++
++    # birth-closure twice into fresh directories: exit 0 and byte-identical trees.
++    birth_a = tmp_path / "birth-a"
++    birth_b = tmp_path / "birth-b"
++    assert _birth_closure(specimen, birth_a) == 0
++    assert _birth_closure(specimen, birth_b) == 0
++    assert _tree(birth_a) == _tree(birth_b)
++
++    # node-build --birth-ready twice into fresh directories.
++    node_a = tmp_path / "node-a"
++    node_b = tmp_path / "node-b"
++    code_a, report_a = _node_build(specimen, node_a, capsys)
++    assert code_a == 0
++    assert report_a["status"] == "birth_ready"
++    assert report_a["birth_ready"]["ready"] is True
++    code_b, report_b = _node_build(specimen, node_b, capsys)
++    assert code_b == 0
++    assert report_b["status"] == "birth_ready"
++    assert report_b["birth_ready"]["ready"] is True
++    assert _tree(node_a) == _tree(node_b)
++
++    # The generated ASGI module is present and exposes the factory.
++    asgi = node_a / "node" / "src" / PACKAGE / "asgi.py"
++    assert asgi.is_file()
++    assert b"build_app" in asgi.read_bytes()
++
++    # The WorkflowSpec IR records the absent calculus_ref explicitly, never fabricated.
++    ir = yaml.safe_load((node_a / "product" / "workflow-spec.ir.yaml").read_text())
++    assert ir["calculus_ref"] is None
++    assert ir["calculus_ref_status"] == "not_declared"
+diff --git a/tests/test_workflow_spec_seed_schema.py b/tests/test_workflow_spec_seed_schema.py
+index 7147dde..42d6de1 100644
+--- a/tests/test_workflow_spec_seed_schema.py
++++ b/tests/test_workflow_spec_seed_schema.py
+@@ -1,12 +1,17 @@
+ """Stage 1 enforces the admitted WorkflowSpec schema (l9.schema/workflow-spec@1), W4-STATE G10.
+ 
+ The admitted schema (authority/admitted/semantic-compiler-foundation/semantics/
+-workflow_spec.schema.yaml) requires ``workflow.calculus_ref`` and fifteen top-level sections, under
+-the semantic rules ``calculus_ref_must_resolve`` and
+-``blank_or_omitted_values_must_not_be_silently_defaulted``. Stage 1 (``validate_seed``) used to
+-check six hard-coded top-level keys, so a WorkflowSpec without ``calculus_ref`` passed. It now
+-validates against a byte-exact packaged copy of the admitted schema and refuses with
+-``InvalidSpec`` naming the missing or blank field.
++workflow_spec.schema.yaml) requires fifteen top-level sections, under the semantic rules
++``calculus_ref_must_resolve`` and ``blank_or_omitted_values_must_not_be_silently_defaulted``.
++
++Operator ruling (2026-12-08, recorded in
++authority/admitted/semantic-compiler-foundation/README.md): "``workflow.calculus_ref`` is optional.
++A WorkflowSpec may omit it; when present it must be non-blank and must equal the ``artifact_id`` of
++the workflow calculus the compiler holds. The semantic rule ``calculus_ref_must_resolve`` is
++retained, and an absent ``calculus_ref`` is recorded explicitly, never fabricated." Stage 1
++(``validate_seed``) validates against a byte-exact packaged copy of the admitted schema, so a
++WorkflowSpec without ``calculus_ref`` passes; a blank or unknown ref is still refused with
++``InvalidSpec`` naming the field and rule.
+ """
+ 
+ from __future__ import annotations
+@@ -20,13 +25,20 @@ import pytest
+ import yaml
+ 
+ from l9_semantic_compiler.engine.errors import InvalidSpec
+-from l9_semantic_compiler.passes.validate import validate_seed
++from l9_semantic_compiler.passes.validate import (
++    _WORKFLOW_CALCULUS_SHA256,
++    validate_seed,
++)
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ ADMITTED = (
+     ROOT
+     / "authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml"
+ )
++WORKFLOW_CALCULUS_ADMITTED = (
++    ROOT
++    / "authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml"
++)
+ 
+ 
+ def _packaged() -> bytes:
+@@ -37,6 +49,12 @@ def _packaged() -> bytes:
+     ).read_bytes()
+ 
+ 
++def _packaged_calculus() -> bytes:
++    return (
++        resources.files("l9_semantic_compiler") / "resources" / "workflow_calculus.yaml"
++    ).read_bytes()
++
++
+ def _own_spec() -> dict:
+     return yaml.safe_load((ROOT / "workflow-spec.yaml").read_text())
+ 
+@@ -51,24 +69,30 @@ def test_packaged_schema_is_the_admitted_schema_byte_for_byte():
+     assert _packaged() == ADMITTED.read_bytes()
+     schema = yaml.safe_load(_packaged())
+     assert schema["artifact_id"] == "l9.schema/workflow-spec@1"
+-    assert "calculus_ref" in schema["properties"]["workflow"]["required"]
++    # Operator ruling (2026-12-08): calculus_ref is optional, so it is not
++    # among the workflow object's required fields; the bytes stay byte-equal.
++    assert "calculus_ref" not in schema["properties"]["workflow"]["required"]
+     assert {
+         "calculus_ref_must_resolve",
+         "blank_or_omitted_values_must_not_be_silently_defaulted",
+     } <= set(schema["semantic_rules"])
+ 
+ 
++def test_packaged_workflow_calculus_is_the_authority_file_byte_for_byte():
++    raw = _packaged_calculus()
++    assert raw == WORKFLOW_CALCULUS_ADMITTED.read_bytes()
++    assert hashlib.sha256(raw).hexdigest() == _WORKFLOW_CALCULUS_SHA256
++
++
+ def test_a_conforming_workflow_spec_passes_stage_1():
+     validate_seed(_own_spec())
+ 
+ 
+-def test_omitted_calculus_ref_is_refused_naming_the_field():
++def test_omitted_calculus_ref_passes_stage_1():
++    # Operator ruling (2026-12-08): an omitted calculus_ref is optional.
+     document = _own_spec()
+     del document["workflow"]["calculus_ref"]
+-    error = _refusal(document)
+-    assert "workflow.calculus_ref" in str(error)
+-    assert error.diagnostics["schema_ref"] == "l9.schema/workflow-spec@1"
+-    assert error.diagnostics["field"] == "workflow.calculus_ref"
++    validate_seed(document)
+ 
+ 
+ @pytest.mark.parametrize("blank", [None, "", "   "])
+@@ -84,6 +108,21 @@ def test_blank_calculus_ref_is_refused_not_defaulted(blank):
+     )
+ 
+ 
++def test_an_unknown_calculus_ref_is_refused_with_calculus_ref_must_resolve():
++    document = _own_spec()
++    document["workflow"]["calculus_ref"] = "l9.workflow-calculus/unknown@9"
++    error = _refusal(document)
++    assert "workflow.calculus_ref" in str(error)
++    assert error.diagnostics["field"] == "workflow.calculus_ref"
++    assert error.diagnostics["rule"] == "calculus_ref_must_resolve"
++
++
++def test_the_admitted_global_calculus_ref_passes_stage_1():
++    document = _own_spec()
++    document["workflow"]["calculus_ref"] = "l9.workflow-calculus/global@1"
++    validate_seed(document)
++
++
+ @pytest.mark.parametrize(
+     "field", ["purpose", "authority", "state_machine", "unknowns", "provenance"]
+ )
+@@ -108,9 +147,9 @@ def test_a_spec_is_not_mutated_by_validation():
+     assert document == before
+ 
+ 
+-def test_the_l9_state_354a177_specimen_is_refused_at_stage_1():
+-    # G10: Quantum-L9/l9-state@354a177e's workflow-spec.yaml omits workflow.calculus_ref; the
+-    # specimen bytes are immutable evidence, so the refusal is the recorded outcome.
++def test_the_l9_state_354a177_specimen_passes_stage_1():
++    # Operator ruling (2026-12-08): the specimen omits workflow.calculus_ref,
++    # which is now optional, so Stage 1 accepts it. The bytes stay immutable.
+     path = ROOT / "tests/specimens/l9-state-354a177/workflow-spec.yaml"
+     record = yaml.safe_load(
+         (ROOT / "tests/specimens/l9-state-354a177/SPECIMEN.yaml").read_text()
+@@ -121,13 +160,12 @@ def test_the_l9_state_354a177_specimen_is_refused_at_stage_1():
+         hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest()
+         == record["git_blob_sha1"]["workflow-spec.yaml"]
+     )
+-    error = _refusal(yaml.safe_load(raw))
+-    assert error.diagnostics["field"] == "workflow.calculus_ref"
++    validate_seed(yaml.safe_load(raw))
+ 
+ 
+-# G10 condition 4: every committed specimen whose WorkflowSpec omits workflow.calculus_ref is
+-# refused, raw and untouched, at Stage 1 with a typed refusal naming the field. The set is
+-# discovered, then pinned, so a specimen cannot silently join or leave it.
++# Operator ruling (2026-12-08): workflow.calculus_ref is optional, so each
++# committed specimen that omits it passes Stage 1. The set is still discovered,
++# then pinned, so a specimen cannot silently join or leave it.
+ _SPECIMENS = ROOT / "tests" / "specimens"
+ _LACKING = sorted(
+     p.parent.name
+@@ -149,14 +187,10 @@ def test_the_specimens_lacking_calculus_ref_are_exactly_the_known_set():
+ 
+ 
+ @pytest.mark.parametrize("name", _LACKING)
+-def test_each_raw_specimen_lacking_calculus_ref_refuses_at_stage_1(name):
++def test_each_raw_specimen_lacking_calculus_ref_passes_stage_1(name):
+     path = _SPECIMENS / name / "workflow-spec.yaml"
+     before = path.read_bytes()
+-    error = _refusal(yaml.safe_load(before))
+-    assert isinstance(error, InvalidSpec)
+-    assert error.typed_ref == "l9.semantic-compiler.error/INVALID_SPEC"
+-    assert error.diagnostics["field"] == "workflow.calculus_ref"
+-    assert "calculus_ref" in str(error)
++    validate_seed(yaml.safe_load(before))
+     assert path.read_bytes() == before
+ 
+ 
+-- 
+2.43.0
+
+
+From 07b3029e329f427010b4b164f7a00d15fd7cdcff Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Wed, 9 Dec 2026 01:28:44 +0000
+Subject: [PATCH 3/3] pec: REPORT output
+
+---
+ docs/campaigns/state-witness/C-W1/REPORT.md | 120 ++++++++++++++++++++
+ 1 file changed, 120 insertions(+)
+ create mode 100644 docs/campaigns/state-witness/C-W1/REPORT.md
+
+diff --git a/docs/campaigns/state-witness/C-W1/REPORT.md b/docs/campaigns/state-witness/C-W1/REPORT.md
+new file mode 100644
+index 0000000..fd5118f
+--- /dev/null
++++ b/docs/campaigns/state-witness/C-W1/REPORT.md
+@@ -0,0 +1,120 @@
++# C-W1 Lane Report — campaign STATE-WITNESS (CTO-COMPILER)
++
++Lane `C-W1`, campaign `STATE-WITNESS`, owner `cto-compiler-lcto-pec` (CTO-COMPILER).
++Target repository: `Quantum-L9/l9-semantic-compiler-engine`.
++
++## Lane spec
++
++Reproduced verbatim from the immutable campaign source
++(`environment/program-execution/campaigns/state-witness-c-w1-r3/CAMPAIGN_SOURCE.yaml`)
++and the compiled blueprint.
++
++### Operator directive objective
++
++> Apply the operator ruling on witness finding W1 (2026-12-08, operator's own answer, relayed by the master CTO): "Compiler over-reaches." Only Quantum-L9/.github-admitted authority counts; the compiler must not enforce a WorkflowSpec requirement that .github@95015fcb does not admit.
++
++### Program objective
++
++> Make workflow.calculus_ref optional in the compiler's vendored WorkflowSpec schema and its digest-bound packaged copy; when present it must be non-blank and must resolve to a workflow calculus the compiler holds (refused otherwise); when absent the compiler records it explicitly as not declared and never fabricates a value; record the operator ruling as the basis; update the tests that encoded the retired requirement; and prove the unmodified l9-state 354a177 specimen now builds birth-ready and reproducibly.
++
++### Problem statement
++
++> Witness finding W1: compiler main 9294e4e refuses the unmodified l9-state 354a177 witness at Stage 1 (validate_seed) with l9.semantic-compiler.error/INVALID_SPEC, field workflow.calculus_ref, rule required. The requirement exists only in the compiler's vendored bundle authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml (lines 31-37 required list; line 85 semantic rule calculus_ref_must_resolve), recorded in semantics.lock.yaml as mode assumed_admitted_bundle. Quantum-L9/.github at 95015fcb admits no WorkflowSpec schema (templates/semantic-authoring/workflow-spec.yaml lines 1-3 is a candidate scaffold that says no admitted WorkflowSpec schema coordinate is assumed). Today calculus_ref_must_resolve is not enforced by any code: Stage 1 only checks presence and non-blankness. The operator ruled the requirement an over-reach.
++
++### TASK-001 objective
++
++> First list every reader of workflow.calculus_ref in src/ (grep) and record them in the report; none may crash or default on its absence. Then: (1) In authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml remove calculus_ref from properties.workflow.required only; keep the semantic rule calculus_ref_must_resolve and every other byte. (2) Copy that file byte for byte to src/l9_semantic_compiler/resources/workflow_spec.schema.yaml and update _WORKFLOW_SPEC_SCHEMA_SHA256 in passes/validate.py to the new sha256. (3) In validate.py, after schema validation of a WorkflowSpec: if workflow.calculus_ref is present it must be non-blank (existing rule) and must equal the artifact_id of the workflow calculus the compiler holds. The installed wheel carries no authority/ tree (pyproject package-data ships only resources/*.yaml), so never read authority/ at runtime and never derive a path from __file__ parents. Instead copy authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml byte for byte to src/l9_semantic_compiler/resources/workflow_calculus.yaml, load it with importlib.resources exactly as workflow_spec_schema() loads its resource, bind it with a _WORKFLOW_CALCULUS_SHA256 constant checked on load the same way _WORKFLOW_SPEC_SCHEMA_SHA256 is, and read its artifact_id from that document (no hard-coded artifact_id string); otherwise raise InvalidSpec with diagnostics field workflow.calculus_ref, rule calculus_ref_must_resolve and schema_ref l9.schema/workflow-spec@1. (4) Where the compiler builds the WorkflowSpec IR, record an absent calculus_ref explicitly (for example calculus_ref null with a calculus_ref_status not_declared, following the IR's existing style); never fabricate a value. (5) In authority/admitted/semantic-compiler-foundation/README.md append a dated section "Operator amendment (2026-12-08): workflow.calculus_ref is optional" quoting the ruling and naming the changed file and its new sha256.
++
++### TASK-001 acceptance
++
++> The packaged copy equals the bundle file byte for byte with the new digest bound; absent calculus_ref passes Stage 1 and is recorded as not declared; a resolvable ref behaves as before; an unknown or blank ref is refused with the typed failure naming the field and the rule; no reader crashes or defaults on absence.
++
++### TASK-002 objective
++
++> Update tests/test_workflow_spec_seed_schema.py only where it encodes the retired requirement, citing the operator ruling in a comment: the packaged-copy test asserts calculus_ref is NOT in the required list (byte equality kept); test_omitted_calculus_ref_is_refused_naming_the_field becomes a test that an omitted ref passes Stage 1; keep the blank-ref refusal test unchanged; add a test that an unknown ref (for example l9.workflow-calculus/unknown@9) is refused with rule calculus_ref_must_resolve; add a test that l9.workflow-calculus/global@1 passes; add a test that the packaged resources/workflow_calculus.yaml is byte-equal to the authority file and its sha256 equals _WORKFLOW_CALCULUS_SHA256. Leave every other test unchanged. Create tests/test_witness_state_unmodified.py: prepare the pinned specimen tests/specimens/l9-state-354a177 offline as tests/test_harness_data_files.py _prepared does but WITHOUT overlay_calculus_ref (copy the steps, do not edit that file), then run through the compiler main() birth-closure and node-build --birth-ready --source-revision 354a177e0fa7e3e50d7954df00ea9b5f796fccf7 twice into fresh directories; assert exit 0, status birth_ready, a generated asgi module, and byte-identical output trees; assert the WorkflowSpec IR records calculus_ref as not declared. Offline, no skip, no xfail, never write under tests/specimens. Classify the new module in Repo.mk as tests/test_ci_selection_guard.py requires: measure its wall time; under about 6 s it goes into the repo-test-fast list at its sorted position, otherwise add it to REPO_TEST_SLOW in sorted position with a comment line directly above stating the reason and the measured time, in the style of the existing entries. Change nothing else in Repo.mk. Do not run make test-fast or the whole suite; CI runs it.
++
++### TASK-002 acceptance
++
++> The updated schema tests and the new witness test pass; the unmodified 354a177 specimen builds birth-ready twice byte-identically; only assertions encoding the retired requirement changed.
++
++## Readers
++
++`grep calculus_ref` over `src/` finds four files; two are readers of the WorkflowSpec
++`workflow.calculus_ref` field, the other two read distinct `calculus_ref` keys.
++
++Readers of `workflow.calculus_ref`:
++
++1. `src/l9_semantic_compiler/passes/validate.py` — `_validate_workflow_calculus_ref` (invoked by `_validate_workflow_spec` after schema validation).
++   - Absence: returns immediately when `workflow` is not a mapping or has no `calculus_ref` key — an absent ref passes Stage 1.
++   - Blank: raises `InvalidSpec` (field `workflow.calculus_ref`, rule `blank_or_omitted_values_must_not_be_silently_defaulted`).
++   - Present non-blank: must equal `workflow_calculus().get("artifact_id")` (read from the packaged `workflow_calculus.yaml`, never hard-coded); otherwise raises `InvalidSpec` (field `workflow.calculus_ref`, rule `calculus_ref_must_resolve`, `schema_ref` `l9.schema/workflow-spec@1`).
++
++2. `src/l9_semantic_compiler/product/compiler.py` — WorkflowSpec IR builder (around `build.workflow_ir`).
++   - Absence: records `calculus_ref: null` and `calculus_ref_status: "not_declared"` explicitly (never fabricates a value).
++   - Present: the value travels inside the workflow payload; no top-level `calculus_ref`/`calculus_ref_status` keys are synthesized.
++
++Not `workflow.calculus_ref` (distinct fields, also matched by the grep):
++
++- `src/l9_semantic_compiler/engine/compiler.py` — reads `domain_calculi[*].ref` (the request's domain-calculus inputs), not `workflow.calculus_ref`.
++- `src/l9_semantic_compiler/passes/repository_projection.py` — reads `/projection_compilation/calculus_ref` of a RepositorySpec, not `workflow.calculus_ref`.
++
++The schema resource `src/l9_semantic_compiler/resources/workflow_spec.schema.yaml` keeps the semantic rule
++`calculus_ref_must_resolve` but no longer lists `calculus_ref` in `properties.workflow.required`.
++
++## Result
++
++Changes (two stacked commits on campaign base `9294e4e`):
++
++TASK-001 (`pec: README output`):
++- `authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml` — removed `calculus_ref` from `properties.workflow.required` only.
++- `authority/admitted/semantic-compiler-foundation/README.md` — appended the dated "Operator amendment (2026-12-08): workflow.calculus_ref is optional" section.
++- `src/l9_semantic_compiler/resources/workflow_spec.schema.yaml` — byte-for-byte copy of the amended bundle schema.
++- `src/l9_semantic_compiler/resources/workflow_calculus.yaml` — new byte-for-byte copy of the authority workflow calculus (`artifact_id` `l9.workflow-calculus/global@1`).
++- `src/l9_semantic_compiler/passes/validate.py` — new `_WORKFLOW_CALCULUS_SHA256`, `workflow_calculus()`, `_validate_workflow_calculus_ref`, updated `_WORKFLOW_SPEC_SCHEMA_SHA256`; resources load via `importlib.resources` only (no `__file__`/`parents[`).
++- `src/l9_semantic_compiler/product/compiler.py` — WorkflowSpec IR records absent `calculus_ref` as `null` + `not_declared`.
++
++TASK-002 (`pec: Repo output`):
++- `tests/test_workflow_spec_seed_schema.py` — updated only where it encoded the retired requirement.
++- `tests/test_witness_state_unmodified.py` — new witness test (offline, no skip/xfail).
++- `Repo.mk` — classified the new module in `REPO_TEST_SLOW` (measured ~16.4 s).
++
++Schema sha256:
++- Old `_WORKFLOW_SPEC_SCHEMA_SHA256`: `547e6e3bc1438c46da6dc57848c8c6d111989148b83721f16fb9aa22f941b644`
++- New `_WORKFLOW_SPEC_SCHEMA_SHA256`: `16c7e59d6230ce29660c2c4974fa2f1fe9f47bfc62ce3ccccd72b18f1d67f1dd`
++- `_WORKFLOW_CALCULUS_SHA256`: `a0094d1bb0242dc7b24ebe332bd18a813ba9953012e70890f618f9009690a0c6`
++
++Validation commands (exit status and counts):
++
++TASK-001:
++- `ruff check --no-cache src/l9_semantic_compiler/passes/validate.py src/l9_semantic_compiler/product/compiler.py` — exit 0 — All checks passed.
++- `python -m mypy src/l9_semantic_compiler/passes/validate.py src/l9_semantic_compiler/product/compiler.py` — exit 0 — Success: no issues found in 2 source files.
++- `cmp authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml src/l9_semantic_compiler/resources/workflow_calculus.yaml` — exit 0 — no output (byte-identical).
++- `awk '/parents\[/{exit 1}' src/l9_semantic_compiler/passes/validate.py` — exit 0 — no output (no `parents[` reference).
++
++TASK-002:
++- `python -m pytest -q -p no:cacheprovider tests/test_workflow_spec_seed_schema.py` — exit 0 — 27 passed.
++- `python -m pytest -q -p no:cacheprovider tests/test_witness_state_unmodified.py` — exit 0 — 1 passed in ~14.9 s (classified in `REPO_TEST_SLOW` at ~16.4 s).
++- `python -m pytest -q -p no:cacheprovider tests/test_harness_data_files.py tests/test_seeds.py tests/test_rehearsal_state.py` — exit 0 — 28 passed in 16.51 s.
++- `python -m pytest -q -p no:cacheprovider tests/test_ci_selection_guard.py` — exit 0 — 18 passed in 0.09 s.
++- `ruff check --no-cache tests/test_workflow_spec_seed_schema.py tests/test_witness_state_unmodified.py` — exit 0 — All checks passed.
++- `ruff format --check --no-cache tests/test_workflow_spec_seed_schema.py tests/test_witness_state_unmodified.py` — exit 0 — 2 files already formatted.
++
++## Witness
++
++The unmodified `l9-state` specimen `tests/specimens/l9-state-354a177` (source revision
++`354a177e0fa7e3e50d7954df00ea9b5f796fccf7`), prepared offline WITHOUT the
++`overlay_calculus_ref` step, now compiles end to end:
++
++- `birth-closure` runs twice into fresh directories: exit 0 both times, byte-identical output trees.
++- `node-build --birth-ready --source-revision 354a177e0fa7e3e50d7954df00ea9b5f796fccf7` runs twice into fresh directories: exit 0 both times, `status: birth_ready`, `birth_ready.ready: true`, byte-identical output trees.
++- A generated ASGI module `node/src/l9_state_node/asgi.py` is present and exposes `build_app`.
++- The WorkflowSpec IR (`product/workflow-spec.ir.yaml`) records `calculus_ref: null` and `calculus_ref_status: not_declared` — the absent ref is recorded explicitly, never fabricated.
++
++Test: `python -m pytest -q -p no:cacheprovider tests/test_witness_state_unmodified.py` — exit 0 — 1 passed in ~14.9 s.
++
++## Non-goals
++
++- Product-lock over a real `.github` checkout in CI (run by the auditor, not this lane).
++- `l9-state` edits (the specimen stays untouched).
++- `semantics.lock.yaml` (compiler-written lock; excluded from scope).
++- Merge (no push, PR, merge, tag, release, or deploy in this lane).
+-- 
+2.43.0
+

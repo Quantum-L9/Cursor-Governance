@@ -132,10 +132,14 @@ SANCTIONED = [
 # --- the shipped file -----------------------------------------------------------------
 
 
-def test_the_shipped_queue_list_names_only_cursor_governance_main() -> None:
-    # MQ-d activation (decisions OC, MQC-1): exactly one queue base is listed.
+def test_the_shipped_queue_list_names_exactly_the_activated_queues() -> None:
+    # MQ-d activation (decisions OC, MQC-1) plus Quantum-L9/.github main ([M-90]
+    # DOTGITHUB-QUEUE-ACTIVATE): exactly these queue bases are listed.
     shipped = json.loads((ROOT / "ops" / "config" / "merge-queue.json").read_text("utf-8"))
-    assert shipped["queues"] == [{"repo": "Quantum-L9/Cursor-Governance", "base": "main"}]
+    assert shipped["queues"] == [
+        {"repo": "Quantum-L9/Cursor-Governance", "base": "main"},
+        {"repo": "Quantum-L9/.github", "base": "main"},
+    ]
 
 
 # --- queue base (the list names o/r:main): every enqueue route is denied ---------------

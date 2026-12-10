@@ -46,6 +46,9 @@ _GENERIC_BASENAMES = frozenset(
         "AGENTS.md",
         "README.md",
         "TODO.md",
+        # A comment that names this workflow is not evidence the workflow's
+        # owned suite changed. Full-path matches still count.
+        "governance-self-check.yml",
         "expect.yaml",
         "source.yaml",
         "MANIFEST.yaml",

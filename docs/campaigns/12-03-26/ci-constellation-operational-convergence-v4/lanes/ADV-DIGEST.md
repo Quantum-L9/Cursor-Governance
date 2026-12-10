@@ -14,7 +14,7 @@
 - State: NOT_STARTED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - Note: No receipt on 2026-12-05.
 
-## Frontier (amendment A3)
+## Frontier (amendment A4)
 
 - Rank: 2 (with ADV-DIGEST)
 - Objective: Advisory intelligence before the loop closes (D26)

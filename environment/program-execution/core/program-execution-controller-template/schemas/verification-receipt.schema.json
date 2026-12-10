@@ -169,7 +169,7 @@
       "description": "already_satisfied: the attempt changed nothing and the Controller's own run of the task's validation commands passed on the unchanged worktree, proving the objective already held on the base."
     },
     "declared_check_findings": {
-      "description": "Why a declared verify check (invariant_paths, git_blob_equals, pins_resolvable, scratch_paths; PE-B) did not pass: one entry per offending path. Empty when every such check passed.",
+      "description": "Why a declared verify check (invariant_paths, git_blob_equals, pins_resolvable, scratch_paths; PE-B; generators_reproducible, generator_network; PEC-GENERATORS) did not pass: one entry per offending path, or per generator command when the finding is the run itself. Empty when every such check passed.",
       "type": "array",
       "items": {
         "type": "object",
@@ -185,7 +185,9 @@
               "invariant_paths",
               "git_blob_equals",
               "pins_resolvable",
-              "scratch_paths"
+              "scratch_paths",
+              "generators_reproducible",
+              "generator_network"
             ]
           },
           "path": {
@@ -193,6 +195,39 @@
           },
           "detail": {
             "type": "string"
+          }
+        }
+      }
+    },
+    "pin_attributions": {
+      "description": "[M-127] (d): pins the change adds inside a declared generator's REPRODUCED output, attributed to that generator instead of failing pins_resolvable. A hand-added pin, or a pin in an output that did not reproduce, is a pins_resolvable finding instead. Empty when no such pin.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "generator_index",
+          "command",
+          "path",
+          "pins"
+        ],
+        "properties": {
+          "generator_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "command": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "pins": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

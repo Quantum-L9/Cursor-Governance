@@ -421,7 +421,8 @@ def _seed_event(response: Any) -> dict[str, str] | None:
     response = _as_json(response)
     if not isinstance(response, dict):
         return None
-    ccr = response.get("ccr") if isinstance(response.get("ccr"), dict) else response
+    nested = response.get("ccr")
+    ccr: dict[str, Any] = nested if isinstance(nested, dict) else response
     data = ccr.get("data")
     if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
         return None
@@ -441,7 +442,8 @@ def _session_record(response: Any) -> tuple[str, str] | None:
     response = _as_json(response)
     if not isinstance(response, dict):
         return None
-    ccr = response.get("ccr") if isinstance(response.get("ccr"), dict) else response
+    nested = response.get("ccr")
+    ccr: dict[str, Any] = nested if isinstance(nested, dict) else response
     sid, parent = ccr.get("id"), ccr.get("parent_session_id")
     if isinstance(sid, str) and sid and isinstance(parent, str) and parent:
         return sid, parent
@@ -460,6 +462,197 @@ def seed_assignment(text: str) -> dict[str, str] | None:
     if not (kind and kind.group("kind") == "auditor" and lane and pr):
         return None
     return {"lane": lane.group("lane"), "lane_pr": pr.group("pr")}
+
+
+# --- CG#1623: the CTO launch record ---------------------------------------------------
+# Equality of the server parent with the ``cto_session`` the auditor registered under does
+# not prove the parent is a commissioned CTO: any session can launch a child, and the child
+# chooses what it registers. ``cto_mode.py launch-spec --commission-event`` (from a session in
+# CTO mode) appends one ``L9-Launch-Record:`` line to the auditor's seed. It binds the seed
+# body (sha256), lane, Lane-PR and parent, and names the parent's commissioning event: the
+# operator's own typed ``/lcto`` in the parent session. The child re-reads that event from
+# the server (``get_event`` on the parent) and accepts only a human-typed ``/lcto``. A model
+# can write a record but cannot type an operator message into its own session.
+
+LAUNCH_RECORD_SCHEMA = "l9.cto-launch-record/v1"
+LAUNCH_RECORD_PREFIX = "L9-Launch-Record:"
+COMMISSION_COMMAND = "/lcto"
+#: inbound origins of events a session or tool produced, never an operator typing.
+_MACHINE_ORIGINS = frozenset({SEED_ORIGIN, "send_message", "mcp_send_message", "trigger"})
+#: Keys the server records on a user event the session itself produced (a tool result).
+_TOOL_RESULT_KEYS = ("tool_use_result", "tool_result_meta", "parent_tool_use_id")
+_COMMISSION = re.compile(
+    r"(?:^|<command-name>)" + re.escape(COMMISSION_COMMAND) + r"(?:\s|</command-name>|$)"
+)
+
+
+def encode_launch_record(record: dict[str, Any]) -> str:
+    """The seed line carrying ``record`` (canonical JSON, base64url, no padding)."""
+    import base64  # noqa: PLC0415
+
+    raw = json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return f"{LAUNCH_RECORD_PREFIX} {base64.urlsafe_b64encode(raw).decode('ascii').rstrip('=')}"
+
+
+def build_launch_record(
+    *, cto_session: str, lane: str, lane_pr: str, body: str, commission_event: str, nonce: str
+) -> dict[str, Any]:
+    return {
+        "schema": LAUNCH_RECORD_SCHEMA,
+        "role": ROLE_AUDITOR,
+        "cto_session": cto_session,
+        "lane": lane,
+        "lane_pr": lane_pr,
+        "body_sha256": _digest(body),
+        "commission": {"session": cto_session, "event_uuid": commission_event},
+        "nonce": nonce,
+    }
+
+
+def split_launch_record(text: str) -> tuple[dict[str, Any] | None, str, str | None]:
+    """(record, body, error) from a seed. The record is the seed's last non-empty line and
+    the only ``L9-Launch-Record:`` line; the body is everything before it."""
+    import base64  # noqa: PLC0415
+
+    lines = text.rstrip("\n").split("\n")
+    marked = [i for i, line in enumerate(lines) if line.startswith(LAUNCH_RECORD_PREFIX)]
+    if not marked:
+        return None, text, "seed carries no L9-Launch-Record (CG#1623)"
+    if len(marked) != 1 or marked[0] != len(lines) - 1:
+        return None, text, "L9-Launch-Record must be the seed's single last line"
+    body = "\n".join(lines[:-1])
+    token = lines[-1][len(LAUNCH_RECORD_PREFIX) :].strip()
+    try:
+        record = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+    except (ValueError, TypeError):
+        return None, body, "L9-Launch-Record does not decode"
+    if not isinstance(record, dict) or record.get("schema") != LAUNCH_RECORD_SCHEMA:
+        return None, body, f"L9-Launch-Record is not {LAUNCH_RECORD_SCHEMA}"
+    return record, body, None
+
+
+def launch_record_reasons(seed_text: str, *, parent: str) -> tuple[list[str], dict[str, Any]]:
+    """Why the seed's launch record does not bind this seed to ``parent`` (the server parent).
+
+    Returns (reasons, commission) where commission is the record's {session, event_uuid}."""
+    record, body, error = split_launch_record(seed_text)
+    if record is None:
+        return [str(error)], {}
+    reasons: list[str] = []
+    if record.get("role") != ROLE_AUDITOR:
+        reasons.append("launch record is not an auditor launch")
+    if not parent or record.get("cto_session") != parent:
+        reasons.append("launch record names another parent than the server's")
+    if record.get("body_sha256") != _digest(body):
+        reasons.append("launch record body digest differs from the seed body")
+    assigned = seed_assignment(body)
+    if assigned is None or (
+        record.get("lane") != assigned["lane"]
+        or str(record.get("lane_pr") or "").lower() != assigned["lane_pr"].lower()
+    ):
+        reasons.append("launch record lane or Lane-PR differs from the seed's")
+    raw = record.get("commission")
+    commission: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    if commission.get("session") != parent or not commission.get("event_uuid"):
+        reasons.append("launch record commission does not name the parent's own event")
+    return reasons, commission
+
+
+def _event_text(content: Any) -> str | None:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        raw = [b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+        texts = [t for t in raw if isinstance(t, str)]
+        if texts and len(texts) == len(raw):
+            return "\n".join(texts)
+    return None
+
+
+def commission_event_reason(response: Any, event_uuid: str) -> str | None:
+    """None when ``response`` (a get_event result) is the operator's own typed ``/lcto``."""
+    response = _as_json(response)
+    ccr = response.get("ccr") if isinstance(response, dict) else None
+    ccr = ccr if isinstance(ccr, dict) else response
+    data = ccr.get("data") if isinstance(ccr, dict) else None
+    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+        return "commission result is not one server event"
+    user = data[0].get("user")
+    if not isinstance(user, dict):
+        return "commission result is not the named event"
+    catchall = user.get("internal_anthropic_catchall")
+    if not isinstance(catchall, dict) or user.get("uuid") != event_uuid:
+        return "commission result is not the named event"
+    if catchall.get("text_not_typed") or catchall.get("inbound_origin") in _MACHINE_ORIGINS:
+        return "commission event was not typed by the operator"
+    if catchall.get("inbound_origin"):
+        return f"commission event origin {catchall['inbound_origin']!r} is not an operator's"
+    message = catchall.get("message")
+    blocks = message.get("content") if isinstance(message, dict) else None
+    tool_made = any(catchall.get(key) for key in _TOOL_RESULT_KEYS) or (
+        isinstance(blocks, list)
+        and any(not isinstance(b, dict) or b.get("type") != "text" for b in blocks)
+    )
+    if tool_made:
+        return "commission event is a tool result, not an operator's message"
+    platform = catchall.get("client_platform")
+    if not isinstance(platform, str) or not platform.strip():
+        return "commission event carries no operator client evidence"
+    text = _event_text(message.get("content")) if isinstance(message, dict) else None
+    if not text or not _COMMISSION.search(text.strip()):
+        return f"commission event does not invoke {COMMISSION_COMMAND}"
+    return None
+
+
+def _transcript_tool_calls(transcript: Path, tool_name: str) -> list[tuple[Any, Any]]:
+    """Every (input, result content) pair the host transcript records for ``tool_name``:
+    an assistant ``tool_use`` answered by a non-error user ``tool_result``."""
+    uses: dict[str, Any] = {}
+    results: dict[str, Any] = {}
+    try:
+        lines = transcript.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        message = record.get("message") if isinstance(record, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if record.get("type") == "assistant" and block.get("type") == "tool_use":
+                if block.get("name") == tool_name and isinstance(block.get("id"), str):
+                    uses[block["id"]] = block.get("input")
+            elif (
+                record.get("type") == "user"
+                and block.get("type") == "tool_result"
+                and not block.get("is_error")
+                and isinstance(block.get("tool_use_id"), str)
+            ):
+                results[block["tool_use_id"]] = block.get("content")
+    return [(uses[k], results[k]) for k in uses if k in results]
+
+
+def commission_reasons(transcript: Path, commission: dict[str, Any]) -> list[str]:
+    """[] when this session's host transcript holds a ``get_event`` of the parent's
+    commissioning event and the server returned the operator's typed ``/lcto``."""
+    session, uuid = str(commission.get("session") or ""), str(commission.get("event_uuid") or "")
+    last = "host transcript holds no get_event of the parent's commissioning event"
+    for tool_input, content in _transcript_tool_calls(transcript, ASSIGNMENT_TOOL):
+        if not isinstance(tool_input, dict) or tool_input.get("session_id") != session:
+            continue
+        if tool_input.get("event_uuid") != uuid:
+            continue
+        reason = commission_event_reason(content, uuid)
+        if reason is None:
+            return []
+        last = reason
+    return [last]
 
 
 def _targets_own_session(tool_input: Any, remote_id: str, *, required: bool) -> bool:
@@ -705,6 +898,13 @@ def assignment_reasons(
         reasons.append("the get_session result describes another session")
     elif not cto_session or record[1] != cto_session:
         reasons.append("host-observed parent session is not this session's CTO")
+    else:
+        # CG#1623: equality is not registration. The seed must carry the parent's launch
+        # record, and the parent's commissioning event must be the operator's typed /lcto.
+        launch, commission = launch_record_reasons(seed["text"], parent=record[1])
+        reasons.extend(launch)
+        if not launch:
+            reasons.extend(commission_reasons(transcript, commission))
     return reasons
 
 
@@ -1286,6 +1486,37 @@ def recorded_instruction(
     return None if revoked else dict(match)
 
 
+def recorded_reparent(
+    instruction_id: str,
+    reports_to: str,
+    *,
+    session_id: str,
+    store: Path | None = None,
+    now: float | None = None,
+    consume: bool = False,
+) -> dict[str, Any]:
+    """The verdict on reparenting ``session_id``'s CTO to ``reports_to`` on ``instruction_id``.
+
+    FR-NEW-REPARENT: ``operator_merge_instruction.reparent_verdict`` over the §6.2.13 store,
+    bound to the instruction, the identity (the receipt was typed in ``session_id``) and the
+    destination, used once. A merge or decision receipt is never a reparent. An unreadable
+    store is a refusal, never a pass.
+    """
+    try:
+        import operator_merge_instruction as omi  # noqa: PLC0415 - sibling, loaded when used
+
+        return omi.reparent_verdict(
+            instruction_id,
+            reports_to,
+            session_id=session_id,
+            store=store or omi.account_store_path(),
+            now=now,
+            consume=consume,
+        )
+    except Exception as exc:  # noqa: BLE001 - an unreadable store is no instruction
+        return {"ok": False, "code": "UNREADABLE", "reason": f"{type(exc).__name__}: {exc}"}
+
+
 def register_cto(
     reports_to: str,
     session_id: str | None = None,
@@ -1301,9 +1532,10 @@ def register_cto(
     ``directive_digest`` is the sha256 of the master directive that set the reporting line
     (B4): a later reader checks the line against that directive, not against memory.
     Changing an existing reporting line to another master is ``CTO REPARENT`` (item 4). It
-    needs ``instruction_id``, an instruction the host prompt hook recorded and that is still in
-    force (:func:`recorded_instruction`, the CANONICAL_LAW §6.2.13 store), on the CLI and in
-    the library alike. A relayed request or a made-up id never moves a sub-CTO. A first
+    needs ``instruction_id``, a reparent receipt for that master the host prompt hook recorded
+    from the operator's typed turn and that is still in force (:func:`recorded_reparent`, the
+    CANONICAL_LAW §6.2.13 store), on the CLI and in the library alike. A merge instruction
+    never moves a sub-CTO. A relayed request or a made-up id never moves a sub-CTO. A first
     registration, or re-registering under the same master, needs none. ``require_instruction``
     is kept for callers that name it; passing False does not lift the check.
     """
@@ -1323,11 +1555,20 @@ def register_cto(
             "REPARENT_NEEDS_OPERATOR_INSTRUCTION: this CTO already reports to "
             f"{prior['cto_session'] if prior else ''}; CTO REPARENT needs --instruction-id"
         )
-    if reparent and recorded_instruction(str(instruction_id), store=instruction_store) is None:
-        raise ValueError(
-            f"REPARENT_INSTRUCTION_NOT_RECORDED: no live operator instruction {instruction_id!r} "
-            "recorded by the host prompt hook; CTO REPARENT needs the operator's own record"
+    if reparent:
+        verdict = recorded_reparent(
+            str(instruction_id),
+            reports_to,
+            session_id=sid,
+            store=instruction_store,
+            consume=True,
         )
+        if not verdict.get("ok"):
+            raise ValueError(
+                f"REPARENT_INSTRUCTION_NOT_RECORDED: {verdict.get('code')}: "
+                f"{verdict.get('reason')}; CTO REPARENT needs the operator's own "
+                "'report to <master session>' typed in this session, used once"
+            )
     extra: dict[str, Any] = {}
     if directive_digest:
         extra["directive_digest"] = directive_digest
@@ -1379,6 +1620,7 @@ def main(argv: list[str] | None = None) -> int:
             "trailer",
             "status",
             "clear",
+            "launch-record",
         ),
     )
     parser.add_argument("--cto-session", "--reports-to", dest="cto_session", default="")
@@ -1394,7 +1636,20 @@ def main(argv: list[str] | None = None) -> int:
         help="register-cto under a new master (CTO REPARENT): the operator-recorded "
         "instruction id from the prompt hook (item 4)",
     )
+    parser.add_argument(
+        "--line",
+        default=None,
+        help="launch-record (CG#1623): the seed's L9-Launch-Record line; prints the decoded "
+        "record, whose commission names the parent event the auditor reads with get_event",
+    )
     args = parser.parse_args(argv)
+    if args.command == "launch-record":
+        record, _body, error = split_launch_record(args.line or "")
+        if record is None:
+            print(json.dumps({"record": None, "error": error}))
+            return 2
+        print(json.dumps(record, sort_keys=True))
+        return 0
     if args.command == "register-cto":
         try:
             path = register_cto(

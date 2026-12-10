@@ -199,7 +199,7 @@
           {
             "type": "command",
             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || { printf \"l9-gate: launcher missing at %s \u2014 BLOCKING (INV-1)\\n\" \"$x\" >&2; exit 2; }; exec bash \"$x\" --class gate swarm_role_gate_wrap.py'",
-            "timeout": 5
+            "timeout": 15
           }
         ]
       },
@@ -345,6 +345,9 @@
       "Bash(git add --:*)",
       "Bash(git commit:*)",
       "Bash(make pr:*)",
+      "Bash(PR_REMEDIATE=0 make pr:*)",
+      "Bash(OPEN_PR=0 make pr:*)",
+      "Bash(make -C \"$GOV\" pr:*)",
       "Bash(\"$HOME/.cursor-governance/.venv/bin/python\" \"$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py\" --repo * --run)",
       "Bash(\"$HOME/.cursor-governance/.venv/bin/python\" \"$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py\" --repo * --queue *)",
       "Bash(gh api --method GET:*)",
@@ -406,6 +409,8 @@
       "mcp__claude_ai_L9-Memory__memory_list",
       "mcp__L9-Memory__memory_capabilities",
       "mcp__claude_ai_L9-Memory__memory_capabilities",
+      "mcp__L9-Memory__memory_record_reuse",
+      "mcp__claude_ai_L9-Memory__memory_record_reuse",
       "mcp__L9-Memory__memory_verify_phase_lock",
       "mcp__claude_ai_L9-Memory__memory_verify_phase_lock",
       "mcp__L9-Memory__memory_lineage",
@@ -463,8 +468,6 @@
       "mcp__claude_ai_L9-Memory__memory_distill",
       "mcp__L9-Memory__memory_synthesize_procedures",
       "mcp__claude_ai_L9-Memory__memory_synthesize_procedures",
-      "mcp__L9-Memory__memory_record_reuse",
-      "mcp__claude_ai_L9-Memory__memory_record_reuse",
       "mcp__L9-Memory__memory_invalidate_source",
       "mcp__claude_ai_L9-Memory__memory_invalidate_source",
       "mcp__L9-Memory__write",

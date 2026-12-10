@@ -1,0 +1,13 @@
+{
+  "schema": "l9.cto-grants/v1",
+  "campaign": "FACTORY-RELIABILITY-01",
+  "grants": [],
+  "auditors": [
+    {
+      "session": "session_0144YsS4PAADzHenhW2ybtKn",
+      "cto_session": "session_0144YsRzwidan5yND3hXgRHp",
+      "author": "Claude <noreply@anthropic.com>",
+      "brief_sha256": "a70703887de0f97c984cb48f038925f9a3461f26cf9248d814cb0d7ecc0146ff"
+    }
+  ]
+}
