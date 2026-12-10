@@ -1,5 +1,5 @@
 {
-  "generation_id": "17991503fa711303af52cb65a89b2c9dd8c06f707dade424ad54c040377fc6d4",
+  "generation_id": "d9732c9486d1785017531056d30fe905deffc016d2d755cccc9e22f30c4f3c8a",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1158,7 +1158,7 @@
       "path": "skills/l9-graphiti-memory",
       "reason": "",
       "skill_md": "skills/l9-graphiti-memory/SKILL.md",
-      "skill_sha256": "b5dc94b030332a306c2335aec417f6796ee13af2190d1ab5bd90a16d7996ac0f",
+      "skill_sha256": "bf4541ef508da8eae00ee38bd62fc063506f2903b623d6ff695aadd29f176ce6",
       "user_invocable": true,
       "when_to_use": "wiring memory, debugging prefetch/bootstrap, GMP Phase 0 MEMORY_PREFETCH, episode/T0 memory-bank writes, or checking Graphiti health"
     },
@@ -1418,7 +1418,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release \u2014 checks the runner preconditions (current registry member, .l9/release.json, merged to main), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1 and verifies the tag and Release, routing a non-enrolled or receipt-gated repository to its own workflow; never tags or creates a Release itself; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "cc1b6885c4c30f89e3fd53b4eeb83837d780a8ef676b7dff625a556f562e8dae",
+      "skill_sha256": "3d9c3681310d9a850d2fbd3adf4dfb4302caa4b184be9a3516633eb0f893d187",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1607,5 +1607,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "a33cfb85fff8b100cd95e171864680427cc9a4fd4252998ea7eef7c935727c71",
-  "source_skill_corpus_sha256": "8c4767169b144d7991aea62d0a4d1a4c272dbaf85f7b9d3a333a54cc53ad0833"
+  "source_skill_corpus_sha256": "4cba4832825c1125e1ad798055265ab0b49159c212783e4f05ca17e92a1b602d"
 }

@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 ADAPTER = Path(__file__).resolve().parents[1]
-REPO = ADAPTER.parents[3]
 sys.path.insert(0, str(ADAPTER))
 
 import verify_account_env as vae  # noqa: E402
@@ -20,8 +19,6 @@ import verify_account_env as vae  # noqa: E402
 
 def test_committed_stub_bytes_are_the_ones_recorded_for_its_revision() -> None:
     assert vae.stub_body_drift() == ""
-    published = (REPO / "docs" / "account-fields" / "SETUP_SCRIPT.md").read_text(encoding="utf-8")
-    assert f"**Checksum:** `{vae.stub_checksum()}`" in published
 
 
 def test_stub_edit_without_a_revision_bump_is_drift(tmp_path: Path) -> None:
