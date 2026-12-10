@@ -120,13 +120,28 @@ sanctioned shelves:
 | `partial/` | not mentioned | `:30` "not a shelf"; `SKILL.md:46` |
 
 `stale/` is the only one of the four that both sources treat as a sanctioned
-shelf. `backlog/`, `pending/` and `partial/` have contradictory evidence or
-none, so they are not added here. That decision went back to the CTO as a
-CTO-QUESTION.
+shelf.
 
-This matters because the #1884 friction plans were in `backlog/` and
-`partial/`, and 165 tracked plans still sit in those two folders. The `stale/`
-exemption alone does not remove the friction for an edit made there.
+**Decision on the other folders (CTO ANSWER 2026-12-10, Option B).**
+`backlog/`, `pending/` and `partial/` are not sanctioned shelves
+(`skills/l9-audit-plans/SKILL.md:46`; `references/shelves.md:13, :30-32`).
+Exempting them would legitimize folders the plan-store law says must not
+exist. That is a gate relaxation, not a scope fix, so they are not added and
+#1892 is only partly class (a):
+- Fixed here: the `stale/` scope gap.
+- Recorded, not fixed: the friction for a plan in `backlog/`, `partial/` or
+  `pending/`. Those folders still hold 246 tracked `*.plan.md` files.
+
+The sanctioned remedy for a plan in one of those folders is to move it onto a
+sanctioned shelf, `stale/` or `archive/superseded/`, before editing it. That is
+the #1884 precedent; #1884 used `docs/plans/superseded/`, which the gate also
+exempts as `/superseded/`. The PR says `Refs #1892`, and the issue stays open.
+
+**Doc defect, recorded.** `docs/plans/README.md:30` says `backlog/` and
+`pending/` "fold here" into `stale/`. That contradicts
+`skills/l9-audit-plans/SKILL.md:46` and `references/shelves.md:13`, which say
+they are not shelves and are not folded. The README path is outside this
+lane's write paths and is left for a docs lane.
 
 ## #1893 context7-gate-on-markdown-spec-edit: class (b), recorded; prior CTO judgement re-checked
 
