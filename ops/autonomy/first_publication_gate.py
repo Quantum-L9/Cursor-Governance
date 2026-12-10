@@ -597,6 +597,85 @@ _TRUSTED_PUSH_OPTIONS = frozenset({"-u", "--set-upstream", "-q", "--quiet", "--f
 _REMOTE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
+#: Configuration that changes where a push goes with no word of the line spelling it (#1743
+#: audit F8). Push-only keys count whenever set; ``url.*.insteadOf`` rewrites fetch and push
+#: alike, so it counts only when it rewrites this remote's URL.
+#: POSIX ERE for ``git config --get-regexp`` (git lowercases section and key names).
+_PUSH_REDIRECT_KEYS = (
+    r"^(branch\..*\.pushremote|remote\.pushdefault|remote\.[^.]+\.pushurl|"
+    r"url\..*\.pushinsteadof)$"
+)
+#: push.default values under which a bare push sends only the current branch to its own name.
+_SAFE_PUSH_DEFAULTS = frozenset({"", "simple", "current"})
+
+
+def _git_config_lines(root: Path, *args: str) -> list[str] | None:
+    """``git config`` output lines; [] when nothing matches; None when config is unreadable."""
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(root), "config", *args],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode == 1:
+        return []
+    if proc.returncode != 0:
+        return None
+    return [line for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _push_refspec_overrides(root: Path | None, remote: str | None) -> list[str]:
+    """Configuration that can change WHAT a push sends, so the footprint judged is not the
+    one git will push (CTO DECISION on #1743 audit F8 (b)): a remote push refspec, a
+    push.default that can send other refs, or configuration that cannot be read. Any one
+    refuses the push."""
+    if root is None:
+        return []
+    name = remote or "origin"
+    refspecs = _git_config_lines(root, "--includes", "--get-all", f"remote.{name}.push")
+    default = _git_config_lines(root, "--includes", "--get", "push.default")
+    if refspecs is None or default is None:
+        return ["git configuration could not be read"]
+    found = [f"remote.{name}.push={value}" for value in refspecs]
+    value = default[0].strip().lower() if default else ""
+    if value not in _SAFE_PUSH_DEFAULTS:
+        found.append(f"push.default={value}")
+    return found
+
+
+def _push_destination_config(root: Path | None, remote: str | None) -> list[str]:
+    """Configuration that can change WHERE a push goes (CTO DECISION on #1743 audit F8 (a)),
+    read across every scope, includes included: a push-only redirect, an insteadOf that
+    rewrites this remote, a push URL other than the URL the grant was fetched from, or
+    configuration that cannot be read. Any one is a destination override: nothing beyond
+    the PR footprint is admitted."""
+    if root is None:
+        return []
+    redirects = _git_config_lines(root, "--includes", "--get-regexp", _PUSH_REDIRECT_KEYS)
+    if redirects is None:
+        return ["git configuration could not be read"]
+    found = [f"config {line.split()[0]}" for line in redirects]
+    name = remote or "origin"
+    raw = _git_config_lines(root, "--includes", "--get", f"remote.{name}.url")
+    if raw is None:
+        return [*found, "git configuration could not be read"]
+    if not raw:
+        return found
+    fetch = _git_out(root, "remote", "get-url", name)
+    push = _git_out(root, "remote", "get-url", "--push", name)
+    if fetch is None or push is None:
+        return [*found, f"the URLs of remote {name!r} could not be resolved"]
+    if fetch.strip() != raw[0].strip():
+        found.append(f"url.*.insteadOf rewrites remote {name!r}")
+    if push.strip() != fetch.strip():
+        found.append(f"remote {name!r} pushes to a URL other than the one it fetches from")
+    return found
+
+
 def _line_destination_overrides(command: str) -> list[str]:
     """Why ``command`` may send a push somewhere other than its configured remote (fail closed).
 
@@ -1555,7 +1634,21 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         branch = form.get("branch") or "the current branch"
         if branch == "HEAD":
             branch = "the current branch"
-        destination = [*(form.get("destination_overrides") or []), *line_overrides]
+        if answer is True:
+            refspecs = _push_refspec_overrides(push_root, form.get("remote"))
+            if refspecs:
+                return _deny(
+                    "git push",
+                    "configuration on disk can change what it sends ("
+                    + "; ".join(refspecs)
+                    + "), so the footprint judged is not the push git makes (fail closed)",
+                    is_first=False,
+                )
+        destination = [
+            *(form.get("destination_overrides") or []),
+            *line_overrides,
+            *(_push_destination_config(push_root, form.get("remote")) if answer is True else []),
+        ]
         if answer is True and destination:
             # Auditor finding F4 on #1743: grants and the auditor registry are read from the
             # repository the configured remote names, but this push sets configuration for its
