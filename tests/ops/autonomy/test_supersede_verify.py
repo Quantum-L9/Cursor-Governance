@@ -464,6 +464,13 @@ def test_audit_a_decision_recorded_for_another_pr_does_not_clear_this_fail() -> 
         **TWO_WAY,
         "question": f"May {REPO}#{PR + 85}'s scope-only FAIL (comment 7) be cleared?",
         "answer": "a",
+        # #1841 binds a decision to its FAIL in supersede_target; say "another PR" there too.
+        "supersede_target": {
+            "repo": REPO,
+            "pr": PR + 85,
+            "fail_comment": 7,
+            "clearing_option": "a",
+        },
     }
     result = _evaluate(_fail_then_pass(), _verifier(decisions=[elsewhere]))
     assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED], result.findings
