@@ -216,6 +216,14 @@ def test_directory_path_selects_non_generic_basename_mentions(tmp_path: Path) ->
     assert generic == []
 
 
+def test_workflow_basename_does_not_select_an_unrelated_suite() -> None:
+    selected = naming_path(".github/workflows/governance-self-check.yml")
+    assert (
+        "environment/program-execution/scripts/tests/test_validate_campaign_promotion.py"
+        not in selected
+    )
+
+
 def test_run_pr_gate_selects_lifecycle_and_failure_suites() -> None:
     selected = naming_path("ops/scripts/run_pr_gate.sh")
     assert "tests/ops/scripts/test_pr_lifecycle.py" in selected
