@@ -151,3 +151,10 @@ ran on a 3.4.5 interpreter.
 | `/root/.l9/gov-worktrees/claude-code__mem-hook-canary/.venv` | `l9_graphite_memory-3.4.7.dist-info` | 2026-12-10 22:29:56Z (synced by `make pr` preparation, 4 s after it started) | P6/P5 publish write (`ops/hooks/pr_publish_memory_write.py` `_interpreter`: own root's `.venv` first) | write 22:31:24Z |
 
 Earlier in the session, before GATE (19:24Z), the worktree interpreter was 3.4.5 (`pip show`). That state did not reach either canary.
+
+## Flush observation (P5 second half), as of 2026-12-10T22:47Z
+
+No flush has been attempted. Both outboxes are unchanged: the session workspace has 2 owed entries (S7) and the lane worktree has 1 (P6).
+Neither workspace has a `.l9/memory/hosted-flush.json` attempt marker (`ops/memory/hosted_hook_transport.py` `claim_flush` writes it).
+S7's oldest record passed 15 min at 22:43Z and P6's at 22:46Z. No Stop hook has run since those times. So P5's "one token per window" flush
+is **NOT OBSERVED**. Even if a flush ran, it would request a token from the same issuer that refused at 22:28Z.
