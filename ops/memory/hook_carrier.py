@@ -77,10 +77,12 @@ def bind_credential(name: str, env: Mapping[str, str] | None = None) -> str | No
         raise CarrierError(msg)
     if str(_SECRETS_DIR) not in sys.path:
         sys.path.insert(0, str(_SECRETS_DIR))
+    # nosemgrep: l9.baseline.python.broad-except -- unloadable binder binds nothing
     try:
         import capability_bind  # noqa: PLC0415 - lazy: binding is per decision
     except Exception:  # noqa: BLE001 - an unloadable binder binds nothing
         return None
+    # nosemgrep: l9.baseline.python.broad-except -- failed bind is unbound
     try:
         return capability_bind.bind(name, env=env)
     except Exception:  # noqa: BLE001 - a failed bind is "unbound", never a crash

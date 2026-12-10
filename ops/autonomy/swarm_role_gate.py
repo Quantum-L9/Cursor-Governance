@@ -231,6 +231,7 @@ def _is_canonical_child_prompt(prompt: str) -> bool:
     match = _CHILD_CTO_SESSION.search(prompt)
     if match is None:
         return False
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable: no launch
     try:
         import cto_mode  # noqa: PLC0415 - loaded only for a reporting CTO's launch
         import projection_mode  # noqa: PLC0415
@@ -600,6 +601,7 @@ def _lcto_pec_reason(
     session = session_id or _resolved_session()
     if not receipt.exists() and not (session and _lcto_pec_session_path(session).exists()):
         return None
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable state refuses
     try:
         import cto_mode  # noqa: PLC0415 - loaded only when a receipt or record exists
 
@@ -638,6 +640,7 @@ def _is_lcto_pec_auditor_launch(tool_input: Any, held: dict[str, Any], session: 
     tag_values = tags if isinstance(tags, list) else [tags]
     if any(isinstance(tag, str) and tag.strip().lower() == CTO_ROLE_TAG for tag in tag_values):
         return False
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable: no launch
     try:
         import cto_mode  # noqa: PLC0415 - loaded only for a /lcto-pec auditor launch
 

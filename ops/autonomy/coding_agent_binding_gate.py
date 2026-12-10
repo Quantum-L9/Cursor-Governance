@@ -561,6 +561,7 @@ def committed_grants(
     if campaign is None:
         return []
     rel = CTO_GRANTS_FILE.format(campaign=campaign)
+    # nosemgrep: l9.baseline.python.broad-except -- no grant (fail closed)
     try:
         done = roles._git_bounded(
             workspace, ["show", f"{GRANTS_REF}:{rel}"], clock() + budget_s, clock
@@ -3452,6 +3453,7 @@ def _valid_auditor(entry: Any) -> bool:
 
 def _lane_cto_session(roles: Any) -> str | None:
     """The CTO this builder session is registered to, or None."""
+    # nosemgrep: l9.baseline.python.broad-except -- role probe never breaks a hook
     try:
         record = roles.child_record()
     except Exception:  # noqa: BLE001 - a role probe never breaks the hook
@@ -3472,6 +3474,7 @@ def _verified_grants_ref(workspace: Path) -> str | None:
         import first_publication_gate as fpg  # noqa: PLC0415 - the one verified-main reader
     except ImportError:  # pragma: no cover - package import
         from ops.autonomy import first_publication_gate as fpg
+    # nosemgrep: l9.baseline.python.broad-except -- unverifiable main grants nothing
     try:
         return fpg.verified_remote_main(workspace)
     except Exception:  # noqa: BLE001 - an unverifiable main grants nothing
@@ -3490,6 +3493,7 @@ def _self_registered(
     """True when a commit at ``ref`` that added ``session`` to ``rel`` is that auditor's
     own (its Claude-Session names it, or it carries the auditor trailer), or when that cannot
     be read: an auditor never registers itself (CTO ANSWER AUD-PATCH-ROUTE)."""
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable: self-registered
     try:
         done = roles._git_bounded(
             workspace,
@@ -3541,6 +3545,7 @@ def registered_auditors(
         ref = _verified_grants_ref(workspace)
     if ref is None:
         return {}
+    # nosemgrep: l9.baseline.python.broad-except -- no auditor (fail closed)
     try:
         listing = roles._git_bounded(
             workspace,
@@ -3557,6 +3562,7 @@ def registered_auditors(
         parts = rel.split("/")
         if len(parts) != 4 or parts[3] != "cto-grants.json":
             continue
+        # nosemgrep: l9.baseline.python.broad-except -- unreadable grant names no one
         try:
             shown = roles._git_bounded(workspace, ["show", f"{ref}:{rel}"], deadline, clock)
             document = json.loads(shown.stdout.decode("utf-8")) if shown.returncode == 0 else None

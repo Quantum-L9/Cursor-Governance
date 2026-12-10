@@ -113,6 +113,7 @@ def _load_publish_switch() -> Any:
     if name in sys.modules:
         return sys.modules[name]
     path = _GOV_LIB.parents[1] / "hooks" / "pr_publish_memory_write.py"
+    # nosemgrep: l9.baseline.python.broad-except -- unloadable switch is off
     try:
         spec = importlib.util.spec_from_file_location(name, path)
         if spec is None or spec.loader is None:
@@ -396,6 +397,7 @@ def _relay_roots(workspace: Path) -> list[Path]:
     consumer workspace's roots do not include.
     """
     candidates = list(_shared_workspace_roots(workspace, cap=64) or [workspace])
+    # nosemgrep: l9.baseline.python.broad-except -- Stop hook fail-open
     try:
         candidates.append(Path(mb.find_governance_root()))
     except Exception:  # noqa: BLE001 - fail-open; the workspace roots still count
@@ -410,6 +412,7 @@ def _relay_roots(workspace: Path) -> list[Path]:
 
 def _hosted_carrier_active() -> bool:
     """True when this process's hook carrier is ``hosted`` (ADR-0055)."""
+    # nosemgrep: l9.baseline.python.broad-except -- Stop hook fail-open
     try:
         from ops.memory.hook_carrier import HOSTED, CarrierError, resolve_carrier
     except Exception:  # noqa: BLE001 - Stop-hook contract is fail-open
@@ -422,6 +425,7 @@ def _hosted_carrier_active() -> bool:
 
 def _hosted_transport() -> object | None:
     """One hosted transport for the whole Stop, so the token is fetched once."""
+    # nosemgrep: l9.baseline.python.broad-except -- Stop hook fail-open
     try:
         from ops.memory.hosted_hook_transport import HostedHookTransport
     except Exception:  # noqa: BLE001 - Stop-hook contract is fail-open
@@ -463,6 +467,7 @@ def _flush_claimed(root: Path) -> bool:
     flush was attempted this window, so a record the service keeps failing
     cannot spend a token on every turn. Fail-closed to not flushing.
     """
+    # nosemgrep: l9.baseline.python.broad-except -- Stop hook fail-open
     try:
         from ops.memory.hosted_hook_transport import claim_flush
     except Exception:  # noqa: BLE001 - Stop-hook contract is fail-open
@@ -481,6 +486,7 @@ def _flush_at_close(workspace: Path) -> None:
     """
     if not writes_enabled():
         return
+    # nosemgrep: l9.baseline.python.broad-except -- Stop hook fail-open
     try:
         mb.ensure_importable()
         from ops.memory import relay
@@ -521,6 +527,7 @@ def _relay_gate(workspace: Path, notice_marker: Path | None = None) -> None:
     Fail-open by contract — an unreadable outbox is skipped silently.
     """
 
+    # nosemgrep: l9.baseline.python.broad-except -- Stop hook fail-open
     try:
         mb.ensure_importable()
         from ops.memory import relay
@@ -566,6 +573,7 @@ def _relay_gate(workspace: Path, notice_marker: Path | None = None) -> None:
 
 
 def _relay_notice_marker(contract: dict, session_id: str) -> Path | None:
+    # nosemgrep: l9.baseline.python.broad-except -- Stop hook fail-open
     try:
         return Path(st.receipt_path(contract, f"{session_id}{RELAY_NOTICE_SUFFIX}"))
     except Exception:  # noqa: BLE001 - fail-open; the notice may then repeat

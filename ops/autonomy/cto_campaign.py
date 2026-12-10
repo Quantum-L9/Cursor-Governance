@@ -1220,6 +1220,7 @@ def audit_at_head(repo: str, pr: int, head: str) -> str:
     Read through ``audit_verdict.verify`` (the merge precondition's own reader). An
     unreadable verdict read is ``unknown``, never ``yes``.
     """
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable verdict is unknown
     try:
         import audit_verdict  # noqa: PLC0415 - sibling module
 
@@ -1268,6 +1269,7 @@ def audit_state(repo: str, pr: int, head: str, client: Any = None) -> str:
     """
     import audit_verdict  # noqa: PLC0415 - sibling module
 
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable verdict is reported
     try:
         result = audit_verdict.verify(
             repo, pr, head, client or audit_verdict.GhRestClient(), require_pass=False

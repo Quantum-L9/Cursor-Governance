@@ -265,6 +265,7 @@ def _close_status(roots: list[Path], session_id: str) -> tuple[list[str], list[s
     under its own status. ``.l9/`` is git-excluded in every governed workspace
     (``ops/scripts/lib/session_git_excludes.sh``).
     """
+    # nosemgrep: l9.baseline.python.broad-except -- SessionStart fail-open
     try:
         from ops.graphiti.hydration.session_latches import (
             close_disabled_reason,
@@ -321,6 +322,7 @@ def close_lines(
 def _carrier_lines(namespaces: list[str]) -> list[str]:
     """SessionStart lines for the relay / hosted carrier; empty on a local surface."""
 
+    # nosemgrep: l9.baseline.python.broad-except -- SessionStart fail-open
     try:
         mb.ensure_importable()
         from ops.memory.hook_carrier import HOSTED, RELAY, CarrierError, resolve_carrier

@@ -387,8 +387,8 @@ files:
   sha256: 8f880f6be1df4e0b62f4d04adb855f76d5f38233f385d4dac0ef4c93f56d98ce
   bytes: 17899
 - path: program-execution-controller-template/scripts/pec/runtime.py
-  sha256: fdf070006f4f3ed07d8604734cd821703a6723a9a4c5bcd09dde6110368d2680
-  bytes: 8596
+  sha256: 89f6106b55b50a43cb6f0d814ea55fd305c8a78be9ef1ca1eaa9a06e4733524a
+  bytes: 8669
 - path: program-execution-controller-template/scripts/pec/signals.py
   sha256: 181df8e54d5edd133ba000dc55df46b9459d623085f4d560e142d1f16f4e928b
   bytes: 3010
@@ -694,4 +694,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 229
-  total_bytes: 1424457
+  total_bytes: 1424530

@@ -200,6 +200,7 @@ def _no_live_handoff_delivery(monkeypatch: pytest.MonkeyPatch) -> None:
     transport passes one, or a stub ``gh`` path, explicitly.
     """
     monkeypatch.setenv("L9_FRICTION_INTAKE_REPO", TEST_FRICTION_SINK)
+    # nosemgrep: l9.baseline.python.broad-except -- no module, nothing to guard
     try:
         from ops.reports import handoff_delivery as hd
     except Exception:  # noqa: BLE001 - a tree without the module has nothing to guard
