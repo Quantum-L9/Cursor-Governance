@@ -11,6 +11,8 @@ and whose body declares, on lines of their own::
     Member: [<owner>/<repo>]#<n>@<40-hex sha>          (train verdicts; repeatable)
     Members: #<n>@<sha>, <owner>/<repo>#<n>@<sha>      (the same, comma-separated)
     Required CI at <40-hex sha>: <n>/<m> success       (required on a PASS)
+    Required CI at <40-hex sha>: none declared (stack base)   (instead, when the base
+                                                        declares no required checks; F6)
     Lane spec: <owner>/<repo>:<path>@<40-hex commit>   (required; G27, published on origin)
 
 and, optionally (lane A4, CA-D12, amended in place; a verdict without them is unchanged)::
@@ -29,6 +31,22 @@ and, optionally (lane A4, CA-D12, amended in place; a verdict without them is un
 A PASS that names an ``expect:fail`` audit test (an intentionally failing criterion) or an
 obligation that is FAIL or UNKNOWN is refused: a green verdict never stands on an unmet or unknown
 criterion. ``merge_policy`` re-reads every named audit test at the live head.
+
+The exact grammar of the two lines verdicts most often get wrong (lane AUD-FRICTION, F2).
+The parser is strict: a refused line names the expected form, and
+``audit_verdict.py check <file>`` reports the refusal before the comment is posted.
+
+    AUDIT PASS|FAIL <owner>/<repo>#<n>@<40-hex head sha>     (first line)
+    Auditor: <session or agent id>
+    Required CI at <40-hex sha>: <n>/<m> success
+        <n> of <m> required checks succeeded at that exact sha; <m> > 0; nothing may
+        follow 'success' on the line (put notes on a line of their own).
+    Required CI at <40-hex sha>: none declared (stack base)
+        instead, when the PR's base declares no required checks (a stack base):
+        never '0/0 success'. A PASS stating it is recorded, never green.
+    Lane spec: <owner>/<repo>:<path>@<40-hex commit>
+        one reference, no prose, no URL, no short sha, e.g.
+        Lane spec: Quantum-L9/Cursor-Governance:docs/campaigns/<campaign>/lanes/<LANE>.md@<40-hex>
 
 ``parse_comment`` turns one REST issue-comment object into a ``VerdictRecord``
 (schema ``l9.audit-verdict/v1``, governance/cto-mode/schemas/audit_verdict.schema.json)
@@ -87,6 +105,9 @@ REQUIRED_CI_MALFORMED = "REQUIRED_CI_MALFORMED"
 REQUIRED_CI_MISSING = "REQUIRED_CI_MISSING"
 REQUIRED_CI_SHA_MISMATCH = "REQUIRED_CI_SHA_MISMATCH"
 REQUIRED_CI_NOT_GREEN = "REQUIRED_CI_NOT_GREEN"
+#: AUD-FRICTION F6: the verdict states that the base declares no required checks (a stack
+#: base). Recorded explicitly, and never green: required CI is judged at the default branch.
+REQUIRED_CI_NONE_DECLARED = "REQUIRED_CI_NONE_DECLARED"
 LANE_SPEC_MALFORMED = "LANE_SPEC_MALFORMED"
 LANE_SPEC_MISSING = "LANE_SPEC_MISSING"
 LANE_SPEC_UNPUBLISHED = "LANE_SPEC_UNPUBLISHED"
@@ -159,6 +180,35 @@ _REQUIRED_CI = re.compile(
     r"^[ \t]*Required CI at (?P<sha>[0-9a-f]{40}): "
     r"(?P<passed>[0-9]+)/(?P<total>[0-9]+) success[ \t]*$"
 )
+#: The same line with text after ``success``: still refused, with a message saying so (F2).
+_REQUIRED_CI_TRAILING = re.compile(
+    r"^[ \t]*Required CI at [0-9a-f]{40}: [0-9]+/[0-9]+ success\S*[ \t]*\S"
+)
+#: AUD-FRICTION F6: the explicit statement for a base with no required checks (a stack base).
+_REQUIRED_CI_NONE_DECLARED = re.compile(
+    r"^[ \t]*Required CI at (?P<sha>[0-9a-f]{40}): none declared \(stack base\)[ \t]*$"
+)
+_SHA_IN_LINE = re.compile(r"(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])")
+REQUIRED_CI_FORM = "Required CI at <40-hex sha>: <n>/<m> success"
+REQUIRED_CI_NONE_FORM = "Required CI at <40-hex sha>: none declared (stack base)"
+LANE_SPEC_FORM = "Lane spec: <owner>/<repo>:<path>@<40-hex commit>"
+LANE_SPEC_EXAMPLE = (
+    "Lane spec: Quantum-L9/Cursor-Governance:docs/campaigns/<campaign>/lanes/<LANE>.md@<40-hex>"
+)
+#: The grammar as auditors read it: in this docstring, ``--help`` and the auditor prompt (F2).
+VERDICT_GRAMMAR = f"""\
+    AUDIT PASS|FAIL <owner>/<repo>#<n>@<40-hex head sha>     (first line)
+    Auditor: <session or agent id>
+    {REQUIRED_CI_FORM}
+        <n> of <m> required checks succeeded at that exact sha; <m> > 0; nothing may
+        follow 'success' on the line (put notes on a line of their own).
+    {REQUIRED_CI_NONE_FORM}
+        instead, when the PR's base declares no required checks (a stack base):
+        never '0/0 success'. A PASS stating it is recorded, never green.
+    {LANE_SPEC_FORM}
+        one reference, no prose, no URL, no short sha, e.g.
+        {LANE_SPEC_EXAMPLE}
+"""
 _AUDIT_TESTS_LEAD = re.compile(r"^[ \t]*audit[ \t]+tests[ \t]*:(?P<rest>.*)$", re.I)
 _BULLET = re.compile(r"^[ \t]*[-*][ \t]+")
 _AUDIT_TEST = re.compile(
@@ -214,13 +264,18 @@ class RequiredCi:
     sha: str
     passed: int
     total: int
+    #: AUD-FRICTION F6: the base declares no required checks (``none declared (stack base)``).
+    none_declared: bool = False
 
     @property
     def green(self) -> bool:
-        return self.total > 0 and self.passed == self.total
+        return not self.none_declared and self.total > 0 and self.passed == self.total
 
     def to_dict(self) -> dict[str, Any]:
-        return {"sha": self.sha, "passed": self.passed, "total": self.total}
+        out: dict[str, Any] = {"sha": self.sha, "passed": self.passed, "total": self.total}
+        if self.none_declared:
+            out["none_declared"] = True
+        return out
 
 
 @dataclass(frozen=True)
@@ -410,7 +465,8 @@ def _lane_spec(body: str) -> LaneSpec | Refusal | None:
     if parsed is None:
         return Refusal(
             LANE_SPEC_MALFORMED,
-            f"{value[:120]!r} is not '<owner>/<repo>:<path>@<40-hex commit>'",
+            f"{value[:120]!r} is not a lane-spec reference; write exactly '{LANE_SPEC_FORM}' "
+            f"(one reference, no prose, no URL, no short sha), e.g. '{LANE_SPEC_EXAMPLE}'",
         )
     return LaneSpec(*parsed)
 
@@ -421,15 +477,33 @@ def _required_ci(body: str) -> RequiredCi | Refusal | None:
         return None
     if len(lines) > 1:
         return Refusal(REQUIRED_CI_MALFORMED, "more than one 'Required CI' line")
+    none = _REQUIRED_CI_NONE_DECLARED.match(lines[0])
+    if none:
+        return RequiredCi(none.group("sha"), 0, 0, none_declared=True)
     match = _REQUIRED_CI.match(lines[0])
     if not match:
+        trailing = (
+            "nothing may follow 'success' on the line (put notes on a line of their own); "
+            if _REQUIRED_CI_TRAILING.match(lines[0])
+            else ""
+        )
+        named = _SHA_IN_LINE.search(lines[0])
+        sha = named.group(0) if named else "<40-hex sha>"
         return Refusal(
             REQUIRED_CI_MALFORMED,
-            f"{lines[0].strip()[:120]!r} is not 'Required CI at <40-hex sha>: <n>/<m> success'",
+            f"{lines[0].strip()[:120]!r} is not a required-CI line; {trailing}write exactly "
+            f"'Required CI at {sha}: <n>/<m> success', or 'Required CI at {sha}: none "
+            "declared (stack base)' when the base declares no required checks",
         )
     passed, total = int(match.group("passed")), int(match.group("total"))
     if passed > total:
         return Refusal(REQUIRED_CI_MALFORMED, f"{passed}/{total}: more successes than checks")
+    if total == 0:
+        return Refusal(
+            REQUIRED_CI_MALFORMED,
+            f"{passed}/{total} states no check at all; when the base declares no required "
+            f"checks write exactly '{REQUIRED_CI_NONE_FORM}'",
+        )
     return RequiredCi(match.group("sha"), passed, total)
 
 
@@ -940,6 +1014,12 @@ def verify(
                 REQUIRED_CI_SHA_MISMATCH,
                 f"the PASS at {head_sha} states required CI at {ci.sha}",
             )
+        if ci.none_declared:
+            return Refusal(
+                REQUIRED_CI_NONE_DECLARED,
+                f"the PASS at {head_sha} states required CI: none declared (stack base); "
+                "required CI is judged once the PR targets the default branch",
+            )
         if not ci.green:
             return Refusal(
                 REQUIRED_CI_NOT_GREEN,
@@ -1000,6 +1080,41 @@ class GhRestClient:
         raise RuntimeError(f"{repo}#{pr} has more than {self.max_pages} pages of comments")
 
 
+def main(argv: Sequence[str] | None = None) -> int:
+    """``--help`` prints the verdict grammar; ``check FILE`` parses a verdict body locally."""
+    import argparse  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(
+        prog="audit_verdict.py",
+        description="Audit verdict record (lane G20): check a verdict body before posting it.",
+        epilog="Verdict grammar:\n" + VERDICT_GRAMMAR,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sub = parser.add_subparsers(dest="command")
+    check = sub.add_parser("check", help="parse a verdict body (a file, or - for stdin)")
+    check.add_argument("file")
+    args = parser.parse_args(argv)
+    if args.command != "check":
+        parser.print_help()
+        return 0
+    body = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+    line = _VERDICT_LINE.match(_first_line(body))
+    repo, pr = (line.group("repo"), int(line.group("pr"))) if line else ("owner/repo", 1)
+    result = parse_comment(
+        {
+            "id": 1,
+            "created_at": "1970-01-01T00:00:00Z",
+            "issue_url": f"https://api.github.com/repos/{repo}/issues/{pr}",
+            "body": body,
+        }
+    )
+    if isinstance(result, Refusal):
+        print(json.dumps({"ok": False, "reason": result.reason, "detail": result.detail}))
+        return 1
+    print(json.dumps({"ok": True, "record": result.to_dict()}, sort_keys=True))
+    return 0
+
+
 __all__ = [
     "OBLIGATIONS",
     "SCHEMA",
@@ -1020,3 +1135,7 @@ __all__ = [
     "validate_record",
     "verify",
 ]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
