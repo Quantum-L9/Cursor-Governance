@@ -1,0 +1,386 @@
+{
+ "schema": "first-light.observation-scope/v2",
+ "scope_rule": "admitted repository_registry lifecycle == current, minus explicit operator decisions",
+ "registry": {
+  "artifact_id": "l9.repository-registry/global@1",
+  "admitted_release": "docs/semantic-foundation/v3.48.0",
+  "commit": "a54511517fcccf91cdd08f3ab8ab9cd33cd035a8",
+  "sha256": "ee2d03e6d4fc80184e5d428888db026fc4b12a013c44950e8752a129cf595afd",
+  "read_from": "origin/main"
+ },
+ "in_scope": [
+  {
+   "repository": ".github",
+   "registry_id": "dot-github",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "Cognitive.Engine.Graphs",
+   "registry_id": "cognitive-engine-graphs",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "Constellation.Gate",
+   "registry_id": "constellation-gate",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "Cursor-Governance",
+   "registry_id": "cursor-governance",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "Deckhouse",
+   "registry_id": "deckhouse",
+   "admitted_lifecycle": "current",
+   "freeze_status": "EMPTY_OR_UNREADABLE"
+  },
+  {
+   "repository": "DeckhouseOdoo",
+   "registry_id": "deckhouseodoo",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "Enrichment.Inference.Engine",
+   "registry_id": "enrichment-inference-engine",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "Gate_SDK",
+   "registry_id": "gate-sdk",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "Governance-Active",
+   "registry_id": "governance-active",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "IB-Founderos-Runtime",
+   "registry_id": "ib-founderos-runtime",
+   "admitted_lifecycle": "current",
+   "freeze_status": "EMPTY_OR_UNREADABLE"
+  },
+  {
+   "repository": "IB-IdentityOS",
+   "registry_id": "ib-identityos",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "IdeaOS",
+   "registry_id": "ideaos",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "L9-Ops-MCP",
+   "registry_id": "l9-ops-mcp",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "L9-Prompt-Generator",
+   "registry_id": "l9-prompt-generator",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "LLM-Router",
+   "registry_id": "llm-router",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "Mack-5.0",
+   "registry_id": "mack-5-0",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "Quantum-Website-Cursor",
+   "registry_id": "quantum-website-cursor",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "SEO-Bot",
+   "registry_id": "seo-bot",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "SM-MicroBidLocal",
+   "registry_id": "sm-microbidlocal",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "SplitWisely.ai",
+   "registry_id": "splitwisely-ai",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "SustainabilitySolutions1",
+   "registry_id": "sustainabilitysolutions1",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "Website-Bot",
+   "registry_id": "website-bot",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "clawdbot",
+   "registry_id": "clawdbot",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "emma_v1.0",
+   "registry_id": "emma-v1-0",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "igorbot",
+   "registry_id": "igorbot",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "infisical-config",
+   "registry_id": "infisical-config",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-assurance",
+   "registry_id": "l9-assurance",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-ci-core",
+   "registry_id": "l9-ci-core",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-ci-debt-intelligence",
+   "registry_id": "l9-ci-debt-intelligence",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-ci-debt-lsp",
+   "registry_id": "l9-ci-debt-lsp",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-ci-debt-resolver",
+   "registry_id": "l9-ci-debt-resolver",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-ci-sdk",
+   "registry_id": "l9-ci-sdk",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-codegen",
+   "registry_id": "l9-codegen",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-cognitive-runtime",
+   "registry_id": "l9-cognitive-runtime",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-conformance",
+   "registry_id": "l9-conformance",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-constellation-ingest",
+   "registry_id": "l9-constellation-ingest",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-constellation-topology",
+   "registry_id": "l9-constellation-topology",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-cto",
+   "registry_id": "l9-cto",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-dependency-template",
+   "registry_id": "l9-dependency-template",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-deploy",
+   "registry_id": "l9-deploy",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-devpack-compiler",
+   "registry_id": "l9-devpack-compiler",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-goose",
+   "registry_id": "l9-goose",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-graphiti-memory",
+   "registry_id": "l9-graphiti-memory",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-harness",
+   "registry_id": "l9-harness",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-meta-injector",
+   "registry_id": "l9-meta-injector",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-node-chain-of-search",
+   "registry_id": "l9-node-chain-of-search",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-node-template",
+   "registry_id": "l9-node-template",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-observability-core",
+   "registry_id": "l9-observability-core",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-pr-repair",
+   "registry_id": "l9-pr-repair",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-repo-template",
+   "registry_id": "l9-repo-template",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-semantic-compiler-engine",
+   "registry_id": "l9-semantic-compiler-engine",
+   "admitted_lifecycle": "current",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-state",
+   "registry_id": "l9-state",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "l9-wip",
+   "registry_id": "l9-wip",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "odoo-enterprise",
+   "registry_id": "odoo-enterprise",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "openclaw",
+   "registry_id": "openclaw",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "platform-state-service",
+   "registry_id": "platform-state-service",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "quantum-dashboard",
+   "registry_id": "quantum-dashboard",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "safehavenrr-site",
+   "registry_id": "safehavenrr-site",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  },
+  {
+   "repository": "venture-forge-toolbox",
+   "registry_id": "venture-forge-toolbox",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  }
+ ],
+ "out_of_scope_by_admitted_lifecycle": [
+  {
+   "repository": "golden-repo",
+   "registry_id": "golden-repo",
+   "admitted_lifecycle": "retired",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT"
+  }
+ ],
+ "out_of_scope_by_operator_decision": [
+  {
+   "repository": "L9_Original_Repo",
+   "registry_id": "l9-original-repo",
+   "admitted_lifecycle": "current",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "operator_decision": "Operator decision 2026-12-09: retired, not part of the active constellation. Registry retirement is candidate Quantum-L9/.github#348 (v3.57.0), not admitted."
+  }
+ ],
+ "hosted_but_unregistered": [],
+ "registered_but_not_hosted": []
+}
