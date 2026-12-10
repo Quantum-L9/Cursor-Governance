@@ -570,6 +570,27 @@ def publish_campaign(
         raise PublicationError(
             "NOTHING_TO_PUBLISH", f"{branch} carries no commit ahead of {base_ref}"
         )
+    # Commits ahead are not a change: a head whose tree equals the base, or
+    # equals the source the campaign was built on, publishes nothing new. The
+    # second is the duplicate: memory#307 republished another open PR's head
+    # because the campaign added nothing to it (PE-HARDEN W1-2).
+    source_revision = str(source.get("source_revision") or "")
+    for other, meaning in (
+        (base_ref, f"the same tree as {base_ref}"),
+        (source_revision, f"nothing over its source {source_revision[:12]}; it would duplicate it"),
+    ):
+        same = _git(run, workspace, "diff", "--quiet", other, head)
+        if same.returncode == 0:
+            raise PublicationError(
+                "NOTHING_TO_PUBLISH", f"{branch} at {head[:12]} carries {meaning}"
+            )
+        if same.returncode != 1:
+            # An unreadable comparison proves nothing either way: fail closed.
+            raise PublicationError(
+                "INTEGRATION_HEAD_UNRESOLVED",
+                f"cannot compare {branch} at {head[:12]} with {other}: "
+                f"{(same.stderr or '').strip()[:300]}",
+            )
 
     program = program_identity(blueprint)
     write_intent(
