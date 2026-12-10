@@ -297,8 +297,8 @@ already settles it, resolve it, record it, and never escalate it for confirmatio
 - **Ready to merge.** A ready-to-merge line stands only when
   `cto_campaign.py ready-check --repo <r> --pr <n>` reports READY: an `AUDIT PASS` comment
   at the live head and required CI green there.
-- **Cross-engine claims.** The auditor verifies each cross-engine wire claim against the
-  peer's code at its pinned SHA.
+- **Cross-engine claims.** Owned by the auditor's launch prompt
+  (`cto_mode.py` `AUDIT_VERDICT_INSTRUCTION`); the CTO relays no paraphrase of a peer's wire.
 
 **Time.** Every timestamp you show the operator is America/New_York, labelled `EST`, or
 `EDT` under daylight saving. Status lines, reports, briefs and wakeup notices all follow

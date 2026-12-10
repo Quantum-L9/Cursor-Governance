@@ -570,6 +570,10 @@ def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     assert "CTO-STATUS: idle" in text
     assert "never rebase or force-push" in text
     assert "Do not subscribe to" not in text
+    # CTO-DEDUP: the brief points at the child prompt's OWN YOUR PR, which owns the method.
+    briefs = " ".join(protocol["child_brief_must_include"])
+    assert "owned by child_system_prompt OWN YOUR PR" in briefs
+    assert "Subscribe to your PR's activity at publication" in text
     check_in = " ".join(protocol["check_in"])
     assert "CTO REMEDIATE" in check_in
     assert "Never push to a lane's branch" in check_in
@@ -742,8 +746,11 @@ def test_audit_runs_alongside_ci_and_ready_is_reported_on_arrival() -> None:
         "never launch a subagent or another session to review for you"
         in (protocol["child_system_prompt"])
     )
-    # A pure merge of the base carries the verdict only when the trees prove it.
-    assert "git merge-tree --write-tree B A" in audit
+    # A pure merge of the base carries the verdict only when the proof holds; CTO-DEDUP: the
+    # proof is merge_policy.py's and the auditor's method is its launch prompt's, by reference.
+    assert "ops/autonomy/merge_policy.py (PR-P B2) owns what proves a" in audit
+    assert "AUDIT_VERDICT_INSTRUCTION" in audit
+    assert "never against the CTO's relay" in cto_mode.AUDIT_VERDICT_INSTRUCTION
     assert "without re-auditing" in audit
     assert "Any other new head is audited again" in audit
     assert "never held for a check-in or batched" in audit
