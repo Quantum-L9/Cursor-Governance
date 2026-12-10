@@ -490,3 +490,59 @@ def test_audit_a_write_through_a_trusted_modules_reexport_is_refused(
 
 
 # AUDITOR-SECTION-9-END
+
+
+# AUDITOR-SECTION-10-BEGIN (audit of #1740 @894309ad3547c937fdf2e972e4af29aa078fd53b, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). A one-segment call on a trusted module is allowed, and its
+# result is trusted. `decimal` is on _TRUSTED_MODULES, but it is not pure: it keeps a
+# process-wide arithmetic context. `decimal.getcontext()` returns that shared context, and
+# `decimal.setcontext(...)` replaces it. A builder test placed before the section changes the
+# precision every Decimal operation uses, including the one an auditor helper relies on.
+
+DEC_HELPED = "tests/ops/test_decimal_helped.py"
+DEC_HELPER = (
+    "from decimal import Decimal\n\n\ndef _total(a: str, b: str) -> Decimal:\n"
+    "    return Decimal(a) + Decimal(b)\n"
+)
+DEC_SECTION = (
+    "# AUDITOR-SECTION-BEGIN\n"
+    "def test_auditor_total_is_exact() -> None:\n"
+    "    assert _total('0.55', '0.55') == Decimal('1.10')\n"
+    "# AUDITOR-SECTION-END\n"
+)
+
+
+@pytest.fixture
+def dec_helped(tmp_path: Path) -> Path:
+    root = tmp_path / "dec_helped"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "agent@example.invalid")
+    _git(root, "config", "user.name", "agent")
+    _commit(root, DEC_HELPED, DEC_HELPER, "test: builder helper")
+    _commit(root, DEC_HELPED, DEC_HELPER + "\n\n" + DEC_SECTION, AUDITOR_MESSAGE)
+    return root
+
+
+@pytest.mark.parametrize(
+    "builder",
+    [
+        "import decimal\n\n\ndef test_builder_first() -> None:\n"
+        "    context = decimal.getcontext()\n"
+        "    context.prec = 1\n",
+        "import decimal\n\n\ndef test_builder_first() -> None:\n"
+        "    decimal.setcontext(decimal.Context(prec=1))\n",
+    ],
+    ids=["getcontext-prec", "setcontext"],
+)
+def test_audit_a_trusted_modules_shared_state_is_not_trusted(
+    dec_helped: Path, builder: str
+) -> None:
+    current = _current(dec_helped, DEC_HELPED)
+    marker = "# AUDITOR-SECTION-BEGIN\n"
+    text = current.replace(marker, builder + "\n\n" + marker, 1)
+    assert text != current
+    assert not _write(dec_helped, DEC_HELPED, text).allow
+
+
+# AUDITOR-SECTION-10-END
