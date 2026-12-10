@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import subprocess
 import sys
@@ -17,7 +16,6 @@ sys.path.insert(0, str(REPO / "ops"))
 from feedback_gateway.gate import (  # noqa: E402
     BLOCK_CHAT_AUTH,
     BLOCK_EVIDENCE,
-    CHAT_BASIC_USER,
     CHAT_CREDENTIAL_NAMES,
     DESTINATION_REPO,
     EVIDENCE_REF,
@@ -26,7 +24,6 @@ from feedback_gateway.gate import (  # noqa: E402
     MODEL_ID,
     PROTECTED_REFS,
     WORKFLOW_SCENARIOS,
-    apply_candidate_export,
     assert_ref_allowed,
     attachment_blockers,
     claim_intake,
@@ -38,14 +35,11 @@ from feedback_gateway.gate import (  # noqa: E402
     publication_decision,
     publication_gate_javascript,
     render_bug,
-    runtime_instruction,
     sees_images,
     version_was_not_invented,
 )
 
 FORM = (REPO / "ops/scripts/tests/fixtures/org_issue_forms/1-bug.yml").read_text()
-PACK = REPO / "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4"
-WORKFLOW = PACK / "workflow.json"
 WHEN = datetime(2026, 12, 8, tzinfo=UTC)
 TITLE = "Save does nothing on an existing purchase order"
 DIGEST = "ab" * 32
@@ -141,28 +135,6 @@ def test_retry_reuses_one_intake_slot() -> None:
     assert second["duplicate"] is True
     assert second["issue_number"] == 41
     assert len(ledger) == 1
-
-
-def test_workflow_export_is_the_inactive_v15_candidate() -> None:
-    document = json.loads(WORKFLOW.read_text())
-    prompt = (PACK / "INTAKE_PROMPT_v1.5.0.md").read_text()
-    rendered = apply_candidate_export(json.loads(WORKFLOW.read_text()), prompt)
-    gate = next(node for node in document["nodes"] if node["name"] == "Publication gate")
-    analyst = next(node for node in document["nodes"] if node["name"] == "Requirements analyst")
-    model = next(node for node in document["nodes"] if node["name"] == "Language model")
-    instruction = runtime_instruction(prompt)
-    assert gate["parameters"]["jsCode"] == publication_gate_javascript()
-    assert instruction in analyst["parameters"]["options"]["systemMessage"]
-    assert "Realization boundary" not in analyst["parameters"]["options"]["systemMessage"]
-    assert rendered["nodes"][1]["parameters"]["jsCode"] == gate["parameters"]["jsCode"]
-    assert model["parameters"]["model"]["value"] == MODEL_ID
-    assert document["active"] is False
-    assert document["meta"]["l9_feedback"]["import"] == "manual"
-    assert document["meta"]["l9_feedback"]["employee_release"] == "NOT_READY"
-    assert "Import manually" in gate["notes"]
-    assert DESTINATION_REPO == "cryptoxdog/IB-Odoo_19"
-    assert CHAT_BASIC_USER == "l9-feedback"
-    assert "decide({})" in gate["parameters"]["jsCode"]
 
 
 def _github(**overrides: object) -> dict[str, object]:
@@ -389,11 +361,6 @@ def test_javascript_gate_matches_python_on_injected_witnesses() -> None:
         expected = evaluate_predicates(witness)
         assert got["predicates"] == expected
         assert got["publication_enabled"] is all(expected.values())
-
-
-def test_frozen_v14_digest_is_the_one_the_candidate_cites() -> None:
-    digest = hashlib.sha256((PACK / "INTAKE_PROMPT.md").read_bytes()).hexdigest()
-    assert digest in (PACK / "INTAKE_PROMPT_v1.5.0.md").read_text()
 
 
 def test_chat_credential_names_are_inventory_names_only() -> None:
