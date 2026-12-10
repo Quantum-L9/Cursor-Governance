@@ -300,3 +300,55 @@ def test_audit_compiled_validations_name_the_criteria_verify_checks(tmp_path: Pa
 
 
 # AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (audit of #1803 @9da8e6ef674a3180f689be62dcf728ea9bd17dd9, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). The verify half (#1782 @282af030, `verify_attempt`)
+# loads `runtime/program-lock.json` and reads `lock.tasks[<id>].validation[].acceptance_ids`.
+# The program lock is built from the Task Cards by `pec.blueprint.build_program_lock`, so
+# the binding must survive that build where the gate reads it, not only in TASK_CARDS.yaml.
+
+
+def test_audit_the_program_lock_carries_acceptance_ids_where_verify_reads_them(
+    tmp_path: Path,
+) -> None:
+    src = _template()
+    source = tmp_path / "CAMPAIGN_SOURCE.yaml"
+    source.write_text(yaml.safe_dump(src, sort_keys=False), encoding="utf-8")
+    proof = tmp_path / "stack-proof.json"
+    proof.write_text(
+        json.dumps(
+            {
+                "schema": "l9.program-execution.stack-proof.v1",
+                "campaign_id": src["metadata"]["campaign_id"],
+                "status": "pass",
+                "tools": [],
+                "fetched_at": "2026-12-09T00:00:00Z",
+                "validator": {"ok": True, "errors": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    CCS.compile_source(source, tmp_path / "blueprint", stack_proof=proof)
+    scripts = PE_ROOT / "core/program-execution-controller-template/scripts"
+    sys.path.insert(0, str(scripts))
+    try:
+        from pec.blueprint import build_program_lock
+    finally:
+        sys.path.remove(str(scripts))
+    lock = build_program_lock(tmp_path / "blueprint")
+    task = next(item for item in lock["tasks"] if item["id"] == "TASK-001")
+    expected: dict[str, set[str]] = {}
+    for row in src["tasks"][0]["acceptance"]:
+        for ref in row.get("validation_ids") or []:
+            expected.setdefault(ref, set()).add(row["id"])
+    # Exactly the read in #1782's verify_attempt: lock task -> "validation" entries.
+    read = {
+        entry.get("id"): set(entry.get("acceptance_ids") or [])
+        for entry in task.get("validation") or []
+        if isinstance(entry, dict)
+    }
+    assert {key: read.get(key, set()) for key in expected} == expected, sorted(task)
+
+
+# AUDITOR-SECTION-2-END

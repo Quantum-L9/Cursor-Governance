@@ -348,8 +348,8 @@ files:
   sha256: 906ae53d09632b9b0a9501c0d209ad47218d6e43d0e6e6a69a3ed86c7d7e3ec3
   bytes: 8576
 - path: program-execution-controller-template/scripts/pec/blueprint.py
-  sha256: f036839ffc5f4a2034097c1e6b377e28b6f7a07163f70872634a4a896928611f
-  bytes: 27540
+  sha256: 7bf75ebf4aa8d980d4b94074cc5bb70232c3440edea18503a605274a55936780
+  bytes: 28007
 - path: program-execution-controller-template/scripts/pec/cli.py
   sha256: 2ce31b9bc6f0f8eef505940dc31a0e655481c626abb794f8f3974e7493dc30ff
   bytes: 27521
@@ -688,4 +688,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 227
-  total_bytes: 1403417
+  total_bytes: 1403884
