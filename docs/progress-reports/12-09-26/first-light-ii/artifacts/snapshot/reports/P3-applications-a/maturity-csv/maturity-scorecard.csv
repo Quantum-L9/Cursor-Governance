@@ -1,0 +1,17 @@
+subject_id,score,maximum_score,band,architecture_decisions,ci_workflow,dependencies,documentation,evidence_confidence,governance,package_manifest
+repo:Quantum-L9/.github,60,100,emerging,15,20,0,10,0,15,0
+repo:Quantum-L9/DeckhouseOdoo,45,100,emerging,0,20,0,10,0,15,0
+repo:Quantum-L9/Enrichment.Inference.Engine,85,100,mature,15,20,10,10,0,15,15
+repo:Quantum-L9/Gate_SDK,45,100,emerging,0,20,0,10,0,15,0
+repo:Quantum-L9/IB-IdentityOS,10,100,nascent,0,0,0,10,0,0,0
+repo:Quantum-L9/IdeaOS,50,100,emerging,0,0,10,10,0,15,15
+repo:Quantum-L9/L9_Original_Repo,60,100,emerging,0,20,0,10,0,15,15
+repo:Quantum-L9/SM-MicroBidLocal,45,100,emerging,0,20,0,10,0,0,15
+repo:Quantum-L9/SustainabilitySolutions1,25,100,nascent,0,0,0,10,0,0,15
+repo:Quantum-L9/clawdbot,25,100,nascent,0,0,0,10,0,15,0
+repo:Quantum-L9/emma_v1.0,30,100,nascent,0,20,0,10,0,0,0
+repo:Quantum-L9/l9-ci-core,75,100,mature,15,20,0,10,0,15,15
+repo:Quantum-L9/l9-ci-sdk,75,100,mature,15,20,0,10,0,15,15
+repo:Quantum-L9/l9-constellation-topology,85,100,mature,15,20,10,10,0,15,15
+repo:Quantum-L9/l9-meta-injector,75,100,mature,15,20,0,10,0,15,15
+repo:Quantum-L9/quantum-dashboard,25,100,nascent,0,0,0,10,0,0,15
