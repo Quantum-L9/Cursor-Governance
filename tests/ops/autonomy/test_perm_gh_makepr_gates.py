@@ -24,6 +24,7 @@ every one of these commands. This module pins:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -54,20 +55,43 @@ def _git(*args: str, cwd: Path = REPO) -> str:
 BASELINE = "b082b426c790b0c783c8cd0d6c4e47b265b144b3"
 
 #: The template exactly as it stood at BASELINE. CI checks out shallow clones
-#: (the central Core Analyze job, merge groups), where BASELINE is not an
-#: object, so `git show BASELINE:...` exits 128. The baseline is read from this
-#: committed copy instead; test_baseline_fixture_matches_the_revision proves the
-#: copy against the revision wherever the revision is present.
+#: (push runs, the central Core Analyze job, merge groups), where BASELINE is not
+#: an object, so `git show BASELINE:...` exits 128. The baseline is read from this
+#: committed copy instead, and every read proves the copy from its own bytes.
 BASELINE_FIXTURE = (
     Path(__file__).resolve().parent / "perm_gh_makepr_baseline" / "settings.template.b082b426.json"
 )
+
+#: Git blob id of TEMPLATE_REL at BASELINE (`git rev-parse BASELINE:TEMPLATE_REL`).
+#: A blob id is sha1("blob <size>\0" + bytes), so the fixture is proven against
+#: the revision from its bytes alone, with no git history in the clone.
+BASELINE_BLOB = "cb6088c8c196c10c3ce048d8d83f3117783c9242"
+
+
+def _blob_id(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+
+
+def _baseline_bytes() -> bytes:
+    """The fixture's bytes, refused loudly unless they are the template at BASELINE.
+
+    Every baseline comparison reads through here, so an edited or emptied fixture
+    fails each test that uses it instead of making the loosening check vacuous.
+    """
+    data = BASELINE_FIXTURE.read_bytes()
+    actual = _blob_id(data)
+    assert actual == BASELINE_BLOB, (
+        f"{BASELINE_FIXTURE.name} is not the template at {BASELINE[:9]}: "
+        f"blob {actual} != {BASELINE_BLOB}"
+    )
+    return data
 
 
 def _template(ref: str | None = None) -> dict:
     if ref is None:
         return json.loads((REPO / TEMPLATE_REL).read_text(encoding="utf-8"))
     assert ref == BASELINE, ref
-    return json.loads(BASELINE_FIXTURE.read_text(encoding="utf-8"))
+    return json.loads(_baseline_bytes().decode("utf-8"))
 
 
 def _has_object(rev: str) -> bool:
@@ -80,14 +104,14 @@ def _has_object(rev: str) -> bool:
 
 
 def test_baseline_fixture_matches_the_revision() -> None:
-    if not _has_object(BASELINE):
-        pytest.skip(
-            f"{BASELINE} is not in this clone (shallow checkout); the fixture is "
-            "proven against it in every full clone, including the developer's"
-        )
-    assert BASELINE_FIXTURE.read_text(encoding="utf-8") == _git(
-        "show", f"{BASELINE}:{TEMPLATE_REL}"
-    )
+    """Proven from the fixture's bytes in every clone; never skipped.
+
+    Where BASELINE is present (a full clone), the pinned blob id is also checked
+    against the revision itself, so the pin cannot drift from the history.
+    """
+    assert _blob_id(_baseline_bytes()) == BASELINE_BLOB
+    if _has_object(BASELINE):
+        assert _git("rev-parse", f"{BASELINE}:{TEMPLATE_REL}").strip() == BASELINE_BLOB
 
 
 def test_the_make_pr_forms_are_allowed_and_were_not_before() -> None:
