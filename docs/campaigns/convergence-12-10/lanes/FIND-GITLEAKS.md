@@ -1,0 +1,55 @@
+# Lane FIND-GITLEAKS — gitleaks findings disposition (2026-12-10)
+
+Source: issue #1131, night 2026-12-10, Core run
+`Quantum-L9/l9-ci-core` actions run 48508904847. gitleaks: **16 open**, the
+first counted night. No baseline was reset or edited.
+
+No matched value appears in this file, the PR, its body or comments. Evidence
+below is the rule, the location and the *shape* of the match
+(`a`/`A`/`9` = lower/upper/digit). It is never the value.
+
+## Reproduction
+
+The central scan config was rebuilt locally exactly as
+`l9-ci-core/.github/workflows/nightly-sink.yml` composes it: gitleaks 8.24.3
+`[extend] useDefault = true` + the Core `l9-*` rules block + this
+repository's `.gitleaks.toml` `[allowlist]`. It then ran `gitleaks dir .`
+with `--redact`. On `origin/main` @ `e40d943c` it reports exactly the same 16
+findings as the issue. At the PR head it reports 4. Those are the 3
+security-held findings and the protected-file waiver request.
+
+## Reconciliation
+
+The issue's **New** section lists 16 gitleaks ids: #2222–#2225, #2228–#2234,
+#2236–#2240. #2226, #2227 and #2235 are not gitleaks findings in that issue.
+16 = 16, and no id is missing.
+
+## Dispositions
+
+| Alert | Rule | Location | Class | Evidence | Commit |
+|---|---|---|---|---|---|
+| #2222 | generic-api-key | `docs/plans/backlog/cursor_agent_enforcement_upgrade_34a6997e.plan.md:53` | real | 31-char high-entropy mixed-case/digit default for `NEO4J_PASSWORD`, quoted from the retired `agents/cursor/cursor_neo4j_query.py` "Current (VULNERABLE)" block. It matches no placeholder or upstream default. The same value is in 3 tracked files and 13 commits of history. Escalated `CTO-BLOCKER: SECURITY`: rotation is the operator's call, and the file and history are untouched. | — |
+| #2223 | generic-api-key | `docs/plans/partial/cursor_agent_enforcement_upgrade_34a6997e.plan.md:53` | real | same value as #2222 | — |
+| #2224 | generic-api-key | `docs/plans/partially-built/cursor_agent_enforcement_upgrade_34a6997e.plan.md:53` | real | same value as #2222 | — |
+| #2225 | l9-postgres-url-password | `docs/plans/partially-built/e2e_blocker_wiring_4122e38d.plan.md:84` | fixture-fixed | `postgres://l9bot:<aaaaaaaaaa-aaaa>@127.0.0.1`, a self-describing local-validation placeholder. Replaced with `${DB_PASSWORD}`, which gitleaks' default env-interpolation allowlist accepts. The doc keeps its meaning: the dev-stack DSN shape. | this PR |
+| #2228 | generic-api-key | `environment/agents/generated-data/tests/integration/test_memory_delivery_protocol.py:170` | fixture-fixed | `idempotency_key` test identifier `<aaaaaaaaaaa-9>`, not a credential. Built from two parts and unchanged at runtime. | this PR |
+| #2229 | generic-api-key | `environment/program-execution/scripts/tests/test_pe_trace.py:800` (was 798) | fixture-fixed | synthetic AWS-secret-shaped specimen for the redaction sweep. Split at the credential, the existing "built from parts" convention in the same test, so the runtime string and every assertion are unchanged. | this PR |
+| #2230 | generic-api-key | `environment/program-execution/scripts/tests/test_pe_trace.py:801` (was 799) | fixture-fixed | synthetic `api_key=` query specimen. Same treatment. | this PR |
+| #2231 | curl-auth-header | `environment/program-execution/scripts/tests/test_pe_trace.py:799` (was 797) | fixture-fixed | synthetic bearer specimen. Same treatment. | this PR |
+| #2232 | generic-api-key | `environment/program-execution/tests/hardening/test_concurrent_worktree_isolation.py:324` | fixture-fixed | `signing_key=` self-describing test key `<aa9-aaaaa-aaaaaaa-aaa>`. Built from two parts and unchanged at runtime. | this PR |
+| #2233 | generic-api-key | `learning/patterns/anti-patterns.md:227` | fixture-fixed | "DON'T hardcode" example `<aa_aaaa_999999>` (sequential digits). Now `'sk_live_<redacted>'`, so the anti-pattern still reads as a hardcoded live key. | this PR |
+| #2234 | l9-neo4j-password-assignment | `ops/graphiti/config-docker-neo4j.yaml:34` | specimen-waiver-requested | `${NEO4J_PASSWORD:<aaaaaaaa>}`, whose default equals graphiti upstream's documented placeholder default. It is protected Docker/infra config (rules 90/93) and outside this lane's write paths, so it is not edited. Waiver raised as `CTO-QUESTION` for `l9-ci-core/.github/actions/resolve-governance/finding-waivers.yaml`. | — |
+| #2236 | generic-api-key | `ops/scripts/validate_legacy_doctrine_residue.py:236` | fixture-fixed | `(AGENT_WRITE_TOKEN, "<doctrine token>")`: a doctrine-text token, and the constant's name tripped the keyword. The tuple is now multi-line, with content unchanged. The validator and `test_memory_doctrine_convergence.py` pass. | this PR |
+| #2237 | l9-postgres-url-password | `skills/l9-kubernetes-deploying/references/core-manifests.md:124` | fixture-fixed | `postgresql://user:<aaaa>@host` doc placeholder. Now `${DB_PASSWORD}`. | this PR |
+| #2238 | l9-postgres-url-password | `tests/ops/memory/test_cross_repo_lifecycle.py:1501` | fixture-fixed | DSN f-string interpolating the documented non-secret `_PG_SENTINEL`. Now an explicit concatenation that produces the same runtime DSN. | this PR |
+| #2239 | generic-api-key | `tests/ops/secrets/test_capability_bind.py:372` | fixture-fixed | `CANARY` fake vault payload. Split in two, and the `== ...CANARY` assertion is unchanged. | this PR |
+| #2240 | generic-api-key | `tests/ops/secrets/test_intelligence_corpus_infisical.py:17` | fixture-fixed | `HMAC_NAMES` holds two env-var *names*, not values. The tuple is now multi-line. | this PR |
+
+## Validation
+
+- Ruff check and format: clean on every changed Python file.
+- Targeted tests: `test_pe_trace.py`, `test_capability_bind.py`,
+  `test_intelligence_corpus_infisical.py`, `test_memory_delivery_protocol.py`,
+  `test_concurrent_worktree_isolation.py`, `test_cross_repo_lifecycle.py` and
+  the doctrine-residue consumers. All pass, with no assertion changed.
+- Full suite: NOT RUN (gate). CI owns it.

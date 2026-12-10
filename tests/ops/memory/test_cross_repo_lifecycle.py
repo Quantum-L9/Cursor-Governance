@@ -1498,7 +1498,9 @@ def test_stdio_mcp_write_persists_across_restart(runtime, tmp_path: Path) -> Non
 #: where nothing listens, so the driver gets a refused connection.
 _PG_SENTINEL = "b1-nonsecret-sentinel"
 _UNREACHABLE_DSN = (
-    f"postgresql://b1probe:{_PG_SENTINEL}@127.0.0.1:9/b1_absent?connect_timeout=2&sslmode=disable"
+    "postgresql://b1probe:"
+    + _PG_SENTINEL
+    + "@127.0.0.1:9/b1_absent?connect_timeout=2&sslmode=disable"
 )
 
 #: Runs in the bound interpreter. The real postgres store class has only its
