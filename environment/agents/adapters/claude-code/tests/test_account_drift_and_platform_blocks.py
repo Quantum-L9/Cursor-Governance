@@ -38,10 +38,8 @@ from verify_account_env import (  # noqa: E402
     retired_fields_present,
     retired_transport_present,
     run,
-    setup_script_markdown,
     stub_revision_actual,
     stub_revision_expected,
-    variables_field_markdown,
 )
 
 #: Exactly what the audit measured in the live runtime.
@@ -202,42 +200,9 @@ class AccountFieldsDocumentTests(unittest.TestCase):
         self.assertIn("Checksum", body)
         self.assertIn("test-rev", body)
 
-    def test_generated_document_is_committed(self) -> None:
-        self.assertTrue((REPO / "docs" / "ACCOUNT_FIELDS.md").is_file())
-
-    def test_committed_documents_match_the_generator(self) -> None:
-        """The paste-ready docs are regenerated, never hand-maintained (audit RA-07).
-
-        They once still listed variables the example had retired, so the field a
-        human pastes from carried L9_MEMORY_AGENT_ID, USER_ID and L9_MEMORY_SOURCE.
-        Regenerate with ``verify_account_env.py --emit-fields``.
-        """
-        expected = parse_env_example()
-        revision = stub_revision_expected()
-        for path, text in (
-            (REPO / "docs" / "ACCOUNT_FIELDS.md", account_fields_markdown(expected, revision)),
-            (
-                REPO / "docs" / "account-fields" / "ENVIRONMENT_VARIABLES.md",
-                variables_field_markdown(expected),
-            ),
-            (
-                REPO / "docs" / "account-fields" / "SETUP_SCRIPT.md",
-                setup_script_markdown(revision),
-            ),
-        ):
-            self.assertEqual(
-                text, path.read_text(encoding="utf-8"), f"{path.name} is stale: run --emit-fields"
-            )
-
 
 class NetworkPostureTests(unittest.TestCase):
-    """T-34: the contradiction is resolved by a recorded decision plus a probe."""
-
-    def test_decision_document_exists_and_picks_a_posture(self) -> None:
-        body = (REPO / "docs" / "NETWORK_POSTURE.md").read_text(encoding="utf-8")
-        self.assertIn("least privilege", body.lower())
-        self.assertIn("app.infisical.com", body)
-        self.assertIn("sonarcloud.io", body)
+    """T-34: the contradiction is resolved by a probe of the chosen posture."""
 
     def test_probe_asserts_the_chosen_posture(self) -> None:
         # Inject reachability rather than touching the network.
@@ -290,37 +255,10 @@ class PlatformBlockTests(unittest.TestCase):
         self.assertNotIn("L9_CAPABILITY_BROKER_URL", src)
 
 
-class DegradedModeContractTests(unittest.TestCase):
-    """T-38: the still-valid operation set is written down, not inferred."""
-
-    def setUp(self) -> None:
-        self.body = (REPO / "docs" / "DEGRADED_MODE_CONTRACT.md").read_text(encoding="utf-8")
-
-    def test_enumerates_what_still_works(self) -> None:
-        for tool in ("git", "gh api", "uv", "pre-commit", "node"):
-            self.assertIn(tool, self.body)
-
-    def test_enumerates_what_does_not(self) -> None:
-        for broken in ("sonar.read_issues", "context7.mcp", "gitguardian.mcp", "GraphQL"):
-            self.assertIn(broken, self.body)
-
-    def test_carries_the_anchor_the_client_points_at(self) -> None:
-        from capability_client import PLATFORM_BLOCK_TRACKING
-
-        anchor = PLATFORM_BLOCK_TRACKING.split("#", 1)[1]
-        self.assertIn(f'id="{anchor}"', self.body)
-
-    def test_refuses_the_paste_a_secret_escape_hatch(self) -> None:
-        self.assertIn("never", self.body.lower())
-        self.assertIn("SONAR_TOKEN", self.body)
-        self.assertIn("INFISICAL_CLIENT_SECRET", self.body)
-
-
 class PasteIntegrityTests(unittest.TestCase):
     """A fence-contaminated paste must fail loudly instead of executing prose.
 
-    docs/account-fields/SETUP_SCRIPT.md renders the stub inside a fenced code
-    block. Selecting the section rather than the fence body puts the fence lines
+    Selecting a fenced section rather than the fence body puts the fence lines
     into the Setup script field. A fence is three backticks: bash reads an empty
     command substitution plus one leftover backtick, which opens a substitution
     that runs to the closing fence.

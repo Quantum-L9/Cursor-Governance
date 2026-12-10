@@ -1,0 +1,19 @@
+{
+  "status": "PASS_LOCAL_STRUCTURAL_CHECKS_ONLY",
+  "checks": [
+    "exactly three roots",
+    "candidate-0.3 revisions",
+    "accepted regular Dependency identity and consumer-bound runtime",
+    "no outbound ports/providers/hard runtime dependencies/persistent state",
+    "exact raw-byte ProductTopology digest and revision binding",
+    "29 ordered distinct witness IDs",
+    "four pure pass IDs retained",
+    "no output or receipt grants authority",
+    "native expression validator PROVISIONAL_CHECKED, zero errors"
+  ],
+  "native_compilation": "NOT_RUN",
+  "product_conformance": "NOT_RUN",
+  "independent_review": "NOT_RUN",
+  "live_integration": "NOT_RUN",
+  "remote_mutation": false
+}

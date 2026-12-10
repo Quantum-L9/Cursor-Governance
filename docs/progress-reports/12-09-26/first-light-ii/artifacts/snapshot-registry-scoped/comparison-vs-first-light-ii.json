@@ -1,0 +1,492 @@
+{
+ "schema": "first-light.comparison/v1",
+ "before": "fl2 reprocess (reprocess/)",
+ "after": "snapshot-registry-scoped/analysis-current.json",
+ "partitions": {
+  "P1-platform": {
+   "before": {
+    "packet_id": "packet:973c527d23a40cd7595fc9912f0edb756ccd64c94b170f7a49ea72bc9265c1d0",
+    "semantic_hash": "sha256:973c527d23a40cd7595fc9912f0edb756ccd64c94b170f7a49ea72bc9265c1d0",
+    "artifacts": 14792,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:7430f23db8d95f310b4d9a2bedd6ba5e75714d2bbc2eb22222f781cb18151938",
+    "semantic_hash": "sha256:7430f23db8d95f310b4d9a2bedd6ba5e75714d2bbc2eb22222f781cb18151938",
+    "artifacts": 14613,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  },
+  "P2-governance": {
+   "before": {
+    "packet_id": "packet:b66c4008b1aa952b31458737618aac926145e401befcc2b6e7eef39b4d002084",
+    "semantic_hash": "sha256:b66c4008b1aa952b31458737618aac926145e401befcc2b6e7eef39b4d002084",
+    "artifacts": 11328,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:22a6f88e80748bacad60747eaddb3382dab44f18def57704e280ce101d1cb60d",
+    "semantic_hash": "sha256:22a6f88e80748bacad60747eaddb3382dab44f18def57704e280ce101d1cb60d",
+    "artifacts": 11447,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  },
+  "P3-applications-a": {
+   "before": {
+    "packet_id": "packet:7445f87fd83adfcec0018b1e1a2dc6617824aa81844e0a7bdba1c8c559bcca06",
+    "semantic_hash": "sha256:7445f87fd83adfcec0018b1e1a2dc6617824aa81844e0a7bdba1c8c559bcca06",
+    "artifacts": 10308,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:05aca0f3bf4a5a0bd70633e3ec2ced0d02defd270cc6e98dabb0725a6013f18f",
+    "semantic_hash": "sha256:05aca0f3bf4a5a0bd70633e3ec2ced0d02defd270cc6e98dabb0725a6013f18f",
+    "artifacts": 7461,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  },
+  "P4-applications-b": {
+   "before": {
+    "packet_id": "packet:3d67ee79f614306902bf2fa3f895e28085fbf3dcffc34809c1e755f445e42f07",
+    "semantic_hash": "sha256:3d67ee79f614306902bf2fa3f895e28085fbf3dcffc34809c1e755f445e42f07",
+    "artifacts": 10309,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:e811df9a1c62b6f30492214181a2f39c8a157855d0cabf59b17d4183fbe49ce5",
+    "semantic_hash": "sha256:e811df9a1c62b6f30492214181a2f39c8a157855d0cabf59b17d4183fbe49ce5",
+    "artifacts": 10379,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  }
+ },
+ "capabilities": {
+  "by_kind.command": {
+   "before": 38,
+   "after": 38,
+   "change": 0
+  },
+  "by_kind.http-route": {
+   "before": 303,
+   "after": 66,
+   "change": -237
+  },
+  "by_kind.library-export": {
+   "before": 31,
+   "after": 31,
+   "change": 0
+  },
+  "by_kind.service-action": {
+   "before": 4,
+   "after": 2,
+   "change": -2
+  },
+  "integration_gaps.BUILT_UNREACHABLE": {
+   "before": 2,
+   "after": 0,
+   "change": -2
+  },
+  "integration_gaps.EXPOSED_UNCONSUMED": {
+   "before": 346,
+   "after": 122,
+   "change": -224
+  },
+  "production_implementation": {
+   "before": 2,
+   "after": 0,
+   "change": -2
+  },
+  "total": {
+   "before": 376,
+   "after": 137,
+   "change": -239
+  },
+  "with_suspected_overlap": {
+   "before": 139,
+   "after": 49,
+   "change": -90
+  }
+ },
+ "dependencies": {
+  "by_direction_basis.DECLARED_CONTRACT": {
+   "before": 1,
+   "after": 1,
+   "change": 0
+  },
+  "by_direction_basis.DECLARED_DEPENDENCY": {
+   "before": 8,
+   "after": 8,
+   "change": 0
+  },
+  "by_direction_basis.UNDECLARED": {
+   "before": 5,
+   "after": 5,
+   "change": 0
+  },
+  "by_revision_status.DIFFERS_FROM_OBSERVED": {
+   "before": 3,
+   "after": 3,
+   "change": 0
+  },
+  "by_revision_status.MATCHES_OBSERVED": {
+   "before": 1,
+   "after": 1,
+   "change": 0
+  },
+  "by_revision_status.NOT_APPLICABLE": {
+   "before": 5,
+   "after": 5,
+   "change": 0
+  },
+  "by_revision_status.SYMBOLIC_PIN": {
+   "before": 3,
+   "after": 3,
+   "change": 0
+  },
+  "by_revision_status.UNPINNED": {
+   "before": 2,
+   "after": 2,
+   "change": 0
+  },
+  "by_status.RESOLVED": {
+   "before": 9,
+   "after": 9,
+   "change": 0
+  },
+  "by_status.UNKNOWN": {
+   "before": 5,
+   "after": 5,
+   "change": 0
+  },
+  "total": {
+   "before": 14,
+   "after": 14,
+   "change": 0
+  },
+  "with_consumer_pins": {
+   "before": 9,
+   "after": 9,
+   "change": 0
+  }
+ },
+ "risks": {
+  "adr_gap/low": {
+   "before": 37,
+   "after": 35,
+   "change": -2
+  },
+  "ci_gap/high": {
+   "before": 19,
+   "after": 19,
+   "change": 0
+  },
+  "governance_gap/medium": {
+   "before": 16,
+   "after": 16,
+   "change": 0
+  },
+  "ownership_gap/medium": {
+   "before": 58,
+   "after": 56,
+   "change": -2
+  }
+ },
+ "uncertainty": {
+  "AMBIGUOUS_RESOLUTION": {
+   "before": 13,
+   "after": 13,
+   "change": 0
+  },
+  "CONFLICTING_DECLARATIONS": {
+   "before": 19,
+   "after": 19,
+   "change": 0
+  },
+  "INCOMPLETE_COVERAGE": {
+   "before": 96,
+   "after": 96,
+   "change": 0
+  },
+  "MISSING_PRODUCER_OBSERVATION": {
+   "before": 67,
+   "after": 67,
+   "change": 0
+  },
+  "UNSUPPORTED_PREDICATE": {
+   "before": 68,
+   "after": 68,
+   "change": 0
+  }
+ },
+ "dependency_relations_new": [],
+ "dependency_relations_gone": [],
+ "dependency_relations_changed": [
+  {
+   "before": {
+    "consumer": "repo:Quantum-L9/l9-constellation-topology",
+    "producer": "repo:Quantum-L9/l9-meta-injector",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_CONTRACT",
+    "revision_status": "MATCHES_OBSERVED",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:1fdaa253c3e698dc7948b56396cd05b70fbf6e111958a095dafee8ea702c1512",
+      "declaring_repository_id": "repo:Quantum-L9/l9-constellation-topology",
+      "evidence_refs": [
+       "evidence:c01c0fc78b3c031ee1300159d1b4abe1ee323d2bb351de1253186503279883d2"
+      ],
+      "ref": "22b1949bf1ca895f8d3082f84e4859a3a281c3b8",
+      "ref_kind": "commit"
+     }
+    ],
+    "reason": "Direction rests on a declared packet contract; the consumer pins the observed producer revision.",
+    "partition": "P4-applications-b"
+   },
+   "after": {
+    "consumer": "repo:Quantum-L9/l9-constellation-topology",
+    "producer": "repo:Quantum-L9/l9-meta-injector",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_CONTRACT",
+    "revision_status": "MATCHES_OBSERVED",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:2a9005d43e61a5ee7db75b9f7a821e30b1072204560b0e821729c1236b1c11a5",
+      "declaring_repository_id": "repo:Quantum-L9/l9-constellation-topology",
+      "evidence_refs": [
+       "evidence:3c0c84696730b4550c5a11bdefbd5c9f79d1469be031e3fdbd307f3a1ccb79aa"
+      ],
+      "ref": "d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf",
+      "ref_kind": "commit"
+     }
+    ],
+    "reason": "Direction rests on a declared packet contract; the consumer pins the observed producer revision.",
+    "partition": "P4-applications-b"
+   }
+  },
+  {
+   "before": {
+    "consumer": "repo:Quantum-L9/l9-ci-debt-lsp",
+    "producer": "repo:Quantum-L9/l9-ci-sdk",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "DIFFERS_FROM_OBSERVED",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:d6533cf968acf7006083d24d64ae1313ca8cf07443e1d8871891a2e42cc43ded",
+      "declaring_repository_id": "repo:Quantum-L9/l9-ci-debt-lsp",
+      "evidence_refs": [
+       "evidence:55d1a805cffe926374da650a5b5be15d722b5fa19f2ec4dfae3f4609e4fd30c8"
+      ],
+      "ref": "3595cfa78f693f14a0932a31b7fb2f424532cb1c",
+      "ref_kind": "commit"
+     }
+    ],
+    "reason": "Direction rests on a declared dependency; the consumer pins a different producer commit, so changes at the observed revision reach it only latently.",
+    "partition": "P1-platform"
+   },
+   "after": {
+    "consumer": "repo:Quantum-L9/l9-ci-debt-lsp",
+    "producer": "repo:Quantum-L9/l9-ci-sdk",
+    "coupled": [],
+    "status": "RESOLVED",
+    "direction_basis": "DECLARED_DEPENDENCY",
+    "revision_status": "DIFFERS_FROM_OBSERVED",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:d6533cf968acf7006083d24d64ae1313ca8cf07443e1d8871891a2e42cc43ded",
+      "declaring_repository_id": "repo:Quantum-L9/l9-ci-debt-lsp",
+      "evidence_refs": [
+       "evidence:2e032cc5bc9d2a8d23b30304f419e49e0d02599f6807d02f5be49854fe677761"
+      ],
+      "ref": "3595cfa78f693f14a0932a31b7fb2f424532cb1c",
+      "ref_kind": "commit"
+     }
+    ],
+    "reason": "Direction rests on a declared dependency; the consumer pins a different producer commit, so changes at the observed revision reach it only latently.",
+    "partition": "P1-platform"
+   }
+  },
+  {
+   "before": {
+    "consumer": null,
+    "producer": null,
+    "coupled": [
+     "repo:Quantum-L9/.github",
+     "repo:Quantum-L9/Cursor-Governance"
+    ],
+    "status": "UNKNOWN",
+    "direction_basis": "UNDECLARED",
+    "revision_status": "NOT_APPLICABLE",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:28a7642606152065331a6baa0da17a2205d05b6d85503fd9009b410a36ffd93e",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:38b890c8e825b9b550b028acb9aa97db55f9dcf5b29d2cf9cdc92bd258b82c17"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:58b1e4af411d0d93fc2d184b30af6b7f05c23326296cbf02e189f70fe424c736",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:e8653b0920a5e10446604d38098be8b0b16e47ee176d3a0462bc8737ad935e1f"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:5f99b6bfc09dec15668ebf2aaad56ecc848de992183ae8d0b6a7c939f09bafa7",
+      "declaring_repository_id": "repo:Quantum-L9/Cursor-Governance",
+      "evidence_refs": [
+       "evidence:f36f890974c75b463f7e02896a8323683fb40d0fa3d825e55a90094907c765bd"
+      ],
+      "ref": "main",
+      "ref_kind": "symbolic"
+     },
+     {
+      "claim_id": "claim:81538e7da71614f354e5a4f601267b4db5c7e5afc921d839191333ad22dc4e76",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:4267bda8694033a83ecee7889247b36ea992414aa09ef2e9430709f256089ef0"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:846828587cb5b90c56a3378a22f98ec4a1f892286d5ffe7ff02a0504f2dafc59",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:824a737bcef247a131fcb1f381bd60b8e4aa777f31c80f2185f58e0e07ae4cce"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:a80cf13ee46e5832d69f84fe5f176e98d0a10bd942298a62672290a2eaf4f52a",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:a5168a0911b0be8edeb889c57e1419579402716c6520fc017e7e3332dfc8f497"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:c03b4d612c7ff99ea620904a656ec294f8dce8d407f3e7ad6f1829df22ffea7e",
+      "declaring_repository_id": "repo:Quantum-L9/Cursor-Governance",
+      "evidence_refs": [
+       "evidence:53de19c9637386a2ee15bf2e99eebd52d01c40872082cc2505e072b91cff1b98"
+      ],
+      "ref": "main",
+      "ref_kind": "symbolic"
+     }
+    ],
+    "reason": "A workflow checkout couples these repositories, but no contract or dependency declares which one consumes the other.",
+    "partition": "P2-governance"
+   },
+   "after": {
+    "consumer": null,
+    "producer": null,
+    "coupled": [
+     "repo:Quantum-L9/.github",
+     "repo:Quantum-L9/Cursor-Governance"
+    ],
+    "status": "UNKNOWN",
+    "direction_basis": "UNDECLARED",
+    "revision_status": "NOT_APPLICABLE",
+    "observed_producer_revision": null,
+    "consumer_pins": [
+     {
+      "claim_id": "claim:28a7642606152065331a6baa0da17a2205d05b6d85503fd9009b410a36ffd93e",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:b8953703ee8e2b2a3173dc2e72d76202d1434430a62d1d4d3593b7f83f700bd3"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:58b1e4af411d0d93fc2d184b30af6b7f05c23326296cbf02e189f70fe424c736",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:6a39d5f89e6c4f54b7351c006530dd679d685e6ccc0a440404b2b31ba3a27626"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:5f99b6bfc09dec15668ebf2aaad56ecc848de992183ae8d0b6a7c939f09bafa7",
+      "declaring_repository_id": "repo:Quantum-L9/Cursor-Governance",
+      "evidence_refs": [
+       "evidence:a56892634829fbdeadab47da9970a8862a2a559159af778ffb2ae41331b2aa3d"
+      ],
+      "ref": "main",
+      "ref_kind": "symbolic"
+     },
+     {
+      "claim_id": "claim:81538e7da71614f354e5a4f601267b4db5c7e5afc921d839191333ad22dc4e76",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:aa30f664dd498653cd6e9349f8e6709fcf14e8cf0db171ad1996cb434eccf90c"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:846828587cb5b90c56a3378a22f98ec4a1f892286d5ffe7ff02a0504f2dafc59",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:3f9bb36de5ef125192fe12914c6d4d4757181f0562cb2845a3f3276300e91e0d"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:a80cf13ee46e5832d69f84fe5f176e98d0a10bd942298a62672290a2eaf4f52a",
+      "declaring_repository_id": "repo:Quantum-L9/.github",
+      "evidence_refs": [
+       "evidence:20caa141ee7edac82ca3afc5a0ec3d3374be2ea2bbc3fdfedb3bf52ae6da9462"
+      ],
+      "ref": "5039c379d8ba1263f504cfa527487386205e056c",
+      "ref_kind": "commit"
+     },
+     {
+      "claim_id": "claim:c03b4d612c7ff99ea620904a656ec294f8dce8d407f3e7ad6f1829df22ffea7e",
+      "declaring_repository_id": "repo:Quantum-L9/Cursor-Governance",
+      "evidence_refs": [
+       "evidence:0aec5fb65b3d28b17efd6b9d26fbda0b4e59959c0b01cb0375b30d6eaa1f75b5"
+      ],
+      "ref": "main",
+      "ref_kind": "symbolic"
+     }
+    ],
+    "reason": "A workflow checkout couples these repositories, but no contract or dependency declares which one consumes the other.",
+    "partition": "P2-governance"
+   }
+  }
+ ],
+ "risks_retired": [
+  "repo:Quantum-L9/L9_Original_Repo low:adr_gap",
+  "repo:Quantum-L9/L9_Original_Repo medium:ownership_gap",
+  "repo:Quantum-L9/golden-repo low:adr_gap",
+  "repo:Quantum-L9/golden-repo medium:ownership_gap"
+ ],
+ "risks_new": []
+}

@@ -77,8 +77,12 @@ def snapshot(root: Path) -> dict[str, Any]:
     # signals, weight, priority, or supporting set repoints Claude just as
     # surely, and would otherwise pass a primary-only comparison unnoticed.
     # The digest covers the whole route; `routes` above keeps the diff legible.
+    # Each value carries its algorithm (`sha256:<hex>`): a bare 64-hex value under a route
+    # named like `api_smoke` or `secrets` reads to a secret scanner as a credential
+    # (gitleaks generic-api-key, #1826), and the prefix says what the value is.
     route_definitions = {
-        str(r["id"]): hashlib.sha256(
+        str(r["id"]): "sha256:"
+        + hashlib.sha256(
             json.dumps(r, sort_keys=True, ensure_ascii=False).encode("utf-8")
         ).hexdigest()
         for r in route_records

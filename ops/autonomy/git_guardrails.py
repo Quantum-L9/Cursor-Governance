@@ -383,6 +383,11 @@ class Probe:
         """True when a pre-operation binary patch can be written and verified."""
         return False
 
+    def remote_branch_merged(self, slug: str, branch: str) -> bool:
+        """True when ``branch`` on this checkout's origin (which must be ``slug``) has a live
+        tip already reachable from ``refs/remotes/origin/main``."""
+        raise ProbeError("remote branch merge state unavailable")
+
 
 @dataclass(frozen=True)
 class StaticProbe(Probe):
@@ -395,6 +400,7 @@ class StaticProbe(Probe):
     unique_commits: bool | None = None
     lease_known: bool | None = None
     capture_capable: bool = False
+    merged_remote_branch: bool | None = None
 
     def dirty_paths(self) -> tuple[DirtyPath, ...]:
         return self.dirty
@@ -422,6 +428,11 @@ class StaticProbe(Probe):
 
     def can_capture_patch(self) -> bool:
         return self.capture_capable
+
+    def remote_branch_merged(self, slug: str, branch: str) -> bool:
+        if self.merged_remote_branch is None:
+            raise ProbeError("remote branch merge state unavailable")
+        return self.merged_remote_branch
 
 
 class LiveProbe(Probe):
@@ -502,6 +513,30 @@ class LiveProbe(Probe):
         except ProbeError:
             return False
         return True
+
+    def remote_branch_merged(self, slug: str, branch: str) -> bool:
+        url = self._git("config", "--get", "remote.origin.url").strip()
+        match = _ORIGIN_SLUG.search(url)
+        if match is None or match.group("slug").lower() != slug.lower():
+            raise ProbeError(f"{slug} is not this checkout's origin ({url})")
+        listed = self._git("ls-remote", "origin", f"refs/heads/{branch}", timeout=20).split()
+        if not listed:
+            raise ProbeError(f"origin has no branch {branch}")
+        tip = listed[0]
+        main = self._git("rev-parse", "--verify", "-q", "refs/remotes/origin/main").strip()
+        self._git("cat-file", "-e", f"{tip}^{{commit}}")  # the tip must be held locally
+        try:
+            proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+                ["git", "-C", str(self.root), "merge-base", "--is-ancestor", tip, main],
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ProbeError(f"merge-base failed: {exc}") from exc
+        if proc.returncode not in {0, 1}:
+            raise ProbeError(f"merge-base exited {proc.returncode}")
+        return proc.returncode == 0
 
 
 # ---------------------------------------------------------------------------
@@ -1647,6 +1682,9 @@ def _classify_gh(ctx: GuardContext, words: Sequence[str]) -> Finding:
                 recoverability=Recoverability.DETERMINISTIC_REGENERATION,
                 blast_radius=BlastRadius.UNKNOWN,
             )
+        merged = _gh_api_merged_branch_delete(ctx, args) if method == "DELETE" else None
+        if merged is not None:
+            return merged
         if method == "DELETE":
             return _deny(
                 Effect.REMOTE_REF_DELETE,
@@ -1713,6 +1751,50 @@ def _classify_gh(ctx: GuardContext, words: Sequence[str]) -> Finding:
 _GH_QUEUE_DISARM_PATH = re.compile(
     r"(?:https://api\.github\.com)?/?repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pulls/[0-9]+/ccr/auto_merge/?"
 )
+
+
+#: ``repos/{o}/{r}/git/refs/heads/{branch}``: the REST route that deletes one branch.
+_GH_BRANCH_REF_PATH = re.compile(
+    r"(?:https://api\.github\.com)?/?repos/(?P<slug>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)"
+    r"/git/refs/heads/(?P<branch>[A-Za-z0-9_./-]+?)/?"
+)
+_ORIGIN_SLUG = re.compile(r"github\.com[:/](?P<slug>[^/\s]+/[^/\s]+?)(?:\.git)?/?$")
+
+
+def _gh_api_merged_branch_delete(ctx: GuardContext, args: Sequence[str]) -> Finding | None:
+    """A GUARD for a REST DELETE of a branch whose live tip is already on origin/main, else
+    None (the caller keeps the irreversible-DELETE deny).
+
+    Deleting such a branch loses no commit: its tip stays reachable from main, and the ref
+    can be recreated at that tip (#1700, #1661; lane GATE-EFFECT). It holds only for the one
+    path named, a branch that is not protected (main, master, release/*, campaign/*), on
+    this checkout's own origin, with the tip held locally and an ancestor of
+    ``refs/remotes/origin/main``. A squash-merged branch (tip not an ancestor), an
+    unreadable remote, or any other doubt stays denied (I015)."""
+    paths = [arg.strip("'\"") for arg in args if not arg.startswith("-") and "/" in arg]
+    if len(paths) != 1:
+        return None
+    match = _GH_BRANCH_REF_PATH.fullmatch(paths[0])
+    if match is None or ".." in match.group("branch"):
+        return None
+    branch = match.group("branch")
+    if ctx.branch_sensitivity(branch) is Sensitivity.PROTECTED_BRANCH:
+        return None
+    try:
+        merged = ctx.probe.remote_branch_merged(match.group("slug"), branch)
+    except ProbeError:
+        return None
+    if not merged:
+        return None
+    return _guard(
+        Effect.REMOTE_REF_DELETE,
+        "gh api DELETE merged branch",
+        f"origin's {branch} tip is already reachable from origin/main, so deleting the ref "
+        "loses no commit and the branch can be recreated at that tip",
+        sensitivity=Sensitivity.SHARED_BRANCH,
+        recoverability=Recoverability.BACKUP_REF,
+        blast_radius=BlastRadius.REMOTE_BRANCH,
+    )
 
 
 def _gh_api_is_queue_disarm(args: Sequence[str]) -> bool:

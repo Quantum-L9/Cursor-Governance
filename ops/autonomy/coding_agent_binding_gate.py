@@ -388,21 +388,24 @@ def auditor_file_decision(
         )
     if not protected:
         return None
-    try:
-        expected = roles.auditor_bytes(path)
-    except roles.AuthorshipUnknown:
-        expected = None
     result = _resulting_bytes(tool_name, tool_input, path)
-    if expected is not None and result is not None and result == expected:
-        return Decision(True, f"byte-identical apply of the auditor's {path}")
+    try:
+        preserved = roles.preserves_auditor_tests(path, result)
+    except roles.AuthorshipUnknown:
+        preserved = False
+    if preserved:
+        return Decision(
+            True, f"the auditor's tests in {path} stay byte-identical (whole file or sections)"
+        )
     who = role or "an unregistered session"
     return Decision(
         False,
         f"{path} is auditor-authored ({roles.AUDITOR_TRAILER} commit or "
-        f"{roles.AUDITOR_MARKER} marker); {who} may not change it. A builder never edits, "
-        f"moves or deletes the auditor's tests: fix the code until they pass, or raise a "
-        f"CTO-QUESTION if a test is wrong. Only a byte-identical apply of the newest auditor "
-        f"commit is allowed. {ROLE_LAW}.",
+        f"{roles.AUDITOR_MARKER} marker); {who} may not change the auditor's tests. A builder "
+        f"never edits, moves or deletes them: fix the code until they pass, or raise a "
+        f"CTO-QUESTION if a test is wrong. Allowed: a byte-identical apply of the newest "
+        f"auditor commit, or, when that commit fences its tests in AUDITOR-SECTION "
+        f"BEGIN/END lines, a change that leaves every section byte-identical. {ROLE_LAW}.",
     )
 
 
@@ -458,7 +461,7 @@ def cto_grant_file_bash_decision(
     except _TooDeep:
         return denial
     variables = _command_variables(judged, cwd)
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [cwd] + ([leading] if leading is not None else [])
     for segment, stdin in judged:
         try:
@@ -609,6 +612,19 @@ def _own_brief_path(rel: str, session_ids: tuple[str, ...]) -> bool:
         return False
     owner, _sep, rest = rel[len(prefix) :].partition("/")
     return bool(rest) and owner in {sid for sid in session_ids if sid}
+
+
+def _own_brief_directory(rel: str, session_ids: tuple[str, ...]) -> bool:
+    """True for exactly this session's own end-session briefs directory (B5).
+
+    Only ``mkdir`` may name it: creating the directory was refused while every file in it
+    was admitted. A file write naming the directory path itself stays refused (it would
+    replace the directory), as does another session's directory and the shared parent."""
+    prefix = END_SESSION_BRIEFS + "/"
+    if not rel.startswith(prefix):
+        return False
+    owner = rel[len(prefix) :]
+    return bool(owner) and "/" not in owner and owner in {sid for sid in session_ids if sid}
 
 
 def role_scope_decision(
@@ -1244,7 +1260,19 @@ def _patch_writes_auditor_files(
     """Auditor-authored paths a patch would change away from the auditor's bytes.
 
     The patch is the file the segment names, or, when it names none, the heredoc body it
-    reads on stdin (``git apply <<'EOF'``)."""
+    reads on stdin (``git apply <<'EOF'``). A patch that is only read changes nothing:
+    ``git apply --check`` / ``--stat`` / ``--numstat`` / ``--summary`` without ``--apply``,
+    and ``patch --dry-run`` (#1679: a builder's ``git apply --check`` of a patch touching
+    an auditor test was refused as a write to it)."""
+    command = _command_words(list(words))
+    program = Path(command[0]).name if command else ""
+    if program == "git" and _git_verb(command) == "apply":
+        if _GIT_APPLY_READS.intersection(command) and not any(
+            _spells_apply(word) for word in command
+        ):
+            return []
+    if program == "patch" and "--dry-run" in command:
+        return []
     argument = _patch_argument(words)
     if argument:
         patch = Path(argument)
@@ -1276,8 +1304,11 @@ def _patch_writes_auditor_files(
             continue
         current = path.read_text(encoding="utf-8") if path.is_file() else ""
         post = _post_image(current, section)
-        allowed = roles.auditor_bytes(path)
-        if post is None or allowed is None or post.encode() != allowed:
+        try:
+            preserved = post is not None and roles.preserves_auditor_tests(path, post.encode())
+        except roles.AuthorshipUnknown:
+            preserved = False
+        if not preserved:
             changed.append(path)
     return changed
 
@@ -1923,28 +1954,40 @@ _LIST_SOURCES = frozenset({"cat", "head", "tail", "sort", "uniq", "tac"})
 _LIST_READ_BYTES = 65536
 
 
-#: `cd <absolute dir> &&` opening a command: the directory every later segment runs from.
-_LEADING_CD = re.compile(r"\A\s*(?:cd|pushd)\s+(?P<dir>/[^\s;&|<>$`'\"\\()*?\[\]{}~]+)\s*&&")
+#: `cd <literal dir> &&` opening a command: the directory every later segment runs from.
+_LEADING_CD = re.compile(r"\A\s*(?:cd|pushd)\s+(?P<dir>(?!-)[^\s;&|<>$`'\"\\()*?\[\]{}~]+)\s*&&")
 #: Anything that can take a command back to the directory it started in.
 _RETURNS_TO_START = re.compile(r"\bcd\s+-(?:\s|$|;|&|\|)|\bpopd\b|OLDPWD|\bcd\s*(?:$|;|&|\|)")
 
 
-def _leading_cd(command: str) -> Path | None:
-    """The directory a command opens with `cd <absolute dir> &&` into, else None.
+def _leading_cd(command: str, cwd: Path | None = None) -> Path | None:
+    """The directory a command opens with `cd <dir> &&` into, else None.
 
-    Only a literal absolute directory that exists, only when every later command is chained
-    with `&&`, and only when nothing can return to the starting directory (`cd -`, `popd`,
-    `OLDPWD`, a bare `cd`); otherwise the hook's cwd stays judged too (fail closed).
+    Only a literal directory that exists, only when every later command is chained with
+    `&&`, and only when nothing can return to the starting directory (`cd -`, `popd`,
+    `OLDPWD`, a bare `cd`); otherwise the hook's cwd stays judged too (fail closed). A
+    relative directory is resolved against ``cwd``, the directory the shell starts in, as
+    `cd` resolves it (lexically: `..` steps back up the path as written); without ``cwd``
+    only an absolute directory counts. Witness (lane GATE-EFFECT): a CTO's relative
+    `cd <briefs dir> && cat a b > PE-HARDEN.md` was judged as writing
+    `<hook cwd>/PE-HARDEN.md` and refused, though after `&&` the `cat` runs only inside
+    the directory the `cd` entered.
     """
     match = _LEADING_CD.match(command)
     if match is None:
         return None
     rest = command[match.end() :]
     # Only `&&` chains: after `;`, `||`, a newline or `&` a later command runs even when
-    # the cd failed, in the starting directory.
-    if _RETURNS_TO_START.search(rest) or re.search(r";|\|\||\n|(?<!&)&(?!&)", rest):
+    # the cd failed, in the starting directory. The `&` of a redirection (`2>&1`, `>&2`,
+    # `&>file`) is not a background job (lane GATE-EFFECT witness).
+    if _RETURNS_TO_START.search(rest) or re.search(r";|\|\||\n|(?<![&<>])&(?![&>])", rest):
         return None
-    target = Path(os.path.normpath(match.group("dir")))
+    written = Path(match.group("dir"))
+    if not written.is_absolute():
+        if cwd is None:
+            return None
+        written = cwd / written
+    target = Path(os.path.normpath(written))
     return target if _is_directory(target) else None
 
 
@@ -2090,7 +2133,7 @@ def bash_auditor_decision(
     # so its own cwd is that directory and the hook's cwd is not one it can write relative
     # paths in (witness: relative paths judged against the hook cwd, relayed by
     # session_01FYrDGW2Q8cMDHfRpVvLxCH for PR-G). Kept when the command can return there.
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [leading or cwd]
     workspaces = _Workspaces([cwd] + ([leading] if leading is not None else []))
 
@@ -2312,7 +2355,7 @@ def auditor_trailer_forge_decision(
         judged = _executed_segments(command)
     except _TooDeep:
         return None  # bash_auditor_decision refuses an over-deep command itself
-    here = _leading_cd(command) or cwd
+    here = _leading_cd(command, cwd) or cwd
     who = role or "an unregistered session"
     # An editor the command sets anywhere (`export GIT_EDITOR=…; git commit`) writes the
     # message of every later commit it opens (auditor round 1, D1).
@@ -2417,8 +2460,17 @@ def auditor_trailer_forge_decision(
         if any(_TRAILER_WORD.match(value) for value in trailers):
             return _forged(who, segment, roles)
         message = _commit_message(verb, args, stdin, repo)
-        if message is None or _RUNTIME_TEXT.search(message):
-            # `-m "$(cat f)"`, `-m "$M"`, a backtick: the message is made when the command runs.
+        if message is None:
+            return _unreadable(who, segment, roles)
+        # `-m "$(cat f)"`, `-m "$M"`, a backtick: the message is made when the command runs.
+        # Only text the shell expands is judged so: a `-m` value, and a heredoc on stdin whose
+        # delimiter is unquoted. A message file, or a quoted heredoc, is read literally, so a
+        # backtick in it is text (lane GATE-EFFECT witness: `git commit -F <file>` and
+        # `git commit -F - <<'MSG'` refused for code spans in the message).
+        expanded = list(_option_values(args, _COMMIT_MESSAGE_OPTIONS))
+        if stdin is not None and not _LITERAL_HEREDOC.search(segment):
+            expanded.append(stdin)
+        if any(_RUNTIME_TEXT.search(part) for part in expanded):
             return _unreadable(who, segment, roles)
         if roles._carries_auditor_trailer(message):
             return _forged(who, segment, roles)
@@ -3300,6 +3352,9 @@ def _prepared_messages(repo: Path, names: tuple[str, ...]) -> list[str] | None:
 #: Message text the shell produces at run time: a command substitution, a backtick or a
 #: variable expansion (a single-quoted `$` is lost to shlex, so it is read the same way).
 _RUNTIME_TEXT = re.compile(r"\$\(|`|\$\{?[A-Za-z_]")
+#: A heredoc whose delimiter is quoted (`<<'EOF'`, `<<"EOF"`, `<<\EOF`): its body is literal.
+#: Not a here-string (`<<< "$X"` expands inside double quotes).
+_LITERAL_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*['\"\\]")
 
 
 def _heredoc_opener(segment: str) -> str:
@@ -3721,7 +3776,7 @@ def auditor_patch_route_decision(
         judged = _executed_segments(command)
     except _TooDeep:
         return None, accepted
-    here = _leading_cd(command) or cwd
+    here = _leading_cd(command, cwd) or cwd
     registered: dict[str, str] | None = None
     who = role or "an unregistered session"
     for segment, stdin in judged:
@@ -3896,6 +3951,15 @@ _GIT_COMMIT_VALUED = frozenset(
     }
 )
 _GIT_APPLY_READS = frozenset({"--check", "--stat", "--numstat", "--summary"})
+
+
+def _spells_apply(word: str) -> bool:
+    """True for ``--apply`` and every abbreviation of it: git's option parser accepts a
+    unique prefix of a long option, so ``--appl`` applies the patch (#1736 audit). ``--a``
+    and ``--ap`` are counted too (fail closed)."""
+    return len(word) > 2 and word.startswith("--a") and "--apply".startswith(word)
+
+
 _PATCH_PATHS = re.compile(r"(?m)^(?:\+\+\+ b/|--- a/|rename (?:from|to) |copy to )(.+?)\s*$")
 
 
@@ -4779,6 +4843,66 @@ def _is_fed(segment: str, fed: set[str] | None) -> bool:
     return fed is None or segment.strip() in fed
 
 
+#: A ``$NAME`` / ``${NAME}`` command word at the start of a command (after a list operator).
+_COMMAND_VARIABLE = re.compile(
+    r"(?P<lead>(?:\A|[;&|\n(])\s*)\$(?:\{(?P<braced>[A-Za-z_]\w*)\}|(?P<name>[A-Za-z_]\w*))(?=\s|$)"
+)
+#: Characters that would make a value's text mean more than its words when spliced in.
+_SHELL_META = re.compile(r"[;&|<>()$`\\\n'\"]")
+
+
+#: One `NAME=value` opening a command line, ended by `;`, `&&` or a newline.
+_OPENING_VALUE = re.compile(
+    r"\A\s*(?:export\s+)?(?P<name>[A-Za-z_]\w*)="
+    r"(?:\"(?P<dq>[^\"]*)\"|'(?P<sq>[^']*)'|(?P<bare>[^\s;&|<>()$`'\"\\]*))"
+    r"[ \t]*(?:;|&&|\n)"
+)
+
+
+def _opening_values(command: str) -> dict[str, str]:
+    """``NAME=value`` settings that open ``command``, each ended by ``;``, ``&&`` or a
+    newline: the only ones certain to have run before any later command of the line. A
+    value is kept only when it is plain words (no shell metacharacters, quotes inside or
+    expansions)."""
+    found: dict[str, str] = {}
+    rest = command
+    while True:
+        match = _OPENING_VALUE.match(rest)
+        if match is None:
+            return found
+        value = next(v for v in match.group("dq", "sq", "bare") if v is not None)
+        if match.group("dq") is not None:
+            # Inside double quotes the shell expands $HOME; it is the one name resolved here.
+            home = str(Path.home())
+            value = value.replace("${HOME}", home).replace("$HOME", home)
+        if value.strip() and not _SHELL_META.search(value):
+            found[match.group("name")] = value
+        else:
+            found.pop(match.group("name"), None)
+        rest = rest[match.end() :]
+
+
+def _expand_command_variables(command: str, cwd: Path) -> str:
+    """``command`` with each unquoted ``$NAME`` command word replaced by the plain value an
+    opening setting of the same line gave it (``_opening_values``); otherwise unchanged.
+
+    The shell word-splits such a word into the command it runs, so that command is what is
+    judged. Without this, the shared parser also reads the words after ``$NAME`` as a
+    command of their own, and a CTO's ``D="python3 …/cto_campaign.py decide"; $D ask
+    --question "…checks write…"`` was refused as writing ``ask`` (CTO witness, lane
+    GATE-EFFECT). A setting after the use, inside a subshell or behind a condition is not
+    certain to have run, so its variable is left as written and judged as before (audit,
+    CTO DIRECTIVE M-FR01-017)."""
+    plain = _opening_values(command)
+
+    def splice(found: re.Match[str]) -> str:
+        name = found.group("braced") or found.group("name")
+        value = plain.get(name)
+        return found.group(0) if value is None else found.group("lead") + value
+
+    return _COMMAND_VARIABLE.sub(splice, command)
+
+
 def _segment_write_targets(
     segment: str,
     stdin: str | None,
@@ -5108,6 +5232,7 @@ def cto_bash_write_decision(
     env = os.environ if env is None else env
     if role != roles.ROLE_CTO or not command.strip():
         return None
+    command = _expand_command_variables(command, cwd)
     deadline = clock() + budget_s
     law = (
         "a CTO does not code: it writes only .l9/**, its own "
@@ -5128,7 +5253,7 @@ def cto_bash_write_decision(
         value = env.get(root_name) if hasattr(env, "get") else None
         if value and root_name not in variables:
             variables[root_name] = [value]
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [leading or cwd]
     verdicts: dict[str, bool] = {}
     previous: tuple[str, str | None] | None = None
@@ -5141,6 +5266,17 @@ def cto_bash_write_decision(
         is_fed = _is_fed(segment, fed_segments)
         piped = _literal_stdout(*previous) if previous and is_fed else None
         previous = (segment, stdin)
+        program = _peel_launchers(list(words))
+        if program and _VARIABLE.fullmatch(program[0]):
+            # The program is whatever the shell holds in that variable when the line runs;
+            # this line did not set it first (`_expand_command_variables`), so what it
+            # writes is unknown (audit, CTO DIRECTIVE M-FR01-017).
+            return Decision(
+                False,
+                f"{segment.strip()[:120]!r} runs the program held in {program[0]}, which this "
+                f"command does not set before it, so what it writes is undeterminable (fail "
+                f"closed). {law}",
+            )
         for here in list(cwds):
             if clock() > deadline:
                 return _budget_denial(segment.strip()[:80], "CTO write-target scan", budget_s)
@@ -5159,10 +5295,15 @@ def cto_bash_write_decision(
             # Redirected output into the scratchpad: exempt once per redirect, so the same
             # path written another way in this segment (`tee x > x`) is still judged.
             exempt = _scratch_redirects(segment, stdin, here, variables, env)
+            program = _command_words(list(words))
+            makes_dirs = bool(program) and Path(program[0]).name == "mkdir"
             for target in targets:
                 key = os.path.normpath(target.as_posix())
                 if key in exempt:
                     exempt.remove(key)
+                    continue
+                if makes_dirs and _own_brief_directory(roles.scope_path(Path(key)), session_ids):
+                    # B5: `mkdir` of the session's own briefs directory (never a file there).
                     continue
                 if key not in verdicts:
                     verdicts[key] = is_allowed_write(
@@ -5397,14 +5538,14 @@ def assignment_store_bash_decision(
     whose source is in the store is a link into it. A command that never names the store
     gets no ruling (its effects cannot reach it by a path the gate can see).
     """
-    if not command.strip() or not _names_store(command, env):
+    if not command.strip() or not _names_store(_without_siblings(command), env):
         return None
     try:
         judged = _executed_segments(command)
     except _TooDeep:
         return Decision(False, f"cannot tell what this nested command writes; {_STORE_LAW}")
     variables = _command_variables(judged, cwd)
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [leading or cwd]
     deadline = time.monotonic() + BASH_DECISION_BUDGET_S
     previous: tuple[str, str | None] | None = None
@@ -5433,7 +5574,8 @@ def assignment_store_bash_decision(
                 )
             except _Undeterminable as exc:
                 if any(
-                    text is not None and _names_store(text, env) for text in (segment, stdin, piped)
+                    text is not None and _names_store(_without_siblings(text), env)
+                    for text in (segment, stdin, piped)
                 ):
                     return Decision(
                         False,
@@ -5453,6 +5595,19 @@ def assignment_store_bash_decision(
             if target not in cwds:
                 cwds.append(target)
     return None
+
+
+#: ``.l9/cto`` as the prefix of a sibling name such as ``.l9/cto-mode`` (the CTO's own state),
+#: not the store's parent directory ``.l9/cto``.
+_STORE_SIBLING = re.compile(r"\.l9/cto(?=[\w.-])")
+
+
+def _without_siblings(text: str | None) -> str:
+    """``text`` with every ``.l9/cto<suffix>`` sibling name blanked, so naming the store's
+    parent is judged on ``.l9/cto`` as a whole path component (lane GATE-EFFECT witness: a
+    program that wrote one repository file was refused because its text mentioned
+    ``.l9/cto-mode``). The other store names are judged as before."""
+    return _STORE_SIBLING.sub(".l9/~", text or "")
 
 
 def _bash_chain(
@@ -5541,7 +5696,11 @@ def evaluate(
         if ruling is not None and not ruling.allow:
             return ruling
     child_probe = is_child if is_child is not None else roles.is_child
-    if child_probe(session_id):
+    # A file in the session's own scratchpad is no code change: the mode precondition is
+    # for changing a repository (lane GATE-EFFECT witness: a swarm child's Write of a probe
+    # file into its scratchpad was refused because no mode state sits above /tmp).
+    scratch = target is not None and in_session_scratchpad(anchor, env)
+    if not scratch and child_probe(session_id):
         child = child_mode_decision(anchor, target, session_id)
         if not child.allow:
             return child

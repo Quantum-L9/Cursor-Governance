@@ -1,0 +1,1420 @@
+{
+ "before": {
+  "packet_id": "packet:b66c4008b1aa952b31458737618aac926145e401befcc2b6e7eef39b4d002084",
+  "packet_predicate_policy_hash": "sha256:78437dd163543cbfa882d7c208c7ed39048f661e2ad826c8e4fa2ba2ac5003eb",
+  "semantic_hash": "sha256:b66c4008b1aa952b31458737618aac926145e401befcc2b6e7eef39b4d002084"
+ },
+ "after": {
+  "packet_id": "packet:22a6f88e80748bacad60747eaddb3382dab44f18def57704e280ce101d1cb60d",
+  "packet_predicate_policy_hash": "sha256:78437dd163543cbfa882d7c208c7ed39048f661e2ad826c8e4fa2ba2ac5003eb",
+  "semantic_hash": "sha256:22a6f88e80748bacad60747eaddb3382dab44f18def57704e280ce101d1cb60d"
+ },
+ "policy_changed": false,
+ "totals": {
+  "added": 3234,
+  "removed": 1581,
+  "value_changed": 7,
+  "reread_only": 66310
+ },
+ "by_predicate": {
+  "added": {
+   "document.heading": 2509,
+   "document.title": 383,
+   "source.import.absolute": 205,
+   "workflow.uses_action": 50,
+   "artifact.source_scope": 30,
+   "source.import.local": 15,
+   "work.kind": 13,
+   "source.import.builtin": 11,
+   "work.task.open": 10,
+   "work.references": 3,
+   "package.version": 2,
+   "workflow.checkout_ref": 1,
+   "work.task.completed": 1,
+   "package.dependency": 1
+  },
+  "removed": {
+   "document.heading": 1318,
+   "document.title": 158,
+   "workflow.uses_action": 50,
+   "source.import.absolute": 25,
+   "work.kind": 11,
+   "work.task.open": 10,
+   "artifact.source_scope": 4,
+   "package.version": 2,
+   "workflow.checkout_ref": 1,
+   "work.references": 1,
+   "work.task.completed": 1
+  },
+  "value_changed": {
+   "workflow.checkout_repository": 2,
+   "pipeline.stage_repository": 2,
+   "workflow.checkout_ref": 1,
+   "packet.contract.emits": 1,
+   "packet.contract.accepts": 1
+  },
+  "reread_only": {
+   "document.heading": 30266,
+   "source.import.absolute": 21589,
+   "document.title": 3299,
+   "source.import.local": 2546,
+   "artifact.source_scope": 2200,
+   "work.task.open": 1188,
+   "source.import.builtin": 1012,
+   "meta.l9v1.classification.tags": 788,
+   "meta.l9v1.unsupported_field": 505,
+   "work.kind": 274,
+   "meta.declaration.carrier": 244,
+   "meta.declaration.schema": 243,
+   "meta.l9v1.classification.status": 232,
+   "work.task.completed": 210,
+   "workflow.uses_action": 200
+  }
+ },
+ "material": [
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-governance@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-consumer-metadata@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/invoke-sdk@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/aggregate-required-instances@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:adc536443114b0f83f59c6e83759d4cea9c490bcf5cfb64acd684c9d9ba3b5d0",
+   "value": "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+   "paths": [
+    ".github/workflows/sync-labels-all.yml"
+   ],
+   "revisions": [
+    "git:71a96ee000170c2e80312d824c7efba119d0cce3"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-consumer-metadata@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:7f1ab6187f3bfe5094d20d93afc45ec42a60dbbcb6ced2ba243175eeb0b372bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-consumer-metadata@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/org-ci.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/create-artifact-handoff@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:7f1ab6187f3bfe5094d20d93afc45ec42a60dbbcb6ced2ba243175eeb0b372bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/run-repository-verification@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/org-ci.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/create-artifact-handoff@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/route-artifacts@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.checkout_ref",
+   "subject": "artifact:7aa6055c9a2206ff94ec4ecac2c1f0386d612785696456527e2e08bc7a73f53a",
+   "value": "Quantum-L9/l9-meta-injector@d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf",
+   "paths": [
+    ".github/workflows/compile.yml"
+   ],
+   "revisions": [
+    "git:ec92dc81cbbf38dfebbbb06b71940b080126d35c"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/check-toolchain-alignment@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/create-artifact-handoff@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:a16ac648b4a292e4e139997249d335eddaa21d05b386e2ca9f4e7053ea08befb",
+   "value": "actions/attest@e59cbc1ad1ac2d59339667419eb8cdde6eb61e3d",
+   "paths": [
+    ".github/workflows/policy-provenance.yml"
+   ],
+   "revisions": [
+    "git:71a96ee000170c2e80312d824c7efba119d0cce3"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/run-repository-verification@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/aggregate-required-instances@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "package.version",
+   "subject": "repo:Quantum-L9/l9-meta-injector",
+   "value": "4.6.0",
+   "paths": [
+    "package.json"
+   ],
+   "revisions": [
+    "git:d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-consumer-metadata@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/build-artifact-manifest@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/aggregate-required-instances@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/route-artifacts@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-biome@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/validate-bundle@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/build-artifact-manifest@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-governance@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-semgrep@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-governance@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:ea21e8b71c3c8796e6a1062d38f1392ccef8ad60900e518ebe64dfb4444b050e",
+   "value": "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+   "paths": [
+    ".github/workflows/enforce-policies.yml"
+   ],
+   "revisions": [
+    "git:71a96ee000170c2e80312d824c7efba119d0cce3"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:0469f56ac74483ec4febec362d04a6aec9a715b21aa95a9938ed57a35b0d24e5",
+   "value": "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+   "paths": [
+    ".github/workflows/continuous-sync.yml"
+   ],
+   "revisions": [
+    "git:71a96ee000170c2e80312d824c7efba119d0cce3"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/invoke-sdk@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "package.dependency",
+   "subject": "repo:Quantum-L9/l9-ci-core",
+   "value": "pytest",
+   "paths": [
+    "requirements-repo-runtime.txt"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/plan-required-instances@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-semgrep@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/route-artifacts@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/detect-language@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:7f1ab6187f3bfe5094d20d93afc45ec42a60dbbcb6ced2ba243175eeb0b372bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-governance@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/org-ci.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/build-artifact-manifest@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/provision-sdk@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/provision-sdk@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/detect-language@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/validate-bundle@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/invoke-sdk@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/plan-required-instances@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/detect-language@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/provision-sdk@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-semgrep@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:6d70311c5a9caea6ad5e364d1d0ea32b4fdaf556f5d877d66d57187ca785c0ad",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-semgrep@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/analyze-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/plan-required-instances@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/validate-bundle@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:7f1ab6187f3bfe5094d20d93afc45ec42a60dbbcb6ced2ba243175eeb0b372bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-biome@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/org-ci.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:7f1ab6187f3bfe5094d20d93afc45ec42a60dbbcb6ced2ba243175eeb0b372bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/check-toolchain-alignment@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/org-ci.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "package.version",
+   "subject": "repo:Quantum-L9/l9-constellation-topology",
+   "value": "4.1.0",
+   "paths": [
+    "pyproject.toml"
+   ],
+   "revisions": [
+    "git:ec92dc81cbbf38dfebbbb06b71940b080126d35c"
+   ]
+  },
+  {
+   "kind": "added",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-biome@b892d2aebed8117c1809c3b5789f5ac8b31e7305",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:7f4c764f0a7764a3f4be53639abb27f0ee5e3cda"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/build-artifact-manifest@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-governance@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/aggregate-required-instances@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/aggregate-required-instances@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/validate-bundle@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/provision-sdk@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.checkout_ref",
+   "subject": "artifact:7aa6055c9a2206ff94ec4ecac2c1f0386d612785696456527e2e08bc7a73f53a",
+   "value": "Quantum-L9/l9-meta-injector@22b1949bf1ca895f8d3082f84e4859a3a281c3b8",
+   "paths": [
+    ".github/workflows/compile.yml"
+   ],
+   "revisions": [
+    "git:740d7edaf2358a2b2ba3354ffc9192b56eaa157d"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/aggregate-required-instances@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/plan-required-instances@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/plan-required-instances@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "package.version",
+   "subject": "repo:Quantum-L9/l9-meta-injector",
+   "value": "4.4.0",
+   "paths": [
+    "package.json"
+   ],
+   "revisions": [
+    "git:22b1949bf1ca895f8d3082f84e4859a3a281c3b8"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/detect-language@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-biome@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:0469f56ac74483ec4febec362d04a6aec9a715b21aa95a9938ed57a35b0d24e5",
+   "value": "actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510",
+   "paths": [
+    ".github/workflows/continuous-sync.yml"
+   ],
+   "revisions": [
+    "git:2dc02100293666bac908462ae96eec81557e1587"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:7f1ab6187f3bfe5094d20d93afc45ec42a60dbbcb6ced2ba243175eeb0b372bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-biome@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/org-ci.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-consumer-metadata@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/validate-bundle@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:7f1ab6187f3bfe5094d20d93afc45ec42a60dbbcb6ced2ba243175eeb0b372bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/check-toolchain-alignment@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/org-ci.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-semgrep@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/route-artifacts@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:ea21e8b71c3c8796e6a1062d38f1392ccef8ad60900e518ebe64dfb4444b050e",
+   "value": "actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510",
+   "paths": [
+    ".github/workflows/enforce-policies.yml"
+   ],
+   "revisions": [
+    "git:2dc02100293666bac908462ae96eec81557e1587"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-consumer-metadata@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "package.version",
+   "subject": "repo:Quantum-L9/l9-constellation-topology",
+   "value": "3.0.0",
+   "paths": [
+    "pyproject.toml"
+   ],
+   "revisions": [
+    "git:740d7edaf2358a2b2ba3354ffc9192b56eaa157d"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/create-artifact-handoff@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/create-artifact-handoff@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/validate-bundle@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-semgrep@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/invoke-sdk@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:a16ac648b4a292e4e139997249d335eddaa21d05b386e2ca9f4e7053ea08befb",
+   "value": "actions/attest@daf44fb950173508f38bd2406030372c1d1162b1",
+   "paths": [
+    ".github/workflows/policy-provenance.yml"
+   ],
+   "revisions": [
+    "git:2dc02100293666bac908462ae96eec81557e1587"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-governance@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/build-artifact-manifest@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-governance@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/provision-sdk@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:6d70311c5a9caea6ad5e364d1d0ea32b4fdaf556f5d877d66d57187ca785c0ad",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-semgrep@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/analyze-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:7f1ab6187f3bfe5094d20d93afc45ec42a60dbbcb6ced2ba243175eeb0b372bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-governance@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/org-ci.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:adc536443114b0f83f59c6e83759d4cea9c490bcf5cfb64acd684c9d9ba3b5d0",
+   "value": "actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510",
+   "paths": [
+    ".github/workflows/sync-labels-all.yml"
+   ],
+   "revisions": [
+    "git:2dc02100293666bac908462ae96eec81557e1587"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/plan-required-instances@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/provision-sdk@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/route-artifacts@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/route-artifacts@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/run-repository-verification@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-consumer-metadata@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:7f1ab6187f3bfe5094d20d93afc45ec42a60dbbcb6ced2ba243175eeb0b372bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/resolve-consumer-metadata@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/org-ci.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/detect-language@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/create-artifact-handoff@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/invoke-sdk@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-biome@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/invoke-sdk@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/check-toolchain-alignment@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:7f1ab6187f3bfe5094d20d93afc45ec42a60dbbcb6ced2ba243175eeb0b372bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/run-repository-verification@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/org-ci.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:4efa63c56995ef4effe4b117e2387814d642f5412b4e7ada3480e584ec15885d",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/detect-language@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/promotion-canary.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:43c590e1358078445b835b0f1cd0e60cebd58ed97193f64a9afc096463caa6bd",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/install-semgrep@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/nightly-sink.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "removed",
+   "predicate": "workflow.uses_action",
+   "subject": "artifact:9d2e7ab52c733ae27112fd519feca1323822c56911bb1481b9a6050e4b011f5a",
+   "value": "Quantum-L9/l9-ci-core/.github/actions/build-artifact-manifest@0e64377df3805ffe6cf8dffbe4937875fed59481",
+   "paths": [
+    ".github/workflows/central-semgrep.yml"
+   ],
+   "revisions": [
+    "git:003b9c13e94810101f8279967ac6285538b75021"
+   ]
+  },
+  {
+   "kind": "changed",
+   "predicate": "workflow.checkout_ref",
+   "subject": "artifact:83d08df83110eaa9500fcfa60e1fa4897becb0f0fb1079e803d25147c50f1956",
+   "value": "Quantum-L9/l9-constellation-topology@main",
+   "paths": [
+    ".github/workflows/topology-conformance.yml"
+   ],
+   "revisions": [
+    "git:d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf"
+   ]
+  },
+  {
+   "kind": "changed",
+   "predicate": "workflow.checkout_repository",
+   "subject": "artifact:7aa6055c9a2206ff94ec4ecac2c1f0386d612785696456527e2e08bc7a73f53a",
+   "value": "Quantum-L9/l9-meta-injector",
+   "paths": [
+    ".github/workflows/compile.yml"
+   ],
+   "revisions": [
+    "git:ec92dc81cbbf38dfebbbb06b71940b080126d35c"
+   ]
+  },
+  {
+   "kind": "changed",
+   "predicate": "packet.contract.emits",
+   "subject": "artifact:43ef128d1811d633ea04b5006bcdf0dd236f836e83f5e7dda7b5243c218eb307",
+   "value": "compile-repository-model: l9.repository-model",
+   "paths": [
+    ".l9/pipeline.yaml"
+   ],
+   "revisions": [
+    "git:ec92dc81cbbf38dfebbbb06b71940b080126d35c"
+   ]
+  },
+  {
+   "kind": "changed",
+   "predicate": "packet.contract.accepts",
+   "subject": "artifact:43ef128d1811d633ea04b5006bcdf0dd236f836e83f5e7dda7b5243c218eb307",
+   "value": "compile-topology: l9.repository-model",
+   "paths": [
+    ".l9/pipeline.yaml"
+   ],
+   "revisions": [
+    "git:ec92dc81cbbf38dfebbbb06b71940b080126d35c"
+   ]
+  },
+  {
+   "kind": "changed",
+   "predicate": "workflow.checkout_repository",
+   "subject": "artifact:83d08df83110eaa9500fcfa60e1fa4897becb0f0fb1079e803d25147c50f1956",
+   "value": "Quantum-L9/l9-constellation-topology",
+   "paths": [
+    ".github/workflows/topology-conformance.yml"
+   ],
+   "revisions": [
+    "git:d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf"
+   ]
+  }
+ ]
+}
