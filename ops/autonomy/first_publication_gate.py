@@ -31,6 +31,7 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -605,11 +606,51 @@ _LINE_DESTINATION = (
 )
 
 
+#: Shell operators that join a second command to the push, or redirect output into a file
+#: (which can write git configuration: ``>> ~/.gitconfig``, ``>> .git/config``).
+_LINE_OPERATORS = frozenset({";", "&", "&&", "|", "||", "|&", ">", ">>", "<", "<<", "<<<"})
+#: An assignment on the push itself that redirects which configuration or repository git uses.
+_PUSH_ENVIRONMENT = re.compile(r"^(?:GIT_\w+|HOME|XDG_CONFIG_HOME)=", re.I)
+
+
 def _line_destination_overrides(command: str) -> list[str]:
-    """Destination configuration ``command`` sets anywhere on its line (fail closed)."""
+    """Why ``command`` may send a push somewhere other than its configured remote (fail closed).
+
+    Matching spellings is not enough (#1743 audit F6): a line can write git configuration as a
+    file (``printf … >> ~/.gitconfig``), or point git at another repository's configuration
+    (``GIT_DIR=…``). So the destination is trusted only for a line whose sole command is the
+    push itself, with no redirection, no ``GIT_*`` / ``HOME`` / ``XDG_CONFIG_HOME``
+    assignment and no repository selector. Anything else is reported here, and the verdict
+    then admits nothing beyond the PR footprint. A push within its footprint is unaffected.
+    """
     found: list[str] = []
     for pattern in _LINE_DESTINATION:
         found.extend(match.group(0).strip(" ;&|(") for match in pattern.finditer(command))
+    if "`" in command or "$(" in command:
+        found.append("command substitution")
+    if "\n" in command.strip():
+        found.append("more than one line")
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        words = list(lexer)
+    except ValueError:
+        return [*found, "an unparsable line"]
+    operators = [word for word in words if word in _LINE_OPERATORS]
+    if operators:
+        found.append(f"another command or a redirection on the line ({', '.join(operators)})")
+    for word in words:
+        if word in _LINE_OPERATORS:
+            continue
+        if _PUSH_ENVIRONMENT.match(word):
+            found.append(word.split("=", 1)[0])
+        elif "=" not in word:
+            break
+    for word in words:
+        flag = word.split("=", 1)[0]
+        if flag in {"-C", "--git-dir", "--work-tree"}:
+            found.append(flag)
     return found
 
 
