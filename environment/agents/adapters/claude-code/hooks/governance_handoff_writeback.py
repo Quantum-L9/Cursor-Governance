@@ -84,6 +84,7 @@ def _load_publish_switch() -> Any:
     if name in sys.modules:
         return sys.modules[name]
     path = _GOV_LIB.parents[1] / "hooks" / "pr_publish_memory_write.py"
+    # nosemgrep: l9.baseline.python.broad-except -- unloadable switch is off
     try:
         spec = importlib.util.spec_from_file_location(name, path)
         if spec is None or spec.loader is None:

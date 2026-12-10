@@ -1,6 +1,6 @@
 ---
 id: l9.rule.86.module.tier.mapping
-version: 1.0.0
+version: 1.1.0
 description: Map files to L9 tiers (kernel, runtime, infra, UX) and inject the right
   GMP module prompts per tier.
 scope: global
@@ -53,6 +53,8 @@ For each file in scope:
   - Direct dependencies (imports).
   - Tests that currently cover it (unit, integration, critical-path).
 - Reject ambiguous scopes:
-  - If a file cannot be clearly assigned to a single tier, STOP and request clarification in the prompt.
+  - If a file cannot be clearly assigned to a single tier, resolve it from the tier mapping above
+    and the file's imports and tests. If it still cannot be assigned, escalate that file only and
+    continue with the files that can be assigned.
 
 ---

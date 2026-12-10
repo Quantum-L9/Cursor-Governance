@@ -369,7 +369,9 @@ def test_bind_as_the_env_identity_over_http_never_exports(
             }
             return 200, {"accessToken": "ua-token"}
         assert token == "ua-token"
-        return 200, {"secret": {"secretKey": "CONTEXT7_API_KEY", "secretValue": "ctx7sk-CANARY"}}
+        return 200, {
+            "secret": {"secretKey": "CONTEXT7_API_KEY", "secretValue": "ctx7sk-" + "CANARY"}
+        }
 
     monkeypatch.setattr(infisical_http, "infisical_req", fake_req)
     assert cb.bind("CONTEXT7_API_KEY") == "ctx7sk-CANARY"

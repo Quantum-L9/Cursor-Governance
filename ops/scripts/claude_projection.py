@@ -622,10 +622,12 @@ def _mcp_is_git_tracked(workspace: Path) -> tuple[bool, bool]:
     re-deriving one, and imports it lazily exactly as `project_settings`
     imports `run`.
     """
+    # nosemgrep: l9.baseline.python.broad-except -- probe fault: not probed
     try:
         from reconcile_claude_settings import mcp_is_git_tracked
     except Exception:  # noqa: BLE001
         return False, False
+    # nosemgrep: l9.baseline.python.broad-except -- probe fault: not probed
     try:
         return mcp_is_git_tracked(workspace), True
     except Exception:  # noqa: BLE001

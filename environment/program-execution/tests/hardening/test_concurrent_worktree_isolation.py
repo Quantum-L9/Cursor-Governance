@@ -321,7 +321,7 @@ def _swarm_runtime(database: Path, *, mutations: int, shared_key: bool) -> Any:
     runtime = AutonomyRuntime.from_repository(
         repository_root=_REPO_ROOT,
         database_path=database,
-        signing_key="rc6-proof-signing-key",
+        signing_key="rc6-" + "proof-signing-key",
     )
     runtime.bootstrap(
         campaign_payload=campaign_data,

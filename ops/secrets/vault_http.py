@@ -221,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         status, body = _send(req, host=host, timeout=args.timeout)
     except urllib.error.HTTPError as exc:
+        # nosemgrep: l9.baseline.python.broad-except -- evidence best effort
         try:
             provider_body = exc.read().decode("utf-8", errors="replace")
         except Exception:  # noqa: BLE001 - evidence is best effort, the status is not

@@ -14,7 +14,10 @@ if str(SECRETS_DIR) not in sys.path:
 
 import capability_bind as cb  # noqa: E402
 
-HMAC_NAMES = ("L9_INTELLIGENCE_PATH_KEY", "L9_INTELLIGENCE_PSEUDONYM_KEY")
+HMAC_NAMES = (
+    "L9_INTELLIGENCE_PATH_KEY",
+    "L9_INTELLIGENCE_PSEUDONYM_KEY",
+)
 OVERLAY_ID = "openclaw-igorbot/l9-intelligence-corpus"
 
 

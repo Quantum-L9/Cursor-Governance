@@ -19,7 +19,7 @@ Load during **Diagnose** when the user asks for a focused PR review (security, p
 - Cite **file path and line number** for each finding.
 - Rank: **blocker** | **important** | **nit**.
 - Be specific — "looks risky" is not a finding.
-- If the diff lacks context, say so and ask for the full file.
+- If the diff lacks context, read the full file at the PR head; say so only if it cannot be read.
 - End with verdict on its own line: `Safe to merge | needs changes | reject`.
 
 ## Angle 1: Security

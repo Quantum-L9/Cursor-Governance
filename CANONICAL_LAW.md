@@ -2887,6 +2887,25 @@ MEM23 (#1800) already made true, so that §8.6 no longer reads otherwise.
    `rules/03-graphiti-memory.mdc` and `rules/87-cursor-memory-kernel.mdc`
    (both "Updated: 2026-12-09 — MEM-G6 / MEM23").
 
+## 11.1 Diagnose-first confirmation is not a re-ask (2026-12-10) — UNIVERSAL-AUTONOMY item E; amends the §11 step 2 confirmation and clarifies `ask_if_unknown`
+
+Appended; changes no other part of §11 and removes no authorization
+requirement. Applies L9-AUTONOMY-001 and L9-AUTONOMY-002 (read by id through
+`ops/scripts/operating_plane_v2_projection.py`; not restated here).
+
+1. **Step 2 confirmation.** For a change that an accepted plan, a lane or task
+   brief, or recorded operator direction already covers, that record is the
+   confirmation: present the diff-style plan and proceed, without asking
+   again. A change that widens that scope still needs confirmation when its
+   risk is above low.
+2. **Unchanged.** Infra, secrets, deploy and C1, production configuration,
+   protected files, merge authorization and `Quantum-L9/.github` keep every
+   approval existing law requires; this section narrows none of them.
+3. **`ask_if_unknown`.** "Unknown" means a required value that read-only
+   inspection (step 1) and governing authority cannot establish. Investigate
+   first; ask only for what remains unknown, and keep working on steps that do
+   not depend on it. Guessing stays forbidden.
+
 <!-- MEMORY_RELEASE_347_V1 -->
 ## 8.20 Memory release 3.4.7 (2026-12-10) — supersedes the 3.4.5 consumer pin recorded in `LAW_STRUCTURAL_CORRECTIONS_V1` item C7
 

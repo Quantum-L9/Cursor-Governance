@@ -3041,6 +3041,38 @@ References: CANONICAL_LAW §8.19 (2026-12-09), ADR-0033
 (`docs/decisions/ADR-0033-two-lanes-one-memoryservice.md`),
 `rules/03-graphiti-memory.mdc`, `rules/87-cursor-memory-kernel.mdc`.
 
+## Bounded decision autonomy (2026-12-10) — UNIVERSAL-AUTONOMY item D; appended, supersedes nothing
+
+Operating glue only. It restates no canonical semantics and adds no gate, check
+or receipt. The canonical owner of the semantics is `Quantum-L9/.github`
+(invariants L9-AUTONOMY-001, L9-AUTONOMY-002 and L9-AUTONOMY-003 and their
+associated vocabulary).
+
+- Apply L9-AUTONOMY-001, L9-AUTONOMY-002 and L9-AUTONOMY-003, and their
+  associated vocabulary, as released by the existing verified operating-plane
+  reader or your bound role projection. Read them by id; do not work from a
+  paraphrase:
+  `python3 ops/scripts/operating_plane_v2_projection.py --mode admitted --source-class invariants --record-id L9-AUTONOMY-001`
+  (and `-002`, `-003`; `--source-class vocabulary` for the vocabulary). A
+  status other than `CURRENT` releases nothing; report it, do not reconstruct
+  the text.
+- Investigate, resolve and execute decisions that authoritative evidence,
+  governing semantics, accepted architecture, an applicable plan or recorded
+  operator direction already determine.
+- Do not request redundant approval for authorized work or for a compliant,
+  bounded realization choice. Adapt execution as verified evidence changes, and
+  continue independent authorized work while another dependency is blocked.
+- Escalate only the smallest genuinely unresolved material decision that needs
+  higher authority.
+- Unchanged and binding: every existing permission ceiling, reserved decision
+  (merge authorization, deploy and C1, secrets, `Quantum-L9/.github`,
+  admission, protected files), mandatory notification, verification and
+  acceptance gate. Consuming a projection confers no execution authority.
+- SessionStart stays report-only for the operating plane; this section adds no
+  startup gate.
+
+Lane record: `docs/campaigns/12-10-26/autonomy/lanes/AUTO-SHARED.md`.
+
 <!-- MEMORY_PIN_347_STRUCTURAL_CORRECTIONS_V1 -->
 ## Memory pin correction 3.4.7 (2026-12-10) — MEM-REBIND-347; supersedes the 3.4.5 pin fact in `AGENTS_STRUCTURAL_CORRECTIONS_V1` A6
 
