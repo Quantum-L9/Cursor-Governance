@@ -1,4 +1,4 @@
-"""Regression tests for skills/l9-release-publication scripts.
+"""Regression tests for skills/l9-release-publication: its post-runner verifiers and its procedure.
 
 Local tag identity runs against real git repositories built in tmp_path; host
 responses are replaced at the single `gh_api` seam, so no test touches GitHub.
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -29,7 +30,6 @@ def _load(name: str) -> ModuleType:
     return module
 
 
-detect = _load("detect_release_model")
 tags = _load("verify_release_tag")
 releases = _load("verify_github_release")
 
@@ -69,98 +69,6 @@ def _run_main(module: ModuleType, argv: list[str], capsys) -> tuple[int, dict]:
     finally:
         sys.argv = old
     return code, json.loads(capsys.readouterr().out)
-
-
-def _workflows(root: Path, files: dict[str, str]) -> Path:
-    wf = root / ".github" / "workflows"
-    wf.mkdir(parents=True)
-    for name, text in files.items():
-        (wf / name).write_text(text, encoding="utf-8")
-    return root
-
-
-# ---- detect_release_model -------------------------------------------------------
-
-TAG_PUBLISH = "on:\n  push:\n    tags: ['v*']\njobs:\n  p:\n    steps:\n      - run: echo publish\n"
-BRANCH_TAGGER = (
-    "on:\n  push:\n    branches: [main]\n    paths: [package.json]\n"
-    'jobs:\n  r:\n    steps:\n      - run: git tag "v$V" "$GITHUB_SHA"\n'
-    '      - run: gh release create "v$V" --verify-tag\n'
-)
-TAG_READER = (
-    "on:\n  push:\n    branches: [main]\njobs:\n  x:\n    steps:\n"
-    "      - run: git ls-remote --tags origin refs/tags/v1\n"
-    "      - run: git tag --list 'v*'\n"
-)
-
-
-@pytest.mark.parametrize(
-    ("files", "model", "tag_creator", "release_creator"),
-    [
-        ({"publish.yml": TAG_PUBLISH}, "TAG_TRIGGERED", "operator_admitted_tag", "agent"),
-        ({"release.yml": BRANCH_TAGGER}, "MAIN_TAGGER", "workflow", "workflow"),
-        ({"ci.yml": TAG_READER}, "NO_AUTOMATION", "agent", "agent"),
-        ({}, "NO_AUTOMATION", "agent", "agent"),
-    ],
-)
-def test_detect_models(tmp_path, capsys, files, model, tag_creator, release_creator):
-    root = _workflows(tmp_path, files) if files else tmp_path
-    code, out = _run_main(detect, ["--repo-dir", str(root)], capsys)
-    assert code == 0
-    assert (out["model"], out["tag_creator"], out["release_creator"]) == (
-        model,
-        tag_creator,
-        release_creator,
-    )
-
-
-UNFILTERED_TAGGER_STEPS = 'jobs:\n  r:\n    steps:\n      - run: git tag "v$V" "$GITHUB_SHA"\n'
-
-
-@pytest.mark.parametrize(
-    "trigger",
-    ["on: push\n", "on: [push]\n", "on:\n  push:\n", "on:\n  push:\n    paths: [package.json]\n"],
-)
-def test_detect_unfiltered_push_tagger_is_main_tagger(tmp_path, capsys, trigger):
-    root = _workflows(tmp_path, {"release.yml": trigger + UNFILTERED_TAGGER_STEPS})
-    code, out = _run_main(detect, ["--repo-dir", str(root)], capsys)
-    assert code == 0
-    assert (out["model"], out["tag_creator"]) == ("MAIN_TAGGER", "workflow")
-
-
-def test_detect_tags_ignore_only_is_not_a_branch_tagger(tmp_path, capsys):
-    text = "on:\n  push:\n    tags-ignore: ['nightly']\n" + UNFILTERED_TAGGER_STEPS
-    root = _workflows(tmp_path, {"r.yml": text})
-    code, out = _run_main(detect, ["--repo-dir", str(root)], capsys)
-    assert code == 0 and out["model"] == "NO_AUTOMATION"
-
-
-def test_detect_tag_push_job_that_creates_the_release(tmp_path, capsys):
-    text = TAG_PUBLISH + '      - run: gh release create "$GITHUB_REF_NAME"\n'
-    code, out = _run_main(
-        detect, ["--repo-dir", str(_workflows(tmp_path, {"r.yml": text}))], capsys
-    )
-    assert code == 0 and out["release_creator"] == "workflow"
-
-
-def test_detect_ambiguous_stops(tmp_path, capsys):
-    root = _workflows(tmp_path, {"publish.yml": TAG_PUBLISH, "release.yml": BRANCH_TAGGER})
-    code, out = _run_main(detect, ["--repo-dir", str(root)], capsys)
-    assert code == 1 and out["model"] == "AMBIGUOUS"
-
-
-def test_detect_unreadable_workflow_is_unknown(tmp_path, capsys):
-    root = _workflows(tmp_path, {"bad.yml": "on: [push\n"})
-    code, out = _run_main(detect, ["--repo-dir", str(root)], capsys)
-    assert code == 1 and out["model"] == "UNKNOWN"
-
-
-def test_detect_reads_version_authority(tmp_path, capsys):
-    (tmp_path / "package.json").write_text('{"version": "4.3.0"}', encoding="utf-8")
-    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "2.0.0"\n', encoding="utf-8")
-    _code, out = _run_main(detect, ["--repo-dir", str(tmp_path)], capsys)
-    assert {"file": "package.json", "version": "4.3.0"} in out["version_authority"]
-    assert {"file": "pyproject.toml", "version": "2.0.0"} in out["version_authority"]
 
 
 # ---- verify_release_tag: local --------------------------------------------------
@@ -423,186 +331,195 @@ def test_executable_outside_absolute_path_is_never_run_by_bare_name(monkeypatch,
     assert result.returncode == 127 and "hijacked" not in result.stdout
 
 
-# ---- complete_release -----------------------------------------------------------
+# ---- the procedure: Core's release runner through make release --------------------
 
-complete = _load("complete_release")
-REPO = "repos/Org/repo"
-RUNS = f"{REPO}/actions/workflows/release.yml/runs?head_sha={SHA_A}"
-DRIVE_ARGV = [
-    "--remote", "Org/repo", "--tag", "v4.3.0", "--commit", SHA_A, "--major-tag", "v4",
-    "--workflow", "release.yml", "--repo-dir", "/w/repo",
-    "--poll-seconds", "1", "--wait-seconds", "5", "--trigger-grace-seconds", "2",
-]  # fmt: skip
+ROOT = Path(__file__).resolve().parents[3]
+PACK = ROOT / "skills" / "l9-release-publication"
+SKILL = (PACK / "SKILL.md").read_text(encoding="utf-8")
+FENCES = "\n".join(re.findall(r"```bash\n(.*?)```", SKILL, re.S))
 
 
-def _run_record(status="completed", conclusion="success", attempt=1, run_id=7):
-    return {
-        "id": run_id,
-        "head_sha": SHA_A,
-        "status": status,
-        "conclusion": conclusion,
-        "run_attempt": attempt,
-        "event": "push",
-        "html_url": f"https://github.com/Org/repo/actions/runs/{run_id}",
-    }
+def test_skill_drives_the_runner_through_make_release():
+    assert 'make -C "$GOV" release WS="$WS"' in FENCES
+    assert 'make -C "$GOV" release WS="$WS" DISPATCH=1' in FENCES
+    assert 'make release PYTHON=python3 WS="$0" DRY_RUN=1' in FENCES
+    for step in ("l9 release`", "l9 release DRY_RUN=1", "l9 release DISPATCH=1"):
+        assert step in SKILL
 
 
-def _runs(*records) -> tuple[int, str, str]:
-    return 0, json.dumps({"workflow_runs": list(records)}), ""
+def test_skill_never_instructs_a_manual_tag_push_or_release_creation():
+    commands = FENCES.splitlines()
+    assert not [c for c in commands if re.search(r"\bgit\s+push\b", c)]
+    assert not [c for c in commands if re.search(r"\bgit\s+tag\b", c)]
+    assert not [c for c in commands if re.search(r"\bgh\s+release\s+create\b", c)]
+    assert "complete_release" not in SKILL and "detect_release_model" not in SKILL
+    for retired in ("complete_release.py", "detect_release_model.py"):
+        assert not (PACK / "scripts" / retired).exists()
+    assert not (PACK / "references").exists() and not (PACK / "adapters").exists()
 
 
-def _ok(body) -> tuple[int, str, str]:
-    return 0, json.dumps(body), ""
+def test_skill_states_the_three_runner_preconditions_with_their_sources():
+    section = SKILL.split("## Preconditions", 1)[1].split("\n## ", 1)[0]
+    assert "before the first `l9 release`" in section
+    assert "lifecycle: current" in section
+    assert "semantics/repository_registry.yaml" in section
+    assert "tools.l9_release.runner members" in FENCES
+    assert "`.l9/release.json`" in section and "release.schema.json" in section
+    assert "cat-file -e origin/main:.l9/release.json" in FENCES
+    assert "tip of `main`" in section and "merged to `main` first" in section
+    assert "Never work around it" in section
 
 
-@pytest.fixture
-def clock(monkeypatch):
-    now = [0.0]
-    monkeypatch.setattr(complete, "_clock", lambda: now[0])
-    monkeypatch.setattr(complete, "_sleep", lambda s: now.__setitem__(0, now[0] + s))
-    return now
+def test_skill_keeps_the_post_runner_verifiers():
+    assert '"$SKILL_DIR/scripts/verify_release_tag.py"' in FENCES
+    assert '"$SKILL_DIR/scripts/verify_github_release.py"' in FENCES
+    for kept in ("verify_release_tag.py", "verify_github_release.py"):
+        assert (PACK / "scripts" / kept).is_file()
 
 
-def _drive(monkeypatch, capsys, responses, argv=DRIVE_ARGV):
-    monkeypatch.setattr(tags, "gh_api", _host(responses))
-    return _run_main(complete, list(argv), capsys)
-
-
-def _complete_host(**extra):
-    base = {
-        RUNS: _runs(_run_record()),
-        f"{REPO}/git/ref/tags/v4.3.0": _ref("commit", SHA_A),
-        f"{REPO}/git/ref/tags/v4": _ref("commit", SHA_A),
-        f"{REPO}/releases/tags/v4.3.0": _release(),
-    }
-    base.update(extra)
-    return base
-
-
-def test_drive_complete_release(monkeypatch, capsys, clock):
-    code, out = _drive(monkeypatch, capsys, _complete_host())
-    assert code == 0 and out["status"] == "RELEASE_COMPLETE"
-    assert out["consumer_refresh"] == (
-        "git fetch origin --force refs/tags/v4.3.0:refs/tags/v4.3.0 refs/tags/v4:refs/tags/v4"
+def test_trial_run_is_mandatory_before_dispatch_and_quoted():
+    """Addendum (a): no DISPATCH=1 or tag without a passing DRY_RUN=1 at the same main tip."""
+    assert "**Trial run (mandatory).**" in SKILL
+    assert (
+        "No `DISPATCH=1`, and no tag, without a passing trial run at the same `main` tip" in SKILL
     )
+    assert "its output is quoted in the report" in SKILL
+    assert FENCES.index("DRY_RUN=1") < FENCES.index("DISPATCH=1")
 
 
-def test_drive_waits_for_the_run_then_verifies(monkeypatch, capsys, clock):
-    states = iter([_runs(_run_record(status="in_progress", conclusion=None)), _runs(_run_record())])
-    host = _host(_complete_host())
-    monkeypatch.setattr(tags, "gh_api", lambda p: next(states) if p == RUNS else host(p))
-    code, out = _run_main(complete, list(DRIVE_ARGV), capsys)
-    assert code == 0 and out["run"]["conclusion"] == "success" and clock[0] == 1
+def test_python_312_requirement_is_cited_to_core():
+    """Addendum (b): the 3.12 requirement names its source in Core, at the pinned revision."""
+    section = SKILL.split("## Python 3.12 and the container", 1)[1].split("\n## ", 1)[0]
+    assert "**Python 3.12**" in section
+    assert ".github/workflows/release-runner.yml" in section
+    assert 'python-version: "3.12"' in section
+    pin = json.loads((ROOT / "ops" / "config" / "release-core.json").read_text(encoding="utf-8"))
+    assert pin["repository"] == "Quantum-L9/l9-ci-core"
+    assert pin["revision"][:8] in section
 
 
-def test_drive_stops_on_environment_approval(monkeypatch, capsys, clock):
-    waiting = [{"environment": {"name": "release"}, "reviewers": [{"reviewer": {"login": "ib"}}]}]
-    host = _complete_host(
-        **{
-            RUNS: _runs(_run_record(status="waiting", conclusion=None)),
-            f"{REPO}/actions/runs/7/pending_deployments": _ok(waiting),
-        }
-    )
-    code, out = _drive(monkeypatch, capsys, host)
-    assert code == 4 and out["pending"] == [{"environment": "release", "reviewers": ["ib"]}]
+def test_dry_run_executes_in_a_python_312_container_never_on_the_host():
+    """Addendum (c): exact docker command, digest-pinned image, BLOCKED without Docker."""
+    assert 'docker_sandbox.py" ensure --core-ref "$CORE_REV"' in FENCES
+    trial = FENCES.split("# Trial run", 1)[1].split("\n\n", 1)[0]
+    assert trial.lstrip().splitlines()[1].startswith("docker run --rm")
+    assert '-v "$WS:$WS"' in trial and '-v "$GOV:$GOV:ro"' in trial
+    assert "DRY_RUN=1" in trial
+    assert "pinned by registry digest" in SKILL
+    assert "**BLOCKED**" in SKILL
+    assert "Never fall back to the host Python" in SKILL
 
 
-def test_drive_run_still_pending_at_deadline(monkeypatch, capsys, clock):
-    host = _complete_host(**{RUNS: _runs(_run_record(status="in_progress", conclusion=None))})
-    code, out = _drive(monkeypatch, capsys, host)
-    assert code == 6 and out["status"] == "RUN_PENDING"
+def _section(title: str) -> str:
+    """One SKILL.md section as prose: line wrapping is collapsed so phrases match."""
+    return " ".join(SKILL.split(f"## {title}", 1)[1].split("\n## ", 1)[0].split())
 
 
-def test_drive_major_left_behind_reruns_the_job_first(monkeypatch, capsys, clock):
-    host = _complete_host(
-        **{
-            f"{REPO}/git/ref/tags/v4": _ref("commit", SHA_B),
-            f"{REPO}/compare/{SHA_B}...{SHA_A}": _ok({"status": "ahead"}),
-        }
-    )
-    code, out = _drive(monkeypatch, capsys, host)
-    assert code == 5 and out["missing"] == ["major_advance"]
-    assert [s["route"] for s in out["plan"]] == ["repository_job"]
-    assert out["plan"][0]["command"].endswith(f"{REPO}/actions/runs/7/rerun")
-    operator = out["fallback"][-1]
-    assert operator["actor"] == "operator"
-    assert f"--force-with-lease=refs/tags/v4:{SHA_B}" in operator["command"]
-    assert "L9_GIT_DESTRUCTIVE_AUTHORIZED=" in operator["command"]
+def test_enrollment_discovery_and_validation():
+    section = _section("Preconditions")
+    assert "Enrollment" in section and "closed" in section
+    for field in ("`adapter`", "`version_authority`", "`changelog`", "`major_tag`"):
+        assert field in section
 
 
-def test_drive_after_one_rerun_hands_over_the_agent_route(monkeypatch, capsys, clock):
-    host = _complete_host(
-        **{
-            RUNS: _runs(_run_record(attempt=2)),
-            f"{REPO}/git/ref/tags/v4.3.0": (1, "", "gh: Not Found (HTTP 404)"),
-            f"{REPO}/releases/tags/v4.3.0": (1, "", "gh: Not Found (HTTP 404)"),
-        }
-    )
-    code, out = _drive(monkeypatch, capsys, host)
-    assert code == 5 and out["fallback"] == []
-    commands = [s["command"] for s in out["plan"]]
-    assert "breakglass_receipt.py" in commands[0] and "--write" in commands[0]
-    assert commands[1] == f"git -C /w/repo push origin {SHA_A}:refs/tags/v4.3.0"
-    assert commands[2].startswith("rm -f ~/.l9/autonomy/publish-path-override.json")
-    assert commands[3].startswith("gh release create v4.3.0 --repo Org/repo --verify-tag")
+def test_version_authority_and_dated_changelog():
+    section = _section("Version authority and changelog")
+    assert "`pyproject.toml` `[project].version`" in section
+    assert "`package.json` `version`" in section
+    assert "strictly greater" in section
+    assert "## X.Y.Z - YYYY-MM-DD" in section
 
 
-def test_drive_failed_run_reruns_failed_jobs(monkeypatch, capsys, clock):
-    jobs = {"jobs": [{"name": "publish", "conclusion": "failure", "html_url": "u"}]}
-    host = _complete_host(
-        **{
-            RUNS: _runs(_run_record(conclusion="failure")),
-            f"{REPO}/actions/runs/7/jobs": _ok(jobs),
-            f"{REPO}/git/ref/tags/v4": _ref("commit", SHA_B),
-            f"{REPO}/compare/{SHA_B}...{SHA_A}": _ok({"status": "ahead"}),
-        }
-    )
-    code, out = _drive(monkeypatch, capsys, host)
-    assert code == 5 and out["run"]["failed_jobs"][0]["name"] == "publish"
-    assert out["plan"][0]["command"].endswith("/actions/runs/7/rerun-failed-jobs")
+def test_existing_release_and_major_tag_policy_keep_tags_immutable():
+    section = _section("Existing release and major-tag policy")
+    assert "at another commit" in section and "not a reason to move the tag" in section
+    assert "create-only" in section
+    assert "The agent never moves a major tag" in section
+    assert "is never moved, deleted or recreated" in " ".join(SKILL.split())
 
 
-def test_drive_untriggered_dispatchable_workflow_dispatches(monkeypatch, capsys, clock):
-    host = _complete_host(
-        **{
-            RUNS: _runs(),
-            f"{REPO}/git/ref/tags/v4.3.0": (1, "", "gh: Not Found (HTTP 404)"),
-            f"{REPO}/releases/tags/v4.3.0": (1, "", "gh: Not Found (HTTP 404)"),
-        }
-    )
-    code, out = _drive(monkeypatch, capsys, host, [*DRIVE_ARGV, "--dispatchable"])
-    assert code == 5 and out["run"] == {"state": "not_triggered"}
-    assert out["plan"][0]["command"] == (
-        f"gh api -X POST {REPO}/actions/workflows/release.yml/dispatches -f ref=main"
-    )
+def test_dispatch_is_authorized_and_approvals_are_human_steps():
+    sequence = _section("Sequence (enrolled repository)")
+    assert "Dispatch only on the operator's order" in sequence
+    assert "**human step**" in sequence and "Never approve" in sequence
+    assert "`release-runner` environment" in sequence
+
+
+def test_legacy_workflow_only_where_applicable_and_says_why():
+    section = _section("Legacy repository workflows")
+    assert "only where the preferred path does not apply" in section
+    assert "receipt gate" in section and "docs/receipts/l9-memory-release-<version>.md" in section
+    assert "why the legacy route applies" in section
+    assert "actions/workflows/<file>/dispatches" in section
+    assert "never pushes, moves or recreates a tag" in section
+
+
+# ---- routing: a normal release request and a CTO-delegated release find this skill --
+
+
+def _route(prompt: str):
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    module = importlib.import_module("ops.skill_routing.route_prompt")
+    return module.route_prompt(prompt, module.load_registry(ROOT))
 
 
 @pytest.mark.parametrize(
-    ("override", "fragment"),
+    "prompt",
     [
-        ({f"{REPO}/git/ref/tags/v4.3.0": _ref("commit", SHA_B)}, "already names"),
-        (
-            {
-                f"{REPO}/git/ref/tags/v4": _ref("commit", SHA_B),
-                f"{REPO}/compare/{SHA_B}...{SHA_A}": _ok({"status": "behind"}),
-            },
-            "never move it backwards",
-        ),
+        "release l9-graphiti-memory 3.4.7",
+        "cut a release of l9-constellation-topology",
+        "ship a release of l9-meta-injector",
+        "CTO ASSIGN RELEASE-L9-META-INJECTOR: release Quantum-L9/l9-meta-injector 4.5.0 "
+        "through the release runner",
+        "/l9-release-publication",
     ],
 )
-def test_drive_never_repoints(monkeypatch, capsys, clock, override, fragment):
-    code, out = _drive(monkeypatch, capsys, _complete_host(**override))
-    assert code == 1 and fragment in out["detail"]
+def test_release_requests_route_to_this_skill(prompt):
+    decision = _route(prompt)
+    assert decision is not None and decision["primary"] == "l9-release-publication"
 
 
-def test_drive_major_must_be_the_tags_major(monkeypatch, capsys, clock):
-    argv = [a if a != "v4" else "v5" for a in DRIVE_ARGV]
-    code, out = _drive(monkeypatch, capsys, _complete_host(), argv)
-    assert code == 1 and "major prefix" in out["detail"]
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "write the release notes for 3.4.7",
+        "release the phase lock on memory",
+        "python3 ops/autonomy/l4_local.py authorize-release",
+        # audit #1837 F1: CI and workflow investigation is not a release request
+        "the release job failed in CI, investigate",
+        "debug the release workflow",
+        "why is the release run red",
+        "CI is failing on the release job",
+        "investigate the failed release for l9-graphiti-memory",
+    ],
+)
+def test_non_release_prompts_do_not_route_here(prompt):
+    decision = _route(prompt)
+    assert decision is None or decision["primary"] != "l9-release-publication"
 
 
-def test_detect_reports_the_release_workflow(tmp_path, capsys):
-    text = "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n" + UNFILTERED_TAGGER_STEPS
-    root = _workflows(tmp_path, {"release.yml": text})
-    _code, out = _run_main(detect, ["--repo-dir", str(root)], capsys)
-    assert (out["release_workflow"], out["release_workflow_dispatchable"]) == ("release.yml", True)
+def test_memory_prompts_still_route_to_the_memory_skill():
+    decision = _route("hydrate l9-graphiti-memory decisions")
+    assert decision is not None and decision["primary"] == "l9-graphiti-memory"
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1837 @cd5789e7cec24ba38ff5c97f8505ae5e72f3550f, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). Lane C added the bare word "release" to the route's
+# required_any and positive_signals. Prompts that are about a CI job or a workflow named
+# release, not a request to cut one, now route here. At main (86db90c8) they routed nowhere.
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "the release job failed in CI, investigate",
+        "debug why the release workflow is red on main",
+    ],
+)
+def test_audit_a_ci_investigation_does_not_route_to_the_release_skill(prompt):
+    decision = _route(prompt)
+    assert decision is None or decision["primary"] != "l9-release-publication", decision
+
+
+# AUDITOR-SECTION-END

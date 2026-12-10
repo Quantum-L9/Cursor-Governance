@@ -56,12 +56,13 @@ import re
 import shlex
 import subprocess
 import tomllib
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
 import audit_verdict
+import supersede_verify
 
 SCHEMA = "l9.merge-policy.v1"
 MODES = ("off", "report", "enforce")
@@ -1063,7 +1064,11 @@ def _tree_for(verdict_client: Any, tree: TreeClient | None) -> TreeClient:
 
 
 def _supersede_finding(
-    repo: str, pr: int, record: audit_verdict.VerdictRecord, client: audit_verdict.VerdictClient
+    repo: str,
+    pr: int,
+    record: audit_verdict.VerdictRecord,
+    client: audit_verdict.VerdictClient,
+    verifier: Callable[..., str | None] | None = None,
 ) -> Finding | None:
     """NOT READY when any verdict at the head supersedes a FAIL (CTO ruling CA-D17, M-A4-4/5).
 
@@ -1072,6 +1077,11 @@ def _supersede_finding(
     ``record``'s head is examined, not only the latest one: a later plain PASS must not launder a
     FAIL that an earlier granted PASS superseded. A superseded verdict that cannot be read back,
     or comments that cannot be read, count as a FAIL superseded: unknown is never a pass.
+
+    With ``verifier`` (SUPERSEDE-VERIFY, ``supersede_verify.SupersedeVerifier``) a supersede of
+    a FAIL clears only when the verifier verifies it: the same registered auditor, the live
+    head, posted after the FAIL, and a grant matching a recorded decision. Without one, or on
+    any reason it returns, the supersede keeps refusing.
     """
     try:
         comments = list(client.issue_comments(repo, pr))
@@ -1098,20 +1108,30 @@ def _supersede_finding(
         if verdict.supersedes is None:
             continue
         target = by_id.get(verdict.supersedes)
-        if target is None or not target.passed:
-            grant = verdict.grant.decision if verdict.grant else "?"
-            cleared.append(
-                f"comment {verdict.comment_id} supersedes "
-                f"{'FAIL' if target else 'unreadable'} comment {verdict.supersedes} "
-                f"under grant {grant}"
-            )
+        if target is not None and target.passed:
+            continue
+        grant = verdict.grant.decision if verdict.grant else "?"
+        described = (
+            f"comment {verdict.comment_id} supersedes "
+            f"{'FAIL' if target else 'unreadable'} comment {verdict.supersedes} "
+            f"under grant {grant}"
+        )
+        if target is None or verifier is None:
+            cleared.append(described)
+            continue
+        try:
+            why = verifier(repo, pr, record.head_sha, verdict, target)
+        except Exception as exc:  # noqa: BLE001 - a verifier fault verifies nothing
+            why = f"the verifier failed ({exc})"
+        if why is not None:
+            cleared.append(f"{described} ({why})")
     if not cleared:
         return None
     return Finding(
         SUPERSEDE_IDENTITY_UNVERIFIED,
         "; ".join(cleared)
-        + ": a supersede cannot clear a FAIL until the auditor identity (lane A3) and the grant "
-        "against a recorded decision are verified",
+        + ": a supersede clears a FAIL only when the same registered auditor (lane A3), the "
+        "live head, a later posting and a grant matching a recorded decision are verified",
     )
 
 
@@ -1197,13 +1217,16 @@ def evaluate(
     checks_client: ChecksClient,
     merge_facts: MergeFacts | None = None,
     tree_client: TreeClient | None = None,
+    supersede_verifier: Callable[..., str | None] | None = None,
 ) -> Precondition:
     """Evaluate both halves of the precondition for ``repo#pr`` at its live head ``head_sha``.
 
     With ``merge_facts``, a head with no verdict of its own that only merges the base into an
     audited head carries that PASS (``pure_merge_carry``); the live checks still decide. Audit tests
     the PASS names are re-read at the live head (``audit_test_findings``) through ``tree_client``,
-    else the verdict client when it can read files, else GitHub REST.
+    else the verdict client when it can read files, else GitHub REST. A supersede of a FAIL is
+    judged by ``supersede_verifier``, else the active one (``supersede_verify.ACTIVE``, set by the
+    ``cto_campaign.py`` CLI), else it refuses.
     """
     live, findings = _live_checks(repo, pr, head_sha, checks_client)
     result: audit_verdict.VerdictRecord | audit_verdict.Refusal = audit_verdict.verify(
@@ -1230,7 +1253,10 @@ def evaluate(
         findings.insert(0, _verdict_findings(result, earlier, head_sha))
     else:
         comment = result.comment_id
-        superseded = _supersede_finding(repo, pr, result, verdict_client)
+        verifier = (
+            supersede_verifier if supersede_verifier is not None else supersede_verify.ACTIVE.get()
+        )
+        superseded = _supersede_finding(repo, pr, result, verdict_client, verifier)
         if superseded is not None:
             findings.insert(0, superseded)
         if result.audit_tests:

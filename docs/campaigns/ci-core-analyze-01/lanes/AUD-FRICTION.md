@@ -58,6 +58,26 @@ full-suite gate is intentional), F7 (a known degraded mode).
   in place of a lane-spec reference, are still refused. Only the messages, the
   docstring, `--help` and the prompt change.
 
+## F1b (re-audit of #1685 @d6ccd647): a failed clone must not fall through to the session
+
+Auditor finding (comment 7536446594): with `;`, `|| :` or `|| true;` joining the clone to the
+rest of the command, a failed clone leaves no target. `cd F` then fails, and the destructive
+segment runs in the session's own worktree. The fresh-clone grouping allowed those chains,
+while main refuses them for a dirty session.
+
+Fix (`ops/autonomy/git_guardrails.py` `_repository_groups`, `_joined_by_and`): a segment joins
+a fresh clone's group only when an unbroken `&&` chain reaches it from that clone, so it cannot
+run unless the clone succeeded. Any other separator (`;`, `||`, `|`, `&`, a newline) breaks
+the chain, and the segment is judged by its own directory exactly as on main. When the
+separators cannot be read (the bash-faithful scanner fails or finds an empty segment), no
+segment joins a fresh group (fail closed).
+
+Executable criterion: the auditor's
+`test_audit_a_clone_whose_failure_falls_through_to_the_session_stays_guarded[semicolons|or-colon|or-true]`
+(AUDITOR-SECTION-2, commit `4a0f17d0`). In an untracked copy it fails 3 times on d6ccd647 and
+passes with this fix. It lands through the auditor's own route; the builder does not
+transcribe it.
+
 ## What a stack base requires (F6)
 
 A PR whose base is a stack parent, not the repository's default branch, has no
