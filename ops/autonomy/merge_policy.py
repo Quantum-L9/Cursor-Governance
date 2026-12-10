@@ -95,6 +95,29 @@ AUDIT_TEST_UNCOLLECTED = "AUDIT_TEST_UNCOLLECTED"
 AUDIT_TEST_DISABLED = "AUDIT_TEST_DISABLED"
 AUDIT_TEST_UNREADABLE = "AUDIT_TEST_UNREADABLE"
 SUPERSEDE_IDENTITY_UNVERIFIED = "SUPERSEDE_IDENTITY_UNVERIFIED"
+#: Lane AUD-SUCC-VERDICT (AUD:390-406): the verified l9-pr-audit skill evidence a PASS rests on.
+#: No accepted verdict without verified bound-skill evidence (AUD:402).
+SKILL_EVIDENCE_MISSING = "SKILL_EVIDENCE_MISSING"
+#: The cited bundle is unreadable, does not verify, or contradicts the verdict.
+SKILL_EVIDENCE_UNVERIFIED = "SKILL_EVIDENCE_UNVERIFIED"
+#: The bundle still holds Unknown or undispositioned obligations, or the pending Bind (AUD:403).
+SKILL_EVIDENCE_UNRESOLVED = "SKILL_EVIDENCE_UNRESOLVED"
+#: The bundle audits another repository, PR or head than the verdict (AUD:405).
+SKILL_EVIDENCE_SUBJECT_MISMATCH = "SKILL_EVIDENCE_SUBJECT_MISMATCH"
+#: A correctness criterion an earlier FAIL established is absent from the PASS (AUD:404).
+CRITERION_DROPPED = "CRITERION_DROPPED"
+#: The PASS names a criterion's path with other bytes than the latest FAIL that witnessed it;
+#: a refreshed criterion needs a new FAIL showing it still fails (AUD:332, AUD:404).
+CRITERION_CHANGED = "CRITERION_CHANGED"
+#: The earlier verdicts cannot be read, so dropped criteria cannot be ruled out.
+CRITERIA_UNREADABLE = "CRITERIA_UNREADABLE"
+_SKILL_EVIDENCE_FINDINGS = {
+    audit_verdict.AUDIT_EVIDENCE_UNREADABLE: SKILL_EVIDENCE_UNVERIFIED,
+    audit_verdict.AUDIT_EVIDENCE_UNVERIFIED: SKILL_EVIDENCE_UNVERIFIED,
+    audit_verdict.AUDIT_EVIDENCE_CONTRADICTED: SKILL_EVIDENCE_UNVERIFIED,
+    audit_verdict.AUDIT_EVIDENCE_UNRESOLVED: SKILL_EVIDENCE_UNRESOLVED,
+    audit_verdict.AUDIT_EVIDENCE_SUBJECT_MISMATCH: SKILL_EVIDENCE_SUBJECT_MISMATCH,
+}
 
 #: pytest's configuration files, in pytest's own precedence (the first that applies is used).
 PYTEST_CONFIG_FILES = ("pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg")
@@ -375,28 +398,12 @@ class TreeClient(Protocol):
 
 
 @dataclass(frozen=True)
-class GhRestTree:
-    """``TreeClient`` over GitHub REST (``gh api`` contents, raw media type)."""
+class GhRestTree(audit_verdict.GhRestFiles):
+    """``TreeClient`` over GitHub REST (``gh api`` contents, raw media type).
 
-    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
-        done = subprocess.run(
-            [
-                "gh",
-                "api",
-                "-H",
-                "Accept: application/vnd.github.raw",
-                f"repos/{repo}/contents/{path}?ref={sha}",
-            ],
-            capture_output=True,
-            check=False,
-            timeout=60,
-        )
-        if done.returncode == 0:
-            return done.stdout
-        error = done.stderr.decode("utf-8", "replace")
-        if "HTTP 404" in error:
-            return None
-        raise RuntimeError(f"contents {path}@{sha}: {error.strip()[:300]}")
+    The same reader ``audit_verdict`` uses for skill evidence (``GhRestFiles``), so the two never
+    drift apart.
+    """
 
 
 def fast_paths(repo_mk: str) -> list[str]:
@@ -1207,7 +1214,75 @@ def _verdict_findings(refusal: audit_verdict.Refusal, earlier: list[Any], head: 
         return Finding(REQUIRED_CI_NONE_DECLARED, refusal.detail)
     if refusal.reason in _REQUIRED_CI_REASONS:
         return Finding(REQUIRED_CI_LINE, f"{refusal.reason}: {refusal.detail}")
+    if refusal.reason in _SKILL_EVIDENCE_FINDINGS:
+        return Finding(
+            _SKILL_EVIDENCE_FINDINGS[refusal.reason], f"{refusal.reason}: {refusal.detail}"
+        )
     return Finding(VERIFY_REFUSED, f"{refusal.reason}: {refusal.detail}")
+
+
+def _criteria(record: audit_verdict.VerdictRecord) -> dict[str, str]:
+    """path -> sha256 of every executable failing criterion a FAIL names."""
+    named = {t.path: t.sha256 for t in record.audit_tests or () if t.expect == "fail"}
+    for closure in record.closures:
+        named.update(dict(closure.witness_tests))
+    return named
+
+
+def criterion_findings(
+    repo: str,
+    pr: int,
+    record: audit_verdict.VerdictRecord,
+    client: audit_verdict.VerdictClient,
+) -> list[Finding]:
+    """Why ``record`` (a PASS) does not keep every criterion an earlier FAIL established.
+
+    Every executable failing criterion a FAIL on this PR named, at any head, must appear in the
+    PASS's ``Audit tests:`` block (else ``CRITERION_DROPPED``), and with the bytes the latest FAIL
+    naming it witnessed (else ``CRITERION_CHANGED``): a criterion is refreshed by a new FAIL that
+    shows it still fails, never silently (AUD:332, AUD:404). ``audit_test_findings`` then proves
+    each named test present, unchanged, collected and enabled at the live head.
+    """
+    try:
+        comments = list(client.issue_comments(repo, pr))
+    except Exception as exc:  # noqa: BLE001 - unreadable is never a pass
+        return [Finding(CRITERIA_UNREADABLE, f"cannot read {repo}#{pr}'s verdicts: {exc}")]
+    witnessed: dict[str, tuple[str, int]] = {}
+    fails = []
+    for comment in comments:
+        if not audit_verdict.is_verdict_comment(comment):
+            continue
+        parsed = audit_verdict.parse_comment(comment)
+        if (
+            isinstance(parsed, audit_verdict.VerdictRecord)
+            and not parsed.passed
+            and parsed.repo.lower() == repo.lower()
+            and parsed.pr == pr
+        ):
+            fails.append(parsed)
+    for fail in sorted(fails, key=lambda r: (r.issued_at, r.comment_id)):
+        for path, sha in _criteria(fail).items():
+            witnessed[path] = (sha, fail.comment_id)
+    kept = {t.path: t.sha256 for t in record.audit_tests or ()}
+    findings: list[Finding] = []
+    for path, (sha, comment_id) in sorted(witnessed.items()):
+        if path not in kept:
+            findings.append(
+                Finding(
+                    CRITERION_DROPPED,
+                    f"{path} (FAIL comment {comment_id}) is not in the PASS's Audit tests; a "
+                    "criterion an earlier FAIL established may not be dropped",
+                )
+            )
+        elif kept[path] != sha:
+            findings.append(
+                Finding(
+                    CRITERION_CHANGED,
+                    f"the PASS names {path} sha256 {kept[path]}; FAIL comment {comment_id} "
+                    f"witnessed sha256 {sha}; post a FAIL showing the changed criterion fails",
+                )
+            )
+    return findings
 
 
 def evaluate(
@@ -1220,6 +1295,7 @@ def evaluate(
     merge_facts: MergeFacts | None = None,
     tree_client: TreeClient | None = None,
     supersede_verifier: Callable[..., str | None] | None = None,
+    require_skill_evidence: bool = False,
 ) -> Precondition:
     """Evaluate both halves of the precondition for ``repo#pr`` at its live head ``head_sha``.
 
@@ -1229,10 +1305,16 @@ def evaluate(
     else the verdict client when it can read files, else GitHub REST. A supersede of a FAIL is
     judged by ``supersede_verifier``, else the active one (``supersede_verify.ACTIVE``, set by the
     ``cto_campaign.py`` CLI), else it refuses.
+
+    Skill evidence (lane AUD-SUCC-VERDICT, AUD:390-406). A PASS citing ``Audit evidence:`` stands
+    only when ``audit_verdict.verify`` re-verified that l9-pr-audit bundle: a bundle that does not
+    verify, holds Unknown work, or audits another subject is a finding. With
+    ``require_skill_evidence`` a PASS citing no bundle is ``SKILL_EVIDENCE_MISSING``. Every PASS
+    must keep each criterion an earlier FAIL established (``criterion_findings``).
     """
     live, findings = _live_checks(repo, pr, head_sha, checks_client)
     result: audit_verdict.VerdictRecord | audit_verdict.Refusal = audit_verdict.verify(
-        repo, pr, head_sha, verdict_client
+        repo, pr, head_sha, verdict_client, evidence_reader=tree_client
     )
     comment: int | None = None
     carried: str | None = None
@@ -1261,6 +1343,16 @@ def evaluate(
         superseded = _supersede_finding(repo, pr, result, verdict_client, verifier)
         if superseded is not None:
             findings.insert(0, superseded)
+        findings[:0] = criterion_findings(repo, pr, result, verdict_client)
+        if require_skill_evidence and result.audit_evidence is None:
+            findings.insert(
+                0,
+                Finding(
+                    SKILL_EVIDENCE_MISSING,
+                    f"the PASS (comment {result.comment_id}) cites no 'Audit evidence:' bundle; "
+                    "no verdict is accepted without verified l9-pr-audit skill evidence",
+                ),
+            )
         if result.audit_tests:
             findings[:0] = audit_test_findings(
                 repo,
@@ -1326,6 +1418,7 @@ __all__ = [
     "pytest_config",
     "TreeClient",
     "audit_test_findings",
+    "criterion_findings",
     "fast_paths",
     "recipe_test_paths",
     "self_check_paths",

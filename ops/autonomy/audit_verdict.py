@@ -32,6 +32,20 @@ A PASS that names an ``expect:fail`` audit test (an intentionally failing criter
 obligation that is FAIL or UNKNOWN is refused: a green verdict never stands on an unmet or unknown
 criterion. ``merge_policy`` re-reads every named audit test at the live head.
 
+and, optionally (lane AUD-SUCC-VERDICT, AUD:379-386; amended in place, a verdict without them is
+unchanged)::
+
+    Verification PR: <owner>/<repo>#<n>                 (the Auditor's own verification PR;
+                                                          never the audited PR)
+    Audit evidence: <owner>/<repo>:<path>/swarm-audit.json@<40-hex commit> sha256:<64-hex digest>
+
+The evidence line points at the l9-pr-audit swarm-auditor bundle (``l9.pr-audit.swarm-audit/v2``,
+skills/l9-pr-audit) and its ``evidence_binding.digest``. ``verify`` reads the bundle's files at that
+commit, re-verifies them with the skill's own ``swarm_audit.verify`` (no second verifier), and
+refuses a verdict whose bundle does not verify, binds another digest or subject, or concludes
+against the verdict: a PASS needs the outcome ``NO_FINDINGS``, and a FAIL may not rest on
+``NO_FINDINGS``. A self-reported claim that the skill ran is not proof that it ran (AUD:370).
+
 The exact grammar of the two lines verdicts most often get wrong (lane AUD-FRICTION, F2).
 The parser is strict: a refused line names the expected form, and
 ``audit_verdict.py check <file>`` reports the refusal before the comment is posted.
@@ -68,10 +82,12 @@ REST through ``gh api`` with explicit pages. Unknown is never PASS.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -119,6 +135,32 @@ PASS_WITH_FAILING_CRITERION = "PASS_WITH_FAILING_CRITERION"
 NATIVE_CONSUMER_EVIDENCE_MISSING = "NATIVE_CONSUMER_EVIDENCE_MISSING"
 SUPERSEDE_MALFORMED = "SUPERSEDE_MALFORMED"
 SUPERSEDE_REFUSED = "SUPERSEDE_REFUSED"
+#: Lane AUD-SUCC-VERDICT (AUD:379-386): the verification-PR and audit-evidence lines.
+VERIFICATION_PR_MALFORMED = "VERIFICATION_PR_MALFORMED"
+AUDIT_EVIDENCE_MALFORMED = "AUDIT_EVIDENCE_MALFORMED"
+#: The bundle's files cannot be read at the cited commit (unreadable is never verified).
+AUDIT_EVIDENCE_UNREADABLE = "AUDIT_EVIDENCE_UNREADABLE"
+#: The bundle does not verify, or binds another digest than the verdict cites.
+AUDIT_EVIDENCE_UNVERIFIED = "AUDIT_EVIDENCE_UNVERIFIED"
+#: The bundle audits another repository, PR or head than the verdict names (AUD:405).
+AUDIT_EVIDENCE_SUBJECT_MISMATCH = "AUDIT_EVIDENCE_SUBJECT_MISMATCH"
+#: A PASS whose bundle still holds blockers: Unknown or undispositioned work, or the pending
+#: Bind (AUD:403). Unknown is never PASS.
+AUDIT_EVIDENCE_UNRESOLVED = "AUDIT_EVIDENCE_UNRESOLVED"
+#: The bundle's conclusion contradicts the verdict: a PASS over findings, a FAIL over none.
+AUDIT_EVIDENCE_CONTRADICTED = "AUDIT_EVIDENCE_CONTRADICTED"
+AUDIT_EVIDENCE_REASONS = frozenset(
+    {
+        AUDIT_EVIDENCE_UNREADABLE,
+        AUDIT_EVIDENCE_UNVERIFIED,
+        AUDIT_EVIDENCE_SUBJECT_MISMATCH,
+        AUDIT_EVIDENCE_UNRESOLVED,
+        AUDIT_EVIDENCE_CONTRADICTED,
+    }
+)
+#: The skill's own bundle verifier (#1911); this module adds no second one.
+SWARM_AUDIT = REPO_ROOT / "skills" / "l9-pr-audit" / "scripts" / "swarm_audit.py"
+SWARM_AUDIT_DOC = "swarm-audit.json"
 
 #: Composition obligations (master directive, folded into A4; the names of the swarm-auditor
 #: profile's composition obligations in skills/l9-pr-audit).
@@ -234,6 +276,16 @@ _GRANT = re.compile(
     r"^[ \t]*Grant: (?P<id>[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)[ \t]+(?:—|-)[ \t]+(?P<scope>\S.*?)[ \t]*$"
 )
 _ISSUE_URL = re.compile(rf"/repos/(?P<repo>{_REPO})/issues/(?P<pr>{_PR})/?$")
+_VERIFICATION_PR_LEAD = re.compile(r"^[ \t]*verification[ \t]+pr[ \t]*:", re.I)
+_VERIFICATION_PR = re.compile(rf"^[ \t]*Verification PR: (?P<repo>{_REPO})#(?P<pr>{_PR})[ \t]*$")
+VERIFICATION_PR_FORM = "Verification PR: <owner>/<repo>#<n>"
+_AUDIT_EVIDENCE_LEAD = re.compile(r"^[ \t]*audit[ \t]+evidence[ \t]*:", re.I)
+_AUDIT_EVIDENCE = re.compile(
+    r"^[ \t]*Audit evidence: (?P<ref>\S+) sha256:(?P<digest>[0-9a-f]{64})[ \t]*$"
+)
+AUDIT_EVIDENCE_FORM = (
+    "Audit evidence: <owner>/<repo>:<path>/swarm-audit.json@<40-hex commit> sha256:<64-hex>"
+)
 
 
 @dataclass(frozen=True)
@@ -349,6 +401,35 @@ class Grant:
 
 
 @dataclass(frozen=True)
+class VerificationPr:
+    """The Auditor's own verification PR a verdict names (AUD:380)."""
+
+    repo: str
+    pr: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"repo": self.repo, "pr": self.pr}
+
+
+@dataclass(frozen=True)
+class AuditEvidence:
+    """The swarm-auditor bundle a verdict rests on: ``repo:path@commit`` and its binding digest."""
+
+    repo: str
+    path: str
+    commit: str
+    digest: str
+
+    @property
+    def directory(self) -> str:
+        """The bundle root: the directory that holds ``swarm-audit.json``."""
+        return self.path.rpartition("/")[0]
+
+    def to_dict(self) -> dict[str, str]:
+        return {"repo": self.repo, "path": self.path, "commit": self.commit, "digest": self.digest}
+
+
+@dataclass(frozen=True)
 class VerdictRecord:
     """One verdict, schema ``l9.audit-verdict/v1``."""
 
@@ -367,6 +448,8 @@ class VerdictRecord:
     obligations: tuple[Obligation, ...] = field(default=())
     supersedes: int | None = None
     grant: Grant | None = None
+    verification_pr: VerificationPr | None = None
+    audit_evidence: AuditEvidence | None = None
 
     @property
     def passed(self) -> bool:
@@ -400,6 +483,10 @@ class VerdictRecord:
             extra["supersedes"] = self.supersedes
         if self.grant is not None:
             extra["grant"] = self.grant.to_dict()
+        if self.verification_pr is not None:
+            extra["verification_pr"] = self.verification_pr.to_dict()
+        if self.audit_evidence is not None:
+            extra["audit_evidence"] = self.audit_evidence.to_dict()
         return extra
 
 
@@ -589,6 +676,45 @@ def _supersede(body: str) -> tuple[int, Grant] | Refusal | None:
             f"{grants[0].strip()[:120]!r} is not 'Grant: <decision id> — <scope it cleared>'",
         )
     return int(target["id"]), Grant(grant["id"], grant["scope"])
+
+
+def _verification_pr(body: str, repo: str, pr: int) -> VerificationPr | Refusal | None:
+    """The ``Verification PR:`` line (AUD:380): at most one, never the audited PR itself."""
+    lines = [line for line in body.splitlines() if _VERIFICATION_PR_LEAD.match(line)]
+    if not lines:
+        return None
+    if len(lines) > 1:
+        return Refusal(VERIFICATION_PR_MALFORMED, "more than one 'Verification PR' line")
+    match = _VERIFICATION_PR.match(lines[0].replace("`", ""))
+    if not match:
+        return Refusal(
+            VERIFICATION_PR_MALFORMED,
+            f"{lines[0].strip()[:120]!r} is not '{VERIFICATION_PR_FORM}'",
+        )
+    named = VerificationPr(match["repo"], int(match["pr"]))
+    if named.repo.lower() == repo.lower() and named.pr == pr:
+        return Refusal(
+            VERIFICATION_PR_MALFORMED,
+            f"the verification PR is the audited PR {repo}#{pr}; it must be the Auditor's own",
+        )
+    return named
+
+
+def _audit_evidence(body: str) -> AuditEvidence | Refusal | None:
+    """The ``Audit evidence:`` line (AUD:381): one swarm-audit.json reference and its digest."""
+    lines = [line for line in body.splitlines() if _AUDIT_EVIDENCE_LEAD.match(line)]
+    if not lines:
+        return None
+    if len(lines) > 1:
+        return Refusal(AUDIT_EVIDENCE_MALFORMED, "more than one 'Audit evidence' line")
+    match = _AUDIT_EVIDENCE.match(lines[0].replace("`", ""))
+    parsed = campaign_pack.parse_ref(match["ref"]) if match else None
+    if parsed is None or not parsed[1].split("/")[-1] == SWARM_AUDIT_DOC:
+        return Refusal(
+            AUDIT_EVIDENCE_MALFORMED,
+            f"{lines[0].strip()[:160]!r} is not '{AUDIT_EVIDENCE_FORM}'",
+        )
+    return AuditEvidence(parsed[0], parsed[1], parsed[2], match["digest"])  # type: ignore[index]
 
 
 #: Witness texts that state there is no executable criterion (closures stay prose-lenient).
@@ -814,6 +940,12 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
     supersede = _supersede(body)
     if isinstance(supersede, Refusal):
         return supersede
+    verification_pr = _verification_pr(body, repo, pr)
+    if isinstance(verification_pr, Refusal):
+        return verification_pr
+    audit_evidence = _audit_evidence(body)
+    if isinstance(audit_evidence, Refusal):
+        return audit_evidence
     if line.group("verdict") == "PASS":
         failing = [t.path for t in audit_tests or () if t.expect == "fail"]
         if failing:
@@ -878,6 +1010,8 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
         obligations=obligations,
         supersedes=supersede[0] if supersede else None,
         grant=supersede[1] if supersede else None,
+        verification_pr=verification_pr,
+        audit_evidence=audit_evidence,
     )
     import jsonschema  # noqa: PLC0415 - governance venv dependency
 
@@ -922,6 +1056,165 @@ def _origin_for(
     return campaign_pack.GhRestOrigin()
 
 
+class EvidenceReader(Protocol):
+    """Reads one file at a commit. ``None`` means absent there; any exception is unreadable."""
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None: ...
+
+
+@dataclass(frozen=True)
+class GhRestFiles:
+    """``EvidenceReader`` over GitHub REST (``gh api`` contents, raw media type)."""
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        done = subprocess.run(
+            [
+                "gh",
+                "api",
+                "-H",
+                "Accept: application/vnd.github.raw",
+                f"repos/{repo}/contents/{path}?ref={sha}",
+            ],
+            capture_output=True,
+            check=False,
+            timeout=60,
+        )
+        if done.returncode == 0:
+            return done.stdout
+        error = done.stderr.decode("utf-8", "replace")
+        if "HTTP 404" in error:
+            return None
+        raise RuntimeError(f"contents {path}@{sha}: {error.strip()[:300]}")
+
+
+def _reader_for(client: Any, reader: EvidenceReader | None) -> EvidenceReader:
+    """The evidence reader: the one given, else ``client`` when it reads files, else REST."""
+    if reader is not None:
+        return reader
+    if callable(getattr(client, "file_bytes", None)):
+        return client  # type: ignore[no-any-return]
+    return GhRestFiles()
+
+
+_SWARM_MODULE: Any = None
+
+
+def _swarm_audit() -> Any:
+    """The skill's own bundle verifier (``skills/l9-pr-audit/scripts/swarm_audit.py``)."""
+    global _SWARM_MODULE  # noqa: PLW0603 - one load per process
+    if _SWARM_MODULE is None:
+        spec = importlib.util.spec_from_file_location("_l9_swarm_audit_verdict", SWARM_AUDIT)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"{SWARM_AUDIT} cannot be loaded")
+        module = importlib.util.module_from_spec(spec)
+        previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            sys.dont_write_bytecode = previous
+        _SWARM_MODULE = module
+    return _SWARM_MODULE
+
+
+def _safe_relative(path: str) -> bool:
+    parts = path.split("/")
+    return bool(path) and not path.startswith("/") and ".." not in parts and "\\" not in path
+
+
+def verify_skill_evidence(record: VerdictRecord, reader: EvidenceReader) -> Refusal | None:
+    """Why ``record``'s cited swarm-auditor bundle does not support it; None when it does.
+
+    Reads ``swarm-audit.json`` and every file its ``evidence_binding`` names, at the cited commit,
+    into a scratch directory, and re-verifies them with the skill's own ``swarm_audit.verify``
+    (#1911): census, probes, judgment, conclusion and the binding are re-derived there. Then the
+    cited digest, the audited subject and the conclusion must match the verdict. Unreadable or
+    unverifiable evidence is never accepted (L9-UNKNOWN-001).
+    """
+    evidence = record.audit_evidence
+    if evidence is None:
+        return None
+    where = f"{evidence.repo}:{evidence.path}@{evidence.commit}"
+    try:
+        raw = reader.file_bytes(evidence.repo, evidence.commit, evidence.path)
+    except Exception as exc:  # noqa: BLE001 - unreadable is never verified
+        return Refusal(AUDIT_EVIDENCE_UNREADABLE, f"{where}: {exc}")
+    if raw is None:
+        return Refusal(AUDIT_EVIDENCE_UNREADABLE, f"{where} is absent at that commit")
+    try:
+        document = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        return Refusal(AUDIT_EVIDENCE_UNVERIFIED, f"{where} is not JSON: {exc}")
+    binding = document.get("evidence_binding") if isinstance(document, dict) else None
+    files = binding.get("files") if isinstance(binding, dict) else None
+    if not isinstance(files, dict) or not all(isinstance(k, str) for k in files):
+        return Refusal(AUDIT_EVIDENCE_UNVERIFIED, f"{where} carries no evidence_binding.files")
+    bound = binding.get("digest")  # type: ignore[union-attr]
+    if bound != evidence.digest:
+        return Refusal(
+            AUDIT_EVIDENCE_UNVERIFIED,
+            f"the verdict cites digest {evidence.digest}; {where} binds {bound!r}",
+        )
+    unsafe = sorted(rel for rel in files if not _safe_relative(rel) or rel == SWARM_AUDIT_DOC)
+    if unsafe:
+        return Refusal(AUDIT_EVIDENCE_UNVERIFIED, f"{where} binds unsafe paths: {unsafe[:3]}")
+    with tempfile.TemporaryDirectory(prefix="l9-audit-evidence-") as scratch:
+        root = Path(scratch)
+        (root / SWARM_AUDIT_DOC).write_bytes(raw)
+        prefix = f"{evidence.directory}/" if evidence.directory else ""
+        for rel in sorted(files):
+            try:
+                data = reader.file_bytes(evidence.repo, evidence.commit, prefix + rel)
+            except Exception as exc:  # noqa: BLE001 - unreadable is never verified
+                return Refusal(AUDIT_EVIDENCE_UNREADABLE, f"{prefix}{rel}@{evidence.commit}: {exc}")
+            if data is None:
+                return Refusal(
+                    AUDIT_EVIDENCE_UNREADABLE,
+                    f"{prefix}{rel} is absent at {evidence.commit}; the bundle binds it",
+                )
+            target = root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        try:
+            errors = _swarm_audit().verify(root)
+        except Exception as exc:  # noqa: BLE001 - a verifier fault verifies nothing
+            errors = [f"the skill verifier failed: {exc}"]
+    if errors:
+        return Refusal(
+            AUDIT_EVIDENCE_UNVERIFIED,
+            f"{where} does not verify: {'; '.join(str(e) for e in errors[:3])}",
+        )
+    audited = (str(document["repository"]), int(document["pr_number"]), document["head_sha"])
+    if (audited[0].lower(), audited[1], audited[2].lower()) != (
+        record.repo.lower(),
+        record.pr,
+        record.head_sha,
+    ):
+        return Refusal(
+            AUDIT_EVIDENCE_SUBJECT_MISMATCH,
+            f"{where} audits {audited[0]}#{audited[1]}@{audited[2]}; the verdict names "
+            f"{record.repo}#{record.pr}@{record.head_sha}",
+        )
+    conclusion = document["conclusion"]
+    outcome = conclusion["outcome"]
+    if record.passed and outcome == "FINDINGS":
+        return Refusal(
+            AUDIT_EVIDENCE_CONTRADICTED,
+            f"a PASS rests on {where}, which concludes FINDINGS: {conclusion['findings']}",
+        )
+    if record.passed and outcome != "NO_FINDINGS":
+        return Refusal(
+            AUDIT_EVIDENCE_UNRESOLVED,
+            f"a PASS rests on {where}, which concludes {outcome} with blockers "
+            f"{conclusion['blockers']}; Unknown is never PASS",
+        )
+    if not record.passed and outcome == "NO_FINDINGS":
+        return Refusal(
+            AUDIT_EVIDENCE_CONTRADICTED,
+            f"a FAIL rests on {where}, which concludes NO_FINDINGS",
+        )
+    return None
+
+
 def verify(
     repo: str,
     pr: int,
@@ -930,6 +1223,7 @@ def verify(
     *,
     require_pass: bool = True,
     origin: campaign_pack.OriginClient | None = None,
+    evidence_reader: EvidenceReader | None = None,
 ) -> VerdictRecord | Refusal:
     """The verdict recorded for ``repo#pr`` at ``head_sha``, or why there is none.
 
@@ -941,6 +1235,9 @@ def verify(
     line that resolves to a published ``path@commit`` on origin (G27): ``origin`` answers that,
     else ``client`` when it has ``has_commit``/``has_path``, else GitHub REST. With ``require_pass``
     (the default) a FAIL verdict is refused ``VERDICT_FAIL``; otherwise its record is returned.
+    A verdict that cites ``Audit evidence:`` is returned only when that bundle verifies
+    (``verify_skill_evidence``), read through ``evidence_reader``, else ``client`` when it reads
+    files, else GitHub REST; a returned record with ``audit_evidence`` is therefore verified.
     """
     if not _FULL_SHA.match(head_sha or ""):
         return Refusal(HEAD_SHA_NOT_FULL, f"{head_sha!r} is not a 40-character lower-case hex sha")
@@ -1025,6 +1322,9 @@ def verify(
                 REQUIRED_CI_NOT_GREEN,
                 f"the PASS at {head_sha} states required CI {ci.passed}/{ci.total} success",
             )
+    unverified = verify_skill_evidence(latest, _reader_for(client, evidence_reader))
+    if unverified is not None:
+        return unverified
     # Re-read the head after the comments: a push while they were read must not let an old
     # verdict through as if its sha were still live.
     try:
@@ -1119,9 +1419,15 @@ __all__ = [
     "OBLIGATIONS",
     "SCHEMA",
     "SCHEMA_PATH",
+    "AUDIT_EVIDENCE_REASONS",
+    "AuditEvidence",
     "AuditTest",
     "Closure",
+    "EvidenceReader",
     "GhRestClient",
+    "GhRestFiles",
+    "VerificationPr",
+    "verify_skill_evidence",
     "Member",
     "Obligation",
     "Refusal",

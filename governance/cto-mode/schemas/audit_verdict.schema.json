@@ -264,6 +264,42 @@
           "minLength": 1
         }
       }
+    },
+    "verification_pr": {
+      "description": "Optional (lane AUD-SUCC-VERDICT, AUD:379-380): the Auditor's own verification PR, from its 'Verification PR: <owner>/<repo>#<n>' line. It is never the audited PR. Added in place: a v1 record without it is unchanged.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "pr"],
+      "properties": {
+        "repo": {
+          "$ref": "#/$defs/repo"
+        },
+        "pr": {
+          "$ref": "#/$defs/pr"
+        }
+      }
+    },
+    "audit_evidence": {
+      "description": "Optional (lane AUD-SUCC-VERDICT, AUD:381): the l9-pr-audit swarm-auditor evidence bundle the verdict rests on, from its 'Audit evidence: <owner>/<repo>:<path to swarm-audit.json>@<40-hex commit> sha256:<64-hex>' line. digest is the bundle's evidence_binding.digest (skills/l9-pr-audit/schemas/swarm-audit.schema.json, l9.pr-audit.swarm-audit/v2). verify() re-reads the bundle at that commit, re-verifies it with the skill's own swarm_audit.verify, and refuses on a digest, subject or outcome mismatch. Added in place: a v1 record without it is unchanged.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "path", "commit", "digest"],
+      "properties": {
+        "repo": {
+          "$ref": "#/$defs/repo"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(?:[^/]+/)*swarm-audit\\.json$"
+        },
+        "commit": {
+          "$ref": "#/$defs/sha"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
     }
   },
   "$defs": {
