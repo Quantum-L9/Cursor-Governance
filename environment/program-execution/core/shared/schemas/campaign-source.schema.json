@@ -15,7 +15,11 @@
       "const": "l9.program-execution.campaign-source.v2"
     },
     "schema_version": {
-      "const": "2.0.0"
+      "description": "2.0.0 is the legacy contract (the digest-pinned campaigns). 2.1.0 adds W1-3: every acceptance criterion of a writing task must name, in acceptance[].validation_ids, a command validation of the same task that proves it; compile refuses an unbound criterion at 2.1.0 and reports it as a warning at 2.0.0.",
+      "enum": [
+        "2.0.0",
+        "2.1.0"
+      ]
     },
     "metadata": {
       "type": "object",
@@ -105,7 +109,10 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "ref"],
+        "required": [
+          "name",
+          "ref"
+        ],
         "properties": {
           "name": {
             "type": "string",
@@ -124,13 +131,34 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "target_id", "path", "revision", "blob"],
+        "required": [
+          "id",
+          "target_id",
+          "path",
+          "revision",
+          "blob"
+        ],
         "properties": {
-          "id": {"type": "string", "minLength": 1},
-          "target_id": {"type": "string", "minLength": 1},
-          "path": {"type": "string", "pattern": "^[^/\\s][^\\s]*$"},
-          "revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
-          "blob": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^[^/\\s][^\\s]*$"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "blob": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          }
         }
       }
     },
@@ -152,7 +180,10 @@
             ]
           },
           "repository_id": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "lifecycle": {
             "enum": [
@@ -211,7 +242,10 @@
         "additionalProperties": true,
         "properties": {
           "selected_option_id": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "blocking_task_ids": {
             "type": "array",
@@ -223,14 +257,41 @@
             "type": "object",
             "additionalProperties": false,
             "description": "The owner's own statement that accepts this decision (owner decision D1 = C). Intake imports the decision as accepted only when every field is present and statement_sha256 is the SHA-256 of statement; a decision marked accepted without it is refused by check-input. source says whether the owner said it directly or it was relayed; agents never sign as the operator.",
-            "required": ["statement", "statement_sha256", "said_at", "source", "recorded_by", "source_ref"],
+            "required": [
+              "statement",
+              "statement_sha256",
+              "said_at",
+              "source",
+              "recorded_by",
+              "source_ref"
+            ],
             "properties": {
-              "statement": {"type": "string", "minLength": 1},
-              "statement_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-              "said_at": {"type": "string", "minLength": 1},
-              "source": {"enum": ["relayed", "direct"]},
-              "recorded_by": {"type": "string", "minLength": 1},
-              "source_ref": {"type": "string", "minLength": 1}
+              "statement": {
+                "type": "string",
+                "minLength": 1
+              },
+              "statement_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "said_at": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "enum": [
+                  "relayed",
+                  "direct"
+                ]
+              },
+              "recorded_by": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source_ref": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }

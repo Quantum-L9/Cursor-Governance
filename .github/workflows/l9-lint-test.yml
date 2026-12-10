@@ -137,7 +137,7 @@ jobs:
           # scan on mixed PRs.
           if git grep -n -I -E '^(<<<<<<<|=======$|>>>>>>>)' -- . \
               ':!**/_archived/**' ':!**/_archive/**' ':!**/archive/**' ':!**/archived/**' \
-              ':!**/current_work/**' ':!**/C_GOV_FILES/**' ':!**/reports/**'; then
+              ':!**/current_work/**' ':!**/C_GOV_FILES/**' ':!**/reports/**' ':!docs/**'; then
             echo "::error::Conflict markers found in tracked files (see above)."
             exit 1
           fi

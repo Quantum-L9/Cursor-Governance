@@ -106,3 +106,26 @@ Spec file: docs/campaigns/FACTORY-RELIABILITY-01/lanes/PE-COMPILER.md
 
 Commit with explicit pathspecs; then two separate calls: `python3 ops/autonomy/l4_local.py authorize-release`, then `PR_REMEDIATE=0 make pr` (write `.l9/pr/pr-intent.json` first). The PR carries the lane spec with a `Brief-SHA256:` line.
 ````
+
+## W1-3 addendum: compiler half of "converged without acceptance" (CTO ANSWER W1-3, CTO ASSIGN after M-FR01-046)
+
+Witness: REL20-NOTES (#1711) converged 2/2 tasks while failing both spec acceptance criteria.
+
+| Item | Root cause | Fix | Test |
+|---|---|---|---|
+| Unbound acceptance | Verify decides CONVERGED from command validations only, and an `inspection` yields no verdict. Compile carried acceptance as prose, bound to nothing. | New nested field `tasks[].acceptance[].validation_ids`; no existing field linked acceptance to validation, in the campaign source or the mission model. At campaign-source `schema_version` 2.1.0, compile refuses, closed, a criterion of a writing task that names no validation, names an unknown one, or names an inspection. The binding is carried into the Task Card (`task-cards.schema.json`). | `scripts/tests/test_acceptance_binding.py` (REL20-NOTES witness included) |
+| Dropped criteria | With no validation declared, `normalize_task_validation` kept only `acceptance[0]`. | Every criterion is kept as an inspection. | `test_a_read_only_task_keeps_every_criterion` |
+| Version gate | The digest-pinned `campaigns/bounded-replanning-v1` (2.0.0, `source_is_immutable`) and every copy of it, which two auditor tests compile, must still compile (CTO ASSIGN 1). | `schema_version` accepts `2.0.0` (legacy, not refused) and `2.1.0` (enforced). The authoring template moves to 2.1.0 and binds `AC-001` to `VAL-001`. The pinned source is untouched. `acceptance_gate_findings` names a legacy source's unbound criteria for any caller. | `test_the_pinned_legacy_campaign_is_untouched_and_passes_the_gate`, `test_the_same_unbound_source_is_refused_at_the_binding_version`, `test_an_unknown_schema_version_is_refused_by_the_schema` |
+| Generators | The architecture compiler, the markdown route and `render_campaign_source` emit 2.0.0. | Unchanged, per CTO ASSIGN 2 (minimum the compiler change needs): with the gate they compile as before. Moving them to 2.1.0, binding only the criteria they derive from their own commands and refusing the rest, is the follow-up stacked child that ASSIGN 3 allows. | n/a |
+
+Context7 checked: `/websites/json-schema_understanding-json-schema` (`minItems`, `uniqueItems`, `additionalProperties: false`).
+
+### W1-3 remediation (CTO REMEDIATE #1803, auditor F1)
+
+The compiler half did not connect to the verify half. PE-HARDEN #1782 (`pec/controller.py` `_acceptance_gate`) reads `acceptance_ids` on each lock validation entry, and its gate stays dormant when no entry of a task carries the field. This compiler bound only `acceptance[].validation_ids`, so with both merged no compiled campaign would reach `acceptance_bound`.
+
+Fix: `_task_validations` now emits, on each compiled validation entry a criterion binds, `acceptance_ids`, the inverse of `validation_ids`, listed in criterion order. An entry no criterion names carries no key, so an unbound legacy source keeps the gate dormant. `task-cards.schema.json` admits `acceptance_ids` on validation items. The auditor's test (`a25071e0`, AUDITOR-SECTION) is applied unedited with `git am` and passes; `test_an_unbound_legacy_source_emits_no_acceptance_ids` covers the dormant case.
+
+### W1-3 remediation 2 (CTO REMEDIATE #1803 re-audit; CTO RULING: #1803 changes, #1782 stays)
+
+The binding reached the Task Cards but not the lock. `pec.blueprint.build_program_lock` carried each card's validations only as `verification_mechanisms` and under `source.validation`, with no `validation` key. #1782's `verify_attempt` reads `lock.tasks[].validation[].acceptance_ids`, and the declared-command coverage read in `verify_attempt` reads the same key, so both saw nothing. Fix: each lock task now carries `validation`, the card's validation ledger verbatim, including `acceptance_ids`. The lock schema leaves tasks open, so no schema change. The auditor's AUDITOR-SECTION-2 (`6245742d`) is applied unedited and passes. The controller template suite (327), PE `scripts/tests` (1,750), `peer_execution` (118) and conformance (80) all pass.

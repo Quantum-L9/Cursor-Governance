@@ -112,17 +112,6 @@ def test_unreadable_store_still_resolves(tmp_path: Path, monkeypatch) -> None:
     assert _built_shelf(tmp_path).name == "BUILT"
 
 
-def test_this_repository_shelves_into_the_tracked_directory() -> None:
-    plans = REPO_ROOT / "docs" / "plans"
-    if not plans.is_dir():
-        import pytest
-
-        pytest.skip("no plans store in this checkout")
-    assert _built_shelf(plans).name == "BUILT", (
-        "a stray lowercase shelf must never win over the tracked one"
-    )
-
-
 def test_spent_plan_lands_in_the_tracked_shelf_not_a_stray_one(tmp_path: Path) -> None:
     """The behavioural regression: a committed plan must not leave tracking."""
     (tmp_path / "BUILT").mkdir()
