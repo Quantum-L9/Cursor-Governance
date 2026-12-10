@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-09T17:30:57Z'
+generated_utc: '2026-12-10T18:44:29Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:86fc23bf5542a47f4bb90a01bb7cddee25c91a24006e9b46f0afde9132417daa
+source_tree_digest: sha256:a1d473b804ee325cabd05b50aa988ad8e3fd5af12a8495363862b24602c8ef01
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -213,7 +213,7 @@ rules:
 - file: 09-execute-as-instructed.mdc
   id: l9.rule.09.execute.as.instructed
   id_source: explicit
-  version: 1.1.0
+  version: 1.2.0
   description: Execute exactly as instructed — no autonomous reasoning or skipping steps
   scope: global
   domain: general
@@ -223,8 +223,8 @@ rules:
   globs: null
   first_heading: Execute As Instructed — No Autonomous Reasoning
   has_yaml_frontmatter: true
-  line_count: 63
-  content_digest: sha256:eef7521903b9d1b5e745d8909835d73cffe200fdc6fcb7a5b33953f306a51cc2
+  line_count: 77
+  content_digest: sha256:816d17326501f83e8f2182df5cb5574f0c236e7dd825861d34ab359a4b43e894
   authority: canonical_global
   context_cost: minimal
   deprecated: false
@@ -474,7 +474,7 @@ rules:
 - file: 45-pre-action-verification.mdc
   id: l9.rule.pre-action-verification
   id_source: explicit
-  version: 1.1.0
+  version: 1.2.0
   description: 'Verification gates around any action: verify before acting, evidence before claiming success, stop on failure; validators fail closed.'
   scope: global
   domain: general
@@ -484,8 +484,8 @@ rules:
   globs: null
   first_heading: Pre-Action Verification
   has_yaml_frontmatter: true
-  line_count: 112
-  content_digest: sha256:ad6db04f4149e200c08eafb175454c5a6da4b39b87f1ad3e3fc12313ecfdc2ae
+  line_count: 114
+  content_digest: sha256:7e916b7b7a51b043b40dc580115bdeac9cdf07f796ddb28dc935526a515b91e3
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1129,7 +1129,7 @@ rules:
 - file: 78-perplexity-run-harness.mdc
   id: l9.rule.78.perplexity.run.harness
   id_source: explicit
-  version: 1.0.0
+  version: 1.1.0
   description: Perplexity run harness + docs-first research protocol
   scope: global
   domain: general
@@ -1139,8 +1139,8 @@ rules:
   globs: null
   first_heading: Perplexity ↔ L9 run harness
   has_yaml_frontmatter: true
-  line_count: 62
-  content_digest: sha256:ff0c6fe1e02f0c89851b78a8d84e8d223e724484bf3e8f1bfe7e0e8feb8d61ac
+  line_count: 64
+  content_digest: sha256:50a76ef9b0923931abf5a65aa65592bc63b74218658bd5d92b6da7214f8f929a
   authority: canonical_global
   context_cost: minimal
   deprecated: false
@@ -1288,7 +1288,7 @@ rules:
 - file: 86-module-tier-mapping.mdc
   id: l9.rule.86.module.tier.mapping
   id_source: explicit
-  version: 1.0.0
+  version: 1.1.0
   description: Map files to L9 tiers (kernel, runtime, infra, UX) and inject the right GMP module prompts per tier.
   scope: global
   domain: governance
@@ -1298,8 +1298,8 @@ rules:
   globs: null
   first_heading: Module ↔ tier mapping (L9)
   has_yaml_frontmatter: true
-  line_count: 58
-  content_digest: sha256:7a05740e99d20427b6ecf97036dc27f4c52e7d4110fc439b41c47659299444b6
+  line_count: 60
+  content_digest: sha256:da28192d77ed12f283f75e4282f37b4ec564d404001f10801d3e6029bbd3624e
   authority: canonical_global
   context_cost: minimal
   deprecated: false

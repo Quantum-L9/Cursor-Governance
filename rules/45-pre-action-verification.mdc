@@ -1,6 +1,6 @@
 ---
 id: l9.rule.pre-action-verification
-version: 1.1.0
+version: 1.2.0
 description: 'Verification gates around any action: verify before acting, evidence
   before claiming success, stop on failure; validators fail closed.'
 scope: global
@@ -69,11 +69,13 @@ Unchecked boxes are stated, not omitted. "Tests NOT RUN" is an acceptable report
 
 Then:
 
-1. **Stop.**
+1. **Stop the failing approach.**
 2. **Do not retry the same approach.** A second identical attempt is not a fix.
 3. **Check recorded lessons** for a known solution before improvising.
-4. If the root cause is unclear after one diagnostic pass, **report and ask** rather than iterating
-   blindly.
+4. If the root cause is unclear after one diagnostic pass, do not iterate blindly: investigate
+   further (reproduce in isolation, baseline against unmodified `main`, read the evidence), then
+   repair an in-scope failure (`42-no-abandoned-work`, `95-test-fix-policy`). Escalate only the
+   smallest unresolved material decision (L9-AUTONOMY-002), and keep working on independent steps.
 
 ## Validator construction — fail closed
 
