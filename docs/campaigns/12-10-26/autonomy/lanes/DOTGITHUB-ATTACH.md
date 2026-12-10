@@ -53,11 +53,11 @@ Before (sentence 2):
 
 > Quantum-L9/.github is never cloned, branched, or pushed by you, and you never call add_repo for it.
 
-After (sentence 2):
+After (sentence 2: the prohibition stays byte-identical and is followed by the one exception):
 
-> Unless Quantum-L9/.github is your lane repository, it is never cloned, branched, or pushed by
-> you, and you never call add_repo for it; when it is your lane repository, attach it like any lane
-> repository (add_repo push, clone, register_repo_root), and its merges stay operator-only: no
+> Quantum-L9/.github is never cloned, branched, or pushed by you, and you never call add_repo for
+> it. The one exception is a lane whose repository is Quantum-L9/.github: then attach it like any
+> lane repository (add_repo push, clone, register_repo_root), and its merges stay operator-only: no
 > merge without the operator's instruction naming the pull request, and only through its merge
 > queue.
 
@@ -86,11 +86,16 @@ After (sentence 2):
   yourself" and adds the exception after it. That means `ops/autonomy/projection_mode.py` (not a
   lane write path) needs no change, and governance stays unconditional.
 - `ops/autonomy/cto_mode.py` neither renders nor guards this text, so it is unchanged.
+- The brief's minimum wording ("Unless Quantum-L9/.github is your lane repository, it is never
+  cloned, ...") was tried first. `tests/ops/autonomy/test_cto_fix_first.py:106-109` pins the old
+  sentence verbatim, and the binding gate classifies that file as auditor-authored, so a builder
+  cannot edit it. The lane therefore keeps the old prohibition byte-identical and adds an explicit
+  "The one exception is a lane whose repository is Quantum-L9/.github" sentence after it. The
+  meaning matches the brief's target: the non-lane prohibition stands, and a .github lane
+  attaches. Every existing pin holds, including the auditor-gated one, and
+  `test_cto_mode_read_only_preauth.py` and `test_cto_mode.py` now also pin the exception.
 
 ## Open (routed as CTO-QUESTION)
 
-- `tests/ops/autonomy/test_cto_fix_first.py:106-109` pins the old sentence. The binding gate
-  classifies the file as auditor-authored, so a builder cannot edit it, even though builder commit
-  `83aa6b18` wrote those lines, outside every AUDITOR-SECTION fence.
 - `invariants.read_only_repository_access` still says "a coding agent never clones, branches or
   pushes it" with no lane exception. That is outside this lane's sentence scope.

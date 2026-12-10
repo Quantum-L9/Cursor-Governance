@@ -943,8 +943,9 @@ def test_child_prompt_never_clones_dot_github_and_keeps_the_frozen_prefixes() ->
     assert "governance is never cloned by you" in text
     # DOTGITHUB-ATTACH: the non-lane prohibition stands; a .github lane attaches it.
     assert (
-        "Unless Quantum-L9/.github is your lane repository, it is never cloned, branched, or "
-        "pushed by you, and you never call add_repo for it;" in text
+        "Quantum-L9/.github is never cloned, branched, or pushed by you, and you never call "
+        "add_repo for it. The one exception is a lane whose repository is Quantum-L9/.github:"
+        in text
     )
     assert "attach it like any lane repository (add_repo push, clone, register_repo_root)" in text
     assert "its merges stay operator-only" in text
