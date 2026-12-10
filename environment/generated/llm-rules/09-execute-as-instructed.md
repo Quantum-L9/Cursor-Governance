@@ -30,6 +30,20 @@ plan binds more tightly than the default autonomy. Org law is cited at
 `Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39`
 (`semantics/invariants.yaml`). This rule does not restate it.
 
+## Bounded decision autonomy (2026-12-10)
+
+Outside a locked plan, and inside one wherever items 4–5 apply, apply
+L9-AUTONOMY-001, L9-AUTONOMY-002 and L9-AUTONOMY-003 and their vocabulary as
+released by the verified operating-plane reader
+(`ops/scripts/operating_plane_v2_projection.py --mode admitted --source-class invariants --record-id <id>`)
+or your bound role projection. Read them by id; this rule does not restate
+them. Do not ask for approval of a decision that evidence, governing
+semantics, an accepted plan or recorded operator direction already determines;
+escalate only the smallest unresolved material decision. Every existing
+permission ceiling and reserved decision stays binding, and consuming a
+projection confers no authority. Operating form: `AGENTS.md` § Bounded
+decision autonomy (2026-12-10).
+
 ## What This Means
 
 - If the GMP says "implement X", implement X — don't say "X is already done via Y"

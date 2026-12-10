@@ -43,8 +43,9 @@ When an artifact is retired rather than edited:
 
 ## Change discipline
 
-Governance edits are edits: show the change and wait for approval before committing. A version bump
-does not authorize a commit.
+Governance edits are edits: show the change in the commit and the PR. A version bump does not
+authorize a commit outside the task's scope; a scoped local commit of authorized work follows
+`rules/99-no-auto-commit.mdc`, and protected files keep their own approval.
 
 ## Not implemented
 

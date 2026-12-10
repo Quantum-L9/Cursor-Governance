@@ -140,7 +140,7 @@ Never write implementation before a failing test exists. Never more than one fai
 
 ## Failure Handling
 
-- `uv` not installed → install uv or ask user; do not fall back to pip without approval.
+- `uv` not installed → install uv; do not fall back to pip without approval.
 - Existing non-uv project → ask before `uv init`; may need migration plan.
 - Test passes on first write → test was not RED; rewrite test to fail first.
 - Odoo/runtime tests needed → this skill covers pure Python TDD; route Odoo tests to repo test rules.

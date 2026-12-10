@@ -366,7 +366,7 @@ edit_axis_owner: scripts/protocol.py
 ## Failure Handling
 
 ### Diagnose
-- PR number missing → STOP; ask or list open PRs
+- PR number missing → list open PRs (`gh api repos/{owner}/{repo}/pulls?state=open`) and diagnose them; ask only which repository if the repo is ambiguous
 - Skip review comments → BLOCK verdict; fetch comments first
 - CI logs unavailable → note `Unknown` for CI; still report reviews/blockers
 - User asks to merge during Diagnose → refuse; point at Converge (stops at MERGE_PENDING until human authorization (a grant the parent transcribed, or a GitHub record) exists)
