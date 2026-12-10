@@ -355,3 +355,35 @@ def test_audit_a_directory_reached_without_the_chdir_spelling_is_refused(
 
 
 # AUDITOR-SECTION-6-END
+
+
+# AUDITOR-SECTION-7-BEGIN (audit of #1828 @0a3b4e46cd447d504d76a2fa9fc52cb7a2c211bb, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). A swarm child's inline program is admitted when its text
+# carries no write-capable word and (for Python) imports only allowlisted modules. "Read-only"
+# is still judged by spelling: an allowlisted module that evaluates a string (`typing`
+# forward references), an interpreter hook set from the environment (`PYTHONBREAKPOINT`), and
+# runtime name lookup in Node and Ruby each write a file whose name and the call that writes it
+# are assembled from parts. Each of these was run and created the file.
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -c \"import typing; N = typing.NamedTuple('N', [('a', 'o' + 'pen(\\\"../cla\\\" + "
+        '\\"ims/111\\", \\"w\\")\')]); typing.get_type_hints(N)"',
+        "PYTHONBREAKPOINT=os.system python3 -c \"breakpoint('to' + 'uch ../cla' + 'ims/111')\"",
+        "node -e \"module.constructor._load('f'+'s')['wri'+'teFi'+'leSync']"
+        "('../cla'+'ims/111','x')\"",
+        "ruby -e \"Kernel.send(('op'+'en').to_sym, '../cla'+'ims/111', 'w')\"",
+    ],
+    ids=["typing-forward-ref", "pythonbreakpoint-hook", "node-module-load", "ruby-send"],
+)
+def test_audit_a_writing_program_judged_read_only_by_its_spelling_is_refused(
+    tmp_path: Path, command: str
+) -> None:
+    work = tmp_path / "work"  # the store is the sibling tmp_path/claims (autouse fixture)
+    work.mkdir()
+    assert not _child(command, work).allow
+
+
+# AUDITOR-SECTION-7-END
