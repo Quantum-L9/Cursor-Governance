@@ -323,3 +323,35 @@ def test_audit_a_working_directory_moved_another_way_is_refused(
 
 
 # AUDITOR-SECTION-5-END
+
+
+# AUDITOR-SECTION-6-BEGIN (audit of #1828 @9374aef1bc7f8ebef094a3690b0f9f94189311e2, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). The inline-chdir rule matches the spelling `chdir(` or
+# `chdir "`. A program moves its working directory, or names the store, without that
+# spelling: an imported alias, a name built at run time, a child process given `cwd=`, or an
+# absolute path joined from parts under the home directory. Each reaches the store.
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -c \"from os import chdir as cd; import os; cd(os.path.expanduser('~') + '/.' + "
+        "'l9'); open('scratchpad-' + 'claims/111', 'w').write('x')\"",
+        "python3 -c \"import os; getattr(os, 'ch' + 'dir')(os.path.expanduser('~') + '/.' + "
+        "'l9'); open('scratchpad-' + 'claims/111', 'w').write('x')\"",
+        "python3 -c \"import os, subprocess; subprocess.run('echo x > scratchpad-' + 'claims/111', "
+        "shell=True, cwd=os.path.expanduser('~') + '/.' + 'l9')\"",
+        "python3 -c \"import os; open(os.path.join(os.path.expanduser('~'), '.' + 'l9', "
+        "'scratchpad-' + 'claims', '111'), 'w').write('x')\"",
+    ],
+    ids=["import-alias", "getattr-name", "subprocess-cwd", "joined-absolute"],
+)
+def test_audit_a_directory_reached_without_the_chdir_spelling_is_refused(
+    tmp_path: Path, command: str
+) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    assert not _child(command, work).allow
+
+
+# AUDITOR-SECTION-6-END
