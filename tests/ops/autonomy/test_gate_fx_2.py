@@ -476,6 +476,9 @@ _HOME = Path.home()
         f"cd {_HOME} && python3 -c \"open('.l9/scratchpad-' + 'claims/111', 'w')\"",
         f"cd {_HOME} && perl -e 'unlink glob(\".l9/scratchpad-claims/*\")'",
         f"env --chdir={_HOME}/.l9 python3 -c \"open('scratchpad-' + 'claims/1', 'w')\"",
+        f"env -C{_HOME}/.l9 python3 -c \"open('scratchpad-' + 'claims/1', 'w')\"",
+        'ruby -e \'Dir.chdir(File.expand_path("~") + "/.l" + "9"); File.write("x", 1)\'',
+        "node -e \"process.chdir(require('os').homedir()); require('fs').writeFileSync('x', '')\"",
     ],
 )
 def test_a_command_that_reaches_the_claim_store_is_refused(tmp_path: Path, command: str) -> None:

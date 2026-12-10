@@ -5201,6 +5201,10 @@ def _covers_claim_store(path: str) -> bool:
     return False
 
 
+#: A working-directory change inside an inline program (Python, Ruby, Node, Perl, shell).
+_INLINE_CHDIR = re.compile(r"(?<![-\w])(?:os\.|Dir\.|process\.|posix\.)?f?chdir(?:\s*\(|\s+[\"'$])")
+
+
 def _runs_at_state_root(here: Path) -> bool:
     """True when ``here`` is the claim store, inside it, or any ancestor of it (``~/.l9``,
     the home directory, ``/``): a relative path an inline program builds there can name the
@@ -5217,6 +5221,10 @@ def _reaches_state_root(text: str, variables: dict[str, list[str]], here: Path) 
     ``$HOME``), it names ``.l9`` as a path component the way an inline program spells it."""
     if _runs_at_state_root(here):
         return True
+    # An inline program that moves its own working directory can build any relative path
+    # from there; where it lands is not determinable, so it fails closed (audit section 5).
+    if _INLINE_CHDIR.search(text):
+        return True
     homeward = bool(_HOME_REFERENCE.search(text))
     try:
         parsed = shlex.split(text, comments=True)
@@ -5231,6 +5239,9 @@ def _reaches_state_root(text: str, variables: dict[str, list[str]], here: Path) 
         elif word.startswith("--") and "=" in word:
             # a long option's attached value (``env --chdir=<dir>``, ``--output=<file>``)
             words.append(word.split("=", 1)[1])
+        elif len(word) > 2 and word[0] == "-" and word[1] != "-":
+            # a short option's attached value (``env -C<dir>``, ``-o<file>``)
+            words.append(word[2:])
     for word in words:
         for token in _expand_word(os.path.expanduser(word), variables, here) or [word]:
             candidate = Path(token) if Path(token).is_absolute() else here / token
