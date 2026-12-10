@@ -72,7 +72,8 @@ against `environment/agents/adapters/claude-code/baseline/claude-projection-base
 
 A route's `primary` is not its behavior. Changing a route's signals, weight,
 priority, or supporting set repoints Claude just as effectively, so the snapshot
-carries a `route_definitions_sha256` digest per route alongside the readable
+carries a `route_definitions_sha256` digest per route (written `sha256:<hex>`, so a
+secret scanner does not read a bare digest as a credential) alongside the readable
 `routes` map, plus the selection thresholds in `routing_policy`. The digest is
 what makes a signals-only edit fail the gate; the readable map is what makes the
 failure diagnosable.

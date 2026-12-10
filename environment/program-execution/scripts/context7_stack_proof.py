@@ -253,20 +253,23 @@ def _is_prohibited(text: str, start: int, end: int) -> bool:
     return _suffix_prohibits(suffix)
 
 
-#: Leads that negate only when nothing else in the clause does: "deploy without
-#: Docker" forbids Docker, "never deploy without Docker" requires it.
-_DEPENDENT_LEAD_RE = re.compile(r"(?:without|nor)\b", re.I)
+#: The lead that negates only when nothing else in the clause does: "deploy without
+#: Docker" forbids Docker, "never deploy without Docker" requires it. ``nor`` is not
+#: one: it continues a prohibition ("No Docker, nor Kubernetes"), it never inverts it
+#: (audit of #1764 @ 5ddf5f4a, F1).
+_DEPENDENT_LEAD_RE = re.compile(r"without\b", re.I)
 
 
 def _double_negation(prefix: str, suffix: str) -> bool:
-    """True when a ``without``/``nor`` lead shares its clause with another negation.
+    """True when a ``without`` lead shares its clause with another negation.
 
     Audit of #1716 @ ce9af273: judging only the last lead read "Never deploy
     without Docker", "No merge without a docker build" and "Do not release without a
     Docker image" as forbidding Docker. Each requires it. Every lead in the clause,
     on either side of the mention, is judged; two negations of which one is
-    ``without``/``nor`` are read as use (fail closed), whatever their order
-    ("Without Docker, never deploy").
+    ``without`` are read as use (fail closed), whatever their order ("Without Docker,
+    never deploy", "Neither deploy nor release without Docker"). A ``nor`` with no
+    ``without`` carries the prohibition on, so the clause is judged as a prohibition.
     """
     leads = [*_PROHIBITION_LEAD_RE.finditer(prefix), *_PROHIBITION_LEAD_RE.finditer(suffix)]
     if len(leads) < 2:

@@ -1,0 +1,239 @@
+{
+ "schema": "first-light.comparison/v1",
+ "before": "snapshot/analysis-current.json",
+ "after": "snapshot-registry-scoped/analysis-current.json",
+ "partitions": {
+  "P1-platform": {
+   "before": {
+    "packet_id": "packet:059c987dd21b90f46773fcad371c76c87e0956ae8174c2b5c71226600277f8ca",
+    "semantic_hash": "sha256:059c987dd21b90f46773fcad371c76c87e0956ae8174c2b5c71226600277f8ca",
+    "artifacts": 14875,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:7430f23db8d95f310b4d9a2bedd6ba5e75714d2bbc2eb22222f781cb18151938",
+    "semantic_hash": "sha256:7430f23db8d95f310b4d9a2bedd6ba5e75714d2bbc2eb22222f781cb18151938",
+    "artifacts": 14613,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  },
+  "P2-governance": {
+   "before": {
+    "packet_id": "packet:22a6f88e80748bacad60747eaddb3382dab44f18def57704e280ce101d1cb60d",
+    "semantic_hash": "sha256:22a6f88e80748bacad60747eaddb3382dab44f18def57704e280ce101d1cb60d",
+    "artifacts": 11447,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:22a6f88e80748bacad60747eaddb3382dab44f18def57704e280ce101d1cb60d",
+    "semantic_hash": "sha256:22a6f88e80748bacad60747eaddb3382dab44f18def57704e280ce101d1cb60d",
+    "artifacts": 11447,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  },
+  "P3-applications-a": {
+   "before": {
+    "packet_id": "packet:44d985255f106cbbbd62c725f96b38c88ec610590bbddf9c964ff57f7e87936a",
+    "semantic_hash": "sha256:44d985255f106cbbbd62c725f96b38c88ec610590bbddf9c964ff57f7e87936a",
+    "artifacts": 10395,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:05aca0f3bf4a5a0bd70633e3ec2ced0d02defd270cc6e98dabb0725a6013f18f",
+    "semantic_hash": "sha256:05aca0f3bf4a5a0bd70633e3ec2ced0d02defd270cc6e98dabb0725a6013f18f",
+    "artifacts": 7461,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  },
+  "P4-applications-b": {
+   "before": {
+    "packet_id": "packet:e811df9a1c62b6f30492214181a2f39c8a157855d0cabf59b17d4183fbe49ce5",
+    "semantic_hash": "sha256:e811df9a1c62b6f30492214181a2f39c8a157855d0cabf59b17d4183fbe49ce5",
+    "artifacts": 10379,
+    "validation": "passed",
+    "determinism": "passed"
+   },
+   "after": {
+    "packet_id": "packet:e811df9a1c62b6f30492214181a2f39c8a157855d0cabf59b17d4183fbe49ce5",
+    "semantic_hash": "sha256:e811df9a1c62b6f30492214181a2f39c8a157855d0cabf59b17d4183fbe49ce5",
+    "artifacts": 10379,
+    "validation": "passed",
+    "determinism": "passed"
+   }
+  }
+ },
+ "capabilities": {
+  "by_kind.command": {
+   "before": 38,
+   "after": 38,
+   "change": 0
+  },
+  "by_kind.http-route": {
+   "before": 303,
+   "after": 66,
+   "change": -237
+  },
+  "by_kind.library-export": {
+   "before": 31,
+   "after": 31,
+   "change": 0
+  },
+  "by_kind.service-action": {
+   "before": 4,
+   "after": 2,
+   "change": -2
+  },
+  "integration_gaps.BUILT_UNREACHABLE": {
+   "before": 2,
+   "after": 0,
+   "change": -2
+  },
+  "integration_gaps.EXPOSED_UNCONSUMED": {
+   "before": 346,
+   "after": 122,
+   "change": -224
+  },
+  "production_implementation": {
+   "before": 2,
+   "after": 0,
+   "change": -2
+  },
+  "total": {
+   "before": 376,
+   "after": 137,
+   "change": -239
+  },
+  "with_suspected_overlap": {
+   "before": 139,
+   "after": 49,
+   "change": -90
+  }
+ },
+ "dependencies": {
+  "by_direction_basis.DECLARED_CONTRACT": {
+   "before": 1,
+   "after": 1,
+   "change": 0
+  },
+  "by_direction_basis.DECLARED_DEPENDENCY": {
+   "before": 8,
+   "after": 8,
+   "change": 0
+  },
+  "by_direction_basis.UNDECLARED": {
+   "before": 5,
+   "after": 5,
+   "change": 0
+  },
+  "by_revision_status.DIFFERS_FROM_OBSERVED": {
+   "before": 3,
+   "after": 3,
+   "change": 0
+  },
+  "by_revision_status.MATCHES_OBSERVED": {
+   "before": 1,
+   "after": 1,
+   "change": 0
+  },
+  "by_revision_status.NOT_APPLICABLE": {
+   "before": 5,
+   "after": 5,
+   "change": 0
+  },
+  "by_revision_status.SYMBOLIC_PIN": {
+   "before": 3,
+   "after": 3,
+   "change": 0
+  },
+  "by_revision_status.UNPINNED": {
+   "before": 2,
+   "after": 2,
+   "change": 0
+  },
+  "by_status.RESOLVED": {
+   "before": 9,
+   "after": 9,
+   "change": 0
+  },
+  "by_status.UNKNOWN": {
+   "before": 5,
+   "after": 5,
+   "change": 0
+  },
+  "total": {
+   "before": 14,
+   "after": 14,
+   "change": 0
+  },
+  "with_consumer_pins": {
+   "before": 9,
+   "after": 9,
+   "change": 0
+  }
+ },
+ "risks": {
+  "adr_gap/low": {
+   "before": 37,
+   "after": 35,
+   "change": -2
+  },
+  "ci_gap/high": {
+   "before": 19,
+   "after": 19,
+   "change": 0
+  },
+  "governance_gap/medium": {
+   "before": 16,
+   "after": 16,
+   "change": 0
+  },
+  "ownership_gap/medium": {
+   "before": 58,
+   "after": 56,
+   "change": -2
+  }
+ },
+ "uncertainty": {
+  "AMBIGUOUS_RESOLUTION": {
+   "before": 13,
+   "after": 13,
+   "change": 0
+  },
+  "CONFLICTING_DECLARATIONS": {
+   "before": 19,
+   "after": 19,
+   "change": 0
+  },
+  "INCOMPLETE_COVERAGE": {
+   "before": 96,
+   "after": 96,
+   "change": 0
+  },
+  "MISSING_PRODUCER_OBSERVATION": {
+   "before": 67,
+   "after": 67,
+   "change": 0
+  },
+  "UNSUPPORTED_PREDICATE": {
+   "before": 68,
+   "after": 68,
+   "change": 0
+  }
+ },
+ "dependency_relations_new": [],
+ "dependency_relations_gone": [],
+ "dependency_relations_changed": [],
+ "risks_retired": [
+  "repo:Quantum-L9/L9_Original_Repo low:adr_gap",
+  "repo:Quantum-L9/L9_Original_Repo medium:ownership_gap",
+  "repo:Quantum-L9/golden-repo low:adr_gap",
+  "repo:Quantum-L9/golden-repo medium:ownership_gap"
+ ],
+ "risks_new": []
+}

@@ -1,0 +1,28 @@
+{
+  "handoff_revision": "0.5",
+  "semantic_roots_revision": "candidate-0.3",
+  "baseline_archive": {
+    "filename": "cog-semantic-rebirth-campaign-v0.4(1).zip",
+    "sha256": "d4679cf8e78e6155e05bf7f89fd34f4b5e9c06f58a2a73b4555b91e74e2e633e"
+  },
+  "predecessor_roots": {
+    "semantic-source/product-topology.yaml": "ad01c86c32abc52767d72e96e6b05eefd7d42de01bea55f06b707379c328531d",
+    "semantic-source/repository-spec.yaml": "23a408eb203f3f2d1df125ec5cdb6f5e50c1838499d2f87419dbb75efcef2833",
+    "semantic-source/workflow-spec.yaml": "71b294d6e3fb872ee6f5afefd9cf1af673b2b4358c8ec85600a97834793bc5b9"
+  },
+  "successor_roots": {
+    "semantic-source/product-topology.yaml": "03c13c0b325fa2e317839443ea877bb0bc17e2e595a910c35528f4acf0774306",
+    "semantic-source/repository-spec.yaml": "1628f46e12efc544b77ce79cd5766fdae9fec7b64b6462c28117110a139f36a3",
+    "semantic-source/workflow-spec.yaml": "96e6c09b564f0f7baea340f3b7128817d5749c0dff7336c3eaa0970c12859aaa"
+  },
+  "authority_current_main_observed": "7ed3ac561c24443b4d687511beab8be940ef527f",
+  "authority_resolution": "partial; no producer receipt",
+  "new_global_primitives": 0,
+  "native_compilation": "NOT_RUN",
+  "independent_conformance": "NOT_RUN",
+  "consumer_adoption": "NOT_RUN",
+  "factory_birth": "NOT_RUN",
+  "remote_changes": false,
+  "dispatch_performed": false,
+  "historical_evidence_scope": "candidate-0.2 / v0.4; not successor proof"
+}

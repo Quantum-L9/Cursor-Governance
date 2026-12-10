@@ -1,5 +1,5 @@
 {
-  "generation_id": "80c25327e8fd695e61d64331e64f34ddfb92e0a830e1caf82ab1173917fbbc90",
+  "generation_id": "0b27c9eee9af8c3a389e64ed01aea61490ffc17b7e57b5da56ee1dfaf91f7142",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -352,6 +352,8 @@
       {
         "id": "graphiti_memory",
         "negative_signals": [
+          "release l9-graphiti-memory",
+          "release of l9-graphiti-memory",
           "memory consumer rebind",
           "published memory wheel",
           "pin l9-graphite-memory release"
@@ -378,21 +380,51 @@
           "changelog draft",
           "deploy the release",
           "rebind memory release",
-          "npm publish"
+          "npm publish",
+          "release the lock",
+          "release the phase lock",
+          "phase lock",
+          "l4 release",
+          "release job",
+          "release workflow",
+          "release run failed",
+          "failed",
+          "failing",
+          "debug",
+          "investigate",
+          "red",
+          "ci"
         ],
         "positive_signals": [
           "/l9-release-publication",
+          "release",
+          "releasing",
+          "make release",
+          "l9 release",
+          "release runner",
+          "cut a release",
+          "cut a new release",
+          "ship a release",
+          "publish a release",
+          "publish the release",
+          "dispatch the release",
           "cut a release tag",
           "cut the release tag",
           "publish a release tag",
-          "publish the release",
-          "cut a new release",
           "advance the major tag",
-          "github release"
+          "major tag",
+          "github release",
+          "release.json",
+          "cto assign"
         ],
         "primary": "l9-release-publication",
         "required_any": [
           "/l9-release-publication",
+          "release",
+          "releasing",
+          "make release",
+          "l9 release",
+          "release runner",
           "cut a release tag",
           "cut the release tag",
           "publish a release tag",
@@ -1135,7 +1167,7 @@
       "path": "skills/l9-graphiti-memory",
       "reason": "",
       "skill_md": "skills/l9-graphiti-memory/SKILL.md",
-      "skill_sha256": "b5dc94b030332a306c2335aec417f6796ee13af2190d1ab5bd90a16d7996ac0f",
+      "skill_sha256": "bf4541ef508da8eae00ee38bd62fc063506f2903b623d6ff695aadd29f176ce6",
       "user_invocable": true,
       "when_to_use": "wiring memory, debugging prefetch/bootstrap, GMP Phase 0 MEMORY_PREFETCH, episode/T0 memory-bank writes, or checking Graphiti health"
     },
@@ -1388,14 +1420,14 @@
     },
     {
       "composition_role": "general",
-      "description": "Cut and publish a release tag, GitHub Release and major tag for any L9 repository, detecting whether it publishes on tag push, tags on a version-bump merge, or has no automation, then driving the release job to completion and finishing what it left undone. Use when the operator asks to cut, ship or finish a release or advance a major tag. Do not use for release notes, deployment, consumer rebinds, registry publishing, or moving an existing tag.",
+      "description": "Release an L9 repository. Preferred path for enrolled repositories is Core's release engine through the `make release` front door - check enrollment, version and dated changelog, pass the mandatory `DRY_RUN=1` trial in a Python 3.12 container, then `DISPATCH=1` and verify the exact remote release. Legacy repository workflows only where applicable. Use for a release request or a CTO-delegated release. Not for release notes, deployment, consumer rebinds, or tagging by hand.",
       "disable_model_invocation": true,
       "invocation": "explicit_only",
       "name": "l9-release-publication",
       "path": "skills/l9-release-publication",
-      "reason": "cuts and publishes immutable release tags and GitHub Releases for any L9 repository \u2014 pushes a tag ref through the publication-plane receipt, ships version bumps through make pr, and merges only on operator order; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation",
+      "reason": "releases an L9 repository through Core's release runner via make release \u2014 checks the runner preconditions (current registry member, .l9/release.json, merged to main), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1 and verifies the tag and Release, routing a non-enrolled or receipt-gated repository to its own workflow; never tags or creates a Release itself; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "d8e80c2eed44380d7141c71228307797323304a7568b137a0368b13f3cf603b1",
+      "skill_sha256": "3d9c3681310d9a850d2fbd3adf4dfb4302caa4b184be9a3516633eb0f893d187",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1583,6 +1615,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "e7ae181aef1e3f854747c18f1f373b6a209eaad5ce99db3e9c2a21467d67eba0",
-  "source_skill_corpus_sha256": "f57c117cefcc5eb2c86e4281f0539d45e23313b8bc341d7dd99bc11e6f7c0173"
+  "source_manifest_sha256": "93861aaca2bce631389039bdb0474aa3682da47e8545c91ebfa229b3fe21c1f1",
+  "source_skill_corpus_sha256": "4cba4832825c1125e1ad798055265ab0b49159c212783e4f05ca17e92a1b602d"
 }

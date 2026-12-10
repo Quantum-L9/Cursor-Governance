@@ -390,8 +390,26 @@ def _classify_push(args: list[str]) -> list[dict[str, Any]]:
         branch = _refspec_branch(refspec)
         if branch is None:
             continue
-        forms.append({"remote": remote, "branch": branch, "whole_repo": None})
+        forms.append(
+            {
+                "remote": remote,
+                "branch": branch,
+                "whole_repo": None,
+                "source": _refspec_source(refspec),
+            }
+        )
     return forms
+
+
+def _refspec_source(refspec: str) -> str | None:
+    """The local revision a push refspec sends (``src`` of ``[+]src[:dst]``), else None.
+
+    The open-PR footprint is judged on the commits this revision sends, not on HEAD's: a
+    ``git push origin <commit>:<branch>`` from a checkout whose HEAD holds other work was
+    judged by HEAD's diff (#1702, lane GATE-EFFECT)."""
+    text = refspec[1:] if refspec.startswith("+") else refspec
+    source = text.split(":", 1)[0]
+    return source if source and source != "HEAD" else None  # HEAD is the default
 
 
 def _gh_creates_pr(words: list[str]) -> bool:
@@ -843,6 +861,26 @@ def _rest_json(args: list[str], cwd: Path) -> Any | None:
         return None
 
 
+def _open_pr_base(root: Path, branch: str, remote: str = "origin") -> str | None:
+    """The base branch of ``branch``'s open PR over REST, or None when it cannot be read."""
+    try:
+        from open_pr_probe import repo_slug
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.open_pr_probe import repo_slug
+    slug = repo_slug(root, remote)
+    if slug is None or not branch or branch == "HEAD":
+        return None
+    owner = slug.split("/", 1)[0]
+    pulls = _rest_json(
+        [f"repos/{slug}/pulls?head={owner}:{branch}&state=open&per_page=1"], cwd=root
+    )
+    if not isinstance(pulls, list) or not pulls or not isinstance(pulls[0], dict):
+        return None
+    base = pulls[0].get("base")
+    ref = base.get("ref") if isinstance(base, dict) else None
+    return ref if isinstance(ref, str) and ref.strip() else None
+
+
 def _rest_open_pr_files(root: Path, slug: str, branch: str) -> set[str] | None:
     """Files of ``branch``'s open PR over REST, or None when any read fails.
 
@@ -935,10 +973,62 @@ def _remote_branch_rev(root: Path, remote: str, branch: str) -> str | None:
     return rev
 
 
+#: More outgoing commits than this are not read one by one; the net diff alone is judged.
+_AUTHORED_COMMIT_LIMIT = 500
+_CC_HEADER = re.compile(r"^diff --cc (?P<path>.+)$", re.MULTILINE)
+
+
+def _authored_files(root: Path, rev: str, tip: str, integrated: list[str]) -> set[str] | None:
+    """Files the commits ``rev..tip`` author themselves, or None when that cannot be read.
+
+    A commit already reachable from ``integrated`` (the published main) authors nothing in
+    this push: merging it in only integrates it. A non-merge commit authors every file it
+    changes; a merge commit authors only the files its combined diff (``--cc``) still shows,
+    the hunks no parent supplied (a conflict resolution, an evil merge). Witness #1705: a
+    merge of main into a stacked PR's branch read main's own changes as the push's scope
+    expansion (lane GATE-EFFECT)."""
+    listed = _git_out(root, "rev-list", "--parents", f"{rev}..{tip}", "--not", *integrated)
+    if listed is None:
+        return None
+    rows = [line.split() for line in listed.splitlines() if line.strip()]
+    if len(rows) > _AUTHORED_COMMIT_LIMIT:
+        return None
+    authored: set[str] = set()
+    for row in rows:
+        sha, parents = row[0], row[1:]
+        if len(parents) > 1:
+            out = _git_out(
+                root, "-c", "core.quotePath=false", "diff-tree", "-r", "--cc", "--no-commit-id", sha
+            )
+            names = [m.group("path") for m in _CC_HEADER.finditer(out or "")]
+        else:
+            out = _git_out(
+                root,
+                "-c",
+                "core.quotePath=false",
+                "diff-tree",
+                "-r",
+                "--root",
+                "--name-only",
+                "--no-commit-id",
+                sha,
+            )
+            names = [line for line in (out or "").splitlines() if line.strip()]
+        if out is None or any(name.startswith('"') for name in names):
+            return None
+        authored.update(names)
+    return authored
+
+
 def _scope_expanding_files(
-    root: Path | None, branch: str | None, remote: str | None
+    root: Path | None, branch: str | None, remote: str | None, source: str | None = None
 ) -> list[str] | None:
     """Non-generated files the outgoing commits touch outside the open PR.
+
+    The outgoing commits are those ``source`` (the pushed revision, HEAD by default) holds
+    beyond the remote branch tip. A file is counted only when those commits author it: a
+    change that arrives only by integrating commits already on the published main is not
+    the push's (``_authored_files``).
 
     ``[]`` means every outgoing file is already in the PR. None means the set
     could not be determined -- the PR's files or the remote tip were unreadable
@@ -966,15 +1056,30 @@ def _scope_expanding_files(
     rev = _remote_branch_rev(root, remote_name, target)
     if not rev:
         return None
-    out = _git_out(root, "diff", "--name-only", f"{rev}..HEAD")
+    tip = _git_out(root, "rev-parse", "--verify", "-q", f"{source or 'HEAD'}^{{commit}}")
+    if not tip:
+        return None
+    out = _git_out(root, "diff", "--name-only", f"{rev}..{tip}")
     if out is None:
         return None
     outgoing = [line.strip() for line in out.splitlines() if line.strip()]
     base_ref = _git_out(root, "rev-parse", "--verify", f"{remote_name}/main")
     if base_ref:
-        branch_diff = _git_out(root, "diff", "--name-only", f"{base_ref}...HEAD")
+        branch_diff = _git_out(root, "diff", "--name-only", f"{base_ref}...{tip}")
         branch_files = {line.strip() for line in (branch_diff or "").splitlines() if line.strip()}
         outgoing = [f for f in outgoing if f in branch_files]
+        integrated = [base_ref]
+        # A stacked PR's base is its parent PR's branch: commits already on it are the
+        # parent's, judged by the parent's own footprint, so merging them in authors nothing
+        # here (#1705, stacked-footprint against the correct base).
+        pr_base = _open_pr_base(root, target, remote_name)
+        if pr_base and pr_base != "main":
+            parent_tip = _remote_branch_rev(root, remote_name, pr_base)
+            if parent_tip:
+                integrated.append(parent_tip)
+        authored = _authored_files(root, rev, tip, integrated)
+        if authored is not None:
+            outgoing = [f for f in outgoing if f in authored]
     return [
         f
         for f in outgoing
@@ -1305,6 +1410,7 @@ def open_pr_update_decision(
     remote: str = "origin",
     *,
     label: str | None = None,
+    source: str | None = None,
 ) -> dict[str, Any]:
     """CANONICAL_LAW §6.2.10 item 2 / ADR-0052 for one update to an open PR's branch.
 
@@ -1319,7 +1425,11 @@ def open_pr_update_decision(
     Returns ``{"allowed": bool, "kind": str, ...}`` with a ``reason`` when refused.
     """
     shown = label or branch or "the current branch"
-    expanded = _scope_expanding_files(root, branch, remote)
+    expanded = (
+        _scope_expanding_files(root, branch, remote, source=source)
+        if source is not None
+        else _scope_expanding_files(root, branch, remote)
+    )
     if expanded is None:
         return {
             "allowed": False,
@@ -1432,7 +1542,11 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
                 )
         if answer is True:
             update = open_pr_update_decision(
-                push_root, form.get("branch"), str(form.get("remote") or "origin"), label=branch
+                push_root,
+                form.get("branch"),
+                str(form.get("remote") or "origin"),
+                label=branch,
+                source=form.get("source"),
             )
             if not update["allowed"]:
                 return _deny("git push", update["reason"], is_first=False)

@@ -15,7 +15,10 @@
 # a new campaign, replace every example fact with verified campaign facts, then
 # re-run campaign-check-input before campaign execution.
 schema: l9.program-execution.campaign-source.v2
-schema_version: 2.0.0
+# 2.1.0: every acceptance criterion of a writing task names the command
+# validation(s) that prove it (acceptance[].validation_ids); compile refuses an
+# unbound criterion. 2.0.0 is the legacy contract of the pinned campaigns.
+schema_version: 2.1.0
 
 metadata:
   campaign_id: campaign-source-v2-example
@@ -243,6 +246,10 @@ tasks:
         required_evidence_types:
           - test_result
           - inspection
+        # Every criterion of a writing task names the command validation(s) of this
+        # task that prove it; compile refuses an unbound criterion (W1-3).
+        validation_ids:
+          - VAL-001
     validation:
       - id: VAL-001
         method: command
