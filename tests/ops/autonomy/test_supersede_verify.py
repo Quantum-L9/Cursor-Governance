@@ -433,3 +433,40 @@ def test_the_four_binding_flags_go_together() -> None:
     ) == {"repo": REPO, "pr": PR, "fail_comment": 20, "clearing_option": "a"}
     with pytest.raises(cto_campaign.CampaignError, match="go together"):
         cto_campaign._supersede_target(ns(supersede_repo=REPO, supersede_pr=PR))
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1838 @1b0d8a1e4ed011d928d113494813b9000b186f62, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). Check (d) needs "a grant matching the recorded decision".
+# The verifier checks only that the cited id is an answered decision answered before the
+# verdict. It does not check what the decision answered or what it was about. A decision
+# answered with the option that keeps the FAIL still clears it. A decision recorded for
+# another pull request still clears a FAIL on this one, so one answered decision can clear any
+# FAIL on any PR from then on.
+
+TWO_WAY = {
+    **DECISION,
+    "question": f"May {REPO}#{PR}'s scope-only FAIL (comment 20) be cleared?",
+    "options": [
+        {"key": "a", "text": "clear it"},
+        {"key": "b", "text": "keep the FAIL"},
+    ],
+}
+
+
+def test_audit_a_decision_answered_to_keep_the_fail_does_not_clear_it() -> None:
+    refused = {**TWO_WAY, "answer": "b"}
+    result = _evaluate(_fail_then_pass(), _verifier(decisions=[refused]))
+    assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED], result.findings
+
+
+def test_audit_a_decision_recorded_for_another_pr_does_not_clear_this_fail() -> None:
+    elsewhere = {
+        **TWO_WAY,
+        "question": f"May {REPO}#{PR + 85}'s scope-only FAIL (comment 7) be cleared?",
+        "answer": "a",
+    }
+    result = _evaluate(_fail_then_pass(), _verifier(decisions=[elsewhere]))
+    assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED], result.findings
+
+
+# AUDITOR-SECTION-END
