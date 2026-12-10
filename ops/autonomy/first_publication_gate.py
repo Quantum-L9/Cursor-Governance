@@ -588,69 +588,59 @@ def _destination_overrides(keys: list[str]) -> list[str]:
     return [key for key in keys if _DESTINATION_KEY.match(key)]
 
 
-#: Environment that decides which git configuration a push reads: a GIT_CONFIG* form, or a
-#: HOME / XDG_CONFIG_HOME whose global gitconfig can set the remote's push URL.
-_CONFIG_ENV = r"(?:GIT_CONFIG\w*|HOME|XDG_CONFIG_HOME)"
-#: Destination configuration set by the command line OUTSIDE the push's own words (#1743
-#: audit F5): an assignment or ``export`` of that environment in any segment, a ``git config``
-#: write of a remote URL, a URL rewrite or an include, or a ``git remote set-url``, each of
-#: which runs before the push. The gate judges the whole line before anything runs.
-_LINE_DESTINATION = (
-    re.compile(rf"(?:^|[\s;&|(]){_CONFIG_ENV}=", re.I),
-    re.compile(
-        r"\bgit\b[^;&|\n]*\bconfig\b[^;&|\n]*"
-        r"(?:\bremote\.[^\s=]*\.(?:push)?url\b|\burl\.\S|\binclude(?:if)?\.)",
-        re.I,
-    ),
-    re.compile(r"\bgit\b[^;&|\n]*\bremote\b[^;&|\n]*\bset-url\b", re.I),
-)
-
-
-#: Shell operators that join a second command to the push, or redirect output into a file
-#: (which can write git configuration: ``>> ~/.gitconfig``, ``>> .git/config``).
-_LINE_OPERATORS = frozenset({";", "&", "&&", "|", "||", "|&", ">", ">>", "<", "<<", "<<<"})
-#: An assignment on the push itself that redirects which configuration or repository git uses.
-_PUSH_ENVIRONMENT = re.compile(r"^(?:GIT_\w+|HOME|XDG_CONFIG_HOME)=", re.I)
+#: The only options a push may carry for its configured destination to be trusted (#1743
+#: audit F7, CTO DECISION: an allowlist, failing closed). Everything else on the line is an
+#: override: a wrapper word, an assignment, an operator, a redirection, a substitution, a
+#: repository selector, or an option not listed here.
+_TRUSTED_PUSH_OPTIONS = frozenset({"-u", "--set-upstream", "-q", "--quiet", "--force-with-lease"})
+#: A remote named by its configured name, never a path or URL (which names a destination).
+_REMOTE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
 def _line_destination_overrides(command: str) -> list[str]:
     """Why ``command`` may send a push somewhere other than its configured remote (fail closed).
 
-    Matching spellings is not enough (#1743 audit F6): a line can write git configuration as a
-    file (``printf … >> ~/.gitconfig``), or point git at another repository's configuration
-    (``GIT_DIR=…``). So the destination is trusted only for a line whose sole command is the
-    push itself, with no redirection, no ``GIT_*`` / ``HOME`` / ``XDG_CONFIG_HOME``
-    assignment and no repository selector. Anything else is reported here, and the verdict
-    then admits nothing beyond the PR footprint. A push within its footprint is unaffected.
+    The destination is trusted only when the whole line is one bare ``git push``: the word
+    ``git``, then ``push``, then only allowlisted options, a remote name and refspecs. Any
+    other shape is reported, and the verdict then admits nothing beyond the PR footprint
+    (#1743 audit F5-F7: a wrapper word, an assignment, a redirection or a second command can
+    each move the destination past a spelling match). A push within its footprint is not
+    affected by this: the verdict consults it only when files outside the footprint would be
+    admitted.
     """
-    found: list[str] = []
-    for pattern in _LINE_DESTINATION:
-        found.extend(match.group(0).strip(" ;&|(") for match in pattern.finditer(command))
-    if "`" in command or "$(" in command:
-        found.append("command substitution")
-    if "\n" in command.strip():
-        found.append("more than one line")
+    text = command.strip()
+    if not text:
+        return ["an empty line"]
+    if "\n" in text:
+        return ["more than one line"]
+    if "`" in text or "$(" in text or "${" in text:
+        return ["a command or parameter substitution"]
     try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
         lexer.commenters = ""
         words = list(lexer)
     except ValueError:
-        return [*found, "an unparsable line"]
-    operators = [word for word in words if word in _LINE_OPERATORS]
-    if operators:
-        found.append(f"another command or a redirection on the line ({', '.join(operators)})")
-    for word in words:
-        if word in _LINE_OPERATORS:
-            continue
-        if _PUSH_ENVIRONMENT.match(word):
-            found.append(word.split("=", 1)[0])
-        elif "=" not in word:
-            break
-    for word in words:
-        flag = word.split("=", 1)[0]
-        if flag in {"-C", "--git-dir", "--work-tree"}:
-            found.append(flag)
+        return ["an unparsable line"]
+    if len(words) < 2 or words[0] != "git" or words[1] != "push":
+        return [f"the line is not a bare git push ({' '.join(words[:3])})"]
+    found: list[str] = []
+    positional: list[str] = []
+    for word in words[2:]:
+        if word.startswith("-"):
+            option = word.split("=", 1)[0]
+            if option not in _TRUSTED_PUSH_OPTIONS or (
+                "=" in word and option != "--force-with-lease"
+            ):
+                found.append(f"option {word}")
+        elif any(ch in word for ch in ";&|<>()"):
+            found.append(f"shell operator {word}")
+        elif "=" in word:
+            found.append(f"assignment {word.split('=', 1)[0]}")
+        else:
+            positional.append(word)
+    if positional and not _REMOTE_NAME.match(positional[0]):
+        found.append(f"remote {positional[0]} is not a configured remote name")
     return found
 
 
