@@ -3040,3 +3040,15 @@ and adds no rule. In the "Both lanes end at `MemoryService`" bullet, the clause
 References: CANONICAL_LAW §8.19 (2026-12-09), ADR-0033
 (`docs/decisions/ADR-0033-two-lanes-one-memoryservice.md`),
 `rules/03-graphiti-memory.mdc`, `rules/87-cursor-memory-kernel.mdc`.
+
+<!-- MEMORY_PIN_347_STRUCTURAL_CORRECTIONS_V1 -->
+## Memory pin correction 3.4.7 (2026-12-10) — MEM-REBIND-347; supersedes the 3.4.5 pin fact in `AGENTS_STRUCTURAL_CORRECTIONS_V1` A6
+
+Append-only. A version-pin fact only, the same reading as `CANONICAL_LAW.md`
+§8.20 (`MEMORY_RELEASE_347_V1`). This checkout's bound package is
+`l9-graphite-memory==3.4.7`, with the `postgres` extra at the same pin
+(`pyproject.toml`; `uv.lock`). `ops/config/memory-binding.json` `source.ref`
+is `f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347`, at tag `v3.4.7`. A6 stays the
+historical record of the 3.4.5 pin. The binding file is the live pin.
+
+This amendment changes no rule, gate, test, status or admission field.
