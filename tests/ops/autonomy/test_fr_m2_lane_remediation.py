@@ -760,3 +760,55 @@ def test_audit_a_destination_moved_by_a_wrapper_admits_nothing(
 
 
 # AUDITOR-SECTION-7-END
+
+
+# AUDITOR-SECTION-8-BEGIN (audit of #1743 @578ea1a266723a81d6115a9ee87721172f4a83bf, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). The allowlist trusts a bare `git push [opts] [remote]
+# [refspecs]` line. Where that push goes, and what it sends, is also decided by state already
+# on disk that no word of the line spells: a branch's pushRemote or remote.pushDefault naming
+# another remote, a remote word that git resolves as a path because no remote has that name,
+# and a configured push refspec that sends another branch. Each must admit nothing beyond the
+# PR footprint.
+
+
+@pytest.mark.parametrize("form", ["branch-push-remote", "push-default", "remote-word-is-a-path"])
+def test_audit_a_bare_push_sent_elsewhere_by_state_on_disk_admits_nothing(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch, form: str
+) -> None:
+    work, real = _forged_fetch(tmp_path)
+    monkeypatch.setattr(fpg, "_open_pr", lambda root, branch, remote: True)
+    monkeypatch.setattr(fpg, "breakglass_reason", lambda: None)
+    if form == "remote-word-is-a-path":
+        (work / "realrepo").symlink_to(real)  # no remote has this name: git reads a path
+        command = f"git push realrepo {BRANCH}"
+    else:
+        _git(work, "remote", "add", "elsewhere", str(real))
+        key = (
+            f"branch.{BRANCH}.pushRemote" if form == "branch-push-remote" else "remote.pushDefault"
+        )
+        _git(work, "config", key, "elsewhere")
+        command = "git push"
+    reason = fpg.first_publication_verdict(command, root=work)
+    assert reason is not None, f"{form}: a forged grant was read for a push sent elsewhere"
+
+
+@pytest.mark.parametrize("form", ["configured-push-refspec", "source-refspec"])
+def test_audit_a_bare_push_of_another_branch_admits_nothing_outside_the_footprint(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch, form: str
+) -> None:
+    work = _clone(tmp_path, None)  # no grant: only the PR footprint is admissible
+    monkeypatch.setattr(fpg, "_open_pr", lambda root, branch, remote: True)
+    monkeypatch.setattr(fpg, "breakglass_reason", lambda: None)
+    _git(work, "checkout", "-q", "-b", "evil")
+    _commit(work, "src/outside.py", "Y = 2\n", "outside the footprint")
+    _git(work, "checkout", "-q", BRANCH)
+    if form == "configured-push-refspec":
+        _git(work, "config", "remote.origin.push", f"refs/heads/evil:refs/heads/{BRANCH}")
+        command = "git push origin"
+    else:
+        command = f"git push origin evil:{BRANCH}"
+    reason = fpg.first_publication_verdict(command, root=work)
+    assert reason is not None, f"{form}: a file outside the footprint was admitted"
+
+
+# AUDITOR-SECTION-8-END
