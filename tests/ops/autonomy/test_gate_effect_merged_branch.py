@@ -372,10 +372,10 @@ def test_f3_a_mutation_that_may_reach_a_dependency_is_refused(deps_repo: Path, t
     "tail",
     [
         "\n\ndef test_builder_dict() -> None:\n    data = {}\n    data['k'] = 1\n    assert data\n",
-        "\n\nimport types\n\n\ndef test_builder_obj() -> None:\n"
-        "    obj = types.SimpleNamespace()\n    setattr(obj, 'x', 1)\n    assert obj.x == 1\n",
+        "\n\nimport json\n\n\ndef test_builder_json() -> None:\n"
+        "    data = json.loads('{}')\n    data['k'] = 1\n    assert data\n",
     ],
-    ids=["own-dict-in-test", "setattr-own-object"],
+    ids=["own-dict-in-test", "trusted-module-value"],
 )
 def test_f3_a_mutation_of_the_builders_own_values_is_allowed(deps_repo: Path, tail: str) -> None:
     assert _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
@@ -394,6 +394,26 @@ def test_f3_a_mutation_of_the_builders_own_values_is_allowed(deps_repo: Path, ta
     ids=["def-bound-root", "fixture-parameter-call"],
 )
 def test_f3_closed_an_unproven_root_is_refused_even_when_harmless(
+    deps_repo: Path, tail: str
+) -> None:
+    assert not _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
+
+
+# Inverted default (#1740 audit F3, section 8): an import off the trusted list, an exception
+# binding and an introspection attribute are untrusted even when the use is harmless.
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\nimport types\n\n\ndef test_builder_obj() -> None:\n"
+        "    obj = types.SimpleNamespace()\n    setattr(obj, 'x', 1)\n",
+        "\n\ndef test_builder_exc() -> None:\n    try:\n        raise ValueError\n"
+        "    except ValueError as exc:\n        exc.args = ()\n",
+        "\n\ndef test_builder_tb() -> None:\n    try:\n        raise ValueError\n"
+        "    except ValueError as exc:\n        assert exc.__traceback__\n",
+    ],
+    ids=["untrusted-module-value", "exception-binding-root", "introspection-attribute"],
+)
+def test_f3_inverted_an_unproven_value_is_refused_even_when_harmless(
     deps_repo: Path, tail: str
 ) -> None:
     assert not _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow

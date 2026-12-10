@@ -1582,21 +1582,80 @@ def _dependencies_unchanged(
 #: Names that reach the module object, or run code that can reach it, wherever they appear.
 _MODULE_REACH = frozenset({"sys", "modules", "importlib", "builtins", "__builtins__"})
 _MODULE_REACH_CALLS = frozenset({"globals", "vars", "locals", "__import__"})
+#: Inverted default (#1740 audit F3, section 8): the only modules a builder statement near an
+#: auditor section may use. Each is pure computation on values it is given: none reaches a
+#: frame, a module namespace, the garbage collector, or rebinds a name. Every other import
+#: (inspect, gc, unittest.mock, types, ctypes, pickle, functools, pytest, ...) is untrusted.
+_TRUSTED_MODULES = frozenset(
+    {
+        "math",
+        "cmath",
+        "re",
+        "json",
+        "string",
+        "decimal",
+        "fractions",
+        "statistics",
+        "textwrap",
+        "itertools",
+        "base64",
+        "hashlib",
+    }
+)
+#: The only builtins whose call result a builder statement may bind as trusted: constructors
+#: and pure functions of their arguments.
+_TRUSTED_BUILTINS = frozenset(
+    {
+        "dict",
+        "list",
+        "set",
+        "frozenset",
+        "tuple",
+        "str",
+        "bytes",
+        "int",
+        "float",
+        "bool",
+        "len",
+        "range",
+        "sorted",
+        "reversed",
+        "min",
+        "max",
+        "sum",
+        "abs",
+        "round",
+        "enumerate",
+        "zip",
+        "repr",
+        "isinstance",
+        "any",
+        "all",
+    }
+)
+#: Attribute names that reach frames, code, closures or namespaces.
+_INTROSPECTION_ATTR = re.compile(r"^(?:__\w+__|f_\w+|tb_\w+|gi_\w+|cr_\w+|ag_\w+|co_\w+)$")
 #: Builtin calls that replace an attribute (``setattr``) or run text as code.
 _MUTATING_CALLS = frozenset({"setattr", "delattr", "exec", "eval", "compile"})
 
 
 def _mentions(node: ast.AST, names: set[str]) -> bool:
-    """True when ``node`` reads any of ``names`` or calls a module-reaching builtin."""
+    """True when ``node`` reads any of ``names``, or calls anything but a trusted builtin or a
+    call through a trusted name (inverted default: an untrusted call's result is unproven)."""
     for inner in ast.walk(node):
         if isinstance(inner, ast.Name) and inner.id in names:
             return True
-        if (
-            isinstance(inner, ast.Call)
-            and isinstance(inner.func, ast.Name)
-            and inner.func.id in _MODULE_REACH_CALLS
-        ):
-            return True
+        if isinstance(inner, ast.Call):
+            func = inner.func
+            if isinstance(func, ast.Name):
+                if func.id not in _TRUSTED_BUILTINS:
+                    return True
+            elif isinstance(func, ast.Attribute):
+                root = _target_root(func)
+                if not isinstance(root, ast.Name) or root.id in names:
+                    return True
+            else:
+                return True
     return False
 
 
@@ -1639,13 +1698,17 @@ def _tainted_names(tree: ast.Module, wanted: set[str]) -> set[str]:
             tainted.add(inner.arg)
         elif isinstance(inner, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             tainted.add(inner.name)
+        elif isinstance(inner, ast.ExceptHandler) and inner.name:
+            tainted.add(inner.name)  # an exception carries its traceback and frames
     for inner in ast.walk(tree):
+        # Inverted default (section 8): every import is untrusted unless its module is on
+        # _TRUSTED_MODULES.
         if isinstance(inner, ast.Import):
             for alias in inner.names:
-                if alias.name.split(".")[0] in _MODULE_REACH:
+                if alias.name.split(".")[0] not in _TRUSTED_MODULES:
                     tainted.add((alias.asname or alias.name).split(".")[0])
         elif isinstance(inner, ast.ImportFrom):
-            if (inner.module or "").split(".")[0] in _MODULE_REACH:
+            if inner.level or (inner.module or "").split(".")[0] not in _TRUSTED_MODULES:
                 tainted.update(alias.asname or alias.name for alias in inner.names)
     bindings = _bindings(tree)
     changed = True
@@ -1710,7 +1773,18 @@ def _mutates_in_place(node: ast.stmt, tainted: set[str]) -> bool:
       depends on (#1740 audit F3, section 7; closed rule);
     - any call to ``globals``/``vars``/``locals``/``__import__``.
 
+    - any reach into a frame, code object, closure or namespace attribute (a dunder, or an
+      ``f_``/``tb_``/``gi_``/``cr_``/``ag_``/``co_`` attribute), read or written (section 8).
+
+    Inverted default (#1740 audit F3, section 8): a name is untainted only when proven so:
+    an import of a module on ``_TRUSTED_MODULES``, or a value built only from trusted names
+    and calls of ``_TRUSTED_BUILTINS``. Every other import, parameter, def/class name,
+    exception binding and call result is untrusted.
+
     A mutation the gate cannot prove lands outside the sections' dependencies is refused."""
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Attribute) and _INTROSPECTION_ATTR.match(inner.attr):
+            return True
     for target in _mutation_targets(node):
         for part in ast.walk(target):
             if isinstance(part, (ast.Attribute, ast.Subscript)) and _unsafe_root(part, tainted):
