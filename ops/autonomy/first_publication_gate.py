@@ -383,9 +383,10 @@ def _classify_push(args: list[str]) -> list[dict[str, Any]]:
     if delete:
         return []
     remote = positional[0] if positional else "origin"
+    implicit = not positional
     refspecs = positional[1:]
     if not refspecs:
-        return [{"remote": remote, "branch": None, "whole_repo": None}]
+        return [{"remote": remote, "branch": None, "whole_repo": None, "remote_implicit": implicit}]
     forms: list[dict[str, Any]] = []
     for refspec in refspecs:
         branch = _refspec_branch(refspec)
@@ -613,8 +614,9 @@ _REMOTE_SECTION_KEYS = frozenset({"url", "fetch"})
 _URL_REWRITE_KEYS = r"^url\..*\.(insteadof|pushinsteadof)$"
 #: Environment that changes how, or from which repository, git transfers (#1743 audit F9):
 #: ssh and proxy programs, the helper search path, allowed protocols, and the repository,
-#: object store or namespace a command reads. The gate refuses while any is set, and its own
-#: reads of the remote run without them.
+#: object store or namespace a command reads; and environment that changes the history the
+#: gate reads (replace refs, grafts, shallow file; audit F10). The gate refuses while any is
+#: set, and its own reads of the remote run without them.
 _TRANSPORT_ENV = frozenset(
     {
         "GIT_SSH",
@@ -629,6 +631,10 @@ _TRANSPORT_ENV = frozenset(
         "GIT_NAMESPACE",
         "GIT_OBJECT_DIRECTORY",
         "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        # History the gate reads but the pushed pack does not carry (#1743 audit F10).
+        "GIT_REPLACE_REF_BASE",
+        "GIT_GRAFT_FILE",
+        "GIT_SHALLOW_FILE",
     }
 )
 
@@ -639,8 +645,20 @@ def _transport_env_set() -> list[str]:
 
 
 def _transport_safe_env() -> dict[str, str]:
-    """This process's environment without the transport-changing git variables."""
-    return {key: value for key, value in os.environ.items() if key not in _TRANSPORT_ENV}
+    """This process's environment without the transport-changing git variables, and with
+    replace refs ignored (``GIT_NO_REPLACE_OBJECTS``, #1743 audit F10)."""
+    env = {key: value for key, value in os.environ.items() if key not in _TRANSPORT_ENV}
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
+def _history_env() -> dict[str, str]:
+    """This process's environment with replace refs ignored (#1743 audit F10): every read of
+    a branch's files or history judges the objects a push sends, never a replacement that
+    ``refs/replace/*`` substitutes locally and the pushed pack does not carry."""
+    env = dict(os.environ)
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
 
 
 def _git_config_lines(root: Path, *args: str) -> list[str] | None:
@@ -723,6 +741,74 @@ def _push_refspec_overrides(root: Path | None, remote: str | None) -> list[str]:
     value = default[0].strip().lower() if default else ""
     if value not in _SAFE_PUSH_DEFAULTS:
         found.append(f"push.default={value}")
+    return found + _substituted_history(root)
+
+
+def _substituted_history(root: Path) -> list[str]:
+    """History the gate would read differently from the objects a push sends (#1743 audit
+    F10): a replace ref (``refs/replace/*``) or a grafts file. The gate's own reads ignore
+    replace refs (``_history_env``); their presence still refuses, since a reader outside
+    this module honours them. A shallow clone needs nothing here: its boundary commits read
+    as parentless, which can only attribute more files to the push, never fewer, and the
+    footprint itself is a tree diff. Outside a repository there is no history to substitute
+    (and nothing for git to push); inside one, anything unreadable is a reason."""
+    if _git_out(root, "rev-parse", "--git-dir") is None:
+        return []
+    replaced = _git_out(root, "for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/")
+    grafts = _git_out(root, "rev-parse", "--git-path", "info/grafts")
+    if replaced is None or grafts is None:
+        return ["the repository's replace refs or grafts could not be read"]
+    found = [f"replace ref {replaced}"] if replaced else []
+    path = Path(grafts)
+    if not path.is_absolute():
+        path = root / path
+    if path.exists():
+        found.append(f"grafts file {grafts}")
+    return found
+
+
+def _push_remote_overrides(root: Path | None, form: dict[str, Any]) -> list[str]:
+    """Why the remote or branch a push writes is not the one judged (#1743 audit F10).
+
+    A push that names no remote goes where git resolves it: ``branch.<b>.pushRemote``, then
+    ``remote.pushDefault``, then ``branch.<b>.remote``, then ``origin``. The gate judges
+    ``origin``, so git's own resolution (``%(push:remotename)``) and that order, read across
+    every scope with includes, must both name it. A push that names no refspec sends the
+    current branch; its ``branch.<b>.merge``, when set, must name that same branch. Anything
+    unreadable is a reason."""
+    if root is None or form.get("branch") is not None:
+        return []
+    try:
+        from l4_local import current_branch
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.l4_local import current_branch
+    branch = current_branch(root)
+    if not branch or branch == "HEAD":
+        return []
+    judged = str(form.get("remote") or "origin")
+    found: list[str] = []
+    merge = _git_config_lines(root, "--includes", "--get-all", f"branch.{branch}.merge")
+    if merge is None:
+        return ["git configuration could not be read"]
+    if any(value.strip() != f"refs/heads/{branch}" for value in merge):
+        found.append(f"branch.{branch}.merge={','.join(v.strip() for v in merge)}")
+    if not form.get("remote_implicit"):
+        return found
+    resolved = _git_out(root, "for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}")
+    order: list[str | None] = []
+    for key in (f"branch.{branch}.pushremote", "remote.pushdefault", f"branch.{branch}.remote"):
+        value = _git_config_lines(root, "--includes", "--get", key)
+        if value is None:
+            return [*found, "git configuration could not be read"]
+        order.append(value[-1].strip() if value else None)
+    if resolved is None:
+        return [*found, f"the push remote of {branch!r} could not be resolved"]
+    chosen = next((value for value in order if value), "origin")
+    for source, name in (("git", resolved or "origin"), ("configuration", chosen)):
+        if name != judged:
+            found.append(
+                f"a bare push of {branch!r} goes to remote {name!r} ({source}), not {judged!r}"
+            )
     return found
 
 
@@ -992,6 +1078,7 @@ def _git_out(root: Path, *args: str) -> str | None:
             text=True,
             timeout=10,
             check=False,
+            env=_history_env(),
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -1741,7 +1828,10 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         if branch == "HEAD":
             branch = "the current branch"
         if answer is True:
-            refspecs = _push_refspec_overrides(push_root, form.get("remote"))
+            refspecs = [
+                *_push_refspec_overrides(push_root, form.get("remote")),
+                *_push_remote_overrides(push_root, form),
+            ]
             if refspecs:
                 return _deny(
                     "git push",
@@ -1867,6 +1957,7 @@ def _authored_at(root: Path, tip: str, path: str) -> bool | None:
         capture_output=True,
         check=False,
         timeout=20,
+        env=_history_env(),
     )
     if shown.returncode == 0 and any(
         roles.AUDITOR_MARKER in line
@@ -1890,6 +1981,7 @@ def _head_bytes(root: Path) -> Any:
             capture_output=True,
             check=False,
             timeout=20,
+            env=_history_env(),
         )
         return proc.stdout if proc.returncode == 0 else None
 
