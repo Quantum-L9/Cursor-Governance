@@ -640,9 +640,7 @@ def _judgment_validator() -> Draft202012Validator:
     return Draft202012Validator({"$ref": "#/$defs/judgment_input", "$defs": schema["$defs"]})
 
 
-def judge(
-    owed: dict[str, bool], judgment: Any, subject: dict[str, Any]
-) -> dict[str, Any]:
+def judge(owed: dict[str, bool], judgment: Any, subject: dict[str, Any]) -> dict[str, Any]:
     """The judgment section: the auditor's dispositions of ``owed``, checked, never decided.
 
     Raises InputError for a judgment that fails its schema, binds another subject, repeats
@@ -653,7 +651,11 @@ def judge(
         problems = [e.message for e in _judgment_validator().iter_errors(judgment)]
         if problems:
             raise InputError("judgment fails its schema: " + "; ".join(problems[:3]))
-        bound = (judgment["repository"].lower(), judgment["pr_number"], judgment["head_sha"].lower())
+        bound = (
+            judgment["repository"].lower(),
+            judgment["pr_number"],
+            judgment["head_sha"].lower(),
+        )
         audited = (subject["repository"].lower(), subject["pr_number"], subject["head_sha"].lower())
         if bound != audited:
             raise InputError(
@@ -671,7 +673,9 @@ def judge(
                     "disposition is not overridden"
                 )
             if owed[item] and disposition == "PASS":
-                raise InputError(f"{item} carries adverse deterministic evidence; it cannot be PASS")
+                raise InputError(
+                    f"{item} carries adverse deterministic evidence; it cannot be PASS"
+                )
             dispositions[item] = disposition
     unknown = sorted(i for i, d in dispositions.items() if d == "UNKNOWN")
     undispositioned = sorted(i for i in owed if i not in dispositions)
@@ -1013,7 +1017,9 @@ def verify(bundle: Path) -> list[str]:
         errors.append(f"judgment: {exc}")
     else:
         if doc["judgment"] != judged:
-            errors.append("judgment does not re-derive from the owed items and the bundled judgment")
+            errors.append(
+                "judgment does not re-derive from the owed items and the bundled judgment"
+            )
         if doc["conclusion"] != conclusion(judged):
             errors.append("conclusion does not re-derive from the judgment")
     if doc["evidence_binding"] != bind_evidence(bundle, doc):
