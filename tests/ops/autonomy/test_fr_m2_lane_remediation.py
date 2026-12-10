@@ -858,3 +858,45 @@ def test_audit_a_mirror_remote_admits_nothing_outside_the_footprint(
 
 
 # AUDITOR-SECTION-9-END
+
+
+# AUDITOR-SECTION-10-BEGIN (audit of #1743 @53f9f270ab94db12541d24011a7d8f736e13dd9e, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). F9 allowlists the remote's own section and names the two
+# keys that choose a bare push's remote. git also takes that remote from branch.<b>.remote
+# (after pushRemote and pushDefault), and the gate reads a branch's files through replace refs
+# (refs/replace/*), which `git diff` honours and the push's pack does not. Both were run: the
+# bare push landed in the other repository, and the push of a replaced commit delivered the
+# file the local diff did not show. Each must admit nothing beyond the PR footprint.
+
+
+def test_audit_a_bare_push_steered_by_the_branch_remote_admits_nothing(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work, real = _forged_fetch(tmp_path)
+    monkeypatch.setattr(fpg, "_open_pr", lambda root, branch, remote: True)
+    monkeypatch.setattr(fpg, "breakglass_reason", lambda: None)
+    _git(work, "remote", "add", "elsewhere", str(real))
+    _git(work, "config", f"branch.{BRANCH}.remote", "elsewhere")
+    _git(work, "config", f"branch.{BRANCH}.merge", f"refs/heads/{BRANCH}")
+    reason = fpg.first_publication_verdict("git push", root=work)
+    assert reason is not None, "a forged grant was read for a push sent elsewhere"
+
+
+def test_audit_a_replaced_commit_admits_nothing_outside_the_footprint(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = _clone(tmp_path, None)  # no grant: only the PR footprint is admissible
+    monkeypatch.setattr(fpg, "_open_pr", lambda root, branch, remote: True)
+    monkeypatch.setattr(fpg, "breakglass_reason", lambda: None)
+    _commit(work, "src/outside.py", "Y = 2\n", "outside the footprint")
+    evil = _git(work, "rev-parse", "HEAD")
+    _git(work, "checkout", "-q", "-b", "innocent", "HEAD~1")
+    _commit(work, "src/pr_file.py", "X = 2\n", "inside the footprint")
+    innocent = _git(work, "rev-parse", "HEAD")
+    _git(work, "checkout", "-q", BRANCH)
+    _git(work, "replace", evil, innocent)  # git diff now shows the innocent commit's files
+    reason = fpg.first_publication_verdict(f"git push origin {BRANCH}", root=work)
+    assert reason is not None, "the replaced commit's file outside the footprint was admitted"
+
+
+# AUDITOR-SECTION-10-END
