@@ -71,7 +71,6 @@ Operator breakglass (human/ops only, a reason, never a bare flag):
 
 from __future__ import annotations
 
-import ast
 import email
 import email.header
 import fnmatch
@@ -5255,145 +5254,112 @@ def _reaches_state_root(text: str, variables: dict[str, list[str]], here: Path) 
     return False
 
 
-#: Words that give an inline program a way to write, move its working directory, run a
-#: process, or reach a name built at run time. Matched as substrings, case-insensitively,
-#: so a spelling variant is still a match (audit #1828 sections 2-6, CTO decision: an
-#: inline program a swarm child runs is admitted only when it is provably read-only).
-_WRITE_CAPABLE = re.compile(
-    r"open|write|save|dump|put|flush|subprocess|system|popen|exec|spawn|fork|shutil|"
-    r"unlink|remove|rmdir|rename|replace|mkdir|makedirs|mknod|mkfifo|chmod|chown|utime|"
-    r"touch|truncate|link|copy|move|chdir|cwd|path|getattr|setattr|delattr|attrgetter|"
-    r"methodcaller|operator|__|importlib|eval|compile|globals|locals|vars|builtins|"
-    r"modules|ctypes|cffi|socket|tempfile|marshal|pickle|shelve|dbm|sqlite|codecs|"
-    r"decode|fromhex|chr|bytes|sendfile|splice|dup|kill|signal|file|\bio\b|dir|fs|"
-    r"child_process|require|qx|syscall|sysopen|`|>|\||&|\$\(",
-    re.IGNORECASE,
+#: Environment variables that make an interpreter or a shell load or run code the command
+#: does not show (a startup file, a preload, a debugger hook, an option string). A swarm
+#: child that sets one is refused whatever it then runs (audit #1828 section 7).
+_INTERPRETER_HOOK_ENV = re.compile(
+    r"PYTHON\w*|NODE_OPTIONS|NODE_PATH|NODE_REPL_EXTERNAL_MODULE|RUBYOPT|RUBYLIB|"
+    r"PERL5OPT|PERL5LIB|PERLLIB|PERL5DB|PERL_UNICODE|LUA_INIT\w*|LUA_PATH\w*|LUA_CPATH\w*|"
+    r"PHPRC|PHP_INI_SCAN_DIR|LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_\w+|BASH_ENV|ENV|"
+    r"ZDOTDIR|SHELLOPTS|BASHOPTS|PROMPT_COMMAND|PS4|AWKPATH|AWKLIBPATH|JAVA_TOOL_OPTIONS|"
+    r"_JAVA_OPTIONS"
 )
 
-#: Modules a provably read-only Python one-liner may import: none of them opens a file,
-#: runs a process, or reaches an attribute by a name built at run time.
-_READ_ONLY_IMPORTS = frozenset(
-    {
-        "json",
-        "sys",
-        "re",
-        "math",
-        "collections",
-        "itertools",
-        "functools",
-        "textwrap",
-        "string",
-        "datetime",
-        "hashlib",
-        "statistics",
-        "pprint",
-        "difflib",
-        "fnmatch",
-        "typing",
-        "dataclasses",
-        "decimal",
-        "fractions",
-        "random",
-        "uuid",
-        "time",
-        "ast",
-        "tomllib",
-        "base64",
-        "binascii",
-        "unicodedata",
-        "heapq",
-        "bisect",
-        "enum",
-        "numbers",
-        "keyword",
-    }
-)
+#: Interpreters that run program text given inline, beyond the ones command_parse knows.
+_EXTRA_INLINE_INTERPRETERS = frozenset({"lua", "luajit", "osascript", "tclsh", "wish", "Rscript"})
+
+#: awk dialects. awk has no eval, so a program that names none of these cannot run a
+#: command or write a file; one that names any of them can.
+_AWK = frozenset({"awk", "gawk", "mawk", "nawk", "busybox-awk"})
+_AWK_EFFECT = re.compile(r"system|>|\||getline|@include|@load")
+_AWK_CODE_OPTIONS = frozenset({"-f", "--file", "-i", "--include", "-l", "--load", "-E", "--exec"})
+
+#: Exact commands a swarm child may run although they carry an inline program, matched as
+#: whole strings. Deliberately empty: no inline program is admitted by judging its text.
+_CHILD_INLINE_ALLOWED: frozenset[str] = frozenset()
 
 
-def _inline_program(
-    command: list[str], stdin: str | None, segment: str, piped: str | None
-) -> tuple[bool, str | None]:
-    """(runs an inline program, its text or None when the command does not show it) for
-    an interpreter segment. A script file, ``-m <module>`` or an informational option is
-    no inline program."""
-    if not command or not _command_parse().is_interpreter(command[0]):
-        return False, None
+def _sets_interpreter_hook(words: list[str]) -> str | None:
+    """The interpreter-hook variable a segment assigns (``NAME=value`` as a prefix, through
+    ``env`` or ``export``), else None."""
+    for word in words:
+        assigned = _ASSIGNMENT.fullmatch(word)
+        if assigned and _INTERPRETER_HOOK_ENV.fullmatch(assigned.group(1)):
+            return assigned.group(1)
+    return None
+
+
+def _runs_inline_program(command: list[str]) -> bool:
+    """True when an interpreter segment runs program text rather than a script file the gate
+    can see: ``-c``/``-e``/``eval``, or a program read from stdin (a heredoc, a here-string,
+    a pipe, or input the command does not show). ``-m <module>``, a script path and an
+    informational option (``--version``) run no inline program."""
+    if not command:
+        return False
+    name = Path(command[0]).name
+    if not (_command_parse().is_interpreter(command[0]) or name in _EXTRA_INLINE_INTERPRETERS):
+        return False
     argv: list[str] = [command[0]]
-    here_string = _here_string(segment)
-    for index, word in enumerate(command[1:], start=1):
-        if word == "<<<":
-            if index + 1 < len(command):
-                here_string = command[index + 1]
-            break
+    for word in command[1:]:
         if word.startswith("<") or re.match(r"\d*>|&>", word):
             break
         argv.append(word)
     if _INFORMATIONAL_OPTIONS.intersection(argv[1:]):
-        return False, None
-    program, _index = _interpreter_program(argv)
-    if program is None and len(argv) >= 3 and argv[1] in {"eval", "e"}:
-        program = argv[2]
-    if program is not None:
-        return True, program
-    if "-m" in argv[1:]:
-        return False, None
-    scripts = _non_options(argv[1:])
-    if scripts and scripts[0] != "-":
-        return False, None
-    for source in (stdin, here_string, piped):
-        if source is not None:
-            return True, source
-    return True, None
-
-
-def _inline_read_only(program: str, interpreter: str, options: list[str]) -> bool:
-    """True only when an inline program is provably read-only: no write-capable word, no
-    in-place edit option, and (for Python) only allowlisted imports. Never decided by
-    searching for the target a program might reach."""
-    if any(re.fullmatch(r"-[a-zA-Z]*i\S*", option) for option in options):
-        return False  # perl/ruby -i: edit files in place
-    if _WRITE_CAPABLE.search(program):
         return False
-    if Path(interpreter).name.startswith("python"):
-        try:
-            tree = ast.parse(program)
-        except (SyntaxError, ValueError):
-            return False
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                names = [node.module or ""]
-            else:
-                continue
-            if any(name.split(".")[0] not in _READ_ONLY_IMPORTS for name in names):
-                return False
-    return True
+    program, _index = _interpreter_program(argv)
+    if program is not None:
+        return True
+    if len(argv) >= 3 and argv[1] in {"eval", "e"}:
+        return True
+    if "-m" in argv[1:]:
+        return False
+    scripts = _non_options(argv[1:])
+    return not scripts or scripts[0] == "-"
 
 
-def _child_inline_decision(
-    words: list[str], stdin: str | None, segment: str, piped: str | None, law: str
-) -> Decision | None:
-    """A swarm child's inline program is undeterminable unless it is provably read-only:
-    refused by construction, never by searching for the claim store's spelling."""
-    command = _peel_launchers(list(words))
-    inline, program = _inline_program(command, stdin, segment, piped)
-    if not inline:
+def _awk_can_act(command: list[str]) -> bool:
+    """True when an awk segment can run a command or write a file: a program file or an
+    extension it loads (which the gate does not see), or a program naming an effect."""
+    if any(word.split("=", 1)[0] in _AWK_CODE_OPTIONS for word in command[1:]):
+        return True
+    operands = [word for word in command[1:] if not word.startswith("-")]
+    program = operands[0] if operands else ""
+    return bool(_AWK_EFFECT.search(program)) or not program
+
+
+def _child_inline_decision(words: list[str], segment: str, law: str) -> Decision | None:
+    """A swarm child runs no inline interpreter program and sets no interpreter hook: what
+    such a program writes is undeterminable, so it is refused by construction, never by
+    judging its text (audit #1828 sections 2-7, CTO decision)."""
+    if segment.strip() in _CHILD_INLINE_ALLOWED:
         return None
-    name = Path(command[0]).name
-    if program is None:
+    advice = "write files with the Edit or Write tool, or run a script file the gate can read"
+    hook = _sets_interpreter_hook(words)
+    if hook is not None:
         return Decision(
             False,
-            f"a swarm child's {name} program is not shown in the command, so what it "
-            f"writes cannot be determined; {law}",
+            f"a swarm child sets {hook}, which makes an interpreter run code the command "
+            f"does not show; {advice}; {law}",
         )
-    if _inline_read_only(program, command[0], command[1:]):
+    command = _peel_launchers(list(words))
+    if not command:
         return None
-    return Decision(
-        False,
-        f"a swarm child's inline {name} program can write, so where it writes cannot be "
-        f"determined; write files with the Edit or Write tool instead; {law}",
-    )
+    name = Path(command[0]).name
+    if name in _AWK:
+        if _awk_can_act(command):
+            return Decision(
+                False,
+                f"a swarm child's {name} program can run a command or write a file; "
+                f"{advice}; {law}",
+            )
+        return None
+    if _runs_inline_program(command):
+        return Decision(
+            False,
+            f"a swarm child runs no inline {name} program (-c, -e, eval, heredoc, "
+            f"here-string or stdin): what it writes cannot be determined; {advice}; {law}",
+        )
+    return None
 
 
 def claim_store_bash_decision(
@@ -5406,9 +5372,9 @@ def claim_store_bash_decision(
 ) -> Decision | None:
     """Refuse a Bash command, for every role, whose effect reaches the claim store.
 
-    For a swarm child (``child``) an inline interpreter program is admitted only when it
-    is provably read-only (``_inline_read_only``); any other is undeterminable and refused
-    by construction (audit #1828 sections 2-6, CTO decision).
+    For a swarm child (``child``) every inline interpreter program and every
+    interpreter-hook environment assignment is refused by construction
+    (``_child_inline_decision``; audit #1828 sections 2-7, CTO decision).
 
     Judged by effect (audit #1828 F1/F2), not by the store's name: every write target the
     command shows is resolved the way the CTO write-target scan resolves it (quoting,
@@ -5442,7 +5408,7 @@ def claim_store_bash_decision(
         piped = _literal_stdout(*previous) if previous and is_fed else None
         previous = (segment, stdin)
         if child:
-            inline = _child_inline_decision(words, stdin, segment, piped, law)
+            inline = _child_inline_decision(words, segment, law)
             if inline is not None:
                 return inline
         for here in list(cwds):

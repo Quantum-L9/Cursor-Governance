@@ -504,36 +504,51 @@ def test_ordinary_work_near_the_store_is_not_refused(tmp_path: Path, command: st
     assert gate.claim_store_bash_decision(command, tmp_path) is None
 
 
-# A swarm child's inline program is admitted only when provably read-only (audit #1828
-# sections 2-6, CTO decision): refused by construction, not by spelling the store.
+# A swarm child runs no inline interpreter program and sets no interpreter hook (audit
+# #1828 sections 2-7, CTO decision): refused by construction, never by judging its text.
 @pytest.mark.parametrize(
     "command",
     [
-        "python3 -c \"import json, sys; print(json.load(sys.stdin)['a'])\"",
-        'node -e "console.log(1 + 1)"',
-        "python3 -c \"import re; print(re.sub('a', 'b', 'abc'))\"",
         "python3 ops/autonomy/l4_local.py status",
         "python3 -m pytest -q tests",
         "python3 --version",
+        "awk '{print $1}' f.txt",
+        "git log --oneline | awk 'NR <= 3'",
+        "GIT_PAGER=cat git log -1",
     ],
 )
-def test_a_child_read_only_inline_program_is_admitted(tmp_path: Path, command: str) -> None:
+def test_a_child_script_or_module_run_is_admitted(tmp_path: Path, command: str) -> None:
     assert gate.claim_store_bash_decision(command, tmp_path, child=True) is None
 
 
 @pytest.mark.parametrize(
     "command",
     [
+        "python3 -c \"import json, sys; print(json.load(sys.stdin)['a'])\"",
+        'node -e "console.log(1 + 1)"',
         "python3 -c \"open('build/x', 'w').write('x')\"",
         "python3 - <<'PY'\nimport pathlib\npathlib.Path('x').touch()\nPY",
-        'python3 -c "import os; print(os.getcwd())"',
         "perl -pi -e 's/a/b/' f.txt",
-        "ruby -e 'puts 1 > 0'",
-        "python3 -c \"import sys; sys.modules['o' + 's']\"",
+        "ruby -e 'puts 1'",
+        "php -r 'echo 1;'",
+        "lua -e 'print(1)'",
+        "osascript -e 'return 1'",
+        "deno eval 'console.log(1)'",
+        "python3 <<< 'print(1)'",
         "cat prog.py | python3",
+        "awk 'BEGIN { system(\"touch x\") }'",
+        "awk '{ print > \"out\" }' f.txt",
+        "awk -f prog.awk f.txt",
+        "PYTHONSTARTUP=x.py python3 ops/autonomy/l4_local.py status",
+        "NODE_OPTIONS='--require ./x.js' node app.js",
+        "env PERL5OPT=-Mx perl script.pl",
+        "export BASH_ENV=x.sh",
+        "LD_PRELOAD=x.so ls",
     ],
 )
-def test_a_child_inline_program_that_can_write_is_refused(tmp_path: Path, command: str) -> None:
+def test_a_child_inline_program_or_interpreter_hook_is_refused(
+    tmp_path: Path, command: str
+) -> None:
     ruling = gate.claim_store_bash_decision(command, tmp_path, child=True)
     assert ruling is not None
     assert not ruling.allow
