@@ -406,6 +406,37 @@ def test_a_governance_checkout_its_owner_rejects_is_never_stamped(tmp_path: Path
     assert list((home / ".l9" / "claude").glob("deps-*.stamp")) == []
 
 
+def test_a_moved_memory_pin_alone_invalidates_the_stamp(tmp_path: Path) -> None:
+    """#1906: ops/config/memory-binding.json pins the memory release the venv
+    owner seals in, but was not fingerprinted. A pin moved there alone kept the
+    old stamp, so the checkout was reported cached and proven while memory
+    reported the venv UNBOUND. A binding-only change must re-run the install
+    pass and the owner's proof under a new stamp."""
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    calls = tmp_path / "calls.log"
+    repo = _governance_checkout(workspace, calls, check_rc=0)
+    binding = repo / "ops" / "config" / "memory-binding.json"
+    binding.parent.mkdir(parents=True)
+    binding.write_text('{"expected_package_version": "3.4.5"}\n', encoding="utf-8")
+    shims = tmp_path / "bin"
+    _uv_shim_reporting_outdated(shims, calls)
+    home = tmp_path / "home"
+    run(workspace, home, budget="20", path_prefix=shims)
+    first = _stamps(home)
+    assert first, "proven checkout must stamp"
+    cached = run(workspace, home, budget="20", path_prefix=shims)
+    assert "cached and proven" in cached.stdout, cached.stdout + cached.stderr
+
+    binding.write_text('{"expected_package_version": "3.4.7"}\n', encoding="utf-8")
+    calls.write_text("", encoding="utf-8")
+    again = run(workspace, home, budget="20", path_prefix=shims)
+    assert "cached and proven" not in again.stdout, again.stdout + again.stderr
+    assert _stamps(home) - first, "a moved memory pin must produce a new fingerprint"
+    lines = calls.read_text(encoding="utf-8").splitlines()
+    assert f"ensure {repo} check" in lines, lines
+
+
 needs_uv = pytest.mark.skipif(
     shutil.which("uv") is None,
     reason="uv is the pip-repo provisioner; this case needs it installed",
