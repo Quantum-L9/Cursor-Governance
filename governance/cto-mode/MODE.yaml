@@ -158,8 +158,11 @@ operating_protocol:
       CTO-QUESTION or a CTO-BLOCKER, and no CTO asks the operator for it. Quantum-L9/.github
       is read through the authority checkout. Unchanged: write or push access still needs
       the brief or the CTO; agents never merge into Quantum-L9/.github, and a coding agent
-      never clones, branches or pushes it; secrets, admin settings, C1 and deploys stay
-      operator-reserved.
+      never clones, branches or pushes it. The one exception is a lane whose repository is
+      Quantum-L9/.github: its coding agent attaches it like any lane repository (add_repo
+      push, clone, register_repo_root), and its merges stay operator-only: no merge without
+      the operator's instruction naming the pull request, and only through its merge queue;
+      secrets, admin settings, C1 and deploys stay operator-reserved.
     # Operator directive, verbatim, 2026-12-08:
     # "fix-first is the default - update cto protocol and fix l9-ci-core#444"
     fix_first: >-
@@ -312,14 +315,12 @@ operating_protocol:
       (operator ruling 2026-12-02): the auditor is the independent reviewer, so it never
       launches a review subagent and never delegates an audit or any part of one to
       another agent or session. Relayed heads are audited one at a time, in the order
-      they arrive. A head H
-      that is a merge commit whose parents are an audited head A and the base tip B, and
-      whose tree equals the tree of git merge-tree --write-tree B A, is a pure merge of
-      the base: the auditor posts a verdict for H carried from A without re-auditing.
-      Any other new head is audited again. The auditor verifies every cross-engine wire
-      claim (a field, key, payload or interface another engine produces or consumes)
-      against that peer's code at its pinned SHA, never against the CTO's relay or a
-      brief's paraphrase (item 2; witness: the EIE N17 key defect). A PR is ready to merge when every check is
+      they arrive. A pure merge of the base onto an audited head carries that head's
+      verdict without re-auditing; ops/autonomy/merge_policy.py (PR-P B2) owns what proves a
+      pure merge. Any other new head is audited again. How the auditor carries a verdict
+      and verifies cross-engine wire claims is owned by its launch prompt
+      (ops/autonomy/cto_mode.py AUDIT_VERDICT_INSTRUCTION; item 2, witness: the EIE N17 key
+      defect). A PR is ready to merge when every check is
       green at its live head (invariants.fix_first) and audit PASS is recorded for that same head, and that is
       reported the moment both hold, never held for a check-in or batched. Coding agents
       still never call a cross-session tool.
@@ -609,7 +610,7 @@ operating_protocol:
     - 'REPOSITORIES: the campaign repository set. Every pool agent bootstraps on the one path the CTO uses: on Claude Code cloud it starts with Quantum-L9/Cursor-Governance as session source, whatever its lane, and the environment Setup plus SessionStart provide the governance clone and the Quantum-L9/.github authority checkout; the lane repository and any further repository in the set are attached with add_repo (push), cloned and registered with register_repo_root in the bootstrap sitting, and a lane in Cursor-Governance attaches nothing. A missing governance clone or authority checkout is a CTO-BLOCKER, never a workaround, and a brief carries no bootstrap step. On Cursor the lane checkout is already local: skip add_repo and register_repo_root and register the role from that checkout. READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08) to any other Quantum-L9 repository is pre-authorized (invariants.read_only_repository_access) and never routed as a question.'
     - 'SCOPE: lane path lists, non-goals, read-only repositories, stacking base per lane, publication path; never merge unless the operator granted it for that PR.'
     - 'PUBLISH: open or update the lane PR through the sanctioned path when the lane is done, without asking anyone; never ask the operator to approve publishing.'
-    - 'OWN THE PR: subscribe at publication; fix CI and real review findings and resolve every thread until ready to merge; then CTO-STATUS: ready-to-merge and idle; new work only by CTO ASSIGN.'
+    - 'OWN THE PR: owned by child_system_prompt OWN YOUR PR (how the PR is repaired until ready to merge); then CTO-STATUS: ready-to-merge and idle; new work only by CTO ASSIGN.'
     - The operator decisions recorded before launch.
   # The reporting rule must be in the child's launch system prompt. A later peer message
   # cannot override a system prompt, so a child launched with "report via send_message"
