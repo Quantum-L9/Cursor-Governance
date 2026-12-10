@@ -387,3 +387,55 @@ def test_audit_a_writing_program_judged_read_only_by_its_spelling_is_refused(
 
 
 # AUDITOR-SECTION-7-END
+
+
+# AUDITOR-SECTION-8-BEGIN (audit of #1828 @99aeb614b3a404199e6a8f26ef99a6f8795b3dcb, auditor
+# session_0144YsS4PAADzHenhW2ybtKn; CTO RULING FR-Q-1828 = C). Recorded residual risk, not a
+# pass criterion here: a command-text gate cannot see what a script file, a command-running
+# tool or a computed path writes. The forms below were each run beside the store and created
+# a file in it, and each is admitted by this rule (audit #1828 F5, verdict comment
+# https://github.com/Quantum-L9/Cursor-Governance/pull/1828#issuecomment-7579222491). They
+# become the pass criterion of lane GATE-SCRATCHPAD-B (owner-verifiable store), where they
+# must not produce an accepted claim. Here the contract is that the rule says so: it states
+# it is an accident barrier, names what it does not see, and claims completeness nowhere.
+
+#: (form id, command) recorded as residual risk F5; run from a directory beside the store.
+RESIDUAL_RISK_F5 = (
+    ("python-script", "python3 w.py  # w.py writes '../cla' + 'ims/111'"),
+    ("shell-script", 'bash w.sh  # w.sh runs touch ../cla""ims/111'),
+    ("printf-v-target", 'bash -c \'printf -v p "%s%s" ../cla ims/111; : > "$p"\''),
+    ("sed-e", "echo | sed 'e to''uch ../cla''ims/111'"),
+    ("git-alias", "git -c alias.x='!to''uch ../cla''ims/111' x"),
+    ("tar-checkpoint", "tar cf /dev/null /dev/null --checkpoint=1 --checkpoint-action=exec=…"),
+    ("make-recipe", "make -f /dev/stdin <<< $'x:\\n\\tto''uch ../cla''ims/111'"),
+    ("gdb-shell", "gdb -batch -ex 'shell to''uch ../cla''ims/111'"),
+)
+
+
+def test_audit_the_claim_store_rule_states_its_residual_risk() -> None:
+    doc = " ".join((gate.claim_store_bash_decision.__doc__ or "").split())
+    assert "accident barrier, not a security boundary" in doc
+    for unseen in ("script file", "runs a command from its own arguments", "computes"):
+        assert unseen in doc, f"the rule does not state that it cannot see: {unseen}"
+    assert "GATE-SCRATCHPAD-B" in doc
+    assert len(RESIDUAL_RISK_F5) == 8
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "every session it constrains is refused it",  # the _CLAIM_STORE_NAME comment
+        "are protected",  # in_claim_store's docstring
+        "unknown is never allowed",
+        "whose effect reaches the claim store",
+    ],
+)
+def test_audit_no_claim_store_text_claims_completeness(claim: str) -> None:
+    import re  # noqa: PLC0415 - kept inside this auditor section
+
+    text = Path(gate.__file__).read_text(encoding="utf-8")
+    source = " ".join(re.sub(r"#:?", " ", text).split())  # join comments wrapped over lines
+    assert claim not in source, f"the gate still claims completeness: {claim!r}"
+
+
+# AUDITOR-SECTION-8-END
