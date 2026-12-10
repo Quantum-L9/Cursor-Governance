@@ -1702,6 +1702,10 @@ def _verdict_since(workspace: Path) -> dict[str, str]:
 #: no base-red, pre-existing or "kept" exemption, and no parameter that selects one.
 FIX_FIRST_GREEN = frozenset({"success", "neutral", "skipped"})
 FIX_FIRST_PENDING = frozenset({"queued", "in_progress", "waiting", "requested", "pending"})
+# Operator ruling, 2026-12-10, verbatim: "ignore SonarCloud and don't mantion it AGAIN".
+# Only this exact check name is exempt from FIX_FIRST_CHECK_RED; every other red check,
+# including near-names, still blocks.
+FIX_FIRST_RED_EXEMPT = frozenset({"SonarCloud Code Analysis"})
 
 
 _ACTIONS_RUN = re.compile(r"/actions/runs/(\d+)(?:/|$)")
@@ -1789,6 +1793,8 @@ def fix_first_findings(checks: Sequence[dict[str, str]]) -> list[str]:
         if result in FIX_FIRST_GREEN:
             continue
         code = "FIX_FIRST_CHECK_PENDING" if result in FIX_FIRST_PENDING else "FIX_FIRST_CHECK_RED"
+        if code == "FIX_FIRST_CHECK_RED" and item.get("name") in FIX_FIRST_RED_EXEMPT:
+            continue
         findings.append(
             f"{code}: {item.get('kind')} {item.get('name')} is {result}; "
             + (
