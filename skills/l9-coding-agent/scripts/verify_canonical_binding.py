@@ -1938,6 +1938,11 @@ _ADMISSION_ADR = re.compile(r"Quantum-L9/\.github ADR-(\d{3})\b")
 _ADMISSION_SESSION = re.compile(r"session_[0-9A-Za-z]+")
 _ADR_DIR = "docs/adr"
 _STATUS_PREFIX = "**Status:**"
+#: A whole semantic version: not continued by a word character or by another ".<digit>", so a
+#: sentence-ending period is allowed but v3.55.0 never matches inside v3.55.01 or v3.55.0.1.
+_VERSION = r"v(\d+\.\d+\.\d+)(?!\w)(?!\.\d)"
+_CANONICAL_ACCEPTED = re.compile(r"Accepted for semantic-foundation " + _VERSION)
+_ADMIT_SUBJECT = re.compile(r"ADMIT-SUBJECT " + _VERSION)
 
 
 def _grandfathered(record: dict[str, Any]) -> bool:
@@ -1946,6 +1951,31 @@ def _grandfathered(record: dict[str, Any]) -> bool:
         and entry["candidate_digest"] == record["candidate_digest"]
         for entry in _GRANDFATHERED_ADMISSIONS
     )
+
+
+def _accepted_admission(body: str) -> bool:
+    """Whether an ADR ``**Status:**`` body records an accepted owner admission (R3).
+
+    Two forms are accepted, at equal strictness (each names an accepted status AND an explicit
+    owner admission in the same line):
+
+    * legacy (ADR-033 era, unchanged): starts ``Accepted`` and contains ``admitted``;
+    * canonical (Quantum-L9/.github ADR-046 onward): starts ``Accepted for semantic-foundation
+      v<X>``, contains ``confirmed admission``, and names the admitted subject as
+      ``ADMIT-SUBJECT v<X> ...``; every ``ADMIT-SUBJECT`` in the body must carry that same
+      ``<X>``, so a subject of another release cannot stand in for this one.
+
+    Anything else (Candidate, Proposed, Superseded, a missing subject) is not accepted.
+    """
+    if not body.startswith("Accepted"):
+        return False
+    if "admitted" in body:
+        return True
+    accepted = _CANONICAL_ACCEPTED.match(body)
+    if accepted is None or "confirmed admission" not in body:
+        return False
+    subjects = _ADMIT_SUBJECT.findall(body)
+    return bool(subjects) and all(version == accepted.group(1) for version in subjects)
 
 
 def _admission_authority(
@@ -1974,7 +2004,7 @@ def _admission_authority(
         "",
     )
     body = status[len(_STATUS_PREFIX) :].strip()
-    if not body.startswith("Accepted") or "admitted" not in body:
+    if not _accepted_admission(body):
         return "ADMISSION_AUTHORITY_NOT_ACCEPTED", {"adr": adr_path, "adr_status": status}
     cited = authority_ref.split("bound for", 1)[0]
     absent = [s for s in _ADMISSION_SESSION.findall(cited) if s not in status]
