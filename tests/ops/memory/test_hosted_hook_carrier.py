@@ -297,6 +297,9 @@ def test_hosted_map_is_the_hook_principal_map() -> None:
         "write": "memory.ingest",
         "ingest_candidate": "memory.ingest_governed_candidate",
         "close": "memory.close",
+        # Reads (CG-HOOK-HOSTED-READ): carried by read(), never queued.
+        "hydrate": "memory.hydrate",
+        "search": "memory.search",
     }
 
 
@@ -307,7 +310,9 @@ def test_hosted_map_never_names_write_agent() -> None:
 
 def test_relay_keeps_write_agent_because_the_agent_carries_it() -> None:
     assert relay.CONNECTOR_TOOLS["write"] == "memory.write_agent"
-    assert set(relay.CONNECTOR_TOOLS) == set(hht.HOSTED_TOOLS)
+    # Reads are never relayed, so the relay carries every hosted record tool
+    # and no read tool.
+    assert set(relay.CONNECTOR_TOOLS) == set(hht.HOSTED_TOOLS) - hht.READ_OPERATIONS
 
 
 def test_write_arguments_fit_memory_ingest() -> None:
