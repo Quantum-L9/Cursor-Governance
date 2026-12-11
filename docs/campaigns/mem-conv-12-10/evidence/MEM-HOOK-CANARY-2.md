@@ -23,8 +23,8 @@ Context: the operator fixed the Auth0 hook client `l9-memory-hooks` (Essentials 
 | F0 fresh container | — (not a row in run 1) | **FAIL**: SessionStart reported `health=UNBOUND` at 3.4.5 (below) |
 | S7 | **FAIL**: token refused `HTTP 400 invalid_request`; close `close_incomplete`, 2 records `RELAYED` | **PASS (write half)**: hosted receipts for both records, close `closed_canonically`. Tag/class check and read-back: GAP (CNV-6) |
 | S5 | **PASS (refusal path only)**: 1 discovery + 1 token request, refusal not repeated | **PASS**: 1 discovery + 1 token request in one process, granted and reused for both writes |
-| P6 | **FAIL (no hosted receipt)**: publish queued `RELAYED`, never flushed | **FAIL (no hosted receipt)**: record `c9f8d23cc84885a8` queued; the flush runs only with the switch on (see P6/P5 run) |
-| P5 | **PASS (queue half)**: publish queued, 0 TLS sessions; flush NOT OBSERVED | **PASS (queue half)**: queued, 0 TLS sessions. Flush NOT OBSERVED (needs a switch-on Stop hook; asked of the CTO) |
+| P6 | **FAIL (no hosted receipt)**: publish queued `RELAYED`, never flushed | **FAIL (no hosted receipt)**: record `c9f8d23cc84885a8` still queued after the authorized flush (MCV-D9) |
+| P5 | **PASS (queue half)**: publish queued, 0 TLS sessions; flush NOT OBSERVED | **Queue half PASS**: queued, 0 TLS sessions. **Flush FAIL** (MCV-D9 run): Stop hook `skipped_swarm_child` (`memory_writeback.py:599-604`), 0 tokens, outbox unchanged |
 | Cursor SessionEnd | GAP (no Cursor surface; master ruling) | GAP (no Cursor surface; master ruling) |
 
 ## F0 — fresh-container proof
@@ -175,5 +175,43 @@ Same as run 1 (CTO ANSWER MCV-D3 there), so the two runs compare:
 - **P6 FAIL (no hosted receipt)**: the queued record has no hosted receipt id. The cause differs from run 1, where the issuer refused the
   token: here the token path works (S7) but nothing authorized can carry the queued record.
 - Read-back: not possible for P6 (no receipt id); GAP (CNV-6) in any case.
+
+## P5 flush / P6 — authorized Stop-hook canary (CTO ANSWER MCV-D9), 2026-12-11T00:49:46.463Z–00:49:46.845Z
+
+The CTO accepted the root cause above: P6's FAIL is a canary-design gap, not a transport fault. The queued publish is sent only by the
+Stop-hook flush, which runs only while the switch is on (`memory_writeback.py:542-545`) and reads the session/governance outbox
+(`:393-409`). MCV-D9 authorized exactly one Stop-hook invocation with the switch on and the lane worktree as the session workspace.
+
+- Path: `/root/.l9/gov-worktrees/claude-code__mem-hook-canary-2`, `git rev-parse HEAD` = `7b49aadaec9bbd0a408e74249aa89837322e4c45`.
+  Started at 00:49:46Z, after the record's 15-minute mark (00:49:38Z).
+- Switch before: `env | grep -E 'L9_MEMORY_(SESSION_END|PR_PUBLISH)_WRITES'` → no match (`switches unset before`). `CLAUDE_PROJECT_DIR`
+  was unset beforehand; it is set only for this one process so that `memory_state.workspace_root()` resolves to the lane worktree.
+- Command (this session's real Stop payload; `session_id` = this session):
+
+  ```bash
+  strace -f -qq -e trace=write,sendto,sendmsg -s 4096 -o st_p5flush.txt \
+    env L9_MEMORY_PR_PUBLISH_WRITES=1 CLAUDE_PROJECT_DIR=/root/.l9/gov-worktrees/claude-code__mem-hook-canary-2 \
+    bash environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh --class observer memory_writeback.py \
+    < stop_payload.json   # {"session_id":"87687e14-ef57-5f51-b462-38d51f82f80b","transcript_path":"…/87687e14-….jsonl","cwd":"/root/.l9/gov-worktrees/claude-code__mem-hook-canary-2","hook_event_name":"Stop","stop_hook_active":false}
+  ```
+
+- Exit: `0`. Switch after: same `env | grep` → no match (`switches unset after`). (The wrapper script exited 1 only because its last
+  diagnostic, `cat .l9/memory/hosted-flush.json`, found no such file.)
+- Outbox before and after: identical, one entry
+  `{"id":"c9f8d23cc84885a8","operation":"write","carrier":"hosted","created_at":"2026-12-11T00:34:38.913152+00:00"}`, file mtime
+  unchanged (00:34:38.91Z). No `hosted-flush.json` attempt marker was written.
+- Hook record `.l9/memory/receipts/87687e14-ef57-5f51-b462-38d51f82f80b.writeback.json`:
+  `{"receipt_id": "87687e14-ef57-5f51-b462-38d51f82f80b.writeback", "session_id": "", "status": "skipped_swarm_child", "created_at": 1796950186.83}`.
+- Token observation: `st_p5flush.txt` (42 lines) holds 0 TLS ClientHellos. No issuer or memory-host connection was made, so 0 tokens.
+- Hosted receipt id: none. Read-back: not possible; GAP (CNV-6) in any case.
+- Cause: `memory_writeback.py` `main()` returns `skipped_swarm_child` when `pp.is_swarm_child(event)` is true
+  (`environment/agents/adapters/claude-code/hooks/memory_writeback.py:599-604`), before it reaches `_relay_gate` (`:608`), the only flush
+  path. `is_swarm_child` reads the payload `session_id` against the `session_role.py` registry
+  (`environment/agents/adapters/claude-code/memory/post_publish.py:150-160`), and this session is a registered /lcto swarm child. So
+  no swarm-child session's Stop hook can flush its relay queue, with or without the switch. This was predicted before the run and the
+  run was made once with unchanged inputs; it was not rerun under another session id.
+- Verdicts: **P5 flush FAIL**: the authorized flush did not run (`skipped_swarm_child`), 0 tokens and no attempt. **P6 FAIL** (no hosted
+  receipt): record `c9f8d23cc84885a8` remains queued. Observing the flush needs a Stop hook from a non-child session with the switch on.
+  That is a CTO decision (CTO-QUESTION, 2026-12-11T00:42Z) and was not attempted here.
 - Side observation (repeat of run 1, not fixed here): the `make pr` line says the Stop hook "will ask for it", while SessionStart says the
   Stop hook "drains them itself and never asks you for them". Neither happens while the switch is off.
