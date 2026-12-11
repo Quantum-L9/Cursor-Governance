@@ -1,0 +1,18 @@
+{
+  "schema": "l9.cto-grants/v1",
+  "campaign": "mem-conv-12-10",
+  "grants": [
+    {
+      "grantor": "session_01X2K62Gh7V5LnmLoJUTdmBV",
+      "grantee": "session_01X2K62JGXC5EbPGMKJzDqH8",
+      "granted_at": "2026-12-11T02:49:14Z",
+      "paths": [
+        "ops/memory/**",
+        "environment/agents/adapters/claude-code/hooks/*memory*",
+        "docs/memory/**",
+        "tests/ops/memory/**",
+        "ops/config/memory-binding.json"
+      ]
+    }
+  ]
+}
