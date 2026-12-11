@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 TRUSTED = REPO / ".github/workflows/l9-projection-bundle-trusted-replay.yml"
 
 
