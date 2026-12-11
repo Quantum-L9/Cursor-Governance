@@ -65,9 +65,9 @@ Every existing check is kept: live required checks, the audit tests re-read at t
 
 - **The schema stays `l9.audit-verdict/v1`.** `verification_pr` and `audit_evidence` are optional properties, added in place exactly as lane A4 added `closures`, `audit_tests` and `obligations`. Every v1 record validates unchanged, so a breaking version is not warranted. The existing exact-record test (`test_a_pass_line_parses_into_a_schema_valid_record`) still passes unmodified.
 - **`VERDICT_GRAMMAR` is unchanged.** It lists the lines verdicts most often get wrong, and `test_audit_friction_verdict.py` (outside this lane) pins it in the module docstring. The two new lines are documented in their own docstring block.
-- **`SKILL_EVIDENCE_MISSING` is behind `require_skill_evidence` (default `False`).** An unconditional requirement reaches `cto_campaign.ready_check` and test files outside this lane, and it would make every ready-to-merge wait on evidence that cannot conclude `NO_FINDINGS` while F-AUD-DCB is pending. This was raised as a CTO-QUESTION (option (b), the working default). A verdict that does cite evidence is enforced in full today. Flipping the default belongs to the A8 cutover, when the legacy workflow retires.
+- **`SKILL_EVIDENCE_MISSING` is behind `require_skill_evidence` (default `False`).** An unconditional requirement reaches `cto_campaign.ready_check` and test files outside this lane, and it would make every ready-to-merge wait on evidence that cannot conclude `NO_FINDINGS` while F-AUD-DCB is pending. **CTO ANSWER (#1920, 2026-12-11): keep option (b).** The legacy auditor is suspended and no successor auditor is commissioned yet, so turning the requirement on would refuse every merge. It is switched on in a later lane, when the successor auditor is commissioned. A verdict that does cite evidence is enforced in full today.
 - **Criteria checks apply to every PASS, with or without evidence.** A criterion a FAIL established may not be dropped or rewritten silently. A refresh is accepted only through a new FAIL that witnesses the new bytes. Adding this changed no existing test outcome: 871 coupled tests passed before the tests were added.
-- **Pure-merge carry-forward is unchanged.** AUD:406 forbids carry-forward unless admitted independent-audit law permits it. Changing B2's `pure_merge_carry` was raised in the same CTO-QUESTION and is left as is pending an answer.
+- **Pure-merge carry-forward is unchanged.** AUD:406 forbids carry-forward unless admitted independent-audit law permits it. The same CTO ANSWER (#1920, 2026-12-11) keeps B2's `pure_merge_carry` unchanged.
 - **`GhRestTree` reuses `audit_verdict.GhRestFiles`.** One REST file reader now serves both audit tests and skill evidence, so the two cannot drift. Its behavior is unchanged, and `test_rest_tree_client` passes unmodified.
 - **The scratch directory is not a write to the subject.** `verify_skill_evidence` writes the fetched bundle only into a `tempfile` directory, because `swarm_audit.verify` reads from a directory. Nothing is written to any repository.
 
@@ -85,5 +85,5 @@ Every existing check is kept: live required checks, the audit tests re-read at t
 ## Residual
 
 - **NO_FINDINGS is unreachable** until F-AUD-DCB is admitted and bound (#1911). Until then, a PASS that cites evidence is refused `AUDIT_EVIDENCE_UNRESOLVED`, which is correct per AUD:146-148.
-- **`require_skill_evidence` defaults to `False`** pending the CTO answer.
-- **Pure-merge carry-forward (AUD:406)** is pending the CTO answer.
+- **`require_skill_evidence` defaults to `False`** by CTO ANSWER. It is switched on in the lane that commissions the successor auditor.
+- **Pure-merge carry-forward (AUD:406)** is unchanged by CTO ANSWER, pending admitted independent-audit law.
