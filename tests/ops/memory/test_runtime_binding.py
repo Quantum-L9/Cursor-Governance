@@ -171,13 +171,29 @@ def test_exact_binding_reports_the_proof_shape(tmp_path: Path, monkeypatch) -> N
     assert binding.schema_digest and len(binding.schema_digest) == 64
 
 
-def _governance_checkout(root: Path) -> Path:
-    """Make ``root`` look like a governance checkout with a ``.venv``."""
+def _write_lock(root: Path, version: str) -> None:
+    """A minimal ``uv.lock`` pinning ``l9-graphite-memory`` at ``version``."""
+
+    (root / "uv.lock").write_text(
+        'version = 1\n\n[[package]]\nname = "l9-graphite-memory"\n'
+        f'version = "{version}"\nsource = {{ registry = "https://pypi.org/simple" }}\n',
+        encoding="utf-8",
+    )
+
+
+def _governance_checkout(root: Path, *, lock_version: str | None = EXPECTED_VERSION) -> Path:
+    """Make ``root`` look like a governance checkout with a ``.venv`` and its ``uv.lock``.
+
+    A real checkout carries the lock that its ``.venv`` is synced to; the heal
+    converges only when that lock pins the manifest's version (MEM-HEAL-NARROW).
+    """
 
     (root / "ops" / "memory").mkdir(parents=True, exist_ok=True)
     (root / "ops" / "memory" / "control_plane_client.py").write_text("", encoding="utf-8")
     (root / ".venv" / "bin").mkdir(parents=True, exist_ok=True)
     (root / ".venv" / "bin" / "python").write_text("#!/bin/sh\n", encoding="utf-8")
+    if lock_version is not None:
+        _write_lock(root, lock_version)
     return root
 
 
@@ -1237,3 +1253,196 @@ def test_a_venv_whose_install_finishes_is_probed_after_the_wait(
         finally:
             timer.cancel()
             timer.join(timeout=2)
+
+
+# --- MEM-PROBE-ORDER: a pinned L9_MEMORY_INTERPRETER is the same governance venv --
+#
+# CG#1926 row F0: SessionStart pins L9_MEMORY_INTERPRETER (settings env) to the
+# governance .venv while session-deps upgrades that .venv in parallel. The pinned
+# candidate carried no governance root, so it skipped the install-lock wait and
+# the drift heal, and SessionStart printed a definitive
+# `health=UNBOUND (package version 3.4.5 does not match expected 3.4.7 …)` six
+# seconds before the apply landed.
+
+
+def _pinned(gov: Path, home: Path) -> dict[str, str]:
+    return {"HOME": str(home), rb.ENV_INTERPRETER: str(gov / ".venv" / "bin" / "python")}
+
+
+def test_pinned_governance_venv_waits_for_an_in_flight_apply(tmp_path: Path, monkeypatch) -> None:
+    """Stale at probe time, upgraded by the apply holding the lock: bound, not UNBOUND."""
+    import threading
+
+    monkeypatch.setattr(rb.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(rb, "_REPO_ROOT", tmp_path / "not-a-checkout")
+    gov, env = _drifted_governance_env(tmp_path)
+
+    def apply_finishes(fd: int) -> None:
+        env.version = EXPECTED_VERSION  # the in-flight sync installed the pin
+        _unlock_install_lock(fd)
+
+    with _held_install_lock(gov) as fd:
+        timer = threading.Timer(0.3, apply_finishes, args=(fd,))
+        timer.start()
+        try:
+            binding = rb.resolve_runtime_binding(
+                env=_pinned(gov, tmp_path / "nohome"),
+                runner=env.run,
+                heal=lambda root, **_kw: pytest.fail("the apply, not a heal, fixed this venv"),
+            )
+        finally:
+            timer.cancel()
+            timer.join(timeout=2)
+    assert binding.ok, binding.reasons
+    assert not any("does not match expected" in reason for reason in binding.reasons)
+
+
+def test_pinned_governance_venv_never_probed_while_the_apply_outlasts_the_wait(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Bounded: past the wait it names the install in progress, never the stale version."""
+    monkeypatch.setattr(rb, "_REPO_ROOT", tmp_path / "not-a-checkout")
+    monkeypatch.setenv("L9_VENV_READY_WAIT_S", "0.3")
+    gov, env = _drifted_governance_env(tmp_path)
+    with _held_install_lock(gov):
+        binding = rb.resolve_runtime_binding(
+            env=_pinned(gov, tmp_path / "nohome"),
+            runner=env.run,
+            heal=lambda root, **_kw: pytest.fail("an install in progress is never healed"),
+        )
+    assert env.calls == [], "no probe may run inside a venv being installed"
+    assert binding.environment_heal == "skipped:install-in-progress"
+    assert any("install still in progress" in reason for reason in binding.reasons)
+    assert not any("does not match expected" in reason for reason in binding.reasons)
+
+
+def test_pinned_governance_venv_mismatch_with_no_apply_is_still_unbound(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Fail closed: a real mismatch, nothing installing, heal cannot fix it -> UNBOUND."""
+    monkeypatch.setattr(rb, "_REPO_ROOT", tmp_path / "not-a-checkout")
+    gov, env = _drifted_governance_env(tmp_path)
+    heals: list[Path] = []
+
+    def heal(root: Path, **_kw: object) -> tuple[str, list[str]]:
+        heals.append(root)
+        return rb.environment_heal.HEAL_FAILED, ["uv sync exited 2"]
+
+    binding = rb.resolve_runtime_binding(
+        env=_pinned(gov, tmp_path / "nohome"), runner=env.run, heal=heal
+    )
+    assert binding.status == rb.STATUS_UNBOUND
+    assert binding.environment_fault is True
+    assert heals == [gov.resolve()]
+    assert any("does not match expected" in reason for reason in binding.reasons)
+
+
+def test_pinned_interpreter_resolves_like_the_fresh_start_discovery(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Resume (pinned from settings env) and fresh start (discovered) name one candidate."""
+    home = tmp_path / "home"
+    gov = _governance_checkout(home / ".cursor-governance")
+    monkeypatch.setattr(rb, "_REPO_ROOT", tmp_path / "not-a-checkout")
+    fresh, _ = rb.interpreter_candidates(None, {"HOME": str(home)})
+    resumed, _ = rb.interpreter_candidates(None, _pinned(gov, home))
+    assert resumed == fresh
+    assert resumed[0].governance_root == gov.resolve()
+
+
+def test_a_pinned_interpreter_outside_a_governance_venv_carries_no_root(tmp_path: Path) -> None:
+    """Only a governance checkout's own .venv gains a root; anything else stays as pinned."""
+    plain = tmp_path / "plain"
+    (plain / ".venv" / "bin").mkdir(parents=True)
+    for interpreter in (str(plain / ".venv" / "bin" / "python"), "/usr/bin/python3"):
+        candidates, _ = rb.interpreter_candidates(
+            None, {"HOME": str(tmp_path), rb.ENV_INTERPRETER: interpreter}
+        )
+        assert [(c.interpreter, c.governance_root) for c in candidates] == [(interpreter, None)]
+
+
+# --- MEM-HEAL-NARROW: heal only a checkout whose own lock pins the expected version --
+#
+# CG#1948 gave every governance checkout's pinned .venv a root, so a workspace
+# checkout detached at an old commit (uv.lock pinning 3.4.5) was "healed" back to
+# 3.4.5 and stayed unbound: `environment heal …: healed; after heal: 3.4.5 …`
+# (CTO session, SSOT main@b181066). The verdict stays UNBOUND; only the futile
+# heal goes, and the reason names the lock/expected mismatch.
+
+
+def _pinned_env(checkout: Path, tmp_path: Path) -> dict[str, str]:
+    return {
+        "HOME": str(tmp_path / "nohome"),
+        rb.ENV_INTERPRETER: str(checkout / ".venv" / "bin" / "python"),
+    }
+
+
+@pytest.mark.parametrize("lock_version", ["3.4.5", None], ids=["other-pin", "no-lock"])
+def test_a_checkout_whose_lock_pins_another_version_is_not_healed(
+    tmp_path: Path, monkeypatch, lock_version: str | None
+) -> None:
+    monkeypatch.setattr(rb, "_REPO_ROOT", tmp_path / "not-a-checkout")
+    stale = _governance_checkout(tmp_path / "workspace", lock_version=lock_version)
+    env = Environment(stale / ".venv", version="3.4.5")
+    heals: list[Path] = []
+    binding = rb.resolve_runtime_binding(
+        env=_pinned_env(stale, tmp_path),
+        runner=env.run,
+        heal=lambda root, **_kw: (heals.append(root), (rb.environment_heal.HEAL_HEALED, []))[1],
+    )
+    assert heals == [], "a sync to this checkout's own lock cannot install the expected version"
+    assert binding.status == rb.STATUS_UNBOUND
+    assert binding.environment_fault is True
+    assert binding.environment_heal is None
+    assert any("does not match expected" in reason for reason in binding.reasons)
+    note = next(r for r in binding.reasons if r.startswith("environment heal not attempted"))
+    assert str(stale / "uv.lock") in note
+    assert f"not expected {EXPECTED_VERSION}" in note
+    if lock_version:
+        assert f"pins l9-graphite-memory {lock_version}" in note
+    else:
+        assert "cannot be read" in note
+
+
+def test_a_checkout_whose_lock_pins_the_expected_version_is_still_healed(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """CG#1948 kept: an up-to-date pinned checkout with a stale .venv heals and binds."""
+    monkeypatch.setattr(rb.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(rb, "_REPO_ROOT", tmp_path / "not-a-checkout")
+    current = _governance_checkout(tmp_path / "workspace")
+    env = Environment(current / ".venv", version="3.4.5")
+    heals: list[Path] = []
+
+    def heal(root: Path, **_kw: object) -> tuple[str, list[str]]:
+        heals.append(root)
+        env.version = EXPECTED_VERSION
+        return rb.environment_heal.HEAL_HEALED, []
+
+    binding = rb.resolve_runtime_binding(
+        env=_pinned_env(current, tmp_path), runner=env.run, heal=heal
+    )
+    assert heals == [current.resolve()]
+    assert binding.ok, binding.reasons
+    assert not any(r.startswith("environment heal not attempted") for r in binding.reasons)
+
+
+def test_the_governance_root_itself_still_heals_on_discovery(tmp_path: Path, monkeypatch) -> None:
+    """The SSOT path is unchanged: the discovered checkout this module ships in heals."""
+    monkeypatch.setattr(rb.shutil, "which", lambda _name: None)
+    ssot = _governance_checkout(tmp_path / "ssot")
+    monkeypatch.setattr(rb, "_REPO_ROOT", ssot)
+    env = Environment(ssot / ".venv", version="3.4.5")
+    heals: list[Path] = []
+
+    def heal(root: Path, **_kw: object) -> tuple[str, list[str]]:
+        heals.append(root)
+        env.version = EXPECTED_VERSION
+        return rb.environment_heal.HEAL_HEALED, []
+
+    binding = rb.resolve_runtime_binding(
+        env={"HOME": str(tmp_path / "nohome")}, runner=env.run, heal=heal
+    )
+    assert heals == [ssot.resolve()]
+    assert binding.ok, binding.reasons
+    assert binding.governance_root == str(ssot.resolve())

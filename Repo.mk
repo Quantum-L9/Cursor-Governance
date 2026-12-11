@@ -258,6 +258,9 @@ REPO_TEST_FAST_PATHS += tests/org_policy
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_compose_pr_problem_intent.py
 # COMPOSER-INTENT audit F1: the auditor's in-place-edit test, literal file only.
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_compose_pr_problem_intent_audit.py
+# ADM-CANONICAL-FORM (2026-12-11, #1959): the admission canonical-form tests
+# added a new test directory that no required check collected. Literal path.
+REPO_TEST_FAST_PATHS += tests/skills/l9_coding_agent
 # PE-D (#1473, 2026-12-08): the reply_threads cited-commit gate tests run on
 # their own pull request. Literal file only; the rest of
 # tests/skills/l9_pr_remediation stays on the pinned baseline.
