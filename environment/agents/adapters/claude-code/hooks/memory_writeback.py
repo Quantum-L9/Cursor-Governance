@@ -596,16 +596,21 @@ def main() -> int:
         # close. A subagent inherits read evidence only and writes nothing.
         _record(contract, session_id, status="skipped_subagent")
         return 0
+    # Owed hook records (CANONICAL_LAW §8.11 as amended by ADR-0055): drained on
+    # a hosted surface, otherwise announced once. Never a block, never an ask.
+    # Runs before the swarm-child skip: a child queues records too (its own
+    # `make pr` publication writes), and the batch's age and size triggers are
+    # checked by "the next hook process that writes or stops" (ADR-0055
+    # amendment 2026-12-01, item 5). Skipping it left a child's batch to
+    # SessionEnd alone (lane MEM-CHILD-DRAIN).
+    notice_marker = _relay_notice_marker(contract, session_id)
+    _relay_gate(st.workspace_root(), notice_marker)
     if pp.is_swarm_child(event):
         # A /lcto swarm child reports to its CTO by transcript and owns its PR in its
         # own session: no handoff request, no PR handoff comment. Its continuation
         # still closes at SessionEnd.
         _record(contract, session_id, status="skipped_swarm_child")
         return 0
-    # Owed hook records (CANONICAL_LAW §8.11 as amended by ADR-0055): drained on
-    # a hosted surface, otherwise announced once. Never a block, never an ask.
-    notice_marker = _relay_notice_marker(contract, session_id)
-    _relay_gate(st.workspace_root(), notice_marker)
     # The prefetch receipt is keyed by the writer-scoped id
     # (``<writer_agent>__<chat>``, memory_state.resolve_receipt_id), the one
     # key prefetch stamps and the write gate reads. This hook looked it up by
