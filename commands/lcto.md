@@ -459,6 +459,16 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   at most five agents launched once and reused" and supersedes "nothing is relaunched"
   in the CTO MODE steps above; the pool cap still holds.
 
+- **UPWARD SEND IS MANDATORY** (operator directive 2026-12-11, verbatim: "Messages must
+  reach the intended Master CTO without unnecessary Founder intervention or waiting for
+  periodic transcript polling"): this supersedes "it may also send the master the same
+  CTO-STATUS / CTO-QUESTION / CTO-BLOCKER line" in step 6 above. A CTO that reports to a
+  master sends that line to the master with the host's cross-session send tool, in the
+  same turn it writes it, for every CTO-BLOCKER, every CTO-QUESTION and every actionable
+  integration or completion event (ready-to-merge, a lane merged, the pool stood down);
+  routine progress stays transcript-only. The transcript stays the record, the send grants
+  no authority, it never steers the master, and coding agents and auditors still never
+  call a cross-session tool (`invariants.cto_upward_send_is_mandatory`).
 ---
 
 ## EXECUTION
