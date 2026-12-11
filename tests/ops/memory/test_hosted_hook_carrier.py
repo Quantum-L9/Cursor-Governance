@@ -553,7 +553,7 @@ def test_a_refused_token_reason_keeps_the_issuer_description(endpoint) -> None:
     )
     collapsed = " ".join(description.split())
     kept = collapsed[: hht.TOKEN_REFUSAL_DESCRIPTION_LIMIT]
-    assert reason == f"token request refused: HTTP 400 (invalid_request: {kept})"
+    assert reason == f"token request refused: HTTP 400 (invalid_request) — {kept}"
     assert len(kept) == 160 and collapsed[:161] not in reason
 
 
@@ -576,8 +576,8 @@ def test_a_refused_token_reason_never_carries_the_credentials(endpoint) -> None:
     assert CLIENT_SECRET_VALUE not in reason
     assert CLIENT_ID_VALUE not in reason
     assert reason == (
-        "token request refused: HTTP 400 "
-        "(access_denied: client [redacted] sent secret [redacted] which is wrong)"
+        "token request refused: HTTP 400 (access_denied) "
+        "— client [redacted] sent secret [redacted] which is wrong"
     )
     (_method, _url, _headers, sent) = next(
         call for call in endpoint.calls if call[1] == TOKEN_ENDPOINT

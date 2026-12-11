@@ -496,9 +496,10 @@ class HostedHookTransport:
             self._timeout,
         )
         if reply.status != 200:
-            # Only the issuer's own RFC 6749 §5.2 fields: ``error`` and, after
-            # it, ``error_description`` (whitespace collapsed, the bound client
-            # id and secret redacted, then clipped). Nothing of the request.
+            # Only the issuer's own RFC 6749 §5.2 fields. The ``error`` reason is
+            # kept byte-identical; ``error_description`` (whitespace collapsed,
+            # the bound client id and secret redacted, then clipped) is appended
+            # after it. Nothing of the request.
             code = ""
             description = ""
             try:
@@ -512,12 +513,11 @@ class HostedHookTransport:
             for value in (client_secret, client_id):
                 description = description.replace(value, "[redacted]")
             description = description[:TOKEN_REFUSAL_DESCRIPTION_LIMIT]
-            detail = code[:60]
-            if detail and description:
-                detail = f"{detail}: {description}"
             reason = f"token request refused: HTTP {reply.status}" + (
-                f" ({detail})" if detail else ""
+                f" ({code[:60]})" if code else ""
             )
+            if description:
+                reason = f"{reason} — {description}"
             _TOKEN_REFUSALS[key] = reason
             raise HostedUnavailable(reason)
         grant = _json_body(reply, "token response")
