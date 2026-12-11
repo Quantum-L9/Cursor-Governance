@@ -390,11 +390,49 @@ def _writeback_roots(contract: dict, receipt_id: str, workspace: Path) -> list[P
 RELAY_NOTICE_SUFFIX = ".relay-notice"
 
 
+#: At most this many linked worktrees are added to the relay roots, and each
+#: ``git worktree list`` call is bounded by this timeout, so the Stop hook's
+#: latency stays bounded however many agent worktrees a repository carries.
+RELAY_WORKTREE_CAP = 64
+RELAY_WORKTREE_GIT_TIMEOUT_S = 5
+
+
+def _linked_worktrees(root: Path) -> list[Path]:
+    """Every worktree git lists for ``root``'s repository; ``[]`` on any failure.
+
+    Agents publish from a dedicated worktree (rules 49/96), so ``make pr``
+    queues its pr-publish record in that worktree's outbox, which no workspace
+    root names (lane MEM-RELAY-WORKTREE, CG#1957 P6).
+    """
+    import subprocess  # noqa: PLC0415 - only a Stop with relay roots needs it
+
+    # nosemgrep: l9.baseline.python.broad-except -- Stop hook fail-open
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(root), "worktree", "list", "--porcelain"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=RELAY_WORKTREE_GIT_TIMEOUT_S,
+        )
+    except Exception:  # noqa: BLE001 - fail-open: the old roots still count
+        return []
+    if done.returncode != 0:
+        return []
+    return [
+        Path(line[len("worktree ") :])
+        for line in done.stdout.splitlines()
+        if line.startswith("worktree ")
+    ]
+
+
 def _relay_roots(workspace: Path) -> list[Path]:
     """Repository roots whose outbox the gate reads, governance clone included.
 
     ``governance_handoff_writeback`` queues under the governance clone, which a
-    consumer workspace's roots do not include.
+    consumer workspace's roots do not include. The linked worktrees of those
+    repositories follow, capped at :data:`RELAY_WORKTREE_CAP`: one bounded git
+    call per repository, since one listing names all of its worktrees.
     """
     candidates = list(_shared_workspace_roots(workspace, cap=64) or [workspace])
     # nosemgrep: l9.baseline.python.broad-except -- Stop hook fail-open
@@ -407,6 +445,18 @@ def _relay_roots(workspace: Path) -> list[Path]:
         resolved = Path(candidate).resolve()
         if resolved not in roots:
             roots.append(resolved)
+    listed: set[Path] = set()
+    added = 0
+    for base in list(roots):
+        if base in listed:
+            continue  # already named by a sibling's listing: same repository
+        for tree in _linked_worktrees(base):
+            resolved = tree.resolve()
+            listed.add(resolved)
+            if added >= RELAY_WORKTREE_CAP or resolved in roots or not resolved.is_dir():
+                continue
+            roots.append(resolved)
+            added += 1
     return roots
 
 
