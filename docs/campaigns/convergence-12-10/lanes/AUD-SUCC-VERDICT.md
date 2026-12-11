@@ -109,4 +109,11 @@ Not acceptance branches, recorded so they are not mistaken for one:
   - outside the write paths: `test_supersede_verify.py` (19), `test_ready_check_revision_bound.py` (2), `test_campaign_pack.py` (2), `test_audit_verdict_evidence.py` (1), `test_w1_commissioning.py` (1).
 
   Each needs the same fixture change as above (no assertion changes). Until that is ruled on, CI on this PR stays red.
+
+  **CTO ANSWER (2026-12-11).** The CTO granted fixture-only edits to the five non-auditor files and reserved the auditor-authored ones. Outcome:
+  - Edited, fixture lines only (the synthetic-evidence fixture plus an `Audit evidence:` line on PASS fixtures; no assertion or expected outcome changed): `test_ready_check_revision_bound.py`, `test_campaign_pack.py`, `test_audit_verdict_evidence.py`. These land in a stacked child PR, because the ADR-0052 footprint check refuses files outside #1920's existing scope on #1920 itself.
+  - `test_supersede_verify.py` (19) turned out to be auditor-authored as well; the binding gate refused the edit, so it stays with the reserved decision.
+  - `test_w1_commissioning.py` (1): its only failure is `test_w1_a_pass_with_all_required_evidence_verifies`, a positive control for acceptance. The grant excludes tests about acceptance, so it is not edited.
+
+  The synthetic-evidence fixture's removal trigger is F-AUD-DCB admitted and bound. Production code never honours its marker.
 - **Pure-merge carry-forward (AUD:406)** is unchanged by CTO ANSWER, pending admitted independent-audit law.

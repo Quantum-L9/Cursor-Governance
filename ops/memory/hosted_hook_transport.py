@@ -73,6 +73,9 @@ TRANSPORT = "hosted-mcp"
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "l9-cursor-governance-hook-carrier", "version": "1"}
 DEFAULT_TIMEOUT = 10.0
+#: Most characters of the issuer's ``error_description`` kept in a refused
+#: token request's reason (MEM-HOOK-DIAG): enough to name the cause.
+TOKEN_REFUSAL_DESCRIPTION_LIMIT = 160
 #: Seconds shaved off ``expires_in`` so a token is never presented at its edge.
 TOKEN_SKEW = 60.0
 #: Statuses a receipt can carry that are the service's verdict, not a fault.
@@ -493,14 +496,28 @@ class HostedHookTransport:
             self._timeout,
         )
         if reply.status != 200:
+            # Only the issuer's own RFC 6749 §5.2 fields. The ``error`` reason is
+            # kept byte-identical; ``error_description`` (whitespace collapsed,
+            # the bound client id and secret redacted, then clipped) is appended
+            # after it. Nothing of the request.
             code = ""
+            description = ""
             try:
-                code = str(json.loads(reply.body.decode("utf-8")).get("error") or "")
+                payload = json.loads(reply.body.decode("utf-8"))
+                code = str(payload.get("error") or "")
+                raw = payload.get("error_description")
+                if isinstance(raw, str):
+                    description = " ".join(raw.split())
             except (UnicodeDecodeError, ValueError, AttributeError):
-                code = ""
+                code, description = "", ""
+            for value in (client_secret, client_id):
+                description = description.replace(value, "[redacted]")
+            description = description[:TOKEN_REFUSAL_DESCRIPTION_LIMIT]
             reason = f"token request refused: HTTP {reply.status}" + (
                 f" ({code[:60]})" if code else ""
             )
+            if description:
+                reason = f"{reason} — {description}"
             _TOKEN_REFUSALS[key] = reason
             raise HostedUnavailable(reason)
         grant = _json_body(reply, "token response")
