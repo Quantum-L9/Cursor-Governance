@@ -1,0 +1,585 @@
+diff --git a/.github/workflows/l9-projection-bundle-trusted-replay.yml b/.github/workflows/l9-projection-bundle-trusted-replay.yml
+index 4697f493..a1b59dbc 100644
+--- a/.github/workflows/l9-projection-bundle-trusted-replay.yml
++++ b/.github/workflows/l9-projection-bundle-trusted-replay.yml
+@@ -38,6 +38,7 @@ on:
+       - "generated/governance/domain_*/**"
+       - "generated/governance/technical_coordination/**"
+       - "generated/governance/strategic_planning_context/**"
++      - "generated/governance/strategic_planner_value/**"
+   push:
+     branches:
+       - main
+@@ -50,6 +51,7 @@ on:
+       - "generated/governance/domain_*/**"
+       - "generated/governance/technical_coordination/**"
+       - "generated/governance/strategic_planning_context/**"
++      - "generated/governance/strategic_planner_value/**"
+       - "tools/authority/produce_projection_bundle.py"
+   workflow_dispatch:
+     inputs:
+@@ -103,6 +105,8 @@ jobs:
+             profile: l9.projection/technical-coordination@1
+           - bundle: strategic_planning_context
+             profile: l9.projection/strategic-planning-context@2
++          - bundle: strategic_planner_value
++            profile: l9.projection/strategic-planner-value@2
+     steps:
+       - name: Resolve the subject commit
+         id: subject
+@@ -324,7 +328,7 @@ jobs:
+         bundle: [architecture_intelligence, coding_agent_execution, pr_audit, operating_plane_v2,
+                  domain_architecture, domain_governance, domain_evidence_provenance, domain_contracts_conformance, domain_capabilities_dependencies, domain_strategic_value, domain_signals,
+                  domain_identity_attribution,
+-                 technical_coordination, strategic_planning_context]
++                 technical_coordination, strategic_planning_context, strategic_planner_value]
+     steps:
+       - name: Read this bundle's attestation (the uploaded JSON, fetched over the API)
+         shell: bash
+diff --git a/.github/workflows/l9-projection-bundle-verify.yml b/.github/workflows/l9-projection-bundle-verify.yml
+index 139fdac0..9566b67d 100644
+--- a/.github/workflows/l9-projection-bundle-verify.yml
++++ b/.github/workflows/l9-projection-bundle-verify.yml
+@@ -18,6 +18,7 @@ on:
+       - "generated/governance/domain_*/**"
+       - "generated/governance/technical_coordination/**"
+       - "generated/governance/strategic_planning_context/**"
++      - "generated/governance/strategic_planner_value/**"
+       - "governance/projection-bindings/**"
+       - "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml"
+       - "skills/l9-global-architect/scripts/verify_architecture_intelligence.py"
+@@ -43,6 +44,7 @@ on:
+       - "generated/governance/domain_*/**"
+       - "generated/governance/technical_coordination/**"
+       - "generated/governance/strategic_planning_context/**"
++      - "generated/governance/strategic_planner_value/**"
+       - "governance/projection-bindings/**"
+       - "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml"
+       - "skills/l9-global-architect/scripts/verify_architecture_intelligence.py"
+@@ -94,7 +96,7 @@ jobs:
+         bundle: [architecture_intelligence, coding_agent_execution, pr_audit, operating_plane_v2,
+                  domain_architecture, domain_governance, domain_evidence_provenance, domain_contracts_conformance, domain_capabilities_dependencies, domain_strategic_value, domain_signals,
+                  domain_identity_attribution,
+-                 technical_coordination, strategic_planning_context]
++                 technical_coordination, strategic_planning_context, strategic_planner_value]
+     steps:
+       - name: Checkout Cursor-Governance
+         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+@@ -159,7 +161,7 @@ jobs:
+       # Architect-mode domain bundles (governance/architect-mode/MODE.yaml) are verified by the
+       # same binding-parameterized adapter, one binding per domain.
+       - name: Verify the architect-mode domain bundle at the revision it names (candidate mode)
+-        if: steps.lock.outputs.present == 'true' && (startsWith(matrix.bundle, 'domain_') || matrix.bundle == 'technical_coordination' || matrix.bundle == 'strategic_planning_context')
++        if: steps.lock.outputs.present == 'true' && (startsWith(matrix.bundle, 'domain_') || matrix.bundle == 'technical_coordination' || matrix.bundle == 'strategic_planning_context' || matrix.bundle == 'strategic_planner_value')
+         working-directory: governance
+         env:
+           PYTHONDONTWRITEBYTECODE: "1"
+@@ -236,7 +238,7 @@ jobs:
+       # ADMITTED_AND_CURRENT (exit 0); a fall back to BUNDLE_VERIFIED (exit 5), REJECTED,
+       # BLOCKED or STALE fails the job, and the reason is reported, not hidden.
+       - name: Checkout Quantum-L9/.github main independently of the lock
+-        if: steps.lock.outputs.present == 'true' && (matrix.bundle == 'architecture_intelligence' || matrix.bundle == 'pr_audit' || matrix.bundle == 'operating_plane_v2' || (startsWith(matrix.bundle, 'domain_') || matrix.bundle == 'technical_coordination' || matrix.bundle == 'strategic_planning_context'))
++        if: steps.lock.outputs.present == 'true' && (matrix.bundle == 'architecture_intelligence' || matrix.bundle == 'pr_audit' || matrix.bundle == 'operating_plane_v2' || (startsWith(matrix.bundle, 'domain_') || matrix.bundle == 'technical_coordination' || matrix.bundle == 'strategic_planning_context' || matrix.bundle == 'strategic_planner_value'))
+         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+         with:
+           repository: Quantum-L9/.github
+@@ -264,7 +266,7 @@ jobs:
+           python -c 'import json,sys; r=json.load(open("admission.json")); print("status:", r["status"], "authority:", r.get("authority_status"), "reason:", r["reason"])' | tee -a "$GITHUB_STEP_SUMMARY"
+           [[ $code -eq 0 ]] || exit 1
+       - name: Resolve architect-mode domain admission against authority main (admitted mode)
+-        if: steps.lock.outputs.present == 'true' && (startsWith(matrix.bundle, 'domain_') || matrix.bundle == 'technical_coordination' || matrix.bundle == 'strategic_planning_context')
++        if: steps.lock.outputs.present == 'true' && (startsWith(matrix.bundle, 'domain_') || matrix.bundle == 'technical_coordination' || matrix.bundle == 'strategic_planning_context' || matrix.bundle == 'strategic_planner_value')
+         working-directory: governance
+         env:
+           PYTHONDONTWRITEBYTECODE: "1"
+diff --git a/governance/projection-bindings/strategic-planner-value.yaml b/governance/projection-bindings/strategic-planner-value.yaml
+new file mode 100644
+index 00000000..b4205857
+--- /dev/null
++++ b/governance/projection-bindings/strategic-planner-value.yaml
+@@ -0,0 +1,109 @@
++# L9_META
++#   l9_schema: 1
++#   repo: Quantum-L9/Cursor-Governance
++#   path: governance/projection-bindings/strategic-planner-value.yaml
++#   layer: governance
++#   owner: governance-control-plane
++#   status: active
++#   version: 1.0.0
++#   updated: 2026-12-11
++# Same shape as governance/projection-bindings/strategic-planning-context.yaml and verified by
++# the same binding-parameterized adapter over the one shared consumer verifier. It is the
++# current numerical Strategic Value context of skills/l9-strategic-plan; the historical V1
++# lock (skills/l9-strategic-plan/references/strategic-value-admission-lock.json) stays for
++# historical replay only.
++integration:
++  integration_id: L9.CG.STRATEGIC_PLAN.STRATEGIC_PLANNER_VALUE.002
++  version: 1.0.0
++  artifact_class: runtime_integration_binding
++  status: active
++  semantic_owner: governance/projection-bindings/strategic-planner-value.yaml
++purpose:
++  assertion: >-
++    Bind the Strategic Planner numerical Strategic Value role projection from
++    Quantum-L9/.github into skills/l9-strategic-plan as a separate, explicitly loaded input, used
++    only when an assessment asserts objective-relative quantitative Strategic Value: a bundle the
++    canonical compiler produced and this repository only verifies. It grants no plan admission,
++    no execution permission and no Strategic Authority. It executes no selector, composes no
++    payload, authors no schema, scores nothing, and never substitutes another input (the V1
++    profile included) when this one is unavailable.
++input:
++  name: strategic_planner_value
++  authority:
++    repository: Quantum-L9/.github
++    projection_profile_ref: l9.projection/strategic-planner-value@2
++    # Admitted in Quantum-L9/.github v3.55.0 (ADR-046, merged as #349, 88f6f96c); unchanged
++    # at .github main e2e0bab9. Digest: the producer's _canonical_digest of the registered entry.
++    projection_profile_digest: sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b
++    projection_profile_class: consumer
++    projection_profile_consumer: strategic-planner
++    composition_profile_ref: l9.compose/strategic-planner-value@2
++    composition_profile_digest: sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23
++    projection_payload_schema: l9.projection.strategic-planner-value/v2
++    composed_payload_schema: l9.composed-projection.strategic-planner-value/v2
++    expected_source_classes:
++      - strategic_value_model
++      - vocabulary
++      - invariants
++      - contracts
++      - authority_model
++  bundle:
++    path: generated/governance/strategic_planner_value
++    lock: bundle.lock.json
++    composed_view: composed.json
++  producer:
++    compiler: l9-semantic-compiler
++    driver: tools/authority/produce_projection_bundle.py
++    ci: .github/workflows/l9-projection-bundle-verify.yml
++    trusted_replay: .github/workflows/l9-projection-bundle-trusted-replay.yml
++    cg_produces: false
++  verifier: skills/l9-global-architect/scripts/verify_architecture_intelligence.py
++  shared_verifier: skills/l9-coding-agent/scripts/verify_canonical_binding.py
++admission:
++  resolved_independently_of: bundle.lock.json
++  resolver: skills/l9-coding-agent/scripts/verify_canonical_binding.py#resolve_admission
++  authority_main_ref: refs/remotes/origin/main
++  effect_when_absent: ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT); integration is never admission.
++  # The owner's ADMIT for v3.55.0 is ADR-046. Activation of this binding additionally waits on
++  # the downstream rung PASS relayed by Foundation (.github#360, F-PLN-SV2); see
++  # docs/campaigns/convergence-12-10/lanes/PLANNER-SUCC-PRESTAGE.md §4a.
++  decisions:
++    - candidate_ref: l9.projection/strategic-planner-value@2
++      candidate_digest: sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b
++      decision: admit
++      admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
++      decided_at: "2026-12-09"
++      authority_ref: >-
++        Quantum-L9/.github ADR-046, Semantic Foundation v3.55.0 cumulative admission
++        (ADMIT-SUBJECT v3.55.0 4ab86c409d815ff912b5c2d5ceb8bea290281dd2), merged to .github main
++        as Quantum-L9/.github#349 (88f6f96c).
++    - candidate_ref: l9.compose/strategic-planner-value@2
++      candidate_digest: sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23
++      decision: admit
++      admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
++      decided_at: "2026-12-09"
++      authority_ref: >-
++        Quantum-L9/.github ADR-046, Semantic Foundation v3.55.0 cumulative admission
++        (ADMIT-SUBJECT v3.55.0 4ab86c409d815ff912b5c2d5ceb8bea290281dd2), merged to .github main
++        as Quantum-L9/.github#349 (88f6f96c).
++load_condition:
++  when:
++    - strategic_plan_skill_quantified_strategic_value_claim
++  requires_all:
++    - verifier.status == ADMITTED_AND_CURRENT (mode admitted)
++  repository_presence_alone_loads: false
++  loads: the composed view only; each namespace is one source projection exactly as produced
++failure_behavior:
++  BUNDLE_VERIFIED: not admitted law; admitted mode reads nothing.
++  BLOCKED: proceed without this context; a quantified Strategic Value claim that depends on it is a typed Unknown.
++  REJECTED: no part of the bundle may be read; report the refusal reason.
++  STALE: the bundle must not be treated as current; regeneration belongs to the producer.
++  fallback:
++    partial_bundle: forbidden
++    historical_v1_profile_as_current_law: forbidden
++    model_reconstruction_from_memory_or_repository_reads: forbidden
++forbidden_duplication:
++  - selector_execution
++  - projection_or_composition_by_cursor_governance
++  - payload_schema_authoring_or_reinterpretation
++  - numerical_scoring_or_weighting
+diff --git a/skills/l9-strategic-plan/README.md b/skills/l9-strategic-plan/README.md
+index bbdfa618..f866021e 100644
+--- a/skills/l9-strategic-plan/README.md
++++ b/skills/l9-strategic-plan/README.md
+@@ -17,7 +17,7 @@ Preserves the baseline's strategic reasoning, graph continuity and bounded plan
+ 
+ ## Existing tests (local, structural only)
+ 
+-Run from the `scripts/` directory: `python -m unittest discover -s . -p 'test_*.py'`. For a working-plan ZIP with a predecessor, invoke `validate_working_plan.py` with real predecessor and caller-authored policy. For applicable quantified Strategic Value work only, `verify_sv_binding.py` demands the actual compatible compiler and admitted historical projection artifacts; its lock is not proof of active consumer binding.
++Run from the `scripts/` directory: `python -m unittest discover -s . -p 'test_*.py'`. For a working-plan ZIP with a predecessor, invoke `validate_working_plan.py` with real predecessor and caller-authored policy. For applicable quantified Strategic Value work only, `verify_sv_binding.py` demands the actual compatible compiler and admitted v3.55.0 strategic-planner-value@2 projection artifacts (`--historical v1` replays the retired V1 pair); its lock is not proof of active consumer binding.
+ 
+ ## Distribution status
+ 
+diff --git a/skills/l9-strategic-plan/SKILL.md b/skills/l9-strategic-plan/SKILL.md
+index c626e714..440e2040 100644
+--- a/skills/l9-strategic-plan/SKILL.md
++++ b/skills/l9-strategic-plan/SKILL.md
+@@ -29,11 +29,11 @@ For L9 work needing continuity, read [memory usage and publication](references/l
+ For an **applicable quantified Strategic Value claim**, load
+ [admitted Strategic Value binding](references/strategic-value-admitted-binding.md).
+ Do not apply this value-specific contract to general planning, numerical reasoning,
+-or unrelated evaluations. The retained *predecessor* SV verifier binds to the historical
+-admitted `Quantum-L9/.github` v3.32.0 source revision, using
+-`l9.projection/strategic-planner-value@1` and
+-`l9.compose/strategic-planner-value@1`. Its verified output does not activate the
+-new domain-consumer binding; preserve it until its migration disposition is proven. The global new SV invariants are only
++or unrelated evaluations. The current SV context is `Quantum-L9/.github` v3.55.0 (ADR-046):
++`l9.projection/strategic-planner-value@2` and `l9.compose/strategic-planner-value@2`, bound
++by `governance/projection-bindings/strategic-planner-value.yaml`. The V1 pair (v3.32.0) is
++historical: `verify_sv_binding.py --historical v1` replays it, and it is never a fallback
++for current law. SV verification does not activate the domain-consumer binding. The global new SV invariants are only
+ `L9-SV-001` and `L9-SV-002`, not retired candidate IDs. The exact five source
+ classes, versioned payload schemas, four composition-provenance requirements,
+ and `l9.contract/strategic-value-assessment@1` are documented in the binding
+diff --git a/skills/l9-strategic-plan/references/strategic-value-admission-lock.v2.json b/skills/l9-strategic-plan/references/strategic-value-admission-lock.v2.json
+new file mode 100644
+index 00000000..9213fda3
+--- /dev/null
++++ b/skills/l9-strategic-plan/references/strategic-value-admission-lock.v2.json
+@@ -0,0 +1,35 @@
++{
++  "schema": "l9.planner-strategic-value-admission-lock/v2",
++  "status": "pending_qualified_producer_run_after_downstream_rung_pass",
++  "repository": "Quantum-L9/.github",
++  "release": "v3.55.0",
++  "admission_revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
++  "adr": "ADR-046",
++  "projection_profile": "l9.projection/strategic-planner-value@2",
++  "projection_profile_digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
++  "composition_profile": "l9.compose/strategic-planner-value@2",
++  "model": "l9.strategic.value@1",
++  "contract": "l9.contract/strategic-value-assessment@1",
++  "new_global_invariants": ["L9-SV-001", "L9-SV-002"],
++  "required_source_classes": [
++    "authority_model",
++    "contracts",
++    "invariants",
++    "strategic_value_model",
++    "vocabulary"
++  ],
++  "producer_projection_digests": {
++    "authority_model": null,
++    "contracts": null,
++    "invariants": null,
++    "strategic_value_model": null,
++    "vocabulary": null
++  },
++  "producer_composition_digest": null,
++  "composition_profile_digest": "sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23",
++  "producer_compiler_revision": null,
++  "evidence_paths": [
++    "docs/adr/ADR-046-admission-of-v3.55.0-cumulative-successor-and-f-hist-01-identities.md"
++  ],
++  "historical_predecessor_lock": "references/strategic-value-admission-lock.json"
++}
+diff --git a/skills/l9-strategic-plan/references/strategic-value-admitted-binding.md b/skills/l9-strategic-plan/references/strategic-value-admitted-binding.md
+index cc9c3476..e9bd8be6 100644
+--- a/skills/l9-strategic-plan/references/strategic-value-admitted-binding.md
++++ b/skills/l9-strategic-plan/references/strategic-value-admitted-binding.md
+@@ -2,22 +2,25 @@
+ 
+ ## Release authority and exact identities
+ 
+-The *admitted* Strategic Value contract is from `Quantum-L9/.github` semantic-foundation **v3.32.0**, effective at commit `64d8b8598300f94c3201f26866f73be6895dab60` (ADR-029). The current main commit checked while this pack was prepared was `c9bbfaf61bd0f7444b1a617876a031c2fba75406`; the admission record explicitly states that the admitted semantics tree has not changed. Re-resolve source authority for later use; do not silently promote a moving branch to a source lock.
++The *current* Strategic Value consumer context is from `Quantum-L9/.github` semantic-foundation **v3.55.0**, admitted by ADR-046 and effective at commit `88f6f96c2c1d7b61d7be3ede05df603f2174110b` (Quantum-L9/.github#349). The SV@2 entries are unchanged at `.github` main `e2e0bab9fbc3da919c63e84d938eea3553b3f7e3`. Re-resolve source authority for later use; do not silently promote a moving branch to a source lock.
+ 
+ - Model: `l9.strategic.value@1` (`l9.source/strategic-value-model@1`).
+ - Global new invariants: **only** `L9-SV-001` and `L9-SV-002`. Other proposed SV IDs were reduced/merged; their applicable semantics survive in the model and assessment contract, not as global invariants.
+ - Assessment contract: `l9.contract/strategic-value-assessment@1`; applies **only** to assessments asserting applicable objective-relative quantitative Strategic Value.
+-- Source projection profile: `l9.projection/strategic-planner-value@1` with output payload `l9.projection.strategic-planner-value/v1`.
+-- Composition profile: `l9.compose/strategic-planner-value@1` with output payload `l9.composed-projection.strategic-planner-value/v1`.
++- Source projection profile: `l9.projection/strategic-planner-value@2` (profile digest `sha256:6e8d62f1…64301b`) with output payload `l9.projection.strategic-planner-value/v2`. It also selects `l9.contract/hard-constraint@1`, `l9.contract/authority-boundary@1` and `l9.contract/projection@1`; its invariants are the `reference_closure` of the selected contracts' `source_invariants`, and its authority model adds `strategic_authority` and `strategic_cognition_authority`.
++- Composition profile: `l9.compose/strategic-planner-value@2` (profile digest `sha256:03720697…d70d23`) with output payload `l9.composed-projection.strategic-planner-value/v2`.
+ - Five source classes: `strategic_value_model`, `vocabulary`, `invariants`, `contracts`, `authority_model`. Each is a separate canonical-source projection; composition preserves each under its own namespace without interpreting or numerically combining them.
++- Binding: `governance/projection-bindings/strategic-planner-value.yaml`; bundle `generated/governance/strategic_planner_value/`, produced by the shared producer and replayed by the shared CI. The skill loads it only for a quantified Strategic Value claim; planner mode does not select it.
++
++**Historical V1.** The v3.32.0 pair (`l9.projection/strategic-planner-value@1`, `l9.compose/strategic-planner-value@1`, ADR-029, effective at `64d8b8598300f94c3201f26866f73be6895dab60`) and its lock `references/strategic-value-admission-lock.json` are kept for historical replay only (`verify_sv_binding.py --historical v1`). V1 is not current law and never a fallback when the current context is blocked.
+ - Composition requires four independently checked provenance coordinates: `source_projection_refs`, `source_projection_digests`, `composition_profile_ref`, and `composition_profile_digest`.
+ 
+ ## Activation and verification
+ 
+-1. Resolve the exact admitted `.github` revision and the actual `l9-semantic-compiler-engine` compatible with the admitted source (post-merge replay records `33e4c5832bf73c7d9b0b70854af011e9582f1ab2` and cross-checks the later byte-equivalent main build). Do not substitute arbitrary local JSON projections.
++1. Resolve the exact admitted `.github` revision and the actual `l9-semantic-compiler-engine` compatible with the admitted source (for V2, the compiler revision recorded in `generated/governance/strategic_planner_value/bundle.lock.json` and in the V2 lock; for historical V1, `33e4c5832bf73c7d9b0b70854af011e9582f1ab2`). Do not substitute arbitrary local JSON projections.
+ 2. Obtain all **five** genuine compiled projection artifacts **and receipts**, plus the composed artifact and its receipt. Retain their original bytes and provenance. Do not generate stand-in PASS receipts.
+ 3. Run `scripts/verify_sv_binding.py --authority-root <pinned-git-checkout> --manifest <real-file-manifest>`. The verifier invokes the *actual canonical compiler's* `CanonicalAuthority`, `verify_projection_artifact`, `verify_projection_receipt`, `verify_composed_projection` and `verify_composed_receipt`; it checks full source coverage, distinct classes, exact projection digests, admitted profile identities, complete receipt criteria, and the release digest lock. The tool refuses to claim `BOUND` if the compiler library, source checkout, or artifacts are missing.
+-4. The portable file manifest format is in `references/strategic-value-binding-manifest.template.json`. The fixed admission digests are in `references/strategic-value-admission-lock.json`. The template is deliberately **not** a receipt and cannot itself activate binding.
++4. The portable file manifest format is in `references/strategic-value-binding-manifest.template.json` (request schema v2; a V1 replay uses request schema v1). The current admission digests are in `references/strategic-value-admission-lock.v2.json`; while its `status` is `pending_…` the verifier refuses with `ADMISSION_LOCK_PRODUCER_DIGESTS_UNRECORDED`, because no qualified producer run has recorded them. The V1 digests stay in `references/strategic-value-admission-lock.json`. The template is deliberately **not** a receipt and cannot itself activate binding.
+ 5. A successful authenticated and current replay allows `CANONICAL_BINDING_VERIFIED` for that exact source and artifact set, not runtime auto-installation or permission to mutate the Strategic Plan. An absent or incomplete bundle must be reported `CANONICAL_BINDING_BLOCKED`.
+ 
+ ## Assessing Strategic Value
+@@ -33,4 +36,7 @@ Only activate this domain-specific assessment contract **when the user is actual
+ 
+ ## Evidence status
+ 
++V2: ADR-046 records candidate rehearsal evidence only (five projection artifacts and the composition `pass` behind the compiler's pending-admission gate). Downstream usability stays Unknown until Foundation relays the downstream-rung PASS for `strategic-planner-value@2` (Quantum-L9/.github#360) and a qualified producer run over admitted inputs fills the V2 lock. Until then the current context is `CANONICAL_BINDING_BLOCKED`.
++
++V1 (historical):
+ The public closeout `docs/evidence/sv-campaign-closeout/final-receipt.yaml` records `SV_CANONICALLY_ADMITTED_AND_VERIFIED`, and post-merge replay reports five passing projections and composition with provenance verification. This is **producer** evidence. It explicitly excludes independent consumer binding. In this skill's preparation environment there is no pinned `.github` Git checkout or available `l9_semantic_compiler` package, nor the original six producer artifact/receipt pairs. Therefore actual consumer replay has not been performed here. No synthetic test may claim otherwise.
+diff --git a/skills/l9-strategic-plan/references/strategic-value-binding-manifest.template.json b/skills/l9-strategic-plan/references/strategic-value-binding-manifest.template.json
+index c44290fc..72b808f9 100644
+--- a/skills/l9-strategic-plan/references/strategic-value-binding-manifest.template.json
++++ b/skills/l9-strategic-plan/references/strategic-value-binding-manifest.template.json
+@@ -1,5 +1,5 @@
+ {
+-  "schema": "l9.planner-strategic-value-binding-request/v1",
++  "schema": "l9.planner-strategic-value-binding-request/v2",
+   "authority_revision": "REPLACE_WITH_EXACT_ADMITTED_SHA",
+   "projections": [
+     {
+diff --git a/skills/l9-strategic-plan/scripts/verify_sv_binding.py b/skills/l9-strategic-plan/scripts/verify_sv_binding.py
+index 512fe51f..cd3eb062 100644
+--- a/skills/l9-strategic-plan/scripts/verify_sv_binding.py
++++ b/skills/l9-strategic-plan/scripts/verify_sv_binding.py
+@@ -4,6 +4,11 @@
+ This script never fabricates receipts or reports a canonical binding from its own
+ unit tests. It delegates semantic replay to l9_semantic_compiler at the exact
+ admitted .github git commit, then applies the pinned admission artifact lock.
++
++Current law is strategic-planner-value@2 (.github v3.55.0, ADR-046). The V1 profile
++(v3.32.0, ADR-029) is historical: it is verified only when explicitly requested with
++``--historical v1`` and its report says ``historical_replay_only``. A blocked current
++verification never falls back to V1.
+ """
+ 
+ from __future__ import annotations
+@@ -14,8 +19,32 @@ import re
+ import sys
+ from pathlib import Path
+ 
+-PROFILE = "l9.projection/strategic-planner-value@1"
+-COMPOSITION = "l9.compose/strategic-planner-value@1"
++GENERATIONS: dict[str, dict[str, object]] = {
++    "v2": {
++        "law_status": "current",
++        "profile": "l9.projection/strategic-planner-value@2",
++        "composition": "l9.compose/strategic-planner-value@2",
++        "release": "v3.55.0",
++        "adr": "ADR-046",
++        "lock_schema": "l9.planner-strategic-value-admission-lock/v2",
++        "manifest_schema": "l9.planner-strategic-value-binding-request/v2",
++        "lock_rel": "references/strategic-value-admission-lock.v2.json",
++    },
++    "v1": {
++        "law_status": "historical_replay_only",
++        "profile": "l9.projection/strategic-planner-value@1",
++        "composition": "l9.compose/strategic-planner-value@1",
++        "release": "v3.32.0",
++        "adr": "ADR-029",
++        "lock_schema": "l9.planner-strategic-value-admission-lock/v1",
++        "manifest_schema": "l9.planner-strategic-value-binding-request/v1",
++        "lock_rel": "references/strategic-value-admission-lock.json",
++    },
++}
++CURRENT_GENERATION = "v2"
++HISTORICAL_GENERATIONS = tuple(g for g in GENERATIONS if g != CURRENT_GENERATION)
++PROFILE = str(GENERATIONS[CURRENT_GENERATION]["profile"])
++COMPOSITION = str(GENERATIONS[CURRENT_GENERATION]["composition"])
+ MODEL = "l9.strategic.value@1"
+ CONTRACT = "l9.contract/strategic-value-assessment@1"
+ SOURCE_CLASSES = frozenset(
+@@ -23,8 +52,8 @@ SOURCE_CLASSES = frozenset(
+ )
+ ADMITTED_INVARIANTS = frozenset({"L9-SV-001", "L9-SV-002"})
+ REPO = "Quantum-L9/.github"
+-MANIFEST_SCHEMA = "l9.planner-strategic-value-binding-request/v1"
+-LOCK_REL = "references/strategic-value-admission-lock.json"
++MANIFEST_SCHEMA = str(GENERATIONS[CURRENT_GENERATION]["manifest_schema"])
++LOCK_REL = str(GENERATIONS[CURRENT_GENERATION]["lock_rel"])
+ 
+ 
+ class BindingBlocked(Exception):
+@@ -45,15 +74,18 @@ def parse_json(path: Path) -> dict:
+     return o
+ 
+ 
+-def read_lock(path: Path | None = None) -> dict:
+-    p = path or Path(__file__).resolve().parents[1] / LOCK_REL
++def generation_spec(generation: str) -> dict[str, object]:
++    need(generation in GENERATIONS, f"UNKNOWN_SV_GENERATION: {generation}")
++    return GENERATIONS[generation]
++
++
++def read_lock(path: Path | None = None, generation: str = CURRENT_GENERATION) -> dict:
++    spec = generation_spec(generation)
++    p = path or Path(__file__).resolve().parents[1] / str(spec["lock_rel"])
+     lock = parse_json(p)
++    need(lock.get("schema") == spec["lock_schema"], "ADMISSION_LOCK_SCHEMA_MISMATCH")
+     need(
+-        lock.get("schema") == "l9.planner-strategic-value-admission-lock/v1",
+-        "ADMISSION_LOCK_SCHEMA_MISMATCH",
+-    )
+-    need(
+-        lock.get("repository") == REPO and lock.get("release") == "v3.32.0",
++        lock.get("repository") == REPO and lock.get("release") == spec["release"],
+         "ADMISSION_LOCK_IDENTITY_MISMATCH",
+     )
+     need(
+@@ -61,10 +93,16 @@ def read_lock(path: Path | None = None) -> dict:
+         "ADMISSION_LOCK_MODEL_CONTRACT_MISMATCH",
+     )
+     need(
+-        lock.get("projection_profile") == PROFILE
+-        and lock.get("composition_profile") == COMPOSITION,
++        lock.get("projection_profile") == spec["profile"]
++        and lock.get("composition_profile") == spec["composition"],
+         "ADMISSION_LOCK_PROFILE_MISMATCH",
+     )
++    # A lock whose producer digests come from no qualified producer run is not a lock; it
++    # blocks rather than verifying anything (PLANNER-SUCC-PRESTAGE §4a fills it).
++    need(
++        not str(lock.get("status", "")).startswith("pending"),
++        "ADMISSION_LOCK_PRODUCER_DIGESTS_UNRECORDED",
++    )
+     need(
+         frozenset(lock.get("new_global_invariants", [])) == ADMITTED_INVARIANTS,
+         "ADMISSION_LOCK_EXPECTS_NONADMITTED_SV_LAWS",
+@@ -88,8 +126,8 @@ def read_lock(path: Path | None = None) -> dict:
+     return lock
+ 
+ 
+-def source_set(manifest: dict) -> dict[str, dict]:
+-    need(manifest.get("schema") == MANIFEST_SCHEMA, "BINDING_REQUEST_SCHEMA_MISMATCH")
++def source_set(manifest: dict, manifest_schema: str = MANIFEST_SCHEMA) -> dict[str, dict]:
++    need(manifest.get("schema") == manifest_schema, "BINDING_REQUEST_SCHEMA_MISMATCH")
+     projections = manifest.get("projections")
+     need(
+         isinstance(projections, list) and len(projections) == 5, "FIVE_SOURCE_PROJECTIONS_REQUIRED"
+@@ -161,27 +199,39 @@ def _load_compiler():
+ 
+ 
+ def verify_binding(
+-    authority_root: Path, manifest_path: Path, *, engine=None, lock_path: Path | None = None
++    authority_root: Path,
++    manifest_path: Path,
++    *,
++    engine=None,
++    lock_path: Path | None = None,
++    generation: str = CURRENT_GENERATION,
+ ) -> dict:
+-    """Only the compiler engine can grant canonical replay; synthetic engines are not proof."""
+-    lock = read_lock(lock_path)
++    """Only the compiler engine can grant canonical replay; synthetic engines are not proof.
++
++    ``generation`` selects the admitted profile pair. Only the current generation is current
++    law; any other is historical replay, and a blocked current run never retries it.
++    """
++    spec = generation_spec(generation)
++    profile_ref = str(spec["profile"])
++    composition_ref = str(spec["composition"])
++    lock = read_lock(lock_path, generation)
+     m = parse_json(manifest_path)
+     need(
+         m.get("authority_revision") == lock["admission_revision"],
+         "AUTHORITY_REVISION_NOT_ADMITTED_RELEASE",
+     )
+-    entries = source_set(m)
++    entries = source_set(m, str(spec["manifest_schema"]))
+     canon_cls, verify_projection, verify_receipt, verify_composition, verify_composed_receipt = (
+         engine or _load_compiler()
+     )
+     try:
+         authority = canon_cls(authority_root, m["authority_revision"], repository=REPO)
+-        profile = authority.resolve_profile(PROFILE)
++        profile = authority.resolve_profile(profile_ref)
+         source_defs = profile.record["sources"]
+         need(set(source_defs) == SOURCE_CLASSES, "CANONICAL_PROFILE_SOURCE_COVERAGE_DRIFT")
+-        cm = authority.resolve_profile(COMPOSITION)
++        cm = authority.resolve_profile(composition_ref)
+         need(
+-            cm.record.get("composes", {}).get("projection_profile") == PROFILE,
++            cm.record.get("composes", {}).get("projection_profile") == profile_ref,
+             "CANONICAL_COMPOSITION_PROFILE_WRONG_INPUT",
+         )
+         need(cm.digest == lock["composition_profile_digest"], "COMPOSITION_PROFILE_DIGEST_DRIFT")
+@@ -226,7 +276,7 @@ def verify_binding(
+             receipt = parse_json((manifest_path.parent / entry["receipt_path"]).resolve())
+             need(artifact.get("source_ref") == src.ref, f"{cls}: SOURCE_IDENTITY_MISMATCH")
+             need(
+-                artifact.get("projection_profile_ref") == PROFILE
++                artifact.get("projection_profile_ref") == profile_ref
+                 and artifact.get("projection_profile_digest") == profile.digest,
+                 f"{cls}: WRONG_PROFILE_OR_DIGEST",
+             )
+@@ -252,7 +302,7 @@ def verify_binding(
+         composed = parse_json((manifest_path.parent / m["composition_artifact_path"]).resolve())
+         receipt = parse_json((manifest_path.parent / m["composition_receipt_path"]).resolve())
+         need(
+-            composed.get("composition_profile", {}).get("ref") == COMPOSITION
++            composed.get("composition_profile", {}).get("ref") == composition_ref
+             and composed.get("composition_profile", {}).get("digest") == cm.digest,
+             "COMPOSITION_PROFILE_BINDING_MISMATCH",
+         )
+@@ -260,7 +310,7 @@ def verify_binding(
+             composed.get("composition_digest") == lock["producer_composition_digest"],
+             "COMPOSITION_DIFFERS_FROM_ADMITTED_PRODUCER_DIGEST",
+         )
+-        expected = {f"{PROFILE}#{c['source_ref']}": c["projection_digest"] for c in artifacts}
++        expected = {f"{profile_ref}#{c['source_ref']}": c["projection_digest"] for c in artifacts}
+         comp_items = composed.get("components")
+         need(
+             isinstance(comp_items, list) and len(comp_items) == 5,
+@@ -301,10 +351,12 @@ def verify_binding(
+     return {
+         "status": "CANONICAL_BINDING_VERIFIED" if engine is None else "SYNTHETIC_ADAPTER_TEST_ONLY",
+         "repository": REPO,
++        "generation": generation,
++        "law_status": spec["law_status"],
+         "admission_release": lock["release"],
+         "admission_revision": lock["admission_revision"],
+-        "projection_profile": PROFILE,
+-        "composition_profile": COMPOSITION,
++        "projection_profile": profile_ref,
++        "composition_profile": composition_ref,
+         "source_projection_count": 5,
+         "projection_receipts_pass": 5,
+         "composition_receipt_pass": 1,
+@@ -328,9 +380,19 @@ def main(argv=None) -> int:
+         required=True,
+         help="Paths of real five projection+receipt pairs and composed artifact+receipt",
+     )
++    p.add_argument(
++        "--historical",
++        choices=HISTORICAL_GENERATIONS,
++        default=None,
++        help="Replay a historical generation; its report is historical_replay_only",
++    )
+     ns = p.parse_args(argv)
+     try:
+-        result = verify_binding(ns.authority_root, ns.manifest.resolve())
++        result = verify_binding(
++            ns.authority_root,
++            ns.manifest.resolve(),
++            generation=ns.historical or CURRENT_GENERATION,
++        )
+         print(json.dumps(result, indent=2, sort_keys=True))
+         return 0
+     except BindingBlocked as e:
+diff --git a/tools/authority/produce_projection_bundle.py b/tools/authority/produce_projection_bundle.py
+index a31ba1ca..17bc5f2d 100644
+--- a/tools/authority/produce_projection_bundle.py
++++ b/tools/authority/produce_projection_bundle.py
+@@ -119,6 +119,14 @@ BUNDLES: dict[str, dict[str, Any]] = {
+         "composition_profile": "l9.compose/strategic-planning-context@2",
+         "output": Path("generated/governance/strategic_planning_context"),
+     },
++    # Strategic Planner numerical Strategic Value role projection (Quantum-L9/.github v3.55.0,
++    # ADR-046), successor of strategic-planner-value@1. skills/l9-strategic-plan loads it only for
++    # a quantified Strategic Value claim (planner-agent doc 05 B5, D3); planner mode does not
++    # select it, so no MODE.yaml names it.
++    "l9.projection/strategic-planner-value@2": {
++        "composition_profile": "l9.compose/strategic-planner-value@2",
++        "output": Path("generated/governance/strategic_planner_value"),
++    },
+ }
+ 
+ # Canonical domain consumer bindings (Quantum-L9/.github ADR-033) this repository materializes,

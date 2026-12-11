@@ -1,0 +1,148 @@
+diff --git a/commands/planner.md b/commands/planner.md
+index 9c3743b6..b864fb1e 100644
+--- a/commands/planner.md
++++ b/commands/planner.md
+@@ -24,7 +24,7 @@ not the default operating plane. Contract: `governance/planner-mode/MODE.yaml`.
+ | `l9.projection/capabilities-dependencies@1` | capability unlocks, feasibility, blocked paths |
+ | `l9.projection/strategic-planning-context@2` | Plan Keeper context (read-only): Plan model, graph, closure, episode, revision candidate |
+ 
+-The six domains are the required set of `l9.domain-consumer-binding/strategic-planner@1`. The
++The six domains are the required set of `l9.domain-consumer-binding/strategic-planner@2`. The
+ Plan Keeper context's declared consumer is `plan_keeper`: reading it confers no Strategic
+ Authority.
+ 
+diff --git a/governance/planner-mode/MODE.yaml b/governance/planner-mode/MODE.yaml
+index f00a6106..542b2db5 100644
+--- a/governance/planner-mode/MODE.yaml
++++ b/governance/planner-mode/MODE.yaml
+@@ -5,8 +5,8 @@
+ #   layer: governance
+ #   owner: governance-control-plane
+ #   status: active
+-#   version: 1.1.0
+-#   updated: 2026-12-05
++#   version: 1.2.0
++#   updated: 2026-12-11
+ # Consumer-local contract for the opt-in planner mode, a sibling of architect mode
+ # (governance/architect-mode/MODE.yaml) and CTO mode (governance/cto-mode/MODE.yaml). It selects
+ # meaning; it is not authority to admit a profile, it grants no permission, and it never
+@@ -44,51 +44,56 @@ activation:
+   skill_presence_alone_activates: false
+   off: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/planner_mode.py off --workspace <workspace>
+ # The domain selection is exactly the required domain set of the canonical consumer binding
+-# l9.domain-consumer-binding/strategic-planner@1 in Quantum-L9/.github
+-# semantics/domain_consumer_bindings.yaml (v3.36.0, ADR-033). Its conditional domains
+-# (contracts-conformance, @2 since v3.46.0, and identity-attribution@1) are not selected: a mode selection has no
+-# conditional form yet. The Plan Keeper context role projection
++# l9.domain-consumer-binding/strategic-planner@2 in Quantum-L9/.github
++# semantics/domain_consumer_bindings.yaml (<RELEASE>, <ADR>), the successor of
++# strategic-planner@1 (v3.36.0, ADR-033), which keeps the same six required domains. Its
++# conditional domains (contracts-conformance@2 and identity-attribution@1, activation
++# explicit_task_requirement) are not selected here: skills/l9-strategic-plan loads them per task
++# (planner-agent doc 05 D3). The Plan Keeper context role projection
+ # l9.projection/strategic-planning-context@2 (v3.35.0, ADR-032) is added read-only; its declared
+ # consumer is plan_keeper and it is the only admitted profile that carries the Plan model, the
+ # Plan graph schema, the affected-closure schema, the planning episode and the revision candidate.
+-# The legacy consumer profiles strategic-planner-value@1 and strategic-planner-interaction@1 and
+-# strategic-metacognition@2 are not selected.
++# The retained role projections strategic-planner-value@2 (numerical Strategic Value, ADR-046)
++# and strategic-planner-interaction@1 (strategic interaction, ADR-030) are not mode selections:
++# the skill loads each only when its task applies (doc 05 B5, D3). strategic-metacognition@2 is
++# not selected.
+ #
+-# The canonical binding's repository_ref and entrypoint are unresolved upstream and its
+-# predecessor migration dispositions are open. Its versioned successor naming
+-# skills/l9-strategic-plan/SKILL.md is a Quantum-L9/.github admission; this contract does not
+-# claim it.
++# strategic-planner@2 binds consumer identity strategic-planner (kept from @1) to
++# l9.repository-registry/global@1#cursor-governance, entrypoint
++# skills/l9-strategic-plan/SKILL.md, skill l9-strategic-plan, at the skill_version that
++# SKILL.md metadata.version declares. Its admission is Quantum-L9/.github's decision, recorded
++# there; this contract consumes it and claims nothing beyond it.
+ selection:
+   owner: repository owner
+   status: complete
+   basis:
+-    - l9.domain-consumer-binding/strategic-planner@1
++    - l9.domain-consumer-binding/strategic-planner@2
+     - l9.projection/strategic-planning-context@2
+   projections:
+     - ref: l9.projection/strategic-value@1
+       binding: governance/projection-bindings/strategic-value.yaml
+       required: true
+-      basis: l9.domain-consumer-binding/strategic-planner@1 requires
++      basis: l9.domain-consumer-binding/strategic-planner@2 requires
+     - ref: l9.projection/architecture@1
+       binding: governance/projection-bindings/architecture.yaml
+       required: true
+-      basis: l9.domain-consumer-binding/strategic-planner@1 requires
++      basis: l9.domain-consumer-binding/strategic-planner@2 requires
+     - ref: l9.projection/signals@1
+       binding: governance/projection-bindings/signals.yaml
+       required: true
+-      basis: l9.domain-consumer-binding/strategic-planner@1 requires
++      basis: l9.domain-consumer-binding/strategic-planner@2 requires
+     - ref: l9.projection/governance@1
+       binding: governance/projection-bindings/governance.yaml
+       required: true
+-      basis: l9.domain-consumer-binding/strategic-planner@1 requires
++      basis: l9.domain-consumer-binding/strategic-planner@2 requires
+     - ref: l9.projection/evidence-provenance@1
+       binding: governance/projection-bindings/evidence-provenance.yaml
+       required: true
+-      basis: l9.domain-consumer-binding/strategic-planner@1 requires
++      basis: l9.domain-consumer-binding/strategic-planner@2 requires
+     - ref: l9.projection/capabilities-dependencies@1
+       binding: governance/projection-bindings/capabilities-dependencies.yaml
+       required: true
+-      basis: l9.domain-consumer-binding/strategic-planner@1 requires
++      basis: l9.domain-consumer-binding/strategic-planner@2 requires
+     - ref: l9.projection/strategic-planning-context@2
+       binding: governance/projection-bindings/strategic-planning-context.yaml
+       required: true
+diff --git a/ops/autonomy/planner_mode.py b/ops/autonomy/planner_mode.py
+index 5fd02663..a1706b21 100644
+--- a/ops/autonomy/planner_mode.py
++++ b/ops/autonomy/planner_mode.py
+@@ -1,9 +1,10 @@
+ #!/usr/bin/env python3
+ """Planner mode — opt-in, session-bound binding of the strategic-planning projections.
+ 
+-Binds the six required domain projections of l9.domain-consumer-binding/strategic-planner@1
++Binds the six required domain projections of l9.domain-consumer-binding/strategic-planner@2
+ (strategic-value, architecture, signals, governance, evidence-provenance,
+-capabilities-dependencies; Quantum-L9/.github v3.36.0, ADR-033) plus the Plan Keeper context
++capabilities-dependencies; Quantum-L9/.github <RELEASE>, <ADR>; the set is unchanged from @1,
++v3.36.0, ADR-033) plus the Plan Keeper context
+ role projection l9.projection/strategic-planning-context@2 (v3.35.0, ADR-032), read-only. A
+ sibling of architect mode and CTO mode; it drives skills/l9-strategic-plan and never confers
+ Strategic Authority over the Plan.
+diff --git a/skills/l9-strategic-plan/SKILL.md b/skills/l9-strategic-plan/SKILL.md
+index 440e2040..b00e7006 100644
+--- a/skills/l9-strategic-plan/SKILL.md
++++ b/skills/l9-strategic-plan/SKILL.md
+@@ -18,7 +18,7 @@ Reason over the supplied plan and actual governing sources, never a memorized ve
+ ## Skill ownership, identity and binding (L9 only)
+ The **skill** source of truth is `Quantum-L9/Cursor-Governance/skills/l9-strategic-plan/` once the operator registers and publishes this pack. The installed ChatGPT instance is a versioned distribution, never an independent source owner. The **strategic semantics** remain canonical in `Quantum-L9/.github`; the **Strategic Plan** itself retains its separately established Plan Keeper and admission authority. Do not transfer that authority to the skill repository, a composed projection or Memory.
+ 
+-At each consequential L9 episode, resolve and pin current repo/skill bytes, canonical `.github` revision, plan version, and applicable consumer projection. Read [consumer binding and projection](references/l9-consumer-binding.md). The previous `l9.domain-consumer-binding/strategic-planner@1` is admitted but **blocked**, and it names the old skill identity. Do not claim it has become active because this new skill folder exists. Treat its future registered successor, actual compiler artifacts/receipts and consumer replay as separately required gates. No model-generated YAML, copied profile text, or synthetic test is a verified projection.
++At each consequential L9 episode, resolve and pin current repo/skill bytes, canonical `.github` revision, plan version, and applicable consumer projection. Read [consumer binding and projection](references/l9-consumer-binding.md). This skill's canonical consumer binding is `l9.domain-consumer-binding/strategic-planner@2` (successor of the blocked `@1`; consumer identity `strategic-planner`, entrypoint this file at `metadata.version`), consumed through planner mode (`governance/planner-mode/MODE.yaml`). Admission of `@2` is not activation: the bundle `generated/governance/domain_bindings/strategic_planner/`, its compiler artifacts/receipts and consumer replay remain separately required gates. No model-generated YAML, copied profile text, or synthetic test is a verified projection.
+ 
+ When bundle, source revision, or consumer identity cannot be verified, report **`L9_DOMAIN_BINDING_BLOCKED`** for claims depending on that bundle. Continue ordinary planning as clearly advisory only with independently accessible evidence; never downgrade a consequential canonical claim into an unlabelled guess. Cursor-Governance `l9-plan` and `l9-plan-simple` remain *execution* planners, not aliases of this skill. Do not invoke them as a replacement binding.
+ 
+diff --git a/tools/authority/produce_projection_bundle.py b/tools/authority/produce_projection_bundle.py
+index 17bc5f2d..9049b1e2 100644
+--- a/tools/authority/produce_projection_bundle.py
++++ b/tools/authority/produce_projection_bundle.py
+@@ -139,6 +139,11 @@ BINDINGS: dict[str, dict[str, Any]] = {
+     "l9.domain-consumer-binding/coding-agent@1": {
+         "output": Path("generated/governance/domain_bindings/coding_agent"),
+     },
++    # Planner consumer binding (Quantum-L9/.github <RELEASE>, <ADR>), successor of
++    # strategic-planner@1; consumed by planner mode (governance/planner-mode/MODE.yaml).
++    "l9.domain-consumer-binding/strategic-planner@2": {
++        "output": Path("generated/governance/domain_bindings/strategic_planner"),
++    },
+ }
+ # No producer revision exposes composition of a binding's domain set (the compatibility and
+ # provenance contracts); .github v3.36.0 records it as an open blocker. The lock says so instead
