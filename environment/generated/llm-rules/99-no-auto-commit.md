@@ -58,4 +58,12 @@ Raw push: "push", "push it", "git push", "push to origin".
 `make pr` / `l9 pr` is the finish path after L4 release, not an ask phrase.
 Commit does not need a phrase.
 
+## Swarm-child finish (2026-12-11) — amends precedence item 3 for swarm children only
+
+A CTO swarm child finishes with `authorize-release` then
+`PR_REMEDIATE=1 make pr` / `PR_REMEDIATE=1 l9 pr`, explicitly; `=0` or unset
+is refused for children (operator rulings M-DIR-CG-61 and M-ANS-CG-63, "I meant
+1 for both"; `48-make-pr-remediation` § "CTO swarm children publish with
+remediation on"). CTO and master publishes are unchanged. Local commit duty is unchanged.
+
 <!-- generated-from: rules/99-no-auto-commit.mdc; do-not-edit -->

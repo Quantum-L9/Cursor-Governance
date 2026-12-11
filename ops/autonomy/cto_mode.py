@@ -22,15 +22,16 @@ Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch r
 
 launch-spec takes the child's brief (``--brief <path>``, lane E3). A coding-agent launch is
 refused unless the brief is complete: a builder brief carries a ``## PUBLISH`` step naming
-``PR_REMEDIATE=0 make pr`` (or ``l9 pr``) and a ``## SPEC`` section that names the CTO's
-lane spec (a ``.md`` path, the file the lane's pull request carries beside the code) and
-carries at least one non-placeholder list item, an acceptance criterion (decisions
-AUDIT-FLOW, SPEC-IN-PR). Anything less is refused ``BRIEF_SPEC_ACCEPTANCE_MISSING``. Who
-wrote the criteria is not checked, and a ``## AUDITOR ACCEPTANCE`` list no longer satisfies
-it. ``Brief-Kind: auditor`` is exempt; ``Brief-Kind: docs`` is exempt while every write path
-named in ``## WRITE PATHS`` is documentation: every path on every line of the section,
-whatever the list marker (``-``, ``*``, ``+``, ``1.``), several to a line, and under its
-``###`` sub-headings, with none at all refused. The section is every ``## WRITE PATHS``
+``PR_REMEDIATE=1 make pr`` (or ``l9 pr``; ``=0`` or unset is refused) and a ``## SPEC``
+section that names the CTO's lane spec (a ``.md`` path, the file the lane's pull request
+carries beside the code) and carries at least one non-placeholder list item, an
+acceptance criterion (decisions AUDIT-FLOW, SPEC-IN-PR). Anything less is refused
+``BRIEF_SPEC_ACCEPTANCE_MISSING``. Who wrote the criteria is not checked, and a
+``## AUDITOR ACCEPTANCE`` list no longer satisfies it. ``Brief-Kind: auditor`` is exempt;
+``Brief-Kind: docs`` is exempt while every write path named in ``## WRITE PATHS`` is
+documentation: every path on every line of the section, whatever the list marker (``-``,
+``*``, ``+``, ``1.``), several to a line, and under its ``###`` sub-headings, with none at
+all refused. The section is every ``## WRITE PATHS``
 heading however decorated (``## WRITE PATHS:``, ``## **Write paths**``). On a line with code
 spans the spans and the path-shaped bare tokens are paths; on a list item or line without
 code spans every word is a path, so an extension-less ``Makefile`` cannot pass as prose. An
@@ -235,7 +236,12 @@ def is_acceptance_criterion(item: str) -> bool:
     return any(word and word not in ignored for word in words)
 
 
-_PUBLISH_STEP = re.compile(r"PR_REMEDIATE=0[ \t]+(?:make|l9)[ \t]+pr\b")
+#: PUBLISH-REMEDIATE-ON (operator rulings M-DIR-CG-61 and M-ANS-CG-63, "I meant 1 for both"):
+#: a child publishes with remediation on, explicitly. ``PR_REMEDIATE=1 make pr`` (or
+#: ``l9 pr``) is the one accepted step; a PUBLISH section that names ``PR_REMEDIATE=0``
+#: (or any value but 1) or leaves it unset is refused ``BRIEF_PUBLISH_STEP_MISSING``.
+_PUBLISH_STEP = re.compile(r"(?<![\w=])PR_REMEDIATE=1[ \t]+(?:make|l9)[ \t]+pr\b")
+_PUBLISH_REMEDIATE_NOT_ON = re.compile(r"PR_REMEDIATE=(?!1(?!\w))")
 #: A Markdown list marker: ``-``, ``*``, ``+`` or an ordered ``1.`` / ``1)``.
 _LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])(?:[ \t]+|$)")
 _CODE_SPAN = re.compile(r"`([^`]*)`")
@@ -372,7 +378,8 @@ def judge_brief(text: str) -> tuple[str | None, str]:
     specs, criteria = _spec_acceptance(_section_with_subsections(text, "SPEC"))
     if not specs or not criteria:
         return "BRIEF_SPEC_ACCEPTANCE_MISSING", kind
-    if not _PUBLISH_STEP.search("\n".join(sections.get("PUBLISH", []))):
+    publish = "\n".join(sections.get("PUBLISH", []))
+    if not _PUBLISH_STEP.search(publish) or _PUBLISH_REMEDIATE_NOT_ON.search(publish):
         return "BRIEF_PUBLISH_STEP_MISSING", kind
     return None, kind
 
@@ -502,7 +509,8 @@ REFUSAL_EXPECTED = {
         "is a concrete acceptance criterion (no TODO/TBD/n/a/deferral)"
     ),
     "BRIEF_PUBLISH_STEP_MISSING": (
-        "a '## PUBLISH' section naming 'PR_REMEDIATE=0 make pr' (or 'PR_REMEDIATE=0 l9 pr')"
+        "a '## PUBLISH' section naming 'PR_REMEDIATE=1 make pr' (or 'PR_REMEDIATE=1 l9 pr'), "
+        "with no PR_REMEDIATE=0 or other value"
     ),
 }
 
@@ -1390,7 +1398,7 @@ class CtoMode(ProjectionMode):
             help=(
                 "launch-spec: the child's brief (Markdown). A coding-agent launch needs a complete "
                 "one: Brief-Kind builder (the default) carries a ## PUBLISH step with "
-                "PR_REMEDIATE=0 make pr and a ## SPEC naming the lane spec (.md) with at least one "
+                "PR_REMEDIATE=1 make pr and a ## SPEC naming the lane spec (.md) with at least one "
                 "acceptance criterion; auditor is exempt; docs writes docs only. "
                 "--role auditor needs a Brief-Kind: auditor brief"
             ),
