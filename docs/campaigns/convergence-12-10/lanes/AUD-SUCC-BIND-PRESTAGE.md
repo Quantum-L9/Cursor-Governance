@@ -8,6 +8,14 @@ the triggers in §4. This lane authors no admission decision (L9-PROMOTION-001;
 The patch carries the successor's decision record as a commented template, the pattern lane
 AUTO-REBIND-PRESTAGE set ([`AUTO-REBIND-PRESTAGE.md`](AUTO-REBIND-PRESTAGE.md) D2, #1913).
 
+**REBIND (CTO, 2026-12-11 02:33Z):** B12 r2 merged as
+`Quantum-L9/l9-semantic-compiler-engine#176`, merge commit
+`5226b027546ae3b4693d594421e7fb53ed506583` on compiler main. The patch now also carries the
+`generated/governance/auditor_execution/` bundle, regenerated through the producer with that
+compiler at `.github` `88f6f96c` and verified (§3). The binding stays on HOLD: qualification
+waits on Foundation's PASS for the `.github#360` downstream rung (trigger (a)), and on the R3
+question in §3.
+
 **Authority:** master CTO overnight sprint (2026-12-11 02:03Z) lane brief AUD-SUCC-BIND-PRESTAGE,
 after `.github#360` merged (`6c3b93ce`). The legacy auditor stays suspended. The architecture is
 frozen except for this successor work. No PEC; `.github` is read-only.
@@ -46,9 +54,10 @@ wrote the same `@2` digest into its rehearsal lock (§3).
 
 ## 2. What the patch changes
 
-`rebind.patch`: base Cursor-Governance `ff91fa7d18ac`, 6 files, +56/−29, sha256
-`3d6d1740f87e8738321a12284cad41d80e1fee01e90b6b06acbe97b33708fa51`. `git apply --check`
-passes on this branch.
+`rebind.patch`: base Cursor-Governance `ff91fa7d18ac`, 13 files, +354/−149, sha256
+`2cbfa1c64fdbfe19a3c8e06d35ffec76ab6889dce84c299577830fce24d1c3d4`. `git apply --check`
+passes on this branch. The six code and config hunks are identical to the first version
+(`3d6d1740…`, before REBIND). The seven added files are the regenerated bundle.
 
 | F-AUD-EXEC row | File | Change |
 |---|---|---|
@@ -58,7 +67,7 @@ passes on this branch.
 | authority binding | `governance/authority-bindings/auditor-execution.yaml` | `profile_ref` `@2`, `profile_digest` `aae9b046…`, `admitted_revision` `88f6f96c`, `PRE-ADMISSION PIN` comment, version `2.0.0-candidate`. The `@1` decision record stays as history. The `@2` decision record is a commented template (D2). `profile_class`, `profile_consumer` and `source_classes` are unchanged: `@2` declares the same three classes in the same order. |
 | producer registry | `tools/authority/produce_projection_bundle.py:71` | `BUNDLES` key `auditor-execution@1` → `@2`, same output directory. |
 | trusted replay | `.github/workflows/l9-projection-bundle-trusted-replay.yml:84-85` | Matrix profile `@2` for bundle `auditor_execution`. |
-| bundle | `generated/governance/auditor_execution/` | **Not in the patch.** It is regenerated through the producer at trigger (b) (AUD:95, AUD:488, AUD:500). |
+| bundle | `generated/governance/auditor_execution/` (lock, 3 projections, 3 receipts) | Regenerated through the existing producer, not by hand (AUD:95, AUD:488, AUD:500): `auditor-execution@2`, authority `88f6f96c`, compiler `5226b027` (0.20.0). §3 gives the command, the `--check` result and the verifier result. |
 
 Unchanged on purpose:
 - **F-AUD-DCB rows.** `skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml`,
@@ -101,9 +110,10 @@ applies at trigger (b). Each keeps its assertion's strength, and none is removed
   compiler revision, compiler version)`. For a successor, the test asserts that its binding holds
   one `admit` record for the lock's exact digest at that revision. It then compares the lock's
   `authority.revision`, `producer.revision` and `producer.version` with the entry, in place of
-  the global pins. For `auditor-execution@2`: `88f6f96c…`,
-  `governance/authority-bindings/auditor-execution.yaml`, the B12 (or v0.21.0) commit, and the
-  version that commit reports. Every other bundle keeps the global pins.
+  the global pins. For `auditor-execution@2`: `88f6f96c2c1d7b61d7be3ede05df603f2174110b`,
+  `governance/authority-bindings/auditor-execution.yaml`,
+  `5226b027546ae3b4693d594421e7fb53ed506583`, `0.20.0` (the patch's bundle). At v0.21.0 these
+  become the tag's commit and `0.21.0`. Every other bundle keeps the global pins.
 
 ## 3. Producibility (exact commands and results)
 
@@ -129,12 +139,52 @@ PATH=venv-<n>/bin:$PATH venv-<n>/bin/python tools/authority/produce_projection_b
 | pinned (every bundle lock today) | `eeac5d28f9f1a44e72287190b9087d06aeb4d574` | 0.10.0 | exit 3, `typed_failure: l9.semantic-compiler.error/INVALID_PROFILE` | exit 3, same |
 | `c45df60` | `c45df60d65e647424a8e17a04a0c981df3264cdf` | 0.20.0 | exit 3, `typed_failure: l9.semantic-compiler.error/UNKNOWN_SEMANTIC_OPERATOR` | exit 3, same |
 | main (v0.20.0 + #170) | `00310d56b1c53825fa1f7ecc06286d592c43d1aa` | 0.20.0 | exit 3, `UNKNOWN_SEMANTIC_OPERATOR` | exit 3, same |
-| B12, **not merged**: branch `claude/sce-repin-v3-55-r2` | `78fb032987a19e3e4a42e79f10e7c00f5e5dad73` | 0.20.0 | exit 0, bundle written | exit 0, bundle written |
+| B12 branch head (before merge): `claude/sce-repin-v3-55-r2` | `78fb032987a19e3e4a42e79f10e7c00f5e5dad73` | 0.20.0 | exit 0, bundle written | exit 0, bundle written |
+| **B12 merged**: #176 merge on compiler main | `5226b027546ae3b4693d594421e7fb53ed506583` | 0.20.0 | not run (see D7) | exit 0, bundle written; `--check` exit 0 |
 
-- **B12 has not merged.** Compiler main is `00310d56`. The newest tag is `v0.20.0`, and no
-  `v0.21.0` exists. The B12 row is a rehearsal of the in-flight branch, not a pin: trusted
-  replay accepts only a compiler pin that is an ancestor of compiler `origin/main`
+- **First pass (02:10Z): B12 had not merged.** Compiler main was `00310d56`. The branch-head
+  row was a rehearsal, never a pin. Trusted replay accepts only a compiler pin that is an
+  ancestor of compiler `origin/main`
   (`.github/workflows/l9-projection-bundle-trusted-replay.yml:207-211`).
+- **After REBIND (02:35Z): B12 merged.** Compiler `origin/main` is `5226b027`, and
+  `git merge-base --is-ancestor 5226b027… origin/main` holds. The newest tag is still `v0.20.0`,
+  and the compiler reports version `0.20.0`. The bundle it produced is byte-identical to the
+  branch-head rehearsal except `producer.revision`.
+
+Command that produced the patch's bundle (from a clone of this branch with the patch's code
+hunks applied, so `--profile` accepts `@2`; `venv-b12merge` is an isolated venv with
+`pip install "pyyaml>=6.0,<7" ./comp-b12merge` at `5226b027`):
+
+```bash
+PATH=venv-b12merge/bin:$PATH venv-b12merge/bin/python tools/authority/produce_projection_bundle.py \
+  --profile l9.projection/auditor-execution@2 --authority-root auth \
+  --authority-revision 88f6f96c2c1d7b61d7be3ede05df603f2174110b \
+  --compiler-revision 5226b027546ae3b4693d594421e7fb53ed506583 \
+  --compiler l9-semantic-compiler --output generated/governance/auditor_execution
+# wrote generated/governance/auditor_execution            (exit 0)
+# same command + --check:
+# projection bundle l9.projection/auditor-execution@2 is current at 88f6f96c2c1d7b61d7be3ede05df603f2174110b   (exit 0)
+```
+
+Verification with the existing verifier: the binding's declared verifier is the shared
+`verify_profile_bundle`, run by auditor mode under the auditor's own profile spec
+(`auditor_mode.verify`, the G1 path). `auditor_execution` has no row in the
+`l9-projection-bundle-verify.yml` matrix (`:94-97`) today, so auditor mode is where it runs:
+
+```bash
+.venv/bin/python ops/autonomy/auditor_mode.py on --workspace <ws> \
+  --authority-root "$HOME/.l9/authority/.github" --session-id <s>
+# l9.projection/auditor-execution@2: UNVERIFIED
+#   "no admission decision for ['l9.projection/auditor-execution@2'] in the binding"
+# l9.projection/pr-audit@1: ADMITTED_AND_CURRENT
+```
+
+`UNVERIFIED` with that reason is reached only after the bundle passes. The classifier
+(`ops/scripts/coding_projection_status.py:213-247`) first runs `verify_bundle`, which checks the
+lock, pin, profile class and digest, declared sources in order, producer role, component bytes,
+envelope, provenance and receipts. It then runs `material_change`, which shows the bundle is
+current at authority main `e2e0bab9`. Only then does it resolve admission, which is the held
+decision record. That is the expected HOLD state.
 - **No pending-admission flag.** Every run passed only the flags shown. The producer was not
   changed. The compiler's `--pending-admission-gate` option belongs to the implementation-IR
   `ib` subcommand, which the producer does not call.
@@ -150,7 +200,8 @@ PATH=venv-<n>/bin:$PATH venv-<n>/bin/python tools/authority/produce_projection_b
 
 ### Rehearsal of the qualified state
 
-This branch plus the patch, the B12 bundle at `88f6f96c` and the decision template filled in
+This branch plus the patch, the B12 branch-head bundle at `88f6f96c` (whose projections and
+receipts are byte-identical to the merged-compiler bundle) and the decision template filled in
 (scratch clone only): `auditor_mode.py on --authority-root $HOME/.l9/authority/.github` returns
 `BLOCKED`, with
 `l9.projection/auditor-execution@2 is not admitted: ADMISSION_AUTHORITY_NOT_ACCEPTED`. The
@@ -162,9 +213,10 @@ grandfather list (`:1855`) is shrink-only, so it is not a route. **Open CTO ques
 Foundation-side Status record, or an R3 change in the shared verifier (another lane). Until it
 is answered, trigger (a) cannot make `/auditor` ACTIVE. This is independent of B12.
 
-Patch only (bundle not regenerated): `BLOCKED`, `PROFILE_REF_MISMATCH: the bundle lock pins
-l9.projection/auditor-execution@1, not this binding's l9.projection/auditor-execution@2`. This
-is fail-closed as intended. `pr-audit@1` stays ADMITTED_AND_CURRENT. `ROLE_UNKNOWN: auditor`
+First version of the patch (code only, before REBIND, bundle not regenerated): `BLOCKED`,
+`PROFILE_REF_MISMATCH: the bundle lock pins l9.projection/auditor-execution@1, not this binding's
+l9.projection/auditor-execution@2`. This is fail-closed as intended; the current patch carries
+the bundle. `pr-audit@1` stays ADMITTED_AND_CURRENT. `ROLE_UNKNOWN: auditor`
 (org-policy role) also appears on unpatched main, where the mode is ACTIVE.
 
 ## 4. Steps per trigger
@@ -179,14 +231,16 @@ Run each step only after its trigger. Every regeneration goes through the produc
    `admission.decisions`, set `decided_at` and the PASS date, and drop the `PRE-ADMISSION`
    comments and `-candidate`. Prerequisite: the R3 question in §3 is resolved. Otherwise the
    record is refused `ADMISSION_AUTHORITY_NOT_ACCEPTED`.
-3. The binding is now admitted-in-record but still `PROFILE_REF_MISMATCH` until (b) or (c).
-   Do not publish a half state: hold the branch until (b) or (c) is also met, then continue
-   there.
+3. Since (b) is already in the patch, continue directly with (b)-3 and (b)-4.
 
-**(b) B12 merges on `l9-semantic-compiler-engine` main as `<B12>`.**
+**(b) B12 merges on `l9-semantic-compiler-engine` main as `<B12>`. DONE:
+`<B12>` = `5226b027546ae3b4693d594421e7fb53ed506583`, `<VER>` = `0.20.0`.** Steps 1 and 2 are
+done and their result is in the patch. Steps 3 and 4 run at trigger (a).
 1. Confirm `git merge-base --is-ancestor <B12> origin/main` in the compiler and the version it
    reports (`<VER>`).
-2. Regenerate through the producer, with authority at the admitted revision:
+2. Regenerate through the producer, with authority at the admitted revision. Before applying
+   the patch, re-run this with `--check` against the current authority main; exit 0 means the
+   patch's bundle is still current:
 
    ```bash
    python tools/authority/produce_projection_bundle.py \
@@ -204,9 +258,11 @@ Run each step only after its trigger. Every regeneration goes through the produc
    as two calls. CI's bundle verify and trusted replay run against `88f6f96c` and `<B12>`.
 
 **(c) v0.21.0 is released (`<V21>` = the tag's commit).**
-1. Re-pin: run the (b)-2 command with `--compiler-revision <V21>` from a venv installed at
-   `<V21>`. Only `producer.revision` / `producer.version` change, plus any projection bytes the
-   release changes. Check with `--check`.
+1. Re-pin to compiler v0.21.0 at release (CTO REBIND): run the (b)-2 command with
+   `--compiler-revision <V21>` from a venv installed at `<V21>`. Projection and receipt bytes are
+   expected to be identical. Only `producer.revision` and `producer.version` in
+   `bundle.lock.json` should change, as they did between `78fb0329` and `5226b027`. Any other
+   byte that changes is a finding to record, not to accept silently. Check with `--check`.
 2. Update `SUCCESSORS` to `<V21>` / `0.21.0`. If (b) was skipped, also do (b)-3.
 3. Run the §5 targeted tests, then `make pr` as in (b)-4.
 
@@ -223,9 +279,11 @@ tests/test_extract_bundle_data.py`. These are the suites that reference the audi
 auditor bundle, `BUNDLES` or the replay matrix. Full suite NOT RUN (gate; CI owns it).
 
 - **This branch** (patch not applied): 329 passed, 0 failed.
-- **Patch applied on `ff91fa7d`:** 319 passed, 10 failed. The same 10 fail with the B12 bundle
-  and the filled decision record added. None of them is caused by the patch's own code. Each is
-  a pin inside an auditor-authored test (§2) or the bundle regeneration:
+- **Current patch (code and the `5226b027` bundle) applied on `ff91fa7d`:** 319 passed,
+  10 failed. The first, code-only patch gave the same 10, as did that patch with the branch-head
+  bundle and the filled decision record. None of them is caused by the patch's own code. Each is
+  a pin inside an auditor-authored test (§2). Where the table below says "(b)-2", the bundle
+  half is now in the patch, and only the pin move remains:
 
 | Test | Cause | Clears at |
 |---|---|---|
@@ -256,6 +314,17 @@ the patch applied.
 - **D4 — coordinates only.** Skill dependency and integration (MODE.yaml `depends_on_skill`,
   `/auditor` "invokes no skill") wait on F-AUD-DCB and lane AUD-SUCC-SKILL.
 - **D5 — test pins as a spec, not a hunk.** The two affected tests are auditor-authored (§2).
-- **D6 — B12 tried as an unmerged branch.** The brief asks for the B12 SHA "if merged". It has
-  not merged, so the branch head was tried as a rehearsal only and is recorded as such. It pins
-  nothing.
+- **D6 — B12 tried as an unmerged branch first.** The brief asks for the B12 SHA "if merged".
+  At the first pass it had not merged, so the branch head was tried as a rehearsal only. After
+  REBIND, the merged `5226b027` is the patch's pin.
+- **D7 — regenerated at `88f6f96c`, not `6c3b93ce`.** The CTO's REBIND allows either. The
+  binding's `admitted_revision` and the decision record name the ADR-046 merge `88f6f96c`. The
+  G28 successor check and the sibling-shape test require the lock's `authority.revision` to
+  equal it. `git diff 88f6f96c 6c3b93ce -- semantics/` is empty: #360 changed the `.github`
+  admission verifier, its tests and the FND-L4 lane record, so no selected source, profile or
+  schema differs. The first pass's bundles at the two revisions differed only in
+  `authority.revision` (§3). `6c3b93ce` is therefore not
+  required, and pinning it would split the lock from the admission record. `--check` at
+  `88f6f96c` passes, and the verifier finds the bundle current at main `e2e0bab9`.
+- **D8 — the bundle in the patch, the binding on HOLD.** Per the REBIND, the patch carries
+  the regenerated bundle. Nothing is applied to the committed tree until trigger (a).
