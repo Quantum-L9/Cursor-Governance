@@ -17,6 +17,9 @@ more:
   records   read this campaign's notices, decisions, verdicts and hold back
   adopt     a successor CTO takes this campaign's claim over from the session its
             campaign.json records as ``adopted_from`` (MODE.yaml handoff)
+  reclaim   take an orphaned claim over from a session that no longer exists: needs the
+            verbatim not-found evidence for it AND a master or operator adoption record
+            (directive id plus digest); both are recorded in the claim's ``reclaims``
   adopt-lanes  a reporting CTO moves named lanes of its master's claim into its own
             existing campaign; the master is the one its role record reports to
   gate-change  compare the base branch's required gates (status checks and required
@@ -65,6 +68,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import fnmatch
+import hashlib
 import json
 import re
 import shutil
@@ -118,6 +122,55 @@ _FENCE = re.compile(r"```json\s*\n(.*?)\n```", re.DOTALL)
 
 class ClaimsError(RuntimeError):
     """A registry operation that must not proceed. Nothing was written."""
+
+
+# ---------------------------------------------------------------------------
+# session identity (CTO-CAMPAIGN-LEDGER)
+# ---------------------------------------------------------------------------
+
+
+def canonical_session(session: str) -> str:
+    """The one identity registry ownership compares: the cross-session form ``session_<x>``.
+
+    A cloud session is spelled three ways: ``session_<x>`` (what get_session, send_message
+    and every other cross-session tool name it), ``cse_<x>`` (its own
+    CLAUDE_CODE_REMOTE_SESSION_ID) and its host-local session id. ``cse_<x>`` maps to
+    ``session_<x>`` by construction. A local id maps only when it is this process's own
+    (``session_role.current_session_id``) and this host exposes its remote id
+    (``session_role.remote_session_id``); another session's local id is never guessed and
+    stays as it is (L9-UNKNOWN-001). Anything else is returned stripped and unchanged.
+    """
+    raw = (session or "").strip()
+    if raw.startswith("session_"):
+        return raw
+    if raw.startswith("cse_") and len(raw) > len("cse_"):
+        return "session_" + raw[len("cse_") :]
+    if raw:
+        import session_role  # noqa: PLC0415 - sibling module
+
+        remote = session_role.remote_session_id()
+        if remote and raw in _local_ids(session_role):
+            return remote
+    return raw
+
+
+def _local_ids(session_role: Any) -> set[str]:
+    """Every local id this process answers to (the hook payload id and its env spellings)."""
+    import os  # noqa: PLC0415 - only the identity check reads the environment
+
+    ids = {session_role.current_session_id()}
+    for name in session_role.SESSION_ENVS:
+        value = os.environ.get(name, "").strip()
+        if value and value != "default":
+            ids.add(value)
+    ids.discard("")
+    return ids
+
+
+def same_session(left: str, right: str) -> bool:
+    """True when both spellings name one session (compared in the cross-session form)."""
+    a, b = canonical_session(left), canonical_session(right)
+    return bool(a) and a == b
 
 
 # ---------------------------------------------------------------------------
@@ -423,7 +476,7 @@ def _own_comment(comments: list[Comment], campaign: str) -> Comment | None:
 
 def _require_owner(comment: Comment, session: str) -> dict[str, Any]:
     assert comment.doc is not None
-    if comment.doc["cto_session"] != session:
+    if not same_session(comment.doc["cto_session"], session):
         raise ClaimsError(
             f"registry comment {comment.id} for campaign {comment.doc['campaign']} belongs "
             f"to cto_session {comment.doc['cto_session']}, not {session}; "
@@ -464,7 +517,7 @@ def _new_doc(campaign: str, session: str, repo: str, base: str, now: str) -> dic
     return {
         "schema": CLAIMS_SCHEMA,
         "campaign": campaign,
-        "cto_session": session,
+        "cto_session": canonical_session(session),
         "repo": repo,
         "base": base,
         "lanes": [],
@@ -637,7 +690,7 @@ def _release_superseded(
     successor = _own_comment(load_comments(rest, repo, issue), superseded_by)
     if successor is None or successor.doc is None:
         raise ClaimsError(f"superseding campaign {superseded_by} has no claim on {repo}")
-    if successor.doc["cto_session"] != session:
+    if not same_session(successor.doc["cto_session"], session):
         raise ClaimsError(
             f"SUPERSEDING_CAMPAIGN_NOT_THIS_SESSION: {superseded_by} is held by "
             f"{successor.doc['cto_session']}, not {session}"
@@ -1138,13 +1191,13 @@ def adopt(
     """
     if not from_session.strip():
         raise ClaimsError("adopt needs --from, the session the claim is handed over from")
-    if from_session == session:
+    if same_session(from_session, session):
         raise ClaimsError(f"adopt --from {from_session} names the calling session itself")
     if campaign_record.get("campaign") != campaign:
         raise ClaimsError(
             f"campaign record is for {campaign_record.get('campaign')!r}, not {campaign}"
         )
-    if campaign_record.get("cto_session") != session:
+    if not same_session(str(campaign_record.get("cto_session") or ""), session):
         raise ClaimsError(
             f"campaign record names cto_session {campaign_record.get('cto_session')!r}, "
             f"not the calling session {session}"
@@ -1155,7 +1208,7 @@ def adopt(
             f"campaign {campaign} records no adoption; run `cto_campaign.py adopt --from "
             f"{from_session}` first"
         )
-    if recorded != from_session:
+    if not same_session(str(recorded), from_session):
         raise ClaimsError(
             f"campaign {campaign} records adopted_from {recorded}, not {from_session}"
         )
@@ -1165,16 +1218,20 @@ def adopt(
         raise ClaimsError(f"campaign {campaign} has no claim on {repo}; nothing to adopt")
     assert comment.doc is not None
     owner = comment.doc["cto_session"]
-    if owner != from_session:
+    if not same_session(owner, from_session):
         raise ClaimsError(
             f"registry comment {comment.id} for campaign {campaign} belongs to cto_session "
             f"{owner}, not {from_session}; adopt takes a claim only from its current owner"
         )
     doc = json.loads(json.dumps(comment.doc))
     stamp = now()
-    entry = {"from": from_session, "to": session, "time": stamp}
+    entry = {
+        "from": canonical_session(from_session),
+        "to": canonical_session(session),
+        "time": stamp,
+    }
     doc.setdefault("transfers", []).append(entry)
-    doc["cto_session"] = session
+    doc["cto_session"] = canonical_session(session)
     doc["updated_at"] = stamp
     comment_id = _write(rest, repo, issue, comment, doc)
     return _envelope(
@@ -1184,6 +1241,161 @@ def adopt(
         comment_id=comment_id,
         campaign=campaign,
         transfer=entry,
+        claim=doc,
+    )
+
+
+# ---------------------------------------------------------------------------
+# reclaim: an orphaned claim (CTO-CAMPAIGN-LEDGER)
+# ---------------------------------------------------------------------------
+
+#: The adoption record a reclaim carries: a master's or the operator's directive, by id and digest.
+RECLAIM_ADOPTION_SCHEMA = "l9.cto-reclaim-adoption/v1"
+RECLAIM_ADOPTION_KINDS = ("master", "operator")
+#: Where the unreachability evidence was read: the host's get_session tool, or GitHub/host REST.
+RECLAIM_EVIDENCE_SOURCES = ("get_session", "rest")
+#: The evidence is recorded verbatim in the claim, so it is bounded, never truncated.
+RECLAIM_EVIDENCE_MAX = 2000
+_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_NOT_FOUND = re.compile(r"not[ _-]?found|\b404\b", re.IGNORECASE)
+
+
+def _session_suffix(session: str) -> str:
+    canonical = canonical_session(session)
+    return canonical[len("session_") :] if canonical.startswith("session_") else canonical
+
+
+def _check_unreachable(predecessor: str, evidence: str, source: str) -> dict[str, str]:
+    """The verbatim not-found evidence for ``predecessor``, or a refusal naming what is missing."""
+    if source not in RECLAIM_EVIDENCE_SOURCES:
+        raise ClaimsError(
+            f"reclaim evidence source {source!r} must be one of "
+            f"{', '.join(RECLAIM_EVIDENCE_SOURCES)}"
+        )
+    if not evidence or not evidence.strip():
+        raise ClaimsError(
+            f"reclaim needs evidence that {predecessor} is unreachable: the verbatim "
+            "get_session or REST not-found response"
+        )
+    if len(evidence) > RECLAIM_EVIDENCE_MAX:
+        raise ClaimsError(
+            f"reclaim evidence is too long ({len(evidence)} > {RECLAIM_EVIDENCE_MAX} chars); "
+            "record the not-found response itself, verbatim, not a transcript"
+        )
+    if _session_suffix(predecessor) not in evidence:
+        raise ClaimsError(f"reclaim evidence does not name the predecessor {predecessor}")
+    if not _NOT_FOUND.search(evidence):
+        raise ClaimsError(
+            f"reclaim evidence is not a not-found response for {predecessor}; an idle, failed "
+            "or silent session is not an unreachable one"
+        )
+    return {
+        "source": source,
+        "text": evidence,
+        "sha256": hashlib.sha256(evidence.encode("utf-8")).hexdigest(),
+    }
+
+
+def _check_adoption(
+    adoption: Mapping[str, Any] | None, *, campaign: str, predecessor: str, session: str
+) -> dict[str, str]:
+    """The master or operator adoption record naming this exact hand-over, or a refusal."""
+    if not isinstance(adoption, Mapping) or not adoption:
+        raise ClaimsError(
+            "reclaim needs a master or operator adoption record (directive id plus digest)"
+        )
+    if adoption.get("schema") != RECLAIM_ADOPTION_SCHEMA:
+        raise ClaimsError(f"adoption record schema must be {RECLAIM_ADOPTION_SCHEMA}")
+    kind = adoption.get("kind")
+    if kind not in RECLAIM_ADOPTION_KINDS:
+        raise ClaimsError(f"adoption record kind {kind!r} is not master or operator")
+    directive_id = str(adoption.get("directive_id") or "").strip()
+    if not directive_id:
+        raise ClaimsError("adoption record has no directive_id")
+    digest = str(adoption.get("digest") or "")
+    if not _DIGEST.match(digest):
+        raise ClaimsError(f"adoption record digest {digest!r} is not sha256:<64 hex>")
+    text = adoption.get("directive_text")
+    if text is not None:
+        actual = "sha256:" + hashlib.sha256(str(text).encode("utf-8")).hexdigest()
+        if actual != digest:
+            raise ClaimsError(f"adoption record directive_text does not match its digest {digest}")
+    if adoption.get("campaign") != campaign:
+        raise ClaimsError(
+            f"adoption record names campaign {adoption.get('campaign')!r}, not {campaign}"
+        )
+    if not same_session(str(adoption.get("from") or ""), predecessor):
+        raise ClaimsError(
+            f"adoption record hands over from {adoption.get('from')!r}, not {predecessor}"
+        )
+    if not same_session(str(adoption.get("to") or ""), session):
+        raise ClaimsError(f"adoption record hands over to {adoption.get('to')!r}, not {session}")
+    return {"kind": str(kind), "directive_id": directive_id, "digest": digest}
+
+
+def reclaim(
+    rest: Rest,
+    *,
+    repo: str,
+    campaign: str,
+    session: str,
+    from_session: str,
+    evidence: str,
+    evidence_source: str,
+    adoption: Mapping[str, Any] | None,
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """Take over ``campaign``'s claim on ``repo`` from a predecessor that no longer exists.
+
+    The one way to move a claim whose owner cannot hand it over (``adopt`` needs that owner's
+    campaign.json handoff). Both proofs are required, and either missing refuses with
+    nothing written (L9-AUTH-001, L9-UNKNOWN-001):
+
+    - ``evidence``: the predecessor is provably unreachable, the verbatim get_session or REST
+      not-found response naming it (``evidence_source``). Recorded verbatim with its sha256.
+    - ``adoption``: a master's or the operator's adoption record
+      (``l9.cto-reclaim-adoption/v1``: kind, directive_id, digest, campaign, from, to) naming
+      this exact hand-over. A ``directive_text`` it carries must match its digest.
+
+    The claim's current owner must be ``from_session``. The move is an explicit ``reclaims``
+    entry naming both sessions and both proofs, plus the ordinary ``transfers`` entry; lanes,
+    notices, decisions and verdicts are untouched. Never a silent overwrite.
+    """
+    if not from_session.strip():
+        raise ClaimsError("reclaim needs --from, the unreachable session the claim is held by")
+    if same_session(from_session, session):
+        raise ClaimsError(f"reclaim --from {from_session} names the calling session itself")
+    proof = _check_unreachable(from_session, evidence, evidence_source)
+    adopted = _check_adoption(
+        adoption, campaign=campaign, predecessor=from_session, session=session
+    )
+    issue = find_registry(rest, repo)
+    comment = None if issue is None else _own_comment(load_comments(rest, repo, issue), campaign)
+    if issue is None or comment is None:
+        raise ClaimsError(f"campaign {campaign} has no claim on {repo}; nothing to reclaim")
+    assert comment.doc is not None
+    owner = comment.doc["cto_session"]
+    if not same_session(owner, from_session):
+        raise ClaimsError(
+            f"registry comment {comment.id} for campaign {campaign} belongs to cto_session "
+            f"{owner}, not {from_session}; reclaim takes a claim only from its recorded owner"
+        )
+    doc = json.loads(json.dumps(comment.doc))
+    stamp = now()
+    sessions = {"from": canonical_session(from_session), "to": canonical_session(session)}
+    record = {**sessions, "time": stamp, "evidence": proof, "adoption": adopted}
+    doc.setdefault("reclaims", []).append(record)
+    doc.setdefault("transfers", []).append({**sessions, "time": stamp})
+    doc["cto_session"] = sessions["to"]
+    doc["updated_at"] = stamp
+    comment_id = _write(rest, repo, issue, comment, doc)
+    return _envelope(
+        "reclaim",
+        repo,
+        issue=issue,
+        comment_id=comment_id,
+        campaign=campaign,
+        reclaim=record,
         claim=doc,
     )
 
@@ -1221,9 +1433,11 @@ def adopt_lanes(
             f"ADOPT_NOT_A_REPORTING_CTO: no `session_role.py register-cto --reports-to` "
             f"record for {session}"
         )
-    if master == session:
+    if same_session(master, session):
         raise ClaimsError(f"ADOPT_NOT_A_REPORTING_CTO: {session} reports to itself")
-    if campaign_record.get("campaign") != campaign or campaign_record.get("cto_session") != session:
+    if campaign_record.get("campaign") != campaign or not same_session(
+        str(campaign_record.get("cto_session") or ""), session
+    ):
         raise ClaimsError(
             f"campaign record names {campaign_record.get('campaign')!r} run by "
             f"{campaign_record.get('cto_session')!r}, not {campaign} run by {session}"
@@ -1236,7 +1450,7 @@ def adopt_lanes(
     if source is None or source.doc is None:
         raise ClaimsError(f"campaign {from_campaign} has no claim on {repo}; nothing to adopt")
     holder = source.doc["cto_session"]
-    if holder != master:
+    if not same_session(holder, master):
         raise ClaimsError(
             f"ADOPT_NOT_REPORTING_TO_HOLDER: claim {from_campaign} is held by {holder}; "
             f"{session} reports to {master}"
@@ -1483,6 +1697,28 @@ def _parser() -> argparse.ArgumentParser:
         default=Path.cwd(),
         help="workspace holding .l9/cto-mode/campaign.json (default: cwd)",
     )
+    rcl = sub.add_parser(
+        "reclaim",
+        help="take an orphaned claim over from an unreachable session (evidence + adoption)",
+    )
+    rcl.add_argument("--repo", required=True)
+    rcl.add_argument("--campaign", required=True)
+    rcl.add_argument("--cto-session", required=True, help="the calling (claimant) CTO session")
+    rcl.add_argument(
+        "--from", required=True, dest="from_session", help="the unreachable session holding it"
+    )
+    rcl.add_argument(
+        "--unreachable-evidence",
+        required=True,
+        type=Path,
+        help="file holding the verbatim get_session or REST not-found response",
+    )
+    rcl.add_argument("--evidence-source", required=True, choices=RECLAIM_EVIDENCE_SOURCES)
+    rcl.add_argument(
+        "--adoption-record",
+        type=Path,
+        help=f"{RECLAIM_ADOPTION_SCHEMA} JSON file: the master or operator directive",
+    )
     adl = sub.add_parser(
         "adopt-lanes",
         help="move named lanes of the master's claim into this reporting CTO's campaign",
@@ -1519,6 +1755,20 @@ def _role_record(session: str) -> dict[str, Any] | None:
     import session_role  # noqa: PLC0415 - sibling module
 
     return session_role.read_role(session)
+
+
+def _read_text(path: Path, what: str) -> str:
+    try:
+        return path.expanduser().read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ClaimsError(f"unreadable {what} file {path}: {exc}") from exc
+
+
+def _read_adoption(path: Path) -> Any:
+    try:
+        return json.loads(_read_text(path, "adoption record"))
+    except json.JSONDecodeError as exc:
+        raise ClaimsError(f"adoption record {path} is not JSON: {exc}") from exc
 
 
 def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
@@ -1562,6 +1812,19 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                 session=args.cto_session,
                 from_session=args.from_session,
                 campaign_record=load_campaign_record(args.workspace.expanduser().resolve()),
+            )
+        elif args.command == "reclaim":
+            result = reclaim(
+                client,
+                repo=args.repo,
+                campaign=args.campaign,
+                session=args.cto_session,
+                from_session=args.from_session,
+                evidence=_read_text(args.unreachable_evidence, "unreachable evidence"),
+                evidence_source=args.evidence_source,
+                adoption=(
+                    None if args.adoption_record is None else _read_adoption(args.adoption_record)
+                ),
             )
         elif args.command == "adopt-lanes":
             result = adopt_lanes(
