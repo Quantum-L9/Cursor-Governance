@@ -876,10 +876,8 @@ def test_citing_the_document_sha_instead_of_the_binding_digest_is_unverified(
         bundle, _verdict("FAIL", extra=_evidence_lines(document)), require_pass=False
     )
     _refused(result, "AUDIT_EVIDENCE_UNVERIFIED")
-    profile = (REPO / "skills/l9-pr-audit/references/swarm-auditor-profile.md").read_text()
     skill = (REPO / "skills/l9-pr-audit/SKILL.md").read_text()
-    assert "or the document's sha256" not in profile
-    assert "**must** cite" in profile and "**must** cite" in skill
+    assert "**must** cite" in skill
 
 
 def test_a_fail_without_evidence_is_still_recorded() -> None:

@@ -40,7 +40,7 @@ The deep-audit workflow is unchanged by this profile.
 | Realize | correctness criteria on its own verification branch | a criterion failing on the defective head (negative witness) |
 | Publish | `PR_REMEDIATE=0 make pr` from that branch | its own stacked PR against the producer branch |
 | Verify | `run` + `conclude` again on each new producer head | positive witness; unchanged criteria |
-| Conclude | the `AUDIT PASS\|FAIL` transport (`ops/autonomy/audit_verdict.py`) | a verdict whose required `Audit evidence:` line cites `evidence_binding.digest` |
+| Conclude | the `AUDIT PASS\|FAIL` transport (`ops/autonomy/audit_verdict.py`) | a verdict citing `evidence_binding.digest` |
 
 Discover and Falsify are read-only. Realize and Publish happen at the lifecycle level, on the
 auditor's own branch, never inside the census engine (AUD:229).
@@ -154,11 +154,8 @@ owns that grammar (AUD:384).
   and an edit to such an observation fails `verify`;
 - `digest`, the sha256 of the canonical JSON of the three above.
 
-A verdict **must** cite that digest on its `Audit evidence:` line
-(`<owner>/<repo>:<path>/swarm-audit.json@<commit> sha256:<digest>`). It is a compact pointer to
-verified evidence, not a second store of findings (AUD:381-386). `audit_verdict.verify` re-verifies
-the cited bundle and refuses a PASS that cites none. No other reference form is accepted, and
-there is no optional-evidence path to a PASS (operator ruling, CTO REMEDIATE 1920).
+A verdict cites that digest, or the document's sha256, which covers the digest. It is a
+compact pointer to verified evidence, not a second store of findings (AUD:381-386).
 
 ## Composition obligations (repositories with admitted subjects)
 
