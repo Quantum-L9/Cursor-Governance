@@ -1,0 +1,1121 @@
+diff --git a/.github/workflows/l9-projection-bundle-trusted-replay.yml b/.github/workflows/l9-projection-bundle-trusted-replay.yml
+index 4697f493..865ac3e0 100644
+--- a/.github/workflows/l9-projection-bundle-trusted-replay.yml
++++ b/.github/workflows/l9-projection-bundle-trusted-replay.yml
+@@ -82,7 +82,7 @@ jobs:
+           - bundle: pr_audit
+             profile: l9.projection/pr-audit@1
+           - bundle: auditor_execution
+-            profile: l9.projection/auditor-execution@1
++            profile: l9.projection/auditor-execution@2
+           - bundle: domain_architecture
+             profile: l9.projection/architecture@1
+           - bundle: domain_governance
+diff --git a/commands/auditor.md b/commands/auditor.md
+index f5f1f5f3..c0e666bb 100644
+--- a/commands/auditor.md
++++ b/commands/auditor.md
+@@ -1,6 +1,6 @@
+ ---
+ name: auditor
+-version: "1.0.0"
++version: "1.1.0"
+ description: "Auditor mode — opt-in binding of the auditor execution and PR-audit projections"
+ ---
+ 
+@@ -16,10 +16,10 @@ that in every session. Contract: `governance/auditor-mode/MODE.yaml`.
+ 
+ | Projection | Why |
+ |---|---|
+-| `l9.projection/auditor-execution@1` | invariants, contracts and authority model of an independent audit, including `L9-AUDIT-001` and `l9.contract/independent-audit@1` (ADR-043) |
++| `l9.projection/auditor-execution@2` | invariants, contracts and authority model of an independent audit, including `L9-AUDIT-001` and `l9.contract/independent-audit@1` (ADR-046, successor of the ADR-043 `@1`) |
+ | `l9.projection/pr-audit@1` | the admitted global law a pull-request audit cites |
+ 
+-`auditor-execution@1` is bound through `governance/authority-bindings/auditor-execution.yaml`;
++`auditor-execution@2` is bound through `governance/authority-bindings/auditor-execution.yaml`;
+ `pr-audit@1` through its existing binding `skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml`.
+ 
+ ## Execution
+diff --git a/generated/governance/auditor_execution/bundle.lock.json b/generated/governance/auditor_execution/bundle.lock.json
+index 28995a14..df4334ca 100644
+--- a/generated/governance/auditor_execution/bundle.lock.json
++++ b/generated/governance/auditor_execution/bundle.lock.json
+@@ -1,32 +1,32 @@
+ {
+   "authority": {
+     "repository": "Quantum-L9/.github",
+-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
++    "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+   },
+   "components": [
+     {
+       "path": "projections/invariants.projection.json",
+-      "projection_digest": "sha256:e2861c23d7550e15c7b27a21aa49008e43cad24d194a318d10cafa7fb9bc74cd",
++      "projection_digest": "sha256:6d96cd59286552825e8a855c51ceb453739344c1dc0dfc486fed4d4ed71745ee",
+       "receipt": "receipts/invariants.receipt.json",
+-      "sha256": "sha256:f30066e14f1cfc3ffec28f3369571a4e1d11bb802e613fafadf1f3fad1448bea",
++      "sha256": "sha256:cf5cc5a9f0a550dfe53e9cbc652ab145809bbb5bbe6c9d66e4d3111869a0c7a8",
+       "source_class": "invariants",
+       "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+       "source_ref": "l9.source/invariants@1"
+     },
+     {
+       "path": "projections/contracts.projection.json",
+-      "projection_digest": "sha256:18c63583d8f27e8fa35836b02821aec12d906e7921b7955db795a2536d677411",
++      "projection_digest": "sha256:2e50c4e348c53b6a22173ab4a6cea488c7bb7669af29d6b62922ad69cac54bed",
+       "receipt": "receipts/contracts.receipt.json",
+-      "sha256": "sha256:4c066cbaa1db586f1213e5c02c05628a348e2400a1eb27d4611d5ea364ca0269",
++      "sha256": "sha256:dfcac4aab47da0db935ee2e5b7faf79c1ec8ab15658fc0b3a768720b1348f2ca",
+       "source_class": "contracts",
+       "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+       "source_ref": "l9.source/contracts@1"
+     },
+     {
+       "path": "projections/authority_model.projection.json",
+-      "projection_digest": "sha256:25ccc5d48930ebade8db69688b10d18db1398df7abc4eef1c834f4f9897f447c",
++      "projection_digest": "sha256:cde740a102d421c55e42a291df26d260f67b960e784f5a968cceac7c50119035",
+       "receipt": "receipts/authority_model.receipt.json",
+-      "sha256": "sha256:1886843775970f12af2bb4bfaa7eabbee87a2a8b399d05dca9d64581f4c19237",
++      "sha256": "sha256:8f80fbef7a20de3147970cc2c4eb47e088a234e5e3c20658d7fc55ff5699aee6",
+       "source_class": "authority_model",
+       "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+       "source_ref": "l9.source/authority-model@1"
+@@ -36,13 +36,13 @@
+   "producer": {
+     "compiler": "l9-semantic-compiler",
+     "repository": "Quantum-L9/l9-semantic-compiler-engine",
+-    "revision": "eeac5d28f9f1a44e72287190b9087d06aeb4d574",
++    "revision": "5226b027546ae3b4693d594421e7fb53ed506583",
+     "revision_basis": "caller_asserted",
+-    "version": "0.10.0"
++    "version": "0.20.0"
+   },
+   "projection_profile": {
+-    "digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+-    "ref": "l9.projection/auditor-execution@1"
++    "digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
++    "ref": "l9.projection/auditor-execution@2"
+   },
+   "schema": "l9.projection-bundle/v1"
+ }
+diff --git a/generated/governance/auditor_execution/projections/authority_model.projection.json b/generated/governance/auditor_execution/projections/authority_model.projection.json
+index 6b12c32e..b5daad4f 100644
+--- a/generated/governance/auditor_execution/projections/authority_model.projection.json
++++ b/generated/governance/auditor_execution/projections/authority_model.projection.json
+@@ -1,7 +1,7 @@
+ {
+   "generated_by": {
+     "compiler": "l9-semantic-compiler",
+-    "version": "0.10.0"
++    "version": "0.20.0"
+   },
+   "payload": {
+     "admission_rules": {
+@@ -39,9 +39,9 @@
+       ]
+     }
+   },
+-  "projection_digest": "sha256:25ccc5d48930ebade8db69688b10d18db1398df7abc4eef1c834f4f9897f447c",
+-  "projection_profile_digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+-  "projection_profile_ref": "l9.projection/auditor-execution@1",
++  "projection_digest": "sha256:cde740a102d421c55e42a291df26d260f67b960e784f5a968cceac7c50119035",
++  "projection_profile_digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
++  "projection_profile_ref": "l9.projection/auditor-execution@2",
+   "schema": "l9.projection-artifact/v1",
+   "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+   "source_ref": "l9.source/authority-model@1"
+diff --git a/generated/governance/auditor_execution/projections/contracts.projection.json b/generated/governance/auditor_execution/projections/contracts.projection.json
+index a0a96cc4..ccedfb8d 100644
+--- a/generated/governance/auditor_execution/projections/contracts.projection.json
++++ b/generated/governance/auditor_execution/projections/contracts.projection.json
+@@ -1,7 +1,7 @@
+ {
+   "generated_by": {
+     "compiler": "l9-semantic-compiler",
+-    "version": "0.10.0"
++    "version": "0.20.0"
+   },
+   "payload": {
+     "contracts": [
+@@ -611,9 +611,9 @@
+       }
+     ]
+   },
+-  "projection_digest": "sha256:18c63583d8f27e8fa35836b02821aec12d906e7921b7955db795a2536d677411",
+-  "projection_profile_digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+-  "projection_profile_ref": "l9.projection/auditor-execution@1",
++  "projection_digest": "sha256:2e50c4e348c53b6a22173ab4a6cea488c7bb7669af29d6b62922ad69cac54bed",
++  "projection_profile_digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
++  "projection_profile_ref": "l9.projection/auditor-execution@2",
+   "schema": "l9.projection-artifact/v1",
+   "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+   "source_ref": "l9.source/contracts@1"
+diff --git a/generated/governance/auditor_execution/projections/invariants.projection.json b/generated/governance/auditor_execution/projections/invariants.projection.json
+index fae85a1b..a963b3e7 100644
+--- a/generated/governance/auditor_execution/projections/invariants.projection.json
++++ b/generated/governance/auditor_execution/projections/invariants.projection.json
+@@ -1,7 +1,7 @@
+ {
+   "generated_by": {
+     "compiler": "l9-semantic-compiler",
+-    "version": "0.10.0"
++    "version": "0.20.0"
+   },
+   "payload": {
+     "invariants": [
+@@ -145,9 +145,9 @@
+       }
+     ]
+   },
+-  "projection_digest": "sha256:e2861c23d7550e15c7b27a21aa49008e43cad24d194a318d10cafa7fb9bc74cd",
+-  "projection_profile_digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+-  "projection_profile_ref": "l9.projection/auditor-execution@1",
++  "projection_digest": "sha256:6d96cd59286552825e8a855c51ceb453739344c1dc0dfc486fed4d4ed71745ee",
++  "projection_profile_digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
++  "projection_profile_ref": "l9.projection/auditor-execution@2",
+   "schema": "l9.projection-artifact/v1",
+   "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+   "source_ref": "l9.source/invariants@1"
+diff --git a/generated/governance/auditor_execution/receipts/authority_model.receipt.json b/generated/governance/auditor_execution/receipts/authority_model.receipt.json
+index 1a23cf98..e300683f 100644
+--- a/generated/governance/auditor_execution/receipts/authority_model.receipt.json
++++ b/generated/governance/auditor_execution/receipts/authority_model.receipt.json
+@@ -1,7 +1,7 @@
+ {
+   "claim": "declared semantic compilation executed against exact inputs and profile",
+   "diagnostics": [],
+-  "exact_subject_ref": "l9.projection/auditor-execution@1#l9.source/authority-model@1",
++  "exact_subject_ref": "l9.projection/auditor-execution@2#l9.source/authority-model@1",
+   "governing_coordinates": {
+     "artifact_schema": {
+       "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+@@ -9,12 +9,12 @@
+       "ref": "l9.schema/projection-artifact@1"
+     },
+     "compiler_contract": {
+-      "digest": "sha256:e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c",
++      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
+       "path": "semantics/compiler_contract.yaml",
+       "ref": "l9.compiler/generic@1"
+     },
+     "compiler_manifest": {
+-      "digest": "sha256:4bc1b66fc5e0fc7084ff7be5e601f5390df32b87cbece63224832f3d9afb49e4",
++      "digest": "sha256:a8c496ff9f977f9500992e0691431636651413816b6c8f81b27d4260f877c799",
+       "path": "semantics/generic_compiler_manifest.yaml",
+       "ref": "l9.generic-compiler/global@1"
+     },
+@@ -24,7 +24,7 @@
+       "ref": "l9.compiler/projection-engine@1"
+     },
+     "profile_catalog": {
+-      "digest": "sha256:5cf0522af4ffc2c10dc69828aed925f9b3023997586c80c0755fb4e8070788df",
++      "digest": "sha256:93364901eb4877a910c02bd31bf30630d40e9465b8017ef7c52bd70c168b7df2",
+       "path": "semantics/projection_profiles.yaml",
+       "ref": "l9.projection-profile-catalog/global@1"
+     },
+@@ -34,14 +34,14 @@
+       "ref": "l9.schema/compiler-receipt@1"
+     },
+     "repository": "Quantum-L9/.github",
+-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
++    "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+     "selector_model": {
+       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
+       "path": "semantics/selector_model.yaml",
+       "ref": "l9.selector-model/global@1"
+     },
+     "source_registry": {
+-      "digest": "sha256:28038459d4201ba391f01ac16802195245aac939efb3c34f4ac9e71098528dfe",
++      "digest": "sha256:14aad6d2efa45010b062d576a1835c83c510a565f4b8ebd2f07827e56bfc6661",
+       "path": "semantics/canonical_sources.yaml",
+       "ref": "l9.canonical-sources/global@1"
+     }
+@@ -51,24 +51,24 @@
+       "digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+       "path": "semantics/authority_model.yaml",
+       "ref": "l9.source/authority-model@1",
+-      "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
++      "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+     }
+   ],
+   "operation": "projection",
+   "output": {
+-    "digest": "sha256:25ccc5d48930ebade8db69688b10d18db1398df7abc4eef1c834f4f9897f447c",
+-    "ref": "l9.projection/auditor-execution@1#l9.source/authority-model@1"
++    "digest": "sha256:cde740a102d421c55e42a291df26d260f67b960e784f5a968cceac7c50119035",
++    "ref": "l9.projection/auditor-execution@2#l9.source/authority-model@1"
+   },
+   "producer_identity": {
+     "compiler": "l9-semantic-compiler",
+-    "version": "0.10.0"
++    "version": "0.20.0"
+   },
+   "profile": {
+-    "digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+-    "ref": "l9.projection/auditor-execution@1"
++    "digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
++    "ref": "l9.projection/auditor-execution@2"
+   },
+-  "receipt_digest": "sha256:12b26835b0b682cf5986318970bd3b072c21f1a032dcca4ac80c715cd63fb3d6",
+-  "receipt_identity": "l9.receipt-instance/ca2f5ebd6136e18dd1de19b4e7413eae94c52f33968c03dc3e9f3044c38a97cf",
++  "receipt_digest": "sha256:6e7a1bcb772969c6e0dffb602b45c946f657ba61604db8a7a694383e706e5f36",
++  "receipt_identity": "l9.receipt-instance/7ac848424270a6a7f134cdc092a8386764f5fce8ceb0d1a26daa9b09a5822ace",
+   "receipt_type": "l9.receipt/compilation@1",
+   "result": "pass",
+   "schema": "l9.compiler-receipt/v1",
+@@ -101,8 +101,8 @@
+         "status": "pass"
+       },
+       "delivered_bytes": {
+-        "content_digest": "sha256:1886843775970f12af2bb4bfaa7eabbee87a2a8b399d05dca9d64581f4c19237",
+-        "path": "l9.projection_auditor-execution_1/l9.source_authority-model_1.projection.json",
++        "content_digest": "sha256:8f80fbef7a20de3147970cc2c4eb47e088a234e5e3c20658d7fc55ff5699aee6",
++        "path": "l9.projection_auditor-execution_2/l9.source_authority-model_1.projection.json",
+         "status": "pass"
+       },
+       "envelope_schema": {
+@@ -114,21 +114,26 @@
+         "status": "pass"
+       },
+       "payload_schema": {
+-        "schema": "l9.projection.auditor-execution/v1",
++        "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
++        "protocol": "l9.payload-validation/source-class-dispatch@1",
++        "schema": "l9.projection.auditor-execution/v2",
+         "schema_artifact": {
+-          "digest": "sha256:3288aff7d43d452d58da689da59b042d333f91992c5d3cfd27edd4d8e2944e82",
+-          "path": "semantics/auditor_execution_projection.schema.yaml",
+-          "ref": "l9.schema/auditor-execution-projection@1"
++          "digest": "sha256:6179b57d5bc1e31999b9907b20ca681a4e33c320c280cba56a53083091323c71",
++          "path": "semantics/auditor_execution_projection_v2.schema.yaml",
++          "ref": "l9.schema/auditor-execution-projection@2",
++          "schema_id": "l9.projection.auditor-execution/v2"
+         },
++        "source_class": "authority_model",
++        "source_ref": "l9.source/authority-model@1",
+         "status": "pass"
+       },
+       "profile_currentness": {
+-        "digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+-        "ref": "l9.projection/auditor-execution@1",
++        "digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
++        "ref": "l9.projection/auditor-execution@2",
+         "status": "pass"
+       },
+       "projection_digest": {
+-        "digest": "sha256:25ccc5d48930ebade8db69688b10d18db1398df7abc4eef1c834f4f9897f447c",
++        "digest": "sha256:cde740a102d421c55e42a291df26d260f67b960e784f5a968cceac7c50119035",
+         "status": "pass"
+       },
+       "selection_equivalence": {
+@@ -137,7 +142,7 @@
+       },
+       "source_currentness": {
+         "digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+-        "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
++        "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+         "status": "pass"
+       },
+       "source_identity": {
+@@ -145,8 +150,17 @@
+         "ref": "l9.source/authority-model@1",
+         "source_class": "authority_model",
+         "status": "pass"
++      },
++      "successor_of": {
++        "breaking_major": false,
++        "predecessor": "l9.projection/auditor-execution@1",
++        "predecessor_digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
++        "removed_selections": [],
++        "rule": "PROJECTION-014",
++        "status": "pass"
+       }
+     },
++    "independent_check": "verify-projection",
+     "selection_coverage": [
+       {
+         "records_lacking_selection": [],
+@@ -170,6 +184,6 @@
+       }
+     ],
+     "unresolved_criteria": [],
+-    "verification_mode": "independent_reresolution_from_governing_authority"
++    "verification_mode": "producer_reresolution_from_governing_authority"
+   }
+ }
+diff --git a/generated/governance/auditor_execution/receipts/contracts.receipt.json b/generated/governance/auditor_execution/receipts/contracts.receipt.json
+index db331e7e..f832085b 100644
+--- a/generated/governance/auditor_execution/receipts/contracts.receipt.json
++++ b/generated/governance/auditor_execution/receipts/contracts.receipt.json
+@@ -1,7 +1,7 @@
+ {
+   "claim": "declared semantic compilation executed against exact inputs and profile",
+   "diagnostics": [],
+-  "exact_subject_ref": "l9.projection/auditor-execution@1#l9.source/contracts@1",
++  "exact_subject_ref": "l9.projection/auditor-execution@2#l9.source/contracts@1",
+   "governing_coordinates": {
+     "artifact_schema": {
+       "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+@@ -9,12 +9,12 @@
+       "ref": "l9.schema/projection-artifact@1"
+     },
+     "compiler_contract": {
+-      "digest": "sha256:e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c",
++      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
+       "path": "semantics/compiler_contract.yaml",
+       "ref": "l9.compiler/generic@1"
+     },
+     "compiler_manifest": {
+-      "digest": "sha256:4bc1b66fc5e0fc7084ff7be5e601f5390df32b87cbece63224832f3d9afb49e4",
++      "digest": "sha256:a8c496ff9f977f9500992e0691431636651413816b6c8f81b27d4260f877c799",
+       "path": "semantics/generic_compiler_manifest.yaml",
+       "ref": "l9.generic-compiler/global@1"
+     },
+@@ -24,7 +24,7 @@
+       "ref": "l9.compiler/projection-engine@1"
+     },
+     "profile_catalog": {
+-      "digest": "sha256:5cf0522af4ffc2c10dc69828aed925f9b3023997586c80c0755fb4e8070788df",
++      "digest": "sha256:93364901eb4877a910c02bd31bf30630d40e9465b8017ef7c52bd70c168b7df2",
+       "path": "semantics/projection_profiles.yaml",
+       "ref": "l9.projection-profile-catalog/global@1"
+     },
+@@ -34,14 +34,14 @@
+       "ref": "l9.schema/compiler-receipt@1"
+     },
+     "repository": "Quantum-L9/.github",
+-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
++    "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+     "selector_model": {
+       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
+       "path": "semantics/selector_model.yaml",
+       "ref": "l9.selector-model/global@1"
+     },
+     "source_registry": {
+-      "digest": "sha256:28038459d4201ba391f01ac16802195245aac939efb3c34f4ac9e71098528dfe",
++      "digest": "sha256:14aad6d2efa45010b062d576a1835c83c510a565f4b8ebd2f07827e56bfc6661",
+       "path": "semantics/canonical_sources.yaml",
+       "ref": "l9.canonical-sources/global@1"
+     }
+@@ -51,24 +51,24 @@
+       "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+       "path": "semantics/contracts.yaml",
+       "ref": "l9.source/contracts@1",
+-      "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
++      "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+     }
+   ],
+   "operation": "projection",
+   "output": {
+-    "digest": "sha256:18c63583d8f27e8fa35836b02821aec12d906e7921b7955db795a2536d677411",
+-    "ref": "l9.projection/auditor-execution@1#l9.source/contracts@1"
++    "digest": "sha256:2e50c4e348c53b6a22173ab4a6cea488c7bb7669af29d6b62922ad69cac54bed",
++    "ref": "l9.projection/auditor-execution@2#l9.source/contracts@1"
+   },
+   "producer_identity": {
+     "compiler": "l9-semantic-compiler",
+-    "version": "0.10.0"
++    "version": "0.20.0"
+   },
+   "profile": {
+-    "digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+-    "ref": "l9.projection/auditor-execution@1"
++    "digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
++    "ref": "l9.projection/auditor-execution@2"
+   },
+-  "receipt_digest": "sha256:2ecf4224f9bb73b13857e2da2fa94cc0c4613cb2183e06045df3b4fc7065b3f2",
+-  "receipt_identity": "l9.receipt-instance/f9ccc1d231b675a4b8c390fb5934223bedad67aa6b31238af7ad7f5f06bda04f",
++  "receipt_digest": "sha256:48f98201c9082c2f22c16c8a2cbf1c72ddf5246c36eec47f2ec8742dcf87be57",
++  "receipt_identity": "l9.receipt-instance/b374aff047b518fb0b5c6ff57680e929bbe961cbecef2cbc041f0fc592cb29d0",
+   "receipt_type": "l9.receipt/compilation@1",
+   "result": "pass",
+   "schema": "l9.compiler-receipt/v1",
+@@ -101,8 +101,8 @@
+         "status": "pass"
+       },
+       "delivered_bytes": {
+-        "content_digest": "sha256:4c066cbaa1db586f1213e5c02c05628a348e2400a1eb27d4611d5ea364ca0269",
+-        "path": "l9.projection_auditor-execution_1/l9.source_contracts_1.projection.json",
++        "content_digest": "sha256:dfcac4aab47da0db935ee2e5b7faf79c1ec8ab15658fc0b3a768720b1348f2ca",
++        "path": "l9.projection_auditor-execution_2/l9.source_contracts_1.projection.json",
+         "status": "pass"
+       },
+       "envelope_schema": {
+@@ -114,21 +114,26 @@
+         "status": "pass"
+       },
+       "payload_schema": {
+-        "schema": "l9.projection.auditor-execution/v1",
++        "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
++        "protocol": "l9.payload-validation/source-class-dispatch@1",
++        "schema": "l9.projection.auditor-execution/v2",
+         "schema_artifact": {
+-          "digest": "sha256:3288aff7d43d452d58da689da59b042d333f91992c5d3cfd27edd4d8e2944e82",
+-          "path": "semantics/auditor_execution_projection.schema.yaml",
+-          "ref": "l9.schema/auditor-execution-projection@1"
++          "digest": "sha256:6179b57d5bc1e31999b9907b20ca681a4e33c320c280cba56a53083091323c71",
++          "path": "semantics/auditor_execution_projection_v2.schema.yaml",
++          "ref": "l9.schema/auditor-execution-projection@2",
++          "schema_id": "l9.projection.auditor-execution/v2"
+         },
++        "source_class": "contracts",
++        "source_ref": "l9.source/contracts@1",
+         "status": "pass"
+       },
+       "profile_currentness": {
+-        "digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+-        "ref": "l9.projection/auditor-execution@1",
++        "digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
++        "ref": "l9.projection/auditor-execution@2",
+         "status": "pass"
+       },
+       "projection_digest": {
+-        "digest": "sha256:18c63583d8f27e8fa35836b02821aec12d906e7921b7955db795a2536d677411",
++        "digest": "sha256:2e50c4e348c53b6a22173ab4a6cea488c7bb7669af29d6b62922ad69cac54bed",
+         "status": "pass"
+       },
+       "selection_equivalence": {
+@@ -137,7 +142,7 @@
+       },
+       "source_currentness": {
+         "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+-        "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
++        "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+         "status": "pass"
+       },
+       "source_identity": {
+@@ -145,8 +150,17 @@
+         "ref": "l9.source/contracts@1",
+         "source_class": "contracts",
+         "status": "pass"
++      },
++      "successor_of": {
++        "breaking_major": false,
++        "predecessor": "l9.projection/auditor-execution@1",
++        "predecessor_digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
++        "removed_selections": [],
++        "rule": "PROJECTION-014",
++        "status": "pass"
+       }
+     },
++    "independent_check": "verify-projection",
+     "selection_coverage": [
+       {
+         "records_lacking_selection": [],
+@@ -220,6 +234,6 @@
+       }
+     ],
+     "unresolved_criteria": [],
+-    "verification_mode": "independent_reresolution_from_governing_authority"
++    "verification_mode": "producer_reresolution_from_governing_authority"
+   }
+ }
+diff --git a/generated/governance/auditor_execution/receipts/invariants.receipt.json b/generated/governance/auditor_execution/receipts/invariants.receipt.json
+index 24038cb1..94c05623 100644
+--- a/generated/governance/auditor_execution/receipts/invariants.receipt.json
++++ b/generated/governance/auditor_execution/receipts/invariants.receipt.json
+@@ -1,7 +1,7 @@
+ {
+   "claim": "declared semantic compilation executed against exact inputs and profile",
+   "diagnostics": [],
+-  "exact_subject_ref": "l9.projection/auditor-execution@1#l9.source/invariants@1",
++  "exact_subject_ref": "l9.projection/auditor-execution@2#l9.source/invariants@1",
+   "governing_coordinates": {
+     "artifact_schema": {
+       "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+@@ -9,12 +9,12 @@
+       "ref": "l9.schema/projection-artifact@1"
+     },
+     "compiler_contract": {
+-      "digest": "sha256:e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c",
++      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
+       "path": "semantics/compiler_contract.yaml",
+       "ref": "l9.compiler/generic@1"
+     },
+     "compiler_manifest": {
+-      "digest": "sha256:4bc1b66fc5e0fc7084ff7be5e601f5390df32b87cbece63224832f3d9afb49e4",
++      "digest": "sha256:a8c496ff9f977f9500992e0691431636651413816b6c8f81b27d4260f877c799",
+       "path": "semantics/generic_compiler_manifest.yaml",
+       "ref": "l9.generic-compiler/global@1"
+     },
+@@ -24,7 +24,7 @@
+       "ref": "l9.compiler/projection-engine@1"
+     },
+     "profile_catalog": {
+-      "digest": "sha256:5cf0522af4ffc2c10dc69828aed925f9b3023997586c80c0755fb4e8070788df",
++      "digest": "sha256:93364901eb4877a910c02bd31bf30630d40e9465b8017ef7c52bd70c168b7df2",
+       "path": "semantics/projection_profiles.yaml",
+       "ref": "l9.projection-profile-catalog/global@1"
+     },
+@@ -34,14 +34,14 @@
+       "ref": "l9.schema/compiler-receipt@1"
+     },
+     "repository": "Quantum-L9/.github",
+-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
++    "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+     "selector_model": {
+       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
+       "path": "semantics/selector_model.yaml",
+       "ref": "l9.selector-model/global@1"
+     },
+     "source_registry": {
+-      "digest": "sha256:28038459d4201ba391f01ac16802195245aac939efb3c34f4ac9e71098528dfe",
++      "digest": "sha256:14aad6d2efa45010b062d576a1835c83c510a565f4b8ebd2f07827e56bfc6661",
+       "path": "semantics/canonical_sources.yaml",
+       "ref": "l9.canonical-sources/global@1"
+     }
+@@ -51,24 +51,30 @@
+       "digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+       "path": "semantics/invariants.yaml",
+       "ref": "l9.source/invariants@1",
+-      "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
++      "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
++    },
++    {
++      "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
++      "path": "semantics/contracts.yaml",
++      "ref": "l9.source/contracts@1",
++      "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+     }
+   ],
+   "operation": "projection",
+   "output": {
+-    "digest": "sha256:e2861c23d7550e15c7b27a21aa49008e43cad24d194a318d10cafa7fb9bc74cd",
+-    "ref": "l9.projection/auditor-execution@1#l9.source/invariants@1"
++    "digest": "sha256:6d96cd59286552825e8a855c51ceb453739344c1dc0dfc486fed4d4ed71745ee",
++    "ref": "l9.projection/auditor-execution@2#l9.source/invariants@1"
+   },
+   "producer_identity": {
+     "compiler": "l9-semantic-compiler",
+-    "version": "0.10.0"
++    "version": "0.20.0"
+   },
+   "profile": {
+-    "digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+-    "ref": "l9.projection/auditor-execution@1"
++    "digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
++    "ref": "l9.projection/auditor-execution@2"
+   },
+-  "receipt_digest": "sha256:8333916d35e5752dd6a11f1ae17823b507f6dac78960f66f21277f3762612249",
+-  "receipt_identity": "l9.receipt-instance/fd27dfd9462ca10f7d1ceda502f8eda4b31c0e891c60a3f69ced0a59cc79b1f1",
++  "receipt_digest": "sha256:398f5bb81bba1f761edb6177a106f4885e164cc6fe76b39cf4e0d19e780f85d1",
++  "receipt_identity": "l9.receipt-instance/e4f92ba3bcb770490fc846b7df3529469f29009fbe36c08211d736699e6453cb",
+   "receipt_type": "l9.receipt/compilation@1",
+   "result": "pass",
+   "schema": "l9.compiler-receipt/v1",
+@@ -101,8 +107,8 @@
+         "status": "pass"
+       },
+       "delivered_bytes": {
+-        "content_digest": "sha256:f30066e14f1cfc3ffec28f3369571a4e1d11bb802e613fafadf1f3fad1448bea",
+-        "path": "l9.projection_auditor-execution_1/l9.source_invariants_1.projection.json",
++        "content_digest": "sha256:cf5cc5a9f0a550dfe53e9cbc652ab145809bbb5bbe6c9d66e4d3111869a0c7a8",
++        "path": "l9.projection_auditor-execution_2/l9.source_invariants_1.projection.json",
+         "status": "pass"
+       },
+       "envelope_schema": {
+@@ -113,22 +119,157 @@
+         },
+         "status": "pass"
+       },
++      "membership_closure": {
++        "admission": {
++          "repository": "Quantum-L9/.github",
++          "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
++          "selector_model": {
++            "digest": "sha256:02df02209b11716bc9f9750fc0233921f107ef88bb51cb50b343c7231419633f",
++            "path": "semantics/selector_model_v2.yaml",
++            "ref": "l9.selector-model/global@2"
++          },
++          "status": "admitted"
++        },
++        "edge": "source_invariants",
++        "members": [
++          {
++            "id": "L9-AUTH-001",
++            "provenance": "required_by:l9.contract/authority-boundary@1"
++          },
++          {
++            "id": "L9-AUTH-002",
++            "provenance": "required_by:l9.contract/authority-boundary@1"
++          },
++          {
++            "id": "L9-OWNER-001",
++            "provenance": "required_by:l9.contract/monotonic-subordination@1"
++          },
++          {
++            "id": "L9-SCOPE-001",
++            "provenance": "explicit"
++          },
++          {
++            "id": "L9-MONOTONIC-001",
++            "provenance": "required_by:l9.contract/monotonic-subordination@1"
++          },
++          {
++            "id": "L9-PROMOTION-001",
++            "provenance": "required_by:l9.contract/admission-and-promotion@1"
++          },
++          {
++            "id": "L9-DERIVED-001",
++            "provenance": "required_by:l9.contract/admission-and-promotion@1"
++          },
++          {
++            "id": "L9-EVIDENCE-001",
++            "provenance": "required_by:l9.contract/evidence-and-receipt@1"
++          },
++          {
++            "id": "L9-ASSURANCE-001",
++            "provenance": "required_by:l9.contract/evidence-and-receipt@1"
++          },
++          {
++            "id": "L9-UNKNOWN-001",
++            "provenance": "required_by:l9.contract/assurance-and-verification@1"
++          },
++          {
++            "id": "L9-HARD-001",
++            "provenance": "required_by:l9.contract/hard-constraint@1"
++          },
++          {
++            "id": "L9-DEGRADE-001",
++            "provenance": "required_by:l9.contract/unknown-and-degradation@1"
++          },
++          {
++            "id": "L9-PROV-001",
++            "provenance": "required_by:l9.contract/derived-artifact@1"
++          },
++          {
++            "id": "L9-COORD-001",
++            "provenance": "required_by:l9.contract/evidence-and-receipt@1"
++          },
++          {
++            "id": "L9-COMPAT-001",
++            "provenance": "required_by:l9.contract/unknown-and-degradation@1"
++          },
++          {
++            "id": "L9-REVISION-001",
++            "provenance": "required_by:l9.contract/provenance-and-coordinate@1"
++          },
++          {
++            "id": "L9-ADMISSION-001",
++            "provenance": "required_by:l9.contract/admission-and-promotion@1"
++          },
++          {
++            "id": "L9-PROJECTION-001",
++            "provenance": "required_by:l9.contract/projection@1"
++          },
++          {
++            "id": "L9-VALIDATION-001",
++            "provenance": "required_by:l9.contract/validation-and-correctness@1"
++          },
++          {
++            "id": "L9-CORRECTNESS-001",
++            "provenance": "required_by:l9.contract/assurance-and-verification@1"
++          },
++          {
++            "id": "L9-GLOBALIZATION-001",
++            "provenance": "required_by:l9.contract/admission-and-promotion@1"
++          },
++          {
++            "id": "L9-INTEGRATION-001",
++            "provenance": "explicit"
++          },
++          {
++            "id": "L9-AUDIT-001",
++            "provenance": "required_by:l9.contract/independent-audit@1"
++          }
++        ],
++        "operation": "reference_closure",
++        "roots": {
++          "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
++          "ref": "l9.source/contracts@1",
++          "selected": [
++            "l9.contract/authority-boundary@1",
++            "l9.contract/monotonic-subordination@1",
++            "l9.contract/admission-and-promotion@1",
++            "l9.contract/derived-artifact@1",
++            "l9.contract/evidence-and-receipt@1",
++            "l9.contract/assurance-and-verification@1",
++            "l9.contract/unknown-and-degradation@1",
++            "l9.contract/hard-constraint@1",
++            "l9.contract/provenance-and-coordinate@1",
++            "l9.contract/revision-and-supersession@1",
++            "l9.contract/projection@1",
++            "l9.contract/validation-and-correctness@1",
++            "l9.contract/conformance-resolution@1",
++            "l9.contract/independent-audit@1"
++          ],
++          "source_class": "contracts"
++        },
++        "status": "pass"
++      },
+       "payload_schema": {
+-        "schema": "l9.projection.auditor-execution/v1",
++        "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
++        "protocol": "l9.payload-validation/source-class-dispatch@1",
++        "schema": "l9.projection.auditor-execution/v2",
+         "schema_artifact": {
+-          "digest": "sha256:3288aff7d43d452d58da689da59b042d333f91992c5d3cfd27edd4d8e2944e82",
+-          "path": "semantics/auditor_execution_projection.schema.yaml",
+-          "ref": "l9.schema/auditor-execution-projection@1"
++          "digest": "sha256:6179b57d5bc1e31999b9907b20ca681a4e33c320c280cba56a53083091323c71",
++          "path": "semantics/auditor_execution_projection_v2.schema.yaml",
++          "ref": "l9.schema/auditor-execution-projection@2",
++          "schema_id": "l9.projection.auditor-execution/v2"
+         },
++        "source_class": "invariants",
++        "source_ref": "l9.source/invariants@1",
+         "status": "pass"
+       },
+       "profile_currentness": {
+-        "digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+-        "ref": "l9.projection/auditor-execution@1",
++        "digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
++        "ref": "l9.projection/auditor-execution@2",
+         "status": "pass"
+       },
+       "projection_digest": {
+-        "digest": "sha256:e2861c23d7550e15c7b27a21aa49008e43cad24d194a318d10cafa7fb9bc74cd",
++        "digest": "sha256:6d96cd59286552825e8a855c51ceb453739344c1dc0dfc486fed4d4ed71745ee",
+         "status": "pass"
+       },
+       "selection_equivalence": {
+@@ -137,7 +278,7 @@
+       },
+       "source_currentness": {
+         "digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+-        "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
++        "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+         "status": "pass"
+       },
+       "source_identity": {
+@@ -145,57 +286,66 @@
+         "ref": "l9.source/invariants@1",
+         "source_class": "invariants",
+         "status": "pass"
++      },
++      "successor_of": {
++        "breaking_major": false,
++        "predecessor": "l9.projection/auditor-execution@1",
++        "predecessor_digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
++        "removed_selections": [],
++        "rule": "PROJECTION-014",
++        "status": "pass"
+       }
+     },
++    "independent_check": "verify-projection",
+     "selection_coverage": [
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-AUTH-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-INTEGRATION-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-AUTH-002\")]",
++        "selector": "$.invariants[?(@.id==\"L9-SCOPE-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-OWNER-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-AUTH-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-MONOTONIC-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-AUTH-002\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-PROMOTION-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-MONOTONIC-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-DERIVED-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-OWNER-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-EVIDENCE-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-PROMOTION-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-ASSURANCE-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-ADMISSION-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-UNKNOWN-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-GLOBALIZATION-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-DEGRADE-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-DERIVED-001\")]",
+         "status": "resolved"
+       },
+       {
+@@ -205,66 +355,66 @@
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-COORD-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-EVIDENCE-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-COMPAT-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-ASSURANCE-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-REVISION-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-COORD-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-ADMISSION-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-CORRECTNESS-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-PROJECTION-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-UNKNOWN-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-VALIDATION-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-DEGRADE-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-CORRECTNESS-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-COMPAT-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-GLOBALIZATION-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-HARD-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-AUDIT-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-REVISION-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-INTEGRATION-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-PROJECTION-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-HARD-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-VALIDATION-001\")]",
+         "status": "resolved"
+       },
+       {
+         "records_lacking_selection": [],
+-        "selector": "$.invariants[?(@.id==\"L9-SCOPE-001\")]",
++        "selector": "$.invariants[?(@.id==\"L9-AUDIT-001\")]",
+         "status": "resolved"
+       }
+     ],
+     "unresolved_criteria": [],
+-    "verification_mode": "independent_reresolution_from_governing_authority"
++    "verification_mode": "producer_reresolution_from_governing_authority"
+   }
+ }
+diff --git a/governance/auditor-mode/MODE.yaml b/governance/auditor-mode/MODE.yaml
+index fa567666..45bc740a 100644
+--- a/governance/auditor-mode/MODE.yaml
++++ b/governance/auditor-mode/MODE.yaml
+@@ -5,8 +5,8 @@
+ #   layer: governance
+ #   owner: governance-control-plane
+ #   status: active
+-#   version: 1.0.0
+-#   updated: 2026-12-03
++#   version: 1.1.0
++#   updated: 2026-12-11
+ # Consumer-local contract for the opt-in auditor mode. It selects meaning; it is not
+ # authority to admit a profile and it grants no permission.
+ schema: l9.cursor-governance.auditor-mode/v1
+@@ -17,8 +17,9 @@ organization_policy:
+   role: auditor
+   separate_from: l9.projection/cursor-governance-operating-plane@2
+   # The governing law and contract of an independent audit, as Quantum-L9/.github v3.46.0
+-  # (ADR-043) admitted them. Both arrive through l9.projection/auditor-execution@1; this
+-  # contract names them and authors neither.
++  # (ADR-043) admitted them. Both arrive through l9.projection/auditor-execution@2 (ADR-046,
++  # v3.55.0), which selects l9.contract/independent-audit@1 by id and L9-AUDIT-001 by its
++  # reference closure; this contract names them and authors neither.
+   governing_law: L9-AUDIT-001
+   governing_contract: l9.contract/independent-audit@1
+ authority:
+@@ -55,12 +56,13 @@ selection:
+   owner: repository owner
+   status: complete
+   basis:
+-    - Quantum-L9/.github ADR-043 (l9.projection/auditor-execution@1, consumer Cursor-Governance)
++    - Quantum-L9/.github ADR-046 (l9.projection/auditor-execution@2, successor of @1 under
++      ADR-043, consumer Cursor-Governance)
+   projections:
+-    - ref: l9.projection/auditor-execution@1
++    - ref: l9.projection/auditor-execution@2
+       binding: governance/authority-bindings/auditor-execution.yaml
+       required: true
+-      basis: Quantum-L9/.github ADR-043
++      basis: Quantum-L9/.github ADR-046
+       purpose: >-
+         Invariants, contracts and the authority model governing an independent audit
+         (L9-AUDIT-001, l9.contract/independent-audit@1)
+diff --git a/governance/authority-bindings/auditor-execution.yaml b/governance/authority-bindings/auditor-execution.yaml
+index 12dd3510..77d9bfa9 100644
+--- a/governance/authority-bindings/auditor-execution.yaml
++++ b/governance/authority-bindings/auditor-execution.yaml
+@@ -5,8 +5,8 @@
+ #   layer: governance
+ #   owner: governance-control-plane
+ #   status: active
+-#   version: 1.0.0
+-#   updated: 2026-12-05
++#   version: 2.0.0-candidate
++#   updated: 2026-12-11
+ # Sibling of governance/authority-bindings/coding-agent-execution.yaml, same schema. Read by
+ # auditor mode (governance/auditor-mode/MODE.yaml, ops/autonomy/auditor_mode.py). It was owed
+ # by GV2-01 (#1408, merged incomplete) and never written; #1419 committed only the bundle.
+@@ -19,7 +19,9 @@ authority:
+   authority_class: local_canonical_binding
+ purpose: >
+   Bind the canonical auditor execution projection profile from Quantum-L9/.github
+-  (ADR-043: L9-AUDIT-001, l9.contract/independent-audit@1) into the
++  (successor l9.projection/auditor-execution@2, admitted by ADR-046 as part of Semantic
++  Foundation v3.55.0; its predecessor @1 was admitted by ADR-043: L9-AUDIT-001,
++  l9.contract/independent-audit@1) into the
+   Cursor-Governance operating plane for auditor mode, as a consumer verifier of the
+   committed projection bundle. Cursor-Governance never produces the projection:
+   l9-semantic-compiler holds the projection role and
+@@ -28,13 +30,16 @@ purpose: >
+   an auditor reads this projection, it never acts on it.
+ upstream:
+   repository: Quantum-L9/.github
+-  profile_ref: l9.projection/auditor-execution@1
+-  # Admitted by Quantum-L9/.github ADR-043 (#299, Semantic Foundation v3.46.0, merged as
+-  # acbd296). Canonical-JSON digest of the profile entry; equals the bundle lock's pin and is
+-  # unchanged at the authority main this binding was written against (7ed3ac5).
++  profile_ref: l9.projection/auditor-execution@2
++  # PRE-ADMISSION PIN (lane AUD-SUCC-BIND-PRESTAGE): the successor's canonical-JSON digest of
++  # the profile entry (semantics/projection_profiles.yaml:3606-3657), as the producer's
++  # _canonical_digest computes it. It is unchanged from the ADR-046 merge (88f6f96c,
++  # Quantum-L9/.github#349) through 6c3b93ce (#360) and e2e0bab9. The admitted_revision is that
++  # merge. It binds only once the decision record below is filled in at trigger (a) of
++  # docs/campaigns/convergence-12-10/lanes/AUD-SUCC-BIND-PRESTAGE.md §4.
+   # A different digest on main is STALE: rebind deliberately, never silently.
+-  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
+-  admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
++  profile_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded
++  admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+   # The profile's class and consumer as the pinned catalog declares them; the shared bundle
+   # verifier refuses a profile whose catalog entry disagrees (PROFILE_CLASS_MISMATCH).
+   profile_class: runtime
+@@ -79,6 +84,21 @@ admission:
+         session session_013kCcgKZEFHPYF58bB9JC5X (Quantum-L9/.github#299, Semantic Foundation
+         v3.46.0, merged as acbd296); bound for auditor mode (governance/auditor-mode/MODE.yaml),
+         Cursor-Governance lane GV2-01, completed by campaign scu-2026-12 lane G1.
++    # PRE-ADMISSION TEMPLATE for the successor (lane AUD-SUCC-BIND-PRESTAGE). Uncomment and
++    # set decided_at only at trigger (a), Foundation's PASS relay for .github#360 (6c3b93ce).
++    # Foundation confirmed (CTO ANSWER 02:50Z) the admitting record: ADR-046 at 88f6f96c,
++    # admitting session session_0144YsS2u9QRagLBMTLstqma. Refused until CG's verifier R3 accepts.
++    # - candidate_ref: l9.projection/auditor-execution@2
++    #   candidate_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded
++    #   decision: admit
++    #   admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
++    #   decided_at: "<trigger (a) date>"
++    #   authority_ref: >-
++    #     Quantum-L9/.github ADR-046 @88f6f96c, admitting session session_0144YsS2u9QRagLBMTLstqma:
++    #     the repository owner confirmed admission of Semantic Foundation v3.55.0, including
++    #     l9.projection/auditor-execution@2, on 2026-12-09 (Quantum-L9/.github#345, merged by
++    #     #349 as 88f6f96c); reference_closure rung (#360, 6c3b93ce) PASS; bound for auditor mode
++    #     (governance/auditor-mode/MODE.yaml), Cursor-Governance lane AUD-SUCC-BIND.
+ enforcement:
+   status_surface:
+     # Auditor mode reports the bundle's standing; reporting never blocks anything.
+diff --git a/ops/autonomy/auditor_mode.py b/ops/autonomy/auditor_mode.py
+index 459a0084..0623ed01 100644
+--- a/ops/autonomy/auditor_mode.py
++++ b/ops/autonomy/auditor_mode.py
+@@ -1,9 +1,10 @@
+ #!/usr/bin/env python3
+ """Auditor mode — opt-in, session-bound binding of the auditor execution and PR-audit projections.
+ 
+-Binds l9.projection/auditor-execution@1 (Quantum-L9/.github v3.46.0, ADR-043: the invariants,
+-contracts and authority model that govern an independent audit, including L9-AUDIT-001 and
+-l9.contract/independent-audit@1) through governance/authority-bindings/auditor-execution.yaml,
++Binds l9.projection/auditor-execution@2 (Quantum-L9/.github v3.55.0, ADR-046, successor of the
++ADR-043 @1: the invariants, contracts and authority model that govern an independent audit,
++including L9-AUDIT-001 and l9.contract/independent-audit@1) through
++governance/authority-bindings/auditor-execution.yaml,
+ and l9.projection/pr-audit@1 through its existing binding
+ skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml. Each is judged by the
+ verifier its binding declares. It invokes no skill and grants no permission.
+@@ -17,8 +18,11 @@ reader (ops/scripts/coding_projection_status.py) reads one fixed binding, the co
+ Run through ``projection_mode.run_verifier`` it therefore returned the coding agent's verdict
+ for the auditor binding: a wrong auditor digest was still ADMITTED_AND_CURRENT (scu-2026-12
+ G1). ``verify`` below runs that same classifier pointed at the binding it is asked about, and a
+-verdict naming any other profile is BLOCKED. projection_mode.py itself stays unchanged (its
+-byte-identity is guarded by test_projection_mode_reuse.py and test_lcto_pec_mode.py).
++verdict naming any other profile is BLOCKED. The rebind to @2 keeps that protection unchanged:
++``held_to_its_profile`` compares against the binding's own ``upstream.profile_ref``, so a verdict
++for @1, for the coding agent's profile or for any other ref is still BLOCKED.
++projection_mode.py itself stays unchanged (its byte-identity is guarded by
++test_projection_mode_reuse.py and test_lcto_pec_mode.py).
+ 
+ Commands: on | off | status. Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE.
+ """
+@@ -204,7 +208,7 @@ def bundle_digests(ref: str, contract_path: Path | None, mode: ProjectionMode) -
+     this runs the binding's verifier has already judged the bundle ADMITTED_AND_CURRENT.
+ 
+     ``composition`` is None for a profile Quantum-L9/.github composes no view of (for example
+-    l9.projection/auditor-execution@1, which has no entry in semantics/composition_profiles.yaml).
++    l9.projection/auditor-execution@2, which has no entry in semantics/composition_profiles.yaml).
+     """
+     contract = yaml.safe_load((contract_path or mode.contract).read_text(encoding="utf-8"))
+     (entry,) = [p for p in contract["selection"]["projections"] if p["ref"] == ref]
+diff --git a/tools/authority/produce_projection_bundle.py b/tools/authority/produce_projection_bundle.py
+index a31ba1ca..cb2f4215 100644
+--- a/tools/authority/produce_projection_bundle.py
++++ b/tools/authority/produce_projection_bundle.py
+@@ -66,9 +66,10 @@ BUNDLES: dict[str, dict[str, Any]] = {
+         "composition_profile": "l9.compose/pr-audit@1",
+         "output": Path("generated/governance/pr_audit"),
+     },
+-    # Auditor execution (Quantum-L9/.github v3.46.0, ADR-043), runtime class with no
+-    # composition profile, bound by auditor mode (governance/auditor-mode/MODE.yaml).
+-    "l9.projection/auditor-execution@1": {
++    # Auditor execution successor (Quantum-L9/.github v3.55.0, ADR-046, successor_of @1),
++    # runtime class with no composition profile, bound by auditor mode
++    # (governance/auditor-mode/MODE.yaml). Same output directory as @1.
++    "l9.projection/auditor-execution@2": {
+         "composition_profile": None,
+         "output": Path("generated/governance/auditor_execution"),
+     },
