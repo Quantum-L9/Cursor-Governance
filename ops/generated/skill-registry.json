@@ -1,5 +1,5 @@
 {
-  "generation_id": "f9e4cc8be557a90ef2051b2ecf697e178fd5385a9509d43336063e0a5d48ea57",
+  "generation_id": "01143c054c022f262652e63647b8f4e9e4b68ec0106306d5b1a372be1ad0a315",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1336,7 +1336,7 @@
       "path": "skills/l9-pr-audit",
       "reason": "deep revision-bound PR audit that emits evidence bundles and Fable handoffs; never mutates audited PRs; slash or explicit invoke only; disable-model-invocation",
       "skill_md": "skills/l9-pr-audit/SKILL.md",
-      "skill_sha256": "ac0b33bfc9c545ec82a745635f13c24b3456eb639af89d1e910723ff7bed4dde",
+      "skill_sha256": "0bf964139ccc613f13b5bc3151e1758032958901a9a18038fb08f214ef05f1e1",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1427,7 +1427,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release \u2014 checks the runner preconditions (current registry member, .l9/release.json, merged to main), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1 and verifies the tag and Release, routing a non-enrolled or receipt-gated repository to its own workflow; never tags or creates a Release itself; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "3d9c3681310d9a850d2fbd3adf4dfb4302caa4b184be9a3516633eb0f893d187",
+      "skill_sha256": "fdc08ac203748854fc105c93b3aaa3212e2f6615da9be4d1e01c7aa294c6eed1",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1616,5 +1616,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "93861aaca2bce631389039bdb0474aa3682da47e8545c91ebfa229b3fe21c1f1",
-  "source_skill_corpus_sha256": "81ba7413601bd97ea5b0712635c117d6b9f298f6af3787d53e3b16f9ded04151"
+  "source_skill_corpus_sha256": "1771c3f1bb3b88ce7639afa609c1708c5c83c52b0b3e916183e34a6d45110909"
 }

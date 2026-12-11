@@ -76,6 +76,7 @@ OWNER_REPO = "Quantum-L9/Cursor-Governance"
 PR_NUMBER = 4343
 LANE_PR = f"{OWNER_REPO}#{PR_NUMBER}"
 BRANCH = "agent/builder/lane-w1"
+AUDIT_BRANCH = "audit/lane-w1"
 SEED_UUID = "2fa0df67-0000-4000-8000-0000000000a1"
 PLACEHOLDER = "tests/ops/autonomy/test_lane_w1_audit.py"
 EXTRA = "tests/ops/autonomy/test_lane_w1_extra_audit.py"
@@ -140,6 +141,23 @@ def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     monkeypatch.setattr(
         fpg, "_open_pr_number", lambda root, branch, remote="origin": (OWNER_REPO, PR_NUMBER)
+    )
+    # AUD-SUCC-RETIRE: the decision reads the lane PR the receipt names (REST, stubbed); the
+    # auditor's own branch has no PR yet (a first publication).
+    monkeypatch.setattr(
+        fpg,
+        "_lane_pull",
+        lambda root, lane_pr, remote="origin": (
+            {"head_ref": BRANCH, "state": "open"} if lane_pr == LANE_PR else None
+        ),
+    )
+    real_number = fpg._open_pr_number
+    monkeypatch.setattr(
+        fpg,
+        "_open_pr_number",
+        lambda root, branch, remote="origin": (
+            None if branch == AUDIT_BRANCH else real_number(root, branch, remote)
+        ),
     )
     return repo
 
@@ -230,30 +248,29 @@ def test_w1_placeholder_first_end_to_end_with_admission_inert(lane: Path, tmp_pa
     assert len(reasons) == 1, reasons
     assert reasons[0].startswith(session_role.HOST_ATTESTATION_UNAVAILABLE)
 
-    # 3. The admission path (A3/A3b) refuses an auditor-authored contribution: a NEW test file.
+    # 3. The admission path refuses an auditor-authored contribution on the auditor's OWN
+    #    stacked branch (AUD-SUCC-RETIRE): a NEW test file, refused only by INERT attestation.
+    _git(lane, "switch", "-q", "-c", AUDIT_BRANCH, f"origin/{BRANCH}")
     _auditor_commit(lane, EXTRA, RED)
-    decision = fpg.contribution_admission(lane, BRANCH, "origin")
+    decision = fpg.contribution_admission(lane, AUDIT_BRANCH, "origin")
     assert decision["admitted"] is False
-    assert decision["contributed"] == [EXTRA] and decision["pr"] == LANE_PR
+    assert decision["contributed"] == [EXTRA] and decision["lane_pr"] == LANE_PR
     assert [r for r in decision["reasons"] if r.startswith("HOST_ATTESTATION_UNAVAILABLE")]
-    verdict = _push_verdict(lane)
-    assert verdict is not None and "HOST_ATTESTATION_UNAVAILABLE" in verdict
-    argv = ["contribution", "--root", str(lane), "--branch", BRANCH, "--if-receipt"]
+    argv = ["contribution", "--root", str(lane), "--branch", AUDIT_BRANCH, "--if-receipt"]
     assert fpg.main(argv) == 1, "the publisher pushes nothing for the refused contribution"
-    _git(lane, "reset", "-q", "--hard", f"origin/{BRANCH}")  # the refused commit never left
+    _git(lane, "switch", "-q", BRANCH)
 
-    # 4. The fill lands on the placeholder path: same auditor, same receipt, same RED bytes.
+    # 4. AUD-SUCC-RETIRE reverses the old placeholder-first step: the assigned auditor's fill of
+    #    the builder's placeholder is a mutation of the producer's branch and is REFUSED, even
+    #    though the path is inside the PR's scope. Nothing reaches the lane PR.
     _auditor_commit(lane, PLACEHOLDER, RED)
     assert fpg._scope_expanding_files(lane, BRANCH, "origin") == []
-    assert _push_verdict(lane) is None, "a placeholder fill is inside the PR's scope"
-    _git(lane, "push", "-q", "origin", BRANCH)
-    landed = _show(lane, f"origin/{BRANCH}", PLACEHOLDER)
-    assert landed == RED
-    assert hashlib.sha256(landed).hexdigest() == hashlib.sha256(RED).hexdigest()
-    with pytest.raises(subprocess.CalledProcessError):
-        _show(lane, f"origin/{BRANCH}", EXTRA)  # only the placeholder path carries the fill
+    verdict = _push_verdict(lane)
+    assert verdict is not None and "producer's branch" in verdict
+    assert _show(lane, f"origin/{BRANCH}", PLACEHOLDER) == b"", "the placeholder stays empty"
 
-    # 5. The landed criterion is live: it fails, so the implementation stays REJECTED.
+    # 5. The criterion is still live on the auditor's side: it fails, so the implementation
+    #    stays REJECTED once the criterion reaches it through the authorized route.
     run = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(lane / PLACEHOLDER)],
         capture_output=True,
@@ -261,23 +278,27 @@ def test_w1_placeholder_first_end_to_end_with_admission_inert(lane: Path, tmp_pa
         check=False,
     )
     assert run.returncode == 1, run.stdout
+    assert hashlib.sha256((lane / PLACEHOLDER).read_bytes()).hexdigest() == (
+        hashlib.sha256(RED).hexdigest()
+    )
 
 
 def test_w1_publisher_cli_refuses_a_receipt_holders_placeholder_fill(
     lane: Path, tmp_path: Path
 ) -> None:
-    """Observation (recorded, not a defect claim): while INERT, the publisher's decision
-    (``open_pr_after_gate.sh`` → ``contribution --if-receipt``) refuses even the placeholder
-    fill of a receipt-holding auditor, so that fill reaches the PR by the raw push that advances
-    the open PR (AGENTS.md placeholder-first), not by ``make pr``."""
+    """The publisher's decision (``open_pr_after_gate.sh`` → ``contribution --if-receipt``)
+    refuses the placeholder fill of a receipt-holding auditor, and since AUD-SUCC-RETIRE the
+    raw push that advances the open PR refuses it too: the producer's branch is not the
+    auditor's to write, whatever the path."""
     _assign(tmp_path / "home")
     _auditor_commit(lane, PLACEHOLDER, RED)
     argv = ["contribution", "--root", str(lane), "--branch", BRANCH, "--if-receipt"]
     assert fpg.main(argv) == 1
     decision = fpg.contribution_admission(lane, BRANCH, "origin")
     assert decision["admitted"] is False and decision["contributed"] == []
-    assert [r for r in decision["reasons"] if r.startswith("HOST_ATTESTATION_UNAVAILABLE")]
-    assert _push_verdict(lane) is None
+    assert [r for r in decision["reasons"] if "producer's branch" in r]
+    verdict = _push_verdict(lane)
+    assert verdict is not None and "producer's branch" in verdict
 
 
 def test_w1_an_unassigned_session_fills_the_placeholder_and_still_cannot_add_a_file(

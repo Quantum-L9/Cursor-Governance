@@ -1,0 +1,13 @@
+diff --git a/skills/l9-strategic-plan/SKILL.md b/skills/l9-strategic-plan/SKILL.md
+index e32f2767..440e2040 100644
+--- a/skills/l9-strategic-plan/SKILL.md
++++ b/skills/l9-strategic-plan/SKILL.md
+@@ -7,6 +7,8 @@ description: Govern evidence-grounded strategic plans, portfolio graphs, causal
+   from l9-plan and l9-plan-simple execution planners. No unapproved strategy admission,
+   execution, publication, or deployment.
+ disable-model-invocation: true
++metadata:
++  version: 1.0.0
+ ---
+ # L9 Strategic Plan
+ 

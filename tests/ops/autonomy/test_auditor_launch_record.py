@@ -504,3 +504,153 @@ def test_a_seeded_ctos_own_lcto_does_not_self_commission(home: Path) -> None:
     response = commission_response(inbound_origin=session_role.SEED_ORIGIN, client_platform=None)
     _launched(home, commission=(commission_input(CTO), response))
     assert _decision() == ["commission event was not typed by the operator"]
+
+
+# --- AUD-SUCC-COMMISSION-WIRE: a sub-CTO's launch-spec emits the verified chain --------------
+# The _launch_spec CTO is a reporting CTO (register-cto --reports-to session_master_lr). With
+# --delegation-event it renders commission.delegation from that record; its auditor then reads
+# each hop as the COMMISSION CHECK step says and the #1905 check accepts the chain.
+
+MASTER = "session_master_lr"
+SUB_SEED_UUID = "5eed0000-0000-4000-8000-0000000001b0"
+MASTER_LCTO_UUID = "1c70a5e7-0000-4000-8000-0000000001b1"
+
+
+def _sub_cto_seed_event(master: str = MASTER) -> str:
+    text = (
+        "ROLE: CTO reporting to a master CTO.\n"
+        f'Run "$HOME/.cursor-governance/.venv/bin/python" session_role.py" register-cto '
+        f"--reports-to {master}.\n"
+    )
+    user = {
+        "uuid": SUB_SEED_UUID,
+        "internal_anthropic_catchall": {
+            "inbound_origin": session_role.SEED_ORIGIN,
+            "message": {"content": text, "role": "user"},
+        },
+    }
+    return json.dumps({"ccr": {"data": [{"user": user}]}})
+
+
+def _delegated_spec(tmp: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+    return _launch_spec(
+        tmp,
+        AUDITOR_BRIEF,
+        "--commission-event",
+        SUB_SEED_UUID,
+        "--launch-lane",
+        "LR",
+        *extra,
+    )
+
+
+def _audit_chain(home: Path, seed: str, *, sub_parent: str = MASTER) -> list[str]:
+    """The auditor follows COMMISSION CHECK: its CTO's seed, the CTO's server parent, and the
+    master's operator-typed /lcto, then its own seed."""
+    session_role.register_auditor(CTO)
+    host = Host(home)
+    host.call(
+        session_role.SESSION_TOOL, {}, json.dumps({"ccr": {"id": REMOTE, "parent_session_id": CTO}})
+    )
+    host.call(
+        session_role.ASSIGNMENT_TOOL, commission_input(CTO, SUB_SEED_UUID), _sub_cto_seed_event()
+    )
+    host.call(
+        session_role.SESSION_TOOL,
+        {"session_id": CTO},
+        json.dumps({"ccr": {"id": CTO, "parent_session_id": sub_parent}}),
+    )
+    host.call(
+        session_role.ASSIGNMENT_TOOL,
+        commission_input(MASTER, MASTER_LCTO_UUID),
+        commission_response(uuid=MASTER_LCTO_UUID),
+    )
+    host.call(
+        session_role.ASSIGNMENT_TOOL,
+        {"session_id": REMOTE, "event_uuid": SEED_UUID},
+        _event(seed),
+    )
+    return _decision()
+
+
+def test_a_sub_cto_launch_spec_emits_a_chain_the_auditor_accepts(
+    home: Path, tmp_path: Path
+) -> None:
+    done = _delegated_spec(tmp_path / "cto", "--delegation-event", MASTER_LCTO_UUID)
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    spec = json.loads(done.stdout)
+    assert spec["launch_record"]["commission"] == {
+        "session": CTO,
+        "event_uuid": SUB_SEED_UUID,
+        "delegation": [{"session": MASTER, "event_uuid": MASTER_LCTO_UUID}],
+    }
+    assert _audit_chain(home, spec["create_session"]["prompt"]) == []
+
+
+def test_a_sub_cto_auditor_whose_chain_is_broken_is_refused(home: Path, tmp_path: Path) -> None:
+    done = _delegated_spec(tmp_path / "cto", "--delegation-event", MASTER_LCTO_UUID)
+    seed = json.loads(done.stdout)["create_session"]["prompt"]
+    assert _audit_chain(home, seed, sub_parent="session_rogue_launcher") == [
+        f"delegation hop 1 ({MASTER} -> {CTO}): server parent of {CTO} is "
+        f"session_rogue_launcher, not {MASTER}: the claimed reporting line is forged"
+    ]
+
+
+def test_without_delegation_a_sub_cto_auditor_is_still_refused(home: Path, tmp_path: Path) -> None:
+    """The opt-in is the chain: a reporting CTO's seed event is no operator /lcto."""
+    seed = json.loads(_delegated_spec(tmp_path / "cto").stdout)["create_session"]["prompt"]
+    session_role.register_auditor(CTO)
+    host = Host(home)
+    host.call(
+        session_role.SESSION_TOOL, {}, json.dumps({"ccr": {"id": REMOTE, "parent_session_id": CTO}})
+    )
+    host.call(
+        session_role.ASSIGNMENT_TOOL, commission_input(CTO, SUB_SEED_UUID), _sub_cto_seed_event()
+    )
+    host.call(
+        session_role.ASSIGNMENT_TOOL, {"session_id": REMOTE, "event_uuid": SEED_UUID}, _event(seed)
+    )
+    assert _decision() == ["commission event was not typed by the operator"]
+
+
+def test_launch_spec_refuses_a_delegation_without_a_commission_event(tmp_path: Path) -> None:
+    done = _launch_spec(tmp_path, AUDITOR_BRIEF, "--delegation-event", MASTER_LCTO_UUID)
+    assert done.returncode == REFUSED_EXIT, (done.stdout, done.stderr)
+    assert json.loads(done.stdout)["reason"] == "LAUNCH_RECORD_DELEGATION_NEEDS_COMMISSION_EVENT"
+
+
+def test_launch_spec_refuses_a_malformed_delegation_event(tmp_path: Path) -> None:
+    done = _delegated_spec(tmp_path, "--delegation-event", "x; rm -rf /")
+    assert json.loads(done.stdout) == {
+        "mode": "REFUSED",
+        "reason": "LAUNCH_RECORD_DELEGATION_EVENT_MALFORMED",
+    }
+
+
+def test_launch_spec_refuses_a_delegation_from_a_cto_that_reports_to_no_master(
+    tmp_path: Path,
+) -> None:
+    """A root CTO (its /lcto marker, no reports-to record) has no master to delegate from."""
+    import cto_mode  # noqa: PLC0415
+
+    state = cto_mode.MODE.state_path(tmp_path / "ws")
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(
+        json.dumps({"schema": cto_mode.MODE.state_schema, "session_id": "host-cto-lr"}),
+        encoding="utf-8",
+    )
+    done = _launch_spec(
+        tmp_path,
+        AUDITOR_BRIEF,
+        "--commission-event",
+        COMMISSION_UUID,
+        "--launch-lane",
+        "LR",
+        "--delegation-event",
+        MASTER_LCTO_UUID,
+        cto=False,
+    )
+    assert json.loads(done.stdout) == {
+        "mode": "REFUSED",
+        "reason": "LAUNCH_RECORD_DELEGATION_CALLER_NOT_REPORTING_CTO",
+    }

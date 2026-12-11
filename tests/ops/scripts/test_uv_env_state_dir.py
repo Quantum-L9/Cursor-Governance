@@ -239,3 +239,111 @@ def test_readers_see_a_marker_and_a_held_lock_in_the_state_dir(
     finally:
         os.close(fd)
     assert heal.install_in_progress(synced) is False
+
+
+# --- #1906: the applied-state proof holds the venv to the memory pin -------------------------
+
+PIN_STUB_UV = """#!/usr/bin/env bash
+echo "uv $*" >> "$PIN_UV_CALLS"
+case "$1" in
+  --version) echo "uv 0.0.0-pin-test" ;;
+  *) exit 0 ;;
+esac
+"""
+
+
+def _write_binding(gov: Path, pinned: str) -> None:
+    binding = gov / "ops/config/memory-binding.json"
+    binding.parent.mkdir(parents=True, exist_ok=True)
+    binding.write_text(
+        f'{{"distribution": "l9-graphite-memory", "expected_package_version": "{pinned}"}}\n'
+    )
+
+
+def _pinned_gov(tmp_path: Path, installed: str | None, pinned: str) -> tuple[Path, dict[str, str]]:
+    """A governance root whose lock carries the memory distribution, a binding that
+    pins ``pinned``, and a real venv holding ``installed`` (None: no distribution
+    metadata recorded)."""
+    gov = tmp_path / "gov"
+    gov.mkdir()
+    (gov / "pyproject.toml").write_text('[project]\nname = "fixture"\nversion = "0"\n')
+    (gov / "uv.lock").write_text(
+        f'version = 1\n[[package]]\nname = "l9-graphite-memory"\nversion = "{pinned}"\n'
+    )
+    _write_binding(gov, pinned)
+    base = shutil.which("python3") or sys.executable
+    subprocess.run([base, "-m", "venv", "--without-pip", str(gov / ".venv")], check=True)
+    # The module always imports, so the writer's own import probe passes and only
+    # the distribution's recorded version decides the proof.
+    (site,) = (gov / ".venv").glob("lib/python*/site-packages")
+    (site / "l9_graphite_memory").mkdir()
+    (site / "l9_graphite_memory/__init__.py").write_text("")
+    if installed is not None:
+        info = site / f"l9_graphite_memory-{installed}.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text(
+            f"Metadata-Version: 2.1\nName: l9-graphite-memory\nVersion: {installed}\n"
+        )
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "uv").write_text(PIN_STUB_UV)
+    (bindir / "uv").chmod(0o755)
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in (ENV, "GITHUB_ACTIONS", "CI", "_L9_UV_ENV_LOCKED")
+    }
+    env["PATH"] = f"{bindir}{os.pathsep}{env.get('PATH', '')}"
+    env["PIN_UV_CALLS"] = str(tmp_path / "uv-calls.log")
+    env["L9_UV_ENV_LOCK_WAIT_S"] = "30"
+    return gov, env
+
+
+def _syncs(env: dict[str, str]) -> list[str]:
+    calls = Path(env["PIN_UV_CALLS"])
+    lines = calls.read_text().splitlines() if calls.exists() else []
+    return [line for line in lines if line.startswith("uv sync") and "--help" not in line]
+
+
+def test_check_proves_a_venv_holding_the_pinned_memory_release(tmp_path: Path) -> None:
+    """Control: the pinned release installed under a current fingerprint is proven."""
+    gov, env = _pinned_gov(tmp_path, installed="3.4.7", pinned="3.4.7")
+    applied = _run(gov, env)
+    assert applied.returncode == 0, applied.stderr
+    check = _run(gov, env, mode="check")
+    assert check.returncode == 0, check.stderr
+
+
+def test_a_pin_moved_in_the_binding_alone_is_not_proven(tmp_path: Path) -> None:
+    """#1906: the fingerprint covers pyproject.toml and uv.lock only. A pin moved in
+    ops/config/memory-binding.json kept the cached fingerprint, so `check` proved a
+    venv whose installed memory release runtime_binding then reported UNBOUND."""
+    gov, env = _pinned_gov(tmp_path, installed="3.4.5", pinned="3.4.5")
+    assert _run(gov, env).returncode == 0
+    assert _run(gov, env, mode="check").returncode == 0
+    _write_binding(gov, "3.4.7")
+    check = _run(gov, env, mode="check")
+    assert check.returncode == 1, check.stderr
+    assert "memory pin not applied" in check.stderr, check.stderr
+    assert "l9-graphite-memory 3.4.5 installed, binding pins 3.4.7" in check.stderr
+
+
+def test_apply_resynchronizes_a_venv_that_drifted_off_the_pin(tmp_path: Path) -> None:
+    """The heal runtime_binding runs is `apply`. A drifted venv under an unchanged
+    fingerprint must re-synchronize, not be reported cached and left unbound."""
+    gov, env = _pinned_gov(tmp_path, installed="3.4.5", pinned="3.4.7")
+    assert _run(gov, env).returncode == 0
+    before = len(_syncs(env))
+    again = _run(gov, env)
+    assert again.returncode == 0, again.stderr
+    assert "cached locked environment" not in again.stderr, again.stderr
+    assert len(_syncs(env)) == before + 1, _syncs(env)
+
+
+def test_an_absent_memory_distribution_is_not_proven(tmp_path: Path) -> None:
+    """Fail closed: a lock that carries memory with nothing installed is unproven."""
+    gov, env = _pinned_gov(tmp_path, installed=None, pinned="3.4.7")
+    assert _run(gov, env).returncode == 0
+    check = _run(gov, env, mode="check")
+    assert check.returncode == 1, check.stderr
+    assert "absent installed, binding pins 3.4.7" in check.stderr, check.stderr

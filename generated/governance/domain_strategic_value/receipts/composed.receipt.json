@@ -9,12 +9,12 @@
       "ref": "l9.schema/composed-projection@1"
     },
     "compiler_contract": {
-      "digest": "sha256:e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c",
+      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
       "path": "semantics/compiler_contract.yaml",
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:4bc1b66fc5e0fc7084ff7be5e601f5390df32b87cbece63224832f3d9afb49e4",
+      "digest": "sha256:a8c496ff9f977f9500992e0691431636651413816b6c8f81b27d4260f877c799",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -24,7 +24,7 @@
       "ref": "l9.compiler/composition-engine@1"
     },
     "profile_catalog": {
-      "digest": "sha256:7e72016cf56ef6f20884adcf1c6c7e98abd20f339b15489d1e2eae81f79502f9",
+      "digest": "sha256:88a4eb7e072e0b766790cd412111288b7421f7f20e77b6ec6b491202c3b49424",
       "path": "semantics/composition_profiles.yaml",
       "ref": "l9.composition-profiles/global@1"
     },
@@ -34,9 +34,9 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+    "revision": "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
     "source_registry": {
-      "digest": "sha256:28038459d4201ba391f01ac16802195245aac939efb3c34f4ac9e71098528dfe",
+      "digest": "sha256:14aad6d2efa45010b062d576a1835c83c510a565f4b8ebd2f07827e56bfc6661",
       "path": "semantics/canonical_sources.yaml",
       "ref": "l9.canonical-sources/global@1"
     }
@@ -47,7 +47,7 @@
       "ref": "l9.projection/strategic-value@1#l9.source/strategic-value-model@1"
     },
     {
-      "digest": "sha256:ce39b35e6f9cdf47b5a607d8cb8128e9ee2d73511ca1a93f7ebea9fdc2743bed",
+      "digest": "sha256:e60506ac4f65fe5fd7054cce4b919f7a2ff0900a0adefff72af097bf3e536ffa",
       "ref": "l9.projection/strategic-value@1#l9.source/vocabulary@1"
     },
     {
@@ -61,7 +61,7 @@
   ],
   "operation": "composition",
   "output": {
-    "digest": "sha256:d7134b03277e9301f88940c4c5bba49c990ebed7b3cd0fd5c29014c13b2b55db",
+    "digest": "sha256:b5d1ffedf1b196f74badd59443d59416203e0bfffd6502010cad64b0672ace28",
     "ref": "l9.compose/strategic-value@1#l9.projection/strategic-value@1"
   },
   "producer_identity": {
@@ -72,8 +72,8 @@
     "digest": "sha256:56098ba2ec5808c8cd4587ce1946045ef6f2d0abf535f6adbf048bfc8034adc4",
     "ref": "l9.compose/strategic-value@1"
   },
-  "receipt_digest": "sha256:b638b410b589ebdf641f4c7a7f04f9eeceadcb5aba5d2ef9e210cf2dee381735",
-  "receipt_identity": "l9.receipt-instance/27e14e3444e46648a6c3b227b6e7c4579764e3c10645e611fe300d7412c2f667",
+  "receipt_digest": "sha256:c016df1238f8bb9efda1cecc3819fb5f4926b78061a4ce4803bf963e525a6eb0",
+  "receipt_identity": "l9.receipt-instance/c4d32bc725733aa9b47d604213a23407878bceb6bb7888530daabf3dd5cfbb5b",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -133,7 +133,7 @@
           },
           "source_currentness": {
             "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "revision": "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
             "status": "pass"
           },
           "source_identity": {
@@ -202,7 +202,7 @@
           },
           "source_currentness": {
             "digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "revision": "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
             "status": "pass"
           },
           "source_identity": {
@@ -271,7 +271,7 @@
           },
           "source_currentness": {
             "digest": "sha256:28156a3363488861fe18ee1647f5851128402e4cac93dd68319a82dab42efc69",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "revision": "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
             "status": "pass"
           },
           "source_identity": {
@@ -331,7 +331,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:ce39b35e6f9cdf47b5a607d8cb8128e9ee2d73511ca1a93f7ebea9fdc2743bed",
+            "digest": "sha256:e60506ac4f65fe5fd7054cce4b919f7a2ff0900a0adefff72af097bf3e536ffa",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -339,8 +339,8 @@
             "status": "pass"
           },
           "source_currentness": {
-            "digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
+            "revision": "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
             "status": "pass"
           },
           "source_identity": {
@@ -352,14 +352,14 @@
         },
         "projection_profile_digest": "sha256:1c417874bfc3a16648906d01bda3e80040269fab3120738aa29b932c4cc7f1d4",
         "projection_profile_ref": "l9.projection/strategic-value@1",
-        "source_digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
+        "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
         "source_ref": "l9.source/vocabulary@1"
       }
     },
     "coverage": "complete",
     "criteria": {
       "component_freshness": {
-        "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+        "revision": "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
         "status": "pass"
       },
       "component_provenance": {
@@ -372,7 +372,7 @@
         "status": "pass"
       },
       "composition_digest": {
-        "digest": "sha256:d7134b03277e9301f88940c4c5bba49c990ebed7b3cd0fd5c29014c13b2b55db",
+        "digest": "sha256:b5d1ffedf1b196f74badd59443d59416203e0bfffd6502010cad64b0672ace28",
         "status": "pass"
       },
       "composition_equivalence": {
@@ -384,7 +384,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:0861d707940ff3fa93b0690a38b4b8ede47f946f30d578b3afd5388df00af3f8",
+        "content_digest": "sha256:c57b1192ec02b6877314efc6e6c8204bfc3f3befe3a06cb9ff8fca3ba637ce04",
         "path": "composed/l9.compose_strategic-value_1_l9.projection_strategic-value_1.composed.json",
         "status": "pass"
       },

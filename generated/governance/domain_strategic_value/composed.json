@@ -8,10 +8,10 @@
       "source_ref": "l9.source/strategic-value-model@1"
     },
     {
-      "projection_digest": "sha256:ce39b35e6f9cdf47b5a607d8cb8128e9ee2d73511ca1a93f7ebea9fdc2743bed",
+      "projection_digest": "sha256:e60506ac4f65fe5fd7054cce4b919f7a2ff0900a0adefff72af097bf3e536ffa",
       "projection_ref": "l9.projection/strategic-value@1#l9.source/vocabulary@1",
       "source_class": "vocabulary",
-      "source_digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
+      "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
@@ -29,7 +29,7 @@
       "source_ref": "l9.source/contracts@1"
     }
   ],
-  "composition_digest": "sha256:d7134b03277e9301f88940c4c5bba49c990ebed7b3cd0fd5c29014c13b2b55db",
+  "composition_digest": "sha256:b5d1ffedf1b196f74badd59443d59416203e0bfffd6502010cad64b0672ace28",
   "composition_profile": {
     "digest": "sha256:56098ba2ec5808c8cd4587ce1946045ef6f2d0abf535f6adbf048bfc8034adc4",
     "ref": "l9.compose/strategic-value@1"
