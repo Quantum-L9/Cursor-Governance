@@ -1,0 +1,50 @@
+--- a/skills/l9-strategic-plan/scripts/test_sv_binding.py
++++ b/skills/l9-strategic-plan/scripts/test_sv_binding.py
+@@ -269,8 +269,8 @@
+ 
+ 
+ class CurrentGenerationTests(BindingTests):
+-    """V2 is current law. The orchestration tests use a synthetic copy of the shipped lock so
+-    the fake engine's digests match; the shipped lock itself is checked separately."""
++    """V2 is current law. Its shipped lock is pending until a qualified producer run records
++    the producer digests, so these orchestration tests use a recorded synthetic copy."""
+ 
+     GENERATION = CURRENT_GENERATION
+ 
+@@ -297,32 +297,14 @@
+         self.assertEqual(_binding.HISTORICAL_GENERATIONS, ("v1",))
+         self.assertEqual(GENERATIONS["v1"]["law_status"], "historical_replay_only")
+ 
+-    def test_shipped_v2_lock_is_recorded_from_a_producer_run(self):
+-        lock = read_lock(None, "v2")
+-        digests = [
+-            *lock["producer_projection_digests"].values(),
+-            lock["producer_composition_digest"],
+-        ]
+-        self.assertEqual(set(lock["producer_projection_digests"]), set(SOURCE_CLASSES))
+-        for digest in digests:
+-            self.assertRegex(digest, r"^sha256:[0-9a-f]{64}$")
+-        self.assertRegex(lock["producer_compiler_revision"], r"^[0-9a-f]{40}$")
+-
+-    def test_pending_v2_lock_refuses(self):
+-        pending = json.loads(Path(self.lock_path).read_text())
+-        pending["status"] = "pending_qualified_producer_run"
+-        path = Path(self.tmp.name) / "pending-v2-lock.json"
+-        path.write_text(json.dumps(pending))
++    def test_shipped_v2_lock_blocks_until_producer_digests_are_recorded(self):
++        # Flips at PLANNER-SUCC-PRESTAGE §4a step 3, when the qualified run fills the lock.
+         with self.assertRaisesRegex(BindingBlocked, "PRODUCER_DIGESTS_UNRECORDED"):
+-            read_lock(path, "v2")
++            read_lock(None, "v2")
+ 
+     def test_blocked_current_run_does_not_fall_back_to_v1(self):
+-        pending = json.loads(Path(self.lock_path).read_text())
+-        pending["status"] = "pending_qualified_producer_run"
+-        path = Path(self.tmp.name) / "pending-v2-lock.json"
+-        path.write_text(json.dumps(pending))
+         with self.assertRaisesRegex(BindingBlocked, "PRODUCER_DIGESTS_UNRECORDED"):
+-            verify_binding(self.root, self.manifest_path, engine=self.engine, lock_path=path)
++            verify_binding(self.root, self.manifest_path, engine=self.engine)
+ 
+     def test_v2_request_is_refused_as_v1_replay(self):
+         with self.assertRaisesRegex(BindingBlocked, "AUTHORITY_REVISION|REQUEST_SCHEMA"):

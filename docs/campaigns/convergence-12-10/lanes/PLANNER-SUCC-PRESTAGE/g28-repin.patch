@@ -1,0 +1,60 @@
+diff --git a/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py b/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
+index 9b20ae9ec..36e233239 100644
+--- a/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
++++ b/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
+@@ -224,12 +224,13 @@ def _produced() -> dict[str, Path]:
+ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
+     """Master ruling (2026-12-01): G28 re-produces every bundle, architecture_intelligence included.
+ 
+-    Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires.
++    Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires. The Planner
++    successor apply adds strategic-planner-value@2 (lane PLANNER-SUCC-PRESTAGE), sixteen.
+     """
+     driver = _driver()
+     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
+     produced = _produced()
+-    assert len(produced) == 15, sorted(produced)
++    assert len(produced) == 16, sorted(produced)
+     assert "l9.projection/auditor-execution@1" in produced
+     assert EXCLUDED_PROFILE in produced
+     on_disk = {p.parent.name for p in (REPO / "generated/governance").glob("*/bundle.lock.json")}
+@@ -263,6 +264,24 @@ REPINNED = {
+         "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
+         "governance/projection-bindings/strategic-value.yaml",
+     ),
++    # Amended for the Planner successor apply (lane PLANNER-SUCC-PRESTAGE, CTO ANSWER Q5,
++    # 2026-12-11): strategic-planner-value@2 exists only from .github v3.55.0, admitted by
++    # ADR-046 at 88f6f96c. Its digest-equality check below is unchanged.
++    "l9.projection/strategic-planner-value@2": (
++        "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
++        "governance/projection-bindings/strategic-planner-value.yaml",
++    ),
++}
++
++# Bundles whose profile only a later compiler can project. strategic-planner-value@2 selects
++# invariants by reference_closure (selector-model@2), which the pinned 0.10.0 compiler cannot
++# evaluate; l9-semantic-compiler-engine#176 (5226b027) projects it at admitted v3.55.0 without
++# a pending-admission gate. Re-pin to the v0.21.0 release commit when it is cut.
++RECOMPILED = {
++    "l9.projection/strategic-planner-value@2": (
++        "5226b027546ae3b4693d594421e7fb53ed506583",
++        "0.20.0",
++    ),
+ }
+ 
+ 
+@@ -286,9 +305,12 @@ def test_each_produced_lock_pins_the_admitted_head_and_compiler(profile: str) ->
+         "revision": revision,
+     }
+     producer = lock["producer"]
++    compiler_revision, compiler_version = RECOMPILED.get(
++        profile, (COMPILER_REVISION, COMPILER_VERSION)
++    )
+     assert producer["compiler"] == "l9-semantic-compiler"
+-    assert producer["revision"] == COMPILER_REVISION
+-    assert producer["version"] == COMPILER_VERSION
++    assert producer["revision"] == compiler_revision
++    assert producer["version"] == compiler_version
+ 
+ 
+ def test_the_contracts_conformance_lock_pins_the_v2_digests() -> None:
