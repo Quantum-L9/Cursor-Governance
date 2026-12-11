@@ -41,9 +41,11 @@ Apply the patches in order. Each one is stacked on the one before it.
 
 | # | File | Trigger | Base | Files | sha256 |
 |---|---|---|---|---|---|
-| 1 | [`od1-skill-version.patch`](PLANNER-SUCC-PRESTAGE/od1-skill-version.patch) | none (OD-1 owner value; see §5) | `ff91fa7d` | 1 | `3db883d724a05e2e3d04a421bf21810fb35f72d7562658298c07b6f03b6ece34` |
+| 1 | [`od1-skill-version.patch`](PLANNER-SUCC-PRESTAGE/od1-skill-version.patch) | applied in the same PR as 2 (CTO ANSWER Q1; `1.0.0` confirmed) | `ff91fa7d` | 1 | `3db883d724a05e2e3d04a421bf21810fb35f72d7562658298c07b6f03b6ece34` |
 | 2 | [`sv2.patch`](PLANNER-SUCC-PRESTAGE/sv2.patch) | (a) F-PLN-SV2 PASS | `ff91fa7d` + 1 | 23 (incl. 12 produced bundle files) | `4b55e6a0eaf6160bd24553c59eb7c1cdf595f27861bce9ce33e54aed47370ff9` |
 | 3 | [`dcb.patch`](PLANNER-SUCC-PRESTAGE/dcb.patch) | (b) F-PLN-DCB admission | `ff91fa7d` + 1 + 2 | 5 | `5ef532c17637dcad06a21a07ad211b9abd69d81058b9a7ea51ef5a8134a50f7d` |
+| 4 | [`g28-repin.patch`](PLANNER-SUCC-PRESTAGE/g28-repin.patch) | with 2 (CTO ANSWER Q5) | `7d98f4d8` + 1 + 2 + 3 | 1 (`tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py`) | `7cd6fbce4aa1256d5885218eb0f5ff8fa67ce01938f5d622884f123de7d14fb8` |
+| 5 | [`test_sv_binding.founder.patch`](PLANNER-SUCC-PRESTAGE/test_sv_binding.founder.patch) | with 2; **founder applies** (auditor-authored file, CNV-25 precedent) | `7d98f4d8` + 1–4 | 1 (`skills/l9-strategic-plan/scripts/test_sv_binding.py`, base blob `a036a1fa`) | patch `66335eef38f91d89bb24e7f2d6a708c83c4a81a1e226967f32b556be5066627a`; resulting file `666c986ac911ec629f1f499a95c994356352788394c09307e6e2a4a9fa9c1cd1` |
 
 `git apply --check` passes for each patch in order on `ff91fa7d` (§6). `dcb.patch` is stacked on
 `sv2.patch`: they share hunks in `SKILL.md` and in `produce_projection_bundle.py`. If (b) arrives
@@ -147,8 +149,10 @@ acceptance). A FAIL relay stops here. Report it, and leave the patch unapplied.
 
 1. On a branch off current `origin/main`, apply in order:
    `git apply docs/campaigns/convergence-12-10/lanes/PLANNER-SUCC-PRESTAGE/od1-skill-version.patch`
-   (skip it if OD-1 has already landed), then `…/sv2.patch`. If a target moved since `ff91fa7d`, use
-   `git apply -3` and keep each hunk's meaning.
+   (skip it if OD-1 has already landed), then `…/sv2.patch` and `…/g28-repin.patch`. The founder
+   applies `…/test_sv_binding.founder.patch` (CNV-25) and checks that the resulting file's sha256
+   is `666c986a…c1cd1`. If a target moved since `7d98f4d8`, use `git apply -3` and keep each
+   hunk's meaning.
 2. **The bundle is already in `sv2.patch`** (§4.0, authority `88f6f96c`, compiler `5226b027`).
    If `<ADM_SV2>` equals `88f6f96c…` and the compiler pin is unchanged, run the command below
    with `--check` only: it must exit 0. Otherwise (a different `<ADM_SV2>`, or the v0.21.0
@@ -255,28 +259,38 @@ neither is a merge of a candidate package.
   verifier blocks with a named reason instead of passing on a missing value (L9-UNKNOWN-001).
 - **D6: placeholders only for facts that do not exist yet** (`<RELEASE>`, `<ADR>`, `<ADM_*>`).
   Every digest that exists is computed and pinned.
-- **Q1 (CTO-QUESTION): OD-1.** Who confirms the skill version value (`1.0.0` proposed), and may
-  `od1-skill-version.patch` land ahead of admission? It is admission-independent but outside
-  this lane's write paths.
-- **Q3 (CTO-QUESTION): auditor-owned SV binding test.** Retiring V1 as current law needs the
-  auditor to migrate `skills/l9-strategic-plan/scripts/test_sv_binding.py` (row above). Until
-  then, `sv2.patch` cannot land green. Which auditor lane takes it, and does it ride on the
-  §4a PR?
-- **Q2 (CTO-QUESTION): binding-bundle trusted replay.** It needs a `--binding` route in the
-  trusted driver. That is cross-lane, and M3 forbids changing it before merge.
-- **Q4 (CTO-QUESTION): ADR-046 admission wording vs the shared verifier.**
-  `skills/l9-coding-agent/scripts/verify_canonical_binding.py:1951-1978` (`_admission_authority`)
-  accepts an admission ADR only when its `**Status:**` line starts with `Accepted` **and
-  contains the word `admitted`**. ADR-046's line says "The repository owner confirmed admission"
-  (ADR-045's wording is the same), so admitted mode refuses with
-  `ADMISSION_AUTHORITY_NOT_ACCEPTED`. ADR-043, which says "admitted v3.46.0", passes. The fix is
-  either the shared verifier (another lane) or the `.github` ADR (Foundation, read-only here).
-- **Q5 (CTO-QUESTION): G28 common head.**
-  `tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py` requires every produced bundle
-  to pin one `.github` head, currently `acbd296b0714…`, and counts exactly fifteen bundles.
-  SV@2 exists only at or after `88f6f96c`, so the §4a PR either re-pins every bundle to a common
-  v3.55.0+ head (the PROJECTION-CONVERGE scope) or the G28 test's owner records the exception
-  and moves the count to sixteen. A builder in this lane does neither.
+CTO answers (session `session_01X2K62G4gz7eGteAusXJhge`, 2026-12-11):
+
+- **Q1 OD-1 skill version: ANSWERED.** `1.0.0` is confirmed for
+  `skills/l9-strategic-plan/SKILL.md` (CG owns skill machinery; the CG CTO decided it).
+  `od1-skill-version.patch` does **not** land before admission. It goes in the same apply PR as
+  the `@2` binding, once Foundation relays DOWNSTREAM_USABLE for `strategic-planner-value@2`
+  (and `strategic-planner@2` is admitted). On its own it changes nothing.
+- **Q2 `--binding` trusted replay: ANSWERED, deferred.** No lane will add it: it is new
+  verification infrastructure, which ARCHITECTURE FROZEN rules out, and P05 M3 forbids it anyway.
+  The apply PR verifies the binding with the existing verifiers: `verify-projection`, the
+  bundle-verify CI jobs, and admitted-mode `verify_canonical_binding` once #1959 merges. Recorded
+  as deferred finding `planner-succ-binding-trusted-replay` (`ops/autonomy/session_debt.py`,
+  reason "architecture freeze 2026-12-10/11; P05 M3"), so the next campaign inherits it.
+- **Q3 auditor-owned `test_sv_binding.py`: ANSWERED** by the CNV-25 precedent: a per-file sha256
+  patch for the founder. That is patch 5 (§2). It was rehearsed against the patched verifier
+  and filled V2 lock: 31/31 pass, ruff check and format clean under the repo config. It replaces
+  the pending-lock case with two cases: the shipped V2 lock is recorded (every digest
+  `sha256:` + 64 hex, compiler a 40-hex SHA), and a pending lock in tmp refuses. The no-fallback
+  case uses that pending lock.
+- **Q4 ADR-046 wording vs the shared verifier: ANSWERED.** The re-pin `authority_ref` is
+  `Quantum-L9/.github ADR-046` at `88f6f96c2c1d7b61d7be3ede05df603f2174110b` (v3.55.0, admitting
+  session `session_0144YsS2u9QRagLBMTLstqma`). The verifier's literal-`admitted` check
+  (`verify_canonical_binding.py:1951-1978`) refuses it until lane ADM-CANONICAL-FORM merges. This
+  lane does not touch the verifier.
+- **Q5 G28: ANSWERED.** Do not re-pin every bundle. Use the test's existing `REPINNED` table,
+  following the PROJECTION-CONVERGE precedent that #1960 also used. That is patch 4 (§2): SV@2 at
+  `88f6f96c` (v3.55.0, ADR-046) with its digest-equality check intact, and the expected count
+  moves to sixteen. G28 also pins one compiler (`eeac5d28`, 0.10.0), which cannot project
+  `reference_closure`. So the patch adds a `RECOMPILED` entry for SV@2 at `5226b027` (0.20.0),
+  to be re-pinned to v0.21.0 at release. The gate allowed the edit (the file is not
+  auditor-authored), but it ships as a patch: on `main` without `sv2.patch` it would fail the
+  count. Nothing is pinned to v3.56.0 (FND-D8).
 
 ## 6. Verification
 
@@ -312,3 +326,12 @@ Targeted tests (full suite NOT RUN; the gate leaves it to CI):
   which is not testable before admission.
 - A rehearsal of the `verify_sv_binding.py` migration against a builder-authored migrated test
   (not shipped, because the file is the auditor's) passed 30/30.
+- **Rehearsal on `main` `7d98f4d8` after the CTO answers.** Patches 1–5 apply in order
+  (`git apply --cached` chain on a scratch index). With 1–4 applied in a worktree,
+  `test_g28_contracts_conformance_v2_rebind.py`, `test_planner_mode.py`,
+  `test_strategic_value_reach.py`, `test_architecture_intelligence_binding.py`,
+  `test_produce_binding_bundle.py` and `test_sv_binding.py` gave **171 passed, 11 failed**. All
+  of G28 is green. The 11 failures are exactly the auditor-owned `test_sv_binding.py` cases that
+  patch 5 replaces. Patch 5's resulting file, run in scratch against the patched verifier and
+  the filled V2 lock, gave **31 passed**. Admitted-mode `verify_canonical_binding` still refuses
+  ADR-046 until ADM-CANONICAL-FORM (Q4). Full suite NOT RUN (CI owns it).
