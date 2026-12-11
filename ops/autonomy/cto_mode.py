@@ -669,6 +669,8 @@ LCTO_PEC_PROMPT_REQUIRED = (
     'session_role.py" register-cto --reports-to {cto_session}',
     'cto_mode.py" on --mode lcto-pec',
     "Never address the operator",
+    # invariants.cto_upward_send_is_mandatory (operator directive 2026-12-11).
+    "UPWARD SEND IS MANDATORY",
     LCTO_PEC_RUNNER_ENTRY,
     LCTO_PEC_RUNNER_CONFIG,
     "At most 8 workers per container",
