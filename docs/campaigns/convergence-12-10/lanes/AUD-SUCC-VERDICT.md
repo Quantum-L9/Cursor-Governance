@@ -93,7 +93,7 @@ The third test makes the gap explicit. It will fail when the operator sets Curso
 
 ## PR map
 
-The lane is one stack. It has six PRs because the ADR-0052 footprint check refuses a file outside a PR's existing scope, so each later file set is its own stacked child. Merge bottom-up.
+The lane is one stack. It has seven PRs because the ADR-0052 footprint check refuses a file outside a PR's existing scope, so each later file set is its own stacked child. Merge bottom-up.
 
 | PR | Branch (`agent/claude-code/…`) | Carries |
 |---|---|---|
@@ -103,6 +103,7 @@ The lane is one stack. It has six PRs because the ADR-0052 footprint check refus
 | #1941 | `AUD-SUCC-VERDICT-CNV25` | CNV-25a fixture-only edits: `test_audit_verdict_head_named_line_audit.py`, `test_audit_verdict_malformed_fail_audit.py`, `test_pr_p2_audit.py` |
 | #1942 | `AUD-SUCC-VERDICT-LIVENESS` | CTO ANSWER fixture-only edit: `test_cto_audit_liveness.py::test_audit_state_reads_pass_and_fail_at_the_live_head` |
 | #1943 | `AUD-SUCC-VERDICT-ENFORCE` | [merge-time proof tests](#proof-at-actual-acceptance-merge-time-pending-the-operators-mode-choice) and this map |
+| (child of #1943) | `AUD-SUCC-VERDICT-PATCHES` | the staged auditor-fixture patches as documents, not applied (see below) |
 
 **Red list by PR** (unique failing test ids in CI's full run):
 
@@ -121,9 +122,9 @@ The 87 escalated ids:
 
 No red at any head falls outside these two columns.
 
-**Staged fixture patches, for the operator (CTO DIRECTIVE).** They are committed as documents under [`AUD-SUCC-VERDICT/`](AUD-SUCC-VERDICT/) and are **not applied**. Each one is fixture-only: a synthetic-evidence fixture plus an `Audit evidence:` line on PASS fixtures. No assertion or expected outcome changes.
+**Staged fixture patches, for the operator (CTO DIRECTIVE).** They are committed as documents under [`AUD-SUCC-VERDICT/`](AUD-SUCC-VERDICT/), in the `AUD-SUCC-VERDICT-PATCHES` child PR (the footprint check keeps new files off #1943), and are **not applied**. Each one is fixture-only: a synthetic-evidence fixture plus an `Audit evidence:` line on PASS fixtures. No assertion or expected outcome changes.
 
-| Patch | Target | sha256 | `git apply --check` at #1943 |
+| Patch | Target | sha256 | `git apply --check` at the stack top |
 |---|---|---|---|
 | `merge-policy-audit-tests.patch` | `test_merge_policy_audit_tests.py` (item a, 67 ids) | `ad592bd567aadfb86979020c846aa71d7b9932094165bd2a1c4b6d687c0a1aee` | applies |
 | `supersede-verify.patch` | `test_supersede_verify.py` (item b, 19 ids) | `aaff8b252b6b0685f23dc612581e5d835846630c5360dc8d98b49ccbcce761c0` | applies |
