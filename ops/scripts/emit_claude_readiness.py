@@ -729,14 +729,55 @@ def _memory_transport() -> str:
     return MEMORY_TRANSPORT
 
 
-#: The two tool-name prefixes of the account connector named `L9-Memory`
-#: (ledger D5). CLI: "Tools from connectors Claude Code fetches itself appear as
+#: The named tool-name prefix of the account connector `L9-Memory` (ledger D5).
+#: CLI: "Tools from connectors Claude Code fetches itself appear as
 #: mcp__claude_ai_<server>__<tool>" with spaces and punctuation other than '-'
-#: becoming '_' (code.claude.com/docs/en/permissions, docs/en/mcp). Cloud: the
-#: form the cloud host passes in, confirmed at the proof step. Kept identical to
-#: settings.template.json and tests/adapters/claude_code/
-#: test_capability_friction_contract.py HOSTED_MEMORY_PREFIXES.
-CONNECTOR_TOOL_PREFIXES = ("mcp__claude_ai_L9-Memory__", "mcp__L9-Memory__")
+#: becoming '_' (code.claude.com/docs/en/permissions, docs/en/mcp). A named
+#: cloud form was recorded pending a proof step; no surface ever showed it, the
+#: observed cloud form is the opaque one below (OPAQUE_CONNECTOR_TOOL_RE), and it
+#: was retired (CONNECTOR-PREFIX). Kept identical to settings.template.json and
+#: tests/adapters/claude_code/test_capability_friction_contract.py
+#: HOSTED_MEMORY_PREFIXES.
+CONNECTOR_TOOL_PREFIXES = ("mcp__claude_ai_L9-Memory__",)
+
+#: The form actually observed on the hosted cloud surface (CONNECTOR-PREFIX,
+#: 2026-12-10). A claude.ai connector reaches a cloud session as
+#: mcp__<connector-uuid>__<tool>: the operator's name never appears, and the
+#: uuid is opaque and account-specific (the same docs-connector uuid
+#: 1a59c906-04da-521d-bda7-7f71b9f9e01c was observed in two separate cloud
+#: sessions). Evidence and sources: docs/campaigns/convergence-12-10/lanes/
+#: CONNECTOR-PREFIX.md. The uuid cannot be named in advance, so the connector is
+#: recognized by its tool set: an opaque-prefixed server carrying every tool in
+#: CONNECTOR_SIGNATURE_TOOLS. A named local server (the retired
+#: l9-graphite-memory stdio server, for one) is never matched by this form.
+OPAQUE_CONNECTOR_TOOL_RE = re.compile(
+    r"^mcp__([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})__([A-Za-z0-9_-]+)$"
+)
+#: Tools the L9 Memory server exposes (Claude Code names: '.' becomes '_') that
+#: together identify it. All three must be present on one server.
+CONNECTOR_SIGNATURE_TOOLS = frozenset({"memory_health", "memory_hydrate", "memory_write_agent"})
+#: Claude Code allow rules take '*' only after a literal mcp__<server>__ prefix
+#: (code.claude.com/docs/en/permissions, Tool name wildcards; settings-reference,
+#: permissions.allow), so no committed allow rule can name an opaque prefix.
+OPAQUE_PREFIX_ALLOW_GAP = (
+    "the settings allow rules cannot name an opaque prefix (allow globs need a literal "
+    "server), so these tools are not pre-approved there"
+)
+
+
+def opaque_connector_prefixes(tool_names: list[str]) -> list[str]:
+    """Opaque ``mcp__<uuid>__`` prefixes whose tool set carries the signature."""
+    by_server: dict[str, set[str]] = {}
+    for name in tool_names:
+        match = OPAQUE_CONNECTOR_TOOL_RE.match(name)
+        if match:
+            by_server.setdefault(match.group(1), set()).add(match.group(2))
+    return sorted(
+        f"mcp__{server}__"
+        for server, tools in by_server.items()
+        if CONNECTOR_SIGNATURE_TOOLS <= tools
+    )
+
 
 #: Why tool presence is not observable by default. No hook input field, env
 #: var or file exposes the session's tool list to a SessionStart script
@@ -766,11 +807,17 @@ def connector_tool_presence(tool_names: list[str] | None) -> tuple[str, str]:
     if tool_names is None:
         return UNKNOWN, TOOLS_UNOBSERVABLE
     hits = sorted({p for name in tool_names for p in CONNECTOR_TOOL_PREFIXES if name.startswith(p)})
-    if hits:
-        return READY, "connector tools present under " + ", ".join(f"{h}*" for h in hits)
+    opaque = opaque_connector_prefixes(tool_names)
+    if hits or opaque:
+        note = "connector tools present under " + ", ".join(f"{h}*" for h in hits + opaque)
+        if opaque:
+            note += "; " + OPAQUE_PREFIX_ALLOW_GAP
+        return READY, note
     return DEGRADED, (
         f"observed tool list ({len(tool_names)} tools) carries no "
         + " or ".join(f"{p}*" for p in CONNECTOR_TOOL_PREFIXES)
+        + " and no mcp__<uuid>__ server exposing "
+        + ", ".join(sorted(CONNECTOR_SIGNATURE_TOOLS))
     )
 
 

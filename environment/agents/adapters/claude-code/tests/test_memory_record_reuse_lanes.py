@@ -8,9 +8,12 @@ all hook-principal prohibitions. No other tool permissions are authorized to
 change."
 
 The agent-lane MCP interfaces are the account connector L9-Memory, named
-mcp__claude_ai_L9-Memory__* (terminal CLI) and mcp__L9-Memory__* (cloud host).
+mcp__claude_ai_L9-Memory__* (terminal CLI). The cloud host names it by an
+opaque mcp__<connector-uuid>__ prefix no rule can name; the unobserved named
+cloud alias mcp__L9-Memory__* was retired by CONNECTOR-PREFIX (CTO answer
+2026-12-10, Q3), which removed its entries from these pins.
 This module asserts durable invariants with no git-history relativity:
-(a) both aliases of memory_record_reuse are allowed, and neither is denied, in
+(a) the agent-lane alias of memory_record_reuse is allowed, and not denied, in
     the template and in the rendered .claude/settings.json;
 (b) every other allow and deny entry equals the pinned sets below (the template
     at main b082b426, which merged #1832). Any other added, removed or moved
@@ -46,7 +49,6 @@ TEMPLATE = REPO / "environment/agents/adapters/claude-code/settings.template.jso
 RENDERED = REPO / ".claude/settings.json"
 AGENT_LANE = frozenset(
     {
-        "mcp__L9-Memory__memory_record_reuse",
         "mcp__claude_ai_L9-Memory__memory_record_reuse",
     }
 )
@@ -94,33 +96,6 @@ PINNED_ALLOW = frozenset(
         "NotebookEdit",
         "Read",
         "Write",
-        "mcp__L9-Memory__memory_capabilities",
-        "mcp__L9-Memory__memory_close",
-        "mcp__L9-Memory__memory_conflicts",
-        "mcp__L9-Memory__memory_get",
-        "mcp__L9-Memory__memory_graph_capabilities",
-        "mcp__L9-Memory__memory_graph_centrality",
-        "mcp__L9-Memory__memory_graph_community",
-        "mcp__L9-Memory__memory_graph_link_prediction",
-        "mcp__L9-Memory__memory_graph_neighborhood",
-        "mcp__L9-Memory__memory_graph_path",
-        "mcp__L9-Memory__memory_graph_search",
-        "mcp__L9-Memory__memory_graph_semantic_search",
-        "mcp__L9-Memory__memory_graph_structural_embedding",
-        "mcp__L9-Memory__memory_graph_structural_similarity",
-        "mcp__L9-Memory__memory_graph_traverse",
-        "mcp__L9-Memory__memory_health",
-        "mcp__L9-Memory__memory_hydrate",
-        "mcp__L9-Memory__memory_ingest_governed_candidate",
-        "mcp__L9-Memory__memory_lineage",
-        "mcp__L9-Memory__memory_list",
-        "mcp__L9-Memory__memory_phase_lock",
-        "mcp__L9-Memory__memory_record_reuse",
-        "mcp__L9-Memory__memory_search",
-        "mcp__L9-Memory__memory_verify_phase_lock",
-        "mcp__L9-Memory__memory_write_agent",
-        "mcp__L9-Memory__memory_write_governed",
-        "mcp__L9-Memory__write_agent",
         "mcp__claude-code-remote__add_repo",
         "mcp__claude-code-remote__register_repo_root",
         "mcp__claude-code-remote__send_message",
@@ -186,23 +161,6 @@ PINNED_DENY = frozenset(
         "Bash(rm -rf:*)",
         "Read(./.env)",
         "Read(./.mcp.json)",
-        "mcp__L9-Memory__bootstrap",
-        "mcp__L9-Memory__conflicts",
-        "mcp__L9-Memory__graphiti_query",
-        "mcp__L9-Memory__graphiti_write_governed",
-        "mcp__L9-Memory__health",
-        "mcp__L9-Memory__memory_bootstrap",
-        "mcp__L9-Memory__memory_delete",
-        "mcp__L9-Memory__memory_distill",
-        "mcp__L9-Memory__memory_export",
-        "mcp__L9-Memory__memory_ingest",
-        "mcp__L9-Memory__memory_invalidate_source",
-        "mcp__L9-Memory__memory_promote",
-        "mcp__L9-Memory__memory_synthesize_procedures",
-        "mcp__L9-Memory__phase_lock",
-        "mcp__L9-Memory__search",
-        "mcp__L9-Memory__verify_phase_lock",
-        "mcp__L9-Memory__write",
         "mcp__claude_ai_L9-Memory__bootstrap",
         "mcp__claude_ai_L9-Memory__conflicts",
         "mcp__claude_ai_L9-Memory__graphiti_query",
