@@ -19,7 +19,7 @@ sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import host_binding  # noqa: E402
 
-BASE = "l9.projection/cursor-governance-operating-plane@2"
+BASE = "l9.projection/cursor-governance-operating-plane@3"
 # Quantum-L9/.github l9.domain-consumer-binding/cursor@1, as the owner set the Cursor default.
 EXPECTED = {
     "l9.projection/governance@1": "always",

@@ -1,6 +1,25 @@
 # Lane AUTO-REBIND-PRESTAGE — doc-05 A/B/C pre-staged as a patch against the .github#353 candidates
 
-**Status:** pre-staged, not applied. The committed tree keeps the admitted
+**Applied 2026-12-11 (CTO DIRECTIVE, #358 ADMITTED).** v3.56.0 is admitted by ADR-047, which is
+in force from `.github` main `8dfbd788cd76d92ee2861ddd891815f8237baaea` (#358 merged as
+`e2e0bab9`, finalized by #368). The §3 re-pin was run on branch `agent/claude-code/AUTO-REBIND-APPLY`:
+
+1. `rebind.patch` was applied cleanly to `origin/main` `45f3e356`.
+2. The digests were recomputed with the producer's `_canonical_digest` at `8dfbd788`: TC@2
+   `77d49360…`, compose@2 `ecd851ec…`, OP@3 `358c34a9…`. All three are identical to §1a, so no
+   digest was swapped.
+3. Both bindings got the admitted revision and their decision records (authority_ref
+   `Quantum-L9/.github ADR-047`), and their versions moved to `2.0.0`.
+4. Both bundles were regenerated at `8dfbd788` with compiler `eeac5d28`. Trusted replay (`--check`)
+   reports both current at `8dfbd788`.
+5. `REPINNED` in `tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py` now lists both
+   successors at `8dfbd788`.
+
+Targeted tests: 447 passed. The shared admission resolver refuses ADR-047 with
+`ADMISSION_AUTHORITY_NOT_ACCEPTED`. That is a known verifier defect, fixed in lane
+ADM-CANONICAL-FORM, and it is not changed here.
+
+**Status (before apply):** pre-staged, not applied. The committed tree keeps the admitted
 `l9.projection/technical-coordination@1` / `l9.compose/technical-coordination@1` and
 `l9.projection/cursor-governance-operating-plane@2` bindings. The whole A/B/C rebind is
 [`AUTO-REBIND-PRESTAGE/rebind.patch`](AUTO-REBIND-PRESTAGE/rebind.patch), to be applied only when

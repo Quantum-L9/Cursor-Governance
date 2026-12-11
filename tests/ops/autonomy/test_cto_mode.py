@@ -18,7 +18,7 @@ sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import cto_mode  # noqa: E402
 
-TC = "l9.projection/technical-coordination@1"
+TC = "l9.projection/technical-coordination@2"
 SID = "session-a"
 MODEL = "child-model-x"
 

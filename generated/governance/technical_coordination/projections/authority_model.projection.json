@@ -19,9 +19,9 @@
       "unknown": "remain_unknown"
     }
   },
-  "projection_digest": "sha256:2f3f3e1ee6396739be8da030bd4000eba5e3903d206dca894482166466777e80",
-  "projection_profile_digest": "sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036",
-  "projection_profile_ref": "l9.projection/technical-coordination@1",
+  "projection_digest": "sha256:c61c51edd7dd46b9ecb310d637cc55d3674765cb04b94100a96a13263ce1baec",
+  "projection_profile_digest": "sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca",
+  "projection_profile_ref": "l9.projection/technical-coordination@2",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
   "source_ref": "l9.source/authority-model@1"
