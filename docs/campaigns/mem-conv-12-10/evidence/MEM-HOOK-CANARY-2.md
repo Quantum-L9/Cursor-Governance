@@ -23,8 +23,8 @@ Context: the operator fixed the Auth0 hook client `l9-memory-hooks` (Essentials 
 | F0 fresh container | — (not a row in run 1) | **FAIL**: SessionStart reported `health=UNBOUND` at 3.4.5 (below) |
 | S7 | **FAIL**: token refused `HTTP 400 invalid_request`; close `close_incomplete`, 2 records `RELAYED` | **PASS (write half)**: hosted receipts for both records, close `closed_canonically`. Tag/class check and read-back: GAP (CNV-6) |
 | S5 | **PASS (refusal path only)**: 1 discovery + 1 token request, refusal not repeated | **PASS**: 1 discovery + 1 token request in one process, granted and reused for both writes |
-| P6 | **FAIL (no hosted receipt)**: publish queued `RELAYED`, never flushed | see P6/P5 run |
-| P5 | **PASS (queue half)**: publish queued, 0 TLS sessions; flush NOT OBSERVED | see P6/P5 run |
+| P6 | **FAIL (no hosted receipt)**: publish queued `RELAYED`, never flushed | **FAIL (no hosted receipt)**: record `c9f8d23cc84885a8` queued; the flush runs only with the switch on (see P6/P5 run) |
+| P5 | **PASS (queue half)**: publish queued, 0 TLS sessions; flush NOT OBSERVED | **PASS (queue half)**: queued, 0 TLS sessions. Flush NOT OBSERVED (needs a switch-on Stop hook; asked of the CTO) |
 | Cursor SessionEnd | GAP (no Cursor surface; master ruling) | GAP (no Cursor surface; master ruling) |
 
 ## F0 — fresh-container proof
@@ -115,6 +115,65 @@ Same as run 1 (CTO ANSWER MCV-D3 there), so the two runs compare:
 - Verdicts: **S7 PASS (write half)** — both SessionEnd records reached the hosted service on the hosted carrier with UUID receipts;
   class/tag check and read-back GAP (CNV-6). **S5 PASS** — one token request for the whole SessionEnd, granted and reused for both writes.
 
-## P6 / P5 run — this PR's first publish
+## P6 / P5 run — this PR's first publish (2026-12-11T00:33:20Z–00:34:39Z)
 
-Recorded after the publish.
+- Path: `/root/.l9/gov-worktrees/claude-code__mem-hook-canary-2`, `git rev-parse HEAD` = `a4b6238eb3d643238b990e5be85e17a523e0e610`
+  (after `l4_local.py begin --contract-id MEM-HOOK-CANARY-2` and `authorize-release`, two separate calls).
+- Switch before: `env | grep -E 'L9_MEMORY_(SESSION_END|PR_PUBLISH)_WRITES'` → no match (`switches unset before`).
+- Command (switch on for this one process tree only):
+
+  ```bash
+  strace -f -qq -e trace=write,sendto,sendmsg -s 4096 \
+    -o "|grep -a -E 'auth0|quantumaipartners' > st_p6.txt" \
+    env L9_MEMORY_PR_PUBLISH_WRITES=1 PR_REMEDIATE=0 make pr
+  ```
+
+- Exit: `0`. Switch after: same `env | grep` → no match (`switches unset after`). Every later publish of this PR runs plain
+  `PR_REMEDIATE=0 make pr`.
+- `make pr` tail: PR #1926 opened; `RESULT: PASS — PR open; lane published, owner remediates`;
+  `pr publish memory: RELAYED (queued for the account Memory connector; the Stop hook will ask for it)`.
+- Publish receipt `.l9/pr/pr-publish-memory.json`:
+
+  ```json
+  {"schema": "l9.pr_publish_memory.v1", "status": "RELAYED", "returncode": 0, "timed_out": false, "kind": "pickup_context",
+   "remediates": false,
+   "idempotency_key": "pr-publish:Quantum-L9/Cursor-Governance#1926@a4b6238eb3d643238b990e5be85e17a523e0e610",
+   "summary_identity": {"compared": ["repo", "number", "head_sha", "head"], "mismatched": [], "usable": true, "verified": true},
+   "written_at": "2026-12-11T00:34:39.012015+00:00"}
+  ```
+
+- Queued relay entry (lane worktree `.l9/memory/relay/outbox.jsonl`, `content` elided):
+
+  ```json
+  {"id": "c9f8d23cc84885a8", "operation": "write", "tool": "memory.write_agent", "surface": "pr-publish", "carrier": "hosted",
+   "arguments": {"namespace": "cursor-governance", "memory_class": "episodic",
+                 "tags": ["pr-publish", "agent:claude-code", "session_continuation", "carrier:hosted"],
+                 "idempotency_key": "pr-publish:Quantum-L9/Cursor-Governance#1926@a4b6238eb3d643238b990e5be85e17a523e0e610",
+                 "source_id": "pr-publish:Quantum-L9/Cursor-Governance#1926@a4b6238eb3d643238b990e5be85e17a523e0e610"},
+   "reason": "batched until the session close (flushed at 15 min or 20 records)", "created_at": "2026-12-11T00:34:38.913152+00:00"}
+  ```
+
+- Token observation: the filtered trace kept 48 lines, none of them a TLS ClientHello (`\26\3\1`): 0 issuer and 0 memory-host
+  sessions across the whole `make pr` process tree. The publish requested no token and sent nothing.
+
+### Flush (P5 second half) — why it cannot run under this lane's switch rules
+
+- The only flush path outside a session close is the Stop hook `memory_writeback.py` `_relay_gate`. It drains only when the PR-publish
+  switch is on: `draining = writes_enabled()` then `if draining and relay.pending(root) and _flush_claimed(root)`
+  (`environment/agents/adapters/claude-code/hooks/memory_writeback.py:542-545`; CANONICAL_LAW §8.18, operator decisions MEM3/MEM16).
+- Its relay roots are the session workspace's roots plus the governance clone (`memory_writeback.py:393-409`), not the lane worktree
+  that holds this record.
+- The brief keeps the switch unset outside the one canary publish, so no Stop hook in this session can flush the record. This is
+  by design and explains run 1's "NOT OBSERVED" too. It is not reported as a hook defect.
+- An extra canary invocation was asked of the CTO (CTO-QUESTION, 2026-12-11T00:36Z): one Stop-hook run with the switch on and the lane
+  worktree as workspace, after the record turns 15 min old (00:49:38Z).
+
+### Verdicts
+
+- **P5 PASS (queue half)**: the publish queued and did not send (§8.15 item 2), with 0 TLS sessions. **Flush half NOT OBSERVED**: no
+  authorized process can flush it (above).
+- **P6 FAIL (no hosted receipt)**: the queued record has no hosted receipt id. The cause differs from run 1, where the issuer refused the
+  token: here the token path works (S7) but nothing authorized can carry the queued record.
+- Read-back: not possible for P6 (no receipt id); GAP (CNV-6) in any case.
+- Side observation (repeat of run 1, not fixed here): the `make pr` line says the Stop hook "will ask for it", while SessionStart says the
+  Stop hook "drains them itself and never asks you for them". Neither happens while the switch is off.
