@@ -119,7 +119,18 @@ The 87 escalated ids:
 - `test_supersede_verify.py`: 19 ids. Auditor-authored and outside the four granted files.
 - `test_w1_commissioning.py::test_w1_a_pass_with_all_required_evidence_verifies`: 1 id. The acceptance positive control.
 
-Their fixture-only changes are staged, uncommitted, in `.l9/cto/cnv25-auditor-fixtures.patch`. No red at any head falls outside these two columns.
+No red at any head falls outside these two columns.
+
+**Staged fixture patches, for the operator (CTO DIRECTIVE).** They are committed as documents under [`AUD-SUCC-VERDICT/`](AUD-SUCC-VERDICT/) and are **not applied**. Each one is fixture-only: a synthetic-evidence fixture plus an `Audit evidence:` line on PASS fixtures. No assertion or expected outcome changes.
+
+| Patch | Target | sha256 | `git apply --check` at #1943 |
+|---|---|---|---|
+| `merge-policy-audit-tests.patch` | `test_merge_policy_audit_tests.py` (item a, 67 ids) | `ad592bd567aadfb86979020c846aa71d7b9932094165bd2a1c4b6d687c0a1aee` | applies |
+| `supersede-verify.patch` | `test_supersede_verify.py` (item b, 19 ids) | `aaff8b252b6b0685f23dc612581e5d835846630c5360dc8d98b49ccbcce761c0` | applies |
+| `w1-positive-control.patch` | `test_w1_commissioning.py::test_w1_a_pass_with_all_required_evidence_verifies` (item c, 1 id) | `64ce96df5dbede49ba05fd89e0653c515e5fe1928040f492db0a4dcd6f6003da` | applies |
+| `cnv25-auditor-fixtures.patch` | the original 5-file staged patch | `c6567b9b6f174cb583070efc019b45f52b769e3b2027ff4218f2be3a4a582dbd` | does not apply here: its 3 CNV-25a files already landed in #1941 |
+
+The first two are byte-for-byte the corresponding sections of the original patch. The w1 patch is new: the original patch held no change for the positive control. Applied to a copy, it makes all 33 tests in `test_w1_commissioning.py` pass. The live test file is not edited.
 
 ## Decisions (lane-local)
 
