@@ -32,6 +32,26 @@ byte-identical to Core main 840f94d3, and T88 moves the l9-repo-template release
   checkout, and `tests/skills/l9_release_publication/test_release_publication.py:391-398` reads `revision[:8]` from
   `release-core.json` and requires it in the SKILL section. Both files therefore follow the new pin without edits.
 
+## Directive amendment (CI CTO, 2026-12-11): read the pin instead of a literal SHA
+
+Asked: make the tests and the SKILL.md:163 citation read `ops/config/release-core.json` `"revision"`, so a later
+re-pin touches one file.
+
+- `tests/ops/scripts/test_l9_release.py`: already done. It contains no literal Core revision: the pin comes from a
+  fixture Core checkout (`:95-103`), and its format checks are `:156` and `:176`. No edit was needed.
+- `tests/skills/l9_release_publication/test_release_publication.py`: already reads the pin file (`:396`), but
+  `test_python_312_requirement_is_cited_to_core` asserts `pin["revision"][:8] in section` (`:398`). So it requires the
+  SKILL section to carry the literal 8-hex prefix.
+- `skills/l9-release-publication/SKILL.md:163`: I tried the prose reference, revision named by `"revision"` in
+  `ops/config/release-core.json`. `:398` then fails (`1 failed`).
+- Editing `:398` is refused. The binding gate returned this, verbatim: "…test_release_publication.py is
+  auditor-authored (L9-Session-Role: auditor commit or l9-auditor-authored marker); swarm_child may not change the
+  auditor's tests. A builder never edits, moves or deletes them: fix the code until they pass, or raise a CTO-QUESTION
+  if a test is wrong."
+- Result: SKILL.md:163 keeps the literal `c11817bc`, which `:398` requires, and the PR stays green. A CTO-QUESTION
+  asks the auditor or the CTO to change `:398` to assert a pin-file reference instead of a SHA prefix. Once that lands,
+  the SKILL.md:163 prose change is a one-line follow-up.
+
 ## Verification
 
 Plan (read-only), `make -C "$PWD" release WS="$PWD"`, exited 0:
