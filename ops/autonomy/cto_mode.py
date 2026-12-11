@@ -472,9 +472,16 @@ def _attach_launch_record(
     if upstream:
         if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", upstream):
             return "LAUNCH_RECORD_DELEGATION_EVENT_MALFORMED"
+        adoption = (getattr(args, "adoption_event", None) or "").strip() or None
+        if adoption is not None and not re.fullmatch(r"[0-9a-fA-F-]{8,64}", adoption):
+            return "LAUNCH_RECORD_ADOPTION_EVENT_MALFORMED"
         try:
-            delegation = session_role.launch_delegation(upstream, session_id=args.session_id)
-        except ValueError:
+            delegation = session_role.launch_delegation(
+                upstream, session_id=args.session_id, adoption_event=adoption
+            )
+        except ValueError as error:
+            if str(error).startswith("ADOPTION_NOT_REPARENTED"):
+                return "LAUNCH_RECORD_ADOPTION_NOT_REPARENTED"
             return "LAUNCH_RECORD_DELEGATION_CALLER_NOT_REPORTING_CTO"
     verdict = AUDIT_VERDICT_INSTRUCTION.rstrip("\n")
     body = f"CTO ASSIGN {lane}\n\n{brief.rstrip()}\n\n{verdict}"
@@ -1419,6 +1426,16 @@ class CtoMode(ProjectionMode):
                 "then this CTO's own launch seed event. The master is read from this "
                 "session's register-cto --reports-to record; the record's "
                 "commission.delegation carries the chain the auditor verifies hop by hop"
+            ),
+        )
+        parser.add_argument(
+            "--adoption-event",
+            default=None,
+            help=(
+                "with --delegation-event, for a CTO the master adopted rather than launched: "
+                "the uuid of the operator-typed reparent event in THIS session (the one "
+                "register-cto --instruction-id is bound to). The auditor reads it with "
+                "get_event and accepts the hop only if the operator typed it"
             ),
         )
         parser.add_argument(
