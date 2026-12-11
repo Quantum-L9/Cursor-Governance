@@ -32,7 +32,7 @@ immediately".
 |---|---|
 | Engine consumer shape | `Quantum-L9/l9-ci-core@e0b464a` `.l9/bindings.schema.json` (`l9.bindings/v1`, closed). `class` ∈ {library, deployed, contract}. `deployed` = "l9-deploy owns the environment; no pull request exists" (`tools/l9_bindings/model.py:197-299`): a deploy *target* that dispatches, the opposite direction of a source that bumps a consumer pin. No binding field names a deployment as the version source. |
 | Existing consumer edge | `.l9/bindings.yaml` already declares `memory` as a `contract` binding on `Quantum-L9/l9-graphiti-memory` channel `v3` writing `ops/config/memory-binding.json` (`expected_package_version`, `release_evidence.package_version`, `source.ref`, `release_evidence.artifact_sha256`), proof `memory-cross-repo.yml`, `auto_pr: true`. It follows the newest *released* v3, not what C1 runs. |
-| Deployed source | Not present in l9-ci-core main; no l9-ci-core PR for it found by search. **Blocked on M-ASN-CI-29.** `.l9/bindings.yaml` is unchanged here: the closed schema rejects any field this lane could add. |
+| Deployed source | Landed in l9-ci-core #552 (`5158319`, lane CIA-BIND-FOLLOW-DEPLOYED, M-ASN-CI-29): optional `version_source: {kind: deployed-readiness, url, field, environment?}` on `library` and `contract` bindings, refused on `deployed`; the version resolves to tag `v<version>` in the channel; `plan|converge --event` reads an `l9.deployed.v1` payload (`.l9/deployed-event.schema.json`) on stdin, and the scheduled poll is the fallback. Unheld by CTO REMEDIATE #2020 (master M-NOT-CG-98). |
 | Live C1 | `/healthz` reports `package_version` 3.4.7, `contract_version` memory-control-plane/v1 (2026-12-11T21:12Z): pin aligned. |
 
 ## Change (staged, independent of the engine)
@@ -46,6 +46,21 @@ immediately".
   stays READY and prints `bump_required`. A contract mismatch turns the service
   DEGRADED, and so memory_native_activation is never READY. A malformed contract
   is never echoed.
+
+## Binding (after l9-ci-core #552)
+
+`.l9/bindings.yaml` `memory` gains:
+
+- `version_source: {kind: deployed-readiness, url: https://memory.quantumaipartners.com/readyz, field: package_version, environment: production}`.
+- The coupled lock: `lock: uv.lock`, `package: l9-graphite-memory`, `refresh: python3 ops/scripts/memory_pin_refresh.py --package {package} --version {version} --lock {lock}`. The refresh moves the exact pins in `pyproject.toml` first, because `uv lock --upgrade-package` stays inside the project's own constraints. It then locks, and puts `pyproject.toml` back if the lock fails.
+- `revision` also writes `release_evidence.memory_sha`, and `revision_note` writes `release_evidence.memory_tag` from `{tag}`.
+
+Decisions:
+
+- **The binding stays `contract`-class, not `library`.** Core allows `file` and `fields`, which are needed to rewrite `ops/config/memory-binding.json`, only on a contract binding. A library binding cannot carry the manifest. Core's own `docs/CONVERGENCE.md` example declares exactly this contract-class shape.
+- **`environment: production`, as relayed.** Core's example uses `c1`. The value only narrows which `l9.deployed.v1` events select the binding, so it must match the environment l9-deploy sends.
+
+Evidence: Core `python -m tools.l9_bindings validate` on this checkout prints `bindings: 1 declared for Quantum-L9/Cursor-Governance`. `plan` read `/readyz` → 3.4.8 and resolved tag `v3.4.8` in channel v3. It then stopped at the release-document GET (HTTP 403 from this session, which has no API access to l9-graphiti-memory; the engine's CI token has it).
 
 ## Tests
 
