@@ -513,6 +513,26 @@ def _venv_python(root: Path) -> Path | None:
     return None
 
 
+def _venv_governance_root(interpreter: str) -> Path | None:
+    """``<root>/.venv/bin/python*`` -> ``<root>`` when ``<root>`` is a governance checkout.
+
+    Layout only: the interpreter itself is a symlink into the base Python and
+    is never resolved; the checkout directory is, so the root compares equal
+    to the one :func:`governance_roots` yields for the same tree.
+    """
+
+    path = Path(interpreter).expanduser()
+    if not path.name.startswith("python") or len(path.parents) < 3:
+        return None
+    if path.parent.name != "bin" or path.parents[1].name != ".venv":
+        return None
+    try:
+        root = path.parents[2].resolve()
+    except (OSError, RuntimeError):
+        return None
+    return root if (root / _GOVERNANCE_MARKER).is_file() else None
+
+
 def governance_roots(env: Mapping[str, str]) -> list[Path]:
     """Governance checkouts in resolution order, de-duplicated by real path."""
 
@@ -544,7 +564,10 @@ def interpreter_candidates(
 
     Explicit, development and ``L9_MEMORY_INTERPRETER`` choices are single
     candidates with no fallback — the caller named one runtime and gets a
-    verdict about that one. Otherwise every governance ``.venv`` is a
+    verdict about that one. A pinned ``L9_MEMORY_INTERPRETER`` that is a
+    governance checkout's ``.venv`` keeps that checkout as its root, so it is
+    waited on and healed like the discovered form of the same interpreter.
+    Otherwise every governance ``.venv`` is a
     candidate, and ``sys.executable`` is appended only when there is none,
     tagged ``caller_interpreter`` so the report says a governance environment
     was never found.
@@ -567,7 +590,15 @@ def interpreter_candidates(
         return [InterpreterCandidate(str(interpreter), MODE_DEVELOPMENT)], reasons
     configured = (env.get(ENV_INTERPRETER) or "").strip()
     if configured:
-        return [InterpreterCandidate(configured, MODE_PINNED)], reasons
+        # Still one candidate with no fallback, but when the pinned path IS a
+        # governance checkout's ``.venv`` it carries that root, exactly as the
+        # same interpreter does when discovered below. Without it the pinned
+        # form skipped the install-lock wait and the drift heal, and reported
+        # a definitive UNBOUND for a venv the parallel SessionStart install was
+        # seconds from replacing (MEM-PROBE-ORDER; CG#1926 row F0).
+        return [
+            InterpreterCandidate(configured, MODE_PINNED, _venv_governance_root(configured))
+        ], reasons
     candidates: list[InterpreterCandidate] = []
     for root in governance_roots(env):
         interpreter_path = _venv_python(root)
