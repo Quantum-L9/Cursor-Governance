@@ -105,6 +105,11 @@ FAKE = rr.Regenerator(
 
 @pytest.fixture
 def origin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Origin:
+    # The fixture repos must not inherit the host's git config: a global
+    # commit.gpgsign=true routes every fixture commit (and refresh's merge commit)
+    # through the host signer, whose failure surfaces as `git commit` exit 128.
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     made = Origin(tmp_path)
     monkeypatch.setattr(rr, "REGENERATORS", (FAKE,))
     monkeypatch.setattr(rr, "_queued", lambda repo, pr: False)
