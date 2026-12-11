@@ -54,18 +54,37 @@ Audit evidence: <owner>/<repo>:<path>/swarm-audit.json@<40-hex commit> sha256:<6
 | Finding | When |
 |---|---|
 | `SKILL_EVIDENCE_UNVERIFIED`, `SKILL_EVIDENCE_UNRESOLVED`, `SKILL_EVIDENCE_SUBJECT_MISMATCH` | `verify` refused the cited bundle (mapped from the refusals above) |
-| `SKILL_EVIDENCE_MISSING` | `require_skill_evidence=True` and the PASS cites no bundle (AUD:402) |
+| `SKILL_EVIDENCE_MISSING` | the PASS cites no bundle (AUD:402). Unconditional: there is no switch (CTO REMEDIATE 1920) |
 | `CRITERION_DROPPED` | a criterion that a FAIL on this PR established (an `expect:fail` audit test or a closure witness test) is absent from the PASS's `Audit tests:` (AUD:404) |
 | `CRITERION_CHANGED` | the PASS names that criterion with other bytes than the latest FAIL that witnessed it (AUD:332, AUD:404) |
 | `CRITERIA_UNREADABLE` | the earlier verdicts cannot be read, so a dropped criterion cannot be ruled out |
 
 Every existing check is kept: live required checks, the audit tests re-read at the live head, the supersede refusal and pure-merge carry.
 
+## Closed acceptance branches (CTO REMEDIATE 1920)
+
+Every place where acceptance (an audit PASS, or a merge-policy acceptance resting on one) could be reached without verified bound-skill evidence. Line numbers are at this PR's head. Each branch has a test that fails on `main` (setup error: the evidence plumbing is absent there) and fails by assertion on the pre-remediation head `6129fbf0`, where the branch was still open.
+
+| # | Branch (before) | Closed at | Test |
+|---|---|---|---|
+| 1 | `verify_skill_evidence` returned `None` for a verdict citing no bundle, so `verify()` accepted a PASS without evidence | [`ops/autonomy/audit_verdict.py:1147-1153`](../../../../ops/autonomy/audit_verdict.py) refuses a PASS citing none: `AUDIT_EVIDENCE_MISSING` | `test_audit_verdict.py::test_a_pass_without_evidence_is_never_accepted` |
+| 2 | `merge_policy.evaluate(require_skill_evidence=False)`: the requirement was opt-in | the parameter is removed; [`ops/autonomy/merge_policy.py:1366`](../../../../ops/autonomy/merge_policy.py) refuses any accepted record without evidence, as a second layer behind branch 1. The refusal maps to `SKILL_EVIDENCE_MISSING` | `test_merge_policy.py::test_a_pass_without_a_bundle_is_never_met` |
+| 3 | `pure_merge_carry` carried a parent PASS through `verify()`, which accepted it without evidence | closed by branch 1; [`ops/autonomy/merge_policy.py:328`](../../../../ops/autonomy/merge_policy.py) and `:1344` pass the evidence reader to that verify | `test_merge_policy.py::test_a_pure_merge_never_carries_a_parent_pass_without_evidence` |
+| 4 | #1911 [`references/swarm-auditor-profile.md:157`](../../../../skills/l9-pr-audit/references/swarm-auditor-profile.md) let a verdict cite "the document's sha256" instead of the binding digest, an unverified reference form; [`SKILL.md:182`](../../../../skills/l9-pr-audit/SKILL.md) said "cites" without requiring it | both now say a verdict **must** cite the binding digest on `Audit evidence:`, and that no other form is accepted | `test_audit_verdict.py::test_citing_the_document_sha_instead_of_the_binding_digest_is_unverified` |
+
+Not acceptance branches, recorded so they are not mistaken for one:
+- **The schema** keeps `audit_evidence` optional in the record shape, so a FAIL, or a PASS that `verify()` refuses, is still recorded faithfully. Acceptance is decided in `verify()`. The schema description now states that evidence is required for acceptance.
+- **A FAIL without evidence** is still returned with `require_pass=False`. A FAIL is never acceptance, and dropping it would lose a red verdict (`test_a_fail_without_evidence_is_still_recorded`).
+- **`swarm_audit.py`** (#1911) has no acceptance branch. Its `conclusion` cannot be `NO_FINDINGS` while `bind:F-AUD-DCB` is pending.
+
+**Test fixtures.** A PASS fixture whose subject is not evidence (required CI, train members, head re-reads, criteria) now cites a marked synthetic `NO_FINDINGS` document, because no genuine bundle can conclude `NO_FINDINGS` until F-AUD-DCB. Only that marked document skips the skill's re-derivation. Presence, digest, subject and outcome are still checked, and every real bundle still goes through the real `swarm_audit.verify`. No assertion was changed. Removal trigger: F-AUD-DCB admitted and bound.
+
 ## Decisions (lane-local)
 
 - **The schema stays `l9.audit-verdict/v1`.** `verification_pr` and `audit_evidence` are optional properties, added in place exactly as lane A4 added `closures`, `audit_tests` and `obligations`. Every v1 record validates unchanged, so a breaking version is not warranted. The existing exact-record test (`test_a_pass_line_parses_into_a_schema_valid_record`) still passes unmodified.
 - **`VERDICT_GRAMMAR` is unchanged.** It lists the lines verdicts most often get wrong, and `test_audit_friction_verdict.py` (outside this lane) pins it in the module docstring. The two new lines are documented in their own docstring block.
-- **`SKILL_EVIDENCE_MISSING` is behind `require_skill_evidence` (default `False`).** An unconditional requirement reaches `cto_campaign.ready_check` and test files outside this lane, and it would make every ready-to-merge wait on evidence that cannot conclude `NO_FINDINGS` while F-AUD-DCB is pending. **CTO ANSWER (#1920, 2026-12-11): keep option (b).** The legacy auditor is suspended and no successor auditor is commissioned yet, so turning the requirement on would refuse every merge. It is switched on in a later lane, when the successor auditor is commissioned. A verdict that does cite evidence is enforced in full today.
+- **Superseded: `require_skill_evidence` (default `False`).** The first version kept the requirement behind that flag, under a CTO ANSWER for option (b). **CTO REMEDIATE 1920 (2026-12-11) carries an operator ruling that supersedes that answer:** "verified skill evidence must be REQUIRED at final acceptance; no optional-evidence path may reach acceptance." The flag is removed, not flipped. See [Closed acceptance branches](#closed-acceptance-branches-cto-remediate-1920).
+- **The interim merge bar is not touched.** CTO verification while no auditor is commissioned is operator policy and does not go through `audit_verdict` acceptance. No code implements it, and with no auditor there are no `AUDIT PASS` comments for it to rest on. The merge policy is also `report` mode for Cursor-Governance, so `stack_safe_merge` never blocks on a finding. Closing these branches therefore refuses no merge under that bar.
 - **Criteria checks apply to every PASS, with or without evidence.** A criterion a FAIL established may not be dropped or rewritten silently. A refresh is accepted only through a new FAIL that witnesses the new bytes. Adding this changed no existing test outcome: 871 coupled tests passed before the tests were added.
 - **Pure-merge carry-forward is unchanged.** AUD:406 forbids carry-forward unless admitted independent-audit law permits it. The same CTO ANSWER (#1920, 2026-12-11) keeps B2's `pure_merge_carry` unchanged.
 - **`GhRestTree` reuses `audit_verdict.GhRestFiles`.** One REST file reader now serves both audit tests and skill evidence, so the two cannot drift. Its behavior is unchanged, and `test_rest_tree_client` passes unmodified.
@@ -75,8 +94,8 @@ Every existing check is kept: live required checks, the audit tests re-read at t
 
 | Check | Result |
 |---|---|
-| `tests/ops/autonomy/test_audit_verdict.py` | 89 passed (17 new test functions, 23 new cases) |
-| `tests/ops/autonomy/test_merge_policy.py` | 50 passed (12 new) |
+| `tests/ops/autonomy/test_audit_verdict.py` and `test_merge_policy.py` (after CTO REMEDIATE 1920) | 146 passed |
+| The 4 closed-branch tests against `main` / against the pre-remediation head `6129fbf0` | 4 error / 4 fail by assertion, as required |
 | New tests against the stack base (`git archive fc634688`) | 31 fail, as required. The 2 positive controls pass on both. |
 | Coupled suites (all `test_audit_verdict*`, `test_merge_policy*`, `test_require_audit`, the readiness, supersede, CTO and stack-safe-merge suites) plus `tests/skills/l9_pr_audit/`, with the new tests | 1060 passed |
 | `ruff check`, `ruff format --check` on the changed Python | clean |
@@ -85,5 +104,9 @@ Every existing check is kept: live required checks, the audit tests re-read at t
 ## Residual
 
 - **NO_FINDINGS is unreachable** until F-AUD-DCB is admitted and bound (#1911). Until then, a PASS that cites evidence is refused `AUDIT_EVIDENCE_UNRESOLVED`, which is correct per AUD:146-148.
-- **`require_skill_evidence` defaults to `False`** by CTO ANSWER. It is switched on in the lane that commissions the successor auditor.
+- **Tests that encode the superseded rule (open, CTO-QUESTION).** Closing branch 1 supersedes 119 expectations, each asserting that a PASS without evidence verifies or is ready. They sit in files this lane may not edit:
+  - auditor-authored, which a builder never edits (the binding gate refuses it): `test_merge_policy_audit_tests.py` (92), `test_audit_verdict_head_named_line_audit.py` (1), `test_audit_verdict_malformed_fail_audit.py` (1), `test_pr_p2_audit.py` (1);
+  - outside the write paths: `test_supersede_verify.py` (19), `test_ready_check_revision_bound.py` (2), `test_campaign_pack.py` (2), `test_audit_verdict_evidence.py` (1), `test_w1_commissioning.py` (1).
+
+  Each needs the same fixture change as above (no assertion changes). Until that is ruled on, CI on this PR stays red.
 - **Pure-merge carry-forward (AUD:406)** is unchanged by CTO ANSWER, pending admitted independent-audit law.

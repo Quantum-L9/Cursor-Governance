@@ -32,8 +32,9 @@ A PASS that names an ``expect:fail`` audit test (an intentionally failing criter
 obligation that is FAIL or UNKNOWN is refused: a green verdict never stands on an unmet or unknown
 criterion. ``merge_policy`` re-reads every named audit test at the live head.
 
-and, optionally (lane AUD-SUCC-VERDICT, AUD:379-386; amended in place, a verdict without them is
-unchanged)::
+and (lane AUD-SUCC-VERDICT, AUD:379-386; amended in place: a FAIL without them still parses and is
+recorded, but a PASS is accepted only with a verified ``Audit evidence:`` line, operator ruling via
+CTO REMEDIATE 1920)::
 
     Verification PR: <owner>/<repo>#<n>                 (the Auditor's own verification PR;
                                                           never the audited PR)
@@ -138,6 +139,8 @@ SUPERSEDE_REFUSED = "SUPERSEDE_REFUSED"
 #: Lane AUD-SUCC-VERDICT (AUD:379-386): the verification-PR and audit-evidence lines.
 VERIFICATION_PR_MALFORMED = "VERIFICATION_PR_MALFORMED"
 AUDIT_EVIDENCE_MALFORMED = "AUDIT_EVIDENCE_MALFORMED"
+#: A PASS that cites no skill evidence at all: never accepted (operator ruling, AUD:402).
+AUDIT_EVIDENCE_MISSING = "AUDIT_EVIDENCE_MISSING"
 #: The bundle's files cannot be read at the cited commit (unreadable is never verified).
 AUDIT_EVIDENCE_UNREADABLE = "AUDIT_EVIDENCE_UNREADABLE"
 #: The bundle does not verify, or binds another digest than the verdict cites.
@@ -151,6 +154,7 @@ AUDIT_EVIDENCE_UNRESOLVED = "AUDIT_EVIDENCE_UNRESOLVED"
 AUDIT_EVIDENCE_CONTRADICTED = "AUDIT_EVIDENCE_CONTRADICTED"
 AUDIT_EVIDENCE_REASONS = frozenset(
     {
+        AUDIT_EVIDENCE_MISSING,
         AUDIT_EVIDENCE_UNREADABLE,
         AUDIT_EVIDENCE_UNVERIFIED,
         AUDIT_EVIDENCE_SUBJECT_MISMATCH,
@@ -1138,6 +1142,14 @@ def verify_skill_evidence(record: VerdictRecord, reader: EvidenceReader) -> Refu
     """
     evidence = record.audit_evidence
     if evidence is None:
+        # Operator ruling (CTO REMEDIATE 1920, 2026-12-11): verified skill evidence is REQUIRED
+        # at final acceptance; no optional-evidence path may reach a PASS (AUD:370, AUD:402).
+        if record.passed:
+            return Refusal(
+                AUDIT_EVIDENCE_MISSING,
+                f"the PASS (comment {record.comment_id}) cites no 'Audit evidence:' bundle; "
+                "no verdict is accepted without verified l9-pr-audit skill evidence",
+            )
         return None
     where = f"{evidence.repo}:{evidence.path}@{evidence.commit}"
     try:
@@ -1246,9 +1258,10 @@ def verify(
     line that resolves to a published ``path@commit`` on origin (G27): ``origin`` answers that,
     else ``client`` when it has ``has_commit``/``has_path``, else GitHub REST. With ``require_pass``
     (the default) a FAIL verdict is refused ``VERDICT_FAIL``; otherwise its record is returned.
-    A verdict that cites ``Audit evidence:`` is returned only when that bundle verifies
-    (``verify_skill_evidence``), read through ``evidence_reader``, else ``client`` when it reads
-    files, else GitHub REST; a returned record with ``audit_evidence`` is therefore verified.
+    A PASS is returned only when it cites ``Audit evidence:`` and that bundle verifies
+    (``verify_skill_evidence``): a PASS citing none is refused ``AUDIT_EVIDENCE_MISSING``. A FAIL
+    citing evidence is returned only when its bundle verifies too. The bundle is read through
+    ``evidence_reader``, else ``client`` when it reads files, else GitHub REST.
     """
     if not _FULL_SHA.match(head_sha or ""):
         return Refusal(HEAD_SHA_NOT_FULL, f"{head_sha!r} is not a 40-character lower-case hex sha")

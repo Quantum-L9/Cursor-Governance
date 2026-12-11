@@ -280,7 +280,7 @@
       }
     },
     "audit_evidence": {
-      "description": "Optional (lane AUD-SUCC-VERDICT, AUD:381): the l9-pr-audit swarm-auditor evidence bundle the verdict rests on, from its 'Audit evidence: <owner>/<repo>:<path to swarm-audit.json>@<40-hex commit> sha256:<64-hex>' line. digest is the bundle's evidence_binding.digest (skills/l9-pr-audit/schemas/swarm-audit.schema.json, l9.pr-audit.swarm-audit/v2). verify() re-reads the bundle at that commit, re-verifies it with the skill's own swarm_audit.verify, and refuses on a digest, subject or outcome mismatch. Added in place: a v1 record without it is unchanged.",
+      "description": "Optional (lane AUD-SUCC-VERDICT, AUD:381): the l9-pr-audit swarm-auditor evidence bundle the verdict rests on, from its 'Audit evidence: <owner>/<repo>:<path to swarm-audit.json>@<40-hex commit> sha256:<64-hex>' line. digest is the bundle's evidence_binding.digest (skills/l9-pr-audit/schemas/swarm-audit.schema.json, l9.pr-audit.swarm-audit/v2). verify() re-reads the bundle at that commit, re-verifies it with the skill's own swarm_audit.verify, and refuses on a digest, subject or outcome mismatch. Required for acceptance: verify() refuses a PASS without it (AUDIT_EVIDENCE_MISSING; operator ruling via CTO REMEDIATE 1920). The record shape stays optional so a FAIL, or a PASS that verify() will refuse, is still recorded faithfully. Added in place: a v1 record without it still validates.",
       "type": "object",
       "additionalProperties": false,
       "required": ["repo", "path", "commit", "digest"],

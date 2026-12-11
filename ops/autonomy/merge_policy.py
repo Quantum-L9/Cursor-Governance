@@ -112,6 +112,7 @@ CRITERION_CHANGED = "CRITERION_CHANGED"
 #: The earlier verdicts cannot be read, so dropped criteria cannot be ruled out.
 CRITERIA_UNREADABLE = "CRITERIA_UNREADABLE"
 _SKILL_EVIDENCE_FINDINGS = {
+    audit_verdict.AUDIT_EVIDENCE_MISSING: SKILL_EVIDENCE_MISSING,
     audit_verdict.AUDIT_EVIDENCE_UNREADABLE: SKILL_EVIDENCE_UNVERIFIED,
     audit_verdict.AUDIT_EVIDENCE_UNVERIFIED: SKILL_EVIDENCE_UNVERIFIED,
     audit_verdict.AUDIT_EVIDENCE_CONTRADICTED: SKILL_EVIDENCE_UNVERIFIED,
@@ -305,8 +306,13 @@ def pure_merge_carry(
     *,
     verdict_client: audit_verdict.VerdictClient,
     merge_facts: MergeFacts,
+    evidence_reader: audit_verdict.EvidenceReader | None = None,
 ) -> tuple[audit_verdict.VerdictRecord | None, str]:
-    """The audited parent's PASS when ``head_sha`` only merges the base into it; else why not."""
+    """The audited parent's PASS when ``head_sha`` only merges the base into it; else why not.
+
+    The parent's PASS is accepted only through ``audit_verdict.verify``, so it too must rest on
+    verified skill evidence; a parent PASS without it carries nothing.
+    """
     try:
         parents = list(merge_facts.parents(repo, head_sha))
     except Exception as exc:  # noqa: BLE001 - unproven is never an exemption
@@ -314,7 +320,13 @@ def pure_merge_carry(
     if len(parents) != 2:
         return None, f"{head_sha} is not a two-parent merge"
     for audited, other in (parents, parents[::-1]):
-        record = audit_verdict.verify(repo, pr, audited, _PinnedHead(verdict_client, audited))
+        record = audit_verdict.verify(
+            repo,
+            pr,
+            audited,
+            _PinnedHead(verdict_client, audited),
+            evidence_reader=evidence_reader,
+        )
         if isinstance(record, audit_verdict.Refusal):
             continue
         try:
@@ -1295,7 +1307,6 @@ def evaluate(
     merge_facts: MergeFacts | None = None,
     tree_client: TreeClient | None = None,
     supersede_verifier: Callable[..., str | None] | None = None,
-    require_skill_evidence: bool = False,
 ) -> Precondition:
     """Evaluate both halves of the precondition for ``repo#pr`` at its live head ``head_sha``.
 
@@ -1306,11 +1317,12 @@ def evaluate(
     judged by ``supersede_verifier``, else the active one (``supersede_verify.ACTIVE``, set by the
     ``cto_campaign.py`` CLI), else it refuses.
 
-    Skill evidence (lane AUD-SUCC-VERDICT, AUD:390-406). A PASS citing ``Audit evidence:`` stands
-    only when ``audit_verdict.verify`` re-verified that l9-pr-audit bundle: a bundle that does not
-    verify, holds Unknown work, or audits another subject is a finding. With
-    ``require_skill_evidence`` a PASS citing no bundle is ``SKILL_EVIDENCE_MISSING``. Every PASS
-    must keep each criterion an earlier FAIL established (``criterion_findings``).
+    Skill evidence (lane AUD-SUCC-VERDICT, AUD:390-406; operator ruling via CTO REMEDIATE 1920:
+    verified skill evidence is REQUIRED at final acceptance). A PASS stands only when
+    ``audit_verdict.verify`` re-verified the l9-pr-audit bundle it cites: a PASS citing none is
+    ``SKILL_EVIDENCE_MISSING``; a bundle that does not verify, holds Unknown work, or audits another
+    subject is a finding. There is no switch that turns this off. Every PASS must keep each
+    criterion an earlier FAIL established (``criterion_findings``).
     """
     live, findings = _live_checks(repo, pr, head_sha, checks_client)
     result: audit_verdict.VerdictRecord | audit_verdict.Refusal = audit_verdict.verify(
@@ -1324,7 +1336,12 @@ def evaluate(
         and result.reason == audit_verdict.VERDICT_MISSING
     ):
         record, why = pure_merge_carry(
-            repo, pr, head_sha, verdict_client=verdict_client, merge_facts=merge_facts
+            repo,
+            pr,
+            head_sha,
+            verdict_client=verdict_client,
+            merge_facts=merge_facts,
+            evidence_reader=tree_client,
         )
         if record is not None:
             result, carried = record, why
@@ -1344,7 +1361,9 @@ def evaluate(
         if superseded is not None:
             findings.insert(0, superseded)
         findings[:0] = criterion_findings(repo, pr, result, verdict_client)
-        if require_skill_evidence and result.audit_evidence is None:
+        # verify() already refuses a PASS without evidence; this repeats it for any record that
+        # reaches here another way (a carried PASS, a substituted verifier), so none is accepted.
+        if result.audit_evidence is None:
             findings.insert(
                 0,
                 Finding(

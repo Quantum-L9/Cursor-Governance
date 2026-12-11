@@ -97,6 +97,60 @@ class FakeClient:
         return self.has_commit(repo, sha) and path == LANE_SPEC_PATH
 
 
+# --- verified skill evidence for accepted PASS fixtures (CTO REMEDIATE 1920) -------------------
+# Operator ruling: a PASS is accepted only with verified l9-pr-audit skill evidence. A genuine
+# bundle cannot conclude NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted (#1911), so a
+# PASS fixture whose subject is not evidence appends ACCEPT, which cites a marked synthetic
+# NO_FINDINGS document. Only that marked document skips the skill's re-derivation; presence,
+# digest, subject and outcome are still checked, and the skill-evidence tests at the end of this
+# file use real bundles and the real swarm_audit.verify. Removal trigger: F-AUD-DCB admitted.
+SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
+SYNTHETIC_COMMIT = "9" * 40
+SYNTHETIC_DIGEST = "8" * 64
+SYNTHETIC_PATH = f"evidence/pr-{PR}/{HEAD}/swarm-audit.json"
+ACCEPT = f"Audit evidence: {GH}:{SYNTHETIC_PATH}@{SYNTHETIC_COMMIT} sha256:{SYNTHETIC_DIGEST}\n"
+_SYNTHETIC_DOC = json.dumps(
+    {
+        "fixture": SYNTHETIC_MARK,
+        "repository": GH,
+        "pr_number": PR,
+        "head_sha": HEAD,
+        "evidence_binding": {"files": {}, "digest": SYNTHETIC_DIGEST},
+        "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
+    }
+).encode()
+
+
+class _SyntheticOrigin:
+    def __init__(self, fallback: Any) -> None:
+        self.fallback = fallback
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        if sha == SYNTHETIC_COMMIT and path == SYNTHETIC_PATH:
+            return _SYNTHETIC_DOC
+        return None if self.fallback is None else self.fallback.file_bytes(repo, sha, path)
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    real_skill = av._swarm_audit()
+
+    class Skill:
+        @staticmethod
+        def verify(root: Path) -> list[str]:
+            doc = json.loads((root / "swarm-audit.json").read_text())
+            return [] if doc.get("fixture") == SYNTHETIC_MARK else real_skill.verify(root)
+
+    def reader_for(client: Any, reader: Any) -> Any:
+        fallback = reader if reader is not None else client
+        return _SyntheticOrigin(
+            fallback if callable(getattr(fallback, "file_bytes", None)) else None
+        )
+
+    monkeypatch.setattr(av, "_reader_for", reader_for)
+    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
+
+
 def _refused(result: object, reason: str) -> None:
     assert isinstance(result, av.Refusal), result
     assert result.reason == reason, result
@@ -243,7 +297,9 @@ def test_the_schema_file_is_the_declared_one() -> None:
 
 
 def test_a_pass_at_the_live_head_verifies() -> None:
-    client = FakeClient(comments=[_comment("plain review chatter"), _comment(_verdict(), cid=102)])
+    client = FakeClient(
+        comments=[_comment("plain review chatter"), _comment(_verdict(extra=ACCEPT), cid=102)]
+    )
     record = av.verify(GH, PR, HEAD, client)
     assert isinstance(record, av.VerdictRecord) and record.comment_id == 102
 
@@ -285,7 +341,7 @@ def test_a_later_contradicting_verdict_at_the_same_head_is_refused() -> None:
 def test_a_fail_at_an_old_head_then_a_pass_at_the_new_head_verifies() -> None:
     comments = [
         _comment(_verdict("FAIL", OLD), cid=101, at="2030-01-01T00:00:00Z"),
-        _comment(_verdict("PASS", HEAD), cid=102, at="2030-01-01T01:00:00Z"),
+        _comment(_verdict("PASS", HEAD, extra=ACCEPT), cid=102, at="2030-01-01T01:00:00Z"),
     ]
     record = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
     assert isinstance(record, av.VerdictRecord) and record.passed
@@ -293,8 +349,8 @@ def test_a_fail_at_an_old_head_then_a_pass_at_the_new_head_verifies() -> None:
 
 def test_a_repeated_agreeing_verdict_returns_the_latest() -> None:
     comments = [
-        _comment(_verdict(), cid=102, at="2030-01-01T01:00:00Z"),
-        _comment(_verdict(), cid=101, at="2030-01-01T00:00:00Z"),
+        _comment(_verdict(extra=ACCEPT), cid=102, at="2030-01-01T01:00:00Z"),
+        _comment(_verdict(extra=ACCEPT), cid=101, at="2030-01-01T00:00:00Z"),
     ]
     record = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
     assert isinstance(record, av.VerdictRecord) and record.comment_id == 102
@@ -325,7 +381,7 @@ def test_a_client_failure_is_a_refusal_never_a_record(client: FakeClient, reason
 
 
 def test_a_train_verdict_verifies_with_its_members() -> None:
-    extra = f"Members: #11@{OLD}, #12@{OTHER}\n"
+    extra = f"Members: #11@{OLD}, #12@{OTHER}\n{ACCEPT}"
     client = FakeClient(comments=[_comment(_verdict(extra=extra))])
     record = av.verify(GH, PR, HEAD, client)
     assert isinstance(record, av.VerdictRecord)
@@ -376,7 +432,7 @@ class MovingHeadClient(FakeClient):
 
 def test_a_head_that_moves_while_comments_are_read_is_refused() -> None:
     # Review 4768400492 on #1364: the live head is re-read after the comments.
-    client = MovingHeadClient([HEAD, OTHER], [_comment(_verdict())])
+    client = MovingHeadClient([HEAD, OTHER], [_comment(_verdict(extra=ACCEPT))])
     _refused(av.verify(GH, PR, HEAD, client), "HEAD_NOT_LIVE")
 
 
@@ -390,7 +446,7 @@ def test_a_head_reread_failure_is_a_refusal() -> None:
                 raise RuntimeError("HTTP 502")
             return HEAD
 
-    client = FailsSecondRead(comments=[_comment(_verdict())])
+    client = FailsSecondRead(comments=[_comment(_verdict(extra=ACCEPT))])
     _refused(av.verify(GH, PR, HEAD, client), "HEAD_UNREADABLE")
 
 
@@ -452,7 +508,7 @@ def test_a_fail_may_carry_any_ci_state(ci: str | None) -> None:
 
 
 def test_the_record_carries_the_required_ci() -> None:
-    record = av.verify(GH, PR, HEAD, FakeClient(comments=[_comment(_verdict())]))
+    record = av.verify(GH, PR, HEAD, FakeClient(comments=[_comment(_verdict(extra=ACCEPT))]))
     assert isinstance(record, av.VerdictRecord)
     assert record.to_dict()["required_ci"] == {"sha": HEAD, "passed": 6, "total": 6}
     assert record.required_ci is not None and record.required_ci.green
@@ -801,8 +857,39 @@ def test_a_bundle_binding_an_invalid_path_is_refused_not_raised(tmp_path: Path, 
     _refused(result, "AUDIT_EVIDENCE_UNVERIFIED")
 
 
-def test_a_verdict_without_evidence_is_unchanged(tmp_path: Path) -> None:
+def test_a_pass_without_evidence_is_never_accepted() -> None:
+    """Branch 1 (CTO REMEDIATE 1920): verify() refused nothing for a PASS citing no bundle."""
     result = av.verify(
         GH, PR, HEAD, FakeClient(comments=[_comment(_verdict())]), evidence_reader=FakeEvidence()
+    )
+    _refused(result, "AUDIT_EVIDENCE_MISSING")
+
+
+def test_citing_the_document_sha_instead_of_the_binding_digest_is_unverified(
+    tmp_path: Path,
+) -> None:
+    """Skill branch (CTO REMEDIATE 1920): swarm-auditor-profile.md offered 'or the document's
+    sha256' as an evidence reference. Only the binding digest is verified evidence."""
+    bundle = _bundle(tmp_path, judgment="FINDING")
+    document = json.loads((bundle / "swarm-audit.json").read_text())["evidence_binding"]["document"]
+    result = _verify_with(
+        bundle, _verdict("FAIL", extra=_evidence_lines(document)), require_pass=False
+    )
+    _refused(result, "AUDIT_EVIDENCE_UNVERIFIED")
+    profile = (REPO / "skills/l9-pr-audit/references/swarm-auditor-profile.md").read_text()
+    skill = (REPO / "skills/l9-pr-audit/SKILL.md").read_text()
+    assert "or the document's sha256" not in profile
+    assert "**must** cite" in profile and "**must** cite" in skill
+
+
+def test_a_fail_without_evidence_is_still_recorded() -> None:
+    """A FAIL is never acceptance; requiring evidence on it would lose a red verdict."""
+    result = av.verify(
+        GH,
+        PR,
+        HEAD,
+        FakeClient(comments=[_comment(_verdict("FAIL"))]),
+        evidence_reader=FakeEvidence(),
+        require_pass=False,
     )
     assert isinstance(result, av.VerdictRecord) and result.audit_evidence is None
