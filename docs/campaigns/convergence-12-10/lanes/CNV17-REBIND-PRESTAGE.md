@@ -1,9 +1,18 @@
 # Lane CNV17-REBIND-PRESTAGE — evidence-provenance rebind for CNV-17 (v3.57.0, `.github#369`)
 
-**Status:** pre-staged against the #369 candidate. Nothing here is admitted. Do not merge before
-v3.57.0 is admitted: the regenerated bundle binds a `.github` revision that is not on main.
+**Status:** pre-staged as a patch, not applied (CTO ANSWER (a), 2026-12-11, the #1913 precedent).
+The committed tree keeps the admitted `domain_evidence_provenance` bundle, so it is unchanged in
+behaviour and mergeable once green. The rebind ships as
+[`CNV17-REBIND-PRESTAGE/rebind.patch`](CNV17-REBIND-PRESTAGE/rebind.patch), to be applied only
+on v3.57.0 admission (§5). Nothing here claims admission.
 
-**Authority:** CTO ASSIGN CNV17-REBIND-PRESTAGE (master CTO frontier item, 2026-12-11 02:38Z).
+| Patch | Files | sha256 |
+|---|---|---|
+| `CNV17-REBIND-PRESTAGE/rebind.patch` | the 9 regenerated `generated/governance/domain_evidence_provenance/` files at the #369 candidate `d8ad1454`, plus the post-rebind assertions of `tests/ops/autonomy/test_cnv17_evidence_provenance_rebind.py` | `5c0b461eb6637c4522ec2d644b68b43eb318a0f760935b33342eb2a789344e23` |
+
+**Authority:** CTO ASSIGN CNV17-REBIND-PRESTAGE (master CTO frontier item, 2026-12-11 02:38Z);
+CTO ANSWER (a) of 2026-12-11 (patch delivery, non-draft PR, write path
+`docs/campaigns/convergence-12-10/lanes/CNV17-REBIND-PRESTAGE/**`).
 Mode: coding-agent ACTIVE, `l9.projection/coding-agent-execution@1` ADMITTED_AND_CURRENT,
 authority checkout `$HOME/.l9/authority/.github` at origin/main `e2e0bab9fbc3`.
 
@@ -51,9 +60,9 @@ Control, the same command at today's main `e2e0bab9`, exit 0:
 (`--mode candidate --expect-revision` was also run. It reports `AUTHORITY_REVISION_MISMATCH` for
 any revision other than the lock's, today's main included, so it is not evidence of staleness.)
 
-## 3. The rebind
+## 3. The rebind (in `rebind.patch`)
 
-- `generated/governance/domain_evidence_provenance/` regenerated with the owning generator at
+- `generated/governance/domain_evidence_provenance/` was regenerated with the owning generator at
   the candidate:
 
   ```bash
@@ -66,51 +75,63 @@ any revision other than the lock's, today's main included, so it is not evidence
 
   The compiler is `Quantum-L9/l9-semantic-compiler-engine` `eeac5d28` (0.10.0), the pin every
   current lock carries, installed in an isolated venv.
-- **The candidate coordinate lives in one place:** `bundle.lock.json` `authority.revision`
-  (`d8ad1454…`), together with the source, projection and composition digests the generator
-  derives from it. No binding, workflow, command or test names the candidate SHA.
-- The lock's `artifact_model` `source_digest` is `01a0bfaf…`, the #369 file bytes. The composed
-  view carries `artifacts.product_authored_source`. Profile and composition digests are unchanged.
+- **The candidate coordinate lives in one place:** the patch's `bundle.lock.json`
+  `authority.revision` (`d8ad1454…`), together with the source, projection and composition digests
+  the generator derives from it. No binding, workflow, command or test names the candidate SHA.
+- In the patch, the lock's `artifact_model` `source_digest` is `01a0bfaf…`, the #369 file bytes,
+  and the composed view carries `artifacts.product_authored_source`. Profile and composition
+  digests are unchanged.
 - Verifier on the rebound bundle: `--mode candidate --expect-revision d8ad1454…` gives
-  `BUNDLE_VERIFIED (CANDIDATE_MODE)`. `--mode admitted` against today's main gives
-  `BUNDLE_VERIFIED (AUTHORITY_REVISION_NOT_INTEGRATED)`: the candidate is not admitted, as expected.
+  `BUNDLE_VERIFIED (CANDIDATE_MODE)`. `--mode admitted` against `.github` main at the time gives
+  `BUNDLE_VERIFIED (AUTHORITY_REVISION_NOT_INTEGRATED)`: the candidate is not admitted, as
+  expected. This is why the rebind cannot be committed before admission. The publish gate's G28
+  check (`test_each_produced_lock_pins_the_admitted_head_and_compiler`) and CI's bundle verify and
+  trusted replay all require an admitted authority revision.
 
 ## 4. Tests
 
-New: `tests/ops/autonomy/test_cnv17_evidence_provenance_rebind.py` (8 tests, all pass):
+`tests/ops/autonomy/test_cnv17_evidence_provenance_rebind.py` is split by what holds before
+admission.
 
-- the committed bundle is past the pre-CNV-17 cut and carries `product_authored_source`; the
-  profile pins agree with the lock; the bundle matches its lock byte for byte;
+**In tree (4 tests, pass on the admitted bundle):**
+
+- the binding's profile pins agree with the lock;
+- the bundle matches its lock byte for byte;
+- a pre-CNV-17 lock is **STALE** (`SOURCE_DIGEST_NOT_CURRENT`, `content changed under
+  $.artifacts`) against a CNV-17-shaped change, in the real `selection_currency` over a hermetic
+  git authority that carries `.github`'s vendored selector evaluator. There is no network access
+  and no skip;
+- a lock cut at that change is current.
+
+**In the patch (4 more tests; with the patch applied, all 8 pass):**
+
+- the bundle is past the pre-CNV-17 cut and carries `product_authored_source`;
 - the evidence-provenance domain **loads** with the CNV-17 member in `/architect`, `/lcto` and
-  `/planner` (each mode's `ProjectionMode`, admission stubbed). On the pre-rebind bundle this test
-  fails, because the member is absent;
-- the pre-rebind lock is **STALE** (`SOURCE_DIGEST_NOT_CURRENT`, `content changed under
-  $.artifacts`), and the rebound lock is current, in the real `selection_currency` over a hermetic
-  git authority carrying `.github`'s vendored selector evaluator. There is no network access and
-  no skip.
+  `/planner` (each mode's `ProjectionMode`, admission stubbed). Against the admitted bundle these
+  tests fail, because the member is absent.
 
-Targeted run: `.venv/bin/pytest -q tests/ops/autonomy/test_cnv17_evidence_provenance_rebind.py
-tests/ops/autonomy/test_architect_mode.py tests/ops/autonomy/test_planner_mode.py
-tests/ops/autonomy/test_cto_mode.py tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
+Measured: in tree, 4 passed. Patch applied, 8 passed; patch reverted, the tree is clean.
+
+Targeted run on the committed tree: `.venv/bin/pytest -q
+tests/ops/autonomy/test_cnv17_evidence_provenance_rebind.py tests/ops/autonomy/test_architect_mode.py
+tests/ops/autonomy/test_planner_mode.py tests/ops/autonomy/test_cto_mode.py
+tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
 tests/ops/autonomy/test_projection_mode_reuse.py
 tests/skills/l9_global_architect/test_architecture_intelligence_binding.py
-tests/ops/autonomy/test_host_binding.py`: **412 passed, 1 failed**. Full suite NOT RUN (gate; CI
-owns it).
-
-| Failing test | Cause | Clears at |
-|---|---|---|
-| `test_g28_contracts_conformance_v2_rebind.py::test_each_produced_lock_pins_the_admitted_head_and_compiler[l9.projection/evidence-provenance@1]` | admission: G28 requires every produced lock to pin the admitted `.github` revision; this lock pins the #369 candidate | re-pin (§5): regenerate at the admitted v3.57.0 merge |
-
-CI's bundle verify and trusted replay are admission-dependent for the same reason. Trusted replay
-replays only an authority pin reachable from `.github` protected main.
+tests/ops/autonomy/test_host_binding.py`: **409 passed, 0 failed**. Full suite NOT RUN
+(gate; CI owns it).
 
 ## 5. Re-pin on admission (run these and nothing else)
 
 Trigger: v3.57.0 (`.github#369`) merges to `.github` main and is admitted. Input: the admitted
-merge SHA `<ADM>`.
+SHA `<ADM>`.
 
 1. Fetch `.github` main into the authority checkout so `<ADM>` is present.
-2. Regenerate (the generator writes `authority.revision` and every derived digest):
+2. Apply the patch on a branch off current `origin/main`:
+   `git apply docs/campaigns/convergence-12-10/lanes/CNV17-REBIND-PRESTAGE/rebind.patch`.
+   Its sha256 must match the table above.
+3. Regenerate at the admitted SHA. The generator rewrites `authority.revision` and every derived
+   digest, replacing the patch's candidate cut:
 
    ```bash
    python tools/authority/produce_projection_bundle.py --profile l9.projection/evidence-provenance@1 \
@@ -119,8 +140,17 @@ merge SHA `<ADM>`.
      --output generated/governance/domain_evidence_provenance
    ```
 
-3. Check that `semantics/projection_profiles.yaml` at `<ADM>` still gives evidence-provenance@1 the
-   digest `2719d0b2…` (producer `_canonical_digest`). If it does, no other file changes. If it
-   does not, the admitted release changed the profile, which is outside this lane: raise a
-   CTO-QUESTION.
-4. Run the §4 targeted tests and push to the PR.
+4. Verify:
+   - the producer's `--check` (trusted replay) reports current at `<ADM>`;
+   - `semantics/projection_profiles.yaml` at `<ADM>` still gives evidence-provenance@1 the digest
+     `2719d0b2…` (producer `_canonical_digest`). If it does not, the admitted release changed the
+     profile, which is outside this lane: raise a CTO-QUESTION;
+   - `verify_architecture_intelligence.py --binding governance/projection-bindings/evidence-provenance.yaml
+     --bundle generated/governance/domain_evidence_provenance --mode admitted` reports
+     `ADMITTED_AND_CURRENT`.
+5. Update the test pin. Add `"l9.projection/evidence-provenance@1": ("<ADM>",
+   "governance/projection-bindings/evidence-provenance.yaml")` to `REPINNED` in
+   `tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py`, with a dated note, as the
+   PROJECTION-CONVERGE and AUTO-REBIND lanes did. The profile digest is unchanged, so the admission
+   already recorded in the binding still binds.
+6. Run the §4 targeted tests, then `PR_REMEDIATE=0 make pr`.
