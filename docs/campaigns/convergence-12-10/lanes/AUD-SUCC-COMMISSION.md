@@ -61,10 +61,13 @@ Without `delegation` the launch record is byte-identical to before and the opera
    and left unchanged.** It still returns `HOST_ATTESTATION_UNAVAILABLE`, so a fully
    verified chain is still refused at contribution admission outside tests that patch it.
    Recorded here; not changed (README §5 G-A4).
-2. **Producer wiring.** `cto_mode.py launch-spec --commission-event` (outside this lane's
-   paths) does not yet pass `delegation=` to `build_launch_record`, and the rendered
-   auditor prompt's COMMISSION CHECK step names only the parent's event, not the per-hop
-   `get_event` / `get_session` reads. Until both are wired, a real sub-CTO's auditor
-   carries no delegation and is refused, as before. Raised to the CTO.
+2. **Producer wiring.** Closed by the stacked follow-up AUD-SUCC-COMMISSION-WIRE (CTO
+   ANSWER, 2026-12-10): `cto_mode.py launch-spec --commission-event <own seed>
+   --delegation-event <master's /lcto>` writes `commission.delegation` from the caller's
+   own `register-cto --reports-to` record (refusals `LAUNCH_RECORD_DELEGATION_*`), and the
+   auditor prompt's COMMISSION CHECK and the `auditor_commission_event` rule in
+   `governance/cto-mode/MODE.yaml` name the per-hop `get_session` / `get_event` reads.
+   Without `--delegation-event` the spec is unchanged and a reporting CTO's auditor is
+   refused as before.
 3. `/lcto-pec` is not accepted as a root command: the root stays `COMMISSION_COMMAND`
    (`/lcto`) exactly, so no new root is admitted by this lane.

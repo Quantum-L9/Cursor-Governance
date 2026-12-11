@@ -94,6 +94,7 @@ class FakeHosted:
         self.tool_reply: dict[str, Any] | None = None  # full JSON-RPC message override
         self.mcp_status = 200
         self.token_status = 200
+        self.token_body: bytes | None = None  # raw refusal body override
         self.sse = False
         self.network_down = False
         self.tool_calls: list[dict[str, Any]] = []
@@ -113,6 +114,8 @@ class FakeHosted:
             return self._json(200, self.prm)
         if url == TOKEN_ENDPOINT:
             if self.token_status != 200:
+                if self.token_body is not None:
+                    return hht.HttpReply(self.token_status, {}, self.token_body)
                 return self._json(self.token_status, {"error": "access_denied"})
             return self._json(200, {"access_token": ACCESS_TOKEN, "expires_in": 3600})
         if url == RESOURCE:
@@ -531,6 +534,55 @@ def test_a_transport_failure_parks_the_record_with_its_reason(
     assert entry["tool"] == relay.CONNECTOR_TOOLS["write"]
     assert "carrier:hosted" in entry["arguments"]["tags"], "the retry sends the same record"
     assert fake_cli.calls == []
+
+
+def _refused_reason(endpoint: FakeHosted, body: bytes) -> str:
+    endpoint.token_status = 400
+    endpoint.token_body = body
+    result = _transport(endpoint).call("write", {"namespace": NS, "content": "x"})
+    assert not result.ok
+    assert not result.refused, "a refused token is a transport failure, not a verdict"
+    return result.reason or ""
+
+
+def test_a_refused_token_reason_keeps_the_issuer_description(endpoint) -> None:
+    description = "M2M quota has been   fully utilized\nfor this calendar month. " + "x" * 300
+    reason = _refused_reason(
+        endpoint,
+        json.dumps({"error": "invalid_request", "error_description": description}).encode(),
+    )
+    collapsed = " ".join(description.split())
+    kept = collapsed[: hht.TOKEN_REFUSAL_DESCRIPTION_LIMIT]
+    assert reason == f"token request refused: HTTP 400 (invalid_request) — {kept}"
+    assert len(kept) == 160 and collapsed[:161] not in reason
+
+
+def test_a_refused_token_reason_without_description_is_unchanged(endpoint) -> None:
+    reason = _refused_reason(endpoint, json.dumps({"error": "invalid_request"}).encode())
+    assert reason == "token request refused: HTTP 400 (invalid_request)"
+
+
+def test_a_refused_token_reason_with_a_non_json_body_is_unchanged(endpoint) -> None:
+    reason = _refused_reason(endpoint, b"<html>Bad Request</html>")
+    assert reason == "token request refused: HTTP 400"
+
+
+def test_a_refused_token_reason_never_carries_the_credentials(endpoint) -> None:
+    description = f"client {CLIENT_ID_VALUE} sent secret {CLIENT_SECRET_VALUE} which is wrong"
+    reason = _refused_reason(
+        endpoint,
+        json.dumps({"error": "access_denied", "error_description": description}).encode(),
+    )
+    assert CLIENT_SECRET_VALUE not in reason
+    assert CLIENT_ID_VALUE not in reason
+    assert reason == (
+        "token request refused: HTTP 400 (access_denied) "
+        "— client [redacted] sent secret [redacted] which is wrong"
+    )
+    (_method, _url, _headers, sent) = next(
+        call for call in endpoint.calls if call[1] == TOKEN_ENDPOINT
+    )
+    assert sent is not None and CLIENT_SECRET_VALUE.encode() in sent, "the request did carry it"
 
 
 @pytest.mark.usefixtures("hosted_env")
