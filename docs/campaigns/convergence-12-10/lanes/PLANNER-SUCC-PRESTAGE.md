@@ -46,6 +46,15 @@ Apply the patches in order. Each one is stacked on the one before it.
 | 3 | [`dcb.patch`](PLANNER-SUCC-PRESTAGE/dcb.patch) | (b) F-PLN-DCB admission | `ff91fa7d` + 1 + 2 | 5 | `5ef532c17637dcad06a21a07ad211b9abd69d81058b9a7ea51ef5a8134a50f7d` |
 | 4 | [`g28-repin.patch`](PLANNER-SUCC-PRESTAGE/g28-repin.patch) | with 2 (CTO ANSWER Q5) | `7d98f4d8` + 1 + 2 + 3 | 1 (`tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py`) | `7cd6fbce4aa1256d5885218eb0f5ff8fa67ce01938f5d622884f123de7d14fb8` |
 | 5 | [`test_sv_binding.founder.patch`](PLANNER-SUCC-PRESTAGE/test_sv_binding.founder.patch) | with 2; **founder applies** (auditor-authored file, CNV-25 precedent) | `7d98f4d8` + 1–4 | 1 (`skills/l9-strategic-plan/scripts/test_sv_binding.py`, base blob `a036a1fa`) | patch `66335eef38f91d89bb24e7f2d6a708c83c4a81a1e226967f32b556be5066627a`; resulting file `666c986ac911ec629f1f499a95c994356352788394c09307e6e2a4a9fa9c1cd1` |
+| — | [`test_sv_binding.scratch-prerebind.patch`](PLANNER-SUCC-PRESTAGE/test_sv_binding.scratch-prerebind.patch) | **never apply**; preservation only (founder steering, 2026-12-11) | the resulting file of 5 | 1 (same file) | patch `1d4fc42478b22461f58f6859a24686e291be926e108c37e91a5ca3671916da88`; resulting file `fd073736e00146e4ffedea96b6d63e229d2f1f18cacf7755ad3417c1a756ee58` |
+
+The last row preserves the uncommitted rewrite left in the scratch worktree
+`/root/.l9/gov-worktrees/claude-code__planner-succ-prestage` before that worktree is
+archived. It is the only content of that worktree that is not already on `main`: the pre-REBIND
+variant of three `CurrentGenerationTests` cases, which assume the shipped V2 lock is still
+pending. Patch 5 supersedes it, because the lock is now filled from the §4.0 producer run. It
+applies on top of patch 5's resulting file and reproduces the scratch file byte for byte
+(sha256 `fd073736…`).
 
 `git apply --check` passes for each patch in order on `ff91fa7d` (§6). `dcb.patch` is stacked on
 `sv2.patch`: they share hunks in `SKILL.md` and in `produce_projection_bundle.py`. If (b) arrives
