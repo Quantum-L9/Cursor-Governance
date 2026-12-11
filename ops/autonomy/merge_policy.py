@@ -387,6 +387,13 @@ def base_merge_chain_carry(
             if not isinstance(found, audit_verdict.Refusal):
                 record = found
                 break
+            if found.reason != audit_verdict.VERDICT_MISSING:
+                # A FAIL, a contradiction or an unverifiable verdict at an intermediate head is
+                # an unresolved audit: never walk past it to an older PASS.
+                return None, (
+                    f"chain: intermediate head {first} has an audit refusal "
+                    f"({found.reason}); an older PASS is not carried past it"
+                )
             current = first
         else:
             return None, f"chain: no PASS within {MAX_BASE_MERGE_CHAIN} base merges of {head_sha}"

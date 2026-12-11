@@ -1006,3 +1006,26 @@ def test_unreadable_earlier_verdicts_never_clear_the_criteria() -> None:
         REPO, PR, LIVE, verdict_client=Flaky([_verdict(LIVE)]), checks_client=FakeChecks()
     )
     assert "CRITERIA_UNREADABLE" in _codes(result)
+
+
+def test_a_fail_at_an_intermediate_head_stops_the_chain() -> None:
+    # PASS at EARLIER, then a base merge MID that received a FAIL, then another base merge: the
+    # newer FAIL is an unresolved audit, so the older PASS is never carried past it (#2022 P1).
+    verdicts = FakeVerdicts([_verdict(EARLIER), _verdict(MID, verdict="FAIL", comment_id=11)])
+    record, why = merge_policy.pure_merge_carry(
+        REPO,
+        PR,
+        LIVE,
+        verdict_client=verdicts,
+        merge_facts=FakeChainFacts(),  # type: ignore[arg-type]
+    )
+    assert record is None and f"intermediate head {MID} has an audit refusal" in why
+    result = merge_policy.evaluate(
+        REPO,
+        PR,
+        LIVE,
+        verdict_client=verdicts,
+        checks_client=FakeChecks(),
+        merge_facts=FakeChainFacts(),  # type: ignore[arg-type]
+    )
+    assert not result.met and result.carried_from is None
