@@ -322,6 +322,7 @@ jobs:
       fail-fast: false
       matrix:
         bundle: [architecture_intelligence, coding_agent_execution, pr_audit, operating_plane_v2,
+                 auditor_execution,
                  domain_architecture, domain_governance, domain_evidence_provenance, domain_contracts_conformance, domain_capabilities_dependencies, domain_strategic_value, domain_signals,
                  domain_identity_attribution,
                  technical_coordination, strategic_planning_context]
