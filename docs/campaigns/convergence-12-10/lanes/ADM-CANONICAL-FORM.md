@@ -113,3 +113,29 @@ under `docs/campaigns/convergence-12-10/lanes/ADM-CANONICAL-FORM/`. The rule com
 Observation outside lane paths: `skills/l9-coding-agent/scripts/validate_runtime_alignment.py` fails with
 `unclassified packaged file` (`scripts/selector_parity.json`, `tests/test_selection_*.py`, `tests/fixtures/selector_evaluator/*`).
 It fails identically on unmodified main@45f3e35 and is unaffected by this lane. It is reported to the CTO, not repaired here.
+
+## Post-merge fix (CTO REMEDIATE, 2026-12-11)
+
+#1959 merged at 7d98f4d8 and added a new test directory, `tests/skills/l9_coding_agent`, that no required check collected.
+From then on, the `Analyze (central Core)` test-fast phase failed on every pull request and in the merge queue. Example:
+run 48707658645 on #1974, which failed two tests:
+
+- `tests/ops/scripts/test_required_ci_collects_all_tests.py::test_every_test_directory_is_collected_by_a_required_check`
+- `tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned`
+
+The fix adds `tests/skills/l9_coding_agent` to `REPO_TEST_FAST_PATHS` in `Repo.mk` as one literal, appended line. Neither the
+allowlist nor the pinned baseline is used. Both guards fail on unmodified main @ecff4d4. With the fix, both guards and
+`test_admission_canonical_form.py` pass: 52 passed.
+
+### Why #1959's own CI did not catch it
+
+The `Analyze (central Core)` run on #1959 (job 149706035705, head d571beb7) used changed-path test scoping:
+
+> pr-test-scope: run 17 of 1031 test file(s) (7 changed path(s) reach 17 test file(s))
+
+The two guard tests read `Repo.mk` and the test tree as a whole, so no path that #1959 changed reaches them. Changed-path
+scoping therefore deselected them, and the phase passed: 502 passed, 140 deselected. The guards ran only on later PRs whose
+changed paths reach `tests/ops/scripts`, and in the merge queue.
+
+The gap is that adding a new test directory does not reach the collection guards in pr-test-scope. That gap is outside this
+lane's paths and is reported to the CTO, not changed here.
