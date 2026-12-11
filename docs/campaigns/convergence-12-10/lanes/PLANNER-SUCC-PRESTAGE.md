@@ -42,7 +42,7 @@ Apply the patches in order. Each one is stacked on the one before it.
 | # | File | Trigger | Base | Files | sha256 |
 |---|---|---|---|---|---|
 | 1 | [`od1-skill-version.patch`](PLANNER-SUCC-PRESTAGE/od1-skill-version.patch) | none (OD-1 owner value; see §5) | `ff91fa7d` | 1 | `3db883d724a05e2e3d04a421bf21810fb35f72d7562658298c07b6f03b6ece34` |
-| 2 | [`sv2.patch`](PLANNER-SUCC-PRESTAGE/sv2.patch) | (a) F-PLN-SV2 PASS | `ff91fa7d` + 1 | 10 | `0e10a218bd3c02271c699cef8a2cc86429e04f4c94752793fa92a209cab5534f` |
+| 2 | [`sv2.patch`](PLANNER-SUCC-PRESTAGE/sv2.patch) | (a) F-PLN-SV2 PASS | `ff91fa7d` + 1 | 23 (incl. 12 produced bundle files) | `4b55e6a0eaf6160bd24553c59eb7c1cdf595f27861bce9ce33e54aed47370ff9` |
 | 3 | [`dcb.patch`](PLANNER-SUCC-PRESTAGE/dcb.patch) | (b) F-PLN-DCB admission | `ff91fa7d` + 1 + 2 | 5 | `5ef532c17637dcad06a21a07ad211b9abd69d81058b9a7ea51ef5a8134a50f7d` |
 
 `git apply --check` passes for each patch in order on `ff91fa7d` (§6). `dcb.patch` is stacked on
@@ -62,7 +62,7 @@ Every row of planner-file-map §1, §2 and §4 that waits on F-PLN-SV2 or F-PLN-
 | `projection_mode.py` | none | no change (P05:621-623) | — |
 | Six domain projection bindings | DCB (version reconciliation only) | **No change.** DCB@2 requires the same six refs at the same versions (variant B record). | — |
 | `generated/governance/domain_bindings/strategic_planner/` | DCB | Not stageable. Producer output at the admitted revision; §4b step 4. | — |
-| `generated/governance/strategic_planner_value/` | SV2 | Not stageable. Producer output; §4a step 2. | — |
+| `generated/governance/strategic_planner_value/` | SV2 | **Staged (REBIND).** Produced by the existing producer with compiler `5226b027` at `88f6f96c`; 12 files (5 projections, composed view, 6 receipts, `bundle.lock.json`). Record in §4.0. | 2 |
 | `generated/governance/strategic_planner_interaction/` | SV2 row | **No change.** `strategic-planner-interaction@1` has no successor. P05:361-366 creates it only "if required", and DCB@2 retains it only per task (OD-3). | — |
 | `tools/authority/produce_projection_bundle.py` `BUNDLES` | SV2 | Registers `l9.projection/strategic-planner-value@2` → `l9.compose/strategic-planner-value@2`, output `generated/governance/strategic_planner_value`. | 2 |
 | `tools/authority/produce_projection_bundle.py` `BINDINGS` | DCB | Registers `l9.domain-consumer-binding/strategic-planner@2` → `generated/governance/domain_bindings/strategic_planner`. | 3 |
@@ -79,17 +79,64 @@ Every row of planner-file-map §1, §2 and §4 that waits on F-PLN-SV2 or F-PLN-
 | `references/l9-memory.md` | none | no change (P8, common Memory campaign) | — |
 | `scripts/verify_sv_binding.py` | SV2 | **Migration with V1 retired as current law.** A `GENERATIONS` table: `v2` current, `v1` `historical_replay_only`. The default verifies V2. V1 runs only with `--historical v1`. Reports carry `generation` and `law_status`. A pending lock refuses with `ADMISSION_LOCK_PRODUCER_DIGESTS_UNRECORDED`. A blocked V2 run never retries V1. Every V1 protection is kept for both generations: five-class coverage, digest lock, receipts, composition provenance, the L9-SV-001/002 law-creep guard, the claim gate (P05:853-883: "do not delete the old verifier before its protections survive"). | 2 |
 | `references/strategic-value-admission-lock.json` | SV2 | **No change.** It is the historical V1 lock, kept for replay (P05 F3 item 7). | — |
-| (new) `references/strategic-value-admission-lock.v2.json` | SV2 | Release v3.55.0, `88f6f96c`, ADR-046, both profile digests. `status: pending_…`, with the producer digests and compiler revision `null` until §4a step 3. | 2 |
+| (new) `references/strategic-value-admission-lock.v2.json` | SV2 | Release v3.55.0, `88f6f96c`, ADR-046, both profile digests, and the five projection digests, composition digest and compiler revision `5226b027` copied from the produced `bundle.lock.json` (§4.0). The pending-lock refusal in the verifier remains for any future lock that is not yet recorded. | 2 |
 | `references/strategic-value-binding-manifest.template.json` | SV2 | Request schema v1 → v2 | 2 |
 | `README.md` (skill) | SV2 | The `verify_sv_binding.py` sentence names @2 and `--historical v1` | 2 |
 | `references/strategic-value-alignment-verification.md` | SV2 | **No change.** It is a dated 2026-11-08 receipt, historical by construction. | — |
 | `check_sv_assessment.py`, `compare_sv_claims.py`, `validate_working_plan.py`, `evaluate_behavior.py`, method references | none | no change (P05 F4) | — |
-| §4 tests: `scripts/test_sv_binding.py` | SV2 | **Not in the patch: the file is auditor-authored** (the binding gate refuses builder edits; ONE PR PER LANE). Its `setUp` reads the default lock with a v1 request and asserts release `v3.32.0`, so it pins V1 as current law. With `sv2.patch` applied, all 13 cases fail with `ADMISSION_LOCK_PRODUCER_DIGESTS_UNRECORDED`. Even after §4a step 3 fills the lock they still fail on the request schema and release. **Auditor migration needed (Q3):** run the 13 cases as historical replay (`generation="v1"`, `lock_path` = the V1 lock), and rerun them for `v2` against a recorded synthetic lock. Add cases for: the report carries `generation`/`law_status`; current is v2 and `HISTORICAL_GENERATIONS == ("v1",)`; the shipped pending V2 lock refuses; a blocked V2 run never falls back to V1; a V2 request is refused as a V1 replay. A builder rehearsal of exactly that migration (not shipped) passed 30/30 against the patched verifier. | — (auditor) |
+| §4 tests: `scripts/test_sv_binding.py` | SV2 | **Not in the patch: the file is auditor-authored** (the binding gate refuses builder edits; ONE PR PER LANE). Its `setUp` reads the default lock with a v1 request and asserts release `v3.32.0`, so it pins V1 as current law. With the pre-REBIND `sv2.patch` (pending lock), all 12 cases failed with `ADMISSION_LOCK_PRODUCER_DIGESTS_UNRECORDED`. With the REBIND patch (lock filled) 11 still fail, on the request schema, profile and release. **Auditor migration needed (Q3):** run the 12 cases as historical replay (`generation="v1"`, `lock_path` = the V1 lock), and rerun them for `v2` against a recorded synthetic lock. Add cases for: the report carries `generation`/`law_status`; current is v2 and `HISTORICAL_GENERATIONS == ("v1",)`; the shipped pending V2 lock refuses; a blocked V2 run never falls back to V1; a V2 request is refused as a V1 replay. A builder rehearsal of exactly that migration (not shipped) passed 30/30 against the patched verifier. | — (auditor) |
 | §4 tests: `tests/ops/autonomy/test_planner_mode.py` | DCB | **No change.** The file is auditor-authored (the binding gate refuses builder edits). Its `@1` mention is a comment, and no assertion reads the basis. | — |
 | §4 tests: `test_planner_sv_appraisal*.py`, other skill tests | none | no change | — |
 | `governance/host-bindings/cursor.yaml:88` | — | **No change.** It cites `strategic-planner@1 … (:143)` as a historical line reference that stays true. | — |
 
 ## 4. Re-pin and qualification steps
+
+### 4.0 SV@2 producer run (CTO REBIND, 2026-12-11)
+
+l9-semantic-compiler-engine#176 merged as `5226b027546ae3b4693d594421e7fb53ed506583`. At admitted
+v3.55.0 it projects `strategic-planner-value@2` without the pending-admission gate. The
+compiler is installed from that commit (`git archive 5226b027` → isolated venv; version
+string `0.20.0`) and is driven only through the existing producer, with `od1` + `sv2` applied
+in a scratch tree:
+
+```bash
+python tools/authority/produce_projection_bundle.py \
+  --profile l9.projection/strategic-planner-value@2 \
+  --authority-root "$HOME/.l9/authority/.github" \
+  --authority-revision 88f6f96c2c1d7b61d7be3ede05df603f2174110b \
+  --compiler-revision 5226b027546ae3b4693d594421e7fb53ed506583 \
+  --compiler <venv>/bin/l9-semantic-compiler --output <scratch>/bundle-sv2      # exit 0
+#   (same command) --check                                                       # exit 0:
+#   "projection bundle l9.projection/strategic-planner-value@2 is current at 88f6f96c…"
+l9-semantic-compiler verify-projection --authority-root "$HOME/.l9/authority/.github" \
+  --revision 88f6f96c2c1d7b61d7be3ede05df603f2174110b --repository Quantum-L9/.github \
+  --artifact <each of the 5 projections>   # no --pending-admission-gate
+#   5/5: exit 0, result: pass, unresolved_criteria: [], PROJECTION-014 pass
+#   (predecessor digest sha256:0ccf2184…14a5 = strategic-planner-value@1, matching §1)
+```
+
+| Output (`bundle.lock.json`) | Value |
+|---|---|
+| projection / composition profile digests | `6e8d62f1…64301b` / `03720697…d70d23`: equal to §1 |
+| `strategic_value_model` | `sha256:391c54b3b094b00825116943a491b79d2eff242974b9c15e416ec51c3c7a283b` |
+| `vocabulary` | `sha256:694399c97e6b694191f26d868a345fc4e0d548833a088991afedd311fdc5845d` |
+| `invariants` (`reference_closure`, **13 members**: L9-AUTH-001/002, DERIVED-001, EVIDENCE-001, ASSURANCE-001, UNKNOWN-001, HARD-001, PROV-001, COORD-001, PROJECTION-001, STRATEGY-001, SV-001, SV-002) | `sha256:43920d5dd4d585267c64262de09648933479a0c5739d183cd2c0ed6331ba4af6` |
+| `contracts` | `sha256:5f2de79fbf497755d6d57a877bc55e3f386914fcbc5d2b83a6bb1502c8ffec97` |
+| `authority_model` | `sha256:9b72b0a699edf3b59af27c1051ad4108aa2ed48a9ecc78ebcad6f54b57f96bee` |
+| composition digest | `sha256:8b6b26003f500d454de29045015fd9698770dbe5ddea777537b4b39f962ea68b` |
+| producer | `l9-semantic-compiler` `5226b027…`, `revision_basis: caller_asserted` |
+
+The bundle (12 files) and the V2 lock filled from it are in `sv2.patch`. Consumer adapter on
+that tree:
+- `verify_architecture_intelligence.py --binding governance/projection-bindings/strategic-planner-value.yaml --mode candidate`:
+  exit 5, `BUNDLE_VERIFIED`. This is what CI accepts.
+- The same in `--mode admitted`: `NOT_ADMITTED / ADMISSION_AUTHORITY_NOT_ACCEPTED` (Q4).
+
+**Compiler re-pin at release:** the bundle pins the merge commit `5226b027` (version string
+0.20.0). When compiler **v0.21.0** is released, re-produce at its tagged commit with the same
+command and replace the bundle and the lock's `producer_compiler_revision` from the new
+`bundle.lock.json`. Trusted replay requires the pinned compiler commit to be on the compiler's
+protected main, which `5226b027` is.
 
 ### 4a. Trigger (a): Foundation relays F-PLN-SV2 **PASS**
 
@@ -102,8 +149,11 @@ acceptance). A FAIL relay stops here. Report it, and leave the patch unapplied.
    `git apply docs/campaigns/convergence-12-10/lanes/PLANNER-SUCC-PRESTAGE/od1-skill-version.patch`
    (skip it if OD-1 has already landed), then `…/sv2.patch`. If a target moved since `ff91fa7d`, use
    `git apply -3` and keep each hunk's meaning.
-2. **Produce the bundle** with the owning generator at the admitted revision and the compiler
-   CI pins, the compiler whose lock binds v3.55.0. ADR-046 lists that as a prerequisite for
+2. **The bundle is already in `sv2.patch`** (§4.0, authority `88f6f96c`, compiler `5226b027`).
+   If `<ADM_SV2>` equals `88f6f96c…` and the compiler pin is unchanged, run the command below
+   with `--check` only: it must exit 0. Otherwise (a different `<ADM_SV2>`, or the v0.21.0
+   re-pin), re-produce with the owning generator at the admitted revision and the compiler CI
+   pins, the compiler whose lock binds v3.55.0. ADR-046 lists that as a prerequisite for
    activation:
 
    ```bash
@@ -119,8 +169,8 @@ acceptance). A FAIL relay stops here. Report it, and leave the patch unapplied.
    `_canonical_digest`. If either differs, update
    `governance/projection-bindings/strategic-planner-value.yaml` and the V2 lock to the admitted
    value.
-3. **Fill the V2 lock** `skills/l9-strategic-plan/references/strategic-value-admission-lock.v2.json`
-   from the bundle the producer just wrote. Nothing is typed by hand:
+3. **The V2 lock is already filled from the §4.0 bundle.** Refill it only if step 2
+   re-produced, again copying from `bundle.lock.json`. Nothing is typed by hand:
    - `producer_projection_digests.<class>` = each component's `projection_digest` from
      `bundle.lock.json`
    - `producer_composition_digest` = its `composition_digest`
@@ -139,7 +189,9 @@ acceptance). A FAIL relay stops here. Report it, and leave the patch unapplied.
    intent with a pending lock in tmp. Builders do not edit that file.
 4. Verify:
    `python skills/l9-global-architect/scripts/verify_architecture_intelligence.py --binding governance/projection-bindings/strategic-planner-value.yaml --mode admitted --authority-root "$HOME/.l9/authority/.github"`
-   must report `ADMITTED_AND_CURRENT`. A consumer replay with real artifacts is
+   must report `ADMITTED_AND_CURRENT`. At `5226b027`/`88f6f96c` it reports
+   `ADMISSION_AUTHORITY_NOT_ACCEPTED`, and it will keep doing so until Q4 is resolved. A
+   consumer replay with real artifacts is
    `verify_sv_binding.py --authority-root … --manifest …` → `CANONICAL_BINDING_VERIFIED`.
 5. Run the §6 targeted tests, scoped-commit, then `authorize-release` and `PR_REMEDIATE=0 make pr`.
    CI's bundle verify and trusted replay run `strategic_planner_value` at `<ADM_SV2>`.
@@ -212,6 +264,19 @@ neither is a merge of a candidate package.
   §4a PR?
 - **Q2 (CTO-QUESTION): binding-bundle trusted replay.** It needs a `--binding` route in the
   trusted driver. That is cross-lane, and M3 forbids changing it before merge.
+- **Q4 (CTO-QUESTION): ADR-046 admission wording vs the shared verifier.**
+  `skills/l9-coding-agent/scripts/verify_canonical_binding.py:1951-1978` (`_admission_authority`)
+  accepts an admission ADR only when its `**Status:**` line starts with `Accepted` **and
+  contains the word `admitted`**. ADR-046's line says "The repository owner confirmed admission"
+  (ADR-045's wording is the same), so admitted mode refuses with
+  `ADMISSION_AUTHORITY_NOT_ACCEPTED`. ADR-043, which says "admitted v3.46.0", passes. The fix is
+  either the shared verifier (another lane) or the `.github` ADR (Foundation, read-only here).
+- **Q5 (CTO-QUESTION): G28 common head.**
+  `tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py` requires every produced bundle
+  to pin one `.github` head, currently `acbd296b0714…`, and counts exactly fifteen bundles.
+  SV@2 exists only at or after `88f6f96c`, so the §4a PR either re-pins every bundle to a common
+  v3.55.0+ head (the PROJECTION-CONVERGE scope) or the G28 test's owner records the exception
+  and moves the count to sixteen. A builder in this lane does neither.
 
 ## 6. Verification
 
@@ -227,16 +292,20 @@ Targeted tests (full suite NOT RUN; the gate leaves it to CI):
 - **This branch** (patches not applied; the tree equals `origin/main` `ff91fa7d` outside this
   directory): **377 passed, 0 failed.**
 - **od1 + sv2 + dcb applied** on `ff91fa7d`, in order: `git apply --check` passes for each.
-  `validate_skill_pack.py skills/l9-strategic-plan` reports PASS. Result: **364 passed, 15
-  failed.** The two extra collected cases are G28's parametrization over the new SV@2 entry.
-  Every failure is listed:
+  `validate_skill_pack.py skills/l9-strategic-plan` reports PASS. With the REBIND `sv2.patch`
+  (produced bundle and filled lock), the result is **366 passed, 13 failed**. The two extra
+  collected cases are G28's parametrization over the new SV@2 entry. Every failure is listed:
 
 | Test | Cause | Clears at |
 |---|---|---|
-| `test_g28_contracts_conformance_v2_rebind.py::test_each_produced_lock_pins_the_admitted_head_and_compiler[…strategic-planner-value@2]` | `generated/governance/strategic_planner_value/bundle.lock.json` absent | §4a step 2 (admission/PASS only) |
-| `…::test_each_produced_bundle_matches_its_lock_byte_for_byte[…strategic-planner-value@2]` | same | §4a step 2 (admission/PASS only) |
-| `…::test_all_fifteen_bundles_are_produced_none_excluded` | registry has 16 bundles, and the bundle is absent | §4a step 2 produces it. The test's count of fifteen must become sixteen; its owner moves the count (check authorship before editing) |
-| `skills/l9-strategic-plan/scripts/test_sv_binding.py::BindingTests::*` (13 cases) | auditor-authored test pins V1 as current law (§3 row) | **Not admission-only:** auditor migration (Q3), then §4a step 3 |
+| `test_g28_contracts_conformance_v2_rebind.py::test_each_produced_lock_pins_the_admitted_head_and_compiler[…strategic-planner-value@2]` | the SV@2 lock pins `88f6f96c`; G28 requires every bundle at the one common head `acbd296b` | Q5: common v3.55.0+ re-pin, or the owner's exception |
+| `…::test_all_fifteen_bundles_are_produced_none_excluded` | the registry now has 16 bundles | Q5: the test's owner moves the count to sixteen |
+| `skills/l9-strategic-plan/scripts/test_sv_binding.py::BindingTests::*` (11 of 12 cases; `test_reject_wrong_admission_sha` passes because the revision mismatch it expects fires first) | the auditor-authored test pins V1 as current law (§3 row): v1 request schema, v1 profile and release `v3.32.0` against the default V2 lock | **Not admission-only:** auditor migration (Q3) |
+
+  `test_each_produced_bundle_matches_its_lock_byte_for_byte[…strategic-planner-value@2]` now
+  passes: the produced bundle matches its lock. In the first pre-stage run (before REBIND, no
+  bundle) the result was 364 passed, 15 failed. The extra failure there was the byte-for-byte
+  case with the bundle absent, and all 12 SV-binding cases failed on the then-pending lock.
 
 - The DCB hunks cause no failure: no test reads the basis, and the `BINDINGS` registration is
   only read by `--binding`. DCB@2 qualification (§4b steps 4-5) needs the admitted record,
