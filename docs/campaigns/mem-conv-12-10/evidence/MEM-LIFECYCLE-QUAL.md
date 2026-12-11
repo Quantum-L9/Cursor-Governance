@@ -25,8 +25,8 @@ This is run 3. It is a resumed container: session `2f6400f8-c996-5f98-8ade-b6d9b
 | F0 fresh | — | **FAIL**: `health=UNBOUND` at 3.4.5, 6 s before session-deps installed 3.4.7 | **GAP**: needs a fresh container; supplied by the next fresh Memory launch |
 | S7 | **FAIL**: token refused, `close_incomplete` | **PASS (write half)**; tags/read-back GAP (CNV-6) | **PASS (write half)**: `closed_canonically`, hosted continuation `398d47e1-…`, close op `f7413376-…`; tags/class/read-back GAP (CNV-6) |
 | S5 | **PASS (refusal path)** | **PASS**: 1 discovery + 1 token request | **PASS**: 1 issuer discovery + 1 token request in one process, reused for both writes |
-| P5 | queue half PASS; flush NOT OBSERVED | queue half PASS; flush FAIL (`skipped_swarm_child`) | see [P6 / P5](#p6--p5--make-pr-canary-from-a-swarm-child) |
-| P6 | **FAIL** (no hosted receipt) | **FAIL** (no hosted receipt) | see [P6 / P5](#p6--p5--make-pr-canary-from-a-swarm-child) |
+| P5 | queue half PASS; flush NOT OBSERVED | queue half PASS; flush FAIL (`skipped_swarm_child`) | **Queue half PASS** (0 TLS sessions). **Flush FAIL**: the Stop hook now reaches `_relay_gate` (CG#1946), but the switch is off in its env (`memory_writeback.py:542-545`) and the lane-worktree outbox is outside `_relay_roots` (`:393-410`), so nothing drained |
+| P6 | **FAIL** (no hosted receipt) | **FAIL** (no hosted receipt) | **FAIL** (no hosted receipt): record `1b82cf9dad0ac9d2` still queued |
 | Close-conflict (CG#1953) | — | — | **Expected by contract (CG-P1-01)**, not a transport defect. The repair prompt that keeps recurring is a CTO-QUESTION (below) |
 | Read-back | GAP (CNV-6) | GAP (CNV-6) | **GAP (CNV-6)**: no agent-lane L9-Memory connector in this session |
 
@@ -195,6 +195,37 @@ the flush path. Two existing conditions in `_relay_gate` still apply, unchanged 
 
 So the expected Stop-hook outcome is no drain and no token, with `skipped_swarm_child` recorded after `_relay_gate` returns. The
 observation follows.
+
+### Flush (P5 second half) — observed, 2026-12-11T02:55:33.615Z–02:55:33.722Z
+
+- Process: the real Claude `Stop` hook at the end of the turn that published, run by Claude Code itself (not a canary invocation;
+  nothing was set or rerun). `/root/.l9/claude/hook-timings.jsonl`: `memory_writeback.py` `Stop`, session `2f6400f8-…`, pid 13755,
+  `elapsed_ms` 107, `exit` 0.
+- Switch in the session env afterwards: `env | grep -E 'L9_MEMORY_(SESSION_END|PR_PUBLISH)_WRITES' || echo …` →
+  `switches unset in session env`.
+- Hook record `/home/user/Cursor-Governance/.l9/memory/receipts/2f6400f8-c996-5f98-8ade-b6d9b608e9df.writeback.json` (mtime
+  02:55:33.72Z):
+  `{"created_at": 1796957733.714969, "receipt_id": "2f6400f8-c996-5f98-8ade-b6d9b608e9df.writeback", "session_id": "", "status": "skipped_swarm_child"}`.
+  Since CG#1946 this status is recorded *after* `_relay_gate` ran (`memory_writeback.py:607-612`), so the gate was reached. That is
+  the change from run 2.
+- Outbox after: unchanged. One entry, `1b82cf9dad0ac9d2`; file mtime still 02:54:19.80Z; no `hosted-flush.json` attempt marker in
+  the lane worktree.
+- Tokens: this natural hook was not traced. A 107 ms run with no flush marker and an unchanged outbox shows no drain was attempted.
+  The 0-token claim rests on that, not on a trace.
+- Hosted receipt id: none. Read-back: not possible; GAP (CNV-6) in any case.
+- The record's 15-minute batch mark is 03:09:19Z, after this Stop. It does not change the outcome: condition 1 above
+  (`draining = writes_enabled()`, `:542`) is false whatever the record's age. No later Stop was rerun or relied on.
+
+### Verdicts
+
+- **P5 queue half PASS** (above).
+- **P5 flush FAIL**: the child Stop hook now reaches `_relay_gate` (CG#1946 works as written), but it does not drain. The switch is
+  off in the Stop hook's environment (`memory_writeback.py:542-545`), and the record sits in the lane worktree outside
+  `_relay_roots` (`:393-410`). The FAIL is reported as observed, not rerun under other inputs.
+- **P6 FAIL (no hosted receipt)**: record `1b82cf9dad0ac9d2` stays queued in the lane worktree.
+- The brief expected a drain "via CG#1946 instead of `skipped_swarm_child`". The code on main does not support that expectation for
+  a lane publish under these switch rules. This is raised as a CTO-QUESTION naming `memory_writeback.py:542-545` and `:393-410`, not
+  fixed in this lane.
 
 ## Close-conflict (CG#1953) — classification (code read only; no close retried)
 
