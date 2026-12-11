@@ -25,7 +25,10 @@ at that parent, the other parent is already on the base branch, and no path the 
 on the PR side differs from the base side (``MergeFacts``). Anything unproven or unreadable is
 no exemption, so the head needs its own PASS. Required checks are still read at the live head.
 The exemption is evaluated only when the caller passes ``merge_facts``; ``GhMergeFacts`` reads
-them over REST.
+them over REST. A chain of such merges carries the PASS too (SAFE-MERGE-CHAIN): walking first
+parents from the live head, every commit up to the audited head is a two-parent merge whose second
+parent is on the base branch and which changed no path away from its base side, and the lane's own
+files (the audited PR diff) are byte-identical between the audited head and the live head.
 
 Audit tests (lane A4). A PASS may name auditor-contributed tests on an ``Audit tests:`` block, each
 bound to its sha256. The verdict's claim is not the evidence: the tool re-reads every named test at
@@ -275,7 +278,106 @@ class _PinnedHead:
         return getattr(self.client, name)
 
 
+#: Most base merges walked back from the live head looking for the audited head (SAFE-MERGE-CHAIN).
+#: A bound, not a policy: a chain longer than this needs a fresh PASS.
+MAX_BASE_MERGE_CHAIN = 20
+_NO_PASS_ON_EITHER_PARENT = "neither parent of"
+
+
 def pure_merge_carry(
+    repo: str,
+    pr: int,
+    head_sha: str,
+    *,
+    verdict_client: audit_verdict.VerdictClient,
+    merge_facts: MergeFacts,
+) -> tuple[audit_verdict.VerdictRecord | None, str]:
+    """The audited head's PASS when ``head_sha`` only merges the base into it; else why not.
+
+    One merge is judged exactly as before (either parent may be the audited one). When neither
+    parent holds a PASS, a *chain* of base merges is tried (``base_merge_chain_carry``).
+    """
+    record, why = _single_merge_carry(
+        repo, pr, head_sha, verdict_client=verdict_client, merge_facts=merge_facts
+    )
+    if record is not None or not why.startswith(_NO_PASS_ON_EITHER_PARENT):
+        return record, why
+    chained, chain_why = base_merge_chain_carry(
+        repo, pr, head_sha, verdict_client=verdict_client, merge_facts=merge_facts
+    )
+    if chained is not None:
+        return chained, chain_why
+    return None, f"{why}; {chain_why}"
+
+
+def base_merge_chain_carry(
+    repo: str,
+    pr: int,
+    head_sha: str,
+    *,
+    verdict_client: audit_verdict.VerdictClient,
+    merge_facts: MergeFacts,
+) -> tuple[audit_verdict.VerdictRecord | None, str]:
+    """The audited head's PASS when ``head_sha`` is a chain of pure base merges on top of it.
+
+    Walking first parents back from the live head, every commit up to the audited head must be a
+    two-parent merge whose second parent is on the base branch, and no merge may change a path
+    away from its base side (the single-merge test, per link). The audited head is the first
+    first-parent that holds a PASS. Finally the lane's own files, the paths the audited PR diff
+    changed (merge base to audited head), must be byte-identical between the audited head and the
+    live head. Anything unproven or unreadable carries nothing.
+    """
+    links: list[tuple[str, str, str]] = []  # (merge, first parent, second parent)
+    current = head_sha
+    record: audit_verdict.VerdictRecord | None = None
+    try:
+        for _ in range(MAX_BASE_MERGE_CHAIN):
+            parents = list(merge_facts.parents(repo, current))
+            if len(parents) != 2:
+                return None, f"chain: {current} is not a two-parent merge"
+            first, second = parents
+            if not merge_facts.on_base(repo, pr, second):
+                return None, f"chain: second parent {second} of {current} is not on the base branch"
+            links.append((current, first, second))
+            found = audit_verdict.verify(repo, pr, first, _PinnedHead(verdict_client, first))
+            if not isinstance(found, audit_verdict.Refusal):
+                record = found
+                break
+            current = first
+        else:
+            return None, f"chain: no PASS within {MAX_BASE_MERGE_CHAIN} base merges of {head_sha}"
+        for merge, first, second in links:
+            touched = sorted(
+                merge_facts.changed_paths(repo, first, merge)
+                & merge_facts.changed_paths(repo, second, merge)
+            )
+            if touched:
+                return None, (
+                    f"chain: merge {merge} changed {len(touched)} path(s) away from the base side "
+                    f"({', '.join(touched[:5])}): not a pure merge of the base"
+                )
+        audited = links[-1][1]
+        fork = _merge_base(repo, pr, audited, merge_facts)
+        if fork is None:
+            return None, f"chain: the merge base of audited head {audited} is unproven"
+        lane = merge_facts.changed_paths(repo, fork, audited)
+        if not lane:
+            return None, f"chain: the audited PR diff {fork}...{audited} names no path"
+        moved = sorted(lane & merge_facts.changed_paths(repo, audited, head_sha))
+    except Exception as exc:  # noqa: BLE001 - unproven is never an exemption
+        return None, f"chain of base merges into {head_sha} unproven: {exc}"
+    if moved:
+        return None, (
+            f"chain: {len(moved)} lane file(s) differ between audited head {audited} and "
+            f"{head_sha} ({', '.join(moved[:5])})"
+        )
+    return record, (
+        f"chain of {len(links)} pure base merges into audited head {audited}; "
+        f"{len(lane)} lane file(s) unchanged"
+    )
+
+
+def _single_merge_carry(
     repo: str,
     pr: int,
     head_sha: str,
@@ -1334,6 +1436,7 @@ __all__ = [
     "Precondition",
     "evaluate",
     "load_policy",
+    "base_merge_chain_carry",
     "pure_merge_carry",
     "mode_for",
     "policy_file",

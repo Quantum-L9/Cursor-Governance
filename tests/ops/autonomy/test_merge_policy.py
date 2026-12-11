@@ -523,3 +523,154 @@ def test_a_carried_pass_still_needs_green_live_checks() -> None:
         REPO, PR, LIVE, verdict_client=verdicts, checks_client=checks, merge_facts=FakeMergeFacts()
     )
     assert "LIVE_CHECKS_NOT_GREEN" in _codes(result)
+
+
+# ------------------------------------------- SAFE-MERGE-CHAIN: a chain of pure base merges
+# #2014 took two pure base merges (5e82ce66, 31550a2a) after its audited head 30bc3d24 and the
+# tool reported VERDICT_EARLIER_HEAD although the lane files were byte-identical. A chain of base
+# merges carries the audited PASS when every link is proven; anything else refuses as before.
+FORK = "f" * 40
+MID = "d" * 40
+BASE_ONE = "1" * 40
+BASE_TWO = "2" * 40
+LANE_FILE = "ops/lane.py"
+
+
+class FakeChainFacts:
+    """A commit graph: LIVE = merge(MID, BASE_TWO), MID = merge(EARLIER, BASE_ONE)."""
+
+    def __init__(
+        self,
+        *,
+        graph: Mapping[str, Sequence[str]] | None = None,
+        on_base: set[str] | None = None,
+        changed: Mapping[tuple[str, str], set[str]] | None = None,
+        merge_base: str | None = FORK,
+    ) -> None:
+        self.graph = {
+            LIVE: (MID, BASE_TWO),
+            MID: (EARLIER, BASE_ONE),
+            EARLIER: (FORK,),
+            **(graph or {}),
+        }
+        self.base = {BASE_ONE, BASE_TWO, FORK} if on_base is None else on_base
+        self.changed = {
+            # The audited PR diff: the lane's own file.
+            (FORK, EARLIER): {LANE_FILE},
+            # Each merge brings in base-only files and leaves the lane file as the PR side has it.
+            (EARLIER, MID): {"docs/base-one.md"},
+            (BASE_ONE, MID): {LANE_FILE},
+            (MID, LIVE): {"docs/base-two.md"},
+            (BASE_TWO, LIVE): {LANE_FILE},
+            (EARLIER, LIVE): {"docs/base-one.md", "docs/base-two.md"},
+            **(changed or {}),
+        }
+        self._merge_base = merge_base
+
+    def parents(self, repo: str, sha: str) -> Sequence[str]:
+        return self.graph[sha]
+
+    def on_base(self, repo: str, pr: int, sha: str) -> bool:
+        return sha in self.base
+
+    def changed_paths(self, repo: str, base: str, head: str) -> set[str]:
+        return set(self.changed.get((base, head), set()))
+
+    def merge_base(self, repo: str, pr: int, head: str) -> str:
+        if self._merge_base is None:
+            raise RuntimeError("no merge base")
+        return self._merge_base
+
+
+def test_a_chain_of_two_pure_base_merges_carries_the_audited_pass() -> None:
+    result = _evaluate_merge(FakeChainFacts())  # type: ignore[arg-type]
+    assert result.met and result.verdict_comment == 10
+    assert result.carried_from == (
+        f"chain of 2 pure base merges into audited head {EARLIER}; 1 lane file(s) unchanged"
+    )
+
+
+def test_a_chain_of_three_pure_base_merges_carries_the_audited_pass() -> None:
+    top, base_three = "e" * 40, "3" * 40
+    facts = FakeChainFacts(
+        graph={top: (LIVE, base_three)},
+        on_base={BASE_ONE, BASE_TWO, base_three, FORK},
+        changed={
+            (LIVE, top): {"docs/base-three.md"},
+            (base_three, top): {LANE_FILE},
+            (EARLIER, top): {"docs/base-one.md", "docs/base-two.md", "docs/base-three.md"},
+        },
+    )
+    record, why = merge_policy.pure_merge_carry(
+        REPO,
+        PR,
+        top,
+        verdict_client=FakeVerdicts([_verdict(EARLIER)], heads=(top,)),
+        merge_facts=facts,  # type: ignore[arg-type]
+    )
+    assert record is not None and record.head_sha == EARLIER
+    assert why.startswith("chain of 3 pure base merges")
+
+
+def test_a_chain_with_a_non_merge_commit_is_refused() -> None:
+    # A plain commit between the base merges: MID has one parent.
+    facts = FakeChainFacts(graph={MID: (EARLIER,)})
+    result = _evaluate_merge(facts)  # type: ignore[arg-type]
+    assert _codes(result) == ["VERDICT_EARLIER_HEAD"] and result.carried_from is None
+
+
+def test_a_chain_merge_that_changes_a_lane_file_is_refused() -> None:
+    # The base side changed the lane file, so the live head's lane file is not the audited one.
+    facts = FakeChainFacts(
+        changed={(EARLIER, LIVE): {"docs/base-one.md", "docs/base-two.md", LANE_FILE}}
+    )
+    record, why = merge_policy.pure_merge_carry(
+        REPO,
+        PR,
+        LIVE,
+        verdict_client=FakeVerdicts([_verdict(EARLIER)]),
+        merge_facts=facts,  # type: ignore[arg-type]
+    )
+    assert record is None and "lane file(s) differ" in why and LANE_FILE in why
+    assert _codes(_evaluate_merge(facts)) == ["VERDICT_EARLIER_HEAD"]  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        FakeChainFacts(on_base={BASE_ONE, FORK}),
+        FakeChainFacts(changed={(MID, LIVE): {LANE_FILE}}),
+        FakeChainFacts(merge_base=None),
+        FakeChainFacts(changed={(FORK, EARLIER): set()}),
+    ],
+    ids=["second-parent-off-base", "link-resolved-a-path", "merge-base-unproven", "empty-lane"],
+)
+def test_an_unproven_chain_carries_nothing(facts: FakeChainFacts) -> None:
+    result = _evaluate_merge(facts)  # type: ignore[arg-type]
+    assert _codes(result) == ["VERDICT_EARLIER_HEAD"] and result.carried_from is None
+
+
+def test_a_chain_longer_than_the_bound_carries_nothing() -> None:
+    # Every first parent is another base merge with no PASS anywhere on the chain.
+    loop = FakeChainFacts(graph={MID: (MID, BASE_ONE)})
+    record, why = merge_policy.pure_merge_carry(
+        REPO,
+        PR,
+        LIVE,
+        verdict_client=FakeVerdicts([_verdict(EARLIER)]),
+        merge_facts=loop,  # type: ignore[arg-type]
+    )
+    assert record is None
+    assert f"no PASS within {merge_policy.MAX_BASE_MERGE_CHAIN} base merges" in why
+
+
+def test_the_single_merge_reason_is_unchanged_when_one_merge_suffices() -> None:
+    record, why = merge_policy.pure_merge_carry(
+        REPO,
+        PR,
+        LIVE,
+        verdict_client=FakeVerdicts([_verdict(EARLIER)]),
+        merge_facts=FakeMergeFacts(),  # type: ignore[arg-type]
+    )
+    assert record is not None
+    assert why == f"pure merge of base {BASE_TIP} into audited head {EARLIER}"
