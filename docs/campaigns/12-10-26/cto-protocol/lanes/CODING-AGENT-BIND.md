@@ -1,9 +1,12 @@
 # Lane CODING-AGENT-BIND — bind and invoke the existing Coding Agent skill
 
-Status: **HELD on an operator decision** (CTO-QUESTION `skill-policy` answered
-with option 2, which the platform refused; see section 1). The
-prompt rewording is drafted below and is not applied: applied today it would
-instruct every commissioned builder to take a step the host refuses.
+Status: **CLOSED as a recorded blocker; no binding is applied.** All three
+model-side routes are refused by the host: the Skill tool (section 1), a seed
+opening with "/" (section 1), and a seed naming `/l9-coding-agent` mid-text
+(section 6, CNV-20 PROBE). Section 5 is withdrawn. A user-typed
+`/l9-coding-agent` and any change to `disable-model-invocation` are reserved
+to the founder and have been escalated. This lane changes no file but this
+spec.
 
 Authority: Convergence Day §5
 ([01-december-10-convergence-day.md](../../../convergence-qualification-activation/01-december-10-convergence-day.md)),
@@ -155,7 +158,13 @@ which is where doc 02 puts it. Whichever is chosen, the wording in section 3
 changes with it (option 2 would say "your commissioning prompt invokes
 /l9-coding-agent" rather than "invoke the skill").
 
-## 5. Bounded policy decision (CTO DIRECTIVE, CNV-20 ruling; not applied)
+## 5. Bounded policy decision (CTO DIRECTIVE, CNV-20 ruling) — WITHDRAWN
+
+**Withdrawn 2026-12-11.** The CNV-20 PROBE (section 6) shows the host refuses a
+model Skill call even when the seed prompt names `/l9-coding-agent` mid-text.
+The "Where you write the skill's name" reading below does not hold for a
+`create_session` seed. The section is kept as the record of the hypothesis
+that was tested.
 
 The ruling: reading a host-blocked skill does not count as invoking it, and the
 CTO rejected "option B". Required: (i) builders actually invoke the skill;
@@ -245,49 +254,83 @@ A child cannot send itself a seed, so I cannot probe it here.
   convention into an enforced rule, even if someone names the skill in an
   ordinary session.
 
-## 6. Staged host qualification experiment (CTO DIRECTIVE, CNV-20)
+## 6. Host qualification experiment (CTO DIRECTIVE, CNV-20) — RESULT: REFUSED
 
-Staged on this branch and not run. It runs only on the operator's go. Skill
-policy (SKILL.md flag, AUTONOMY_MANIFEST tier, registry) and the role and mode
-gates are unchanged in this PR's diff.
+The founder approved the bounded experiment. The CTO launched the PROBE as its
+own child; no other route was attempted.
 
-How change 1 is realized: the line goes in the builder brief. Section 5
-proposed appending it to the seed in `_seeded_with_brief`, but the existing
-SWARM-LAUNCH contract forbids that.
-`tests/ops/autonomy/test_swarm_launch_seed_and_budget.py` (FACTORY-RELIABILITY-01)
-requires `create_session.prompt` to be the brief byte for byte, with
-`sha256(prompt) == brief.sha256`. Putting the line in the brief keeps that
-contract, so the brief digest covers the line with no new record.
-`child_brief_must_include` (MODE.yaml) now requires the line in every builder
-brief, after its opening words. Change 2 applies the section 3 wording to the
-child prompt, with the invoke in the child's first turn.
+- PROBE session: `session_01X2K62KHdCT2vbVZywL5Jcd`.
+- Seed prompt sha256:
+  `65f9227df3603ab39c31a10976242bdf7a80ed47072bd0bffaa6039bd3f60964`, the
+  PROBE brief below, rendered byte for byte by `cto_mode.py launch-spec`.
+- Mode: `coding_agent_mode.py on` reported `ACTIVE`, bundle `@acbd296b0714`.
+- One Skill tool call, after ACTIVE, in the first turn. Result, verbatim:
 
-Pins in `tests/ops/autonomy/test_cto_mode.py`:
-`test_child_prompt_requires_the_bound_skill_after_active_never_instead_of_the_mode`,
-`test_builder_briefs_must_name_the_skill_mid_text`,
-`test_the_builder_seed_names_the_skill_mid_text_never_at_the_start`.
+```text
+<tool_use_error>Skill l9-coding-agent cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /l9-coding-agent themselves — it cannot be invoked via the Skill tool. Do not replicate this skill's workflow by other means — it is reserved for explicit user invocation.</tool_use_error>
+```
 
-Probe briefs, beside this spec:
+- CONTROL (sha256
+  `dd0a255a203f534c4b73b143583fadc97566b64c4b2954dde72767ca48fe530c`, the same
+  brief without the seeded line) was not run: the founder's rule is to stop on
+  a host refusal.
 
-| Brief | sha256 = `create_session.prompt` sha256 | `/l9-coding-agent` in the seed |
-|---|---|---|
-| [CODING-AGENT-BIND-PROBE.md](CODING-AGENT-BIND-PROBE.md) | `65f9227df3603ab39c31a10976242bdf7a80ed47072bd0bffaa6039bd3f60964` | once, line 6, mid-text |
-| [CODING-AGENT-BIND-CONTROL.md](CODING-AGENT-BIND-CONTROL.md) | `dd0a255a203f534c4b73b143583fadc97566b64c4b2954dde72767ca48fe530c` | none |
+Conclusion: a seed that names `/l9-coding-agent` mid-text does not grant model
+invocation, so the host refuses whatever the seed says. Section 5 is withdrawn,
+and the staged changes were never merged and are reverted: the
+`child_brief_must_include` line requirement, the child-prompt "invoke the bound
+skill once ACTIVE" sentence, and their three `test_cto_mode.py` pins.
+`governance/cto-mode/MODE.yaml` and `tests/ops/autonomy/test_cto_mode.py` are
+identical to `main`, so "Never invoke the l9-coding-agent skill, or any skill,
+as a substitute for the mode or its projection views" and "never the
+l9-coding-agent skill" stand as before. The child-prompt sentence was dropped
+along with the brief line because, without a seed that grants invocation, it
+would tell every builder to take a step the host refuses.
 
-Both rendered through this branch's `cto_mode.py launch-spec` (rc 0, builder
-kind). Apart from the seeded line, the two differ only in label words (title,
-PROBE/CONTROL, one authority sentence). None of those words names the skill
-with a slash.
+A recorded lane decision that did not become a change: change 1 was to go in
+the builder brief, not be appended to the seed. Appending would have broken the
+SWARM-LAUNCH contract in
+`tests/ops/autonomy/test_swarm_launch_seed_and_budget.py` (FACTORY-RELIABILITY-01),
+which requires `create_session.prompt` to be the brief byte for byte.
 
-Success criteria: PROBE's Skill call is admitted and the skill runs; CONTROL's
-call is refused; each child quotes its result verbatim. If PROBE is refused
-too, the host refuses whatever the seed says. That outcome is reported
-verbatim and section 5 is withdrawn.
+The PROBE brief as launched:
 
-## Acceptance (for the lane once the decision lands)
+````text
+# Lane CODING-AGENT-BIND-PROBE — host qualification: seeded skill invocation
 
-- [x] A real invocation attempt from a commissioned builder is recorded with its result.
-- [ ] Child prompt and `child_brief_must_include` require ACTIVE first and the bound skill second, and never let the skill replace the mode or its views.
+Brief-Kind: builder
+Repository: Quantum-L9/Cursor-Governance
+
+Once coding-agent mode reports ACTIVE, invoke /l9-coding-agent for this lane's implementation lifecycle.
+
+Authority: #1888 spec section 5 (docs/campaigns/12-10-26/cto-protocol/lanes/CODING-AGENT-BIND.md), CTO DIRECTIVE CNV-20. This is a read-only probe. It changes no file, opens no PR and reads no secret.
+
+## TASK
+1. Bootstrap, register the role and turn coding-agent mode on exactly as your system prompt says. Put the mode JSON in your first CTO-STATUS. Do not continue unless it reports ACTIVE.
+2. In this same first turn, after ACTIVE, call the Skill tool once: skill `l9-coding-agent`, args `PROBE: invocation qualification only; make no change`.
+3. Report the Skill tool's result verbatim in a fenced block: the refusal text, or the first 40 lines it loaded. Opening the skill's files with Read or cat is not invocation. Do not do it, and do not report it as a result.
+4. Do not follow the skill's workflow past its intake. Write CTO-STATUS: idle and end your turn.
+
+## SPEC
+Spec file: docs/campaigns/12-10-26/cto-protocol/lanes/CODING-AGENT-BIND.md
+- the transcript shows the mode JSON reporting ACTIVE before the Skill call
+- the Skill tool call for l9-coding-agent is made once, in the first turn, and its result is quoted verbatim
+- no file in any repository is changed
+
+## WRITE PATHS
+- none
+
+## PUBLISH
+None. This probe changes no file, so it never runs PR_REMEDIATE=0 make pr.
+
+## REPORTING
+CTO-STATUS: lines only, in your own transcript.
+````
+
+## Acceptance
+
+- [x] A real invocation attempt from a commissioned builder is recorded with its result (sections 1 and 6).
+- [ ] Child prompt and `child_brief_must_include` require ACTIVE first and the bound skill second. Not achievable: every model-side invocation route is refused by the host. The founder-reserved options are a user-typed `/l9-coding-agent`, or a change to `disable-model-invocation` (which `ops/scripts/build_claude_skill_registry.py:101-104` ties to the explicit_only tier).
 - [x] Skill frontmatter, routing tier and AUTONOMY_MANIFEST unchanged by this lane.
-- [ ] cto_mode, lcto, cto_proto and launch-spec tests pass with pins updated only for the reworded sentences.
+- [x] No MODE.yaml sentence or test pin changed: both files are identical to `main`.
 - [ ] Every check on the PR green.
