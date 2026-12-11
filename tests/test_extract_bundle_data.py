@@ -199,7 +199,15 @@ def test_existing_destination_is_refused(subject: Subject, tmp_path: Path) -> No
 def test_trusted_workflow_reads_pull_requests_only_as_data() -> None:
     workflow = yaml.safe_load(TRUSTED.read_text())
     triggers = workflow[True] if True in workflow else workflow["on"]
-    assert "pull_request" not in triggers, "a pull_request trigger would run PR-controlled code"
+    # TRUSTED-REPLAY-TRIGGER (master ruling M-ANS-CG-117): pull_request replaces
+    # pull_request_target, whose runs all ended in startup_failure from 2026-12-03. A fork
+    # pull request must run no job, so no fork code ever meets GH_TOKEN.
+    assert "pull_request_target" not in triggers
+    same_repo = "github.event.pull_request.head.repo.full_name == github.repository"
+    for name, job in workflow["jobs"].items():
+        assert same_repo in " ".join(str(job.get("if", "")).split()), (
+            f"{name} must skip fork pull requests"
+        )
     text = TRUSTED.read_text()
     assert "tar -x" not in text and "git archive" not in text
     assert "tools/authority/extract_bundle_data.py" in text
@@ -229,9 +237,23 @@ def test_trusted_workflow_holds_no_repository_publication_authority() -> None:
     """Replay attests; repository changes publish only through the Cursor-Governance SSOT."""
     workflow = yaml.safe_load(TRUSTED.read_text())
     triggers = workflow[True] if True in workflow else workflow["on"]
-    assert set(triggers) == {"pull_request_target", "push", "workflow_dispatch"}
+    assert set(triggers) == {"pull_request", "push", "workflow_dispatch"}
     assert set(triggers["workflow_dispatch"]["inputs"]) == {"subject_pr"}
     assert set(workflow["jobs"]) == {"replay", "status"}
+    # TRUSTED-REPLAY-TRIGGER: a fork pull request runs no job, and the driver is never the
+    # pull request's merge commit (github.sha on pull_request).
+    same_repo = "github.event.pull_request.head.repo.full_name == github.repository"
+    for name, job in workflow["jobs"].items():
+        assert same_repo in " ".join(str(job.get("if", "")).split()), name
+    checkout = next(
+        step
+        for step in workflow["jobs"]["replay"]["steps"]
+        if step.get("with", {}).get("path") == "trusted"
+    )
+    assert checkout["with"]["ref"] == (
+        "${{ github.event_name == 'pull_request' && "
+        "github.event.repository.default_branch || github.sha }}"
+    )
     assert workflow["permissions"] == {}
     for name, job in workflow["jobs"].items():
         granted = {scope for scope, level in job["permissions"].items() if level == "write"}
