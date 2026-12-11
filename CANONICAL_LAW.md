@@ -2938,3 +2938,24 @@ git. §8.16 item 3 (identity authority `d0d29272`) stays.
    `https://memory.quantumaipartners.com/mcp`. Host `/readyz` reports
    package `3.4.7` (production deploy l9-deploy run `48622463207`). This pin
    does not migrate a ledger and does not publish a database port.
+
+<!-- MEMORY_RELEASE_348_V1 -->
+## 8.21 Memory release 3.4.8 (2026-12-11) — supersedes the 3.4.7 consumer pin recorded in §8.20
+
+Append-only. §8.20 stays the historical record of the 3.4.7 pin. This section
+is the live package pin. It does not retag `v3.4.8`, does not republish the
+wheel, and does not put a database connection string in git.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `493cd2903fc1567eb93fe136523cde82ffd19245`. Annotated tag `v3.4.8`, tag
+   object `3c4f30633c81c5ef97ffa0301db180c55d7d48ac`. Package
+   `l9-graphite-memory==3.4.8`, including the `postgres` extra at the same pin.
+2. **Wheel.** Official published artifact
+   `l9_graphite_memory-3.4.8-py3-none-any.whl`, sha256
+   `139069165c0f0065f9e4a9dac74e78c1e111d576110865838ba03d6b209c5c1d`.
+   Sdist `l9_graphite_memory-3.4.8.tar.gz`, sha256
+   `47fa81f9387d3ebe41f8ee55293fe91a20ebada4a7fbf7f5bd76be8259ff9c3d`.
+   Publish run `48864958752`. These digests match PyPI. `pyproject.toml` /
+   `uv.lock` pin that registry wheel. There is no path override.
+3. **Contract.** `memory-control-plane/v1` is unchanged.

@@ -5,9 +5,9 @@
   "record_schema_version": "2.2.0",
   "source": {
     "repository": "Quantum-L9/l9-graphiti-memory",
-    "ref": "f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347",
-    "memory_sha": "f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347",
-    "note": "Consumer contract for the memory-control-plane/v1 receipts of package 3.4.7. Cursor narrows required fields; it does not restate the package pydantic models and does not reject a superset. Live schema probe from the bound interpreter still wins when it exports a model; this file is the canonical fallback and the SSOT the test fixtures load. DistillationReceipt (l9-memory distill, ADR-0033) lives outside the contracts package, so the binding's contract_model_modules names l9_graphite_memory.extraction."
+    "ref": "493cd2903fc1567eb93fe136523cde82ffd19245",
+    "memory_sha": "493cd2903fc1567eb93fe136523cde82ffd19245",
+    "note": "Consumer contract for the memory-control-plane/v1 receipts of package 3.4.8. Cursor narrows required fields; it does not restate the package pydantic models and does not reject a superset. Live schema probe from the bound interpreter still wins when it exports a model; this file is the canonical fallback and the SSOT the test fixtures load. DistillationReceipt (l9-memory distill, ADR-0033) lives outside the contracts package, so the binding's contract_model_modules names l9_graphite_memory.extraction."
   },
   "aliases": {
     "HealthReceipt": ["HealthReport"],
