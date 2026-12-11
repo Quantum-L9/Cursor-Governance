@@ -88,5 +88,5 @@ Project stdio is not the fallback. Write classes and hook bounds in this
 rule are unchanged. An unknown surface is not relabelled mobile. Law:
 CANONICAL_LAW §8.10.
 Tag `v3.0.0` is deployed (2026-11-16). This repository's package pin is
-3.4.5 (`ops/config/memory-binding.json`; `pyproject.toml` / `uv.lock`). Do not
+3.4.7 (`ops/config/memory-binding.json`; `pyproject.toml` / `uv.lock`). Do not
 install another version in place of that pin.

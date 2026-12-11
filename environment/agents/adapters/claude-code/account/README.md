@@ -56,7 +56,7 @@ The operator names the connector exactly `L9-Memory` (ledger D5, 2026-12-01).
 | Surface | Prefix | Basis |
 |---|---|---|
 | `claude-code-cli` | `mcp__claude_ai_L9-Memory__` | The docs give both rules below. |
-| `claude-code-web` (cloud) | `mcp__L9-Memory__` | Confirmed at the proof step. No official page names the form for connectors the cloud host passes in. |
+| `claude-code-web` (cloud) | `mcp__<connector-uuid>__` | Observed 2026-12-10; opaque and account-specific. No official page names the form for connectors the cloud host passes in. |
 
 The CLI form comes from two lines in the official docs:
 
@@ -72,16 +72,24 @@ So `L9-Memory` keeps its hyphen and its case. For example,
 name's `.` becomes `_`.
 
 For the cloud surface, the mcp page says only that "The cloud host passes them
-in". In one observed cloud session, a different claude.ai connector appeared as
-`mcp__<uuid>__`, so the cloud form stays unconfirmed until the proof step
-observes the live name.
+in". Two cloud sessions (2026-12-10) showed claude.ai connectors as
+`mcp__<connector-uuid>__<tool>`, with the same uuid for the same connector in
+both, and never under the operator's name. The named cloud form
+`mcp__L9-Memory__`, recorded earlier pending a proof step, was never observed
+and is retired. Evidence and sources:
+[`CONNECTOR-PREFIX.md`](../../../../../docs/campaigns/convergence-12-10/lanes/CONNECTOR-PREFIX.md).
+
+Claude Code allow rules accept `*` only after a literal `mcp__<server>__`
+prefix ([permissions](https://code.claude.com/docs/en/permissions), Tool name
+wildcards), and the uuid is opaque, so no committed rule can name the cloud
+connector: on cloud its tools are not pre-approved by this repository, and
+`mcp__*` is never allowed instead. Readiness still recognizes it there by its
+tool set (`ops/scripts/emit_claude_readiness.py` `opaque_connector_prefixes`).
 
 [`../settings.template.json`](../settings.template.json) pre-approves the relay
-lifecycle under both prefixes and denies admin and generic ingest under both,
-with the same split. `HOSTED_MEMORY_PREFIXES` in
-`tests/adapters/claude_code/test_capability_friction_contract.py` pins the two
-prefixes and their parity. If the proof step observes a different live name,
-change both places together.
+lifecycle and denies admin and generic ingest under the CLI prefix.
+`HOSTED_MEMORY_PREFIXES` in
+`tests/adapters/claude_code/test_capability_friction_contract.py` pins it.
 
 An organization policy that sets a connector tool to `ask` overrides these allow
 rules, and the tool prompts on every call

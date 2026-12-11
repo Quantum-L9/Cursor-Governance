@@ -96,6 +96,11 @@
       "rule": "additive_only"
     },
     {
+      "path": ".gitleaksignore",
+      "tier": "canonical",
+      "rule": "additive_only"
+    },
+    {
       "path": ".mcp.json",
       "tier": "regenerable",
       "rule": "regenerable"

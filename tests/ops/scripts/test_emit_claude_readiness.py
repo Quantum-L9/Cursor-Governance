@@ -1161,6 +1161,64 @@ def test_connector_tools_present_under_either_prefix(prefix: str) -> None:
     assert prefix in reason
 
 
+#: Connector servers observed in a hosted cloud session's tool list on
+#: 2026-12-10 (CONNECTOR-PREFIX evidence): a docs connector and a database
+#: connector, each under mcp__<connector-uuid>__. Neither is L9 Memory.
+OBSERVED_HOSTED_OTHER_TOOLS = [
+    "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__batch",
+    "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__guide",
+    "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__update",
+    "mcp__69aa048e-0094-4183-94e1-110fbcfe1f9a__execute_sql",
+    "mcp__69aa048e-0094-4183-94e1-110fbcfe1f9a__list_projects",
+]
+#: Synthetic uuid: the Memory connector's own uuid is account-specific and was
+#: not in the observed session; only its shape matters to recognition.
+MEMORY_UUID_PREFIX = "mcp__0d7c2b3e-5a41-4c8e-9f02-6b1e7a9d4c55__"
+
+
+def test_connector_tools_present_under_an_opaque_hosted_prefix() -> None:
+    tools = ["Read", "Bash", *OBSERVED_HOSTED_OTHER_TOOLS] + [
+        MEMORY_UUID_PREFIX + t
+        for t in ("memory_health", "memory_hydrate", "memory_write_agent", "memory_search")
+    ]
+    status, reason = er.connector_tool_presence(tools)
+    assert status == READY
+    assert MEMORY_UUID_PREFIX in reason
+    assert "1a59c906" not in reason and "69aa048e" not in reason
+    assert er.OPAQUE_PREFIX_ALLOW_GAP in reason
+
+
+def test_other_hosted_connectors_alone_are_not_the_memory_connector() -> None:
+    status, reason = er.connector_tool_presence(["Read", *OBSERVED_HOSTED_OTHER_TOOLS])
+    assert status == DEGRADED
+    assert "mcp__<uuid>__" in reason
+
+
+@pytest.mark.parametrize(
+    "tools",
+    [
+        # One signature tool is not the connector's tool set.
+        [MEMORY_UUID_PREFIX + "memory_hydrate"],
+        # The signature split across two servers is not one server carrying it.
+        [
+            MEMORY_UUID_PREFIX + "memory_health",
+            MEMORY_UUID_PREFIX + "memory_hydrate",
+            "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__memory_write_agent",
+        ],
+        # A named local server (the retired stdio server) is not the opaque form.
+        [
+            "mcp__l9-graphite-memory__" + t
+            for t in ("memory_health", "memory_hydrate", "memory_write_agent")
+        ],
+    ],
+)
+def test_opaque_recognition_needs_the_whole_signature_on_one_uuid_server(
+    tools: list[str],
+) -> None:
+    status, _ = er.connector_tool_presence(tools)
+    assert status == DEGRADED
+
+
 def test_connector_tools_absent_from_an_observed_list_is_degraded() -> None:
     status, reason = er.connector_tool_presence(["Read", "mcp__context7__query-docs"])
     assert status == DEGRADED

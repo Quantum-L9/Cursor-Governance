@@ -33,9 +33,9 @@
       "alias": null,
       "class": "always",
       "output": "03-graphiti-memory.md",
-      "output_sha256": "08d1ded1376ab506fa06e4eb8a2492c558bcf43b9c86d8a40c4d3057c2b8bb2d",
+      "output_sha256": "9835eb0070d613abc1294e7a0a8f129e2c24cabd387a9a5036dc852d19766f7d",
       "source": "rules/03-graphiti-memory.mdc",
-      "source_sha256": "77101161d8fb6fe4ff55bbc08a977aa6e819c914880f3eec504abb2bc296d3b0",
+      "source_sha256": "4ca8aff3a18a4888e9b2b004c17e0b08e9b389f3c6495987495de04aefe88520",
       "stem": "03-graphiti-memory"
     },
     {
@@ -87,9 +87,9 @@
       "alias": null,
       "class": "always",
       "output": "09-execute-as-instructed.md",
-      "output_sha256": "b89b5c85d5abe968f3ed9670b6467bde4353b3db1363240ed91d6cb3ef015e39",
+      "output_sha256": "04043b7961b90ab6680bab45a8808d1f8058d2bfcaeda7a68cc8c554e0d47e9e",
       "source": "rules/09-execute-as-instructed.mdc",
-      "source_sha256": "eef7521903b9d1b5e745d8909835d73cffe200fdc6fcb7a5b33953f306a51cc2",
+      "source_sha256": "816d17326501f83e8f2182df5cb5574f0c236e7dd825861d34ab359a4b43e894",
       "stem": "09-execute-as-instructed"
     },
     {
@@ -186,9 +186,9 @@
       "alias": null,
       "class": "always",
       "output": "45-pre-action-verification.md",
-      "output_sha256": "961fd47ff1fa4bf1b02f5233152d49484ea915385c5389bfbe9bebe9178724f9",
+      "output_sha256": "35adf439a94187414d02444f411ec14ccdc720d57df220444542a77a3a8c8c48",
       "source": "rules/45-pre-action-verification.mdc",
-      "source_sha256": "ad6db04f4149e200c08eafb175454c5a6da4b39b87f1ad3e3fc12313ecfdc2ae",
+      "source_sha256": "7e916b7b7a51b043b40dc580115bdeac9cdf07f796ddb28dc935526a515b91e3",
       "stem": "45-pre-action-verification"
     },
     {
@@ -431,7 +431,7 @@
       "output": null,
       "output_sha256": null,
       "source": "rules/78-perplexity-run-harness.mdc",
-      "source_sha256": "ff0c6fe1e02f0c89851b78a8d84e8d223e724484bf3e8f1bfe7e0e8feb8d61ac",
+      "source_sha256": "50a76ef9b0923931abf5a65aa65592bc63b74218658bd5d92b6da7214f8f929a",
       "stem": "78-perplexity-run-harness"
     },
     {
@@ -494,7 +494,7 @@
       "output": null,
       "output_sha256": null,
       "source": "rules/86-module-tier-mapping.mdc",
-      "source_sha256": "7a05740e99d20427b6ecf97036dc27f4c52e7d4110fc439b41c47659299444b6",
+      "source_sha256": "da28192d77ed12f283f75e4282f37b4ec564d404001f10801d3e6029bbd3624e",
       "stem": "86-module-tier-mapping"
     },
     {
@@ -600,9 +600,9 @@
       "alias": null,
       "class": "always",
       "output": "98-graphiti-memory-gate.md",
-      "output_sha256": "d02682ba8b152667d6895fc05b995a76300e98036c669d582fb680eabb641c53",
+      "output_sha256": "a6614275c0224eec1d1fb85419e0d9731759bd2e29a349178b4dfa7b38d5be78",
       "source": "rules/98-graphiti-memory-gate.mdc",
-      "source_sha256": "4a278321f4b51527bef1eda837dad5266e047c3b7dd802bc63e84a8758ebd4d3",
+      "source_sha256": "600bdd5218aebf4e43e45aae3c3fe6e0e212a976d8282b752d3b7bdd85c81996",
       "stem": "98-graphiti-memory-gate"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "439612b8b6fee46d1350eb9050a4b888db9843feca61582418983dc9f9a79485"
+  "tree_sha256": "19b40603d4c0a33121ebab0a20dba779389f9f9541598ed3c506c01731a99572"
 }

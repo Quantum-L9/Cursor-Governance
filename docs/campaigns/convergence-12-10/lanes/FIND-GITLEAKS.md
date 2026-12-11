@@ -15,13 +15,35 @@ The central scan config was rebuilt locally exactly as
 `[extend] useDefault = true` + the Core `l9-*` rules block + this
 repository's `.gitleaks.toml` `[allowlist]`. It then ran `gitleaks dir .`
 with `--redact`. On `origin/main` @ `e40d943c` it reports exactly the same 16
-findings as the issue. At this PR's head it reports 1: the protected-file
-waiver request (#2234).
+findings as the issue. At #1855's head it reports 1 (#2234). With
+FIND-GITLEAKS-2's `.gitleaksignore` it reports 0.
 
 This PR replaces #1853 as one commit (CTO ANSWER, 2026-12-10). In #1853's
 history, an intermediate spec commit carried DSN shape notation that matched
 `l9-postgres-url-password`. That history is not rewritten, and no
 `.gitleaksignore` entry was added.
+
+## #2234 in-repo ignore (lane FIND-GITLEAKS-2)
+
+`.gitleaksignore` (new, at the repository root) adds exactly one fingerprint,
+`ops/graphiti/config-docker-neo4j.yaml:l9-neo4j-password-assignment:34`. The
+rule id and location are exactly as the central scan reports them. The line
+entered in commit `0a2f68fc` (`git blame`).
+
+The fingerprint is in path form, not the commit-pinned form that l9-ci-core's
+`.gitleaksignore` precedent uses. The nightly central scan runs `gitleaks dir`
+(`GITLEAKS_TARGET: dir`), which emits and matches fingerprints without a
+commit. Verification with the composed central config (gitleaks 8.24.3):
+
+| Ignore entry | `dir` scan of main @ `d55864d1` | `git` scan of `0a2f68fc` |
+|---|---|---|
+| none | 16 findings, #2234 present | 1 finding (#2234) |
+| commit-pinned `0a2f68fc…:…:34` | 16 findings, #2234 present | 0 |
+| path `…:l9-neo4j-password-assignment:34` | 15 findings, only #2234 removed | 0 |
+
+A single-file `dir` scan of `ops/graphiti/config-docker-neo4j.yaml` gives 1
+finding without the file and 0 with it. `ops/graphiti/config-docker-neo4j.yaml`
+is unchanged against `origin/main`.
 
 ## Plan copies moved to the superseded shelf
 
@@ -58,7 +80,7 @@ The issue's **New** section lists 16 gitleaks ids: #2222–#2225, #2228–#2234,
 | #2231 | curl-auth-header | `environment/program-execution/scripts/tests/test_pe_trace.py:799` (was 797) | fixture-fixed | synthetic bearer specimen. Same treatment. | this PR |
 | #2232 | generic-api-key | `environment/program-execution/tests/hardening/test_concurrent_worktree_isolation.py:324` | fixture-fixed | `signing_key=` self-describing test key `<aa9-aaaaa-aaaaaaa-aaa>`. Built from two parts and unchanged at runtime. | this PR |
 | #2233 | generic-api-key | `learning/patterns/anti-patterns.md:227` | fixture-fixed | "DON'T hardcode" example `<aa_aaaa_999999>` (sequential digits). Now `'sk_live_<redacted>'`, so the anti-pattern still reads as a hardcoded live key. | this PR |
-| #2234 | l9-neo4j-password-assignment | `ops/graphiti/config-docker-neo4j.yaml:34` | waiver-requested | An env interpolation whose 8-letter default equals graphiti upstream's documented placeholder default. It is protected Docker/infra config (rules 90/93) and outside this lane's write paths, so it is not edited. The waiver for `l9-ci-core/.github/actions/resolve-governance/finding-waivers.yaml` has been routed to CTO-CI. | — |
+| #2234 | l9-neo4j-password-assignment | `ops/graphiti/config-docker-neo4j.yaml:34` | ignored-in-repo (b92ef8d2) | An env interpolation whose 8-letter default equals graphiti upstream's documented placeholder default. It is protected Docker/infra config (rules 90/93) and is not edited. Core's finding-waivers.yaml matches SDK findings only, so CTO-CI (CIC17) assigned the disposition to this repository, as lane FIND-GITLEAKS-2. See "#2234 in-repo ignore" below. | b92ef8d2 |
 | #2236 | generic-api-key | `ops/scripts/validate_legacy_doctrine_residue.py:236` | fixture-fixed | `(AGENT_WRITE_TOKEN, "<doctrine token>")`: a doctrine-text token, and the constant's name tripped the keyword. The tuple is now multi-line, with content unchanged. The validator and `test_memory_doctrine_convergence.py` pass. | this PR |
 | #2237 | l9-postgres-url-password | `skills/l9-kubernetes-deploying/references/core-manifests.md:124` | fixture-fixed | a `postgresql` DSN with generic user and host and a 4-letter dictionary placeholder password. Now `${DB_PASSWORD}`. | this PR |
 | #2238 | l9-postgres-url-password | `tests/ops/memory/test_cross_repo_lifecycle.py:1501` | fixture-fixed | DSN f-string interpolating the documented non-secret `_PG_SENTINEL`. Now an explicit concatenation that produces the same runtime DSN. | this PR |

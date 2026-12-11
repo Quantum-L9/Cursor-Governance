@@ -101,3 +101,39 @@ def test_handoffs_are_delivered_by_ops_reports_publish() -> None:
         assert "-m ops.reports.publish handoffs" in steps, rel
         assert steps.index("handoff --workspace") < steps.index("ops.reports.publish handoffs"), rel
         assert "reports/end-session/" not in steps, rel
+
+
+#: Surfaces whose steps a registered swarm child runs as written (#1890).
+CHILD_RUNNABLE = (
+    "commands/end-session.md",
+    "skills/l9-end-session/references/end-session-protocol.md",
+    "end-session.yaml",
+)
+#: Forms a gate refuses: ``coding_agent_binding_gate`` refuses a swarm child that sets an
+#: interpreter-hook variable or runs inline program text; the execution gate refuses
+#: ``$("$PY" …)`` and the merge gate peels ``(cd … && "$PY" … "$WS")`` down to a bare
+#: ``$WS``, because neither can read a variable used as the command word.
+CHILD_REFUSED = {
+    "PYTHONPATH assignment": re.compile(r"\bPYTHON\w*="),
+    "inline python program": re.compile(r"""(?:python\w*|"\$PY")\s+-c\b"""),
+    "variable as the interpreter command word": re.compile(r"""(?:^|[\s(&|;])"\$PY"\s"""),
+    # The execution gate splits a spaced ``${VAR:?message}`` into words (GATE_WRAPPER_UNPARSEABLE).
+    "spaced ${VAR:?message}": re.compile(r"\$\{\w+:\?[^}]*\s[^}]*\}"),
+}
+
+
+@pytest.mark.parametrize("label", sorted(CHILD_REFUSED))
+def test_child_runnable_steps_use_no_gate_refused_form(label: str) -> None:
+    pattern = CHILD_REFUSED[label]
+    offenders = [
+        rel for rel, step in _executable_steps() if rel in CHILD_RUNNABLE and pattern.search(step)
+    ]
+    assert offenders == [], f"{label} in an end-session step a swarm child runs: {offenders}"
+
+
+def test_child_runnable_steps_read_json_with_jq() -> None:
+    """The session id and the write namespace are read with jq, not an inline program."""
+    for rel in CHILD_RUNNABLE:
+        steps = "\n".join(step for r, step in _executable_steps() if r == rel)
+        assert "jq -r '.session_id // \"\"'" in steps, rel
+        assert "jq -r '.namespace.write_namespace_hint'" in steps, rel

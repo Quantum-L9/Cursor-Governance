@@ -3,9 +3,12 @@
 
 A title and a paragraph, a ``kind: simple`` plan with no receipt, and a
 receipt whose GAR run file is missing all exit non-zero. ``_TEMPLATE.plan.md``
-and plans already filed under built, archive, partially-built, or campaign
-shelves are exempt, in any case (`BUILT` is the same shelf). This script
-does not delete a plan file.
+and plans already filed under built, archive, superseded, partially-built,
+stale, or campaign shelves are exempt, in any case (`BUILT` is the same
+shelf). The gate's scope is current plans; a plan on a not-current shelf
+(docs/plans/README.md; skills/l9-audit-plans/references/shelves.md) is
+historical and stays as it is (#1892). This script does not delete a plan
+file.
 """
 
 from __future__ import annotations
@@ -20,7 +23,14 @@ from plan_sections import projection_marker_errors
 from validate_plan_section_receipt import check_receipt
 
 EXEMPT_NAMES = {"_TEMPLATE.plan.md"}
-SHELVED = ("/built/", "/archive/", "/superseded/", "/partially-built/", "/campaigns/")
+SHELVED = (
+    "/built/",
+    "/archive/",
+    "/superseded/",
+    "/partially-built/",
+    "/stale/",
+    "/campaigns/",
+)
 
 
 def _repo_root() -> Path:

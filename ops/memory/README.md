@@ -443,14 +443,14 @@ mode with `GRAPHITI_MCP_URL` / `GRAPHITI_MCP_TOKEN` unset, fails if any case
 skipped, and records the Cursor head, memory head, package version and
 artifact digest in the job summary and a proof artifact
 (`cursor.memory-cross-repo-proof/v1`). The live `source.ref` is
-`e2784039bdd65c998af249dea46c3f91cd7ee08f`, the commit annotated tag `v3.4.5`
+`f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347`, the commit annotated tag `v3.4.7`
 peels to. Earlier tags stay immutable history.
 
 ## Shared Hetzner memory staging binding (target; not live proof)
 
 For the approved Claude Code -> Cursor memory test, Cursor-Governance is the
 existing composer of the `l9-graphite-memory` dependency. The release binding
-in `ops/config/memory-binding.json` is `3.4.5` / `memory-control-plane/v1`.
+in `ops/config/memory-binding.json` is `3.4.7` / `memory-control-plane/v1`.
 Both agents must use that exact compatible package via their existing managed
 stdio MCP launchers, with each agent independently authenticated and authorized.
 
@@ -470,7 +470,7 @@ injected through permitted secret sources and must not enter MCP JSON,
 Git-tracked configuration, logs or model-visible output.
 
 The dependency pin selects the release's own `postgres` extra
-(`l9-graphite-memory[postgres]==3.4.5`), so `uv sync --locked` installs the
+(`l9-graphite-memory[postgres]==3.4.7`), so `uv sync --locked` installs the
 `psycopg2-binary` that `PostgresRecordStore` imports. No launcher selects the
 postgres backend or carries a DSN yet. No host-trusted pre-spawn has been shown
 to keep a DSN out of the model's reach: on the hosted Claude surface the model
@@ -512,7 +512,7 @@ The remote-host/Mobile consumer access boundary is explicitly unresolved.
 Do not treat the two local processes' successful shared-database test as
 permission to publish a remote HTTP memory endpoint or a database port.
 
-`3.4.5` is the current exact package binding. The First E2E ran on `2.6.0`.
+`3.4.7` is the current exact package binding. The First E2E ran on `2.6.0`.
 That 2.6.0 pin does not contain the readiness work in Quantum-L9/l9-graphiti-memory#90
 (ADR-097). #90 is merged on memory `main` at
 `6c98332d91ac9ec9ee5d4573b59dfc270cb705e6`, after the 2.6.0 source

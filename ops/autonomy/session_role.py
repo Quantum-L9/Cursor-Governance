@@ -407,6 +407,26 @@ def _evidence_role(session_id: str) -> dict[str, Any] | None:
     return data if data.get("session_id") == session_id else None
 
 
+def assigned_lane_pr(session_id: str | None = None) -> str | None:
+    """The ``owner/name#n`` this session's assignment receipt names, or None.
+
+    AUD-SUCC-RETIRE: it only SELECTS which lane PR the contribution decision reads; it
+    proves nothing (``assignment_decision`` re-derives the assignment from host evidence).
+    Located from the account home like every other evidence read (audit F1, #1646)."""
+    sid = current_session_id(session_id)
+    if not sid:
+        return None
+    try:
+        receipt = json.loads(evidence_assignment_path(sid).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    lane_pr = receipt.get("lane_pr") if isinstance(receipt, dict) else None
+    return lane_pr if isinstance(lane_pr, str) and _LANE_PR_ID.fullmatch(lane_pr) else None
+
+
+_LANE_PR_ID = re.compile(r"[\w.-]+/[\w.-]+#\d+")
+
+
 def _as_json(response: Any) -> Any:
     """A tool response as JSON: MCP text blocks and JSON strings are unwrapped."""
     if isinstance(response, dict) and isinstance(response.get("content"), list):
@@ -501,8 +521,25 @@ def encode_launch_record(record: dict[str, Any]) -> str:
 
 
 def build_launch_record(
-    *, cto_session: str, lane: str, lane_pr: str, body: str, commission_event: str, nonce: str
+    *,
+    cto_session: str,
+    lane: str,
+    lane_pr: str,
+    body: str,
+    commission_event: str,
+    nonce: str,
+    delegation: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
+    """The launch record. ``delegation`` (AUD-SUCC-COMMISSION) is the commission chain above
+    a CTO that a CTO launched: hop 1 is the session that launched ``cto_session`` and the
+    event that commissioned it, each next hop the issuer above. Without it the record is
+    byte-identical to the operator-typed ``/lcto`` form."""
+    commission: dict[str, Any] = {"session": cto_session, "event_uuid": commission_event}
+    if delegation:
+        commission["delegation"] = [
+            {"session": str(hop["session"]), "event_uuid": str(hop["event_uuid"])}
+            for hop in delegation
+        ]
     return {
         "schema": LAUNCH_RECORD_SCHEMA,
         "role": ROLE_AUDITOR,
@@ -510,9 +547,33 @@ def build_launch_record(
         "lane": lane,
         "lane_pr": lane_pr,
         "body_sha256": _digest(body),
-        "commission": {"session": cto_session, "event_uuid": commission_event},
+        "commission": commission,
         "nonce": nonce,
     }
+
+
+def launch_delegation(
+    issuer_commission_event: str,
+    *,
+    upstream: list[dict[str, str]] | None = None,
+    session_id: str | None = None,
+    home: Path | None = None,
+) -> list[dict[str, str]]:
+    """The ``delegation`` a CTO that reports to a master puts in its auditor's launch record.
+
+    Hop 1 comes from this session's own registered role: it must be ``cto`` with a
+    ``--reports-to`` master (:func:`register_cto`), and that master is the issuer. Its
+    commissioning event is ``issuer_commission_event``; ``upstream`` continues the chain
+    above the master. This only states the claim: the auditor re-verifies every hop from
+    server records (:func:`delegation_reasons`)."""
+    sid = current_session_id(session_id)
+    record = read_role(sid, home) if sid else None
+    if not record or record.get("role") != ROLE_CTO or not record.get("cto_session"):
+        raise ValueError("DELEGATION_CALLER_NOT_REPORTING_CTO: register-cto --reports-to first")
+    return [
+        {"session": str(record["cto_session"]), "event_uuid": issuer_commission_event.strip()},
+        *(upstream or []),
+    ]
 
 
 def split_launch_record(text: str) -> tuple[dict[str, Any] | None, str, str | None]:
@@ -561,6 +622,10 @@ def launch_record_reasons(seed_text: str, *, parent: str) -> tuple[list[str], di
     commission: dict[str, Any] = raw if isinstance(raw, dict) else {}
     if commission.get("session") != parent or not commission.get("event_uuid"):
         reasons.append("launch record commission does not name the parent's own event")
+    if "delegation" in commission:
+        malformed = _delegation_shape_reason(commission.get("delegation"), parent)
+        if malformed:
+            reasons.append(malformed)
     return reasons, commission
 
 
@@ -659,6 +724,129 @@ def commission_reasons(transcript: Path, commission: dict[str, Any]) -> list[str
             return []
         last = reason
     return [last]
+
+
+# --- AUD-SUCC-COMMISSION: the verified transitive commission chain ----------------------
+# A CTO that a master launched has no operator-typed /lcto of its own: its commissioning
+# event is the create_session seed the master sent. That seed alone proves nothing, so each
+# hop issuer -> recipient is verified from server records the auditor read itself:
+#   * get_event(recipient, event): an mcp_create_session seed (no tool result) whose
+#     ``register-cto --reports-to`` names the issuer, and only the issuer;
+#   * get_session(recipient): the server's parent_session_id is the issuer, so a claimed
+#     reporting line the server did not record is a forged reports-to;
+# and the chain must end at an operator-typed /lcto (:func:`commission_event_reason`).
+# No new record: the chain rides in the existing launch record's ``commission``.
+
+#: Operator -> Master CTO -> sub-CTO -> Auditor needs one hop; a bound stops a cycle walk.
+DELEGATION_MAX_HOPS = 4
+#: A session id never carries a dot; the rendered prompts end that sentence with one.
+_REPORTS_TO = re.compile(r"register-cto[ \t]+--reports-to[ \t]+(?P<master>[A-Za-z0-9_-]+)")
+
+
+def _delegation_shape_reason(hops: Any, parent: str) -> str | None:
+    """None when ``hops`` is a well-formed delegation chain above ``parent``."""
+    if not isinstance(hops, list) or not hops:
+        return "launch record delegation is not a non-empty list of hops"
+    if len(hops) > DELEGATION_MAX_HOPS:
+        return f"launch record delegation exceeds {DELEGATION_MAX_HOPS} hops"
+    seen = {parent}
+    for hop in hops:
+        session = hop.get("session") if isinstance(hop, dict) else None
+        event = hop.get("event_uuid") if isinstance(hop, dict) else None
+        if not (isinstance(session, str) and session and isinstance(event, str) and event):
+            return "launch record delegation hop does not name a session and an event"
+        if session in seen:
+            return f"launch record delegation revisits session {session}"
+        seen.add(session)
+    return None
+
+
+def seed_commission_event_reason(response: Any, event_uuid: str, issuer: str) -> str | None:
+    """None when ``response`` (a get_event result) is the create_session seed that commissioned
+    its session as a CTO reporting to ``issuer``."""
+    response = _as_json(response)
+    ccr = response.get("ccr") if isinstance(response, dict) else None
+    ccr = ccr if isinstance(ccr, dict) else response
+    data = ccr.get("data") if isinstance(ccr, dict) else None
+    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+        return "commission result is not one server event"
+    user = data[0].get("user")
+    catchall = user.get("internal_anthropic_catchall") if isinstance(user, dict) else None
+    if not isinstance(catchall, dict) or user.get("uuid") != event_uuid:
+        return "commission result is not the named event"
+    if catchall.get("inbound_origin") != SEED_ORIGIN:
+        return f"commission event is not a {SEED_ORIGIN} launch seed"
+    message = catchall.get("message")
+    blocks = message.get("content") if isinstance(message, dict) else None
+    if any(catchall.get(key) for key in _TOOL_RESULT_KEYS) or (
+        isinstance(blocks, list)
+        and any(not isinstance(b, dict) or b.get("type") != "text" for b in blocks)
+    ):
+        return "commission event is a tool result, not a launch seed"
+    text = _event_text(blocks) or ""
+    named = {m.group("master") for m in _REPORTS_TO.finditer(text)}
+    if not named:
+        return "launch seed carries no register-cto --reports-to line"
+    if named != {issuer}:
+        return f"launch seed reports to {sorted(named)}, not {issuer}"
+    return None
+
+
+def _hop_reason(transcript: Path, recipient: str, event: str, issuer: str) -> str | None:
+    """None when this host transcript proves ``issuer`` commissioned ``recipient`` by ``event``."""
+    seed_reason = f"host transcript holds no get_event of {recipient}'s commissioning seed"
+    for tool_input, content in _transcript_tool_calls(transcript, ASSIGNMENT_TOOL):
+        if not isinstance(tool_input, dict) or tool_input.get("session_id") != recipient:
+            continue
+        if tool_input.get("event_uuid") != event:
+            continue
+        seed_reason = seed_commission_event_reason(content, event, issuer) or ""
+        if not seed_reason:
+            break
+    if seed_reason:
+        return seed_reason
+    parent_reason = f"host transcript holds no get_session of {recipient}"
+    for tool_input, content in _transcript_tool_calls(transcript, SESSION_TOOL):
+        if not isinstance(tool_input, dict) or tool_input.get("session_id") != recipient:
+            continue
+        observed = _session_record(content)
+        if observed is None or observed[0] != recipient:
+            parent_reason = f"get_session result does not describe {recipient}"
+            continue
+        if observed[1] != issuer:
+            return (
+                f"server parent of {recipient} is {observed[1]}, not {issuer}: "
+                "the claimed reporting line is forged"
+            )
+        return None
+    return parent_reason
+
+
+def delegation_reasons(transcript: Path, commission: dict[str, Any]) -> list[str]:
+    """[] when every hop of ``commission['delegation']`` is verified and the chain ends at an
+    operator-typed ``/lcto``; otherwise the first broken hop, named. Fails closed."""
+    recipient = str(commission.get("session") or "")
+    event = str(commission.get("event_uuid") or "")
+    hops = commission.get("delegation")
+    malformed = _delegation_shape_reason(hops, recipient)
+    if malformed:
+        return [malformed]
+    for index, hop in enumerate(hops, start=1):
+        issuer = str(hop["session"])
+        reason = _hop_reason(transcript, recipient, event, issuer)
+        if reason:
+            return [f"delegation hop {index} ({issuer} -> {recipient}): {reason}"]
+        recipient, event = issuer, str(hop["event_uuid"])
+    root = commission_reasons(transcript, {"session": recipient, "event_uuid": event})
+    return [f"delegation root ({recipient}): {reason}" for reason in root]
+
+
+def commission_chain_reasons(transcript: Path, commission: dict[str, Any]) -> list[str]:
+    """The commission check: the operator-typed ``/lcto`` path unchanged when the launch
+    record carries no delegation, the verified transitive chain when it does."""
+    if "delegation" in commission:
+        return delegation_reasons(transcript, commission)
+    return commission_reasons(transcript, commission)
 
 
 def _targets_own_session(tool_input: Any, remote_id: str, *, required: bool) -> bool:
@@ -910,7 +1098,7 @@ def assignment_reasons(
         launch, commission = launch_record_reasons(seed["text"], parent=record[1])
         reasons.extend(launch)
         if not launch:
-            reasons.extend(commission_reasons(transcript, commission))
+            reasons.extend(commission_chain_reasons(transcript, commission))
     return reasons
 
 
