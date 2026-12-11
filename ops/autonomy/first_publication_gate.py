@@ -1759,9 +1759,11 @@ def open_pr_update_decision(
         }
     admitted = _lane_remediation(root, branch, remote, expanded) if expanded else []
     expanded = [path for path in expanded if path not in admitted]
-    if expanded and holds_assignment_receipt():
-        # A3b: a session holding an auditor assignment receipt is judged by the
-        # contribution decision instead; every other session keeps the refusal below.
+    if holds_assignment_receipt() or _registered_auditor():
+        # A3b / AUD-SUCC-RETIRE: an auditor (a registered auditor role, or a session holding
+        # an assignment receipt) is judged by the contribution decision for EVERY update, so
+        # an in-footprint push onto the producer's branch is refused too, and an auditor
+        # without a receipt updates no PR at all; every other session keeps the rules below.
         target = branch
         if not target or target == "HEAD":
             target = (_git_out(root, "rev-parse", "--abbrev-ref", "HEAD") if root else None) or ""
@@ -1775,7 +1777,8 @@ def open_pr_update_decision(
             "kind": "auditor_not_admitted",
             "reason": (
                 f"auditor contribution to {pr!r} not admitted: {reasons}. Only new "
-                "tests/**/test_*.py from the PR's assigned auditor are admitted (A3b, CA-Q3)."
+                "tests/**/test_*.py from the lane PR's assigned auditor, on its own branch "
+                "stacked on the lane PR, are admitted (AUD-SUCC-RETIRE)."
             ),
         }
     if expanded:
@@ -1928,6 +1931,16 @@ def holds_assignment_receipt() -> bool:
         return False
 
 
+def _registered_auditor() -> bool:
+    """True when this session registered the auditor role (a narrowing record). A probe
+    fault is treated as an auditor: the stricter decision applies."""
+    # nosemgrep: l9.baseline.python.broad-except -- probe fault: stricter path
+    try:
+        return bool(_session_role().is_auditor())
+    except Exception:  # noqa: BLE001 - a probe fault selects the stricter path
+        return True
+
+
 def _open_pr_number(root: Path, branch: str, remote: str = "origin") -> tuple[str, int] | None:
     """(owner/name, number) of ``branch``'s open PR over REST, or None."""
     try:
@@ -1948,7 +1961,10 @@ def _open_pr_number(root: Path, branch: str, remote: str = "origin") -> tuple[st
 
 
 def _name_status(root: Path, tip: str) -> list[tuple[str, str]] | None:
-    out = _git_out(root, "diff", "--name-status", "-M", f"{tip}..HEAD")
+    """``[(status, path)]`` of HEAD's own changes since it forked from ``tip``
+    (``tip...HEAD``): a later commit on ``tip`` is not an outgoing change. A rename or copy
+    also yields its source, so a renamed-away file is judged as a deletion."""
+    out = _git_out(root, "diff", "--name-status", "-M", f"{tip}...HEAD")
     if out is None:
         return None
     entries: list[tuple[str, str]] = []
@@ -2004,15 +2020,55 @@ def _head_bytes(root: Path) -> Any:
     return read
 
 
+#: AUD-SUCC-RETIRE (AUD:278-314, :493): the auditor publishes its OWN stacked verification
+#: PR on the lane PR. That PR integrates only through the authorized integration route, so
+#: no admission ever makes it merge-ready, red or green.
+AUDITOR_PR_NOT_MERGE_READY = (
+    "an auditor verification PR is never merge-ready: it publishes the assigned auditor's "
+    "criteria (red is expected) and integrates only through the authorized integration route"
+)
+
+
+def _lane_pull(root: Path, lane_pr: str, remote: str = "origin") -> dict[str, Any] | None:
+    """{head_ref, state} of the lane PR ``owner/name#n`` over REST; None when unreadable or
+    when it is not in this checkout's repository."""
+    try:
+        from open_pr_probe import repo_slug
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.open_pr_probe import repo_slug
+    slug, _, number = lane_pr.partition("#")
+    local = repo_slug(root, remote)
+    if not number.isdigit() or local is None or local.lower() != slug.lower():
+        return None
+    pull = _rest_json([f"repos/{slug}/pulls/{number}"], cwd=root)
+    head = pull.get("head") if isinstance(pull, dict) else None
+    ref = head.get("ref") if isinstance(head, dict) else None
+    if not isinstance(ref, str) or not ref.strip():
+        return None
+    return {"head_ref": ref, "state": pull.get("state")}
+
+
 def contribution_admission(root: Path, branch: str, remote: str = "origin") -> dict[str, Any]:
     """Whether the outgoing commits on ``branch`` are an admissible auditor contribution.
 
-    Returns ``{"admitted", "reasons", "pr", "remote_tip", "contributed"}``. Admitted only
-    when every condition holds (A3b SPEC §2.1): the open PR and its complete file list are
-    read; outside the PR's footprint the outgoing changes are new live test modules only
-    (``session_role.contribution_scope_reasons``); inside it, only test files already
-    auditor-authored at the remote tip change; this session is that PR's assigned auditor
-    (``session_role.assignment_decision``); and the remote tip is unchanged at the end.
+    AUD-SUCC-RETIRE (AUD:278-314, :493) replaces the A3b push onto the lane PR's branch:
+    the assigned auditor publishes its OWN verification branch stacked on the lane PR.
+
+    * ``branch`` is the producer's branch (the lane PR's head): DENIED, whatever changes.
+    * Otherwise ``branch`` is the auditor's own branch. Its changes are read against the
+      lane PR's current head (``<lane tip>...HEAD``): new live test modules only
+      (``session_role.contribution_scope_reasons``), or test files already
+      auditor-authored at the lane tip. Its own open PR, when there is one, must target the
+      lane PR's branch. A first publication (no own PR yet) is judged the same way, so the
+      local gate's expected-red path admits it while red.
+    * This session is the lane PR's assigned auditor (``session_role.assignment_decision``,
+      which verifies the #1905/#1917 commission chain); every remote tip read is unchanged
+      at the end.
+
+    Returns ``{"admitted", "reasons", "pr", "lane_pr", "remote_tip", "contributed",
+    "merge_ready", "merge_ready_reason"}``. ``merge_ready`` is always False
+    (:data:`AUDITOR_PR_NOT_MERGE_READY`). Every value it cannot read is a reason, so the
+    result is not admitted (L9-UNKNOWN-001).
     """
     try:
         from sync_generated_artifacts import is_generated_path
@@ -2024,51 +2080,74 @@ def contribution_admission(root: Path, branch: str, remote: str = "origin") -> d
         "admitted": False,
         "reasons": reasons,
         "pr": None,
+        "lane_pr": None,
         "remote_tip": None,
         "contributed": [],
+        "merge_ready": False,
+        "merge_ready_reason": AUDITOR_PR_NOT_MERGE_READY,
     }
+    lane_pr = roles.assigned_lane_pr()
+    result["lane_pr"] = lane_pr
+    if not lane_pr:
+        reasons.append("no assignment receipt names this session's lane PR")
+        reasons.extend(roles.assignment_decision(""))
+        return result
+    lane = _lane_pull(root, lane_pr, remote)
+    if lane is None:
+        reasons.append(f"the lane PR {lane_pr} could not be read in this repository")
+        return result
+    producer = str(lane["head_ref"])
+    if lane.get("state") != "open":
+        reasons.append(f"the lane PR {lane_pr} is not open")
+    if branch == producer:
+        reasons.append(
+            f"auditor mutation of the producer's branch {producer!r} is denied "
+            "(AUD-SUCC-RETIRE): publish the criteria as your own stacked PR on it with "
+            "`PR_STACK=auto PR_REMEDIATE=0 make pr`"
+        )
+        return result
+    lane_tip = _remote_branch_rev(root, remote, producer)
+    if not lane_tip:
+        reasons.append(f"the remote tip of the producer's branch {producer!r} could not be read")
+        return result
+    own_tip = _remote_branch_rev(root, remote, branch) if branch else None
+    result["remote_tip"] = own_tip
     identity = _open_pr_number(root, branch, remote)
-    pr_files = _open_pr_files(root, branch, remote)
-    tip = _remote_branch_rev(root, remote, branch)
-    result["remote_tip"] = tip
-    if identity is None:
-        reasons.append(f"the open pull request for {branch!r} could not be identified")
-    else:
+    if identity is not None:
         result["pr"] = f"{identity[0]}#{identity[1]}"
-    if pr_files is None:
-        reasons.append("the open pull request's file list could not be read completely")
-    if not tip:
-        reasons.append(f"the remote tip of {branch!r} could not be read")
-    entries = _name_status(root, tip) if tip else None
-    if tip and entries is None:
-        reasons.append("the outgoing changes could not be read")
-    if entries is not None and pr_files is not None:
-        base_ref = _git_out(root, "rev-parse", "--verify", f"{remote}/main")
-        if base_ref:
-            branch_diff = _git_out(root, "diff", "--name-only", f"{base_ref}...HEAD") or ""
-            branch_files = {line.strip() for line in branch_diff.splitlines() if line.strip()}
-            entries = [(s, p) for s, p in entries if p in branch_files or s[:1] == "D"]
-        outside: list[tuple[str, str]] = []
+        base = _open_pr_base(root, branch, remote)
+        if base != producer:
+            reasons.append(
+                f"{result['pr']} targets {base!r}, not the lane PR's branch {producer!r}"
+            )
+    entries = _name_status(root, lane_tip)
+    if entries is None:
+        reasons.append("the outgoing changes against the lane PR could not be read")
+    else:
+        added: list[tuple[str, str]] = []
         for status, path in entries:
             if is_generated_path(path):
                 continue
-            if path not in pr_files:
-                outside.append((status, path))
+            if status[:1] == "A":
+                added.append((status, path))
                 continue
-            authored = _authored_at(root, str(tip), path)
+            authored = _authored_at(root, lane_tip, path) if status[:1] == "M" else False
             if authored is None:
-                reasons.append(f"{path}: authorship at the remote tip could not be read")
+                reasons.append(f"{path}: authorship at the lane tip could not be read")
             elif not authored:
                 reasons.append(
-                    f"{path}: changes a file of the PR the auditor did not author "
+                    f"{path}: {status[:1]} of a file the auditor did not author "
                     "(implementation, configuration or a builder test)"
                 )
-        if outside:
-            reasons.extend(roles.contribution_scope_reasons(outside, _head_bytes(root)))
-            result["contributed"] = sorted(p for s, p in outside if s[:1] == "A")
-    if result["pr"]:
-        reasons.extend(roles.assignment_decision(result["pr"]))
-    if tip and _remote_branch_rev(root, remote, branch) != tip:
+        if added:
+            reasons.extend(roles.contribution_scope_reasons(added, _head_bytes(root)))
+            result["contributed"] = sorted(p for _s, p in added)
+        elif not entries:
+            reasons.append("no outgoing change against the lane PR to judge")
+    reasons.extend(roles.assignment_decision(lane_pr))
+    if _remote_branch_rev(root, remote, producer) != lane_tip or (
+        own_tip and _remote_branch_rev(root, remote, branch) != own_tip
+    ):
         reasons.append("remote head moved during evaluation; re-evaluate")
     result["admitted"] = not reasons
     return result

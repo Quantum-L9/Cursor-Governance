@@ -1,0 +1,307 @@
+diff --git a/skills/l9-strategic-plan/scripts/test_sv_binding.py b/skills/l9-strategic-plan/scripts/test_sv_binding.py
+index a036a1f..07dc95e 100644
+--- a/skills/l9-strategic-plan/scripts/test_sv_binding.py
++++ b/skills/l9-strategic-plan/scripts/test_sv_binding.py
+@@ -9,10 +9,10 @@ from types import SimpleNamespace
+ from script_loader import load_sibling
+ 
+ _binding = load_sibling("verify_sv_binding")
+-COMPOSITION = _binding.COMPOSITION
+ CONTRACT = _binding.CONTRACT
++CURRENT_GENERATION = _binding.CURRENT_GENERATION
++GENERATIONS = _binding.GENERATIONS
+ MODEL = _binding.MODEL
+-PROFILE = _binding.PROFILE
+ REPO = _binding.REPO
+ SOURCE_CLASSES = _binding.SOURCE_CLASSES
+ BindingBlocked = _binding.BindingBlocked
+@@ -20,91 +20,87 @@ read_lock = _binding.read_lock
+ verify_binding = _binding.verify_binding
+ 
+ 
+-class FakeAuthority:
+-    def __init__(self, root, revision, *, repository):
+-        assert repository == REPO
+-        self.root = root
+-        self.revision = revision
+-
+-    def resolve_profile(self, ref):
+-        if ref == PROFILE:
+-            return SimpleNamespace(
+-                record={"sources": {s: {"selectors": []} for s in SOURCE_CLASSES}},
+-                digest="sha256:" + "a" * 64,
+-                catalog="synthetic-catalog",
+-            )
+-        if ref == COMPOSITION:
++def make_engine(generation, lock):
++    """A synthetic engine for one generation's profile pair; never canonical proof."""
++    profile = GENERATIONS[generation]["profile"]
++    composition = GENERATIONS[generation]["composition"]
++
++    class FakeAuthority:
++        def __init__(self, root, revision, *, repository):
++            assert repository == REPO
++            self.root = root
++            self.revision = revision
++
++        def resolve_profile(self, ref):
++            if ref == profile:
++                return SimpleNamespace(
++                    record={"sources": {s: {"selectors": []} for s in SOURCE_CLASSES}},
++                    digest="sha256:" + "a" * 64,
++                    catalog="synthetic-catalog",
++                )
++            if ref == composition:
++                return SimpleNamespace(
++                    record={
++                        "composes": {"projection_profile": profile},
++                        "required_provenance": [
++                            "source_projection_refs",
++                            "source_projection_digests",
++                            "composition_profile_ref",
++                            "composition_profile_digest",
++                        ],
++                    },
++                    digest=lock["composition_profile_digest"],
++                )
++            raise RuntimeError("unexpected profile ref")
++
++        def resolve_source(self, catalog, cls):
++            name = "strategic-value-model" if cls == "strategic_value_model" else cls
++            return SimpleNamespace(ref="l9.source/" + name.replace("_", "-") + "@1")
++
++        def load(self, path):
+             return SimpleNamespace(
+-                record={
+-                    "composes": {"projection_profile": PROFILE},
+-                    "required_provenance": [
+-                        "source_projection_refs",
+-                        "source_projection_digests",
+-                        "composition_profile_ref",
+-                        "composition_profile_digest",
+-                    ],
+-                },
+-                digest=read_lock()["composition_profile_digest"],
++                document={
++                    "artifact_id": MODEL,
++                    "canonical": True,
++                    "governed_by": {"invariants": ["L9-SV-001", "L9-SV-002"]},
++                    "identity": {"assessment_contract_ref": CONTRACT},
++                    "assessment_applicability": {
++                        "claim_gate": (
++                            "applies_only_to_assessments_asserting_objective_relative_"
++                            "quantitative_strategic_value"
++                        )
++                    },
++                }
+             )
+-        raise RuntimeError("unexpected profile ref")
+-
+-    def resolve_source(self, catalog, cls):
+-        return SimpleNamespace(
+-            ref="l9.source/"
+-            + ("strategic-value-model" if cls == "strategic_value_model" else cls.replace("_", "-"))
+-            + "@1"
+-        )
+-
+-    def load(self, path):
+-        return SimpleNamespace(
+-            document={
+-                "artifact_id": MODEL,
+-                "canonical": True,
+-                "governed_by": {"invariants": ["L9-SV-001", "L9-SV-002"]},
+-                "identity": {"assessment_contract_ref": CONTRACT},
+-                "assessment_applicability": {
+-                    "claim_gate": (
+-                        "applies_only_to_assessments_asserting_objective_relative_"
+-                        "quantitative_strategic_value"
+-                    )
+-                },
+-            }
+-        )
+-
+-
+-def fake_projection(authority, artifact):
+-    return {"result": "pass"}
+-
+-
+-def fake_receipt(authority, artifact, receipt):
+-    return {"status": "pass"}
+-
+-
+-def fake_composition(authority, composed, artifacts):
+-    return {"result": "pass"}
+ 
++    return (
++        FakeAuthority,
++        lambda authority, artifact: {"result": "pass"},
++        lambda authority, artifact, receipt: {"status": "pass"},
++        lambda authority, composed, artifacts: {"result": "pass"},
++        lambda authority, composed, artifacts, receipt: {"status": "pass"},
++    )
+ 
+-def fake_composed_receipt(authority, composed, artifacts, receipt):
+-    return {"status": "pass"}
+ 
++class BindingTests(unittest.TestCase):
++    """Historical V1 replay against the shipped, recorded V1 lock."""
+ 
+-FAKE_ENGINE = (
+-    FakeAuthority,
+-    fake_projection,
+-    fake_receipt,
+-    fake_composition,
+-    fake_composed_receipt,
+-)
++    GENERATION = "v1"
+ 
++    def lock_path_for(self):
++        return None
+ 
+-class BindingTests(unittest.TestCase):
+     def setUp(self):
+         self.tmp = tempfile.TemporaryDirectory()
+         self.addCleanup(self.tmp.cleanup)
+         self.root = Path(self.tmp.name)
+-        self.lock = read_lock()
++        self.spec = GENERATIONS[self.GENERATION]
++        self.lock_path = self.lock_path_for()
++        self.lock = read_lock(self.lock_path, self.GENERATION)
++        self.engine = make_engine(self.GENERATION, self.lock)
++        profile = self.spec["profile"]
+         self.manifest = {
+-            "schema": "l9.planner-strategic-value-binding-request/v1",
++            "schema": self.spec["manifest_schema"],
+             "authority_revision": self.lock["admission_revision"],
+             "projections": [],
+             "composition_artifact_path": "composed.json",
+@@ -112,10 +108,10 @@ class BindingTests(unittest.TestCase):
+         }
+         projections = []
+         for cls in sorted(SOURCE_CLASSES):
+-            sr = FakeAuthority(None, None, repository=REPO).resolve_source("", cls).ref
++            sr = self.engine[0](None, None, repository=REPO).resolve_source("", cls).ref
+             art = {
+                 "source_ref": sr,
+-                "projection_profile_ref": PROFILE,
++                "projection_profile_ref": profile,
+                 "projection_profile_digest": "sha256:" + "a" * 64,
+                 "projection_digest": self.lock["producer_projection_digests"][cls],
+                 "payload": {},
+@@ -139,13 +135,13 @@ class BindingTests(unittest.TestCase):
+             projections.append(art)
+         comp = {
+             "composition_profile": {
+-                "ref": COMPOSITION,
++                "ref": self.spec["composition"],
+                 "digest": self.lock["composition_profile_digest"],
+             },
+             "composition_digest": self.lock["producer_composition_digest"],
+             "components": [
+                 {
+-                    "projection_ref": PROFILE + "#" + a["source_ref"],
++                    "projection_ref": profile + "#" + a["source_ref"],
+                     "projection_digest": a["projection_digest"],
+                 }
+                 for a in projections
+@@ -170,12 +166,24 @@ class BindingTests(unittest.TestCase):
+         self.manifest_path.write_text(json.dumps(self.manifest))
+ 
+     def run_fake(self):
+-        return verify_binding(self.root, self.manifest_path, engine=FAKE_ENGINE)
++        return verify_binding(
++            self.root,
++            self.manifest_path,
++            engine=self.engine,
++            lock_path=self.lock_path,
++            generation=self.GENERATION,
++        )
+ 
+     def test_lock_matches_admitted_not_retired_laws(self):
+         self.assertEqual(set(self.lock["new_global_invariants"]), {"L9-SV-001", "L9-SV-002"})
+         self.assertEqual(self.lock["release"], "v3.32.0")
+ 
++    def test_report_names_its_generation_and_law_status(self):
++        report = self.run_fake()
++        self.assertEqual(report["generation"], self.GENERATION)
++        self.assertEqual(report["law_status"], self.spec["law_status"])
++        self.assertEqual(report["projection_profile"], self.spec["profile"])
++
+     def test_complete_mock_only_not_canonical_bound(self):
+         report = self.run_fake()
+         self.assertEqual(report["status"], "SYNTHETIC_ADAPTER_TEST_ONLY")
+@@ -252,7 +260,73 @@ class BindingTests(unittest.TestCase):
+ 
+     def test_release_without_artifacts_is_blocked(self):
+         with self.assertRaisesRegex(BindingBlocked, "CANONICAL_COMPILER_UNAVAILABLE"):
+-            verify_binding(self.root, self.manifest_path)
++            verify_binding(
++                self.root,
++                self.manifest_path,
++                lock_path=self.lock_path,
++                generation=self.GENERATION,
++            )
++
++
++class CurrentGenerationTests(BindingTests):
++    """V2 is current law. The orchestration tests use a synthetic copy of the shipped lock so
++    the fake engine's digests match; the shipped lock itself is checked separately."""
++
++    GENERATION = CURRENT_GENERATION
++
++    def lock_path_for(self):
++        shipped = Path(_binding.__file__).resolve().parents[1] / GENERATIONS["v2"]["lock_rel"]
++        lock = json.loads(shipped.read_text())
++        lock["status"] = "synthetic_test_lock_not_admission_evidence"
++        lock["producer_projection_digests"] = {c: "sha256:" + "b" * 64 for c in SOURCE_CLASSES}
++        lock["producer_composition_digest"] = "sha256:" + "c" * 64
++        path = Path(self.tmp.name) / "synthetic-v2-lock.json"
++        path.write_text(json.dumps(lock))
++        return path
++
++    def test_lock_matches_admitted_not_retired_laws(self):
++        self.assertEqual(set(self.lock["new_global_invariants"]), {"L9-SV-001", "L9-SV-002"})
++        self.assertEqual(self.lock["release"], "v3.55.0")
++        self.assertEqual(
++            self.lock["admission_revision"], "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
++        )
++
++    def test_current_generation_is_v2_and_v1_is_historical_only(self):
++        self.assertEqual(CURRENT_GENERATION, "v2")
++        self.assertEqual(_binding.PROFILE, "l9.projection/strategic-planner-value@2")
++        self.assertEqual(_binding.HISTORICAL_GENERATIONS, ("v1",))
++        self.assertEqual(GENERATIONS["v1"]["law_status"], "historical_replay_only")
++
++    def test_shipped_v2_lock_is_recorded_from_a_producer_run(self):
++        lock = read_lock(None, "v2")
++        digests = [
++            *lock["producer_projection_digests"].values(),
++            lock["producer_composition_digest"],
++        ]
++        self.assertEqual(set(lock["producer_projection_digests"]), set(SOURCE_CLASSES))
++        for digest in digests:
++            self.assertRegex(digest, r"^sha256:[0-9a-f]{64}$")
++        self.assertRegex(lock["producer_compiler_revision"], r"^[0-9a-f]{40}$")
++
++    def test_pending_v2_lock_refuses(self):
++        pending = json.loads(Path(self.lock_path).read_text())
++        pending["status"] = "pending_qualified_producer_run"
++        path = Path(self.tmp.name) / "pending-v2-lock.json"
++        path.write_text(json.dumps(pending))
++        with self.assertRaisesRegex(BindingBlocked, "PRODUCER_DIGESTS_UNRECORDED"):
++            read_lock(path, "v2")
++
++    def test_blocked_current_run_does_not_fall_back_to_v1(self):
++        pending = json.loads(Path(self.lock_path).read_text())
++        pending["status"] = "pending_qualified_producer_run"
++        path = Path(self.tmp.name) / "pending-v2-lock.json"
++        path.write_text(json.dumps(pending))
++        with self.assertRaisesRegex(BindingBlocked, "PRODUCER_DIGESTS_UNRECORDED"):
++            verify_binding(self.root, self.manifest_path, engine=self.engine, lock_path=path)
++
++    def test_v2_request_is_refused_as_v1_replay(self):
++        with self.assertRaisesRegex(BindingBlocked, "AUTHORITY_REVISION|REQUEST_SCHEMA"):
++            verify_binding(self.root, self.manifest_path, engine=self.engine, generation="v1")
+ 
+ 
+ if __name__ == "__main__":

@@ -407,6 +407,26 @@ def _evidence_role(session_id: str) -> dict[str, Any] | None:
     return data if data.get("session_id") == session_id else None
 
 
+def assigned_lane_pr(session_id: str | None = None) -> str | None:
+    """The ``owner/name#n`` this session's assignment receipt names, or None.
+
+    AUD-SUCC-RETIRE: it only SELECTS which lane PR the contribution decision reads; it
+    proves nothing (``assignment_decision`` re-derives the assignment from host evidence).
+    Located from the account home like every other evidence read (audit F1, #1646)."""
+    sid = current_session_id(session_id)
+    if not sid:
+        return None
+    try:
+        receipt = json.loads(evidence_assignment_path(sid).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    lane_pr = receipt.get("lane_pr") if isinstance(receipt, dict) else None
+    return lane_pr if isinstance(lane_pr, str) and _LANE_PR_ID.fullmatch(lane_pr) else None
+
+
+_LANE_PR_ID = re.compile(r"[\w.-]+/[\w.-]+#\d+")
+
+
 def _as_json(response: Any) -> Any:
     """A tool response as JSON: MCP text blocks and JSON strings are unwrapped."""
     if isinstance(response, dict) and isinstance(response.get("content"), list):
