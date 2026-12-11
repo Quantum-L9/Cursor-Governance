@@ -79,6 +79,18 @@ Not acceptance branches, recorded so they are not mistaken for one:
 
 **Test fixtures.** A PASS fixture whose subject is not evidence (required CI, train members, head re-reads, criteria) now cites a marked synthetic `NO_FINDINGS` document, because no genuine bundle can conclude `NO_FINDINGS` until F-AUD-DCB. Only that marked document skips the skill's re-derivation. Presence, digest, subject and outcome are still checked, and every real bundle still goes through the real `swarm_audit.verify`. No assertion was changed. Removal trigger: F-AUD-DCB admitted and bound.
 
+## Proof at actual acceptance (merge time), pending the operator's mode choice
+
+At merge, the obligation "verified skill evidence is REQUIRED at actual acceptance" runs through `stack_safe_merge.merge_precondition` → `merge_policy.evaluate`, and the result binds only in `enforce` mode. The shipped `ops/config/merge-policy.json` puts Cursor-Governance in `report`, and `ops/config/merge-authority.json` is `disabled`, so no PR is routine and none is lifted to `enforce`. Neither file is changed here (CTO DIRECTIVE). Three tests in a stacked child PR prove the obligation and pin where it stands today:
+
+| Test (`tests/ops/autonomy/test_merge_policy.py`) | Proves |
+|---|---|
+| `test_enforce_refuses_a_pass_without_verified_skill_evidence` | Under a tmp `enforce` policy (`L9_MERGE_POLICY_FILE`), an evidence-less PASS returns MERGE_PENDING naming `SKILL_EVIDENCE_MISSING` and no other finding |
+| `test_enforce_accepts_the_same_pass_with_verified_skill_evidence` | The same PASS with verified evidence returns `None` (merge proceeds) |
+| `test_shipped_report_mode_reports_an_evidence_less_pass_and_does_not_block` | Today's truth with the shipped files: the mode is `report`, the PR is not routine, and the evidence-less PASS is reported (`would refuse … SKILL_EVIDENCE_MISSING`) but not blocked |
+
+The third test makes the gap explicit. It will fail when the operator sets Cursor-Governance to `enforce` (or scopes merge authority), and that failure is the signal to delete it. `main` has no `SKILL_EVIDENCE_MISSING` code, so the first and third tests cannot pass there.
+
 ## Decisions (lane-local)
 
 - **The schema stays `l9.audit-verdict/v1`.** `verification_pr` and `audit_evidence` are optional properties, added in place exactly as lane A4 added `closures`, `audit_tests` and `obligations`. Every v1 record validates unchanged, so a breaking version is not warranted. The existing exact-record test (`test_a_pass_line_parses_into_a_schema_valid_record`) still passes unmodified.
