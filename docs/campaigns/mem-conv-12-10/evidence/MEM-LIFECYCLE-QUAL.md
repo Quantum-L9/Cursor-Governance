@@ -137,7 +137,64 @@ Not a fresh container. **GAP**: needs a fresh container; supplied by the next fr
 
 ## P6 / P5 — make pr canary from a swarm child
 
-PENDING: filled in by this PR's next update with the first publish's observations.
+### Publish (P5 queue half) — 2026-12-11T02:53:09.423Z–02:54:20.012Z
+
+- Path: lane worktree, `git rev-parse HEAD` = `952457c1c7c3e939766cd0f484301ba10492449f`, after
+  `l4_local.py begin --contract-id MEM-LIFECYCLE-QUAL` and `authorize-release` (separate calls).
+- Switch before: `env | grep -E 'L9_MEMORY_(SESSION_END|PR_PUBLISH)_WRITES' || echo "switches unset before"` → `switches unset before`.
+- Command (switch on for this one process tree only):
+
+  ```bash
+  strace -f -qq -e trace=write,sendto,sendmsg -s 4096 \
+    -o "|grep -a -E 'auth0|quantumaipartners' > st_p6.txt" \
+    env L9_MEMORY_PR_PUBLISH_WRITES=1 PR_REMEDIATE=0 make pr
+  ```
+
+- Exit: `0`. Switch after: the same `env | grep` → `switches unset after`. Every later publish of this PR runs plain
+  `PR_REMEDIATE=0 make pr`.
+- `make pr` tail: `Opened: https://github.com/Quantum-L9/Cursor-Governance/pull/1957`;
+  `RESULT: PASS — PR open; lane published, owner remediates`;
+  `pr publish memory: RELAYED (queued for the account Memory connector; the Stop hook will ask for it)`.
+- Publish receipt `.l9/pr/pr-publish-memory.json`:
+
+  ```json
+  {"idempotency_key": "pr-publish:Quantum-L9/Cursor-Governance#1957@952457c1c7c3e939766cd0f484301ba10492449f",
+   "kind": "pickup_context", "remediates": false, "returncode": 0, "schema": "l9.pr_publish_memory.v1", "status": "RELAYED",
+   "summary_identity": {"compared": ["repo", "number", "head_sha", "head"], "mismatched": [], "usable": true, "verified": true},
+   "timed_out": false, "written_at": "2026-12-11T02:54:19.857832+00:00"}
+  ```
+
+- Queued relay entry (lane worktree `.l9/memory/relay/outbox.jsonl`, mtime 02:54:19.80Z; `content` elided):
+
+  ```json
+  {"id": "1b82cf9dad0ac9d2", "operation": "write", "tool": "memory.write_agent", "surface": "pr-publish", "carrier": "hosted",
+   "arguments": {"namespace": "cursor-governance", "memory_class": "episodic",
+                 "tags": ["pr-publish", "agent:claude-code", "session_continuation", "carrier:hosted"],
+                 "idempotency_key": "pr-publish:Quantum-L9/Cursor-Governance#1957@952457c1c7c3e939766cd0f484301ba10492449f",
+                 "source_id": "pr-publish:Quantum-L9/Cursor-Governance#1957@952457c1c7c3e939766cd0f484301ba10492449f"},
+   "reason": "batched until the session close (flushed at 15 min or 20 records)", "created_at": "2026-12-11T02:54:19.803552+00:00"}
+  ```
+
+  No relay outbox exists in the session workspace (`/home/user/Cursor-Governance/.l9/memory/relay/`) or in the governance clone
+  (`/root/.cursor-governance/.l9/memory/relay/`). The record is held only in the lane worktree.
+- Token observation: the filtered trace kept 42 lines, none a TLS ClientHello. That is 0 issuer and 0 memory-host sessions across
+  the whole `make pr` process tree: the publish requested no token and sent nothing.
+- **P5 queue half PASS** (§8.15 item 2), the same as runs 1–2.
+
+### Flush (P5 second half) — prediction from main's code, before observing
+
+CG#1946 moved `_relay_gate` ahead of the swarm-child skip
+(`environment/agents/adapters/claude-code/hooks/memory_writeback.py:607` before `:608-612`), so a child's Stop hook now reaches
+the flush path. Two existing conditions in `_relay_gate` still apply, unchanged by CG#1946:
+
+1. It drains only when the PR-publish switch is on in the Stop hook's own process: `draining = writes_enabled()` and
+   `if draining and relay.pending(root) and _flush_claimed(root)` (`memory_writeback.py:542-545`). The brief keeps the switch unset
+   outside the one canary publish, and Claude Code starts the Stop hook with the session env, where it is unset.
+2. Its roots are `_relay_roots(st.workspace_root())`: the session workspace roots plus the governance clone. The lane worktree
+   that holds `1b82cf9dad0ac9d2` is not among them.
+
+So the expected Stop-hook outcome is no drain and no token, with `skipped_swarm_child` recorded after `_relay_gate` returns. The
+observation follows.
 
 ## Close-conflict (CG#1953) — classification (code read only; no close retried)
 
@@ -179,4 +236,12 @@ the provider were not used. **GAP (CNV-6).**
 
 ## Issue reconciliation
 
-PENDING: filled in by this PR's next update with the comment URLs.
+Each issue got one comment carrying its rows and SHAs. None was closed: no row of this run directly proves that the issue's own
+failure no longer reproduces on main.
+
+| Issue | Claimed failure → row | Comment | State |
+|---|---|---|---|
+| #1938 `memory-interpreter-stale-after-pin` | Pinned stale workspace venv → operator-CLI `BINDING_FAILED` → F0 (interpreter choice) | [#issuecomment-7608134520](https://github.com/Quantum-L9/Cursor-Governance/issues/1938#issuecomment-7608134520) | **open**: the CG#1948 heal of a stale pinned venv is proven only by unit tests; no live stale-pin session was observed on main |
+| #1932 `fresh-container-memory-pin-race` | Fresh-container UNBOUND before session-deps → F0 fresh | [#issuecomment-7608134798](https://github.com/Quantum-L9/Cursor-Governance/issues/1932#issuecomment-7608134798) | **open**: F0 fresh is GAP |
+| #1922 `memory-binding-workspace-pin-skew` | Workspace clone behind the pin → repair `BINDING_FAILED` → F0 / S7 | [#issuecomment-7608134995](https://github.com/Quantum-L9/Cursor-Governance/issues/1922#issuecomment-7608134995) | **open**: a heal syncs to the clone's own `uv.lock`, so a clone behind the pin stays behind; repair from such a clone not exercised |
+| #1909 `memory-pin-drift-l17` | Governance venv 3.4.5 at SessionStart → F0 fresh (resume already OK) | [#issuecomment-7608135160](https://github.com/Quantum-L9/Cursor-Governance/issues/1909#issuecomment-7608135160) | **open**: F0 resumed PASS matches the issue's resume note; the first-start case is F0 fresh, GAP |
