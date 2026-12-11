@@ -284,5 +284,87 @@ class HostedDrainGateTests(RelayGateTests):
         self.assertEqual(self.transport.calls, [])
 
 
+class SwarmChildStopDrainTests(unittest.TestCase):
+    """Lane MEM-CHILD-DRAIN: a /lcto swarm child's Stop still drains owed records.
+
+    The child skip covers the post-publish handoff only (no handoff request, no
+    PR handoff comment). Owed hook records, such as the child's own ``make pr``
+    publication writes, are drained by its Stop like any session's. A subagent
+    still does nothing.
+    """
+
+    _queue = RelayGateTests._queue
+    _make_due = HostedDrainGateTests._make_due
+
+    def setUp(self) -> None:
+        import os  # noqa: PLC0415
+        import tempfile  # noqa: PLC0415
+
+        RelayGateTests.setUp(self)
+        from ops.memory import hosted_hook_transport as hht  # noqa: PLC0415
+
+        sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+        import session_role  # noqa: PLC0415
+
+        self.hht = hht
+        self.transport = _FakeHostedTransport()
+        self.records: list[dict] = []
+        self.usable = mock.Mock(return_value=False)
+        roles = Path(self._tmp.name) / "roles"
+        state = Path(tempfile.mkdtemp(dir=self._tmp.name))
+        wb = self.wb
+        for patcher in (
+            mock.patch.dict(os.environ, {"L9_SESSION_ROLE_DIR": str(roles)}),
+            mock.patch.object(wb, "_hosted_carrier_active", lambda: True),
+            mock.patch.object(wb, "_hosted_transport", lambda: self.transport),
+            mock.patch.object(wb.st, "load_contract", lambda: {}),
+            mock.patch.object(wb.st, "workspace_root", lambda: self.root),
+            mock.patch.object(wb.st, "receipt_path", lambda _c, name: state / name),
+            mock.patch.object(wb.st, "usable_receipt", self.usable),
+            mock.patch.object(wb, "_record", lambda _c, _s, **kw: self.records.append(kw)),
+        ):
+            patcher.start()
+            self._patches.append(patcher)
+        session_role.register_child("session_cto", session_id="child-1")
+
+    tearDown = RelayGateTests.tearDown
+
+    def _stop(self, **event: object) -> str:
+        out, err = io.StringIO(), io.StringIO()
+        payload = json.dumps({"session_id": "child-1", **event})
+        with (
+            mock.patch.object(sys, "stdin", io.StringIO(payload)),
+            redirect_stderr(err),
+            mock.patch.object(sys, "stdout", out),
+        ):
+            self.assertEqual(self.wb.main(), 0, "the Stop hook never fails or blocks")
+        return out.getvalue()
+
+    def test_a_swarm_childs_due_records_are_drained(self) -> None:
+        first, second = self._queue("ok-1"), self._queue("ok-2")
+        self._make_due()
+        self._stop()
+        self.assertEqual(self.relay.pending(self.root), [])
+        self.assertEqual(set(self.relay.acks(self.root)), {first, second})
+
+    def test_a_swarm_child_still_asks_for_no_handoff_and_posts_no_comment(self) -> None:
+        self._queue("ok-1")
+        self._make_due()
+        stdout = self._stop()
+        self.assertEqual(stdout, "", "no block, handoff request or announcement")
+        self.assertEqual([r.get("status") for r in self.records], ["skipped_swarm_child"])
+        # Nothing past the skip runs: no close, no handoff load, no PR comment.
+        self.usable.assert_not_called()
+
+    def test_a_subagent_still_drains_nothing(self) -> None:
+        owed = self._queue("ok-1")
+        self._make_due()
+        stdout = self._stop(agent_type="subagent")
+        self.assertEqual(stdout, "")
+        self.assertEqual(self.transport.calls, [])
+        self.assertEqual([row["id"] for row in self.relay.pending(self.root)], [owed])
+        self.assertEqual([r.get("status") for r in self.records], ["skipped_subagent"])
+
+
 if __name__ == "__main__":
     unittest.main()
