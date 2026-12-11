@@ -387,6 +387,22 @@ AUDIT_VERDICT_TEMPLATE = (
     "Required CI at <40-hex head sha>: <n>/<m> success\n"
     "Lane spec: <owner>/<repo>:<spec path>@<40-hex commit on origin>\n"
 )
+# WORKTREE-PER-LANE (2026-12-11): a reused pool session must not carry a previous lane's
+# checkout into the next one. The same sentence sits in the contract's child and auditor
+# system prompts (governance/cto-mode/MODE.yaml); assign-spec prepends it to every CTO
+# ASSIGN, after the ASSIGN line and outside the brief, so the brief's sha256 is unchanged.
+LANE_WORKTREE_START = (
+    "START EVERY LANE, including one received by CTO ASSIGN, in its own fresh worktree "
+    "branched from fetched origin/main via bash "
+    '"$HOME/.cursor-governance/ops/scripts/agent_worktree_start.sh" '
+    "--agent-id <id> --task-id <lane>, run from the lane repository; never reuse a previous "
+    "lane's checkout; when make pr or the L4 check refuses on dirt, commit your own paths, "
+    "regenerate generated churn, park your own scratch with "
+    '"$HOME/.cursor-governance/.venv/bin/python" '
+    '"$HOME/.cursor-governance/ops/scripts/scratch_hold.py", and move your commits to a fresh '
+    "worktree by cherry-pick when the dirt is foreign; never stash, reset, delete dirty files "
+    "or bypass hooks."
+)
 AUDIT_VERDICT_INSTRUCTION = (
     "AUDIT VERDICT (B2): post every verdict as one issue comment on the PR, in exactly this "
     "form; the first line names the PR's exact live head, and `Required CI at` is required on "
@@ -596,7 +612,7 @@ def assign_spec_main(argv: list[str]) -> int:
     spec = {
         "send_message": {
             "session_id": args.session.strip(),
-            "message": f"CTO ASSIGN {lane}\n\n{body}",
+            "message": f"CTO ASSIGN {lane}\n\n{LANE_WORKTREE_START}\n\n{body}",
         },
         "brief": {
             "path": str(args.brief),

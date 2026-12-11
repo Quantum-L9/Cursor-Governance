@@ -37,9 +37,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -648,26 +650,63 @@ def _probe_interpreter(
         return None, ["interpreter probe emitted no JSON", (probe.stderr or "")[:300]], False
     version = payload.get("version")
     module_path = payload.get("module")
-    healable = candidate.governance_root is not None and candidate.mode == MODE_PINNED
+    if version and module_path and str(version) == manifest.expected_package_version:
+        return payload, [], False
+    healable, heal_note = _heal_converges(candidate, manifest)
     if not version or not module_path:
-        return (
-            None,
-            [
-                f"{manifest.distribution} is not importable in {interpreter_path}: "
-                f"{payload.get('error') or 'unknown'}"
-            ],
-            healable,
+        reason = (
+            f"{manifest.distribution} is not importable in {interpreter_path}: "
+            f"{payload.get('error') or 'unknown'}"
         )
-    if str(version) != manifest.expected_package_version:
-        return (
-            None,
-            [
-                f"package version {version} does not match expected "
-                f"{manifest.expected_package_version} in {interpreter_path}"
-            ],
-            healable,
+    else:
+        reason = (
+            f"package version {version} does not match expected "
+            f"{manifest.expected_package_version} in {interpreter_path}"
         )
-    return payload, [], False
+    return None, [reason, *([heal_note] if heal_note else [])], healable
+
+
+def _lock_pinned_version(root: Path, distribution: str) -> str | None:
+    """The version ``<root>/uv.lock`` pins for ``distribution``; ``None`` when unreadable."""
+
+    def _norm(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name).lower()
+
+    try:
+        lock = tomllib.loads((root / "uv.lock").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    wanted = _norm(distribution)
+    for package in lock.get("package") or []:
+        if isinstance(package, dict) and _norm(str(package.get("name", ""))) == wanted:
+            pinned = package.get("version")
+            return str(pinned) if pinned else None
+    return None
+
+
+def _heal_converges(
+    candidate: InterpreterCandidate, manifest: BindingManifest
+) -> tuple[bool, str | None]:
+    """Whether a locked sync of ``candidate``'s checkout can install the expected version.
+
+    The heal syncs a checkout's ``.venv`` to that checkout's own ``uv.lock``
+    (:mod:`ops.memory.environment_heal`). It converges only when that lock pins
+    the manifest's ``expected_package_version``. A checkout behind (or ahead
+    of) the pin would be synced back to its own version and stay unbound, so
+    it is not healed. The note says why (MEM-HEAL-NARROW; CG#1948 regression).
+    """
+
+    if candidate.governance_root is None or candidate.mode != MODE_PINNED:
+        return False, None
+    pinned = _lock_pinned_version(candidate.governance_root, manifest.distribution)
+    if pinned == manifest.expected_package_version:
+        return True, None
+    lock = candidate.governance_root / "uv.lock"
+    found = f"pins {manifest.distribution} {pinned}" if pinned else "cannot be read for it"
+    return False, (
+        f"environment heal not attempted: {lock} {found}, not expected "
+        f"{manifest.expected_package_version}; a locked sync there cannot converge"
+    )
 
 
 def resolve_runtime_binding(
