@@ -595,6 +595,61 @@ class MemoryControlPlaneClient:
             )
         )
 
+    def _hosted_read(
+        self,
+        operation: str,
+        arguments: dict[str, Any],
+        *,
+        namespaces: Sequence[str],
+        task_signature: str | None,
+    ) -> _Raw | OperationOutcome | None:
+        """A hydrate or search answered by the hosted ``MemoryService`` (CG-HOOK-HOSTED-READ).
+
+        ``None`` when the carrier is not hosted: the caller reads locally, as
+        before (the relay carrier included). On the hosted carrier the local
+        runtime is never spawned. A tool answer comes back as a ``_Raw`` the
+        caller parses with the same ``_checked`` + ``_read_status`` it applies
+        to a local receipt. A refusal (``-32010``, ``isError``, HTTP 403, an
+        undeclared argument) is ``REJECTED`` with the server's message; any
+        other failure is ``CANONICAL_UNAVAILABLE``. Neither falls back to the
+        local store, and a read is never queued, batched or relayed.
+        """
+
+        try:
+            carrier = self._carrier()
+        except CarrierError as exc:
+            return self._outcome(
+                operation,
+                OutcomeStatus.BINDING_FAILED,
+                _Raw(None, None, "CarrierError", str(exc), 0),
+                namespaces=namespaces,
+                task_signature=task_signature,
+            )
+        if carrier != HOSTED:
+            return None
+        if self._hosted_transport is None:
+            from ops.memory.hosted_hook_transport import HostedHookTransport
+
+            self._hosted_transport = HostedHookTransport(self._carrier_env)
+        result = self._hosted_transport.read(operation, arguments)
+        self._last_validation = None
+        if result.ok and isinstance(result.payload, dict):
+            return _Raw(0, result.payload, None, None, result.latency_ms)
+        raw = _Raw(None, None, None, result.reason, result.latency_ms)
+        if result.refused:
+            status, prefix = OutcomeStatus.REJECTED, "hosted refusal"
+        else:
+            status, prefix = OutcomeStatus.CANONICAL_UNAVAILABLE, "hosted read unavailable"
+        return self._outcome(
+            operation,
+            status,
+            raw,
+            namespaces=namespaces,
+            task_signature=task_signature,
+            transport=TRANSPORT_HOSTED,
+            error_override=f"{prefix}: {result.reason or 'no reason given'}",
+        )
+
     def _checked(self, payload: Any, model_name: str, parser: Any) -> Any:
         """Canonical validation, then the structural view — in that order.
 
@@ -924,8 +979,25 @@ class MemoryControlPlaneClient:
             argv += ["--namespace", namespace]
         for topic in topics:
             argv += ["--topic", topic]
-        raw = self._invoke(argv, cwd=workspace)
         namespaces = tuple(read_namespace_hints)
+        # The CLI reads ``--namespace`` values, else the ``--group-id`` one; the
+        # hosted request names the same set.
+        hosted_arguments: dict[str, Any] = {
+            "task": task,
+            "namespaces": list(read_namespace_hints)
+            or ([write_namespace_hint] if write_namespace_hint else []),
+            "token_budget": token_budget,
+            "max_records": max_records,
+        }
+        if topics:
+            hosted_arguments["topics"] = list(topics)
+        hosted = self._hosted_read(
+            "hydrate", hosted_arguments, namespaces=namespaces, task_signature=task_signature
+        )
+        if isinstance(hosted, OperationOutcome):
+            return hosted
+        transport = TRANSPORT if hosted is None else TRANSPORT_HOSTED
+        raw = hosted if hosted is not None else self._invoke(argv, cwd=workspace)
         if raw.payload is None:
             return self._outcome(
                 "hydrate",
@@ -943,6 +1015,7 @@ class MemoryControlPlaneClient:
                 _err(raw, exc),
                 namespaces=namespaces,
                 task_signature=task_signature,
+                transport=transport,
             )
         except ValidationUnavailable as exc:
             return self._outcome(
@@ -951,6 +1024,7 @@ class MemoryControlPlaneClient:
                 _err(raw, exc),
                 namespaces=namespaces,
                 task_signature=task_signature,
+                transport=transport,
             )
         status, detail = _read_status(receipt)
         return self._outcome(
@@ -961,6 +1035,7 @@ class MemoryControlPlaneClient:
             namespaces=namespaces,
             task_signature=task_signature,
             error_override=detail,
+            transport=transport,
         )
 
     def search(
@@ -998,22 +1073,48 @@ class MemoryControlPlaneClient:
         for tag in tags:
             argv += ["--tag", tag]
         cli = str(self.binding.memory_cli)
-        # The floor memory is asked to apply; None when the bound parser refuses
-        # the selector and the floor is applied to the hits below instead.
-        sent_after = recorded_after if cli not in _RECORDED_AFTER_REFUSED else None
+        namespaces = tuple(read_namespace_hints)
         # The wire value is the UTC second. 3.4 echoes that same second as
         # ``...Z``; the identity check compares that instant, not the spelling.
-        if sent_after is not None:
-            sent_after = sent_after.astimezone(UTC).replace(microsecond=0)
-        selector: list[str] = []
-        if sent_after is not None:
-            selector = [RECORDED_AFTER_OPTION, sent_after.isoformat()]
-        raw = self._invoke(argv + selector, cwd=workspace)
-        if selector and _refused_option(raw, RECORDED_AFTER_OPTION):
-            _RECORDED_AFTER_REFUSED.add(cli)
-            sent_after = None
-            raw = self._invoke(argv, cwd=workspace)
-        namespaces = tuple(read_namespace_hints)
+        hosted_after = (
+            recorded_after.astimezone(UTC).replace(microsecond=0)
+            if recorded_after is not None
+            else None
+        )
+        hosted_arguments: dict[str, Any] = {
+            "query": query,
+            "namespaces": list(read_namespace_hints)
+            or ([write_namespace_hint] if write_namespace_hint else []),
+            "limit": limit,
+        }
+        if memory_classes:
+            hosted_arguments["memory_classes"] = list(memory_classes)
+        if tags:
+            hosted_arguments["tags"] = list(tags)
+        if hosted_after is not None:
+            hosted_arguments["recorded_after"] = hosted_after.isoformat()
+        hosted = self._hosted_read(
+            "search", hosted_arguments, namespaces=namespaces, task_signature=task_signature
+        )
+        if isinstance(hosted, OperationOutcome):
+            return hosted
+        transport = TRANSPORT if hosted is None else TRANSPORT_HOSTED
+        if hosted is not None:
+            # memory.search declares recorded_after, so the hosted floor is sent.
+            sent_after = hosted_after
+            raw = hosted
+        else:
+            # The floor memory is asked to apply; None when the bound parser
+            # refuses the selector and the floor is applied to the hits below.
+            sent_after = hosted_after if cli not in _RECORDED_AFTER_REFUSED else None
+            selector: list[str] = []
+            if sent_after is not None:
+                selector = [RECORDED_AFTER_OPTION, sent_after.isoformat()]
+            raw = self._invoke(argv + selector, cwd=workspace)
+            if selector and _refused_option(raw, RECORDED_AFTER_OPTION):
+                _RECORDED_AFTER_REFUSED.add(cli)
+                sent_after = None
+                raw = self._invoke(argv, cwd=workspace)
         if raw.payload is None:
             return self._outcome(
                 "search",
@@ -1031,6 +1132,7 @@ class MemoryControlPlaneClient:
                 _err(raw, exc),
                 namespaces=namespaces,
                 task_signature=task_signature,
+                transport=transport,
             )
         except ValidationUnavailable as exc:
             return self._outcome(
@@ -1039,6 +1141,7 @@ class MemoryControlPlaneClient:
                 _err(raw, exc),
                 namespaces=namespaces,
                 task_signature=task_signature,
+                transport=transport,
             )
         _align_recorded_after_echo(receipt, sent_after)
         identity = verify_request_identity(
@@ -1064,6 +1167,7 @@ class MemoryControlPlaneClient:
                 receipt,
                 namespaces=namespaces,
                 task_signature=task_signature,
+                transport=transport,
                 error_override=(
                     "search receipt does not answer this request: " + "; ".join(identity.detail)
                 ),
@@ -1076,6 +1180,7 @@ class MemoryControlPlaneClient:
                 receipt,
                 namespaces=namespaces,
                 task_signature=task_signature,
+                transport=transport,
                 error_override=(
                     "the receipt binds no identity for result-affecting selector(s) "
                     + ", ".join(identity.unbound)
@@ -1096,6 +1201,7 @@ class MemoryControlPlaneClient:
             namespaces=namespaces,
             task_signature=task_signature,
             error_override=detail,
+            transport=transport,
         )
 
     def write(
