@@ -3084,3 +3084,15 @@ is `f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347`, at tag `v3.4.7`. A6 stays the
 historical record of the 3.4.5 pin. The binding file is the live pin.
 
 This amendment changes no rule, gate, test, status or admission field.
+
+<!-- MEMORY_PIN_348_STRUCTURAL_CORRECTIONS_V1 -->
+## Memory pin correction 3.4.8 (2026-12-11) — MEM-REBIND-348; supersedes the 3.4.7 pin fact above
+
+Append-only. A version-pin fact only, the same reading as `CANONICAL_LAW.md`
+§8.21 (`MEMORY_RELEASE_348_V1`). This checkout's bound package is
+`l9-graphite-memory==3.4.8`, with the `postgres` extra at the same pin
+(`pyproject.toml`; `uv.lock`). `ops/config/memory-binding.json` `source.ref`
+is `493cd2903fc1567eb93fe136523cde82ffd19245`, at tag `v3.4.8`. The 3.4.7
+correction above stays the historical record. The binding file is the live pin.
+
+This amendment changes no rule, gate, test, status or admission field.
