@@ -85,6 +85,7 @@ applies at trigger (b). Each keeps its assertion's strength, and none is removed
 | 198 | `AUDITOR_REF = "l9.projection/auditor-execution@1"` | `AUDITOR_REF = "l9.projection/auditor-execution@2"` |
 | 201 | `ADMITTED_AT = "acbd296b0714d83000e4262c737e4aa34ace32d3"` | `ADMITTED_AT = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"` |
 | 233 | `.startswith("Quantum-L9/.github ADR-043")` | `.startswith("Quantum-L9/.github ADR-046")` |
+| 228 | `(decision,) = binding["admission"]["decisions"]` | `(decision,) = [d for d in binding["admission"]["decisions"] if d["candidate_ref"] == AUDITOR_REF]`. Once trigger (a) uncomments the `@2` record, the binding holds two records, the retained `@1` history and `@2`, so the unpack must select by ref. The assertions at `:229-233` are unchanged. |
 | 365 | `.replace("sha256:67dc9b", "sha256:00009b")` | `.replace("sha256:aae9b0", "sha256:0000b0")` |
 | 375-376 | comment: `… at acbd296:` / `auditor-execution@1 {…}` | `… at 88f6f96c (:3606-3608):` / `auditor-execution@2 {…}` |
 | 450-451 | `"  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b783"` `"91a2b4708d880e52b854937\n"` | `"  profile_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335"` `"ce8807e573c0886f70ded\n"` |
