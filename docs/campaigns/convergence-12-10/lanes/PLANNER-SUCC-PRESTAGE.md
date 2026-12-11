@@ -125,6 +125,12 @@ acceptance). A FAIL relay stops here. Report it, and leave the patch unapplied.
      `bundle.lock.json`
    - `producer_composition_digest` = its `composition_digest`
    - `producer_compiler_revision` = `producer.revision`
+   - `admission_revision` = `authority.revision` (that is, `<ADM_SV2>`).
+     `verify_sv_binding.py` matches this field against the manifest's `authority_revision` and
+     every receipt's governing revision, so it must name the revision the bundle was produced
+     at. When `<ADM_SV2>` ≠ `88f6f96c…`, add `adr_admission_commit:
+     88f6f96c2c1d7b61d7be3ede05df603f2174110b`, which keeps ADR-046's admission commit
+     separately. The verifier does not read that field.
    - `status` = `admitted_source_digests_from_qualified_producer_run_not_consumer_binding`
    - append the bundle lock path to `evidence_paths`
 
