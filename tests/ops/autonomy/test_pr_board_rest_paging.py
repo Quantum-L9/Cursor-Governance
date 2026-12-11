@@ -20,6 +20,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 sys.path.insert(0, str(REPO / "ops" / "scripts"))
 
+import core_contract  # noqa: E402
 import pr_board  # noqa: E402
 
 TARGET = "Quantum-L9/Cursor-Governance"
@@ -74,7 +75,11 @@ def _states(view: dict) -> dict:
 
 def test_required_check_on_page_two_is_seen(monkeypatch) -> None:
     """The regression: 125 runs, the required one 125th — it reads SUCCESS."""
-    required = {"name": "Analyze (central Core)", "status": "completed", "conclusion": "success"}
+    required = {
+        "name": core_contract.required_check_name(),
+        "status": "completed",
+        "conclusion": "success",
+    }
     pages = {
         CHECK_RUNS: {"total_count": 125, "check_runs": _green(100)},
         CHECK_RUNS + "&page=2": {"total_count": 125, "check_runs": [*_green(24, 100), required]},
@@ -82,7 +87,7 @@ def test_required_check_on_page_two_is_seen(monkeypatch) -> None:
     }
     monkeypatch.setattr(pr_board, "_gh_json", _scripted_gh(pages))
     view = pr_board._pr_view(TARGET, "512")
-    assert _states(view)["Analyze (central Core)"] == "SUCCESS"
+    assert _states(view)[core_contract.required_check_name()] == "SUCCESS"
     assert len(view["statusCheckRollup"]) == 125
 
 

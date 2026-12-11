@@ -68,8 +68,9 @@ ROLE_UNKNOWN = "unknown"
 _EFFECTS = {
     ROLE_CHILD: "narrowing only: no merge, no cross-session messaging, no handoff duty",
     ROLE_CTO: (
-        "narrowing only: a CTO that reports to a master CTO; no call toward the master, "
-        "no launch of another CTO"
+        "narrowing only: a CTO that reports to a master CTO; sends the master its "
+        "CTO-STATUS / CTO-QUESTION / CTO-BLOCKER line, never steers it, no launch of "
+        "another CTO"
     ),
     ROLE_AUDITOR: (
         "narrowing only: no cross-session messaging; file writes confined to test paths"
