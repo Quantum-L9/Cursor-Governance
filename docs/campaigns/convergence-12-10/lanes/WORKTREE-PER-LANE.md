@@ -20,15 +20,28 @@ lane start in a fresh worktree:
 
 ## Change
 
-One sentence, worded exactly as the brief gives it:
+One sentence. It is the brief's wording, with the governance scripts named by their
+absolute SSOT path (CTO ANSWER 2026-12-11 07:34Z, see below):
 
 > START EVERY LANE, including one received by CTO ASSIGN, in its own fresh worktree
-> branched from fetched origin/main via bash ops/scripts/agent_worktree_start.sh
-> --agent-id <id> --task-id <lane>; never reuse a previous lane's checkout; when make pr
-> or the L4 check refuses on dirt, commit your own paths, regenerate generated churn, park
-> your own scratch with ops/scripts/scratch_hold.py, and move your commits to a fresh
-> worktree by cherry-pick when the dirt is foreign; never stash, reset, delete dirty files
-> or bypass hooks.
+> branched from fetched origin/main via bash
+> "$HOME/.cursor-governance/ops/scripts/agent_worktree_start.sh" --agent-id <id>
+> --task-id <lane>, run from the lane repository; never reuse a previous lane's checkout;
+> when make pr or the L4 check refuses on dirt, commit your own paths, regenerate
+> generated churn, park your own scratch with "$HOME/.cursor-governance/.venv/bin/python"
+> "$HOME/.cursor-governance/ops/scripts/scratch_hold.py", and move your commits to a
+> fresh worktree by cherry-pick when the dirt is foreign; never stash, reset, delete dirty
+> files or bypass hooks.
+
+Path form (Codex P1, PR #2004 thread 4884539738; CTO ANSWER 07:34Z). The brief's
+relative `ops/scripts/...` paths exist only in a Cursor-Governance checkout. Both scripts
+take their target from the current directory: `agent_worktree_start.sh` via
+`git rev-parse --show-toplevel` (line 66) and `scratch_hold.py` via `WS` or the cwd
+(line 34). So for a consumer-repository lane the relative command finds no script, and
+changing into governance first would make a worktree of the wrong repository. The
+sentence therefore names both scripts under the sanctioned SSOT root `$HOME/.cursor-governance`
+(rule 06), the form the child prompt already uses for every governance script, and adds
+"run from the lane repository". No machine-specific path is used.
 
 | Where | What |
 |---|---|
@@ -71,6 +84,8 @@ Results on the lane worktree (base origin/main 33fb926c):
 |---|---|
 | `tests/ops/autonomy/test_cto_mode.py` | 152 passed |
 | `test_swarm_launch_seed_and_budget.py`, every `test_cto_mode_launch_spec_*.py`, every `test_lcto_pec_*.py`, `test_cto_protocol_cp.py`, `test_cto_fix_first*.py`, `test_auditor_launch_record.py`, `test_swarm_role_gate_launch.py`, `test_launch_record_fixture_isolation.py`, `test_cto_reports_to_master.py`, `test_auditor_commission_protocol.py`, `test_cto_mode_read_only_preauth.py`, `test_cto_mode_bounded_replanning.py`, `test_cto_paths_grant.py`, `test_g28_contracts_conformance_v2_rebind.py` | 553 passed |
+
+After the path-form revision, the same two sets re-ran together: 705 passed.
 
 No existing test was changed. The full suite is NOT RUN (gate). It belongs to CI.
 

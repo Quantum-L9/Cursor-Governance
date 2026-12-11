@@ -393,10 +393,13 @@ AUDIT_VERDICT_TEMPLATE = (
 # ASSIGN, after the ASSIGN line and outside the brief, so the brief's sha256 is unchanged.
 LANE_WORKTREE_START = (
     "START EVERY LANE, including one received by CTO ASSIGN, in its own fresh worktree "
-    "branched from fetched origin/main via bash ops/scripts/agent_worktree_start.sh "
-    "--agent-id <id> --task-id <lane>; never reuse a previous lane's checkout; when make pr "
-    "or the L4 check refuses on dirt, commit your own paths, regenerate generated churn, park "
-    "your own scratch with ops/scripts/scratch_hold.py, and move your commits to a fresh "
+    "branched from fetched origin/main via bash "
+    '"$HOME/.cursor-governance/ops/scripts/agent_worktree_start.sh" '
+    "--agent-id <id> --task-id <lane>, run from the lane repository; never reuse a previous "
+    "lane's checkout; when make pr or the L4 check refuses on dirt, commit your own paths, "
+    "regenerate generated churn, park your own scratch with "
+    '"$HOME/.cursor-governance/.venv/bin/python" '
+    '"$HOME/.cursor-governance/ops/scripts/scratch_hold.py", and move your commits to a fresh '
     "worktree by cherry-pick when the dirt is foreign; never stash, reset, delete dirty files "
     "or bypass hooks."
 )
