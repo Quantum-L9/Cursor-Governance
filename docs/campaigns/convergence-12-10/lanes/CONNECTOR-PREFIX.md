@@ -52,22 +52,27 @@ Read through Context7 from `/websites/code_claude` on 2026-12-10:
    approve every server. So the template allows nothing new. It records the
    limitation, and tests pin that no allow rule globs the server segment and
    that no observed non-Memory connector tool is approved.
-3. Named-prefix entries are unchanged.
+3. **Retired `mcp__L9-Memory__`.** It names no real surface (E4). Its allow and
+   deny entries were removed from the template, and `.claude/settings.json` was
+   regenerated with `reconcile_claude_settings.py --root <checkout> --skip-user`.
+   It was also dropped from `CONNECTOR_TOOL_PREFIXES`, `HOSTED_MEMORY_PREFIXES`
+   and `HOSTED_PREFIXES`, from the `test_memory_record_reuse_lanes.py` pins, and
+   from `account/README.md`. `test_perm_gh_makepr_gates.py`
+   (`test_no_existing_permission_was_loosened_or_removed`) forbids removing any
+   permission that existed at baseline b082b426. It now exempts exactly entries
+   under this one retired prefix and asserts that none come back. The CLI prefix
+   `mcp__claude_ai_L9-Memory__` is kept.
 
-## Open, routed to the CTO
+## CTO decisions (CTO ANSWER, 2026-12-10)
 
-- **Allow route.** A PreToolUse hook with matcher
-  `mcp__<uuid-regex>__(<exact allowed memory tools>)` returning
-  `permissionDecision: "allow"` is the only portable way to pre-approve the cloud
-  connector. It needs a new hook script, which is outside this lane's paths.
-- **Deny route.** Today the connector's admin tools (`memory_ingest`,
-  `memory_delete`, …) go undenied on cloud. Deny rules accept a full-name glob,
-  so `mcp__*__memory_ingest` and similar would close the gap. Only
-  memory_/graphiti_-specific names are eligible, never generic ones like
-  `search`. The exact deny set is pinned in
-  `environment/agents/adapters/claude-code/tests/test_memory_record_reuse_lanes.py`,
-  which is outside this lane's paths.
-- **Retiring `mcp__L9-Memory__`.** No surface has shown this form (E4).
+- **Q1, PreToolUse allow hook: NO.** It would be a new permission mechanism, and
+  the architecture is frozen. The allow-rule acceptance is met by the documented
+  limitation above, with its evidence.
+- **Q2, memory-specific deny globs: NO**, unless an existing deny rule is wrong
+  today without them. None is: the remaining deny rules name the CLI prefix,
+  which is a real surface. The cloud connector's admin tools are not denied by
+  any rule, and that is the same limitation as the allow rules.
+- **Q3, retire `mcp__L9-Memory__`: YES**, done in this lane (item 3 above).
 
 ## Verification
 
@@ -77,5 +82,7 @@ Read through Context7 from `/websites/code_claude` on 2026-12-10:
   `origin/main` @ `b5644737` and pass with the fix.
 - `tests/adapters/claude_code/test_capability_friction_contract.py`: allow-rule
   limitation and no-other-server tests.
-- `.claude/settings.json` was regenerated with `reconcile_claude_settings.py`.
-  The comment change does not project, so the committed file is unchanged.
+- `test_capability_friction_contract.py::test_retired_cloud_prefix_carries_no_permission_entry`
+  checks the template and the projected `.claude/settings.json`.
+- `.claude/settings.json` was regenerated through `reconcile_claude_settings.py`,
+  not edited by hand.

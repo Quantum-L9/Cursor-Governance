@@ -122,11 +122,24 @@ def test_the_make_pr_forms_are_allowed_and_were_not_before() -> None:
         assert entry not in after["deny"], entry
 
 
+#: The one authorized removal since BASELINE: every entry under the named cloud
+#: prefix of the Memory connector. No surface ever showed that prefix (the cloud
+#: host uses mcp__<connector-uuid>__), so its rules named no real tool; the CTO
+#: retired it (CONNECTOR-PREFIX, CTO answer 2026-12-10 Q3;
+#: docs/campaigns/convergence-12-10/lanes/CONNECTOR-PREFIX.md). Only entries with
+#: exactly this prefix are exempt, and none may come back.
+RETIRED_PREFIX = "mcp__L9-Memory__"
+
+
 def test_no_existing_permission_was_loosened_or_removed() -> None:
     before, after = _template(BASELINE)["permissions"], _template()["permissions"]
-    assert set(before["deny"]) <= set(after["deny"])
+    kept_deny = {e for e in before["deny"] if not e.startswith(RETIRED_PREFIX)}
+    kept_allow = {e for e in before["allow"] if not e.startswith(RETIRED_PREFIX)}
+    assert kept_deny <= set(after["deny"])
     assert set(before["deny"]).isdisjoint(after["allow"])
-    assert set(before["allow"]) <= set(after["allow"])
+    assert kept_allow <= set(after["allow"])
+    for key in ("allow", "deny"):
+        assert not [e for e in after[key] if e.startswith(RETIRED_PREFIX)], key
 
 
 def test_pretooluse_still_runs_merge_gate_and_the_execution_gate_on_bash() -> None:

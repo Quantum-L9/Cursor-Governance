@@ -1,16 +1,16 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+    "revision": "f45e1d3407ef0a21f407f4eb82ccff349b70a17a"
   },
   "components": [
     {
       "path": "projections/vocabulary.projection.json",
-      "projection_digest": "sha256:4db68420fd4b3502cb03e7ce0fa40816d7e0a4c2afceb04afbc94d24ba245260",
+      "projection_digest": "sha256:6f28ce5587a074c714ebdf858b3afe6dc99c65da392faefa1568456c76adfbeb",
       "receipt": "receipts/vocabulary.receipt.json",
-      "sha256": "sha256:9f8be1dc0d9da2a23ef34b5a6e3a9852c474fcdc900b51a108d7c993a73daea9",
+      "sha256": "sha256:dc6498532b703b2a3830f8290ec049a36e199dc0fe6ae457b97fd00a6bd00b54",
       "source_class": "vocabulary",
-      "source_digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
+      "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
@@ -123,10 +123,10 @@
     }
   ],
   "composed": {
-    "composition_digest": "sha256:a99e34502b982aacc0011f1e31e781bdabfb06715f361a39f810d3c4e7138bc0",
+    "composition_digest": "sha256:c2ff7939f47b40744bace22078bdbc7737310d309fa745020c7c962b4f745be7",
     "path": "composed.json",
     "receipt": "receipts/composed.receipt.json",
-    "sha256": "sha256:8cc7ff690bf037dd8ac8145995d138f231607a52648b31439e5c40654f6ae77e"
+    "sha256": "sha256:0a02ad8ccf7d73fc58d35b7de2386e892cbceff15a612f9744ccaf534bb58701"
   },
   "composition_profile": {
     "digest": "sha256:b5807ebc8cc2d4ddd918a42f527738fe16aff4eda9cfb1d46998a2a50297bb90",

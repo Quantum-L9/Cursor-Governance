@@ -729,17 +729,16 @@ def _memory_transport() -> str:
     return MEMORY_TRANSPORT
 
 
-#: The two tool-name prefixes of the account connector named `L9-Memory`
-#: (ledger D5). CLI: "Tools from connectors Claude Code fetches itself appear as
+#: The named tool-name prefix of the account connector `L9-Memory` (ledger D5).
+#: CLI: "Tools from connectors Claude Code fetches itself appear as
 #: mcp__claude_ai_<server>__<tool>" with spaces and punctuation other than '-'
-#: becoming '_' (code.claude.com/docs/en/permissions, docs/en/mcp).
-#: mcp__L9-Memory__ was recorded as the cloud form pending a proof step; no cloud
-#: session has shown it, and the observed cloud form is the opaque one below
-#: (OPAQUE_CONNECTOR_TOOL_RE). It is still recognized here because the template
-#: still carries it. Kept identical to
-#: settings.template.json and tests/adapters/claude_code/
-#: test_capability_friction_contract.py HOSTED_MEMORY_PREFIXES.
-CONNECTOR_TOOL_PREFIXES = ("mcp__claude_ai_L9-Memory__", "mcp__L9-Memory__")
+#: becoming '_' (code.claude.com/docs/en/permissions, docs/en/mcp). A named
+#: cloud form was recorded pending a proof step; no surface ever showed it, the
+#: observed cloud form is the opaque one below (OPAQUE_CONNECTOR_TOOL_RE), and it
+#: was retired (CONNECTOR-PREFIX). Kept identical to settings.template.json and
+#: tests/adapters/claude_code/test_capability_friction_contract.py
+#: HOSTED_MEMORY_PREFIXES.
+CONNECTOR_TOOL_PREFIXES = ("mcp__claude_ai_L9-Memory__",)
 
 #: The form actually observed on the hosted cloud surface (CONNECTOR-PREFIX,
 #: 2026-12-10). A claude.ai connector reaches a cloud session as
