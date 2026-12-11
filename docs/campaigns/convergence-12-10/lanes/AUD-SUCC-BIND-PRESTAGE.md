@@ -70,6 +70,23 @@ never contains "admitted". G29 rule R3 (`skills/l9-coding-agent/scripts/verify_c
 requires "admitted". The CTO has raised the fix with the master as a separate lane. This lane does
 not change the verifier.
 
+**Status (CTO ANSWER, 03:20Z):**
+- ADM-CANONICAL-FORM (#1959), the CG verifier fix for the canonical form, is ready and in the
+  master's merge path.
+- Foundation's `.github#360` rung is PASS for `auditor-execution@2`.
+- The final DOWNSTREAM_USABLE verdict at `.github` `8dfbd788` is pending. The binding stays on
+  HOLD until that verdict.
+- Currency at `8dfbd788` (checked 03:25Z, throwaway clone with all three patches and the record
+  uncommented): `.github` gained 1007 `semantics/` lines since `88f6f96c`, which add the
+  technical-coordination@2 / operating-plane@3 successors. The classifier still passes
+  `verify_bundle` and `material_change` for `auditor-execution@2`, and stops only at
+  `ADMISSION_AUTHORITY_NOT_ACCEPTED`. The staged bundle needs no regeneration.
+
+**Publication:** PR #1945 (head `e20b282d`) carries the spec, `rebind.patch` and the bundle. The
+two pin patches and Foundation's re-pin values are published as its stacked child PR (CTO ANSWER
+03:20Z, option b), because ADR-0052's footprint check admits no new file on an open PR without a
+grant. The child carries the patches whose sha256s are listed in §2.
+
 | F-AUD-EXEC row | File | Change |
 |---|---|---|
 | `auditor_mode.py` | `ops/autonomy/auditor_mode.py` | Docstrings name `@2` and ADR-046. **No code change.** `held_to_its_profile` (the G1 `VERIFIER_JUDGED_ANOTHER_BINDING` protection, AUD:97, AUD:104) compares against the binding's own `upstream.profile_ref`, so it follows the rebind unchanged. A verdict for `@1`, the coding agent's profile or any other ref stays BLOCKED (§3, "patch only"). |
