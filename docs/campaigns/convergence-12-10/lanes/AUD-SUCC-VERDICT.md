@@ -91,6 +91,36 @@ At merge, the obligation "verified skill evidence is REQUIRED at actual acceptan
 
 The third test makes the gap explicit. It will fail when the operator sets Cursor-Governance to `enforce` (or scopes merge authority), and that failure is the signal to delete it. `main` has no `SKILL_EVIDENCE_MISSING` code, so the first and third tests cannot pass there.
 
+## PR map
+
+The lane is one stack. It has six PRs because the ADR-0052 footprint check refuses a file outside a PR's existing scope, so each later file set is its own stacked child. Merge bottom-up.
+
+| PR | Branch (`agent/claude-code/…`) | Carries |
+|---|---|---|
+| #1920 | `AUD-SUCC-VERDICT` (base `main`) | `audit_verdict.py`, `merge_policy.py`, the schema, `SKILL.md`, the lane spec, `test_audit_verdict.py`, `test_merge_policy.py` |
+| #1930 | `AUD-SUCC-VERDICT-PROFILE` | closed branch 4: `references/swarm-auditor-profile.md` and its text test |
+| #1939 | `AUD-SUCC-VERDICT-FIXTURES` | CTO ANSWER fixture-only edits: `test_ready_check_revision_bound.py`, `test_campaign_pack.py`, `test_audit_verdict_evidence.py` |
+| #1941 | `AUD-SUCC-VERDICT-CNV25` | CNV-25a fixture-only edits: `test_audit_verdict_head_named_line_audit.py`, `test_audit_verdict_malformed_fail_audit.py`, `test_pr_p2_audit.py` |
+| #1942 | `AUD-SUCC-VERDICT-LIVENESS` | CTO ANSWER fixture-only edit: `test_cto_audit_liveness.py::test_audit_state_reads_pass_and_fail_at_the_live_head` |
+| #1943 | `AUD-SUCC-VERDICT-ENFORCE` | [merge-time proof tests](#proof-at-actual-acceptance-merge-time-pending-the-operators-mode-choice) and this map |
+
+**Red list by PR** (unique failing test ids in CI's full run):
+
+| PR | Head | Escalated, waiting on an operator ruling | Fixed by a PR higher in the stack |
+|---|---|---|---|
+| #1920 | `559ccd59` (Analyze, `make test-fast`) | 87 | 9: `test_audit_verdict_evidence` 1, `test_campaign_pack` 2, `test_ready_check_revision_bound` 2 (#1939); `head_named_line` 1, `malformed_fail` 1, `pr_p2` 1 (#1941); `test_cto_audit_liveness` 1 (#1942) |
+| #1930 | `58193b7c` | 87 | the same 9 |
+| #1939 | `f3fc8e0e` | 87 | 4 (#1941, #1942) |
+| #1941 | `8191f154` | 87 | 1 (#1942) |
+| #1942 | `cfa671dd` | 87 | none |
+
+The 87 escalated ids:
+- `test_merge_policy_audit_tests.py`: 67 ids (92 result lines). Auditor-authored; needs a gate-level route.
+- `test_supersede_verify.py`: 19 ids. Auditor-authored and outside the four granted files.
+- `test_w1_commissioning.py::test_w1_a_pass_with_all_required_evidence_verifies`: 1 id. The acceptance positive control.
+
+Their fixture-only changes are staged, uncommitted, in `.l9/cto/cnv25-auditor-fixtures.patch`. No red at any head falls outside these two columns.
+
 ## Decisions (lane-local)
 
 - **The schema stays `l9.audit-verdict/v1`.** `verification_pr` and `audit_evidence` are optional properties, added in place exactly as lane A4 added `closures`, `audit_tests` and `obligations`. Every v1 record validates unchanged, so a breaking version is not warranted. The existing exact-record test (`test_a_pass_line_parses_into_a_schema_valid_record`) still passes unmodified.
