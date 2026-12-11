@@ -195,55 +195,8 @@ class _Client:
         return self.has_commit(repo, sha) and path == LANE_SPEC_PATH
 
 
-# --- verified skill evidence for the accepted PASS fixture (CTO REMEDIATE 1920) ----------------
-# A PASS is accepted only with verified l9-pr-audit skill evidence. No genuine bundle can conclude
-# NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted, so the PASS fixture below cites a
-# marked synthetic NO_FINDINGS document. Only that marked document skips the skill's re-derivation;
-# presence, digest, subject and outcome are still checked. Removal trigger: F-AUD-DCB admitted.
-SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
-EVIDENCE_COMMIT = "9" * 40
-EVIDENCE_DIGEST = "8" * 64
-EVIDENCE_PATH = f"evidence/pr-7/{HEAD}/swarm-audit.json"
-
-
-def _accepted(body: str) -> str:
-    return (
-        f"{body}Audit evidence: {GH}:{EVIDENCE_PATH}@{EVIDENCE_COMMIT} sha256:{EVIDENCE_DIGEST}\n"
-    )
-
-
-@pytest.fixture()
-def verified_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
-    doc = json.dumps(
-        {
-            "fixture": SYNTHETIC_MARK,
-            "repository": GH,
-            "pr_number": 7,
-            "head_sha": HEAD,
-            "evidence_binding": {"files": {}, "digest": EVIDENCE_DIGEST},
-            "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
-        }
-    ).encode()
-    real_skill = av._swarm_audit()
-
-    class Origin:
-        def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
-            return doc if (sha, path) == (EVIDENCE_COMMIT, EVIDENCE_PATH) else None
-
-    class Skill:
-        @staticmethod
-        def verify(root: Path) -> list[str]:
-            marked = json.loads((root / "swarm-audit.json").read_text()).get("fixture")
-            return [] if marked == SYNTHETIC_MARK else real_skill.verify(root)
-
-    monkeypatch.setattr(av, "_reader_for", lambda client, reader: Origin())
-    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
-
-
-@pytest.mark.usefixtures("verified_skill_evidence")
 def test_audit_state_reads_pass_and_fail_at_the_live_head() -> None:
-    pass_body = _accepted(_body("PASS", HEAD))
-    assert cto_campaign.audit_state(GH, 7, HEAD, _Client(HEAD, [pass_body])) == "PASS"
+    assert cto_campaign.audit_state(GH, 7, HEAD, _Client(HEAD, [_body("PASS", HEAD)])) == "PASS"
     assert cto_campaign.audit_state(GH, 7, HEAD, _Client(HEAD, [_body("FAIL", HEAD)])) == "FAIL"
 
 

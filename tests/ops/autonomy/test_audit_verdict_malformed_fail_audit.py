@@ -30,10 +30,6 @@ _spec.loader.exec_module(_harness)
 av = _harness.av
 GH, PR, HEAD, OLD = _harness.GH, _harness.PR, _harness.HEAD, _harness.OLD
 _comment, _verdict, FakeClient = _harness._comment, _harness._verdict, _harness.FakeClient
-# CNV-25 fixture-only exception (CTO REMEDIATE 1920): a PASS is accepted only with verified skill
-# evidence, so PASS fixtures cite the harness's synthetic NO_FINDINGS evidence and the harness's
-# synthetic-evidence fixture is bound here. Removal trigger: F-AUD-DCB admitted.
-_synthetic_skill_evidence = _harness._synthetic_skill_evidence
 
 
 def _malformed_fail(sha: str, body_rest: str) -> str:
@@ -50,7 +46,7 @@ def _malformed_fail(sha: str, body_rest: str) -> str:
 )
 def test_a_malformed_fail_at_the_head_after_a_pass_is_not_a_pass(body_rest: str) -> None:
     comments = [
-        _comment(_verdict("PASS", extra=_harness.ACCEPT), cid=101, at="2030-01-01T00:00:00Z"),
+        _comment(_verdict("PASS"), cid=101, at="2030-01-01T00:00:00Z"),
         _comment(_malformed_fail(HEAD, body_rest), cid=102, at="2030-01-01T01:00:00Z"),
     ]
     result = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
@@ -60,7 +56,7 @@ def test_a_malformed_fail_at_the_head_after_a_pass_is_not_a_pass(body_rest: str)
 def test_a_malformed_fail_at_an_old_head_does_not_block_a_pass_at_the_head() -> None:  # control
     comments = [
         _comment(_malformed_fail(OLD, "no auditor\n"), cid=101, at="2030-01-01T00:00:00Z"),
-        _comment(_verdict("PASS", extra=_harness.ACCEPT), cid=102, at="2030-01-01T01:00:00Z"),
+        _comment(_verdict("PASS"), cid=102, at="2030-01-01T01:00:00Z"),
     ]
     record = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
     assert isinstance(record, av.VerdictRecord) and record.passed

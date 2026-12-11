@@ -9,8 +9,6 @@ GitHub reads are faked.
 
 from __future__ import annotations
 
-import json
-import re
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -22,7 +20,6 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "scripts"))
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
-import audit_verdict as av  # noqa: E402
 import campaign_pack  # noqa: E402
 import core_contract  # noqa: E402
 import cto_campaign  # noqa: E402
@@ -45,64 +42,6 @@ def _lane_spec_is_published(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-# --- verified skill evidence for accepted PASS fixtures (CTO REMEDIATE 1920) -------------------
-# A PASS is accepted only with verified l9-pr-audit skill evidence. No genuine bundle can conclude
-# NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted, so these PASS fixtures cite a
-# marked synthetic NO_FINDINGS document. Only that marked document skips the skill's re-derivation;
-# presence, digest, subject and outcome are still checked. Removal trigger: F-AUD-DCB admitted.
-SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
-EVIDENCE_COMMIT = "9" * 40
-EVIDENCE_DIGEST = "8" * 64
-_SYNTHETIC_PATH = re.compile(r"evidence/pr-(?P<pr>[0-9]+)/(?P<head>[0-9a-f]{40})/swarm-audit\.json")
-
-
-def _evidence_line(pr: int, head: str) -> str:
-    return (
-        f"Audit evidence: {REPO}:evidence/pr-{pr}/{head}/swarm-audit.json@{EVIDENCE_COMMIT} "
-        f"sha256:{EVIDENCE_DIGEST}"
-    )
-
-
-class _SyntheticOrigin:
-    def __init__(self, fallback: Any) -> None:
-        self.fallback = fallback
-
-    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
-        match = _SYNTHETIC_PATH.fullmatch(path)
-        if sha == EVIDENCE_COMMIT and match:
-            return json.dumps(
-                {
-                    "fixture": SYNTHETIC_MARK,
-                    "repository": repo,
-                    "pr_number": int(match["pr"]),
-                    "head_sha": match["head"],
-                    "evidence_binding": {"files": {}, "digest": EVIDENCE_DIGEST},
-                    "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
-                }
-            ).encode()
-        return None if self.fallback is None else self.fallback.file_bytes(repo, sha, path)
-
-
-@pytest.fixture(autouse=True)
-def _synthetic_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
-    real_skill = av._swarm_audit()
-
-    class Skill:
-        @staticmethod
-        def verify(root: Path) -> list[str]:
-            doc = json.loads((root / "swarm-audit.json").read_text())
-            return [] if doc.get("fixture") == SYNTHETIC_MARK else real_skill.verify(root)
-
-    def reader_for(client: Any, reader: Any) -> Any:
-        fallback = reader if reader is not None else client
-        return _SyntheticOrigin(
-            fallback if callable(getattr(fallback, "file_bytes", None)) else None
-        )
-
-    monkeypatch.setattr(av, "_reader_for", reader_for)
-    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
-
-
 def _pass(head: str, *, pr: int = PR, comment_id: int = 10) -> dict[str, Any]:
     body = "\n".join(
         [
@@ -111,7 +50,6 @@ def _pass(head: str, *, pr: int = PR, comment_id: int = 10) -> dict[str, Any]:
             "Auditor: auditor-revbound",
             f"Lane spec: {LANE_SPEC}",
             f"Required CI at {head}: {len(CONTEXTS)}/{len(CONTEXTS)} success",
-            _evidence_line(pr, head),
         ]
     )
     return {
