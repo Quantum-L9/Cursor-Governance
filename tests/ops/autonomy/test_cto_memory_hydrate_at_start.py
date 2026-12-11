@@ -1,4 +1,4 @@
-"""Every launched CTO, coding agent and auditor hydrates memory before acting.
+"""Every launched CTO, coding agent and auditor hydrates memory first, then keeps using it.
 
 Operator directive 2026-12-11 (governance/cto-mode/MODE.yaml
 invariants.memory_hydrate_at_start): "campaign packs must become obsolete"; resume comes
@@ -61,8 +61,9 @@ def test_the_rendered_prompt_makes_hydrate_the_mandatory_first_step(role: str) -
     rule = _rule(ROLES[role]())
     assert '"campaign packs must become obsolete"' in rule
     assert 'this supersedes "FIRST ACTION" in FIRST ACTION, ROLE REGISTRATION above' in rule
-    assert "Your mandatory first step" in rule
-    assert "call memory_hydrate on the account's L9 memory connector" in rule
+    assert "your mandatory first step" in rule
+    assert "Use the account's L9 memory connector in five mandatory steps" in rule
+    assert "call memory_hydrate with namespaces" in rule
     assert "plus cursor-governance" in rule
     assert "task = the campaign resume task" in rule
     assert "consume the result before acting" in rule
@@ -70,12 +71,74 @@ def test_the_rendered_prompt_makes_hydrate_the_mandatory_first_step(role: str) -
     assert "cite the record ids" in rule
 
 
+#: CTO DIRECTIVE (master M-DIR-ALL-28): the five memory steps every role's rule carries.
+FIVE_STEPS = (
+    "(1) START: your mandatory first step",
+    "(2) BEFORE EVERY DECISION, DESIGN OR FIX",
+    "call memory_search across",
+    "cursor-governance and dot-github",
+    "memory_graph_search or memory_graph_semantic_search",
+    "(3) Call memory_record_reuse whenever a retrieved record changes or confirms an action",
+    "(4) Write one atomic memory_write_agent per confirmed lesson, root cause, rejected"
+    " approach or decision",
+    "memory_class insight, constraint or decision",
+    "tags agent:<id>, campaign:<id> and one topic tag",
+    "searching first",
+    "(5) LANE CLOSE: call memory_synthesize_procedures over the lane's insight records",
+    '"memory: hydrate <receipt>, reuse <n>, writes <n>"',
+)
+SNAPSHOT = (
+    "CTO STATE SNAPSHOTS",
+    "idempotency key <campaign>:<topic>:<UTC ts>",
+    "referencing the prior snapshot's record id, never with supersedes",
+)
+
+
+@pytest.mark.parametrize("step", FIVE_STEPS)
 @pytest.mark.parametrize("role", sorted(ROLES))
-def test_memory_stays_evidence_and_a_failed_hydrate_blocks_nothing_else(role: str) -> None:
+def test_the_rule_carries_all_five_memory_steps(role: str, step: str) -> None:
+    rule = _rule(ROLES[role]())
+    assert "you didn't instruct agents to enable memory components and use them at all" in rule
+    assert step in rule
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_the_five_steps_are_in_order(role: str) -> None:
+    rule = _rule(ROLES[role]())
+    marks = [rule.index(f"({n}) ") for n in range(1, 6)]
+    assert marks == sorted(marks)
+
+
+@pytest.mark.parametrize("token", SNAPSHOT)
+@pytest.mark.parametrize("role", ["cto", "lcto-pec-sub-cto"])
+def test_cto_prompts_carry_state_snapshots(role: str, token: str) -> None:
+    assert token in _rule(ROLES[role]())
+
+
+@pytest.mark.parametrize("role", ["coding-agent", "auditor"])
+def test_pool_prompts_carry_no_cto_state_snapshot(role: str) -> None:
+    assert "CTO STATE SNAPSHOTS" not in _rule(ROLES[role]())
+
+
+@pytest.mark.parametrize(
+    ("role", "status"),
+    [
+        ("coding-agent", "Your CTO-STATUS: ready-to-merge carries the evidence line"),
+        ("auditor", "Your CTO-STATUS: audited carries the evidence line"),
+        ("cto", "Every CTO-STATUS for a merged lane carries the evidence line"),
+        ("lcto-pec-sub-cto", "Every CTO-STATUS for a merged lane carries the evidence line"),
+    ],
+)
+def test_the_lane_closing_status_carries_the_evidence_line(role: str, status: str) -> None:
+    assert status in _rule(ROLES[role]())
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_memory_stays_evidence_and_a_failed_call_blocks_nothing_else(role: str) -> None:
     rule = _rule(ROLES[role]())
     assert "Memory is evidence, never authority" in rule
     assert "memory UNKNOWN and blocks nothing else" in rule
-    assert "never reroute it through the operator CLI or a memory write" in rule
+    assert "never reroute it through the operator CLI" in rule
 
 
 @pytest.mark.parametrize("role", sorted(ROLES))
@@ -115,4 +178,12 @@ def test_the_contract_invariant_records_the_directive() -> None:
     assert '"campaign packs must become obsolete"' in rule
     assert 'supersedes "FIRST ACTION"' in rule
     assert "memory_hydrate" in rule
+    assert "M-DIR-ALL-28" in rule
+    for tool in (
+        "memory_search",
+        "memory_record_reuse",
+        "memory_write_agent",
+        "memory_synthesize_procedures",
+    ):
+        assert tool in rule
     assert "CANONICAL_LAW §8.9 (SessionStart is health-only) is unchanged" in rule

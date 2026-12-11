@@ -26,7 +26,26 @@ Context: operator 2026-12-11, "campaign packs must become obsolete"; resume must
 memory, not packs. Precedent: #2010 (UPWARD SEND IS MANDATORY,
 `tests/ops/autonomy/test_cto_upward_send.py`).
 
+## CTO DIRECTIVE (same lane, received 2026-12-11)
+
+Per master M-DIR-ALL-28, operator verbatim: "you didn't instruct agents to enable memory
+components and use them at all - but you should - that's why we built it". The appended
+rule carries five steps, not only hydrate-first: (1) `memory_hydrate` at start, acted on;
+(2) `memory_search` across the lane repositories, cursor-governance and dot-github before
+every decision, design or fix (cross-repository: `memory_graph_search` /
+`memory_graph_semantic_search`); (3) `memory_record_reuse` when a record changes or
+confirms an action; (4) one atomic `memory_write_agent` per confirmed lesson, root cause,
+rejected approach or decision (insight/constraint/decision; tags agent:<id>,
+campaign:<id>, <topic>), searching first; (5) `memory_synthesize_procedures` at lane close.
+CTO prompts also carry cto-state snapshots (idempotency key <campaign>:<topic>:<UTC ts>,
+referencing the prior record, never `supersedes`). Lane-closing CTO-STATUS carries
+"memory: hydrate <receipt>, reuse <n>, writes <n>". All five steps are pinned per role.
+
 ## Builder decisions (lane-local)
+
+- The evidence line sits on each role's lane-closing status: ready-to-merge (coding agent),
+  audited (auditor), a merged lane (CTO, sub-CTO). Snapshots are in the CTO and /lcto-pec
+  sub-CTO prompts only.
 
 - Rule title `MEMORY HYDRATE AT START`, appended as the last line of each of the four
   prompts. It supersedes "FIRST ACTION" in FIRST ACTION, ROLE REGISTRATION by name; role
