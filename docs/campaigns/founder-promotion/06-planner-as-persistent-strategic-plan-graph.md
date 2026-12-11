@@ -1,3 +1,5 @@
+Status: founder strategy conversation notes. Non-normative; not a governing source. Authority: CANONICAL_LAW.md, AGENTS.md, and the Quantum-L9/.github semantics.
+
 Bottom Line: Exactly. Today’s one-hour planning exercise should eventually disappear. The Planner maintains a continuously evolving strategic plan graph, and you contribute new intent, make consequential decisions and change direction when necessary.
 
 The planning PR was essentially a manually constructed snapshot of what the Planner should maintain continuously.

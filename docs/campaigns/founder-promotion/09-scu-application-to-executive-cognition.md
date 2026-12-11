@@ -1,3 +1,7 @@
+Status: founder strategy conversation notes. Non-normative; not a governing source. Authority: CANONICAL_LAW.md, AGENTS.md, and the Quantum-L9/.github semantics.
+
+> **Placement:** the text below proposes `docs/roadmap/Strategic-Capability-Utilization/07-scu-executive-cognition-and-strategic-steering.md` as its eventual home in the SCU roadmap. That path is a proposal and was not created here; this file stays in the founder-promotion series until a governed change places it.
+
 Bottom Line: This belongs in the Strategic Capability Utilization roadmap as a concrete application of SCU to executive cognition, not as a scheduled ChatGPT task. I’ve paused the timer.
 
 I reviewed PR #1877, including the locked SCU architecture. The following extends its application without introducing another primitive, Node or competing orchestration mechanism.

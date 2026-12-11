@@ -1,3 +1,5 @@
+Status: founder strategy conversation notes. Non-normative; not a governing source. Authority: CANONICAL_LAW.md, AGENTS.md, and the Quantum-L9/.github semantics.
+
 Bottom Line: Today exposed the missing responsibility in Founder Promotion. The Chief of Staff cannot simply be available to answer Master CTO’s questions. It must independently observe execution, evaluate alignment with strategic intent and initiate corrective steering.
 
 Otherwise, we eliminate you as the message relay but retain the need for you as the supervisor.

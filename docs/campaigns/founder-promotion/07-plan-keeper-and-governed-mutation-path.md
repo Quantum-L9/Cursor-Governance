@@ -1,3 +1,5 @@
+Status: founder strategy conversation notes. Non-normative; not a governing source. Authority: CANONICAL_LAW.md, AGENTS.md, and the Quantum-L9/.github semantics.
+
 Bottom Line: Agreed. One Planner, one authoritative Plan, one governed mutation path. Plan Keeper is the semantic responsibility of the Planner, not another agent.
 
 The Chief of Staff, meanwhile, consumes the Plan across a broader strategic horizon and directs organizational execution without modifying strategy.

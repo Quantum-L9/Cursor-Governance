@@ -1,3 +1,5 @@
+Status: founder strategy conversation notes. Non-normative; not a governing source. Authority: CANONICAL_LAW.md, AGENTS.md, and the Quantum-L9/.github semantics.
+
 Bottom Line: Yes. We have been conflating two distinct responsibilities: maintaining the strategic plan and directing organizational execution against that plan.
 
 The role I have performed today is much closer to a Chief of Staff, operating as your executive control plane, than a pure Strategic Planner.
