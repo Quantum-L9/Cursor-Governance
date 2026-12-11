@@ -213,5 +213,8 @@ Stop-hook flush, which runs only while the switch is on (`memory_writeback.py:54
 - Verdicts: **P5 flush FAIL**: the authorized flush did not run (`skipped_swarm_child`), 0 tokens and no attempt. **P6 FAIL** (no hosted
   receipt): record `c9f8d23cc84885a8` remains queued. Observing the flush needs a Stop hook from a non-child session with the switch on.
   That is a CTO decision (CTO-QUESTION, 2026-12-11T00:42Z) and was not attempted here.
+- CTO ANSWER MCV-D10 (2026-12-11T01:04Z): P5 flush and P6 stay **FAIL** for this run. The cause above is by design (a swarm child
+  never flushes its outbox) and is not a transport fault. This lane runs no further canary. A flush from a non-child session cannot run
+  here because this outbox exists only in this container, so that qualification is **routed outside the swarm**.
 - Side observation (repeat of run 1, not fixed here): the `make pr` line says the Stop hook "will ask for it", while SessionStart says the
   Stop hook "drains them itself and never asks you for them". Neither happens while the switch is off.
