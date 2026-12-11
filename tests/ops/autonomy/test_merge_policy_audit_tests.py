@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -38,6 +39,61 @@ PYPROJECT = (
 )
 
 
+# --- CNV-25 fixture-only exception (CTO REMEDIATE 1920) ----------------------------------------
+# A PASS is accepted only with verified l9-pr-audit skill evidence. No genuine bundle can conclude
+# NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted, so the PASS fixture cites a marked
+# synthetic NO_FINDINGS document. Only that marked document skips the skill's re-derivation;
+# presence, digest, subject and outcome are still checked. This file's subject is the audit-test
+# re-read. Removal trigger: F-AUD-DCB admitted and bound.
+SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
+EVIDENCE_COMMIT = "9" * 40
+EVIDENCE_DIGEST = "8" * 64
+EVIDENCE_PATH = f"evidence/pr-{PR}/{HEAD}/swarm-audit.json"
+EVIDENCE_LINE = f"Audit evidence: {REPO}:{EVIDENCE_PATH}@{EVIDENCE_COMMIT} sha256:{EVIDENCE_DIGEST}"
+SYNTHETIC_DOC = json.dumps(
+    {
+        "fixture": SYNTHETIC_MARK,
+        "repository": REPO,
+        "pr_number": PR,
+        "head_sha": HEAD,
+        "evidence_binding": {"files": {}, "digest": EVIDENCE_DIGEST},
+        "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
+    }
+).encode()
+
+
+class _SyntheticOrigin:
+    """Serves the synthetic document; every other read goes to the test's own reader."""
+
+    def __init__(self, fallback: Any) -> None:
+        self.fallback = fallback
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        if sha == EVIDENCE_COMMIT and path == EVIDENCE_PATH:
+            return SYNTHETIC_DOC
+        return None if self.fallback is None else self.fallback.file_bytes(repo, sha, path)
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    real_skill = av._swarm_audit()
+
+    class Skill:
+        @staticmethod
+        def verify(root: Path) -> list[str]:
+            doc = json.loads((root / "swarm-audit.json").read_text())
+            return [] if doc.get("fixture") == SYNTHETIC_MARK else real_skill.verify(root)
+
+    def reader_for(client: Any, reader: Any) -> Any:
+        fallback = reader if reader is not None else client
+        return _SyntheticOrigin(
+            fallback if callable(getattr(fallback, "file_bytes", None)) else None
+        )
+
+    monkeypatch.setattr(av, "_reader_for", reader_for)
+    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
+
+
 @pytest.fixture(autouse=True)
 def _lane_spec_is_published(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
@@ -54,6 +110,7 @@ def _verdict(*tests: tuple[str, str]) -> dict[str, Any]:
         "Auditor: auditor-1",
         f"Required CI at {HEAD}: 1/1 success",
         f"Lane spec: {REPO}:docs/campaigns/a4.md@{'f' * 40}",
+        EVIDENCE_LINE,
         "",
         "Audit tests:",
         *[f"- {path} sha256:{sha}" for path, sha in tests],
