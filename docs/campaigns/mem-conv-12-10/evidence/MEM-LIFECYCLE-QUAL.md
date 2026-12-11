@@ -21,7 +21,7 @@ This is run 3. It is a resumed container: session `2f6400f8-c996-5f98-8ade-b6d9b
 
 | Row | Run 1 (CG#1903) | Run 2 (CG#1926) | Run 3 (this file) |
 |---|---|---|---|
-| F0 resumed | — | — | **PASS**: both resumed SessionStarts reported `health=OK`; 3.4.7 in both venvs; no UNBOUND. The in-flight race was not exercised (deps had nothing to install) |
+| F0 resumed | — | — | **PASS** (this container): both resumed SessionStarts reported `health=OK`; 3.4.7 in both venvs; no UNBOUND. The in-flight race was not exercised (deps had nothing to install). A second container (relayed by the CTO, `main@b181066`) reported a correct UNBOUND for a stale workspace pin, with a non-converging heal; see below |
 | F0 fresh | — | **FAIL**: `health=UNBOUND` at 3.4.5, 6 s before session-deps installed 3.4.7 | **GAP**: needs a fresh container; supplied by the next fresh Memory launch |
 | S7 | **FAIL**: token refused, `close_incomplete` | **PASS (write half)**; tags/read-back GAP (CNV-6) | **PASS (write half)**: `closed_canonically`, hosted continuation `398d47e1-…`, close op `f7413376-…`; tags/class/read-back GAP (CNV-6) |
 | S5 | **PASS (refusal path)** | **PASS**: 1 discovery + 1 token request | **PASS**: 1 issuer discovery + 1 token request in one process, reused for both writes |
@@ -77,6 +77,43 @@ install-lock wait (`:706`) and the drift heal like discovery order 5 (`$HOME/.cu
 order CG#1948 intends. It is not the workspace venv that CG#1926 recorded on resume.
 
 Verdict: **PASS**. SessionStart reported `health=OK` on both resumes, at 3.4.7, with no UNBOUND.
+
+### F0 resumed — second container, relayed by the CTO (not observed in this session)
+
+CTO NOTE, 2026-12-11T03:04:21Z, from session_01X2K62JGXC5EbPGMKJzDqH8. That CTO session resumed at 03:04Z on SSOT
+`main@b181066` (which contains CG#1948) and SessionStart printed:
+
+```text
+health=UNBOUND (package version 3.4.5 does not match expected 3.4.7 in /home/user/Cursor-Governance/.venv/bin/python; environment heal on /home/user/Cursor-Governance: healed; after heal: package version 3.4.5 does not match expected 3.4.7 ...)
+```
+
+The CTO observed that the cause is in its own workspace checkout: it is detached at `e40d943c`, whose `pyproject.toml` pins
+`l9-graphite-memory==3.4.5`, while `origin/main` pins 3.4.7. This session did not observe the case; it is recorded as relayed
+evidence and classified from the code.
+
+Classification (rules/95):
+
+- **The UNBOUND is correct, fail-closed.** The expected version comes from the manifest beside the imported `runtime_binding`
+  (`ops/memory/runtime_binding.py:53-54`, `DEFAULT_MANIFEST_PATH = _REPO_ROOT / "ops/config/memory-binding.json"`). The hook
+  imports `ops.memory` from the SSOT first (`environment/agents/adapters/claude-code/memory/memory_bridge.py:49`), so the contract is
+  the SSOT's 3.4.7. A 3.4.5 runtime does not satisfy it. Reading the pin from the stale workspace instead would bind memory to a
+  release the governance tree no longer supports.
+- **Product defect, introduced by CG#1948: the heal cannot converge.** The heal's premise is a sync "against the lock that produced
+  the manifest" (`ops/memory/environment_heal.py:4-9`). CG#1948's `_venv_governance_root` (`ops/memory/runtime_binding.py:516-533`)
+  gives a root to *any* governance checkout's `.venv`, including a checkout whose `uv.lock` pins a different version. That makes the
+  candidate healable (`:651`), and the heal (`:749`) runs `ensure_uv_environment.sh <workspace> apply`. That syncs the workspace
+  venv back to its own 3.4.5 lock: reported `healed`, then still 3.4.5, inside the SessionStart budget. Before CG#1948 a pinned
+  candidate was never healed, so this extra non-converging sync is new. Its effect is wasted SessionStart time and a resync of
+  the consumer venv to its own lock; the verdict itself stays correct. Raised as a CTO-QUESTION, not fixed here.
+- **Upstream cause: the stale pin.** `L9_MEMORY_INTERPRETER` names the workspace venv, not `$HOME/.cursor-governance/.venv`. As
+  traced in the MEM-PROBE-ORDER lane spec, the value comes from the per-workspace `settings.local.json`
+  (`environment/agents/adapters/claude-code/overlay_hosted_settings_env.py:93`). `bind_memory_interpreter.sh:24-35` re-proves a
+  prior pin first and keeps it while it proves, and `memory_prefetch.py` reads the session env in parallel with that rebind. Why
+  that container held the workspace pin is **UNKNOWN** from here (its files are not in this container).
+
+Effect on the rows and issues: this case reproduces the #1938 / #1922 failure mode (a stale workspace pin gives UNBOUND) on main
+`b181066`. F0 resumed stays PASS for *this* container's observation, but it does not generalize to a container whose workspace
+checkout is behind the pin. None of #1938, #1932, #1922 or #1909 is closed.
 
 ### F0 fresh — GAP
 
