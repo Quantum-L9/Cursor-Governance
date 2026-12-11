@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 Deep-audit the exact current heads of one or more pull requests against the target repository's actual architecture and operational law. Use a deterministic adversarial census plus bounded LLM judgment to actively falsify material positive conclusions. Produce an evidence-complete, revision-bound audit that a downstream remediation agent can act on without repeating basic discovery.
 
-The audited repository is read-only. This skill may create local audit artifacts and the requested ZIP, but it never edits, pushes, comments on, closes, or merges audited PRs.
+The audited repository is read-only. This skill may create local audit artifacts and the requested ZIP, but it never edits, pushes, comments on, closes, or merges audited PRs. The one contribution it makes is the `swarm-auditor` profile's own verification PR (lifecycle steps Realize and Publish below). That PR sits on the auditor's own branch, is published only through the sanctioned publication path within the commission, and never alters the audited PR.
 
 ## Ownership boundary
 
@@ -117,22 +117,86 @@ lane reproduces it.
 
 ## Profiles
 
-The workflow above is the `deep-audit` profile and is unchanged. The `swarm-auditor` profile
-reuses its deterministic, read-only machinery (change census, deterministic closure, mutation
-probes, the five beyond-CI probes) for one PR head in one process and one session, through
-`scripts/swarm_audit.py run` / `verify`. Load
-[references/swarm-auditor-profile.md](references/swarm-auditor-profile.md) before using it.
-Its conflicts with the CTO swarm auditor role are resolved as follows:
+The skill has two profiles over the same deterministic, read-only machinery (AUD:231-244).
+
+| | `deep-audit` | `swarm-auditor` (CTO Auditor) |
+|---|---|---|
+| Use | ordinary read-only PR audits and remediation handoffs | an Auditor commissioned by a CTO |
+| Canonical binding | required (law 28) | required: Bind, pending F-AUD-DCB (below) |
+| Registered Auditor commission | not required | required |
+| Read-only assessment | yes | yes |
+| Semantic lanes | existing lane + verifier topology | one auditor owns all judgment |
+| Verification contribution PR | never | when findings require one, within the commission |
+| Output | `audit.json` + remediation contract | evidence bundle, verification PR, verdict |
+
+The workflow above is the `deep-audit` profile. It is preserved unchanged (AUD:231-233, AUD:481).
+The `swarm-auditor` profile is the canonical CTO Auditor execution profile (AUD:152-162,
+AUD:482): [references/swarm-auditor-profile.md](references/swarm-auditor-profile.md) owns its
+procedure. Load that file before running any lifecycle step.
+
+### Swarm-auditor lifecycle (AUD:183-229)
+
+The skill owns the whole lifecycle. Each step names its owner and the evidence it leaves.
+
+1. **Bind** (AUD:187-189). Bind the commission, exact revision, scope and canonical authority.
+   - **Commission:** the session's role record and an ACTIVE `/auditor` mode. The script
+     records `bind.commission: NOT_EVALUATED`, because it holds no authority to check either.
+   - **Revision and scope:** the frozen snapshot (`collect_snapshot.py`) and the CTO assignment.
+   - **Canonical authority:** **pending coordinate F-AUD-DCB.** The PR Audit domain-consumer
+     binding does not exist in `Quantum-L9/.github` yet. No binding is assumed, and the legacy
+     `pr-audit@1` binding is not a fallback (AUD:114, AUD:148). The bundle records
+     `bind.canonical_authority: PENDING` and the conclusion keeps the blocker `bind:F-AUD-DCB`.
+     So until that coordinate is admitted, no swarm conclusion is `NO_FINDINGS`, and no
+     global-law citation is `CONFIRMED`.
+2. **Discover** (AUD:193-195). Run `scripts/swarm_audit.py run` on the frozen head. It produces
+   the census, deterministic closure, the five beyond-CI probes and composition obligations. The
+   auditor then reads the repository-local law the change answers to. The run is read-only
+   (AUD:227-229).
+3. **Falsify** (AUD:199-201). The bundle lists every item its machinery could not close in
+   `judgment.owed`. The auditor discharges each one in its own session: counterexamples, base
+   re-runs, CI causality and ingress traces. It then records a disposition for each owed item
+   (`PASS`, `FINDING` or `UNKNOWN`) and binds the record with `swarm_audit.py conclude`. Read-only
+   helpers may gather evidence, but they never decide a disposition (AUD:244).
+4. **Realize** (AUD:205-207). For each `FINDING` that an executable check can show, the auditor
+   writes a correctness criterion on its own verification branch. The criterion fails on the
+   defective head; that failure is the negative witness (AUD:364). No skip, `xfail` or disabled
+   check is allowed (AUD:314).
+5. **Publish** (AUD:211-213, AUD:254-314). The auditor publishes its own stacked PR against the
+   producer branch through `PR_REMEDIATE=0 make pr`.
+   - The PR may be published while red, and is never merge-ready while red.
+   - The auditor never pushes to the producer branch. It never changes product code or
+     verification enforcement, and never approves or merges its own PR.
+   - Publication authority belongs to the existing role, commission and publication machinery
+     (`ops/autonomy/session_role.py`, `ops/autonomy/first_publication_gate.py`), not to this
+     skill. A refusal is a CTO-BLOCKER, never a bypass.
+   - An audit with no confirmed finding publishes no PR (AUD:260).
+6. **Verify** (AUD:217-219). On each new producer head, return to Discover; a bundle for an
+   older head is stale. Then check three things:
+   - the unchanged criteria pass on the corrected candidate (the positive witness, AUD:365);
+   - the criteria are present, active and not weakened (AUD:366);
+   - combined behavior holds, read from the CTO combined proof (Conflict C).
+7. **Conclude** (AUD:223-225). The bundle's `conclusion` holds the audit's own outcome:
+   `FINDINGS`, `UNRESOLVED` or `NO_FINDINGS`. `evidence_binding.digest` binds the subject and
+   every bundle file into one evidence reference.
+   - The verdict travels to the CTO through the existing `AUDIT PASS|FAIL` transport, whose
+     grammar `ops/autonomy/audit_verdict.py` owns (AUD:372-386). The verdict cites that digest.
+   - The skill never reports a clean outcome while a blocker remains.
+   - A self-report that the skill ran is not proof that it ran (AUD:370). `swarm_audit.py
+     verify` re-derives the bundle.
+
+### Swarm-auditor conflicts with the deep workflow
 
 - **A, delegation.** The swarm profile never spawns semantic lanes or an independent verifier.
-  Its output is labelled `topology: single-auditor` and never claims independent-verifier
-  evidence. `swarm_audit.py verify` rejects a bundle that does, and `assemble_audit.py` refuses
-  to assemble a swarm bundle into `audit.json`.
-- **B, mutation.** The audit phase stays read-only: no git or GitHub command, no write outside
-  its output directory. Writing failing tests is the auditor role's separate realization phase.
+  - Its output is labelled `topology: single-auditor` and never claims independent-verifier
+    evidence.
+  - `swarm_audit.py verify` rejects a bundle that does.
+  - `assemble_audit.py` refuses to assemble a swarm bundle into `audit.json`.
+- **B, mutation.** Discover and Falsify stay read-only: no git or GitHub command, and no write
+  outside the output directory. Realize and Publish are separate lifecycle stages on the
+  auditor's own branch. They are never steps inside the census engine (AUD:229).
 - **C, integration.** Merged-tree claims consume the CTO combined proof (`cto_integrate.py`
-  receipt) instead of rebuilding it, and are `UNKNOWN` when that evidence is absent or does not
-  bind the frozen heads.
+  receipt) instead of rebuilding it. Such a claim is `UNKNOWN` when that evidence is absent or
+  does not bind the frozen heads.
 - **D, activation.** The profile runs in an auditor session started by the `/auditor` launch
   (campaign lane A1), never ad hoc.
 
@@ -171,7 +235,7 @@ Load only what the current stage needs:
 - Derived handoff schema: [schemas/remediation-handoff.schema.json](schemas/remediation-handoff.schema.json)
 - Bundle manifest schema: [schemas/bundle-manifest.schema.json](schemas/bundle-manifest.schema.json)
 - Pipeline entry point: [scripts/run_audit.py](scripts/run_audit.py) (`prepare` / `finalize`)
-- Swarm-auditor profile (single auditor, one process): [references/swarm-auditor-profile.md](references/swarm-auditor-profile.md) + [scripts/swarm_audit.py](scripts/swarm_audit.py) + [schemas/swarm-audit.schema.json](schemas/swarm-audit.schema.json)
+- Swarm-auditor profile, the canonical CTO Auditor execution profile (single auditor, one process): [references/swarm-auditor-profile.md](references/swarm-auditor-profile.md) + [scripts/swarm_audit.py](scripts/swarm_audit.py) (`run` / `conclude` / `verify`) + [schemas/swarm-audit.schema.json](schemas/swarm-audit.schema.json) (`l9.pr-audit.swarm-audit/v2`, judgment input `$defs/judgment_input`)
 - Read-only PR collector: [scripts/collect_snapshot.py](scripts/collect_snapshot.py)
 - Semantic lane contract: [references/semantic-lane.md](references/semantic-lane.md) + [schemas/lane-findings.schema.json](schemas/lane-findings.schema.json)
 - Independent verification of merge-blocking findings: [schemas/finding-verification.schema.json](schemas/finding-verification.schema.json)

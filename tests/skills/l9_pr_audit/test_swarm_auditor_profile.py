@@ -756,6 +756,21 @@ def test_integrated_subject_review_is_consumed_from_the_cto_proof(
     assert comp["obligations"]["integrated_subject_review"]["status"] == status
 
 
+def test_a_failing_composition_obligation_cannot_be_judged_pass(tmp_path: Path) -> None:
+    _composition_run(tmp_path, [_evidence("owner_authority", passed=False)])
+    bundle = tmp_path / "out"
+    doc = _doc(bundle)
+    assert "composition:owner_authority" in doc["judgment"]["adverse"]
+    done = _conclude(
+        bundle,
+        tmp_path / "judged",
+        _judgment(doc, [_entry("composition:owner_authority", "PASS")]),
+    )
+    assert done.returncode == 2
+    assert "adverse deterministic evidence" in done.stderr
+    assert not (tmp_path / "judged").exists()
+
+
 def test_verify_rejects_an_edited_composition_obligation(tmp_path: Path) -> None:
     _composition_run(tmp_path, [])
     bundle = tmp_path / "out"
@@ -767,3 +782,364 @@ def test_verify_rejects_an_edited_composition_obligation(tmp_path: Path) -> None
     _edit(bundle, close)
     errors = swarm.verify(bundle)
     assert any("composition obligations do not re-derive" in e for e in errors), errors
+
+
+# ------------------------------------------- Bind, judgment, conclusion, evidence binding
+# Lane AUD-SUCC-SKILL (AUD:185-229, AUD:353-370, AUD:485-486): the bundle binds its subject and
+# every file to one digest, the auditor dispositions every owed item in its own judgment, and
+# the conclusion keeps Unknown work and the pending F-AUD-DCB Bind as blockers.
+
+BIND_BLOCKER = "bind:F-AUD-DCB"
+
+
+def _doc(bundle: Path) -> dict:
+    return json.loads((bundle / "swarm-audit.json").read_text())
+
+
+def _entry(item: str, disposition: str, **extra: object) -> dict:
+    row: dict = {"item": item, "disposition": disposition, "rationale": f"auditor on {item}"}
+    if disposition in ("PASS", "FINDING"):
+        row["evidence"] = [f"{item}: observed on the head"]
+    if disposition == "FINDING":
+        row["requirement"] = {"statement": "the change must hold", "authority": "repo-law-1"}
+    if disposition == "UNKNOWN":
+        row["needed"] = "a run on the head"
+    row.update(extra)
+    return row
+
+
+def _judgment(doc: dict, entries: list[dict], **subject: object) -> dict:
+    return {
+        "schema": "l9.pr-audit.swarm-judgment/v1",
+        "repository": subject.get("repository", doc["repository"]),
+        "pr_number": subject.get("pr_number", doc["pr_number"]),
+        "head_sha": subject.get("head_sha", doc["head_sha"]),
+        "dispositions": entries,
+    }
+
+
+def _conclude(bundle: Path, out: Path, judgment: dict) -> subprocess.CompletedProcess:
+    path = bundle.parent / "judgment-input.json"
+    path.write_text(json.dumps(judgment))
+    return _run_cli("conclude", "--bundle", bundle, "--judgment", path, "--out", out)
+
+
+def _judge_all(bundle: Path, disposition: str = "PASS") -> dict:
+    doc = _doc(bundle)
+    return _judgment(doc, [_entry(item, disposition) for item in doc["judgment"]["owed"]])
+
+
+def test_run_records_the_bind_step_as_pending_f_aud_dcb(bundle: Path) -> None:
+    doc = _doc(bundle)
+    assert doc["schema"] == "l9.pr-audit.swarm-audit/v2"
+    assert doc["bind"]["canonical_authority"]["status"] == "PENDING"
+    assert doc["bind"]["canonical_authority"]["coordinate"] == "F-AUD-DCB"
+    assert doc["bind"]["commission"]["status"] == "NOT_EVALUATED"
+    assert doc["grants_permission"] is False
+
+
+def test_run_lists_every_owed_item_and_concludes_unresolved(bundle: Path) -> None:
+    doc = _doc(bundle)
+    judgment = doc["judgment"]
+    assert judgment["supplied"] is False
+    assert doc["inputs"]["judgment"] is None
+    probes_owed = {f"probe:{n}" for n in doc["auditor_judgment_required"]}
+    assert probes_owed <= set(judgment["owed"])
+    assert "probe:merged_tree" in judgment["owed"]  # UNKNOWN without a frozen set
+    assert "probe:ci_causality" not in judgment["owed"]  # NOT_APPLICABLE is not owed
+    if doc["mutation_candidates_unexecuted"]:
+        assert "mutation:unexecuted" in judgment["owed"]
+    assert judgment["undispositioned"] == judgment["owed"]
+    assert judgment["complete"] is False
+    assert doc["conclusion"]["outcome"] == "UNRESOLVED"
+    assert doc["conclusion"]["blockers"] == [BIND_BLOCKER, *judgment["owed"]]
+
+
+def test_evidence_binding_names_the_subject_and_every_file(bundle: Path) -> None:
+    doc = _doc(bundle)
+    binding = doc["evidence_binding"]
+    assert binding["subject"] == {
+        "repository": REPO_NAME,
+        "pr_number": 7,
+        "base_sha": BASE,
+        "head_sha": HEAD,
+    }
+    files = {
+        p.relative_to(bundle).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in bundle.rglob("*")
+        if p.is_file() and p.name != "swarm-audit.json"
+    }
+    assert binding["files"] == files
+    body = {k: v for k, v in doc.items() if k != "evidence_binding"}
+    document = hashlib.sha256(
+        (json.dumps(body, indent=2, sort_keys=True) + "\n").encode()
+    ).hexdigest()
+    assert binding["document"] == document
+    canonical = json.dumps(
+        {"subject": binding["subject"], "files": files, "document": document},
+        indent=2,
+        sort_keys=True,
+    )
+    assert binding["digest"] == hashlib.sha256((canonical + "\n").encode()).hexdigest()
+
+
+def test_document_only_observations_are_in_the_digest(workspace: dict[str, Path]) -> None:
+    """Base discrimination lives only in swarm-audit.json; opposite outcomes must not share a
+    digest, and an edit to it must fail verify (Codex review on PR #1911)."""
+    weak = "from src.calc import is_adult\n\n\ndef test_adult():\n    assert callable(is_adult)\n"
+    digests = {}
+    for name, test_src in (("strong", TEST_SRC), ("weak", weak)):
+        snap = _snapshot(
+            [_file("src/calc.py", BASE_SRC, HEAD_SRC), _file("tests/test_calc.py", None, test_src)]
+        )
+        workspace["snapshot"].write_text(json.dumps(snap))
+        out = workspace["root"] / name
+        done = _run_cli(
+            "run",
+            "--snapshot",
+            workspace["snapshot"],
+            "--out",
+            out,
+            "--base-tree",
+            workspace["base"],
+            "--test-command",
+            _test_command(),
+        )
+        assert done.returncode == 0, done.stderr
+        doc = _doc(out)
+        digests[doc["probes"]["base_discrimination"]["outcome"]] = doc["evidence_binding"]["digest"]
+    assert set(digests) == {"FAILS_ON_BASE", "PASSES_ON_BASE"}
+    assert digests["FAILS_ON_BASE"] != digests["PASSES_ON_BASE"]
+
+    strong = workspace["root"] / "strong"
+    _edit(
+        strong,
+        lambda d: d["probes"]["base_discrimination"].__setitem__("outcome", "PASSES_ON_BASE"),
+    )
+    errors = swarm.verify(strong)
+    assert any("evidence binding does not re-derive" in e for e in errors), errors
+
+
+def test_verify_rejects_an_added_file(bundle: Path) -> None:
+    (bundle / "notes.json").write_text("{}")
+    errors = swarm.verify(bundle)
+    assert any("evidence binding does not re-derive" in e for e in errors), errors
+
+
+def test_verify_rejects_an_assumed_canonical_binding(bundle: Path) -> None:
+    _edit(bundle, lambda d: d["bind"]["canonical_authority"].__setitem__("status", "BOUND"))
+    errors = swarm.verify(bundle)
+    assert any("bind" in e for e in errors), errors
+
+
+def test_verify_rejects_a_hand_edited_conclusion(bundle: Path) -> None:
+    def clear(doc: dict) -> None:
+        doc["conclusion"] = {"outcome": "NO_FINDINGS", "findings": [], "blockers": []}
+
+    _edit(bundle, clear)
+    errors = swarm.verify(bundle)
+    assert any("conclusion does not re-derive" in e for e in errors), errors
+
+
+def test_conclude_binds_a_complete_judgment_and_reads_the_source_only(
+    bundle: Path, tmp_path: Path
+) -> None:
+    before = _digest_tree(bundle)
+    out = tmp_path / "judged"
+    done = _conclude(bundle, out, _judge_all(bundle))
+    assert done.returncode == 0, done.stderr
+    assert _digest_tree(bundle) == before
+
+    doc = _doc(out)
+    assert doc["inputs"]["judgment"]["path"] == "evidence/auditor-judgment.json"
+    assert doc["judgment"]["supplied"] is True
+    assert doc["judgment"]["complete"] is True
+    assert set(doc["judgment"]["dispositions"].values()) == {"PASS"}
+    # The Bind step is pending F-AUD-DCB, so a clean judgment is still not NO_FINDINGS.
+    assert doc["conclusion"] == {
+        "outcome": "UNRESOLVED",
+        "findings": [],
+        "blockers": [BIND_BLOCKER],
+    }
+    assert "evidence/auditor-judgment.json" in doc["evidence_binding"]["files"]
+    assert swarm.verify(out) == []
+    summary = json.loads(done.stdout)
+    assert summary["evidence_digest"] == doc["evidence_binding"]["digest"]
+    assert (
+        summary["document_sha256"]
+        == hashlib.sha256((out / "swarm-audit.json").read_bytes()).hexdigest()
+    )
+
+
+def test_a_finding_concludes_findings(bundle: Path, tmp_path: Path) -> None:
+    doc = _doc(bundle)
+    owed = doc["judgment"]["owed"]
+    entries = [_entry(owed[0], "FINDING")] + [_entry(i, "PASS") for i in owed[1:]]
+    out = tmp_path / "judged"
+    assert _conclude(bundle, out, _judgment(doc, entries)).returncode == 0
+    concluded = _doc(out)["conclusion"]
+    assert concluded["outcome"] == "FINDINGS"
+    assert concluded["findings"] == [owed[0]]
+
+
+def test_unknown_and_undispositioned_items_stay_blockers(bundle: Path, tmp_path: Path) -> None:
+    doc = _doc(bundle)
+    owed = doc["judgment"]["owed"]
+    assert len(owed) >= 2
+    out = tmp_path / "judged"
+    assert _conclude(bundle, out, _judgment(doc, [_entry(owed[0], "UNKNOWN")])).returncode == 0
+    judged = _doc(out)
+    assert judged["judgment"]["unknown"] == [owed[0]]
+    assert judged["judgment"]["undispositioned"] == owed[1:]
+    assert judged["judgment"]["complete"] is False
+    assert judged["conclusion"]["outcome"] == "UNRESOLVED"
+    assert judged["conclusion"]["blockers"] == [BIND_BLOCKER, *owed[1:], owed[0]]
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        (lambda doc: {"head_sha": "f" * 40}, "not the audited subject"),
+        (lambda doc: {"pr_number": 8}, "not the audited subject"),
+        (lambda doc: {"repository": "Quantum-L9/other"}, "not the audited subject"),
+    ],
+)
+def test_conclude_refuses_a_judgment_for_another_subject(
+    bundle: Path, tmp_path: Path, change, why: str
+) -> None:
+    doc = _doc(bundle)
+    out = tmp_path / "judged"
+    judgment = _judgment(doc, [], **change(doc))
+    done = _conclude(bundle, out, judgment)
+    assert done.returncode == 2
+    assert why in done.stderr
+    assert not out.exists()
+
+
+def test_conclude_refuses_to_override_a_deterministic_disposition(
+    bundle: Path, tmp_path: Path
+) -> None:
+    doc = _doc(bundle)
+    assert doc["probes"]["ci_causality"]["status"] == "NOT_APPLICABLE"
+    done = _conclude(
+        bundle, tmp_path / "judged", _judgment(doc, [_entry("probe:ci_causality", "FINDING")])
+    )
+    assert done.returncode == 2
+    assert "not owed" in done.stderr
+
+
+def test_conclude_refuses_a_repeated_item(bundle: Path, tmp_path: Path) -> None:
+    doc = _doc(bundle)
+    item = doc["judgment"]["owed"][0]
+    judgment = _judgment(doc, [_entry(item, "PASS"), _entry(item, "UNKNOWN")])
+    done = _conclude(bundle, tmp_path / "judged", judgment)
+    assert done.returncode == 2
+    assert "more than once" in done.stderr
+
+
+@pytest.mark.parametrize(
+    ("disposition", "drop"),
+    [
+        ("FINDING", "requirement"),
+        ("FINDING", "evidence"),
+        ("PASS", "evidence"),
+        ("UNKNOWN", "needed"),
+    ],
+)
+def test_a_disposition_without_its_evidence_fails_its_schema(
+    bundle: Path, tmp_path: Path, disposition: str, drop: str
+) -> None:
+    doc = _doc(bundle)
+    row = _entry(doc["judgment"]["owed"][0], disposition)
+    del row[drop]
+    done = _conclude(bundle, tmp_path / "judged", _judgment(doc, [row]))
+    assert done.returncode == 2
+    assert "judgment fails its schema" in done.stderr
+
+
+def test_a_finding_with_empty_evidence_fails_its_schema(bundle: Path, tmp_path: Path) -> None:
+    doc = _doc(bundle)
+    row = _entry(doc["judgment"]["owed"][0], "FINDING", evidence=[])
+    done = _conclude(bundle, tmp_path / "judged", _judgment(doc, [row]))
+    assert done.returncode == 2
+    assert "judgment fails its schema" in done.stderr
+
+
+def test_adverse_probe_evidence_cannot_be_judged_pass(tmp_path: Path) -> None:
+    probe = _merged_run(tmp_path, _receipt({"7": HEAD, "8": OTHER_HEAD}, verdict="fail"))
+    assert (probe["status"], probe["outcome"]) == ("DONE", "FAIL")
+    bundle = tmp_path / "out"
+    doc = _doc(bundle)
+    assert "probe:merged_tree" in doc["judgment"]["adverse"]
+    pass_it = _judgment(doc, [_entry("probe:merged_tree", "PASS")])
+    done = _conclude(bundle, tmp_path / "judged", pass_it)
+    assert done.returncode == 2
+    assert "adverse deterministic evidence" in done.stderr
+    finding = _judgment(doc, [_entry("probe:merged_tree", "FINDING")])
+    assert _conclude(bundle, tmp_path / "judged", finding).returncode == 0
+    assert _doc(tmp_path / "judged")["conclusion"]["outcome"] == "FINDINGS"
+
+
+def test_conclude_refuses_a_bundle_that_does_not_verify(bundle: Path, tmp_path: Path) -> None:
+    judgment = _judge_all(bundle)
+    (bundle / "notes.json").write_text("{}")
+    done = _conclude(bundle, tmp_path / "judged", judgment)
+    assert done.returncode == 2
+    assert "--bundle does not verify" in done.stderr
+
+
+def test_conclude_refuses_a_bundle_already_judged(bundle: Path, tmp_path: Path) -> None:
+    first = tmp_path / "judged"
+    assert _conclude(bundle, first, _judge_all(bundle)).returncode == 0
+    done = _conclude(first, tmp_path / "again", _judge_all(bundle))
+    assert done.returncode == 2
+    assert "already carries a judgment" in done.stderr
+
+
+def test_conclude_refuses_a_non_empty_or_overlapping_out(bundle: Path, tmp_path: Path) -> None:
+    busy = tmp_path / "busy"
+    busy.mkdir()
+    (busy / "keep.txt").write_text("x")
+    done = _conclude(bundle, busy, _judge_all(bundle))
+    assert (done.returncode, "not empty" in done.stderr) == (2, True)
+    inside = _conclude(bundle, bundle / "nested", _judge_all(bundle))
+    assert (inside.returncode, "overlap" in inside.stderr) == (2, True)
+
+
+def test_verify_rejects_an_altered_judgment(bundle: Path, tmp_path: Path) -> None:
+    out = tmp_path / "judged"
+    assert _conclude(bundle, out, _judge_all(bundle)).returncode == 0
+    path = out / "evidence" / "auditor-judgment.json"
+    doc = json.loads(path.read_text())
+    doc["dispositions"][0]["disposition"] = "UNKNOWN"
+    doc["dispositions"][0]["needed"] = "x"
+    path.write_text(json.dumps(doc))
+    errors = swarm.verify(out)
+    assert any("does not match its hash" in e for e in errors), errors
+
+
+def test_verify_rejects_a_hand_edited_disposition(bundle: Path, tmp_path: Path) -> None:
+    out = tmp_path / "judged"
+    assert _conclude(bundle, out, _judge_all(bundle, "UNKNOWN")).returncode == 0
+
+    def resolve(doc: dict) -> None:
+        for item in doc["judgment"]["dispositions"]:
+            doc["judgment"]["dispositions"][item] = "PASS"
+        doc["judgment"].update(unknown=[], complete=True)
+
+    _edit(out, resolve)
+    errors = swarm.verify(out)
+    assert any("judgment does not re-derive" in e for e in errors), errors
+
+
+def test_verify_rejects_independent_verifier_provenance_in_the_judgment(
+    bundle: Path, tmp_path: Path
+) -> None:
+    out = tmp_path / "judged"
+    assert _conclude(bundle, out, _judge_all(bundle)).returncode == 0
+    path = out / "evidence" / "auditor-judgment.json"
+    doc = json.loads(path.read_text())
+    doc["provenance"] = "independent-verifier"
+    path.write_text(json.dumps(doc))
+    errors = swarm.verify(out)
+    assert any("independent-verifier" in e for e in errors), errors

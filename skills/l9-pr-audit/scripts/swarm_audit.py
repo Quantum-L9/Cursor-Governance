@@ -19,10 +19,27 @@ Its output is labelled ``topology: single-auditor``. It never spawns a lane, nev
 a verifier document, and ``verify`` rejects a bundle that claims independent-verifier
 evidence. It runs no git and no GitHub command and writes only inside ``--out``.
 
+Evidence binding and judgment (Workstreams B and D, AUD:229, AUD:353-370, AUD:485):
+
+  owed       every item the deterministic machinery could not close: a probe NOT_DONE or
+             UNKNOWN, a probe DONE with an adverse outcome, a composition obligation UNKNOWN
+             or FAIL, a mutation that was not KILLED, and unexecuted mutation candidates
+  judgment   ``conclude`` binds the auditor's own dispositions (PASS, FINDING, UNKNOWN) of the
+             owed items to a verified bundle, in a new output directory. It refuses a
+             judgment for another subject, a disposition of an item that is not owed (the
+             deterministic dispositions are not overridden), and PASS on adverse evidence
+  conclusion FINDINGS, UNRESOLVED or NO_FINDINGS. The Bind step's canonical authority is
+             pending F-AUD-DCB (no PR Audit domain-consumer binding exists upstream), so it
+             is always a blocker and NO_FINDINGS is not reachable until that binding lands
+  binding    ``evidence_binding`` names the audited subject and the sha256 of every bundle
+             file, so a verdict cites one digest; ``verify`` rejects any added, removed or
+             altered file
+
 Usage:
   swarm_audit.py run --snapshot PR.json --out DIR [--frozen-set frozen-pr-set.json]
       [--combined-proof receipt.json] [--base-tree DIR] [--head-tree DIR]
       [--test-command CMD [--allow-shell]] [--timeout S] [--max-mutations N]
+  swarm_audit.py conclude --bundle DIR --judgment JUDGMENT.json --out DIR2
   swarm_audit.py verify --bundle DIR
 
 Exit codes: 0 ok, 1 verify found errors, 2 usage or input error.
@@ -49,8 +66,32 @@ sys.path.insert(0, str(SCRIPTS))
 
 import build_change_ledger as bcl  # noqa: E402
 
-SCHEMA = "l9.pr-audit.swarm-audit/v1"
+SCHEMA = "l9.pr-audit.swarm-audit/v2"
+JUDGMENT_SCHEMA = "l9.pr-audit.swarm-judgment/v1"
 DOC_NAME = "swarm-audit.json"
+#: Where ``conclude`` stores the auditor's judgment. It sits under ``evidence/`` so the
+#: independent-verifier scan covers it: the judgment is the auditor's own claim.
+JUDGMENT_REL = "evidence/auditor-judgment.json"
+#: Probe outcomes that are deterministic evidence against the change.
+ADVERSE_OUTCOMES = {"FAIL", "PASSES_ON_BASE"}
+DISPOSITIONS = ("PASS", "FINDING", "UNKNOWN")
+#: The Bind step (AUD:187-189). The PR Audit domain-consumer binding is absent upstream
+#: (successor-prep README §2, F-AUD-DCB), so no canonical authority is bound and none is
+#: assumed: the legacy pr-audit@1 binding is not a fallback (AUD:148).
+BIND = {
+    "canonical_authority": {
+        "status": "PENDING",
+        "coordinate": "F-AUD-DCB",
+        "reason": "the PR Audit domain-consumer binding is absent in Quantum-L9/.github "
+        "semantics/domain_consumer_bindings.yaml; the Bind step waits on that coordinate",
+    },
+    "commission": {
+        "status": "NOT_EVALUATED",
+        "reason": "the auditor commission is the session's role record "
+        "(ops/autonomy/session_role.py); this script holds no authority to check it",
+    },
+}
+BIND_BLOCKER = "bind:F-AUD-DCB"
 PROFILE = "swarm-auditor"
 TOPOLOGY = "single-auditor"
 PROBES = (
@@ -561,6 +602,142 @@ def _integrated_subject(
     }
 
 
+# --------------------------------------------------------------------------- judgment
+
+
+def owed_items(
+    probes: dict[str, dict[str, Any]],
+    composition: dict[str, Any],
+    mutations: list[dict[str, Any]],
+    unexecuted: int,
+) -> dict[str, bool]:
+    """Item id -> adverse, for every item the deterministic machinery left to the auditor.
+
+    An adverse item carries deterministic evidence against the change (a failing combined
+    proof, tests that pass on the base, a failing composition mechanism, a surviving
+    mutation); the auditor may not judge it PASS.
+    """
+    owed: dict[str, bool] = {}
+    for name in PROBES:
+        probe = probes[name]
+        if probe["status"] in ("NOT_DONE", "UNKNOWN"):
+            owed[f"probe:{name}"] = False
+        elif probe["status"] == "DONE" and probe["outcome"] in ADVERSE_OUTCOMES:
+            owed[f"probe:{name}"] = True
+    for name, row in composition["obligations"].items():
+        if row["status"] in ("UNKNOWN", "FAIL"):
+            owed[f"composition:{name}"] = row["status"] == "FAIL"
+    for row in mutations:
+        if row["result"] != "KILLED":
+            owed[f"mutation:{row['mutation_id']}"] = row["result"] == "SURVIVED"
+    if unexecuted:
+        owed["mutation:unexecuted"] = False
+    return dict(sorted(owed.items()))
+
+
+def _judgment_validator() -> Draft202012Validator:
+    schema = json.loads((SKILL / "schemas" / "swarm-audit.schema.json").read_text())
+    return Draft202012Validator({"$ref": "#/$defs/judgment_input", "$defs": schema["$defs"]})
+
+
+def judge(owed: dict[str, bool], judgment: Any, subject: dict[str, Any]) -> dict[str, Any]:
+    """The judgment section: the auditor's dispositions of ``owed``, checked, never decided.
+
+    Raises InputError for a judgment that fails its schema, binds another subject, repeats
+    an item, dispositions an item that is not owed, or judges adverse evidence PASS.
+    """
+    dispositions: dict[str, str] = {}
+    if judgment is not None:
+        problems = [e.message for e in _judgment_validator().iter_errors(judgment)]
+        if problems:
+            raise InputError("judgment fails its schema: " + "; ".join(problems[:3]))
+        bound = (
+            judgment["repository"].lower(),
+            judgment["pr_number"],
+            judgment["head_sha"].lower(),
+        )
+        audited = (subject["repository"].lower(), subject["pr_number"], subject["head_sha"].lower())
+        if bound != audited:
+            raise InputError(
+                f"judgment binds {judgment['repository']}#{judgment['pr_number']}@"
+                f"{judgment['head_sha']}, not the audited subject {subject['repository']}#"
+                f"{subject['pr_number']}@{subject['head_sha']}"
+            )
+        for entry in judgment["dispositions"]:
+            item, disposition = entry["item"], entry["disposition"]
+            if item in dispositions:
+                raise InputError(f"judgment dispositions {item} more than once")
+            if item not in owed:
+                raise InputError(
+                    f"{item} is not owed to the auditor's judgment; a deterministic "
+                    "disposition is not overridden"
+                )
+            if owed[item] and disposition == "PASS":
+                raise InputError(
+                    f"{item} carries adverse deterministic evidence; it cannot be PASS"
+                )
+            dispositions[item] = disposition
+    unknown = sorted(i for i, d in dispositions.items() if d == "UNKNOWN")
+    undispositioned = sorted(i for i in owed if i not in dispositions)
+    return {
+        "supplied": judgment is not None,
+        "owed": list(owed),
+        "adverse": sorted(i for i, adverse in owed.items() if adverse),
+        "dispositions": dict(sorted(dispositions.items())),
+        "findings": sorted(i for i, d in dispositions.items() if d == "FINDING"),
+        "unknown": unknown,
+        "undispositioned": undispositioned,
+        "complete": not unknown and not undispositioned,
+    }
+
+
+def conclusion(judgment: dict[str, Any]) -> dict[str, Any]:
+    """The audit's own outcome (never merge readiness). Unknown work stays a blocker."""
+    blockers = [BIND_BLOCKER, *judgment["undispositioned"], *judgment["unknown"]]
+    if judgment["findings"]:
+        outcome = "FINDINGS"
+    elif blockers:
+        outcome = "UNRESOLVED"
+    else:
+        outcome = "NO_FINDINGS"
+    return {"outcome": outcome, "findings": judgment["findings"], "blockers": blockers}
+
+
+def bind_evidence(bundle: Path, doc: dict[str, Any]) -> dict[str, Any]:
+    """The audited subject, every bundle file's sha256, and the document's own content.
+
+    ``document`` hashes the document without this binding. Observations recorded only in the
+    document (base discrimination, which ``verify`` cannot re-derive) are therefore covered:
+    two runs that observed different outcomes never share a digest.
+    """
+    files = {
+        p.relative_to(bundle).as_posix(): sha256_file(p)
+        for p in sorted(bundle.rglob("*"))
+        if p.is_file() and p.relative_to(bundle).as_posix() != DOC_NAME
+    }
+    subject = {k: doc[k] for k in ("repository", "pr_number", "base_sha", "head_sha")}
+    body = {k: v for k, v in doc.items() if k != "evidence_binding"}
+    document = sha256_bytes(dump(body).encode())
+    digest = sha256_bytes(dump({"subject": subject, "files": files, "document": document}).encode())
+    return {"subject": subject, "files": files, "document": document, "digest": digest}
+
+
+def _finish(out: Path, doc: dict[str, Any], judgment: Any) -> dict[str, Any]:
+    """Judge, conclude and bind ``doc`` against the files already in ``out``, then write it."""
+    owed = owed_items(
+        doc["probes"],
+        doc["composition"],
+        doc["mutation_probes"],
+        doc["mutation_candidates_unexecuted"],
+    )
+    doc["bind"] = BIND
+    doc["judgment"] = judge(owed, judgment, doc)
+    doc["conclusion"] = conclusion(doc["judgment"])
+    doc["evidence_binding"] = bind_evidence(out, doc)
+    (out / DOC_NAME).write_text(dump(doc), encoding="utf-8")
+    return doc
+
+
 # --------------------------------------------------------------------------- document
 
 
@@ -637,6 +814,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 _copy_input(path, out, f"evidence/composition-{i}.json")
                 for i, path in enumerate(args.composition_evidence)
             ],
+            "judgment": None,
         }
         ledger = bcl.build(snapshot)
         ledger_bytes = dump(ledger).encode()
@@ -691,8 +869,38 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             snapshot, bool(args.admitted_subjects), composition_docs, receipt
         ),
     }
-    (out / DOC_NAME).write_text(dump(doc), encoding="utf-8")
-    return doc
+    return _finish(out, doc, None)
+
+
+def conclude(args: argparse.Namespace) -> dict[str, Any]:
+    """Bind the auditor's judgment to a verified, unjudged bundle, in a new directory.
+
+    The source bundle is only read. Nothing is re-executed: the probes, mutations and
+    composition rows are the verified bundle's, so the owed set cannot drift between runs.
+    """
+    src: Path = args.bundle.resolve()
+    out: Path = args.out.resolve()
+    if out == src or src in out.parents or out in src.parents:
+        raise InputError("--out may not overlap --bundle")
+    if out.exists() and any(out.iterdir()):
+        raise InputError(f"--out {out} is not empty")
+    problems = verify(src)
+    if problems:
+        raise InputError("--bundle does not verify: " + "; ".join(problems))
+    doc = load_json(src / DOC_NAME, DOC_NAME)
+    if doc["inputs"]["judgment"] is not None:
+        raise InputError("--bundle already carries a judgment; conclude from the unjudged bundle")
+    judgment = load_json(args.judgment, "judgment")
+    owed = owed_items(
+        doc["probes"],
+        doc["composition"],
+        doc["mutation_probes"],
+        doc["mutation_candidates_unexecuted"],
+    )
+    judge(owed, judgment, doc)  # refuse before anything is written
+    shutil.copytree(src, out, dirs_exist_ok=True)
+    doc["inputs"]["judgment"] = _copy_input(args.judgment, out, JUDGMENT_REL)
+    return _finish(out, doc, judgment)
 
 
 # --------------------------------------------------------------------------- verify
@@ -797,6 +1005,32 @@ def verify(bundle: Path) -> list[str]:
     expected = sorted(n for n, p in doc["probes"].items() if p["status"] in ("NOT_DONE", "UNKNOWN"))
     if doc["auditor_judgment_required"] != expected:
         errors.append("auditor_judgment_required does not list every NOT_DONE/UNKNOWN probe")
+    if doc["bind"] != BIND:
+        errors.append("bind is not the pending F-AUD-DCB binding; no canonical binding is assumed")
+    owed = owed_items(
+        doc["probes"],
+        doc["composition"],
+        doc["mutation_probes"],
+        doc["mutation_candidates_unexecuted"],
+    )
+    judgment = (
+        load_json(bundle / doc["inputs"]["judgment"]["path"], "judgment")
+        if doc["inputs"]["judgment"]
+        else None
+    )
+    try:
+        judged = judge(owed, judgment, doc)
+    except InputError as exc:
+        errors.append(f"judgment: {exc}")
+    else:
+        if doc["judgment"] != judged:
+            errors.append(
+                "judgment does not re-derive from the owed items and the bundled judgment"
+            )
+        if doc["conclusion"] != conclusion(judged):
+            errors.append("conclusion does not re-derive from the judgment")
+    if doc["evidence_binding"] != bind_evidence(bundle, doc):
+        errors.append("evidence binding does not re-derive from the bundle's files")
     return errors
 
 
@@ -829,12 +1063,18 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="output of an existing verifier mechanism (schemas/composition-evidence.schema.json)",
     )
+    c = sub.add_parser(
+        "conclude", help="bind the auditor's judgment to a verified bundle, into a new directory"
+    )
+    c.add_argument("--bundle", type=Path, required=True)
+    c.add_argument("--judgment", type=Path, required=True)
+    c.add_argument("--out", type=Path, required=True)
     v = sub.add_parser("verify", help="validate a swarm-auditor bundle")
     v.add_argument("--bundle", type=Path, required=True)
     args = ap.parse_args(argv)
     try:
-        if args.cmd == "run":
-            doc = run(args)
+        if args.cmd in ("run", "conclude"):
+            doc = run(args) if args.cmd == "run" else conclude(args)
             errors = verify(args.out.resolve())
             if errors:
                 print("FAIL: " + "; ".join(errors), file=sys.stderr)
@@ -847,6 +1087,11 @@ def main(argv: list[str] | None = None) -> int:
                         "probes": {k: v["status"] for k, v in doc["probes"].items()},
                         "auditor_judgment_required": doc["auditor_judgment_required"],
                         "composition_open": doc["composition"]["open"],
+                        "owed": doc["judgment"]["owed"],
+                        "outcome": doc["conclusion"]["outcome"],
+                        "blockers": doc["conclusion"]["blockers"],
+                        "evidence_digest": doc["evidence_binding"]["digest"],
+                        "document_sha256": sha256_file(args.out.resolve() / DOC_NAME),
                     },
                     indent=1,
                 )
