@@ -155,6 +155,96 @@ which is where doc 02 puts it. Whichever is chosen, the wording in section 3
 changes with it (option 2 would say "your commissioning prompt invokes
 /l9-coding-agent" rather than "invoke the skill").
 
+## 5. Bounded policy decision (CTO DIRECTIVE, CNV-20 ruling; not applied)
+
+The ruling: reading a host-blocked skill does not count as invoking it, and the
+CTO rejected "option B". Required: (i) builders actually invoke the skill;
+(ii) the skill keeps explicit_only routing; (iii) the role and authority gates
+still hold.
+
+### Host semantics, as documented
+
+Source: https://code.claude.com/docs/en/skills. Context7 was unavailable: the
+server needs authorization in this session.
+
+- "Control who invokes a skill" table: `disable-model-invocation: true` — You
+  can invoke: Yes · Claude can invoke: "Not on its own" · "Description not in
+  context, full skill loads when invoked".
+- Same section: "If Claude tries when your message doesn't include `/deploy` as
+  a separate word with no punctuation attached, Claude Code blocks the call."
+- "Where you write the skill's name": "After plain text, the name gives Claude
+  permission to run the skill but doesn't run it … The name counts as your
+  permission for that message: Claude can run the skill while it responds."
+- `user-invocable: false` hides a skill from the `/` menu and leaves the model
+  able to call it. `allowed-tools` pre-approves tools once the skill runs and
+  does not control invocation. `Skill(name)` permission rules can allow or deny
+  invocation per skill.
+
+So the flag does not block every model-initiated call. It blocks calls in
+turns whose user message does not name the skill. A message that opens with
+words and names `/l9-coding-agent` later, as a separate word, grants the model
+that permission for that turn. This also satisfies `create_session`'s rule,
+which refuses only a prompt that opens with "/".
+
+### Repository constraints that rule out the alternatives
+
+- `ops/scripts/build_claude_skill_registry.py:101-104` raises
+  `explicit-only skill must set disable-model-invocation: true`. Removing the
+  flag would therefore also need an exception in the registry invariant. That
+  is a wider change, and it loads the skill's broad "implement, repair,
+  refactor" description into every session: the hijack risk recorded at
+  `skills/AUTONOMY_MANIFEST.yaml:134-135`. explicit_only only stops the router
+  scoring the skill (`ops/skill_routing/route_prompt.py:325`, `:403`). It does
+  not stop a model from picking a skill whose description is in context. So
+  removing the flag would leave (iii) resting on a new hook alone.
+- `user-invocable: false` reverses the control the CTO wants: the skill leaves
+  the `/` menu and the model may call it everywhere.
+
+### Decision
+
+Skill policy is unchanged: no edit to `skills/l9-coding-agent/SKILL.md`, the
+`AUTONOMY_MANIFEST.yaml` tier, or the registry builder. The correction belongs
+to the commissioning seed:
+
+1. `ops/autonomy/cto_mode.py` `_seeded_with_brief` (`:489-500` at this PR's base): for a builder
+   launch, append one fixed line to `create_session.prompt` after the brief:
+   `Once coding-agent mode reports ACTIVE, invoke /l9-coding-agent for this
+   lane's implementation lifecycle.` The prompt still opens with the brief's
+   words, and the line names the skill as a separate word. The brief's sha256
+   record has to cover the appended line, or the seed record no longer matches
+   the prompt.
+2. `governance/cto-mode/MODE.yaml:607` and `:666`: apply the section 3
+   wording, saying the invoke happens in the child's first turn. The grant
+   lasts for that one message, and later CTO messages arrive as cross-session
+   data, not user messages.
+
+### Risk to prove before applying
+
+This session's own brief arrived wrapped as a system notification, not a plain
+user turn. If a `create_session` seed reaches the child in that form, the host
+may not count the mention as "your message". Only a live launch can settle it.
+A child cannot send itself a seed, so I cannot probe it here.
+
+### Proof plan
+
+- (i) Live, run by the CTO: launch a probe builder whose seed is a brief plus
+  the step-1 line. After mode ACTIVE, its `Skill(l9-coding-agent)` call
+  succeeds, and the transcript is recorded here. Negative control: the same
+  launch without the line is refused with the error quoted in section 1.
+- (ii) `build_claude_skill_registry.py` and its tests stay green with the flag
+  set. The diff touches neither SKILL.md nor AUTONOMY_MANIFEST.yaml. A new pin
+  in `tests/ops/autonomy/test_cto_mode.py` asserts that the builder seed
+  carries ` /l9-coding-agent ` mid-text and never at the start.
+- (iii) An ordinary session's Skill call is refused (the section 1 refusal of
+  2026-12-10, where no seed named the skill). `coding_agent_binding_gate.py`,
+  `session_role.py` and their tests are unchanged in the diff.
+- Hardening, separate and optional, needing operator approval because it adds
+  a gate: a PreToolUse `Skill` rule in `coding_agent_binding_gate.py` that
+  denies `l9-coding-agent` unless the session is a registered `swarm_child`
+  with mode `last_mode: ACTIVE`. It turns "commissioned builder only" from a
+  convention into an enforced rule, even if someone names the skill in an
+  ordinary session.
+
 ## Acceptance (for the lane once the decision lands)
 
 - [x] A real invocation attempt from a commissioned builder is recorded with its result.
