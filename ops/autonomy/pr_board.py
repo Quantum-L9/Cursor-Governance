@@ -269,17 +269,72 @@ def _latest_check_runs(
     return list(latest.values())
 
 
+def _rest_check_runs(repo: str, sha: str) -> list[Any]:
+    """Every check run on ``sha``, paged explicitly (100 per page).
+
+    A head can carry more than 100 check runs (l9-ci-core heads carry 102-125);
+    a single page left a required check on page 2 unseen, so the board waited on
+    a check that had long passed. A failed page raises BoardError: a partial
+    listing is undecidable, and an undecidable board is a wait, never a merge.
+    """
+    runs: list[Any] = []
+    page = 1
+    while True:
+        path = f"repos/{repo}/commits/{sha}/check-runs?per_page=100"
+        if page > 1:
+            path += f"&page={page}"
+        try:
+            payload = _gh_json(["api", path])
+        except RuntimeError as exc:
+            raise BoardError(f"check-runs probe failed (page {page}): {exc}") from exc
+        batch = (payload or {}).get("check_runs") or []
+        runs.extend(batch)
+        if len(batch) < 100:
+            return runs
+        page += 1
+
+
+def _rest_statuses(repo: str, sha: str) -> list[Any]:
+    """Legacy commit statuses on ``sha``, every page.
+
+    The combined-status endpoint pages too (30 by default). When its
+    ``total_count`` says the first answer is short, the listing is re-read at
+    100 per page until a short page. An unreadable first answer keeps the
+    historical tolerance (no statuses: a required context then never reports
+    and waits); an unreadable later page raises BoardError, because a partial
+    listing could hide a red context.
+    """
+    try:
+        status = _gh_json(["api", f"repos/{repo}/commits/{sha}/status"])
+    except RuntimeError:
+        return []
+    statuses = list((status or {}).get("statuses") or [])
+    total = (status or {}).get("total_count")
+    if not isinstance(total, int) or total <= len(statuses):
+        return statuses
+    statuses = []
+    page = 1
+    while True:
+        path = f"repos/{repo}/commits/{sha}/status?per_page=100&page={page}"
+        try:
+            payload = _gh_json(["api", path])
+        except RuntimeError as exc:
+            raise BoardError(f"commit status probe failed (page {page}): {exc}") from exc
+        batch = (payload or {}).get("statuses") or []
+        statuses.extend(batch)
+        if len(batch) < 100:
+            return statuses
+        page += 1
+
+
 def _rest_rollup(repo: str, sha: str) -> list[dict[str, Any]]:
     """`statusCheckRollup` parity: REST check runs plus legacy commit statuses."""
     workflow_names = _rest_workflow_names(repo, sha)
-    try:
-        payload = _gh_json(["api", f"repos/{repo}/commits/{sha}/check-runs?per_page=100"])
-    except RuntimeError as exc:
-        raise BoardError(f"check-runs probe failed: {exc}") from exc
+    check_runs = _rest_check_runs(repo, sha)
     # Fix-first tells two workflows' same-named checks apart by workflow. An
     # Actions run whose suite the listing does not name (empty, or not yet
     # consistent with the check runs) is undecidable: wait, never merge.
-    for run in (payload or {}).get("check_runs") or []:
+    for run in check_runs:
         if not isinstance(run, dict) or not _is_actions_app(run.get("app")):
             continue
         suite = run.get("check_suite")
@@ -290,7 +345,7 @@ def _rest_rollup(repo: str, sha: str) -> list[dict[str, Any]]:
                 "actions/runs yet; cannot tell same-named checks apart"
             )
     nodes: list[dict[str, Any]] = []
-    for run in _latest_check_runs((payload or {}).get("check_runs") or [], workflow_names):
+    for run in _latest_check_runs(check_runs, workflow_names):
         name = str(run.get("name") or "").strip()
         if not name:
             continue
@@ -309,11 +364,7 @@ def _rest_rollup(repo: str, sha: str) -> list[dict[str, Any]]:
         if workflow:
             node["workflowName"] = workflow
         nodes.append(node)
-    try:
-        status = _gh_json(["api", f"repos/{repo}/commits/{sha}/status"])
-    except RuntimeError:
-        status = None
-    for context in (status or {}).get("statuses") or []:
+    for context in _rest_statuses(repo, sha):
         if not isinstance(context, dict):
             continue
         name = str(context.get("context") or "").strip()
