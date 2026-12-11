@@ -1043,20 +1043,20 @@ index 12dd3510..77d9bfa9 100644
          v3.46.0, merged as acbd296); bound for auditor mode (governance/auditor-mode/MODE.yaml),
          Cursor-Governance lane GV2-01, completed by campaign scu-2026-12 lane G1.
 +    # PRE-ADMISSION TEMPLATE for the successor (lane AUD-SUCC-BIND-PRESTAGE). Uncomment and
-+    # fill decided_at only at trigger (a): the Foundation relay of PASS for the .github#360
-+    # downstream reference_closure rung (6c3b93ce). Cursor-Governance authors no admission
-+    # (L9-PROMOTION-001); the record transcribes ADR-046's.
++    # set decided_at only at trigger (a), Foundation's PASS relay for .github#360 (6c3b93ce).
++    # Foundation confirmed (CTO ANSWER 02:50Z) the admitting record: ADR-046 at 88f6f96c,
++    # admitting session session_0144YsS2u9QRagLBMTLstqma. Refused until CG's verifier R3 accepts.
 +    # - candidate_ref: l9.projection/auditor-execution@2
 +    #   candidate_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded
 +    #   decision: admit
 +    #   admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
 +    #   decided_at: "<trigger (a) date>"
 +    #   authority_ref: >-
-+    #     Quantum-L9/.github ADR-046, admitted by the repository owner on 2026-12-09 for the
-+    #     cumulative Semantic Foundation v3.55.0 subject (Quantum-L9/.github#345, finalized and
-+    #     merged by #349 as 88f6f96c); downstream reference_closure rung (#360, 6c3b93ce)
-+    #     relayed PASS on <date>; bound for auditor mode (governance/auditor-mode/MODE.yaml),
-+    #     Cursor-Governance lane AUD-SUCC-BIND.
++    #     Quantum-L9/.github ADR-046 @88f6f96c, admitting session session_0144YsS2u9QRagLBMTLstqma:
++    #     the repository owner confirmed admission of Semantic Foundation v3.55.0, including
++    #     l9.projection/auditor-execution@2, on 2026-12-09 (Quantum-L9/.github#345, merged by
++    #     #349 as 88f6f96c); reference_closure rung (#360, 6c3b93ce) PASS; bound for auditor mode
++    #     (governance/auditor-mode/MODE.yaml), Cursor-Governance lane AUD-SUCC-BIND.
  enforcement:
    status_surface:
      # Auditor mode reports the bundle's standing; reporting never blocks anything.

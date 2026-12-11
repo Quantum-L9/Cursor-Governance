@@ -1,0 +1,73 @@
+diff --git a/tests/ops/autonomy/test_auditor_mode.py b/tests/ops/autonomy/test_auditor_mode.py
+--- a/tests/ops/autonomy/test_auditor_mode.py
++++ b/tests/ops/autonomy/test_auditor_mode.py
+@@ -54,7 +54,7 @@
+     refs = {(p["ref"], p["binding"], p["required"]) for p in doc["selection"]["projections"]}
+     assert refs == {
+         (
+-            "l9.projection/auditor-execution@1",
++            "l9.projection/auditor-execution@2",
+             "governance/authority-bindings/auditor-execution.yaml",
+             True,
+         ),
+@@ -195,10 +195,10 @@
+ # REJECTED (BINDING_ABSENT). These tests pin the binding to the committed bundle and keep
+ # every failure mode closed and named.
+
+-AUDITOR_REF = "l9.projection/auditor-execution@1"
++AUDITOR_REF = "l9.projection/auditor-execution@2"
+ AUDITOR_BINDING = "governance/authority-bindings/auditor-execution.yaml"
+ CODING_BINDING = "governance/authority-bindings/coding-agent-execution.yaml"
+-ADMITTED_AT = "acbd296b0714d83000e4262c737e4aa34ace32d3"
++ADMITTED_AT = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+
+
+ def _yaml(rel: str) -> dict:
+@@ -225,12 +225,14 @@
+     assert upstream["profile_digest"] == lock["projection_profile"]["digest"]
+     assert upstream["admitted_revision"] == ADMITTED_AT == lock["authority"]["revision"]
+     assert upstream["source_classes"] == [c["source_class"] for c in lock["components"]]
+-    (decision,) = binding["admission"]["decisions"]
++    (decision,) = [
++        d for d in binding["admission"]["decisions"] if d["candidate_ref"] == AUDITOR_REF
++    ]
+     assert decision["candidate_ref"] == AUDITOR_REF
+     assert decision["candidate_digest"] == upstream["profile_digest"]
+     assert decision["decision"] == "admit"
+     assert decision["admitted_revision"] == ADMITTED_AT
+-    assert decision["authority_ref"].startswith("Quantum-L9/.github ADR-043")
++    assert decision["authority_ref"].startswith("Quantum-L9/.github ADR-046")
+
+
+ def test_auditor_binding_grants_no_authority() -> None:
+@@ -362,7 +364,7 @@
+         (tree / rel).write_bytes((REPO / rel).read_bytes())
+     binding = tree / AUDITOR_BINDING
+     binding.write_text(
+-        binding.read_text(encoding="utf-8").replace("sha256:67dc9b", "sha256:00009b"), "utf-8"
++        binding.read_text(encoding="utf-8").replace("sha256:aae9b0", "sha256:0000b0"), "utf-8"
+     )
+     monkeypatch.setattr(projection_mode, "REPO", tree)
+     verdict = auditor_mode.verify(binding, None)
+@@ -372,8 +374,8 @@
+
+ def test_auditor_binding_pins_the_profile_class_and_consumer_the_catalog_declares() -> None:
+     upstream = _yaml(AUDITOR_BINDING)["upstream"]
+-    # Quantum-L9/.github semantics/projection_profiles.yaml at acbd296:
+-    # l9.projection/auditor-execution@1 {class: runtime, consumer: Cursor-Governance}.
++    # Quantum-L9/.github semantics/projection_profiles.yaml at 88f6f96c (:3606-3608):
++    # l9.projection/auditor-execution@2 {class: runtime, consumer: Cursor-Governance}.
+     assert (upstream["profile_class"], upstream["profile_consumer"]) == (
+         "runtime",
+         "Cursor-Governance",
+@@ -447,8 +449,8 @@
+ @pytest.mark.parametrize(
+     "drop",
+     [
+-        "  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b783"
+-        "91a2b4708d880e52b854937\n",
++        "  profile_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c94895423"
++        "35ce8807e573c0886f70ded\n",
+         "  source_classes: [invariants, contracts, authority_model]\n",
+     ],
+     ids=["no-profile-digest", "no-source-classes"],

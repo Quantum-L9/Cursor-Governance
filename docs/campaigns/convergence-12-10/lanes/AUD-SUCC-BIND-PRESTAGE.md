@@ -55,9 +55,37 @@ wrote the same `@2` digest into its rehearsal lock (§3).
 ## 2. What the patch changes
 
 `rebind.patch`: base Cursor-Governance `ff91fa7d18ac`, 13 files, +354/−149, sha256
-`2cbfa1c64fdbfe19a3c8e06d35ffec76ab6889dce84c299577830fce24d1c3d4`. `git apply --check`
-passes on this branch. The six code and config hunks are identical to the first version
-(`3d6d1740…`, before REBIND). The seven added files are the regenerated bundle.
+`b8bac1f6f955f0d3d4fe7c484c848cda20e7263d503e5cc5966d2f1bf460ac42`. `git apply --check`
+passes on this branch. The seven bundle files are the regeneration of §3. The six code and config
+hunks are those of the first version (`3d6d1740…`, before REBIND), with one change: the commented
+`@2` decision template carries the admitting record Foundation confirmed (CTO ANSWER,
+02:50Z). That record is `authority_ref = Quantum-L9/.github ADR-046 @88f6f96c, admitting session
+session_0144YsS2u9QRagLBMTLstqma`, with `admitted_revision` `88f6f96c`. Only `decided_at` remains to
+fill, at trigger (a).
+
+**Dependency:** the binding is refused `ADMISSION_AUTHORITY_NOT_ACCEPTED` until the CG verifier
+accepts the canonical ADR form (lane pending). ADR-046's Status line uses the canonical
+"Accepted for semantic-foundation v3.55.0 … confirmed admission … ADMIT-SUBJECT …" form, which
+never contains "admitted". G29 rule R3 (`skills/l9-coding-agent/scripts/verify_canonical_binding.py:1977`)
+requires "admitted". The CTO has raised the fix with the master as a separate lane. This lane does
+not change the verifier.
+
+**Status (CTO ANSWER, 03:20Z):**
+- ADM-CANONICAL-FORM (#1959), the CG verifier fix for the canonical form, is ready and in the
+  master's merge path.
+- Foundation's `.github#360` rung is PASS for `auditor-execution@2`.
+- The final DOWNSTREAM_USABLE verdict at `.github` `8dfbd788` is pending. The binding stays on
+  HOLD until that verdict.
+- Currency at `8dfbd788` (checked 03:25Z, throwaway clone with all three patches and the record
+  uncommented): `.github` gained 1007 `semantics/` lines since `88f6f96c`, which add the
+  technical-coordination@2 / operating-plane@3 successors. The classifier still passes
+  `verify_bundle` and `material_change` for `auditor-execution@2`, and stops only at
+  `ADMISSION_AUTHORITY_NOT_ACCEPTED`. The staged bundle needs no regeneration.
+
+**Publication:** PR #1945 (head `e20b282d`) carries the spec, `rebind.patch` and the bundle. The
+two pin patches and Foundation's re-pin values are published as its stacked child PR (CTO ANSWER
+03:20Z, option b), because ADR-0052's footprint check admits no new file on an open PR without a
+grant. The child carries the patches whose sha256s are listed in §2.
 
 | F-AUD-EXEC row | File | Change |
 |---|---|---|
@@ -78,28 +106,45 @@ Unchanged on purpose:
   dependency on F-AUD-DCB as well. The skill's Bind step is pending F-AUD-DCB in lane
   AUD-SUCC-SKILL. This lane changes coordinates only.
 
-### Test pins: not in the patch (auditor-authored)
+### Test pins: one staged patch per auditor-authored file (CTO ANSWER (1), CNV-25 precedent)
 
 The binding gate classifies `tests/ops/autonomy/test_auditor_mode.py` and
 `tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py` as auditor-authored. A builder
-never edits them (G13 role gates; `governance/cto-mode/MODE.yaml` `invariants.one_pr_per_lane`).
-The patch therefore carries no test hunk. These are the exact pin moves the auditor or the CTO
-applies at trigger (b). Each keeps its assertion's strength, and none is removed.
+never edits them (G13 role gates; `governance/cto-mode/MODE.yaml` `invariants.one_pr_per_lane`),
+and nobody routes around the byte-identity gate. `rebind.patch` therefore carries no test hunk.
+The pin moves are staged as one patch per file, which the CTO escalates to the master for the
+founder to apply at the `#360` PASS re-pin. Each move keeps its assertion's strength, and none is
+removed.
 
-`tests/ops/autonomy/test_auditor_mode.py`:
+| Patch | Target | sha256 | Turns green (exact test ids) |
+|---|---|---|---|
+| [`test_auditor_mode.pins.patch`](AUD-SUCC-BIND-PRESTAGE/test_auditor_mode.pins.patch) | `tests/ops/autonomy/test_auditor_mode.py` | `e4eab6483cdeab6c424f88f48c968771833196a97812e30e85ce0a2b13ec6301` | `test_contract_is_opt_in_session_bound_and_skill_free`; `test_committed_contract_loads_with_its_auditor_binding`; `test_auditor_binding_has_the_sibling_shape_and_pins_the_committed_bundle`; `test_removed_or_malformed_binding_is_rejected_with_a_named_reason[<committed binding re-pointed at another profile>-BINDING_REF_MISMATCH: governance/authority-bindings/auditor-execution.yaml]`; `test_verify_points_the_shared_classifier_at_the_auditor_binding`; `test_a_wrong_auditor_digest_is_never_admitted`; `test_active_report_cites_each_bundle_digest`; `test_audit_schema_invalid_binding_is_rejected_as_malformed[no-profile-digest]` |
+| [`test_g28_contracts_conformance_v2_rebind.pins.patch`](AUD-SUCC-BIND-PRESTAGE/test_g28_contracts_conformance_v2_rebind.pins.patch) | `tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py` | `dfae8be2a621f394d100757adbd08135b4e13480b73e67ee528d30e24789ba86` | `test_all_fifteen_bundles_are_produced_none_excluded`; `test_each_produced_lock_pins_the_admitted_head_and_compiler[l9.projection/auditor-execution@2]` |
+
+Both apply cleanly with `git apply --check` on this branch (base `ff91fa7d`). The attribution was
+proven in a throwaway clone (§5): with `rebind.patch` and the filled binding record, the 10 ids
+fail; `test_auditor_mode.pins.patch` alone turns exactly its 8 green; the G28 patch alone turns
+exactly its 2 green; together, the §5 targeted suites give 329 passed, 0 failed.
+
+With Foundation's confirmation, `test_auditor_mode.pins.patch` carries the final values: the
+`:233` prefix `Quantum-L9/.github ADR-046` and `ADMITTED_AT` `88f6f96c…` (`:201`). Neither patch
+holds a placeholder. The G28 patch's `SUCCESSORS` carries `88f6f96c…` / `5226b027…` / `0.20.0`,
+and moves to the v0.21.0 commit / `0.21.0` at trigger (c).
+
+What each patch changes, line by line. `test_auditor_mode.py`:
 
 | Line | From | To |
 |---|---|---|
 | 57 | `"l9.projection/auditor-execution@1",` | `"l9.projection/auditor-execution@2",` |
 | 198 | `AUDITOR_REF = "l9.projection/auditor-execution@1"` | `AUDITOR_REF = "l9.projection/auditor-execution@2"` |
 | 201 | `ADMITTED_AT = "acbd296b0714d83000e4262c737e4aa34ace32d3"` | `ADMITTED_AT = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"` |
-| 233 | `.startswith("Quantum-L9/.github ADR-043")` | `.startswith("Quantum-L9/.github ADR-046")` |
+| 233 | `.startswith("Quantum-L9/.github ADR-043")` | `.startswith("Quantum-L9/.github ADR-046")` (Foundation-confirmed admitting record) |
 | 228 | `(decision,) = binding["admission"]["decisions"]` | `(decision,) = [d for d in binding["admission"]["decisions"] if d["candidate_ref"] == AUDITOR_REF]`. Once trigger (a) uncomments the `@2` record, the binding holds two records, the retained `@1` history and `@2`, so the unpack must select by ref. The assertions at `:229-233` are unchanged. |
 | 365 | `.replace("sha256:67dc9b", "sha256:00009b")` | `.replace("sha256:aae9b0", "sha256:0000b0")` |
 | 375-376 | comment: `… at acbd296:` / `auditor-execution@1 {…}` | `… at 88f6f96c (:3606-3608):` / `auditor-execution@2 {…}` |
-| 450-451 | `"  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b783"` `"91a2b4708d880e52b854937\n"` | `"  profile_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335"` `"ce8807e573c0886f70ded\n"` |
+| 450-451 | `"  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b783"` `"91a2b4708d880e52b854937\n"` | `"  profile_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c94895423"` `"35ce8807e573c0886f70ded\n"` |
 
-`tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py`:
+`tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py` (the patch's content):
 - `:233` `assert "l9.projection/auditor-execution@1" in produced` becomes
   `assert "l9.projection/auditor-execution@2" in produced` plus
   `assert "l9.projection/auditor-execution@1" not in produced`. The count of 15 is unchanged.
@@ -209,9 +254,22 @@ bundle itself verifies. The refusal comes from G29 rule R3 of the shared consume
 (`skills/l9-coding-agent/scripts/verify_canonical_binding.py:1977`), which requires the cited
 ADR's `**Status:**` line to start with `Accepted` and contain `admitted`. ADR-046's Status line
 says "confirmed admission" and never "admitted" (ADR-043 and ADR-044 do say it). The
-grandfather list (`:1855`) is shrink-only, so it is not a route. **Open CTO question:** a
-Foundation-side Status record, or an R3 change in the shared verifier (another lane). Until it
-is answered, trigger (a) cannot make `/auditor` ACTIVE. This is independent of B12.
+grandfather list (`:1855`) is shrink-only, so it is not a route.
+
+**Resolved by CTO ANSWER (2), 02:47Z, and its follow-up at 02:50Z.** `_admission_authority`
+reads the ADR from the `Quantum-L9/.github` authority tree (`PinnedTree(root, at)` with
+`at = record["admitted_revision"]`), not from Cursor-Governance. The Status line is Foundation's
+record, so Cursor-Governance cannot fix it and must not. Foundation confirmed the admitting record
+is ADR-046 at `88f6f96c`, admitting session `session_0144YsS2u9QRagLBMTLstqma`, and that its
+canonical Status form cannot change. The refusal is therefore a CG verifier defect at `:1977`. A
+separate lane, pending with the master, owns the fix. `admitted_revision` stays `88f6f96c`, so no
+other coordinate moves.
+
+Rehearsal with these values (throwaway clone: all three patches, the `@2` record uncommented,
+`decided_at` set): 329 targeted tests passed. `auditor_mode.py on` returns `BLOCKED` with
+`l9.projection/auditor-execution@2 is not admitted: ADMISSION_AUTHORITY_NOT_ACCEPTED` and no
+`ADMISSION_AUTHORITY_MISMATCH`: the cited session is on ADR-046's Status line (`:3`). That is
+exactly the pending dependency.
 
 First version of the patch (code only, before REBIND, bundle not regenerated): `BLOCKED`,
 `PROFILE_REF_MISMATCH: the bundle lock pins l9.projection/auditor-execution@1, not this binding's
@@ -227,11 +285,17 @@ Run each step only after its trigger. Every regeneration goes through the produc
 1. On a branch off current `origin/main`:
    `git apply docs/campaigns/convergence-12-10/lanes/AUD-SUCC-BIND-PRESTAGE/rebind.patch`. If a
    target file moved since `ff91fa7d`, use `git apply -3` and keep each hunk's meaning.
-2. In `governance/authority-bindings/auditor-execution.yaml`, uncomment the `@2` template under
-   `admission.decisions`, set `decided_at` and the PASS date, and drop the `PRE-ADMISSION`
-   comments and `-candidate`. Prerequisite: the R3 question in §3 is resolved. Otherwise the
-   record is refused `ADMISSION_AUTHORITY_NOT_ACCEPTED`.
-3. Since (b) is already in the patch, continue directly with (b)-3 and (b)-4.
+2. Re-pin: **`authority_ref = Quantum-L9/.github ADR-046 @88f6f96c, admitting session
+   session_0144YsS2u9QRagLBMTLstqma`**. The staged template already carries it. In
+   `governance/authority-bindings/auditor-execution.yaml`, uncomment the `@2` record under
+   `admission.decisions`. Set `decided_at` (the PASS relay date). Drop the `PRE-ADMISSION`
+   comments and `-candidate`. `admitted_revision` stays `88f6f96c2c1d7b61d7be3ede05df603f2174110b`,
+   so the bundle and both pin patches stay as staged.
+3. **Dependency:** the binding stays refused `ADMISSION_AUTHORITY_NOT_ACCEPTED` until the CG
+   verifier accepts the canonical ADR form (lane pending). Do not switch `/auditor` on before
+   that lane merges; then re-run `auditor_mode.py on` and expect `ADMITTED_AND_CURRENT`.
+4. The founder applies the two pin patches (CTO ANSWER (1)): `git apply` each one, then continue
+   with (b)-4.
 
 **(b) B12 merges on `l9-semantic-compiler-engine` main as `<B12>`. DONE:
 `<B12>` = `5226b027546ae3b4693d594421e7fb53ed506583`, `<VER>` = `0.20.0`.** Steps 1 and 2 are
@@ -253,7 +317,8 @@ done and their result is in the patch. Steps 3 and 4 run at trigger (a).
 
    Run with `l9-semantic-compiler` from an isolated venv installed at `<B12>`. Then re-run the
    same command with `--check` (exit 0, no drift).
-3. The auditor or CTO applies the §2 test-pin moves, with `<B12>` / `<VER>` in `SUCCESSORS`.
+3. The founder applies the two staged pin patches (§2; escalated by the CTO to the master). The
+   G28 patch already carries `<B12>` / `<VER>` in `SUCCESSORS`.
 4. Run the §5 targeted tests, then `l4_local.py authorize-release` and `PR_REMEDIATE=0 make pr`
    as two calls. CI's bundle verify and trusted replay run against `88f6f96c` and `<B12>`.
 
@@ -263,7 +328,9 @@ done and their result is in the patch. Steps 3 and 4 run at trigger (a).
    expected to be identical. Only `producer.revision` and `producer.version` in
    `bundle.lock.json` should change, as they did between `78fb0329` and `5226b027`. Any other
    byte that changes is a finding to record, not to accept silently. Check with `--check`.
-2. Update `SUCCESSORS` to `<V21>` / `0.21.0`. If (b) was skipped, also do (b)-3.
+2. Update `SUCCESSORS` to `<V21>` / `0.21.0`. If the G28 pin patch has not been applied yet,
+   change it in the staged patch and record its new sha256; otherwise stage a one-line follow-up
+   patch the same way. The founder applies it; a builder does not edit the auditor-authored file.
 3. Run the §5 targeted tests, then `make pr` as in (b)-4.
 
 ## 5. Targeted tests
@@ -283,7 +350,13 @@ auditor bundle, `BUNDLES` or the replay matrix. Full suite NOT RUN (gate; CI own
   10 failed. The first, code-only patch gave the same 10, as did that patch with the branch-head
   bundle and the filled decision record. None of them is caused by the patch's own code. Each is
   a pin inside an auditor-authored test (§2). Where the table below says "(b)-2", the bundle
-  half is now in the patch, and only the pin move remains:
+  half is now in the patch, and only the pin move remains.
+- **`rebind.patch` with the `@2` record uncommented (Foundation-confirmed values, `decided_at`
+  set) and both pin patches applied, in a throwaway clone:** 329 passed, 0 failed. Applying each
+  pin patch alone turns exactly its own ids green (§2). The real verifier still refuses with
+  `ADMISSION_AUTHORITY_NOT_ACCEPTED` until the CG verifier lane lands (§2 dependency, §3).
+
+Failures with `rebind.patch` alone:
 
 | Test | Cause | Clears at |
 |---|---|---|
@@ -306,14 +379,19 @@ the patch applied.
 - **D1 — no code change in `auditor_mode.py`.** The G1 protection reads the expected ref from
   the binding, so the rebind needs no code. Hard-coding `@2` would add a second pin that can
   drift.
-- **D2 — no authored admission.** The `@2` record is a commented template that transcribes
-  ADR-046. It is filled at trigger (a) only.
+- **D2 — no authored admission.** The `@2` record is a commented template. It transcribes the
+  admitting record Foundation confirmed (ADR-046 @`88f6f96c`, session
+  `session_0144YsS2u9QRagLBMTLstqma`). It is uncommented only at trigger (a) (CTO ANSWER (2) and its
+  follow-up).
 - **D3 — admitted revision `88f6f96c`.** It is the ADR-046 merge. The bundle produced there
   equals the `6c3b93ce` and `e2e0bab9` bundles in every projection (§3), and it is the
   revision the decision record names.
 - **D4 — coordinates only.** Skill dependency and integration (MODE.yaml `depends_on_skill`,
   `/auditor` "invokes no skill") wait on F-AUD-DCB and lane AUD-SUCC-SKILL.
-- **D5 — test pins as a spec, not a hunk.** The two affected tests are auditor-authored (§2).
+- **D5 — test pins as staged per-file patches, not a hunk in `rebind.patch`.** The two affected
+  tests are auditor-authored (§2). The founder applies them (CTO ANSWER (1), CNV-25 precedent).
+  The patches were written as patch text under the lane directory, never by editing the files;
+  only a throwaway clone applied them, to prove which ids each turns green.
 - **D6 — B12 tried as an unmerged branch first.** The brief asks for the B12 SHA "if merged".
   At the first pass it had not merged, so the branch head was tried as a rehearsal only. After
   REBIND, the merged `5226b027` is the patch's pin.
