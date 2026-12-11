@@ -546,7 +546,45 @@ def test_swarm_uses_the_coding_agent_mode_and_projection_never_the_skill() -> No
     assert "l9.projection/coding-agent-execution@1" in text
     assert "Never invoke the l9-coding-agent skill" in text
     briefs = " ".join(cto_mode.load_contract()["operating_protocol"]["child_brief_must_include"])
-    assert "never the l9-coding-agent skill" in briefs
+    assert "the l9-coding-agent skill never replaces it" in briefs
+
+
+# --- CODING-AGENT-BIND (Convergence §5): mode ACTIVE first, then the bound skill ----------
+SKILL_SEED_LINE = (
+    "Once coding-agent mode reports ACTIVE, invoke /l9-coding-agent for this lane's "
+    "implementation lifecycle."
+)
+
+
+def test_child_prompt_requires_the_bound_skill_after_active_never_instead_of_the_mode() -> None:
+    text = projection_mode.render_child_prompt(cto_mode.load_contract(), "s")
+    assert "Never invoke the l9-coding-agent skill, or any skill, as a substitute" in text
+    # The order is in the sentence itself: the skill comes only once the mode is ACTIVE.
+    assert "Once the mode reports ACTIVE, and in that same first turn, invoke the bound" in text
+    assert "mode activation is not skill execution" in text
+    assert "reading the skill's files is not invoking it" in text
+
+
+def test_builder_briefs_must_name_the_skill_mid_text() -> None:
+    briefs = " ".join(cto_mode.load_contract()["operating_protocol"]["child_brief_must_include"])
+    assert SKILL_SEED_LINE in briefs
+    assert "never as its first characters" in briefs
+
+
+def test_the_builder_seed_names_the_skill_mid_text_never_at_the_start() -> None:
+    """The host admits a model Skill call for a disable-model-invocation skill only when the
+    user message names it as a separate word; create_session refuses a prompt opening with
+    '/'. The seed is the brief byte for byte (SWARM-LAUNCH), so the brief carries the line."""
+    brief = (
+        "# Lane PROBE — coding-agent skill invocation\n\n"
+        "Brief-Kind: builder\n\n" + SKILL_SEED_LINE + "\n"
+    )
+    spec = cto_mode._seeded_with_brief({"create_session": {}}, brief)
+    seed = spec["create_session"]["prompt"]
+    assert seed == brief
+    assert not seed.lstrip().startswith("/")
+    index = seed.index(" /l9-coding-agent ")
+    assert index > 0
 
 
 # --- protocol v2: fixed pool, publisher-owned PRs, CTO never remediates (2026-11-16) ---

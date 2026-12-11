@@ -245,6 +245,45 @@ A child cannot send itself a seed, so I cannot probe it here.
   convention into an enforced rule, even if someone names the skill in an
   ordinary session.
 
+## 6. Staged host qualification experiment (CTO DIRECTIVE, CNV-20)
+
+Staged on this branch and not run. It runs only on the operator's go. Skill
+policy (SKILL.md flag, AUTONOMY_MANIFEST tier, registry) and the role and mode
+gates are unchanged in this PR's diff.
+
+How change 1 is realized: the line goes in the builder brief. Section 5
+proposed appending it to the seed in `_seeded_with_brief`, but the existing
+SWARM-LAUNCH contract forbids that.
+`tests/ops/autonomy/test_swarm_launch_seed_and_budget.py` (FACTORY-RELIABILITY-01)
+requires `create_session.prompt` to be the brief byte for byte, with
+`sha256(prompt) == brief.sha256`. Putting the line in the brief keeps that
+contract, so the brief digest covers the line with no new record.
+`child_brief_must_include` (MODE.yaml) now requires the line in every builder
+brief, after its opening words. Change 2 applies the section 3 wording to the
+child prompt, with the invoke in the child's first turn.
+
+Pins in `tests/ops/autonomy/test_cto_mode.py`:
+`test_child_prompt_requires_the_bound_skill_after_active_never_instead_of_the_mode`,
+`test_builder_briefs_must_name_the_skill_mid_text`,
+`test_the_builder_seed_names_the_skill_mid_text_never_at_the_start`.
+
+Probe briefs, beside this spec:
+
+| Brief | sha256 = `create_session.prompt` sha256 | `/l9-coding-agent` in the seed |
+|---|---|---|
+| [CODING-AGENT-BIND-PROBE.md](CODING-AGENT-BIND-PROBE.md) | `65f9227df3603ab39c31a10976242bdf7a80ed47072bd0bffaa6039bd3f60964` | once, line 6, mid-text |
+| [CODING-AGENT-BIND-CONTROL.md](CODING-AGENT-BIND-CONTROL.md) | `dd0a255a203f534c4b73b143583fadc97566b64c4b2954dde72767ca48fe530c` | none |
+
+Both rendered through this branch's `cto_mode.py launch-spec` (rc 0, builder
+kind). Apart from the seeded line, the two differ only in label words (title,
+PROBE/CONTROL, one authority sentence). None of those words names the skill
+with a slash.
+
+Success criteria: PROBE's Skill call is admitted and the skill runs; CONTROL's
+call is refused; each child quotes its result verbatim. If PROBE is refused
+too, the host refuses whatever the seed says. That outcome is reported
+verbatim and section 5 is withdrawn.
+
 ## Acceptance (for the lane once the decision lands)
 
 - [x] A real invocation attempt from a commissioned builder is recorded with its result.
