@@ -70,14 +70,14 @@ against its source git blob id:
 | Fixture | Source | Blob | sha256 |
 |---|---|---|---|
 | `ADR-046-admission-of-v3.55.0-cumulative-successor-and-f-hist-01-identities.md` | Quantum-L9/.github `88f6f96c2c1d7b61d7be3ede05df603f2174110b` | `00d4d8bd7ffaf9b3b231272f0b014ecbd273e243` | `0afb442638cb60bd66fca36f4086d86f03923de5bf0af2b86fbd3b3848a8718b` |
-| `ADR-047-autonomy-activation-successors-technical-coordination-v2-and-operating-plane-v3.md` | Quantum-L9/.github#368 head `b7e9e5d907296b3c7bed6ef113a57af03b5baa72` | `921d44ded69c67b5a73eec80b14b7037df6fec66` | `1186cb163f53918affb80ac8afe818b871c3cb4b80f478c6716ea3c981049644` |
+| `ADR-047-autonomy-activation-successors-technical-coordination-v2-and-operating-plane-v3.md` | Quantum-L9/.github main `8dfbd788cd76d92ee2861ddd891815f8237baaea` (merge of #368; same blob as its head `b7e9e5d907296b3c7bed6ef113a57af03b5baa72`) | `921d44ded69c67b5a73eec80b14b7037df6fec66` | `1186cb163f53918affb80ac8afe818b871c3cb4b80f478c6716ea3c981049644` |
 
 The cases below run `_admission_authority` against a real git repository pinned through `PinnedTree`:
 
 | Case | Expected |
 |---|---|
 | real ADR-046 @88f6f96c, cited session `session_0144YsS2u9QRagLBMTLstqma` | accepted |
-| real ADR-047 (#368 head), both relaying sessions cited | accepted |
+| real ADR-047 (.github main 8dfbd788), both relaying sessions cited | accepted |
 | legacy `Accepted … admitted …` (ADR-033 shape) | accepted |
 | body not starting `Accepted` | `ADMISSION_AUTHORITY_NOT_ACCEPTED` |
 | `ADMIT-SUBJECT` missing | `ADMISSION_AUTHORITY_NOT_ACCEPTED` |

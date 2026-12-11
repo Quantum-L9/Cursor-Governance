@@ -12,8 +12,9 @@ Fixtures under fixtures/admission_adr/ are byte-for-byte copies of the real reco
   Quantum-L9/.github commit 88f6f96c2c1d7b61d7be3ede05df603f2174110b (blob
   00d4d8bd7ffaf9b3b231272f0b014ecbd273e243);
 * ADR-047-autonomy-activation-successors-technical-coordination-v2-and-operating-plane-v3.md
-  from Quantum-L9/.github#368 head b7e9e5d907296b3c7bed6ef113a57af03b5baa72 (blob
-  921d44ded69c67b5a73eec80b14b7037df6fec66).
+  from Quantum-L9/.github main at 8dfbd788cd76d92ee2861ddd891815f8237baaea (the merge of
+  Quantum-L9/.github#368; the same blob as that PR's head b7e9e5d907296b3c7bed6ef113a57af03b5baa72),
+  blob 921d44ded69c67b5a73eec80b14b7037df6fec66.
 """
 
 from __future__ import annotations
