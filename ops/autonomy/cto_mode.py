@@ -22,7 +22,7 @@ Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch r
 
 launch-spec takes the child's brief (``--brief <path>``, lane E3). A coding-agent launch is
 refused unless the brief is complete: a builder brief carries a ``## PUBLISH`` step naming
-``PR_REMEDIATE=1 make pr`` (or ``l9 pr``; ``=0`` or unset is refused) and a ``## SPEC``
+``PR_REMEDIATE=1 make pr`` (or ``l9 pr``; unset is refused) and a ``## SPEC``
 section that names the CTO's lane spec (a ``.md`` path, the file the lane's pull request
 carries beside the code) and carries at least one non-placeholder list item, an
 acceptance criterion (decisions AUDIT-FLOW, SPEC-IN-PR). Anything less is refused
@@ -237,11 +237,13 @@ def is_acceptance_criterion(item: str) -> bool:
 
 
 #: PUBLISH-REMEDIATE-ON (operator rulings M-DIR-CG-61 and M-ANS-CG-63, "I meant 1 for both"):
-#: a child publishes with remediation on, explicitly. ``PR_REMEDIATE=1 make pr`` (or
-#: ``l9 pr``) is the one accepted step; a PUBLISH section that names ``PR_REMEDIATE=0``
-#: (or any value but 1) or leaves it unset is refused ``BRIEF_PUBLISH_STEP_MISSING``.
-_PUBLISH_STEP = re.compile(r"(?<![\w=])PR_REMEDIATE=1[ \t]+(?:make|l9)[ \t]+pr\b")
-_PUBLISH_REMEDIATE_NOT_ON = re.compile(r"PR_REMEDIATE=(?!1(?!\w))")
+#: a child publishes with remediation on, explicitly: ``PR_REMEDIATE=1 make pr`` (or
+#: ``l9 pr``). A PUBLISH section that leaves PR_REMEDIATE unset, or names any value other
+#: than an explicit 1 or 0, is refused ``BRIEF_PUBLISH_STEP_MISSING``. ``PR_REMEDIATE=0`` is
+#: still admitted in this slice: refusing it needs auditor-owned brief fixtures moved to
+#: ``=1`` first (held slice PUBLISH-REMEDIATE-ON-B, CTO M-ANS-CG-122).
+_PUBLISH_STEP = re.compile(r"(?<![\w=])PR_REMEDIATE=[01][ \t]+(?:make|l9)[ \t]+pr\b")
+_PUBLISH_REMEDIATE_OTHER = re.compile(r"PR_REMEDIATE=(?![01](?!\w))")
 #: A Markdown list marker: ``-``, ``*``, ``+`` or an ordered ``1.`` / ``1)``.
 _LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])(?:[ \t]+|$)")
 _CODE_SPAN = re.compile(r"`([^`]*)`")
@@ -379,7 +381,7 @@ def judge_brief(text: str) -> tuple[str | None, str]:
     if not specs or not criteria:
         return "BRIEF_SPEC_ACCEPTANCE_MISSING", kind
     publish = "\n".join(sections.get("PUBLISH", []))
-    if not _PUBLISH_STEP.search(publish) or _PUBLISH_REMEDIATE_NOT_ON.search(publish):
+    if not _PUBLISH_STEP.search(publish) or _PUBLISH_REMEDIATE_OTHER.search(publish):
         return "BRIEF_PUBLISH_STEP_MISSING", kind
     return None, kind
 
@@ -510,7 +512,7 @@ REFUSAL_EXPECTED = {
     ),
     "BRIEF_PUBLISH_STEP_MISSING": (
         "a '## PUBLISH' section naming 'PR_REMEDIATE=1 make pr' (or 'PR_REMEDIATE=1 l9 pr'), "
-        "with no PR_REMEDIATE=0 or other value"
+        "with PR_REMEDIATE set explicitly"
     ),
 }
 

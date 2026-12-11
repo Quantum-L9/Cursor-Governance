@@ -213,9 +213,9 @@
       "alias": null,
       "class": "always",
       "output": "48-make-pr-remediation.md",
-      "output_sha256": "6ae11ecaeb583470672de318aa393b53523c01ff535ce45446e66a6b235f4655",
+      "output_sha256": "4916da413db084515a4e4467024e06a2da82ac0b235855ff23ee2016f22f873e",
       "source": "rules/48-make-pr-remediation.mdc",
-      "source_sha256": "0f33b33047c6ce001f1f63f765741a36ec7b7f1b569fb050a9babf7c9fdcd84e",
+      "source_sha256": "515657eeed3623d856ef9abcab6c212968d0b604d0cbefb91703dce68915f86d",
       "stem": "48-make-pr-remediation"
     },
     {
@@ -510,9 +510,9 @@
       "alias": null,
       "class": "always",
       "output": "88-l4-local-autonomy.md",
-      "output_sha256": "6327f8475343a0ab4091a873ccbe15c65473aee6ea7219ea75655fc462304162",
+      "output_sha256": "3f6f654c63375f07665518cc3b6a2be2e6cb05c7b15d4969849136ca1405b411",
       "source": "rules/88-l4-local-autonomy.mdc",
-      "source_sha256": "866c4f25c54451312a33d1730d71be99c2d017ee00d04f7a234ea5c43644dc17",
+      "source_sha256": "83d8dc97e4429a3ee8a0090b85191dc87227b93b59e659d6b551002f3132693f",
       "stem": "88-l4-local-autonomy"
     },
     {
@@ -609,9 +609,9 @@
       "alias": null,
       "class": "always",
       "output": "99-no-auto-commit.md",
-      "output_sha256": "2efdeab8529868c4b2a0a7ee08e6c1eb76085cadc14e5604e4c13880169ba78a",
+      "output_sha256": "891c6098953222697343871d3af3ad7a9e2f487c4f2c6c8281a232b77dc6d66e",
       "source": "rules/99-no-auto-commit.mdc",
-      "source_sha256": "b749a1c4f20f817559d1f9b8044bf94a43e0874e0762cd90cef6ca0bc9be3844",
+      "source_sha256": "6792c9cef531e8d874b4b72b744ea9aa47c30e4fce67039e04615c3b7d3eb9ae",
       "stem": "99-no-auto-commit"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "9163a8617263fe2a245db68c787a6096c37394217e36bb3677ab6181cb33413d"
+  "tree_sha256": "76c6a0e3950510ff4dfbbb801e775a2321db7d1ae073b6b58f7f2402a517b06d"
 }

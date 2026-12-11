@@ -906,8 +906,9 @@ operating_protocol:
         M-ANS-CG-63, "I meant 1 for both"): a coding agent (swarm child) publishes with
         PR_REMEDIATE=1 make pr (or PR_REMEDIATE=1 l9 pr), stated explicitly, then
         subscribe_pr_activity and fixes every red check in the same turn; a child brief
-        whose PUBLISH sets PR_REMEDIATE=0 or leaves it unset is refused. The CTO's and
-        master's own publishes are unchanged.
+        whose PUBLISH leaves PR_REMEDIATE unset is refused, and refusing PR_REMEDIATE=0
+        follows with the held slice PUBLISH-REMEDIATE-ON-B. The CTO's and master's own
+        publishes are unchanged.
       brief_delivery: >-
         B7: a brief is inline text or a committed, pushed path (`cto_mode.py assign-spec`
         prints which); a container-local path is never sent. A session with no

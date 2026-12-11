@@ -475,8 +475,9 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   M-ANS-CG-63: "I meant 1 for both"): a coding agent's brief carries `## PUBLISH` with
   `PR_REMEDIATE=1 make pr` (or `PR_REMEDIATE=1 l9 pr`), stated explicitly; the child then
   subscribes to its PR and fixes every red check in the same turn. `cto_mode.py
-  launch-spec` refuses a brief whose PUBLISH sets `PR_REMEDIATE=0` or leaves it unset
-  (`BRIEF_PUBLISH_STEP_MISSING`). The CTO's and master's own publishes are unchanged.
+  launch-spec` refuses a brief whose PUBLISH leaves `PR_REMEDIATE` unset
+  (`BRIEF_PUBLISH_STEP_MISSING`); refusing `PR_REMEDIATE=0` follows with the held slice
+  PUBLISH-REMEDIATE-ON-B. The CTO's and master's own publishes are unchanged.
 ---
 
 ## EXECUTION

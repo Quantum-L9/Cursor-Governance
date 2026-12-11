@@ -241,12 +241,13 @@ make pr  # L9_GOVERNANCE_SURFACE=claude-code
 Operator decision "I meant 1 for both" (M-DIR-CG-61, M-ANS-CG-63; lane
 PUBLISH-REMEDIATE-ON). A coding agent launched by a CTO (`/lcto` swarm child)
 publishes with `PR_REMEDIATE=1 make pr` (or `PR_REMEDIATE=1 l9 pr`), stated
-explicitly. `=0` and unset are refused for children:
+explicitly:
 
-- `cto_mode.py launch-spec` refuses a builder brief whose `## PUBLISH` lacks
-  `PR_REMEDIATE=1 make pr` / `l9 pr`, or names any other `PR_REMEDIATE`
-  value, `BRIEF_PUBLISH_STEP_MISSING` (`ops/autonomy/cto_mode.py`
-  `judge_brief`).
+- `cto_mode.py launch-spec` refuses a builder brief whose `## PUBLISH` leaves
+  `PR_REMEDIATE` unset or names a value other than an explicit `1` or `0`,
+  `BRIEF_PUBLISH_STEP_MISSING` (`ops/autonomy/cto_mode.py` `judge_brief`).
+  Refusing `PR_REMEDIATE=0` as well lands with the held slice
+  PUBLISH-REMEDIATE-ON-B, once the auditor-owned brief fixtures name `=1`.
 - The contract's child system prompt
   (`governance/cto-mode/MODE.yaml` `operating_protocol.child_system_prompt`)
   must carry `PR_REMEDIATE=1 make pr` and no other `PR_REMEDIATE` value

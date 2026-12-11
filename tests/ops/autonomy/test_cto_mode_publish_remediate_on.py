@@ -53,19 +53,26 @@ def test_remediation_on_publish_step_is_admitted(publish: str) -> None:
 @pytest.mark.parametrize(
     "publish",
     [
-        "Finish with `PR_REMEDIATE=0 make pr`.",
-        "Finish with `PR_REMEDIATE=0 l9 pr`.",
         "Finish with `make pr`.",
         "Finish with `l9 pr`.",
         "Finish with `PR_REMEDIATE= make pr`.",
         "Finish with `PR_REMEDIATE=true make pr`.",
         "Finish with `PR_REMEDIATE=10 make pr`.",
         "Finish with `XPR_REMEDIATE=1 make pr`.",
-        "Finish with `PR_REMEDIATE=1 make pr`, or `PR_REMEDIATE=0 make pr` when CI is slow.",
+        "Finish with `PR_REMEDIATE=1 make pr`, or `PR_REMEDIATE=yes make pr` when CI is slow.",
     ],
 )
-def test_remediation_off_or_unset_is_refused(publish: str) -> None:
+def test_remediation_unset_or_not_explicit_is_refused(publish: str) -> None:
     assert _judge(publish) == "BRIEF_PUBLISH_STEP_MISSING"
+
+
+@pytest.mark.parametrize(
+    "publish", ["Finish with `PR_REMEDIATE=0 make pr`.", "Finish with `PR_REMEDIATE=0 l9 pr`."]
+)
+def test_remediation_off_is_still_admitted_until_the_held_slice(publish: str) -> None:
+    # Refusing PR_REMEDIATE=0 is the held slice PUBLISH-REMEDIATE-ON-B (CTO M-ANS-CG-122):
+    # auditor-owned brief fixtures still name =0 and move to =1 first. Flip this test then.
+    assert _judge(publish) is None
 
 
 def test_refusal_names_the_remediation_on_form() -> None:
