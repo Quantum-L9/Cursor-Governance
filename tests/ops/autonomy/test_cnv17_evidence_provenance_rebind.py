@@ -8,12 +8,18 @@ selector are unchanged, so the rebind is a regeneration at the new authority rev
 lives in one place, ``bundle.lock.json`` ``authority.revision``. Lane spec:
 docs/campaigns/convergence-12-10/lanes/CNV17-REBIND-PRESTAGE.md.
 
-1. The committed bundle carries the CNV-17 member and is no longer the pre-rebind cut.
-2. The evidence-provenance domain loads, with that member, in every mode that binds it:
-   /architect, /lcto and /planner (one shared ``ProjectionMode`` loader).
-3. The pre-rebind lock is STALE against a CNV-17-shaped change, and the rebound lock is current,
-   in the real ``selection_currency`` over a hermetic git authority that carries ``.github``'s
-   own selector evaluator (the vendored parity fixture). No network and no live authority.
+In tree (true of the admitted bundle, before and after the rebind):
+
+1. The binding's profile pins agree with the lock, and the bundle matches its lock byte for byte.
+2. A pre-CNV-17 lock is STALE against a CNV-17-shaped change, and a lock cut at that change is
+   current, in the real ``selection_currency`` over a hermetic git authority that carries
+   ``.github``'s own selector evaluator (the vendored parity fixture). No network and no live
+   authority.
+
+The assertions that hold only after the rebind (the bundle is past the pre-CNV-17 cut and the
+evidence-provenance domain loads with ``product_authored_source`` in /architect, /lcto and
+/planner) ship in docs/campaigns/convergence-12-10/lanes/CNV17-REBIND-PRESTAGE/rebind.patch and
+are applied on v3.57.0 admission.
 """
 
 from __future__ import annotations
@@ -32,22 +38,12 @@ import yaml
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
-import architect_mode  # noqa: E402
-import cto_mode  # noqa: E402
-import planner_mode  # noqa: E402
-import projection_mode  # noqa: E402
-
 EP = "l9.projection/evidence-provenance@1"
 EP_COMPOSE = "l9.compose/evidence-provenance@1"
 BINDING = REPO / "governance/projection-bindings/evidence-provenance.yaml"
 BUNDLE = REPO / "generated/governance/domain_evidence_provenance"
 SOURCE_REF = "l9.source/artifact-model@1"
 MEMBER = "product_authored_source"
-# The pre-rebind cut (Quantum-L9/.github acbd296b, before CNV-17), for the non-regression check.
-PRE_REBIND_REVISION = "acbd296b0714d83000e4262c737e4aa34ace32d3"
-PRE_REBIND_ARTIFACT_MODEL_DIGEST = (
-    "sha256:21f8bb783d7611ae1b3c60474c6ca31f6096f29d7ef0e94ef81f12e6d2defe09"
-)
 # l9.projection/evidence-provenance@1's artifact_model selectors, as registered at .github
 # semantics/projection_profiles.yaml:3246-3249 (unchanged by #369).
 EP_ARTIFACT_SELECTORS = ["$.artifacts", "$.derivation_rules"]
@@ -55,32 +51,13 @@ EVALUATOR = (
     REPO
     / "skills/l9-coding-agent/tests/fixtures/selector_evaluator/check_admission_closure.py.fixture"
 )
-SID = "session-cnv17"
 
 
 def _lock() -> dict[str, Any]:
     return json.loads((BUNDLE / "bundle.lock.json").read_text(encoding="utf-8"))
 
 
-def _artifact_model_component() -> dict[str, Any]:
-    (component,) = [c for c in _lock()["components"] if c["source_class"] == "artifact_model"]
-    return component
-
-
-def _composed_artifacts(composed_view: Path) -> dict[str, Any]:
-    doc = json.loads(composed_view.read_text(encoding="utf-8"))
-    return doc["payload"]["artifact_model"]["artifacts"]
-
-
-# --- 1. the committed bundle is the rebound cut ------------------------------------------
-
-
-def test_the_bundle_is_rebound_past_the_pre_cnv17_cut() -> None:
-    lock = _lock()
-    assert lock["authority"]["repository"] == "Quantum-L9/.github"
-    assert lock["authority"]["revision"] != PRE_REBIND_REVISION
-    assert _artifact_model_component()["source_digest"] != PRE_REBIND_ARTIFACT_MODEL_DIGEST
-    assert MEMBER in _composed_artifacts(BUNDLE / "composed.json")
+# --- 1. the committed bundle and its pins ---------------------------------------------------
 
 
 def test_the_profile_pins_are_unchanged_and_agree_with_the_lock() -> None:
@@ -98,40 +75,14 @@ def test_the_profile_pins_are_unchanged_and_agree_with_the_lock() -> None:
     }
 
 
-def test_the_rebound_bundle_matches_its_lock_byte_for_byte() -> None:
+def test_the_bundle_matches_its_lock_byte_for_byte() -> None:
     lock = _lock()
     for entry in [*lock["components"], lock["composed"]]:
         raw = (BUNDLE / entry["path"]).read_bytes()
         assert "sha256:" + hashlib.sha256(raw).hexdigest() == entry["sha256"], entry["path"]
 
 
-# --- 2. the domain loads in every mode that binds it --------------------------------------
-
-
-def _admitted(_binding: Path, _root: Path | None) -> dict:
-    return {"status": projection_mode.ADMITTED, "reason": "ADMITTED"}
-
-
-# /architect, /lcto and /planner: each module's ProjectionMode, the one loader all three share.
-MODES = [architect_mode, cto_mode, planner_mode]
-
-
-@pytest.mark.parametrize("module", MODES, ids=lambda m: m.__name__)
-def test_the_evidence_provenance_domain_loads_with_the_cnv17_member(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module
-) -> None:
-    for name in projection_mode.SESSION_ENVS:
-        monkeypatch.delenv(name, raising=False)
-    module.MODE.request(tmp_path, session_id=SID)
-    report = module.MODE.evaluate(tmp_path, verify=_admitted, session_id=SID)
-    assert report["mode"] == "ACTIVE", report.get("blockers")
-    (entry,) = [item for item in report["load"] if item["ref"] == EP]
-    composed = Path(entry["composed_view"])
-    assert composed.resolve() == (BUNDLE / "composed.json").resolve()
-    assert MEMBER in _composed_artifacts(composed)
-
-
-# --- 3. pre-rebind is STALE against the CNV-17 change; the rebound lock is current --------
+# --- 2. pre-rebind is STALE against the CNV-17 change; the rebound lock is current --------
 
 
 def _verifier():

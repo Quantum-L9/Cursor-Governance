@@ -8,10 +8,10 @@
       "source_ref": "l9.source/receipt-catalog@1"
     },
     {
-      "projection_digest": "sha256:6e8b3fb787ac7d744e5c693c0e295d95dd7d0001ab6c31ca6e891a018464ee00",
+      "projection_digest": "sha256:1e56111c93decbfaf646f5e78a14647dfd6303fc515a5b8fcd8bf14b69e03300",
       "projection_ref": "l9.projection/evidence-provenance@1#l9.source/artifact-model@1",
       "source_class": "artifact_model",
-      "source_digest": "sha256:01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50",
+      "source_digest": "sha256:21f8bb783d7611ae1b3c60474c6ca31f6096f29d7ef0e94ef81f12e6d2defe09",
       "source_ref": "l9.source/artifact-model@1"
     },
     {
@@ -36,7 +36,7 @@
       "source_ref": "l9.source/contracts@1"
     }
   ],
-  "composition_digest": "sha256:64552ada831b7a95c594db35df1cbf64e58901679eae4f8607861c305de05df5",
+  "composition_digest": "sha256:4e3a8cced489b403280690f667d42e52104cf470f02b89cc058b42a1bff917e7",
   "composition_profile": {
     "digest": "sha256:49dbb04dd497cbd5e0bd2f3d87556323e19d388eb2734d54b809e81ac25fc7a3",
     "ref": "l9.compose/evidence-provenance@1"
@@ -118,34 +118,6 @@
             "consumer_must_not_silently_rewrite_asserted_identity"
           ],
           "schema_ref": "l9.schema/identity-assertion@1"
-        },
-        "product_authored_source": {
-          "authority_class": "evidence",
-          "digest_basis": "fixture_ir.schema.yaml#digest_bases.product_authored_file",
-          "required": [
-            "repository",
-            "commit",
-            "product_topology_digest",
-            "path",
-            "digest",
-            "role",
-            "declared_by"
-          ],
-          "roles": {
-            "implementation": "repository_structure.implementation_roots",
-            "semantic_contract": "repository_structure.semantic_roots",
-            "verification": "repository_structure.validation_roots"
-          },
-          "rules": [
-            "provenance_is_the_raw_byte_digest_of_the_committed_file_at_the_commit_whose_product_topology_digest_is_bound",
-            "role_maps_only_from_the_owner_declared_repository_structure_root_that_contains_the_path",
-            "root_grammar_is_owned_by_the_repository_semantics_owner_and_is_not_declared_here",
-            "a_path_attested_by_a_compiled_artifact_record_is_never_product_authored_source",
-            "a_repository_authored_list_header_or_manifest_claim_is_never_provenance",
-            "an_unattested_untracked_or_digest_mismatched_file_is_unprovenanced",
-            "product_authored_source_grants_no_authority_and_admits_nothing",
-            "implementation_and_verification_sources_are_never_semantic_authority"
-          ]
         },
         "product_manifest": {
           "authority_class": "derived",
