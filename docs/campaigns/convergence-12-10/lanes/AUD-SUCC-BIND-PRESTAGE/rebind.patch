@@ -1,0 +1,212 @@
+diff --git a/.github/workflows/l9-projection-bundle-trusted-replay.yml b/.github/workflows/l9-projection-bundle-trusted-replay.yml
+index 4697f49..865ac3e 100644
+--- a/.github/workflows/l9-projection-bundle-trusted-replay.yml
++++ b/.github/workflows/l9-projection-bundle-trusted-replay.yml
+@@ -82,7 +82,7 @@ jobs:
+           - bundle: pr_audit
+             profile: l9.projection/pr-audit@1
+           - bundle: auditor_execution
+-            profile: l9.projection/auditor-execution@1
++            profile: l9.projection/auditor-execution@2
+           - bundle: domain_architecture
+             profile: l9.projection/architecture@1
+           - bundle: domain_governance
+diff --git a/commands/auditor.md b/commands/auditor.md
+index f5f1f5f..c0e666b 100644
+--- a/commands/auditor.md
++++ b/commands/auditor.md
+@@ -1,6 +1,6 @@
+ ---
+ name: auditor
+-version: "1.0.0"
++version: "1.1.0"
+ description: "Auditor mode — opt-in binding of the auditor execution and PR-audit projections"
+ ---
+ 
+@@ -16,10 +16,10 @@ that in every session. Contract: `governance/auditor-mode/MODE.yaml`.
+ 
+ | Projection | Why |
+ |---|---|
+-| `l9.projection/auditor-execution@1` | invariants, contracts and authority model of an independent audit, including `L9-AUDIT-001` and `l9.contract/independent-audit@1` (ADR-043) |
++| `l9.projection/auditor-execution@2` | invariants, contracts and authority model of an independent audit, including `L9-AUDIT-001` and `l9.contract/independent-audit@1` (ADR-046, successor of the ADR-043 `@1`) |
+ | `l9.projection/pr-audit@1` | the admitted global law a pull-request audit cites |
+ 
+-`auditor-execution@1` is bound through `governance/authority-bindings/auditor-execution.yaml`;
++`auditor-execution@2` is bound through `governance/authority-bindings/auditor-execution.yaml`;
+ `pr-audit@1` through its existing binding `skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml`.
+ 
+ ## Execution
+diff --git a/governance/auditor-mode/MODE.yaml b/governance/auditor-mode/MODE.yaml
+index fa56766..45bc740 100644
+--- a/governance/auditor-mode/MODE.yaml
++++ b/governance/auditor-mode/MODE.yaml
+@@ -5,8 +5,8 @@
+ #   layer: governance
+ #   owner: governance-control-plane
+ #   status: active
+-#   version: 1.0.0
+-#   updated: 2026-12-03
++#   version: 1.1.0
++#   updated: 2026-12-11
+ # Consumer-local contract for the opt-in auditor mode. It selects meaning; it is not
+ # authority to admit a profile and it grants no permission.
+ schema: l9.cursor-governance.auditor-mode/v1
+@@ -17,8 +17,9 @@ organization_policy:
+   role: auditor
+   separate_from: l9.projection/cursor-governance-operating-plane@2
+   # The governing law and contract of an independent audit, as Quantum-L9/.github v3.46.0
+-  # (ADR-043) admitted them. Both arrive through l9.projection/auditor-execution@1; this
+-  # contract names them and authors neither.
++  # (ADR-043) admitted them. Both arrive through l9.projection/auditor-execution@2 (ADR-046,
++  # v3.55.0), which selects l9.contract/independent-audit@1 by id and L9-AUDIT-001 by its
++  # reference closure; this contract names them and authors neither.
+   governing_law: L9-AUDIT-001
+   governing_contract: l9.contract/independent-audit@1
+ authority:
+@@ -55,12 +56,13 @@ selection:
+   owner: repository owner
+   status: complete
+   basis:
+-    - Quantum-L9/.github ADR-043 (l9.projection/auditor-execution@1, consumer Cursor-Governance)
++    - Quantum-L9/.github ADR-046 (l9.projection/auditor-execution@2, successor of @1 under
++      ADR-043, consumer Cursor-Governance)
+   projections:
+-    - ref: l9.projection/auditor-execution@1
++    - ref: l9.projection/auditor-execution@2
+       binding: governance/authority-bindings/auditor-execution.yaml
+       required: true
+-      basis: Quantum-L9/.github ADR-043
++      basis: Quantum-L9/.github ADR-046
+       purpose: >-
+         Invariants, contracts and the authority model governing an independent audit
+         (L9-AUDIT-001, l9.contract/independent-audit@1)
+diff --git a/governance/authority-bindings/auditor-execution.yaml b/governance/authority-bindings/auditor-execution.yaml
+index 12dd351..77d9bfa 100644
+--- a/governance/authority-bindings/auditor-execution.yaml
++++ b/governance/authority-bindings/auditor-execution.yaml
+@@ -5,8 +5,8 @@
+ #   layer: governance
+ #   owner: governance-control-plane
+ #   status: active
+-#   version: 1.0.0
+-#   updated: 2026-12-05
++#   version: 2.0.0-candidate
++#   updated: 2026-12-11
+ # Sibling of governance/authority-bindings/coding-agent-execution.yaml, same schema. Read by
+ # auditor mode (governance/auditor-mode/MODE.yaml, ops/autonomy/auditor_mode.py). It was owed
+ # by GV2-01 (#1408, merged incomplete) and never written; #1419 committed only the bundle.
+@@ -19,7 +19,9 @@ authority:
+   authority_class: local_canonical_binding
+ purpose: >
+   Bind the canonical auditor execution projection profile from Quantum-L9/.github
+-  (ADR-043: L9-AUDIT-001, l9.contract/independent-audit@1) into the
++  (successor l9.projection/auditor-execution@2, admitted by ADR-046 as part of Semantic
++  Foundation v3.55.0; its predecessor @1 was admitted by ADR-043: L9-AUDIT-001,
++  l9.contract/independent-audit@1) into the
+   Cursor-Governance operating plane for auditor mode, as a consumer verifier of the
+   committed projection bundle. Cursor-Governance never produces the projection:
+   l9-semantic-compiler holds the projection role and
+@@ -28,13 +30,16 @@ purpose: >
+   an auditor reads this projection, it never acts on it.
+ upstream:
+   repository: Quantum-L9/.github
+-  profile_ref: l9.projection/auditor-execution@1
+-  # Admitted by Quantum-L9/.github ADR-043 (#299, Semantic Foundation v3.46.0, merged as
+-  # acbd296). Canonical-JSON digest of the profile entry; equals the bundle lock's pin and is
+-  # unchanged at the authority main this binding was written against (7ed3ac5).
++  profile_ref: l9.projection/auditor-execution@2
++  # PRE-ADMISSION PIN (lane AUD-SUCC-BIND-PRESTAGE): the successor's canonical-JSON digest of
++  # the profile entry (semantics/projection_profiles.yaml:3606-3657), as the producer's
++  # _canonical_digest computes it. It is unchanged from the ADR-046 merge (88f6f96c,
++  # Quantum-L9/.github#349) through 6c3b93ce (#360) and e2e0bab9. The admitted_revision is that
++  # merge. It binds only once the decision record below is filled in at trigger (a) of
++  # docs/campaigns/convergence-12-10/lanes/AUD-SUCC-BIND-PRESTAGE.md §4.
+   # A different digest on main is STALE: rebind deliberately, never silently.
+-  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
+-  admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
++  profile_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded
++  admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+   # The profile's class and consumer as the pinned catalog declares them; the shared bundle
+   # verifier refuses a profile whose catalog entry disagrees (PROFILE_CLASS_MISMATCH).
+   profile_class: runtime
+@@ -79,6 +84,21 @@ admission:
+         session session_013kCcgKZEFHPYF58bB9JC5X (Quantum-L9/.github#299, Semantic Foundation
+         v3.46.0, merged as acbd296); bound for auditor mode (governance/auditor-mode/MODE.yaml),
+         Cursor-Governance lane GV2-01, completed by campaign scu-2026-12 lane G1.
++    # PRE-ADMISSION TEMPLATE for the successor (lane AUD-SUCC-BIND-PRESTAGE). Uncomment and
++    # fill decided_at only at trigger (a): the Foundation relay of PASS for the .github#360
++    # downstream reference_closure rung (6c3b93ce). Cursor-Governance authors no admission
++    # (L9-PROMOTION-001); the record transcribes ADR-046's.
++    # - candidate_ref: l9.projection/auditor-execution@2
++    #   candidate_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded
++    #   decision: admit
++    #   admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
++    #   decided_at: "<trigger (a) date>"
++    #   authority_ref: >-
++    #     Quantum-L9/.github ADR-046, admitted by the repository owner on 2026-12-09 for the
++    #     cumulative Semantic Foundation v3.55.0 subject (Quantum-L9/.github#345, finalized and
++    #     merged by #349 as 88f6f96c); downstream reference_closure rung (#360, 6c3b93ce)
++    #     relayed PASS on <date>; bound for auditor mode (governance/auditor-mode/MODE.yaml),
++    #     Cursor-Governance lane AUD-SUCC-BIND.
+ enforcement:
+   status_surface:
+     # Auditor mode reports the bundle's standing; reporting never blocks anything.
+diff --git a/ops/autonomy/auditor_mode.py b/ops/autonomy/auditor_mode.py
+index 459a008..0623ed0 100644
+--- a/ops/autonomy/auditor_mode.py
++++ b/ops/autonomy/auditor_mode.py
+@@ -1,9 +1,10 @@
+ #!/usr/bin/env python3
+ """Auditor mode — opt-in, session-bound binding of the auditor execution and PR-audit projections.
+ 
+-Binds l9.projection/auditor-execution@1 (Quantum-L9/.github v3.46.0, ADR-043: the invariants,
+-contracts and authority model that govern an independent audit, including L9-AUDIT-001 and
+-l9.contract/independent-audit@1) through governance/authority-bindings/auditor-execution.yaml,
++Binds l9.projection/auditor-execution@2 (Quantum-L9/.github v3.55.0, ADR-046, successor of the
++ADR-043 @1: the invariants, contracts and authority model that govern an independent audit,
++including L9-AUDIT-001 and l9.contract/independent-audit@1) through
++governance/authority-bindings/auditor-execution.yaml,
+ and l9.projection/pr-audit@1 through its existing binding
+ skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml. Each is judged by the
+ verifier its binding declares. It invokes no skill and grants no permission.
+@@ -17,8 +18,11 @@ reader (ops/scripts/coding_projection_status.py) reads one fixed binding, the co
+ Run through ``projection_mode.run_verifier`` it therefore returned the coding agent's verdict
+ for the auditor binding: a wrong auditor digest was still ADMITTED_AND_CURRENT (scu-2026-12
+ G1). ``verify`` below runs that same classifier pointed at the binding it is asked about, and a
+-verdict naming any other profile is BLOCKED. projection_mode.py itself stays unchanged (its
+-byte-identity is guarded by test_projection_mode_reuse.py and test_lcto_pec_mode.py).
++verdict naming any other profile is BLOCKED. The rebind to @2 keeps that protection unchanged:
++``held_to_its_profile`` compares against the binding's own ``upstream.profile_ref``, so a verdict
++for @1, for the coding agent's profile or for any other ref is still BLOCKED.
++projection_mode.py itself stays unchanged (its byte-identity is guarded by
++test_projection_mode_reuse.py and test_lcto_pec_mode.py).
+ 
+ Commands: on | off | status. Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE.
+ """
+@@ -204,7 +208,7 @@ def bundle_digests(ref: str, contract_path: Path | None, mode: ProjectionMode) -
+     this runs the binding's verifier has already judged the bundle ADMITTED_AND_CURRENT.
+ 
+     ``composition`` is None for a profile Quantum-L9/.github composes no view of (for example
+-    l9.projection/auditor-execution@1, which has no entry in semantics/composition_profiles.yaml).
++    l9.projection/auditor-execution@2, which has no entry in semantics/composition_profiles.yaml).
+     """
+     contract = yaml.safe_load((contract_path or mode.contract).read_text(encoding="utf-8"))
+     (entry,) = [p for p in contract["selection"]["projections"] if p["ref"] == ref]
+diff --git a/tools/authority/produce_projection_bundle.py b/tools/authority/produce_projection_bundle.py
+index a31ba1c..cb2f421 100644
+--- a/tools/authority/produce_projection_bundle.py
++++ b/tools/authority/produce_projection_bundle.py
+@@ -66,9 +66,10 @@ BUNDLES: dict[str, dict[str, Any]] = {
+         "composition_profile": "l9.compose/pr-audit@1",
+         "output": Path("generated/governance/pr_audit"),
+     },
+-    # Auditor execution (Quantum-L9/.github v3.46.0, ADR-043), runtime class with no
+-    # composition profile, bound by auditor mode (governance/auditor-mode/MODE.yaml).
+-    "l9.projection/auditor-execution@1": {
++    # Auditor execution successor (Quantum-L9/.github v3.55.0, ADR-046, successor_of @1),
++    # runtime class with no composition profile, bound by auditor mode
++    # (governance/auditor-mode/MODE.yaml). Same output directory as @1.
++    "l9.projection/auditor-execution@2": {
+         "composition_profile": None,
+         "output": Path("generated/governance/auditor_execution"),
+     },
