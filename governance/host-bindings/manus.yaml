@@ -47,7 +47,7 @@ session_start:
   depends_on_skill: false
   manual_bindings: [/coding-agent, /lcto, /architect, /planner]
 base:
-  ref: l9.projection/cursor-governance-operating-plane@2
+  ref: l9.projection/cursor-governance-operating-plane@3
   binding: governance/authority-bindings/operating-plane-v2.yaml
   adapter: ops/scripts/operating_plane_v2_projection.py
   required: true

@@ -239,9 +239,9 @@
       ]
     }
   },
-  "projection_digest": "sha256:372914c392254823aa5833af800233185411e500fb45a1405f3c88398191a4b9",
-  "projection_profile_digest": "sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8",
-  "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@2",
+  "projection_digest": "sha256:9d8277de47cc357db4a774c6191bcb09335f72757464d18bb2a8fb617cc82b93",
+  "projection_profile_digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
+  "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@3",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:2b8c38f739f99199ab74086249dec792ddbdda023d883d60b2de56e261c017b6",
   "source_ref": "l9.source/receipt-catalog@1"
