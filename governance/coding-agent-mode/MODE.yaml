@@ -15,7 +15,7 @@ canonical: true
 organization_policy:
   binding: governance/authority-bindings/org-invariants.yaml
   role: coding-agent
-  separate_from: l9.projection/cursor-governance-operating-plane@2
+  separate_from: l9.projection/cursor-governance-operating-plane@3
 authority:
   owner: Quantum-L9/Cursor-Governance
   scope: coding_agent_mode_consumer_contract
@@ -31,7 +31,7 @@ intended_consumer:
   # skill, whose runtime stays available on its own.
   depends_on_skill: false
   not: >-
-    the default operating plane (l9.projection/cursor-governance-operating-plane@2), which
+    the default operating plane (l9.projection/cursor-governance-operating-plane@3), which
     SessionStart already binds in every session
 activation:
   default: false
