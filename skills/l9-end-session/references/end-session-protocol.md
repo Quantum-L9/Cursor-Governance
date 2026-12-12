@@ -90,23 +90,24 @@ CLI; the model never substitutes it for the agent write.
 (cd "$GOV" && "$GOV/.venv/bin/python" -m ops.reports.publish handoffs --workspace "$WS")
 ```
 
-The first generates both briefs from the debt ledger; the second delivers them
-(the session handoff as the PR's handoff comment, governance friction to its
-intake). Nothing is committed onto the PR.
+The first generates both handoffs from the debt ledger. Their Stop hooks carry
+them to hosted memory. It also builds the session's atomic memory records into
+`.l9/memory/end-session-records.json`. The second delivers the handoffs (the
+session handoff as the PR's handoff comment, governance friction to its intake).
+Nothing is committed onto the PR.
 
-In a CTO session (`/lcto` or `/lcto-pec`), add
-`--briefs-root docs/roadmap/end-session-briefs --cto-brief-input <findings.json>`.
+**End-session is memory (2026-12-11).** Operator, relayed by master M-DIR-CG-52:
+"EndSession should be a memory thing no more briefs it was built to be that from the
+start just needs activating". No brief is required or written. Pass each record in
+`.l9/memory/end-session-records.json` unchanged to `memory.write_agent`. The records
+carry `references` (for example `--memory-reference <continuation record id>`), never
+`supersedes`.
 
-That writes three briefs into `<session-id>/`:
-
-1. `01-repository-handoff.md`
-2. `02-governance-friction-handoff.md`
-3. `03-cto-protocol-brief.md`, the CTO lens on the protocol itself, which ranks above the
-   other two.
-
-The CTO session is detected from the existing CTO-mode marker. A non-CTO session gets
-exactly the two standard briefs. Operator-facing times in these briefs are EST or EDT,
-never UTC (`governance/cto-mode/MODE.yaml` CP-1 and CP-2).
+In a CTO session (`/lcto` or `/lcto-pec`), add `--cto-brief-input <findings.json>`. The
+CTO findings become insight records, and ranked changes become decision records. The CTO
+session is detected from the existing CTO-mode marker. A non-CTO session writes only the
+handoff records. `--briefs-root docs/roadmap/end-session-briefs` writes the former
+Markdown briefs only as an explicit opt-in.
 
 ### 4. Report
 
