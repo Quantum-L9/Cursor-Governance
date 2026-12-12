@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.0.0
-#   updated: 2026-10-22
+#   version: 2.0.0
+#   updated: 2026-12-11
 # This is a local consumption binding, not authority to admit the profile.
 schema: l9.cursor-governance.operating-plane-v2-binding/v1
 artifact_id: l9.cursor-governance/operating-plane-v2-binding@1
@@ -17,16 +17,19 @@ authority:
   authority_class: local_canonical_binding
 upstream:
   repository: Quantum-L9/.github
-  profile_ref: l9.projection/cursor-governance-operating-plane@2
+  profile_ref: l9.projection/cursor-governance-operating-plane@3
   profile_class: consumer
   profile_consumer: Cursor-Governance
   # Canonical-JSON digest of the catalog entry at the admitted revision; the producer
   # lock (generated/governance/operating_plane_v2/bundle.lock.json) pins the same value.
   # A different digest on main is STALE: rebind deliberately, never silently.
-  profile_digest: 'sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8'
-  payload_schema: l9.projection.cursor-governance-operating-plane/v2
-  # Quantum-L9/.github#196, squash-merged to main as 3dcdeaae355b6de08562993f705084d7a3714bfd.
-  admitted_revision: '3dcdeaae355b6de08562993f705084d7a3714bfd'
+  # Admitted in v3.56.0 (ADR-047): the @3 entry at semantics/projection_profiles.yaml:3797-3907
+  # at .github main 8dfbd788. Predecessor @2 (#196, 3dcdeaae, ADR-023): sha256:eeb6ccea…87c8.
+  profile_digest: 'sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026'
+  payload_schema: l9.projection.cursor-governance-operating-plane/v3
+  # Quantum-L9/.github#358 merged as e2e0bab9; ADR-047 in force from the finalization #368,
+  # merged at main 8dfbd788cd76d92ee2861ddd891815f8237baaea.
+  admitted_revision: '8dfbd788cd76d92ee2861ddd891815f8237baaea'
   source_classes:
     - vocabulary
     - capabilities
@@ -59,6 +62,20 @@ admission:
         release record docs/semantic-foundation/v3.26.0 and ADR-023 at that revision; merged
         2026-10-22 on the repository owner's recorded instruction (merge-authority switch
         disabled, CANONICAL_LAW §6.2.16). RC-033 is not yet authored (ADR-023 records the gap).
+    # The @2 record above is history (and the G29 grandfather entry in
+    # verify_canonical_binding.py names it). The @3 record transcribes the owner's admission
+    # (ADR-047); this consumer authors no decision.
+    - candidate_ref: l9.projection/cursor-governance-operating-plane@3
+      candidate_digest: 'sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026'
+      decision: admit
+      admitted_revision: '8dfbd788cd76d92ee2861ddd891815f8237baaea'
+      authority_ref: >
+        Quantum-L9/.github ADR-047, Semantic Foundation v3.56.0, admitted by the repository
+        owner (ADMIT-SUBJECT v3.56.0 8c8de16a2547f3cb7df86d148dd919ae66d487c7
+        sha256:a7a15350aa62bc975ba70bd06bd5fe3fac909fbf8ea4c7a55aba3784f848c963 verify=PASS),
+        relayed by sessions session_01X2K62Gh7V5LnmLoJUTdmBV and session_01X2K62JEPCnCdPGWqxz7JPJ;
+        candidate Quantum-L9/.github#358 merged as e2e0bab9, in force from the finalization
+        Quantum-L9/.github#368 merged at main 8dfbd788.
 constraints:
   upstream_canonical_content_is_read_only: true
   conformance_profile_owner: Quantum-L9/l9-conformance

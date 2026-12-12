@@ -880,6 +880,16 @@ def test_citing_the_document_sha_instead_of_the_binding_digest_is_unverified(
     assert "**must** cite" in skill
 
 
+def test_the_profile_offers_no_unverified_evidence_reference() -> None:
+    """Skill branch 4, profile half (CTO REMEDIATE 1920): swarm-auditor-profile.md offered
+    'or the document's sha256' as a verdict's evidence reference; only the binding digest on a
+    required Audit evidence: line is verified evidence."""
+    profile = (REPO / "skills/l9-pr-audit/references/swarm-auditor-profile.md").read_text()
+    assert "or the document's sha256" not in profile
+    assert "**must** cite" in profile
+    assert "required `Audit evidence:` line" in profile
+
+
 def test_a_fail_without_evidence_is_still_recorded() -> None:
     """A FAIL is never acceptance; requiring evidence on it would lose a red verdict."""
     result = av.verify(

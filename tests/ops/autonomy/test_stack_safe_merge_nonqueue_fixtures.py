@@ -1105,24 +1105,15 @@ EXPECTED: dict[str, dict[str, Any]] = {
             ]
         ],
     },
+    # SAFE-MERGE-FIX-FIRST (2026-12-12): a failing non-required check refuses the merge.
+    # This golden used to record a MERGED over it, the FIX-FIRST violation behind #2037.
     "org-only:unstable": {
-        "exit": 0,
-        "status": "MERGED",
-        "reason": None,
+        "exit": 3,
+        "status": "MERGE_PENDING",
+        "reason": "fix-first: check(s) failed: optional (failure) — never merge over a "
+        "pending or failing check, required or not",
         "method": "squash",
-        "writes": [
-            [
-                "api",
-                "--method",
-                "PUT",
-                "repos/Quantum-L9/CEG/pulls/53/merge",
-                "-f",
-                "merge_method=squash",
-                "-f",
-                "sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            ],
-            ["api", "--method", "DELETE", "repos/Quantum-L9/CEG/git/refs/heads/fix/leaf"],
-        ],
+        "writes": [],
     },
 }
 
