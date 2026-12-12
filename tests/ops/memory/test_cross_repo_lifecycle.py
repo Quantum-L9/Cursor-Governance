@@ -47,11 +47,7 @@ from ops.memory.control_plane_client import (
 )
 from ops.memory.hook_envelope import REJECTED_PREFIX
 from ops.memory.hydration import canonical_hydrate
-from ops.memory.namespace_context import (
-    ORG_NAMESPACE,
-    repository_state_digest,
-    resolve_namespace_context,
-)
+from ops.memory.namespace_context import repository_state_digest, resolve_namespace_context
 from ops.memory.receipts import DistillationReceipt
 from ops.memory.runtime_binding import (
     ENV_DEV_CHECKOUT,
@@ -175,7 +171,15 @@ def _record_evidence(binding, *, test: str) -> None:
 
 
 @pytest.fixture
-def runtime(tmp_path: Path, request) -> tuple[MemoryControlPlaneClient, dict[str, str]]:
+def runtime(
+    tmp_path: Path, request, monkeypatch: pytest.MonkeyPatch
+) -> tuple[MemoryControlPlaneClient, dict[str, str]]:
+    # The bound release (3.4.8) predates Memory ADR-111: its runtime holds only per-repository
+    # namespaces and refuses `quantum-l9` for governed candidates. The proof therefore asks for
+    # the per-repository namespace explicitly, the way an operator would; the resolver itself
+    # returns the organization namespace (tests/ops/memory/test_org_namespace.py). Drop this
+    # when the pin follows the ADR-111 release.
+    monkeypatch.setenv("L9_MEMORY_NAMESPACE_REQUEST", "cursor-governance")
     env = {
         **os.environ,
         "L9_MEMORY_DATA_DIR": str(tmp_path / "data"),
@@ -265,8 +269,7 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
     client, _env = runtime
     context = resolve_namespace_context(ROOT)
     namespace = context.write_namespace_hint
-    # Memory ADR-111: one organization namespace; the repository is provenance.repository.
-    assert namespace == ORG_NAMESPACE
+    assert namespace == "cursor-governance"
     workspace = str(ROOT)
     head = repository_state_digest(ROOT)
     assert head
@@ -363,7 +366,7 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
     )
     assert denied.status is OutcomeStatus.UNAUTHORIZED_NAMESPACE
 
-    # Read fan-in to memory's shared namespace is a request memory grants (C2).
+    # The read hints a workspace requests (C2); the shared fan-in was retired by ADR-111.
     shared = client.hydrate(
         "anything",
         workspace=workspace,
@@ -371,7 +374,7 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
         read_namespace_hints=tuple(context.read_namespace_hints),
     )
     assert shared.status in {OutcomeStatus.OK, OutcomeStatus.NO_HITS}, shared.error
-    assert "l9-workspace" in context.read_namespace_hints
+    assert "l9-workspace" not in context.read_namespace_hints  # fan-in retired (ADR-111)
 
     # Steps 20-23 (plan §35): a new session hydrates canonically, recovers the
     # continuation in the right namespace, and current repository truth wins
@@ -873,8 +876,7 @@ def test_task_isolation_and_refinement_supersession_against_the_real_runtime(
     client, _env = runtime
     context = resolve_namespace_context(ROOT)
     namespace = context.write_namespace_hint
-    # Memory ADR-111: one organization namespace; the repository is provenance.repository.
-    assert namespace == ORG_NAMESPACE
+    assert namespace == "cursor-governance"
     workspace = str(ROOT)
     head = repository_state_digest(ROOT)
     repository = context.repository_identity or "Quantum-L9/Cursor-Governance"
