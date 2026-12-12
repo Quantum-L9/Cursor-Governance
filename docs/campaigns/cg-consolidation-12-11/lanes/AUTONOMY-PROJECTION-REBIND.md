@@ -45,7 +45,7 @@ coding-agent, auditor and org-invariant bindings), so the new binding is
 | `governance/projection-bindings/autonomy.yaml` | new, status `held`; no decision record (this consumer authors none) |
 | `commands/lcto.md` | projection table: TC@3 + autonomy@1, HELD note |
 | `ops/autonomy/cto_mode.py` | `BOUNDED_REPLANNING_PROJECTION` → `l9.projection/autonomy@1`; wording |
-| `tests/ops/autonomy/test_cto_mode.py`, `test_cto_mode_bounded_replanning.py`, `test_planner_mode.py`, `test_strategic_value_reach.py` | selection pins updated; bundle-dependent tests carry one narrow, non-strict `xfail` keyed on the autonomy bundle lock being absent |
+| `tests/ops/autonomy/test_cto_mode.py`, `test_cto_mode_bounded_replanning.py`, `test_cto_sv_appraisal.py`, `test_planner_mode.py`, `test_strategic_value_reach.py` | selection pins updated; bundle-dependent tests carry one narrow, non-strict `xfail` keyed on the autonomy bundle lock being absent |
 
 No digest, schema name or source class is invented. Each unpublished value is the literal
 `PENDING_ADMISSION`, so the shared verifier cannot resolve the binding and `/lcto` reports the exact
@@ -85,6 +85,6 @@ point that constant and the matching test constant back at TC@3.
 
 ## Targeted tests (this lane, before admission)
 
-`tests/ops/autonomy/test_cto_mode.py`, `test_cto_mode_bounded_replanning.py`, `test_planner_mode.py`,
+`tests/ops/autonomy/test_cto_mode.py`, `test_cto_mode_bounded_replanning.py`, `test_cto_sv_appraisal.py`, `test_planner_mode.py`,
 `test_strategic_value_reach.py` and the other tests that read the CTO-mode bindings: all pass except
 the bundle-dependent cases, which are `xfail` (non-strict) until the bundles are produced.

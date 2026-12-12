@@ -19,6 +19,16 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
+
+# HELD (M-ASN-FND-170, lane AUTONOMY-PROJECTION-REBIND): these two cells need the real autonomy@1
+# bundle (it carries L9-AUTONOMY-003), which exists only after the operator admits the candidate.
+# Narrow and temporary: keyed on the autonomy bundle lock being absent, non-strict so it stops
+# applying (XPASS) when the producer commits it. Remove with that step.
+_BUNDLES_PENDING = pytest.mark.xfail(
+    not (REPO / "generated/governance/autonomy/bundle.lock.json").is_file(),
+    reason="autonomy@1 bundle awaits operator admission (M-ASN-FND-170)",
+    strict=False,
+)
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import cto_mode  # noqa: E402
@@ -53,6 +63,7 @@ def _evidenced(text: str = "x") -> dict:
 # --- effective view --------------------------------------------------------------------------
 
 
+@_BUNDLES_PENDING
 def test_active_view_carries_exactly_the_two_boundary_appraisals(tmp_path: Path) -> None:
     report = _active(tmp_path)
     assert report["mode"] == "ACTIVE", report.get("blockers")
@@ -91,6 +102,7 @@ def test_questions_are_v1a_by_reference_not_a_copy() -> None:
         assert question["asks"] not in source
 
 
+@_BUNDLES_PENDING
 def test_unloaded_strategic_value_names_both_entries_unavailable(tmp_path: Path) -> None:
     doc = yaml.safe_load(cto_mode.MODE_CONTRACT.read_text())
     for entry in doc["selection"]["projections"]:
