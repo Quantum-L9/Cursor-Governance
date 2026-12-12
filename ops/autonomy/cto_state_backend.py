@@ -127,6 +127,7 @@ _CLIENT_ACTIONS: Mapping[str, tuple[str, str]] = {
     "state.get": ("get", "StateReadRequest"),
     "state.transition": ("transition", "StateTransitionRequest"),
     "state.claim": ("claim", "StateClaimRequest"),
+    "state.renew": ("renew", "StateRenewRequest"),
     "state.release": ("release", "StateReleaseRequest"),
     "state.events": ("events", "StateEventReadRequest"),
     "state.ack": ("acknowledge", "StateAckRequest"),
@@ -274,6 +275,25 @@ class CtoStateStore:
                     "object_id": object_id,
                     "scope_ref": scope,
                     "expected_revision": found["state_ref"]["revision"],
+                    "operation_id": _op(),
+                    "ttl_seconds": ttl_seconds,
+                },
+            )
+        )
+
+    def renew(
+        self, scope: str, object_id: str, claim: Mapping[str, Any], *, ttl_seconds: int = 3600
+    ) -> Outcome:
+        """Renew the exact current claim; ``fencing_token`` is unchanged, the expiry moves."""
+        return _outcome(
+            self.port.call(
+                "state.renew",
+                {
+                    "contract_version": CONTRACT_VERSION,
+                    "claim_id": claim["claim_id"],
+                    "object_id": object_id,
+                    "scope_ref": scope,
+                    "fencing_token": claim["fencing_token"],
                     "operation_id": _op(),
                     "ttl_seconds": ttl_seconds,
                 },
@@ -459,6 +479,73 @@ def lane_aggregates(
     return out
 
 
+# --------------------------------------------------------------------------- held claims
+
+#: The State claims this workspace holds, by ``<campaign>/<lane>`` (CTO-CLAIMS-STATE). State is
+#: the authority on every claim; this file only remembers the ``claim_id`` and ``fencing_token``
+#: a later renew, release or fenced transition must present. It is a cache: losing it loses no
+#: claim, and the next ``state.claim`` after expiry takes a higher fence.
+HELD_CLAIMS_REL = Path(".l9") / "cto-mode" / "state-claims.json"
+HELD_CLAIMS_SCHEMA = "l9.cto-state-claims/v1"
+
+
+def _held_key(campaign: str, lane: str) -> str:
+    return f"{campaign}/{lane}"
+
+
+def load_held_claims(workspace: Path) -> dict[str, dict[str, Any]]:
+    path = workspace / HELD_CLAIMS_REL
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(doc, dict) or doc.get("schema") != HELD_CLAIMS_SCHEMA:
+        return {}
+    claims = doc.get("claims")
+    return {str(k): dict(v) for k, v in claims.items()} if isinstance(claims, dict) else {}
+
+
+def save_held_claims(workspace: Path, claims: Mapping[str, Mapping[str, Any]]) -> None:
+    path = workspace / HELD_CLAIMS_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = {
+        "schema": HELD_CLAIMS_SCHEMA,
+        "grants_permission": False,
+        "claims": {k: dict(v) for k, v in sorted(claims.items())},
+    }
+    path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def held_claim(workspace: Path, campaign: str, lane: str) -> dict[str, Any] | None:
+    return load_held_claims(workspace).get(_held_key(campaign, lane))
+
+
+def remember_claim(workspace: Path, campaign: str, lane: str, claim: Mapping[str, Any]) -> None:
+    claims = load_held_claims(workspace)
+    claims[_held_key(campaign, lane)] = {
+        "claim_id": str(claim["claim_id"]),
+        "fencing_token": int(claim["fencing_token"]),
+        "expires_at": claim.get("expires_at"),
+    }
+    save_held_claims(workspace, claims)
+
+
+def forget_claim(workspace: Path, campaign: str, lane: str) -> None:
+    claims = load_held_claims(workspace)
+    if claims.pop(_held_key(campaign, lane), None) is not None:
+        save_held_claims(workspace, claims)
+
+
+def held_lanes(workspace: Path, campaign: str) -> dict[str, dict[str, Any]]:
+    """``{lane: claim}`` of every claim this workspace holds in ``campaign``."""
+    prefix = f"{campaign}/"
+    return {
+        key.removeprefix(prefix): value
+        for key, value in load_held_claims(workspace).items()
+        if key.startswith(prefix)
+    }
+
+
 # --------------------------------------------------------------------------- backend
 
 
@@ -476,6 +563,24 @@ class BackendChoice:
         return f"STATE_BACKEND {self.name}" + (f" (skipped {why})" if why else "")
 
 
+def _state_first(
+    source: Mapping[str, str],
+    port_factory: Callable[[str], StatePort] | None,
+    skipped: list[tuple[str, str]],
+) -> CtoStateStore | None:
+    """The State store when the switch is on and State is reachable; else why, in ``skipped``."""
+    if not switch_on(source):
+        skipped.append(("state", f"off ({SWITCH_ENV} not set)"))
+        return None
+    tenant = str(source.get(TENANT_ENV) or DEFAULT_TENANT).strip() or DEFAULT_TENANT
+    try:
+        port = (port_factory or GateStatePort)(tenant)
+    except StateUnavailable as exc:
+        skipped.append(("state", f"unavailable: {exc}"))
+        return None
+    return CtoStateStore(port)
+
+
 def resolve_backend(
     env: Mapping[str, str] | None = None,
     port_factory: Callable[[str], StatePort] | None = None,
@@ -483,20 +588,30 @@ def resolve_backend(
     """Fallback order State -> memory -> local; never silent about what was skipped."""
     source = os.environ if env is None else env
     skipped: list[tuple[str, str]] = []
-    if not switch_on(source):
-        skipped.append(("state", f"off ({SWITCH_ENV} not set)"))
-    else:
-        tenant = str(source.get(TENANT_ENV) or DEFAULT_TENANT).strip() or DEFAULT_TENANT
-        try:
-            port = (port_factory or GateStatePort)(tenant)
-        except StateUnavailable as exc:
-            skipped.append(("state", f"unavailable: {exc}"))
-        else:
-            return BackendChoice("state", skipped, CtoStateStore(port))
+    store = _state_first(source, port_factory, skipped)
+    if store is not None:
+        return BackendChoice("state", skipped, store)
     if str(source.get(MEMORY_REMOTE_ENV) or "").strip():
         return BackendChoice("memory", skipped)
     skipped.append(("memory", f"no hosted memory door ({MEMORY_REMOTE_ENV} not set)"))
     return BackendChoice("local", skipped)
+
+
+def resolve_claims_backend(
+    env: Mapping[str, str] | None = None,
+    port_factory: Callable[[str], StatePort] | None = None,
+) -> BackendChoice:
+    """Lane claims: State, then the GitHub registry comment (``cto_claims``'s store today).
+
+    The same switch and the same report as :func:`resolve_backend`. Memory holds no claim, so
+    the fallback after State is the registry comment the claims have always used.
+    """
+    source = os.environ if env is None else env
+    skipped: list[tuple[str, str]] = []
+    store = _state_first(source, port_factory, skipped)
+    if store is not None:
+        return BackendChoice("state", skipped, store)
+    return BackendChoice("github", skipped)
 
 
 def sync_campaign(
@@ -504,10 +619,13 @@ def sync_campaign(
     campaign: Mapping[str, Any],
     decisions: Mapping[str, Any],
     observations: Mapping[str, Mapping[str, Any]] | None = None,
+    held: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[str]:
     """Write the campaign and lane aggregates when State is the backend; report every outcome.
 
     A conflict or failure is reported and the backend line says State fell back for this tick.
+    A lane's ``claim`` (written by ``cto_claims``) is carried over unchanged, and a lane this
+    workspace holds a claim on (``held``, by lane) is written fenced with that claim.
     """
     if choice.store is None:
         return []
@@ -521,9 +639,20 @@ def sync_campaign(
         (lane_object(lane), "lane", payload)
         for lane, payload in sorted(lane_aggregates(campaign, observations).items())
     ]
+    lane_by_object = {lane_object(lane): lane for lane in lane_aggregates(campaign, observations)}
     for object_id, kind, payload in targets:
         try:
-            outcome = store.put(scope, object_id, kind, payload, label="tick")
+            if kind == "lane":
+                current = store.read(scope, object_id)
+                kept = (current or {}).get("payload") or {}
+                if isinstance(kept, dict) and "claim" in kept:
+                    payload = {**payload, "claim": kept["claim"]}
+                claim = (held or {}).get(lane_by_object[object_id])
+                outcome = store.put(
+                    scope, object_id, kind, payload, label="tick", claim=claim, current=current
+                )
+            else:
+                outcome = store.put(scope, object_id, kind, payload, label="tick")
         except StateUnavailable as exc:
             lines.append(f"STATE_FALLBACK {object_id}: {exc}; memory snapshot, then local")
             continue
@@ -543,8 +672,9 @@ def tick_report(
     observations: Mapping[str, Mapping[str, Any]] | None = None,
     env: Mapping[str, str] | None = None,
     port_factory: Callable[[str], StatePort] | None = None,
+    held: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """What ``tick`` prints and returns: the backend line and any State outcome lines."""
     choice = resolve_backend(env, port_factory)
-    lines = [choice.line, *sync_campaign(choice, campaign, decisions, observations)]
+    lines = [choice.line, *sync_campaign(choice, campaign, decisions, observations, held)]
     return {"backend": choice.name, "skipped": dict(choice.skipped), "lines": lines}
