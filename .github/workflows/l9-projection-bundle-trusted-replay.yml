@@ -13,9 +13,15 @@
 # (tools/authority/produce_projection_bundle.py), one attestation per bundle.
 #
 # Trust model:
-# - pull_request_target and push to main run the definition on the default branch, so pull
-#   request authors cannot change what runs here. Nothing from the pull request is checked out
-#   or executed: its bundle directory is fetched by plain git and extracted as data.
+# - Trigger (TRUSTED-REPLAY-TRIGGER, master ruling M-ANS-CG-117): pull_request, not
+#   pull_request_target. Every pull_request_target run of this workflow ended in startup_failure
+#   from 2026-12-03 (run 48854606501), from an Actions setting outside this repository. Every job
+#   is guarded to same-repository pull requests, so a fork PR runs nothing and receives no secret.
+#   Same-repository authors already hold write access to this repository.
+# - The producer driver and extractor are checked out from the default branch (the protected
+#   main tip for a pull request, the pushed main SHA for push/dispatch), never from the pull
+#   request. Nothing from the pull request is checked out or executed: its bundle directory is
+#   fetched by plain git and extracted as data.
 # - The organization secret GH_TOKEN is used only to check out the private compiler, with
 #   persist-credentials false, in a job holding a read-only GITHUB_TOKEN. The private compiler
 #   runs only here, only at a SHA reachable from its protected main, and its source never leaves
@@ -23,11 +29,11 @@
 # - The verdict is posted as a commit status by a separate job that executes no code.
 name: L9 Projection Bundle Trusted Replay
 on:
-  # zizmor flags every pull_request_target. Here it is the point: the definition comes from the
-  # default branch, no pull-request code is checked out or executed (the bundle is fetched as
-  # data with plain git), the private compiler runs only at a SHA on its protected main, and the
-  # job holding GH_TOKEN has a read-only GITHUB_TOKEN.
-  pull_request_target:  # zizmor: ignore[dangerous-triggers]
+  # Same-repository pull requests only (each job's if): no pull-request code is checked out or
+  # executed (the bundle is fetched as data with plain git), the driver comes from the default
+  # branch, the private compiler runs only at a SHA on its protected main, and the job holding
+  # GH_TOKEN has a read-only GITHUB_TOKEN.
+  pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - "generated/governance/architecture_intelligence/**"
@@ -38,6 +44,9 @@ on:
       - "generated/governance/domain_*/**"
       - "generated/governance/technical_coordination/**"
       - "generated/governance/strategic_planning_context/**"
+      # Under pull_request this definition comes from the pull request, so a change to it
+      # replays every bundle on that pull request.
+      - ".github/workflows/l9-projection-bundle-trusted-replay.yml"
   push:
     branches:
       - main
@@ -51,6 +60,7 @@ on:
       - "generated/governance/technical_coordination/**"
       - "generated/governance/strategic_planning_context/**"
       - "tools/authority/produce_projection_bundle.py"
+      - ".github/workflows/l9-projection-bundle-trusted-replay.yml"
   workflow_dispatch:
     inputs:
       subject_pr:
@@ -63,7 +73,9 @@ concurrency:
 jobs:
   replay:
     if: >-
-      github.event_name == 'pull_request_target' || github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository) ||
+      github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.subject_pr != '' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
@@ -128,9 +140,15 @@ jobs:
       - name: Checkout the trusted producer driver (default branch)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          # On pull_request github.sha is the PR merge commit, so the driver comes from the
+          # default branch tip instead; push and dispatch run on main, where github.sha is main.
+          ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}
           path: trusted
           persist-credentials: false
+      - name: Record the trusted driver SHA
+        id: driver
+        shell: bash
+        run: printf 'sha=%s\n' "$(git -C trusted rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Fetch the subject bundle as data (nothing is checked out or executed)
         id: pins
         shell: bash
@@ -269,7 +287,7 @@ jobs:
           COMPILER: ${{ steps.pins.outputs.compiler }}
           AUTHORITY: ${{ steps.pins.outputs.authority }}
           DIGEST: ${{ steps.pins.outputs.bundle_digest }}
-          DRIVER_REF: ${{ github.sha }}
+          DRIVER_REF: ${{ steps.driver.outputs.sha }}
           BUNDLE: ${{ matrix.bundle }}
           PROFILE: ${{ matrix.profile }}
         run: |
@@ -313,7 +331,10 @@ jobs:
     # Executes no code from any checkout: it only publishes each replay verdict on the exact
     # subject commit, one commit status per bundle, so a branch-protection rule can require it.
     needs: replay
-    if: always() && needs.replay.result != 'skipped'
+    if: >-
+      always() && needs.replay.result != 'skipped' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       actions: read
