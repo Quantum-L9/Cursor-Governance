@@ -125,6 +125,23 @@ def test_unwrap_never_quotes_a_redirection_into_an_argument(command: str, peeled
     assert not any("'2>&1'" in inner or "'>'" in inner for inner in commands), commands
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "timeout 9 git push origin HEAD:x -o '>' --force HEAD:diverged",
+        "git push origin HEAD:x -o '>' --force HEAD:diverged",
+        'timeout 9 git push origin -o ">" --force HEAD:diverged',
+        "timeout 9 git push origin -o '2>&1' --force HEAD:diverged",
+    ],
+)
+def test_a_quoted_redirection_shaped_argument_stays_an_argument(command: str) -> None:
+    """Codex review on #2071: deciding from the unquoted word turned ``-o '>'`` into a
+    redirection, which then swallowed ``--force``. Only a raw unquoted token is one."""
+    commands = command_parse.unwrap_command(command).commands
+    assert all("--force" in command_parse.argv_words(inner) for inner in commands), commands
+    assert merge_gate._forces_push(command), command
+
+
 def test_a_quoted_argument_stays_quoted_in_the_peeled_form() -> None:
     commands = command_parse.unwrap_command("timeout 9 git commit -m 'a > b'").commands
     assert "git commit -m 'a > b'" in commands, commands
@@ -175,6 +192,14 @@ def test_the_never_waive_classifier_agrees(command: str) -> None:
         pytest.param(f"git push {FF_FORCE} origin HEAD:agent/x/P1-F 2>&1", id="force-flag"),
         pytest.param("git push origin +HEAD:agent/x/P1-F 2>&1 | tail -1", id="plus-refspec"),
         pytest.param("git push origin :agent/x/P1-F 2>/dev/null", id="delete-refspec"),
+        pytest.param(
+            f"timeout 9 git push origin HEAD:agent/x/P1-F -o '>' {FF_FORCE} HEAD:diverged",
+            id="codex-quoted-gt-push-option",
+        ),
+        pytest.param(
+            "timeout 9 git push origin HEAD:agent/x/P1-F -o '>' HEAD:diverged 2>&1",
+            id="codex-quoted-gt-non-fast-forward",
+        ),
     ],
 )
 def test_a_real_force_with_a_redirection_is_still_denied(ff_repo: Path, command: str) -> None:

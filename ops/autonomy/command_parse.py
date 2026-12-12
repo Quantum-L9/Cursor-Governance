@@ -420,17 +420,49 @@ def _redirection(raw: str) -> tuple[bool, bool]:
     return False, False
 
 
+class _RedirectionWord(str):
+    """A word that was an unquoted shell redirection in the segment it came from."""
+
+    __slots__ = ()
+
+
+def _mark_redirections(segment: str, words: list[str]) -> list[str]:
+    """``words`` (``shlex.split(segment)``) with each unquoted redirection marked.
+
+    Whether a word is a redirection is decided on the raw, still-quoted token, never on
+    the unquoted word: ``-o '>'`` is an argument, ``2>&1`` is not. The mark travels with
+    the word through ``_peel``'s slicing. When the raw tokens cannot be aligned one to
+    one with the words, nothing is marked and every word is quoted as before.
+    """
+    try:
+        lexer = shlex.shlex(segment, posix=False)
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        raw_tokens = list(lexer)
+    except ValueError:
+        return words
+    if len(raw_tokens) != len(words):
+        return words
+    return [
+        _RedirectionWord(word) if _redirection(raw)[0] else word
+        for raw, word in zip(raw_tokens, words, strict=True)
+    ]
+
+
 def _join_argv(words: list[str]) -> str:
-    """``shlex.join`` that leaves a redirection unquoted, so it stays a redirection.
+    """``shlex.join`` that leaves a marked redirection unquoted, so it stays a redirection.
 
     ``unwrap_command`` re-joins each command it peels. ``shlex.join`` quoted ``2>&1``
     into the argument ``'2>&1'``, and every gate reading the peeled form saw it as one:
     the push classifier took it for a refspec and refused a fast-forward as a
-    force-push (issues #1688, #1769, #1777, #1784, #1820). Words were already
-    unquoted by ``shlex.split``, so a quoted ``">"`` comes back as a redirection too:
-    the peeled form then judges a write it does not make, never the reverse.
+    force-push (issues #1688, #1769, #1777, #1784, #1820). Only a word marked by
+    ``_mark_redirections`` from its raw token is left bare; a quoted argument that
+    merely looks like a redirection (``-o '>'``) stays quoted, so it can never swallow
+    the words after it.
     """
-    return " ".join(word if _redirection(word)[0] else shlex.quote(word) for word in words)
+    return " ".join(
+        str(word) if isinstance(word, _RedirectionWord) else shlex.quote(word) for word in words
+    )
 
 
 def argv_words(segment: str) -> list[str]:
@@ -1025,6 +1057,7 @@ def _unwrap_text(
             if carried or _looks_wrapped(segment):
                 problems.append(f"unterminated quote in `{segment[:80]}`")
             continue
+        words = _mark_redirections(segment, words)
         if words:
             # The shell runs `'make' test` and `\make test` as `make test` (class D).
             out.append(_join_argv(words))
