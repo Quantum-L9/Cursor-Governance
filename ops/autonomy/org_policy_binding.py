@@ -23,7 +23,7 @@ except ImportError:  # pragma: no cover
 
 REPO = Path(__file__).resolve().parents[2]
 BINDING_REL = Path("governance/authority-bindings/org-invariants.yaml")
-ROLES = ("session", "cto", "architect", "planner", "coding-agent")
+ROLES = ("session", "cto", "architect", "planner", "coding-agent", "auditor")
 
 
 def _sha256(path: Path) -> str:
