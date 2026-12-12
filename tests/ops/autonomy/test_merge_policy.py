@@ -9,6 +9,7 @@ read goes through the injectable clients (``audit_verdict.VerdictClient`` and
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -21,10 +22,75 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "ops" / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
 
+import audit_verdict as av  # noqa: E402
 import campaign_pack  # noqa: E402
 import core_contract  # noqa: E402
 import merge_policy  # noqa: E402
 import stack_safe_merge as ssm  # noqa: E402
+
+# --- verified skill evidence for accepted PASS fixtures (CTO REMEDIATE 1920) -------------------
+# Operator ruling: a PASS is accepted only with verified l9-pr-audit skill evidence. A genuine
+# bundle cannot conclude NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted (#1911), so a
+# fixture PASS whose subject is not evidence rests on a marked synthetic NO_FINDINGS document. Only
+# that marked document skips the skill's re-derivation. Presence, digest, subject and outcome are
+# still checked by audit_verdict, and every real bundle still goes through the real
+# swarm_audit.verify (the AUD-SUCC-VERDICT tests below). Removal trigger: F-AUD-DCB admitted and
+# bound, after which fixtures cite genuine NO_FINDINGS bundles.
+SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
+EVIDENCE_COMMIT = "9" * 40
+EVIDENCE_DIGEST = "8" * 64
+_SYNTHETIC_PATH = re.compile(r"evidence/pr-(?P<pr>[0-9]+)/(?P<head>[0-9a-f]{40})/swarm-audit\.json")
+
+
+def evidence_line(repo: str, pr: int, head: str) -> str:
+    return (
+        f"Audit evidence: {repo}:evidence/pr-{pr}/{head}/swarm-audit.json@{EVIDENCE_COMMIT} "
+        f"sha256:{EVIDENCE_DIGEST}"
+    )
+
+
+class _SyntheticOrigin:
+    """Serves the synthetic document for its own paths; every other read goes to ``fallback``."""
+
+    def __init__(self, fallback: Any) -> None:
+        self.fallback = fallback
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        match = _SYNTHETIC_PATH.fullmatch(path)
+        if sha == EVIDENCE_COMMIT and match:
+            return json.dumps(
+                {
+                    "fixture": SYNTHETIC_MARK,
+                    "repository": repo,
+                    "pr_number": int(match["pr"]),
+                    "head_sha": match["head"],
+                    "evidence_binding": {"files": {}, "digest": EVIDENCE_DIGEST},
+                    "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
+                }
+            ).encode()
+        return None if self.fallback is None else self.fallback.file_bytes(repo, sha, path)
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    real_reader_for, real_skill = av._reader_for, av._swarm_audit()
+
+    class Skill:
+        @staticmethod
+        def verify(root: Path) -> list[str]:
+            doc = json.loads((root / "swarm-audit.json").read_text())
+            return [] if doc.get("fixture") == SYNTHETIC_MARK else real_skill.verify(root)
+
+    def reader_for(client: Any, reader: Any) -> Any:
+        fallback = reader if reader is not None else client
+        if not callable(getattr(fallback, "file_bytes", None)):
+            fallback = None
+        return _SyntheticOrigin(fallback)
+
+    assert real_reader_for is not None
+    monkeypatch.setattr(av, "_reader_for", reader_for)
+    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
+
 
 # The org-required Core check, read from Core's contract (never a literal here).
 CORE_CHECK = core_contract.required_check_name()
@@ -56,6 +122,7 @@ def _verdict(
     ci: str | None = "3/3",
     comment_id: int = 10,
     ci_sha: str | None = None,
+    evidence: bool = True,
 ) -> dict[str, Any]:
     lines = [
         f"AUDIT {verdict} {REPO}#{PR}@{head}",
@@ -65,6 +132,9 @@ def _verdict(
     ]
     if ci is not None:
         lines.append(f"Required CI at {ci_sha or head}: {ci} success")
+    # A PASS is accepted only with verified skill evidence (CTO REMEDIATE 1920).
+    if evidence and verdict == "PASS":
+        lines.append(evidence_line(REPO, PR, head))
     return {
         "id": comment_id,
         "created_at": f"2026-12-02T12:{comment_id:02d}:00Z",
@@ -526,3 +596,265 @@ def test_a_carried_pass_still_needs_green_live_checks() -> None:
         REPO, PR, LIVE, verdict_client=verdicts, checks_client=checks, merge_facts=FakeMergeFacts()
     )
     assert "LIVE_CHECKS_NOT_GREEN" in _codes(result)
+
+
+# --- verified skill evidence (lane AUD-SUCC-VERDICT, AUD:390-406) -----------------------------
+# Bundles come from the l9-pr-audit skill itself (#1911). A docs-only snapshot leaves one owed
+# item (probe:merged_tree); judging it PASS still concludes UNRESOLVED, because the Bind step is
+# pending F-AUD-DCB.
+
+SWARM = REPO_ROOT / "skills" / "l9-pr-audit" / "scripts" / "swarm_audit.py"
+EVIDENCE_SHA = "e" * 40
+EVIDENCE_DIR = "audit/pr-71"
+CRITERION = "tests/ops/autonomy/test_audit_criterion.py"
+CRITERION_SHA = "1" * 64
+
+
+def _swarm(*args: object) -> None:
+    import os  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+
+    done = subprocess.run(
+        [sys.executable, str(SWARM), *map(str, args)],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def _skill_bundle(tmp: Path, *, pr: int = PR, judge: bool = True) -> Path:
+    snap = tmp / f"snapshot-{pr}.json"
+    snap.write_text(
+        json.dumps(
+            {
+                "repository": REPO,
+                "pr_number": pr,
+                "base_sha": EARLIER,
+                "head_sha": LIVE,
+                "intent": {"source_kind": "PR_BODY", "original_pr_prompt_available": False},
+                "files": [
+                    {
+                        "path": "docs/guide.md",
+                        "previous_path": None,
+                        "status": "modified",
+                        "additions": 1,
+                        "deletions": 1,
+                        "patch": "@@ -1,1 +1,1 @@\n-old\n+new\n",
+                        "base_content": "old\n",
+                        "head_content": "new\n",
+                    }
+                ],
+                "ci_failures": [],
+                "review_threads": [],
+            }
+        )
+    )
+    run = tmp / f"run-{pr}"
+    _swarm("run", "--snapshot", snap, "--out", run)
+    if not judge:
+        return run
+    judgment = tmp / f"judgment-{pr}.json"
+    judgment.write_text(
+        json.dumps(
+            {
+                "schema": "l9.pr-audit.swarm-judgment/v1",
+                "repository": REPO,
+                "pr_number": pr,
+                "head_sha": LIVE,
+                "dispositions": [
+                    {
+                        "item": "probe:merged_tree",
+                        "disposition": "PASS",
+                        "rationale": "no related PR",
+                        "evidence": ["frozen PR set"],
+                    }
+                ],
+            }
+        )
+    )
+    out = tmp / f"judged-{pr}"
+    _swarm("conclude", "--bundle", run, "--judgment", judgment, "--out", out)
+    return out
+
+
+class FakeOrigin:
+    """Serves one bundle under ``EVIDENCE_DIR`` at ``EVIDENCE_SHA``; any other read is absent."""
+
+    def __init__(self, bundle: Path) -> None:
+        self.files = {
+            f"{EVIDENCE_DIR}/{p.relative_to(bundle).as_posix()}": p.read_bytes()
+            for p in bundle.rglob("*")
+            if p.is_file()
+        }
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        return self.files.get(path) if sha == EVIDENCE_SHA else None
+
+
+def _with_evidence(comment: dict[str, Any], bundle: Path, digest: str | None = None) -> None:
+    digest = (
+        digest
+        or json.loads((bundle / "swarm-audit.json").read_text())["evidence_binding"]["digest"]
+    )
+    comment["body"] += (
+        f"\nAudit evidence: {REPO}:{EVIDENCE_DIR}/swarm-audit.json@{EVIDENCE_SHA} sha256:{digest}"
+    )
+
+
+def _evaluate_with(comments: list[dict[str, Any]], tree: Any = None, **kw: Any):
+    return merge_policy.evaluate(
+        REPO,
+        PR,
+        LIVE,
+        verdict_client=FakeVerdicts(comments),
+        checks_client=FakeChecks(),
+        tree_client=tree,
+        **kw,
+    )
+
+
+def test_a_pass_resting_on_an_unresolved_bundle_is_not_met(tmp_path: Path) -> None:
+    bundle = _skill_bundle(tmp_path)
+    comment = _verdict(LIVE, evidence=False)
+    _with_evidence(comment, bundle)
+    result = _evaluate_with([comment], FakeOrigin(bundle))
+    assert _codes(result)[0] == "SKILL_EVIDENCE_UNRESOLVED"
+    assert "bind:F-AUD-DCB" in result.findings[0].detail
+    assert not result.met
+
+
+def test_a_pass_resting_on_another_prs_bundle_is_a_subject_mismatch(tmp_path: Path) -> None:
+    bundle = _skill_bundle(tmp_path, pr=PR + 1)
+    comment = _verdict(LIVE, evidence=False)
+    _with_evidence(comment, bundle)
+    result = _evaluate_with([comment], FakeOrigin(bundle))
+    assert _codes(result)[0] == "SKILL_EVIDENCE_SUBJECT_MISMATCH"
+
+
+def test_a_pass_citing_another_digest_is_unverified(tmp_path: Path) -> None:
+    bundle = _skill_bundle(tmp_path)
+    comment = _verdict(LIVE, evidence=False)
+    _with_evidence(comment, bundle, digest="0" * 64)
+    result = _evaluate_with([comment], FakeOrigin(bundle))
+    assert _codes(result)[0] == "SKILL_EVIDENCE_UNVERIFIED"
+
+
+def test_a_pass_whose_bundle_cannot_be_read_is_unverified(tmp_path: Path) -> None:
+    bundle = _skill_bundle(tmp_path, judge=False)
+    origin = FakeOrigin(bundle)
+    origin.files = {k: v for k, v in origin.files.items() if "/ledgers/" not in k}
+    comment = _verdict(LIVE, evidence=False)
+    _with_evidence(comment, bundle)
+    result = _evaluate_with([comment], origin)
+    assert _codes(result)[0] == "SKILL_EVIDENCE_UNVERIFIED"
+    assert "AUDIT_EVIDENCE_UNREADABLE" in result.findings[0].detail
+
+
+def test_a_pass_without_a_bundle_is_never_met() -> None:
+    """Branch 1/2 (CTO REMEDIATE 1920): no optional-evidence path reaches acceptance, and no
+    switch turns the requirement off."""
+    result = _evaluate_with([_verdict(LIVE, evidence=False)])
+    assert _codes(result) == ["SKILL_EVIDENCE_MISSING"]
+    assert not result.met
+    assert "require_skill_evidence" not in merge_policy.evaluate.__code__.co_varnames
+
+
+def test_the_same_pass_with_verified_evidence_is_met() -> None:
+    assert _evaluate_with([_verdict(LIVE)]).met
+
+
+def test_a_pure_merge_never_carries_a_parent_pass_without_evidence() -> None:
+    """Branch 3 (CTO REMEDIATE 1920): pure_merge_carry accepts the parent's PASS only through
+    audit_verdict.verify, so a parent PASS without evidence carries nothing."""
+    audited, base_tip = EARLIER, "c" * 40
+
+    class Facts:
+        def parents(self, repo: str, sha: str) -> list[str]:
+            return [audited, base_tip]
+
+        def on_base(self, repo: str, pr: int, sha: str) -> bool:
+            return sha == base_tip
+
+        def changed_paths(self, repo: str, base: str, head: str) -> set[str]:
+            return {"a.py"} if base == audited else {"b.py"}
+
+    for evidence, carried in ((False, False), (True, True)):
+        result = merge_policy.evaluate(
+            REPO,
+            PR,
+            LIVE,
+            verdict_client=FakeVerdicts([_verdict(audited, evidence=evidence)]),
+            checks_client=FakeChecks(),
+            merge_facts=Facts(),
+        )
+        assert (result.carried_from is not None) is carried, (evidence, result)
+        assert result.met is carried, (evidence, result.findings)
+
+
+def _fail_naming(head: str, sha: str, comment_id: int) -> dict[str, Any]:
+    comment = _verdict(head, verdict="FAIL", comment_id=comment_id)
+    comment["body"] += f"\nAudit tests:\n- {CRITERION} sha256:{sha} expect:fail"
+    return comment
+
+
+def _pass_naming(sha: str | None, comment_id: int = 30) -> dict[str, Any]:
+    comment = _verdict(LIVE, comment_id=comment_id)
+    if sha is not None:
+        comment["body"] += f"\nAudit tests:\n- {CRITERION} sha256:{sha}"
+    return comment
+
+
+class Tree:
+    """A tree that holds nothing: audit-test findings are not what these tests assert."""
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        return None
+
+
+def test_a_pass_that_drops_an_established_criterion_is_not_met() -> None:
+    result = _evaluate_with([_fail_naming(EARLIER, CRITERION_SHA, 20), _pass_naming(None)])
+    assert "CRITERION_DROPPED" in _codes(result)
+    assert CRITERION in next(f.detail for f in result.findings if f.code == "CRITERION_DROPPED")
+
+
+def test_a_pass_that_changes_an_established_criterion_is_not_met() -> None:
+    result = _evaluate_with(
+        [_fail_naming(EARLIER, CRITERION_SHA, 20), _pass_naming("2" * 64)], Tree()
+    )
+    assert "CRITERION_CHANGED" in _codes(result)
+    assert "CRITERION_DROPPED" not in _codes(result)
+
+
+def test_a_criterion_refreshed_by_a_later_fail_is_kept() -> None:
+    comments = [
+        _fail_naming(EARLIER, CRITERION_SHA, 20),
+        _fail_naming(EARLIER, "2" * 64, 21),
+        _pass_naming("2" * 64),
+    ]
+    codes = _codes(_evaluate_with(comments, Tree()))
+    assert "CRITERION_CHANGED" not in codes and "CRITERION_DROPPED" not in codes
+
+
+def test_a_closure_witness_is_an_established_criterion() -> None:
+    fail = _verdict(EARLIER, verdict="FAIL", comment_id=20)
+    fail["body"] += (
+        "\n\n**Finding F1: boundary**\n"
+        f"- **Negative regression witness:** `{CRITERION}` sha256 `{CRITERION_SHA}`"
+    )
+    assert "CRITERION_DROPPED" in _codes(_evaluate_with([fail, _pass_naming(None)]))
+
+
+def test_unreadable_earlier_verdicts_never_clear_the_criteria() -> None:
+    class Flaky(FakeVerdicts):
+        def issue_comments(self, repo: str, pr: int) -> Sequence[Mapping[str, Any]]:
+            self.reads = getattr(self, "reads", 0) + 1
+            if self.reads >= 3:  # verify, then the supersede check, then the criteria read
+                raise RuntimeError("HTTP 502")
+            return self.comments
+
+    result = merge_policy.evaluate(
+        REPO, PR, LIVE, verdict_client=Flaky([_verdict(LIVE)]), checks_client=FakeChecks()
+    )
+    assert "CRITERIA_UNREADABLE" in _codes(result)
