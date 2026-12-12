@@ -15,7 +15,7 @@ canonical: true
 organization_policy:
   binding: governance/authority-bindings/org-invariants.yaml
   role: architect
-  separate_from: l9.projection/cursor-governance-operating-plane@2
+  separate_from: l9.projection/cursor-governance-operating-plane@3
 authority:
   owner: Quantum-L9/Cursor-Governance
   scope: architect_mode_consumer_contract
@@ -27,7 +27,7 @@ intended_consumer:
     Invoking /l9-global-architect to obtain architectural context. Architect mode binds the
     canonical domain projections directly; the GAR skill pack stays available for its own
     runtime (state machine, reasoning foursome, run state) and is not required for context.
-  not: the default operating plane (l9.projection/cursor-governance-operating-plane@2)
+  not: the default operating plane (l9.projection/cursor-governance-operating-plane@3)
 activation:
   default: false
   always_enabled: false

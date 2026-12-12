@@ -302,6 +302,7 @@ def _run_seams(monkeypatch, *, live_queue: bool, rules: Any) -> dict[str, Any]:
     rule = {"type": "merge_queue", "parameters": {"merge_method": "MERGE"}} if live_queue else None
     monkeypatch.setattr(ssm, "queue_rule", lambda repo, base, pr="": rule)
     monkeypatch.setattr(ssm, "branch_rules_refusal", rules)
+    monkeypatch.setattr(ssm, "fix_first_refusal", lambda repo, pr, head: None)
 
     def _queue(repo, items, **_kw):
         seen["queued"] = items
@@ -365,6 +366,7 @@ def test_direct_run_on_a_non_queue_base_only_warns_on_drift(
         lambda repo, pr, head: {"status": "AUTHORIZED", "head_sha": HEAD},
     )
     monkeypatch.setattr(ssm, "branch_rules_refusal", lambda repo, pr, head: None)
+    monkeypatch.setattr(ssm, "fix_first_refusal", lambda repo, pr, head: None)
     monkeypatch.setattr(ssm, "pr_base", lambda repo, pr: "main")
     monkeypatch.setattr(ssm, "queue_rule", lambda repo, base, pr="": None)
 
@@ -399,6 +401,7 @@ def test_direct_run_refuses_when_the_queue_file_is_unreadable(
         lambda repo, pr, head: {"status": "AUTHORIZED", "head_sha": HEAD},
     )
     monkeypatch.setattr(ssm, "branch_rules_refusal", lambda repo, pr, head: None)
+    monkeypatch.setattr(ssm, "fix_first_refusal", lambda repo, pr, head: None)
     monkeypatch.setattr(ssm, "pr_base", lambda repo, pr: "main")
     monkeypatch.setattr(ssm, "queue_rule", lambda repo, base, pr="": None)
     code = ssm.main(["--repo", REPO, "--pr", PR, "--run", "--head-sha", HEAD])

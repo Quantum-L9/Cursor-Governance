@@ -44,9 +44,15 @@ env:
 permissions:
   contents: read
 
+# The nightly and on-demand full suite get their own group. Sharing the
+# refs/heads/main group with push let any merge to main cancel the in-progress
+# scheduled run (runs 48004909613 on 2026-12-08 and 48731931607 on 2026-12-11,
+# each cancelled seconds after a push run was queued), so the nightly full
+# suite never reported. Push / pull_request / merge_group keep the old group
+# and keep cancelling superseded runs.
 concurrency:
-  group: l9-lint-test-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: l9-lint-test-${{ github.workflow }}-${{ github.ref }}${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && format('-{0}', github.event_name) || '' }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
 
 jobs:
   lint:
