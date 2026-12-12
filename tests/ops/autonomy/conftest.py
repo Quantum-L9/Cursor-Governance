@@ -115,3 +115,16 @@ def _launch_spec_suites_run_without_a_host_caller(
     module = getattr(request.module, "__name__", "").rpartition(".")[2]
     if module.startswith("test_cto_mode_launch_spec"):
         monkeypatch.delenv("CLAUDE_CODE_REMOTE_SESSION_ID", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_hosted_memory_writes_from_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """MEM-CTO-SNAPSHOT: ledger commands write cto-state records to hosted memory.
+
+    ``cto_memory_snapshot.hosted_agent_writer`` reaches the hosted ``memory.write_agent``
+    only when ``L9_MEMORY_REMOTE_URL`` is set. A developer or cloud session may have it
+    set, and a test must never write to the real store, so every autonomy test runs
+    without it (the writer then reports ``unavailable``). Tests that exercise the
+    snapshot pass a fake writer.
+    """
+    monkeypatch.delenv("L9_MEMORY_REMOTE_URL", raising=False)
