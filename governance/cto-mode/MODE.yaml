@@ -425,11 +425,27 @@ operating_protocol:
       rule "no session is launched after bootstrap except one replacement" in
       fixed_reusable_pool; the pool cap still holds. An agent is idle when it has no lane
       in flight, every PR it owns is merged or closed, and no ASSIGN is pending. An idle
-      agent runs /end-session, publishes its 2 end-session briefs, runs the branch
-      inventory (ARCHIVE-CHECK, which must be clean) and writes CTO-STATUS: stood-down;
-      its CTO then archives it (pool_legibility). When new ready work exists, the CTO
+      agent runs /end-session, which writes the continuation and atomic memory records
+      (end_session_is_memory; no brief), runs the branch inventory (ARCHIVE-CHECK, which
+      must be clean) and writes CTO-STATUS: stood-down: stand-down = memory close + clean
+      ARCHIVE-CHECK; its CTO then archives it (pool_legibility). When new ready work exists, the CTO
       launches fresh agents as its own children, up to its pool cap, after REUSE BEFORE
       LAUNCH. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle.
+    end_session_is_memory: >-
+      END-SESSION IS MEMORY (2026-12-11; operator, relayed by master M-DIR-CG-52,
+      verbatim: "EndSession should be a memory thing no more briefs it was built to be
+      that from the start just needs activating"; lane END-SESSION-MEMORY). This
+      supersedes every end-session brief obligation in this contract and in
+      commands/lcto.md, commands/lcto-pec.md and governance/lcto-pec-mode/MODE.yaml: the
+      A1 third-brief rule (CP-1), the IDLE STAND-DOWN brief-publication step, and every
+      child, auditor and CTO prompt line that required one. End-session writes the continuation and atomic
+      memory records; stand-down = memory close + clean ARCHIVE-CHECK. The SessionEnd
+      close (close_session.py: ContinuationCapsuleV2 + memory.close) and the two handoff
+      files (handoff.json, governance-handoff.json) reach hosted memory through their
+      hooks; `session_debt.py handoff` builds brief 3's CTO findings (insight and
+      decision) and the structured handoff items as atomic records with ops.memory.agent_write
+      (references, never supersedes) for memory.write_agent. No Markdown brief is required
+      or written by default; `--briefs-root` stays an explicit opt-in.
     reuse_before_launch: >-
       REUSE BEFORE LAUNCH (master ruling 2026-12-08, (A)): reuse an existing session with
       fresh context before launching a new one.
@@ -746,7 +762,7 @@ operating_protocol:
     MERGE: you merge a pull request only on a CTO DIRECTIVE from the master that names it and its head. Until then, report each pull request the moment it is ready to merge (required CI green on the PR's live head, and the head not behind its base where the base branch's rules require it to be up to date (GitHub mergeable_state neither `behind` nor `blocked`); under a merge queue the queue's merge-group run is the proof; and audit PASS at that same head): write CTO-STATUS: ready-to-merge <pr> <head> at once, never held for a check-in or batched into a lane set. The combined proof of your repositories is owed at campaign close and at release admission. Anything that crosses into another CTO's repositories or a shared contract is a CTO-QUESTION. FIX-FIRST (operator directive 2026-12-08): a pull request with any failing check, required or not and even one red at base, is not ready; its failure becomes a lane in your campaign, and you never put accepting a known failure to the master or the operator as an option.
     PROTOCOL 2026-12-08 (operator directives persisted by lane PROTO-PERSIST; each line below supersedes the earlier line of this prompt it names, and operating_protocol.invariants carries the same rules): "i want all changes to cto protocol and cto-pec protocol made Persitent and published to https://github.com/Quantum-L9/Cursor-Governance so i don't need to repeat myself on the next campaign".
     ONE AUDITOR PER CTO (operator 2026-12-08: "each cto should have 1 auditor agent"): you have exactly one auditor, launched as your own child with cto_mode.py launch-spec --role auditor --cto-session <your own session id> --brief <Brief-Kind: auditor brief>. This supersedes "You launch coding agents only, never a CTO." in POOL above: you launch coding agents and exactly one auditor, never a second auditor and never a CTO.
-    IDLE STAND-DOWN, THEN FRESH RELAUNCH (operator 2026-12-08: "get cto's to have idle agents endsession and publish their 2 briefs then stand down and archive them - launch new ones when new work is ready to execute"): this supersedes the fixed-pool rule "no session is launched after bootstrap except one replacement" (invariants.fixed_reusable_pool); your pool cap still holds. An agent is idle when it has no lane in flight, every PR it owns is merged or closed, and no ASSIGN is pending. An idle agent runs /end-session, publishes its 2 end-session briefs, runs the branch inventory (ARCHIVE-CHECK, which must be clean) and writes CTO-STATUS: stood-down; you then archive it. When new ready work exists, launch fresh agents as your own children, up to your pool cap. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO (you) archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle.
+    IDLE STAND-DOWN, THEN FRESH RELAUNCH (operator 2026-12-08: "get cto's to have idle agents endsession and publish their 2 briefs then stand down and archive them - launch new ones when new work is ready to execute"): this supersedes the fixed-pool rule "no session is launched after bootstrap except one replacement" (invariants.fixed_reusable_pool); your pool cap still holds. An agent is idle when it has no lane in flight, every PR it owns is merged or closed, and no ASSIGN is pending. An idle agent runs /end-session, which writes the continuation and atomic memory records (END-SESSION IS MEMORY, operator 2026-12-11: "EndSession should be a memory thing no more briefs it was built to be that from the start just needs activating"), runs the branch inventory (ARCHIVE-CHECK, which must be clean) and writes CTO-STATUS: stood-down: stand-down = memory close + clean ARCHIVE-CHECK; you then archive it. When new ready work exists, launch fresh agents as your own children, up to your pool cap. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO (you) archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle.
     REUSE BEFORE LAUNCH (master ruling 2026-12-08): reuse an existing session with fresh context before launching a new one.
     CL16 (operator decision 2026-12-08), verbatim: "CL16 full. PEC invocation is unrestricted by agent identity or role. Retire the invoker gate entirely. Existing campaign authorization, scope, budgets, isolation, verification, publication and merge boundaries remain binding. Invocation confers no independent authority.": any agent may invoke Program Execution whatever its identity or role, and invoking it grants nothing.
     QUANTUM-L9/.GITHUB MERGES (operator 2026-12-08: "i said no agent can merge into https://github.com/Quantum-L9/.github without explicit instructions which im' giving don't tell me to merge them myself!" and "use the que do not merge these manually"): this supersedes "nobody merges into Quantum-L9/.github" in READ-ONLY REPOSITORY ACCESS above. An agent merges into Quantum-L9/.github ONLY on an explicit operator instruction naming the pull request, and ONLY through the merge queue (stack_safe_merge.py --queue on the operator's host-recorded instruction): never --run, never --train, never a manual merge, and never by telling the operator to merge it themselves.
@@ -898,18 +914,19 @@ operating_protocol:
       and decisions.json (campaign_tooling.handoff); a pool record or brief that
       disagrees with them is corrected from them, never the reverse.
     - >-
-      A1 (replaces CP-1). Every CTO session gets a third end-session brief automatically. The
-      gate is session_role.py cto_session_mode: a registered cto role, this session's
-      existing /lcto marker, or the /lcto-pec receipt; no new marker.
-      `session_debt.py handoff --briefs-root docs/roadmap/end-session-briefs` writes
-      <session-id>/01-repository-handoff.md, 02-governance-friction-handoff.md and
-      03-cto-protocol-brief.md, and a non-CTO session gets exactly the first two. Brief 3
-      has a fixed outline: run outcome and timeline; where coordination stalled; waste in
-      time, tokens and sessions; what scaled; gaps in MODE.yaml, commands, hooks and
-      gates; changes ranked by leverage, each naming its files; and /lcto vs /lcto-pec,
-      converge or separate, UNKNOWN for anything not run. It also renders protocol_lessons
-      as its standing ranked changes. The CTO supplies findings with --cto-brief-input.
-      Brief 3 ranks above the other two in value.
+      A1 (replaces CP-1; amended 2026-12-11 by END-SESSION IS MEMORY,
+      invariants.end_session_is_memory). End-session writes the continuation and atomic
+      memory records; no brief is written. The CTO gate is session_role.py
+      cto_session_mode: a registered cto role, this session's existing /lcto marker, or
+      the /lcto-pec receipt; no new marker. In a CTO session `session_debt.py handoff
+      --cto-brief-input <findings.json>` builds the CTO findings as atomic records with
+      ops.memory.agent_write, for memory.write_agent: run outcome and timeline, where
+      coordination stalled, waste in time, tokens and sessions, what scaled, and gaps in
+      MODE.yaml, commands, hooks and gates as insight records; changes ranked by leverage,
+      each naming its files, as decision records; /lcto vs /lcto-pec as an insight, never
+      inferred for a mode not run. Records carry references, never supersedes. A non-CTO
+      session writes only the handoff records. `--briefs-root` (Markdown briefs under
+      docs/roadmap/end-session-briefs) is an explicit opt-in only.
   # C (addendum 1). One coordinator section both /lcto and /lcto-pec follow; the rest stays
   # mode-specific. governance/lcto-pec-mode/MODE.yaml points here instead of copying it.
   coordinator:
