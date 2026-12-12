@@ -671,6 +671,8 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "Never address the operator",
     # invariants.cto_upward_send_is_mandatory (operator directive 2026-12-11).
     "UPWARD SEND IS MANDATORY",
+    # invariants.memory_hydrate_at_start (operator directive 2026-12-11).
+    "MEMORY HYDRATE AT START",
     LCTO_PEC_RUNNER_ENTRY,
     LCTO_PEC_RUNNER_CONFIG,
     "At most 8 workers per container",

@@ -706,18 +706,15 @@ def close_session(
         task_signature=task_signature,
         handoff=({**handoff, "publication": publication} if handoff else None),
     )
-    # Every close supersedes this session's previous continuation, so a resumed
-    # conversation leaves exactly one ACTIVE continuation (post-publish or not).
-    carrier = _hook_carrier()
-    previous = _previous_continuation(project, session_id, carrier) if carrier else None
+    # Continuations append; they never send ``supersedes`` (CANONICAL_LAW MEMORY_ON_V1
+    # item 4, ADR-109 Option A, superseding §8.12 item 6). The hosted store
+    # REJECTED every second close of a session that named its predecessor;
+    # supersession is MAINTAIN's job, and hydrate selects the newest record.
     candidate = capsule.to_governed_candidate(
         namespace=namespace,
         source_sha=head,
         agent_id=identity["agent_id"],
-        supersedes=[previous] if previous else (),
     )
-    if previous:
-        report["supersedes"] = previous
     admitted = client.ingest_candidate(candidate, workspace=workspace)
     report["writes"].append(_write_entry(admitted, kind="session_continuation"))
     continuation_status = (
