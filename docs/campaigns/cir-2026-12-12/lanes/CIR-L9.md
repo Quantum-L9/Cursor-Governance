@@ -133,6 +133,32 @@ shellcheck -S warning ops/scripts/run_pr_gate.sh                             -> 
 full suite                                                                   -> NOT RUN (gate)
 ```
 
+### First publish attempt: what the gate caught
+
+The first `make pr` (head `ee7095d78`, output to a file) went red on two real
+nodes from this lane's own change. Both are repaired.
+
+1. **Latch harness.**
+   `tests/ops/autonomy/test_gate_prose_and_proc_cwd.py::test_a_genuine_hook_failure_still_latches_and_stops_the_loop`
+   got `[] == ['tests/test_x.py::test_y']`.
+   - *Classification:* fixture defect. The gate's pytest wave exports its own
+     `WS`, and the harness inherited it, so the latch scoped nodes to the lane
+     worktree, where the fixture's file does not exist.
+   - *Repair:* `_run_latch` now `unset WS`, so it runs workspace-less whatever
+     the caller exports. The test's assertions are unchanged.
+2. **Swallow ratchet.**
+   `ops/scripts/tests/test_bootstrap_invariants.py::SwallowedFailureTests::test_swallow_count_does_not_grow`
+   failed for `ops/scripts/run_pr_gate.sh`.
+   - *Cause:* the lane had added two `|| true` swallows (shim `rmdir`, parser
+     fallback `grep`).
+   - *Repair:* both were removed rather than raising the baseline: `rm -f`
+     then `rm -d` on the shim's two files, and a single `sed -n` filter for the
+     fallback.
+
+After the repair, with `WS` exported as the gate does: the three gate test
+files plus `ops/scripts/tests/test_bootstrap_invariants.py` give 182 passed,
+12 subtests passed.
+
 ## Residual risk
 
 - **A fixture could still slip through.** A node-id string printed by a passing

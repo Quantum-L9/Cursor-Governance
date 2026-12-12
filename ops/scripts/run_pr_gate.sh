@@ -409,8 +409,9 @@ _gate_on_exit() {
     trap '' PIPE
   fi
   if [[ -n "${_CORE_DONOR_SHIM:-}" && -d "${_CORE_DONOR_SHIM}" ]]; then
+    # The shim holds exactly these two files, so the directory is then empty.
     rm -f -- "${_CORE_DONOR_SHIM}/python" "${_CORE_DONOR_SHIM}/python3"
-    rmdir -- "${_CORE_DONOR_SHIM}" 2>/dev/null || true
+    rm -d -- "${_CORE_DONOR_SHIM}"
   fi
   if [[ -n "${_prefetch_pid:-}" ]]; then
     wait "$_prefetch_pid" 2>/dev/null || true
@@ -1289,8 +1290,7 @@ _core_real_nodes() {
     return
   fi
   # No parser (never in the gate): node-shaped pytest ids only.
-  { grep -E '^(FAILED|ERROR) [^ (]+\.py' "$log" || true; } \
-    | sed -E 's/^(FAILED|ERROR) //; s/ - .*$//; s/ .*$//' | LC_ALL=C sort -u
+  sed -nE 's/^(FAILED|ERROR) ([^ (]+\.py[^ ]*).*$/\2/p' "$log" | LC_ALL=C sort -u
 }
 
 # The failure signature of a phase log: its real failing test node ids when it
