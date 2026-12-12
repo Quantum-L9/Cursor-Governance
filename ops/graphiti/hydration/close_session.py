@@ -386,9 +386,21 @@ def session_task_signature(session_id: str) -> str | None:
     return str(signature).strip() or None if signature else None
 
 
-def close_idempotency_key(namespace: str, session_id: str, head_hash: str) -> str:
-    """Stable operation identity: producer, namespace, session, transcript head."""
-    return f"cursor-close:{namespace}:{session_id}:{head_hash}"
+def close_idempotency_key(
+    namespace: str, session_id: str, head_hash: str, repository: str | None = None
+) -> str:
+    """Stable operation identity: producer, namespace, [repository,] session, transcript head.
+
+    Every repository shares the organization namespace (Memory ADR-111), and a session that
+    closes several repositories closes each with the same session id and transcript. The
+    repository is therefore part of the identity: without it the second close would replay
+    as a payload drift of the first. It is hashed to a fixed width so the key stays within
+    the key grammar; a close with no repository keeps the earlier shape.
+    """
+    if not repository:
+        return f"cursor-close:{namespace}:{session_id}:{head_hash}"
+    scope = hashlib.sha256(repository.casefold().encode("utf-8")).hexdigest()[:12]
+    return f"cursor-close:{namespace}:{scope}:{session_id}:{head_hash}"
 
 
 #: ``report["distill"]["status"]`` when distill was not run by design (MEM-G6).
@@ -743,7 +755,7 @@ def close_session(
         "task_signature": capsule.task_signature,
     }
 
-    key = close_idempotency_key(namespace, session_id, head_hash)
+    key = close_idempotency_key(namespace, session_id, head_hash, context.repository)
     # The obligation is on disk BEFORE the close so a kill between candidate
     # admission and memory.close leaves a visible close_incomplete, never a
     # fabricated success (adversarial test G).
