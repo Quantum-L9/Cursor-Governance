@@ -93,6 +93,14 @@ CI runs the whole test-fast for CG in practice.
   facade, in Core's order (`v2_run_phases` for a pull_request event), first failure
   stops. A workspace without the contract is not gated; an unrecognised contract fails
   closed. Outer `MAKEFLAGS`/`MAKELEVEL` are dropped so the phase runs as CI calls it.
+- **Base-aware (master ruling M-BLK-CG-254, option b)**: a failing phase is re-run at
+  the merge base with `PR_BASE` in a temporary detached worktree. A failure the change
+  introduces blocks. A failure present identically at the base (every failing pytest node
+  id, or for other phases every failure line, also fails there) is printed verbatim,
+  recorded with `ops/autonomy/session_debt.py record core-phase-base-red-<phase>-<base>`,
+  does not block the local publish, and the later phases still run; CI enforces
+  FIX-FIRST at merge. A base that cannot be built or compared counts as introduced.
+  This replaces "stops at the first failure" above for inherited failures only.
 - **Sequential, after the reader wave**: Cursor-Governance's `repo-setup` re-syncs the
   `.venv` the wave's pytest job uses, so the phases never run beside it.
 - **Receipts and latch reused**: an unchanged tree reuses the existing PASS receipt

@@ -129,6 +129,148 @@ def test_the_outer_make_flags_do_not_leak_into_the_phases(tmp_path: Path) -> Non
     assert flags and all("-j7" not in line for line in flags)
 
 
+# --- base-aware (master ruling M-BLK-CG-254) ----------------------------------
+# A git workspace whose `check` prints one line per entry of lint.txt and fails
+# when it has any, and whose `test-fast` prints a pytest FAILED line per entry of
+# tests.txt. The base commit is `main`; HEAD is a branch on top of it.
+
+_GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.invalid",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "HOME": "/nonexistent",
+}
+
+_BASE_AWARE_MAKEFILE = """\
+setup validate:
+\t@echo ok $@
+check:
+\t@cat lint.txt; test ! -s lint.txt
+test-fast:
+\t@sed 's/^/FAILED /; s/$$/ - boom/' tests.txt; test ! -s tests.txt
+"""
+
+
+def _git(ws: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-C", str(ws), *args],
+        check=True,
+        capture_output=True,
+        env={"PATH": "/usr/bin:/bin", **_GIT_ENV},
+    )
+
+
+def _git_workspace(tmp_path: Path, base: dict[str, str], head: dict[str, str]) -> Path:
+    ws = tmp_path / "gws"
+    (ws / ".l9").mkdir(parents=True)
+    contract = {"schema": "l9.repo-execution/v2", "facade": "make-v2"}
+    (ws / ".l9" / "repo-workflow.json").write_text(json.dumps(contract), encoding="utf-8")
+    (ws / "Makefile").write_text(_BASE_AWARE_MAKEFILE, encoding="utf-8")
+    (ws / ".gitignore").write_text(".l9/autonomy/\n", encoding="utf-8")
+    for name in ("lint.txt", "tests.txt"):
+        (ws / name).write_text(base.get(name, ""), encoding="utf-8")
+    _git(ws, "init", "-q", "-b", "main")
+    _git(ws, "add", "-A")
+    _git(ws, "commit", "-q", "-m", "base")
+    _git(ws, "switch", "-q", "-c", "feature")
+    for name in ("lint.txt", "tests.txt"):
+        (ws / name).write_text(head.get(name, ""), encoding="utf-8")
+    _git(ws, "commit", "-q", "--allow-empty", "-am", "head")
+    return ws
+
+
+def _run_git(ws: Path) -> subprocess.CompletedProcess[str]:
+    script = "\n".join(
+        [
+            "set -euo pipefail",
+            f'WS="{ws}"',
+            f'GOV_ROOT="{REPO}"',
+            "PR_BASE=main",
+            "_now_ms() { echo 0; }",
+            _block(),
+            "_gate_run_core_phases",
+        ]
+    )
+    return subprocess.run(
+        ["bash", "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin", **_GIT_ENV},
+    )
+
+
+def _findings(ws: Path) -> list[dict[str, Any]]:
+    ledger = ws / ".l9" / "autonomy" / "session-debt.json"
+    if not ledger.exists():
+        return []
+    return list(json.loads(ledger.read_text(encoding="utf-8")).get("findings", []))
+
+
+def test_a_failure_the_change_introduces_blocks(tmp_path: Path) -> None:
+    ws = _git_workspace(tmp_path, base={}, head={"lint.txt": "bad.py:1: E1 new\n"})
+    proc = _run_git(ws)
+    assert proc.returncode != 0, proc.stdout
+    assert "passes at the base" in proc.stdout
+    assert "FAIL: core phase 'check' failed" in proc.stdout
+    assert "BASE-RED" not in proc.stdout
+    assert _findings(ws) == []
+    # The base worktree is removed again.
+    listed = subprocess.run(
+        ["git", "-C", str(ws), "worktree", "list"], capture_output=True, text=True, check=True
+    )
+    assert len(listed.stdout.splitlines()) == 1
+
+
+def test_a_failure_present_at_the_base_is_reported_recorded_and_not_blocking(
+    tmp_path: Path,
+) -> None:
+    lint = "bad.py:1: E1 old\n"
+    ws = _git_workspace(tmp_path, base={"lint.txt": lint}, head={"lint.txt": lint})
+    proc = _run_git(ws)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "BASE-RED: core phase 'check' fails identically at the merge base" in proc.stdout
+    # Printed verbatim, not hidden.
+    assert "bad.py:1: E1 old" in proc.stdout
+    # The later phase still ran (an inherited failure masks nothing after it).
+    assert "OK: core phase test-fast" in proc.stdout
+    ids = [str(f.get("id", "")) for f in _findings(ws)]
+    assert any(i.startswith("core-phase-base-red-check-") for i in ids), _findings(ws)
+
+
+def test_a_base_failure_plus_a_new_one_blocks_and_names_the_new_one(tmp_path: Path) -> None:
+    ws = _git_workspace(
+        tmp_path,
+        base={"lint.txt": "bad.py:1: E1 old\n"},
+        head={"lint.txt": "bad.py:1: E1 old\nnew.py:2: E2 new\n"},
+    )
+    proc = _run_git(ws)
+    assert proc.returncode != 0, proc.stdout
+    assert "these failures are new" in proc.stdout
+    assert "new.py:2: E2 new" in proc.stdout
+
+
+@pytest.mark.parametrize(
+    ("base_tests", "head_tests", "blocks"),
+    [
+        ("tests/test_a.py::t\n", "tests/test_a.py::t\n", False),
+        ("tests/test_a.py::t\n", "tests/test_a.py::t\ntests/test_b.py::u\n", True),
+        ("", "tests/test_a.py::t\n", True),
+    ],
+)
+def test_pytest_phases_compare_failing_node_ids(
+    tmp_path: Path, base_tests: str, head_tests: str, blocks: bool
+) -> None:
+    ws = _git_workspace(tmp_path, base={"tests.txt": base_tests}, head={"tests.txt": head_tests})
+    proc = _run_git(ws)
+    assert (proc.returncode != 0) is blocks, proc.stdout + proc.stderr
+    if not blocks:
+        assert "BASE-RED: core phase 'test-fast'" in proc.stdout
+        assert "FAILED tests/test_a.py::t" in proc.stdout
+
+
 def test_the_stage_runs_after_the_reader_wave_and_is_timed() -> None:
     text = GATE.read_text(encoding="utf-8")
     wave_end = text.index('echo "FAIL: reader wave had a failing job"')

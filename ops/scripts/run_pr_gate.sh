@@ -1143,6 +1143,16 @@ _gate_run_security() {
 # (CodeQL, dependency review, secret-scanning services, replay, admission) stay
 # hosted. A workspace without the contract is not gated here. The PASS receipt
 # and the STOP LOOPING latch of this gate cover this job like every other one.
+#
+# Base-aware (master ruling M-BLK-CG-254): a failing phase is re-run at the
+# merge base with PR_BASE, in a temporary detached worktree. A failure this
+# change introduces blocks. A failure already present at the base is printed
+# verbatim and recorded as a finding (ops/autonomy/session_debt.py record); it
+# does not block the local publish, and the later phases still run, because CI
+# enforces FIX-FIRST at merge. "Present at the base" is exact: for a pytest
+# phase, every failing node id at HEAD also fails at the base; for any other
+# phase, every failure line at HEAD also appears at the base. A base that
+# cannot be built or compared counts as introduced (fail closed).
 # >>> core-phases (executed alone by tests/ops/scripts/test_pr_gate_core_phases.py)
 _core_phases_for() {
   local contract="$1" facade
@@ -1158,9 +1168,75 @@ _core_phases_for() {
   esac
 }
 
+_core_make() {
+  (cd "$1" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make --no-print-directory "$2")
+}
+
+# The failure signature of a phase log: failing pytest node ids when the phase
+# ran pytest, else every non-empty output line except make's own chatter. The
+# checkout path is replaced so a base worktree's lines compare with HEAD's.
+_core_failure_signature() {
+  local log="$1" root="$2"
+  if grep -Eq '^(FAILED|ERROR) ' "$log"; then
+    grep -E '^(FAILED|ERROR) ' "$log" | sed -E 's/ - .*$//' | LC_ALL=C sort -u
+  else
+    sed "s#${root}#<ws>#g" "$log" | grep -vE '^make(\[[0-9]+\])?: |^[[:space:]]*$' | LC_ALL=C sort -u
+  fi
+}
+
+# 0 when the failure in HEAD's log for $phase is present, identically, at the
+# merge base; prints the introduced signature lines otherwise.
+_core_failure_inherited() {
+  local phase="$1" head_log="$2" base tmp base_log rc=0 introduced
+  base="$(git -C "$WS" merge-base HEAD "${PR_BASE:-origin/main}" 2>/dev/null)" || {
+    echo "core phase '$phase': no merge base with ${PR_BASE:-origin/main}; treated as introduced"
+    return 1
+  }
+  tmp="$(mktemp -d)/base"
+  base_log="$(mktemp)"
+  if ! git -C "$WS" worktree add --detach --quiet "$tmp" "$base" >/dev/null 2>&1; then
+    echo "core phase '$phase': base worktree at ${base:0:12} not created; treated as introduced"
+    return 1
+  fi
+  if [[ "$phase" != "setup" ]]; then
+    _core_make "$tmp" setup >"$base_log" 2>&1 || rc=$?
+  fi
+  if [[ "$rc" -eq 0 ]]; then
+    _core_make "$tmp" "$phase" >"$base_log" 2>&1 || rc=$?
+  fi
+  introduced="$(LC_ALL=C comm -23 <(_core_failure_signature "$head_log" "$WS") \
+    <(_core_failure_signature "$base_log" "$tmp"))"
+  git -C "$WS" worktree remove --force "$tmp" >/dev/null 2>&1 || rm -rf "$tmp"
+  rm -f "$base_log"
+  if [[ "$rc" -eq 0 ]]; then
+    echo "core phase '$phase' passes at the base ${base:0:12}: this change introduced the failure"
+    return 1
+  fi
+  if [[ -n "$introduced" ]]; then
+    echo "core phase '$phase' also fails at the base ${base:0:12}, but these failures are new:"
+    printf '  %s\n' "$introduced"
+    return 1
+  fi
+  _CORE_BASE="$base"
+  return 0
+}
+
+_core_record_base_red() {
+  local phase="$1" head_log="$2" signature py
+  signature="$(_core_failure_signature "$head_log" "$WS" | head -n 40 | tr '\n' ';')"
+  py="${GOV_TOOLCHAIN_ROOT:-${GOV_ROOT:-}}/.venv/bin/python"
+  [[ -x "$py" ]] || py="python3"
+  if ! "$py" "${GOV_ROOT:-}/ops/autonomy/session_debt.py" record \
+    "core-phase-base-red-${phase}-${_CORE_BASE:0:12}" --workspace "$WS" \
+    --source "make pr core phases" \
+    --detail "make ${phase} fails at the merge base ${_CORE_BASE} identically: ${signature}"; then
+    echo "WARN: the base-red finding could not be recorded (session_debt.py); it is printed above"
+  fi
+}
+
 _gate_run_core_phases() {
   echo "--- core phases (l9.repo-execution/v2) ---"
-  local contract="$WS/.l9/repo-workflow.json" phases phase t0
+  local contract="$WS/.l9/repo-workflow.json" phases phase t0 log
   if [[ ! -f "$contract" ]]; then
     echo "OK: skip core phases (no .l9/repo-workflow.json in the workspace)"
     return 0
@@ -1173,11 +1249,26 @@ _gate_run_core_phases() {
   for phase in $phases; do
     echo "core phase: make $phase"
     t0="$(_now_ms)"
-    if ! (cd "$WS" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make --no-print-directory "$phase"); then
-      echo "FAIL: core phase '$phase' failed (CI's central Core check runs the same make $phase)"
-      return 1
+    log="$(mktemp)"
+    if _core_make "$WS" "$phase" >"$log" 2>&1; then
+      cat "$log"
+      rm -f "$log"
+      echo "OK: core phase $phase ($(($(_now_ms) - t0)) ms)"
+      continue
     fi
-    echo "OK: core phase $phase ($(($(_now_ms) - t0)) ms)"
+    cat "$log"
+    echo "core phase '$phase' failed at HEAD; re-running it at the merge base"
+    if _core_failure_inherited "$phase" "$log"; then
+      echo "BASE-RED: core phase '$phase' fails identically at the merge base ${_CORE_BASE:0:12};" \
+        "not introduced by this change. CI enforces it at merge (FIX-FIRST). Failures:"
+      _core_failure_signature "$log" "$WS" | sed 's/^/  /'
+      _core_record_base_red "$phase" "$log"
+      rm -f "$log"
+      continue
+    fi
+    rm -f "$log"
+    echo "FAIL: core phase '$phase' failed (CI's central Core check runs the same make $phase)"
+    return 1
   done
 }
 # <<< core-phases
