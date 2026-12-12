@@ -230,6 +230,10 @@ REPO_TEST_FAST_PATHS += \
 	skills/l9-coding-agent/tests/test_selection_partition.py \
 	tests/ops/audit
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
+# CIR (2026-12-12): tests/github_workflows ran in no required pull-request check;
+# #2047 added the scheduled-concurrency guard there and the coverage guards
+# failed on main. Collect the directory here, never on the baseline.
+REPO_TEST_FAST_PATHS += tests/github_workflows
 # A5 (conformance-auditor-2026-12-08): the PR-audit skill suite ran in no required
 # pull-request check, so its swarm-auditor tests never ran on a lane's head.
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_audit
@@ -281,6 +285,10 @@ REPO_TEST_FAST_PATHS += tests/governance
 # required-check obligation; tests/ops/secrets ran in no required check, so main
 # went red. Literal directory.
 REPO_TEST_FAST_PATHS += tests/ops/secrets
+# NIGHTLY-TEST-COLLECT (cg-consolidation-12-11): #2047 added the nightly-concurrency
+# workflow test under tests/github_workflows, which no required pull-request check
+# collected; collect it here, never on the baseline.
+REPO_TEST_FAST_PATHS += tests/github_workflows/test_lint_test_nightly_concurrency.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast

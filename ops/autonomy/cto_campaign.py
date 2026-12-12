@@ -68,6 +68,7 @@ if str(_HERE) not in sys.path:
 
 import campaign_pack  # noqa: E402 - sibling module (G27)
 import cto_memory_snapshot  # noqa: E402 - sibling module (MEM-CTO-SNAPSHOT)
+import cto_state_backend  # noqa: E402 - sibling module (CTO-STATE-BACKEND)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
 import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
 import pec_fill  # noqa: E402 - sibling module (PEC-VELOCITY work-conserving fill)
@@ -3409,6 +3410,58 @@ def brief_block(workspace: Path, ids: Sequence[str] | None = None) -> str:
 # CLI
 
 
+#: CTO-STATE-BACKEND: builds the State port when the switch is on. None is the live
+#: StateClient-over-Gate port; tests pass an in-process double.
+STATE_PORT_FACTORY: Callable[[str], Any] | None = None
+
+
+def state_backend_report(
+    workspace: Path, observations: Mapping[str, Mapping[str, Any]] | None = None
+) -> dict[str, Any]:
+    """The tick's state backend (State, then memory, then local) and any State outcome.
+
+    Best effort: a failure here never fails the tick; it is the report.
+    """
+    try:
+        return cto_state_backend.tick_report(
+            load_campaign(workspace),
+            load_decisions(workspace),
+            observations,
+            port_factory=STATE_PORT_FACTORY,
+        )
+    except Exception as exc:  # noqa: BLE001 - reported, never raised
+        return {
+            "backend": "local",
+            "skipped": {"state": f"report failed: {exc}"},
+            "lines": [f"STATE_BACKEND local (state report failed: {exc})"],
+        }
+
+
+def restore_from_state(workspace: Path, campaign: str, *, force: bool = False) -> dict[str, Any]:
+    """Rebuild this workspace's campaign.json and decisions.json from State alone (F04).
+
+    A successor with no local files resumes the campaign exactly: both documents are the
+    ones the predecessor's ticks wrote, field for field. Needs the State backend (the
+    ``L9_CTO_STATE_BACKEND`` switch on and State reachable); never overwrites an existing
+    local ledger unless ``force``.
+    """
+    choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
+    if choice.store is None:
+        raise CampaignError(f"state-restore needs the State backend: {choice.line}")
+    if not force and (campaign_path(workspace).exists() or decisions_path(workspace).exists()):
+        raise CampaignError("a local ledger exists; state-restore never overwrites it (--force)")
+    try:
+        record, ledger = cto_state_backend.restore_ledger(choice.store, campaign)
+    except cto_state_backend.StateUnavailable as exc:
+        raise CampaignError(str(exc)) from exc
+    validate(record, CAMPAIGN_SCHEMA)
+    validate(ledger, DECISIONS_SCHEMA)
+    state_dir(workspace).mkdir(parents=True, exist_ok=True)
+    _write_json(campaign_path(workspace), record)
+    _write_json(decisions_path(workspace), ledger)
+    return {"campaign": record["campaign"], "decisions": len(ledger["decisions"])}
+
+
 #: MEM-CTO-SNAPSHOT: the writer ledger commands hand cto-state records to. None is the
 #: hosted agent door (``cto_memory_snapshot.hosted_agent_writer``); tests set a fake.
 MEMORY_WRITER: Callable[[dict[str, Any]], Mapping[str, Any]] | None = None
@@ -3764,6 +3817,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_adopt.add_argument("--from", required=True, dest="from_session")
     p_adopt.add_argument("--cto-session", required=True, help="the adopting (new) CTO session")
     p_adopt.add_argument("--json", action="store_true")
+
+    p_restore = sub.add_parser(
+        "state-restore",
+        help="rebuild campaign.json and decisions.json from State alone (L9_CTO_STATE_BACKEND on)",
+    )
+    p_restore.add_argument("--campaign", required=True)
+    p_restore.add_argument("--force", action="store_true", help="overwrite a local ledger")
+    p_restore.add_argument("--json", action="store_true")
     return parser
 
 
@@ -3894,10 +3955,14 @@ def _run(args: argparse.Namespace) -> int:
         )
         snap = memory_snapshot(workspace, "tick", observations=result["observations"])
         result["memory_snapshot"] = snap
+        # CTO-STATE-BACKEND: every tick names the state backend in use (never silent).
+        state_report = state_backend_report(workspace, result["observations"])
+        result["state_backend"] = state_report
         if json_out:
             _emit(result)
             return 0
         _report_snapshot(snap)
+        print("\n".join(state_report["lines"]), file=sys.stderr)
         if result["lines"]:
             print("\n".join(result["lines"]))
             print(result["reminder"])
@@ -4193,6 +4258,16 @@ def _run(args: argparse.Namespace) -> int:
                 print("\n".join(lines) if lines else "local ledger matches the registry mirror")
             return 5 if lines else 0
         _emit(load_decisions(workspace))
+        return 0
+    if args.command == "state-restore":
+        restored = restore_from_state(workspace, args.campaign, force=args.force)
+        if json_out:
+            _emit(restored)
+        else:
+            print(
+                f"restored campaign {restored['campaign']} and {restored['decisions']} "
+                "decision(s) from State"
+            )
         return 0
     if args.command == "adopt":
         document = adopt_campaign(

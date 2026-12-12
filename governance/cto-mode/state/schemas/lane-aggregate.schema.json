@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9/cto-state-lane/v1",
+  "title": "L9 CTO lane aggregate (l9-state payload) v1",
+  "description": "The StateRecord payload of one lane (object_id \"lane.<lane>\" in scope l9.cto.campaign/<campaign>). The lane's builder holds a State claim on it; every change is a fenced, full-replacement state.transition carrying expected_revision, expected_state_digest and, from the builder, claim_id + fencing_token. Meaning is Cursor-Governance's; it grants no permission.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "campaign", "lane", "builder", "state", "prs", "grants_permission"],
+  "properties": {
+    "kind": { "const": "cto.lane" },
+    "grants_permission": { "const": false },
+    "campaign": { "type": "string", "minLength": 1 },
+    "lane": { "type": "string", "minLength": 1 },
+    "builder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "session"],
+      "properties": {
+        "agent": { "type": "string", "minLength": 1 },
+        "session": { "type": "string" }
+      }
+    },
+    "state": { "type": "string", "minLength": 1 },
+    "repo": { "type": ["string", "null"] },
+    "prs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["number"],
+        "properties": {
+          "number": { "type": "integer", "minimum": 1 },
+          "state": { "type": ["string", "null"] },
+          "head": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "blocker": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["what", "owner"],
+      "properties": {
+        "what": { "type": "string", "minLength": 1 },
+        "owner": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
