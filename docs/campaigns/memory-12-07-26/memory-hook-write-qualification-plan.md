@@ -4,6 +4,13 @@ Campaign memory-12-07-26, lane MEM-G11. Authority: operator decision MEM16
 (2026-12-08) and CANONICAL_LAW §8.18. Status on 2026-12-08: both switches are
 **off**, and this plan turns neither on.
 
+> **Status update, 2026-12-12.** CANONICAL_LAW §8.22 `<!-- MEMORY_ON_V1 -->`
+> (operator directive M-DIR-CG-26, 2026-12-11) turned both switches on through
+> the governed Claude settings env. It also replaced continuation supersession
+> with append (§8.22 item 3), so rows S4 and P4 now record append as PASS and
+> MAINTAIN consolidation as GAP. The rest of this plan stays as the
+> qualification record of 2026-12-08.
+
 MEM16 keeps these writes off "until independently qualified and explicitly
 authorized" and asks to "accelerate qualification; don't abandon continuous
 intelligence". This plan lists, for each switch, the evidence that would
@@ -28,8 +35,8 @@ retry (`fallback-write`).
 |---|---|---|---|
 | S1 | Delivery truthfulness | A hosted receipt settles an owed entry only through the per-operation allowlist. A refusal or unknown status stays owed or rejected, never acknowledged. | CG#1630 (MEM-G3), merged; needs an independent audit verdict at the bound revision |
 | S2 | Retrieval truth | A close's read side never reports absence without proof. | CG#1622 (MEM-G1) and CG#1629 (MEM-G2), merged |
-| S3 | Namespace bounds | The `cursor-session-end` / `claude-session-end` envelopes bound every candidate and distilled record to the session's own namespace. | MEM-G5, CG#1633, open |
-| S4 | Supersession chain | A new continuation supersedes exactly the prior one for the same task and repository, across `hosted` and `relay`, and never a `local` reference (§8.12 item 6). | ADR-109 in l9-graphiti-memory: not present on its main and contested there. UNKNOWN until admitted |
+| S3 | Namespace bounds | The `cursor-session-end` / `claude-session-end` envelopes bound every candidate and distilled record to the session's own namespace. | MEM-G5, CG#1633, merged 2026-12-08 |
+| S4 | Continuation append | Each continuation is appended. No hook-lane record sends `supersedes`, and hydrate selects the newest continuation (CANONICAL_LAW §8.22 `<!-- MEMORY_ON_V1 -->` item 3, superseding §8.12 item 6; ADR-109 Option A). | Append: PASS (§8.22 item 3). Consolidation of older continuations by MAINTAIN: GAP |
 | S5 | Token-quota behaviour | A SessionEnd uses at most one hook token, a refused token is not retried in-process, and the 15-minute window holds (§8.15 items 1 and 4). | §8.15 tests; needs a live measurement |
 | S6 | Zero-SHA and close-identity correctness | A close never records an all-zero repository SHA as the state it closed. | MEM-G4 lane (`close_session.py:671`) |
 | S7 | Live canary receipt | One real SessionEnd per surface (Claude and Cursor) against the hosted service at the bound revisions. It produces a hosted receipt whose record is read back by id and carries the expected namespace, class, `carrier:hosted` and `hook-surface:*`. | None yet |
@@ -44,8 +51,8 @@ Scope: `ops/hooks/pr_publish_memory_write.py`, the `pr-publish` envelope, one
 |---|---|---|---|
 | P1 | Delivery truthfulness | As S1, for a batched `pr-publish` record (§8.15 item 2): `RELAYED` is never reported as `OK`, and a flush settles only by the allowlist. | CG#1630 (MEM-G3), merged; independent audit needed |
 | P2 | Identity binding | The idempotency key and fact are bound to this publication (repo, number, head SHA). A stale `.l9/pr/pr-summary.json` is discarded. | Existing tests in `tests/ops/hooks/test_pr_publish_memory_write.py`; independent audit needed |
-| P3 | Namespace bounds | The `pr-publish` envelope admits only the repository's own namespace. | MEM-G5, CG#1633, open |
-| P4 | Supersession chain | A later publication of the same PR supersedes, and does not duplicate, the earlier pickup. | ADR-109: UNKNOWN (see S4) |
+| P3 | Namespace bounds | The `pr-publish` envelope admits only the repository's own namespace. | MEM-G5, CG#1633, merged 2026-12-08 |
+| P4 | Pickup append | A later publication of the same PR appends its pickup and sends no `supersedes`; hydrate selects the newest (CANONICAL_LAW §8.22 `<!-- MEMORY_ON_V1 -->` item 3). | Append: PASS (see S4). Consolidation by MAINTAIN: GAP |
 | P5 | Token-quota behaviour | A publish queues and does not send (§8.15 item 2). The flush uses one token per window. | §8.15 tests; needs a live measurement |
 | P6 | Live canary receipt | One real `make pr` on a canary repository produces a hosted receipt, read back by id, with the expected tags and class. | None yet |
 | P7 | Authorizing record | An operator decision naming `L9_MEMORY_PR_PUBLISH_WRITES` and the revisions P1-P6 were proven at. | None. Required |
