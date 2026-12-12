@@ -34,6 +34,10 @@ from typing import Any
 
 SCHEMA = "l9.plan_memory_prefetch.v1"
 RECEIPT_REL = Path(".l9/memory/plan-prefetch.json")
+#: ``hydrate_transport`` the hydrate document reports when the hosted carrier
+#: answered (``ops.memory.control_plane_client.TRANSPORT_HOSTED``). A literal:
+#: this hook imports nothing from ops.memory on its fast path.
+HOSTED_TRANSPORT = "hosted-mcp"
 PLAN_SKILLS = frozenset({"l9-plan", "l9-plan-simple"})
 FRESH_SECONDS = 900
 PLAN_MODES = frozenset({"plan", "planning"})
@@ -501,6 +505,15 @@ def prefetch(
             "namespace_context": hydrate_doc.get("namespace_context"),
             "repository_state_digest": hydrate_doc.get("repository_state_digest"),
             "task_signature": hydrate_doc.get("task_signature"),
+            # Which store answered (MEM-ON item 8). On the hosted carrier the
+            # hosted MemoryService's receipt id is the evidence that the read
+            # reached the shared store and not container scratch.
+            "transport": hydrate_doc.get("hydrate_transport"),
+            "hosted_receipt_id": (
+                hydrate_doc.get("hydrate_receipt_id")
+                if hydrate_doc.get("hydrate_transport") == HOSTED_TRANSPORT
+                else None
+            ),
         },
         # The hydrated memory the planner actually reads. Bounded, provenance
         # preserved per section, and never repository authority: current git
