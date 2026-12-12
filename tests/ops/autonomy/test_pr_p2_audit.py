@@ -35,6 +35,12 @@ def _builder_fixtures() -> Any:
     return module
 
 
+# CNV-25 fixture-only exception (CTO REMEDIATE 1920): a PASS is accepted only with verified skill
+# evidence. The builder fixture's PASS already cites synthetic NO_FINDINGS evidence; its
+# synthetic-evidence fixture is bound here. Removal trigger: F-AUD-DCB admitted and bound.
+_synthetic_skill_evidence = _builder_fixtures()._synthetic_skill_evidence
+
+
 def test_merge_precondition_carries_a_pure_merge_of_the_base(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
