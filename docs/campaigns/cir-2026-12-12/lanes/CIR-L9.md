@@ -183,9 +183,14 @@ under the exact `make repo-test-fast` recipe.
 - *Repair:* the probe runs `env -u PYTEST_ADDOPTS`, so "alone" means alone. The
   final "rest of the run" call keeps the caller's options.
 - *Regression test:*
-  `test_an_inherited_addopts_selection_never_joins_the_per_file_run` sets
-  `PYTEST_ADDOPTS` to a broken file elsewhere. It fails on unmodified main
+  `tests/ops/scripts/test_pr_gate_failure.py::test_an_inherited_pytest_addopts_selection_never_joins_the_per_file_probe`
+  sets `PYTEST_ADDOPTS` to a broken file elsewhere. It fails on unmodified main
   (exit 2: "not a failing criterion") and passes with the fix.
+  - It lives in a file this PR already touches. The §6.2.10 / ADR-0052 footprint
+    check refused a push that touched `test_run_pr_gate_expected_red.py`, and
+    that file is unchanged from main.
+  - Its existing cases need no change: with the probe hermetic, they no longer
+    inherit the CI scope.
 
 ## Residual risk
 

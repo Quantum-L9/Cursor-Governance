@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -578,3 +581,62 @@ def test_a_genuinely_red_tree_still_latches_its_real_node(tmp_path: Path) -> Non
     assert doc["failed_nodes"] == ["tests/tools/test_nightly_sink.py::WorkflowTests::test_bandit"]
     assert "tests/test_x.py" not in doc["recheck_command"]
     assert _latched(tmp_path) == 2
+
+
+# --- CIR-L9: the expected-red per-file probe runs the contributed file alone --------------
+
+
+def test_an_inherited_pytest_addopts_selection_never_joins_the_per_file_probe(
+    tmp_path: Path,
+) -> None:
+    """Core's pr-test-scope sets PYTEST_ADDOPTS to an argsfile naming every selected
+    repository test file by absolute path. Inherited by `_gate_expected_red`'s per-file
+    probe, those files ran with the contributed one and decided its exit code (in CI the
+    whole selection ran and timed out; a broken file here makes it 2)."""
+    text = GATE.read_text(encoding="utf-8")
+    match = re.search(r"^_gate_expected_red\(\) \{\n.*?^\}\n", text, re.M | re.S)
+    assert match
+    ws = tmp_path / "ws"
+    (ws / "tests").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", "-b", "lane", str(ws)], check=True)
+    (ws / "tests" / "test_audit.py").write_text(
+        "def test_defect():\n    assert 1 + 1 == 3\n", encoding="utf-8"
+    )
+    gov = tmp_path / "gov"
+    (gov / "ops" / "autonomy").mkdir(parents=True)
+    (gov / "ops" / "autonomy" / "first_publication_gate.py").write_text(
+        "import json\n"
+        "print(json.dumps({'admitted': True, 'contributed': ['tests/test_audit.py']}))\n",
+        encoding="utf-8",
+    )
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "run_python_test_suites.py").write_text(
+        "import sys\nsys.exit(0)\n", encoding="utf-8"
+    )
+    other = tmp_path / "elsewhere" / "test_other.py"
+    other.parent.mkdir()
+    other.write_text("def test_broken(:\n", encoding="utf-8")
+    script = "\n".join(
+        [
+            "set -euo pipefail",
+            match.group(0),
+            f'WS="{ws}"; GOV_ROOT="{gov}"; SCRIPT_DIR="{scripts}"',
+            f'_pytest_py="{sys.executable}"; changed_file="{tmp_path}/changed.txt"',
+            f'_EXPECTED_RED="{tmp_path}/expected-red.json"',
+            "_pytest_repo_root_args=(); pytest_args=(-q)",
+            "if _gate_expected_red; then echo RC=0; else echo RC=1; fi",
+        ]
+    )
+    proc = subprocess.run(
+        ["bash", "-c", script],
+        cwd=ws,
+        env={**os.environ, "PYTEST_ADDOPTS": str(other)},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    out = proc.stdout + proc.stderr
+    assert "RC=0" in proc.stdout, out
+    assert "EXPECTED-RED: tests/test_audit.py" in out
