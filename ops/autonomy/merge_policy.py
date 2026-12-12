@@ -248,6 +248,24 @@ class MergeFacts(Protocol):
 COMPARE_FILE_LIMIT = 300
 
 
+#: What a remote read through ``MergeFacts`` / ``VerdictClient`` raises when it cannot answer:
+#: ``gh`` exiting non-zero or a refused shape (RuntimeError, as ``GhMergeFacts._get`` and
+#: ``audit_verdict``'s client raise), a missing ``gh`` or filesystem fault (OSError), a timeout
+#: (subprocess.SubprocessError), a body that is not JSON (ValueError), and a JSON body of the
+#: wrong shape (KeyError, TypeError, AttributeError). The SAFE-MERGE-CHAIN reads catch exactly
+#: these as "unresolved / unproven" (CIR-L7). Anything else is a defect, not an unreadable
+#: fact: it propagates out of ``evaluate`` and the merge does not happen, which is also closed.
+_REMOTE_READ_FAULTS: tuple[type[BaseException], ...] = (
+    RuntimeError,
+    OSError,
+    subprocess.SubprocessError,
+    ValueError,
+    KeyError,
+    TypeError,
+    AttributeError,
+)
+
+
 @dataclass(frozen=True)
 class GhMergeFacts:
     """``MergeFacts`` over GitHub REST (``gh api``)."""
@@ -358,7 +376,7 @@ def _malformed_verdict_at(
     """
     try:
         comments = list(verdict_client.issue_comments(repo, pr))
-    except Exception:  # noqa: BLE001 - unreadable is unresolved, never absent
+    except _REMOTE_READ_FAULTS:  # unreadable is unresolved, never absent
         return True
     return any(
         audit_verdict.is_verdict_comment(comment)
@@ -447,7 +465,7 @@ def base_merge_chain_carry(
         if not lane:
             return None, f"chain: the audited PR diff {fork}...{audited} names no path"
         moved = sorted(lane & merge_facts.changed_paths(repo, audited, head_sha))
-    except Exception as exc:  # noqa: BLE001 - unproven is never an exemption
+    except _REMOTE_READ_FAULTS as exc:  # unproven is never an exemption
         return None, f"chain of base merges into {head_sha} unproven: {exc}"
     if moved:
         return None, (

@@ -1112,3 +1112,103 @@ def test_an_absent_intermediate_verdict_still_continues_the_chain() -> None:
         merge_facts=FakeChainFacts(),  # type: ignore[arg-type]
     )
     assert record is not None and record.head_sha == EARLIER, why
+
+
+# --- CIR-L7: the SAFE-MERGE-CHAIN handlers name the read failures they tolerate ---------------
+#
+# Nightly sink 48954469846 counted a new L9-PYTHON-BROAD-EXCEPT finding (#2594) in this module
+# from #2022's two `except Exception` handlers. Each now catches merge_policy._REMOTE_READ_FAULTS;
+# these tests pin that every tolerated fault still yields the fail-closed outcome its comment
+# states, and that a fault outside the set is not swallowed as "unreadable".
+
+_TOLERATED = [
+    RuntimeError("gh api: HTTP 502"),
+    OSError("gh: not found"),
+    merge_policy.subprocess.TimeoutExpired(["gh", "api"], 60),
+    json.JSONDecodeError("Expecting value", "", 0),
+    KeyError("parents"),
+    TypeError("'NoneType' object is not iterable"),
+    AttributeError("'list' object has no attribute 'get'"),
+]
+_TOLERATED_IDS = [type(fault).__name__ for fault in _TOLERATED]
+
+
+class _FaultingChainFacts(FakeChainFacts):
+    """The chain walk's first remote read (``parents``) fails with ``fault``."""
+
+    def __init__(self, fault: BaseException) -> None:
+        super().__init__()
+        self.fault = fault
+
+    def parents(self, repo: str, sha: str) -> Sequence[str]:
+        raise self.fault
+
+
+class _FaultingVerdicts(FakeVerdicts):
+    """A verdict client whose comment read fails with ``fault``."""
+
+    def __init__(self, fault: BaseException) -> None:
+        super().__init__([])
+        self.fault = fault
+
+    def issue_comments(self, repo: str, pr: int) -> Sequence[Mapping[str, Any]]:
+        raise self.fault
+
+
+def test_the_tolerated_read_faults_are_exactly_the_named_set() -> None:
+    assert set(merge_policy._REMOTE_READ_FAULTS) == {  # noqa: SLF001 - the contract under test
+        RuntimeError,
+        OSError,
+        merge_policy.subprocess.SubprocessError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    }
+    assert Exception not in merge_policy._REMOTE_READ_FAULTS  # noqa: SLF001
+    assert BaseException not in merge_policy._REMOTE_READ_FAULTS  # noqa: SLF001
+
+
+@pytest.mark.parametrize("fault", _TOLERATED, ids=_TOLERATED_IDS)
+def test_an_unreadable_chain_carries_nothing(fault: BaseException) -> None:
+    # base_merge_chain_carry: "unproven is never an exemption".
+    record, why = merge_policy.base_merge_chain_carry(
+        REPO,
+        PR,
+        LIVE,
+        verdict_client=FakeVerdicts([_verdict(EARLIER)]),
+        merge_facts=_FaultingChainFacts(fault),  # type: ignore[arg-type]
+    )
+    assert record is None
+    assert why.startswith(f"chain of base merges into {LIVE} unproven: ")
+
+
+@pytest.mark.parametrize("fault", _TOLERATED, ids=_TOLERATED_IDS)
+def test_an_unreadable_comment_list_counts_as_malformed(fault: BaseException) -> None:
+    # _malformed_verdict_at: "unreadable is unresolved, never absent".
+    assert merge_policy._malformed_verdict_at(  # noqa: SLF001 - the narrowed site under test
+        _FaultingVerdicts(fault),  # type: ignore[arg-type]
+        REPO,
+        PR,
+        EARLIER,
+    )
+
+
+def test_a_fault_outside_the_named_set_is_not_swallowed_as_unreadable() -> None:
+    # A defect (here ArithmeticError) is not an unreadable fact: it propagates, and the merge
+    # tool's evaluate() raises instead of carrying a PASS, which is also closed.
+    with pytest.raises(ArithmeticError):
+        merge_policy.base_merge_chain_carry(
+            REPO,
+            PR,
+            LIVE,
+            verdict_client=FakeVerdicts([_verdict(EARLIER)]),
+            merge_facts=_FaultingChainFacts(ArithmeticError("defect")),  # type: ignore[arg-type]
+        )
+    with pytest.raises(ArithmeticError):
+        merge_policy._malformed_verdict_at(  # noqa: SLF001
+            _FaultingVerdicts(ArithmeticError("defect")),  # type: ignore[arg-type]
+            REPO,
+            PR,
+            EARLIER,
+        )
