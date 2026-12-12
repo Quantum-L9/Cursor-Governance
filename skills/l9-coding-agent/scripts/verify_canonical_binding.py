@@ -38,6 +38,7 @@ import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
+from types import ModuleType
 from typing import Any, NamedTuple
 
 try:
@@ -1429,7 +1430,12 @@ def verify_component(
 
 
 def verify_profile_bundle(
-    root: Path, bundle: Path, expect_revision: str | None, spec: ProfileSpec
+    root: Path,
+    bundle: Path,
+    expect_revision: str | None,
+    spec: ProfileSpec,
+    *,
+    currency_revision: str | None = None,
 ) -> dict[str, Any]:
     """Verify every component of *spec*'s consumer-committed bundle against an exact checkout.
 
@@ -1437,6 +1443,11 @@ def verify_profile_bundle(
     its pin, the profile and its current digest, the declared source set in order, the producer
     role, and each component's bytes, envelope, provenance, currency and receipt. The lock is
     inventory, never authority: the revision it names must lie in the caller's pinned history.
+
+    *currency_revision* (EVPROV-CURRENCY-ADMITTED): when given, the checkout is still proven at
+    *expect_revision*, but the law is read and currency judged at *currency_revision*, which must
+    lie in the checkout's history: the latest admitted release's head, so candidate bytes on
+    main are not law a consumer is measured against.
     """
     lock_path = bundle / BUNDLE_LOCK
     if not lock_path.is_file():
@@ -1455,22 +1466,32 @@ def verify_profile_bundle(
     ):
         raise Outcome("REJECTED", "LOCK_AUTHORITY_IDENTITY_MISMATCH", observed=authority)
     coordinates = authority_root(root, expect_revision)
+    pin = coordinates["revision"]
+    if currency_revision is not None and currency_revision != pin:
+        if not _SHA1.fullmatch(currency_revision):
+            raise Outcome("BLOCKED", "CURRENCY_REVISION_MALFORMED", revision=currency_revision)
+        if _git_raw(root, "merge-base", "--is-ancestor", currency_revision, pin)[0] != 0:
+            raise Outcome(
+                "STALE",
+                "CURRENCY_REVISION_NOT_IN_PIN_HISTORY",
+                currency_revision=currency_revision,
+                pinned=pin,
+            )
+        pin = currency_revision
+        coordinates = {**coordinates, "currency_revision": pin}
     # The bundle's bytes are bound to the revision its lock names; currency is judged at the
     # caller's pin. The lock revision must therefore lie in the pin's history, and every
     # source and the profile must be byte-identical at the pin (checked per component below).
-    if authority["revision"] != coordinates["revision"] and (
-        _git_raw(
-            root, "merge-base", "--is-ancestor", authority["revision"], coordinates["revision"]
-        )[0]
-        != 0
+    if authority["revision"] != pin and (
+        _git_raw(root, "merge-base", "--is-ancestor", authority["revision"], pin)[0] != 0
     ):
         raise Outcome(
             "STALE",
             "LOCK_REVISION_NOT_IN_PIN_HISTORY",
             lock_revision=authority["revision"],
-            pinned=coordinates["revision"],
+            pinned=pin,
         )
-    tree = PinnedTree(root, coordinates["revision"])
+    tree = PinnedTree(root, pin)
     law = resolve_profile(tree, spec)
     profile_pin = _mapping(lock, "projection_profile", "LOCK")
     if profile_pin.get("ref") != spec.ref:
@@ -2013,6 +2034,97 @@ def _admission_authority(
     return None
 
 
+#: Where Quantum-L9/.github keeps its Semantic Foundation release records (one directory per
+#: version, a README status line each). Read through the authority's own resolver, never here.
+RELEASE_RECORDS = "docs/semantic-foundation"
+_ADMISSION_RESOLVER_API = ("release_versions", "release_status", "admission_commit", "Tree")
+_ADMISSION_RESOLVERS: dict[tuple[str, str], ModuleType] = {}
+
+
+def _admission_resolver(root: Path, revision: str) -> ModuleType:
+    """`.github`'s admission resolver (``check_admission_closure``) at *revision*; else BLOCKED.
+
+    The same authority module the selector evaluator comes from, imported the same way: read
+    through ``PinnedTree`` from the hash-verified commit objects, never from a working tree.
+    """
+    key = (str(root), revision)
+    if key in _ADMISSION_RESOLVERS:
+        return _ADMISSION_RESOLVERS[key]
+    try:
+        raw = PinnedTree(root, revision).read(SELECTOR_EVALUATOR_PATH, "ADMISSION_RESOLVER")
+        loader = _PinnedSourceLoader(raw, SELECTOR_EVALUATOR_PATH)
+        spec = importlib.util.spec_from_loader(
+            f"l9_admission_resolver_{revision}", loader, origin=SELECTOR_EVALUATOR_PATH
+        )
+        module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+        loader.exec_module(module)
+    except Outcome as exc:
+        raise Outcome(
+            "BLOCKED",
+            "ADMISSION_RESOLVER_UNAVAILABLE",
+            revision=revision,
+            path=SELECTOR_EVALUATOR_PATH,
+            cause=exc.reason,
+        ) from exc
+    except Exception as exc:  # any failure to load is Unknown, never admitted
+        raise Outcome(
+            "BLOCKED",
+            "ADMISSION_RESOLVER_UNAVAILABLE",
+            revision=revision,
+            path=SELECTOR_EVALUATOR_PATH,
+            error=f"{type(exc).__name__}: {exc}",
+        ) from exc
+    missing = [n for n in _ADMISSION_RESOLVER_API if getattr(module, n, None) is None]
+    if missing:
+        raise Outcome(
+            "BLOCKED",
+            "ADMISSION_RESOLVER_UNAVAILABLE",
+            revision=revision,
+            path=SELECTOR_EVALUATOR_PATH,
+            missing=missing,
+        )
+    _ADMISSION_RESOLVERS[key] = module
+    return module
+
+
+def resolve_admitted_head(root: Path, main_tip: str) -> dict[str, str] | None:
+    """The latest ADMITTED Semantic Foundation release on *main_tip* and its admission commit.
+
+    Consumers bind only to admitted authority, so content currency is judged at the commit
+    that admitted the newest admitted release, not at main's tip: main may carry unadmitted
+    candidate bytes (EVPROV-CURRENCY-ADMITTED). Resolved by the authority's own resolver
+    (``release_versions`` / ``release_status`` / ``admission_commit``), newest release first;
+    candidates are passed over, and any release whose status cannot be classified blocks
+    rather than falling back to an older one. ``None`` when the authority keeps no release
+    records at all (then main's tip is the only currency basis, as before).
+    """
+    try:
+        PinnedTree(root, main_tip).names(RELEASE_RECORDS, "RELEASE_RECORDS")
+    except Outcome as outcome:
+        if outcome.reason == "RELEASE_RECORDS_UNREADABLE":
+            return None
+        raise
+    resolver = _admission_resolver(root, main_tip)
+    try:
+        tree = resolver.Tree(root, main_tip)
+        for version in reversed(resolver.release_versions(tree)):
+            if resolver.release_status(tree, version) != "ADMITTED":
+                continue
+            commit = resolver.admission_commit(root, main_tip, version)
+            if not isinstance(commit, str) or not _SHA1.fullmatch(commit):
+                raise Outcome(
+                    "BLOCKED", "ADMITTED_HEAD_UNRESOLVED", release=version, commit=repr(commit)
+                )
+            return {"release": version, "commit": commit}
+    except Outcome:
+        raise
+    except Exception as exc:  # an unclassifiable status or unreadable record is Unknown
+        raise Outcome(
+            "BLOCKED", "ADMITTED_HEAD_UNRESOLVED", error=f"{type(exc).__name__}: {exc}"
+        ) from exc
+    raise Outcome("BLOCKED", "ADMITTED_HEAD_UNRESOLVED", reason_detail="no admitted release")
+
+
 def resolve_admission(
     root: Path,
     *,
@@ -2044,17 +2156,34 @@ def resolve_admission(
         return refused("NOT_ADMITTED", "AUTHORITY_REVISION_NOT_INTEGRATED")
     if currency is not None:
         currency(revision)
-        if main_tip != revision:
+        # Currency is judged against the latest ADMITTED release, not main's tip: main may
+        # carry candidate bytes no consumer binds to (EVPROV-CURRENCY-ADMITTED). An authority
+        # with no release records keeps the main-tip basis.
+        admitted = resolve_admitted_head(root, main_tip)
+        basis = admitted["commit"] if admitted is not None else main_tip
+        if basis != revision:
             try:
-                currency(main_tip)
+                currency(basis)
             except Outcome as outcome:
+                if admitted is None:
+                    raise Outcome(
+                        "STALE",
+                        "NOT_CURRENT_AT_AUTHORITY_MAIN",
+                        authority_main=main_tip,
+                        cause=outcome.reason,
+                        **outcome.detail,
+                    ) from None
                 raise Outcome(
                     "STALE",
-                    "NOT_CURRENT_AT_AUTHORITY_MAIN",
+                    "NOT_CURRENT_AT_ADMITTED_HEAD",
                     authority_main=main_tip,
+                    admitted_release=admitted["release"],
+                    admitted_head=admitted["commit"],
                     cause=outcome.reason,
                     **outcome.detail,
                 ) from None
+        if admitted is not None:
+            state.update(admitted_release=admitted["release"], admitted_head=admitted["commit"])
     state.update(integrated=True, current_at_authority_main=currency is not None)
 
     if decisions is None:

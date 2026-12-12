@@ -113,16 +113,18 @@ if [ -n "$REPO" ] && [ -f "$GOV_ROOT/ops/graphiti/hydration/cli.py" ]; then
     "${BG_OPEN[@]}" >/dev/null 2>&1) || true
 fi
 
-# SessionStart is memory HEALTH-ONLY (2026-10-13): one bounded health call,
-# no hydrate / search / conflicts / packet compile, no resume content. The
+# SessionStart memory is ON (M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1, superseding the
+# 2026-10-13 health-only rule): one bounded health call, then, when healthy, ONE
+# bounded canonical hydrate (cursor-session-start envelope: max_read_records 40,
+# max_token_budget 2000) whose sections are injected as resume context. The
 # session identity, open latch and code-graph diagnostics above are unchanged.
-# Retrieval is on demand: python -m ops.memory.cli hydrate "<task>" --workspace <repo>.
 # Output lines use classify_hydrate_state.py's markers so the runtime report
 # stays truthful: DEGRADED (memory ran, unhealthy) / ENVIRONMENT_FAULT (never
 # reached memory).
 if graphiti_enabled; then
   if [ -f "$GOV_ROOT/ops/memory/cli.py" ]; then
-    HYDRATE_MD="$(cd "$GOV_ROOT" && PYTHONPATH="$GOV_ROOT${PYTHONPATH:+:$PYTHONPATH}" \
+    HYDRATE_MD="$(cd "$GOV_ROOT" && L9_SESSION_START_REPO="$REPO" \
+      PYTHONPATH="$GOV_ROOT${PYTHONPATH:+:$PYTHONPATH}" \
       "$PY" -c '
 import json, os, subprocess, sys
 from ops.graphiti.graphiti_gate_lib import gates_enabled
@@ -146,15 +148,43 @@ except (subprocess.TimeoutExpired, ValueError) as exc:
            "error": type(exc).__name__}
 status = str(doc.get("status") or "UNKNOWN").rsplit(".", 1)[-1]
 print("### memory status")
-print("- SessionStart is health-only: no records read, nothing hydrated")
+print("- SessionStart memory is ON (CANONICAL_LAW 8.21): health, then one bounded hydrate")
+resume = []
 if doc.get("ok"):
     print("- memory health: OK")
+    repo = os.environ.get("L9_SESSION_START_REPO", "").strip()
+    try:
+        from ops.memory.hydration import canonical_hydrate
+
+        hydration = canonical_hydrate(
+            repo or os.getcwd(),
+            task="session start: resume prior work, decisions and open items",
+            surface="cursor-session-start",
+            token_budget=2000,
+            max_records=40,
+            check_health=False,
+        )
+        sections = [s for s in hydration.sections if str(s.content).strip()]
+        print("- session hydrate: %s (%d sections)" % (hydration.status, len(sections)))
+        used = 0
+        for section in sections:
+            block = "[%s]\n%s" % (section.memory_class, str(section.content).strip())
+            if used + len(block) > 12000:
+                resume.append("[truncated: injection cap reached]")
+                break
+            resume.append(block)
+            used += len(block)
+    except Exception as exc:  # noqa: BLE001 - SessionStart is fail-open, reported
+        print("- session hydrate: failed (%s)" % type(exc).__name__)
 elif fault_class_for(status) == "environment":
     print("ENVIRONMENT_FAULT memory runtime did not answer health (%s)" % status)
     print("REPAIR: make memory-readiness")
 else:
     print("DEGRADED memory health %s: %s" % (status, str(doc.get("error") or "")[:200]))
 print("- " + on_demand)
+if resume:
+    print("### memory resume (SessionStart hydrate; advisory, verify against the code)")
+    print("\n".join(resume))
 ' 2>/dev/null || printf '%s\n' '### memory status' 'DEGRADED memory health check failed to run' '- on demand: python -m ops.memory.cli hydrate "<task>" --workspace <repo>')"
   else
     HYDRATE_MD="$(printf '%s\n' '### memory status' 'ENVIRONMENT_FAULT memory CLI missing (ops/memory/cli.py)' 'REPAIR: make memory-readiness')"
@@ -163,8 +193,8 @@ else
   HYDRATE_MD="Graphiti disabled — no resume memory"
 fi
 
-# Close-gap visibility (local receipts only; no memory call, so SessionStart
-# stays health-only under CANONICAL_LAW §8.9). The open latch above rotated the
+# Close-gap visibility (local receipts only; this check makes no memory call,
+# CANONICAL_LAW §8.9 as amended by MEMORY_ON_V1). The open latch above rotated the
 # prior session into previous_opened.json; a prior session with no successful
 # close receipt is a lifecycle CLOSE_GAP (ADR-0032), repaired by /end-session.
 # classify_hydrate_state.py types the leading CLOSE_GAP marker for the runtime

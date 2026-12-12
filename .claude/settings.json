@@ -127,7 +127,8 @@
           {
             "type": "command",
             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || { printf \"l9-gate: launcher missing at %s — BLOCKING (INV-1)\\n\" \"$x\" >&2; exit 2; }; exec bash \"$x\" --class gate local_execution_gate_wrap.py'",
-            "timeout": 5
+            "timeout": 15,
+            "onFailure": "block"
           }
         ]
       },
@@ -385,7 +386,11 @@
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "480",
     "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "3",
     "L9_SESSION_START_BUDGET": "60",
-    "L9_MEMORY_WRITEBACK_BUDGET": "75"
+    "L9_MEMORY_WRITEBACK_BUDGET": "75",
+    "L9_MEMORY_SESSION_END_WRITES": "1",
+    "L9_MEMORY_PR_PUBLISH_WRITES": "1",
+    "L9_PLAN_MEMORY_PREFETCH": "1",
+    "L9_MEMORY_PE_INGEST_WRITES": "1"
   },
   "skillOverrides": {
     "l9-audit-plans": "user-invocable-only",

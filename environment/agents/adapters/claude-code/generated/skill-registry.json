@@ -1,5 +1,5 @@
 {
-  "generation_id": "01143c054c022f262652e63647b8f4e9e4b68ec0106306d5b1a372be1ad0a315",
+  "generation_id": "72f2f979deaa8cb46f564b979a9d58f7961514ec1c59389aa60a1fc4580dd506",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1089,7 +1089,7 @@
       "path": "skills/l9-end-session",
       "reason": "session lifecycle boundary",
       "skill_md": "skills/l9-end-session/SKILL.md",
-      "skill_sha256": "80d23b681a27b1970cd937c26f6ada3625cea3094ee9974e28a6c34e1f858239",
+      "skill_sha256": "c544daf17fb514dd350128e2ae8722a4b4662c9b14ccfa5e98b4eaddbc34d163",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1616,5 +1616,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "93861aaca2bce631389039bdb0474aa3682da47e8545c91ebfa229b3fe21c1f1",
-  "source_skill_corpus_sha256": "1771c3f1bb3b88ce7639afa609c1708c5c83c52b0b3e916183e34a6d45110909"
+  "source_skill_corpus_sha256": "27bf50ec13a03cf7864e12a43b7407718113768b08968ca960275316ed3f5175"
 }

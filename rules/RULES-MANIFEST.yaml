@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-10T21:29:24Z'
+generated_utc: '2026-12-11T23:20:54Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:83eaaeb50725b090693a144712fdcbd3ad43f3c2686841a99341c1dab42d7946
+source_tree_digest: sha256:ef3e2d4c346cc05abe6bfdc88bc2d103add44fc1a3580661b5a6040312acc11a
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -91,8 +91,8 @@ rules:
   globs: null
   first_heading: Graphiti Memory (SSOT)
   has_yaml_frontmatter: true
-  line_count: 134
-  content_digest: sha256:4ca8aff3a18a4888e9b2b004c17e0b08e9b389f3c6495987495de04aefe88520
+  line_count: 136
+  content_digest: sha256:4e6c5980c814b4c959bf89db8304e0021b80a3856214f2aeeb1dfa83140b9ad3
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1276,8 +1276,8 @@ rules:
   globs: null
   first_heading: Session resume bridge (L9)
   has_yaml_frontmatter: true
-  line_count: 93
-  content_digest: sha256:85f59ed0e27575d807d2577915a3f79bf6d29854c9278bdcbd1ac7a72918006c
+  line_count: 95
+  content_digest: sha256:5620265a45b5a6fa189db7239efb6f0b48ddc67592875091bab66a6d6357ac03
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1320,8 +1320,8 @@ rules:
   globs: null
   first_heading: Cursor Memory Kernel Enforcement
   has_yaml_frontmatter: true
-  line_count: 255
-  content_digest: sha256:0313fb35022e71837e610585c1167a78e90bb31d5cc41102796ffe01280f1919
+  line_count: 257
+  content_digest: sha256:dbbc80deb41819aa955ccafdb22276fa4c24e987905062b0f130f16b9c390783
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1562,8 +1562,8 @@ rules:
   globs: null
   first_heading: Memory Gate (canonical control plane)
   has_yaml_frontmatter: true
-  line_count: 92
-  content_digest: sha256:600bdd5218aebf4e43e45aae3c3fe6e0e212a976d8282b752d3b7bdd85c81996
+  line_count: 94
+  content_digest: sha256:35226ac45b305666a2b9aaaffbdd47b71195f41d867995b23d381ac0bee58982
   authority: canonical_global
   context_cost: moderate
   deprecated: false
