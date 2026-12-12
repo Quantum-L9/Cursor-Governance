@@ -124,6 +124,37 @@ CI runs the whole test-fast for CG in practice.
   characters naming a red required check. Unreadable telemetry fails closed (E6). Only
   `make pr` is guarded.
 
+- **Clean phase environment**: a phase runs without the outer make's or the gate's
+  bindings (`PYTHON` exported by Repo.mk; the gate's `UV_PROJECT_ENVIRONMENT`,
+  `UV_LOCKED`, `VIRTUAL_ENV` and governance-venv `PATH`), as CI runs it. Without this a
+  consumer's or a base worktree's `make setup` targeted the governance/HEAD venv; the
+  first publish attempt reported inherited failures as new because of it.
+- **Base log kept** at `.l9/pr/core-phase-base-<phase>.log` with the base exit status
+  printed, so a base-aware verdict can be checked.
+- **Test isolation defect fixed**: `test_pec_velocity`'s refill-failure test pointed
+  `L9_PEC_QUEUE` at `/nonexistent/queue.json`; `pec_fill`'s lock creates its parent,
+  which as root created `/nonexistent` on the host and failed
+  `test_publish_path_gate`'s `git -C /nonexistent` case in every later run (CI runs
+  non-root, so CI never saw it). The test now uses a missing path under `tmp_path`.
+
+## Local verification duration (measured)
+
+Core phases (`make setup validate check test-fast`) timed sequentially at three real
+merged PR heads in wired worktrees on this 4-core container:
+
+| PR | head | setup | validate | check | test-fast | total |
+|---|---|---|---|---|---|---|
+| #2040 | 7c22592f | 1 s | 2 s | 3 s | 985 s | 991 s |
+| #2027 | 977a0778 | 1 s | 3 s | 4 s | 1511 s* | 1519 s* |
+| #2017 | af846645 | 1 s | 2 s | 4 s | 1293 s* | 1300 s* |
+
+\* overlapped this lane's own `make pr` run on the same 4 cores (contended).
+A clean full test-fast at 9a95aca took 1069 s. CI's Analyze (central Core) took 4-20 min
+on the same PRs. All three heads' test-fast exited 2 here, on this container's own
+faults only: the `/nonexistent` pollution above and `test_cross_repo_lifecycle` binding
+the stale primary checkout's venv (memory 3.4.7 vs expected 3.4.8). An unchanged tree
+reuses the PASS receipt and runs nothing.
+
 ## Step 3 — measurement
 
 `python3 ops/autonomy/pr_board.py --repo <o/n> --first-pass-yield (--prs N,M | --recent N)

@@ -247,6 +247,10 @@ fi
 # Isolates bind PATH to the donor/primary locked interpreter. UV_PROJECT is
 # the gated checkout when it has pyproject.toml, so uv/ruff cannot re-wrap
 # worktree Python against a sibling clone's toolchain.
+# The caller's PATH before the gate binds the governance toolchain: the core
+# phases run the workspace's own facade in the environment CI gives it, never in
+# the governance venv (see _core_make).
+_GATE_ORIG_PATH="$PATH"
 _isolate_venv_existed=0
 if is_l9_isolate_workspace "$WS"; then
   [[ -d "$WS/.venv" ]] && _isolate_venv_existed=1
@@ -1168,8 +1172,14 @@ _core_phases_for() {
   esac
 }
 
+# A phase runs as CI runs it: the workspace's own facade, with nothing the outer
+# make or this gate bound. Without this, Repo.mk's exported PYTHON and the gate's
+# UV_PROJECT_ENVIRONMENT / venv PATH pointed a consumer's (or a base worktree's)
+# `make setup` at the governance or HEAD venv.
 _core_make() {
-  (cd "$1" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make --no-print-directory "$2")
+  (cd "$1" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u PYTHON -u VIRTUAL_ENV \
+    -u UV_PROJECT_ENVIRONMENT -u UV_LOCKED -u PYTHONPATH \
+    PATH="${_GATE_ORIG_PATH:-$PATH}" make --no-print-directory "$2")
 }
 
 # The failure signature of a phase log: failing pytest node ids when the phase

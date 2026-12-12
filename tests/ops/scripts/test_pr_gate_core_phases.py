@@ -129,6 +129,48 @@ def test_the_outer_make_flags_do_not_leak_into_the_phases(tmp_path: Path) -> Non
     assert flags and all("-j7" not in line for line in flags)
 
 
+def test_the_gate_and_outer_make_bindings_never_reach_a_phase(tmp_path: Path) -> None:
+    """Repo.mk exports PYTHON and the gate binds the governance venv; CI's phases see neither."""
+    ws = tmp_path / "envws"
+    (ws / ".l9").mkdir(parents=True)
+    contract = {"schema": "l9.repo-execution/v2", "facade": "make-v2"}
+    (ws / ".l9" / "repo-workflow.json").write_text(json.dumps(contract), encoding="utf-8")
+    log = ws / "env.log"
+    (ws / "Makefile").write_text(
+        "setup validate check test-fast:\n"
+        f'\t@echo "$@ PY=[$$PYTHON] UVE=[$$UV_PROJECT_ENVIRONMENT] VENV=[$$VIRTUAL_ENV] '
+        f'LOCKED=[$$UV_LOCKED] PATH=[$$PATH]" >> "{log}"\n',
+        encoding="utf-8",
+    )
+    script = "\n".join(
+        [
+            "set -euo pipefail",
+            f'WS="{ws}"',
+            "_now_ms() { echo 0; }",
+            '_GATE_ORIG_PATH="/usr/bin:/bin"',
+            'export PATH="/gov/.venv/bin:/usr/bin:/bin"',
+            "export PYTHON=/gov/.venv/bin/python UV_PROJECT_ENVIRONMENT=/gov/.venv",
+            "export VIRTUAL_ENV=/gov/.venv UV_LOCKED=1",
+            _block(),
+            "_gate_run_core_phases",
+        ]
+    )
+    proc = subprocess.run(
+        ["bash", "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == len(V2)
+    for line in lines:
+        assert "PY=[]" in line and "UVE=[]" in line and "VENV=[]" in line
+        assert "LOCKED=[]" in line
+        assert "PATH=[/usr/bin:/bin]" in line, line
+
+
 # --- base-aware (master ruling M-BLK-CG-254) ----------------------------------
 # A git workspace whose `check` prints one line per entry of lint.txt and fails
 # when it has any, and whose `test-fast` prints a pytest FAILED line per entry of
