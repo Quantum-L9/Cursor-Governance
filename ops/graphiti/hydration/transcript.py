@@ -75,6 +75,55 @@ def _find_agent_transcript(conversation_id: str) -> Path | None:
     return matches[0]
 
 
+#: Content blocks that are not conversation text: a tool call, its result, or
+#: model reasoning. Never part of an excerpt line (CLOSE-NEXT-ACTION-FILTER).
+_NON_TEXT_BLOCKS = frozenset({"tool_use", "tool_result", "thinking", "redacted_thinking", "image"})
+
+
+def _block_text(content: object) -> str:
+    """Genuine text in ``content``: a string, or the ``text`` of text blocks.
+
+    ``tool_use`` / ``tool_result`` / ``thinking`` blocks and any non-string,
+    non-list value yield nothing: a message object is never stringified.
+    """
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+    parts: list[str] = []
+    for block in content:
+        if isinstance(block, str):
+            parts.append(block[:800])
+        elif isinstance(block, dict):
+            if str(block.get("type") or "text") in _NON_TEXT_BLOCKS:
+                continue
+            text = block.get("text")
+            if isinstance(text, str):
+                parts.append(text[:800])
+    return " ".join(p for p in parts if p.strip())
+
+
+def _role_and_text(obj: dict[str, object]) -> tuple[str, str]:
+    """``(role, text)`` for one transcript line.
+
+    Claude Code nests the turn under ``message`` (``{"type": "user", "message":
+    {"role": "user", "content": [...]}}``); Cursor and older lines carry
+    ``role`` / ``content`` / ``text`` at the top level. Either way only genuine
+    user or assistant text survives (CANONICAL_LAW MEMORY_ON_V1 item 4).
+    """
+    message = obj.get("message")
+    if isinstance(message, dict):
+        role = str(message.get("role") or obj.get("type") or obj.get("role") or "")
+        return role, _block_text(message.get("content"))
+    role = str(obj.get("role") or obj.get("type") or "")
+    content = obj.get("content")
+    if content is None or content == "":
+        content = obj.get("text")
+    if content is None or content == "":
+        content = message if isinstance(message, str) else ""
+    return role, _block_text(content)
+
+
 def _read_transcript_text(path: Path) -> str:
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -91,18 +140,9 @@ def _read_transcript_text(path: Path) -> str:
             except json.JSONDecodeError:
                 lines_out.append(line[:500])
                 continue
-            role = obj.get("role") or obj.get("type") or ""
-            content = obj.get("content") or obj.get("text") or obj.get("message") or ""
-            if isinstance(content, list):
-                parts = []
-                for block in content:
-                    if isinstance(block, dict):
-                        parts.append(str(block.get("text") or block.get("content") or "")[:800])
-                    else:
-                        parts.append(str(block)[:800])
-                content = " ".join(p for p in parts if p)
-            elif not isinstance(content, str):
-                content = str(content)[:800]
+            if not isinstance(obj, dict):
+                continue
+            role, content = _role_and_text(obj)
             # Skip huge tool dumps
             if len(content) > 2000:
                 content = content[:2000] + "…"
