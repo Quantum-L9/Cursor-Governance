@@ -157,6 +157,7 @@ if str(_HERE) not in sys.path:
 
 import account_home  # noqa: E402
 import audit_verdict  # noqa: E402
+import fix_first_checks  # noqa: E402
 import merge_authority_switch  # noqa: E402
 import merge_policy  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
@@ -1350,6 +1351,45 @@ def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | 
         return None
     return _pending(
         repo, pr, head_sha, "base-branch rules not met: " + "; ".join(unmet), unmet=unmet
+    )
+
+
+def fix_first_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | None:
+    """MERGE_PENDING record when any check at ``head_sha`` is pending or failing.
+
+    FIX-FIRST (operator directive 2026-12-08): every check run and commit status at the
+    head counts, required or not. ``branch_rules_refusal`` judges only the contexts the
+    base requires, so on a base requiring none (a stack base) a running check passed
+    straight through: #2037 was merged with its Test Suite in_progress (lane
+    SAFE-MERGE-FIX-FIRST, 2026-12-12). ``skipped`` and ``neutral`` pass; everything
+    else that is not ``success`` blocks, and the reason names each check. An unreadable
+    check list refuses.
+
+    Probe mode (``L9_STACK_PROBE_FILE`` names this PR) reads the entry's
+    ``check_states`` (``{name: state}``, every check at the head), falling back to its
+    ``required_statuses`` — the same source ``branch_rules_refusal`` judges there.
+    """
+    entry = _probe_file_entry(repo, str(pr))
+    if entry is not None:
+        raw = entry.get("check_states")
+        if raw is None:
+            raw = entry.get("required_statuses") or {}
+        states = {str(k): str(v) for k, v in dict(raw).items()}
+    else:
+        try:
+            states = _context_states(repo, head_sha)
+        except RuntimeError as exc:
+            return _pending(repo, pr, head_sha, f"checks at {head_sha} could not be read: {exc}")
+    running, failing = fix_first_checks.blockers(states)
+    if not running and not failing:
+        return None
+    return _pending(
+        repo,
+        pr,
+        head_sha,
+        fix_first_checks.reason(running, failing),
+        checks_running=running,
+        checks_failing=failing,
     )
 
 
@@ -2653,7 +2693,10 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         refused = [
             refusal
-            for refusal in (merge_precondition(args.repo, pr, head) for pr, head in items)
+            for refusal in (
+                fix_first_refusal(args.repo, pr, head) or merge_precondition(args.repo, pr, head)
+                for pr, head in items
+            )
             if refusal is not None
         ]
         if refused:
@@ -2716,6 +2759,19 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(
                 f"MERGE_PENDING: {args.repo}#{args.pr} not merged — {rules_refusal['reason']}",
+                file=sys.stderr,
+            )
+            return MERGE_PENDING_EXIT
+        # FIX-FIRST: every check at the bound head, required or not, before any transport.
+        checks_refusal = fix_first_refusal(args.repo, args.pr, bound_sha)
+        if checks_refusal is not None:
+            print(
+                json.dumps(
+                    {**checks_refusal, "method": selection["method"]}, indent=2, sort_keys=True
+                )
+            )
+            print(
+                f"MERGE_PENDING: {args.repo}#{args.pr} not merged — {checks_refusal['reason']}",
                 file=sys.stderr,
             )
             return MERGE_PENDING_EXIT
