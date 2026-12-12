@@ -343,10 +343,8 @@ def test_cursor_session_end_explicit_zero_invokes_no_memory_operation(
     assert "--status skipped_disabled" in calls[0]
 
 
-@pytest.mark.parametrize("switch", [None, "", "1", "yes"])
-def test_cursor_session_end_default_on_closes(tmp_path: Path, switch: str | None) -> None:
-    """Cursor sessionEnd closes unless the switch is exactly ``0`` (MEMORY_ON_V1 item 1)."""
-    calls = _run_cursor_session_end(tmp_path, switch)
+def test_cursor_session_end_switch_on_closes_as_main_did(tmp_path: Path) -> None:
+    calls = _run_cursor_session_end(tmp_path, "1")
     operations = [line.split()[0] for line in calls]
     assert operations == ["close"]
     assert "--project-dir" in calls[0] and "--session-id conv-1" in calls[0]

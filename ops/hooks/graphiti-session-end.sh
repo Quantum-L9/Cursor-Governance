@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sessionEnd — canonical close (continuation capsule + memory.close); fail-open
-# Default ON since M-DIR-CG-26 (CANONICAL_LAW MEMORY_ON_V1, superseding MEM16 §8.18):
-# only L9_MEMORY_SESSION_END_WRITES=0 stops the close.
+# Default OFF since MEM16 (CANONICAL_LAW §8.18): the close runs only when
+# L9_MEMORY_SESSION_END_WRITES=1.
 # Budget: hooks.json sessionEnd timeout is 30s for the close and its single
 # retry (local Phase B was deleted at C15; distill runs in l9-memory).
 # Since stage C6 every write here crosses the memory control plane; nothing
@@ -116,12 +116,12 @@ ARCHIVE_ARGS=(--session-id "$SESSION_ID" --project-dir "$REPO")
     "$PY" -m ops.graphiti.hydration.archive_transcript "${ARCHIVE_ARGS[@]}"
 ) >>"${TMPDIR:-/tmp}/l9-chat-transcript-archive.log" 2>&1 &
 
-# Automatic SessionEnd Memory writes are default ON (operator decision M-DIR-CG-26,
-# CANONICAL_LAW MEMORY_ON_V1). Only L9_MEMORY_SESSION_END_WRITES=0 stops the close and
+# Automatic SessionEnd Memory writes are default OFF (operator decision MEM16,
+# CANONICAL_LAW §8.18). Only L9_MEMORY_SESSION_END_WRITES=1 runs the close and
 # its retry. Off: no Memory call of any kind, the relay queue is left owed, and
 # a local skip receipt records that the close did not run.
-if [ "$(printf '%s' "${L9_MEMORY_SESSION_END_WRITES:-}" | tr -d '[:space:]')" = "0" ]; then
-  echo "INFO: automatic Memory close off (L9_MEMORY_SESSION_END_WRITES=0; CANONICAL_LAW MEMORY_ON_V1)" >&2
+if [ "$(printf '%s' "${L9_MEMORY_SESSION_END_WRITES:-}" | tr -d '[:space:]')" != "1" ]; then
+  echo "INFO: automatic Memory close off (L9_MEMORY_SESSION_END_WRITES is not 1; CANONICAL_LAW §8.18)" >&2
   _record_skip skipped_disabled
   exit 0
 fi

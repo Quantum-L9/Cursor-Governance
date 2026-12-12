@@ -25,8 +25,8 @@ if str(_REPO) not in sys.path:
 
 SOURCE = "generated-data"
 
-#: Automatic PE/SGD ingest is on unless this is exactly ``0``: operator
-#: decision M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1 (superseding MEM3/MEM16). Its trigger is the
+#: Automatic PE/SGD ingest is off unless this is exactly ``1``: operator
+#: decisions MEM3 and MEM16, CANONICAL_LAW §8.18 (MEM-G12). Its trigger is the
 #: Program Execution delivery worker draining its outbox, neither a session end
 #: nor a publication, so it has its own switch. Same semantics as
 #: ``ops/hooks/pr_publish_memory_write.py``.
@@ -38,8 +38,8 @@ DEFERRED_STATUS = "deferred"
 
 
 def writes_enabled() -> bool:
-    """True unless the operator switched automatic PE/SGD ingest off (``0``)."""
-    return os.environ.get(WRITES_SWITCH, "").strip() != "0"
+    """True only when the operator switched automatic PE/SGD ingest on."""
+    return os.environ.get(WRITES_SWITCH, "").strip() == "1"
 
 
 def _namespace_from_candidate_source(source: Mapping[str, Any]) -> str | None:
@@ -154,15 +154,15 @@ def ingest_candidate(
         }
     if not writes_enabled():
         print(
-            f"ingest_memory_candidate: write off ({WRITES_SWITCH}=0; "
-            "CANONICAL_LAW MEMORY_ON_V1); the candidate stays owed",
+            f"ingest_memory_candidate: write off ({WRITES_SWITCH} is not 1; "
+            "CANONICAL_LAW §8.18); the candidate stays owed",
             file=sys.stderr,
         )
         return {
             "status": DEFERRED_STATUS,
             "candidate_id": candidate_id,
             "group_id": namespace,
-            "error": f"automatic writes off ({WRITES_SWITCH}=0)",
+            "error": f"automatic writes off ({WRITES_SWITCH} unset)",
         }
     client = client or _memory_client(str(source.get("packet_id") or "") or None)
     if not client.binding.ok:

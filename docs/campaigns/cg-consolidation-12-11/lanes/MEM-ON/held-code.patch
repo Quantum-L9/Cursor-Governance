@@ -1,0 +1,238 @@
+diff --git a/.claude/settings.json b/.claude/settings.json
+index d6db38277..b3ec3e834 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -76,6 +76,11 @@
+             "type": "command",
+             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer operator_merge_instruction_wrap.py'",
+             "timeout": 15
++          },
++          {
++            "type": "command",
++            "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer plan_memory_prefetch_wrap.py'",
++            "timeout": 20
+           }
+         ]
+       }
+diff --git a/environment/agents/adapters/claude-code/hooks/plan_memory_prefetch_wrap.py b/environment/agents/adapters/claude-code/hooks/plan_memory_prefetch_wrap.py
+new file mode 100644
+index 000000000..6284aa5f4
+--- /dev/null
++++ b/environment/agents/adapters/claude-code/hooks/plan_memory_prefetch_wrap.py
+@@ -0,0 +1,75 @@
++#!/usr/bin/env python3
++"""Thin Claude UserPromptSubmit wrapper -> ops/hooks/plan_memory_prefetch.py.
++
++Memory is ON (operator decision M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1 item 1): the
++planning-prompt prefetch that Cursor runs at ``beforeSubmitPrompt`` also runs on
++Claude Code. ``L9_PLAN_MEMORY_PREFETCH=0`` turns it off on both surfaces.
++
++Registered ``--class observer``. The prefetch itself skips non-planning prompts
++and is fail-open; it runs with ``--hook`` so it prints only
++``{"continue": true}`` and never adds noise to the prompt. The workspace is the
++event's ``cwd``, else ``CLAUDE_PROJECT_DIR``. Every failure path exits 0.
++"""
++
++from __future__ import annotations
++
++import json
++import os
++import subprocess
++import sys
++from pathlib import Path
++
++#: Below the registration timeout in settings.template.json (20 s).
++TIMEOUT_S = 18.0
++
++
++def _prefetch() -> Path | None:
++    """ops/hooks/plan_memory_prefetch.py in this governance tree (walk up)."""
++    for parent in Path(__file__).resolve().parents:
++        candidate = parent / "ops" / "hooks" / "plan_memory_prefetch.py"
++        if candidate.is_file():
++            return candidate
++    return None
++
++
++def _workspace(raw: str) -> str:
++    try:
++        event = json.loads(raw) if raw.strip() else {}
++    except ValueError:
++        event = {}
++    cwd = event.get("cwd") if isinstance(event, dict) else None
++    if isinstance(cwd, str) and cwd.strip():
++        return cwd
++    return os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
++
++
++def command(script: Path, workspace: str) -> list[str]:
++    return [sys.executable, str(script), "--hook", "--workspace", workspace]
++
++
++def main() -> int:
++    script = _prefetch()
++    if script is None:
++        return 0
++    try:
++        raw = sys.stdin.read()
++    except OSError:
++        raw = ""
++    try:
++        completed = subprocess.run(  # noqa: S603 - fixed argv, no shell
++            command(script, _workspace(raw)),
++            input=raw,
++            capture_output=True,
++            text=True,
++            timeout=TIMEOUT_S,
++            check=False,
++        )
++    except (OSError, subprocess.SubprocessError):
++        return 0
++    if completed.stdout.strip():
++        print(completed.stdout, end="")
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/environment/agents/adapters/claude-code/settings.template.json b/environment/agents/adapters/claude-code/settings.template.json
+index 66cf796c9..4ae9bd377 100644
+--- a/environment/agents/adapters/claude-code/settings.template.json
++++ b/environment/agents/adapters/claude-code/settings.template.json
+@@ -90,8 +90,8 @@
+     "the same key in the organisation's server-managed settings.",
+     "Memory is ON (CANONICAL_LAW MEMORY_ON_V1, operator directive M-DIR-CG-26): env sets",
+     "L9_MEMORY_SESSION_END_WRITES, L9_MEMORY_PR_PUBLISH_WRITES, L9_PLAN_MEMORY_PREFETCH and",
+-    "L9_MEMORY_PE_INGEST_WRITES to 1, so every Claude surface runs the automatic memory hooks;",
+-    "the hooks' own code defaults are unchanged and an explicit 0 elsewhere still turns one off."
++    "L9_MEMORY_PE_INGEST_WRITES to 1, and the hooks' own code defaults are ON as well, so a",
++    "surface without this env (Cursor) runs them too; only an explicit 0 turns one off."
+   ],
+   "hooks": {
+     "SessionStart": [
+@@ -169,6 +169,11 @@
+             "type": "command",
+             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer operator_merge_instruction_wrap.py'",
+             "timeout": 15
++          },
++          {
++            "type": "command",
++            "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer plan_memory_prefetch_wrap.py'",
++            "timeout": 20
+           }
+         ]
+       }
+diff --git a/environment/agents/generated-data/adapters/ingest_memory_candidate.py b/environment/agents/generated-data/adapters/ingest_memory_candidate.py
+index f24a751c7..cc9321322 100644
+--- a/environment/agents/generated-data/adapters/ingest_memory_candidate.py
++++ b/environment/agents/generated-data/adapters/ingest_memory_candidate.py
+@@ -25,8 +25,8 @@ if str(_REPO) not in sys.path:
+ 
+ SOURCE = "generated-data"
+ 
+-#: Automatic PE/SGD ingest is off unless this is exactly ``1``: operator
+-#: decisions MEM3 and MEM16, CANONICAL_LAW §8.18 (MEM-G12). Its trigger is the
++#: Automatic PE/SGD ingest is on unless this is exactly ``0``: operator
++#: decision M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1 (superseding MEM3/MEM16). Its trigger is the
+ #: Program Execution delivery worker draining its outbox, neither a session end
+ #: nor a publication, so it has its own switch. Same semantics as
+ #: ``ops/hooks/pr_publish_memory_write.py``.
+@@ -38,8 +38,8 @@ DEFERRED_STATUS = "deferred"
+ 
+ 
+ def writes_enabled() -> bool:
+-    """True only when the operator switched automatic PE/SGD ingest on."""
+-    return os.environ.get(WRITES_SWITCH, "").strip() == "1"
++    """True unless the operator switched automatic PE/SGD ingest off (``0``)."""
++    return os.environ.get(WRITES_SWITCH, "").strip() != "0"
+ 
+ 
+ def _namespace_from_candidate_source(source: Mapping[str, Any]) -> str | None:
+@@ -154,15 +154,15 @@ def ingest_candidate(
+         }
+     if not writes_enabled():
+         print(
+-            f"ingest_memory_candidate: write off ({WRITES_SWITCH} is not 1; "
+-            "CANONICAL_LAW §8.18); the candidate stays owed",
++            f"ingest_memory_candidate: write off ({WRITES_SWITCH}=0; "
++            "CANONICAL_LAW MEMORY_ON_V1); the candidate stays owed",
+             file=sys.stderr,
+         )
+         return {
+             "status": DEFERRED_STATUS,
+             "candidate_id": candidate_id,
+             "group_id": namespace,
+-            "error": f"automatic writes off ({WRITES_SWITCH} unset)",
++            "error": f"automatic writes off ({WRITES_SWITCH}=0)",
+         }
+     client = client or _memory_client(str(source.get("packet_id") or "") or None)
+     if not client.binding.ok:
+diff --git a/ops/config/memory-hook-envelopes.json b/ops/config/memory-hook-envelopes.json
+index 1f71fe3f8..1f93e48a9 100644
+--- a/ops/config/memory-hook-envelopes.json
++++ b/ops/config/memory-hook-envelopes.json
+@@ -38,12 +38,14 @@
+     },
+     "claude-session-start": {
+       "callers": [
+-        "environment/agents/adapters/claude-code/hooks/memory_prefetch.py -> memory_bridge.memory_client (health only; SessionStart reads no records)"
++        "environment/agents/adapters/claude-code/hooks/memory_prefetch.py -> memory_bridge.memory_client (health, then one bounded hydrate of the session's namespaces injected as additionalContext; CANONICAL_LAW MEMORY_ON_V1 item 2)"
+       ],
+-      "allowed_operations": ["resolve", "health", "capabilities"],
++      "allowed_operations": ["resolve", "health", "capabilities", "hydrate", "search"],
+       "record_classes": [],
+       "max_records": 0,
+       "max_bytes": 0,
++      "max_read_records": 40,
++      "max_token_budget": 2000,
+       "provenance_required": true
+     },
+     "manus-session-start": {
+diff --git a/ops/hooks/graphiti-session-end.sh b/ops/hooks/graphiti-session-end.sh
+index 9b51d10ff..9e07f5bc9 100755
+--- a/ops/hooks/graphiti-session-end.sh
++++ b/ops/hooks/graphiti-session-end.sh
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env bash
+ # sessionEnd — canonical close (continuation capsule + memory.close); fail-open
+-# Default OFF since MEM16 (CANONICAL_LAW §8.18): the close runs only when
+-# L9_MEMORY_SESSION_END_WRITES=1.
++# Default ON since M-DIR-CG-26 (CANONICAL_LAW MEMORY_ON_V1, superseding MEM16 §8.18):
++# only L9_MEMORY_SESSION_END_WRITES=0 stops the close.
+ # Budget: hooks.json sessionEnd timeout is 30s for the close and its single
+ # retry (local Phase B was deleted at C15; distill runs in l9-memory).
+ # Since stage C6 every write here crosses the memory control plane; nothing
+@@ -116,12 +116,12 @@ ARCHIVE_ARGS=(--session-id "$SESSION_ID" --project-dir "$REPO")
+     "$PY" -m ops.graphiti.hydration.archive_transcript "${ARCHIVE_ARGS[@]}"
+ ) >>"${TMPDIR:-/tmp}/l9-chat-transcript-archive.log" 2>&1 &
+ 
+-# Automatic SessionEnd Memory writes are default OFF (operator decision MEM16,
+-# CANONICAL_LAW §8.18). Only L9_MEMORY_SESSION_END_WRITES=1 runs the close and
++# Automatic SessionEnd Memory writes are default ON (operator decision M-DIR-CG-26,
++# CANONICAL_LAW MEMORY_ON_V1). Only L9_MEMORY_SESSION_END_WRITES=0 stops the close and
+ # its retry. Off: no Memory call of any kind, the relay queue is left owed, and
+ # a local skip receipt records that the close did not run.
+-if [ "$(printf '%s' "${L9_MEMORY_SESSION_END_WRITES:-}" | tr -d '[:space:]')" != "1" ]; then
+-  echo "INFO: automatic Memory close off (L9_MEMORY_SESSION_END_WRITES is not 1; CANONICAL_LAW §8.18)" >&2
++if [ "$(printf '%s' "${L9_MEMORY_SESSION_END_WRITES:-}" | tr -d '[:space:]')" = "0" ]; then
++  echo "INFO: automatic Memory close off (L9_MEMORY_SESSION_END_WRITES=0; CANONICAL_LAW MEMORY_ON_V1)" >&2
+   _record_skip skipped_disabled
+   exit 0
+ fi
+diff --git b/environment/agents/adapters/claude-code/tests/test_session_end_close.py a/environment/agents/adapters/claude-code/tests/test_session_end_close.py
+index 642c8e54d..2064cddff 100644
+--- b/environment/agents/adapters/claude-code/tests/test_session_end_close.py
++++ a/environment/agents/adapters/claude-code/tests/test_session_end_close.py
+@@ -343,8 +343,10 @@ def test_cursor_session_end_explicit_zero_invokes_no_memory_operation(
+     assert "--status skipped_disabled" in calls[0]
+ 
+ 
+-def test_cursor_session_end_switch_on_closes_as_main_did(tmp_path: Path) -> None:
+-    calls = _run_cursor_session_end(tmp_path, "1")
++@pytest.mark.parametrize("switch", [None, "", "1", "yes"])
++def test_cursor_session_end_default_on_closes(tmp_path: Path, switch: str | None) -> None:
++    """Cursor sessionEnd closes unless the switch is exactly ``0`` (MEMORY_ON_V1 item 1)."""
++    calls = _run_cursor_session_end(tmp_path, switch)
+     operations = [line.split()[0] for line in calls]
+     assert operations == ["close"]
+     assert "--project-dir" in calls[0] and "--session-id conv-1" in calls[0]

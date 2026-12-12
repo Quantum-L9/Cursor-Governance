@@ -107,6 +107,23 @@ tests". Their changes are staged, rebased onto current main, in
 (`git apply` from the repository root; checked clean against this head).
 Until it is applied those tests pin the old OFF defaults and fail.
 
+**HELD PR (M-DIR-ALL-159: no work sits on local commits).** `make pr` refused
+the full slice ("FAIL: reader wave job pytest") on exactly those four tests,
+and no skip knob is permitted, so the PR publishes the part the auditor's
+tests do not pin and stages the rest as
+[`MEM-ON/held-code.patch`](MEM-ON/held-code.patch). In code on this PR:
+`L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and the Claude
+SessionEnd close (`session_end_close.py`) default ON. In the held patch: the
+`claude-session-start` envelope admitting `hydrate`/`search`, the
+`UserPromptSubmit` registration (`plan_memory_prefetch_wrap.py` and both
+settings files), the PE ingest default (`ingest_memory_candidate.py`) and the
+Cursor SessionEnd default (`graphiti-session-end.sh`, with its default-ON test
+in `test_session_end_close.py`). Completion is one step:
+`git apply MEM-ON/auditor-files.patch MEM-ON/held-code.patch` by an actor
+allowed to change the auditor's tests. The law section `MEMORY_ON_DEFAULTS_V1`
+describes the completed state, so this PR is HELD and must not merge before
+that step.
+
 ## Builder decisions (recorded per DECISIONS)
 
 1. **Section number: next free, cited by marker** (CTO directive, master
