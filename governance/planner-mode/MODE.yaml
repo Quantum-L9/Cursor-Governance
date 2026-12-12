@@ -17,7 +17,7 @@ canonical: true
 organization_policy:
   binding: governance/authority-bindings/org-invariants.yaml
   role: planner
-  separate_from: l9.projection/cursor-governance-operating-plane@2
+  separate_from: l9.projection/cursor-governance-operating-plane@3
 authority:
   owner: Quantum-L9/Cursor-Governance
   scope: planner_mode_consumer_contract
@@ -27,7 +27,7 @@ intended_consumer:
   role: strategic_planning_navigation
   skill: skills/l9-strategic-plan/SKILL.md
   not:
-    - the default operating plane (l9.projection/cursor-governance-operating-plane@2)
+    - the default operating plane (l9.projection/cursor-governance-operating-plane@3)
     - the Plan Keeper (plan_keeper is a semantic role; reading its context confers no Strategic Authority)
     - a task manager or a WorkState store
 activation:
