@@ -23,8 +23,9 @@ repos get treated like you said."
   `health`, `capabilities` and `conflicts`; read and write apply on the org namespace.
 - Handle the server's filter-and-report response, and map `-32010` `AuthorizationError` to
   `UNAUTHORIZED_NAMESPACE`. Fix `tests/ops/memory/test_hosted_hook_read.py`.
-- `agent_write.py` `WRITE_TOOL` and both settings allowlists add `mcp__L9-Memory__*` (see
-  **Open question**).
+- Not in this lane: the `mcp__L9-Memory__` settings allowlist and `WRITE_TOOL` change moved to
+  lane MEMORY-ALLOW-PREFIX (master M-ASN-CG-291), which mirrors each tool explicitly, no wildcard
+  (see **Open question**).
 - Law: amend invariant E9, rules 96 and 98, and the CANONICAL_LAW §8 namespace contract,
   append-only, citing the ruling. Cite sections by their HTML marker, never by number.
 
@@ -78,4 +79,5 @@ The repo records that form as retired: `settings.template.json` says a named clo
 recorded pending a proof step and no surface ever showed it" (CONNECTOR-PREFIX), `mcp__*` is never
 allowed, and `test_single_owner_capability_planes.py` pins `HOSTED_PREFIXES` to
 `mcp__claude_ai_L9-Memory__`. A wildcard allow would also pre-approve the tools the template
-denies. This lane therefore does **not** add it; it waits on a CTO answer.
+denies. This lane therefore does **not** add it. Resolved by master M-ASN-CG-291: lane
+MEMORY-ALLOW-PREFIX owns the change, with explicit per-tool allow and deny entries.
