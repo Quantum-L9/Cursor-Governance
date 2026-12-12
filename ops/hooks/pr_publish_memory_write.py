@@ -11,8 +11,8 @@ Caller taxonomy (ADR-0030): this is the operator / deterministic-adapter
 form — ``python -m ops.memory.cli write``. It is not the model's
 ``write_governed`` path and it is never a reason to import a provider client.
 
-Default OFF (operator decision MEM16, CANONICAL_LAW §8.18): the write runs
-only when ``L9_MEMORY_PR_PUBLISH_WRITES=1``; otherwise no Memory call is made.
+Default ON (operator decision M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1, superseding
+MEM16 §8.18): only ``L9_MEMORY_PR_PUBLISH_WRITES=0`` stops the Memory call.
 
 Fail-open: a missing runtime, a refused write, or ``L9_PR_PUBLISH_MEMORY=0``
 must not fail a PR that already opened. Exit 0 always.
@@ -51,14 +51,14 @@ TIMEOUT_RETURNCODE = 124
 IDENTITY_KEYS = ("repo", "number", "head_sha", "head")
 
 
-#: Automatic PR-publish Memory writes are off unless this is exactly ``1``
-#: (operator decision MEM16, CANONICAL_LAW §8.18). Read before any Memory I/O.
+#: Automatic PR-publish Memory writes are on unless this is exactly ``0``
+#: (M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1). Read before any Memory I/O.
 WRITES_SWITCH = "L9_MEMORY_PR_PUBLISH_WRITES"
 
 
 def writes_enabled() -> bool:
-    """True only when the operator switched automatic PR-publish writes on."""
-    return os.environ.get(WRITES_SWITCH, "").strip() == "1"
+    """True unless the operator switched automatic PR-publish writes off (``0``)."""
+    return os.environ.get(WRITES_SWITCH, "").strip() != "0"
 
 
 def _enabled() -> bool:
@@ -355,7 +355,7 @@ def main(argv: list[str] | None = None) -> int:
     if not writes_enabled():
         # No Memory call of any kind; the relay queue is not touched.
         print(
-            f"pr publish memory: off ({WRITES_SWITCH} is not 1; CANONICAL_LAW §8.18)",
+            f"pr publish memory: off ({WRITES_SWITCH}=0; CANONICAL_LAW MEMORY_ON_V1)",
             file=sys.stderr,
         )
         _write_receipt(
@@ -363,7 +363,7 @@ def main(argv: list[str] | None = None) -> int:
             {
                 "schema": SCHEMA,
                 "status": "SKIP",
-                "reason": f"automatic writes off ({WRITES_SWITCH} unset)",
+                "reason": f"automatic writes off ({WRITES_SWITCH}=0)",
                 "written_at": datetime.now(UTC).isoformat(),
             },
         )

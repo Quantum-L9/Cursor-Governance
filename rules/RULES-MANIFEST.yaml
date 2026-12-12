@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-12T00:45:24Z'
+generated_utc: '2026-12-12T05:06:52Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:f325092351bc76bbe678c6995e1e83cdc5fac60605efdcb56a82eac75df84bce
+source_tree_digest: sha256:3a3c1b00b12578d36df36c81066211234fd461dab55be55d18ca98c4583aec65
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -91,8 +91,8 @@ rules:
   globs: null
   first_heading: Graphiti Memory (SSOT)
   has_yaml_frontmatter: true
-  line_count: 136
-  content_digest: sha256:4e6c5980c814b4c959bf89db8304e0021b80a3856214f2aeeb1dfa83140b9ad3
+  line_count: 138
+  content_digest: sha256:93ef9f58e3a5bdcbcba657d4ccac4310ff2a5b4e278ab6e6f1b2ff34a7256118
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1320,8 +1320,8 @@ rules:
   globs: null
   first_heading: Cursor Memory Kernel Enforcement
   has_yaml_frontmatter: true
-  line_count: 257
-  content_digest: sha256:dbbc80deb41819aa955ccafdb22276fa4c24e987905062b0f130f16b9c390783
+  line_count: 259
+  content_digest: sha256:470ad72cd21682227a95b441a0856fc261db1ecf729ceffcc12fbae09148ea43
   authority: canonical_global
   context_cost: moderate
   deprecated: false

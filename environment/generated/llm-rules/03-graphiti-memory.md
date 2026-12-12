@@ -30,6 +30,8 @@ description: Agent memory SSOT (canonical l9-graphite-memory control plane) — 
 
 **Updated: 2026-12-11 (MEMORY_ON_V1)** — Memory is ON (operator directive M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1; supersedes the 2026-10-13 health-only paragraph above and every "SessionStart is health-only" below). SessionStart hydrates and injects one bounded resume (40 records, 2000 tokens) across the session's namespaces (Cursor now; Claude once its session-start envelope admits hydrate); read it as advisory and verify against the code. The governed Claude settings env sets `L9_MEMORY_SESSION_END_WRITES`, `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and `L9_MEMORY_PE_INGEST_WRITES` to `1`. Hydrate on demand before non-trivial work and write durable facts with `memory.write_agent`: using memory is required, not optional. Continuations append; no hook record sends `supersedes`. Unchanged: the hook lane neither distills nor phase-locks, and no repository write requires hydration (`L9_MEMORY_WRITE_GATES` stays `0`). Memory release pin (M-ASN-CG-30, supersedes "Do not install another version in place of that pin" in this rule): the pin follows the C1-deployed release automatically; never hand-pin.
 
+**Updated: 2026-12-12 (MEMORY_ON_DEFAULTS_V1)** — Memory is ON in code for three switches (CANONICAL_LAW MEMORY_ON_DEFAULTS_V1): `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and the Claude SessionEnd close's `L9_MEMORY_SESSION_END_WRITES` are on unless set to exactly `0`.
+
 
 ## Retrieval authority (canonical order)
 

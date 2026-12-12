@@ -3019,3 +3019,26 @@ SSOT: this section; `environment/agents/adapters/claude-code/settings.template.j
 `ops/memory/control_plane_client.py`; `ops/memory/hosted_hook_transport.py`;
 `ops/graphiti/hydration/close_session.py`; `ops/graphiti/hydration/transcript.py`.
 Lane record: `docs/campaigns/cg-consolidation-12-11/lanes/MEM-ON.md`.
+
+<!-- MEMORY_ON_DEFAULTS_V1 -->
+## 8.23 Memory ON in code (2026-12-12) — operator ruling relayed by the CTO; part of the change `MEMORY_ON_V1` item 1 held
+
+Append-only. The operator ruled on 2026-12-12 that the change `MEMORY_ON_V1`
+item 1 held back ships now. The section marked `MEMORY_ON_V1` stays on disk
+as the record; for the switches named below, where it says the code defaults
+are unchanged, this section governs.
+
+1. **These code defaults are ON.** `L9_MEMORY_PR_PUBLISH_WRITES` (the
+   PR-publish write and the Stop hook's drain and post-publish close),
+   `L9_PLAN_MEMORY_PREFETCH` (the shared planning-prompt prefetch) and
+   `L9_MEMORY_SESSION_END_WRITES` for the Claude SessionEnd close
+   (`session_end_close.py`) are on unless set to exactly `0`: unset, empty or
+   any other value is on. The governed Claude settings env still sets each to
+   `1`.
+2. **Unchanged:** everything else in `MEMORY_ON_V1`, including the Claude
+   SessionStart envelope, the PE/SGD ingest default and the Cursor SessionEnd
+   default; §8.19; `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and
+   `L9_MEMORY_WRITE_GATES=0`.
+
+SSOT: this section; `environment/agents/adapters/claude-code/settings.template.json`.
+Lane record: `docs/campaigns/cg-consolidation-12-11/lanes/MEM-ON.md`.

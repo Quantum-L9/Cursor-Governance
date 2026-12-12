@@ -316,10 +316,11 @@ class HealthOnlySessionStartTests(unittest.TestCase):
         self.assertEqual(receipt["status"], "health_only")
 
     def test_an_envelope_without_hydrate_skips_the_resume_without_a_call(self) -> None:
-        """The real claude-session-start envelope does not admit hydrate yet."""
+        """An envelope without hydrate (here a health-only one) skips the resume."""
         from ops.memory.hook_envelope import envelope_for
 
-        envelope = envelope_for("claude-session-start")
+        envelope = envelope_for("manus-session-start")
+        self.assertFalse(envelope.permits("hydrate"))
         calls, payload, receipt = self._run_main(
             healthy=True, namespaces=["repo-ns"], envelope=envelope
         )

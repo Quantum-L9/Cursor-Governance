@@ -3119,3 +3119,11 @@ temporarily; it is ON, and agents are to enable and use it.
 - Unchanged: the hook lane neither distills nor phase-locks (§8.19);
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` stays; `L9_MEMORY_WRITE_GATES` stays `0`,
   so no repository write requires hydration.
+
+<!-- MEMORY_ON_DEFAULTS_AGENTS_V1 -->
+## Memory ON in code (2026-12-12), the same reading as `CANONICAL_LAW.md` `MEMORY_ON_DEFAULTS_V1`
+
+Append-only. `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and the
+Claude SessionEnd close's `L9_MEMORY_SESSION_END_WRITES` are ON in code as
+well: only an explicit `0` turns one off. Everything else in
+`MEMORY_ON_AGENTS_V1` is unchanged.

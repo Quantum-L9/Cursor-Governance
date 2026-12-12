@@ -226,7 +226,7 @@ def collect_observed(contract: dict, receipt_id: str, started_at: float) -> dict
 
 def _outcome_line(outcome: object) -> tuple[bool, str]:
     if isinstance(outcome, _WritesOff):
-        return False, f"not written (automatic writes off: {WRITES_SWITCH} unset)"
+        return False, f"not written (automatic writes off: {WRITES_SWITCH}=0)"
     if getattr(outcome, "ok", False):
         receipt = getattr(outcome, "receipt", None)
         ident = getattr(receipt, "record_id", None) or getattr(receipt, "receipt_id", None)
@@ -249,7 +249,7 @@ def compose_announcement(
     if outcome is None:
         title = "NOTHING TO REPORT" if brief is not None else "NOT CAPTURED"
     elif isinstance(outcome, _WritesOff):
-        title = f"OFF ({WRITES_SWITCH} unset; CANONICAL_LAW §8.18)"
+        title = f"OFF ({WRITES_SWITCH}=0; CANONICAL_LAW MEMORY_ON_V1)"
     else:
         ok, _ = _outcome_line(outcome)
         title = ("WRITTEN" if brief is not None else "PARTIAL") if ok else "FAILED"
@@ -286,7 +286,7 @@ def _write(text: str, pub: dict, session_id: str) -> object:
         # No Memory call of any kind; the announcement and the friction intake
         # (GitHub, not Memory) still run.
         print(
-            f"governance-handoff: write off ({WRITES_SWITCH} is not 1; CANONICAL_LAW §8.18)",
+            f"governance-handoff: write off ({WRITES_SWITCH}=0; CANONICAL_LAW MEMORY_ON_V1)",
             file=sys.stderr,
         )
         return _WritesOff()
