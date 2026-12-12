@@ -881,6 +881,36 @@ def _fetch_healthz(url: str) -> bytes:
     return response.read()[:65536]
 
 
+def memory_service_observation(
+    gov: Path, env: Mapping[str, str] | None = None
+) -> tuple[str, str, dict[str, Any] | None]:
+    """One healthz observation: (status, version-or-reason, parsed payload).
+
+    The payload is returned only on READY, so the live-binding judgement and
+    the printed version come from the same single bounded GET.
+    """
+    source = os.environ if env is None else env
+    if (source.get("L9_READINESS_HEALTHZ") or "").strip() == "0":
+        return UNKNOWN, "healthz probe disabled (L9_READINESS_HEALTHZ=0)", None
+    url = _healthz_url(gov)
+    if url is None:
+        return UNKNOWN, f"memory resource unresolved from {_ONBOARDING_REL}", None
+    try:
+        body = _fetch_healthz(url)
+    except HealthzAnswered as exc:
+        return DEGRADED, f"healthz answered {exc}", None
+    except Exception as exc:  # noqa: BLE001 - unreachable from here is UNKNOWN
+        return UNKNOWN, f"healthz unreachable ({type(exc).__name__})", None
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return DEGRADED, "healthz payload is not JSON", None
+    raw = payload.get("package_version") if isinstance(payload, dict) else None
+    if not isinstance(raw, str) or not _VERSION_RE.fullmatch(raw.strip()):
+        return DEGRADED, "healthz package_version missing or malformed", None
+    return READY, raw.strip(), payload
+
+
 def memory_service_version(gov: Path, env: Mapping[str, str] | None = None) -> tuple[str, str]:
     """The hosted service's public package_version, validated before printing.
 
@@ -888,26 +918,55 @@ def memory_service_version(gov: Path, env: Mapping[str, str] | None = None) -> t
     network failure or timeout). DEGRADED when the service answered but did not
     report a version of the strict shape: that is an observation, not a gap.
     """
-    source = os.environ if env is None else env
-    if (source.get("L9_READINESS_HEALTHZ") or "").strip() == "0":
-        return UNKNOWN, "healthz probe disabled (L9_READINESS_HEALTHZ=0)"
-    url = _healthz_url(gov)
-    if url is None:
-        return UNKNOWN, f"memory resource unresolved from {_ONBOARDING_REL}"
+    status, note, _payload = memory_service_observation(gov, env)
+    return status, note
+
+
+#: Strict shape of a printable contract id, e.g. memory-control-plane/v1.
+_CONTRACT_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}/v[0-9]{1,4}")
+
+
+def memory_live_binding(gov: Path, payload: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Judge the bound pin against the deployed service (lane MEM-FOLLOW-DEPLOYED).
+
+    Compatibility is the control-plane contract, not package equality
+    (``ops.memory.runtime_binding.judge_live_server``). A pin lagging C1 on the
+    same contract is READY with ``bump_required``: reported, never degraded.
+    A contract mismatch is DEGRADED (fail closed). No payload, an unreadable
+    manifest, or an unreportable contract is UNKNOWN, never READY.
+    """
+    if payload is None:
+        return {"status": UNKNOWN, "verdict": "unknown", "reasons": ["service not observed"]}
+    raw_contract = payload.get("contract_version")
+    if isinstance(raw_contract, str) and not _CONTRACT_RE.fullmatch(raw_contract.strip()):
+        # Never echo a malformed value from the network into the receipt.
+        payload = {**payload, "contract_version": "<malformed>"}
+    root = str(gov)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    # nosemgrep: l9.baseline.python.broad-except -- an unjudgeable binding is UNKNOWN
     try:
-        body = _fetch_healthz(url)
-    except HealthzAnswered as exc:
-        return DEGRADED, f"healthz answered {exc}"
-    except Exception as exc:  # noqa: BLE001 - unreachable from here is UNKNOWN
-        return UNKNOWN, f"healthz unreachable ({type(exc).__name__})"
-    try:
-        payload = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
-        return DEGRADED, "healthz payload is not JSON"
-    raw = payload.get("package_version") if isinstance(payload, dict) else None
-    if not isinstance(raw, str) or not _VERSION_RE.fullmatch(raw.strip()):
-        return DEGRADED, "healthz package_version missing or malformed"
-    return READY, raw.strip()
+        from ops.memory.runtime_binding import (  # noqa: PLC0415
+            LIVE_CONTRACT_MISMATCH,
+            BindingManifest,
+            judge_live_server,
+        )
+
+        manifest = BindingManifest.load(gov / "ops" / "config" / "memory-binding.json")
+        judged = judge_live_server(manifest, payload)
+    except Exception as exc:  # noqa: BLE001 - cannot judge is UNKNOWN, not READY
+        return {
+            "status": UNKNOWN,
+            "verdict": "unknown",
+            "reasons": [f"live binding not judged ({type(exc).__name__})"],
+        }
+    if judged.compatible:
+        status = READY
+    elif judged.verdict == LIVE_CONTRACT_MISMATCH:
+        status = DEGRADED
+    else:
+        status = UNKNOWN
+    return {"status": status, **judged.as_dict()}
 
 
 def memory_native_activation(tools: tuple[str, str], service: tuple[str, str]) -> str:
@@ -1063,7 +1122,13 @@ def build_receipt(
     # name heuristic once the receipt is printed. The value carries no credential.
     boundary_status, boundary_note = _secret_boundary_status()
     tools_status, tools_note = connector_tool_presence(observed_tools)
-    service_status, service_note = memory_service_version(gov)
+    service_status, service_note, service_payload = memory_service_observation(gov)
+    live_binding = memory_live_binding(gov, service_payload)
+    if live_binding["status"] == DEGRADED:
+        # A contract the bound client does not speak is not usable memory:
+        # fail closed on the service, whatever version it reports.
+        service_status = DEGRADED
+        service_note = "; ".join(live_binding.get("reasons") or ["contract mismatch"])
 
     freshness_status = ident.pop("_sha_status")
     sha_note = ident.pop("_sha_note")
@@ -1147,6 +1212,9 @@ def build_receipt(
             "value": service_note if service_status == READY else "",
             "reason": "" if service_status == READY else service_note,
         },
+        # Observation: how the pin relates to the deployed release. A lag is
+        # reported here (bump_required) and never lowers readiness.
+        "memory_live_binding": live_binding,
         "bootstrap_receipt": _bootstrap_binding(bootstrap),
     }
     receipt.update(dims)
@@ -1277,6 +1345,12 @@ def _compact(receipt: dict[str, Any], *, source: str = REBUILT) -> str:
         f"memory_service_version={service.get('value') or service.get('status', UNKNOWN)}"
         + (f" ({service['reason']})" if service.get("reason") else "")
     )
+    live = receipt.get("memory_live_binding") or {}
+    if live:
+        lines.append(
+            f"memory_live_binding={live.get('verdict', 'unknown')} ({live.get('status', UNKNOWN)})"
+            + (" bump_required" if live.get("bump_required") else "")
+        )
     order = [
         "skill_projection_status",
         "command_projection_status",

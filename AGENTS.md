@@ -3096,3 +3096,26 @@ is `493cd2903fc1567eb93fe136523cde82ffd19245`, at tag `v3.4.8`. The 3.4.7
 correction above stays the historical record. The binding file is the live pin.
 
 This amendment changes no rule, gate, test, status or admission field.
+
+<!-- MEMORY_ON_AGENTS_V1 -->
+## Memory ON (2026-12-11) — M-DIR-CG-26; supersedes the default-off and health-only operating text for memory, the same reading as `CANONICAL_LAW.md` `MEMORY_ON_V1`
+
+Append-only. Operator directive M-DIR-CG-26 (2026-12-11): memory was off only
+temporarily; it is ON, and agents are to enable and use it.
+
+- The governed Claude settings env sets `L9_MEMORY_SESSION_END_WRITES`,
+  `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and
+  `L9_MEMORY_PE_INGEST_WRITES` to `1`. Do not set any of them to `0` to "be
+  careful".
+- SessionStart hydrates one bounded resume (40 records, 2000 tokens) across the
+  session's namespaces and injects it (Cursor now; Claude once its
+  session-start envelope admits hydrate). Read it as advisory: verify against
+  the code before acting.
+- Before non-trivial work, hydrate on demand for the task
+  (`python -m ops.memory.cli hydrate "<task>" --workspace <repo>` or the
+  `l9-graphite-memory` MCP tools). Write durable lessons and decisions with
+  `memory.write_agent` as they arise.
+- Session continuations append; no hook record sends `supersedes`.
+- Unchanged: the hook lane neither distills nor phase-locks (§8.19);
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` stays; `L9_MEMORY_WRITE_GATES` stays `0`,
+  so no repository write requires hydration.
