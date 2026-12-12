@@ -42,7 +42,8 @@ the existing hosted client; add no new store.
    (pool state `blocked` is owned by the builder, `question` by the CTO, and a pending
    decision by the operator), and `send:<id>`. Each command snapshots its own topics.
    `tick` re-derives all of them, so state converges.
-3. **Keys and links.** `<campaign>:<topic>:<YYYYMMDDTHHMMSSZ>`, a compact UTC timestamp
+3. **Keys and links.** `<campaign>:<topic>:<YYYYMMDDTHHMMSSffffffZ>`, a compact UTC
+   timestamp to the microsecond, so two changes of a topic in one second never share a key
    (the contract's key grammar). A changed topic `references` the record id last written
    for that topic, and `supersedes` is never sent. `newest_per_topic` is the resume rule:
    latest key timestamp per topic, with records of other campaigns ignored.

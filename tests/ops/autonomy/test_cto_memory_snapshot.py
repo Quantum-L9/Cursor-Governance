@@ -37,7 +37,7 @@ _spec.loader.exec_module(_fx)
 gh = _fx.gh
 GH = _fx.GH
 SHA_B = "b" * 40
-KEY_RE = re.compile(r"^c1:(?P<topic>.+):\d{8}T\d{6}Z$")
+KEY_RE = re.compile(r"^c1:(?P<topic>.+):\d{8}T\d{12}Z$")
 
 
 class FakeWriter:
@@ -281,7 +281,7 @@ def test_topic_keys_round_trip() -> None:
     from datetime import UTC, datetime
 
     key = snapshot_mod.topic_key("c1", f"pr:{GH}#7", datetime(2026, 12, 12, 1, 2, 3, tzinfo=UTC))
-    assert key == f"c1:pr:{GH}#7:20261212T010203Z"
+    assert key == f"c1:pr:{GH}#7:20261212T010203000000Z"
     assert snapshot_mod.topic_of("c1", key) == f"pr:{GH}#7"
 
 
@@ -331,3 +331,79 @@ def test_a_service_refusal_is_refused_not_unavailable(monkeypatch: pytest.Monkey
     receipt = write({"namespace": "cursor-governance"})
     assert receipt["status"] == "refused"
     assert "write grant" in receipt["reason"]
+
+
+# ---------------------------------------------------------------- review findings (#2039)
+
+
+def test_a_topic_that_stops_applying_gets_a_cleared_record(
+    ws: Path, gh: Any, writer: FakeWriter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Codex P2: a cleared blocker must not stay the newest record of its topic."""
+    _campaign(ws, gh)
+    assert _fx._cli(ws, "pool", "set", "--agent", "a", "--state", "blocked") == 0
+    _tick(ws, capsys)
+    first_blocker = writer.by_topic()["blocker:L1"]
+    assert "owner s_one" in first_blocker["content"]
+    writer.payloads.clear()
+    assert _fx._cli(ws, "pool", "set", "--agent", "a", "--state", "working") == 0
+    records = writer.by_topic()
+    cleared = records["blocker:L1"]
+    assert cleared["content"] == "campaign c1 blocker:L1 cleared: no longer current state"
+    assert "supersedes" not in cleared and len(cleared["references"]) == 1
+    assert "state working" in records["lane:L1"]["content"]
+    # Written once: an unchanged snapshot does not clear it again.
+    writer.payloads.clear()
+    _tick(ws, capsys)
+    assert "blocker:L1" not in writer.topics()
+
+
+def test_a_retracted_decision_gets_a_cleared_record(
+    ws: Path, gh: Any, writer: FakeWriter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _fx._init(ws)
+    assert _fx._cli(ws, "decide", "ask", "--id", "D1", "--question", "Go?", "--option", "A:y") == 0
+    assert _fx._cli(ws, "decide", "answer", "--id", "D1", "--answer", "A") == 0
+    assert "decision:D1" in writer.topics()
+    assert _fx._cli(ws, "decide", "retract", "--id", "D1", "--reason", "wrong question") == 0
+    writer.payloads.clear()
+    _tick(ws, capsys)
+    assert writer.by_topic()["decision:D1"]["content"].endswith("cleared: no longer current state")
+
+
+def test_two_changes_of_a_topic_in_one_second_get_distinct_keys(
+    ws: Path, gh: Any, writer: FakeWriter
+) -> None:
+    """Codex P2: second-precision keys made the second change a duplicate of the first."""
+    from datetime import UTC, datetime
+
+    _fx._init(ws)
+    base = dict(
+        state_dir=cto_campaign.state_dir(ws), decisions=[], sends=[], writer=writer, agent_id="x9"
+    )
+    campaign = cto_campaign.load_campaign(ws)
+    first = {
+        **campaign,
+        "pool": [{"agent": "a", "session": "s1", "lane": None, "state": "working", "prs": []}],
+    }
+    second = {
+        **campaign,
+        "pool": [{"agent": "a", "session": "s1", "lane": None, "state": "idle", "prs": []}],
+    }
+    at = datetime(2026, 12, 12, 1, 2, 3, 100, tzinfo=UTC)
+    snapshot_mod.snapshot(campaign=first, now=at, scope="pool-set", **base)
+    snapshot_mod.snapshot(
+        campaign=second, now=at.replace(microsecond=900), scope="pool-set", **base
+    )
+    keys = [p["idempotency_key"] for p in writer.payloads]
+    assert len(keys) == 2 and keys[0] != keys[1]
+    newest = snapshot_mod.newest_per_topic("c1", writer.payloads)
+    assert "state idle" in newest["pool:s1"]["content"]
+
+
+def test_resume_orders_second_and_microsecond_keys_together() -> None:
+    records = [
+        {"idempotency_key": "c1:lane:L1:20261211T120000500000Z", "content": "later"},
+        {"idempotency_key": "c1:lane:L1:20261211T120000Z", "content": "earlier"},
+    ]
+    assert snapshot_mod.newest_per_topic("c1", records)["lane:L1"]["content"] == "later"

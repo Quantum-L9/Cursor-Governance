@@ -212,8 +212,8 @@ def facts(
 
 
 def topic_key(campaign: str, topic: str, at: datetime) -> str:
-    """``<campaign>:<topic>:<UTC ts>`` (M-ANS-ALL-23); the ts is compact ``YYYYMMDDTHHMMSSZ``."""
-    stamp = at.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+    """``<campaign>:<topic>:<UTC ts>`` (M-ANS-ALL-23); the ts is ``YYYYMMDDTHHMMSSffffffZ``."""
+    stamp = at.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     room = 200 - len(campaign) - len(stamp) - 2
     safe = _KEY_UNSAFE.sub("-", topic)[: max(room, 1)]
     return f"{_KEY_UNSAFE.sub('-', campaign)}:{safe}:{stamp}"
@@ -226,7 +226,7 @@ def topic_of(campaign: str, idempotency_key: str) -> str | None:
         return None
     body = idempotency_key[len(prefix) :]
     topic, _, stamp = body.rpartition(":")
-    return topic if topic and re.fullmatch(r"\d{8}T\d{6}Z", stamp) else None
+    return topic if topic and re.fullmatch(r"\d{8}T\d{6}(?:\d{6})?Z", stamp) else None
 
 
 def newest_per_topic(
@@ -250,7 +250,9 @@ def newest_per_topic(
             or (temporal.get("recorded_at") if isinstance(temporal, Mapping) else "")
             or ""
         )
-        rank = (key.rpartition(":")[2], recorded)
+        stamp = key.rpartition(":")[2].removesuffix("Z")
+        # Second-precision keys sort as microsecond keys ending in zeros.
+        rank = (stamp.ljust(21, "0"), recorded)
         if topic not in best or rank > best[topic][:2]:
             best[topic] = (rank[0], rank[1], record)
     return {topic: entry[2] for topic, entry in best.items()}
@@ -455,10 +457,17 @@ def _snapshot(
     write = writer or hosted_agent_writer()
     changed = False
     current = facts(campaign, decisions, sends, observations)
-    for topic in sorted(current):
-        if topic.partition(":")[0] not in prefixes:
+    todo = {t: fact for t, fact in current.items() if t.partition(":")[0] in prefixes}
+    # A topic written before that no longer applies (a cleared blocker, a retracted decision,
+    # a PR leaving the campaign) gets a terminal record, so the newest record per topic is
+    # never a stale fact. It is written once: its digest is cached like any other.
+    for topic, entry in known.items():
+        if topic in current or topic.partition(":")[0] not in prefixes:
             continue
-        memory_class, content = current[topic]
+        if isinstance(entry, dict):
+            todo[topic] = ("episodic", f"campaign {name} {topic} cleared: no longer current state")
+    for topic in sorted(todo):
+        memory_class, content = todo[topic]
         digest = _digest(memory_class, content)
         prior = known.get(topic) if isinstance(known.get(topic), dict) else None
         if prior and prior.get("digest") == digest:
