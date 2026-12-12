@@ -5,6 +5,58 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [NEXT] - unreleased
+
+Changes since `v3.1.1` (546 merged PRs; triage in
+`docs/campaigns/cg-consolidation-12-11/CG-RELEASE-READINESS.md`). The version is a
+placeholder: the operator chooses `v4.0.0` (proposed) or `v3.2.0`. Before the cut,
+rename this heading to the dated `## X.Y.Z - YYYY-MM-DD` form that Core's release
+engine requires, and set `pyproject.toml` `version` to the same number.
+
+### Changed (consumer-facing)
+- **Memory transport and write contract.** The Claude Code stdio Memory server
+  and its signed-door provisioning are retired (#1293, #1314). Manus uses a
+  hosted-native Memory connector with its own OAuth client and drives its
+  memory lifecycle itself, as do Codex and Gemini (#1298, #1299, #1306). Agent
+  writes follow contract v2: callers send no provenance tags, and the server
+  stamps them (#1340). ChatGPT is admitted on the hosted door (#1498).
+- **Memory pin follows the release deployed on C1** (#2020, #2024); memory is ON
+  at SessionStart.
+- **Merge and publish.** Fix-first: any pending or failing check blocks merge
+  (#1645, #2042). CTO swarm children publish with `PR_REMEDIATE=1` (#2032). The
+  Claude Code execution gate denies when it cannot decide within its deadline
+  (#2015). The PR gate runs the workspace's Core phases before publishing (#2058).
+
+### Added
+- **CTO / swarm operating protocol:** CTO modes (`/lcto-pec`, master and
+  sub-CTO), one PR per lane carrying spec and code, auditor lifecycle and
+  attestation, decision ledger, claims registry with reclaim, a fresh worktree
+  per lane (#1165, #1194, #1238, #1334, #1478, #1611, #1683, #1708, #1911,
+  #2004, #2018).
+- **l9-state consumer** for CTO campaign state and lane claims, behind
+  `L9_CTO_STATE_BACKEND` (default off) (#2041, #2057).
+- **Program Execution:** scope-disjoint parallel mutation, mediated writes,
+  owner decisions with provenance, declared evidence refs, validation hardening
+  (#1501, #1503, #1504, #1619, #1639, #1782, #1803).
+- **Authority projections:** technical-coordination@2 and operating-plane@3
+  bound at `.github` v3.56.0; bundles converged to v3.55.0 (#1850, #1916, #1960).
+- **Release front door:** `make release` drives Core's release engine; this
+  repository now declares itself in `.l9/release.json` (#1837).
+
+### Removed
+- SonarCloud workflow and configuration (#1655); CI-parity on the PR path
+  (#1434); the local CodeQL lane (#1423); the PEC operator-invocation gate
+  (#1656); the end-session brief obligations (#2026); the retired L9-Memory
+  connector tool prefix (#1914).
+
+### Changed (CI ownership)
+- Core owns test-fast and PR CodeQL (#1358); Cursor-Governance's CI-CLASS test
+  roots are declared (#1631).
+
+### Fixed
+- Gate false positives and session-friction causes; 32 friction issues were
+  closed against their fixing PRs in the CG-RELEASE-READINESS triage.
+
 ## [Unreleased]
 
 ### Fixed
