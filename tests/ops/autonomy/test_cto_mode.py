@@ -451,7 +451,7 @@ def test_child_prompt_carrying_a_second_bootstrap_fails_closed(tmp_path: Path) -
             "CTO-STATUS: idle; CTO ASSIGN; there is one bootstrap path and no other; "
             "never clone governance or Quantum-L9/.github yourself; "
             "CTO TRANSFER <new session id>; You own every PR you published until it merges; "
-            'session_role.py" register-child --cto-session {cto_session} PR_REMEDIATE=0; '
+            'session_role.py" register-child --cto-session {cto_session} PR_REMEDIATE=1 make pr; '
             "report via send_message",
             "CHILD_SYSTEM_PROMPT_NAMES_SEND_TOOL",
         ),
@@ -1088,7 +1088,7 @@ SPEC.md
 - tests/ops/autonomy/test_x.py::test_y is red before the change and green after
 
 ## PUBLISH
-Finish with `PR_REMEDIATE=0 make pr`.
+Finish with `PR_REMEDIATE=1 make pr`.
 """
 
 
@@ -1523,7 +1523,7 @@ docs/campaigns/y/lanes/Y.md
 - tick prints the new line
 
 ## PUBLISH
-Finish with `PR_REMEDIATE=0 make pr`.
+Finish with `PR_REMEDIATE=1 make pr`.
 """
 
 

@@ -57,7 +57,7 @@ docs/campaigns/x/lanes/X_EXAMPLE.md
 - launch-spec carries the brief as the seed prompt
 
 ## PUBLISH
-Finish with `PR_REMEDIATE=0 make pr`, then write CTO-STATUS: ready-to-merge.
+Finish with `PR_REMEDIATE=1 make pr`, then write CTO-STATUS: ready-to-merge.
 """
 
 AUDITOR = """# Auditor for campaign X

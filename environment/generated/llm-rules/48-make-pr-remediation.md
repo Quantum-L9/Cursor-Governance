@@ -229,4 +229,26 @@ invoked directly by `make pr`. GitHub mutation remains `make pr` only.
 make pr  # L9_GOVERNANCE_SURFACE=claude-code
 ```
 
+## CTO swarm children publish with remediation on (2026-12-11) — amends the `PR_REMEDIATE=0` finish above for swarm children only
+
+Operator decision "I meant 1 for both" (M-DIR-CG-61, M-ANS-CG-63; lane
+PUBLISH-REMEDIATE-ON). A coding agent launched by a CTO (`/lcto` swarm child)
+publishes with `PR_REMEDIATE=1 make pr` (or `PR_REMEDIATE=1 l9 pr`), stated
+explicitly:
+
+- `cto_mode.py launch-spec` refuses a builder brief whose `## PUBLISH` leaves
+  `PR_REMEDIATE` unset or names a value other than an explicit `1` or `0`,
+  `BRIEF_PUBLISH_STEP_MISSING` (`ops/autonomy/cto_mode.py` `judge_brief`).
+  Refusing `PR_REMEDIATE=0` as well lands with the held slice
+  PUBLISH-REMEDIATE-ON-B, once the auditor-owned brief fixtures name `=1`.
+- The contract's child system prompt
+  (`governance/cto-mode/MODE.yaml` `operating_protocol.child_system_prompt`)
+  must carry `PR_REMEDIATE=1 make pr` and no other `PR_REMEDIATE` value
+  (`ops/autonomy/projection_mode.py` `check_child_system_prompt`,
+  `CHILD_SYSTEM_PROMPT_REMEDIATE_NOT_ON`).
+
+Everything else in this rule stands: the child still owns its PR to green and
+merge-ready and never merges. Sessions that are not swarm children keep the
+finish path stated above.
+
 <!-- generated-from: rules/48-make-pr-remediation.mdc; do-not-edit -->
