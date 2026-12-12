@@ -1255,6 +1255,244 @@ def board_for(
     return verdict
 
 
+# --- First-pass yield (PREPUB-PARITY, 2026-12-12) -----------------------------
+# Measured, never estimated: of the PRs whose FIRST CI'd head has a completed
+# result for every required check, how many passed all of them. A head that
+# reports no required check is not a CI'd head (a commit pushed together with a
+# later one gets no CI of its own). Every CI'd head after the first is a repair
+# publish. The required set is read live from the base's protection (current
+# rules, not the rules at the time); a PR whose initial required CI is
+# incomplete (a required check missing or still running) is reported and left
+# out of the denominator.
+PASSING_STATES = frozenset({"SUCCESS", "NEUTRAL", "SKIPPED"})
+# A cancelled or stale run was superseded (a newer push won the concurrency
+# group): that head's CI never completed, so it is neither a pass nor a fail.
+SUPERSEDED_STATES = frozenset({"CANCELLED", "STALE"})
+RED_STATES = FAILING_STATES - SUPERSEDED_STATES
+
+
+def _red(states: dict[str, str]) -> list[str]:
+    return sorted(name for name, state in states.items() if state in RED_STATES)
+
+
+def _pr_commit_shas(repo: str, pr: str) -> list[str]:
+    """The PR's commits in push order, every page (100 per page)."""
+    shas: list[str] = []
+    page = 1
+    while True:
+        path = f"repos/{repo}/pulls/{pr}/commits?per_page=100&page={page}"
+        try:
+            batch = _gh_json(["api", path]) or []
+        except RuntimeError as exc:
+            raise BoardError(f"commits probe failed (page {page}): {exc}") from exc
+        shas.extend(str(c.get("sha") or "") for c in batch if isinstance(c, dict))
+        if len(batch) < 100:
+            return [sha for sha in shas if sha]
+        page += 1
+
+
+def _required_states_at(repo: str, sha: str, required: list[str]) -> dict[str, str]:
+    """Required check name -> state on ``sha`` (latest run per check)."""
+    wanted = set(required)
+    states: dict[str, str] = {}
+    for run in _latest_check_runs(_rest_check_runs(repo, sha)):
+        name = str(run.get("name") or "").strip()
+        if name not in wanted:
+            continue
+        state = str(run.get("conclusion") or "").upper() or "PENDING"
+        # Two runs of one required name (two apps): the worse one is the state.
+        if states.get(name) not in (None, *PASSING_STATES):
+            continue
+        states[name] = state
+    return states
+
+
+def _ci_heads(repo: str, pr: str) -> tuple[str, str, list[str], list[tuple[str, dict[str, str]]]]:
+    """(base, rules_from, required, CI'd heads in push order) of one PR.
+
+    Raises BoardError or RuntimeError when telemetry is unreadable.
+    """
+    view = _gh_json(["api", f"repos/{repo}/pulls/{pr}"]) or {}
+    base_doc = view.get("base") or {}
+    base = str(base_doc.get("ref") or "")
+    required, _strict = required_checks(repo, base)
+    rules_from = base
+    default = str((base_doc.get("repo") or {}).get("default_branch") or "")
+    if not required and default and default != base:
+        # A stacked PR's base branch carries no protection; its CI is the
+        # same CI, so the default branch's required set is the yardstick.
+        required, _strict = required_checks(repo, default)
+        rules_from = default
+    ci_heads: list[tuple[str, dict[str, str]]] = []
+    for sha in _pr_commit_shas(repo, pr):
+        states = _required_states_at(repo, sha, required)
+        if states:
+            ci_heads.append((sha, states))
+    return base, rules_from, required, ci_heads
+
+
+def _repairs(ci_heads: list[tuple[str, dict[str, str]]]) -> int:
+    """CI'd heads pushed after a CI'd head with a red required check.
+
+    A base merge onto a green head is not a repair publish.
+    """
+    return sum(1 for (_prev, prev_states) in ci_heads[:-1] if _red(prev_states))
+
+
+def pr_first_pass(repo: str, pr: str) -> dict[str, Any]:
+    """Initial required-CI outcome and repair publishes of one PR."""
+    try:
+        base, rules_from, required, ci_heads = _ci_heads(repo, pr)
+    except (BoardError, RuntimeError) as exc:
+        return {"pr": int(pr), "initial": "unknown", "reason": str(exc)}
+    repairs = _repairs(ci_heads)
+    record: dict[str, Any] = {
+        "pr": int(pr),
+        "base": base,
+        "required_from": rules_from,
+        "ci_heads": len(ci_heads),
+        "repair_publishes": repairs,
+    }
+    if not required:
+        record.update(initial="unknown", reason=f"no required checks resolved on {base!r}")
+        return record
+    if not ci_heads:
+        record.update(initial="none", reason="no head reported a required check")
+        return record
+    sha, states = ci_heads[0]
+    record["initial_head"] = sha
+    missing = sorted(set(required) - set(states))
+    pending = sorted(
+        name
+        for name, state in states.items()
+        if state in PENDING_STATES or state in SUPERSEDED_STATES
+    )
+    failing = _red(states)
+    if failing:
+        # A red required check is a failed first pass even while others run.
+        record.update(initial="fail", failing=failing)
+    elif missing or pending:
+        record.update(initial="incomplete", missing=missing, pending=pending)
+    else:
+        record["initial"] = "pass"
+    return record
+
+
+# Repair guard (PREPUB-PARITY): before a SECOND repair publish on one PR, the
+# author states a causal diagnosis. The diagnosis travels in the existing
+# l9.pr_intent.v1 file (.l9/pr/pr-intent.json, head-bound like its other
+# fields) as the optional key ``causal_diagnosis``; no new receipt is written.
+INTENT_SCHEMA = "l9.pr_intent.v1"
+DIAGNOSIS_MIN_CHARS = 40
+GUARD_OK = 0
+GUARD_TELEMETRY = 2
+GUARD_REFUSE = 3
+
+
+def _diagnosis(intent_path: Path, head: str) -> str:
+    """The head-bound ``causal_diagnosis`` of the intent file, or ""."""
+    try:
+        doc = json.loads(intent_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(doc, dict) or doc.get("schema") != INTENT_SCHEMA:
+        return ""
+    named = str(doc.get("head") or "").strip().lower()
+    if len(named) < 7 or not head.lower().startswith(named):
+        return ""
+    value = doc.get("causal_diagnosis")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def repair_guard(repo: str, pr: str, head: str, intent_path: Path) -> tuple[int, str]:
+    """Refuse a second-or-later repair publish that names no causal diagnosis.
+
+    The publish is a repair when the PR's latest CI'd head has a red required
+    check; it is the second (or later) repair when a repair publish already
+    happened. Then ``causal_diagnosis`` in the head-bound intent must be at
+    least DIAGNOSIS_MIN_CHARS long and name at least one red required check, so
+    it speaks to the failure CI reported. Unreadable telemetry fails closed:
+    whether this is a repeated repair is undeterminable.
+    """
+    try:
+        _base, _rules, _required, ci_heads = _ci_heads(repo, pr)
+    except (BoardError, RuntimeError) as exc:
+        return GUARD_TELEMETRY, f"repair guard telemetry unavailable ({exc})"
+    if not ci_heads:
+        return GUARD_OK, "no CI'd head yet; not a repair publish"
+    red_now = _red(ci_heads[-1][1])
+    prior = _repairs(ci_heads)
+    if not red_now:
+        return GUARD_OK, "the PR's latest CI'd head is not red; not a repair publish"
+    if prior < 1:
+        return GUARD_OK, f"first repair publish (red: {', '.join(red_now)})"
+    text = _diagnosis(intent_path, head)
+    if len(text) >= DIAGNOSIS_MIN_CHARS and any(name in text for name in red_now):
+        return GUARD_OK, f"repair publish #{prior + 1}: causal diagnosis recorded"
+    return GUARD_REFUSE, (
+        f"repair publish #{prior + 1} on PR #{pr}: the latest CI'd head "
+        f"{ci_heads[-1][0][:12]} is red ({', '.join(red_now)}) after {prior} repair "
+        f'publish(es). State the causal diagnosis first: add "causal_diagnosis" to '
+        f'{intent_path} (schema {INTENT_SCHEMA}, "head" = this HEAD), at least '
+        f"{DIAGNOSIS_MIN_CHARS} characters, naming the red check and the root cause "
+        "the evidence shows, then re-run make pr."
+    )
+
+
+def recent_closed_prs(repo: str, count: int) -> list[str]:
+    """The ``count`` most recently updated closed PRs (merged or not)."""
+    numbers: list[str] = []
+    page = 1
+    while len(numbers) < count:
+        path = (
+            f"repos/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page={page}"
+        )
+        batch = _gh_json(["api", path]) or []
+        numbers.extend(str(p["number"]) for p in batch if isinstance(p, dict) and "number" in p)
+        if len(batch) < 100:
+            break
+        page += 1
+    return numbers[:count]
+
+
+def _gate_timing(workspace: Path) -> dict[str, Any] | None:
+    """The last local gate's measured durations (.l9/pr/gate-timing.json)."""
+    path = workspace / ".l9" / "pr" / "gate-timing.json"
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(doc, dict):
+        return None
+    wave = doc.get("wave") if isinstance(doc.get("wave"), dict) else {}
+    return {
+        "total_ms": doc.get("total_ms"),
+        "core_phases_ms": wave.get("core-phases"),
+        "written_at": doc.get("written_at"),
+        "skipped": doc.get("skipped"),
+    }
+
+
+def first_pass_yield(repo: str, prs: list[str], workspace: Path | None = None) -> dict[str, Any]:
+    """First-pass yield over ``prs``, repair publishes per PR, local gate duration."""
+    records = [pr_first_pass(repo, pr) for pr in prs]
+    completed = [r for r in records if r.get("initial") in {"pass", "fail"}]
+    passed = [r for r in completed if r["initial"] == "pass"]
+    repairs = [int(r["repair_publishes"]) for r in records if "repair_publishes" in r]
+    report: dict[str, Any] = {
+        "repo": repo,
+        "prs": records,
+        "completed_initial_required_ci": len(completed),
+        "passed_initial_required_ci": len(passed),
+        "first_pass_yield": round(len(passed) / len(completed), 4) if completed else None,
+        "repair_publishes_total": sum(repairs),
+        "repair_publishes_per_pr": round(sum(repairs) / len(repairs), 4) if repairs else None,
+    }
+    if workspace is not None:
+        report["local_verification"] = _gate_timing(workspace)
+    return report
+
+
 def write_receipt(verdict: dict[str, Any], root: Path | None = None) -> Path:
     """Persist the verdict so a status quotes machine output, not prose."""
     base = root or Path.cwd()
@@ -1267,7 +1505,47 @@ def write_receipt(verdict: dict[str, Any], root: Path | None = None) -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="owner/name")
-    parser.add_argument("--pr", required=True, help="pull request number")
+    parser.add_argument("--pr", help="pull request number (required unless --first-pass-yield)")
+    parser.add_argument(
+        "--first-pass-yield",
+        action="store_true",
+        help=(
+            "report first-pass yield (PRs passing initial required CI / PRs with "
+            "completed initial required CI), repair publishes per PR and the last "
+            "local gate duration, as JSON on stdout; never writes a receipt"
+        ),
+    )
+    parser.add_argument(
+        "--prs", default="", help="comma-separated PR numbers for --first-pass-yield"
+    )
+    parser.add_argument(
+        "--recent",
+        type=int,
+        default=0,
+        help="with --first-pass-yield: the N most recently updated closed PRs",
+    )
+    parser.add_argument(
+        "--workspace",
+        type=Path,
+        default=None,
+        help="with --first-pass-yield: read the last local gate timing from this checkout",
+    )
+    parser.add_argument(
+        "--repair-guard",
+        action="store_true",
+        help=(
+            "exit 3 when this publish is a second-or-later repair of --pr and the "
+            "head-bound pr-intent.json names no causal_diagnosis; exit 2 on "
+            "unreadable telemetry"
+        ),
+    )
+    parser.add_argument("--head", default="", help="with --repair-guard: the HEAD to publish")
+    parser.add_argument(
+        "--intent",
+        type=Path,
+        default=None,
+        help="with --repair-guard: the intent file (default .l9/pr/pr-intent.json)",
+    )
     parser.add_argument(
         "--human-decision",
         default="",
@@ -1285,6 +1563,25 @@ def main(argv: list[str] | None = None) -> int:
         "--no-receipt", action="store_true", help="do not write .l9/pr/board-<pr>.json"
     )
     args = parser.parse_args(argv)
+
+    if args.repair_guard:
+        if not args.pr or not args.head:
+            parser.error("--repair-guard needs --pr and --head")
+        intent = args.intent or Path(".l9") / "pr" / "pr-intent.json"
+        rc, message = repair_guard(args.repo, args.pr, args.head, intent)
+        print(("OK: " if rc == GUARD_OK else "FAIL: ") + message)
+        return rc
+    if args.first_pass_yield:
+        prs = [p.strip() for p in args.prs.split(",") if p.strip()]
+        if args.recent > 0:
+            prs += recent_closed_prs(args.repo, args.recent)
+        if not prs:
+            parser.error("--first-pass-yield needs --prs or --recent")
+        report = first_pass_yield(args.repo, list(dict.fromkeys(prs)), args.workspace)
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0
+    if not args.pr:
+        parser.error("--pr is required")
 
     verdict = board_for(
         args.repo,

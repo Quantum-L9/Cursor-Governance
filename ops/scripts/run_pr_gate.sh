@@ -1132,6 +1132,56 @@ _gate_run_security() {
   PR_CHANGED_FILE="$changed_file" bash "$SCRIPT_DIR/run_pr_security.sh" --mode gate "$WS"
 }
 
+# Core phases (PREPUB-PARITY, 2026-12-12). A workspace that declares Core's
+# repository execution contract (.l9/repo-workflow.json, l9.repo-execution/v2)
+# runs, before publishing, the phases CI's Analyze (central Core) runs on a
+# pull request: setup, validate, check, then test-fast (make-v2) or test
+# (make-v1), through the workspace's own generated facade, in Core's order,
+# stopping at the first failure (l9-ci-core run-repository-verification/run.py
+# v2_run_phases / run_v2). Nothing here re-implements a phase: each is the
+# workspace's `make <phase>`, exactly as CI calls it. Hosted-only checks
+# (CodeQL, dependency review, secret-scanning services, replay, admission) stay
+# hosted. A workspace without the contract is not gated here. The PASS receipt
+# and the STOP LOOPING latch of this gate cover this job like every other one.
+# >>> core-phases (executed alone by tests/ops/scripts/test_pr_gate_core_phases.py)
+_core_phases_for() {
+  local contract="$1" facade
+  facade="$(sed -n 's/.*"facade"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$contract" | head -n 1)"
+  if ! grep -q '"schema"[[:space:]]*:[[:space:]]*"l9.repo-execution/v2"' "$contract"; then
+    echo "INVALID"
+    return 0
+  fi
+  case "$facade" in
+    make-v2) echo "setup validate check test-fast" ;;
+    make-v1) echo "setup validate check test" ;;
+    *) echo "INVALID" ;;
+  esac
+}
+
+_gate_run_core_phases() {
+  echo "--- core phases (l9.repo-execution/v2) ---"
+  local contract="$WS/.l9/repo-workflow.json" phases phase t0
+  if [[ ! -f "$contract" ]]; then
+    echo "OK: skip core phases (no .l9/repo-workflow.json in the workspace)"
+    return 0
+  fi
+  phases="$(_core_phases_for "$contract")"
+  if [[ "$phases" == "INVALID" ]]; then
+    echo "FAIL: .l9/repo-workflow.json is not an l9.repo-execution/v2 make-v1/make-v2 contract"
+    return 1
+  fi
+  for phase in $phases; do
+    echo "core phase: make $phase"
+    t0="$(_now_ms)"
+    if ! (cd "$WS" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make --no-print-directory "$phase"); then
+      echo "FAIL: core phase '$phase' failed (CI's central Core check runs the same make $phase)"
+      return 1
+    fi
+    echo "OK: core phase $phase ($(($(_now_ms) - t0)) ms)"
+  done
+}
+# <<< core-phases
+
 # No ci-parity job (2026-12-03,
 # docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md): CI's required
 # Analyze (central Core) check runs Biome, and Core's nightly sink runs Semgrep
@@ -1228,6 +1278,17 @@ done
 rm -rf "$_wave_dir"
 if [[ "$_wave_rc" -ne 0 ]]; then
   echo "FAIL: reader wave had a failing job"
+  exit 1
+fi
+
+# Sequential, after the wave: `make setup` may re-sync the environment the
+# wave's pytest job is using, so the core phases never run beside it.
+_core_t0="$(_now_ms)"
+_core_rc=0
+_gate_run_core_phases > >(tee -a "$_GATE_LOG") 2>&1 || _core_rc=$?
+GATE_TIMING_WAVE="${GATE_TIMING_WAVE:+$GATE_TIMING_WAVE }core-phases=$(($(_now_ms) - _core_t0))"
+if [[ "$_core_rc" -ne 0 ]]; then
+  echo "FAIL: core phases failed — the same make phase fails CI; fix it before publishing"
   exit 1
 fi
 

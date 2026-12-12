@@ -1,0 +1,290 @@
+"""`make pr` runs the workspace's own Core phases before publishing (PREPUB-PARITY).
+
+Core runs a consumer's repository execution contract (.l9/repo-workflow.json,
+l9.repo-execution/v2) on every pull request: setup, validate, check, then test-fast
+(make-v2) or test (make-v1), through the consumer's generated facade, stopping at the
+first failure. A replay of 25 first-run-red Cursor-Governance PRs found 13 that those
+phases would have caught locally (lane spec
+docs/campaigns/cg-consolidation-12-11/lanes/PREPUB-PARITY.md). These tests execute the
+gate's own core-phases block against a throwaway workspace whose Makefile records the
+phases it is asked to run, and pin where the stage sits in the gate, the repair guard
+before a second repair publish, and the first-pass-yield measurement.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+GATE = REPO / "ops" / "scripts" / "run_pr_gate.sh"
+OPEN_PR = REPO / "ops" / "scripts" / "open_pr_after_gate.sh"
+sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+
+import pr_board  # noqa: E402
+
+V2 = ["setup", "validate", "check", "test-fast"]
+V1 = ["setup", "validate", "check", "test"]
+
+
+def _block() -> str:
+    text = GATE.read_text(encoding="utf-8")
+    return text[text.index("# >>> core-phases") : text.index("# <<< core-phases")]
+
+
+def _workspace(tmp_path: Path, facade: str | None, fail: str = "") -> Path:
+    ws = tmp_path / "ws"
+    (ws / ".l9").mkdir(parents=True)
+    log = ws / "phases.log"
+    recipes = []
+    for phase in (*V1, "test-fast"):
+        line = f'\techo {phase} >> "{log}"; echo "MAKEFLAGS=[$$MAKEFLAGS]" >> "{log}"'
+        if phase == fail:
+            line += "; exit 7"
+        recipes.append(f"{phase}:\n{line}\n")
+    (ws / "Makefile").write_text("\n".join(recipes), encoding="utf-8")
+    if facade is not None:
+        contract = {"schema": "l9.repo-execution/v2", "facade": facade}
+        (ws / ".l9" / "repo-workflow.json").write_text(json.dumps(contract), encoding="utf-8")
+    return ws
+
+
+def _run(ws: Path, env_extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    script = "\n".join(
+        [
+            "set -euo pipefail",
+            f'WS="{ws}"',
+            "_now_ms() { echo 0; }",
+            _block(),
+            "_gate_run_core_phases",
+        ]
+    )
+    env = {"PATH": "/usr/bin:/bin", **(env_extra or {})}
+    return subprocess.run(
+        ["bash", "-c", script], capture_output=True, text=True, check=False, env=env
+    )
+
+
+def _phases(ws: Path) -> list[str]:
+    log = ws / "phases.log"
+    if not log.exists():
+        return []
+    return [line for line in log.read_text().splitlines() if not line.startswith("MAKEFLAGS=")]
+
+
+def test_a_workspace_without_the_contract_is_not_gated(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, None)
+    proc = _run(ws)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "skip core phases" in proc.stdout
+    assert _phases(ws) == []
+
+
+@pytest.mark.parametrize(("facade", "phases"), [("make-v2", V2), ("make-v1", V1)])
+def test_the_declared_phases_run_in_cores_order(
+    tmp_path: Path, facade: str, phases: list[str]
+) -> None:
+    ws = _workspace(tmp_path, facade)
+    proc = _run(ws)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert _phases(ws) == phases
+    for phase in phases:
+        assert f"core phase: make {phase}" in proc.stdout
+
+
+def test_the_first_failing_phase_stops_the_run_and_fails_the_gate(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, "make-v2", fail="check")
+    proc = _run(ws)
+    assert proc.returncode != 0
+    assert _phases(ws) == ["setup", "validate", "check"]
+    assert "FAIL: core phase 'check' failed" in proc.stdout
+
+
+@pytest.mark.parametrize(
+    "contract",
+    [
+        {"schema": "l9.repo-execution/v1", "facade": "make-v2"},
+        {"schema": "l9.repo-execution/v2", "facade": "make-v9"},
+        {"schema": "l9.repo-execution/v2"},
+    ],
+)
+def test_an_unrecognised_contract_fails_closed(tmp_path: Path, contract: dict[str, str]) -> None:
+    ws = _workspace(tmp_path, "make-v2")
+    (ws / ".l9" / "repo-workflow.json").write_text(json.dumps(contract), encoding="utf-8")
+    proc = _run(ws)
+    assert proc.returncode != 0
+    assert _phases(ws) == []
+
+
+def test_the_outer_make_flags_do_not_leak_into_the_phases(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, "make-v2")
+    proc = _run(ws, {"MAKEFLAGS": "-j7 --no-builtin-rules", "MAKELEVEL": "3"})
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    flags = [line for line in (ws / "phases.log").read_text().splitlines() if "MAKEFLAGS" in line]
+    assert flags and all("-j7" not in line for line in flags)
+
+
+def test_the_stage_runs_after_the_reader_wave_and_is_timed() -> None:
+    text = GATE.read_text(encoding="utf-8")
+    wave_end = text.index('echo "FAIL: reader wave had a failing job"')
+    call = text.index("_gate_run_core_phases > >(tee")
+    receipt = text.rindex("_gate_write_receipt pass")
+    assert wave_end < call < receipt
+    assert "_wave_start core-phases" not in text
+    assert "core-phases=$(($(_now_ms) - _core_t0))" in text
+    # The core phases never set the environment-block flag: a failing phase is a
+    # red tree and latches like every other gate failure.
+    assert "_gate_env_block=1" not in text[call:]
+
+
+def test_the_repair_guard_runs_before_the_push_on_an_open_pr_only() -> None:
+    text = OPEN_PR.read_text(encoding="utf-8")
+    guard = text.index("--repair-guard")
+    push = text.index("\n_push_with_bounded_recover\n")
+    assert guard < push
+    block = text[text.rindex("if [[", 0, guard) : guard]
+    assert '"$pr_identity" == "open"' in block
+
+
+# --- pr_board: first-pass yield and the repair guard --------------------------
+
+REQUIRED = ["Analyze", "Lint"]
+
+
+def _install(monkeypatch: pytest.MonkeyPatch, heads: list[tuple[str, dict[str, str]]]) -> None:
+    """Stub GitHub: commits in order, each with its required-check states."""
+    runs = {
+        sha: [
+            {"name": name, "status": "completed", "conclusion": state.lower()}
+            for name, state in states.items()
+        ]
+        for sha, states in heads
+    }
+
+    def gh_json(args: list[str]) -> Any:
+        path = args[-1]
+        if path.endswith("/commits?per_page=100&page=1"):
+            return [{"sha": sha} for sha, _ in heads]
+        if "/pulls/" in path:
+            return {"base": {"ref": "main", "repo": {"default_branch": "main"}}}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(pr_board, "_gh_json", gh_json)
+    monkeypatch.setattr(pr_board, "required_checks", lambda repo, branch: (REQUIRED, False))
+    monkeypatch.setattr(pr_board, "_rest_check_runs", lambda repo, sha: runs.get(sha, []))
+
+
+GREEN = {"Analyze": "SUCCESS", "Lint": "SUCCESS"}
+RED = {"Analyze": "FAILURE", "Lint": "SUCCESS"}
+
+
+def test_first_pass_yield_counts_only_completed_initial_ci(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outcomes = {
+        "1": [("a1", GREEN)],
+        "2": [("b1", RED), ("b2", RED), ("b3", GREEN)],
+        "3": [("c1", {"Analyze": "CANCELLED", "Lint": "SUCCESS"}), ("c2", GREEN)],
+        "4": [("d0", {}), ("d1", GREEN), ("d2", GREEN)],
+    }
+
+    def first_pass(repo: str, pr: str) -> dict[str, Any]:
+        _install(monkeypatch, outcomes[pr])
+        return original(repo, pr)
+
+    original = pr_board.pr_first_pass
+    monkeypatch.setattr(pr_board, "pr_first_pass", first_pass)
+    report = pr_board.first_pass_yield("o/r", ["1", "2", "3", "4"])
+    by_pr = {r["pr"]: r for r in report["prs"]}
+    assert by_pr[1]["initial"] == "pass"
+    assert by_pr[2]["initial"] == "fail" and by_pr[2]["failing"] == ["Analyze"]
+    assert by_pr[2]["repair_publishes"] == 2
+    # A cancelled initial run was superseded: incomplete, not a failure.
+    assert by_pr[3]["initial"] == "incomplete"
+    # A head with no required check is not a CI'd head; a base merge onto a green
+    # head is not a repair.
+    assert by_pr[4]["initial"] == "pass" and by_pr[4]["ci_heads"] == 2
+    assert by_pr[4]["repair_publishes"] == 0
+    assert report["completed_initial_required_ci"] == 3
+    assert report["passed_initial_required_ci"] == 2
+    assert report["first_pass_yield"] == round(2 / 3, 4)
+    assert report["repair_publishes_total"] == 2
+
+
+def test_first_pass_yield_with_nothing_completed_is_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install(monkeypatch, [])
+    report = pr_board.first_pass_yield("o/r", ["9"])
+    assert report["first_pass_yield"] is None
+    assert report["prs"][0]["initial"] == "none"
+
+
+def _intent(tmp_path: Path, head: str, diagnosis: str | None) -> Path:
+    doc: dict[str, Any] = {"schema": "l9.pr_intent.v1", "head": head[:12]}
+    if diagnosis is not None:
+        doc["causal_diagnosis"] = diagnosis
+    path = tmp_path / "pr-intent.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    return path
+
+
+HEAD = "f" * 40
+DIAGNOSIS = "Analyze fails because test_x reads a stale generated receipt; regenerate it"
+
+
+@pytest.mark.parametrize(
+    ("heads", "expected"),
+    [
+        ([], pr_board.GUARD_OK),
+        ([("a1", GREEN)], pr_board.GUARD_OK),
+        ([("a1", RED)], pr_board.GUARD_OK),
+        ([("a1", RED), ("a2", GREEN)], pr_board.GUARD_OK),
+        ([("a1", RED), ("a2", RED)], pr_board.GUARD_REFUSE),
+    ],
+)
+def test_the_repair_guard_refuses_only_a_second_repair_without_diagnosis(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    heads: list[tuple[str, dict[str, str]]],
+    expected: int,
+) -> None:
+    _install(monkeypatch, heads)
+    rc, message = pr_board.repair_guard("o/r", "5", HEAD, _intent(tmp_path, HEAD, None))
+    assert rc == expected, message
+
+
+@pytest.mark.parametrize(
+    ("head", "diagnosis", "expected"),
+    [
+        (HEAD, DIAGNOSIS, pr_board.GUARD_OK),
+        # Bound to another head: the diagnosis does not describe this publish.
+        ("e" * 40, DIAGNOSIS, pr_board.GUARD_REFUSE),
+        # Too short to be a diagnosis.
+        (HEAD, "Analyze flaky", pr_board.GUARD_REFUSE),
+        # Long, but names no red required check.
+        (HEAD, "fixed it by changing a few things in the scripts directory", 3),
+    ],
+)
+def test_a_head_bound_diagnosis_naming_the_red_check_admits_the_repair(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, head: str, diagnosis: str, expected: int
+) -> None:
+    _install(monkeypatch, [("a1", RED), ("a2", RED)])
+    intent = _intent(tmp_path, head, diagnosis)
+    rc, message = pr_board.repair_guard("o/r", "5", HEAD, intent)
+    assert rc == expected, message
+
+
+def test_unreadable_telemetry_fails_closed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def broken(args: list[str]) -> Any:
+        raise RuntimeError("HTTP 502")
+
+    monkeypatch.setattr(pr_board, "_gh_json", broken)
+    rc, message = pr_board.repair_guard("o/r", "5", HEAD, _intent(tmp_path, HEAD, DIAGNOSIS))
+    assert rc == pr_board.GUARD_TELEMETRY
+    assert "HTTP 502" in message

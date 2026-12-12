@@ -704,6 +704,25 @@ if [[ "${PUSH_ONLY:-0}" != "1" && ( -z "$pr_url" || -z "$pr_number" ) ]]; then
   _prove_template || exit 1
 fi
 
+# Repair guard (PREPUB-PARITY, 2026-12-12): publishing onto an open PR whose
+# latest CI'd head is red is a repair publish. Before the SECOND such publish on
+# one PR the author states a causal diagnosis (pr-intent.json
+# "causal_diagnosis", bound to this HEAD); a repeated repair without one is the
+# probe-CI loop the remediation laws forbid. Unreadable telemetry fails closed,
+# like the overlap gate (E6). Nothing is pushed on a refusal.
+if [[ "$pr_identity" == "open" && -n "$pr_number" && -n "$owner" && -n "$name" ]]; then
+  _guard_py="$GOV_ROOT/.venv/bin/python"
+  [[ -x "$_guard_py" ]] || _guard_py="python3"
+  _guard_rc=0
+  "$_guard_py" "$GOV_ROOT/ops/autonomy/pr_board.py" --repo "${owner}/${name}" \
+    --pr "$pr_number" --repair-guard --head "$(git rev-parse HEAD)" \
+    --intent "$WS/.l9/pr/pr-intent.json" || _guard_rc=$?
+  if [[ "$_guard_rc" -ne 0 ]]; then
+    echo "FAIL: repair guard refused the publish (exit $_guard_rc) — branch NOT pushed" >&2
+    exit 1
+  fi
+fi
+
 _push_with_bounded_recover
 
 if [[ "${PUSH_ONLY:-0}" == "1" ]]; then
