@@ -62,6 +62,7 @@ for _path in (str(_HERE), str(_ROOT / "ops" / "scripts")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import fix_first_checks  # noqa: E402
 from merge_gate import _gh_json  # noqa: E402
 from sync_generated_artifacts import is_generated_path  # noqa: E402
 
@@ -1164,23 +1165,43 @@ def decide(
     # cto protocol and fix l9-ci-core#444"). Every check on the head counts, required or not,
     # and one red at base is red here too: it is a fix, never a merge with a known failure.
     # A check still running is a wait. A declared leftover (human decision) is decided above.
+    # One classification with the merge tool (ops/autonomy/fix_first_checks.py, lane
+    # SAFE-MERGE-FIX-FIRST): success/skipped/neutral pass, running waits, anything else
+    # (an unknown state included) fails, so the board and stack_safe_merge never disagree.
     other = _fix_first_states(view, set(required))
-    red_other = sorted(label for label, state in other.items() if state in FAILING_STATES)
-    pending_other = sorted(label for label, state in other.items() if state in PENDING_STATES)
+    red_other = sorted(
+        label
+        for label, state in other.items()
+        if fix_first_checks.classify(state) == fix_first_checks.FAIL
+    )
+    pending_other = sorted(
+        label
+        for label, state in other.items()
+        if fix_first_checks.classify(state) == fix_first_checks.RUNNING_VERDICT
+    )
     verdict["failing_other"] = red_other
     verdict["pending_other"] = pending_other
-    if red_other or merge_state == "UNSTABLE":
+    if red_other:
         verdict["board"] = FIX
         verdict["reason"] = (
             "fix-first: non-required check(s) red: "
-            + (", ".join(red_other) or f"GitHub reports {merge_state}")
+            + ", ".join(red_other)
             + "; fix them first (red at base is still red), never merge over a known failure"
         )
         return verdict
     if pending_other:
+        # GitHub reports UNSTABLE while a non-required check is still running too: that
+        # is a wait (the executor refuses it MERGE_PENDING), not a fix.
         verdict["board"] = WAIT
         verdict["reason"] = "fix-first: non-required check(s) still running: " + ", ".join(
             pending_other
+        )
+        return verdict
+    if merge_state == "UNSTABLE":
+        verdict["board"] = FIX
+        verdict["reason"] = (
+            f"fix-first: non-required check(s) red: GitHub reports {merge_state}"
+            "; fix them first (red at base is still red), never merge over a known failure"
         )
         return verdict
 
