@@ -64,14 +64,23 @@ writes → handoffs (only after a publication) → report`
   not the repair (ADR-0028 Option C rejected).
 - **Idempotent:** a receipt already `closed_canonically` is skipped unless
   `--supersede`.
-- **Handoffs:** `session_debt.py handoff` generates both briefs from the debt
-  ledger; `python -m ops.reports.publish handoffs` delivers them (PR comment and
+- **End-session is memory (2026-12-11).** Operator, relayed by master M-DIR-CG-52:
+  "EndSession should be a memory thing no more briefs it was built to be that from the
+  start just needs activating" (`governance/cto-mode/MODE.yaml`
+  `invariants.end_session_is_memory`). This skill writes to memory, never to brief
+  files.
+- **Handoffs:** `session_debt.py handoff` generates both handoffs from the debt
+  ledger (their Stop hooks carry them to hosted memory), and builds the session's
+  atomic records with `ops.memory.agent_write` into
+  `.l9/memory/end-session-records.json`. Pass each record's arguments unchanged to
+  `memory.write_agent`. The records carry `references`, never `supersedes`.
+  `python -m ops.reports.publish handoffs` still delivers the handoffs (PR comment and
   governance friction intake). Nothing is committed onto the PR
   (`ops/memory/HANDOFF_CONTRACT.md`).
-- **CTO sessions:** `/lcto` and `/lcto-pec` write three end-session briefs. Add
-  `--briefs-root docs/roadmap/end-session-briefs`, and the third,
-  `03-cto-protocol-brief.md`, appears beside the two standard ones. It ranks above
-  them. A non-CTO session keeps exactly two (CP-1, `governance/cto-mode/MODE.yaml`).
+- **CTO sessions:** `/lcto` and `/lcto-pec` add `--cto-brief-input <findings.json>`.
+  The CTO findings become insight records, and ranked changes become decision records.
+  No brief is written. `--briefs-root docs/roadmap/end-session-briefs` writes Markdown
+  briefs only as an explicit opt-in.
 
 ## Never
 
