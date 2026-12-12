@@ -210,7 +210,9 @@ def test_unreadable_walk_refuses_with_its_reason(
     monkeypatch.setattr(session_role, "auditor_authored_under", walk)
     # A plain directory outside the workspace is still walked; `/`, which contains the
     # workspace, is never walked (PR-G, test_pr_g_binding_gate_paths.py).
-    decision = _decide("rm -rf /proc/1", repo)
+    # `/proc/1` is a directory on Linux and absent on macOS, where a missing path
+    # is not walked. `/usr` is a directory outside the workspace on both.
+    decision = _decide("rm -rf /usr", repo)
     assert not decision.allow
     assert "Permission denied" in decision.reason
 
