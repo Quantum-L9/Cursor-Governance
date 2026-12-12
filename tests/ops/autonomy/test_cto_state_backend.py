@@ -55,6 +55,7 @@ REQUEST_SCHEMA = {
     "state.get": "StateReadRequest",
     "state.transition": "StateTransitionRequest",
     "state.claim": "StateClaimRequest",
+    "state.renew": "StateRenewRequest",
     "state.release": "StateReleaseRequest",
     "state.events": "StateEventReadRequest",
     "state.ack": "StateAckRequest",
@@ -307,12 +308,34 @@ class PublishedContractState:
         self.claims[key] = claim
         return self._claim_receipt("state.claim", r, "claimed", [], claim)
 
+    def _holder_guard(self, key, r) -> str | None:
+        """claim_holder_guard: lineage exists, then claim_guard.claimed_request in order."""
+        if key not in self.fences:  # claim lineage exists, else CLAIM_NOT_FOUND
+            return "CLAIM_NOT_FOUND"
+        claim = self.claims.get(key)
+        if claim is None:  # the current claim was released: claim active, else CLAIM_NOT_FOUND
+            return "CLAIM_NOT_FOUND"
+        if claim["claim_id"] != r["claim_id"] or claim["fencing_token"] != r["fencing_token"]:
+            return "CLAIM_STALE_FENCE"
+        if claim["expires"] <= self.now:  # claim unexpired at storage time, else CLAIM_EXPIRED
+            return "CLAIM_EXPIRED"
+        return None
+
+    def _renew(self, r):
+        key = (r["scope_ref"], r["object_id"])
+        refused = self._holder_guard(key, r)
+        if refused is not None:
+            return self._claim_receipt("state.renew", r, "conflict", [refused])
+        claim = self.claims[key]  # renewed: fencing_token unchanged, expires = now + ttl
+        claim["expires"] = self.now + timedelta(seconds=r["ttl_seconds"])
+        return self._claim_receipt("state.renew", r, "renewed", [], claim)
+
     def _release(self, r):
         key = (r["scope_ref"], r["object_id"])
-        claim = self.claims.get(key)
-        if claim is None or claim["claim_id"] != r["claim_id"]:
-            return self._claim_receipt("state.release", r, "conflict", ["CLAIM_STALE_FENCE"])
-        del self.claims[key]  # released, highest_fence unchanged
+        refused = self._holder_guard(key, r)
+        if refused is not None:
+            return self._claim_receipt("state.release", r, "conflict", [refused])
+        claim = self.claims.pop(key)  # released, highest_fence unchanged
         return self._claim_receipt("state.release", r, "released", [], claim)
 
     def _cursor(self, scope: str, consumer: str, seq: int) -> str:
@@ -431,6 +454,9 @@ def test_the_double_implements_the_published_guards_it_claims() -> None:
         "{conflict: CLAIM_STALE_FENCE}",
         "{conflict: CLAIM_REQUIRED}",
         "{conflict: CLAIM_ACTIVE}",
+        "{conflict: CLAIM_EXPIRED}",
+        "{guard: claim lineage exists, else: {conflict: CLAIM_NOT_FOUND}}",
+        "{outcome: renewed, fencing_token: unchanged",
         "fencing_token: highest_fence + 1",
         "{outcome: committed, revision: 0}",
         "{problem: ACK_REGRESSION",

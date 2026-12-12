@@ -86,6 +86,8 @@ _ROOT = _HERE.parent.parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import cto_state_backend  # noqa: E402 - sibling module (CTO-STATE-BACKEND)
+
 CLAIMS_SCHEMA = "l9.cto-claims/v2"
 CLAIMS_SCHEMA_V1 = "l9.cto-claims/v1"
 READABLE_SCHEMAS = frozenset({CLAIMS_SCHEMA_V1, CLAIMS_SCHEMA})
@@ -643,6 +645,232 @@ def release(
         released=[row["lane"] for row in targets],
         claim=doc,
     )
+
+
+# ---------------------------------------------------------------------------
+# State backend (CTO-CLAIMS-STATE; behind L9_CTO_STATE_BACKEND, default off)
+# ---------------------------------------------------------------------------
+
+#: Builds the State port when the switch is on. None is the live StateClient-over-Gate port
+#: (``cto_state_backend.GateStatePort``); tests pass an in-process double.
+STATE_PORT_FACTORY: Callable[[str], Any] | None = None
+#: Seconds a lane claim lives in State before it must be renewed (l9-state maximum: 3600).
+CLAIM_TTL_SECONDS = 3600
+
+
+def claims_backend(env: Mapping[str, str] | None = None) -> Any:
+    """State when the switch is on and State is reachable, else the registry comment."""
+    return cto_state_backend.resolve_claims_backend(env, STATE_PORT_FACTORY)
+
+
+def _state_refusal(action: str, scope: str, object_id: str, outcome: Any) -> ClaimsError:
+    codes = ", ".join(outcome.reason_codes) or outcome.status
+    return ClaimsError(f"STATE_{outcome.status.upper()} {action} {scope}/{object_id}: {codes}")
+
+
+def _new_lane_payload(campaign: str, lane: str) -> dict[str, Any]:
+    return {
+        "kind": "cto.lane",
+        "grants_permission": False,
+        "campaign": campaign,
+        "lane": lane,
+        "builder": {"agent": "unassigned", "session": ""},
+        "state": "planned",
+        "repo": None,
+        "prs": [],
+        "blocker": None,
+    }
+
+
+def _hold_lane(
+    store: Any, workspace: Path, campaign: str, lane: str
+) -> tuple[str, str, dict[str, Any]]:
+    """Make sure the lane aggregate exists and this workspace holds its State claim.
+
+    Returns ``(scope, object_id, claim)``. A claim held by another holder is refused by State
+    (``CLAIM_ACTIVE``) and reported, never forced.
+    """
+    scope = cto_state_backend.campaign_scope(campaign)
+    object_id = cto_state_backend.lane_object(lane)
+    if store.read(scope, object_id) is None:
+        made = store.put(
+            scope, object_id, "lane", _new_lane_payload(campaign, lane), label="claims-register"
+        )
+        if not made.committed:
+            raise _state_refusal("create", scope, object_id, made)
+    held = cto_state_backend.held_claim(workspace, campaign, lane)
+    if held is None:
+        taken = store.claim(scope, object_id, ttl_seconds=CLAIM_TTL_SECONDS)
+        if not taken.committed:
+            raise _state_refusal("claim", scope, object_id, taken)
+        held = {
+            "claim_id": taken.detail["claim_id"],
+            "fencing_token": taken.detail["fencing_token"],
+            "expires_at": taken.detail.get("expires_at"),
+        }
+        cto_state_backend.remember_claim(workspace, campaign, lane, held)
+    return scope, object_id, held
+
+
+def _fenced_put(
+    store: Any,
+    workspace: Path,
+    campaign: str,
+    lane: str,
+    scope: str,
+    object_id: str,
+    payload: dict[str, Any],
+    held: Mapping[str, Any],
+    label: str,
+) -> Any:
+    outcome = store.put(scope, object_id, "lane", payload, label=label, claim=held)
+    if outcome.committed or outcome.status == "unchanged":
+        return outcome
+    if "CLAIM_STALE_FENCE" in outcome.reason_codes or "CLAIM_EXPIRED" in outcome.reason_codes:
+        cto_state_backend.forget_claim(workspace, campaign, lane)
+    raise _state_refusal("transition", scope, object_id, outcome)
+
+
+def register_state(
+    store: Any,
+    workspace: Path,
+    *,
+    repo: str,
+    campaign: str,
+    session: str,
+    lane: str,
+    paths: Sequence[str],
+    pr: int | None = None,
+    state: str | None = None,
+    base: str | None = None,
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """``register`` through State: claim the lane (fenced), then write its claim row."""
+    if not paths:
+        raise ClaimsError("register needs at least one path")
+    scope, object_id, held = _hold_lane(store, workspace, campaign, lane)
+    found = store.read(scope, object_id)
+    payload = json.loads(json.dumps((found or {}).get("payload") or {}))
+    row = dict(payload.get("claim") or {"pr": None, "state": "planned"})
+    row["paths"] = sorted({_normalize_glob(p) for p in paths})
+    row["cto_session"] = canonical_session(session)
+    row["repo"] = repo
+    if base:
+        row["base"] = base
+    if pr is not None:
+        row["pr"] = pr
+    if state is not None:
+        row["state"] = state
+    elif pr is not None and row["state"] == "planned":
+        row["state"] = "published"
+    row["updated_at"] = now()
+    payload["claim"] = row
+    outcome = _fenced_put(
+        store, workspace, campaign, lane, scope, object_id, payload, held, "claims-register"
+    )
+    return _envelope(
+        "register",
+        repo,
+        campaign=campaign,
+        lane=lane,
+        claim=row,
+        state_ref=outcome.state_ref,
+        fencing_token=held["fencing_token"],
+    )
+
+
+def renew_state(
+    store: Any, workspace: Path, *, repo: str, campaign: str, lane: str
+) -> dict[str, Any]:
+    """Renew this workspace's State claim on a lane; the fence is unchanged."""
+    held = cto_state_backend.held_claim(workspace, campaign, lane)
+    if held is None:
+        raise ClaimsError(f"no State claim held on lane {lane} of {campaign}; register it first")
+    scope = cto_state_backend.campaign_scope(campaign)
+    object_id = cto_state_backend.lane_object(lane)
+    outcome = store.renew(scope, object_id, held, ttl_seconds=CLAIM_TTL_SECONDS)
+    if not outcome.committed:
+        cto_state_backend.forget_claim(workspace, campaign, lane)
+        raise _state_refusal("renew", scope, object_id, outcome)
+    held = {**held, "expires_at": outcome.detail.get("expires_at")}
+    cto_state_backend.remember_claim(workspace, campaign, lane, held)
+    return _envelope(
+        "renew",
+        repo,
+        campaign=campaign,
+        lane=lane,
+        fencing_token=held["fencing_token"],
+        expires_at=held["expires_at"],
+    )
+
+
+def release_state(
+    store: Any,
+    workspace: Path,
+    *,
+    repo: str,
+    campaign: str,
+    lane: str | None = None,
+    stood_down: Mapping[str, str] | None = None,
+    superseded_by: str | None = None,
+    reason: str | None = None,
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """``release`` through State: record the stood-down line fenced, then release the claim.
+
+    ``lane=None`` releases every lane this workspace holds a State claim on in ``campaign``.
+    The stood-down rule is the registry's: every lane not already released needs its child's
+    own ``CTO-STATUS: stood-down`` line, or nothing is written.
+    """
+    if superseded_by is not None or reason is not None:
+        raise ClaimsError(
+            "--superseded-by is a registry-comment release; it is not available on the State "
+            "backend (unset L9_CTO_STATE_BACKEND to use it)"
+        )
+    lanes = (
+        [lane] if lane is not None else sorted(cto_state_backend.held_lanes(workspace, campaign))
+    )
+    if not lanes:
+        raise ClaimsError(f"no State claim held in campaign {campaign}")
+    scope = cto_state_backend.campaign_scope(campaign)
+    rows: dict[str, tuple[str, dict[str, Any], dict[str, Any]]] = {}
+    for name in lanes:
+        object_id = cto_state_backend.lane_object(name)
+        held = cto_state_backend.held_claim(workspace, campaign, name)
+        if held is None:
+            raise ClaimsError(f"no State claim held on lane {name} of {campaign}")
+        found = store.read(scope, object_id)
+        payload = json.loads(json.dumps((found or {}).get("payload") or {}))
+        if not payload.get("claim"):
+            raise ClaimsError(f"campaign {campaign} has no lane {name} in State")
+        rows[name] = (object_id, held, payload)
+    lines = dict(stood_down or {})
+    missing = [
+        name
+        for name, (_, _, payload) in rows.items()
+        if payload["claim"]["state"] != "released" and not STOOD_DOWN.match(lines.get(name, ""))
+    ]
+    if missing:
+        raise ClaimsError(
+            "release needs each child's own `CTO-STATUS: stood-down` line; missing or not a "
+            f"stood-down line for lane(s): {', '.join(missing)}"
+        )
+    released: list[str] = []
+    for name, (object_id, held, payload) in rows.items():
+        row = payload["claim"]
+        if row["state"] != "released":
+            row["stood_down"] = lines[name].strip()
+        row["state"] = "released"
+        row["updated_at"] = now()
+        _fenced_put(
+            store, workspace, campaign, name, scope, object_id, payload, held, "claims-release"
+        )
+        freed = store.release(scope, object_id, held)
+        cto_state_backend.forget_claim(workspace, campaign, name)
+        if not freed.committed:
+            raise _state_refusal("release", scope, object_id, freed)
+        released.append(name)
+    return _envelope("release", repo, campaign=campaign, released=released)
 
 
 def _covers(cover: str, path: str) -> bool:
@@ -1659,6 +1887,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     rel.add_argument("--reason", help="why the record is superseded (with --superseded-by)")
 
+    rnw = sub.add_parser(
+        "renew",
+        help="renew this workspace's State claim on a lane (needs L9_CTO_STATE_BACKEND on)",
+    )
+    rnw.add_argument("--repo", required=True)
+    rnw.add_argument("--campaign", required=True)
+    rnw.add_argument("--cto-session", required=True)
+    rnw.add_argument("--lane", required=True)
+
     rec = sub.add_parser("records", help="read a campaign's notices, decisions, verdicts, hold")
     rec.add_argument("--repo", required=True)
     rec.add_argument("--campaign", required=True)
@@ -1774,8 +2011,22 @@ def _read_adoption(path: Path) -> Any:
 def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
     args = _parser().parse_args(argv)
     client = rest or GhRest()
+    choice = None
+    if args.command in {"register", "release", "renew"}:
+        # CTO-CLAIMS-STATE: lane claims go through State when the switch is on. Off, nothing
+        # below changes and no backend field is added (switch-off parity).
+        choice = claims_backend()
+        if not cto_state_backend.switch_on():
+            choice = None
     try:
-        if args.command == "register":
+        if choice is not None and choice.store is not None:
+            result = _state_command(args, choice.store)
+        elif args.command == "renew":
+            raise ClaimsError(
+                "renew is a State claim operation; "
+                + (choice.line if choice is not None else "L9_CTO_STATE_BACKEND is off")
+            )
+        elif args.command == "register":
             result = register(
                 client,
                 repo=args.repo,
@@ -1866,8 +2117,13 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                 base=args.base,
             )
     except ClaimsError as exc:
-        print(json.dumps(_envelope(args.command, args.repo, status="error", error=str(exc))))
+        failed = _envelope(args.command, args.repo, status="error", error=str(exc))
+        if choice is not None:
+            failed["backend"] = choice.line
+        print(json.dumps(failed))
         return 2
+    if choice is not None:
+        result["backend"] = choice.line
     print(json.dumps(result, indent=2, sort_keys=True))
     if args.command == "check":
         return {"clear": 0, "overlap": 1}.get(result["status"], 2)
@@ -1876,6 +2132,35 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
     if args.command == "gate-change":
         return 1 if result["status"] == "tightened" else 0
     return 0
+
+
+def _state_command(args: argparse.Namespace, store: Any) -> dict[str, Any]:
+    workspace = Path.cwd()
+    if args.command == "register":
+        return register_state(
+            store,
+            workspace,
+            repo=args.repo,
+            campaign=args.campaign,
+            session=args.cto_session,
+            lane=args.lane,
+            paths=args.paths,
+            pr=args.pr,
+            state=args.state,
+            base=args.base,
+        )
+    if args.command == "renew":
+        return renew_state(store, workspace, repo=args.repo, campaign=args.campaign, lane=args.lane)
+    return release_state(
+        store,
+        workspace,
+        repo=args.repo,
+        campaign=args.campaign,
+        lane=args.lane,
+        stood_down=_stood_down_args(args.stood_down, args.lane),
+        superseded_by=args.superseded_by,
+        reason=args.reason,
+    )
 
 
 def _stood_down_args(values: Sequence[str], lane: str | None) -> dict[str, str]:

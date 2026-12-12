@@ -1,0 +1,436 @@
+"""CTO-CLAIMS-STATE: cto_claims lane claims through l9-state, behind L9_CTO_STATE_BACKEND.
+
+Follow-on to CTO-STATE-BACKEND (#2041), master M-ASN-CG-36 / M-NOT-CG-41. Lane claims become
+``state.claim`` / ``state.renew`` / ``state.release`` on the lane aggregate, fenced:
+``fencing_token`` is monotonic per StateKey and a stale holder is refused ``CLAIM_STALE_FENCE``.
+With the switch off nothing changes (switch-off parity). The harness is #2041's: the same
+in-process double of l9-state's pinned published contract (``PublishedContractState`` in
+``test_cto_state_backend.py``), which validates every request and answer against the pinned
+schemas and answers only published reason codes.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from datetime import timedelta
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import jsonschema
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+
+import cto_claims  # noqa: E402
+import cto_state_backend as backend  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+
+
+def _sibling(name: str) -> ModuleType:
+    """Load a sibling test module by path (the suite runs with --import-mode=importlib)."""
+    spec = importlib.util.spec_from_file_location(f"_cg_{name}", HERE / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+CONTRACT = _sibling("test_cto_state_backend")
+REGISTRY = _sibling("test_cto_claims")
+PublishedContractState = CONTRACT.PublishedContractState
+FakeRest = REGISTRY.FakeRest
+
+REPO = "Quantum-L9/Cursor-Governance"
+CAMPAIGN = "c1"
+CTO = "session_cto"
+SCOPE = backend.campaign_scope(CAMPAIGN)
+STOOD_DOWN = "CTO-STATUS: stood-down (no unpushed work)"
+LANE_SCHEMA = json.loads((REPO_ROOT / backend.SCHEMAS["lane"]).read_text(encoding="utf-8"))
+
+
+def _now() -> str:
+    return "2026-12-12T06:00:00Z"
+
+
+@pytest.fixture
+def state() -> PublishedContractState:
+    return PublishedContractState()
+
+
+@pytest.fixture
+def store(state: PublishedContractState) -> backend.CtoStateStore:
+    return backend.CtoStateStore(state)
+
+
+def _register(store, workspace: Path, lane: str = "L1", paths=("ops/x.py",), **kw) -> dict:
+    return cto_claims.register_state(
+        store,
+        workspace,
+        repo=REPO,
+        campaign=CAMPAIGN,
+        session=CTO,
+        lane=lane,
+        paths=list(paths),
+        now=_now,
+        **kw,
+    )
+
+
+def _lane(state: PublishedContractState, lane: str = "L1") -> dict[str, Any]:
+    return state.objects[(SCOPE, backend.lane_object(lane))][-1]["payload"]
+
+
+def _actions(state: PublishedContractState) -> list[str]:
+    return [action for action, _ in state.calls]
+
+
+# ------------------------------------------------------------------ claim
+
+
+def test_register_claims_the_lane_in_state_and_writes_its_claim_row_fenced(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    result = _register(store, tmp_path, paths=["ops/b.py", "ops/a.py"], pr=7)
+
+    assert result["fencing_token"] == 1
+    assert result["grants_permission"] is False and result["advisory"] is True
+    writes = [a for a in _actions(state) if a != "state.get"]
+    assert writes == ["state.create", "state.claim", "state.transition"]
+    payload = _lane(state)
+    jsonschema.validate(payload, LANE_SCHEMA)
+    assert payload["claim"] == {
+        "paths": ["ops/a.py", "ops/b.py"],
+        "pr": 7,
+        "state": "published",
+        "cto_session": CTO,
+        "repo": REPO,
+        "updated_at": "2026-12-12T06:00:00Z",
+    }
+    transition = [r for a, r in state.calls if a == "state.transition"][-1]
+    held = backend.held_claim(tmp_path, CAMPAIGN, "L1")
+    assert held is not None
+    assert transition["claim_id"] == held["claim_id"]
+    assert transition["fencing_token"] == held["fencing_token"] == 1
+
+
+def test_a_second_register_reuses_the_held_claim_and_keeps_the_fence(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _register(store, tmp_path)
+    again = _register(store, tmp_path, paths=["ops/y.py"], state="active")
+
+    assert again["fencing_token"] == 1
+    assert _actions(state).count("state.claim") == 1
+    assert _lane(state)["claim"]["paths"] == ["ops/y.py"]
+    assert _lane(state)["claim"]["state"] == "active"
+
+
+def test_a_lane_another_holder_claims_is_refused_claim_active(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _register(store, tmp_path / "a")
+    with pytest.raises(cto_claims.ClaimsError, match="STATE_CONFLICT claim .*CLAIM_ACTIVE"):
+        _register(store, tmp_path / "b")
+    assert backend.held_claim(tmp_path / "b", CAMPAIGN, "L1") is None
+
+
+# ------------------------------------------------------------------ renew
+
+
+def test_renew_keeps_the_fence_and_moves_the_expiry(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _register(store, tmp_path)
+    before = state.claims[(SCOPE, "lane.L1")]["expires"]
+    state.now += timedelta(minutes=30)
+
+    renewed = cto_claims.renew_state(store, tmp_path, repo=REPO, campaign=CAMPAIGN, lane="L1")
+
+    assert renewed["fencing_token"] == 1
+    assert state.claims[(SCOPE, "lane.L1")]["expires"] > before
+    assert renewed["expires_at"] == backend.held_claim(tmp_path, CAMPAIGN, "L1")["expires_at"]
+
+
+def test_renew_needs_a_held_claim(store: backend.CtoStateStore, tmp_path: Path) -> None:
+    with pytest.raises(cto_claims.ClaimsError, match="no State claim held on lane L1"):
+        cto_claims.renew_state(store, tmp_path, repo=REPO, campaign=CAMPAIGN, lane="L1")
+
+
+# ------------------------------------------------------------------ stale fence
+
+
+def test_a_stale_holder_is_refused_claim_stale_fence_and_the_fence_only_grows(
+    state: PublishedContractState,
+    store: backend.CtoStateStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cto_claims, "CLAIM_TTL_SECONDS", 60)
+    old, new = tmp_path / "old", tmp_path / "new"
+    _register(store, old)
+    state.now += timedelta(hours=1)  # the old holder's claim expires unrenewed
+
+    taken = _register(store, new, paths=["ops/z.py"])
+    assert taken["fencing_token"] == 2  # highest_fence + 1, never reused
+
+    with pytest.raises(cto_claims.ClaimsError, match="CLAIM_STALE_FENCE"):
+        _register(store, old, paths=["ops/stale.py"])
+    assert backend.held_claim(old, CAMPAIGN, "L1") is None  # the stale claim is forgotten
+    assert _lane(state)["claim"]["paths"] == ["ops/z.py"]  # nothing overwritten
+
+    backend.remember_claim(old, CAMPAIGN, "L1", {"claim_id": "claim-2", "fencing_token": 1})
+    with pytest.raises(cto_claims.ClaimsError, match="STATE_CONFLICT renew .*CLAIM_STALE_FENCE"):
+        cto_claims.renew_state(store, old, repo=REPO, campaign=CAMPAIGN, lane="L1")
+
+
+def test_an_expired_claim_cannot_be_renewed(
+    state: PublishedContractState,
+    store: backend.CtoStateStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cto_claims, "CLAIM_TTL_SECONDS", 60)
+    _register(store, tmp_path)
+    state.now += timedelta(hours=1)
+    with pytest.raises(cto_claims.ClaimsError, match="CLAIM_EXPIRED"):
+        cto_claims.renew_state(store, tmp_path, repo=REPO, campaign=CAMPAIGN, lane="L1")
+    assert backend.held_claim(tmp_path, CAMPAIGN, "L1") is None
+
+
+# ------------------------------------------------------------------ release
+
+
+def test_release_records_the_stood_down_line_then_frees_the_claim(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _register(store, tmp_path)
+    with pytest.raises(cto_claims.ClaimsError, match="stood-down"):
+        cto_claims.release_state(store, tmp_path, repo=REPO, campaign=CAMPAIGN, lane="L1")
+
+    released = cto_claims.release_state(
+        store, tmp_path, repo=REPO, campaign=CAMPAIGN, lane="L1", stood_down={"L1": STOOD_DOWN}
+    )
+
+    assert released["released"] == ["L1"]
+    row = _lane(state)["claim"]
+    assert row["state"] == "released" and row["stood_down"] == STOOD_DOWN
+    jsonschema.validate(_lane(state), LANE_SCHEMA)
+    assert (SCOPE, "lane.L1") not in state.claims
+    assert backend.held_claim(tmp_path, CAMPAIGN, "L1") is None
+    assert _register(store, tmp_path)["fencing_token"] == 2  # released keeps highest_fence
+
+
+def test_release_without_a_lane_releases_every_held_lane(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _register(store, tmp_path, lane="L1")
+    _register(store, tmp_path, lane="L2", paths=["docs/b.md"])
+    released = cto_claims.release_state(
+        store,
+        tmp_path,
+        repo=REPO,
+        campaign=CAMPAIGN,
+        stood_down={"L1": STOOD_DOWN, "L2": STOOD_DOWN},
+    )
+    assert released["released"] == ["L1", "L2"]
+    assert backend.held_lanes(tmp_path, CAMPAIGN) == {}
+
+
+def test_a_supersession_release_stays_on_the_registry(
+    store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _register(store, tmp_path)
+    with pytest.raises(cto_claims.ClaimsError, match="not available on the State backend"):
+        cto_claims.release_state(
+            store,
+            tmp_path,
+            repo=REPO,
+            campaign=CAMPAIGN,
+            lane="L1",
+            superseded_by="c2",
+            reason="renamed",
+        )
+
+
+# ------------------------------------------------------------------ the tick keeps claims
+
+
+def test_the_tick_carries_the_claim_over_and_writes_the_held_lane_fenced(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _register(store, tmp_path)
+    campaign = dict(CONTRACT.CAMPAIGN)
+    choice = backend.BackendChoice("state", [], store)
+
+    unfenced = backend.sync_campaign(choice, campaign, CONTRACT._ledger())
+    assert any("CLAIM_REQUIRED" in line for line in unfenced)  # a claimed lane needs the claim
+
+    lines = backend.sync_campaign(
+        choice, campaign, CONTRACT._ledger(), held=backend.held_lanes(tmp_path, CAMPAIGN)
+    )
+    assert lines == []
+    payload = _lane(state)
+    assert payload["state"] == "working"  # the tick's own fields
+    assert payload["claim"]["paths"] == ["ops/x.py"]  # the claim row, carried over
+    jsonschema.validate(payload, LANE_SCHEMA)
+
+
+# ------------------------------------------------------------------ CLI and the switch
+
+
+def _main(argv: list[str], rest: FakeRest, capsys: pytest.CaptureFixture[str]) -> tuple[int, Any]:
+    code = cto_claims.main(argv, rest=rest)
+    out = capsys.readouterr().out
+    return code, json.loads(out)
+
+
+REGISTER = [
+    "register",
+    "--repo",
+    REPO,
+    "--campaign",
+    CAMPAIGN,
+    "--cto-session",
+    CTO,
+    "--lane",
+    "L1",
+    "--paths",
+    "ops/x.py",
+]
+
+
+def _no_state(_tenant: str) -> Any:
+    raise AssertionError("switch off must never build a State port")
+
+
+def test_switch_off_is_exactly_todays_registry_comment_claim(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(backend.SWITCH_ENV, raising=False)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", _no_state)
+
+    rest = FakeRest()
+    code, result = _main(REGISTER, rest, capsys)
+    direct = cto_claims.register(
+        FakeRest(),
+        repo=REPO,
+        campaign=CAMPAIGN,
+        session=CTO,
+        lane="L1",
+        paths=["ops/x.py"],
+        now=_now,
+    )
+
+    assert code == 0
+    assert "backend" not in result
+    expected = json.loads(json.dumps(direct))
+    for doc in (result, expected):  # register's clock default is bound at definition
+        doc["claim"].pop("updated_at")
+    assert result == expected
+    assert len(rest.docs()) == 1
+    assert not (tmp_path / backend.HELD_CLAIMS_REL).exists()
+
+
+def test_switch_off_renew_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(backend.SWITCH_ENV, raising=False)
+    monkeypatch.chdir(tmp_path)
+    argv = ["renew", "--repo", REPO, "--campaign", CAMPAIGN, "--cto-session", CTO, "--lane", "L1"]
+    code, result = _main(argv, FakeRest(), capsys)
+    assert code == 2
+    assert "L9_CTO_STATE_BACKEND is off" in result["error"]
+
+
+def test_switch_on_claims_through_state_and_names_the_backend(
+    state: PublishedContractState,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", lambda _tenant: state)
+
+    rest = FakeRest()
+    code, result = _main(REGISTER, rest, capsys)
+    assert code == 0
+    assert result["backend"] == "STATE_BACKEND state"
+    assert result["fencing_token"] == 1
+    assert rest.calls == []  # State replaces the registry comment
+    assert _lane(state)["claim"]["paths"] == ["ops/x.py"]
+
+    renew = ["renew", "--repo", REPO, "--campaign", CAMPAIGN, "--cto-session", CTO, "--lane", "L1"]
+    code, renewed = _main(renew, rest, capsys)
+    assert code == 0 and renewed["fencing_token"] == 1
+
+    release = [
+        "release",
+        "--repo",
+        REPO,
+        "--campaign",
+        CAMPAIGN,
+        "--cto-session",
+        CTO,
+        "--lane",
+        "L1",
+        "--stood-down",
+        STOOD_DOWN,
+    ]
+    code, released = _main(release, rest, capsys)
+    assert code == 0 and released["released"] == ["L1"]
+    assert (SCOPE, "lane.L1") not in state.claims
+
+
+def test_switch_on_reports_a_refusal_with_its_backend(
+    state: PublishedContractState,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv(backend.SWITCH_ENV, "on")
+    monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", lambda _tenant: state)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    monkeypatch.chdir(tmp_path / "a")
+    assert _main(REGISTER, FakeRest(), capsys)[0] == 0
+    monkeypatch.chdir(tmp_path / "b")
+    code, result = _main(REGISTER, FakeRest(), capsys)
+    assert code == 2
+    assert "CLAIM_ACTIVE" in result["error"]
+    assert result["backend"] == "STATE_BACKEND state"
+
+
+def test_switch_on_without_state_falls_back_to_the_registry_and_says_why(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def unavailable(_tenant: str) -> Any:
+        raise backend.StateUnavailable("l9-state client not installed (l9_state)")
+
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", unavailable)
+
+    rest = FakeRest()
+    code, result = _main(REGISTER, rest, capsys)
+    assert code == 0
+    assert result["backend"] == (
+        "STATE_BACKEND github (skipped state: unavailable: l9-state client not installed "
+        "(l9_state))"
+    )
+    assert len(rest.docs()) == 1  # today's registry comment carries the claim
+
+
+def test_the_claims_order_is_state_then_the_registry() -> None:
+    off = backend.resolve_claims_backend({}, _no_state)
+    assert off.name == "github" and off.store is None
+    assert off.line == "STATE_BACKEND github (skipped state: off (L9_CTO_STATE_BACKEND not set))"
+    on = backend.resolve_claims_backend({backend.SWITCH_ENV: "yes"}, PublishedContractState)
+    assert on.name == "state" and on.store is not None
