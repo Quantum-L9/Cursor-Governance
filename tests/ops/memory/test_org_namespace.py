@@ -116,6 +116,33 @@ def test_an_explicit_request_stays_the_operators_but_still_names_the_repository(
     assert context.repository == REPO
 
 
+def test_an_explicit_request_for_the_org_namespace_is_never_a_contradiction(
+    tmp_path: Path,
+) -> None:
+    """The organization namespace is every repository's: asking for it names no other repo."""
+    repo = _git(tmp_path / "a", "git@github.com:Quantum-L9/Cursor-Governance.git")
+    context = nc.resolve_namespace_context(repo, explicit=nc.ORG_NAMESPACE, env={})
+    assert context.method == nc.METHOD_EXPLICIT
+    assert context.write_namespace_hint == nc.ORG_NAMESPACE
+    assert not any("contradicts" in w for w in context.warnings)
+    assert context.repository == REPO
+    # The old per-repository namespace stays readable, as without the request.
+    assert context.legacy_namespace == "cursor-governance"
+    assert "cursor-governance" in context.read_namespace_hints
+    # The same request through the environment resolves identically.
+    from_env = nc.resolve_namespace_context(repo, env={nc.ENV_NAMESPACE_REQUEST: nc.ORG_NAMESPACE})
+    assert from_env.write_namespace_hint == nc.ORG_NAMESPACE
+
+
+def test_a_request_for_another_repositorys_namespace_is_still_a_contradiction(
+    tmp_path: Path,
+) -> None:
+    repo = _git(tmp_path / "a", "git@github.com:Quantum-L9/Cursor-Governance.git")
+    context = nc.resolve_namespace_context(repo, explicit="pr-repair", env={})
+    assert context.write_namespace_hint is None
+    assert any("contradicts" in w for w in context.warnings)
+
+
 def test_selected_roots_are_told_apart_by_repository_not_namespace(tmp_path: Path) -> None:
     clone = _git(tmp_path / "Cursor-Governance", "https://github.com/Quantum-L9/Cursor-Governance")
     worktree = tmp_path / "Cursor-Governance-wt"
