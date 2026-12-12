@@ -1,7 +1,7 @@
 {
   "claim": "declared semantic compilation executed against exact inputs and profile",
   "diagnostics": [],
-  "exact_subject_ref": "l9.projection/cursor-governance-operating-plane@2#l9.source/vocabulary@1",
+  "exact_subject_ref": "l9.projection/cursor-governance-operating-plane@3#l9.source/vocabulary@1",
   "governing_coordinates": {
     "artifact_schema": {
       "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
@@ -9,12 +9,12 @@
       "ref": "l9.schema/projection-artifact@1"
     },
     "compiler_contract": {
-      "digest": "sha256:e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c",
+      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
       "path": "semantics/compiler_contract.yaml",
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:4bc1b66fc5e0fc7084ff7be5e601f5390df32b87cbece63224832f3d9afb49e4",
+      "digest": "sha256:24d04e4e8902b763ad8d8d2ee151a6c0d30e5073e856160691822584ae595fa5",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -24,7 +24,7 @@
       "ref": "l9.compiler/projection-engine@1"
     },
     "profile_catalog": {
-      "digest": "sha256:5cf0522af4ffc2c10dc69828aed925f9b3023997586c80c0755fb4e8070788df",
+      "digest": "sha256:0ec84c17171e2a73ce978eafceaa016e64394bce1a42635e1ac1f5e5e4078382",
       "path": "semantics/projection_profiles.yaml",
       "ref": "l9.projection-profile-catalog/global@1"
     },
@@ -34,41 +34,41 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+    "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea",
     "selector_model": {
       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
       "path": "semantics/selector_model.yaml",
       "ref": "l9.selector-model/global@1"
     },
     "source_registry": {
-      "digest": "sha256:28038459d4201ba391f01ac16802195245aac939efb3c34f4ac9e71098528dfe",
+      "digest": "sha256:14aad6d2efa45010b062d576a1835c83c510a565f4b8ebd2f07827e56bfc6661",
       "path": "semantics/canonical_sources.yaml",
       "ref": "l9.canonical-sources/global@1"
     }
   },
   "inputs": [
     {
-      "digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
+      "digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
       "path": "semantics/vocabulary.yaml",
       "ref": "l9.source/vocabulary@1",
-      "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+      "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea"
     }
   ],
   "operation": "projection",
   "output": {
-    "digest": "sha256:438d60db9e0f861c2c316e2b3a27bea016658b2c5bac61915d28f30432d1df79",
-    "ref": "l9.projection/cursor-governance-operating-plane@2#l9.source/vocabulary@1"
+    "digest": "sha256:6d923e533ba30c7097c3987e793a1ed3dcac3e8bee21e0b538e6b1534b8e49ed",
+    "ref": "l9.projection/cursor-governance-operating-plane@3#l9.source/vocabulary@1"
   },
   "producer_identity": {
     "compiler": "l9-semantic-compiler",
     "version": "0.10.0"
   },
   "profile": {
-    "digest": "sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8",
-    "ref": "l9.projection/cursor-governance-operating-plane@2"
+    "digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
+    "ref": "l9.projection/cursor-governance-operating-plane@3"
   },
-  "receipt_digest": "sha256:b0beb934df79e2e6ccb94c5454b9371da0642132bd3efd8ef1bc5360d07f83b1",
-  "receipt_identity": "l9.receipt-instance/2cd93d26b6db68947dadf39456c198e1f8d7a4bcc9df77f83c96bf736337e17d",
+  "receipt_digest": "sha256:ae9201a983f614ba182d1b43f529ca7bc11e958df18c8ae041931f7ec5a981e4",
+  "receipt_identity": "l9.receipt-instance/01b189e2020dce74c389b390e65a54d1bd148908724a77a4f71d0e651d30fd98",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -91,8 +91,8 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:c922d0f7858608ce05dc37dbc7657f82e6df0218168732935b79ec785ff7a6f3",
-        "path": "l9.projection_cursor-governance-operating-plane_2/l9.source_vocabulary_1.projection.json",
+        "content_digest": "sha256:9bd0ecea759d817564d70f544f44757c02edf9dfabc7e3a8ac8d9208fcea07ba",
+        "path": "l9.projection_cursor-governance-operating-plane_3/l9.source_vocabulary_1.projection.json",
         "status": "pass"
       },
       "envelope_schema": {
@@ -104,30 +104,30 @@
         "status": "pass"
       },
       "payload_schema": {
-        "schema": "l9.projection.cursor-governance-operating-plane/v2",
+        "schema": "l9.projection.cursor-governance-operating-plane/v3",
         "schema_artifact": {
-          "digest": "sha256:6eae83e1a73e32e8d1ba709b0bfcf9c10d896d29ff7f1ca4d75aa41bf4219049",
-          "path": "semantics/cursor_governance_operating_plane_v2_projection.schema.yaml",
-          "ref": "l9.schema/cursor-governance-operating-plane-v2-projection@1"
+          "digest": "sha256:e753e133e8c8cde9d8af2451112538c691cb337b838b311c009a9cdbea3326e8",
+          "path": "semantics/cursor_governance_operating_plane_v3_projection.schema.yaml",
+          "ref": "l9.schema/cursor-governance-operating-plane-v3-projection@1"
         },
         "status": "pass"
       },
       "profile_currentness": {
-        "digest": "sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8",
-        "ref": "l9.projection/cursor-governance-operating-plane@2",
+        "digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
+        "ref": "l9.projection/cursor-governance-operating-plane@3",
         "status": "pass"
       },
       "projection_digest": {
-        "digest": "sha256:438d60db9e0f861c2c316e2b3a27bea016658b2c5bac61915d28f30432d1df79",
+        "digest": "sha256:6d923e533ba30c7097c3987e793a1ed3dcac3e8bee21e0b538e6b1534b8e49ed",
         "status": "pass"
       },
       "selection_equivalence": {
-        "selectors": 15,
+        "selectors": 18,
         "status": "pass"
       },
       "source_currentness": {
-        "digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
-        "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+        "digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
+        "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea",
         "status": "pass"
       },
       "source_identity": {
@@ -137,23 +137,10 @@
         "status": "pass"
       },
       "successor_of": {
-        "breaking_major": true,
-        "predecessor": "l9.projection/cursor-governance-operating-plane@1",
-        "predecessor_digest": "sha256:8f929f68ac9ec4c45571ebd8f3642aa6e59baba2a671bec2ca1570595b80b4e9",
-        "removed_selections": [
-          {
-            "selector": "$.published_profiles[*].id",
-            "source_class": "conformance_profiles"
-          },
-          {
-            "selector": "$.published_profiles[*].digest",
-            "source_class": "conformance_profiles"
-          },
-          {
-            "selector": "$.published_profiles[*].status",
-            "source_class": "conformance_profiles"
-          }
-        ],
+        "breaking_major": false,
+        "predecessor": "l9.projection/cursor-governance-operating-plane@2",
+        "predecessor_digest": "sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8",
+        "removed_selections": [],
         "rule": "PROJECTION-014",
         "status": "pass"
       }
@@ -232,6 +219,21 @@
       {
         "records_lacking_selection": [],
         "selector": "$.terms.requirement",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.terms.decision_resolution_class",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.terms.material_decision_escalation",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.terms.bounded_replanning",
         "status": "resolved"
       }
     ],
