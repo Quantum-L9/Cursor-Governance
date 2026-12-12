@@ -440,7 +440,7 @@ def failed_report(host: str, exc: BaseException) -> dict[str, Any]:
         "fail_open": True,
         "reason": f"HOST_BINDING_ERROR: {type(exc).__name__}: {exc}",
         "default": {
-            "ref": "l9.projection/cursor-governance-operating-plane@2",
+            "ref": "l9.projection/cursor-governance-operating-plane@3",
             "status": "NOT_BOUND",
             "reason": f"HOST_BINDING_ERROR: {type(exc).__name__}",
         },
