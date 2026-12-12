@@ -345,3 +345,68 @@ def test_a_hosted_write_refused_as_unauthorized_carries_the_error_type(
     assert result.refused
     assert result.error_type == "AuthorizationError"
     assert "-32010" in (result.reason or "")
+
+
+# --- every relay entry names its repository (Memory ADR-111) ----------------------------------
+
+
+def _relay_client() -> cpc.MemoryControlPlaneClient:
+    """A client with only what ``_enqueue`` touches; the outcome is not under test."""
+
+    client = cpc.MemoryControlPlaneClient.__new__(cpc.MemoryControlPlaneClient)
+    client.surface = "claude-session-end"  # type: ignore[attr-defined]
+    client.envelope = None  # type: ignore[attr-defined]
+    client._records_committed = 0  # type: ignore[attr-defined]
+    client._outcome = lambda *_a, **_k: None  # type: ignore[method-assign,assignment]
+    return client
+
+
+def _candidate() -> dict[str, Any]:
+    return {"source": {"namespace": nc.ORG_NAMESPACE}, "knowledge": {"primary_class": "episodic"}}
+
+
+@pytest.mark.parametrize(
+    ("operation", "arguments"),
+    [
+        ("write", {"namespace": nc.ORG_NAMESPACE, "content": "x", "memory_class": "meta"}),
+        ("close", {"namespace": nc.ORG_NAMESPACE, "summary": "s"}),
+        ("ingest_candidate", {"candidate": _candidate()}),
+    ],
+)
+def test_every_relay_entry_carries_the_repository(
+    tmp_path: Path, operation: str, arguments: dict[str, Any]
+) -> None:
+    from ops.memory import relay
+
+    repo = _git(tmp_path / "a", "git@github.com:Quantum-L9/Cursor-Governance.git")
+    _relay_client()._enqueue(
+        operation, workspace=str(repo), arguments=arguments, namespaces=(nc.ORG_NAMESPACE,)
+    )
+    (entry,) = relay.pending(repo)
+    sent = entry["arguments"]
+    named = sent["candidate"]["source"] if operation == "ingest_candidate" else sent
+    assert named["repository"] == REPO
+
+
+def test_a_relay_entry_that_names_its_repository_is_not_rewritten(tmp_path: Path) -> None:
+    from ops.memory import relay
+
+    repo = _git(tmp_path / "a", "git@github.com:Quantum-L9/Cursor-Governance.git")
+    _relay_client()._enqueue(
+        "write",
+        workspace=str(repo),
+        arguments={"namespace": nc.ORG_NAMESPACE, "content": "x", "repository": "A/b"},
+        namespaces=(nc.ORG_NAMESPACE,),
+    )
+    assert relay.pending(repo)[0]["arguments"]["repository"] == "A/b"
+
+
+def test_the_drain_stamps_a_parked_candidate_too(tmp_path: Path) -> None:
+    repo = _git(tmp_path / "a", "git@github.com:Quantum-L9/Cursor-Governance.git")
+    entry = {"arguments": {"candidate": _candidate()}}
+    stamped = hht._with_repository("ingest_candidate", entry, repo)
+    assert stamped["candidate"]["source"]["repository"] == REPO
+    # Nothing resolvable: nothing guessed.
+    assert hht._with_repository("ingest_candidate", entry, _git(tmp_path / "b", None)) == (
+        entry["arguments"]
+    )

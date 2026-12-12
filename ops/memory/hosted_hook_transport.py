@@ -986,13 +986,46 @@ def _with_repository(
     hosted door's refusal is the verdict.
     """
 
-    arguments = entry.get("arguments") or {}
-    if operation not in {"write", "close"} or arguments.get("repository"):
-        return arguments
+    return stamp_repository(operation, entry.get("arguments") or {}, workspace)
+
+
+def stamp_repository(
+    operation: str, arguments: Mapping[str, Any], workspace: str | Path
+) -> Mapping[str, Any]:
+    """``arguments`` naming their repository (Memory ADR-111), resolved from ``workspace``.
+
+    ``write`` and ``close`` carry ``repository`` at the top level. A governed candidate
+    (``ingest_candidate``) carries it as ``candidate.source.repository``. A value already
+    present is never rewritten, and an unresolvable repository is never guessed: the
+    arguments are returned as they were and the hosted door's refusal is the verdict.
+    Used by the relay outbox at enqueue and by the drain, so no relay entry leaves this
+    client without it.
+    """
+
+    if operation in {"write", "close"}:
+        if arguments.get("repository"):
+            return arguments
+        repository = _workspace_repository(workspace)
+        return {**arguments, "repository": repository} if repository else arguments
+    if operation == "ingest_candidate":
+        candidate = arguments.get("candidate")
+        if not isinstance(candidate, Mapping):
+            return arguments
+        source = candidate.get("source")
+        if not isinstance(source, Mapping) or source.get("repository"):
+            return arguments
+        repository = _workspace_repository(workspace)
+        if not repository:
+            return arguments
+        stamped = {**candidate, "source": {**source, "repository": repository}}
+        return {**arguments, "candidate": stamped}
+    return arguments
+
+
+def _workspace_repository(workspace: str | Path) -> str | None:
     from ops.memory.namespace_context import resolve_namespace_context  # noqa: PLC0415
 
-    repository = resolve_namespace_context(workspace).repository
-    return {**arguments, "repository": repository} if repository else arguments
+    return resolve_namespace_context(workspace).repository
 
 
 def _record_attempt(state_path: Path, moment: datetime) -> None:

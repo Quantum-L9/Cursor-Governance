@@ -495,7 +495,11 @@ class MemoryControlPlaneClient:
         """Queue one record in the relay outbox; ``RELAYED`` (never ``OK``)."""
 
         from ops.memory import relay
+        from ops.memory.hosted_hook_transport import stamp_repository
 
+        # Every relay entry names its repository (Memory ADR-111): one organization
+        # namespace holds every repository, so a record without it is refused for good.
+        arguments = dict(stamp_repository(operation, arguments, workspace))
         try:
             entry = relay.enqueue(
                 workspace,
