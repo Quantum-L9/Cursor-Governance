@@ -317,71 +317,11 @@ def test_the_cli_refuses_an_unpublished_spec(
 
 # --- audit_verdict: a verdict must cite its published lane spec -----------------------------
 
-import json  # noqa: E402
-import re  # noqa: E402
-
 import audit_verdict as av  # noqa: E402
 
 HEAD = "a" * 40
 SPEC_SHA = "e" * 40
 PR = 7
-
-# --- verified skill evidence for accepted PASS fixtures (CTO REMEDIATE 1920) -------------------
-# A PASS is accepted only with verified l9-pr-audit skill evidence. No genuine bundle can conclude
-# NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted, so these PASS fixtures cite a
-# marked synthetic NO_FINDINGS document. Only that marked document skips the skill's re-derivation;
-# presence, digest, subject and outcome are still checked. Removal trigger: F-AUD-DCB admitted.
-SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
-EVIDENCE_COMMIT = "9" * 40
-EVIDENCE_DIGEST = "8" * 64
-_SYNTHETIC_PATH = re.compile(r"evidence/pr-(?P<pr>[0-9]+)/(?P<head>[0-9a-f]{40})/swarm-audit\.json")
-
-
-def _evidence_line(pr: int, head: str) -> str:
-    return (
-        f"Audit evidence: {GH}:evidence/pr-{pr}/{head}/swarm-audit.json@{EVIDENCE_COMMIT} "
-        f"sha256:{EVIDENCE_DIGEST}"
-    )
-
-
-class _SyntheticOrigin:
-    def __init__(self, fallback: object) -> None:
-        self.fallback = fallback
-
-    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
-        match = _SYNTHETIC_PATH.fullmatch(path)
-        if sha == EVIDENCE_COMMIT and match:
-            return json.dumps(
-                {
-                    "fixture": SYNTHETIC_MARK,
-                    "repository": repo,
-                    "pr_number": int(match["pr"]),
-                    "head_sha": match["head"],
-                    "evidence_binding": {"files": {}, "digest": EVIDENCE_DIGEST},
-                    "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
-                }
-            ).encode()
-        return None if self.fallback is None else self.fallback.file_bytes(repo, sha, path)
-
-
-@pytest.fixture(autouse=True)
-def _synthetic_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
-    real_skill = av._swarm_audit()
-
-    class Skill:
-        @staticmethod
-        def verify(root: Path) -> list[str]:
-            doc = json.loads((root / "swarm-audit.json").read_text())
-            return [] if doc.get("fixture") == SYNTHETIC_MARK else real_skill.verify(root)
-
-    def reader_for(client: object, reader: object) -> object:
-        fallback = reader if reader is not None else client
-        return _SyntheticOrigin(
-            fallback if callable(getattr(fallback, "file_bytes", None)) else None
-        )
-
-    monkeypatch.setattr(av, "_reader_for", reader_for)
-    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
 
 
 class VerdictOrigin(FakeOrigin):
@@ -401,7 +341,7 @@ class VerdictOrigin(FakeOrigin):
 def _verdict_comment(spec_line: str | None) -> dict:
     body = (
         f"AUDIT PASS {GH}#{PR}@{HEAD}\n\nAuditor: session_auditorEXAMPLE\n"
-        f"Required CI at {HEAD}: 6/6 success\n{_evidence_line(PR, HEAD)}\n"
+        f"Required CI at {HEAD}: 6/6 success\n"
     )
     if spec_line is not None:
         body += f"{spec_line}\n"

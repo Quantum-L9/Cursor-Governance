@@ -33,15 +33,11 @@ av = _harness.av
 GH, PR, HEAD, OTHER = _harness.GH, _harness.PR, _harness.HEAD, _harness.OTHER
 _comment, _verdict, FakeClient = _harness._comment, _harness._verdict, _harness.FakeClient
 AUDITOR = _harness.AUDITOR
-# CNV-25 fixture-only exception (CTO REMEDIATE 1920): a PASS is accepted only with verified skill
-# evidence, so the PASS fixture cites the harness's synthetic NO_FINDINGS evidence and the
-# harness's synthetic-evidence fixture is bound here. Removal trigger: F-AUD-DCB admitted.
-_synthetic_skill_evidence = _harness._synthetic_skill_evidence
 
 
 def _with_pass_first(first_line: str) -> list[dict]:
     return [
-        _comment(_verdict("PASS", extra=_harness.ACCEPT), cid=101, at="2030-01-01T00:00:00Z"),
+        _comment(_verdict("PASS"), cid=101, at="2030-01-01T00:00:00Z"),
         _comment(f"{first_line}\n\nAuditor: {AUDITOR}\n", cid=102, at="2030-01-01T01:00:00Z"),
     ]
 
