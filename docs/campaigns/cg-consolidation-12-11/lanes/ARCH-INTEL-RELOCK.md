@@ -110,6 +110,49 @@ git show <V3571_ADMISSION_SHA>:semantics/technology_capabilities.yaml | grep -nE
 python .claude/skills/l9-projection-admission/scripts/verify_admission_evidence.py --release v3.57.1        # (b) subject_digest sha256:8acd5418…
 ```
 
+## Staged against the v3.57.1 candidate (2026-12-12, CTO directive M-DIR-CG-304)
+
+The operator authorized the v3.57.0 → v3.60.0 admissions; Foundation is running them in order. Before the admission commit exists, this lane reproduced the blocked composition and proved the candidate removes the collision. The runs used the sanctioned producer with the lock's own compiler (`Quantum-L9/l9-semantic-compiler-engine@eeac5d28`, on its protected main, installed from `git archive` into a scratch venv as the trusted replay installs it). Output went to scratch only; nothing under `generated/` was written.
+
+| `.github` revision | What it is | Producer result |
+|---|---|---|
+| `acbd296b` | the lock's current pin | exit 3, `AMBIGUOUS_SEMANTICS` |
+| `ab016910` | `.github` main at staging time (v3.57.0) | exit 3, `AMBIGUOUS_SEMANTICS` |
+| `5deb188a` | v3.57.1 candidate, `.github` #396 head (merges #385 head `4837da9`); `semantics` tree `4c74cd0c` | exit 0, bundle written |
+
+**The collision.** Id `gate-sdk` is asserted by two sources with different content: `technology_capabilities` (`$.technologies[4]`, the transport technology) and `repository_registry` (`$.repositories[38]`, the repository). The compiler refuses (criterion `semantic_conflict`, "two sources assert one semantic identity with different content"). Because the lock's own pin already fails, any regeneration of this bundle fails the trusted replay. That is the failure #2030 and #2011 hit.
+
+**Gone at the candidate.** v3.57.1 renames the technology to `gate-sdk-transport`, in `technology_capabilities` and in `binding_catalog`'s `transport_technology`. Only the repository keeps `gate-sdk`.
+
+- The candidate's `technology_capabilities` projection carries `gate-sdk-transport`.
+- The bare `"gate-sdk"` survives only in the `repository_registry` projection.
+
+**What the candidate bundle changes.**
+
+- **Projection and composition profile digests:** unchanged (`sha256:f4dfd059…`, `sha256:7b40fe35…`), so no binding coordinate or admission decision changes.
+- **Content:** `composed.json` and four projections: `artifact_model`, `binding_catalog`, `technology_capabilities` and `vocabulary`.
+- **Lock and receipts:** they change because they embed the authority revision.
+
+Content digests (sha256, first 16 hex characters) at the candidate:
+
+| File | Digest |
+|---|---|
+| `composed.json` | `536072a9a2b6bef4` |
+| `projections/artifact_model.projection.json` | `96401dc1b079da60` |
+| `projections/binding_catalog.projection.json` | `3b278b538f94be17` |
+| `projections/technology_capabilities.projection.json` | `dff82e939ec69b74` |
+| `projections/vocabulary.projection.json` | `63b35e57c5c8fa89` |
+
+**Consumers.** No live Cursor-Governance code names the old technology id. Every other `gate-sdk` hit on main is one of these:
+
+- the `gate-sdk` repository;
+- the memory group `gate-sdk` in `ops/graphiti/group_registry.yaml`;
+- historical docs.
+
+Adopting the new identity is therefore the bundle regeneration alone.
+
+**Why the candidate output is not committed.** Pinned to `5deb188a`, which is not on `.github` main, both the bundle verifier and the trusted replay (the `authority_trusted` gate) would refuse it. The admission commit carries the same `semantics` tree (check (a)). So regenerating at it should reproduce these content digests, with only revision strings changed in the lock, the receipts and the composed receipt. Comparing against the table above is the swap's first check.
+
 ## Still to run, after admission
 
 Run from this lane's worktree. `<ADMITTED>` is `<V3571_ADMISSION_SHA>` from the pin spec above, once it passes checks (a) through (d).
