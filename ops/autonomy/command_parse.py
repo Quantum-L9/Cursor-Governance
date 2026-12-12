@@ -382,6 +382,94 @@ def segment_words(segment: str) -> list[str]:
         return segment.split()
 
 
+#: Shell redirection operators, longest first so ``>>`` is never read as ``>``.
+_REDIRECTION_OPERATORS = (
+    "&>>",
+    "&>",
+    "<<<",
+    "<<-",
+    "<<",
+    ">>",
+    ">|",
+    ">&",
+    "<&",
+    "<>",
+    ">",
+    "<",
+)
+
+
+def _redirection(raw: str) -> tuple[bool, bool]:
+    """(is a redirection, its target is the next word) for one unquoted raw token.
+
+    ``2>&1``, ``>/dev/null``, ``&>log`` and ``<<EOF`` carry their target; a bare
+    ``>``, ``2>`` or ``<<`` takes the next word as its target. A token that starts
+    with a quote is an argument, whatever it contains.
+    """
+    index = 0
+    while index < len(raw) and raw[index].isdigit():
+        index += 1
+    rest = raw[index:]
+    if not index and rest.startswith(("<(", ">(")):
+        return False, False  # process substitution is an argument
+    for operator in _REDIRECTION_OPERATORS:
+        if rest.startswith(operator):
+            if operator.startswith("&") and index:
+                return False, False  # `2&>` is not a redirection form
+            return True, rest == operator
+    return False, False
+
+
+def _join_argv(words: list[str]) -> str:
+    """``shlex.join`` that leaves a redirection unquoted, so it stays a redirection.
+
+    ``unwrap_command`` re-joins each command it peels. ``shlex.join`` quoted ``2>&1``
+    into the argument ``'2>&1'``, and every gate reading the peeled form saw it as one:
+    the push classifier took it for a refspec and refused a fast-forward as a
+    force-push (issues #1688, #1769, #1777, #1784, #1820). Words were already
+    unquoted by ``shlex.split``, so a quoted ``">"`` comes back as a redirection too:
+    the peeled form then judges a write it does not make, never the reverse.
+    """
+    return " ".join(word if _redirection(word)[0] else shlex.quote(word) for word in words)
+
+
+def argv_words(segment: str) -> list[str]:
+    """The argv a segment executes: ``segment_words`` without its shell redirections.
+
+    The shell applies a redirection (``2>&1``, ``> out``, ``<<EOF``) to the command and
+    never passes it as an argument, so a parser that reads arguments (a push refspec,
+    a flag) must not see one (issues #1688, #1769, #1777, #1784, #1820: ``git push origin
+    HEAD:x 2>&1`` was judged with ``2>&1`` as a refspec). This is argument parsing only:
+    a redirection's own write is judged by the gates that read redirections, which keep
+    ``segment_words``. A quoted token is an argument; an unreadable segment falls back
+    to ``segment_words`` unchanged.
+    """
+    try:
+        lexer = shlex.shlex(segment, posix=False)
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        raw_tokens = list(lexer)
+    except ValueError:
+        return segment_words(segment)
+    if not any(_redirection(raw)[0] for raw in raw_tokens):
+        return segment_words(segment)  # nothing to remove: byte-identical to before
+    words: list[str] = []
+    skip_target = False
+    for raw in raw_tokens:
+        if skip_target:
+            skip_target = False
+            continue
+        is_redirection, takes_next = _redirection(raw)
+        if is_redirection:
+            skip_target = takes_next
+            continue
+        try:
+            words.append("".join(shlex.split(raw)))
+        except ValueError:
+            return segment_words(segment)
+    return words
+
+
 def segment_head(segment: str) -> str | None:
     """First command word of a segment, skipping env-assignment prefixes."""
     words = segment_words(segment)
@@ -939,7 +1027,7 @@ def _unwrap_text(
             continue
         if words:
             # The shell runs `'make' test` and `\make test` as `make test` (class D).
-            out.append(shlex.join(words))
+            out.append(_join_argv(words))
         opener = _HEREDOC_OPEN_RE.search(segment)
         stdin = bodies.pop(opener.group(2), None) if opener else None
         if words and PurePosixPath(words[0]).name == "at" and index:
@@ -1049,12 +1137,12 @@ def _peel(
                 break
             if name == "find":
                 for argv in _find_exec_argvs(words):
-                    out.append(shlex.join(argv))
+                    out.append(_join_argv(argv))
                     _peel(argv, depth, max_depth, out, problems, scan=False)
                 break
             inner = _command_behind_data_head(name, words)
             if inner:
-                out.append(shlex.join(inner))
+                out.append(_join_argv(inner))
                 _peel(inner, depth, max_depth, out, problems, scan=False)
                 break
             if name == "at" and stdin:
@@ -1080,7 +1168,7 @@ def _peel(
         problems.append(f"more than {_UNWRAP_MAX_PEELS} wrapper words")
         return
     if peeled and words:
-        out.append(shlex.join([*assigns, *words]))
+        out.append(_join_argv([*assigns, *words]))
 
 
 #: Keywords that may open a command string; what follows them is the command.
@@ -1154,7 +1242,7 @@ def _scan_words(
         if word.startswith("-"):
             continue
         candidate = words[index:]
-        out.append(shlex.join(candidate))
+        out.append(_join_argv(candidate))
         _peel(candidate, depth, max_depth, out, problems, scan=False)
 
 
