@@ -199,7 +199,17 @@ def test_existing_destination_is_refused(subject: Subject, tmp_path: Path) -> No
 def test_trusted_workflow_reads_pull_requests_only_as_data() -> None:
     workflow = yaml.safe_load(TRUSTED.read_text())
     triggers = workflow[True] if True in workflow else workflow["on"]
-    assert "pull_request" not in triggers, "a pull_request trigger would run PR-controlled code"
+    # TRUSTED-REPLAY-TRIGGER (master ruling M-ANS-CG-117): pull_request replaces
+    # pull_request_target, whose runs all ended in startup_failure from 2026-12-03. A fork
+    # pull request must run no job, so no fork code ever meets GH_TOKEN.
+    assert "pull_request_target" not in triggers
+    same_repo = "github.event.pull_request.head.repo.full_name == github.repository"
+    replay_if = " ".join(str(workflow["jobs"]["replay"].get("if", "")).split())
+    assert same_repo in replay_if, "replay must skip fork pull requests"
+    # M-ANS-CG-228: the status job never runs on pull_request, so no fork or same-repository
+    # pull request ever posts the attestation's commit status.
+    status_if = " ".join(str(workflow["jobs"]["status"].get("if", "")).split())
+    assert "github.event_name != 'pull_request'" in status_if
     text = TRUSTED.read_text()
     assert "tar -x" not in text and "git archive" not in text
     assert "tools/authority/extract_bundle_data.py" in text
@@ -229,9 +239,22 @@ def test_trusted_workflow_holds_no_repository_publication_authority() -> None:
     """Replay attests; repository changes publish only through the Cursor-Governance SSOT."""
     workflow = yaml.safe_load(TRUSTED.read_text())
     triggers = workflow[True] if True in workflow else workflow["on"]
-    assert set(triggers) == {"pull_request_target", "push", "workflow_dispatch"}
+    assert set(triggers) == {"pull_request", "push", "workflow_dispatch"}
     assert set(triggers["workflow_dispatch"]["inputs"]) == {"subject_pr"}
     assert set(workflow["jobs"]) == {"replay", "status"}
+    # TRUSTED-REPLAY-TRIGGER: a fork pull request runs no job, and the driver is never the
+    # pull request's merge commit (github.sha on pull_request).
+    same_repo = "github.event.pull_request.head.repo.full_name == github.repository"
+    assert same_repo in " ".join(str(workflow["jobs"]["replay"].get("if", "")).split())
+    checkout = next(
+        step
+        for step in workflow["jobs"]["replay"]["steps"]
+        if step.get("with", {}).get("path") == "trusted"
+    )
+    assert checkout["with"]["ref"] == (
+        "${{ github.event_name == 'pull_request' && "
+        "github.event.repository.default_branch || github.sha }}"
+    )
     assert workflow["permissions"] == {}
     for name, job in workflow["jobs"].items():
         granted = {scope for scope, level in job["permissions"].items() if level == "write"}
@@ -245,3 +268,48 @@ def test_trusted_workflow_holds_no_repository_publication_authority() -> None:
         "pulls --method POST",
     ):
         assert forbidden not in text, forbidden
+
+
+# --- Master ruling M-ANS-CG-228 (audit F03): a pull_request run is advisory -----------------
+# Under pull_request the definition comes from the pull request, so its verdict is never the
+# attestation. The authoritative attestation is the push-to-main run.
+
+REPLAY_STATUS_CONTEXT = "l9/projection-bundle-trusted-replay"
+NAMED_STATUS_CONSUMERS = ("ops/autonomy/merge_policy.py", "ops/autonomy/pr_board.py")
+CODE_ROOTS = ("ops", "skills", "tools", "autonomy", "environment")
+
+
+def test_trusted_replay_pull_request_run_posts_no_commit_status() -> None:
+    jobs = yaml.safe_load(TRUSTED.read_text())["jobs"]
+    status_if = " ".join(str(jobs["status"].get("if", "")).split())
+    assert "github.event_name != 'pull_request'" in status_if, status_if
+    writers = {
+        name
+        for name, job in jobs.items()
+        if (job.get("permissions") or {}).get("statuses") == "write"
+    }
+    assert writers == {"status"}, writers
+    replay_steps = " ".join(str(step) for step in jobs["replay"]["steps"])
+    assert "/statuses/" not in replay_steps, "the replay job must post no commit status"
+
+
+def test_merge_policy_pr_board_and_admission_consume_no_replay_status() -> None:
+    listed = subprocess.run(
+        ["git", "-C", str(REPO), "ls-files", "--", *CODE_ROOTS],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    code = [
+        path
+        for path in listed
+        if path.endswith(".py") and "/tests/" not in f"/{path}" and "/test_" not in f"/{path}"
+    ]
+    for consumer in NAMED_STATUS_CONSUMERS:
+        assert consumer in code, f"{consumer} must exist and be scanned"
+    consumers = [
+        path
+        for path in code
+        if REPLAY_STATUS_CONTEXT in (REPO / path).read_text(encoding="utf-8", errors="replace")
+    ]
+    assert consumers == [], consumers
