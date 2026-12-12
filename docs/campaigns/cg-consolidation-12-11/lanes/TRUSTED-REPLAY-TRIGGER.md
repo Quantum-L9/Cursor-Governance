@@ -59,9 +59,10 @@ The ruling replaces the trade-off above. "There is no trust model for same-repos
   appears only as its own `replay (…)` check runs. Those are advisory.
 - The authoritative attestation is the push-to-main run, whose definition comes from the
   protected default branch.
-- New test `tests/ops/scripts/test_trusted_replay_pr_run_advisory.py`:
-  - `test_pull_request_run_posts_no_commit_status`: the status job excludes `pull_request`, it is
-    the only `statuses: write` job, and `replay` posts no status.
+- New tests in `tests/test_extract_bundle_data.py` (already in this PR's footprint and collected
+  by the required check):
+  - `test_trusted_replay_pull_request_run_posts_no_commit_status`: the status job excludes
+    `pull_request`, it is the only `statuses: write` job, and `replay` posts no status.
   - `test_merge_policy_pr_board_and_admission_consume_no_replay_status`: `ops/autonomy/merge_policy.py`,
     `ops/autonomy/pr_board.py` and every tracked non-test Python module under `ops/`, `skills/`,
     `tools/`, `autonomy/` and `environment/` (admission and binding verifiers included) contain no
