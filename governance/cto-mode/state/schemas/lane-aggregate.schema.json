@@ -43,6 +43,26 @@
         "what": { "type": "string", "minLength": 1 },
         "owner": { "type": "string", "minLength": 1 }
       }
+    },
+    "claim": {
+      "description": "The lane's claim when L9_CTO_STATE_BACKEND is on (CTO-CLAIMS-STATE): the same row the GitHub registry comment holds per lane (governance/cto-mode/schemas/claims.schema.json lanes[]), written by ops/autonomy/cto_claims.py under the State claim on this aggregate. The tick carries it over unchanged.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["paths", "pr", "state", "cto_session", "repo", "updated_at"],
+      "properties": {
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "pr": { "type": ["integer", "null"], "minimum": 1 },
+        "state": { "enum": ["planned", "active", "published", "merged", "released"] },
+        "cto_session": { "type": "string", "minLength": 1 },
+        "repo": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" },
+        "base": { "type": "string", "minLength": 1 },
+        "stood_down": { "type": "string", "pattern": "^\\s*CTO-STATUS:\\s*stood-down\\b" },
+        "updated_at": { "type": "string", "minLength": 1 }
+      }
     }
   }
 }
