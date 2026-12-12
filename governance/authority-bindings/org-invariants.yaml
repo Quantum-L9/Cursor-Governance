@@ -57,3 +57,13 @@ roles:
     must_not:
       - author organization policy
       - treat this file as the execution projection
+  auditor:
+    when: auditor mode on
+    applies: >-
+      Apply the pinned organization policy to an independent audit, beside the projections
+      governance/auditor-mode/MODE.yaml selects (l9.projection/auditor-execution and
+      l9.projection/pr-audit@1): as a constraint on what an audit may cite and on protected paths.
+    must_not:
+      - author organization policy
+      - treat this file as the audit's execution projection
+      - audit a change this session produced
