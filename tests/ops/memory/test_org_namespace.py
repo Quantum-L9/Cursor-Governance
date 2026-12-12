@@ -407,6 +407,7 @@ def test_the_drain_stamps_a_parked_candidate_too(tmp_path: Path) -> None:
     stamped = hht._with_repository("ingest_candidate", entry, repo)
     assert stamped["candidate"]["source"]["repository"] == REPO
     # Nothing resolvable: nothing guessed.
-    assert hht._with_repository("ingest_candidate", entry, _git(tmp_path / "b", None)) == (
-        entry["arguments"]
+    assert (
+        hht._with_repository("ingest_candidate", entry, _git(tmp_path / "b", None))
+        == entry["arguments"]
     )
