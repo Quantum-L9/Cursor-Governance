@@ -324,6 +324,9 @@ def _run_seams(monkeypatch) -> dict[str, Any]:
         lambda repo, pr, head: {"status": "AUTHORIZED", "head_sha": LIVE},
     )
     monkeypatch.setattr(ssm, "branch_rules_refusal", lambda repo, pr, head: None)
+    # Every check at LIVE is green; the FIX-FIRST read is covered in
+    # test_stack_safe_merge_fix_first.py, so the merge policy is what is judged here.
+    monkeypatch.setattr(ssm, "fix_first_refusal", lambda repo, pr, head: None)
     monkeypatch.setattr(ssm, "pr_base", lambda repo, pr: "main")
     monkeypatch.setattr(ssm, "queue_rule", lambda repo, base, pr="": None)
     monkeypatch.setattr(ssm, "queue_drift", lambda repo, base, live: None)
