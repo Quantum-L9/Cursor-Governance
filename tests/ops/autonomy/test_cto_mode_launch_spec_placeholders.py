@@ -25,7 +25,7 @@ docs/campaigns/x/lanes/X_EXAMPLE.md
 {items}
 
 ## PUBLISH
-Finish with `PR_REMEDIATE=0 make pr`.
+Finish with `PR_REMEDIATE=1 make pr`.
 """
 
 
