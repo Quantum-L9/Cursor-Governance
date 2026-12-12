@@ -42,18 +42,67 @@
       }
     },
     "decisions": {
+      "description": "Lossless copy of each decision of the campaign's ledger (governance/cto-mode/schemas/decisions.schema.json $defs/decision, field for field), so a successor that resumes from State can answer, render and brief decisions without the local ledger.",
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "state", "question"],
+        "required": [
+          "id",
+          "asked_at",
+          "question",
+          "options",
+          "recommended",
+          "state",
+          "answer",
+          "answered_at",
+          "supersedes"
+        ],
         "properties": {
-          "id": { "type": "string", "minLength": 1 },
-          "state": { "enum": ["pending", "answered", "superseded", "retracted"] },
-          "question": { "type": "string" },
+          "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$" },
+          "asked_at": { "type": "string", "minLength": 1 },
+          "question": { "type": "string", "minLength": 1 },
+          "options": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["key", "text"],
+              "properties": {
+                "key": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+                "text": { "type": "string", "minLength": 1 }
+              }
+            }
+          },
+          "recommended": { "type": ["string", "null"] },
+          "state": {
+            "enum": ["pending", "answered", "superseded", "retracted"]
+          },
           "answer": { "type": ["string", "null"] },
+          "answered_at": { "type": ["string", "null"] },
+          "supersedes": { "type": ["string", "null"] },
           "note": { "type": ["string", "null"] },
-          "answered_at": { "type": ["string", "null"] }
+          "superseded_by": { "type": ["string", "null"] },
+          "retracted_at": { "type": "string", "minLength": 1 },
+          "retracted_reason": { "type": "string", "minLength": 1 },
+          "supersede_target": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repo", "pr", "fail_comment", "clearing_option"],
+            "properties": {
+              "repo": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+              },
+              "pr": { "type": "integer", "minimum": 1 },
+              "fail_comment": { "type": "integer", "minimum": 1 },
+              "clearing_option": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              }
+            }
+          }
         }
       }
     }
