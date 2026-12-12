@@ -527,6 +527,18 @@ def _exit_path_script(tmp_path: Path, ws: Path, ending: str) -> str:
     )
 
 
+def _default_child_signals() -> None:
+    """A parent that ignores SIGINT leaves bash unable to trap it.
+
+    The gate's pytest child can inherit that disposition, so the interruption
+    case would exit 0 and latch a receipt. Restore the default before bash starts.
+    """
+    import signal
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGPIPE, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_DFL)
+
+
 def _run_exit_path(tmp_path: Path, ending: str) -> subprocess.CompletedProcess[str]:
     ws = _core_like_workspace(tmp_path)
     (tmp_path / "last-gate.log").write_text(
@@ -538,6 +550,7 @@ def _run_exit_path(tmp_path: Path, ending: str) -> subprocess.CompletedProcess[s
         check=False,
         capture_output=True,
         text=True,
+        preexec_fn=_default_child_signals,
     )
 
 
