@@ -67,6 +67,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import campaign_pack  # noqa: E402 - sibling module (G27)
+import cto_memory_snapshot  # noqa: E402 - sibling module (MEM-CTO-SNAPSHOT)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
 import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
 import pec_fill  # noqa: E402 - sibling module (PEC-VELOCITY work-conserving fill)
@@ -3408,6 +3409,54 @@ def brief_block(workspace: Path, ids: Sequence[str] | None = None) -> str:
 # CLI
 
 
+#: MEM-CTO-SNAPSHOT: the writer ledger commands hand cto-state records to. None is the
+#: hosted agent door (``cto_memory_snapshot.hosted_agent_writer``); tests set a fake.
+MEMORY_WRITER: Callable[[dict[str, Any]], Mapping[str, Any]] | None = None
+
+
+def memory_snapshot(
+    workspace: Path,
+    scope: str,
+    observations: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, Any] | None:
+    """Write the campaign's changed state facts to memory (best effort; never raises).
+
+    None when the workspace has no campaign (a bare decision ledger has no lane repo
+    to name a namespace). Any failure, including an unreadable ledger, is in the report.
+    """
+    if not campaign_path(workspace).exists():
+        return None
+    try:
+        campaign = load_campaign(workspace)
+        decisions = load_decisions(workspace)["decisions"]
+        sends = load_sends(workspace)["sends"]
+    except Exception as exc:  # noqa: BLE001 - best effort: the ledger command already succeeded
+        return {
+            "scope": scope,
+            "backend": "unavailable",
+            "namespace": None,
+            "written": [],
+            "unchanged": 0,
+            "failed": [{"topic": "*", "reason": f"ledger unreadable: {exc}"}],
+            "lines": [f"MEMORY_SNAPSHOT_FAILED *: ledger unreadable: {exc}"],
+        }
+    return cto_memory_snapshot.snapshot(
+        state_dir=state_dir(workspace),
+        campaign=campaign,
+        decisions=decisions,
+        sends=sends,
+        observations=observations,
+        scope=scope,
+        writer=MEMORY_WRITER,
+    )
+
+
+def _report_snapshot(report: dict[str, Any] | None) -> None:
+    """Snapshot lines go to stderr in text mode, so stdout stays what it was."""
+    if report:
+        print("\n".join(report["lines"]), file=sys.stderr)
+
+
 def _emit(payload: dict[str, Any]) -> None:
     print(json.dumps({**payload, "grants_permission": False}, indent=2, sort_keys=True))
 
@@ -3778,10 +3827,12 @@ def _run(args: argparse.Namespace) -> int:
                 brief_sha256=args.brief_sha256,
                 reconcile_brief=args.reconcile_brief,
             )
+            snap = memory_snapshot(workspace, "pool-set")
             if json_out:
-                _emit({"pool_entry": entry})
+                _emit({"pool_entry": entry, "memory_snapshot": snap})
             else:
                 print(json.dumps(entry, sort_keys=True))
+                _report_snapshot(snap)
             return 0
         if args.pool_command == "reconcile":
             inventory_doc = (
@@ -3841,9 +3892,12 @@ def _run(args: argparse.Namespace) -> int:
             auditors=args.auditors,
             pec_queue=args.pec_queue,
         )
+        snap = memory_snapshot(workspace, "tick", observations=result["observations"])
+        result["memory_snapshot"] = snap
         if json_out:
             _emit(result)
             return 0
+        _report_snapshot(snap)
         if result["lines"]:
             print("\n".join(result["lines"]))
             print(result["reminder"])
@@ -3956,13 +4010,15 @@ def _run(args: argparse.Namespace) -> int:
             entry = record_send(
                 workspace, send_id=args.send_id, to=args.to, kind=args.kind, pr=args.pr
             )
+            snap = memory_snapshot(workspace, "send-record")
             if json_out:
-                _emit(entry)
+                _emit({**entry, "memory_snapshot": snap})
             else:
                 print(
                     f"recorded {entry['kind']} {entry['id']} to {entry['to']}; the receiver "
                     f"echoes {entry['id']} in its next CTO-* line"
                 )
+                _report_snapshot(snap)
             return 0
         found = ack_send(workspace, args.send_id, how="acknowledged by hand")
         if json_out:
@@ -4070,10 +4126,12 @@ def _run(args: argparse.Namespace) -> int:
                 note=args.note,
                 free=args.free,
             )
+            snap = memory_snapshot(workspace, "decide-answer")
             if json_out:
-                _emit({"decision": decision})
+                _emit({"decision": decision, "memory_snapshot": snap})
             else:
                 print(f"{decision['id']} answered: {_answer_text(decision)}")
+                _report_snapshot(snap)
             _mirror_after_write(workspace)
             return 0
         if command == "retract":
