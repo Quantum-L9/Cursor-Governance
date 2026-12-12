@@ -39,7 +39,8 @@ Bound projections (all required):
 
 | Projection | Purpose |
 |---|---|
-| `l9.projection/technical-coordination@2` | Technical coordination role, integration responsibility, decision resolution and escalation |
+| `l9.projection/technical-coordination@3` | Technical coordination role, integration responsibility, decision resolution and escalation |
+| `l9.projection/autonomy@1` | Bounded decision autonomy, bounded replanning and escalation limits |
 | `l9.projection/architecture@1` | Architectural integrity, ownership boundaries, integration |
 | `l9.projection/governance@1` | Authority, delegation, permissions, escalation |
 | `l9.projection/evidence-provenance@1` | Verified progress, receipts, truthful completion |
@@ -47,6 +48,8 @@ Bound projections (all required):
 | `l9.projection/capabilities-dependencies@1` | Assignable capabilities, readiness, dependencies |
 | `l9.projection/identity-attribution@1` | Actor identity, responsibility, accountability |
 | `l9.projection/strategic-value@1` | Portfolio prioritization, value tradeoffs |
+
+`technical-coordination@3` and `autonomy@1` are Foundation candidates awaiting operator admission (M-ASN-FND-170). Until both are admitted and their bundles produced, `/lcto` reports `BLOCKED` with the exact blocker and activates nothing ([AUTONOMY-PROJECTION-REBIND](../docs/campaigns/cg-consolidation-12-11/lanes/AUTONOMY-PROJECTION-REBIND.md)).
 
 `strategic-value@1` is conditional (`explicit_task_requirement`) on the Cursor host binding, as in `.github` `domain_consumer_bindings.yaml:182-183`. Invoking `/lcto` is that explicit requirement: the CTO role view lists it (`.github` `strategy/alignment/agent_views.yaml:107`), so this mode binds it as required ([SV-ACTIVATION](../docs/campaigns/12-10-26/autonomy/lanes/SV-ACTIVATION.md)).
 

@@ -1,0 +1,83 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/projection-bindings/autonomy.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: held
+#   version: 1.0.0
+#   updated: 2026-12-12
+# HELD — do not merge: l9.projection/autonomy@1 awaits operator admission (M-ASN-FND-170).
+# Same shape as governance/projection-bindings/technical-coordination.yaml and verified by the
+# same adapter over the one shared consumer verifier.
+integration:
+  integration_id: L9.CG.CTO_MODE.AUTONOMY_BINDING.001
+  version: 1.0.0
+  artifact_class: runtime_integration_binding
+  status: held
+  semantic_owner: governance/projection-bindings/autonomy.yaml
+purpose:
+  assertion: >-
+    Bind the autonomy projection from Quantum-L9/.github into CTO mode as its own explicitly
+    loaded input, separate from technical coordination and loaded beside architecture@1
+    (operator ruling 2026-12-12, M-ASN-CG-171): a bundle the canonical compiler produced and
+    this repository only verifies. It executes no selector, composes no payload, authors no
+    schema, and never substitutes another input when this one is unavailable.
+input:
+  name: autonomy
+  authority:
+    repository: Quantum-L9/.github
+    projection_profile_ref: l9.projection/autonomy@1
+    # No coordinate below is published in Quantum-L9/.github yet. Foundation is preparing the
+    # candidate (M-ASN-FND-170); nothing is invented here. Each PENDING_ADMISSION value is filled
+    # from the admitted registry entry (canonical-JSON digest via the producer's
+    # _canonical_digest) once the operator admits it. Until then the shared verifier cannot
+    # resolve this binding and the mode blocks with the exact blocker: the intended HELD state.
+    projection_profile_digest: PENDING_ADMISSION
+    projection_profile_class: consumer
+    projection_profile_consumer: PENDING_ADMISSION
+    composition_profile_ref: PENDING_ADMISSION
+    composition_profile_digest: PENDING_ADMISSION
+    projection_payload_schema: PENDING_ADMISSION
+    composed_payload_schema: PENDING_ADMISSION
+    expected_source_classes:
+      - PENDING_ADMISSION
+  bundle:
+    path: generated/governance/autonomy
+    lock: bundle.lock.json
+    composed_view: composed.json
+  producer:
+    compiler: l9-semantic-compiler
+    driver: tools/authority/produce_projection_bundle.py
+    ci: .github/workflows/l9-projection-bundle-verify.yml
+    trusted_replay: .github/workflows/l9-projection-bundle-trusted-replay.yml
+    cg_produces: false
+  verifier: skills/l9-global-architect/scripts/verify_architecture_intelligence.py
+  shared_verifier: skills/l9-coding-agent/scripts/verify_canonical_binding.py
+admission:
+  resolved_independently_of: bundle.lock.json
+  resolver: skills/l9-coding-agent/scripts/verify_canonical_binding.py#resolve_admission
+  authority_main_ref: refs/remotes/origin/main
+  effect_when_absent: ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT); integration is never admission.
+  # No decision record: this consumer authors none (L9-ADMISSION-001). The operator's admission of
+  # l9.projection/autonomy@1 is transcribed here, with its authority_ref, when it is made.
+  decisions: []
+load_condition:
+  when:
+    - cto_mode_active
+  requires_all:
+    - verifier.status == ADMITTED_AND_CURRENT (mode admitted)
+  repository_presence_alone_loads: false
+  loads: the composed view only; each namespace is one source projection exactly as produced
+failure_behavior:
+  BUNDLE_VERIFIED: not admitted law; admitted mode reads nothing.
+  BLOCKED: proceed without autonomy semantics; a claim that depends on them is a typed Unknown.
+  REJECTED: no part of the bundle may be read; report the refusal reason.
+  STALE: the bundle must not be treated as current; regeneration belongs to the producer.
+  fallback:
+    partial_bundle: forbidden
+    model_reconstruction_from_memory_or_repository_reads: forbidden
+forbidden_duplication:
+  - selector_execution
+  - projection_or_composition_by_cursor_governance
+  - payload_schema_authoring_or_reinterpretation

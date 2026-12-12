@@ -1023,11 +1023,15 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
 # Bounded replanning (campaign scu-2026-12, lane P5; corrected by doc 05 item B). The CTO's
 # standing defaults carry the bound invariant L9-AUTONOMY-003 (autonomous revision of future
 # work, ADR-035) by reference: its id and statement are read from the loaded
-# technical-coordination@2 composed view, never written here, and cited by the bundle's
-# authority revision. The reference is declared in code because governance/cto-mode/MODE.yaml
-# and the contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
+# autonomy@1 composed view, never written here, and cited by the bundle's authority revision.
+# Operator ruling 2026-12-12 (M-ASN-CG-171): autonomy is its own projection, split out of
+# technical-coordination (@3). HELD pending operator admission (M-ASN-FND-170): this assumes the
+# admitted autonomy@1 carries L9-AUTONOMY-003; verify that against the admitted entry and, if it
+# stays in technical-coordination@3, point this constant there (lane AUTONOMY-PROJECTION-REBIND).
+# The reference is declared in code because governance/cto-mode/MODE.yaml and the
+# contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
 BOUNDED_REPLANNING_INVARIANT = "L9-AUTONOMY-003"
-BOUNDED_REPLANNING_PROJECTION = "l9.projection/technical-coordination@2"
+BOUNDED_REPLANNING_PROJECTION = "l9.projection/autonomy@1"
 # The reporting CTO's strategic-value boundary is scoped to the blocker's affected dependency
 # closure, which is L9-AUTONOMY-002's obligation, not 003's. It was carried by the replanning
 # constant above; it keeps its own id so correcting that constant does not move the closure.
@@ -1038,7 +1042,7 @@ BOUNDED_REPLANNING_ABSENT = "BOUNDED_REPLANNING_INVARIANT_ABSENT"
 
 
 def bounded_replanning(composed: Path) -> dict[str, Any] | None:
-    """The bound L9-AUTONOMY-003 entry from a technical-coordination composed view, or None."""
+    """The bound L9-AUTONOMY-003 entry from an autonomy composed view, or None."""
     try:
         doc = json.loads(composed.read_text(encoding="utf-8"))
         lock = json.loads((composed.parent / "bundle.lock.json").read_text(encoding="utf-8"))
@@ -1565,7 +1569,7 @@ class CtoMode(ProjectionMode):
     def _evaluate_bounded(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:
         """/lcto status plus the bound bounded-replanning entry when ACTIVE.
 
-        The entry is read from the loaded technical-coordination projection. If that
+        The entry is read from the loaded autonomy projection. If that
         projection loads without the invariant, the mode is BLOCKED with a named blocker,
         never ACTIVE with the entry silently omitted. If the projection is optional and did
         not load, the entry is named UNAVAILABLE.
@@ -1582,7 +1586,7 @@ class CtoMode(ProjectionMode):
             None,
         )
         if composed is None:
-            # An optional technical-coordination projection that did not load: the entry is
+            # An optional autonomy projection that did not load: the entry is
             # named unavailable, never silently omitted, and the contract's optionality holds.
             report["projected_operating_protocol"] = {
                 "bounded_replanning": {
