@@ -714,7 +714,10 @@ if [[ "$pr_identity" == "open" && -n "$pr_number" && -n "$owner" && -n "$name" ]
   _guard_py="$GOV_ROOT/.venv/bin/python"
   [[ -x "$_guard_py" ]] || _guard_py="python3"
   _guard_rc=0
-  "$_guard_py" "$GOV_ROOT/ops/autonomy/pr_board.py" --repo "${owner}/${name}" \
+  # The board that ships beside this script, never $GOV_ROOT's: GOV_ROOT can be
+  # an older SSOT clone whose pr_board.py has no --repair-guard (exit 2 refused
+  # the first publish that carried this guard).
+  "$_guard_py" "$SCRIPT_DIR/../autonomy/pr_board.py" --repo "${owner}/${name}" \
     --pr "$pr_number" --repair-guard --head "$(git rev-parse HEAD)" \
     --intent "$WS/.l9/pr/pr-intent.json" || _guard_rc=$?
   if [[ "$_guard_rc" -ne 0 ]]; then

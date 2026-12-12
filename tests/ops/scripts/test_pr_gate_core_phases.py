@@ -453,8 +453,12 @@ def test_the_repair_guard_runs_before_the_push_on_an_open_pr_only() -> None:
     guard = text.index("--repair-guard")
     push = text.index("\n_push_with_bounded_recover\n")
     assert guard < push
-    block = text[text.rindex("if [[", 0, guard) : guard]
+    block = text[text.rindex("if [[", 0, guard) : push]
     assert '"$pr_identity" == "open"' in block
+    # The guard runs the board shipped with this script: $GOV_ROOT can be an older
+    # clone whose pr_board.py has no --repair-guard.
+    assert '"$SCRIPT_DIR/../autonomy/pr_board.py"' in block
+    assert "$GOV_ROOT/ops/autonomy/pr_board.py" not in block
 
 
 # --- pr_board: first-pass yield and the repair guard --------------------------
