@@ -1,7 +1,7 @@
 {
   "claim": "declared semantic compilation executed against exact inputs and profile",
   "diagnostics": [],
-  "exact_subject_ref": "l9.projection/technical-coordination@1#l9.source/contracts@1",
+  "exact_subject_ref": "l9.projection/technical-coordination@2#l9.source/contracts@1",
   "governing_coordinates": {
     "artifact_schema": {
       "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
@@ -9,12 +9,12 @@
       "ref": "l9.schema/projection-artifact@1"
     },
     "compiler_contract": {
-      "digest": "sha256:e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c",
+      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
       "path": "semantics/compiler_contract.yaml",
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:4bc1b66fc5e0fc7084ff7be5e601f5390df32b87cbece63224832f3d9afb49e4",
+      "digest": "sha256:24d04e4e8902b763ad8d8d2ee151a6c0d30e5073e856160691822584ae595fa5",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -24,7 +24,7 @@
       "ref": "l9.compiler/projection-engine@1"
     },
     "profile_catalog": {
-      "digest": "sha256:5cf0522af4ffc2c10dc69828aed925f9b3023997586c80c0755fb4e8070788df",
+      "digest": "sha256:0ec84c17171e2a73ce978eafceaa016e64394bce1a42635e1ac1f5e5e4078382",
       "path": "semantics/projection_profiles.yaml",
       "ref": "l9.projection-profile-catalog/global@1"
     },
@@ -34,14 +34,14 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+    "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea",
     "selector_model": {
       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
       "path": "semantics/selector_model.yaml",
       "ref": "l9.selector-model/global@1"
     },
     "source_registry": {
-      "digest": "sha256:28038459d4201ba391f01ac16802195245aac939efb3c34f4ac9e71098528dfe",
+      "digest": "sha256:14aad6d2efa45010b062d576a1835c83c510a565f4b8ebd2f07827e56bfc6661",
       "path": "semantics/canonical_sources.yaml",
       "ref": "l9.canonical-sources/global@1"
     }
@@ -51,24 +51,24 @@
       "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
       "path": "semantics/contracts.yaml",
       "ref": "l9.source/contracts@1",
-      "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+      "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea"
     }
   ],
   "operation": "projection",
   "output": {
-    "digest": "sha256:2b9b7f29f9d4ad8e83417ba7d379e6b3a73a8df45b6d335eae7c248cf8bdf581",
-    "ref": "l9.projection/technical-coordination@1#l9.source/contracts@1"
+    "digest": "sha256:ca6c6a69bfd5ccd40c6b435e8598008b60efd8103e98fbf38abc4d9d70c05150",
+    "ref": "l9.projection/technical-coordination@2#l9.source/contracts@1"
   },
   "producer_identity": {
     "compiler": "l9-semantic-compiler",
     "version": "0.10.0"
   },
   "profile": {
-    "digest": "sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036",
-    "ref": "l9.projection/technical-coordination@1"
+    "digest": "sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca",
+    "ref": "l9.projection/technical-coordination@2"
   },
-  "receipt_digest": "sha256:346f09ae95104b87565ae136e7ddac9637585a01ac77f671c0f933c26514d095",
-  "receipt_identity": "l9.receipt-instance/9a279c4521a4d28a10ab8776c067fb2fae3abc00f29b8ff83fff37e6a9a6c57e",
+  "receipt_digest": "sha256:aace7a9a657e3deebd4b56997c5d0a9bb3ec3b76d905a5e270e41f30907edbce",
+  "receipt_identity": "l9.receipt-instance/1c4d413f93bb7b24a8ec4828ccc6e8c08a03d1b23b471d7913f6623e7396c333",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -96,8 +96,8 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:da1e4472c1bb1388fda4b126aa2b5c738c786a620cbbcb1707f7da9d8efbffda",
-        "path": "l9.projection_technical-coordination_1/l9.source_contracts_1.projection.json",
+        "content_digest": "sha256:de2092d9546dce5249fc489429a6cce9d92bd64e400de88f4a1ab5ca6dd719d9",
+        "path": "l9.projection_technical-coordination_2/l9.source_contracts_1.projection.json",
         "status": "pass"
       },
       "envelope_schema": {
@@ -111,24 +111,24 @@
       "payload_schema": {
         "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
         "protocol": "l9.payload-validation/source-class-dispatch@1",
-        "schema": "l9.projection.technical-coordination/v1",
+        "schema": "l9.projection.technical-coordination/v2",
         "schema_artifact": {
-          "digest": "sha256:06517a9e189748581838bb6d54d13c652de3558e4cf40d3eac35296e58e94965",
-          "path": "semantics/technical_coordination_projection.schema.yaml",
-          "ref": "l9.schema/technical-coordination-projection@1",
-          "schema_id": "l9.projection.technical-coordination/v1"
+          "digest": "sha256:c4dabccd619929a0986e61969c12f1448f275c7ad723c815720efa56c61e6084",
+          "path": "semantics/technical_coordination_v2_projection.schema.yaml",
+          "ref": "l9.schema/technical-coordination-projection@2",
+          "schema_id": "l9.projection.technical-coordination/v2"
         },
         "source_class": "contracts",
         "source_ref": "l9.source/contracts@1",
         "status": "pass"
       },
       "profile_currentness": {
-        "digest": "sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036",
-        "ref": "l9.projection/technical-coordination@1",
+        "digest": "sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca",
+        "ref": "l9.projection/technical-coordination@2",
         "status": "pass"
       },
       "projection_digest": {
-        "digest": "sha256:2b9b7f29f9d4ad8e83417ba7d379e6b3a73a8df45b6d335eae7c248cf8bdf581",
+        "digest": "sha256:ca6c6a69bfd5ccd40c6b435e8598008b60efd8103e98fbf38abc4d9d70c05150",
         "status": "pass"
       },
       "selection_equivalence": {
@@ -137,13 +137,21 @@
       },
       "source_currentness": {
         "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
-        "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+        "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea",
         "status": "pass"
       },
       "source_identity": {
         "path": "semantics/contracts.yaml",
         "ref": "l9.source/contracts@1",
         "source_class": "contracts",
+        "status": "pass"
+      },
+      "successor_of": {
+        "breaking_major": false,
+        "predecessor": "l9.projection/technical-coordination@1",
+        "predecessor_digest": "sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036",
+        "removed_selections": [],
+        "rule": "PROJECTION-014",
         "status": "pass"
       }
     },

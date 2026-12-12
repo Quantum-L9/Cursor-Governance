@@ -214,9 +214,9 @@
       }
     ]
   },
-  "projection_digest": "sha256:2b9b7f29f9d4ad8e83417ba7d379e6b3a73a8df45b6d335eae7c248cf8bdf581",
-  "projection_profile_digest": "sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036",
-  "projection_profile_ref": "l9.projection/technical-coordination@1",
+  "projection_digest": "sha256:ca6c6a69bfd5ccd40c6b435e8598008b60efd8103e98fbf38abc4d9d70c05150",
+  "projection_profile_digest": "sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca",
+  "projection_profile_ref": "l9.projection/technical-coordination@2",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
   "source_ref": "l9.source/contracts@1"
