@@ -1,0 +1,170 @@
+# State client install proof (lane CIA-PRIVATE-PKG-DISTRIBUTION, master M-ASN-CI-208).
+#
+# Proves that this Cursor-Governance head can install and import the two
+# packages its CTO State backend needs (governance/cto-mode/state/), from the
+# sources ops/config/state-binding.json names:
+#
+#   1. read the binding: the private Quantum-L9/l9-state commit and the
+#      constellation-node-sdk release
+#   2. check out l9-state at exactly that commit with the existing GH_TOKEN
+#      private-read route (the one memory-cross-repo.yml uses), credentials
+#      never persisted, and refuse any other commit
+#   3. build the State wheel with Core's python-uv recipe (uv build) in this
+#      isolated job; the governance environment itself stays wheels-only
+#      (ops/scripts/ensure_uv_environment.sh --no-build)
+#   4. install that wheel and constellation-node-sdk into a clean environment
+#   5. run tests/ops/state/test_state_client_install.py with
+#      L9_STATE_CLIENT_REQUIRED=1: an absent environment FAILS, never skips
+#
+# A run without GH_TOKEN (a Dependabot pull_request reads only the Dependabot
+# secret store) fails with that reason named: it is never reported as a pass.
+name: State Client Install Proof
+
+on:
+  # No paths filter: a check that never reports cannot be relied on.
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: state-client-install-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  UV_VERSION: "0.13.8"
+
+jobs:
+  proof:
+    name: State client and Gate SDK install
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout this revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require the private-read credential
+        env:
+          # A boolean only: the secret value never enters this step.
+          HAS_GH_TOKEN: ${{ secrets.GH_TOKEN != '' && 'true' || 'false' }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          if [ "${HAS_GH_TOKEN}" != "true" ]; then
+            echo "::error::NOT_RUN: GH_TOKEN is not available to this run (actor ${ACTOR}); the private Quantum-L9/l9-state read cannot run, and NOT_RUN is never a pass"
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv and the locked governance toolchain
+        run: |
+          set -euo pipefail
+          python -m pip install --only-binary=:all: "uv==${UV_VERSION}"
+          uv sync --locked --no-build --extra dev
+
+      - name: Read the binding
+        id: binding
+        run: |
+          set -euo pipefail
+          binding=ops/config/state-binding.json
+          repository="$(jq -er '.state.repository' "${binding}")"
+          ref="$(jq -er '.state.ref' "${binding}")"
+          gate_package="$(jq -er '.gate_sdk.package' "${binding}")"
+          gate_version="$(jq -er '.gate_sdk.expected_package_version' "${binding}")"
+          if [ "${repository}" != "Quantum-L9/l9-state" ]; then
+            echo "::error::binding repository ${repository} is not Quantum-L9/l9-state"
+            exit 1
+          fi
+          if ! printf '%s' "${ref}" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::state.ref must be a full commit SHA, got ${ref}"
+            exit 1
+          fi
+          {
+            echo "ref=${ref}"
+            echo "gate_requirement=${gate_package}==${gate_version}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out the bound State commit without persisting credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: Quantum-L9/l9-state
+          ref: ${{ steps.binding.outputs.ref }}
+          fetch-depth: 1
+          path: state-src
+          persist-credentials: false
+          token: ${{ secrets.GH_TOKEN }}
+
+      - name: Refuse a checkout that is not the bound commit
+        env:
+          EXPECTED: ${{ steps.binding.outputs.ref }}
+        run: |
+          set -euo pipefail
+          actual="$(git -C state-src rev-parse HEAD)"
+          if [ "${actual}" != "${EXPECTED}" ]; then
+            echo "::error::checked out ${actual}, the binding names ${EXPECTED}"
+            exit 1
+          fi
+
+      - name: Build the State wheel (Core python-uv recipe)
+        id: wheel
+        run: |
+          set -euo pipefail
+          dist="${RUNNER_TEMP}/state-dist"
+          (cd state-src && uv build --wheel --out-dir "${dist}")
+          wheel="$(find "${dist}" -maxdepth 1 -name 'l9_state-*-py3-none-any.whl' -print)"
+          if [ "$(printf '%s\n' "${wheel}" | grep -c .)" -ne 1 ]; then
+            echo "::error::expected exactly one l9_state wheel in ${dist}"
+            exit 1
+          fi
+          {
+            echo "path=${wheel}"
+            echo "sha256=$(sha256sum "${wheel}" | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install the State client and the Gate SDK into a clean environment
+        id: env
+        env:
+          WHEEL: ${{ steps.wheel.outputs.path }}
+          GATE_REQUIREMENT: ${{ steps.binding.outputs.gate_requirement }}
+        run: |
+          set -euo pipefail
+          venv="${RUNNER_TEMP}/state-client-venv"
+          uv venv --python "${PYTHON_VERSION}" "${venv}"
+          uv pip install --python "${venv}/bin/python" "${GATE_REQUIREMENT}" "${WHEEL}"
+          echo "interpreter=${venv}/bin/python" >> "$GITHUB_OUTPUT"
+
+      - name: Prove the imports (a skip is a failure)
+        env:
+          L9_STATE_CLIENT_REQUIRED: "1"
+          L9_STATE_CLIENT_INTERPRETER: ${{ steps.env.outputs.interpreter }}
+        run: uv run --locked --no-sync pytest -q tests/ops/state/test_state_client_install.py
+
+      - name: Record the proof
+        if: always()
+        env:
+          REF: ${{ steps.binding.outputs.ref }}
+          WHEEL_SHA256: ${{ steps.wheel.outputs.sha256 }}
+          GATE_REQUIREMENT: ${{ steps.binding.outputs.gate_requirement }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "## State client install proof"
+            echo "- Cursor-Governance: ${GITHUB_SHA}"
+            echo "- l9-state commit: ${REF:-unread}"
+            echo "- l9-state wheel sha256 (built here): ${WHEEL_SHA256:-not built}"
+            echo "- Gate SDK requirement: ${GATE_REQUIREMENT:-unread}"
+            echo "- result: ${JOB_STATUS}"
+          } >> "$GITHUB_STEP_SUMMARY"
