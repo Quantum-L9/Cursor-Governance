@@ -1,0 +1,53 @@
+diff --git a/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py b/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
+index 9b20ae9ec..0b6b7e47d 100644
+--- a/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
++++ b/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
+@@ -53,6 +53,10 @@ BINDING = REPO / "governance/projection-bindings/contracts-conformance.yaml"
+ THIS_FILE = "tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py"
+ # History the spec keeps unchanged, and the campaign pack that records the lane.
+ V1_ALLOWED = ("docs/campaigns/", "skills/l9-strategic-plan/references/l9-consumer-binding.md")
++# The pinned producer records the @2 bundle's lineage as `successor_of.predecessor: @1` in
++# each receipt (M-ANS-CG-02). That one field is history, not a consumer; any other @1 in
++# those receipts, and any @1 anywhere else, still fails.
++V1_LINEAGE_RECEIPTS = "generated/governance/domain_contracts_conformance/receipts/"
+ FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+ 
+ 
+@@ -104,6 +108,26 @@ def _resolver():
+ # --- 1. no @1 consumer remains ----------------------------------------------------------
+ 
+ 
++def _without_successor_lineage(node: object, key: str | None = None) -> object:
++    """``node`` with every ``successor_of.predecessor == V1`` entry removed, nothing else."""
++    if isinstance(node, dict):
++        return {
++            k: _without_successor_lineage(v, k)
++            for k, v in node.items()
++            if not (key == "successor_of" and k == "predecessor" and v == V1)
++        }
++    if isinstance(node, list):
++        return [_without_successor_lineage(v) for v in node]
++    return node
++
++
++def _v1_only_as_successor_lineage(path: str) -> bool:
++    if not (path.startswith(V1_LINEAGE_RECEIPTS) and path.endswith(".json")):
++        return False
++    receipt = json.loads((REPO / path).read_text(encoding="utf-8"))
++    return V1 not in json.dumps(_without_successor_lineage(receipt))
++
++
+ def test_no_contracts_conformance_v1_reference_remains_outside_history() -> None:
+     tracked = subprocess.run(
+         ["git", "-C", str(REPO), "grep", "-l", "-F", V1, "--", "."],
+@@ -114,7 +138,9 @@ def test_no_contracts_conformance_v1_reference_remains_outside_history() -> None
+     leftover = [
+         path
+         for path in tracked
+-        if path != THIS_FILE and not any(path.startswith(allowed) for allowed in V1_ALLOWED)
++        if path != THIS_FILE
++        and not any(path.startswith(allowed) for allowed in V1_ALLOWED)
++        and not _v1_only_as_successor_lineage(path)
+     ]
+     assert leftover == [], leftover
+ 

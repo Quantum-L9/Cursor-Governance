@@ -67,7 +67,7 @@
     "digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
     "ref": "l9.projection/contracts-conformance@2"
   },
-  "receipt_digest": "sha256:e8d214ba934d18be5a670b17c2587a8a8dadf5e2fe72d693c9a2589c9a5e60cd",
+  "receipt_digest": "sha256:929a0c3b929f1d0e33e158785f6733b9849988bd65a8332892f4742451d2f34e",
   "receipt_identity": "l9.receipt-instance/9697602a29f2615845f4877820acd518b424cf8775c1f13850ec9dbb2074eae1",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
@@ -143,6 +143,7 @@
       },
       "successor_of": {
         "breaking_major": false,
+        "predecessor": "l9.projection/contracts-conformance@1",
         "predecessor_digest": "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312",
         "removed_selections": [],
         "rule": "PROJECTION-014",
