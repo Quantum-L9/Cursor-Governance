@@ -330,6 +330,100 @@ def test_pytest_phases_rerun_only_the_failing_node_ids_at_the_base(
         assert "FAILED tests/test_a.py::test_a" in proc.stdout
 
 
+def _run_git_script(ws: Path, prelude: list[str], call: str) -> subprocess.CompletedProcess[str]:
+    script = "\n".join(
+        [
+            "set -euo pipefail",
+            f'WS="{ws}"',
+            f'GOV_ROOT="{REPO}"',
+            "PR_BASE=main",
+            "_now_ms() { echo 0; }",
+            *prelude,
+            _block(),
+            call,
+        ]
+    )
+    return subprocess.run(
+        ["bash", "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": f"{_PY_DIR}:/usr/bin:/bin", **_GIT_ENV},
+    )
+
+
+def _expected_red(tmp_path: Path, contributed: list[str]) -> Path:
+    path = tmp_path / "expected-red.json"
+    path.write_text(json.dumps({"contributed": contributed}), encoding="utf-8")
+    return path
+
+
+def test_an_admitted_auditors_contributed_failures_stay_expected_red(tmp_path: Path) -> None:
+    """Codex P1 on #2058: the A3b expected-red admission is not undone by test-fast."""
+    ws = _git_workspace(tmp_path, base={}, head={"fail": "ab"})
+    marker = _expected_red(tmp_path, ["tests/test_a.py", "tests/test_b.py"])
+    proc = _run_git_script(ws, [f'_EXPECTED_RED="{marker}"'], "_gate_run_core_phases")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "EXPECTED-RED: core phase 'test-fast' fails only on the admitted" in proc.stdout
+    assert "BASE-RED" not in proc.stdout
+    assert _findings(ws) == []
+
+
+def test_a_failure_outside_the_contributed_criteria_still_blocks(tmp_path: Path) -> None:
+    ws = _git_workspace(tmp_path, base={}, head={"fail": "ab"})
+    marker = _expected_red(tmp_path, ["tests/test_a.py"])
+    proc = _run_git_script(ws, [f'_EXPECTED_RED="{marker}"'], "_gate_run_core_phases")
+    assert proc.returncode != 0, proc.stdout
+    assert "EXPECTED-RED" not in proc.stdout
+    assert "passes at the base" in proc.stdout
+
+
+def test_a_coverage_threshold_failure_is_never_inherited(tmp_path: Path) -> None:
+    """Codex P2 on #2058: a new fail-under cannot hide behind an inherited failing node."""
+    ws = _git_workspace(tmp_path, base={"fail": "a"}, head={"fail": "a"})
+    head_log = tmp_path / "head.log"
+    head_log.write_text(
+        "FAILED tests/test_a.py::test_a - assert False\n"
+        "FAIL Required test coverage of 55% not reached. Total coverage: 40.00%\n",
+        encoding="utf-8",
+    )
+    proc = _run_git_script(ws, [], f'_core_failure_inherited test-fast "{head_log}"')
+    assert proc.returncode != 0, proc.stdout
+    assert "coverage threshold or internal error" in proc.stdout
+
+
+def test_a_donor_backed_isolate_never_materializes_a_venv(tmp_path: Path) -> None:
+    """Codex P1 on #2058: an isolate without .venv runs on its donor's interpreter."""
+    ws = tmp_path / "iso"
+    (ws / ".l9").mkdir(parents=True)
+    contract = {"schema": "l9.repo-execution/v2", "facade": "make-v2"}
+    (ws / ".l9" / "repo-workflow.json").write_text(json.dumps(contract), encoding="utf-8")
+    log = ws / "py.log"
+    (ws / "Makefile").write_text(
+        "venv gov-python:\n\tmkdir -p .venv\n"
+        "setup:\n\t$(MAKE) venv\n"
+        f'validate check test-fast: venv gov-python\n\t@echo "$@ $(PYTHON)" >> "{log}"\n',
+        encoding="utf-8",
+    )
+    donor = tmp_path / "donor" / ".venv" / "bin"
+    donor.mkdir(parents=True)
+    (donor / "python").symlink_to(sys.executable)
+    proc = _run_git_script(
+        ws,
+        [
+            "is_l9_isolate_workspace() { return 0; }",
+            f'GOV_TOOLCHAIN_ROOT="{tmp_path / "donor"}"',
+        ],
+        "_gate_run_core_phases",
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert not (ws / ".venv").exists()
+    assert "setup skipped" in proc.stdout
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert [line.split()[0] for line in lines] == ["validate", "check", "test-fast"]
+    assert all(line.endswith(str(donor / "python")) for line in lines)
+
+
 def test_changed_dependency_manifests_make_the_base_incomparable(tmp_path: Path) -> None:
     ws = _git_workspace(tmp_path, base={"lint.txt": "x\n"}, head={"lint.txt": "x\n"})
     (ws / "uv.lock").write_text("changed\n", encoding="utf-8")
@@ -402,6 +496,8 @@ def test_first_pass_yield_counts_only_completed_initial_ci(
         "1": [("a1", GREEN)],
         "2": [("b1", RED), ("b2", RED), ("b3", GREEN)],
         "3": [("c1", {"Analyze": "CANCELLED", "Lint": "SUCCESS"}), ("c2", GREEN)],
+        # Codex P2 on #2058: a red check beside a cancelled one is still incomplete.
+        "5": [("e1", {"Analyze": "FAILURE", "Lint": "CANCELLED"}), ("e2", GREEN)],
         "4": [("d0", {}), ("d1", GREEN), ("d2", GREEN)],
     }
 
@@ -411,7 +507,7 @@ def test_first_pass_yield_counts_only_completed_initial_ci(
 
     original = pr_board.pr_first_pass
     monkeypatch.setattr(pr_board, "pr_first_pass", first_pass)
-    report = pr_board.first_pass_yield("o/r", ["1", "2", "3", "4"])
+    report = pr_board.first_pass_yield("o/r", ["1", "2", "3", "4", "5"])
     by_pr = {r["pr"]: r for r in report["prs"]}
     assert by_pr[1]["initial"] == "pass"
     assert by_pr[2]["initial"] == "fail" and by_pr[2]["failing"] == ["Analyze"]
@@ -422,10 +518,14 @@ def test_first_pass_yield_counts_only_completed_initial_ci(
     # head is not a repair.
     assert by_pr[4]["initial"] == "pass" and by_pr[4]["ci_heads"] == 2
     assert by_pr[4]["repair_publishes"] == 0
+    assert by_pr[5]["initial"] == "incomplete" and by_pr[5]["failing"] == ["Analyze"]
+    # The red head was still followed by a repair publish.
+    assert by_pr[5]["repair_publishes"] == 1
     assert report["completed_initial_required_ci"] == 3
     assert report["passed_initial_required_ci"] == 2
     assert report["first_pass_yield"] == round(2 / 3, 4)
-    assert report["repair_publishes_total"] == 2
+    # PR 2's two repairs plus PR 5's one.
+    assert report["repair_publishes_total"] == 3
 
 
 def test_first_pass_yield_with_nothing_completed_is_none(

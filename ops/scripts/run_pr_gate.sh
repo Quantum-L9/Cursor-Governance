@@ -1182,9 +1182,43 @@ _core_phases_for() {
 # UV_PROJECT_ENVIRONMENT / venv PATH pointed a consumer's (or a base worktree's)
 # `make setup` at the governance or HEAD venv.
 _core_make() {
+  if [[ -n "${_CORE_DONOR_PY:-}" ]]; then
+    # A donor-backed isolate with no .venv of its own: the gate forbids
+    # materializing one, so the facade runs on the donor's interpreter with its
+    # environment prerequisites (venv, gov-python) taken as satisfied.
+    (cd "$1" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u PYTHON -u VIRTUAL_ENV \
+      -u UV_PROJECT_ENVIRONMENT -u UV_LOCKED -u PYTHONPATH \
+      PATH="$(dirname "$_CORE_DONOR_PY"):${_GATE_ORIG_PATH:-$PATH}" \
+      make --no-print-directory -o venv -o gov-python PYTHON="$_CORE_DONOR_PY" "$2")
+    return
+  fi
   (cd "$1" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u PYTHON -u VIRTUAL_ENV \
     -u UV_PROJECT_ENVIRONMENT -u UV_LOCKED -u PYTHONPATH \
     PATH="${_GATE_ORIG_PATH:-$PATH}" make --no-print-directory "$2")
+}
+
+# HEAD's log with the failures of an admitted auditor's contributed criteria
+# removed. The wave's pytest job admits them (A3b expected-red, $_EXPECTED_RED,
+# whose "contributed" list names the test files); test-fast runs them again and
+# must not undo that admission. Prints the filtered log's path.
+_core_without_contributed() {
+  local log="$1" out py contributed
+  out="$(mktemp)"
+  cp "$log" "$out"
+  if [[ -n "${_EXPECTED_RED:-}" && -f "$_EXPECTED_RED" ]]; then
+    py="${GOV_TOOLCHAIN_ROOT:-${GOV_ROOT:-}}/.venv/bin/python"
+    [[ -x "$py" ]] || py="python3"
+    contributed="$("$py" -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1])).get("contributed") or []))' \
+      "$_EXPECTED_RED" 2>/dev/null)" || contributed=""
+    if [[ -n "$contributed" ]]; then
+      # grep exits 1 when every line was a contributed failure: still a result.
+      local grc=0
+      grep -vF -f <(printf '%s\n' "$contributed" | sed -E 's/^(.*)$/FAILED \1::/; p; s/^FAILED /ERROR /') \
+        "$log" >"$out" || grc=$?
+      [[ "$grc" -le 1 ]] || cp "$log" "$out"
+    fi
+  fi
+  printf '%s\n' "$out"
 }
 
 # The failure signature of a phase log: failing pytest node ids when the phase
@@ -1227,12 +1261,25 @@ _core_failure_inherited() {
     return 1
   fi
   local env_path="${_GATE_ORIG_PATH:-$PATH}" py="python3" nodes line
-  if [[ -x "$WS/.venv/bin/python" ]]; then
+  if [[ -n "${_CORE_DONOR_PY:-}" ]]; then
+    env_path="$(dirname "$_CORE_DONOR_PY"):$env_path"
+    py="$_CORE_DONOR_PY"
+  elif [[ -x "$WS/.venv/bin/python" ]]; then
     env_path="$WS/.venv/bin:$env_path"
     py="$WS/.venv/bin/python"
   fi
   nodes="$(grep -E '^(FAILED|ERROR) ' "$head_log" | sed -E 's/^(FAILED|ERROR) //; s/ - .*$//' \
     | LC_ALL=C sort -u)"
+  if [[ -n "$nodes" ]] \
+    && grep -Eq 'Required test coverage of .* not reached|INTERNALERROR' "$head_log"; then
+    # A coverage threshold or an internal error is a whole-run condition: the
+    # node re-run at the base cannot reproduce it, so it is never inherited.
+    git -C "$WS" worktree remove --force "$tmp" >/dev/null 2>&1 || rm -rf "$tmp"
+    rm -f "$base_log"
+    echo "core phase '$phase': a coverage threshold or internal error failed besides the" \
+      "failing tests; it cannot be compared at the base; treated as introduced"
+    return 1
+  fi
   if [[ -n "$nodes" ]]; then
     # Only HEAD's failing node ids, at the base, in HEAD's environment.
     local node_args=()
@@ -1242,9 +1289,12 @@ _core_failure_inherited() {
       "$py" -m pytest -q -p no:cacheprovider -rfE -- "${node_args[@]}") >"$base_log" 2>&1 \
       || rc=$?
   else
+    # Never provisions at the base: its environment prerequisites are taken as
+    # satisfied and the phase runs on HEAD's interpreter.
     (cd "$tmp" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u UV_PROJECT_ENVIRONMENT \
-      -u UV_LOCKED -u VIRTUAL_ENV PATH="$env_path" PYTHON="$py" \
-      make --no-print-directory "$phase") >"$base_log" 2>&1 || rc=$?
+      -u UV_LOCKED -u VIRTUAL_ENV -u PYTHON PATH="$env_path" \
+      make --no-print-directory -o venv -o gov-python PYTHON="$py" "$phase") \
+      >"$base_log" 2>&1 || rc=$?
   fi
   introduced="$(LC_ALL=C comm -23 <(_core_failure_signature "$head_log" "$WS") \
     <(_core_failure_signature "$base_log" "$tmp"))"
@@ -1291,7 +1341,19 @@ _gate_run_core_phases() {
     echo "FAIL: .l9/repo-workflow.json is not an l9.repo-execution/v2 make-v1/make-v2 contract"
     return 1
   fi
+  _CORE_DONOR_PY=""
+  if declare -F is_l9_isolate_workspace >/dev/null && is_l9_isolate_workspace "$WS" \
+    && [[ ! -d "$WS/.venv" && -x "${GOV_TOOLCHAIN_ROOT:-}/.venv/bin/python" ]]; then
+    _CORE_DONOR_PY="$GOV_TOOLCHAIN_ROOT/.venv/bin/python"
+    echo "core phases: isolate without its own .venv; running on the donor interpreter" \
+      "($_CORE_DONOR_PY), setup skipped"
+  fi
+  local filtered
   for phase in $phases; do
+    if [[ -n "$_CORE_DONOR_PY" && "$phase" == "setup" ]]; then
+      echo "OK: core phase setup skipped (the isolate's environment is its donor's)"
+      continue
+    fi
     echo "core phase: make $phase"
     t0="$(_now_ms)"
     log="$(mktemp)"
@@ -1302,6 +1364,15 @@ _gate_run_core_phases() {
       continue
     fi
     cat "$log"
+    filtered="$(_core_without_contributed "$log")"
+    if ! cmp -s "$log" "$filtered" && ! grep -Eq '^(FAILED|ERROR) ' "$filtered" \
+      && ! grep -Eq 'Required test coverage of .* not reached|INTERNALERROR' "$filtered"; then
+      echo "EXPECTED-RED: core phase '$phase' fails only on the admitted auditor's contributed" \
+        "criteria ($_EXPECTED_RED); not blocking, nothing marked green"
+      rm -f "$log" "$filtered"
+      continue
+    fi
+    mv -f "$filtered" "$log"
     echo "core phase '$phase' failed at HEAD; re-running it at the merge base"
     if _core_failure_inherited "$phase" "$log"; then
       echo "BASE-RED: core phase '$phase' fails identically at the merge base ${_CORE_BASE:0:12};" \

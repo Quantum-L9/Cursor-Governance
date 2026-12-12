@@ -1368,11 +1368,13 @@ def pr_first_pass(repo: str, pr: str) -> dict[str, Any]:
         if state in PENDING_STATES or state in SUPERSEDED_STATES
     )
     failing = _red(states)
-    if failing:
-        # A red required check is a failed first pass even while others run.
+    if missing or pending:
+        # The denominator is PRs whose initial required CI COMPLETED: a missing,
+        # running or superseded required check leaves it incomplete even when
+        # another one is already red.
+        record.update(initial="incomplete", missing=missing, pending=pending, failing=failing)
+    elif failing:
         record.update(initial="fail", failing=failing)
-    elif missing or pending:
-        record.update(initial="incomplete", missing=missing, pending=pending)
     else:
         record["initial"] = "pass"
     return record
