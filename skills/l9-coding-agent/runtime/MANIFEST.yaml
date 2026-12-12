@@ -128,8 +128,13 @@ package_inventory:
   - scripts/validate_runtime_alignment.py
   - scripts/validate_lazy_bootstrap.py
   - scripts/verify_canonical_binding.py
+  - scripts/selector_parity.json
   validation_tests:
   - tests/test_coding_agent_canonical_binding.py
+  - tests/test_selection_currency.py
+  - tests/test_selection_partition.py
+  - tests/fixtures/selector_evaluator/SOURCE.json
+  - tests/fixtures/selector_evaluator/check_admission_closure.py.fixture
   operator_and_release:
   - README.md
   - RUNBOOK.md

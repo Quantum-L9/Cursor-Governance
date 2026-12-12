@@ -2938,3 +2938,84 @@ git. §8.16 item 3 (identity authority `d0d29272`) stays.
    `https://memory.quantumaipartners.com/mcp`. Host `/readyz` reports
    package `3.4.7` (production deploy l9-deploy run `48622463207`). This pin
    does not migrate a ledger and does not publish a database port.
+
+<!-- MEMORY_RELEASE_348_V1 -->
+## 8.21 Memory release 3.4.8 (2026-12-11) — supersedes the 3.4.7 consumer pin recorded in §8.20
+
+Append-only. §8.20 stays the historical record of the 3.4.7 pin. This section
+is the live package pin. It does not retag `v3.4.8`, does not republish the
+wheel, and does not put a database connection string in git.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `493cd2903fc1567eb93fe136523cde82ffd19245`. Annotated tag `v3.4.8`, tag
+   object `3c4f30633c81c5ef97ffa0301db180c55d7d48ac`. Package
+   `l9-graphite-memory==3.4.8`, including the `postgres` extra at the same pin.
+2. **Wheel.** Official published artifact
+   `l9_graphite_memory-3.4.8-py3-none-any.whl`, sha256
+   `139069165c0f0065f9e4a9dac74e78c1e111d576110865838ba03d6b209c5c1d`.
+   Sdist `l9_graphite_memory-3.4.8.tar.gz`, sha256
+   `47fa81f9387d3ebe41f8ee55293fe91a20ebada4a7fbf7f5bd76be8259ff9c3d`.
+   Publish run `48864958752`. These digests match PyPI. `pyproject.toml` /
+   `uv.lock` pin that registry wheel. There is no path override.
+3. **Contract.** `memory-control-plane/v1` is unchanged.
+
+<!-- MEMORY_ON_V1 -->
+## 8.22 Memory ON (2026-12-11) — M-DIR-CG-26; supersedes §8.18 items 4 and 6 and its "no switch is turned on" sentence, §8.9 item 1 for Cursor sessionStart, and §8.12 item 6 (continuation supersession)
+
+Append-only. Operator directive M-DIR-CG-26, typed by the operator in the
+master CTO's session on 2026-12-11 and relayed verbatim to lane MEM-ON
+(campaign cg-consolidation-12-11): "change to law? the one that said memory is
+OFF? yeah that was temporary and needs to be updated now that it's ON - in
+every place where it says off, don't use it, disabled should be on use it
+enabled. you didn't instruct agents to enable memory components and use them at
+all - but you should - that's why we built it". This is the explicit
+authorizing record §8.18 item 6 waited for. The superseded sections stay on
+disk as the record.
+
+1. **Memory is ON through configuration.** The governed Claude settings env
+   (`environment/agents/adapters/claude-code/settings.template.json`, projected
+   to `.claude/settings.json` and user scope) sets
+   `L9_MEMORY_SESSION_END_WRITES`, `L9_MEMORY_PR_PUBLISH_WRITES`,
+   `L9_PLAN_MEMORY_PREFETCH` and `L9_MEMORY_PE_INGEST_WRITES` to `1`, so every
+   Claude surface runs the automatic SessionEnd close, the PR-publish write
+   (with the Stop hook's hosted drain and post-publish close, which share its
+   switch, answering §8.18 item 4), the planning-prompt prefetch and PE/SGD
+   ingest. The hooks' code defaults are unchanged in this section; turning
+   each default ON in code is a separate, held change.
+2. **SessionStart hydrates and injects a bounded resume** (supersedes §8.9
+   item 1). Cursor sessionStart
+   (`ops/hooks/session_start_memory_orchestrator.sh`) runs one bounded
+   canonical hydrate after its health call and injects the sections. Claude
+   SessionStart (`memory_prefetch.py`) does the same as soon as the
+   `claude-session-start` envelope admits `hydrate`; until then it reports the
+   resume as skipped. A session-start read is bounded by the envelope
+   (`max_read_records` 40, `max_token_budget` 2000), enforced before any call;
+   on the hosted carrier it reads the hosted store (`memory.hydrate`), never
+   container scratch, and is never queued. A failed or empty hydrate never
+   blocks the session.
+3. **Continuations append** (supersedes §8.12 item 6; ADR-109 Option A). No
+   hook-lane record sends `supersedes`, a record parked in the relay outbox
+   before this rule included: the hosted store refused every second close of a
+   session that named its predecessor. Supersession happens only by MAINTAIN;
+   hydrate selects the newest continuation. A continuation's `next_action` is
+   the last genuine user or assistant text, never a stringified tool call or
+   tool result.
+4. **Unchanged.** §8.19: the hook lane neither distills nor takes a phase
+   lock. `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` stays (native host memory is a
+   forbidden second SSOT). `L9_MEMORY_WRITE_GATES` stays default `0`: no
+   repository write requires memory hydration (§8.1, §8.9 item 3,
+   `96-multi-agent-main-bound-execution` E7). Manual authorized writes, the
+   agent lane, `/end-session` repair and existing durable records are
+   untouched. No grant, namespace or hosted-service setting changes.
+5. **Agents use memory.** Hydrate before non-trivial work in a repository
+   (`python -m ops.memory.cli hydrate "<task>" --workspace <repo>` or the
+   `l9-graphite-memory` MCP tools) and write durable lessons and decisions on
+   the agent lane (`memory.write_agent`). Memory stays advisory: it never
+   overrides the code or this law.
+
+SSOT: this section; `environment/agents/adapters/claude-code/settings.template.json`
+`env`; `ops/config/memory-hook-envelopes.json`; `ops/memory/hook_envelope.py`;
+`ops/memory/control_plane_client.py`; `ops/memory/hosted_hook_transport.py`;
+`ops/graphiti/hydration/close_session.py`; `ops/graphiti/hydration/transcript.py`.
+Lane record: `docs/campaigns/cg-consolidation-12-11/lanes/MEM-ON.md`.

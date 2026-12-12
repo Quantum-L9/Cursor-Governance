@@ -297,6 +297,9 @@ def test_hosted_map_is_the_hook_principal_map() -> None:
         "write": "memory.ingest",
         "ingest_candidate": "memory.ingest_governed_candidate",
         "close": "memory.close",
+        # Reads (CG-HOOK-HOSTED-READ): carried by read(), never queued.
+        "hydrate": "memory.hydrate",
+        "search": "memory.search",
     }
 
 
@@ -307,7 +310,9 @@ def test_hosted_map_never_names_write_agent() -> None:
 
 def test_relay_keeps_write_agent_because_the_agent_carries_it() -> None:
     assert relay.CONNECTOR_TOOLS["write"] == "memory.write_agent"
-    assert set(relay.CONNECTOR_TOOLS) == set(hht.HOSTED_TOOLS)
+    # Reads are never relayed, so the relay carries every hosted record tool
+    # and no read tool.
+    assert set(relay.CONNECTOR_TOOLS) == set(hht.HOSTED_TOOLS) - hht.READ_OPERATIONS
 
 
 def test_write_arguments_fit_memory_ingest() -> None:
@@ -828,7 +833,11 @@ def test_superseded_on_a_plain_write_is_not_acked(endpoint, tmp_path) -> None:
     assert [row["id"] for row in relay.pending(tmp_path)] == [ident]
 
 
-def test_superseded_on_a_write_that_named_supersedes_is_acked(endpoint, tmp_path) -> None:
+def test_a_parked_write_that_named_supersedes_is_sent_without_it(endpoint, tmp_path) -> None:
+    """S6 / CANONICAL_LAW MEMORY_ON_V1 item 4: no hook record asks for supersession,
+    including one parked in the outbox before the rule. It is sent without
+    ``supersedes``, so ``superseded`` no longer settles it."""
+
     ident = _owe_entry(
         tmp_path,
         "write",
@@ -836,8 +845,20 @@ def test_superseded_on_a_write_that_named_supersedes_is_acked(endpoint, tmp_path
     )
     endpoint.receipt = {**endpoint.receipt, "status": "superseded"}
     report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert "supersedes" not in endpoint.tool_calls[-1]["arguments"]
+    assert report["acked"] == []
+    assert [row["id"] for row in relay.pending(tmp_path)] == [ident]
+
+
+def test_a_parked_write_that_named_supersedes_settles_as_admitted(endpoint, tmp_path) -> None:
+    ident = _owe_entry(
+        tmp_path,
+        "write",
+        {"namespace": NS, "content": "a", "supersedes": [str(uuid.uuid4())]},
+    )
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert "supersedes" not in endpoint.tool_calls[-1]["arguments"]
     assert report["acked"] == [ident]
-    assert relay.acks(tmp_path)[ident]["status"] == "superseded"
 
 
 def _continuation(supersedes: list[str]) -> dict[str, Any]:
@@ -850,14 +871,49 @@ def _continuation(supersedes: list[str]) -> dict[str, Any]:
     }
 
 
-def test_superseded_on_a_close_continuation_with_a_predecessor_is_acked(endpoint, tmp_path) -> None:
-    """The session close supersedes its predecessor continuation (close_session.py)."""
+def test_a_parked_continuation_with_a_predecessor_is_sent_without_supersedes(
+    endpoint, tmp_path
+) -> None:
+    """S6 / CANONICAL_LAW MEMORY_ON_V1 item 4 (ADR-109 Option A): continuations append.
+    A continuation parked before the rule is drained without ``supersedes``."""
 
+    ident = _owe_entry(tmp_path, "ingest_candidate", _continuation([str(uuid.uuid4())]))
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    sent = endpoint.tool_calls[-1]["arguments"]
+    assert "supersedes" not in sent.get("candidate", sent)
+    assert report["acked"] == [ident]
+
+
+def test_superseded_on_a_parked_continuation_with_a_predecessor_stays_owed(
+    endpoint, tmp_path
+) -> None:
     ident = _owe_entry(tmp_path, "ingest_candidate", _continuation([str(uuid.uuid4())]))
     endpoint.receipt = {**endpoint.receipt, "status": "superseded"}
     report = hht.drain(tmp_path, transport=_transport(endpoint))
-    assert report["acked"] == [ident]
-    assert relay.acks(tmp_path)[ident]["status"] == "superseded"
+    assert report["acked"] == []
+    assert [row["id"] for row in relay.pending(tmp_path)] == [ident]
+
+
+def test_a_new_relayed_record_is_queued_without_supersedes(
+    bound, fake_cli, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The client strips ``supersedes`` before a record enters the outbox."""
+
+    monkeypatch.setenv(CARRIER_ENV, "relay")
+    client = MemoryControlPlaneClient(
+        bound, runner=fake_cli.run, session_id="sess-1", surface="claude-session-end"
+    )
+    outcome = client.ingest_candidate(
+        {
+            "source": {"namespace": NS, "repository": "Quantum-L9/X"},
+            "knowledge": {"primary_class": "session_continuation"},
+            "supersedes": [str(uuid.uuid4())],
+        },
+        workspace=str(tmp_path),
+    )
+    rows = relay.pending(tmp_path)
+    assert rows, f"the candidate was queued: {outcome.status} {outcome.error}"
+    assert "supersedes" not in rows[-1]["arguments"]["candidate"]
 
 
 def test_superseded_on_a_close_continuation_without_a_predecessor_stays_owed(

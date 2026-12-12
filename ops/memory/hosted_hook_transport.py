@@ -46,6 +46,12 @@ result is exactly one of three things:
     token or discovery failure, an unreadable response, or a missing receipt.
     The caller parks the record in the relay outbox with this reason;
     idempotency keys and candidate ids make the later retry converge.
+
+Reads (CG-HOOK-HOSTED-READ): ``hydrate`` and ``search`` go to ``memory.hydrate``
+and ``memory.search`` through :meth:`HostedHookTransport.read`, with the same
+session lifecycle and token. A read is answered now or not at all: it is never
+queued, batched, flushed or relayed, and a hosted read failure is the outcome,
+never a silent local answer.
 """
 
 from __future__ import annotations
@@ -109,6 +115,56 @@ HOSTED_TOOLS: Mapping[str, str] = {
     "write": "memory.ingest",
     "ingest_candidate": "memory.ingest_governed_candidate",
     "close": "memory.close",
+    "hydrate": "memory.hydrate",
+    "search": "memory.search",
+}
+#: Read operations (CG-HOOK-HOSTED-READ). They are carried by
+#: :meth:`HostedHookTransport.read` only: a read is answered now or not at all,
+#: so it is never queued, batched, flushed or relayed, and :meth:`call` (the
+#: record path the drain uses) refuses them.
+READ_OPERATIONS = frozenset({"hydrate", "search"})
+#: ``memory.hydrate`` / ``memory.search`` input properties and required fields,
+#: exactly as the bound ``l9_graphite_memory`` 3.4.x ``mcp_tools`` declares
+#: them (``_object_schema`` sets ``additionalProperties: false``). An argument
+#: outside the set is refused here, before any token is requested.
+HYDRATE_FIELDS = frozenset(
+    {
+        "task",
+        "namespaces",
+        "entities",
+        "topics",
+        "memory_classes",
+        "token_budget",
+        "max_records",
+        "tags",
+        "author",
+        "recorded_after",
+        "idempotency_key",
+        "sections",
+        "deadline_ms",
+    }
+)
+SEARCH_FIELDS = frozenset(
+    {
+        "query",
+        "namespaces",
+        "memory_classes",
+        "valid_at",
+        "recorded_before",
+        "include_superseded",
+        "include_archived",
+        "min_confidence",
+        "limit",
+        "tags",
+        "author",
+        "recorded_after",
+        "idempotency_key",
+        "as_of",
+    }
+)
+READ_FIELDS: Mapping[str, tuple[frozenset[str], tuple[str, ...]]] = {
+    "hydrate": (HYDRATE_FIELDS, ("task", "namespaces")),
+    "search": (SEARCH_FIELDS, ("query", "namespaces")),
 }
 #: ``memory.ingest`` input properties (the shared ``MemoryWriteRequest`` shape
 #: of the bound ``l9_graphite_memory`` release, ``mcp_tools._write_properties``)
@@ -326,6 +382,25 @@ def _tool_error_text(result: Mapping[str, Any]) -> str:
     return _clip(" ".join(part for part in parts if part) or "tool reported isError")
 
 
+def without_supersedes(operation: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """``arguments`` with any ``supersedes`` request removed (CANONICAL_LAW MEMORY_ON_V1 item 4).
+
+    A hook-lane record never asks memory to supersede (ADR-109 Option A): the
+    hosted store refused every second continuation that named its predecessor.
+    This also cleans records parked in the relay outbox before the rule, so a
+    drain never re-sends one. Supersession is MAINTAIN's, never a hook's.
+    """
+
+    shaped = dict(arguments)
+    if operation == "write":
+        shaped.pop("supersedes", None)
+    elif operation == "ingest_candidate" and isinstance(shaped.get("candidate"), Mapping):
+        candidate = dict(shaped["candidate"])
+        candidate.pop("supersedes", None)
+        shaped["candidate"] = candidate
+    return shaped
+
+
 def hosted_arguments(operation: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
     """The ``tools/call`` arguments for ``operation`` in its hosted tool's shape.
 
@@ -333,10 +408,21 @@ def hosted_arguments(operation: str, arguments: Mapping[str, Any]) -> dict[str, 
     field the tool does not declare. The other operations pass through, since
     their relay arguments are already their hosted tool's arguments. A record
     that does not fit is refused, not parked: the check is deterministic, so a
-    retry would fail identically and stall the drain behind it.
+    retry would fail identically and stall the drain behind it. A record never
+    carries ``supersedes`` (:func:`without_supersedes`).
     """
 
-    shaped = dict(arguments)
+    shaped = without_supersedes(operation, arguments)
+    if operation in READ_FIELDS:
+        declared, required = READ_FIELDS[operation]
+        tool = HOSTED_TOOLS[operation]
+        unknown = sorted(set(shaped) - declared)
+        if unknown:
+            raise HostedRefused(f"{operation} arguments not declared by {tool}: {unknown}")
+        missing = [name for name in required if not shaped.get(name)]
+        if missing:
+            raise HostedRefused(f"{operation} arguments missing {tool} fields: {missing}")
+        return shaped
     if operation != "write":
         return shaped
     unknown = sorted(set(shaped) - INGEST_FIELDS)
@@ -606,6 +692,9 @@ class HostedHookTransport:
         started = self._clock()
         tool = HOSTED_TOOLS.get(operation, "")
         try:
+            if operation in READ_OPERATIONS:
+                # Deterministic: a read is never a record to carry or retry.
+                raise HostedRefused(f"{operation!r} is a read; it is carried by read(), not call()")
             if not tool:
                 raise HostedUnavailable(f"operation {operation!r} has no hosted tool")
             payload = self._call(tool, hosted_arguments(operation, arguments))
@@ -629,11 +718,13 @@ class HostedHookTransport:
             )
         from ops.memory import relay  # noqa: PLC0415
 
-        if not relay.is_settled(operation, arguments, status):
+        # Judged on what was sent: a hook record never asks for supersession.
+        sent = without_supersedes(operation, arguments)
+        if not relay.is_settled(operation, sent, status):
             # Allowlist, not denylist (MEM-G3): an unknown or future status, or
             # one that does not fit the operation (``superseded`` for a write
             # that superseded nothing), is not a commit. Keep it owed.
-            allowed = sorted(relay.settled_statuses(operation, arguments))
+            allowed = sorted(relay.settled_statuses(operation, sent))
             return HostedResult(
                 VERDICT_UNAVAILABLE,
                 tool,
@@ -659,6 +750,41 @@ class HostedHookTransport:
             tool,
             payload=payload,
             receipt_id=receipt,
+            status=status,
+            latency_ms=self._ms(started),
+        )
+
+    def read(self, operation: str, arguments: Mapping[str, Any]) -> HostedResult:
+        """One hosted read (``hydrate`` / ``search``); never raises for a transport problem.
+
+        ``ok`` means the tool answered with a readable receipt; what that
+        receipt says (served, partial, failed) is the caller's to judge with
+        the same parser it applies to a local receipt. A refusal (JSON-RPC
+        error such as ``-32010``, ``isError``, HTTP 403, undeclared argument)
+        is ``refused`` with the server's message; anything else is
+        ``unavailable``. Nothing is queued: a read has no later.
+        """
+
+        started = self._clock()
+        tool = HOSTED_TOOLS.get(operation, "") if operation in READ_OPERATIONS else ""
+        try:
+            if not tool:
+                raise HostedRefused(f"operation {operation!r} is not a hosted read")
+            payload = self._call(tool, hosted_arguments(operation, arguments))
+        except HostedRefused as exc:
+            return HostedResult(
+                VERDICT_REFUSED, tool, reason=_clip(exc), latency_ms=self._ms(started)
+            )
+        except HostedUnavailable as exc:
+            return HostedResult(
+                VERDICT_UNAVAILABLE, tool, reason=_clip(exc), latency_ms=self._ms(started)
+            )
+        status = str(payload.get("status") or "").strip().lower() or None
+        return HostedResult(
+            VERDICT_OK,
+            tool,
+            payload=payload,
+            receipt_id=receipt_id_of(payload),
             status=status,
             latency_ms=self._ms(started),
         )
