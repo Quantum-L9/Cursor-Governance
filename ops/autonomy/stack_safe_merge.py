@@ -1201,6 +1201,55 @@ def _context_states(repo: str, head_sha: str) -> dict[str, str]:
     return states
 
 
+def _check_identity_states(repo: str, head_sha: str) -> dict[str, str]:
+    """Every independent check at ``head_sha``, each with its own state (FIX-FIRST).
+
+    ``_context_states`` collapses by name for required-context matching: the newest run
+    of a name wins across workflows, and a passing commit status overwrites a running or
+    failed check run of the same name. Either can hide a blocker, so FIX-FIRST reads each
+    identity separately. A check run's identity is its check suite plus its name, so a
+    re-run inside one suite supersedes the earlier attempt, while a same-named check in
+    another workflow stays its own entry. A commit status is its context (the combined
+    status endpoint already reports the latest per context). Labels are the bare name
+    when unique, else qualified by suite or ``status``.
+    """
+    sha = urllib.parse.quote(head_sha, safe="")
+    runs = _rest_pages(f"repos/{repo}/commits/{sha}/check-runs", "check_runs")
+    statuses = _rest_pages(f"repos/{repo}/commits/{sha}/status", "statuses")
+    latest: dict[tuple[str, str], tuple[tuple[int, int], str]] = {}
+    for order, run in enumerate(runs):
+        if not isinstance(run, dict) or not run.get("name"):
+            continue
+        name = str(run["name"])
+        suite = run.get("check_suite")
+        suite_id = str(suite.get("id") or "") if isinstance(suite, dict) else ""
+        identity = (suite_id, name)
+        key = (int(run.get("id") or 0), order)
+        if identity in latest and latest[identity][0] >= key:
+            continue
+        if run.get("status") != "completed":
+            state = str(run.get("status") or "pending")
+        else:
+            state = str(run.get("conclusion") or "unknown")
+        latest[identity] = (key, state)
+    entries: list[tuple[str, str, str]] = [
+        (name, f"{name} [suite {suite_id or '?'}]", state)
+        for (suite_id, name), (_key, state) in latest.items()
+    ]
+    for status in statuses:
+        if not isinstance(status, dict) or not status.get("context"):
+            continue
+        context = str(status["context"])
+        entries.append((context, f"{context} [status]", str(status.get("state") or "pending")))
+    counts: dict[str, int] = {}
+    for bare, _qualified, _state in entries:
+        counts[bare] = counts.get(bare, 0) + 1
+    states: dict[str, str] = {}
+    for bare, qualified, state in entries:
+        states[bare if counts[bare] == 1 else qualified] = state
+    return states
+
+
 def _unresolved_threads(repo: str, pr: str) -> int:
     """Unresolved review threads: REST ``ccr/review_threads``, then GraphQL. Fails closed."""
     try:
@@ -1377,7 +1426,7 @@ def fix_first_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | Non
         states = {str(k): str(v) for k, v in dict(raw).items()}
     else:
         try:
-            states = _context_states(repo, head_sha)
+            states = _check_identity_states(repo, head_sha)
         except RuntimeError as exc:
             return _pending(repo, pr, head_sha, f"checks at {head_sha} could not be read: {exc}")
     running, failing = fix_first_checks.blockers(states)

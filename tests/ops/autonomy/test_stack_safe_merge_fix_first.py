@@ -7,7 +7,7 @@ check, so ``branch_rules_refusal`` had nothing to judge and the tool merged. FIX
 not. ``pr_board.decide`` applies the same classification, so the board and the executor
 agree (``ops/autonomy/fix_first_checks.py``).
 
-Check runs are faked at the ``_context_states`` seam (the one reader of
+Check runs are faked at the ``_check_identity_states`` seam (the FIX-FIRST reader of
 ``commits/{sha}/check-runs`` and ``/status``); nothing here reads GitHub.
 """
 
@@ -56,7 +56,7 @@ def _fake_checks(monkeypatch: pytest.MonkeyPatch, states: dict[str, str]) -> lis
         reads.append(sha)
         return dict(states)
 
-    monkeypatch.setattr(ssm, "_context_states", _states)
+    monkeypatch.setattr(ssm, "_check_identity_states", _states)
     return reads
 
 
@@ -122,10 +122,71 @@ def test_unreadable_checks_refuse(monkeypatch) -> None:
     def _broken(repo: str, sha: str) -> dict[str, str]:
         raise RuntimeError("gh: Server Error (HTTP 502)")
 
-    monkeypatch.setattr(ssm, "_context_states", _broken)
+    monkeypatch.setattr(ssm, "_check_identity_states", _broken)
     record = ssm.fix_first_refusal(REPO, PR, HEAD)
     assert record is not None and record["status"] == "MERGE_PENDING"
     assert "could not be read" in record["reason"]
+
+
+# --- every check identity counts (review #2042: no name collapse may hide a blocker) -----
+
+
+def _run(run_id: int, name: str, suite: int, status: str, conclusion: str | None = None) -> dict:
+    return {
+        "id": run_id,
+        "name": name,
+        "status": status,
+        "conclusion": conclusion,
+        "check_suite": {"id": suite},
+    }
+
+
+def _fake_rest(monkeypatch: pytest.MonkeyPatch, runs: list[dict], statuses: list[dict]) -> None:
+    def _pages(path: str, key: str | None = None) -> list[Any]:
+        if path.endswith("/check-runs"):
+            return list(runs)
+        if path.endswith("/status"):
+            return list(statuses)
+        raise AssertionError(f"unexpected read {path}")
+
+    monkeypatch.setattr(ssm, "_rest_pages", _pages)
+
+
+def test_a_passing_status_does_not_mask_a_running_check_run(monkeypatch) -> None:
+    _fake_rest(
+        monkeypatch,
+        runs=[_run(1, "Test Suite", 10, "in_progress")],
+        statuses=[{"context": "Test Suite", "state": "success"}],
+    )
+    record = ssm.fix_first_refusal(REPO, PR, HEAD)
+    assert record is not None, "a green commit status hid a running check run"
+    assert "Test Suite [suite 10] (in_progress)" in record["reason"]
+
+
+def test_a_newer_green_run_in_another_workflow_does_not_mask_a_red_one(monkeypatch) -> None:
+    _fake_rest(
+        monkeypatch,
+        runs=[
+            _run(1, "lint", 10, "completed", "failure"),
+            _run(2, "lint", 20, "completed", "success"),
+        ],
+        statuses=[],
+    )
+    record = ssm.fix_first_refusal(REPO, PR, HEAD)
+    assert record is not None, "a same-named green run in another suite hid a failure"
+    assert "lint [suite 10] (failure)" in record["reason"]
+
+
+def test_a_rerun_in_the_same_suite_supersedes_the_earlier_attempt(monkeypatch) -> None:
+    _fake_rest(
+        monkeypatch,
+        runs=[
+            _run(1, "Test Suite", 10, "completed", "failure"),
+            _run(2, "Test Suite", 10, "completed", "success"),
+        ],
+        statuses=[{"context": "deploy/preview", "state": "success"}],
+    )
+    assert ssm.fix_first_refusal(REPO, PR, HEAD) is None
 
 
 # --- the #2037 regression, through --run --------------------------------------------------
