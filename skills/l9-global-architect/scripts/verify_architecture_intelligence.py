@@ -363,8 +363,16 @@ def anchor(
 
     Every law byte comes from hash-checked commit objects of *main_tip*; the checkout's origin,
     HEAD and clean ``semantics/`` are observed; the producer role is read from the owner's
-    vocabulary; and the composed receipt is shape-checked against the upstream schema."""
-    anchored = core.verify_profile_bundle(root, bundle, main_tip, profile_spec(binding))
+    vocabulary; and the composed receipt is shape-checked against the upstream schema. When the
+    authority keeps release records, law and currency are read at the latest admitted release's
+    head (``admitted_head`` from ``resolve_admission``), never at main's candidate bytes."""
+    anchored = core.verify_profile_bundle(
+        root,
+        bundle,
+        main_tip,
+        profile_spec(binding),
+        currency_revision=result.get("admitted_head"),
+    )
     _composed_receipt(bundle, result["lock"], result["composed"], binding, anchored["tree"])
     return anchored["coordinates"]
 
@@ -521,9 +529,24 @@ def main(argv: list[str] | None = None) -> int:
                 args.authority_root, lock["authority"]["revision"], main_tip, lock, binding
             )
             if admission["status"] == "ADMITTED_AND_CURRENT":
-                coordinates = anchor(args.authority_root, bundle, main_tip, result, binding)
+                coordinates = anchor(
+                    args.authority_root,
+                    bundle,
+                    main_tip,
+                    {**result, "admitted_head": admission.get("admitted_head")},
+                    binding,
+                )
                 admission = {**admission, "authority_root": coordinates}
-            currentness: dict[str, Any] = {"checked_against": main_tip, "basis": "authority_main"}
+            currentness: dict[str, Any] = (
+                {
+                    "checked_against": admission["admitted_head"],
+                    "basis": "admitted_release",
+                    "admitted_release": admission.get("admitted_release"),
+                    "authority_main": main_tip,
+                }
+                if admission.get("admitted_head")
+                else {"checked_against": main_tip, "basis": "authority_main"}
+            )
         else:
             if args.authority_root is not None and args.expect_revision is not None:
                 verify_currentness(args.authority_root, args.expect_revision, lock, binding)

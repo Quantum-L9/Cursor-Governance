@@ -1,0 +1,493 @@
+diff --git a/.github/workflows/l9-projection-bundle-trusted-replay.yml b/.github/workflows/l9-projection-bundle-trusted-replay.yml
+index 4697f493c..1a81d3cd6 100644
+--- a/.github/workflows/l9-projection-bundle-trusted-replay.yml
++++ b/.github/workflows/l9-projection-bundle-trusted-replay.yml
+@@ -78,7 +78,7 @@ jobs:
+           - bundle: coding_agent_execution
+             profile: l9.projection/coding-agent-execution@1
+           - bundle: operating_plane_v2
+-            profile: l9.projection/cursor-governance-operating-plane@2
++            profile: l9.projection/cursor-governance-operating-plane@3
+           - bundle: pr_audit
+             profile: l9.projection/pr-audit@1
+           - bundle: auditor_execution
+@@ -100,7 +100,7 @@ jobs:
+           - bundle: domain_identity_attribution
+             profile: l9.projection/identity-attribution@1
+           - bundle: technical_coordination
+-            profile: l9.projection/technical-coordination@1
++            profile: l9.projection/technical-coordination@2
+           - bundle: strategic_planning_context
+             profile: l9.projection/strategic-planning-context@2
+     steps:
+diff --git a/commands/lcto.md b/commands/lcto.md
+index 6d2ac6f95..dbac13f5b 100644
+--- a/commands/lcto.md
++++ b/commands/lcto.md
+@@ -39,7 +39,7 @@ Bound projections (all required):
+ 
+ | Projection | Purpose |
+ |---|---|
+-| `l9.projection/technical-coordination@1` | Technical coordination role, integration responsibility, decision resolution and escalation |
++| `l9.projection/technical-coordination@2` | Technical coordination role, integration responsibility, decision resolution and escalation |
+ | `l9.projection/architecture@1` | Architectural integrity, ownership boundaries, integration |
+ | `l9.projection/governance@1` | Authority, delegation, permissions, escalation |
+ | `l9.projection/evidence-provenance@1` | Verified progress, receipts, truthful completion |
+diff --git a/governance/authority-bindings/operating-plane-v2.yaml b/governance/authority-bindings/operating-plane-v2.yaml
+index 35ff75d0d..4d55d7e62 100644
+--- a/governance/authority-bindings/operating-plane-v2.yaml
++++ b/governance/authority-bindings/operating-plane-v2.yaml
+@@ -5,8 +5,8 @@
+ #   layer: governance
+ #   owner: governance-control-plane
+ #   status: active
+-#   version: 1.0.0
+-#   updated: 2026-10-22
++#   version: 2.0.0-candidate
++#   updated: 2026-12-10
+ # This is a local consumption binding, not authority to admit the profile.
+ schema: l9.cursor-governance.operating-plane-v2-binding/v1
+ artifact_id: l9.cursor-governance/operating-plane-v2-binding@1
+@@ -17,16 +17,22 @@ authority:
+   authority_class: local_canonical_binding
+ upstream:
+   repository: Quantum-L9/.github
+-  profile_ref: l9.projection/cursor-governance-operating-plane@2
++  profile_ref: l9.projection/cursor-governance-operating-plane@3
+   profile_class: consumer
+   profile_consumer: Cursor-Governance
+   # Canonical-JSON digest of the catalog entry at the admitted revision; the producer
+   # lock (generated/governance/operating_plane_v2/bundle.lock.json) pins the same value.
+   # A different digest on main is STALE: rebind deliberately, never silently.
+-  profile_digest: 'sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8'
+-  payload_schema: l9.projection.cursor-governance-operating-plane/v2
+-  # Quantum-L9/.github#196, squash-merged to main as 3dcdeaae355b6de08562993f705084d7a3714bfd.
+-  admitted_revision: '3dcdeaae355b6de08562993f705084d7a3714bfd'
++  # PRE-ADMISSION PIN (not admitted): canonical-JSON digest of the @3 entry registered at
++  # Quantum-L9/.github#358 (v3.56.0) head 4a74376c2c5a42b5e1f94eed5370f5c655c9e3d6,
++  # semantics/projection_profiles.yaml:3797-3907.
++  # Predecessor @2 (#196, 3dcdeaae, ADR-023): sha256:eeb6ccea…87c8. Re-pin steps:
++  # docs/campaigns/convergence-12-10/lanes/AUTO-REBIND-PRESTAGE.md.
++  profile_digest: 'sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026'
++  payload_schema: l9.projection.cursor-governance-operating-plane/v3
++  # PRE-ADMISSION: the #358 head, not merged and not admitted. On admission
++  # replace it with the admitted .github main SHA. (Predecessor @2: #196, 3dcdeaae.)
++  admitted_revision: '4a74376c2c5a42b5e1f94eed5370f5c655c9e3d6'
+   source_classes:
+     - vocabulary
+     - capabilities
+@@ -59,6 +65,17 @@ admission:
+         release record docs/semantic-foundation/v3.26.0 and ADR-023 at that revision; merged
+         2026-10-22 on the repository owner's recorded instruction (merge-authority switch
+         disabled, CANONICAL_LAW §6.2.16). RC-033 is not yet authored (ADR-023 records the gap).
++    # The @2 record above is history (and the G29 grandfather entry in
++    # verify_canonical_binding.py names it). No @3 record exists, so the subject is
++    # ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT) until the owner admits it; a
++    # consumer never authors the decision (L9-ADMISSION-001). On admission uncomment and fill
++    # from the admission record; authority_ref must cite `Quantum-L9/.github ADR-NNN` (G29).
++    # - candidate_ref: l9.projection/cursor-governance-operating-plane@3
++    #   candidate_digest: '<admitted profile_digest above>'
++    #   decision: admit
++    #   admitted_revision: '<admitted .github main SHA>'
++    #   authority_ref: >
++    #     Quantum-L9/.github ADR-NNN, Semantic Foundation vX.Y.Z, <admission PR and merge SHA>.
+ constraints:
+   upstream_canonical_content_is_read_only: true
+   conformance_profile_owner: Quantum-L9/l9-conformance
+diff --git a/governance/cto-mode/MODE.yaml b/governance/cto-mode/MODE.yaml
+index 2361944d6..fd4413c02 100644
+--- a/governance/cto-mode/MODE.yaml
++++ b/governance/cto-mode/MODE.yaml
+@@ -5,8 +5,8 @@
+ #   layer: governance
+ #   owner: governance-control-plane
+ #   status: active
+-#   version: 1.10.0
+-#   updated: 2026-12-07
++#   version: 1.11.0
++#   updated: 2026-12-10
+ # Consumer-local contract for the opt-in CTO mode. It selects meaning; it is not
+ # authority to admit a profile and it grants no permission.
+ schema: l9.cursor-governance.cto-mode/v1
+@@ -15,7 +15,7 @@ canonical: true
+ organization_policy:
+   binding: governance/authority-bindings/org-invariants.yaml
+   role: cto
+-  separate_from: l9.projection/cursor-governance-operating-plane@2
++  separate_from: l9.projection/cursor-governance-operating-plane@3
+ authority:
+   owner: Quantum-L9/Cursor-Governance
+   scope: cto_mode_consumer_contract
+@@ -47,9 +47,11 @@ selection:
+   decided: >-
+     2026-11-12, governed session session_017xwbxw3RduoWFP29VkobHR: the owner named
+     l9.projection/technical-coordination@1 for this mode and then confirmed the seven
+-    further canonical profiles below, each required.
++    further canonical profiles below, each required. Doc 05 item A (2026-12-10) moves the
++    first to its successor l9.projection/technical-coordination@2 (adds L9-AUTONOMY-003 and
++    bounded_replanning); the selection is otherwise unchanged.
+   projections:
+-    - ref: l9.projection/technical-coordination@1
++    - ref: l9.projection/technical-coordination@2
+       binding: governance/projection-bindings/technical-coordination.yaml
+       required: true
+       purpose: Technical coordination role, integration responsibility, decision resolution and escalation
+diff --git a/governance/host-bindings/claude-code.yaml b/governance/host-bindings/claude-code.yaml
+index 25e019d0c..4351a2fb8 100644
+--- a/governance/host-bindings/claude-code.yaml
++++ b/governance/host-bindings/claude-code.yaml
+@@ -47,7 +47,7 @@ session_start:
+   depends_on_skill: false
+   manual_bindings: [/coding-agent, /lcto, /architect, /planner]
+ base:
+-  ref: l9.projection/cursor-governance-operating-plane@2
++  ref: l9.projection/cursor-governance-operating-plane@3
+   binding: governance/authority-bindings/operating-plane-v2.yaml
+   adapter: ops/scripts/operating_plane_v2_projection.py
+   required: true
+diff --git a/governance/host-bindings/cursor.yaml b/governance/host-bindings/cursor.yaml
+index 2ad8a0747..75f05992a 100644
+--- a/governance/host-bindings/cursor.yaml
++++ b/governance/host-bindings/cursor.yaml
+@@ -5,8 +5,8 @@
+ #   layer: governance
+ #   owner: governance-control-plane
+ #   status: active
+-#   version: 1.1.0
+-#   updated: 2026-11-12
++#   version: 1.2.0
++#   updated: 2026-12-10
+ # The Cursor host's default projection binding: what every Cursor session reads without
+ # opting in. SessionStart binds it automatically; no skill or command is involved.
+ # It selects meaning; it grants no permission and admits nothing.
+@@ -43,7 +43,7 @@ session_start:
+ # (governance/authority-bindings/operating-plane-v2.yaml) and consumer adapter; this file
+ # adds the domain projections on top of it and does not replace it.
+ base:
+-  ref: l9.projection/cursor-governance-operating-plane@2
++  ref: l9.projection/cursor-governance-operating-plane@3
+   binding: governance/authority-bindings/operating-plane-v2.yaml
+   adapter: ops/scripts/operating_plane_v2_projection.py
+   required: true
+diff --git a/governance/host-bindings/manus.yaml b/governance/host-bindings/manus.yaml
+index b4fad130c..486da0b93 100644
+--- a/governance/host-bindings/manus.yaml
++++ b/governance/host-bindings/manus.yaml
+@@ -47,7 +47,7 @@ session_start:
+   depends_on_skill: false
+   manual_bindings: [/coding-agent, /lcto, /architect, /planner]
+ base:
+-  ref: l9.projection/cursor-governance-operating-plane@2
++  ref: l9.projection/cursor-governance-operating-plane@3
+   binding: governance/authority-bindings/operating-plane-v2.yaml
+   adapter: ops/scripts/operating_plane_v2_projection.py
+   required: true
+diff --git a/governance/projection-bindings/technical-coordination.yaml b/governance/projection-bindings/technical-coordination.yaml
+index 9ac275028..24028035a 100644
+--- a/governance/projection-bindings/technical-coordination.yaml
++++ b/governance/projection-bindings/technical-coordination.yaml
+@@ -5,8 +5,8 @@
+ #   layer: governance
+ #   owner: governance-control-plane
+ #   status: active
+-#   version: 1.0.0
+-#   updated: 2026-11-12
++#   version: 2.0.0-candidate
++#   updated: 2026-12-10
+ # Same shape as skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml
+ # and verified by the same adapter over the one shared consumer verifier.
+ integration:
+@@ -25,15 +25,22 @@ input:
+   name: technical_coordination
+   authority:
+     repository: Quantum-L9/.github
+-    projection_profile_ref: l9.projection/technical-coordination@1
+-    # Admitted in Quantum-L9/.github v3.39.0 (ADR-036, #246, main f8e44d1).
+-    projection_profile_digest: sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036
++    projection_profile_ref: l9.projection/technical-coordination@2
++    # PRE-ADMISSION PIN (not admitted): Quantum-L9/.github#358 (v3.56.0) head
++    # 4a74376c2c5a42b5e1f94eed5370f5c655c9e3d6, canonical-JSON digest of the registered entry at
++    # semantics/projection_profiles.yaml:3723-3796.
++    # On admission replace both digests below with the admitted catalog entries' digests
++    # (docs/campaigns/convergence-12-10/lanes/AUTO-REBIND-PRESTAGE.md, re-pin steps).
++    # Predecessor @1 (ADR-036, v3.39.0, main f8e44d1): sha256:68c2727e…c036.
++    projection_profile_digest: sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca
+     projection_profile_class: consumer
+     projection_profile_consumer: technical_coordination_role
+-    composition_profile_ref: l9.compose/technical-coordination@1
+-    composition_profile_digest: sha256:d41f63be6862c01c83f7fab2068af4046a9161d86435dd043bd1f0b4bde34afb
+-    projection_payload_schema: l9.projection.technical-coordination/v1
+-    composed_payload_schema: l9.composed-projection.technical-coordination/v1
++    composition_profile_ref: l9.compose/technical-coordination@2
++    # PRE-ADMISSION PIN: #358 4a74376c semantics/composition_profiles.yaml:522-539.
++    # Predecessor @1: sha256:d41f63be…afb.
++    composition_profile_digest: sha256:ecd851ecc7d25b01f639af245df544178b5a8bb495af6ee379559f37b1c5c3f2
++    projection_payload_schema: l9.projection.technical-coordination/v2
++    composed_payload_schema: l9.composed-projection.technical-coordination/v2
+     expected_source_classes:
+       - vocabulary
+       - invariants
+@@ -72,6 +79,26 @@ admission:
+       decided_at: "2026-11-12"
+       authority_ref: >-
+         Quantum-L9/.github ADR-036, Semantic Foundation v3.39.0, admitted by the repository owner in governed session session_017xwbxw3RduoWFP29VkobHR ("I want to formally admit these candidates"; "push Stages B and C as stacked branches") and merged to .github main as Quantum-L9/.github#246 (f8e44d1); bound into CTO mode on the owner's instruction "Merge the PR's in this seam enabling the projections" (2026-11-12).
++    # The @1 records above are history: they no longer match the bound subjects. No @2 record
++    # exists, so the resolver reports ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT)
++    # until the owner admits the successors. A consumer never authors the decision
++    # (L9-ADMISSION-001, self-admission forbidden). On admission, uncomment and fill the two
++    # records below from the admission record; authority_ref must cite
++    # `Quantum-L9/.github ADR-NNN` (G29).
++    # - candidate_ref: l9.projection/technical-coordination@2
++    #   candidate_digest: <admitted projection_profile_digest above>
++    #   decision: admit
++    #   admitted_revision: <admitted .github main SHA>
++    #   decided_at: "<YYYY-MM-DD>"
++    #   authority_ref: >-
++    #     Quantum-L9/.github ADR-NNN, Semantic Foundation vX.Y.Z, <admission PR and merge SHA>.
++    # - candidate_ref: l9.compose/technical-coordination@2
++    #   candidate_digest: <admitted composition_profile_digest above>
++    #   decision: admit
++    #   admitted_revision: <admitted .github main SHA>
++    #   decided_at: "<YYYY-MM-DD>"
++    #   authority_ref: >-
++    #     Quantum-L9/.github ADR-NNN, Semantic Foundation vX.Y.Z, <admission PR and merge SHA>.
+ load_condition:
+   when:
+     - cto_mode_active
+diff --git a/ops/autonomy/cto_mode.py b/ops/autonomy/cto_mode.py
+index 1f73e36d7..936384f2c 100644
+--- a/ops/autonomy/cto_mode.py
++++ b/ops/autonomy/cto_mode.py
+@@ -970,20 +970,25 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
+     return path
+ 
+ 
+-# Bounded replanning (campaign scu-2026-12, lane P5). The CTO's standing defaults carry the
+-# bound invariant L9-AUTONOMY-002 by reference: its id and statement are read from the loaded
+-# technical-coordination composed view, never written here, and cited by the bundle's authority
+-# revision. The reference is declared in code because governance/cto-mode/MODE.yaml and the
+-# contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
+-BOUNDED_REPLANNING_INVARIANT = "L9-AUTONOMY-002"
+-BOUNDED_REPLANNING_PROJECTION = "l9.projection/technical-coordination@1"
++# Bounded replanning (campaign scu-2026-12, lane P5; corrected by doc 05 item B). The CTO's
++# standing defaults carry the bound invariant L9-AUTONOMY-003 (autonomous revision of future
++# work, ADR-035) by reference: its id and statement are read from the loaded
++# technical-coordination@2 composed view, never written here, and cited by the bundle's
++# authority revision. The reference is declared in code because governance/cto-mode/MODE.yaml
++# and the contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
++BOUNDED_REPLANNING_INVARIANT = "L9-AUTONOMY-003"
++BOUNDED_REPLANNING_PROJECTION = "l9.projection/technical-coordination@2"
++# The reporting CTO's strategic-value boundary is scoped to the blocker's affected dependency
++# closure, which is L9-AUTONOMY-002's obligation, not 003's. It was carried by the replanning
++# constant above; it keeps its own id so correcting that constant does not move the closure.
++AFFECTED_CLOSURE_INVARIANT = "L9-AUTONOMY-002"
+ BOUNDED_REPLANNING_SOURCE_CLASS = "invariants"
+ BOUNDED_REPLANNING_SOURCE_PATH = "semantics/invariants.yaml"
+ BOUNDED_REPLANNING_ABSENT = "BOUNDED_REPLANNING_INVARIANT_ABSENT"
+ 
+ 
+ def bounded_replanning(composed: Path) -> dict[str, Any] | None:
+-    """The bound L9-AUTONOMY-002 entry from a technical-coordination composed view, or None."""
++    """The bound L9-AUTONOMY-003 entry from a technical-coordination composed view, or None."""
+     try:
+         doc = json.loads(composed.read_text(encoding="utf-8"))
+         lock = json.loads((composed.parent / "bundle.lock.json").read_text(encoding="utf-8"))
+@@ -1068,7 +1073,7 @@ SV_APPRAISALS: dict[str, Any] = {
+             "role": "reporting_cto",
+             "decision": "replan around a blocker",
+             "requires": "choice_within_affected_closure",
+-            "closure_invariant": BOUNDED_REPLANNING_INVARIANT,
++            "closure_invariant": AFFECTED_CLOSURE_INVARIANT,
+             "attached_to": "bounded_replanning",
+         },
+     },
+@@ -1229,7 +1234,7 @@ def check_sv_appraisals(section: Any) -> dict[str, Any]:
+     reporting = boundaries[SV_BOUNDARY_REPORTING]
+     if (
+         not isinstance(reporting, dict)
+-        or reporting.get("closure_invariant") != BOUNDED_REPLANNING_INVARIANT
++        or reporting.get("closure_invariant") != AFFECTED_CLOSURE_INVARIANT
+         or reporting.get("requires") != "choice_within_affected_closure"
+     ):
+         raise ContractError("SV_APPRAISAL_CLOSURE_UNBOUND")
+@@ -1294,7 +1299,7 @@ def appraise_boundary(boundary: str, request: Any) -> dict[str, Any]:
+         if outside:
+             raise planner.AppraisalError(f"APPRAISAL_OUTSIDE_AFFECTED_CLOSURE: {outside}")
+         scope = {
+-            "closure_invariant": BOUNDED_REPLANNING_INVARIANT,
++            "closure_invariant": AFFECTED_CLOSURE_INVARIANT,
+             "blocker": blocker,
+             "affected": affected,
+             "choice": choice,
+@@ -1660,6 +1665,7 @@ __all__ = [
+     "ADMITTED",
+     "BOUNDED_REPLANNING_ABSENT",
+     "BOUNDED_REPLANNING_INVARIANT",
++    "AFFECTED_CLOSURE_INVARIANT",
+     "bounded_replanning",
+     "SV_APPRAISALS",
+     "SV_BOUNDARIES",
+diff --git a/ops/autonomy/host_binding.py b/ops/autonomy/host_binding.py
+index 910bd0642..b0a75b9a5 100644
+--- a/ops/autonomy/host_binding.py
++++ b/ops/autonomy/host_binding.py
+@@ -440,7 +440,7 @@ def failed_report(host: str, exc: BaseException) -> dict[str, Any]:
+         "fail_open": True,
+         "reason": f"HOST_BINDING_ERROR: {type(exc).__name__}: {exc}",
+         "default": {
+-            "ref": "l9.projection/cursor-governance-operating-plane@2",
++            "ref": "l9.projection/cursor-governance-operating-plane@3",
+             "status": "NOT_BOUND",
+             "reason": f"HOST_BINDING_ERROR: {type(exc).__name__}",
+         },
+diff --git a/ops/scripts/operating_plane_v2_projection.py b/ops/scripts/operating_plane_v2_projection.py
+index bcb4a3252..59720fd4a 100644
+--- a/ops/scripts/operating_plane_v2_projection.py
++++ b/ops/scripts/operating_plane_v2_projection.py
+@@ -39,8 +39,8 @@ from tools.authority.verify_coding_projection import (  # noqa: E402
+     resolve_admission,
+ )
+ 
+-PROFILE_REF = "l9.projection/cursor-governance-operating-plane@2"
+-PAYLOAD_SCHEMA = "l9.projection.cursor-governance-operating-plane/v2"
++PROFILE_REF = "l9.projection/cursor-governance-operating-plane@3"
++PAYLOAD_SCHEMA = "l9.projection.cursor-governance-operating-plane/v3"
+ EXPECTED_CLASSES = (
+     "vocabulary",
+     "capabilities",
+diff --git a/tests/ops/autonomy/test_cto_mode.py b/tests/ops/autonomy/test_cto_mode.py
+index 41f133d0b..b23a08aea 100644
+--- a/tests/ops/autonomy/test_cto_mode.py
++++ b/tests/ops/autonomy/test_cto_mode.py
+@@ -18,7 +18,7 @@ sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+ 
+ import cto_mode  # noqa: E402
+ 
+-TC = "l9.projection/technical-coordination@1"
++TC = "l9.projection/technical-coordination@2"
+ SID = "session-a"
+ MODEL = "child-model-x"
+ 
+diff --git a/tests/ops/autonomy/test_cto_mode_bounded_replanning.py b/tests/ops/autonomy/test_cto_mode_bounded_replanning.py
+index 08cbacf56..93c199d0c 100644
+--- a/tests/ops/autonomy/test_cto_mode_bounded_replanning.py
++++ b/tests/ops/autonomy/test_cto_mode_bounded_replanning.py
+@@ -1,4 +1,4 @@
+-"""P5: the CTO effective view carries bounded replanning by reference to L9-AUTONOMY-002.
++"""P5: the CTO effective view carries bounded replanning by reference to L9-AUTONOMY-003.
+ 
+ The entry is read from the loaded technical-coordination composed view (never hand-written),
+ cited by invariant id and the bundle's authority path@revision, and a technical-coordination
+@@ -24,8 +24,8 @@ import cto_mode  # noqa: E402
+ import projection_mode  # noqa: E402
+ 
+ SID = "session-p5"
+-TC = "l9.projection/technical-coordination@1"
+-INVARIANT = "L9-AUTONOMY-002"
++TC = "l9.projection/technical-coordination@2"
++INVARIANT = "L9-AUTONOMY-003"
+ TC_BUNDLE = REPO / "generated/governance/technical_coordination"
+ 
+ 
+@@ -57,7 +57,7 @@ def test_active_carries_bounded_replanning_from_the_bound_projection(tmp_path: P
+     assert entry["invariant"] == INVARIANT
+     # The statement is the projected text, byte for byte: no paraphrased second copy.
+     assert entry["statement"] == _bound_statement()
+-    assert "affected dependency closure" in entry["statement"]
++    assert "evidence-backed trigger" in entry["statement"]
+     assert entry["projection"] == TC
+     assert entry["projection_ref"] == f"{TC}#l9.source/invariants@1"
+     lock = json.loads((TC_BUNDLE / "bundle.lock.json").read_text())
+@@ -73,8 +73,8 @@ def test_active_carries_bounded_replanning_from_the_bound_projection(tmp_path: P
+ 
+ def test_the_law_text_is_not_written_in_the_mode() -> None:
+     source = (REPO / "ops/autonomy/cto_mode.py").read_text()
+-    assert "affected dependency closure" not in source
+-    assert "affected dependency closure" not in (REPO / "governance/cto-mode/MODE.yaml").read_text()
++    assert "evidence-backed trigger" not in source
++    assert "evidence-backed trigger" not in (REPO / "governance/cto-mode/MODE.yaml").read_text()
+ 
+ 
+ def test_contract_operating_protocol_is_unchanged_beside_it(tmp_path: Path) -> None:
+diff --git a/tests/ops/autonomy/test_cto_sv_appraisal.py b/tests/ops/autonomy/test_cto_sv_appraisal.py
+index c96d8d5c0..f1db1e963 100644
+--- a/tests/ops/autonomy/test_cto_sv_appraisal.py
++++ b/tests/ops/autonomy/test_cto_sv_appraisal.py
+@@ -74,9 +74,11 @@ def test_active_view_carries_exactly_the_two_boundary_appraisals(tmp_path: Path)
+         assert entry["numeric_score"] is False and entry["grants_permission"] is False
+     assert entries[MASTER]["requires"] == "cross_repository_choice"
+     reporting = entries[REPORTING]
++    # The affected-closure scope stays L9-AUTONOMY-002; the replanning entry it attaches to
++    # is L9-AUTONOMY-003 (doc 05 item B).
+     assert reporting["closure_invariant"] == "L9-AUTONOMY-002"
+     assert reporting["attached_to"] == "bounded_replanning"
+-    assert projected["bounded_replanning"]["invariant"] == "L9-AUTONOMY-002"
++    assert projected["bounded_replanning"]["invariant"] == "L9-AUTONOMY-003"
+     # The contract's own operating_protocol stays exactly the contract's.
+     assert report["operating_protocol"] == cto_mode.load_contract()["operating_protocol"]
+ 
+diff --git a/tests/ops/autonomy/test_host_binding.py b/tests/ops/autonomy/test_host_binding.py
+index f9a07ae70..43f24f70c 100644
+--- a/tests/ops/autonomy/test_host_binding.py
++++ b/tests/ops/autonomy/test_host_binding.py
+@@ -19,7 +19,7 @@ sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+ 
+ import host_binding  # noqa: E402
+ 
+-BASE = "l9.projection/cursor-governance-operating-plane@2"
++BASE = "l9.projection/cursor-governance-operating-plane@3"
+ # Quantum-L9/.github l9.domain-consumer-binding/cursor@1, as the owner set the Cursor default.
+ EXPECTED = {
+     "l9.projection/governance@1": "always",
+diff --git a/tests/ops/autonomy/test_planner_mode.py b/tests/ops/autonomy/test_planner_mode.py
+index 2049c4f6f..b3832d6cc 100644
+--- a/tests/ops/autonomy/test_planner_mode.py
++++ b/tests/ops/autonomy/test_planner_mode.py
+@@ -42,8 +42,8 @@ SELECTED = [
+     CONTEXT,
+ ]
+ EXCLUDED = {
+-    "l9.projection/cursor-governance-operating-plane@2",
+-    "l9.projection/technical-coordination@1",
++    "l9.projection/cursor-governance-operating-plane@3",
++    "l9.projection/technical-coordination@2",
+     "l9.projection/coding-agent-execution@1",
+     "l9.projection/strategic-planner-value@1",
+     "l9.projection/strategic-planner-interaction@1",
+diff --git a/tests/test_operating_plane_v2_projection.py b/tests/test_operating_plane_v2_projection.py
+index df649414d..7964bcdce 100644
+--- a/tests/test_operating_plane_v2_projection.py
++++ b/tests/test_operating_plane_v2_projection.py
+@@ -19,7 +19,7 @@ CURSOR_HOOK = REPO / "ops/hooks/session_start_bootstrap.sh"
+ CLAUDE_HOOK = (
+     REPO / "environment/agents/adapters/claude-code/hooks/session_start_claude_governance.sh"
+ )
+-PROFILE = "l9.projection/cursor-governance-operating-plane@2"
++PROFILE = "l9.projection/cursor-governance-operating-plane@3"
+ 
+ 
+ def _run(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+diff --git a/tools/authority/produce_projection_bundle.py b/tools/authority/produce_projection_bundle.py
+index a31ba1ca7..5078714e7 100644
+--- a/tools/authority/produce_projection_bundle.py
++++ b/tools/authority/produce_projection_bundle.py
+@@ -58,7 +58,7 @@ BUNDLES: dict[str, dict[str, Any]] = {
+         "composition_profile": None,
+         "output": Path("generated/governance/coding_agent_execution"),
+     },
+-    "l9.projection/cursor-governance-operating-plane@2": {
++    "l9.projection/cursor-governance-operating-plane@3": {
+         "composition_profile": None,
+         "output": Path("generated/governance/operating_plane_v2"),
+     },
+@@ -100,8 +100,8 @@ BUNDLES: dict[str, dict[str, Any]] = {
+     },
+     # Technical coordination role projection (Quantum-L9/.github v3.39.0, ADR-036) bound by
+     # CTO mode (governance/cto-mode/MODE.yaml).
+-    "l9.projection/technical-coordination@1": {
+-        "composition_profile": "l9.compose/technical-coordination@1",
++    "l9.projection/technical-coordination@2": {
++        "composition_profile": "l9.compose/technical-coordination@2",
+         "output": Path("generated/governance/technical_coordination"),
+     },
+     # Bound by CTO mode only (governance/cto-mode/MODE.yaml).

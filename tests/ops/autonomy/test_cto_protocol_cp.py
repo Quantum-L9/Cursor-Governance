@@ -79,11 +79,19 @@ def test_malformed_operator_reporting_fails_closed(mutate: Any, code: str) -> No
         cto_mode.check_operator_reporting(reporting or None)
 
 
-def test_cp1_handoff_writes_a_third_brief_in_a_cto_session() -> None:
-    handoff = " ".join(_protocol()["handoff"])
-    assert "03-cto-protocol-brief.md" in handoff
-    assert "ranks above the other two" in handoff
-    assert "a non-CTO session gets exactly the first two" in handoff
+def test_cp1_cto_findings_are_memory_records_not_a_third_brief() -> None:
+    """A1 as amended 2026-12-11 (END-SESSION IS MEMORY, master M-DIR-CG-52).
+
+    The CTO findings keep their fixed outline and the session_role gate, but become
+    insight and decision records for memory.write_agent; no brief is written.
+    """
+    handoff = " ".join(" ".join(_protocol()["handoff"]).split())
+    assert "End-session writes the continuation and atomic memory records" in handoff
+    assert "no brief is written" in handoff
+    assert "memory.write_agent" in handoff
+    assert "references, never supersedes" in handoff
+    assert "A non-CTO session writes only the handoff records" in handoff
+    assert "--briefs-root" in handoff and "explicit opt-in" in handoff
     assert "session_role.py cto_session_mode" in handoff
     for heading in (
         "run outcome and timeline",
@@ -91,9 +99,10 @@ def test_cp1_handoff_writes_a_third_brief_in_a_cto_session() -> None:
         "waste in",
         "what scaled",
         "changes ranked by leverage",
-        "UNKNOWN for anything not run",
+        "never inferred for a mode not run",
     ):
         assert heading in handoff, heading
+    assert "03-cto-protocol-brief.md" not in handoff
 
 
 def test_protocol_still_passes_its_fail_closed_checker() -> None:
@@ -106,14 +115,19 @@ def test_lcto_pec_contract_carries_the_same_rules() -> None:
         rules
     )
     assert "EST or EDT" in rules["time_zone"]
-    assert "03-cto-protocol-brief.md" in rules["end_session_briefs"]
+    end_session = " ".join(rules["end_session_briefs"].split())
+    assert "END-SESSION IS MEMORY" in end_session
+    assert "memory.write_agent" in end_session
+    assert "03-cto-protocol-brief.md" not in end_session
 
 
 def test_commands_state_cp1_to_cp3() -> None:
     for text in (LCTO_CMD, LCTO_PEC_CMD):
-        for needle in ("MERGED", "MERGE QUEUE", "BLOCKERS", "EST", "03-cto-protocol-brief.md"):
+        for needle in ("MERGED", "MERGE QUEUE", "BLOCKERS", "EST", "memory.write_agent"):
             assert needle in text, needle
         assert "operator_time.py" in text
+        # CP-1 as amended 2026-12-11: end-session is memory, no brief obligation.
+        assert "END-SESSION IS MEMORY" in text
 
 
 def test_l1_relayed_requests_are_not_operator_authority_and_the_remedy_is_a_proposal() -> None:
@@ -149,8 +163,9 @@ def test_item2_ready_to_merge_needs_ready_check_and_auditor_checks_peers_at_pinn
     check_in = " ".join(protocol["check_in"])
     assert "cto_campaign.py ready-check" in check_in and "is refused" in check_in
     audit = protocol["invariants"]["audit_runs_alongside_ci"]
-    assert "peer's code at its pinned SHA" in audit
-    assert "pinned SHA" in cto_mode.AUDIT_VERDICT_INSTRUCTION
+    # CTO-DEDUP: the invariant references the owner; the owner states the method.
+    assert "cto_mode.py AUDIT_VERDICT_INSTRUCTION" in audit
+    assert "peer's code at its pinned SHA" in cto_mode.AUDIT_VERDICT_INSTRUCTION
     for text in (LCTO_CMD,):
         assert "ready-check" in text and "create_trigger" in text
 

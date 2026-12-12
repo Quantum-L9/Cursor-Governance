@@ -348,3 +348,38 @@ def test_gate_still_denies_a_coding_agent_prompt_carrying_the_verdict_block(
     create = _spec(_launch(tmp_path, "--brief", str(brief)))["create_session"]
     assert cto_mode.AUDIT_VERDICT_INSTRUCTION in create["append_system_prompt"]
     assert _gate(create) == swarm_role_gate.CTO_TIER_REASON
+
+
+# --- AUD-SUCC-COMMISSION-WIRE: the auditor verifies a delegated commission hop by hop -------
+
+
+def _flat(text: str) -> str:
+    return " ".join(str(text).split())
+
+
+def test_the_auditor_prompt_verifies_every_delegation_hop(tmp_path: Path) -> None:
+    prompt = _flat(_auditor_spec(tmp_path)["create_session"]["append_system_prompt"])
+    step = prompt[prompt.index("COMMISSION CHECK") :]
+    assert "delegation list" in step
+    assert "mcp__claude-code-remote__get_session (session_id=<recipient>)" in step
+    assert "server parent must be the issuer" in step
+    assert "get_event (session_id=<issuer>, event_uuid=<that hop's event_uuid>)" in step
+    assert "the last hop's event must be the operator's typed /lcto" in step
+    # Still an auditor prompt: no other role's registration slips in with the chain text.
+    projection_mode.check_auditor_system_prompt(
+        cto_mode.load_contract()["operating_protocol"]["auditor_system_prompt"]
+    )
+
+
+def test_a_reporting_cto_is_told_to_launch_with_its_delegation_event() -> None:
+    rule = _flat(
+        cto_mode.load_contract()["operating_protocol"]["invariants"]["auditor_commission_event"]
+    )
+    assert "--delegation-event" in rule
+    assert "stays unattested until chain verification exists" not in rule
+    assert "LAUNCH_RECORD_DELEGATION_" in rule and "CTO-BLOCKER" in rule
+
+
+def test_launch_spec_accepts_the_delegation_event_flag() -> None:
+    parser = cto_mode.MODE._parser()
+    assert any(a.dest == "delegation_event" for a in parser._actions)

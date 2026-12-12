@@ -1287,3 +1287,127 @@ def test_g29_adr_033_records_are_not_grandfathered() -> None:
     refs = {d["candidate_ref"] for d in decisions}
     grandfathered = {e["candidate_ref"] for e in _core()._GRANDFATHERED_ADMISSIONS}
     assert refs and not refs & grandfathered
+
+
+# --- EVPROV-CURRENCY-ADMITTED: currency is judged at the latest ADMITTED release ------------
+# Quantum-L9/.github main may carry unadmitted candidate bytes (v3.57.0 on 2026-12-11). A
+# consumer binds only to admitted authority, so an admitted bundle stays current while main
+# carries a candidate, and a bundle bound to the candidate is refused. The admitted head comes
+# from the authority's own resolver (check_admission_closure: release_status, admission_commit).
+RELEASES = "docs/semantic-foundation"
+
+
+def _release(authority: Authority, version: str, label: str) -> None:
+    record = authority.root / RELEASES / version
+    record.mkdir(parents=True, exist_ok=True)
+    (record / "README.md").write_text(f"# Semantic Foundation {version}\n\nStatus: **{label}**.\n")
+
+
+def _admitted_then_candidate(authority: Authority) -> tuple[str, str, str]:
+    """(produced, admitted_head, main_tip): v1.0.0 admitted, then a v1.1.0 candidate on main."""
+    produced = _git(authority.root, "rev-parse", "HEAD")
+    _release(authority, "v1.0.0", "ADMITTED ADDITIVE SUCCESSOR")
+    admitted_head = authority.commit("admit v1.0.0")
+    (authority.root / "semantics/beta.yaml").write_text("beta: [candidate fact]\n")
+    _release(authority, "v1.1.0", "ADDITIVE SUCCESSOR CANDIDATE")
+    tip = authority.commit("v1.1.0 candidate bytes on main")
+    _git(authority.root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return produced, admitted_head, tip
+
+
+def test_an_admitted_bundle_is_current_while_main_carries_a_candidate(
+    authority: Authority,
+) -> None:
+    module = _module()
+    produced, admitted_head, tip = _admitted_then_candidate(authority)
+    lock, binding = authority.lock_and_binding(produced)
+    _decide(binding, produced)
+    admission = module.resolve_admission(authority.root, produced, tip, lock, binding)
+    assert (admission["status"], admission["reason"]) == ("ADMITTED_AND_CURRENT", "ADMITTED")
+    assert admission["admitted_release"] == "v1.0.0"
+    assert admission["admitted_head"] == admitted_head
+    assert admission["authority_main"] == tip
+
+
+def test_a_bundle_bound_to_a_candidate_is_refused(authority: Authority) -> None:
+    module = _module()
+    _, admitted_head, tip = _admitted_then_candidate(authority)
+    lock, binding = authority.lock_and_binding(tip)
+    _decide(binding, tip)
+    with pytest.raises(module.Outcome) as caught:
+        module.resolve_admission(authority.root, tip, tip, lock, binding)
+    assert (caught.value.status, caught.value.reason) == ("STALE", "NOT_CURRENT_AT_ADMITTED_HEAD")
+    assert caught.value.detail["admitted_head"] == admitted_head
+    assert caught.value.detail["admitted_release"] == "v1.0.0"
+    assert caught.value.detail["cause"] == "SOURCE_DIGEST_NOT_CURRENT"
+
+
+def test_the_newest_admitted_release_is_the_basis_not_an_older_one(authority: Authority) -> None:
+    core = _core()
+    _release(authority, "v1.0.0", "ADMITTED ADDITIVE SUCCESSOR")
+    authority.commit("admit v1.0.0")
+    _release(authority, "v1.1.0", "ADMITTED ADDITIVE SUCCESSOR")
+    second = authority.commit("admit v1.1.0")
+    _release(authority, "v1.2.0", "ADDITIVE SUCCESSOR CANDIDATE")
+    tip = authority.commit("v1.2.0 candidate")
+    assert core.resolve_admitted_head(authority.root, tip) == {
+        "release": "v1.1.0",
+        "commit": second,
+    }
+
+
+def test_an_authority_without_release_records_keeps_the_main_tip_basis(
+    authority: Authority,
+) -> None:
+    core = _core()
+    head = _git(authority.root, "rev-parse", "HEAD")
+    assert core.resolve_admitted_head(authority.root, head) is None
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["ADDITIVE SUCCESSOR CANDIDATE", "admitted but withdrawn"],
+    ids=["no-admitted-release", "unclassifiable-status"],
+)
+def test_an_unresolvable_admitted_head_blocks(authority: Authority, label: str) -> None:
+    core = _core()
+    _release(authority, "v1.0.0", label)
+    tip = authority.commit("release record")
+    with pytest.raises(core.Outcome) as caught:
+        core.resolve_admitted_head(authority.root, tip)
+    assert (caught.value.status, caught.value.reason) == ("BLOCKED", "ADMITTED_HEAD_UNRESOLVED")
+
+
+def test_a_currency_revision_outside_the_checkout_history_is_stale(
+    authority: Authority, tmp_path: Path
+) -> None:
+    module = _module()
+    core = _core()
+    produced = _git(authority.root, "rev-parse", "HEAD")
+    _git(authority.root, "switch", "-q", "-c", "side")
+    outside = authority.commit("not on main")
+    _git(authority.root, "switch", "-q", "trunk")
+    _git(authority.root, "remote", "add", "origin", "https://github.com/Quantum-L9/.github.git")
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / core.BUNDLE_LOCK).write_text(
+        json.dumps(
+            {
+                "schema": core.LOCK_SCHEMA,
+                "authority": {"repository": core.OWNER_REPOSITORY, "revision": produced},
+            }
+        )
+    )
+    _, binding = authority.lock_and_binding(produced)
+    with pytest.raises(core.Outcome) as caught:
+        core.verify_profile_bundle(
+            authority.root,
+            bundle,
+            produced,
+            module.profile_spec(binding),
+            currency_revision=outside,
+        )
+    assert (caught.value.status, caught.value.reason) == (
+        "STALE",
+        "CURRENCY_REVISION_NOT_IN_PIN_HISTORY",
+    )

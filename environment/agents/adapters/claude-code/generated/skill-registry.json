@@ -1,5 +1,5 @@
 {
-  "generation_id": "0b27c9eee9af8c3a389e64ed01aea61490ffc17b7e57b5da56ee1dfaf91f7142",
+  "generation_id": "72f2f979deaa8cb46f564b979a9d58f7961514ec1c59389aa60a1fc4580dd506",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1089,7 +1089,7 @@
       "path": "skills/l9-end-session",
       "reason": "session lifecycle boundary",
       "skill_md": "skills/l9-end-session/SKILL.md",
-      "skill_sha256": "80d23b681a27b1970cd937c26f6ada3625cea3094ee9974e28a6c34e1f858239",
+      "skill_sha256": "c544daf17fb514dd350128e2ae8722a4b4662c9b14ccfa5e98b4eaddbc34d163",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1336,7 +1336,7 @@
       "path": "skills/l9-pr-audit",
       "reason": "deep revision-bound PR audit that emits evidence bundles and Fable handoffs; never mutates audited PRs; slash or explicit invoke only; disable-model-invocation",
       "skill_md": "skills/l9-pr-audit/SKILL.md",
-      "skill_sha256": "ac0b33bfc9c545ec82a745635f13c24b3456eb639af89d1e910723ff7bed4dde",
+      "skill_sha256": "0bf964139ccc613f13b5bc3151e1758032958901a9a18038fb08f214ef05f1e1",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1375,7 +1375,7 @@
       "path": "skills/l9-pr-remediation",
       "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
-      "skill_sha256": "f42c9b24defd7a74c90c3bd46305f20a7317b8ef2a467048ebf882411e00f54b",
+      "skill_sha256": "de72507f75e84c3f2b738861d6231a8687d55f545386c03baef19c8fb7b9f154",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1401,7 +1401,7 @@
       "path": "skills/l9-python-tdd-with-uv",
       "reason": "",
       "skill_md": "skills/l9-python-tdd-with-uv/SKILL.md",
-      "skill_sha256": "3350d4443fea2100d2e4b5ae511ce85ab1e2bc18e7b365e25e75baafe09a967f",
+      "skill_sha256": "1ff8bc26cf66fda39105b28cdd4e63fd50a06f9bfa252d0d73d89620809add05",
       "user_invocable": true,
       "when_to_use": "writing or running Python tests under uv \u2014 red-green-refactor, vertical slicing, or uv project setup"
     },
@@ -1427,7 +1427,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release \u2014 checks the runner preconditions (current registry member, .l9/release.json, merged to main), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1 and verifies the tag and Release, routing a non-enrolled or receipt-gated repository to its own workflow; never tags or creates a Release itself; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "3d9c3681310d9a850d2fbd3adf4dfb4302caa4b184be9a3516633eb0f893d187",
+      "skill_sha256": "fdc08ac203748854fc105c93b3aaa3212e2f6615da9be4d1e01c7aa294c6eed1",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1616,5 +1616,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "93861aaca2bce631389039bdb0474aa3682da47e8545c91ebfa229b3fe21c1f1",
-  "source_skill_corpus_sha256": "4cba4832825c1125e1ad798055265ab0b49159c212783e4f05ca17e92a1b602d"
+  "source_skill_corpus_sha256": "27bf50ec13a03cf7864e12a43b7407718113768b08968ca960275316ed3f5175"
 }

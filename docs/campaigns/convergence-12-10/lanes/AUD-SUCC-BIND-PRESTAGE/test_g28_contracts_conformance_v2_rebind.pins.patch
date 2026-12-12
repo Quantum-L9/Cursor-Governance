@@ -1,0 +1,76 @@
+diff --git a/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py b/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
+--- a/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
++++ b/tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py
+@@ -224,13 +224,15 @@
+ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
+     """Master ruling (2026-12-01): G28 re-produces every bundle, architecture_intelligence included.
+
+-    Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires.
++    Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires. AUD-SUCC-BIND
++    replaced it with its successor @2 in the same output directory, so the count is unchanged.
+     """
+     driver = _driver()
+     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
+     produced = _produced()
+     assert len(produced) == 15, sorted(produced)
+-    assert "l9.projection/auditor-execution@1" in produced
++    assert "l9.projection/auditor-execution@2" in produced
++    assert "l9.projection/auditor-execution@1" not in produced
+     assert EXCLUDED_PROFILE in produced
+     on_disk = {p.parent.name for p in (REPO / "generated/governance").glob("*/bundle.lock.json")}
+     assert on_disk == {d.name for d in produced.values()}, sorted(on_disk)
+@@ -262,15 +264,39 @@
+     "l9.projection/strategic-value@1": (
+         "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
+         "governance/projection-bindings/strategic-value.yaml",
+     ),
+ }
+
++# Successor profiles bound at their own admission revision and produced by a later compiler
++# than COMPILER_REVISION, because the pinned compiler cannot compile their selectors (lane
++# AUD-SUCC-BIND-PRESTAGE: eeac5d28 INVALID_PROFILE, c45df60 UNKNOWN_SEMANTIC_OPERATOR on
++# auditor-execution@2's reference_closure selector). Unlike REPINNED, each carries a new
++# admission, so its binding must record a decision admitting the lock's exact digest at that
++# revision. Each value: (admitted revision, binding, compiler revision, compiler version).
++SUCCESSORS = {
++    "l9.projection/auditor-execution@2": (
++        "88f6f96c2c1d7b61d7be3ede05df603f2174110b",  # ADR-046 merge, Quantum-L9/.github#349
++        "governance/authority-bindings/auditor-execution.yaml",
++        "5226b027546ae3b4693d594421e7fb53ed506583",  # l9-semantic-compiler-engine#176 (B12)
++        "0.20.0",
++    ),
++}
++
+
+ @pytest.mark.parametrize("profile", sorted(_driver().BUNDLES))
+ def test_each_produced_lock_pins_the_admitted_head_and_compiler(profile: str) -> None:
+     produced = _produced()
+     lock = json.loads((produced[profile] / "bundle.lock.json").read_text(encoding="utf-8"))
+     assert lock["projection_profile"]["ref"] == profile
+     revision = _admitted_revision()
+-    if profile in REPINNED:
++    compiler_revision, compiler_version = COMPILER_REVISION, COMPILER_VERSION
++    if profile in SUCCESSORS:
++        revision, binding_rel, compiler_revision, compiler_version = SUCCESSORS[profile]
++        decisions = (_yaml(binding_rel).get("admission") or {}).get("decisions") or []
++        (decision,) = [d for d in decisions if d.get("candidate_ref") == profile]
++        assert decision["decision"] == "admit"
++        assert decision["candidate_digest"] == lock["projection_profile"]["digest"]
++        assert decision["admitted_revision"] == revision
++        assert FULL_SHA.match(compiler_revision), compiler_revision
++    elif profile in REPINNED:
+         revision, binding_rel = REPINNED[profile]
+@@ -286,11 +312,11 @@
+         "revision": revision,
+     }
+     producer = lock["producer"]
+     assert producer["compiler"] == "l9-semantic-compiler"
+-    assert producer["revision"] == COMPILER_REVISION
+-    assert producer["version"] == COMPILER_VERSION
++    assert producer["revision"] == compiler_revision
++    assert producer["version"] == compiler_version
+
+
+ def test_the_contracts_conformance_lock_pins_the_v2_digests() -> None:
+     lock = json.loads(
+         (REPO / "generated/governance/domain_contracts_conformance/bundle.lock.json").read_text(

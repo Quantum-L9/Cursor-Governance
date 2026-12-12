@@ -36,12 +36,17 @@
 - `runtime/STATE_MACHINE.yaml`
 - `schemas/execution-contract.schema.json`
 - `schemas/execution-receipt.schema.json`
+- `scripts/selector_parity.json`
 - `scripts/validate_execution_contract.py`
 - `scripts/validate_lazy_bootstrap.py`
 - `scripts/validate_runtime_alignment.py`
 - `scripts/verify_canonical_binding.py`
 - `skill_intelligence_report.yaml`
+- `tests/fixtures/selector_evaluator/SOURCE.json`
+- `tests/fixtures/selector_evaluator/check_admission_closure.py.fixture`
 - `tests/test_coding_agent_canonical_binding.py`
+- `tests/test_selection_currency.py`
+- `tests/test_selection_partition.py`
 
 ## Ownership notes
 

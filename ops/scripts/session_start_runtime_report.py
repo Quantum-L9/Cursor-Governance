@@ -606,6 +606,7 @@ def _owner_bind_names() -> tuple[str, ...]:
     owner = Path(__file__).resolve().parents[1] / "secrets"
     if str(owner) not in sys.path:
         sys.path.insert(0, str(owner))
+    # nosemgrep: l9.baseline.python.broad-except -- reporter never fails
     try:
         from session_start_secrets import BIND_NAMES as names  # noqa: PLC0415
     except Exception:  # noqa: BLE001 - the reporter never fails on an import
@@ -668,6 +669,7 @@ def classify_authorized_catalog(names: list[str] | None) -> dict[str, Any]:
     owner = Path(__file__).resolve().parents[1] / "secrets"
     if str(owner) not in sys.path:
         sys.path.insert(0, str(owner))
+    # nosemgrep: l9.baseline.python.broad-except -- reporter never fails
     try:
         import capability_bind as bind  # noqa: PLC0415
     except Exception:  # noqa: BLE001 - the reporter never fails on an import

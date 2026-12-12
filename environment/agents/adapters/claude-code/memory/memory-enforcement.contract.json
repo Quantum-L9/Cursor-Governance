@@ -73,7 +73,7 @@
       "event": "SessionStart",
       "script": "environment/agents/adapters/claude-code/hooks/memory_prefetch.py",
       "fail_mode": "open",
-      "note": "SessionStart memory HEALTH check only (MemoryControlPlaneClient.health under the claude-session-start envelope: resolve/health/capabilities). Reads no records and injects no resume content. Writes the session receipt (status health_only|degraded) that Stop hooks read as the session start. Fail-open."
+      "note": "SessionStart memory health check (MemoryControlPlaneClient.health under the claude-session-start envelope), then one bounded hydrate injected as additionalContext once that envelope admits hydrate (CANONICAL_LAW MEMORY_ON_V1 item 2; until then the resume is skipped). Writes the session receipt (status prefetched|health_only|degraded) that Stop hooks read as the session start. No repository write requires it. Fail-open."
     },
     "gate": {
       "event": "PreToolUse",

@@ -4,13 +4,13 @@
   "epoch": {
     "started_at": "2026-09-06T00:00:00+00:00",
     "campaign_stage": "C10",
-    "memory_release": "3.4.5",
-    "memory_source_ref": "e2784039bdd65c998af249dea46c3f91cd7ee08f",
-    "memory_source_sha": "e2784039bdd65c998af249dea46c3f91cd7ee08f",
+    "memory_release": "3.4.8",
+    "memory_source_ref": "493cd2903fc1567eb93fe136523cde82ffd19245",
+    "memory_source_sha": "493cd2903fc1567eb93fe136523cde82ffd19245",
     "control_plane_contract": "memory-control-plane/v1",
     "continuation_schema": "cursor.continuation/v2",
-    "memory_artifact_sha256": "7fe9b36f1c3d980ce065d63c2af817d0f7c5e4c853e8d6e69150f6e4d09ee5fc",
-    "memory_rebound_at": "2026-09-06 (audit closure C14: rebound from the M2 head to the final #56 head with the wheel digest); 2026-09-07 (source ref moved to the v2.3.0 release tag); 2026-09-08 (MEMORY_TARGET_VERSION moved to v2.3.1, first PyPI upload); 2026-09-13 (ADR-0031 candidate 2.4.0 signed-agent door); 2026-10-01 (pin v2.5.0 / 78b304a3948214fa4b17bf97ed0529c5b0c22673, uv build --wheel digest); 2026-10-08 (pin v2.6.0 / 846f283f7dade101b324b87008ab4f5901f97074, official PyPI wheel); 2026-11-18 (pin v3.0.1 / 96ed99eb172bb3b7433600db8581991c4c890737, official PyPI wheel 4822b889dc8d590cedc0194d1d802e20b173d385ad377f80f4a0852502b1c957); 2026-12-01 (pin v3.1.0 / e9ce2ef4d278d90f2693b43e02a0cc929d24c510, official PyPI wheel 577d9acb5ef66419933de4bb7655857c6be19fd45b5ea60e0b7a825da1ca5850); 2026-12-02 (pin v3.4.0 / 22935d08cb1a242092d0a2d91abf766e9db786dd, official PyPI wheel bbe66a263c4d22f94322c10a8454c5873b497f72ac191b2a9c890079d02a5697); 2026-12-03 (pin v3.4.5 / e2784039bdd65c998af249dea46c3f91cd7ee08f, official PyPI wheel 7fe9b36f1c3d980ce065d63c2af817d0f7c5e4c853e8d6e69150f6e4d09ee5fc)"
+    "memory_artifact_sha256": "139069165c0f0065f9e4a9dac74e78c1e111d576110865838ba03d6b209c5c1d",
+    "memory_rebound_at": "2026-09-06 (audit closure C14: rebound from the M2 head to the final #56 head with the wheel digest); 2026-09-07 (source ref moved to the v2.3.0 release tag); 2026-09-08 (MEMORY_TARGET_VERSION moved to v2.3.1, first PyPI upload); 2026-09-13 (ADR-0031 candidate 2.4.0 signed-agent door); 2026-10-01 (pin v2.5.0 / 78b304a3948214fa4b17bf97ed0529c5b0c22673, uv build --wheel digest); 2026-10-08 (pin v2.6.0 / 846f283f7dade101b324b87008ab4f5901f97074, official PyPI wheel); 2026-11-18 (pin v3.0.1 / 96ed99eb172bb3b7433600db8581991c4c890737, official PyPI wheel 4822b889dc8d590cedc0194d1d802e20b173d385ad377f80f4a0852502b1c957); 2026-12-01 (pin v3.1.0 / e9ce2ef4d278d90f2693b43e02a0cc929d24c510, official PyPI wheel 577d9acb5ef66419933de4bb7655857c6be19fd45b5ea60e0b7a825da1ca5850); 2026-12-02 (pin v3.4.0 / 22935d08cb1a242092d0a2d91abf766e9db786dd, official PyPI wheel bbe66a263c4d22f94322c10a8454c5873b497f72ac191b2a9c890079d02a5697); 2026-12-03 (pin v3.4.5 / e2784039bdd65c998af249dea46c3f91cd7ee08f, official PyPI wheel 7fe9b36f1c3d980ce065d63c2af817d0f7c5e4c853e8d6e69150f6e4d09ee5fc); 2026-12-10 (pin v3.4.7 / f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347, official PyPI wheel 411a7769a22c269817d04cbe0c47e602f17d4a9019d7cb00b0029fa5bc22c5b1); 2026-12-11 (pin v3.4.8 / 493cd2903fc1567eb93fe136523cde82ffd19245, official PyPI wheel 139069165c0f0065f9e4a9dac74e78c1e111d576110865838ba03d6b209c5c1d)"
   },
   "authority": {
     "canonical": "l9-graphite-memory MemoryService (Quantum-L9/l9-graphiti-memory)",

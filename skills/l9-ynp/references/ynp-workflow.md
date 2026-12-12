@@ -102,8 +102,9 @@ the specific files or deliverables it acts on.
 | `Y + edit` | Parse the edit, regenerate the modified prompt, proceed |
 | `N` | Rejected — use the stated reason to produce a better prompt |
 
-`Y` authorizes the *prompt*, not the operations inside it. Destructive actions, commits, and pushes
-still require their own explicit approval.
+`Y` authorizes the *prompt*, not the operations inside it. Destructive actions and pushes
+still require their own explicit approval; a scoped local commit of the accepted prompt's work does
+not (`rules/99-no-auto-commit.mdc`).
 
 ## Do not re-ask confirmed inputs
 
@@ -137,6 +138,6 @@ Ship complete packages, not fragments. Note which packet elements were intention
 ## Stop conditions
 
 - Ambiguous context → Ask clarifying question
-- Multiple equal-priority items → Present options
+- Multiple equal-priority items → Break the tie by dependency order and leverage; name the runner-up
 - Protected file without approval → Route to KERNEL GMP
 - `action: block` or unnamed missing evidence → Gather more info first

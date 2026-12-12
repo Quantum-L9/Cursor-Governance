@@ -92,6 +92,12 @@ class HookEnvelope:
     #: namespace — governance friction to cursor-governance — declares it, so
     #: a wiring slip cannot land that material in a repository's namespace.
     namespaces: frozenset[str] = field(default=frozenset())
+    #: Read bound (CANONICAL_LAW MEMORY_ON_V1 item 2): the most records, and the
+    #: largest token budget, one hydrate/search on this surface may request.
+    #: ``0`` = unbounded (every surface predating the fields). Distinct from
+    #: ``max_records``, which counts committed WRITES.
+    max_read_records: int = 0
+    max_token_budget: int = 0
 
     def violation(
         self,
@@ -103,6 +109,8 @@ class HookEnvelope:
         byte_size: int | None = None,
         provenance: bool | None = None,
         namespace: str | None = None,
+        read_records: int = 0,
+        token_budget: int = 0,
     ) -> str | None:
         """The first reason ``operation`` falls outside this envelope, or ``None``.
 
@@ -123,6 +131,16 @@ class HookEnvelope:
             return (
                 f"{REJECTED_PREFIX} {self.surface} does not permit record class "
                 f"{memory_class!r} (allowed: {', '.join(sorted(self.record_classes)) or 'none'})"
+            )
+        if read_records and self.max_read_records and read_records > self.max_read_records:
+            return (
+                f"{REJECTED_PREFIX} {self.surface} exceeds max_read_records="
+                f"{self.max_read_records} (requested {read_records})"
+            )
+        if token_budget and self.max_token_budget and token_budget > self.max_token_budget:
+            return (
+                f"{REJECTED_PREFIX} {self.surface} exceeds max_token_budget="
+                f"{self.max_token_budget} (requested {token_budget})"
             )
         if records and records_used + records > self.max_records:
             return (
@@ -164,6 +182,26 @@ def operator_principal() -> dict[str, Any]:
     """The principal stamp for a client constructed without a surface."""
 
     return {"type": PRINCIPAL_OPERATOR, "surface": None}
+
+
+#: Operations a read bound applies to.
+_BOUNDED_READS = frozenset({"hydrate", "search"})
+
+
+def _read_bound(
+    surface: str, spec: dict[str, Any], key: str, ops: frozenset[str], reads: set[str]
+) -> int:
+    """A non-negative read bound; declared only by a surface that may read records."""
+
+    value = int(spec.get(key, 0))
+    if value < 0:
+        raise ValueError(f"memory-hook-envelopes.json: surface {surface!r} declares {key}<0")
+    if value and not (ops & _BOUNDED_READS & reads):
+        raise ValueError(
+            f"memory-hook-envelopes.json: surface {surface!r} declares {key} but "
+            "permits no hydrate or search"
+        )
+    return value
 
 
 def _parse(document: dict[str, Any]) -> dict[str, HookEnvelope]:
@@ -216,6 +254,8 @@ def _parse(document: dict[str, Any]) -> dict[str, HookEnvelope]:
             provenance_required=bool(spec.get("provenance_required", True)),
             callers=tuple(str(c) for c in spec.get("callers") or ()),
             namespaces=frozenset(str(n) for n in spec.get("namespaces") or ()),
+            max_read_records=_read_bound(surface, spec, "max_read_records", ops, reads),
+            max_token_budget=_read_bound(surface, spec, "max_token_budget", ops, reads),
         )
     return parsed
 

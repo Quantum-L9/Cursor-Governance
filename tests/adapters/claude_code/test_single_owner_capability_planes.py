@@ -12,7 +12,7 @@ TEMPLATE = ROOT / "environment/agents/adapters/claude-code/settings.template.jso
 #: L9-Memory (ledger D5), under its CLI and cloud tool prefixes. The former
 #: l9-graphite-memory stdio server is retired (mcp.template.json
 #: _retired_servers) and keeps no permission entry.
-HOSTED_PREFIXES = ("mcp__claude_ai_L9-Memory__", "mcp__L9-Memory__")
+HOSTED_PREFIXES = ("mcp__claude_ai_L9-Memory__",)
 RETIRED_PREFIX = "mcp__l9-graphite-memory__"
 
 CANONICAL_MEMORY_TOOLS = {

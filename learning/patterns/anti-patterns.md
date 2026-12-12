@@ -224,7 +224,7 @@ async def get_user(user_id: int) -> UserOut:
 
 ❌ **DON'T:**
 ```
-export const STRIPE_KEY = 'sk_live_123456';
+export const STRIPE_KEY = 'sk_live_<redacted>';
 ```
 
 ✅ **DO:**

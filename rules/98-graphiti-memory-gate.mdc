@@ -18,6 +18,8 @@ alwaysApply: true
 
 **Updated: 2026-09-15** — ADR-0033 / CANONICAL_LAW §8.6 (two lanes, one `MemoryService`; INV-03b). This gate gates **repository edits** on hydration; it never gates a memory write. The Bash matcher exempts `l9-memory`, `python -m ops.memory.cli` and `memory_prefetch.py` (`ops/autonomy/memory_lane_exemption.py`), and no PreToolUse / `before*` matcher, deny list or contract may name a memory MCP tool (`mcp__l9-graphite-memory__*`) — `tests/ops/memory/test_no_agent_lane_interposition.py`. The ordinary agent write is `memory.write_agent`, ungated; `phase_lock` → `write_governed` below is the optional conflict-sensitive pair. `graphiti_memory_client.py` is deleted at C15.
 
+**Updated: 2026-12-11 (MEMORY_ON_V1)** — Memory is ON (operator directive M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1; supersedes the 2026-10-13 "sessionStart no longer hydrates" above). SessionStart hydrates and injects one bounded resume, and the governed Claude settings env turns the automatic memory switches on. This gate is unchanged: `L9_MEMORY_WRITE_GATES` stays default `0`, repository mutation never requires a hydration or a lock (E7), and the opt-in GATES-002 gate still reads only the session state an explicit `hydrate --record-session` writes. Memory release pin (M-ASN-CG-30, supersedes "Do not install another version in place of that pin" in this rule): the pin follows the C1-deployed release automatically; never hand-pin.
+
 ## Namespace contract
 
 - Resolve via `python -m ops.memory.cli resolve`; `L9_MEMORY_NAMESPACE_REQUEST` (legacy `GRAPHITI_GROUP_ID`) is a *request* memory authorizes, never a grant
@@ -88,5 +90,5 @@ Project stdio is not the fallback. Write classes and hook bounds in this
 rule are unchanged. An unknown surface is not relabelled mobile. Law:
 CANONICAL_LAW §8.10.
 Tag `v3.0.0` is deployed (2026-11-16). This repository's package pin is
-3.4.5 (`ops/config/memory-binding.json`; `pyproject.toml` / `uv.lock`). Do not
+3.4.8 (`ops/config/memory-binding.json`; `pyproject.toml` / `uv.lock`). Do not
 install another version in place of that pin.

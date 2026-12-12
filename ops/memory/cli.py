@@ -351,6 +351,7 @@ def cmd_write(args: argparse.Namespace) -> int:
     )
     document = outcome_document(outcome, context=context)
     # #region agent log
+    # nosemgrep: l9.baseline.python.broad-except -- debug log never changes status
     try:
         from ops.memory.store_compat import _debug
 
@@ -402,6 +403,7 @@ def cmd_hydrate(args: argparse.Namespace) -> int:
         except OSError as exc:
             document["session_state_error"] = type(exc).__name__
     # #region agent log
+    # nosemgrep: l9.baseline.python.broad-except -- debug log never changes status
     try:
         from ops.memory.store_compat import _debug
 

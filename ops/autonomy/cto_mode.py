@@ -387,6 +387,22 @@ AUDIT_VERDICT_TEMPLATE = (
     "Required CI at <40-hex head sha>: <n>/<m> success\n"
     "Lane spec: <owner>/<repo>:<spec path>@<40-hex commit on origin>\n"
 )
+# WORKTREE-PER-LANE (2026-12-11): a reused pool session must not carry a previous lane's
+# checkout into the next one. The same sentence sits in the contract's child and auditor
+# system prompts (governance/cto-mode/MODE.yaml); assign-spec prepends it to every CTO
+# ASSIGN, after the ASSIGN line and outside the brief, so the brief's sha256 is unchanged.
+LANE_WORKTREE_START = (
+    "START EVERY LANE, including one received by CTO ASSIGN, in its own fresh worktree "
+    "branched from fetched origin/main via bash "
+    '"$HOME/.cursor-governance/ops/scripts/agent_worktree_start.sh" '
+    "--agent-id <id> --task-id <lane>, run from the lane repository; never reuse a previous "
+    "lane's checkout; when make pr or the L4 check refuses on dirt, commit your own paths, "
+    "regenerate generated churn, park your own scratch with "
+    '"$HOME/.cursor-governance/.venv/bin/python" '
+    '"$HOME/.cursor-governance/ops/scripts/scratch_hold.py", and move your commits to a fresh '
+    "worktree by cherry-pick when the dirt is foreign; never stash, reset, delete dirty files "
+    "or bypass hooks."
+)
 AUDIT_VERDICT_INSTRUCTION = (
     "AUDIT VERDICT (B2): post every verdict as one issue comment on the PR, in exactly this "
     "form; the first line names the PR's exact live head, and `Required CI at` is required on "
@@ -448,6 +464,18 @@ def _attach_launch_record(
     lane = (getattr(args, "launch_lane", None) or "").strip() or Path(args.brief).stem
     if not re.fullmatch(r"[A-Za-z0-9._-]+", lane):
         return "LAUNCH_RECORD_LANE_MALFORMED"
+    # AUD-SUCC-COMMISSION-WIRE: a CTO a master launched names its master's operator-typed
+    # /lcto event; the chain's first hop (the master) comes from this session's own
+    # register-cto --reports-to record, never from an argument.
+    delegation = None
+    upstream = (getattr(args, "delegation_event", None) or "").strip()
+    if upstream:
+        if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", upstream):
+            return "LAUNCH_RECORD_DELEGATION_EVENT_MALFORMED"
+        try:
+            delegation = session_role.launch_delegation(upstream, session_id=args.session_id)
+        except ValueError:
+            return "LAUNCH_RECORD_DELEGATION_CALLER_NOT_REPORTING_CTO"
     verdict = AUDIT_VERDICT_INSTRUCTION.rstrip("\n")
     body = f"CTO ASSIGN {lane}\n\n{brief.rstrip()}\n\n{verdict}"
     launch = session_role.build_launch_record(
@@ -457,6 +485,7 @@ def _attach_launch_record(
         body=body,
         commission_event=event,
         nonce=secrets.token_hex(16),
+        delegation=delegation,
     )
     session = spec.setdefault("create_session", {})
     session["prompt"] = body + "\n" + session_role.encode_launch_record(launch)
@@ -583,7 +612,7 @@ def assign_spec_main(argv: list[str]) -> int:
     spec = {
         "send_message": {
             "session_id": args.session.strip(),
-            "message": f"CTO ASSIGN {lane}\n\n{body}",
+            "message": f"CTO ASSIGN {lane}\n\n{LANE_WORKTREE_START}\n\n{body}",
         },
         "brief": {
             "path": str(args.brief),
@@ -640,6 +669,10 @@ LCTO_PEC_PROMPT_REQUIRED = (
     'session_role.py" register-cto --reports-to {cto_session}',
     'cto_mode.py" on --mode lcto-pec',
     "Never address the operator",
+    # invariants.cto_upward_send_is_mandatory (operator directive 2026-12-11).
+    "UPWARD SEND IS MANDATORY",
+    # invariants.memory_hydrate_at_start (operator directive 2026-12-11).
+    "MEMORY HYDRATE AT START",
     LCTO_PEC_RUNNER_ENTRY,
     LCTO_PEC_RUNNER_CONFIG,
     "At most 8 workers per container",
@@ -1380,6 +1413,17 @@ class CtoMode(ProjectionMode):
             help="with --commission-event: the lane id named in the seed's CTO ASSIGN line",
         )
         parser.add_argument(
+            "--delegation-event",
+            default=None,
+            help=(
+                "with --commission-event, for a CTO a master launched (AUD-SUCC-COMMISSION): "
+                "the uuid of the master's operator-typed /lcto event. --commission-event is "
+                "then this CTO's own launch seed event. The master is read from this "
+                "session's register-cto --reports-to record; the record's "
+                "commission.delegation carries the chain the auditor verifies hop by hop"
+            ),
+        )
+        parser.add_argument(
             "--mode",
             choices=MODE_CHOICES,
             default=None,
@@ -1451,6 +1495,8 @@ class CtoMode(ProjectionMode):
             return code
         spec = _seeded_with_brief(json.loads(printed), text)
         spec["brief"] = record
+        if getattr(args, "delegation_event", None) and not getattr(args, "commission_event", None):
+            return _refuse("LAUNCH_RECORD_DELEGATION_NEEDS_COMMISSION_EVENT")
         if getattr(args, "commission_event", None):
             refused = _attach_launch_record(spec, args, text, record["kind"])
             if refused is not None:

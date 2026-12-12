@@ -3040,3 +3040,82 @@ and adds no rule. In the "Both lanes end at `MemoryService`" bullet, the clause
 References: CANONICAL_LAW §8.19 (2026-12-09), ADR-0033
 (`docs/decisions/ADR-0033-two-lanes-one-memoryservice.md`),
 `rules/03-graphiti-memory.mdc`, `rules/87-cursor-memory-kernel.mdc`.
+
+## Bounded decision autonomy (2026-12-10) — UNIVERSAL-AUTONOMY item D; appended, supersedes nothing
+
+Operating glue only. It restates no canonical semantics and adds no gate, check
+or receipt. The canonical owner of the semantics is `Quantum-L9/.github`
+(invariants L9-AUTONOMY-001, L9-AUTONOMY-002 and L9-AUTONOMY-003 and their
+associated vocabulary).
+
+- Apply L9-AUTONOMY-001, L9-AUTONOMY-002 and L9-AUTONOMY-003, and their
+  associated vocabulary, as released by the existing verified operating-plane
+  reader or your bound role projection. Read them by id; do not work from a
+  paraphrase:
+  `python3 ops/scripts/operating_plane_v2_projection.py --mode admitted --source-class invariants --record-id L9-AUTONOMY-001`
+  (and `-002`, `-003`; `--source-class vocabulary` for the vocabulary). A
+  status other than `CURRENT` releases nothing; report it, do not reconstruct
+  the text.
+- Investigate, resolve and execute decisions that authoritative evidence,
+  governing semantics, accepted architecture, an applicable plan or recorded
+  operator direction already determine.
+- Do not request redundant approval for authorized work or for a compliant,
+  bounded realization choice. Adapt execution as verified evidence changes, and
+  continue independent authorized work while another dependency is blocked.
+- Escalate only the smallest genuinely unresolved material decision that needs
+  higher authority.
+- Unchanged and binding: every existing permission ceiling, reserved decision
+  (merge authorization, deploy and C1, secrets, `Quantum-L9/.github`,
+  admission, protected files), mandatory notification, verification and
+  acceptance gate. Consuming a projection confers no execution authority.
+- SessionStart stays report-only for the operating plane; this section adds no
+  startup gate.
+
+Lane record: `docs/campaigns/12-10-26/autonomy/lanes/AUTO-SHARED.md`.
+
+<!-- MEMORY_PIN_347_STRUCTURAL_CORRECTIONS_V1 -->
+## Memory pin correction 3.4.7 (2026-12-10) — MEM-REBIND-347; supersedes the 3.4.5 pin fact in `AGENTS_STRUCTURAL_CORRECTIONS_V1` A6
+
+Append-only. A version-pin fact only, the same reading as `CANONICAL_LAW.md`
+§8.20 (`MEMORY_RELEASE_347_V1`). This checkout's bound package is
+`l9-graphite-memory==3.4.7`, with the `postgres` extra at the same pin
+(`pyproject.toml`; `uv.lock`). `ops/config/memory-binding.json` `source.ref`
+is `f7e3df4fdf0b1b02b550d07cfec3fa0eac9b0347`, at tag `v3.4.7`. A6 stays the
+historical record of the 3.4.5 pin. The binding file is the live pin.
+
+This amendment changes no rule, gate, test, status or admission field.
+
+<!-- MEMORY_PIN_348_STRUCTURAL_CORRECTIONS_V1 -->
+## Memory pin correction 3.4.8 (2026-12-11) — MEM-REBIND-348; supersedes the 3.4.7 pin fact above
+
+Append-only. A version-pin fact only, the same reading as `CANONICAL_LAW.md`
+§8.21 (`MEMORY_RELEASE_348_V1`). This checkout's bound package is
+`l9-graphite-memory==3.4.8`, with the `postgres` extra at the same pin
+(`pyproject.toml`; `uv.lock`). `ops/config/memory-binding.json` `source.ref`
+is `493cd2903fc1567eb93fe136523cde82ffd19245`, at tag `v3.4.8`. The 3.4.7
+correction above stays the historical record. The binding file is the live pin.
+
+This amendment changes no rule, gate, test, status or admission field.
+
+<!-- MEMORY_ON_AGENTS_V1 -->
+## Memory ON (2026-12-11) — M-DIR-CG-26; supersedes the default-off and health-only operating text for memory, the same reading as `CANONICAL_LAW.md` `MEMORY_ON_V1`
+
+Append-only. Operator directive M-DIR-CG-26 (2026-12-11): memory was off only
+temporarily; it is ON, and agents are to enable and use it.
+
+- The governed Claude settings env sets `L9_MEMORY_SESSION_END_WRITES`,
+  `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and
+  `L9_MEMORY_PE_INGEST_WRITES` to `1`. Do not set any of them to `0` to "be
+  careful".
+- SessionStart hydrates one bounded resume (40 records, 2000 tokens) across the
+  session's namespaces and injects it (Cursor now; Claude once its
+  session-start envelope admits hydrate). Read it as advisory: verify against
+  the code before acting.
+- Before non-trivial work, hydrate on demand for the task
+  (`python -m ops.memory.cli hydrate "<task>" --workspace <repo>` or the
+  `l9-graphite-memory` MCP tools). Write durable lessons and decisions with
+  `memory.write_agent` as they arise.
+- Session continuations append; no hook record sends `supersedes`.
+- Unchanged: the hook lane neither distills nor phase-locks (§8.19);
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` stays; `L9_MEMORY_WRITE_GATES` stays `0`,
+  so no repository write requires hydration.

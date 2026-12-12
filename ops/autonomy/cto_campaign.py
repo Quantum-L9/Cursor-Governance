@@ -224,19 +224,22 @@ def adopt_campaign(workspace: Path, *, from_session: str, cto_session: str) -> d
     """
     if not from_session.strip() or not cto_session.strip():
         raise CampaignError("adopt needs --from and --cto-session")
-    if from_session == cto_session:
+    if same_session_id(from_session, cto_session):
         raise CampaignError(f"adopt --from {from_session} names the new CTO session itself")
     document = load_campaign(workspace)
     current = document["cto_session"]
-    if current == cto_session and document.get("adopted_from") == from_session:
+    if same_session_id(current, cto_session) and same_session_id(
+        str(document.get("adopted_from") or ""), from_session
+    ):
         return document
-    if current != from_session:
+    if not same_session_id(current, from_session):
         raise CampaignError(
             f"campaign {document['campaign']} is run by {current}, not {from_session}; "
             "a CTO adopts a campaign only from its current CTO"
         )
-    document["cto_session"] = cto_session
-    document["adopted_from"] = from_session
+    # Recorded in the cross-session form the registry claim carries (CTO-CAMPAIGN-LEDGER).
+    document["cto_session"] = canonical_session_id(cto_session)
+    document["adopted_from"] = canonical_session_id(from_session)
     save_campaign(workspace, document)
     return document
 
@@ -712,6 +715,21 @@ def _claims() -> Any:
     import cto_claims  # noqa: PLC0415 - sibling module, loaded only when used
 
     return cto_claims
+
+
+def canonical_session_id(session: str) -> str:
+    """The one session identity registry ownership compares: the cross-session ``session_<x>``.
+
+    ``cse_<x>`` and this host's own local session id normalise through
+    ``session_role.remote_session_id``; anything else is unchanged. Defined once, in
+    ``cto_claims.canonical_session`` (the registry module both sides of a comparison use).
+    """
+    return str(_claims().canonical_session(session))
+
+
+def same_session_id(left: str, right: str) -> bool:
+    """True when both spellings name one session (compared in the cross-session form)."""
+    return bool(_claims().same_session(left, right))
 
 
 def registry_rest() -> Any:
@@ -1220,6 +1238,7 @@ def audit_at_head(repo: str, pr: int, head: str) -> str:
     Read through ``audit_verdict.verify`` (the merge precondition's own reader). An
     unreadable verdict read is ``unknown``, never ``yes``.
     """
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable verdict is unknown
     try:
         import audit_verdict  # noqa: PLC0415 - sibling module
 
@@ -1268,6 +1287,7 @@ def audit_state(repo: str, pr: int, head: str, client: Any = None) -> str:
     """
     import audit_verdict  # noqa: PLC0415 - sibling module
 
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable verdict is reported
     try:
         result = audit_verdict.verify(
             repo, pr, head, client or audit_verdict.GhRestClient(), require_pass=False
@@ -1927,6 +1947,53 @@ def set_auditors(workspace: Path, sessions: Sequence[str]) -> list[str]:
     return unique
 
 
+def set_no_auditor(workspace: Path, *, reason: str) -> dict[str, Any]:
+    """Record that no campaign auditor runs: the master audits (CTO-CAMPAIGN-LEDGER).
+
+    The record replaces any registered auditor set and registers none, so the ready gate is
+    exactly the no-auditor gate it already was. ``tick`` reads it to suppress AWAITING_AUDIT
+    and RELAY-DUE, which only page an auditor that does not exist; the unaudited heads stay in
+    ``pending_audit``. ``auditor set`` replaces it again.
+    """
+    load_campaign(workspace)  # only a campaign has auditors
+    if not reason.strip():
+        raise CampaignError("auditor none needs --reason (who audits instead, and why)")
+    record = {"audited_by": "master", "reason": reason.strip(), "at": now_iso()}
+    _write_json(
+        auditors_path(workspace),
+        {
+            "schema": AUDITORS_SCHEMA,
+            "grants_permission": False,
+            "auditors": [],
+            "no_auditor": record,
+            "updated_at": record["at"],
+        },
+    )
+    return record
+
+
+def no_auditor_record(workspace: Path) -> dict[str, Any] | None:
+    """The campaign's no-auditor record, or None when it registers auditors or nothing.
+
+    Malformed is an error, never "no auditor" (L9-UNKNOWN-001).
+    """
+    registered = registered_auditors(workspace)  # validates the document
+    path = auditors_path(workspace)
+    if not path.exists():
+        return None
+    record = _read_json(path).get("no_auditor")
+    if record is None:
+        return None
+    if (
+        registered
+        or not isinstance(record, dict)
+        or record.get("audited_by") != "master"
+        or not str(record.get("reason") or "").strip()
+    ):
+        raise CampaignError(f"{path} carries a malformed no_auditor record")
+    return record
+
+
 #: The campaign's ready gate for the ``ready_check`` in progress (M-FR01-003/011): the CLI sets
 #: it for one call, so ``ready_check``'s own parameters (pinned by test_cto_fix_first: no
 #: bypass parameter) stay unchanged. None outside a campaign CLI call: no campaign gate.
@@ -2154,24 +2221,87 @@ def _acked_in_events(lines: Sequence[str], send: dict[str, Any]) -> bool:
     return False
 
 
+#: PR states after which a send about that PR's lane can no longer be acted on.
+_LANE_OVER_STATES = frozenset({"merged", "closed"})
+
+
+def _archived_sessions(dump: Any) -> set[str]:
+    """Sessions a ``list_sessions`` dump reports archived (``SESSION_STATUS_ARCHIVED``)."""
+    out: set[str] = set()
+    for row in _rows_of(dump):
+        session = str(row.get("id") or row.get("session_id") or "")
+        status = _host_state(row.get("status") or row.get("session_status"), "session_status_")
+        if session and status == "archived":
+            out.add(session)
+    return out
+
+
+def _send_over(
+    entry: Mapping[str, Any],
+    observations: Mapping[str, Mapping[str, Any]],
+    pool: Sequence[dict[str, Any]],
+    archived: set[str],
+    single_repo: str | None,
+) -> str | None:
+    """Why ``entry``'s lane is over (its PR merged/closed, its builder archived), else None."""
+    to = str(entry.get("to") or "")
+    if any(same_session_id(to, session) for session in archived):
+        return f"builder {to} is archived"
+    keys = list(observations)
+    named = entry.get("pr")
+    if named:
+        key = _pr_key(str(named), keys)
+        targets = [key] if key is not None else []
+    else:
+        lanes = [p for p in pool if p.get("session") and same_session_id(str(p["session"]), to)]
+        targets = []
+        for lane in lanes:
+            repo = lane.get("repo") or single_repo
+            targets += [f"{repo}#{int(n)}" for n in lane.get("prs") or [] if repo]
+    if not targets:
+        return None
+    states = [str((observations.get(key) or {}).get("state") or "unknown") for key in targets]
+    if all(state in _LANE_OVER_STATES for state in states):
+        return "lane PR " + ", ".join(f"{k} {s}" for k, s in zip(targets, states, strict=True))
+    return None
+
+
 def unacked_lines(
     workspace: Path,
     *,
     cadence_min: int,
     event_lines: Sequence[str] = (),
     now: datetime | None = None,
+    observations: Mapping[str, Mapping[str, Any]] | None = None,
+    pool: Sequence[dict[str, Any]] | None = None,
+    children: Any = None,
+    single_repo: str | None = None,
 ) -> list[str]:
-    """``UNACKED`` for every send not echoed within one cadence; acks found are recorded."""
+    """``UNACKED`` for every send not echoed within one cadence; acks found are recorded.
+
+    With ``observations`` (and the campaign ``pool``) or a ``children`` dump, a send whose lane
+    is over ages out instead: its PR (the one it names, else every PR of the receiving
+    builder's lane) is observed merged or closed, or the receiving builder is archived. The
+    send is marked ``aged_out`` with the reason and one ``AGED_OUT`` line is reported, then it
+    is silent. An unobserved or unknown PR state never ages a send out (L9-UNKNOWN-001).
+    """
     document = load_sends(workspace)
     moment = now or datetime.now(UTC)
     lines: list[str] = []
     changed = False
+    archived = _archived_sessions(children) if children is not None else set()
     for entry in document["sends"]:
-        if entry.get("acked"):
+        if entry.get("acked") or entry.get("aged_out"):
             continue
         if event_lines and _acked_in_events(event_lines, entry):
             entry["acked"] = {"how": "echoed in a CTO-* line", "at_utc": now_iso()}
             changed = True
+            continue
+        why = _send_over(entry, observations or {}, pool or (), archived, single_repo)
+        if why is not None:
+            entry["aged_out"] = {"why": why, "at_utc": now_iso()}
+            changed = True
+            lines.append(f"AGED_OUT {entry['id']} {entry['kind']} to {entry['to']}: {why}")
             continue
         sent = _parse_time(str(entry.get("sent_at_utc") or ""))
         if sent is None:
@@ -2321,7 +2451,7 @@ def parentage_lines(dump: Any, pool: Sequence[dict[str, Any]], cto_session: str)
                 f"OPERATOR-LAUNCHED {session} (lane {lane}): no parent session; recorded, "
                 "not a finding"
             )
-        elif parent != cto_session:
+        elif not same_session_id(parent, cto_session):
             lines.append(
                 f"MISPARENTED {session} (lane {lane}): parent {parent}, not this campaign's CTO "
                 f"{cto_session}; launch its replacement from {cto_session} or move the lane to "
@@ -2540,6 +2670,11 @@ def tick(
             workspace,
             cadence_min=int(campaign["checkin"]["cadence_min"]),
             event_lines=event_lines,
+            now=now,
+            observations=observations,
+            pool=campaign.get("pool") or [],
+            children=children,
+            single_repo=campaign["repos"][0] if len(campaign["repos"]) == 1 else None,
         )
     )
     liveness.extend(unanswered_question_lines(workspace, event_lines))
@@ -2598,6 +2733,17 @@ def tick(
         relay_due_threshold_min(int(campaign["checkin"]["cadence_min"]), mode_path),
         now or datetime.now(UTC),
     )
+    # CTO-CAMPAIGN-LEDGER: a campaign that records no auditor (the master audits) has no one
+    # for AWAITING_AUDIT or RELAY-DUE to page. Those lines are suppressed and one line says
+    # why; the unaudited heads stay in ``pending_audit`` and ``stoppable`` is unchanged.
+    no_auditor = no_auditor_record(workspace)
+    if no_auditor is not None:
+        if awaiting_lines or relay_lines:
+            liveness.append(
+                f"AUDIT_BY_MASTER {len(awaiting_lines)} head(s) unaudited: no campaign auditor "
+                f"runs ({no_auditor['reason']}); AWAITING_AUDIT and RELAY-DUE suppressed"
+            )
+        awaiting_lines, relay_lines, relay_entries = [], [], []
     # Item m (PROTO-PERSIST): an audit verdict or a builder question the CTO has not acted on
     # within one check-in, and a ready-to-merge line whose head is not the audited live head.
     moment = now or datetime.now(UTC)
@@ -2660,6 +2806,7 @@ def tick(
         "pending_audit": pending,
         "relay_due": relay_lines,
         "relay_due_entries": relay_entries,
+        "audit_by": "master" if no_auditor is not None else "auditor",
         "verdict_unacted": unacted_lines,
         "question_unanswered": question_lines,
         "ready_head": ready_lines,
@@ -3100,7 +3247,7 @@ def decide_ask(
             # The old question is withdrawn; its replacement is asked instead.
             prior["state"] = "superseded"
             prior["superseded_by"] = decision_id
-    decision = {
+    decision: dict[str, Any] = {
         "id": decision_id,
         "asked_at": now_iso(),
         "question": question,
@@ -3439,6 +3586,11 @@ def build_parser() -> argparse.ArgumentParser:
     auditor_sub.add_parser("show", help="print the registered auditors").add_argument(
         "--json", action="store_true"
     )
+    p_auditor_none = auditor_sub.add_parser(
+        "none", help="record that no campaign auditor runs (the master audits)"
+    )
+    p_auditor_none.add_argument("--reason", required=True, help="who audits instead, and why")
+    p_auditor_none.add_argument("--json", action="store_true")
 
     p_ready = sub.add_parser(
         "ready-check",
@@ -3738,6 +3890,13 @@ def _run(args: argparse.Namespace) -> int:
             print(line)
         return 0
     if args.command == "auditor":
+        if args.auditor_command == "none":
+            record = set_no_auditor(workspace, reason=args.reason)
+            if json_out:
+                _emit({"auditors": [], "no_auditor": record})
+            else:
+                print(f"AUDITORS none: {record['audited_by']} audits ({record['reason']})")
+            return 0
         sessions = (
             set_auditors(workspace, args.sessions)
             if args.auditor_command == "set"

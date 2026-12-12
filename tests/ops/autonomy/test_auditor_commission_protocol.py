@@ -185,3 +185,272 @@ def test_the_path_refuses_a_commission_the_operator_did_not_type(
     seed = _seed_from_launch_spec(tmp_path)
     response = commission_response(**catchall)
     assert _auditor_follows_the_step(auditor_home, seed, response=response) == [reason]
+
+
+# --- AUD-SUCC-COMMISSION: the verified transitive commission chain ------------------------
+# Spec: docs/campaigns/convergence-12-10/lanes/AUD-SUCC-COMMISSION.md. A sub-CTO a master
+# launched has no operator-typed /lcto of its own (CNV-2). Its auditor's launch record carries
+# ``commission.delegation``; the auditor verifies each hop from server records it read itself:
+# the sub-CTO's create_session seed (``register-cto --reports-to <master>``), the server parent
+# of the sub-CTO (get_session), and at the root the master's operator-typed /lcto.
+
+from launch_record_fixture import commission_input  # noqa: E402
+from test_auditor_launch_record import BODY  # noqa: E402
+
+MASTER = "session_master_chain"
+SUB_SEED_UUID = "5eed0000-0000-4000-8000-00000000c001"
+MASTER_LCTO_UUID = "1c70a5e7-0000-4000-8000-00000000c002"
+
+
+def _sub_cto_seed(master: str = MASTER) -> str:
+    """The seed a master sends a sub-CTO: the contract-rendered /lcto-pec sub-CTO prompt."""
+    return cto_mode.render_lcto_pec_prompt(cto_mode.load_lcto_pec_contract(), master)
+
+
+def _seed_event(uuid: str, text: Any, **catchall: Any) -> str:
+    fields = {"inbound_origin": session_role.SEED_ORIGIN, **catchall}
+    fields = {key: value for key, value in fields.items() if value is not None}
+    user = {
+        "uuid": uuid,
+        "internal_anthropic_catchall": {"message": {"content": text, "role": "user"}, **fields},
+    }
+    return json.dumps({"ccr": {"data": [{"user": user}]}})
+
+
+def _chained_seed(delegation: Any) -> str:
+    body = BODY.rstrip("\n")
+    assigned = session_role.seed_assignment(body)
+    assert assigned is not None
+    record = session_role.build_launch_record(
+        cto_session=LAUNCHING_CTO,
+        lane=assigned["lane"],
+        lane_pr=assigned["lane_pr"],
+        body=body,
+        commission_event=SUB_SEED_UUID,
+        nonce="00" * 16,
+    )
+    record["commission"]["delegation"] = delegation
+    return body + "\n" + session_role.encode_launch_record(record)
+
+
+def _hop(session: str = MASTER, event: str = MASTER_LCTO_UUID) -> list[dict[str, str]]:
+    return [{"session": session, "event_uuid": event}]
+
+
+def _chain_decision(
+    home_dir: Path,
+    *,
+    delegation: Any = None,
+    sub_seed: str | None = None,
+    sub_parent: str | None = MASTER,
+    root: str | None = None,
+    root_input: dict[str, str] | None = None,
+) -> list[str]:
+    """An auditor under a sub-CTO; reads what the COMMISSION CHECK names, hop by hop."""
+    session_role.register_auditor(LAUNCHING_CTO)
+    host = Host(home_dir)
+    host.call(
+        session_role.SESSION_TOOL,
+        {},
+        json.dumps({"ccr": {"id": REMOTE, "parent_session_id": LAUNCHING_CTO}}),
+    )
+    host.call(  # hop 1: the sub-CTO's commissioning event is its launch seed
+        session_role.ASSIGNMENT_TOOL,
+        commission_input(LAUNCHING_CTO, SUB_SEED_UUID),
+        sub_seed if sub_seed is not None else _seed_event(SUB_SEED_UUID, _sub_cto_seed()),
+    )
+    if sub_parent is not None:  # hop 1: the server's parent of the sub-CTO
+        host.call(
+            session_role.SESSION_TOOL,
+            {"session_id": LAUNCHING_CTO},
+            json.dumps({"ccr": {"id": LAUNCHING_CTO, "parent_session_id": sub_parent}}),
+        )
+    if root is not False:  # the root: the master's operator-typed /lcto
+        host.call(
+            session_role.ASSIGNMENT_TOOL,
+            root_input or commission_input(MASTER, MASTER_LCTO_UUID),
+            root or commission_response(uuid=MASTER_LCTO_UUID),
+        )
+    seed = _chained_seed(_hop() if delegation is None else delegation)
+    host.call(
+        session_role.ASSIGNMENT_TOOL, {"session_id": REMOTE, "event_uuid": SEED_UUID}, _event(seed)
+    )
+    return session_role.assignment_decision(PR)
+
+
+def test_the_rendered_sub_cto_seed_reports_to_its_master_only() -> None:
+    assert {m.group("master") for m in session_role._REPORTS_TO.finditer(_sub_cto_seed())} == {
+        MASTER
+    }
+
+
+def test_an_auditor_under_a_master_launched_sub_cto_is_accepted(auditor_home: Path) -> None:
+    """Acceptance: operator /lcto -> master -> sub-CTO -> auditor passes. Fails on main,
+    which accepts only an operator-typed /lcto in the parent session (CNV-2)."""
+    assert _chain_decision(auditor_home) == []
+
+
+def test_a_sub_cto_derives_its_delegation_from_its_registered_reports_to(tmp_path: Path) -> None:
+    sub_home = tmp_path / "sub-cto-home"
+    session_role.register_cto(MASTER, session_id="sub-cto-host", home=sub_home)
+    chain = session_role.launch_delegation(
+        MASTER_LCTO_UUID, session_id="sub-cto-host", home=sub_home
+    )
+    assert chain == _hop()
+    record = session_role.build_launch_record(
+        cto_session=LAUNCHING_CTO,
+        lane="LR",
+        lane_pr=PR,
+        body="b",
+        commission_event=SUB_SEED_UUID,
+        nonce="n",
+        delegation=chain,
+    )
+    assert record["commission"]["delegation"] == _hop()
+
+
+def test_a_session_that_reports_to_no_master_has_no_delegation(tmp_path: Path) -> None:
+    session_role.register_auditor(MASTER, session_id="not-a-cto", home=tmp_path)
+    with pytest.raises(ValueError, match="DELEGATION_CALLER_NOT_REPORTING_CTO"):
+        session_role.launch_delegation(MASTER_LCTO_UUID, session_id="not-a-cto", home=tmp_path)
+
+
+def test_without_delegation_the_launch_record_is_unchanged() -> None:
+    kwargs = {
+        "cto_session": LAUNCHING_CTO,
+        "lane": "LR",
+        "lane_pr": PR,
+        "body": "b",
+        "commission_event": COMMISSION_UUID,
+        "nonce": "n",
+    }
+    record = session_role.build_launch_record(**kwargs)
+    assert record["commission"] == {"session": LAUNCHING_CTO, "event_uuid": COMMISSION_UUID}
+    assert session_role.build_launch_record(**kwargs, delegation=None) == record
+
+
+# --- every broken, forged or missing hop fails closed, named ------------------------------
+
+HOP1 = f"delegation hop 1 ({MASTER} -> {LAUNCHING_CTO}): "
+
+
+def test_a_forged_reports_to_the_server_did_not_record_is_refused(auditor_home: Path) -> None:
+    """The record and the seed both claim MASTER; the server says another session launched
+    the sub-CTO. The claimed reporting line is forged."""
+    assert _chain_decision(auditor_home, sub_parent="session_rogue_launcher") == [
+        HOP1 + f"server parent of {LAUNCHING_CTO} is session_rogue_launcher, not {MASTER}: "
+        "the claimed reporting line is forged"
+    ]
+
+
+def test_a_seed_reporting_to_another_master_is_refused(auditor_home: Path) -> None:
+    seed = _seed_event(SUB_SEED_UUID, _sub_cto_seed("session_other_master"))
+    assert _chain_decision(auditor_home, sub_seed=seed) == [
+        HOP1 + f"launch seed reports to ['session_other_master'], not {MASTER}"
+    ]
+
+
+def test_a_seed_with_no_reports_to_line_is_refused(auditor_home: Path) -> None:
+    seed = _seed_event(SUB_SEED_UUID, "ROLE: CTO. do the work")
+    assert _chain_decision(auditor_home, sub_seed=seed) == [
+        HOP1 + "launch seed carries no register-cto --reports-to line"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("catchall", "reason"),
+    [
+        ({"inbound_origin": None}, "commission event is not a mcp_create_session launch seed"),
+        (
+            {"inbound_origin": "send_message"},
+            "commission event is not a mcp_create_session launch seed",
+        ),
+        ({"tool_use_result": {"x": 1}}, "commission event is a tool result, not a launch seed"),
+    ],
+    ids=["typed-text-claim", "relayed-message", "tool-result"],
+)
+def test_a_hop_that_is_not_a_launch_seed_is_refused(
+    auditor_home: Path, catchall: dict, reason: str
+) -> None:
+    seed = _seed_event(SUB_SEED_UUID, _sub_cto_seed(), **catchall)
+    assert _chain_decision(auditor_home, sub_seed=seed) == [HOP1 + reason]
+
+
+def test_a_hop_whose_server_parent_was_never_read_is_refused(auditor_home: Path) -> None:
+    assert _chain_decision(auditor_home, sub_parent=None) == [
+        HOP1 + f"host transcript holds no get_session of {LAUNCHING_CTO}"
+    ]
+
+
+def test_a_missing_root_event_is_refused(auditor_home: Path) -> None:
+    assert _chain_decision(auditor_home, root=False) == [
+        f"delegation root ({MASTER}): "
+        "host transcript holds no get_event of the parent's commissioning event"
+    ]
+
+
+def test_a_root_that_is_itself_a_seed_is_refused(auditor_home: Path) -> None:
+    """A chain must end at the operator; a master that was itself only seeded is not a root."""
+    root = commission_response(
+        uuid=MASTER_LCTO_UUID, inbound_origin=session_role.SEED_ORIGIN, client_platform=None
+    )
+    assert _chain_decision(auditor_home, root=root) == [
+        f"delegation root ({MASTER}): commission event was not typed by the operator"
+    ]
+
+
+def test_a_root_read_from_another_session_is_refused(auditor_home: Path) -> None:
+    root_input = commission_input("session_somewhere_else", MASTER_LCTO_UUID)
+    assert _chain_decision(auditor_home, root_input=root_input) == [
+        f"delegation root ({MASTER}): "
+        "host transcript holds no get_event of the parent's commissioning event"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("delegation", "reason"),
+    [
+        ([], "launch record delegation is not a non-empty list of hops"),
+        ("session_master_chain", "launch record delegation is not a non-empty list of hops"),
+        (
+            [{"session": MASTER}],
+            "launch record delegation hop does not name a session and an event",
+        ),
+        (_hop(LAUNCHING_CTO), f"launch record delegation revisits session {LAUNCHING_CTO}"),
+        (
+            _hop() * (session_role.DELEGATION_MAX_HOPS + 1),
+            f"launch record delegation exceeds {session_role.DELEGATION_MAX_HOPS} hops",
+        ),
+    ],
+    ids=["empty", "not-a-list", "no-event", "cycle-to-parent", "too-long"],
+)
+def test_a_malformed_delegation_is_refused(
+    auditor_home: Path, delegation: Any, reason: str
+) -> None:
+    assert _chain_decision(auditor_home, delegation=delegation) == [reason]
+
+
+def test_an_unverified_hop_above_a_verified_one_is_refused(auditor_home: Path) -> None:
+    """Two hops: sub-CTO <- MASTER is verified; MASTER <- grandmaster is claimed, but the
+    master's commissioning event is an operator-typed /lcto, not a grandmaster's seed."""
+    chain = [
+        {"session": MASTER, "event_uuid": MASTER_LCTO_UUID},
+        {"session": "session_grandmaster", "event_uuid": "a" * 8},
+    ]
+    assert _chain_decision(auditor_home, delegation=chain) == [
+        f"delegation hop 2 (session_grandmaster -> {MASTER}): "
+        "commission event is not a mcp_create_session launch seed"
+    ]
+    other = [{"session": MASTER, "event_uuid": "b" * 8}, chain[1]]
+    assert _chain_decision(auditor_home, delegation=other) == [
+        f"delegation hop 2 (session_grandmaster -> {MASTER}): "
+        f"host transcript holds no get_event of {MASTER}'s commissioning seed"
+    ]
+
+
+def test_host_attestation_is_left_unaddressed() -> None:
+    """host_attestation is unaddressed by every scope document and left unchanged (open gap):
+    outside tests that patch it, a verified chain still meets the CA-Q7 refusal."""
+    refused = session_role.host_attestation({}, "s")
+    assert refused is not None
+    assert refused.startswith(session_role.HOST_ATTESTATION_UNAVAILABLE)

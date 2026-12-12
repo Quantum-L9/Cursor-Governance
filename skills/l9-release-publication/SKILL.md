@@ -160,7 +160,7 @@ The policy around those side effects:
 ## Python 3.12 and the container
 
 The release runner runs the engine on **Python 3.12**. The sources, at the pinned
-revision `e878e94b`:
+revision `c11817bc`:
 
 - Core's `.github/workflows/release-runner.yml` sets `actions/setup-python` with
   `python-version: "3.12"` in its discovery job (line 99) and `python-version: "3.12.14"`

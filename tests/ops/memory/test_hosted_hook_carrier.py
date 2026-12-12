@@ -94,6 +94,7 @@ class FakeHosted:
         self.tool_reply: dict[str, Any] | None = None  # full JSON-RPC message override
         self.mcp_status = 200
         self.token_status = 200
+        self.token_body: bytes | None = None  # raw refusal body override
         self.sse = False
         self.network_down = False
         self.tool_calls: list[dict[str, Any]] = []
@@ -113,6 +114,8 @@ class FakeHosted:
             return self._json(200, self.prm)
         if url == TOKEN_ENDPOINT:
             if self.token_status != 200:
+                if self.token_body is not None:
+                    return hht.HttpReply(self.token_status, {}, self.token_body)
                 return self._json(self.token_status, {"error": "access_denied"})
             return self._json(200, {"access_token": ACCESS_TOKEN, "expires_in": 3600})
         if url == RESOURCE:
@@ -294,6 +297,9 @@ def test_hosted_map_is_the_hook_principal_map() -> None:
         "write": "memory.ingest",
         "ingest_candidate": "memory.ingest_governed_candidate",
         "close": "memory.close",
+        # Reads (CG-HOOK-HOSTED-READ): carried by read(), never queued.
+        "hydrate": "memory.hydrate",
+        "search": "memory.search",
     }
 
 
@@ -304,7 +310,9 @@ def test_hosted_map_never_names_write_agent() -> None:
 
 def test_relay_keeps_write_agent_because_the_agent_carries_it() -> None:
     assert relay.CONNECTOR_TOOLS["write"] == "memory.write_agent"
-    assert set(relay.CONNECTOR_TOOLS) == set(hht.HOSTED_TOOLS)
+    # Reads are never relayed, so the relay carries every hosted record tool
+    # and no read tool.
+    assert set(relay.CONNECTOR_TOOLS) == set(hht.HOSTED_TOOLS) - hht.READ_OPERATIONS
 
 
 def test_write_arguments_fit_memory_ingest() -> None:
@@ -531,6 +539,55 @@ def test_a_transport_failure_parks_the_record_with_its_reason(
     assert entry["tool"] == relay.CONNECTOR_TOOLS["write"]
     assert "carrier:hosted" in entry["arguments"]["tags"], "the retry sends the same record"
     assert fake_cli.calls == []
+
+
+def _refused_reason(endpoint: FakeHosted, body: bytes) -> str:
+    endpoint.token_status = 400
+    endpoint.token_body = body
+    result = _transport(endpoint).call("write", {"namespace": NS, "content": "x"})
+    assert not result.ok
+    assert not result.refused, "a refused token is a transport failure, not a verdict"
+    return result.reason or ""
+
+
+def test_a_refused_token_reason_keeps_the_issuer_description(endpoint) -> None:
+    description = "M2M quota has been   fully utilized\nfor this calendar month. " + "x" * 300
+    reason = _refused_reason(
+        endpoint,
+        json.dumps({"error": "invalid_request", "error_description": description}).encode(),
+    )
+    collapsed = " ".join(description.split())
+    kept = collapsed[: hht.TOKEN_REFUSAL_DESCRIPTION_LIMIT]
+    assert reason == f"token request refused: HTTP 400 (invalid_request) — {kept}"
+    assert len(kept) == 160 and collapsed[:161] not in reason
+
+
+def test_a_refused_token_reason_without_description_is_unchanged(endpoint) -> None:
+    reason = _refused_reason(endpoint, json.dumps({"error": "invalid_request"}).encode())
+    assert reason == "token request refused: HTTP 400 (invalid_request)"
+
+
+def test_a_refused_token_reason_with_a_non_json_body_is_unchanged(endpoint) -> None:
+    reason = _refused_reason(endpoint, b"<html>Bad Request</html>")
+    assert reason == "token request refused: HTTP 400"
+
+
+def test_a_refused_token_reason_never_carries_the_credentials(endpoint) -> None:
+    description = f"client {CLIENT_ID_VALUE} sent secret {CLIENT_SECRET_VALUE} which is wrong"
+    reason = _refused_reason(
+        endpoint,
+        json.dumps({"error": "access_denied", "error_description": description}).encode(),
+    )
+    assert CLIENT_SECRET_VALUE not in reason
+    assert CLIENT_ID_VALUE not in reason
+    assert reason == (
+        "token request refused: HTTP 400 (access_denied) "
+        "— client [redacted] sent secret [redacted] which is wrong"
+    )
+    (_method, _url, _headers, sent) = next(
+        call for call in endpoint.calls if call[1] == TOKEN_ENDPOINT
+    )
+    assert sent is not None and CLIENT_SECRET_VALUE.encode() in sent, "the request did carry it"
 
 
 @pytest.mark.usefixtures("hosted_env")
@@ -776,7 +833,11 @@ def test_superseded_on_a_plain_write_is_not_acked(endpoint, tmp_path) -> None:
     assert [row["id"] for row in relay.pending(tmp_path)] == [ident]
 
 
-def test_superseded_on_a_write_that_named_supersedes_is_acked(endpoint, tmp_path) -> None:
+def test_a_parked_write_that_named_supersedes_is_sent_without_it(endpoint, tmp_path) -> None:
+    """S6 / CANONICAL_LAW MEMORY_ON_V1 item 4: no hook record asks for supersession,
+    including one parked in the outbox before the rule. It is sent without
+    ``supersedes``, so ``superseded`` no longer settles it."""
+
     ident = _owe_entry(
         tmp_path,
         "write",
@@ -784,8 +845,20 @@ def test_superseded_on_a_write_that_named_supersedes_is_acked(endpoint, tmp_path
     )
     endpoint.receipt = {**endpoint.receipt, "status": "superseded"}
     report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert "supersedes" not in endpoint.tool_calls[-1]["arguments"]
+    assert report["acked"] == []
+    assert [row["id"] for row in relay.pending(tmp_path)] == [ident]
+
+
+def test_a_parked_write_that_named_supersedes_settles_as_admitted(endpoint, tmp_path) -> None:
+    ident = _owe_entry(
+        tmp_path,
+        "write",
+        {"namespace": NS, "content": "a", "supersedes": [str(uuid.uuid4())]},
+    )
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    assert "supersedes" not in endpoint.tool_calls[-1]["arguments"]
     assert report["acked"] == [ident]
-    assert relay.acks(tmp_path)[ident]["status"] == "superseded"
 
 
 def _continuation(supersedes: list[str]) -> dict[str, Any]:
@@ -798,14 +871,49 @@ def _continuation(supersedes: list[str]) -> dict[str, Any]:
     }
 
 
-def test_superseded_on_a_close_continuation_with_a_predecessor_is_acked(endpoint, tmp_path) -> None:
-    """The session close supersedes its predecessor continuation (close_session.py)."""
+def test_a_parked_continuation_with_a_predecessor_is_sent_without_supersedes(
+    endpoint, tmp_path
+) -> None:
+    """S6 / CANONICAL_LAW MEMORY_ON_V1 item 4 (ADR-109 Option A): continuations append.
+    A continuation parked before the rule is drained without ``supersedes``."""
 
+    ident = _owe_entry(tmp_path, "ingest_candidate", _continuation([str(uuid.uuid4())]))
+    report = hht.drain(tmp_path, transport=_transport(endpoint))
+    sent = endpoint.tool_calls[-1]["arguments"]
+    assert "supersedes" not in sent.get("candidate", sent)
+    assert report["acked"] == [ident]
+
+
+def test_superseded_on_a_parked_continuation_with_a_predecessor_stays_owed(
+    endpoint, tmp_path
+) -> None:
     ident = _owe_entry(tmp_path, "ingest_candidate", _continuation([str(uuid.uuid4())]))
     endpoint.receipt = {**endpoint.receipt, "status": "superseded"}
     report = hht.drain(tmp_path, transport=_transport(endpoint))
-    assert report["acked"] == [ident]
-    assert relay.acks(tmp_path)[ident]["status"] == "superseded"
+    assert report["acked"] == []
+    assert [row["id"] for row in relay.pending(tmp_path)] == [ident]
+
+
+def test_a_new_relayed_record_is_queued_without_supersedes(
+    bound, fake_cli, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The client strips ``supersedes`` before a record enters the outbox."""
+
+    monkeypatch.setenv(CARRIER_ENV, "relay")
+    client = MemoryControlPlaneClient(
+        bound, runner=fake_cli.run, session_id="sess-1", surface="claude-session-end"
+    )
+    outcome = client.ingest_candidate(
+        {
+            "source": {"namespace": NS, "repository": "Quantum-L9/X"},
+            "knowledge": {"primary_class": "session_continuation"},
+            "supersedes": [str(uuid.uuid4())],
+        },
+        workspace=str(tmp_path),
+    )
+    rows = relay.pending(tmp_path)
+    assert rows, f"the candidate was queued: {outcome.status} {outcome.error}"
+    assert "supersedes" not in rows[-1]["arguments"]["candidate"]
 
 
 def test_superseded_on_a_close_continuation_without_a_predecessor_stays_owed(

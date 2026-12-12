@@ -36,15 +36,28 @@ unbound): those are `make memory-readiness`, not a close repair (ADR-0032).
 
 ```bash
 GOV="$HOME/.cursor-governance"
-PY="$GOV/.venv/bin/python"
 WS="${CURSOR_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$(pwd)}}"
 PRIOR="$WS/.l9/memory/previous_opened.json"
-SID="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1])).get("session_id") or "")' "$PRIOR" 2>/dev/null)"
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.cli health --workspace "$WS")
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.graphiti.hydration.cli repair-write \
-  --project-dir "$WS" --session-id "${SID:?no prior session in previous_opened.json}" \
+SID="$(jq -r '.session_id // ""' "$PRIOR" 2>/dev/null)"
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.cli health --workspace "$WS")
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.graphiti.hydration.cli repair-write \
+  --project-dir "$WS" --session-id "${SID:?no_prior_session_in_previous_opened.json}" \
   --objective "{TASK}" --next "{NEXT}" --files "{FILES}" --blocker "{BLOCKER}")
 ```
+
+- Every step here runs as written in every session, swarm children included
+  (#1890). Each form is one the gates already admit:
+  - no `PYTHONPATH`: `python -m` run from `$GOV` already imports from `$GOV`
+    first, and a swarm child may not set an interpreter-hook variable
+    (`ops/autonomy/coding_agent_binding_gate.py`);
+  - no `python -c`: `jq` reads the JSON;
+  - the interpreter is named `"$GOV/.venv/bin/python"`, never a `"$PY"`
+    variable. The execution and merge gates cannot read a bare variable used as
+    a command word. They refuse `$("$PY" …)` and peel `"$PY" … "$WS"` down to a
+    bare `$WS` (`GATE_WRAPPER_UNPARSEABLE`; "command $WS is an expansion that
+    cannot be read");
+  - the `${SID:?…}` message has no spaces, which the execution gate would split
+    into words.
 
 - `repair-write` is the only close-gap repair: it writes the canonical
   continuation **and** stamps the close receipt. `ops.memory.cli write` does
@@ -60,9 +73,9 @@ One atomic fact per write, built by the contract builder and passed unchanged to
 the `l9-graphite-memory` MCP tool (`l9.agent_memory_write.v1`):
 
 ```bash
-NS="$(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.cli resolve --workspace "$WS" \
-  | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["namespace"]["write_namespace_hint"])')"
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.memory.agent_write build \
+NS="$(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.cli resolve --workspace "$WS" \
+  | jq -r '.namespace.write_namespace_hint')"
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.memory.agent_write build \
   --namespace "$NS" --class insight --content "{one terse fact}" --tag "{topic}")
 ```
 
@@ -75,24 +88,23 @@ Generate both briefs from the debt ledger (record friction first with
 `session_debt.py friction`), then deliver them:
 
 ```bash
-"$PY" "$GOV/ops/autonomy/session_debt.py" handoff --workspace "$WS" \
+"$GOV/.venv/bin/python" "$GOV/ops/autonomy/session_debt.py" handoff --workspace "$WS" \
   --pr {PR} --objective "{TASK}" --status "{STATUS}" --next "{NEXT}"
-(cd "$GOV" && PYTHONPATH="$GOV" "$PY" -m ops.reports.publish handoffs --workspace "$WS")
+(cd "$GOV" && "$GOV/.venv/bin/python" -m ops.reports.publish handoffs --workspace "$WS")
 ```
 
-In a CTO session (`/lcto` or `/lcto-pec`), add
-`--briefs-root docs/roadmap/end-session-briefs --cto-brief-input <findings.json>`.
+**End-session is memory (2026-12-11).** Operator, relayed by master M-DIR-CG-52:
+"EndSession should be a memory thing no more briefs it was built to be that from the
+start just needs activating". No brief is required or written. The handoff command also
+builds the session's atomic records into `.l9/memory/end-session-records.json`. Pass each
+record's arguments unchanged to `memory.write_agent`. The records carry `references`,
+never `supersedes`.
 
-That writes three briefs into `<session-id>/`:
-
-1. `01-repository-handoff.md`
-2. `02-governance-friction-handoff.md`
-3. `03-cto-protocol-brief.md`, the CTO lens on the protocol itself, which ranks above the
-   other two.
-
-The CTO session is detected from the existing CTO-mode marker. A non-CTO session gets
-exactly the two standard briefs. Operator-facing times in these briefs are EST or EDT,
-never UTC (`governance/cto-mode/MODE.yaml` CP-1 and CP-2).
+In a CTO session (`/lcto` or `/lcto-pec`), add `--cto-brief-input <findings.json>`. The
+CTO findings become insight records, and ranked changes become decision records. The CTO
+session is detected from the existing CTO-mode marker. A non-CTO session writes only the
+handoff records. `--briefs-root docs/roadmap/end-session-briefs` writes Markdown briefs
+only as an explicit opt-in.
 
 ### 4 — Report
 

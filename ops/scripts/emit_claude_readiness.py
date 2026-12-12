@@ -729,14 +729,55 @@ def _memory_transport() -> str:
     return MEMORY_TRANSPORT
 
 
-#: The two tool-name prefixes of the account connector named `L9-Memory`
-#: (ledger D5). CLI: "Tools from connectors Claude Code fetches itself appear as
+#: The named tool-name prefix of the account connector `L9-Memory` (ledger D5).
+#: CLI: "Tools from connectors Claude Code fetches itself appear as
 #: mcp__claude_ai_<server>__<tool>" with spaces and punctuation other than '-'
-#: becoming '_' (code.claude.com/docs/en/permissions, docs/en/mcp). Cloud: the
-#: form the cloud host passes in, confirmed at the proof step. Kept identical to
-#: settings.template.json and tests/adapters/claude_code/
-#: test_capability_friction_contract.py HOSTED_MEMORY_PREFIXES.
-CONNECTOR_TOOL_PREFIXES = ("mcp__claude_ai_L9-Memory__", "mcp__L9-Memory__")
+#: becoming '_' (code.claude.com/docs/en/permissions, docs/en/mcp). A named
+#: cloud form was recorded pending a proof step; no surface ever showed it, the
+#: observed cloud form is the opaque one below (OPAQUE_CONNECTOR_TOOL_RE), and it
+#: was retired (CONNECTOR-PREFIX). Kept identical to settings.template.json and
+#: tests/adapters/claude_code/test_capability_friction_contract.py
+#: HOSTED_MEMORY_PREFIXES.
+CONNECTOR_TOOL_PREFIXES = ("mcp__claude_ai_L9-Memory__",)
+
+#: The form actually observed on the hosted cloud surface (CONNECTOR-PREFIX,
+#: 2026-12-10). A claude.ai connector reaches a cloud session as
+#: mcp__<connector-uuid>__<tool>: the operator's name never appears, and the
+#: uuid is opaque and account-specific (the same docs-connector uuid
+#: 1a59c906-04da-521d-bda7-7f71b9f9e01c was observed in two separate cloud
+#: sessions). Evidence and sources: docs/campaigns/convergence-12-10/lanes/
+#: CONNECTOR-PREFIX.md. The uuid cannot be named in advance, so the connector is
+#: recognized by its tool set: an opaque-prefixed server carrying every tool in
+#: CONNECTOR_SIGNATURE_TOOLS. A named local server (the retired
+#: l9-graphite-memory stdio server, for one) is never matched by this form.
+OPAQUE_CONNECTOR_TOOL_RE = re.compile(
+    r"^mcp__([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})__([A-Za-z0-9_-]+)$"
+)
+#: Tools the L9 Memory server exposes (Claude Code names: '.' becomes '_') that
+#: together identify it. All three must be present on one server.
+CONNECTOR_SIGNATURE_TOOLS = frozenset({"memory_health", "memory_hydrate", "memory_write_agent"})
+#: Claude Code allow rules take '*' only after a literal mcp__<server>__ prefix
+#: (code.claude.com/docs/en/permissions, Tool name wildcards; settings-reference,
+#: permissions.allow), so no committed allow rule can name an opaque prefix.
+OPAQUE_PREFIX_ALLOW_GAP = (
+    "the settings allow rules cannot name an opaque prefix (allow globs need a literal "
+    "server), so these tools are not pre-approved there"
+)
+
+
+def opaque_connector_prefixes(tool_names: list[str]) -> list[str]:
+    """Opaque ``mcp__<uuid>__`` prefixes whose tool set carries the signature."""
+    by_server: dict[str, set[str]] = {}
+    for name in tool_names:
+        match = OPAQUE_CONNECTOR_TOOL_RE.match(name)
+        if match:
+            by_server.setdefault(match.group(1), set()).add(match.group(2))
+    return sorted(
+        f"mcp__{server}__"
+        for server, tools in by_server.items()
+        if CONNECTOR_SIGNATURE_TOOLS <= tools
+    )
+
 
 #: Why tool presence is not observable by default. No hook input field, env
 #: var or file exposes the session's tool list to a SessionStart script
@@ -766,11 +807,17 @@ def connector_tool_presence(tool_names: list[str] | None) -> tuple[str, str]:
     if tool_names is None:
         return UNKNOWN, TOOLS_UNOBSERVABLE
     hits = sorted({p for name in tool_names for p in CONNECTOR_TOOL_PREFIXES if name.startswith(p)})
-    if hits:
-        return READY, "connector tools present under " + ", ".join(f"{h}*" for h in hits)
+    opaque = opaque_connector_prefixes(tool_names)
+    if hits or opaque:
+        note = "connector tools present under " + ", ".join(f"{h}*" for h in hits + opaque)
+        if opaque:
+            note += "; " + OPAQUE_PREFIX_ALLOW_GAP
+        return READY, note
     return DEGRADED, (
         f"observed tool list ({len(tool_names)} tools) carries no "
         + " or ".join(f"{p}*" for p in CONNECTOR_TOOL_PREFIXES)
+        + " and no mcp__<uuid>__ server exposing "
+        + ", ".join(sorted(CONNECTOR_SIGNATURE_TOOLS))
     )
 
 
@@ -793,6 +840,7 @@ def _healthz_url(gov: Path) -> str | None:
     """`/healthz` on the origin of the onboarding resource; no host in code."""
     import urllib.parse  # noqa: PLC0415
 
+    # nosemgrep: l9.baseline.python.broad-except -- unresolved is UNKNOWN
     try:
         import yaml  # noqa: PLC0415
 
@@ -833,6 +881,36 @@ def _fetch_healthz(url: str) -> bytes:
     return response.read()[:65536]
 
 
+def memory_service_observation(
+    gov: Path, env: Mapping[str, str] | None = None
+) -> tuple[str, str, dict[str, Any] | None]:
+    """One healthz observation: (status, version-or-reason, parsed payload).
+
+    The payload is returned only on READY, so the live-binding judgement and
+    the printed version come from the same single bounded GET.
+    """
+    source = os.environ if env is None else env
+    if (source.get("L9_READINESS_HEALTHZ") or "").strip() == "0":
+        return UNKNOWN, "healthz probe disabled (L9_READINESS_HEALTHZ=0)", None
+    url = _healthz_url(gov)
+    if url is None:
+        return UNKNOWN, f"memory resource unresolved from {_ONBOARDING_REL}", None
+    try:
+        body = _fetch_healthz(url)
+    except HealthzAnswered as exc:
+        return DEGRADED, f"healthz answered {exc}", None
+    except Exception as exc:  # noqa: BLE001 - unreachable from here is UNKNOWN
+        return UNKNOWN, f"healthz unreachable ({type(exc).__name__})", None
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return DEGRADED, "healthz payload is not JSON", None
+    raw = payload.get("package_version") if isinstance(payload, dict) else None
+    if not isinstance(raw, str) or not _VERSION_RE.fullmatch(raw.strip()):
+        return DEGRADED, "healthz package_version missing or malformed", None
+    return READY, raw.strip(), payload
+
+
 def memory_service_version(gov: Path, env: Mapping[str, str] | None = None) -> tuple[str, str]:
     """The hosted service's public package_version, validated before printing.
 
@@ -840,26 +918,55 @@ def memory_service_version(gov: Path, env: Mapping[str, str] | None = None) -> t
     network failure or timeout). DEGRADED when the service answered but did not
     report a version of the strict shape: that is an observation, not a gap.
     """
-    source = os.environ if env is None else env
-    if (source.get("L9_READINESS_HEALTHZ") or "").strip() == "0":
-        return UNKNOWN, "healthz probe disabled (L9_READINESS_HEALTHZ=0)"
-    url = _healthz_url(gov)
-    if url is None:
-        return UNKNOWN, f"memory resource unresolved from {_ONBOARDING_REL}"
+    status, note, _payload = memory_service_observation(gov, env)
+    return status, note
+
+
+#: Strict shape of a printable contract id, e.g. memory-control-plane/v1.
+_CONTRACT_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}/v[0-9]{1,4}")
+
+
+def memory_live_binding(gov: Path, payload: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Judge the bound pin against the deployed service (lane MEM-FOLLOW-DEPLOYED).
+
+    Compatibility is the control-plane contract, not package equality
+    (``ops.memory.runtime_binding.judge_live_server``). A pin lagging C1 on the
+    same contract is READY with ``bump_required``: reported, never degraded.
+    A contract mismatch is DEGRADED (fail closed). No payload, an unreadable
+    manifest, or an unreportable contract is UNKNOWN, never READY.
+    """
+    if payload is None:
+        return {"status": UNKNOWN, "verdict": "unknown", "reasons": ["service not observed"]}
+    raw_contract = payload.get("contract_version")
+    if isinstance(raw_contract, str) and not _CONTRACT_RE.fullmatch(raw_contract.strip()):
+        # Never echo a malformed value from the network into the receipt.
+        payload = {**payload, "contract_version": "<malformed>"}
+    root = str(gov)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    # nosemgrep: l9.baseline.python.broad-except -- an unjudgeable binding is UNKNOWN
     try:
-        body = _fetch_healthz(url)
-    except HealthzAnswered as exc:
-        return DEGRADED, f"healthz answered {exc}"
-    except Exception as exc:  # noqa: BLE001 - unreachable from here is UNKNOWN
-        return UNKNOWN, f"healthz unreachable ({type(exc).__name__})"
-    try:
-        payload = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
-        return DEGRADED, "healthz payload is not JSON"
-    raw = payload.get("package_version") if isinstance(payload, dict) else None
-    if not isinstance(raw, str) or not _VERSION_RE.fullmatch(raw.strip()):
-        return DEGRADED, "healthz package_version missing or malformed"
-    return READY, raw.strip()
+        from ops.memory.runtime_binding import (  # noqa: PLC0415
+            LIVE_CONTRACT_MISMATCH,
+            BindingManifest,
+            judge_live_server,
+        )
+
+        manifest = BindingManifest.load(gov / "ops" / "config" / "memory-binding.json")
+        judged = judge_live_server(manifest, payload)
+    except Exception as exc:  # noqa: BLE001 - cannot judge is UNKNOWN, not READY
+        return {
+            "status": UNKNOWN,
+            "verdict": "unknown",
+            "reasons": [f"live binding not judged ({type(exc).__name__})"],
+        }
+    if judged.compatible:
+        status = READY
+    elif judged.verdict == LIVE_CONTRACT_MISMATCH:
+        status = DEGRADED
+    else:
+        status = UNKNOWN
+    return {"status": status, **judged.as_dict()}
 
 
 def memory_native_activation(tools: tuple[str, str], service: tuple[str, str]) -> str:
@@ -1015,7 +1122,13 @@ def build_receipt(
     # name heuristic once the receipt is printed. The value carries no credential.
     boundary_status, boundary_note = _secret_boundary_status()
     tools_status, tools_note = connector_tool_presence(observed_tools)
-    service_status, service_note = memory_service_version(gov)
+    service_status, service_note, service_payload = memory_service_observation(gov)
+    live_binding = memory_live_binding(gov, service_payload)
+    if live_binding["status"] == DEGRADED:
+        # A contract the bound client does not speak is not usable memory:
+        # fail closed on the service, whatever version it reports.
+        service_status = DEGRADED
+        service_note = "; ".join(live_binding.get("reasons") or ["contract mismatch"])
 
     freshness_status = ident.pop("_sha_status")
     sha_note = ident.pop("_sha_note")
@@ -1099,6 +1212,9 @@ def build_receipt(
             "value": service_note if service_status == READY else "",
             "reason": "" if service_status == READY else service_note,
         },
+        # Observation: how the pin relates to the deployed release. A lag is
+        # reported here (bump_required) and never lowers readiness.
+        "memory_live_binding": live_binding,
         "bootstrap_receipt": _bootstrap_binding(bootstrap),
     }
     receipt.update(dims)
@@ -1229,6 +1345,12 @@ def _compact(receipt: dict[str, Any], *, source: str = REBUILT) -> str:
         f"memory_service_version={service.get('value') or service.get('status', UNKNOWN)}"
         + (f" ({service['reason']})" if service.get("reason") else "")
     )
+    live = receipt.get("memory_live_binding") or {}
+    if live:
+        lines.append(
+            f"memory_live_binding={live.get('verdict', 'unknown')} ({live.get('status', UNKNOWN)})"
+            + (" bump_required" if live.get("bump_required") else "")
+        )
     order = [
         "skill_projection_status",
         "command_projection_status",

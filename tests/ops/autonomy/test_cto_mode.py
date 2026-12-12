@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -570,6 +571,10 @@ def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     assert "CTO-STATUS: idle" in text
     assert "never rebase or force-push" in text
     assert "Do not subscribe to" not in text
+    # CTO-DEDUP: the brief points at the child prompt's OWN YOUR PR, which owns the method.
+    briefs = " ".join(protocol["child_brief_must_include"])
+    assert "owned by child_system_prompt OWN YOUR PR" in briefs
+    assert "Subscribe to your PR's activity at publication" in text
     check_in = " ".join(protocol["check_in"])
     assert "CTO REMEDIATE" in check_in
     assert "Never push to a lane's branch" in check_in
@@ -742,8 +747,11 @@ def test_audit_runs_alongside_ci_and_ready_is_reported_on_arrival() -> None:
         "never launch a subagent or another session to review for you"
         in (protocol["child_system_prompt"])
     )
-    # A pure merge of the base carries the verdict only when the trees prove it.
-    assert "git merge-tree --write-tree B A" in audit
+    # A pure merge of the base carries the verdict only when the proof holds; CTO-DEDUP: the
+    # proof is merge_policy.py's and the auditor's method is its launch prompt's, by reference.
+    assert "ops/autonomy/merge_policy.py (PR-P B2) owns what proves a" in audit
+    assert "AUDIT_VERDICT_INSTRUCTION" in audit
+    assert "never against the CTO's relay" in cto_mode.AUDIT_VERDICT_INSTRUCTION
     assert "without re-auditing" in audit
     assert "Any other new head is audited again" in audit
     assert "never held for a check-in or batched" in audit
@@ -1574,6 +1582,58 @@ def test_assign_spec_judges_the_brief_like_launch_spec(
     brief.write_text("# Lane\nBrief-Kind: builder\n", encoding="utf-8")
     code, out = _assign(["--session", "s_pool", "--brief", str(brief)], capsys)
     assert code == cto_mode.BRIEF_REFUSED_EXIT and out["mode"] == "REFUSED"
+
+
+# WORKTREE-PER-LANE (2026-12-11): every lane starts in a fresh worktree. The sentence is in
+# both launch prompts of the contract and is prepended to every CTO ASSIGN, outside the brief.
+_WORKTREE_SENTENCE = (
+    "START EVERY LANE, including one received by CTO ASSIGN, in its own fresh worktree "
+    "branched from fetched origin/main via bash "
+    '"$HOME/.cursor-governance/ops/scripts/agent_worktree_start.sh" '
+    "--agent-id <id> --task-id <lane>, run from the lane repository; never reuse a previous "
+    "lane's checkout; when make pr or the L4 check refuses on dirt, commit your own paths, "
+    "regenerate generated churn, park your own scratch with "
+    '"$HOME/.cursor-governance/.venv/bin/python" '
+    '"$HOME/.cursor-governance/ops/scripts/scratch_hold.py", and move your commits to a fresh '
+    "worktree by cherry-pick when the dirt is foreign; never stash, reset, delete dirty files "
+    "or bypass hooks."
+)
+
+
+@pytest.mark.parametrize("prompt", ["child_system_prompt", "auditor_system_prompt"])
+def test_launch_prompts_start_every_lane_in_a_fresh_worktree(prompt: str) -> None:
+    template = cto_mode.load_contract()["operating_protocol"][prompt]
+    lines = template.splitlines()
+    assert _WORKTREE_SENTENCE in lines
+    # It follows the CONCURRENT JOBS paragraph directly.
+    at = lines.index(_WORKTREE_SENTENCE)
+    assert lines[at - 1].startswith("CONCURRENT JOBS (AUD-FRICTION F8):")
+    assert cto_mode.LANE_WORKTREE_START == _WORKTREE_SENTENCE
+
+
+def test_assign_spec_prepends_the_fresh_worktree_sentence(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    brief = tmp_path / "Y.md"
+    brief.write_text(_ASSIGN_BRIEF, encoding="utf-8")
+    code, spec = _assign(["--session", "s_pool", "--brief", str(brief), "--lane", "Y"], capsys)
+    assert code == 0
+    message = spec["send_message"]["message"]
+    assert message.startswith(f"CTO ASSIGN Y\n\n{_WORKTREE_SENTENCE}\n\n")
+    assert message.count(_WORKTREE_SENTENCE) == 1
+    assert message.endswith(_ASSIGN_BRIEF)
+
+
+def test_assign_spec_brief_sha_excludes_the_worktree_sentence(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    brief = tmp_path / "Y.md"
+    raw = _ASSIGN_BRIEF.encode("utf-8")
+    brief.write_bytes(raw)
+    code, spec = _assign(["--session", "s_pool", "--brief", str(brief), "--lane", "Y"], capsys)
+    assert code == 0
+    assert spec["brief"]["sha256"] == hashlib.sha256(raw).hexdigest()
+    assert _WORKTREE_SENTENCE.encode("utf-8") not in raw
 
 
 def test_assign_spec_auditor_brief_carries_the_verdict_instruction(

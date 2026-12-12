@@ -1161,6 +1161,64 @@ def test_connector_tools_present_under_either_prefix(prefix: str) -> None:
     assert prefix in reason
 
 
+#: Connector servers observed in a hosted cloud session's tool list on
+#: 2026-12-10 (CONNECTOR-PREFIX evidence): a docs connector and a database
+#: connector, each under mcp__<connector-uuid>__. Neither is L9 Memory.
+OBSERVED_HOSTED_OTHER_TOOLS = [
+    "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__batch",
+    "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__guide",
+    "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__update",
+    "mcp__69aa048e-0094-4183-94e1-110fbcfe1f9a__execute_sql",
+    "mcp__69aa048e-0094-4183-94e1-110fbcfe1f9a__list_projects",
+]
+#: Synthetic uuid: the Memory connector's own uuid is account-specific and was
+#: not in the observed session; only its shape matters to recognition.
+MEMORY_UUID_PREFIX = "mcp__0d7c2b3e-5a41-4c8e-9f02-6b1e7a9d4c55__"
+
+
+def test_connector_tools_present_under_an_opaque_hosted_prefix() -> None:
+    tools = ["Read", "Bash", *OBSERVED_HOSTED_OTHER_TOOLS] + [
+        MEMORY_UUID_PREFIX + t
+        for t in ("memory_health", "memory_hydrate", "memory_write_agent", "memory_search")
+    ]
+    status, reason = er.connector_tool_presence(tools)
+    assert status == READY
+    assert MEMORY_UUID_PREFIX in reason
+    assert "1a59c906" not in reason and "69aa048e" not in reason
+    assert er.OPAQUE_PREFIX_ALLOW_GAP in reason
+
+
+def test_other_hosted_connectors_alone_are_not_the_memory_connector() -> None:
+    status, reason = er.connector_tool_presence(["Read", *OBSERVED_HOSTED_OTHER_TOOLS])
+    assert status == DEGRADED
+    assert "mcp__<uuid>__" in reason
+
+
+@pytest.mark.parametrize(
+    "tools",
+    [
+        # One signature tool is not the connector's tool set.
+        [MEMORY_UUID_PREFIX + "memory_hydrate"],
+        # The signature split across two servers is not one server carrying it.
+        [
+            MEMORY_UUID_PREFIX + "memory_health",
+            MEMORY_UUID_PREFIX + "memory_hydrate",
+            "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__memory_write_agent",
+        ],
+        # A named local server (the retired stdio server) is not the opaque form.
+        [
+            "mcp__l9-graphite-memory__" + t
+            for t in ("memory_health", "memory_hydrate", "memory_write_agent")
+        ],
+    ],
+)
+def test_opaque_recognition_needs_the_whole_signature_on_one_uuid_server(
+    tools: list[str],
+) -> None:
+    status, _ = er.connector_tool_presence(tools)
+    assert status == DEGRADED
+
+
 def test_connector_tools_absent_from_an_observed_list_is_degraded() -> None:
     status, reason = er.connector_tool_presence(["Read", "mcp__context7__query-docs"])
     assert status == DEGRADED
@@ -1283,7 +1341,11 @@ def test_receipt_activation_from_observed_tools_and_service(tmp_path: Path, monk
     gov = _init_fake_gov(tmp_path, merge_denies=True)
     home = _fake_home(tmp_path, mcp="READY")
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setattr(er, "memory_service_version", lambda _gov: (READY, "3.0.0"))
+    monkeypatch.setattr(
+        er,
+        "memory_service_observation",
+        lambda _gov: (READY, "3.0.0", {"package_version": "3.0.0"}),
+    )
 
     unobserved = er.build_receipt(gov=gov, workspace=str(gov))
     assert unobserved["memory_native_activation"] == er.UNKNOWN
@@ -1302,3 +1364,94 @@ def test_receipt_activation_from_observed_tools_and_service(tmp_path: Path, monk
     # A receipt that observed activation is never handed back by reuse: the
     # next SessionStart must observe it again rather than inherit it.
     assert er.reusable_receipt(observed, gov=gov, workspace=str(gov)) is None
+
+
+# --- lane MEM-FOLLOW-DEPLOYED: judge the pin against the deployed service ------
+
+_CONTRACT = "memory-control-plane/v1"
+
+
+def _binding_gov(tmp_path: Path, pinned: str = "3.4.7") -> Path:
+    gov = _onboarding_gov(tmp_path)
+    shipped = Path(er.__file__).resolve().parents[2] / "ops" / "config" / "memory-binding.json"
+    raw = json.loads(shipped.read_text(encoding="utf-8"))
+    raw["expected_package_version"] = pinned
+    raw["expected_contract_version"] = _CONTRACT
+    (gov / "ops" / "config" / "memory-binding.json").write_text(json.dumps(raw), encoding="utf-8")
+    return gov
+
+
+def _serve(monkeypatch, payload: dict) -> None:
+    monkeypatch.setattr(er, "_fetch_healthz", lambda _url: json.dumps(payload).encode())
+
+
+def test_live_binding_lag_is_reported_not_degraded(tmp_path: Path, monkeypatch) -> None:
+    gov = _binding_gov(tmp_path, "3.4.7")
+    _serve(monkeypatch, {"package_version": "3.4.8", "contract_version": _CONTRACT})
+    status, note, payload = er.memory_service_observation(gov, env={})
+    assert (status, note) == (READY, "3.4.8")
+    live = er.memory_live_binding(gov, payload)
+    assert live["status"] == READY
+    assert live["verdict"] == "lagging"
+    assert live["degraded"] is False
+    assert live["bump_required"] is True
+
+
+def test_live_binding_contract_mismatch_fails_closed(tmp_path: Path, monkeypatch) -> None:
+    gov = _binding_gov(tmp_path, "3.4.7")
+    _serve(monkeypatch, {"package_version": "3.4.7", "contract_version": "memory-control-plane/v2"})
+    _status, _note, payload = er.memory_service_observation(gov, env={})
+    live = er.memory_live_binding(gov, payload)
+    assert live["status"] == DEGRADED
+    assert live["verdict"] == "contract_mismatch"
+
+
+def test_live_binding_unobserved_or_unjudgeable_is_unknown(tmp_path: Path) -> None:
+    assert er.memory_live_binding(tmp_path, None)["status"] == er.UNKNOWN
+    # No manifest under this gov: cannot judge, so never READY.
+    live = er.memory_live_binding(tmp_path / "nowhere", {"contract_version": _CONTRACT})
+    assert live["status"] == er.UNKNOWN
+
+
+def test_live_binding_never_echoes_a_malformed_contract(tmp_path: Path) -> None:
+    gov = _binding_gov(tmp_path)
+    live = er.memory_live_binding(
+        gov, {"package_version": "3.4.7", "contract_version": "<script>/v1; rm -rf /"}
+    )
+    assert live["status"] == DEGRADED
+    assert "<script>" not in json.dumps(live) and "rm -rf" not in json.dumps(live)
+
+
+def test_receipt_contract_mismatch_degrades_service_and_lag_does_not(
+    tmp_path: Path, monkeypatch
+) -> None:
+    gov = _init_fake_gov(tmp_path, merge_denies=True)
+    home = _fake_home(tmp_path, mcp="READY")
+    monkeypatch.setenv("HOME", str(home))
+    binding_gov = _binding_gov(tmp_path / "b", "3.4.7")
+    real_judge = er.memory_live_binding
+    monkeypatch.setattr(er, "memory_live_binding", lambda _gov, p: real_judge(binding_gov, p))
+
+    monkeypatch.setattr(
+        er,
+        "memory_service_observation",
+        lambda _gov: (READY, "3.4.8", {"package_version": "3.4.8", "contract_version": _CONTRACT}),
+    )
+    lagging = er.build_receipt(gov=gov, workspace=str(gov))
+    assert lagging["memory_service_version"] == {"status": READY, "value": "3.4.8", "reason": ""}
+    assert lagging["memory_live_binding"]["bump_required"] is True
+    assert "memory_live_binding=lagging (READY) bump_required" in er._compact(lagging)
+
+    monkeypatch.setattr(
+        er,
+        "memory_service_observation",
+        lambda _gov: (
+            READY,
+            "3.4.7",
+            {"package_version": "3.4.7", "contract_version": "memory-control-plane/v2"},
+        ),
+    )
+    mismatched = er.build_receipt(gov=gov, workspace=str(gov))
+    assert mismatched["memory_service_version"]["status"] == DEGRADED
+    assert mismatched["memory_service_version"]["value"] == ""
+    assert mismatched["memory_live_binding"]["verdict"] == "contract_mismatch"

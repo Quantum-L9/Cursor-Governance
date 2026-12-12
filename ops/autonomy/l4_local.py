@@ -1788,18 +1788,22 @@ def _record_breakglass(root: Path, variable: str, reason: str) -> None:
     PR body can say so. Best-effort: a trail that cannot be written must not
     turn an authorized push into a denied one.
     """
+    # nosemgrep: l9.baseline.python.broad-except -- breakglass trail is best-effort
     try:
         head = current_head(root)
     except Exception:  # noqa: BLE001 — trail is best-effort
         head = ""
+    # nosemgrep: l9.baseline.python.broad-except -- breakglass trail is best-effort
     try:
         digest = tree_digest(root)
     except Exception:  # noqa: BLE001
         digest = ""
+    # nosemgrep: l9.baseline.python.broad-except -- breakglass trail is best-effort
     try:
         branch = current_branch(root)
     except Exception:  # noqa: BLE001
         branch = ""
+    # nosemgrep: l9.baseline.python.broad-except -- breakglass trail is best-effort
     try:
         write_autonomy_json(
             root,

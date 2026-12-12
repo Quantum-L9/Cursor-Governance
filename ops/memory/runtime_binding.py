@@ -37,9 +37,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -513,6 +515,26 @@ def _venv_python(root: Path) -> Path | None:
     return None
 
 
+def _venv_governance_root(interpreter: str) -> Path | None:
+    """``<root>/.venv/bin/python*`` -> ``<root>`` when ``<root>`` is a governance checkout.
+
+    Layout only: the interpreter itself is a symlink into the base Python and
+    is never resolved; the checkout directory is, so the root compares equal
+    to the one :func:`governance_roots` yields for the same tree.
+    """
+
+    path = Path(interpreter).expanduser()
+    if not path.name.startswith("python") or len(path.parents) < 3:
+        return None
+    if path.parent.name != "bin" or path.parents[1].name != ".venv":
+        return None
+    try:
+        root = path.parents[2].resolve()
+    except (OSError, RuntimeError):
+        return None
+    return root if (root / _GOVERNANCE_MARKER).is_file() else None
+
+
 def governance_roots(env: Mapping[str, str]) -> list[Path]:
     """Governance checkouts in resolution order, de-duplicated by real path."""
 
@@ -544,7 +566,10 @@ def interpreter_candidates(
 
     Explicit, development and ``L9_MEMORY_INTERPRETER`` choices are single
     candidates with no fallback — the caller named one runtime and gets a
-    verdict about that one. Otherwise every governance ``.venv`` is a
+    verdict about that one. A pinned ``L9_MEMORY_INTERPRETER`` that is a
+    governance checkout's ``.venv`` keeps that checkout as its root, so it is
+    waited on and healed like the discovered form of the same interpreter.
+    Otherwise every governance ``.venv`` is a
     candidate, and ``sys.executable`` is appended only when there is none,
     tagged ``caller_interpreter`` so the report says a governance environment
     was never found.
@@ -567,7 +592,15 @@ def interpreter_candidates(
         return [InterpreterCandidate(str(interpreter), MODE_DEVELOPMENT)], reasons
     configured = (env.get(ENV_INTERPRETER) or "").strip()
     if configured:
-        return [InterpreterCandidate(configured, MODE_PINNED)], reasons
+        # Still one candidate with no fallback, but when the pinned path IS a
+        # governance checkout's ``.venv`` it carries that root, exactly as the
+        # same interpreter does when discovered below. Without it the pinned
+        # form skipped the install-lock wait and the drift heal, and reported
+        # a definitive UNBOUND for a venv the parallel SessionStart install was
+        # seconds from replacing (MEM-PROBE-ORDER; CG#1926 row F0).
+        return [
+            InterpreterCandidate(configured, MODE_PINNED, _venv_governance_root(configured))
+        ], reasons
     candidates: list[InterpreterCandidate] = []
     for root in governance_roots(env):
         interpreter_path = _venv_python(root)
@@ -617,26 +650,63 @@ def _probe_interpreter(
         return None, ["interpreter probe emitted no JSON", (probe.stderr or "")[:300]], False
     version = payload.get("version")
     module_path = payload.get("module")
-    healable = candidate.governance_root is not None and candidate.mode == MODE_PINNED
+    if version and module_path and str(version) == manifest.expected_package_version:
+        return payload, [], False
+    healable, heal_note = _heal_converges(candidate, manifest)
     if not version or not module_path:
-        return (
-            None,
-            [
-                f"{manifest.distribution} is not importable in {interpreter_path}: "
-                f"{payload.get('error') or 'unknown'}"
-            ],
-            healable,
+        reason = (
+            f"{manifest.distribution} is not importable in {interpreter_path}: "
+            f"{payload.get('error') or 'unknown'}"
         )
-    if str(version) != manifest.expected_package_version:
-        return (
-            None,
-            [
-                f"package version {version} does not match expected "
-                f"{manifest.expected_package_version} in {interpreter_path}"
-            ],
-            healable,
+    else:
+        reason = (
+            f"package version {version} does not match expected "
+            f"{manifest.expected_package_version} in {interpreter_path}"
         )
-    return payload, [], False
+    return None, [reason, *([heal_note] if heal_note else [])], healable
+
+
+def _lock_pinned_version(root: Path, distribution: str) -> str | None:
+    """The version ``<root>/uv.lock`` pins for ``distribution``; ``None`` when unreadable."""
+
+    def _norm(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name).lower()
+
+    try:
+        lock = tomllib.loads((root / "uv.lock").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    wanted = _norm(distribution)
+    for package in lock.get("package") or []:
+        if isinstance(package, dict) and _norm(str(package.get("name", ""))) == wanted:
+            pinned = package.get("version")
+            return str(pinned) if pinned else None
+    return None
+
+
+def _heal_converges(
+    candidate: InterpreterCandidate, manifest: BindingManifest
+) -> tuple[bool, str | None]:
+    """Whether a locked sync of ``candidate``'s checkout can install the expected version.
+
+    The heal syncs a checkout's ``.venv`` to that checkout's own ``uv.lock``
+    (:mod:`ops.memory.environment_heal`). It converges only when that lock pins
+    the manifest's ``expected_package_version``. A checkout behind (or ahead
+    of) the pin would be synced back to its own version and stay unbound, so
+    it is not healed. The note says why (MEM-HEAL-NARROW; CG#1948 regression).
+    """
+
+    if candidate.governance_root is None or candidate.mode != MODE_PINNED:
+        return False, None
+    pinned = _lock_pinned_version(candidate.governance_root, manifest.distribution)
+    if pinned == manifest.expected_package_version:
+        return True, None
+    lock = candidate.governance_root / "uv.lock"
+    found = f"pins {manifest.distribution} {pinned}" if pinned else "cannot be read for it"
+    return False, (
+        f"environment heal not attempted: {lock} {found}, not expected "
+        f"{manifest.expected_package_version}; a locked sync there cannot converge"
+    )
 
 
 def resolve_runtime_binding(
@@ -1142,6 +1212,140 @@ def _export_contract_schemas(
 
 def _optional_text(value: Any) -> str | None:
     return None if value is None else str(value)
+
+
+# ---------------------------------------------------------------------------
+# Live-server compatibility (lane MEM-FOLLOW-DEPLOYED, 2026-12-11).
+#
+# Operator ruling 2026-12-11: the Memory release deployed on C1 is the one
+# every consumer uses, without hand repinning. Compatibility with the live
+# service is therefore judged by the control-plane CONTRACT, never by package
+# version equality: a pin that lags (or leads) the deployed package while
+# speaking the same contract is reported, never degraded and never blocking,
+# and the lag is the signal that the pin must be bumped. A contract mismatch
+# is the one incompatibility, and it fails closed.
+# ---------------------------------------------------------------------------
+
+LIVE_ALIGNED = "aligned"
+#: The pin is older than the deployed package; same contract. Reported; bump.
+LIVE_LAGGING = "lagging"
+#: The pin is newer than the deployed package; same contract. Reported.
+LIVE_AHEAD = "ahead"
+#: The live service speaks another contract than the bound one. Fails closed.
+LIVE_CONTRACT_MISMATCH = "contract_mismatch"
+#: The live service's contract or version could not be read. Never compatible.
+LIVE_UNKNOWN = "unknown"
+
+_RELEASE_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+
+
+def _release_tuple(version: str | None) -> tuple[int, int, int] | None:
+    match = _RELEASE_VERSION_RE.fullmatch((version or "").strip())
+    if match is None:
+        return None
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+
+
+@dataclass(frozen=True)
+class LiveServerCompatibility:
+    """How the bound pin relates to the memory service deployed on C1."""
+
+    verdict: str
+    pinned_version: str
+    live_version: str | None
+    expected_contract_version: str
+    live_contract_version: str | None
+    reasons: tuple[str, ...] = ()
+
+    @property
+    def compatible(self) -> bool:
+        """Same contract as the live service: usable, whatever the version gap."""
+
+        return self.verdict in {LIVE_ALIGNED, LIVE_LAGGING, LIVE_AHEAD}
+
+    @property
+    def degraded(self) -> bool:
+        """Only an incompatible or unreadable live service degrades; a lag never does."""
+
+        return not self.compatible
+
+    @property
+    def bump_required(self) -> bool:
+        """The pin lags the deployed release: the binding engine owes a bump."""
+
+        return self.verdict == LIVE_LAGGING
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "verdict": self.verdict,
+            "compatible": self.compatible,
+            "degraded": self.degraded,
+            "bump_required": self.bump_required,
+            "pinned_version": self.pinned_version,
+            "live_version": self.live_version,
+            "expected_contract_version": self.expected_contract_version,
+            "live_contract_version": self.live_contract_version,
+            "reasons": list(self.reasons),
+        }
+
+
+def judge_live_server(
+    manifest: BindingManifest, live: Mapping[str, Any] | None
+) -> LiveServerCompatibility:
+    """Judge the bound pin against the live service's health payload.
+
+    ``live`` is the service's public health document (``/healthz``), carrying
+    ``contract_version`` and ``package_version``. Pure: it reads nothing else.
+    """
+
+    pinned = manifest.expected_package_version
+    expected_contract = manifest.expected_contract_version
+    payload: Mapping[str, Any] = live if isinstance(live, Mapping) else {}
+    raw_contract = payload.get("contract_version")
+    raw_version = payload.get("package_version")
+    contract = raw_contract.strip() if isinstance(raw_contract, str) else None
+    version = raw_version.strip() if isinstance(raw_version, str) else None
+
+    def verdict(kind: str, *reasons: str) -> LiveServerCompatibility:
+        return LiveServerCompatibility(
+            verdict=kind,
+            pinned_version=pinned,
+            live_version=version,
+            expected_contract_version=expected_contract,
+            live_contract_version=contract,
+            reasons=tuple(reasons),
+        )
+
+    if not contract:
+        # Without the contract there is no compatibility judgement to make;
+        # unknown is never coerced into compatible.
+        return verdict(LIVE_UNKNOWN, "live service reported no contract_version")
+    if contract != expected_contract:
+        return verdict(
+            LIVE_CONTRACT_MISMATCH,
+            f"live service speaks {contract}; the binding speaks {expected_contract}",
+        )
+    live_tuple = _release_tuple(version)
+    pinned_tuple = _release_tuple(pinned)
+    if live_tuple is None or pinned_tuple is None:
+        return verdict(
+            LIVE_UNKNOWN,
+            f"contract {contract} matches but package versions are not comparable "
+            f"(pinned {pinned!r}, live {version!r})",
+        )
+    if live_tuple == pinned_tuple:
+        return verdict(LIVE_ALIGNED)
+    if pinned_tuple < live_tuple:
+        return verdict(
+            LIVE_LAGGING,
+            f"pin {pinned} lags the deployed {version} on the same contract {contract}; "
+            "reported, not degraded — the binding engine owes a bump to the deployed release",
+        )
+    return verdict(
+        LIVE_AHEAD,
+        f"pin {pinned} is newer than the deployed {version} on the same contract {contract}; "
+        "reported, not degraded",
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
