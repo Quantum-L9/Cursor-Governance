@@ -43,16 +43,6 @@ exit 0
 """
 
 
-# The gate's scanner preflight blocks an environment without gitleaks before the
-# reader wave. These tests are about overlap routing, so the scanner is provided
-# here like gh, instead of depending on the host (the CI runner has none; a host
-# with ~/.local/bin/gitleaks hid that, and only PRs that select this file saw it).
-_FAKE_GITLEAKS = """#!/bin/sh
-[ "$1" = "version" ] && { echo "gitleaks version 8.24.3"; exit 0; }
-exit 0
-"""
-
-
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
 
@@ -64,9 +54,6 @@ def _overlapping_workspace(tmp_path: Path) -> tuple[Path, Path]:
     gh = bin_dir / "gh"
     gh.write_text(_FAKE_GH, encoding="utf-8")
     gh.chmod(0o755)
-    gitleaks = bin_dir / "gitleaks"
-    gitleaks.write_text(_FAKE_GITLEAKS, encoding="utf-8")
-    gitleaks.chmod(0o755)
 
     origin = tmp_path / "acme" / "site.git"
     origin.parent.mkdir()
