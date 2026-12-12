@@ -66,6 +66,9 @@ def queue_base(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     # Queue-tip probe and eject diagnosis read git and GitHub; covered on their own in
     # test_stack_safe_merge_queue_tip.py.
     monkeypatch.setattr(ssm, "queue_tip_refusal", lambda *a, **k: None)
+    # board=merge means every check at A is green; the FIX-FIRST read of GitHub is covered
+    # in test_stack_safe_merge_fix_first.py.
+    monkeypatch.setattr(ssm, "fix_first_refusal", lambda repo, pr, head: None)
     monkeypatch.setattr(
         ssm,
         "eject_cause",
@@ -228,6 +231,7 @@ def test_direct_merged_record_carries_merged_by(monkeypatch, capsys) -> None:
     monkeypatch.setattr(ssm, "dead_base", lambda repo, pr, long_lived_bases=(): None)
     monkeypatch.setattr(ssm, "authorization_status", _authorized)
     monkeypatch.setattr(ssm, "branch_rules_refusal", lambda repo, pr, head: None)
+    monkeypatch.setattr(ssm, "fix_first_refusal", lambda repo, pr, head: None)
     monkeypatch.setattr(ssm, "queue_rule", lambda repo, base, pr="": None)
     monkeypatch.setattr(ssm, "pr_base", lambda repo, pr: "main")
     monkeypatch.setattr(ssm, "_execute", lambda selection, delete_branch, head_sha="": 0)
@@ -247,6 +251,7 @@ def test_direct_merged_record_carries_merged_by(monkeypatch, capsys) -> None:
 def _run_on_queue(queue_base, monkeypatch, capsys, outcome: dict[str, Any]) -> tuple[int, str]:
     monkeypatch.setattr(ssm, "dead_base", lambda repo, pr, long_lived_bases=(): None)
     monkeypatch.setattr(ssm, "branch_rules_refusal", lambda repo, pr, head: None)
+    monkeypatch.setattr(ssm, "fix_first_refusal", lambda repo, pr, head: None)
     monkeypatch.setattr(ssm, "run_queue", lambda repo, items, **kw: [dict(outcome)])
     code = ssm.main(["--repo", REPO, "--pr", PR, "--run", "--head-sha", A])
     return code, capsys.readouterr().out
