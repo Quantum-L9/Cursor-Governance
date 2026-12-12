@@ -111,6 +111,14 @@ authorization · `E8` no agent-visible force-lock · `E9` repo-scoped memory
 namespace · `E10` memory writes never revoke write authority · `E11` Git is
 authoritative for current code state · `E12` main integration stays serialized.
 
+**E9 amended (2026-12-12, MEMORY_ORG_NAMESPACE_V1; Memory ADR-111, operator ruling
+"I feel like namespace should be the org. And get added once."):** the namespace is
+the organization's (`quantum-l9`), never a branch and no longer one per repository.
+A memory request is scoped to the in-scope repository by `provenance.repository`
+(`owner/name`), which every agent-lane and hook-lane write sends. The original
+statement of E9 is superseded where it says the namespace is the repository's own;
+its prohibition on a branch-scoped namespace stands.
+
 Conformance suite: `tests/ops/scripts/test_multi_agent_main_bound.py`.
 
 ## Final rule

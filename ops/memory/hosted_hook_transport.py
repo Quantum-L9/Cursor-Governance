@@ -173,6 +173,7 @@ READ_FIELDS: Mapping[str, tuple[frozenset[str], tuple[str, ...]]] = {
 INGEST_FIELDS = frozenset(
     {
         "namespace",
+        "repository",
         "content",
         "memory_class",
         "subject",
@@ -193,7 +194,10 @@ INGEST_FIELDS = frozenset(
         "dry_run",
     }
 )
-INGEST_REQUIRED = ("namespace", "content")
+INGEST_REQUIRED = ("namespace", "content", "repository")
+#: ``memory.close`` requires ``repository`` too (Memory ADR-111): provenance.repository is
+#: required on every hook-lane write, because one organization namespace holds every repository.
+CLOSE_REQUIRED = ("namespace", "summary", "repository")
 
 VERDICT_OK = "ok"
 VERDICT_REFUSED = "refused"
@@ -220,6 +224,31 @@ class HostedUnavailable(Exception):
 class HostedRefused(Exception):
     """The hosted service refused the record; the message quotes its reason."""
 
+    #: The server's error type when it named one (``AuthorizationError``), else ``None``.
+    error_type: str | None = None
+
+
+class HostedUnauthorized(HostedRefused):
+    """The principal may not use the namespace it named (JSON-RPC ``-32010``).
+
+    The Memory server's ``AuthorizationError``. Not a validation failure: the grant, not
+    the request's shape, refused it (Memory ADR-111 decision e).
+    """
+
+    error_type = "AuthorizationError"
+
+
+#: JSON-RPC code of the Memory server's ``AuthorizationError``.
+AUTHORIZATION_ERROR_CODE = -32010
+
+
+def _is_authorization_error(error: object) -> bool:
+    if not isinstance(error, dict):
+        return False
+    data = error.get("data")
+    named = data.get("type") if isinstance(data, dict) else None
+    return error.get("code") == AUTHORIZATION_ERROR_CODE or named == "AuthorizationError"
+
 
 @dataclass(frozen=True)
 class HttpReply:
@@ -243,6 +272,8 @@ class HostedResult:
     latency_ms: int = 0
     #: The settled status an OK result carried (``relay.settled_statuses``).
     status: str | None = None
+    #: The server's error type on a refusal (``AuthorizationError`` for ``-32010``).
+    error_type: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -422,6 +453,11 @@ def hosted_arguments(operation: str, arguments: Mapping[str, Any]) -> dict[str, 
         missing = [name for name in required if not shaped.get(name)]
         if missing:
             raise HostedRefused(f"{operation} arguments missing {tool} fields: {missing}")
+        return shaped
+    if operation == "close":
+        missing = [name for name in CLOSE_REQUIRED if not shaped.get(name)]
+        if missing:
+            raise HostedRefused(f"close arguments missing memory.close fields: {missing}")
         return shaped
     if operation != "write":
         return shaped
@@ -678,6 +714,8 @@ class HostedHookTransport:
                 continue
             if "error" in msg:
                 if error_is_verdict:
+                    if _is_authorization_error(msg["error"]):
+                        raise HostedUnauthorized(_rpc_error_text(msg["error"]))
                     raise HostedRefused(_rpc_error_text(msg["error"]))
                 raise HostedUnavailable(f"{method}: {_rpc_error_text(msg['error'])}")
             result = msg.get("result")
@@ -700,7 +738,11 @@ class HostedHookTransport:
             payload = self._call(tool, hosted_arguments(operation, arguments))
         except HostedRefused as exc:
             return HostedResult(
-                VERDICT_REFUSED, tool, reason=_clip(exc), latency_ms=self._ms(started)
+                VERDICT_REFUSED,
+                tool,
+                reason=_clip(exc),
+                latency_ms=self._ms(started),
+                error_type=exc.error_type,
             )
         except HostedUnavailable as exc:
             return HostedResult(
@@ -773,7 +815,11 @@ class HostedHookTransport:
             payload = self._call(tool, hosted_arguments(operation, arguments))
         except HostedRefused as exc:
             return HostedResult(
-                VERDICT_REFUSED, tool, reason=_clip(exc), latency_ms=self._ms(started)
+                VERDICT_REFUSED,
+                tool,
+                reason=_clip(exc),
+                latency_ms=self._ms(started),
+                error_type=exc.error_type,
             )
         except HostedUnavailable as exc:
             return HostedResult(
@@ -928,6 +974,27 @@ def _clear_attempt(workspace: str | Path) -> None:
         return
 
 
+def _with_repository(
+    operation: str, entry: Mapping[str, Any], workspace: str | Path
+) -> Mapping[str, Any]:
+    """The entry's arguments, with ``repository`` filled in when an older client parked it.
+
+    Memory ADR-111 requires ``provenance.repository`` on every hook-lane write and close.
+    A record parked before this client sent it would be refused for good, so the drain
+    resolves the repository from the entry's workspace, the one thing that still names
+    it. It is never guessed: no resolvable repository leaves the entry as it was, and the
+    hosted door's refusal is the verdict.
+    """
+
+    arguments = entry.get("arguments") or {}
+    if operation not in {"write", "close"} or arguments.get("repository"):
+        return arguments
+    from ops.memory.namespace_context import resolve_namespace_context  # noqa: PLC0415
+
+    repository = resolve_namespace_context(workspace).repository
+    return {**arguments, "repository": repository} if repository else arguments
+
+
 def _record_attempt(state_path: Path, moment: datetime) -> None:
     temporary = state_path.with_name(f".{state_path.name}.{os.getpid()}.tmp")
     temporary.write_text(json.dumps({"attempted_at": moment.isoformat()}) + "\n", encoding="utf-8")
@@ -959,7 +1026,8 @@ def drain(
             report["stopped"] = f"drain limit {limit} reached"
             break
         ident = str(entry.get("id"))
-        result = carrier.call(str(entry.get("operation")), entry.get("arguments") or {})
+        operation = str(entry.get("operation"))
+        result = carrier.call(operation, _with_repository(operation, entry, workspace))
         if result.ok and result.receipt_id:
             try:
                 # The ack re-checks the status against the entry's allowlist
