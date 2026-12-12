@@ -87,6 +87,95 @@ PINNED_ALLOW = frozenset(
         "Bash(OPEN_PR=0 make pr:*)",
         "Bash(PR_REMEDIATE=0 make pr:*)",
         'Bash(make -C "$GOV" pr:*)',
+        # SETTINGS-ALIGN (master M-ASN-CG-293): standing commands L9 law already mandates;
+        # the single source list is test_settings_mandated_commands.py.
+        "Bash(PR_REMEDIATE=1 make pr:*)",
+        "Bash(l9 pr:*)",
+        "Bash(PR_REMEDIATE=0 l9 pr:*)",
+        "Bash(PR_REMEDIATE=1 l9 pr:*)",
+        "Bash(python3 ops/autonomy/l4_local.py begin:*)",
+        "Bash(python3 ops/autonomy/l4_local.py authorize-release:*)",
+        "Bash(python3 ops/autonomy/l4_local.py status:*)",
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/l4_local.py" begin:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/l4_local.py" authorize-release:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/l4_local.py" status:*)',  # noqa: E501
+        "Bash(.venv/bin/python ops/autonomy/stack_safe_merge.py --repo * --pr * --head-sha * --run)",  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/pr_board.py" --repo:*)',  # noqa: E501
+        "Bash(python3 ops/autonomy/pr_board.py --repo:*)",
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" off:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" launch-spec:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" child-prompt:*)',  # noqa: E501
+        "Bash(python3 ops/autonomy/cto_mode.py on:*)",
+        "Bash(python3 ops/autonomy/cto_mode.py off:*)",
+        "Bash(python3 ops/autonomy/cto_mode.py launch-spec:*)",
+        "Bash(python3 ops/autonomy/cto_mode.py child-prompt:*)",
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py" tick:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py" decide:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py" pool:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py" send:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py" ready-check:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py" transfer-packet:*)',  # noqa: E501
+        "Bash(python3 ops/autonomy/cto_campaign.py tick:*)",
+        "Bash(python3 ops/autonomy/cto_campaign.py decide:*)",
+        "Bash(python3 ops/autonomy/cto_campaign.py pool:*)",
+        "Bash(python3 ops/autonomy/cto_campaign.py send:*)",
+        "Bash(python3 ops/autonomy/cto_campaign.py ready-check:*)",
+        "Bash(python3 ops/autonomy/cto_campaign.py transfer-packet:*)",
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_claims.py":*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_train.py":*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_integrate.py":*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/ci_triage.py":*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/audit_verdict.py":*)',  # noqa: E501
+        "Bash(python3 ops/autonomy/cto_claims.py:*)",
+        "Bash(python3 ops/autonomy/cto_train.py:*)",
+        "Bash(python3 ops/autonomy/cto_integrate.py:*)",
+        "Bash(python3 ops/autonomy/ci_triage.py:*)",
+        "Bash(python3 ops/autonomy/audit_verdict.py:*)",
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" register-cto:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" register-auditor:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" trailer:*)',  # noqa: E501
+        "Bash(python3 ops/autonomy/session_role.py register-cto:*)",
+        "Bash(python3 ops/autonomy/session_role.py register-auditor:*)",
+        "Bash(python3 ops/autonomy/session_role.py trailer:*)",
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_debt.py" handoff:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_debt.py" status:*)',  # noqa: E501
+        'Bash("$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_debt.py" check:*)',  # noqa: E501
+        "Bash(python3 ops/autonomy/session_debt.py handoff:*)",
+        "Bash(python3 ops/autonomy/session_debt.py status:*)",
+        "Bash(python3 ops/autonomy/session_debt.py check:*)",
+        "Bash(python -m ops.memory.cli hydrate:*)",
+        "Bash(python -m ops.memory.cli search:*)",
+        "Bash(python -m ops.memory.cli resolve:*)",
+        "Bash(python -m ops.memory.cli health:*)",
+        "Bash(python -m ops.memory.cli readiness:*)",
+        "Bash(python3 -m ops.memory.cli hydrate:*)",
+        "Bash(python3 -m ops.memory.cli search:*)",
+        "Bash(python3 -m ops.memory.cli resolve:*)",
+        "Bash(python3 -m ops.memory.cli health:*)",
+        "Bash(python3 -m ops.memory.cli readiness:*)",
+        "Bash(python -m ops.memory.agent_write build:*)",
+        "Bash(python -m ops.memory.agent_write validate:*)",
+        "Bash(python3 -m ops.memory.agent_write build:*)",
+        "Bash(python3 -m ops.memory.agent_write validate:*)",
+        "Bash(gh api --method PUT repos/*/pulls/*/update-branch)",
+        "Bash(gh api -X POST repos/*/actions/runs/*/rerun-failed-jobs)",
+        "mcp__claude-code-remote__subscribe_pr_activity",
+        "mcp__claude-code-remote__unsubscribe_pr_activity",
+        "mcp__claude-code-remote__list_sessions",
+        "mcp__claude-code-remote__get_session",
+        "mcp__claude-code-remote__list_events",
+        "mcp__claude-code-remote__get_event",
+        "mcp__claude-code-remote__list_triggers",
+        "mcp__claude-code-remote__get_trigger",
+        "mcp__claude-code-remote__get_environment",
+        "mcp__claude-code-remote__list_environments",
+        "mcp__claude-code-remote__list_repos",
+        "mcp__claude-code-remote__read_documentation",
+        "mcp__claude-code-remote__send_later",
+        "mcp__claude-code-remote__create_trigger",
+        "mcp__claude-code-remote__update_trigger",
+        "mcp__claude-code-remote__delete_trigger",
         "Bash(python3 -u ops/scripts/pr_threads.py:*)",
         "Bash(python3 ops/scripts/pr_threads.py:*)",
         "Bash(python3 ~/.cursor-governance/ops/scripts/pr_threads.py:*)",
