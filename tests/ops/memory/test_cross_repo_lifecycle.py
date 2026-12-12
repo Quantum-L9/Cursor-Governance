@@ -47,7 +47,11 @@ from ops.memory.control_plane_client import (
 )
 from ops.memory.hook_envelope import REJECTED_PREFIX
 from ops.memory.hydration import canonical_hydrate
-from ops.memory.namespace_context import repository_state_digest, resolve_namespace_context
+from ops.memory.namespace_context import (
+    ORG_NAMESPACE,
+    repository_state_digest,
+    resolve_namespace_context,
+)
 from ops.memory.receipts import DistillationReceipt
 from ops.memory.runtime_binding import (
     ENV_DEV_CHECKOUT,
@@ -261,7 +265,8 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
     client, _env = runtime
     context = resolve_namespace_context(ROOT)
     namespace = context.write_namespace_hint
-    assert namespace == "cursor-governance"
+    # Memory ADR-111: one organization namespace; the repository is provenance.repository.
+    assert namespace == ORG_NAMESPACE
     workspace = str(ROOT)
     head = repository_state_digest(ROOT)
     assert head
@@ -868,7 +873,8 @@ def test_task_isolation_and_refinement_supersession_against_the_real_runtime(
     client, _env = runtime
     context = resolve_namespace_context(ROOT)
     namespace = context.write_namespace_hint
-    assert namespace == "cursor-governance"
+    # Memory ADR-111: one organization namespace; the repository is provenance.repository.
+    assert namespace == ORG_NAMESPACE
     workspace = str(ROOT)
     head = repository_state_digest(ROOT)
     repository = context.repository_identity or "Quantum-L9/Cursor-Governance"
