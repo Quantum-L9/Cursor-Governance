@@ -3424,7 +3424,7 @@ def state_backend_report(
     try:
         return cto_state_backend.tick_report(
             load_campaign(workspace),
-            load_decisions(workspace)["decisions"],
+            load_decisions(workspace),
             observations,
             port_factory=STATE_PORT_FACTORY,
         )
@@ -3434,6 +3434,31 @@ def state_backend_report(
             "skipped": {"state": f"report failed: {exc}"},
             "lines": [f"STATE_BACKEND local (state report failed: {exc})"],
         }
+
+
+def restore_from_state(workspace: Path, campaign: str, *, force: bool = False) -> dict[str, Any]:
+    """Rebuild this workspace's campaign.json and decisions.json from State alone (F04).
+
+    A successor with no local files resumes the campaign exactly: both documents are the
+    ones the predecessor's ticks wrote, field for field. Needs the State backend (the
+    ``L9_CTO_STATE_BACKEND`` switch on and State reachable); never overwrites an existing
+    local ledger unless ``force``.
+    """
+    choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
+    if choice.store is None:
+        raise CampaignError(f"state-restore needs the State backend: {choice.line}")
+    if not force and (campaign_path(workspace).exists() or decisions_path(workspace).exists()):
+        raise CampaignError("a local ledger exists; state-restore never overwrites it (--force)")
+    try:
+        record, ledger = cto_state_backend.restore_ledger(choice.store, campaign)
+    except cto_state_backend.StateUnavailable as exc:
+        raise CampaignError(str(exc)) from exc
+    validate(record, CAMPAIGN_SCHEMA)
+    validate(ledger, DECISIONS_SCHEMA)
+    state_dir(workspace).mkdir(parents=True, exist_ok=True)
+    _write_json(campaign_path(workspace), record)
+    _write_json(decisions_path(workspace), ledger)
+    return {"campaign": record["campaign"], "decisions": len(ledger["decisions"])}
 
 
 def _emit(payload: dict[str, Any]) -> None:
@@ -3743,6 +3768,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_adopt.add_argument("--from", required=True, dest="from_session")
     p_adopt.add_argument("--cto-session", required=True, help="the adopting (new) CTO session")
     p_adopt.add_argument("--json", action="store_true")
+
+    p_restore = sub.add_parser(
+        "state-restore",
+        help="rebuild campaign.json and decisions.json from State alone (L9_CTO_STATE_BACKEND on)",
+    )
+    p_restore.add_argument("--campaign", required=True)
+    p_restore.add_argument("--force", action="store_true", help="overwrite a local ledger")
+    p_restore.add_argument("--json", action="store_true")
     return parser
 
 
@@ -4167,6 +4200,16 @@ def _run(args: argparse.Namespace) -> int:
                 print("\n".join(lines) if lines else "local ledger matches the registry mirror")
             return 5 if lines else 0
         _emit(load_decisions(workspace))
+        return 0
+    if args.command == "state-restore":
+        restored = restore_from_state(workspace, args.campaign, force=args.force)
+        if json_out:
+            _emit(restored)
+        else:
+            print(
+                f"restored campaign {restored['campaign']} and {restored['decisions']} "
+                "decision(s) from State"
+            )
         return 0
     if args.command == "adopt":
         document = adopt_campaign(

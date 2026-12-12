@@ -43,9 +43,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -389,48 +390,34 @@ class CtoStateStore:
 # --------------------------------------------------------------------------- aggregates
 
 
-_DECISION_FIELDS = (
-    "id",
-    "asked_at",
-    "question",
-    "options",
-    "recommended",
-    "state",
-    "answer",
-    "answered_at",
-    "supersedes",
-    "note",
-    "superseded_by",
-    "retracted_at",
-    "retracted_reason",
-    "supersede_target",
-)
+def campaign_aggregate(campaign: Mapping[str, Any], decisions: Mapping[str, Any]) -> dict[str, Any]:
+    """The campaign's StateRecord payload: the whole local ledger, field for field.
 
-
-def campaign_aggregate(
-    campaign: Mapping[str, Any], decisions: Sequence[Mapping[str, Any]]
-) -> dict[str, Any]:
-    """The campaign's StateRecord payload: identity, pool and decisions (lossless)."""
+    ``campaign`` is the campaign.json document (l9.cto-campaign/v1) and ``decisions`` the
+    decisions.json document (l9.cto-decisions/v1). Carrying both verbatim is what makes the
+    round trip lossless (PR audit F04): a successor restores them unchanged with
+    :func:`restore_ledger` and resumes with ``decide ask``/``answer``, ``_answer_text`` and
+    ``brief_block`` exactly as the original CTO would.
+    """
     return {
         "kind": "cto.campaign",
         "grants_permission": False,
         "campaign": str(campaign["campaign"]),
-        "cto_session": str(campaign["cto_session"]),
-        "adopted_from": campaign.get("adopted_from"),
-        "repos": list(campaign.get("repos") or []),
-        "pool": [
-            {
-                "agent": str(p.get("agent")),
-                "session": str(p.get("session") or ""),
-                "lane": p.get("lane"),
-                "state": str(p.get("state") or "unknown"),
-                "prs": [int(n) for n in p.get("prs") or []],
-                "repo": p.get("repo"),
-            }
-            for p in campaign.get("pool") or []
-        ],
-        "decisions": [{k: d[k] for k in _DECISION_FIELDS if k in d} for d in decisions],
+        "campaign_record": json.loads(json.dumps(campaign)),
+        "decisions_record": json.loads(json.dumps(decisions)),
     }
+
+
+def restore_ledger(store: CtoStateStore, campaign: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The campaign.json and decisions.json documents a successor resumes from, read from State.
+
+    Raises :class:`StateUnavailable` when State holds no aggregate for ``campaign``.
+    """
+    found = store.read(campaign_scope(campaign), "campaign")
+    if found is None or not found.get("payload"):
+        raise StateUnavailable(f"State holds no campaign aggregate for {campaign}")
+    payload = found["payload"]
+    return dict(payload["campaign_record"]), dict(payload["decisions_record"])
 
 
 def lane_aggregates(
@@ -515,7 +502,7 @@ def resolve_backend(
 def sync_campaign(
     choice: BackendChoice,
     campaign: Mapping[str, Any],
-    decisions: Sequence[Mapping[str, Any]],
+    decisions: Mapping[str, Any],
     observations: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[str]:
     """Write the campaign and lane aggregates when State is the backend; report every outcome.
@@ -552,7 +539,7 @@ def sync_campaign(
 
 def tick_report(
     campaign: Mapping[str, Any],
-    decisions: Sequence[Mapping[str, Any]],
+    decisions: Mapping[str, Any],
     observations: Mapping[str, Mapping[str, Any]] | None = None,
     env: Mapping[str, str] | None = None,
     port_factory: Callable[[str], StatePort] | None = None,

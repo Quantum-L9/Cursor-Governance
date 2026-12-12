@@ -369,13 +369,25 @@ class PublishedContractState:
 
 
 CAMPAIGN = {
+    "schema": "l9.cto-campaign/v1",
+    "grants_permission": False,
     "campaign": "c1",
     "cto_session": "session_cto",
     "repos": ["Quantum-L9/Cursor-Governance"],
     "pool": [
         {"agent": "a", "session": "session_a", "lane": "L1", "state": "working", "prs": [7]},
     ],
+    "train": None,
+    "checkin": {"cadence_min": 10, "last_tick_at": None, "last_digest": None},
+    "updated_at": "2026-12-12T01:00:00Z",
 }
+
+
+def _ledger(*decisions: dict[str, Any]) -> dict[str, Any]:
+    """A decisions.json document (l9.cto-decisions/v1)."""
+    return {"schema": "l9.cto-decisions/v1", "grants_permission": False, "decisions": [*decisions]}
+
+
 DECISION = {
     "id": "D1",
     "asked_at": "2026-12-12T01:00:00Z",
@@ -431,7 +443,7 @@ def test_the_double_implements_the_published_guards_it_claims() -> None:
 
 
 def test_aggregates_are_valid_payloads_of_the_consumer_schemas() -> None:
-    campaign = backend.campaign_aggregate(CAMPAIGN, [DECISION])
+    campaign = backend.campaign_aggregate(CAMPAIGN, _ledger(DECISION))
     jsonschema.validate(campaign, json.loads((REPO_ROOT / backend.SCHEMAS["campaign"]).read_text()))
     (lane,) = backend.lane_aggregates(CAMPAIGN).values()
     jsonschema.validate(lane, json.loads((REPO_ROOT / backend.SCHEMAS["lane"]).read_text()))
@@ -441,10 +453,10 @@ def test_a_campaign_is_created_then_transitioned_as_a_full_replacement(
     store: backend.CtoStateStore, state: PublishedContractState
 ) -> None:
     scope = backend.campaign_scope("c1")
-    payload = backend.campaign_aggregate(CAMPAIGN, [])
+    payload = backend.campaign_aggregate(CAMPAIGN, _ledger())
     assert store.put(scope, "campaign", "campaign", payload, label="tick").status == "committed"
     assert state.objects[(scope, "campaign")][-1]["revision"] == 0
-    changed = backend.campaign_aggregate(CAMPAIGN, [DECISION])
+    changed = backend.campaign_aggregate(CAMPAIGN, _ledger(DECISION))
     assert store.put(scope, "campaign", "campaign", changed, label="tick").committed
     assert state.objects[(scope, "campaign")][-1]["revision"] == 1
     assert state.objects[(scope, "campaign")][-1]["payload"] == changed
@@ -461,12 +473,12 @@ def test_a_stale_expected_revision_is_rejected_and_nothing_is_overwritten(
     store: backend.CtoStateStore, state: PublishedContractState
 ) -> None:
     scope = backend.campaign_scope("c1")
-    first = backend.campaign_aggregate(CAMPAIGN, [])
+    first = backend.campaign_aggregate(CAMPAIGN, _ledger())
     store.put(scope, "campaign", "campaign", first, label="tick")
     stale = store.read(scope, "campaign")  # this writer's last read: revision 0
-    other = backend.campaign_aggregate(CAMPAIGN, [DECISION])
+    other = backend.campaign_aggregate(CAMPAIGN, _ledger(DECISION))
     assert store.put(scope, "campaign", "campaign", other, label="other-writer").committed
-    mine = backend.campaign_aggregate({**CAMPAIGN, "cto_session": "session_late"}, [])
+    mine = backend.campaign_aggregate({**CAMPAIGN, "cto_session": "session_late"}, _ledger())
     outcome = store.put(scope, "campaign", "campaign", mine, label="tick", current=stale)
     assert outcome.status == "conflict"
     assert outcome.reason_codes == ("REVISION_CONFLICT",)
@@ -581,7 +593,7 @@ def test_switch_on_uses_state_first(state: PublishedContractState) -> None:
     choice = backend.resolve_backend({backend.SWITCH_ENV: "1"}, lambda tenant: state)
     assert choice.name == "state" and choice.line == "STATE_BACKEND state"
     report = backend.tick_report(
-        {**CAMPAIGN}, [DECISION], env={backend.SWITCH_ENV: "1"}, port_factory=lambda t: state
+        {**CAMPAIGN}, _ledger(DECISION), env={backend.SWITCH_ENV: "1"}, port_factory=lambda t: state
     )
     assert report["backend"] == "state" and report["lines"] == ["STATE_BACKEND state"]
     scope = backend.campaign_scope("c1")
@@ -600,11 +612,11 @@ def test_switch_on_without_l9_state_falls_back_and_names_why(
 
 def test_a_state_conflict_at_tick_is_reported_not_forced(state: PublishedContractState) -> None:
     env = {backend.SWITCH_ENV: "1"}
-    backend.tick_report(CAMPAIGN, [], env=env, port_factory=lambda t: state)
+    backend.tick_report(CAMPAIGN, _ledger(), env=env, port_factory=lambda t: state)
     scope, lane = backend.campaign_scope("c1"), backend.lane_object("L1")
     backend.CtoStateStore(state).claim(scope, lane)  # the builder now holds its lane
     moved = {**CAMPAIGN, "pool": [{**CAMPAIGN["pool"][0], "state": "idle"}]}
-    report = backend.tick_report(moved, [], env=env, port_factory=lambda t: state)
+    report = backend.tick_report(moved, _ledger(), env=env, port_factory=lambda t: state)
     assert any(
         line.startswith(f"STATE_CONFLICT {scope}/{lane}: CLAIM_REQUIRED")
         for line in report["lines"]
@@ -667,3 +679,91 @@ def test_a_tick_with_the_switch_on_writes_the_aggregates_to_state(
     assert report == {"backend": "state", "skipped": {}, "lines": ["STATE_BACKEND state"]}
     payload = state.objects[(backend.campaign_scope("c1"), "campaign")][-1]["payload"]
     assert payload["kind"] == "cto.campaign" and payload["campaign"] == "c1"
+
+
+# ------------------------------------------------------------------ F04: successor restore
+
+
+def test_a_successor_restores_and_resumes_from_state_alone(
+    tmp_path: Path,
+    gh: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    state: PublishedContractState,
+) -> None:
+    """PR audit F04: pending, answered, free-text, superseded and retracted decisions all
+    survive State, and the successor answers, renders and briefs them as the original would."""
+    import cto_campaign
+
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", lambda tenant: state)
+    original, successor = tmp_path / "original", tmp_path / "successor"
+    original.mkdir()
+    successor.mkdir()
+    cli = _fx._cli
+    _fx._init(original)
+    ask = ("decide", "ask", "--question")
+    assert (
+        cli(original, *ask, "Pending?", "--id", "D1", "--option", "A:yes", "--option", "B:no") == 0
+    )
+    assert (
+        cli(original, *ask, "Answer?", "--id", "D2", "--option", "A:ship", "--recommended", "A")
+        == 0
+    )
+    assert cli(original, "decide", "answer", "--id", "D2", "--answer", "A", "--note", "go") == 0
+    assert cli(original, *ask, "Free?", "--id", "D3", "--option", "A:x") == 0
+    assert cli(original, "decide", "answer", "--id", "D3", "--answer", "use v2", "--free") == 0
+    assert cli(original, *ask, "Old?", "--id", "D4", "--option", "A:old") == 0
+    assert cli(original, "decide", "answer", "--id", "D4", "--answer", "A") == 0
+    assert cli(original, *ask, "New?", "--id", "D5", "--option", "A:new", "--supersedes", "D4") == 0
+    assert cli(original, "decide", "answer", "--id", "D5", "--answer", "A") == 0
+    assert cli(original, *ask, "Withdrawn?", "--id", "D6", "--option", "A:w") == 0
+    assert cli(original, "decide", "retract", "--id", "D6", "--reason", "asked twice") == 0
+    states = {d["id"]: d["state"] for d in cto_campaign.load_decisions(original)["decisions"]}
+    assert states == {
+        "D1": "pending",
+        "D2": "answered",
+        "D3": "answered",
+        "D4": "superseded",
+        "D5": "answered",
+        "D6": "retracted",
+    }
+    assert cli(original, "tick") == 0  # the original CTO's tick writes the aggregate to State
+
+    # The successor has no local files at all.
+    assert not any(successor.rglob("*"))
+    capsys.readouterr()
+    assert cli(successor, "state-restore", "--campaign", "c1", "--json") == 0
+    restored_summary = json.loads(capsys.readouterr().out)
+    assert restored_summary["campaign"] == "c1" and restored_summary["decisions"] == 6
+    assert cto_campaign.load_campaign(successor) == cto_campaign.load_campaign(original)
+    assert cto_campaign.load_decisions(successor) == cto_campaign.load_decisions(original)
+    # Rendering and briefing are identical: options, notes, free text and tombstones survived.
+    assert cto_campaign.brief_block(successor) == cto_campaign.brief_block(original)
+    restored = {d["id"]: d for d in cto_campaign.load_decisions(successor)["decisions"]}
+    assert cto_campaign._answer_text(restored["D2"]) == "A — ship"
+    assert cto_campaign._answer_text(restored["D3"]) == "use v2"
+    assert restored["D6"]["retracted_reason"] == "asked twice"
+    assert restored["D4"]["superseded_by"] == "D5"
+    # The successor resumes: it answers the pending decision exactly as the original could.
+    assert cli(successor, "decide", "answer", "--id", "D1", "--answer", "B") == 0
+    resumed = {d["id"]: d for d in cto_campaign.load_decisions(successor)["decisions"]}
+    assert resumed["D1"]["state"] == "answered"
+    assert cto_campaign._answer_text(resumed["D1"]) == "B — no"
+
+
+def test_state_restore_never_overwrites_a_local_ledger_and_needs_state(
+    tmp_path: Path, gh: Any, monkeypatch: pytest.MonkeyPatch, state: PublishedContractState
+) -> None:
+    import cto_campaign
+
+    _fx._init(tmp_path)
+    monkeypatch.delenv(backend.SWITCH_ENV, raising=False)
+    with pytest.raises(cto_campaign.CampaignError, match="needs the State backend"):
+        cto_campaign.restore_from_state(tmp_path, "c1")
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", lambda tenant: state)
+    with pytest.raises(cto_campaign.CampaignError, match="never overwrites"):
+        cto_campaign.restore_from_state(tmp_path, "c1")
+    with pytest.raises(cto_campaign.CampaignError, match="no campaign aggregate"):
+        cto_campaign.restore_from_state(tmp_path, "c1", force=True)

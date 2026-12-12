@@ -1,9 +1,10 @@
 """CTO-STATE-BACKEND: the l9-state consumer contract and its aggregate payload schemas.
 
-The aggregates carry Cursor-Governance's meaning into l9-state, so a successor resuming
-from State must be able to do everything the local ledger allowed. These tests hold the
-schemas to that: a decision in the campaign aggregate is the ledger's decision, field for
-field (review finding on #2041: dropping ``options`` lost what an answer key meant).
+The aggregates carry Cursor-Governance's meaning into l9-state, so a successor resuming from
+State must be able to do everything the local ledger allowed (PR audit F04). The campaign
+aggregate therefore carries the whole ledger: ``campaign_record`` is campaign.json and
+``decisions_record`` is decisions.json, and these tests hold the aggregate's definitions equal
+to the ledger schemas, so a field added to the ledger cannot be silently dropped from State.
 """
 
 from __future__ import annotations
@@ -17,54 +18,74 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 STATE_DIR = REPO_ROOT / "governance" / "cto-mode" / "state"
-LEDGER = json.loads(
-    (REPO_ROOT / "governance" / "cto-mode" / "schemas" / "decisions.schema.json").read_text()
-)
-CAMPAIGN = json.loads((STATE_DIR / "schemas" / "campaign-aggregate.schema.json").read_text())
-
-DECISION = {
-    "id": "D1",
-    "asked_at": "2026-12-12T01:00:00Z",
-    "question": "Ship it?",
-    "options": [{"key": "A", "text": "yes"}, {"key": "B", "text": "no"}],
-    "recommended": "A",
-    "state": "answered",
-    "answer": "A",
-    "answered_at": "2026-12-12T01:05:00Z",
-    "supersedes": None,
-    "note": "ship it",
-}
+LEDGER_DIR = REPO_ROOT / "governance" / "cto-mode" / "schemas"
+CAMPAIGN_LEDGER = json.loads((LEDGER_DIR / "campaign.schema.json").read_text())
+DECISIONS_LEDGER = json.loads((LEDGER_DIR / "decisions.schema.json").read_text())
+AGGREGATE = json.loads((STATE_DIR / "schemas" / "campaign-aggregate.schema.json").read_text())
 
 
-def _aggregate_decision() -> dict:
-    return CAMPAIGN["properties"]["decisions"]["items"]
+def _body(schema: dict) -> dict:
+    return {k: v for k, v in schema.items() if k not in ("$schema", "$id", "$defs")}
 
 
-def test_the_aggregate_decision_is_the_ledger_decision_field_for_field() -> None:
-    ledger = LEDGER["$defs"]["decision"]
-    aggregate = _aggregate_decision()
-    assert set(aggregate["properties"]) == set(ledger["properties"])
-    assert set(aggregate["required"]) == set(ledger["required"])
-    for name, spec in ledger["properties"].items():
-        if "description" in spec:
-            continue
-        assert aggregate["properties"][name] == spec, name
+def test_the_aggregate_carries_campaign_json_field_for_field() -> None:
+    defs = AGGREGATE["$defs"]
+    assert defs["campaign_record"] == _body(CAMPAIGN_LEDGER)
+    for name, spec in CAMPAIGN_LEDGER["$defs"].items():
+        assert defs[name] == spec, name
 
 
-def test_a_ledger_decision_round_trips_through_the_campaign_aggregate() -> None:
-    jsonschema.validate(DECISION, {"$ref": "#/$defs/decision", "$defs": LEDGER["$defs"]})
-    payload = {
-        "kind": "cto.campaign",
+def test_the_aggregate_carries_decisions_json_field_for_field() -> None:
+    defs = AGGREGATE["$defs"]
+    assert defs["decisions_record"] == _body(DECISIONS_LEDGER)
+    assert defs["decision"] == DECISIONS_LEDGER["$defs"]["decision"]
+    for field in ("options", "recommended", "asked_at", "supersedes", "supersede_target"):
+        assert field in defs["decision"]["properties"], field
+    for field in ("retracted_at", "retracted_reason", "superseded_by"):
+        assert field in defs["decision"]["properties"], field
+
+
+def test_a_full_ledger_validates_as_a_campaign_aggregate() -> None:
+    campaign = {
+        "schema": "l9.cto-campaign/v1",
         "grants_permission": False,
         "campaign": "c1",
         "cto_session": "session_x",
         "repos": ["Quantum-L9/Cursor-Governance"],
-        "pool": [],
-        "decisions": [DECISION],
+        "pool": [
+            {"agent": "a", "session": "session_a", "lane": "L1", "state": "working", "prs": [7]}
+        ],
+        "train": None,
+        "checkin": {"cadence_min": 10, "last_tick_at": None, "last_digest": None},
+        "updated_at": "2026-12-12T01:00:00Z",
     }
-    jsonschema.validate(payload, CAMPAIGN)
-    option = next(o for o in payload["decisions"][0]["options"] if o["key"] == "A")
-    assert option["text"] == "yes"  # what the answer key meant survives
+    decisions = {
+        "schema": "l9.cto-decisions/v1",
+        "grants_permission": False,
+        "decisions": [
+            {
+                "id": "D1",
+                "asked_at": "2026-12-12T01:00:00Z",
+                "question": "Ship it?",
+                "options": [{"key": "A", "text": "yes"}],
+                "recommended": "A",
+                "state": "answered",
+                "answer": "A",
+                "answered_at": "2026-12-12T01:05:00Z",
+                "supersedes": None,
+            }
+        ],
+    }
+    jsonschema.validate(campaign, CAMPAIGN_LEDGER)
+    jsonschema.validate(decisions, DECISIONS_LEDGER)
+    payload = {
+        "kind": "cto.campaign",
+        "grants_permission": False,
+        "campaign": "c1",
+        "campaign_record": campaign,
+        "decisions_record": decisions,
+    }
+    jsonschema.validate(payload, AGGREGATE)
 
 
 @pytest.mark.parametrize("name", ["campaign-aggregate", "lane-aggregate", "inbox-aggregate"])
@@ -85,5 +106,7 @@ def test_the_contract_names_every_record_kind_and_the_fallback_order() -> None:
         "message",
     }
     assert contract["fallback"]["order"] == ["state", "memory", "local"]
+    assert contract["switch"]["env"] == "L9_CTO_STATE_BACKEND"
+    assert contract["switch"]["default"] == "off"
     for kind in ("campaign", "lane", "message"):
         assert (REPO_ROOT / contract["record_kinds"][kind]["schema_ref"]).is_file()

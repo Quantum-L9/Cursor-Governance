@@ -1,110 +1,435 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "l9/cto-state-campaign/v1",
-  "title": "L9 CTO campaign aggregate (l9-state payload) v1",
-  "description": "The StateRecord payload of one CTO campaign (object_id \"campaign\" in scope l9.cto.campaign/<campaign>). Pool members and decisions live inside it; every change is a fenced, full-replacement state.transition. Meaning is Cursor-Governance's (governance/cto-mode/state/consumer-contract.yaml); it grants no permission.",
+  "$id": "l9/cto-state-campaign/v2",
+  "title": "L9 CTO campaign aggregate (l9-state payload) v2",
+  "description": "The StateRecord payload of one CTO campaign (object_id \"campaign\" in scope l9.cto.campaign/<campaign>). It carries the campaign's whole local ledger, field for field: campaign_record is campaign.json (l9.cto-campaign/v1) and decisions_record is decisions.json (l9.cto-decisions/v1), so a successor restores and resumes the campaign from State alone (pool members, decisions with options, recommendation, supersession and retraction tombstones). The $defs are copied from governance/cto-mode/schemas/campaign.schema.json and decisions.schema.json; tests/ops/autonomy/test_cto_state_contract.py holds them equal. Every change is a fenced, full-replacement state.transition. Meaning is Cursor-Governance's (governance/cto-mode/state/consumer-contract.yaml); it grants no permission.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "kind",
-    "campaign",
-    "cto_session",
-    "repos",
-    "pool",
-    "decisions",
-    "grants_permission"
-  ],
+  "required": ["kind", "grants_permission", "campaign", "campaign_record", "decisions_record"],
   "properties": {
-    "kind": { "const": "cto.campaign" },
-    "grants_permission": { "const": false },
-    "campaign": { "type": "string", "minLength": 1 },
-    "cto_session": { "type": "string", "minLength": 1 },
-    "adopted_from": { "type": ["string", "null"] },
-    "repos": {
-      "type": "array",
-      "minItems": 1,
-      "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" }
+    "kind": {
+      "const": "cto.campaign"
     },
-    "pool": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["agent", "session", "lane", "state", "prs"],
-        "properties": {
-          "agent": { "type": "string", "minLength": 1 },
-          "session": { "type": "string" },
-          "lane": { "type": ["string", "null"] },
-          "state": { "type": "string", "minLength": 1 },
-          "prs": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
-          "repo": { "type": ["string", "null"] }
-        }
-      }
+    "grants_permission": {
+      "const": false
     },
-    "decisions": {
-      "description": "Lossless copy of each decision of the campaign's ledger (governance/cto-mode/schemas/decisions.schema.json $defs/decision, field for field), so a successor that resumes from State can answer, render and brief decisions without the local ledger.",
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "asked_at",
-          "question",
-          "options",
-          "recommended",
-          "state",
-          "answer",
-          "answered_at",
-          "supersedes"
-        ],
-        "properties": {
-          "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$" },
-          "asked_at": { "type": "string", "minLength": 1 },
-          "question": { "type": "string", "minLength": 1 },
-          "options": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["key", "text"],
-              "properties": {
-                "key": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
-                "text": { "type": "string", "minLength": 1 }
-              }
+    "campaign": {
+      "type": "string",
+      "minLength": 1
+    },
+    "campaign_record": {
+      "$ref": "#/$defs/campaign_record"
+    },
+    "decisions_record": {
+      "$ref": "#/$defs/decisions_record"
+    }
+  },
+  "$defs": {
+    "campaign_record": {
+      "title": "L9 CTO campaign state v1",
+      "description": "Campaign state a CTO session reads instead of re-sending it in every check-in prompt. Written only by ops/autonomy/cto_campaign.py. Advisory coordination state: it grants no permission and is no repository lock.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "grants_permission",
+        "campaign",
+        "cto_session",
+        "repos",
+        "pool",
+        "train",
+        "checkin",
+        "updated_at"
+      ],
+      "properties": {
+        "schema": {
+          "const": "l9.cto-campaign/v1"
+        },
+        "grants_permission": {
+          "const": false
+        },
+        "campaign": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cto_session": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repos": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/repo"
+          }
+        },
+        "pool": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pool_entry"
+          }
+        },
+        "train": {
+          "description": "Path to the lane A train manifest (l9.cto-train/v1), or null.",
+          "type": ["string", "null"]
+        },
+        "checkin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cadence_min", "last_tick_at", "last_digest"],
+          "properties": {
+            "cadence_min": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "last_tick_at": {
+              "type": ["string", "null"]
+            },
+            "last_digest": {
+              "type": ["string", "null"],
+              "pattern": "^sha256:[0-9a-f]{64}$"
             }
-          },
-          "recommended": { "type": ["string", "null"] },
-          "state": {
-            "enum": ["pending", "answered", "superseded", "retracted"]
-          },
-          "answer": { "type": ["string", "null"] },
-          "answered_at": { "type": ["string", "null"] },
-          "supersedes": { "type": ["string", "null"] },
-          "note": { "type": ["string", "null"] },
-          "superseded_by": { "type": ["string", "null"] },
-          "retracted_at": { "type": "string", "minLength": 1 },
-          "retracted_reason": { "type": "string", "minLength": 1 },
-          "supersede_target": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["repo", "pr", "fail_comment", "clearing_option"],
-            "properties": {
-              "repo": {
+          }
+        },
+        "updated_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decision_prefix": {
+          "description": "Item 11: every decision id this campaign asks starts with this prefix, so two campaigns cannot mint the same id (EIE and Pack #535 both used D15).",
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+        },
+        "adopted_from": {
+          "description": "Set by `adopt`: the CTO session this campaign was handed over from (MODE.yaml handoff). `cto_claims.py adopt --from` transfers a registry claim only when --from equals this value and the claim's current cto_session.",
+          "type": "string",
+          "minLength": 1
+        },
+        "closed": {
+          "description": "Set by `close` once no tracked PR is left open without an owner. handoffs maps owner/name#N to the session that takes over that still-open PR.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["at", "handoffs"],
+          "properties": {
+            "at": {
+              "type": "string",
+              "minLength": 1
+            },
+            "handoffs": {
+              "type": "object",
+              "additionalProperties": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
-              },
-              "pr": { "type": "integer", "minimum": 1 },
-              "fail_comment": { "type": "integer", "minimum": 1 },
-              "clearing_option": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9_-]+$"
+                "minLength": 1
               }
             }
           }
         }
       }
+    },
+    "decisions_record": {
+      "title": "L9 CTO operator decisions ledger v1",
+      "description": "Operator questions a CTO asked and the answers given, kept in a file so they survive worker restarts and can be folded verbatim into child briefs. Written only by ops/autonomy/cto_campaign.py. Records what the operator said; it grants no permission.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "grants_permission", "decisions"],
+      "properties": {
+        "schema": {
+          "const": "l9.cto-decisions/v1"
+        },
+        "grants_permission": {
+          "const": false
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/decision"
+          }
+        }
+      }
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "pool_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "session", "lane", "state", "prs"],
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lane": {
+          "type": ["string", "null"]
+        },
+        "state": {
+          "enum": [
+            "unassigned",
+            "assigned",
+            "working",
+            "question",
+            "blocked",
+            "ready-to-merge",
+            "idle",
+            "stood-down",
+            "parked-on",
+            "unknown"
+          ]
+        },
+        "parked_on": {
+          "description": "With state parked-on (B9): the agent's published PR waits only on merge; the agent counts as eligible for a CTO ASSIGN.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "introduces_invariant": {
+          "description": "Item 13: the repo-wide invariant this lane introduces (a selection guard, lint rule or pin). The CTO serializes the lane or pre-applies the invariant to its siblings.",
+          "type": "string",
+          "minLength": 1
+        },
+        "prs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "repo": {
+          "description": "Repository of this entry's PRs. Optional when the campaign has exactly one repository.",
+          "$ref": "#/$defs/repo"
+        },
+        "decisions": {
+          "description": "Ids in decisions.json this lane's PR must satisfy; `decide brief --lane` emits exactly these. Optional.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "spec": {
+          "description": "The lane's pack spec as published on origin when the lane was registered (G27, ops/autonomy/campaign_pack.py). Registering or launching a lane needs it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repo", "path", "commit"],
+          "properties": {
+            "repo": {
+              "$ref": "#/$defs/repo"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "commit": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          }
+        },
+        "assignment": {
+          "description": "The planned assignment recorded at launch (#1446, CL8). Under SPEC-IN-PR the lane spec rides the lane's own PR, so an entry may be assigned on its brief with the spec unpublished. spec_state stays unpublished until `pool set --spec` binds the published spec; G27 qualification and ready checks still require that bound spec, and a spec that declares a different Brief-SHA256 blocks ready until reconciled.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["brief_sha256", "assigned_at", "spec_state"],
+          "properties": {
+            "brief_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "assigned_at": {
+              "type": "string",
+              "minLength": 1
+            },
+            "spec_state": {
+              "enum": ["unpublished", "published"]
+            },
+            "spec_bound_at": {
+              "type": "string",
+              "minLength": 1
+            },
+            "spec_digest": {
+              "enum": ["read", "unreadable"]
+            },
+            "spec_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "spec_brief_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "reconciled": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reason", "spec_sha256", "at"],
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "spec_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "at": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "asked_at",
+        "question",
+        "options",
+        "recommended",
+        "state",
+        "answer",
+        "answered_at",
+        "supersedes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+        },
+        "asked_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "text"],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "recommended": {
+          "type": ["string", "null"]
+        },
+        "state": {
+          "enum": ["pending", "answered", "superseded", "retracted"]
+        },
+        "answer": {
+          "type": ["string", "null"]
+        },
+        "answered_at": {
+          "type": ["string", "null"]
+        },
+        "supersedes": {
+          "type": ["string", "null"]
+        },
+        "note": {
+          "type": ["string", "null"]
+        },
+        "superseded_by": {
+          "type": ["string", "null"]
+        },
+        "retracted_at": {
+          "description": "Set by `decide retract` (item 11): the decision is withdrawn and kept as a tombstone, so its id is never reused.",
+          "type": "string",
+          "minLength": 1
+        },
+        "retracted_reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "supersede_target": {
+          "description": "SUPERSEDE-VERIFY: the one AUDIT FAIL this decision may clear, and the option whose answer clears it. A later PASS citing this decision supersedes that FAIL only when it is on this repo and PR, supersedes exactly this comment, and the decision was answered with clearing_option. Set at `decide ask`; a decision without it clears nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repo", "pr", "fail_comment", "clearing_option"],
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+            },
+            "pr": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "fail_comment": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "clearing_option": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "pending"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "answer": {
+                "type": "null"
+              },
+              "answered_at": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "answered"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "answer": {
+                "type": "string",
+                "minLength": 1
+              },
+              "answered_at": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

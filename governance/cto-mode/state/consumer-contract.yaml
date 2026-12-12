@@ -25,7 +25,10 @@ transport:
 contract_version: "1.0"
 record_kinds:
   campaign:
-    meaning: one CTO campaign; its CTO session, adoption, repos, pool members and decisions
+    meaning: >-
+      one CTO campaign: its whole local ledger, field for field (campaign_record is
+      campaign.json, decisions_record is decisions.json), so a successor restores and resumes
+      it from State alone (cto_campaign.py state-restore)
     object_id: campaign
     scope_ref: "l9.cto.campaign/<campaign>"
     schema_ref: governance/cto-mode/state/schemas/campaign-aggregate.schema.json
