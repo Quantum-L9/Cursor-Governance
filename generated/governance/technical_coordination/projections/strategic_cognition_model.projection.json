@@ -69,9 +69,9 @@
       }
     }
   },
-  "projection_digest": "sha256:2060f1b27971e5b65be743e7fd2d00543d63c011f55c21f11d110a7f7c42855b",
-  "projection_profile_digest": "sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036",
-  "projection_profile_ref": "l9.projection/technical-coordination@1",
+  "projection_digest": "sha256:b641d178809ca3a9d3a0fd7b9dc21d9db30fb932b7388646cab46c0f3269ae4e",
+  "projection_profile_digest": "sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca",
+  "projection_profile_ref": "l9.projection/technical-coordination@2",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:af540e9607915878b66cb7632fd3ca63f57f80707b1c605fc21536d06ec81a7d",
   "source_ref": "l9.source/strategic-cognition-model@1"

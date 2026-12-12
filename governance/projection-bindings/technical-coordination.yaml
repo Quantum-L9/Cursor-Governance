@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.0.0
-#   updated: 2026-11-12
+#   version: 2.0.0
+#   updated: 2026-12-11
 # Same shape as skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml
 # and verified by the same adapter over the one shared consumer verifier.
 integration:
@@ -25,15 +25,20 @@ input:
   name: technical_coordination
   authority:
     repository: Quantum-L9/.github
-    projection_profile_ref: l9.projection/technical-coordination@1
-    # Admitted in Quantum-L9/.github v3.39.0 (ADR-036, #246, main f8e44d1).
-    projection_profile_digest: sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036
+    projection_profile_ref: l9.projection/technical-coordination@2
+    # Admitted in Quantum-L9/.github v3.56.0 (ADR-047; #358 merged e2e0bab9, finalized by #368
+    # at main 8dfbd788): canonical-JSON digest of the entry at
+    # semantics/projection_profiles.yaml:3723-3796 at 8dfbd788.
+    # Predecessor @1 (ADR-036, v3.39.0, main f8e44d1): sha256:68c2727e…c036.
+    projection_profile_digest: sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca
     projection_profile_class: consumer
     projection_profile_consumer: technical_coordination_role
-    composition_profile_ref: l9.compose/technical-coordination@1
-    composition_profile_digest: sha256:d41f63be6862c01c83f7fab2068af4046a9161d86435dd043bd1f0b4bde34afb
-    projection_payload_schema: l9.projection.technical-coordination/v1
-    composed_payload_schema: l9.composed-projection.technical-coordination/v1
+    composition_profile_ref: l9.compose/technical-coordination@2
+    # Admitted (ADR-047, v3.56.0): semantics/composition_profiles.yaml:522-539 at 8dfbd788.
+    # Predecessor @1: sha256:d41f63be…afb.
+    composition_profile_digest: sha256:ecd851ecc7d25b01f639af245df544178b5a8bb495af6ee379559f37b1c5c3f2
+    projection_payload_schema: l9.projection.technical-coordination/v2
+    composed_payload_schema: l9.composed-projection.technical-coordination/v2
     expected_source_classes:
       - vocabulary
       - invariants
@@ -72,6 +77,22 @@ admission:
       decided_at: "2026-11-12"
       authority_ref: >-
         Quantum-L9/.github ADR-036, Semantic Foundation v3.39.0, admitted by the repository owner in governed session session_017xwbxw3RduoWFP29VkobHR ("I want to formally admit these candidates"; "push Stages B and C as stacked branches") and merged to .github main as Quantum-L9/.github#246 (f8e44d1); bound into CTO mode on the owner's instruction "Merge the PR's in this seam enabling the projections" (2026-11-12).
+    # The @1 records above are history: they no longer match the bound subjects. The @2 records
+    # below transcribe the owner's admission (ADR-047); this consumer authors no decision.
+    - candidate_ref: l9.projection/technical-coordination@2
+      candidate_digest: sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca
+      decision: admit
+      admitted_revision: 8dfbd788cd76d92ee2861ddd891815f8237baaea
+      decided_at: "2026-12-11"
+      authority_ref: >-
+        Quantum-L9/.github ADR-047, Semantic Foundation v3.56.0, admitted by the repository owner (ADMIT-SUBJECT v3.56.0 8c8de16a2547f3cb7df86d148dd919ae66d487c7 sha256:a7a15350aa62bc975ba70bd06bd5fe3fac909fbf8ea4c7a55aba3784f848c963 verify=PASS), relayed by sessions session_01X2K62Gh7V5LnmLoJUTdmBV and session_01X2K62JEPCnCdPGWqxz7JPJ; candidate Quantum-L9/.github#358 merged as e2e0bab9, in force from the finalization Quantum-L9/.github#368 merged at main 8dfbd788.
+    - candidate_ref: l9.compose/technical-coordination@2
+      candidate_digest: sha256:ecd851ecc7d25b01f639af245df544178b5a8bb495af6ee379559f37b1c5c3f2
+      decision: admit
+      admitted_revision: 8dfbd788cd76d92ee2861ddd891815f8237baaea
+      decided_at: "2026-12-11"
+      authority_ref: >-
+        Quantum-L9/.github ADR-047, Semantic Foundation v3.56.0, admitted by the repository owner (ADMIT-SUBJECT v3.56.0 8c8de16a2547f3cb7df86d148dd919ae66d487c7 sha256:a7a15350aa62bc975ba70bd06bd5fe3fac909fbf8ea4c7a55aba3784f848c963 verify=PASS), relayed by sessions session_01X2K62Gh7V5LnmLoJUTdmBV and session_01X2K62JEPCnCdPGWqxz7JPJ; candidate Quantum-L9/.github#358 merged as e2e0bab9, in force from the finalization Quantum-L9/.github#368 merged at main 8dfbd788.
 load_condition:
   when:
     - cto_mode_active

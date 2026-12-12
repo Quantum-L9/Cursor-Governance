@@ -39,8 +39,8 @@ from tools.authority.verify_coding_projection import (  # noqa: E402
     resolve_admission,
 )
 
-PROFILE_REF = "l9.projection/cursor-governance-operating-plane@2"
-PAYLOAD_SCHEMA = "l9.projection.cursor-governance-operating-plane/v2"
+PROFILE_REF = "l9.projection/cursor-governance-operating-plane@3"
+PAYLOAD_SCHEMA = "l9.projection.cursor-governance-operating-plane/v3"
 EXPECTED_CLASSES = (
     "vocabulary",
     "capabilities",

@@ -136,12 +136,18 @@
         "owner": "Quantum-L9/.github",
         "scope": "global",
         "statement": "A request for a governing decision must identify the smallest material unresolved authority question, required fact, contractual conflict, or boundary change that prevents an authorized consequence. The blocker applies to its affected dependency closure. Independent work whose prerequisites and authorization remain satisfied may continue. Novelty, model confidence, or non-authoritative implementation preference alone does not require a higher-authority decision. This rule does not suppress mandatory incident, safety, security, or operational notifications."
+      },
+      {
+        "id": "L9-AUTONOMY-003",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "An autonomous revision to future execution work must remain within its accepted objective, architecture, public contracts, permission ceiling, risk acceptance, and mandatory convergence gates. Material replanning requires an evidence-backed trigger and verification under the applicable governing contract. Historical outcomes and receipts must not be rewritten to justify the new plan."
       }
     ]
   },
-  "projection_digest": "sha256:e99d03a22dec446fcd3e0b2aa4b22693ba8b751e88da0ee28d841ffe12abc977",
-  "projection_profile_digest": "sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036",
-  "projection_profile_ref": "l9.projection/technical-coordination@1",
+  "projection_digest": "sha256:4336cb806bf4c2cc14039fb8becab8b9df62c393922ec05f581d1b4ac3c34434",
+  "projection_profile_digest": "sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca",
+  "projection_profile_ref": "l9.projection/technical-coordination@2",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
   "source_ref": "l9.source/invariants@1"

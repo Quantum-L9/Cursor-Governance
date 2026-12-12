@@ -1,77 +1,77 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+    "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea"
   },
   "components": [
     {
       "path": "projections/vocabulary.projection.json",
-      "projection_digest": "sha256:438d60db9e0f861c2c316e2b3a27bea016658b2c5bac61915d28f30432d1df79",
+      "projection_digest": "sha256:6d923e533ba30c7097c3987e793a1ed3dcac3e8bee21e0b538e6b1534b8e49ed",
       "receipt": "receipts/vocabulary.receipt.json",
-      "sha256": "sha256:c922d0f7858608ce05dc37dbc7657f82e6df0218168732935b79ec785ff7a6f3",
+      "sha256": "sha256:9bd0ecea759d817564d70f544f44757c02edf9dfabc7e3a8ac8d9208fcea07ba",
       "source_class": "vocabulary",
-      "source_digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
+      "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
       "path": "projections/capabilities.projection.json",
-      "projection_digest": "sha256:b3edd5a8bd6eabcd8125ca6c90c07fc30c459389f721bae9846881943146682f",
+      "projection_digest": "sha256:18c64cb85db88b109f94ba824dfea348144fde7fe34817877e6c3fca4a6822b7",
       "receipt": "receipts/capabilities.receipt.json",
-      "sha256": "sha256:d6ef14e4708e7712fbf99b262b68aef9e04743316f01c34c8988011d08e9eb5f",
+      "sha256": "sha256:2405b0eb6e6685ead8eb9bbdebaf98ba1a70f0ff84366d254303120bace4807a",
       "source_class": "capabilities",
       "source_digest": "sha256:9c790f706c79ede4d525806f68ff971ad3df20a988740f0c147ce95cdd381bf1",
       "source_ref": "l9.source/capabilities@1"
     },
     {
       "path": "projections/authority_model.projection.json",
-      "projection_digest": "sha256:3066f03c7a2a7e519d8e7329a3264468e035d627049b5a55343f84f2e0aea8e5",
+      "projection_digest": "sha256:066b88e3e0f89edff6fc9f4a8238bf19db1b9f5fa4b0cba691d617c7eedfe946",
       "receipt": "receipts/authority_model.receipt.json",
-      "sha256": "sha256:f2a73d710cf741a98e94e60cbe22318d27646e9a41f31fd0ad51582605ecbccb",
+      "sha256": "sha256:2f86df4310cd6bc3720c78d6d19556169c5d5dad2f6325ac08559c6500f466f1",
       "source_class": "authority_model",
       "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
       "source_ref": "l9.source/authority-model@1"
     },
     {
       "path": "projections/lifecycle.projection.json",
-      "projection_digest": "sha256:bb6330419bc089c67f8f4429204ba9207950066a633e9e5d746b31e37b95144e",
+      "projection_digest": "sha256:384d55527e000560b56e9f33376518450c7099fe2020fbf552fc76ba9acba77b",
       "receipt": "receipts/lifecycle.receipt.json",
-      "sha256": "sha256:8875605aa399d53ef835918b93cbb737e42ccb2f61d549fcef4b003f8f292fcd",
+      "sha256": "sha256:44be8680ad401ae353ca55536788ff2a3a96ef459f6ae4eff6ac87c36fe6f2e5",
       "source_class": "lifecycle",
       "source_digest": "sha256:5693c6c87d1d7530ace6d1e628a31920d7b2cc93937a5093312b3d1eb75190d2",
       "source_ref": "l9.source/lifecycle@1"
     },
     {
       "path": "projections/invariants.projection.json",
-      "projection_digest": "sha256:83c25694dfef9922258223566416c57384728d1e95339ad71e27a7f0fba5a0b3",
+      "projection_digest": "sha256:4bb961da84c732242a809c21f8ffa51bad562932f82c07e904f722164be5a089",
       "receipt": "receipts/invariants.receipt.json",
-      "sha256": "sha256:b9702bb3446490955e7bac242293dbdfe05827216f1b99f5a89cb822b69aed4d",
+      "sha256": "sha256:38b0e04fdb137a6f322fa8d88721bc44fc304495e0c461baf6af7d18707c57b6",
       "source_class": "invariants",
       "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
       "source_ref": "l9.source/invariants@1"
     },
     {
       "path": "projections/contracts.projection.json",
-      "projection_digest": "sha256:f80db3f66d054cd741e67bcdb5aabc9b7324ac65617ded1626686ba4ece00b16",
+      "projection_digest": "sha256:982fab16f5d1ba6a8eb8f2573ca534846f83af16c05c702916f20db8a1442b13",
       "receipt": "receipts/contracts.receipt.json",
-      "sha256": "sha256:fd1f5eecb5c07ec162d26e013df06925538ddd28979f94cb5d3df681f751f3e9",
+      "sha256": "sha256:ae668d73c8699740e644a8bc72fb2ded8f39609ad941a5e525b0c167d7e6f333",
       "source_class": "contracts",
       "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
       "source_ref": "l9.source/contracts@1"
     },
     {
       "path": "projections/error_taxonomy.projection.json",
-      "projection_digest": "sha256:ab2f919b44feb7ee9a927a2d4b604e6858a1740371b3ed5bb72dd61c9dcf3eec",
+      "projection_digest": "sha256:30fee24b6bbd531eac7da40775f9d79ff38d91a21c66a1493d8b5a0b02a7cde1",
       "receipt": "receipts/error_taxonomy.receipt.json",
-      "sha256": "sha256:f395fa3d171e54abcac725f4eaecaafdaf61d2dacfba7c144a19ae2fb86e75ab",
+      "sha256": "sha256:c60e08999daeaa2ea2b1e4beaf4949640f1db6167ed0286362fc07a145c5f80a",
       "source_class": "error_taxonomy",
       "source_digest": "sha256:6a8439c6560685661f0fb0ea93c9befd867b5d3d09168df90560d6e046598c97",
       "source_ref": "l9.source/error-taxonomy@1"
     },
     {
       "path": "projections/receipt_catalog.projection.json",
-      "projection_digest": "sha256:372914c392254823aa5833af800233185411e500fb45a1405f3c88398191a4b9",
+      "projection_digest": "sha256:9d8277de47cc357db4a774c6191bcb09335f72757464d18bb2a8fb617cc82b93",
       "receipt": "receipts/receipt_catalog.receipt.json",
-      "sha256": "sha256:a4d40afe08109577e8db74a9408d14befd5a0290b5103997a1880fcfd1d09e0f",
+      "sha256": "sha256:b319de41b3993ec6439758e7a04daaacbaa879e9be20896f5729df6bdc94e211",
       "source_class": "receipt_catalog",
       "source_digest": "sha256:2b8c38f739f99199ab74086249dec792ddbdda023d883d60b2de56e261c017b6",
       "source_ref": "l9.source/receipt-catalog@1"
@@ -86,8 +86,8 @@
     "version": "0.10.0"
   },
   "projection_profile": {
-    "digest": "sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8",
-    "ref": "l9.projection/cursor-governance-operating-plane@2"
+    "digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
+    "ref": "l9.projection/cursor-governance-operating-plane@3"
   },
   "schema": "l9.projection-bundle/v1"
 }
