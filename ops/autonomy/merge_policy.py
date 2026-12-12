@@ -228,6 +228,20 @@ def mode_for(repo: str, path: Path | None = None) -> tuple[str, str | None]:
     return policy["repos"].get(repo.lower(), policy["default"]), None
 
 
+#: The failures a verdict or git-fact read can raise: the clients' own ``RuntimeError``
+#: (a failed or malformed ``gh`` call), ``OSError`` from the subprocess, and ``ValueError``,
+#: ``LookupError`` or ``TypeError`` from a payload that does not have the expected shape.
+#: Each one leaves the read unresolved, never absent. Anything else is a programming error
+#: and propagates, so the merge stops instead of being decided on a swallowed bug.
+READ_FAILURES: tuple[type[BaseException], ...] = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    LookupError,
+    TypeError,
+)
+
+
 class MergeFacts(Protocol):
     """The git facts the pure-merge exemption needs. Any exception counts as unproven."""
 
@@ -358,7 +372,7 @@ def _malformed_verdict_at(
     """
     try:
         comments = list(verdict_client.issue_comments(repo, pr))
-    except Exception:  # noqa: BLE001 - unreadable is unresolved, never absent
+    except READ_FAILURES:  # unreadable is unresolved, never absent
         return True
     return any(
         audit_verdict.is_verdict_comment(comment)
@@ -447,7 +461,7 @@ def base_merge_chain_carry(
         if not lane:
             return None, f"chain: the audited PR diff {fork}...{audited} names no path"
         moved = sorted(lane & merge_facts.changed_paths(repo, audited, head_sha))
-    except Exception as exc:  # noqa: BLE001 - unproven is never an exemption
+    except READ_FAILURES as exc:  # unproven is never an exemption
         return None, f"chain of base merges into {head_sha} unproven: {exc}"
     if moved:
         return None, (
@@ -1418,7 +1432,7 @@ def criterion_findings(
     """
     try:
         comments = list(client.issue_comments(repo, pr))
-    except Exception as exc:  # noqa: BLE001 - unreadable is never a pass
+    except READ_FAILURES as exc:  # unreadable is never a pass
         return [Finding(CRITERIA_UNREADABLE, f"cannot read {repo}#{pr}'s verdicts: {exc}")]
     witnessed: dict[str, tuple[str, int]] = {}
     fails = []
