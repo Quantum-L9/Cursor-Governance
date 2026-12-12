@@ -29,14 +29,19 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import builtins
+import contextlib
 import hashlib
 import importlib.abc
 import importlib.util
 import json
 import os
 import re
+import site
 import subprocess
-from collections.abc import Callable
+import sys
+import sysconfig
+from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import Any, NamedTuple
@@ -923,22 +928,197 @@ class _PinnedSourceLoader(importlib.abc.SourceLoader):
         return self._raw
 
 
+@contextlib.contextmanager
+def _registered_while_executing(module: ModuleType) -> Iterator[None]:
+    """Hold *module* in ``sys.modules`` for the length of its own execution only.
+
+    ``dataclasses`` (and ``typing``) look a class's module up by name while the class body runs,
+    so the module must be there then. The name carries the revision, never collides, and is
+    removed (or the previous entry restored) as soon as execution ends.
+    """
+    name = module.__name__
+    previous = sys.modules.get(name)
+    sys.modules[name] = module
+    try:
+        yield
+    finally:
+        if previous is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous
+
+
+def _trusted_library_dirs() -> tuple[Path, ...]:
+    """The interpreter's own library trees: stdlib and site-packages, nothing else."""
+    found: list[Path] = []
+    for key in ("stdlib", "platstdlib", "purelib", "platlib"):
+        value = sysconfig.get_paths().get(key)
+        if value:
+            found.append(Path(value).resolve())
+    for value in [*site.getsitepackages(), site.getusersitepackages()]:
+        found.append(Path(value).resolve())
+    return tuple(found)
+
+
+class _PinnedScriptsFinder(importlib.abc.MetaPathFinder):
+    """Find a skill's sibling modules in the SAME pinned commit as its main file.
+
+    Rooted at the skill's ``scripts/`` directory, every byte read through ``PinnedTree`` (so
+    hash-verified against the pin). A name whose top-level component is a pinned entry is owned
+    here: found in the pinned tree, or not found at all. There is no working-copy fallback.
+    The finder is never put on ``sys.meta_path``; ``_PinnedImporter`` consults it privately.
+    """
+
+    def __init__(self, tree: PinnedTree, scripts_dir: str, prefix: str) -> None:
+        self._tree = tree
+        self._dir = scripts_dir
+        self._prefix = prefix
+        entries = tree.names(scripts_dir, "PINNED_SCRIPTS")
+        self.owned = {
+            e[:-3] if e.endswith(".py") else e for e in entries if "." not in e or e.endswith(".py")
+        }
+
+    def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> Any:
+        if fullname.split(".")[0] not in self.owned:
+            return None
+        rel = f"{self._dir}/{fullname.replace('.', '/')}"
+        for candidate, package in ((f"{rel}.py", False), (f"{rel}/__init__.py", True)):
+            try:
+                raw = self._tree.read(candidate, "PINNED_SIBLING")
+            except Outcome:
+                continue
+            loader = _PinnedSourceLoader(raw, candidate)
+            return importlib.util.spec_from_loader(
+                f"{self._prefix}.{fullname}", loader, origin=candidate, is_package=package
+            )
+        raise ModuleNotFoundError(f"No module named {fullname!r} in the pinned tree", name=fullname)
+
+
+class _PinnedImporter:
+    """Per-load ``__import__`` for modules executed from a pinned commit.
+
+    Sibling imports (also the function-level ones executed later) resolve through the pinned
+    finder into a cache private to this load; nothing is added to ``sys.modules`` or
+    ``sys.meta_path``. Any other import is the ordinary one, accepted only when it resolves
+    inside the interpreter's own libraries, so a same-named file in a working copy is never used.
+    """
+
+    def __init__(self, tree: PinnedTree, scripts_dir: str, prefix: str) -> None:
+        self.finder = _PinnedScriptsFinder(tree, scripts_dir, prefix)
+        self.prefix = prefix
+        self.revision = tree.revision
+        self.cache: dict[str, ModuleType] = {}
+        self.builtins = dict(vars(builtins))
+        self.builtins["__import__"] = self._import
+        self._library_dirs = _trusted_library_dirs()
+
+    def adopt(self, plain_name: str, module: ModuleType, rel: str) -> None:
+        module.__dict__["__builtins__"] = self.builtins
+        # A module that derives a path from ``__file__`` gets a location that exists nowhere:
+        # whatever it would read there fails closed, and never resolves into a working copy.
+        module.__dict__["__file__"] = f"/__pinned__/{self.revision}/{rel}"
+        self.cache[plain_name] = module
+
+    def load(self, plain_name: str) -> ModuleType:
+        if plain_name in self.cache:
+            return self.cache[plain_name]
+        parent: ModuleType | None = None
+        if "." in plain_name:
+            parent = self.load(plain_name.rsplit(".", 1)[0])
+        spec = self.finder.find_spec(plain_name)
+        if spec is None:
+            raise ModuleNotFoundError(f"No module named {plain_name!r}", name=plain_name)
+        module = importlib.util.module_from_spec(spec)
+        self.adopt(plain_name, module, str(spec.origin))
+        try:
+            assert spec.loader is not None
+            with _registered_while_executing(module):
+                spec.loader.exec_module(module)  # type: ignore[attr-defined]
+        except BaseException:
+            self.cache.pop(plain_name, None)
+            raise
+        if parent is not None:
+            setattr(parent, plain_name.rsplit(".", 1)[1], module)
+        return module
+
+    def _plain(self, name: str, globals_: Any, level: int) -> str:
+        if not level:
+            return name
+        package = str((globals_ or {}).get("__package__") or "")
+        plain = package[len(self.prefix) + 1 :] if package.startswith(self.prefix + ".") else ""
+        base = plain.rsplit(".", level - 1)[0] if level > 1 and "." in plain else plain
+        return f"{base}.{name}" if name else base
+
+    def _check_library(self, top: str) -> None:
+        module = sys.modules.get(top)
+        origin = getattr(module, "__file__", None)
+        if origin is None:
+            return  # built-in, frozen or namespace package
+        resolved = Path(origin).resolve()
+        if not any(resolved == d or d in resolved.parents for d in self._library_dirs):
+            raise ModuleNotFoundError(
+                f"No module named {top!r} in the pinned tree; "
+                f"{origin} is outside the interpreter's libraries",
+                name=top,
+            )
+
+    def _import(
+        self,
+        name: str,
+        globals: Any = None,  # noqa: A002 - the signature of builtins.__import__
+        locals: Any = None,  # noqa: A002
+        fromlist: Any = (),
+        level: int = 0,
+    ) -> Any:
+        absolute = self._plain(name, globals, level)
+        top = absolute.split(".")[0]
+        if top in self.finder.owned:
+            leaf = self.load(absolute)
+            if not fromlist:
+                return self.load(top)
+            for item in fromlist:
+                if item != "*" and not hasattr(leaf, item):
+                    try:
+                        self.load(f"{absolute}.{item}")
+                    except ModuleNotFoundError:
+                        pass  # not a submodule: the import statement reports the missing name
+            return leaf
+        module = builtins.__import__(name, globals, locals, fromlist, level)
+        self._check_library(top)
+        return module
+
+
+def _load_pinned_module(root: Path, revision: str, module_name: str, what: str) -> ModuleType:
+    """The authority's admission-closure module at *revision*, with its sibling modules.
+
+    ``check_admission_closure.py`` imports ``admission_runtime``, ``admission_errors`` and the
+    ``legacy`` subpackage from its own ``scripts/`` directory. All of them come from the SAME
+    hash-verified commit through ``PinnedTree``; never a working tree, never another revision.
+    """
+    tree = PinnedTree(root, revision)
+    raw = tree.read(SELECTOR_EVALUATOR_PATH, what)
+    scripts_dir = str(PurePosixPath(SELECTOR_EVALUATOR_PATH).parent)
+    importer = _PinnedImporter(tree, scripts_dir, module_name)
+    loader = _PinnedSourceLoader(raw, SELECTOR_EVALUATOR_PATH)
+    spec = importlib.util.spec_from_loader(module_name, loader, origin=SELECTOR_EVALUATOR_PATH)
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    importer.adopt(PurePosixPath(SELECTOR_EVALUATOR_PATH).stem, module, SELECTOR_EVALUATOR_PATH)
+    with _registered_while_executing(module):
+        loader.exec_module(module)
+    return module
+
+
 def load_selector_evaluator(root: Path, revision: str) -> SelectorEvaluator:
     """`.github`'s selector evaluator at *revision*, read through ``PinnedTree``; else BLOCKED."""
     key = (str(root), revision)
     if key in _EVALUATORS:
         return _EVALUATORS[key]
     try:
-        raw = PinnedTree(root, revision).read(SELECTOR_EVALUATOR_PATH, "SELECTOR_EVALUATOR")
-        # The authority's own evaluator module, imported from the hash-verified commit objects
-        # at the pinned revision (never from a working tree), the way this repository imports
-        # every sibling verifier module.
-        loader = _PinnedSourceLoader(raw, SELECTOR_EVALUATOR_PATH)
-        spec = importlib.util.spec_from_loader(
-            f"l9_selector_evaluator_{revision}", loader, origin=SELECTOR_EVALUATOR_PATH
+        # The authority's own evaluator module and its sibling modules, imported from the
+        # hash-verified commit objects at the pinned revision (never from a working tree).
+        module = _load_pinned_module(
+            root, revision, f"l9_selector_evaluator_{revision}", "SELECTOR_EVALUATOR"
         )
-        module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
-        loader.exec_module(module)
         api = [getattr(module, name, None) for name in _SELECTOR_EVALUATOR_API]
     except Outcome as exc:
         raise Outcome(
@@ -954,6 +1134,7 @@ def load_selector_evaluator(root: Path, revision: str) -> SelectorEvaluator:
             "SELECTOR_EVALUATOR_UNAVAILABLE",
             revision=revision,
             path=SELECTOR_EVALUATOR_PATH,
+            module=getattr(exc, "name", None),
             error=f"{type(exc).__name__}: {exc}",
         ) from exc
     parse, select, error = api
@@ -2051,13 +2232,9 @@ def _admission_resolver(root: Path, revision: str) -> ModuleType:
     if key in _ADMISSION_RESOLVERS:
         return _ADMISSION_RESOLVERS[key]
     try:
-        raw = PinnedTree(root, revision).read(SELECTOR_EVALUATOR_PATH, "ADMISSION_RESOLVER")
-        loader = _PinnedSourceLoader(raw, SELECTOR_EVALUATOR_PATH)
-        spec = importlib.util.spec_from_loader(
-            f"l9_admission_resolver_{revision}", loader, origin=SELECTOR_EVALUATOR_PATH
+        module = _load_pinned_module(
+            root, revision, f"l9_admission_resolver_{revision}", "ADMISSION_RESOLVER"
         )
-        module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
-        loader.exec_module(module)
     except Outcome as exc:
         raise Outcome(
             "BLOCKED",
@@ -2072,6 +2249,7 @@ def _admission_resolver(root: Path, revision: str) -> ModuleType:
             "ADMISSION_RESOLVER_UNAVAILABLE",
             revision=revision,
             path=SELECTOR_EVALUATOR_PATH,
+            module=getattr(exc, "name", None),
             error=f"{type(exc).__name__}: {exc}",
         ) from exc
     missing = [n for n in _ADMISSION_RESOLVER_API if getattr(module, n, None) is None]
