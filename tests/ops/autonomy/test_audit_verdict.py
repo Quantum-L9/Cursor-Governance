@@ -97,6 +97,60 @@ class FakeClient:
         return self.has_commit(repo, sha) and path == LANE_SPEC_PATH
 
 
+# --- verified skill evidence for accepted PASS fixtures (CTO REMEDIATE 1920) -------------------
+# Operator ruling: a PASS is accepted only with verified l9-pr-audit skill evidence. A genuine
+# bundle cannot conclude NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted (#1911), so a
+# PASS fixture whose subject is not evidence appends ACCEPT, which cites a marked synthetic
+# NO_FINDINGS document. Only that marked document skips the skill's re-derivation; presence,
+# digest, subject and outcome are still checked, and the skill-evidence tests at the end of this
+# file use real bundles and the real swarm_audit.verify. Removal trigger: F-AUD-DCB admitted.
+SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
+SYNTHETIC_COMMIT = "9" * 40
+SYNTHETIC_DIGEST = "8" * 64
+SYNTHETIC_PATH = f"evidence/pr-{PR}/{HEAD}/swarm-audit.json"
+ACCEPT = f"Audit evidence: {GH}:{SYNTHETIC_PATH}@{SYNTHETIC_COMMIT} sha256:{SYNTHETIC_DIGEST}\n"
+_SYNTHETIC_DOC = json.dumps(
+    {
+        "fixture": SYNTHETIC_MARK,
+        "repository": GH,
+        "pr_number": PR,
+        "head_sha": HEAD,
+        "evidence_binding": {"files": {}, "digest": SYNTHETIC_DIGEST},
+        "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
+    }
+).encode()
+
+
+class _SyntheticOrigin:
+    def __init__(self, fallback: Any) -> None:
+        self.fallback = fallback
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        if sha == SYNTHETIC_COMMIT and path == SYNTHETIC_PATH:
+            return _SYNTHETIC_DOC
+        return None if self.fallback is None else self.fallback.file_bytes(repo, sha, path)
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    real_skill = av._swarm_audit()
+
+    class Skill:
+        @staticmethod
+        def verify(root: Path) -> list[str]:
+            doc = json.loads((root / "swarm-audit.json").read_text())
+            return [] if doc.get("fixture") == SYNTHETIC_MARK else real_skill.verify(root)
+
+    def reader_for(client: Any, reader: Any) -> Any:
+        fallback = reader if reader is not None else client
+        return _SyntheticOrigin(
+            fallback if callable(getattr(fallback, "file_bytes", None)) else None
+        )
+
+    monkeypatch.setattr(av, "_reader_for", reader_for)
+    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
+
+
 def _refused(result: object, reason: str) -> None:
     assert isinstance(result, av.Refusal), result
     assert result.reason == reason, result
@@ -243,7 +297,9 @@ def test_the_schema_file_is_the_declared_one() -> None:
 
 
 def test_a_pass_at_the_live_head_verifies() -> None:
-    client = FakeClient(comments=[_comment("plain review chatter"), _comment(_verdict(), cid=102)])
+    client = FakeClient(
+        comments=[_comment("plain review chatter"), _comment(_verdict(extra=ACCEPT), cid=102)]
+    )
     record = av.verify(GH, PR, HEAD, client)
     assert isinstance(record, av.VerdictRecord) and record.comment_id == 102
 
@@ -285,7 +341,7 @@ def test_a_later_contradicting_verdict_at_the_same_head_is_refused() -> None:
 def test_a_fail_at_an_old_head_then_a_pass_at_the_new_head_verifies() -> None:
     comments = [
         _comment(_verdict("FAIL", OLD), cid=101, at="2030-01-01T00:00:00Z"),
-        _comment(_verdict("PASS", HEAD), cid=102, at="2030-01-01T01:00:00Z"),
+        _comment(_verdict("PASS", HEAD, extra=ACCEPT), cid=102, at="2030-01-01T01:00:00Z"),
     ]
     record = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
     assert isinstance(record, av.VerdictRecord) and record.passed
@@ -293,8 +349,8 @@ def test_a_fail_at_an_old_head_then_a_pass_at_the_new_head_verifies() -> None:
 
 def test_a_repeated_agreeing_verdict_returns_the_latest() -> None:
     comments = [
-        _comment(_verdict(), cid=102, at="2030-01-01T01:00:00Z"),
-        _comment(_verdict(), cid=101, at="2030-01-01T00:00:00Z"),
+        _comment(_verdict(extra=ACCEPT), cid=102, at="2030-01-01T01:00:00Z"),
+        _comment(_verdict(extra=ACCEPT), cid=101, at="2030-01-01T00:00:00Z"),
     ]
     record = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
     assert isinstance(record, av.VerdictRecord) and record.comment_id == 102
@@ -325,7 +381,7 @@ def test_a_client_failure_is_a_refusal_never_a_record(client: FakeClient, reason
 
 
 def test_a_train_verdict_verifies_with_its_members() -> None:
-    extra = f"Members: #11@{OLD}, #12@{OTHER}\n"
+    extra = f"Members: #11@{OLD}, #12@{OTHER}\n{ACCEPT}"
     client = FakeClient(comments=[_comment(_verdict(extra=extra))])
     record = av.verify(GH, PR, HEAD, client)
     assert isinstance(record, av.VerdictRecord)
@@ -376,7 +432,7 @@ class MovingHeadClient(FakeClient):
 
 def test_a_head_that_moves_while_comments_are_read_is_refused() -> None:
     # Review 4768400492 on #1364: the live head is re-read after the comments.
-    client = MovingHeadClient([HEAD, OTHER], [_comment(_verdict())])
+    client = MovingHeadClient([HEAD, OTHER], [_comment(_verdict(extra=ACCEPT))])
     _refused(av.verify(GH, PR, HEAD, client), "HEAD_NOT_LIVE")
 
 
@@ -390,7 +446,7 @@ def test_a_head_reread_failure_is_a_refusal() -> None:
                 raise RuntimeError("HTTP 502")
             return HEAD
 
-    client = FailsSecondRead(comments=[_comment(_verdict())])
+    client = FailsSecondRead(comments=[_comment(_verdict(extra=ACCEPT))])
     _refused(av.verify(GH, PR, HEAD, client), "HEAD_UNREADABLE")
 
 
@@ -452,7 +508,7 @@ def test_a_fail_may_carry_any_ci_state(ci: str | None) -> None:
 
 
 def test_the_record_carries_the_required_ci() -> None:
-    record = av.verify(GH, PR, HEAD, FakeClient(comments=[_comment(_verdict())]))
+    record = av.verify(GH, PR, HEAD, FakeClient(comments=[_comment(_verdict(extra=ACCEPT))]))
     assert isinstance(record, av.VerdictRecord)
     assert record.to_dict()["required_ci"] == {"sha": HEAD, "passed": 6, "total": 6}
     assert record.required_ci is not None and record.required_ci.green
@@ -473,3 +529,375 @@ def test_a_lower_case_audit_prefix_carrying_the_head_is_never_dropped() -> None:
         _comment(f"audit FAIL {GH}#{PR}@{HEAD}\n", cid=102, at="2030-01-01T01:00:00Z"),
     ]
     _refused(av.verify(GH, PR, HEAD, FakeClient(comments=comments)), "VERDICT_MALFORMED_AT_HEAD")
+
+
+# --- skill evidence (lane AUD-SUCC-VERDICT, AUD:379-386) --------------------------------------
+# Bundles are produced by the l9-pr-audit skill itself (#1911): swarm_audit.py run, then conclude.
+# A docs-only snapshot leaves one owed item, probe:merged_tree (no frozen PR set), so a judgment
+# makes the outcome FINDINGS on demand; an unjudged bundle is UNRESOLVED. The Bind step is pending
+# F-AUD-DCB, so no genuine bundle is NO_FINDINGS.
+
+SWARM = REPO / "skills" / "l9-pr-audit" / "scripts" / "swarm_audit.py"
+EVIDENCE_SHA = "e" * 40
+EVIDENCE_DIR = "audit/pr-7"
+EVIDENCE_PATH = f"{EVIDENCE_DIR}/swarm-audit.json"
+VERIFICATION_PR = 8
+
+
+def _swarm(*args: object) -> None:
+    import os  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+
+    done = subprocess.run(
+        [sys.executable, str(SWARM), *map(str, args)],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def _bundle(tmp: Path, *, judgment: str | None, pr: int = PR, head: str = HEAD) -> Path:
+    """A real swarm-auditor bundle for ``GH#pr@head``; ``judgment`` FINDING/PASS or None."""
+    snapshot = {
+        "repository": GH,
+        "pr_number": pr,
+        "base_sha": OTHER,
+        "head_sha": head,
+        "intent": {"source_kind": "PR_BODY", "original_pr_prompt_available": False},
+        "files": [
+            {
+                "path": "docs/guide.md",
+                "previous_path": None,
+                "status": "modified",
+                "additions": 1,
+                "deletions": 1,
+                "patch": "@@ -1,1 +1,1 @@\n-old\n+new\n",
+                "base_content": "old\n",
+                "head_content": "new\n",
+            }
+        ],
+        "ci_failures": [],
+        "review_threads": [],
+    }
+    snap = tmp / f"snapshot-{pr}.json"
+    snap.write_text(json.dumps(snapshot))
+    run = tmp / f"run-{pr}"
+    _swarm("run", "--snapshot", snap, "--out", run)
+    if judgment is None:
+        return run
+    entry: dict[str, Any] = {
+        "item": "probe:merged_tree",
+        "disposition": judgment,
+        "rationale": "auditor judged the merged tree",
+        "evidence": ["frozen PR set read by the auditor"],
+    }
+    if judgment == "FINDING":
+        entry["requirement"] = {"statement": "the merged tree must pass", "authority": "law-1"}
+    decided = tmp / f"judgment-{pr}.json"
+    decided.write_text(
+        json.dumps(
+            {
+                "schema": "l9.pr-audit.swarm-judgment/v1",
+                "repository": GH,
+                "pr_number": pr,
+                "head_sha": head,
+                "dispositions": [entry],
+            }
+        )
+    )
+    out = tmp / f"judged-{pr}"
+    _swarm("conclude", "--bundle", run, "--judgment", decided, "--out", out)
+    return out
+
+
+class FakeEvidence:
+    """An origin that holds one bundle's files under ``EVIDENCE_DIR`` at ``EVIDENCE_SHA``."""
+
+    def __init__(self, bundle: Path | None = None, *, error: Exception | None = None) -> None:
+        self.files: dict[str, bytes] = {}
+        if bundle is not None:
+            for path in bundle.rglob("*"):
+                if path.is_file():
+                    rel = path.relative_to(bundle).as_posix()
+                    self.files[f"{EVIDENCE_DIR}/{rel}"] = path.read_bytes()
+        self.error = error
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        if self.error:
+            raise self.error
+        if repo != GH or sha != EVIDENCE_SHA:
+            return None
+        return self.files.get(path)
+
+
+def _digest(bundle: Path) -> str:
+    return json.loads((bundle / "swarm-audit.json").read_text())["evidence_binding"]["digest"]
+
+
+def _evidence_lines(digest: str, path: str = EVIDENCE_PATH) -> str:
+    return (
+        f"Verification PR: {GH}#{VERIFICATION_PR}\n"
+        f"Audit evidence: {GH}:{path}@{EVIDENCE_SHA} sha256:{digest}\n"
+    )
+
+
+def _verify_with(bundle: Path | None, body: str, reader: FakeEvidence | None = None, **kw: Any):
+    return av.verify(
+        GH,
+        PR,
+        HEAD,
+        FakeClient(comments=[_comment(body)]),
+        evidence_reader=reader or FakeEvidence(bundle),
+        **kw,
+    )
+
+
+def test_verification_pr_and_audit_evidence_lines_parse_into_the_record() -> None:
+    digest = "d" * 64
+    record = av.parse_comment(_comment(_verdict("FAIL", extra=_evidence_lines(digest))))
+    assert isinstance(record, av.VerdictRecord), record
+    data = record.to_dict()
+    assert data["verification_pr"] == {"repo": GH, "pr": VERIFICATION_PR}
+    assert data["audit_evidence"] == {
+        "repo": GH,
+        "path": EVIDENCE_PATH,
+        "commit": EVIDENCE_SHA,
+        "digest": digest,
+    }
+    av.validate_record(data)
+    assert data["schema"] == "l9.audit-verdict/v1"
+
+
+@pytest.mark.parametrize(
+    ("extra", "reason"),
+    [
+        (f"Verification PR: {GH}#{PR}\n", "VERIFICATION_PR_MALFORMED"),
+        ("Verification PR: #8\n", "VERIFICATION_PR_MALFORMED"),
+        (
+            f"Verification PR: {GH}#8\nVerification PR: {GH}#9\n",
+            "VERIFICATION_PR_MALFORMED",
+        ),
+        (
+            f"Audit evidence: {GH}:{EVIDENCE_DIR}/audit.json@{EVIDENCE_SHA} sha256:{'d' * 64}\n",
+            "AUDIT_EVIDENCE_MALFORMED",
+        ),
+        (
+            f"Audit evidence: {GH}:{EVIDENCE_PATH}@{EVIDENCE_SHA} sha256:{'d' * 12}\n",
+            "AUDIT_EVIDENCE_MALFORMED",
+        ),
+        (
+            f"Audit evidence: {GH}:{EVIDENCE_PATH}@eeee sha256:{'d' * 64}\n",
+            "AUDIT_EVIDENCE_MALFORMED",
+        ),
+        (  # two Audit evidence lines
+            f"Audit evidence: {GH}:{EVIDENCE_PATH}@{EVIDENCE_SHA} sha256:{'d' * 64}\n"
+            f"Audit evidence: {GH}:{EVIDENCE_PATH}@{EVIDENCE_SHA} sha256:{'c' * 64}\n",
+            "AUDIT_EVIDENCE_MALFORMED",
+        ),
+    ],
+)
+def test_malformed_verification_lines_are_refused_by_name(extra: str, reason: str) -> None:
+    _refused(av.parse_comment(_comment(_verdict("FAIL", extra=extra))), reason)
+
+
+def test_a_fail_resting_on_a_verified_finding_bundle_is_returned(tmp_path: Path) -> None:
+    bundle = _bundle(tmp_path, judgment="FINDING")
+    result = _verify_with(
+        bundle, _verdict("FAIL", extra=_evidence_lines(_digest(bundle))), require_pass=False
+    )
+    assert isinstance(result, av.VerdictRecord), result
+    assert result.audit_evidence is not None
+    assert result.audit_evidence.digest == _digest(bundle)
+
+
+def test_a_fail_resting_on_an_unjudged_bundle_is_returned(tmp_path: Path) -> None:
+    bundle = _bundle(tmp_path, judgment=None)
+    result = _verify_with(
+        bundle, _verdict("FAIL", extra=_evidence_lines(_digest(bundle))), require_pass=False
+    )
+    assert isinstance(result, av.VerdictRecord), result
+
+
+def test_a_pass_over_an_unresolved_bundle_is_refused(tmp_path: Path) -> None:
+    """The Bind step is pending F-AUD-DCB: no genuine bundle can carry a PASS yet."""
+    bundle = _bundle(tmp_path, judgment="PASS")
+    result = _verify_with(bundle, _verdict("PASS", extra=_evidence_lines(_digest(bundle))))
+    _refused(result, "AUDIT_EVIDENCE_UNRESOLVED")
+    assert "bind:F-AUD-DCB" in result.detail
+
+
+def test_a_pass_over_a_findings_bundle_is_contradicted(tmp_path: Path) -> None:
+    bundle = _bundle(tmp_path, judgment="FINDING")
+    result = _verify_with(bundle, _verdict("PASS", extra=_evidence_lines(_digest(bundle))))
+    _refused(result, "AUDIT_EVIDENCE_CONTRADICTED")
+
+
+def test_a_cited_digest_that_is_not_the_bundles_is_unverified(tmp_path: Path) -> None:
+    bundle = _bundle(tmp_path, judgment="FINDING")
+    result = _verify_with(
+        bundle, _verdict("FAIL", extra=_evidence_lines("0" * 64)), require_pass=False
+    )
+    _refused(result, "AUDIT_EVIDENCE_UNVERIFIED")
+
+
+def test_a_tampered_bundle_file_is_unverified(tmp_path: Path) -> None:
+    bundle = _bundle(tmp_path, judgment="FINDING")
+    reader = FakeEvidence(bundle)
+    ledger = next(p for p in reader.files if p.startswith(f"{EVIDENCE_DIR}/ledgers/"))
+    doc = json.loads(reader.files[ledger])
+    doc["obligations"] = []
+    reader.files[ledger] = (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode()
+    result = _verify_with(
+        bundle,
+        _verdict("FAIL", extra=_evidence_lines(_digest(bundle))),
+        reader=reader,
+        require_pass=False,
+    )
+    _refused(result, "AUDIT_EVIDENCE_UNVERIFIED")
+
+
+def test_a_hand_edited_conclusion_is_unverified(tmp_path: Path) -> None:
+    bundle = _bundle(tmp_path, judgment="PASS")
+    reader = FakeEvidence(bundle)
+    doc = json.loads(reader.files[EVIDENCE_PATH])
+    doc["conclusion"] = {"outcome": "NO_FINDINGS", "findings": [], "blockers": []}
+    reader.files[EVIDENCE_PATH] = json.dumps(doc).encode()
+    result = _verify_with(
+        bundle, _verdict("PASS", extra=_evidence_lines(_digest(bundle))), reader=reader
+    )
+    _refused(result, "AUDIT_EVIDENCE_UNVERIFIED")
+
+
+@pytest.mark.parametrize("missing", [EVIDENCE_PATH, "inputs/snapshot.json"])
+def test_an_absent_bundle_file_is_unreadable(tmp_path: Path, missing: str) -> None:
+    bundle = _bundle(tmp_path, judgment="FINDING")
+    reader = FakeEvidence(bundle)
+    reader.files.pop(missing if missing == EVIDENCE_PATH else f"{EVIDENCE_DIR}/{missing}")
+    result = _verify_with(
+        bundle,
+        _verdict("FAIL", extra=_evidence_lines(_digest(bundle))),
+        reader=reader,
+        require_pass=False,
+    )
+    _refused(result, "AUDIT_EVIDENCE_UNREADABLE")
+
+
+def test_an_unreadable_origin_is_unreadable_never_verified(tmp_path: Path) -> None:
+    result = _verify_with(
+        None,
+        _verdict("FAIL", extra=_evidence_lines("d" * 64)),
+        reader=FakeEvidence(error=RuntimeError("HTTP 502")),
+        require_pass=False,
+    )
+    _refused(result, "AUDIT_EVIDENCE_UNREADABLE")
+
+
+def test_a_bundle_for_another_pr_is_a_subject_mismatch(tmp_path: Path) -> None:
+    bundle = _bundle(tmp_path, judgment="FINDING", pr=PR + 1)
+    result = _verify_with(
+        bundle, _verdict("FAIL", extra=_evidence_lines(_digest(bundle))), require_pass=False
+    )
+    _refused(result, "AUDIT_EVIDENCE_SUBJECT_MISMATCH")
+
+
+def test_a_bundle_for_another_head_is_a_subject_mismatch(tmp_path: Path) -> None:
+    bundle = _bundle(tmp_path, judgment="FINDING", head=OLD)
+    result = _verify_with(
+        bundle, _verdict("FAIL", extra=_evidence_lines(_digest(bundle))), require_pass=False
+    )
+    _refused(result, "AUDIT_EVIDENCE_SUBJECT_MISMATCH")
+
+
+def test_a_fail_over_no_findings_is_contradicted(tmp_path: Path, monkeypatch) -> None:
+    """NO_FINDINGS needs the Bind (F-AUD-DCB), so the skill verifier is stubbed to accept a
+    bundle concluding it; the verdict-side rule is what is under test."""
+    bundle = _bundle(tmp_path, judgment="PASS")
+    reader = FakeEvidence(bundle)
+    doc = json.loads(reader.files[EVIDENCE_PATH])
+    doc["conclusion"] = {"outcome": "NO_FINDINGS", "findings": [], "blockers": []}
+    reader.files[EVIDENCE_PATH] = json.dumps(doc).encode()
+
+    class Accepting:
+        @staticmethod
+        def verify(_root: Path) -> list[str]:
+            return []
+
+    monkeypatch.setattr(av, "_swarm_audit", lambda: Accepting)
+    result = _verify_with(
+        bundle,
+        _verdict("FAIL", extra=_evidence_lines(_digest(bundle))),
+        reader=reader,
+        require_pass=False,
+    )
+    _refused(result, "AUDIT_EVIDENCE_CONTRADICTED")
+    passing = _verify_with(
+        bundle, _verdict("PASS", extra=_evidence_lines(_digest(bundle))), reader=reader
+    )
+    assert isinstance(passing, av.VerdictRecord), passing
+
+
+@pytest.mark.parametrize("bad", [".", "inputs/./snapshot.json", "inputs//x.json", "inputs"])
+def test_a_bundle_binding_an_invalid_path_is_refused_not_raised(tmp_path: Path, bad: str) -> None:
+    """Codex review on #1920: a directory or dot path in evidence_binding.files used to raise
+    IsADirectoryError out of verify(); it must be a refusal."""
+    bundle = _bundle(tmp_path, judgment="FINDING")
+    reader = FakeEvidence(bundle)
+    doc = json.loads(reader.files[EVIDENCE_PATH])
+    doc["evidence_binding"]["files"][bad] = "0" * 64
+    reader.files[EVIDENCE_PATH] = json.dumps(doc).encode()
+    reader.files[f"{EVIDENCE_DIR}/{bad}"] = b"listing"
+    result = _verify_with(
+        bundle,
+        _verdict("FAIL", extra=_evidence_lines(_digest(bundle))),
+        reader=reader,
+        require_pass=False,
+    )
+    _refused(result, "AUDIT_EVIDENCE_UNVERIFIED")
+
+
+def test_a_pass_without_evidence_is_never_accepted() -> None:
+    """Branch 1 (CTO REMEDIATE 1920): verify() refused nothing for a PASS citing no bundle."""
+    result = av.verify(
+        GH, PR, HEAD, FakeClient(comments=[_comment(_verdict())]), evidence_reader=FakeEvidence()
+    )
+    _refused(result, "AUDIT_EVIDENCE_MISSING")
+
+
+def test_citing_the_document_sha_instead_of_the_binding_digest_is_unverified(
+    tmp_path: Path,
+) -> None:
+    """Skill branch (CTO REMEDIATE 1920): swarm-auditor-profile.md offered 'or the document's
+    sha256' as an evidence reference. Only the binding digest is verified evidence."""
+    bundle = _bundle(tmp_path, judgment="FINDING")
+    document = json.loads((bundle / "swarm-audit.json").read_text())["evidence_binding"]["document"]
+    result = _verify_with(
+        bundle, _verdict("FAIL", extra=_evidence_lines(document)), require_pass=False
+    )
+    _refused(result, "AUDIT_EVIDENCE_UNVERIFIED")
+    skill = (REPO / "skills/l9-pr-audit/SKILL.md").read_text()
+    assert "**must** cite" in skill
+
+
+def test_the_profile_offers_no_unverified_evidence_reference() -> None:
+    """Skill branch 4, profile half (CTO REMEDIATE 1920): swarm-auditor-profile.md offered
+    'or the document's sha256' as a verdict's evidence reference; only the binding digest on a
+    required Audit evidence: line is verified evidence."""
+    profile = (REPO / "skills/l9-pr-audit/references/swarm-auditor-profile.md").read_text()
+    assert "or the document's sha256" not in profile
+    assert "**must** cite" in profile
+    assert "required `Audit evidence:` line" in profile
+
+
+def test_a_fail_without_evidence_is_still_recorded() -> None:
+    """A FAIL is never acceptance; requiring evidence on it would lose a red verdict."""
+    result = av.verify(
+        GH,
+        PR,
+        HEAD,
+        FakeClient(comments=[_comment(_verdict("FAIL"))]),
+        evidence_reader=FakeEvidence(),
+        require_pass=False,
+    )
+    assert isinstance(result, av.VerdictRecord) and result.audit_evidence is None

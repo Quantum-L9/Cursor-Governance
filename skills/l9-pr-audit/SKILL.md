@@ -2,6 +2,9 @@
 name: l9-pr-audit
 description: deep-audit one or more GitHub pull requests against current repository architecture, invariants, contracts, ownership, CI, reviews, change proportionality, and cross-PR interactions, using a deterministic evidence census plus recursive verification to produce a revision-bound audit and PR Remediation Contract without mutating the target repository. use when auditing PR correctness, completeness, architecture alignment, merge readiness, or downstream remediation evidence.
 disable-model-invocation: true
+metadata:
+  skill_schema: 1
+  version: "1.0.0"
 ---
 
 # L9 PR Audit
@@ -179,7 +182,11 @@ The skill owns the whole lifecycle. Each step names its owner and the evidence i
    `FINDINGS`, `UNRESOLVED` or `NO_FINDINGS`. `evidence_binding.digest` binds the subject and
    every bundle file into one evidence reference.
    - The verdict travels to the CTO through the existing `AUDIT PASS|FAIL` transport, whose
-     grammar `ops/autonomy/audit_verdict.py` owns (AUD:372-386). The verdict cites that digest.
+     grammar `ops/autonomy/audit_verdict.py` owns (AUD:372-386). The verdict **must** cite the
+     bundle on its `Audit evidence:` line, with that digest. Verified skill evidence is required
+     at final acceptance: `audit_verdict.verify` refuses a PASS that cites none
+     (`AUDIT_EVIDENCE_MISSING`) and re-verifies any bundle it cites. There is no optional-evidence
+     path to a PASS (operator ruling, CTO REMEDIATE 1920).
    - The skill never reports a clean outcome while a blocker remains.
    - A self-report that the skill ran is not proof that it ran (AUD:370). `swarm_audit.py
      verify` re-derives the bundle.

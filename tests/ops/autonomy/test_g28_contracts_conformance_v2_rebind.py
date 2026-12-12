@@ -271,8 +271,21 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
 # PROJECTION-CONVERGE, docs/campaigns/convergence-12-10/lanes/PROJECTION-CONVERGE.md):
 # .github v3.55.0 (f45e1d3) changed the vocabulary source, so pr-audit@1, signals@1 and
 # strategic-value@1 were re-produced there with unchanged profile and compose digests.
+# Amended 2026-12-11 (lane AUTO-REBIND, docs/campaigns/convergence-12-10/lanes/
+# AUTO-REBIND-PRESTAGE.md): technical-coordination@2 and cursor-governance-operating-plane@3
+# are successors the owner admitted in .github v3.56.0 (ADR-047, in force from 8dfbd788), so
+# they pin that admission's revision; their bindings hold those admission records, and the
+# check below still requires the recorded digests to equal the lock's.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
+    "l9.projection/technical-coordination@2": (
+        "8dfbd788cd76d92ee2861ddd891815f8237baaea",
+        "governance/projection-bindings/technical-coordination.yaml",
+    ),
+    "l9.projection/cursor-governance-operating-plane@3": (
+        "8dfbd788cd76d92ee2861ddd891815f8237baaea",
+        "governance/authority-bindings/operating-plane-v2.yaml",
+    ),
     "l9.projection/identity-attribution@1": (
         "7ed3ac561c24443b4d687511beab8be940ef527f",
         "governance/projection-bindings/identity-attribution.yaml",

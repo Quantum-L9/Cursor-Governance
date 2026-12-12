@@ -90,7 +90,8 @@ CONNECTOR_TOOLS: Mapping[str, str] = {
 #:   ``MemoryCandidateIngestionResult``, ``MemoryCandidateIngestionStatus``
 #:   contracts/generated_data.py:111-115): ``admitted`` and ``duplicate``. A
 #:   candidate that names a predecessor (``supersedes``, generated_data.py:208;
-#:   the session-close continuation, close_session.py) reports its supersession
+#:   never a hook-lane record since CANONICAL_LAW MEMORY_ON_V1 item 4, which strips it
+#:   in ``hosted_hook_transport.without_supersedes``) reports its supersession
 #:   in ``superseded_record_ids``; ``superseded`` settles it only when the
 #:   candidate asked for supersession, as for ``write``.
 #: - ``close`` (``memory.close`` -> ``CloseReceipt``, ``OperationStatus``

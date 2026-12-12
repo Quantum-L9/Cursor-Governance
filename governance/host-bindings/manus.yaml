@@ -33,7 +33,7 @@ canonical_binding_ref: null
 decided: >-
   2026-11-21: the repository owner directed that the Manus adapter reach parity
   with the Claude Code host default — the admitted operating plane
-  (l9.projection/cursor-governance-operating-plane@2) plus
+  (l9.projection/cursor-governance-operating-plane@3) plus
   l9.projection/coding-agent-execution@1, bound without a skill. The binding is
   made by the adapter's bootstrap, because Manus exposes no SessionStart hook:
   `session_start.autobind` here means "no skill gates it", not "the host fires a
@@ -47,7 +47,7 @@ session_start:
   depends_on_skill: false
   manual_bindings: [/coding-agent, /lcto, /architect, /planner]
 base:
-  ref: l9.projection/cursor-governance-operating-plane@2
+  ref: l9.projection/cursor-governance-operating-plane@3
   binding: governance/authority-bindings/operating-plane-v2.yaml
   adapter: ops/scripts/operating_plane_v2_projection.py
   required: true
