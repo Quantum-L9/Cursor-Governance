@@ -91,9 +91,9 @@
       ]
     }
   },
-  "projection_digest": "sha256:ab2f919b44feb7ee9a927a2d4b604e6858a1740371b3ed5bb72dd61c9dcf3eec",
-  "projection_profile_digest": "sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8",
-  "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@2",
+  "projection_digest": "sha256:30fee24b6bbd531eac7da40775f9d79ff38d91a21c66a1493d8b5a0b02a7cde1",
+  "projection_profile_digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
+  "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@3",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:6a8439c6560685661f0fb0ea93c9befd867b5d3d09168df90560d6e046598c97",
   "source_ref": "l9.source/error-taxonomy@1"

@@ -271,9 +271,9 @@
       }
     ]
   },
-  "projection_digest": "sha256:83c25694dfef9922258223566416c57384728d1e95339ad71e27a7f0fba5a0b3",
-  "projection_profile_digest": "sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8",
-  "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@2",
+  "projection_digest": "sha256:4bb961da84c732242a809c21f8ffa51bad562932f82c07e904f722164be5a089",
+  "projection_profile_digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
+  "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@3",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
   "source_ref": "l9.source/invariants@1"

@@ -78,7 +78,7 @@ jobs:
           - bundle: coding_agent_execution
             profile: l9.projection/coding-agent-execution@1
           - bundle: operating_plane_v2
-            profile: l9.projection/cursor-governance-operating-plane@2
+            profile: l9.projection/cursor-governance-operating-plane@3
           - bundle: pr_audit
             profile: l9.projection/pr-audit@1
           - bundle: auditor_execution
@@ -100,7 +100,7 @@ jobs:
           - bundle: domain_identity_attribution
             profile: l9.projection/identity-attribution@1
           - bundle: technical_coordination
-            profile: l9.projection/technical-coordination@1
+            profile: l9.projection/technical-coordination@2
           - bundle: strategic_planning_context
             profile: l9.projection/strategic-planning-context@2
     steps:
