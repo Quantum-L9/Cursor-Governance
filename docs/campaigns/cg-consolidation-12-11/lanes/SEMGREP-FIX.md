@@ -32,20 +32,19 @@ and `p/python`.
   `_restored_mode(captured)`, `captured & 0o7775`: the captured permission bits
   without other-write and without the file-type bits. Behavior is unchanged.
   Regression test: `tests/environment/program-execution/test_pec_restored_mode.py`.
-- **#2594, broad except.** The broad `except Exception` boundaries added after
-  the 2026-12-10 suppression sweep (`_malformed_verdict_at` and
-  `base_merge_chain_carry` from #2022, `criterion_findings` from #1920) now catch
-  `merge_policy.READ_FAILURES`, the failures a verdict or git-fact read can
-  raise: `OSError`, `RuntimeError`, `ValueError`, `LookupError`, `TypeError`. A
-  read failure stays unresolved (never absent, never a pass). A programming
-  error now propagates, and an exception out of `merge_precondition` stops
-  `stack_safe_merge` before any merge. Regression test:
-  `tests/ops/autonomy/test_merge_policy_read_failures.py`.
+- **#2594, broad except: not in this PR.** The broad `except Exception`
+  boundaries added after the 2026-12-10 suppression sweep are
+  `_malformed_verdict_at` and `base_merge_chain_carry` (from #2022) and
+  `criterion_findings` (from #1920). Open PR #2066 (lane CIR-L7, campaign
+  cir-2026-12-12) already narrows the two SAFE-MERGE-CHAIN handlers to a named
+  fault tuple, and the publication overlap gate blocks a second change to the
+  same lines. The merge-policy half is therefore routed to the CTO: #2066 covers
+  #2022's two sites, and `criterion_findings` stays open pending that decision.
 
 ## Decisions (lane-local)
 
-- All three post-sweep broad-except sites are narrowed, because the alert's line
-  is not readable from this session and each of the three is unsuppressed and
-  new since the previous night's count.
-- The nine older broad-except boundaries in `merge_policy.py` that the central
-  scan does not count are left as they are: outside this lane.
+- The alert's exact line is not readable from this session, so the candidates
+  are the three unsuppressed broad-except sites new since the previous night's
+  count.
+- This PR carries only the non-overlapping fix (#2647); the merge-policy fix is
+  not duplicated beside #2066.
