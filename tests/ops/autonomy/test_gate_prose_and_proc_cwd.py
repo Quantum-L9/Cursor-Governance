@@ -424,10 +424,16 @@ def _latch_block() -> str:
 def _run_latch(
     tmp_path: Path, script: str, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """Run the gate's own receipt-latch block with the real receipt writer."""
+    """Run the gate's own receipt-latch block with the real receipt writer.
+
+    ``WS`` is unset: the latch scopes failed nodes to the workspace it names (CIR-L9),
+    and a gate running these tests exports its own ``WS``, whose tree holds none of the
+    fixtures' node ids. Without a workspace the receipt keeps node-shaped ids.
+    """
     prelude = "\n".join(
         [
             "set -euo pipefail",
+            "unset WS",
             f'_GATE_FAILURE_PY="{GATE_FAILURE_PY}"',
             f'_GATE_FAILURE="{tmp_path}/gate-failure.json"',
             f'_GATE_LOG="{tmp_path}/last-gate.log"',
