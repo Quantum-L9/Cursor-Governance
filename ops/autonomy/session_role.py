@@ -559,7 +559,8 @@ def launch_delegation(
     upstream: list[dict[str, str]] | None = None,
     session_id: str | None = None,
     home: Path | None = None,
-) -> list[dict[str, str]]:
+    adoption_event: str | None = None,
+) -> list[dict[str, Any]]:
     """The ``delegation`` a CTO that reports to a master puts in its auditor's launch record.
 
     Hop 1 comes from this session's own registered role: it must be ``cto`` with a
@@ -571,10 +572,17 @@ def launch_delegation(
     record = read_role(sid, home) if sid else None
     if not record or record.get("role") != ROLE_CTO or not record.get("cto_session"):
         raise ValueError("DELEGATION_CALLER_NOT_REPORTING_CTO: register-cto --reports-to first")
-    return [
-        {"session": str(record["cto_session"]), "event_uuid": issuer_commission_event.strip()},
-        *(upstream or []),
-    ]
+    hop: dict[str, Any] = {
+        "session": str(record["cto_session"]),
+        "event_uuid": issuer_commission_event.strip(),
+    }
+    if adoption_event is not None:
+        # An adopted CTO: the operator typed the reparent in this session. The role record must
+        # say the reporting line was moved (a bound --instruction-id), never a claim from an arg.
+        if not record.get("reparented_from"):
+            raise ValueError("ADOPTION_NOT_REPARENTED: register-cto --instruction-id first")
+        hop["adoption"] = {"event_uuid": adoption_event.strip()}
+    return [hop, *(upstream or [])]
 
 
 def split_launch_record(text: str) -> tuple[dict[str, Any] | None, str, str | None]:
@@ -643,22 +651,50 @@ def _event_text(content: Any) -> str | None:
 
 def commission_event_reason(response: Any, event_uuid: str) -> str | None:
     """None when ``response`` (a get_event result) is the operator's own typed ``/lcto``."""
+    text, reason = _operator_typed_text(response, event_uuid)
+    if reason:
+        return reason
+    if not text or not _COMMISSION.search(text.strip()):
+        return f"commission event does not invoke {COMMISSION_COMMAND}"
+    return None
+
+
+def adoption_event_reason(response: Any, event_uuid: str, issuer: str) -> str | None:
+    """None when ``response`` (a get_event result of the CTO's own session) is the operator's
+    typed instruction that this session report to exactly ``issuer``.
+
+    The same typed-by-the-operator evidence as the ``/lcto`` root, with the reparent grammar
+    ``register-cto --reports-to`` is bound to (``operator_merge_instruction``)."""
+    text, reason = _operator_typed_text(response, event_uuid)
+    if reason:
+        return reason
+    import operator_merge_instruction as omi  # noqa: PLC0415 - heavy; only an adopted hop reads it
+
+    items, _notes = omi.parse_reparent_instructions(text or "")
+    if [item.get("reports_to") for item in items] != [issuer]:
+        return f"adoption event does not instruct the session to report to {issuer}"
+    return None
+
+
+def _operator_typed_text(response: Any, event_uuid: str) -> tuple[str | None, str | None]:
+    """``(text, None)`` for a get_event result that is one operator-typed message, else
+    ``(None, reason)``: the evidence every operator-rooted event shares."""
     response = _as_json(response)
     ccr = response.get("ccr") if isinstance(response, dict) else None
     ccr = ccr if isinstance(ccr, dict) else response
     data = ccr.get("data") if isinstance(ccr, dict) else None
     if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
-        return "commission result is not one server event"
+        return None, "commission result is not one server event"
     user = data[0].get("user")
     if not isinstance(user, dict):
-        return "commission result is not the named event"
+        return None, "commission result is not the named event"
     catchall = user.get("internal_anthropic_catchall")
     if not isinstance(catchall, dict) or user.get("uuid") != event_uuid:
-        return "commission result is not the named event"
+        return None, "commission result is not the named event"
     if catchall.get("text_not_typed") or catchall.get("inbound_origin") in _MACHINE_ORIGINS:
-        return "commission event was not typed by the operator"
+        return None, "commission event was not typed by the operator"
     if catchall.get("inbound_origin"):
-        return f"commission event origin {catchall['inbound_origin']!r} is not an operator's"
+        return None, f"commission event origin {catchall['inbound_origin']!r} is not an operator's"
     message = catchall.get("message")
     blocks = message.get("content") if isinstance(message, dict) else None
     tool_made = any(catchall.get(key) for key in _TOOL_RESULT_KEYS) or (
@@ -666,14 +702,12 @@ def commission_event_reason(response: Any, event_uuid: str) -> str | None:
         and any(not isinstance(b, dict) or b.get("type") != "text" for b in blocks)
     )
     if tool_made:
-        return "commission event is a tool result, not an operator's message"
+        return None, "commission event is a tool result, not an operator's message"
     platform = catchall.get("client_platform")
     if not isinstance(platform, str) or not platform.strip():
-        return "commission event carries no operator client evidence"
+        return None, "commission event carries no operator client evidence"
     text = _event_text(message.get("content")) if isinstance(message, dict) else None
-    if not text or not _COMMISSION.search(text.strip()):
-        return f"commission event does not invoke {COMMISSION_COMMAND}"
-    return None
+    return text, None
 
 
 def _transcript_tool_calls(transcript: Path, tool_name: str) -> list[tuple[Any, Any]]:
@@ -759,6 +793,11 @@ def _delegation_shape_reason(hops: Any, parent: str) -> str | None:
         if session in seen:
             return f"launch record delegation revisits session {session}"
         seen.add(session)
+        if "adoption" in hop:
+            adoption = hop["adoption"]
+            uuid = adoption.get("event_uuid") if isinstance(adoption, dict) else None
+            if not (isinstance(uuid, str) and uuid.strip()):
+                return "launch record delegation hop adoption does not name an event_uuid"
     return None
 
 
@@ -793,8 +832,36 @@ def seed_commission_event_reason(response: Any, event_uuid: str, issuer: str) ->
     return None
 
 
-def _hop_reason(transcript: Path, recipient: str, event: str, issuer: str) -> str | None:
-    """None when this host transcript proves ``issuer`` commissioned ``recipient`` by ``event``."""
+def _adoption_reason(transcript: Path, recipient: str, issuer: str, adoption_event: str) -> str:
+    """ "" when this host transcript holds the operator's typed instruction, in ``recipient``'s own
+    session, that ``recipient`` report to ``issuer``: the adoption of a CTO the issuer did not
+    launch (``register-cto --reports-to <issuer> --instruction-id <id>`` is bound to exactly
+    that typed instruction). Otherwise the first thing missing, named."""
+    reason = f"host transcript holds no get_event of {recipient}'s adoption instruction"
+    for tool_input, content in _transcript_tool_calls(transcript, ASSIGNMENT_TOOL):
+        if not isinstance(tool_input, dict) or tool_input.get("session_id") != recipient:
+            continue
+        if tool_input.get("event_uuid") != adoption_event:
+            continue
+        reason = adoption_event_reason(content, adoption_event, issuer) or ""
+        if not reason:
+            break
+    return reason
+
+
+def _hop_reason(
+    transcript: Path,
+    recipient: str,
+    event: str,
+    issuer: str,
+    adoption: dict[str, Any] | None = None,
+) -> str | None:
+    """None when this host transcript proves ``issuer`` commissioned ``recipient`` by ``event``,
+    or, for an adopted CTO, that the operator typed the instruction that it report to ``issuer``
+    (the server parent is then the original launcher's, so neither the launch seed nor the
+    server parent is the evidence)."""
+    if adoption is not None:
+        return _adoption_reason(transcript, recipient, issuer, str(adoption["event_uuid"])) or None
     seed_reason = f"host transcript holds no get_event of {recipient}'s commissioning seed"
     for tool_input, content in _transcript_tool_calls(transcript, ASSIGNMENT_TOOL):
         if not isinstance(tool_input, dict) or tool_input.get("session_id") != recipient:
@@ -834,7 +901,7 @@ def delegation_reasons(transcript: Path, commission: dict[str, Any]) -> list[str
         return [malformed]
     for index, hop in enumerate(hops, start=1):
         issuer = str(hop["session"])
-        reason = _hop_reason(transcript, recipient, event, issuer)
+        reason = _hop_reason(transcript, recipient, event, issuer, hop.get("adoption"))
         if reason:
             return [f"delegation hop {index} ({issuer} -> {recipient}): {reason}"]
         recipient, event = issuer, str(hop["event_uuid"])
