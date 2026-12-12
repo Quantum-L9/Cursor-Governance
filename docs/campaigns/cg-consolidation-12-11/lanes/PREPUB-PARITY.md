@@ -101,6 +101,14 @@ CI runs the whole test-fast for CG in practice.
   does not block the local publish, and the later phases still run; CI enforces
   FIX-FIRST at merge. A base that cannot be built or compared counts as introduced.
   This replaces "stops at the first failure" above for inherited failures only.
+  The base re-run uses HEAD's provisioned environment (the workspace `.venv`) and never
+  provisions a second one, so it compares the code change alone: a pytest phase re-runs
+  only HEAD's failing node ids at the base (1.4 s for this lane's three, against a second
+  ~17 min test-fast); another phase runs `make <phase>` there. A changed dependency
+  manifest (uv.lock, pyproject.toml, requirements*.txt, package*.json) or a failing setup
+  counts as introduced. (The first design re-provisioned an environment in the base
+  worktree; under `make pr` that setup failed and the verdict compared HEAD's failures
+  with setup output, calling inherited failures new.)
 - **Sequential, after the reader wave**: Cursor-Governance's `repo-setup` re-syncs the
   `.venv` the wave's pytest job uses, so the phases never run beside it.
 - **Receipts and latch reused**: an unchanged tree reuses the existing PASS receipt

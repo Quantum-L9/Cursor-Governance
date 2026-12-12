@@ -14,6 +14,7 @@ before a second repair publish, and the first-pass-yield measurement.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -173,8 +174,11 @@ def test_the_gate_and_outer_make_bindings_never_reach_a_phase(tmp_path: Path) ->
 
 # --- base-aware (master ruling M-BLK-CG-254) ----------------------------------
 # A git workspace whose `check` prints one line per entry of lint.txt and fails
-# when it has any, and whose `test-fast` prints a pytest FAILED line per entry of
-# tests.txt. The base commit is `main`; HEAD is a branch on top of it.
+# when it has any, and whose `test-fast` runs real pytest over tests/test_a.py and
+# tests/test_b.py; each fails when its letter is listed in the commit's "fail" set.
+# The base commit is `main`; HEAD is a branch on top of it. The base re-run uses
+# the interpreter on PATH (this test's own, which has pytest).
+_PY_DIR = str(Path(sys.executable).parent)
 
 _GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
@@ -191,8 +195,17 @@ setup validate:
 check:
 \t@cat lint.txt; test ! -s lint.txt
 test-fast:
-\t@sed 's/^/FAILED /; s/$$/ - boom/' tests.txt; test ! -s tests.txt
+\t@python3 -m pytest -q -rfE -p no:cacheprovider tests
 """
+
+
+def _write_tests(ws: Path, failing: str) -> None:
+    (ws / "tests").mkdir(exist_ok=True)
+    for letter in ("a", "b"):
+        outcome = "False" if letter in failing else "True"
+        (ws / "tests" / f"test_{letter}.py").write_text(
+            f"def test_{letter}():\n    assert {outcome}\n", encoding="utf-8"
+        )
 
 
 def _git(ws: Path, *args: str) -> None:
@@ -211,14 +224,14 @@ def _git_workspace(tmp_path: Path, base: dict[str, str], head: dict[str, str]) -
     (ws / ".l9" / "repo-workflow.json").write_text(json.dumps(contract), encoding="utf-8")
     (ws / "Makefile").write_text(_BASE_AWARE_MAKEFILE, encoding="utf-8")
     (ws / ".gitignore").write_text(".l9/autonomy/\n", encoding="utf-8")
-    for name in ("lint.txt", "tests.txt"):
-        (ws / name).write_text(base.get(name, ""), encoding="utf-8")
+    (ws / "lint.txt").write_text(base.get("lint.txt", ""), encoding="utf-8")
+    _write_tests(ws, base.get("fail", ""))
     _git(ws, "init", "-q", "-b", "main")
     _git(ws, "add", "-A")
     _git(ws, "commit", "-q", "-m", "base")
     _git(ws, "switch", "-q", "-c", "feature")
-    for name in ("lint.txt", "tests.txt"):
-        (ws / name).write_text(head.get(name, ""), encoding="utf-8")
+    (ws / "lint.txt").write_text(head.get("lint.txt", ""), encoding="utf-8")
+    _write_tests(ws, head.get("fail", ""))
     _git(ws, "commit", "-q", "--allow-empty", "-am", "head")
     return ws
 
@@ -240,7 +253,7 @@ def _run_git(ws: Path) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
-        env={"PATH": "/usr/bin:/bin", **_GIT_ENV},
+        env={"PATH": f"{_PY_DIR}:/usr/bin:/bin", **_GIT_ENV},
     )
 
 
@@ -295,22 +308,37 @@ def test_a_base_failure_plus_a_new_one_blocks_and_names_the_new_one(tmp_path: Pa
 
 
 @pytest.mark.parametrize(
-    ("base_tests", "head_tests", "blocks"),
+    ("base_fail", "head_fail", "blocks"),
     [
-        ("tests/test_a.py::t\n", "tests/test_a.py::t\n", False),
-        ("tests/test_a.py::t\n", "tests/test_a.py::t\ntests/test_b.py::u\n", True),
-        ("", "tests/test_a.py::t\n", True),
+        ("a", "a", False),
+        ("a", "ab", True),
+        ("", "a", True),
     ],
 )
-def test_pytest_phases_compare_failing_node_ids(
-    tmp_path: Path, base_tests: str, head_tests: str, blocks: bool
+def test_pytest_phases_rerun_only_the_failing_node_ids_at_the_base(
+    tmp_path: Path, base_fail: str, head_fail: str, blocks: bool
 ) -> None:
-    ws = _git_workspace(tmp_path, base={"tests.txt": base_tests}, head={"tests.txt": head_tests})
+    ws = _git_workspace(tmp_path, base={"fail": base_fail}, head={"fail": head_fail})
     proc = _run_git(ws)
     assert (proc.returncode != 0) is blocks, proc.stdout + proc.stderr
+    base_log = (ws / ".l9" / "pr" / "core-phase-base-test-fast.log").read_text()
+    # Only HEAD's failing node ids ran at the base, never the whole suite.
+    ran = sum(int(n) for n in re.findall(r"(\d+) (?:failed|passed)", base_log))
+    assert ran == len(head_fail), base_log
     if not blocks:
         assert "BASE-RED: core phase 'test-fast'" in proc.stdout
-        assert "FAILED tests/test_a.py::t" in proc.stdout
+        assert "FAILED tests/test_a.py::test_a" in proc.stdout
+
+
+def test_changed_dependency_manifests_make_the_base_incomparable(tmp_path: Path) -> None:
+    ws = _git_workspace(tmp_path, base={"lint.txt": "x\n"}, head={"lint.txt": "x\n"})
+    (ws / "uv.lock").write_text("changed\n", encoding="utf-8")
+    _git(ws, "add", "uv.lock")
+    _git(ws, "commit", "-q", "-m", "deps")
+    proc = _run_git(ws)
+    assert proc.returncode != 0, proc.stdout
+    assert "dependency manifests changed since the base" in proc.stdout
+    assert "BASE-RED" not in proc.stdout
 
 
 def test_the_stage_runs_after_the_reader_wave_and_is_timed() -> None:

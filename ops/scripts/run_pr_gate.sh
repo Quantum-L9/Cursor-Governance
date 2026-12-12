@@ -1155,8 +1155,13 @@ _gate_run_security() {
 # does not block the local publish, and the later phases still run, because CI
 # enforces FIX-FIRST at merge. "Present at the base" is exact: for a pytest
 # phase, every failing node id at HEAD also fails at the base; for any other
-# phase, every failure line at HEAD also appears at the base. A base that
-# cannot be built or compared counts as introduced (fail closed).
+# phase, every failure line at HEAD also appears at the base. The base re-run
+# uses HEAD's already provisioned environment (the workspace .venv) and never
+# provisions a second one, so it compares the code change alone; a pytest phase
+# re-runs only HEAD's failing node ids. When a dependency manifest differs
+# between base and HEAD one environment cannot stand for both, and a failing
+# setup has no environment at all: both count as introduced, as does a base
+# that cannot be checked out or compared (fail closed).
 # >>> core-phases (executed alone by tests/ops/scripts/test_pr_gate_core_phases.py)
 _core_phases_for() {
   local contract="$1" facade
@@ -1202,17 +1207,44 @@ _core_failure_inherited() {
     echo "core phase '$phase': no merge base with ${PR_BASE:-origin/main}; treated as introduced"
     return 1
   }
+  if [[ "$phase" == "setup" ]]; then
+    echo "core phase 'setup': a failing setup leaves no environment to compare in; treated as introduced"
+    return 1
+  fi
+  local manifests
+  manifests="$(git -C "$WS" diff --name-only "$base" HEAD -- uv.lock pyproject.toml \
+    'requirements*.txt' package.json package-lock.json 2>/dev/null)"
+  if [[ -n "$manifests" ]]; then
+    echo "core phase '$phase': dependency manifests changed since the base" \
+      "($(printf '%s' "$manifests" | tr '\n' ' ')); one environment cannot stand for both;" \
+      "treated as introduced"
+    return 1
+  fi
   tmp="$(mktemp -d)/base"
   base_log="$(mktemp)"
   if ! git -C "$WS" worktree add --detach --quiet "$tmp" "$base" >/dev/null 2>&1; then
     echo "core phase '$phase': base worktree at ${base:0:12} not created; treated as introduced"
     return 1
   fi
-  if [[ "$phase" != "setup" ]]; then
-    _core_make "$tmp" setup >"$base_log" 2>&1 || rc=$?
+  local env_path="${_GATE_ORIG_PATH:-$PATH}" py="python3" nodes line
+  if [[ -x "$WS/.venv/bin/python" ]]; then
+    env_path="$WS/.venv/bin:$env_path"
+    py="$WS/.venv/bin/python"
   fi
-  if [[ "$rc" -eq 0 ]]; then
-    _core_make "$tmp" "$phase" >"$base_log" 2>&1 || rc=$?
+  nodes="$(grep -E '^(FAILED|ERROR) ' "$head_log" | sed -E 's/^(FAILED|ERROR) //; s/ - .*$//' \
+    | LC_ALL=C sort -u)"
+  if [[ -n "$nodes" ]]; then
+    # Only HEAD's failing node ids, at the base, in HEAD's environment.
+    local node_args=()
+    while IFS= read -r line; do node_args+=("$line"); done <<<"$nodes"
+    (cd "$tmp" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u UV_PROJECT_ENVIRONMENT \
+      -u UV_LOCKED PATH="$env_path" PYTHONPATH="$tmp" TESTING=true \
+      "$py" -m pytest -q -p no:cacheprovider -rfE -- "${node_args[@]}") >"$base_log" 2>&1 \
+      || rc=$?
+  else
+    (cd "$tmp" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u UV_PROJECT_ENVIRONMENT \
+      -u UV_LOCKED -u VIRTUAL_ENV PATH="$env_path" PYTHON="$py" \
+      make --no-print-directory "$phase") >"$base_log" 2>&1 || rc=$?
   fi
   introduced="$(LC_ALL=C comm -23 <(_core_failure_signature "$head_log" "$WS") \
     <(_core_failure_signature "$base_log" "$tmp"))"
