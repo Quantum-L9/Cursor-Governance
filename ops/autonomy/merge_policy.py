@@ -347,6 +347,27 @@ def pure_merge_carry(
     return None, f"{why}; {chain_why}"
 
 
+def _malformed_verdict_at(
+    verdict_client: audit_verdict.VerdictClient, repo: str, pr: int, head: str
+) -> bool:
+    """True when a verdict comment names ``repo#pr@head`` but does not parse (PR audit F01).
+
+    Uses ``audit_verdict``'s own recogniser and parser, so "malformed" means exactly what it
+    means to ``verify``. An unreadable comment list is treated as malformed: unknown is never an
+    absent verdict the walk may pass over.
+    """
+    try:
+        comments = list(verdict_client.issue_comments(repo, pr))
+    except Exception:  # noqa: BLE001 - unreadable is unresolved, never absent
+        return True
+    return any(
+        audit_verdict.is_verdict_comment(comment)
+        and isinstance(audit_verdict.parse_comment(comment), audit_verdict.Refusal)
+        and audit_verdict._names_head(comment, repo, pr, head)  # noqa: SLF001 - same plane
+        for comment in comments
+    )
+
+
 def base_merge_chain_carry(
     repo: str,
     pr: int,
@@ -387,9 +408,20 @@ def base_merge_chain_carry(
             if not isinstance(found, audit_verdict.Refusal):
                 record = found
                 break
+            if found.reason == audit_verdict.VERDICT_MISSING and _malformed_verdict_at(
+                verdict_client, repo, pr, first
+            ):
+                # PR audit F01: verify() reports a head whose only verdict is malformed as
+                # VERDICT_MISSING (its established contract); for the walk that verdict is
+                # unresolved, not absent.
+                found = audit_verdict.Refusal(
+                    audit_verdict.VERDICT_MALFORMED_AT_HEAD,
+                    f"the only verdict at {first} does not parse",
+                )
             if found.reason != audit_verdict.VERDICT_MISSING:
-                # A FAIL, a contradiction or an unverifiable verdict at an intermediate head is
-                # an unresolved audit: never walk past it to an older PASS.
+                # A FAIL, a contradiction, a malformed or an unverifiable verdict at an
+                # intermediate head is an unresolved audit: only a genuinely absent verdict lets
+                # the walk continue to an older PASS.
                 return None, (
                     f"chain: intermediate head {first} has an audit refusal "
                     f"({found.reason}); an older PASS is not carried past it"

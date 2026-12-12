@@ -1032,3 +1032,46 @@ def test_a_fail_at_an_intermediate_head_stops_the_chain() -> None:
         merge_facts=FakeChainFacts(),  # type: ignore[arg-type]
     )
     assert not result.met and result.carried_from is None
+
+
+def test_a_malformed_verdict_at_an_intermediate_head_stops_the_chain() -> None:
+    # PR audit F01: PASS at EARLIER, then a base merge MID whose only verdict is MALFORMED (a
+    # verdict line naming MID whose body does not parse), then another base merge. A malformed
+    # verdict is an unresolved audit, not an absent one: the older PASS is never carried past it.
+    malformed = _verdict(MID, comment_id=11)
+    malformed["body"] += f"\nRequired CI at {MID}: 1/1 success"  # a second CI line: malformed
+    verdicts = FakeVerdicts([_verdict(EARLIER), malformed])
+    record, why = merge_policy.pure_merge_carry(
+        REPO,
+        PR,
+        LIVE,
+        verdict_client=verdicts,
+        merge_facts=FakeChainFacts(),  # type: ignore[arg-type]
+    )
+    assert record is None
+    assert f"intermediate head {MID} has an audit refusal" in why
+    assert "VERDICT_MALFORMED_AT_HEAD" in why
+    result = merge_policy.evaluate(
+        REPO,
+        PR,
+        LIVE,
+        verdict_client=verdicts,
+        checks_client=FakeChecks(),
+        merge_facts=FakeChainFacts(),  # type: ignore[arg-type]
+    )
+    assert not result.met and result.carried_from is None
+
+
+def test_an_absent_intermediate_verdict_still_continues_the_chain() -> None:
+    # The complement of F01: a malformed verdict about ANOTHER head does not stop the walk past
+    # an intermediate head that has no verdict at all.
+    other = _verdict(BASE_ONE, comment_id=12)
+    other["body"] += f"\nRequired CI at {BASE_ONE}: 1/1 success"
+    record, why = merge_policy.pure_merge_carry(
+        REPO,
+        PR,
+        LIVE,
+        verdict_client=FakeVerdicts([_verdict(EARLIER), other]),
+        merge_facts=FakeChainFacts(),  # type: ignore[arg-type]
+    )
+    assert record is not None and record.head_sha == EARLIER, why
