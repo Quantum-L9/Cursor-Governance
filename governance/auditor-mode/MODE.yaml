@@ -15,7 +15,7 @@ canonical: true
 organization_policy:
   binding: governance/authority-bindings/org-invariants.yaml
   role: auditor
-  separate_from: l9.projection/cursor-governance-operating-plane@2
+  separate_from: l9.projection/cursor-governance-operating-plane@3
   # The governing law and contract of an independent audit, as Quantum-L9/.github v3.46.0
   # (ADR-043) admitted them. Both arrive through l9.projection/auditor-execution@1; this
   # contract names them and authors neither.
@@ -35,7 +35,7 @@ intended_consumer:
     profile on 2026-12-02 (merged as acbd296).
   depends_on_skill: false
   not: >-
-    the default operating plane (l9.projection/cursor-governance-operating-plane@2), which
+    the default operating plane (l9.projection/cursor-governance-operating-plane@3), which
     SessionStart already binds in every session, and not coding-agent mode: an auditor does
     not produce the change it audits
 activation:

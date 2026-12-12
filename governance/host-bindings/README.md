@@ -9,7 +9,7 @@ or opt-in. The binding changes what a session reads, never what it may do.
 | `cursor.yaml` | Cursor | the operating plane, plus the canonical Cursor domain set (`l9.domain-consumer-binding/cursor@1`) |
 | `claude-code.yaml` | Claude Code (both surfaces: CLI and web) | the operating plane, plus the coding-agent execution projection (`l9.projection/coding-agent-execution@1`) |
 
-The operating plane is `l9.projection/cursor-governance-operating-plane@2`. Everything
+The operating plane is `l9.projection/cursor-governance-operating-plane@3`. Everything
 else is bound only by hand, per session: `/coding-agent`, `/lcto`, `/architect`,
 `/planner` (each contract's `session_start.manual_bindings`).
 
