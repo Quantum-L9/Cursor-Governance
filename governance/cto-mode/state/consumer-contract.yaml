@@ -1,0 +1,78 @@
+schema: l9.cto-state-consumer/v1
+grants_permission: false
+description: >-
+  Cursor-Governance consumer contract for CTO campaign state persisted in l9-state
+  (lane CTO-STATE-BACKEND, master M-ASN-CG-36; operator, in the master session: "Now we
+  need state to close the persistence and continuity loop"). Cursor-Governance owns the
+  meaning of these record kinds; l9-state owns the mechanics (revisions, digests, fencing,
+  journal, cursors, retention). Nothing here adds State semantics: every operation below is
+  an existing l9-state v1.0 action reached through StateClient over Gate and TransportPacket.
+authority:
+  meaning: Quantum-L9/Cursor-Governance (governance/cto-mode/)
+  mechanics: Quantum-L9/l9-state (contracts/STATE_OPERATION_SEMANTICS.yaml, src/l9_state/models.py)
+  activation: >-
+    Live use waits on State's CONSUMER-CONTINUITY row: the schemas and retention policy
+    below must be admitted in State's catalog for this consumer. Until then the backend
+    reports state unavailable and falls back (see fallback).
+transport:
+  client: l9_state.client.StateClient
+  route: Gate (constellation_node_sdk GateClient) with TransportPacket payloads only
+  forbidden:
+    - a direct State URL or a State host in Cursor-Governance configuration
+    - peer routing to another node
+    - mutation in place; every change is a new revision (state.transition)
+    - state.create for a message or a decision (they live inside an aggregate)
+contract_version: "1.0"
+record_kinds:
+  campaign:
+    meaning: one CTO campaign; its CTO session, adoption, repos, pool members and decisions
+    object_id: campaign
+    scope_ref: "l9.cto.campaign/<campaign>"
+    schema_ref: governance/cto-mode/state/schemas/campaign-aggregate.schema.json
+    contains: [pool_member, decision]
+  lane:
+    meaning: one lane of a campaign; builder, lane state, PRs and heads, blocker owner
+    object_id: "lane.<lane>"
+    scope_ref: "l9.cto.campaign/<campaign>"
+    schema_ref: governance/cto-mode/state/schemas/lane-aggregate.schema.json
+  pool_member:
+    meaning: a pool session and its state; lives inside the campaign aggregate (pool[])
+  decision:
+    meaning: an operator decision and its answer; lives inside the campaign aggregate (decisions[])
+  message:
+    meaning: >-
+      a CTO send (ANSWER, DIRECTIVE, ASSIGN, ...) and its acknowledgement; lives inside the
+      receiving session's inbox aggregate (messages[]), never as its own state.create
+    object_id: inbox
+    scope_ref: "l9.cto.inbox/<session>"
+    schema_ref: governance/cto-mode/state/schemas/inbox-aggregate.schema.json
+mutation:
+  create: state.create once per aggregate (campaign, each lane, each session inbox)
+  change: >-
+    state.transition with expected_revision and expected_state_digest from the last read,
+    full replacement of the payload, a transition_label naming the ledger command, and an
+    operation_id that is the idempotency key of that change. A conflict is re-read and
+    re-derived, never forced.
+  fencing: >-
+    a lane's builder takes state.claim on its lane aggregate; claim_id + fencing_token
+    accompany every transition it makes. fencing_token is monotonic per StateKey; a stale
+    holder's transition is refused with CLAIM_STALE_FENCE. These claims replace the
+    GitHub-comment lane claims (ops/autonomy/cto_claims.py) once State is live.
+inbox:
+  scope: one event scope per session inbox ("l9.cto.inbox/<session>")
+  read: >-
+    state.events with consumer_ref = the reading session's consumer principal; every event
+    is followed by state.get of its state_ref, because events carry no payload
+  checkpoint: >-
+    state.ack of next_cursor after the messages are handled; resume reads from that per-session
+    checkpoint as the same consumer principal. coverage resync_required means re-read the
+    inbox aggregate in full, never skip.
+  successor: >-
+    a successor CTO on a different account reads another principal's inbox only through
+    ScopeAuthorizationPort delegation (on_behalf_of_ref + delegation_evidence_refs). Consumer
+    requirement on State: admit that delegation for the l9.cto.inbox scopes.
+fallback:
+  order: [state, memory, local]
+  memory: newest agent-lane cto-state record per topic (ops/autonomy/cto_memory_snapshot.py)
+  local: .l9/cto-mode/ (campaign.json, decisions.json, sends.json) stays as a cache
+  reporting: every tick names the backend in use and why each earlier one was skipped; never silent

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9/cto-state-campaign/v1",
+  "title": "L9 CTO campaign aggregate (l9-state payload) v1",
+  "description": "The StateRecord payload of one CTO campaign (object_id \"campaign\" in scope l9.cto.campaign/<campaign>). Pool members and decisions live inside it; every change is a fenced, full-replacement state.transition. Meaning is Cursor-Governance's (governance/cto-mode/state/consumer-contract.yaml); it grants no permission.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "campaign", "cto_session", "repos", "pool", "decisions", "grants_permission"],
+  "properties": {
+    "kind": { "const": "cto.campaign" },
+    "grants_permission": { "const": false },
+    "campaign": { "type": "string", "minLength": 1 },
+    "cto_session": { "type": "string", "minLength": 1 },
+    "adopted_from": { "type": ["string", "null"] },
+    "repos": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" }
+    },
+    "pool": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["agent", "session", "lane", "state", "prs"],
+        "properties": {
+          "agent": { "type": "string", "minLength": 1 },
+          "session": { "type": "string" },
+          "lane": { "type": ["string", "null"] },
+          "state": { "type": "string", "minLength": 1 },
+          "prs": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+          "repo": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "state", "question"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "state": { "enum": ["pending", "answered", "superseded", "retracted"] },
+          "question": { "type": "string" },
+          "answer": { "type": ["string", "null"] },
+          "note": { "type": ["string", "null"] },
+          "answered_at": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}
