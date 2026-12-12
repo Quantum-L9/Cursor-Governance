@@ -1,0 +1,17 @@
+{
+  "schema": "l9.cto-grants/v1",
+  "campaign": "cg-consolidation-12-11",
+  "grants": [
+    {
+      "grantor": "session_017xwbxvJ7QdzetnFhzKPGCJ",
+      "grantee": "session_017xwbxy6WF4oQzZBtBMMUF7",
+      "granted_at": "2026-12-12T03:25:00Z",
+      "paths": [
+        "ops/autonomy/cto_state_backend.py",
+        "ops/autonomy/cto_campaign.py",
+        "tests/ops/autonomy/test_cto_state_*.py",
+        "tests/ops/autonomy/fixtures/l9_state_contract/**"
+      ]
+    }
+  ]
+}
