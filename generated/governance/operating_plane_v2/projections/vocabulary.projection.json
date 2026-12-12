@@ -40,6 +40,10 @@
         ],
         "semantic_class": "execution_policy"
       },
+      "bounded_replanning": {
+        "definition": "Evidence-based adjustment of unresolved future execution work within an unchanged authorized objective, constraints, permissions, and acceptance obligations, without rewriting historical evidence or assuming a new governing authority.",
+        "semantic_class": "semantic_concept"
+      },
       "capability": {
         "authority_rule": "Capability identity and functional ability do not grant governing authority, and provider realization does not transfer semantic ownership.\n",
         "definition": "A stable provider-independent semantic function identity with an explicit semantic owner, semantic scope, effect class, requirements, and applicable authorization requirements. Declaration, admission, availability, authorization, and invocability remain distinct dimensions.\n",
@@ -62,6 +66,11 @@
         ],
         "semantic_class": "semantic_interface"
       },
+      "decision_resolution_class": {
+        "definition": "Classification of a decision by the authoritative basis and boundary of its resolution. The classes distinguish evidence-determined, policy-determined, bounded realization choice, authority-reserved, and unresolved-required-input decisions. Classification directs the appropriate resolution or escalation path. It does not create authority, capability availability, or missing evidence.",
+        "question": "Can this decision be resolved under existing authority, or is a new governing decision required?",
+        "semantic_class": "semantic_concept"
+      },
       "invariant": {
         "authority_rule": "An invariant is authoritative only when admitted by its semantic owner.\n",
         "definition": "A property that must remain true across all admissible states, implementations, transitions, or representations within its scope.\n",
@@ -70,6 +79,11 @@
         ],
         "question": "What must always remain true?",
         "semantic_class": "semantic_constraint"
+      },
+      "material_decision_escalation": {
+        "definition": "A request for a governing decision concerning an exact unresolved material question that cannot be settled within current authority and evidence. It identifies the affected subject, evidence, decision owner or unresolved ownership, blocked dependencies, and the boundary requiring resolution. It is distinct from an operational notification, routine progress report, or implementation preference.",
+        "question": "What exact decision requires whose authority, and which work is actually blocked?",
+        "semantic_class": "semantic_concept"
       },
       "packet": {
         "definition": "A bounded transferable unit containing semantic payload plus the metadata required for its declared L9 operation or workflow.\n",
@@ -130,10 +144,10 @@
       }
     }
   },
-  "projection_digest": "sha256:438d60db9e0f861c2c316e2b3a27bea016658b2c5bac61915d28f30432d1df79",
-  "projection_profile_digest": "sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8",
-  "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@2",
+  "projection_digest": "sha256:6d923e533ba30c7097c3987e793a1ed3dcac3e8bee21e0b538e6b1534b8e49ed",
+  "projection_profile_digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
+  "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@3",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
+  "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
   "source_ref": "l9.source/vocabulary@1"
 }
