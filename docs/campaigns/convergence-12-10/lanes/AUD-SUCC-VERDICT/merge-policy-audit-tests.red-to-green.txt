@@ -1,0 +1,92 @@
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_base_block_the_pr_disables_is_refused
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_disabled_audit_block_is_refused[\\nconst skip = true;\\nvoid test("AUDIT-1", { skip }, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_disabled_audit_block_is_refused[\\ndescribe.skip("AUDIT-1", () => {\\n  test("inner", () => {});\\n});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_disabled_audit_block_is_refused[\\nfor (const name of ["a", "b"]) {\\n  test(name, { skip: name }, () => {});\\n}\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_disabled_audit_block_is_refused[\\ntest\\n  .skip("AUDIT-1", () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_disabled_audit_block_is_refused[\\nvoid test("AUDIT-1", (t) => {\\n  t.skip();\\n});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_disabled_audit_block_is_refused[\\nvoid test("AUDIT-1", async (context) => {\\n  context.todo("x");\\n});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_disabled_audit_block_is_refused[\\nvoid test("AUDIT-1", { todo: "later" }, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_file_a_literal_node_test_recipe_line_names_is_collected
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_file_new_at_the_head_is_scanned_whole
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_file_not_in_the_recipe_stays_uncollected
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_foreign_todo_beside_an_enabled_audit_block_holds
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_foreign_todo_the_pr_changes_is_in_scope
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_keyword_or_marker_selection_in_addopts_refuses[-k 'not widget']
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_keyword_or_marker_selection_in_addopts_refuses[-knot_widget]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_keyword_or_marker_selection_in_addopts_refuses[-m slow]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_keyword_or_marker_selection_in_addopts_refuses[-mslow]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_later_plain_pass_does_not_launder_a_superseded_fail
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_non_pyproject_configuration_in_force_refuses[.pytest.ini-[pytest]\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_non_pyproject_configuration_in_force_refuses[pytest.ini-[pytest]\\naddopts = --ignore=tests/ops/autonomy/test_widget_audit.py\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_non_pyproject_configuration_in_force_refuses[pytest.ini-]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_non_pyproject_configuration_in_force_refuses[setup.cfg-[tool:pytest]\\naddopts = -q\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_non_pyproject_configuration_in_force_refuses[tox.ini-[pytest]\\naddopts = -q\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_non_test_file_name_is_uncollected
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_norecursedirs_directory_is_uncollected
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_pass_that_supersedes_a_fail_is_not_ready
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_pass_with_no_audit_tests_reads_no_tree
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_pyproject_table_outranks_tox_and_setup_cfg
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skip_or_xfail_marker_in_the_file_refuses[__test__ = False\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skip_or_xfail_marker_in_the_file_refuses[import pytest\\n\\n@pytest.mark.skip(reason='later')\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skip_or_xfail_marker_in_the_file_refuses[import pytest\\n\\npytest.skip('off', allow_module_level=True)\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skip_or_xfail_marker_in_the_file_refuses[import pytest\\n\\npytestmark = pytest.mark.xfail(strict=False)\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skip_or_xfail_marker_in_the_file_refuses[import unittest\\n\\n@unittest.skip('off')\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skipped_node_test_is_disabled[const skip = true;\\ntest('widget', { skip }, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skipped_node_test_is_disabled[const todo = 'later';\\ntest('widget', { timeout: 5, todo }, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skipped_node_test_is_disabled[describe.todo('widget');\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skipped_node_test_is_disabled[test('widget', (t) => {\\n  t.skip('later');\\n});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skipped_node_test_is_disabled[test('widget', (t) => {\\n  t.skip();\\n});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skipped_node_test_is_disabled[test('widget', async (context) => {\\n  context.todo();\\n});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skipped_node_test_is_disabled[test('widget', { skip: 'reason' }, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skipped_node_test_is_disabled[test('widget', { skip: true }, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skipped_node_test_is_disabled[test('widget', { todo:true }, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_a_skipped_node_test_is_disabled[test.skip('widget', () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_absent_at_head_refuses
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_explicitly_enabled_node_test_holds[test('widget', { skip: false }, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_explicitly_enabled_node_test_holds[test('widget', { skip: false, timeout: 5 }, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_explicitly_enabled_node_test_holds[test('widget', { todo: false }, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_explicitly_enabled_node_test_holds[test('widget', {\\n  skip:   false,\\n  todo:false,\\n}, () => {});\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unlocatable_base_or_merge_base_falls_back_to_the_whole_file
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unlocatable_block_falls_back_to_the_whole_file[import test from 'node:test';\\nimport assert from 'node:assert/strict';\\n\\nvoid test("another lane's open finding", {\\n  todo: "C11-L7-F04: an open finding witness, already on the base branch",\\n}, () => {\\n  assert.ok(true);\\n});\\n\\nvoid test("AUDIT-1: the audit criterion", () => {\\n  assert.equal(1 + 1, 2);\\n});\\nconst note = `open\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unlocatable_block_falls_back_to_the_whole_file[import test from 'node:test';\\nimport assert from 'node:assert/strict';\\n\\nvoid test("another lane's open finding", {\\n  todo: "C11-L7-F04: an open finding witness, already on the base branch",\\n}, () => {\\n  assert.ok(true);\\n});\\n\\nvoid test("AUDIT-1: the audit criterion", () => {\\n  assert.equal(1 + 1, 2);\\n});\\nvoid test('x', () => {\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unparseable_configuration_refuses
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unparseable_conftest_refuses
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[$(NODE) --test {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node --test $(TESTS) {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node --test 'unterminated {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node --test --test-name-pattern=widget {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node --test --test-only {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node --test --test-shard=1/2 {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node --test --unknown-flag {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node --test tests/unit {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node --test tests/unit/*.test.ts {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node --test {f} && true]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node --test {f} | tee log]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[node {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unprovable_recipe_line_fails_closed[npx node --test {f}]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unreadable_tree_refuses
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_an_unrelated_conftest_ignore_does_not_refuse
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_aud_1718_a_base_disabling_option_applied_by_pr_code_is_refused[base-helper-returns-skip]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_aud_1718_a_base_disabling_option_applied_by_pr_code_is_refused[base-object-carries-todo]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_aud_1718_a_pr_reference_to_a_base_disabling_option_on_an_audit_block_is_refused
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_aud_1732_a_base_disabling_binding_in_any_declaration_form_is_refused[arrow-split-at-newline]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_aud_1732_a_base_disabling_binding_in_any_declaration_form_is_refused[destructuring]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_aud_1732_a_base_disabling_binding_in_any_declaration_form_is_refused[second-declarator]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_aud_1732_a_spread_of_a_base_disabling_object_is_refused
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_builder_disables_collection_through_pytest_options[--deselect tests/ops/autonomy/test_widget_audit.py::test_widget]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_builder_disables_collection_through_pytest_options[--ignore tests/ops/autonomy]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_builder_disables_collection_through_pytest_options[--ignore-glob=tests/ops/*/test_*_audit.py]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_builder_disables_collection_through_pytest_options[--ignore=tests/ops/autonomy/test_widget_audit.py]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_builder_keeps_bytes_but_disables_collection_in_a_conftest[conftest.py-collect_ignore = ["tests/ops/autonomy/test_widget_audit.py"]\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_builder_keeps_bytes_but_disables_collection_in_a_conftest[conftest.py-def pytest_ignore_collect(collection_path):\\n    return True\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_builder_keeps_bytes_but_disables_collection_in_a_conftest[tests/conftest.py-collect_ignore_glob = ["ops/*/test_*_audit.py"]\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_builder_keeps_bytes_but_disables_collection_in_a_conftest[tests/ops/autonomy/conftest.py-collect_ignore = ["test_widget_audit.py"]\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_builder_keeps_bytes_but_disables_collection_in_a_conftest[tests/ops/autonomy/conftest.py-def pytest_collection_modifyitems(items):\\n    items[:] = []\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_builder_keeps_bytes_but_disables_collection_in_a_conftest[tests/ops/conftest.py-collect_ignore = []\\ncollect_ignore.append("autonomy")\\n]
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_byte_changed_refuses
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_ready_when_every_named_audit_test_holds
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_the_finding_names_its_scope
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_the_repo_test_fast_paths_variable_is_unchanged
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_the_verdict_client_reads_the_tree_when_no_tree_client_is_given
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_tox_and_setup_cfg_without_a_pytest_section_are_not_the_configuration
+tests/ops/autonomy/test_merge_policy_audit_tests.py::test_uncollected_by_required_ci_refuses

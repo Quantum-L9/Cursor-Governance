@@ -81,7 +81,8 @@ def test_child_prompt_tells_the_child_to_register_and_pins_no_remediation() -> N
 
     text = projection_mode.render_child_prompt(cto_mode.load_contract(), "session_cto_z")
     assert 'session_role.py" register-child --cto-session session_cto_z' in text
-    assert "PR_REMEDIATE=0" in text
+    assert "PR_REMEDIATE=1 make pr" in text
+    assert "PR_REMEDIATE=0" not in text
     assert text.index("ROLE REGISTRATION") < text.index("coding_agent_mode.py")
 
 
