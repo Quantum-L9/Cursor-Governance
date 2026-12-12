@@ -49,6 +49,13 @@ green.
 6. **Scope kept on the registry.** `release --superseded-by` (a cross-campaign supersession)
    and `check` (overlap with other campaigns' lanes) stay on the registry comment: State's
    consumer has no cross-scope listing, and the registry remains the cross-campaign index.
-   With the switch on, `release --superseded-by` is refused with that reason.
+   With the switch on, `release --superseded-by` is refused with that reason. So that `check`
+   still sees a State-held claim (Codex review on #2057), a committed State `register` or
+   `release` is mirrored onto the registry comment as the index. State holds the fenced
+   claim; the comment is its projection. A registry failure does not undo the State write and
+   is reported as `registry_error`.
+8. **Fenced on the read.** A claim write is fenced on the read it was derived from (`put`
+   with `current=`), so a tick that wrote the lane in between gets the claim command a
+   `REVISION_CONFLICT`, never an overwrite of the tick's fields (Codex review on #2057).
 7. **New CLI.** `cto_claims.py renew --repo R --campaign C --cto-session S --lane L` renews the
    held claim. With the switch off it is refused.

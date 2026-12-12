@@ -258,6 +258,39 @@ def test_a_supersession_release_stays_on_the_registry(
         )
 
 
+class _TickBetween(backend.CtoStateStore):
+    """Lets a campaign tick write the lane right after the claim command reads it."""
+
+    def __init__(self, port: Any, tick: Any, after_reads: int) -> None:
+        super().__init__(port)
+        self.tick, self.left = tick, after_reads
+
+    def read(self, scope: str, object_id: str) -> dict[str, Any] | None:
+        found = super().read(scope, object_id)
+        self.left -= 1
+        if self.left == 0:
+            self.tick()
+        return found
+
+
+def test_a_claim_write_is_fenced_on_the_read_it_was_derived_from(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _register(store, tmp_path)
+    held = backend.held_lanes(tmp_path, CAMPAIGN)
+    choice = backend.BackendChoice("state", [], store)
+
+    def tick() -> None:
+        assert backend.sync_campaign(choice, CONTRACT.CAMPAIGN, CONTRACT._ledger(), held=held) == []
+
+    racing = _TickBetween(state, tick, after_reads=2)  # _hold_lane's read, then register's read
+    with pytest.raises(cto_claims.ClaimsError, match="REVISION_CONFLICT"):
+        _register(racing, tmp_path, paths=["ops/late.py"])
+    payload = _lane(state)
+    assert payload["state"] == "working"  # the tick's write survives
+    assert payload["claim"]["paths"] == ["ops/x.py"]  # nothing overwritten by the older read
+
+
 # ------------------------------------------------------------------ the tick keeps claims
 
 
@@ -364,8 +397,11 @@ def test_switch_on_claims_through_state_and_names_the_backend(
     assert code == 0
     assert result["backend"] == "STATE_BACKEND state"
     assert result["fencing_token"] == 1
-    assert rest.calls == []  # State replaces the registry comment
     assert _lane(state)["claim"]["paths"] == ["ops/x.py"]
+    # State holds the fenced claim; the registry comment stays the cross-campaign index.
+    (doc,) = rest.docs()
+    assert doc["lanes"] == [{"lane": "L1", "paths": ["ops/x.py"], "pr": None, "state": "planned"}]
+    assert result["registry"]["comment_id"]
 
     renew = ["renew", "--repo", REPO, "--campaign", CAMPAIGN, "--cto-session", CTO, "--lane", "L1"]
     code, renewed = _main(renew, rest, capsys)
@@ -387,6 +423,52 @@ def test_switch_on_claims_through_state_and_names_the_backend(
     code, released = _main(release, rest, capsys)
     assert code == 0 and released["released"] == ["L1"]
     assert (SCOPE, "lane.L1") not in state.claims
+    assert released["registry"]["released"] == ["L1"]
+    (doc,) = rest.docs()
+    assert doc["lanes"][0]["state"] == "released"
+    assert doc["lanes"][0]["stood_down"] == STOOD_DOWN
+
+
+def test_a_state_claim_is_visible_to_another_campaigns_overlap_check(
+    state: PublishedContractState,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", lambda _tenant: state)
+    rest = FakeRest()
+    assert _main(REGISTER, rest, capsys)[0] == 0
+
+    other = cto_claims.check(
+        rest,
+        repo=REPO,
+        paths=["ops/x.py"],
+        campaign="c2",
+        open_prs=lambda _repo: [],
+        ownership=REGISTRY.OWNERSHIP,
+    )
+    assert other["status"] == "overlap"
+
+
+def test_a_registry_failure_after_a_state_write_is_reported_not_hidden(
+    state: PublishedContractState,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise cto_claims.ClaimsError("registry unreachable")
+
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", lambda _tenant: state)
+    monkeypatch.setattr(cto_claims, "register", broken)
+    code, result = _main(REGISTER, FakeRest(), capsys)
+    assert code == 0  # State committed the claim
+    assert result["registry_error"] == "registry unreachable"
+    assert _lane(state)["claim"]["paths"] == ["ops/x.py"]
 
 
 def test_switch_on_reports_a_refusal_with_its_backend(

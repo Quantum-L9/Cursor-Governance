@@ -722,8 +722,14 @@ def _fenced_put(
     payload: dict[str, Any],
     held: Mapping[str, Any],
     label: str,
+    current: Mapping[str, Any],
 ) -> Any:
-    outcome = store.put(scope, object_id, "lane", payload, label=label, claim=held)
+    """Write ``payload`` fenced by the claim AND by ``current``, the read it was derived from.
+
+    Fencing on ``current`` (not a fresh read) is what makes a concurrent tick's write a
+    ``REVISION_CONFLICT`` here instead of being overwritten by this older replacement.
+    """
+    outcome = store.put(scope, object_id, "lane", payload, label=label, claim=held, current=current)
     if outcome.committed or outcome.status == "unchanged":
         return outcome
     if "CLAIM_STALE_FENCE" in outcome.reason_codes or "CLAIM_EXPIRED" in outcome.reason_codes:
@@ -766,7 +772,16 @@ def register_state(
     row["updated_at"] = now()
     payload["claim"] = row
     outcome = _fenced_put(
-        store, workspace, campaign, lane, scope, object_id, payload, held, "claims-register"
+        store,
+        workspace,
+        campaign,
+        lane,
+        scope,
+        object_id,
+        payload,
+        held,
+        "claims-register",
+        found or {},
     )
     return _envelope(
         "register",
@@ -833,7 +848,7 @@ def release_state(
     if not lanes:
         raise ClaimsError(f"no State claim held in campaign {campaign}")
     scope = cto_state_backend.campaign_scope(campaign)
-    rows: dict[str, tuple[str, dict[str, Any], dict[str, Any]]] = {}
+    rows: dict[str, tuple[str, dict[str, Any], dict[str, Any], dict[str, Any]]] = {}
     for name in lanes:
         object_id = cto_state_backend.lane_object(name)
         held = cto_state_backend.held_claim(workspace, campaign, name)
@@ -843,11 +858,11 @@ def release_state(
         payload = json.loads(json.dumps((found or {}).get("payload") or {}))
         if not payload.get("claim"):
             raise ClaimsError(f"campaign {campaign} has no lane {name} in State")
-        rows[name] = (object_id, held, payload)
+        rows[name] = (object_id, held, payload, found or {})
     lines = dict(stood_down or {})
     missing = [
         name
-        for name, (_, _, payload) in rows.items()
+        for name, (_, _, payload, _) in rows.items()
         if payload["claim"]["state"] != "released" and not STOOD_DOWN.match(lines.get(name, ""))
     ]
     if missing:
@@ -856,14 +871,23 @@ def release_state(
             f"stood-down line for lane(s): {', '.join(missing)}"
         )
     released: list[str] = []
-    for name, (object_id, held, payload) in rows.items():
+    for name, (object_id, held, payload, found) in rows.items():
         row = payload["claim"]
         if row["state"] != "released":
             row["stood_down"] = lines[name].strip()
         row["state"] = "released"
         row["updated_at"] = now()
         _fenced_put(
-            store, workspace, campaign, name, scope, object_id, payload, held, "claims-release"
+            store,
+            workspace,
+            campaign,
+            name,
+            scope,
+            object_id,
+            payload,
+            held,
+            "claims-release",
+            found,
         )
         freed = store.release(scope, object_id, held)
         cto_state_backend.forget_claim(workspace, campaign, name)
@@ -2021,6 +2045,7 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
     try:
         if choice is not None and choice.store is not None:
             result = _state_command(args, choice.store)
+            _mirror_registry(client, args, result)
         elif args.command == "renew":
             raise ClaimsError(
                 "renew is a State claim operation; "
@@ -2132,6 +2157,52 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
     if args.command == "gate-change":
         return 1 if result["status"] == "tightened" else 0
     return 0
+
+
+def _mirror_registry(rest: Rest, args: argparse.Namespace, result: dict[str, Any]) -> None:
+    """Project a State claim change onto the registry comment, the cross-campaign index.
+
+    State holds the fenced claim; ``check`` (and every other campaign's ``check``) finds
+    claims only through the registry comment, because State's consumer has no listing across
+    campaign scopes. So a State ``register`` or ``release`` is mirrored there once State has
+    committed it. A registry failure does not undo the State write: it is reported as
+    ``registry_error`` so the overlap index is never silently stale.
+    """
+    if args.command == "renew":
+        return
+    try:
+        if args.command == "register":
+            mirrored = register(
+                rest,
+                repo=args.repo,
+                campaign=args.campaign,
+                session=args.cto_session,
+                lane=args.lane,
+                paths=args.paths,
+                pr=args.pr,
+                state=args.state,
+                base=args.base,
+            )
+        else:
+            lines = _stood_down_args(args.stood_down, args.lane)
+            mirrored = {"released": []}
+            for name in result["released"]:
+                done = release(
+                    rest,
+                    repo=args.repo,
+                    campaign=args.campaign,
+                    session=args.cto_session,
+                    lane=name,
+                    stood_down={name: lines[name]} if name in lines else None,
+                )
+                mirrored["released"] += done["released"]
+                mirrored["comment_id"] = done["comment_id"]
+    except ClaimsError as exc:
+        result["registry_error"] = str(exc)
+        return
+    result["registry"] = {
+        key: mirrored[key] for key in ("issue", "comment_id", "released") if key in mirrored
+    }
 
 
 def _state_command(args: argparse.Namespace, store: Any) -> dict[str, Any]:

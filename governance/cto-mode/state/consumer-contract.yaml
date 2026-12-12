@@ -62,7 +62,8 @@ mutation:
     holder's transition is refused with CLAIM_STALE_FENCE. With L9_CTO_STATE_BACKEND on,
     ops/autonomy/cto_claims.py register / renew / release take state.claim / state.renew /
     state.release on the lane aggregate and write the lane's claim row (payload.claim)
-    fenced, in place of the GitHub registry comment (CTO-CLAIMS-STATE). The claim_id and
+    fenced; the GitHub registry comment is then written as their cross-campaign index for
+    `check` (CTO-CLAIMS-STATE). The claim_id and
     fencing_token a workspace holds are cached in .l9/cto-mode/state-claims.json; State
     stays the authority. Off, or with State unreachable, claims stay on the registry comment
     and the CLI says which backend it used (STATE_BACKEND state | github).
