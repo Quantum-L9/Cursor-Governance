@@ -69,6 +69,7 @@ def _repo_brief(**sections: Any) -> dict[str, Any]:
 def _records(**kw: Any) -> list[dict[str, Any]]:
     params: dict[str, Any] = {
         "namespace": NAMESPACE,
+        "repository": "Quantum-L9/Cursor-Governance",
         "agent_id": "claude-code",
         "session_id": SESSION,
         "cto_mode": "lcto",

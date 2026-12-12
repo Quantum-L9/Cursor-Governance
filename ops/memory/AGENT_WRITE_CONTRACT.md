@@ -1,4 +1,4 @@
-# Agent memory write contract — `l9.agent_memory_write.v2`
+# Agent memory write contract — `l9.agent_memory_write.v3`
 
 A model never writes memory freehand. Every model-authored durable fact is **one
 atomic fact in a fixed shape**: the arguments of one call to
@@ -8,7 +8,7 @@ the tool unchanged.
 
 | | |
 |---|---|
-| Schema | [`schemas/l9.agent_memory_write.v2.schema.json`](schemas/l9.agent_memory_write.v2.schema.json) (v1, [`schemas/l9.agent_memory_write.v1.schema.json`](schemas/l9.agent_memory_write.v1.schema.json), is kept: see [Versions](#versions)) |
+| Schema | [`schemas/l9.agent_memory_write.v3.schema.json`](schemas/l9.agent_memory_write.v3.schema.json) (v2, [`schemas/l9.agent_memory_write.v2.schema.json`](schemas/l9.agent_memory_write.v2.schema.json), and v1, [`schemas/l9.agent_memory_write.v1.schema.json`](schemas/l9.agent_memory_write.v1.schema.json), is kept: see [Versions](#versions)) |
 | Builder / checker | `ops/memory/agent_write.py` (`python -m ops.memory.agent_write`) |
 | Parity test | `tests/ops/memory/test_agent_write_schema.py`: the code and the schema give the same verdict on every case |
 | Tool | `mcp__l9-graphite-memory__memory_write_agent`; `…__memory_write_governed` when `task_signature` is present |
@@ -17,7 +17,8 @@ the tool unchanged.
 
 ```bash
 python -m ops.memory.agent_write build \
-  --namespace "$(python -m ops.memory.cli resolve …  # write hint)" \
+  --namespace "$(python -m ops.memory.cli resolve …  # write hint: quantum-l9)" \
+  --repository "$(python -m ops.memory.cli resolve …  # repository: owner/name)" \
   --class decision \
   --content "Stop hooks gate on usable_receipt, not fresh_receipt, so degraded sessions still close" \
   --tag hooks --source-id Quantum-L9/Cursor-Governance#651
@@ -26,14 +27,15 @@ python -m ops.memory.agent_write build \
 The command prints `{"tool": …, "arguments": {…}}`. Call that tool with those
 arguments, unchanged. A payload built some other way is checked with
 `python -m ops.memory.agent_write validate <file|->`. Both commands print
-`REFUSED (l9.agent_memory_write.v2): <why>` and exit 1 when the payload does not
+`REFUSED (l9.agent_memory_write.v3): <why>` and exit 1 when the payload does not
 conform.
 
 ## Versions
 
 | Version | Change | Status |
 |---|---|---|
-| `l9.agent_memory_write.v2` | Sends no caller-reserved provenance tag. The builder stamps only `agent:<id>`; it no longer stamps `surface:<id>`, and the builder and checker refuse `surface:`, `hook-surface:`, `actor:` and `claimed-*` tags. Every other rule is unchanged. | **Current.** What the builder emits and the checker enforces. |
+| `l9.agent_memory_write.v3` | Adds the required `repository` (`owner/name`, the record's `provenance.repository`; Memory ADR-111). Agent memory is one organization namespace, `quantum-l9`, so the namespace no longer says which repository a fact is about: `repository` does, and the server refuses a write without it. The default `idempotency_key` includes it, so one sentence about two repositories is two records. Every other rule is unchanged. | **Current.** What the builder emits and the checker enforces. |
+| `l9.agent_memory_write.v2` | Sends no caller-reserved provenance tag. The builder stamps only `agent:<id>`; it no longer stamps `surface:<id>`, and the builder and checker refuse `surface:`, `hook-surface:`, `actor:` and `claimed-*` tags. Every other rule is unchanged. | Kept on disk: memory still accepts v2 payloads. Not emitted. |
 | `l9.agent_memory_write.v1` | Allowed at most one builder-stamped `surface:<id>` tag. | Kept on disk: memory still accepts v1 payloads. Not emitted. |
 
 Why v2: from `l9-graphite-memory` 3.2.0 the server owns provenance. A caller
@@ -53,11 +55,12 @@ schema stays while memory accepts it.
 
 | Field | Rule |
 |---|---|
-| `namespace` | **Required.** The repository namespace: the write hint from `python -m ops.memory.cli resolve`. It must be a lowercase slug. It must never be `main`, `master`, `default`, `test`, or the shared `l9-workspace`. |
+| `repository` | **Required (v3).** The repository this fact is about as `owner/name` (`Quantum-L9/Cursor-Governance`), from the `repository` field of `python -m ops.memory.cli resolve`. It is `provenance.repository`; a URL or anything that is not `owner/name` is refused. |
+| `namespace` | **Required.** The write hint from `python -m ops.memory.cli resolve`: the organization namespace `quantum-l9` (ADR-111). It must be a lowercase slug. It must never be `main`, `master`, `default`, `test`, or the shared `l9-workspace`. |
 | `content` | **Required.** One fact on one line, 12–600 characters. No `SESSION:` / `WORK:`-style preamble, no prose summary, never a credential. |
 | `memory_class` | **Required.** A canonical class from the bound package's agent-lane allowlist (every class except `identity`), in canonical form. |
 | `tags` | **Required.** 2–12 unique lowercase tags. Exactly one is `agent:<id>` (`claude-code`, `cursor`, …); at least one is a topic tag. No tag is caller-reserved provenance: `surface:<s>`, `hook-surface:<s>`, `actor:<a>` and `claimed-*` are the memory server's to stamp, and the builder and checker refuse them (v2). |
-| `idempotency_key` | **Required.** The builder's default is `agent:<namespace>:<sha256(class, normalized content)[:16]>`, so the same fact written twice is one record, not two. |
+| `idempotency_key` | **Required.** The builder's default is `agent:<namespace>:<sha256(repository, class, normalized content)[:16]>`, so the same fact written twice is one record, not two. |
 | `source_id` | Evidence: a PR, commit, ADR or file path. |
 | `subject`, `predicate`, `object` | An assertion triple, all three given together or none. |
 | `supersedes`, `references` | Record ids (UUIDs), at most 20 each. |

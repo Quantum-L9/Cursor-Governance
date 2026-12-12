@@ -495,7 +495,11 @@ class MemoryControlPlaneClient:
         """Queue one record in the relay outbox; ``RELAYED`` (never ``OK``)."""
 
         from ops.memory import relay
+        from ops.memory.hosted_hook_transport import stamp_repository
 
+        # Every relay entry names its repository (Memory ADR-111): one organization
+        # namespace holds every repository, so a record without it is refused for good.
+        arguments = dict(stamp_repository(operation, arguments, workspace))
         try:
             entry = relay.enqueue(
                 workspace,
@@ -555,7 +559,7 @@ class MemoryControlPlaneClient:
         if result.refused:
             return self._outcome(
                 operation,
-                OutcomeStatus.REJECTED,
+                _refusal_status(result.error_type),
                 raw,
                 namespaces=namespaces,
                 transport=TRANSPORT_HOSTED,
@@ -642,7 +646,7 @@ class MemoryControlPlaneClient:
             return _Raw(0, result.payload, None, None, result.latency_ms)
         raw = _Raw(None, None, None, result.reason, result.latency_ms)
         if result.refused:
-            status, prefix = OutcomeStatus.REJECTED, "hosted refusal"
+            status, prefix = _refusal_status(result.error_type), "hosted refusal"
         else:
             status, prefix = OutcomeStatus.CANONICAL_UNAVAILABLE, "hosted read unavailable"
         return self._outcome(
@@ -862,6 +866,11 @@ class MemoryControlPlaneClient:
             "canonical_validation": self._last_validation,
             "contract_schema_digest": self.validator.schema_digest,
             "result_digest": result_digest(receipt_raw) if receipt_raw is not None else None,
+            # Filter-and-report (Memory ADR-111 decision e): a read searches the authorized
+            # subset and reports every requested namespace it refused. Kept as evidence, never
+            # as a failure of a read that served an authorized namespace.
+            "namespaces_authorized": _reported(receipt_raw, "namespaces_authorized"),
+            "namespaces_refused": _reported(receipt_raw, "namespaces_refused"),
             "latency_ms": raw.latency_ms,
             "projection_status": projection_status,
             "timestamp": datetime.now(UTC).isoformat(),
@@ -1225,8 +1234,13 @@ class MemoryControlPlaneClient:
         source: str = "cursor-governance",
         source_id: str | None = None,
         dry_run: bool = False,
+        repository: str | None = None,
     ) -> OperationOutcome:
         """Generic canonical write (the last resort of the write taxonomy, plan §14).
+
+        ``repository`` (``owner/name``) is ``provenance.repository``: required by the hosted
+        door on every hook-lane write (Memory ADR-111), resolved from ``workspace`` when not
+        given, and never guessed.
 
         Purpose-specific ingress (``ingest_candidate``) is preferred; this is
         for durable observations, decisions, and lessons promoted at close.
@@ -1253,6 +1267,8 @@ class MemoryControlPlaneClient:
             relay_arguments["idempotency_key"] = idempotency_key
         if source_id:
             relay_arguments["source_id"] = source_id
+        if resolved_repository := _repository_of(workspace, repository):
+            relay_arguments["repository"] = resolved_repository
         if relayed := self._relayed(
             "write",
             workspace=workspace,
@@ -1382,8 +1398,13 @@ class MemoryControlPlaneClient:
         capsule_digest: str | None = None,
         idempotency_key: str | None = None,
         dry_run: bool = False,
+        repository: str | None = None,
     ) -> OperationOutcome:
-        """Canonical close. Only ``OK`` means CLOSED_CANONICALLY."""
+        """Canonical close. Only ``OK`` means CLOSED_CANONICALLY.
+
+        ``repository`` (``owner/name``) is required by the hosted door (Memory ADR-111) and
+        resolved from ``workspace`` when not given.
+        """
 
         if guard := self._guard(
             "close",
@@ -1399,6 +1420,8 @@ class MemoryControlPlaneClient:
             close_arguments["capsule_digest"] = capsule_digest
         if idempotency_key:
             close_arguments["idempotency_key"] = idempotency_key
+        if resolved_repository := _repository_of(workspace, repository):
+            close_arguments["repository"] = resolved_repository
         if relayed := self._relayed(
             "close",
             workspace=workspace,
@@ -1860,6 +1883,44 @@ class MemoryControlPlaneClient:
             OutcomeStatus.OK if raw.payload.get("status") == "complete" else OutcomeStatus.REJECTED
         )
         return self._outcome("cursor_client_verify", status, raw, None)
+
+
+def _refusal_status(error_type: str | None) -> OutcomeStatus:
+    """The verdict of a hosted refusal.
+
+    The server's ``AuthorizationError`` (JSON-RPC ``-32010``) means the principal's grant
+    does not cover a namespace it named: ``UNAUTHORIZED_NAMESPACE``, the same status the
+    local runtime's ``AuthorizationError`` already maps to. Every other refusal stays
+    ``REJECTED``.
+    """
+
+    return (
+        OutcomeStatus.UNAUTHORIZED_NAMESPACE
+        if error_type in _UNAUTHORIZED_ERRORS
+        else OutcomeStatus.REJECTED
+    )
+
+
+def _reported(receipt_raw: Any, key: str) -> list[str]:
+    """A list of strings a receipt reported under ``key``; empty when it did not."""
+
+    value = receipt_raw.get(key) if isinstance(receipt_raw, dict) else None
+    return [str(item) for item in value] if isinstance(value, list | tuple) else []
+
+
+def _repository_of(workspace: str | os.PathLike[str], explicit: str | None = None) -> str | None:
+    """The workspace's repository as ``owner/name`` (``provenance.repository``, ADR-111).
+
+    The caller's explicit value wins; otherwise it is resolved from the checkout, the same
+    way the namespace hint is. ``None`` when it cannot be resolved: the hosted door then
+    refuses the write (``repository`` is required) instead of this client guessing.
+    """
+
+    if explicit:
+        return explicit.strip() or None
+    from ops.memory.namespace_context import resolve_namespace_context  # noqa: PLC0415
+
+    return resolve_namespace_context(workspace).repository
 
 
 def _ms(started: float) -> int:

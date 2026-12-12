@@ -50,6 +50,12 @@ METHOD_UNRESOLVED = "unresolved"
 METHOD_DERIVED = "derived_from_remote"
 #: The memory store's namespace grammar (l9_graphite_memory projection names).
 _NAMESPACE_GRAMMAR = re.compile(r"^[a-z][a-z0-9-]{0,61}$")
+#: The one organization namespace for agent and hook memory (Memory ADR-111,
+#: ``authz/org_namespace.py`` ``ORG_NAMESPACE``, equal to the tenant id). Operator
+#: ruling 2026-12-11: "I feel like namespace should be the org. And get added once.
+#: Then repos get treated like you said." Repository identity is a record property,
+#: ``provenance.repository`` (``owner/name``), never a namespace.
+ORG_NAMESPACE = "quantum-l9"
 
 
 # ---------------------------------------------------------------------------
@@ -225,6 +231,14 @@ class NamespaceContext:
     #: The enclosing checkout when this workspace is a nested child repository.
     parent_git_root: str | None = None
     warnings: tuple[str, ...] = field(default_factory=tuple)
+    #: The repository this workspace is, as ``owner/name`` (Memory ADR-111). Sent as
+    #: ``repository`` on every agent-lane and hook-lane write (it becomes
+    #: ``provenance.repository``); ``None`` when no identity could be resolved.
+    repository: str | None = None
+    #: The per-repository namespace this workspace wrote to before the organization
+    #: namespace. Read-only history: kept as a backward-compatible read hint, never
+    #: a write target.
+    legacy_namespace: str | None = None
 
     @property
     def has_write_hint(self) -> bool:
@@ -243,6 +257,8 @@ class NamespaceContext:
             "aliases": list(self.aliases),
             "parent_git_root": self.parent_git_root,
             "warnings": list(self.warnings),
+            "repository": self.repository,
+            "legacy_namespace": self.legacy_namespace,
             # Stated so no consumer mistakes this for a grant.
             "authorization": "not_decided_here",
         }
@@ -266,6 +282,32 @@ def _candidates(registry: Mapping[str, Any], path: Path) -> tuple[list[str], str
         if above is not None and above != toplevel:
             parent = str(above)
     return matches, parent
+
+
+_OWNER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$")
+
+
+def _repository_name(
+    registry: Mapping[str, Any],
+    resolved_slug: str | None,
+    candidates: list[str],
+    identity: str | None,
+) -> str | None:
+    """The workspace's repository as ``owner/name`` (``provenance.repository``).
+
+    The origin remote is the strongest evidence and is the repository's current
+    name. A checkout with no remote falls back to the registry's ``github`` for the
+    single slug it matched. Anything that is not ``owner/name`` is never forwarded:
+    Memory refuses it, and guessing would put a record under the wrong repository.
+    """
+
+    if identity and _OWNER_NAME.fullmatch(identity):
+        return identity
+    slug = resolved_slug or (candidates[0] if len(candidates) == 1 else None)
+    github = ((registry.get("repos") or {}).get(slug) or {}).get("github") if slug else None
+    if isinstance(github, str) and _OWNER_NAME.fullmatch(github.strip()):
+        return github.strip()
+    return None
 
 
 def resolve_namespace_context(
@@ -294,8 +336,9 @@ def resolve_namespace_context(
         method = METHOD_EXPLICIT
         if requested in forbidden:
             warnings.append(f"explicit namespace request {requested!r} is forbidden by registry")
-        elif candidates and requested not in candidates:
-            # The request contradicts what the checkout is. Memory would
+        elif candidates and requested not in candidates and requested != ORG_NAMESPACE:
+            # The request contradicts what the checkout is. (The organization namespace
+            # is every repository's, so asking for it never contradicts an identity.) Memory would
             # decide anyway; Cursor does not forward a write hint it knows
             # to be a different repository's identity.
             shown = candidates[0] if len(candidates) == 1 else f"one of {candidates}"
@@ -304,7 +347,10 @@ def resolve_namespace_context(
             )
         else:
             write_hint = requested
-            resolved_slug = requested if requested in candidates else None
+            if requested in candidates:
+                resolved_slug = requested
+            elif requested == ORG_NAMESPACE and len(candidates) == 1:
+                resolved_slug = candidates[0]
     elif len(candidates) == 1:
         method = METHOD_REGISTRY
         write_hint = candidates[0]
@@ -336,20 +382,43 @@ def resolve_namespace_context(
         else:
             warnings.append("no repository match in the namespace registry")
 
+    # Memory ADR-111: agent and hook memory is one organization namespace, and
+    # repository identity is ``provenance.repository``. Everything above resolved
+    # the *per-repository* namespace this workspace used to write to; it is now
+    # only history. An explicit operator request stays the operator's request.
+    repository = _repository_name(registry, resolved_slug, candidates, identity)
+    legacy_namespace = (
+        write_hint
+        if method != METHOD_EXPLICIT
+        else (resolved_slug if requested == ORG_NAMESPACE else None)
+    )
+    if write_hint and method != METHOD_EXPLICIT:
+        if repository:
+            write_hint = ORG_NAMESPACE
+        else:
+            write_hint = None
+            warnings.append(
+                f"repository identity unresolved: namespace {ORG_NAMESPACE!r} requires "
+                "provenance.repository (owner/name), so no write hint is forwarded"
+            )
+
     read_hints: list[str] = []
     if write_hint:
         read_hints.append(write_hint)
+    # Backward-compatible reads of the old per-repository namespaces: records written
+    # before the organization namespace stay reachable until the migration moves them.
+    # The shared fan-in (``shared_read_namespaces``, ``l9-workspace``) is no longer asked
+    # for: one organization namespace is the fan-in (Memory ADR-111 decisions c and f).
+    if legacy_namespace and legacy_namespace not in read_hints:
+        read_hints.append(legacy_namespace)
     if resolved_slug:
         # A renamed slug keeps its history readable under the old namespace.
         for legacy in legacy_namespaces_for(registry, resolved_slug):
             if legacy not in read_hints and legacy not in forbidden:
                 read_hints.append(legacy)
-    elif len(candidates) == 1:
+    elif len(candidates) == 1 and candidates[0] not in read_hints:
         # Identity is plausible but the request contradicted it: still a read hint.
         read_hints.append(candidates[0])
-    for namespace in shared:
-        if namespace not in read_hints:
-            read_hints.append(namespace)
 
     return NamespaceContext(
         workspace=str(path),
@@ -357,6 +426,8 @@ def resolve_namespace_context(
         repository_identity=identity,
         write_namespace_hint=write_hint,
         read_namespace_hints=tuple(read_hints),
+        repository=repository,
+        legacy_namespace=legacy_namespace,
         method=method,
         explicit_request=requested,
         candidates=tuple(candidates),
@@ -448,6 +519,9 @@ class WorkspaceNamespaces:
     multi_repo: bool
     namespaces: tuple[tuple[str, str], ...]
     excluded: tuple[tuple[str, str], ...]
+    #: ``(root, owner/name)`` per selected root. Every repository shares the organization
+    #: namespace (ADR-111), so this is what tells the selected repositories apart.
+    repositories: tuple[tuple[str, str], ...] = ()
 
     @property
     def resolved(self) -> bool:
@@ -488,15 +562,18 @@ def select_namespace_roots(
         # Broad by design: a resolver fault must not drop a root.
         # nosemgrep: l9.baseline.python.broad-except
         try:
-            namespace = resolve_namespace_context(root, registry=reg, env={}).write_namespace_hint
+            context = resolve_namespace_context(root, registry=reg, env={})
         except Exception:  # noqa: BLE001
             return True
-        if not namespace:
+        if not context.write_namespace_hint:
             return False
-        if namespace in claimed:
+        # Every repository shares the organization namespace (ADR-111), so a
+        # repository is told apart by its identity, not by its namespace.
+        key = context.repository or context.write_namespace_hint
+        if key in claimed:
             duplicates.append((root, DROPPED_DUPLICATE_NAMESPACE))
             return False
-        claimed.add(namespace)
+        claimed.add(key)
         return True
 
     selection = select_workspace_roots(
@@ -529,16 +606,19 @@ def resolve_workspace_namespaces(
     path = Path(workspace).expanduser().resolve()
     reg = load_registry() if registry is None else registry
     selection = select_namespace_roots(path, cap=cap, registry=reg)
-    pairs = [
-        (str(root), ns)
-        for root in selection.selected
-        if (ns := resolve_namespace_context(root, registry=reg, env={}).write_namespace_hint)
-    ]
+    pairs: list[tuple[str, str]] = []
+    repositories: list[tuple[str, str]] = []
+    for root in selection.selected:
+        context = resolve_namespace_context(root, registry=reg, env={})
+        if context.write_namespace_hint:
+            pairs.append((str(root), context.write_namespace_hint))
+            repositories.append((str(root), context.repository or ""))
     return WorkspaceNamespaces(
         workspace=str(path),
         multi_repo=not is_repository(path) and bool(pairs),
         namespaces=tuple(pairs),
         excluded=tuple((str(root), reason) for root, reason in selection.dropped),
+        repositories=tuple(repositories),
     )
 
 

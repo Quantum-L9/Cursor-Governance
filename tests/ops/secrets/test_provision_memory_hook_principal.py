@@ -129,7 +129,11 @@ def test_apply_creates_app_grant_three_names_and_verifies_the_token() -> None:
     assert infisical.store[(CG, "L9_MEMORY_HOOK_CLIENT_SECRET")] == NEW_SECRET
     envelope = json.loads(infisical.store[(MEM, "L9_MEMORY_HOOK_PRINCIPALS_JSON")])
     assert envelope == {NEW_ID: prov.ENVELOPE}
-    assert envelope[NEW_ID]["write_namespaces"] == ["@l9-repositories"]
+    assert envelope[NEW_ID]["write_namespaces"] == ["quantum-l9"]
+    assert envelope[NEW_ID]["read_namespaces"] == ["quantum-l9"]
+    assert {"hydrate", "search", "health", "capabilities", "conflicts"} <= set(
+        envelope[NEW_ID]["operations"]
+    )
     assert "HTTP 200" in out and f"…{NEW_ID[-4:]}" in out
     _assert_no_values(out)
 

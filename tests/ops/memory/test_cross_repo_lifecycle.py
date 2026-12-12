@@ -171,7 +171,15 @@ def _record_evidence(binding, *, test: str) -> None:
 
 
 @pytest.fixture
-def runtime(tmp_path: Path, request) -> tuple[MemoryControlPlaneClient, dict[str, str]]:
+def runtime(
+    tmp_path: Path, request, monkeypatch: pytest.MonkeyPatch
+) -> tuple[MemoryControlPlaneClient, dict[str, str]]:
+    # The bound release (3.4.8) predates Memory ADR-111: its runtime holds only per-repository
+    # namespaces and refuses `quantum-l9` for governed candidates. The proof therefore asks for
+    # the per-repository namespace explicitly, the way an operator would; the resolver itself
+    # returns the organization namespace (tests/ops/memory/test_org_namespace.py). Drop this
+    # when the pin follows the ADR-111 release.
+    monkeypatch.setenv("L9_MEMORY_NAMESPACE_REQUEST", "cursor-governance")
     env = {
         **os.environ,
         "L9_MEMORY_DATA_DIR": str(tmp_path / "data"),
@@ -358,7 +366,7 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
     )
     assert denied.status is OutcomeStatus.UNAUTHORIZED_NAMESPACE
 
-    # Read fan-in to memory's shared namespace is a request memory grants (C2).
+    # The read hints a workspace requests (C2); the shared fan-in was retired by ADR-111.
     shared = client.hydrate(
         "anything",
         workspace=workspace,
@@ -366,7 +374,7 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
         read_namespace_hints=tuple(context.read_namespace_hints),
     )
     assert shared.status in {OutcomeStatus.OK, OutcomeStatus.NO_HITS}, shared.error
-    assert "l9-workspace" in context.read_namespace_hints
+    assert "l9-workspace" not in context.read_namespace_hints  # fan-in retired (ADR-111)
 
     # Steps 20-23 (plan §35): a new session hydrates canonically, recovers the
     # continuation in the right namespace, and current repository truth wins

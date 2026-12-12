@@ -233,6 +233,9 @@ def outcome_document(
     if context is not None:
         document["namespace"] = {
             "repository_identity": context.repository_identity,
+            # ADR-111: the record's provenance.repository (owner/name), what every
+            # agent-lane and hook-lane write sends beside the organization namespace.
+            "repository": context.repository,
             "write_namespace_hint": context.write_namespace_hint,
             "read_namespace_hints": list(context.read_namespace_hints),
             "method": context.method,

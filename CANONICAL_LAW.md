@@ -2960,6 +2960,61 @@ wheel, and does not put a database connection string in git.
    `uv.lock` pin that registry wheel. There is no path override.
 3. **Contract.** `memory-control-plane/v1` is unchanged.
 
+<!-- MEMORY_ORG_NAMESPACE_V1 -->
+## 8.24 Organization memory namespace (2026-12-12) — CG-ORG-NS; amends the namespace contract of §8.2 and §8.5 and invariant E9 of `96-multi-agent-main-bound-execution`
+
+Append-only. Operator ruling, typed in the master CTO session on 2026-12-11 and
+relayed to lane CG-ORG-NS (campaign cg-consolidation-12-11, master M-ASN-CG-192,
+M-DIR-CG-75): "I feel like namespace should be the org. And get added once. Then
+repos get treated like you said." Memory accepted it as ADR-111 and merged it as
+`Quantum-L9/l9-graphiti-memory` #332. The superseded text stays on disk as the
+record.
+
+1. **One namespace, `quantum-l9`.** Agent and hook memory is written to the
+   organization namespace, equal to the tenant id. A namespace no longer names a
+   repository. The resolver (`ops/memory/namespace_context.py`) returns
+   `quantum-l9` as the write hint for any workspace whose repository it can name,
+   and the registry's `shared_read_namespaces` (`l9-workspace`) is no longer
+   requested: the organization namespace is the fan-in. An explicit operator
+   request (`L9_MEMORY_NAMESPACE_REQUEST`) is still a request memory authorizes.
+2. **Repository identity is `provenance.repository`.** Every agent-lane write
+   (`memory.write_agent`, `memory.write_governed`) and every hook-lane write
+   (`memory.ingest`, `memory.close`) sends `repository` as `owner/name`, from the
+   origin remote or, with none, the registry's `github` for the one slug the
+   checkout matches. It is never guessed: a workspace that cannot name its
+   repository forwards no write hint, and the builder refuses the payload. The
+   agent write contract is `l9.agent_memory_write.v3` (v1 and v2 stay readable
+   on disk). A parked relay record that predates the field is stamped from its
+   workspace at drain, once, and refused by the hosted door if still unnamed.
+3. **Old namespaces stay readable.** The per-repository namespace a workspace
+   wrote to before this section, and a renamed slug's legacy namespaces, stay
+   among the read hints. The server also reads them through the organization
+   namespace (ADR-111 decision f), so a receipt that lists them is the alias
+   doing its job and not a contradicted search; the alias never reaches
+   `l9.constellation/*`. No write ever targets a legacy namespace.
+4. **Filter-and-report.** A read searches the authorized subset and reports every
+   refused namespace (`namespaces_refused`, `namespaces_authorized`); that is
+   evidence kept on the integration receipt, never a failure while a namespace
+   was authorized. The server's `AuthorizationError` (JSON-RPC `-32010`) is
+   `UNAUTHORIZED_NAMESPACE`, not `REJECTED`.
+5. **Hook principal envelope.** `ops/secrets/provision_memory_hook_principal.py`
+   `ENVELOPE` adds the operations `hydrate`, `search`, `health`, `capabilities`
+   and `conflicts` to `write`, `ingest_candidate` and `close`, and reads and
+   writes only the organization namespace. This section edits no Memory release
+   and no pin (§8.22, M-ASN-CG-30).
+6. **E9 is amended, not removed.** E9 ("repo-scoped memory namespace") now reads:
+   a memory request is scoped to the in-scope repository by `provenance.repository`
+   and never by a branch; the namespace is the organization's. Roots in scope are
+   told apart by repository identity, so a second checkout of one repository still
+   never takes a slot.
+
+SSOT: this section; `ops/memory/namespace_context.py`;
+`ops/memory/agent_write.py` and `ops/memory/schemas/l9.agent_memory_write.v3.schema.json`;
+`ops/memory/control_plane_client.py`; `ops/memory/hosted_hook_transport.py`;
+`ops/memory/receipts.py`; `ops/memory/search_identity.py`;
+`ops/secrets/provision_memory_hook_principal.py`.
+Lane record: `docs/campaigns/cg-consolidation-12-11/lanes/CG-ORG-NS.md`.
+
 <!-- MEMORY_ON_V1 -->
 ## 8.22 Memory ON (2026-12-11) — M-DIR-CG-26; supersedes §8.18 items 4 and 6 and its "no switch is turned on" sentence, §8.9 item 1 for Cursor sessionStart, and §8.12 item 6 (continuation supersession)
 

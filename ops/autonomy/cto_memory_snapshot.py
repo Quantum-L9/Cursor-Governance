@@ -261,22 +261,32 @@ def newest_per_topic(
 # --------------------------------------------------------------------------- namespace
 
 
-def campaign_namespace(campaign: Mapping[str, Any]) -> str:
-    """The memory namespace of the campaign's primary lane repository (its first repo)."""
+def campaign_repository(campaign: Mapping[str, Any]) -> str:
+    """The campaign's primary lane repository (its first repo) as ``owner/name``.
+
+    Memory ADR-111: this is the record's ``provenance.repository``, never a namespace.
+    """
     repos = list(campaign.get("repos") or [])
     if not repos:
-        raise SnapshotError("campaign names no repository; no namespace to write to")
-    repo = str(repos[0])
-    context = _memory_module("namespace_context")
-    slugs = context.match_registry_slugs(
-        context.load_registry(), remote=f"https://github.com/{repo}.git", path_parts=set()
-    )
-    if len(slugs) == 1:
-        return str(slugs[0])
-    derived = context.derive_namespace(repo)
-    if not derived:
-        raise SnapshotError(f"no memory namespace for {repo} (registry matches: {slugs})")
-    return str(derived)
+        raise SnapshotError("campaign names no repository; no repository to write about")
+    repo = str(repos[0]).strip()
+    for prefix in ("https://github.com/", "git@github.com:"):
+        repo = repo.removeprefix(prefix)
+    repo = repo.removesuffix(".git").strip("/")
+    if repo.count("/") != 1 or not all(repo.split("/")):
+        raise SnapshotError(f"campaign repository {repos[0]!r} is not owner/name")
+    return repo
+
+
+def campaign_namespace(campaign: Mapping[str, Any]) -> str:
+    """The memory namespace a campaign snapshot is written to: the organization namespace.
+
+    Memory ADR-111 collapsed the per-repository namespaces into one (``quantum-l9``); the
+    campaign's repository is carried as ``provenance.repository`` (:func:`campaign_repository`).
+    A campaign that names no repository still has no snapshot to write.
+    """
+    campaign_repository(campaign)
+    return str(_memory_module("namespace_context").ORG_NAMESPACE)
 
 
 # --------------------------------------------------------------------------- cache
@@ -476,6 +486,7 @@ def _snapshot(
         try:
             payload = agent_write.build(
                 namespace=namespace,
+                repository=campaign_repository(campaign),
                 memory_class=memory_class,
                 content=content,
                 agent_id=author,

@@ -113,7 +113,8 @@ def test_a_tick_with_changes_writes_one_record_per_fact(
     assert "lane L1" in lane["content"] and "session s_one" in lane["content"]
     assert f"PR {GH}#7: state open, head aaaaaaaaaaaa" in pr["content"]
     for payload in records.values():
-        assert payload["namespace"] == "cursor-governance"
+        assert payload["namespace"] == "quantum-l9"
+        assert payload["repository"] == GH
         assert payload["tags"] == ["agent:claude-code", "campaign:c1", "cto-state"]
         assert payload["memory_class"] == "episodic"
         assert "supersedes" not in payload

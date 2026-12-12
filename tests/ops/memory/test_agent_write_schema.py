@@ -1,4 +1,4 @@
-"""l9.agent_memory_write.v2 — the agent memory write contract.
+"""l9.agent_memory_write.v3 — the agent memory write contract.
 
 The JSON Schema is what an agent or operator reads; ops/memory/agent_write.py is
 what the builder enforces. Every case is judged by BOTH and must get the same
@@ -17,8 +17,8 @@ from jsonschema import Draft202012Validator, FormatChecker
 from ops.memory import agent_write as aw
 
 SCHEMAS = Path(__file__).resolve().parents[3] / "ops/memory/schemas"
-SCHEMA = json.loads((SCHEMAS / "l9.agent_memory_write.v2.schema.json").read_text(encoding="utf-8"))
-#: Kept: memory still accepts v1 payloads, so v1 stays readable beside v2.
+SCHEMA = json.loads((SCHEMAS / "l9.agent_memory_write.v3.schema.json").read_text(encoding="utf-8"))
+#: Kept: memory still accepts v1 and v2 payloads, so both stay readable beside v3.
 SCHEMA_V1 = json.loads(
     (SCHEMAS / "l9.agent_memory_write.v1.schema.json").read_text(encoding="utf-8")
 )
@@ -28,11 +28,12 @@ ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 
 def _ok(**extra: Any) -> dict[str, Any]:
     base = {
-        "namespace": "cursor-governance",
+        "namespace": "quantum-l9",
+        "repository": "Quantum-L9/Cursor-Governance",
         "content": "Stop hooks gate on usable_receipt so degraded sessions still close",
         "memory_class": "decision",
         "tags": ["agent:claude-code", "hooks"],
-        "idempotency_key": "agent:cursor-governance:0123456789abcdef",
+        "idempotency_key": "agent:quantum-l9:0123456789abcdef",
     }
     base.update(extra)
     return {k: v for k, v in base.items() if v is not None}
@@ -87,6 +88,9 @@ CASES: list[tuple[str, Any]] = [
         _ok(tags=["agent:claude-code", "claimed-hook-surface:x-y", "hooks"]),
     ),
     ("topic that merely mentions surface", _ok(tags=["agent:claude-code", "surface-area"])),
+    ("no repository", _ok(repository=None)),
+    ("repository not owner/name", _ok(repository="Cursor-Governance")),
+    ("repository is a URL", _ok(repository="https://github.com/Quantum-L9/Cursor-Governance")),
     ("no idempotency key", _ok(idempotency_key=None)),
     ("short idempotency key", _ok(idempotency_key="k")),
     ("partial assertion", _ok(subject="hook")),
@@ -103,10 +107,13 @@ def test_the_schema_is_valid_draft_2020_12() -> None:
     Draft202012Validator.check_schema(SCHEMA)
 
 
-def test_v2_is_the_enforced_contract_and_v1_is_kept() -> None:
-    assert aw.SCHEMA_ID == "l9.agent_memory_write.v2"
-    assert SCHEMA["$id"].endswith("/l9.agent_memory_write.v2.schema.json")
-    assert "l9.agent_memory_write.v2" in SCHEMA["title"]
+def test_v3_is_the_enforced_contract_and_v1_v2_are_kept() -> None:
+    assert aw.SCHEMA_ID == "l9.agent_memory_write.v3"
+    assert SCHEMA["$id"].endswith("/l9.agent_memory_write.v3.schema.json")
+    assert "l9.agent_memory_write.v3" in SCHEMA["title"]
+    Draft202012Validator.check_schema(
+        json.loads((SCHEMAS / "l9.agent_memory_write.v2.schema.json").read_text(encoding="utf-8"))
+    )
     # v1 stays on disk and valid: memory still accepts v1 payloads.
     Draft202012Validator.check_schema(SCHEMA_V1)
     assert SCHEMA_V1["$id"].endswith("/l9.agent_memory_write.v1.schema.json")
@@ -150,5 +157,9 @@ def test_every_payload_field_is_an_argument_the_memory_tool_accepts() -> None:
     tools = {tool["name"]: tool for tool in mcp_tools.tool_definitions()}
     agent_args = set(tools["memory.write_agent"]["inputSchema"]["properties"])
     governed_args = set(tools["memory.write_governed"]["inputSchema"]["properties"])
-    assert set(aw.KEYS) - {"task_signature"} <= agent_args
-    assert set(aw.KEYS) <= governed_args | {"dry_run"}
+    # The bound release may predate Memory ADR-111, which added the required `repository`.
+    adr_111 = {"repository"} - agent_args
+    assert set(aw.KEYS) - {"task_signature"} - adr_111 <= agent_args
+    assert set(aw.KEYS) - adr_111 <= governed_args | {"dry_run"}
+    if "repository" in agent_args:
+        assert "repository" in tools["memory.write_agent"]["inputSchema"].get("required", ())
