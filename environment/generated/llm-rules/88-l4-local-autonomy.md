@@ -102,4 +102,14 @@ to its own `make pr` exactly once.
 - Merging from the `make pr` path (merge is `/l9-pr-remediation`, under human authorization)
 - Force-push, admin-merge, or hard-reset
 
+## Swarm children publish with `PR_REMEDIATE=1` (2026-12-11) — amends MUST 4 for swarm children only
+
+For a CTO swarm child the publish step after `authorize-release` is
+`PR_REMEDIATE=1 make pr` (or `PR_REMEDIATE=1 l9 pr`), stated explicitly; an
+unset value is refused at launch (`cto_mode.py` `judge_brief`,
+`BRIEF_PUBLISH_STEP_MISSING`), and refusing `=0` follows with the held slice. Operator decision "I meant 1 for both"
+(M-DIR-CG-61, M-ANS-CG-63); detail in `48-make-pr-remediation` § "CTO swarm
+children publish with remediation on". `begin` / `authorize-release` and the
+two-tool-call rule are unchanged.
+
 <!-- generated-from: rules/88-l4-local-autonomy.mdc; do-not-edit -->
