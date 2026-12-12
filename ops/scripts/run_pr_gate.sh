@@ -961,8 +961,11 @@ _gate_expected_red() {
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     run_rc=0
-    (cd "$WS" && "$_pytest_py" -m pytest -q -p no:cacheprovider -- "$f") >/dev/null 2>&1 \
-      || run_rc=$?
+    # "Alone" means alone: an inherited PYTEST_ADDOPTS can name test files as
+    # positional arguments (Core's pr-test-scope argsfile does), which would run
+    # them with $f and decide the verdict for them (CIR-L9).
+    (cd "$WS" && env -u PYTEST_ADDOPTS "$_pytest_py" -m pytest -q -p no:cacheprovider -- "$f") \
+      >/dev/null 2>&1 || run_rc=$?
     if [[ "$run_rc" -ne 1 ]]; then
       echo "NOTE: $f exits $run_rc alone (not a failing criterion); not expected-red"
       return 1

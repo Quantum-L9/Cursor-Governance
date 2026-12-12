@@ -159,6 +159,34 @@ After the repair, with `WS` exported as the gate does: the three gate test
 files plus `ops/scripts/tests/test_bootstrap_invariants.py` give 182 passed,
 12 subtests passed.
 
+### CI: expected-red per-file probe inherited Core's test scope
+
+`Analyze (central Core)` on head `9c53f38d6` failed the same way on run and
+re-run. Three tests in `tests/ops/autonomy/test_run_pr_gate_expected_red.py`
+hit their 120 s subprocess timeout. They pass locally in seconds, including
+under the exact `make repo-test-fast` recipe.
+
+- *Root cause:* a product defect in `_gate_expected_red`.
+  - Core's pr-test-scope passes the scoped decision as
+    `PYTEST_ADDOPTS=@argsfile`. That argsfile names every selected test file
+    by absolute path as a positional argument
+    (l9-ci-core `tools/pr_test_scope.py`).
+  - The gate's "does this file fail alone?" probe inherited the variable. It
+    therefore ran all 25 selected repository files, this test file among them,
+    alongside the contributed one, and that took longer than 120 s.
+  - Only the three cases whose contributed file actually runs a test hang. The
+    broken-file case stops at its collection error.
+- *Why this PR:* `run_pr_gate.sh` is a changed path, so the scoped selection
+  reaches this test file. A full-phase run (no argsfile) never had the
+  variable to leak, and a scoped run that does not select this file never ran
+  the probe.
+- *Repair:* the probe runs `env -u PYTEST_ADDOPTS`, so "alone" means alone. The
+  final "rest of the run" call keeps the caller's options.
+- *Regression test:*
+  `test_an_inherited_addopts_selection_never_joins_the_per_file_run` sets
+  `PYTEST_ADDOPTS` to a broken file elsewhere. It fails on unmodified main
+  (exit 2: "not a failing criterion") and passes with the fix.
+
 ## Residual risk
 
 - **A fixture could still slip through.** A node-id string printed by a passing

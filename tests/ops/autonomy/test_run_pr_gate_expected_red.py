@@ -39,6 +39,7 @@ def _run(
     decision_rc: int = 0,
     contributed: dict[str, str] | None = None,
     rest_rc: int = 0,
+    addopts: str | None = None,
 ) -> dict:
     ws = tmp_path / "ws"
     (ws / "tests").mkdir(parents=True)
@@ -82,7 +83,7 @@ def _run(
     proc = subprocess.run(
         ["bash", "-c", script],
         cwd=ws,
-        env={**os.environ},
+        env={**os.environ, **({"PYTEST_ADDOPTS": addopts} if addopts is not None else {})},
         capture_output=True,
         text=True,
         timeout=120,
@@ -103,6 +104,19 @@ def test_an_admitted_failing_criterion_is_expected_red(tmp_path: Path) -> None:
     assert "implementation REJECTED" in result["out"]
     assert result["marker"]["contributed"] == ["tests/test_audit.py"]
     assert any("--ignore=tests/test_audit.py" in c for c in result["calls"])
+
+
+def test_an_inherited_addopts_selection_never_joins_the_per_file_run(tmp_path: Path) -> None:
+    """CIR-L9: Core's pr-test-scope sets PYTEST_ADDOPTS to an argsfile naming every
+    selected repository test file by absolute path. Inherited by the per-file run,
+    those files ran with the contributed one and decided its exit code (a broken
+    one here makes it 2; in CI, the whole selection ran and timed out)."""
+    other = tmp_path / "elsewhere" / "test_other.py"
+    other.parent.mkdir()
+    other.write_text(BROKEN, encoding="utf-8")
+    result = _run(tmp_path, contributed={"tests/test_audit.py": FAILING}, addopts=str(other))
+    assert result["ok"], result["out"]
+    assert "EXPECTED-RED: tests/test_audit.py" in result["out"]
 
 
 def test_a_session_without_a_receipt_is_not_expected_red(tmp_path: Path) -> None:
