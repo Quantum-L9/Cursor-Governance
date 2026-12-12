@@ -378,6 +378,43 @@ def test_enforce_returns_merge_pending_with_the_findings(tmp_path, monkeypatch) 
     assert record["precondition"]["met"] is False
 
 
+# Proof of "verified skill evidence is REQUIRED at actual acceptance" (CTO DIRECTIVE, lane
+# AUD-SUCC-VERDICT), pending the operator's choice of mode. The two enforce-mode tests run the
+# real merge path (stack_safe_merge.merge_precondition) under a tmp enforce policy; the shipped
+# policy files are not changed. The third pins today's truth: in Cursor-Governance's shipped
+# ``report`` mode an evidence-less PASS is reported, not blocked.
+
+
+def test_enforce_refuses_a_pass_without_verified_skill_evidence(tmp_path, monkeypatch) -> None:
+    _mode(tmp_path, monkeypatch, "enforce")
+    _wire(monkeypatch, FakeVerdicts([_verdict(LIVE, evidence=False)]), FakeChecks())
+    record = ssm.merge_precondition(REPO, str(PR), LIVE)
+    assert record is not None and record["status"] == "MERGE_PENDING"
+    assert "SKILL_EVIDENCE_MISSING" in record["reason"]
+    assert [f["code"] for f in record["precondition"]["findings"]] == ["SKILL_EVIDENCE_MISSING"]
+
+
+def test_enforce_accepts_the_same_pass_with_verified_skill_evidence(tmp_path, monkeypatch) -> None:
+    _mode(tmp_path, monkeypatch, "enforce")
+    _wire(monkeypatch, FakeVerdicts([_verdict(LIVE)]), FakeChecks())
+    assert ssm.merge_precondition(REPO, str(PR), LIVE) is None
+
+
+def test_shipped_report_mode_reports_an_evidence_less_pass_and_does_not_block(
+    monkeypatch, capsys
+) -> None:
+    """Today's truth, enforced by test until the operator flips the mode: the shipped
+    merge-policy.json puts Cursor-Governance in ``report`` and merge-authority.json scopes
+    no routine PR, so the requirement is reported at merge, not enforced."""
+    monkeypatch.delenv(merge_policy.POLICY_FILE_ENV, raising=False)
+    assert merge_policy.mode_for(REPO) == ("report", None)
+    assert not ssm.merge_authority_switch.routine(REPO, str(PR))
+    _wire(monkeypatch, FakeVerdicts([_verdict(LIVE, evidence=False)]), FakeChecks())
+    assert ssm.merge_precondition(REPO, str(PR), LIVE) is None
+    err = capsys.readouterr().err
+    assert "would refuse" in err and "SKILL_EVIDENCE_MISSING" in err
+
+
 def _run_seams(monkeypatch) -> dict[str, Any]:
     seen: dict[str, Any] = {}
     monkeypatch.setenv("L9_STACK_SAFE_MERGE_DRY_RUN", "1")
