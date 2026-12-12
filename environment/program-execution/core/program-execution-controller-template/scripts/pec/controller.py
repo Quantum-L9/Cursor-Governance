@@ -5755,6 +5755,21 @@ def _snapshot_dirty(worktree: Path, fingerprint: Mapping[str, str | None]) -> di
     return saved
 
 
+#: Permission bits a restored file may keep: every bit (setuid, setgid, sticky, owner,
+#: group, other read and execute) except other-write (0o002).
+_RESTORE_MODE_MASK = 0o7775
+
+
+def _restored_mode(captured: int) -> int:
+    """The permission bits to restore from a captured ``st_mode``, never world-writable.
+
+    The file-type bits are dropped (only the low 12 bits are permission bits) and the
+    other-write bit is cleared, so a run that left a file world-writable cannot have that
+    write restored (FIND-SEMGREP #2601, SEMGREP-FIX).
+    """
+    return captured & _RESTORE_MODE_MASK
+
+
 def _restore_refused_run(
     worktree: Path,
     before: Mapping[str, str | None],
@@ -5772,7 +5787,6 @@ def _restore_refused_run(
     """
     import os
     import shutil
-    import stat
 
     unrestorable: list[str] = []
     # The pre-run index first (audit #1691): a refused generator that `git add`ed its
@@ -5817,7 +5831,7 @@ def _restore_refused_run(
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(snapshot[1])
                 # Restore the captured permission bits, never world-write (FIND-SEMGREP #2601).
-                os.chmod(path, stat.S_IMODE(snapshot[2]) & ~stat.S_IWOTH)
+                os.chmod(path, _restored_mode(snapshot[2]))
             elif snapshot[0] == "link":
                 path.parent.mkdir(parents=True, exist_ok=True)
                 os.symlink(snapshot[1], path)
