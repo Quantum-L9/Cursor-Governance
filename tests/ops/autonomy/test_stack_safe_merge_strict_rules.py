@@ -560,9 +560,12 @@ def test_repository_with_no_strict_rule_is_unaffected(tmp_path, monkeypatch, cap
 OTHER_SLUG = "Quantum-L9/Other-Repo"
 
 
-def test_non_strict_repo_behind_with_unstable_state_merges(tmp_path, monkeypatch, capsys) -> None:
+def test_non_strict_repo_behind_with_unstable_state_is_refused_fix_first(
+    tmp_path, monkeypatch, capsys
+) -> None:
     # Behind its base, a non-required check failing (GitHub reports "unstable"), the one
-    # required context green, no strict rule: a non-bypassing actor can merge.
+    # required context green, no strict rule. The base rules would let it merge; FIX-FIRST
+    # (SAFE-MERGE-FIX-FIRST, 2026-12-12) does not: a failing check blocks, required or not.
     routes = _scenario(
         rules=NON_STRICT_RULES,
         mergeable_state="unstable",
@@ -573,8 +576,25 @@ def test_non_strict_repo_behind_with_unstable_state_merges(tmp_path, monkeypatch
         ],
     )
     code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
-    assert code == 0, output
-    assert len(_merges(calls)) == 1, calls
+    _assert_refused(code, calls, output, "fix-first", "optional-lint (failure)")
+
+
+def test_2037_base_requiring_no_check_with_a_running_check_is_refused(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    # #2037 (2026-12-12): no ruleset, so no required context, GitHub reports "unstable"
+    # while the Test Suite is still in_progress. The rules gate has nothing to judge;
+    # FIX-FIRST reads every check run at the head and refuses.
+    routes = _scenario(
+        rules=[],
+        mergeable_state="unstable",
+        runs=[
+            _check_run("Lint and Type Check"),
+            _check_run("Test Suite", status="in_progress"),
+        ],
+    )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    _assert_refused(code, calls, output, "fix-first", "Test Suite (in_progress)")
 
 
 def test_non_strict_repo_reported_behind_merges(tmp_path, monkeypatch, capsys) -> None:
