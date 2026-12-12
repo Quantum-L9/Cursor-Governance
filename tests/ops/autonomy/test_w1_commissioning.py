@@ -430,10 +430,52 @@ def test_w1_a_pass_missing_required_evidence_is_refused(
     assert result.reason == reason
 
 
-@pytest.mark.usefixtures("spec_published")
+# --- verified skill evidence for the positive control (CTO REMEDIATE 1920) ----------------------
+# A PASS is accepted only with verified l9-pr-audit skill evidence. No genuine bundle can conclude
+# NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted, so the positive control cites a
+# marked synthetic NO_FINDINGS document. Only that marked document skips the skill's re-derivation;
+# presence, digest, subject and outcome are still checked. Removal trigger: F-AUD-DCB admitted.
+SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
+EVIDENCE_COMMIT = "9" * 40
+EVIDENCE_DIGEST = "8" * 64
+EVIDENCE_PATH = f"evidence/pr-{VPR}/{VHEAD}/swarm-audit.json"
+EVIDENCE_LINE = (
+    f"Audit evidence: {VREPO}:{EVIDENCE_PATH}@{EVIDENCE_COMMIT} sha256:{EVIDENCE_DIGEST}"
+)
+
+
+@pytest.fixture()
+def verified_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    doc = json.dumps(
+        {
+            "fixture": SYNTHETIC_MARK,
+            "repository": VREPO,
+            "pr_number": VPR,
+            "head_sha": VHEAD,
+            "evidence_binding": {"files": {}, "digest": EVIDENCE_DIGEST},
+            "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
+        }
+    ).encode()
+    real_skill = av._swarm_audit()
+
+    class Origin:
+        def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+            return doc if (sha, path) == (EVIDENCE_COMMIT, EVIDENCE_PATH) else None
+
+    class Skill:
+        @staticmethod
+        def verify(root: Path) -> list[str]:
+            marked = json.loads((root / "swarm-audit.json").read_text()).get("fixture")
+            return [] if marked == SYNTHETIC_MARK else real_skill.verify(root)
+
+    monkeypatch.setattr(av, "_reader_for", lambda client, reader: Origin())
+    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
+
+
+@pytest.mark.usefixtures("spec_published", "verified_skill_evidence")
 def test_w1_a_pass_with_all_required_evidence_verifies() -> None:
     """Positive control for the refusals above."""
-    result = av.verify(VREPO, VPR, VHEAD, _Client([_verdict_comment("PASS")]))
+    result = av.verify(VREPO, VPR, VHEAD, _Client([_verdict_comment("PASS", EVIDENCE_LINE)]))
     assert isinstance(result, av.VerdictRecord), result
 
 
