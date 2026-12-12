@@ -1,0 +1,134 @@
+diff --git a/tests/ops/autonomy/test_cto_mode_launch_spec_acceptance.py b/tests/ops/autonomy/test_cto_mode_launch_spec_acceptance.py
+index da0f29a..b466e45 100644
+--- a/tests/ops/autonomy/test_cto_mode_launch_spec_acceptance.py
++++ b/tests/ops/autonomy/test_cto_mode_launch_spec_acceptance.py
+@@ -14,7 +14,7 @@ builder brief carries the CTO's spec path and acceptance criteria; who wrote the
+ - builder: a ``## SPEC`` section that names the spec path (a ``.md`` path) and carries at least
+   one non-placeholder list item (an acceptance criterion); otherwise refused
+   ``BRIEF_SPEC_ACCEPTANCE_MISSING``. A ``## AUDITOR ACCEPTANCE`` section no longer satisfies it.
+-  And a ``## PUBLISH`` section naming ``PR_REMEDIATE=0 make pr`` or ``PR_REMEDIATE=0 l9 pr``.
++  And a ``## PUBLISH`` section naming ``PR_REMEDIATE=1 make pr`` or ``PR_REMEDIATE=1 l9 pr``.
+ - auditor: exempt. docs: exempt, but every ``## WRITE PATHS`` item is under ``docs/`` or ends
+   ``.md``.
+ - ``--role cto`` needs no brief.
+@@ -54,7 +54,7 @@ docs/campaigns/x/lanes/X_EXAMPLE.md
+ - launch-spec refuses an incomplete brief with exit 4
+ 
+ ## PUBLISH
+-Finish with `PR_REMEDIATE=0 make pr`, then write CTO-STATUS: ready-to-merge.
++Finish with `PR_REMEDIATE=1 make pr`, then write CTO-STATUS: ready-to-merge.
+ """
+ 
+ 
+@@ -190,10 +190,10 @@ def _spec(result: subprocess.CompletedProcess[str]) -> dict:
+ 
+ 
+ @pytest.mark.parametrize(
+-    "publish", ["PR_REMEDIATE=0 make pr", "PR_REMEDIATE=0 l9 pr"], ids=["make-pr", "l9-pr"]
++    "publish", ["PR_REMEDIATE=1 make pr", "PR_REMEDIATE=1 l9 pr"], ids=["make-pr", "l9-pr"]
+ )
+ def test_a8_complete_builder_brief_is_admitted_and_bound(tmp_path: Path, publish: str) -> None:
+-    text = BUILDER.replace("PR_REMEDIATE=0 make pr", publish)
++    text = BUILDER.replace("PR_REMEDIATE=1 make pr", publish)
+     brief = _brief(tmp_path, text)
+     spec = _spec(_launch(tmp_path, brief=brief))
+     assert spec["brief"] == {
+diff --git a/tests/ops/autonomy/test_lcto_pec_mode.py b/tests/ops/autonomy/test_lcto_pec_mode.py
+index fcf0c14..aed5749 100644
+--- a/tests/ops/autonomy/test_lcto_pec_mode.py
++++ b/tests/ops/autonomy/test_lcto_pec_mode.py
+@@ -8,6 +8,7 @@ receipt (CTO ANSWER 2026-12-03); swarm_role_gate.py and session_role.py are not
+ 
+ from __future__ import annotations
+ 
++import hashlib
+ import json
+ import os
+ import subprocess
+@@ -41,7 +42,7 @@ docs/campaigns/x/lanes/X_EXAMPLE.md
+ - launch-spec refuses an incomplete brief with exit 4
+ 
+ ## PUBLISH
+-Finish with `PR_REMEDIATE=0 make pr`, then write CTO-STATUS: ready-to-merge.
++Finish with `PR_REMEDIATE=1 make pr`, then write CTO-STATUS: ready-to-merge.
+ """
+ 
+ INCOMPLETE = "# Hand-written brief\n\nJust do the thing.\n"
+@@ -439,6 +440,19 @@ def _merge_base() -> str | None:
+     return base.stdout.strip() or None
+ 
+ 
++def _refuses_remediation_on(result: subprocess.CompletedProcess[str]) -> bool:
++    """True when a base cto_mode.py refused the brief for its PUBLISH form alone."""
++    if result.returncode != REFUSED_EXIT:
++        return False
++    try:
++        verdict = json.loads(result.stdout)
++    except json.JSONDecodeError:
++        return False
++    return verdict.get("reason") == "BRIEF_PUBLISH_STEP_MISSING" and "PR_REMEDIATE=0" in str(
++        verdict.get("expected", "")
++    )
++
++
+ def test_lcto_output_is_byte_identical_to_origin_main(tmp_path: Path) -> None:
+     base = _merge_base()
+     if base is None:
+@@ -467,6 +481,22 @@ def test_lcto_output_is_byte_identical_to_origin_main(tmp_path: Path) -> None:
+     for argv in _lcto_invocations(tmp_path):
+         now = _run(*argv)
+         then = _run(*argv, script=base_script)
++        rebased_publish = False
++        if "--brief" in argv and _refuses_remediation_on(then):
++            # PUBLISH-REMEDIATE-ON (M-ANS-CG-63) changed the one PUBLISH form a brief
++            # must name from PR_REMEDIATE=0 to PR_REMEDIATE=1. A base that predates it is run
++            # on the same brief in the form it enforced, so the comparison still proves that
++            # nothing else in /lcto's output moved.
++            brief_path = Path(argv[argv.index("--brief") + 1])
++            brief_text = brief_path.read_text(encoding="utf-8")
++            brief_path.write_text(
++                brief_text.replace("PR_REMEDIATE=1 ", "PR_REMEDIATE=0 "), encoding="utf-8"
++            )
++            try:
++                then = _run(*argv, script=base_script)
++            finally:
++                brief_path.write_text(brief_text, encoding="utf-8")
++            rebased_publish = True
+         expected = then.stdout
+         if "--brief" in argv and then.returncode == 0:
+             # SWARM-LAUNCH (FACTORY-RELIABILITY-01) seeds a briefed launch with its brief:
+@@ -474,6 +504,8 @@ def test_lcto_output_is_byte_identical_to_origin_main(tmp_path: Path) -> None:
+             spec = json.loads(then.stdout)
+             brief_text = Path(argv[argv.index("--brief") + 1]).read_text(encoding="utf-8")
+             spec["create_session"]["prompt"] = brief_text
++            if rebased_publish:
++                spec["brief"]["sha256"] = hashlib.sha256(brief_text.encode("utf-8")).hexdigest()
+             expected = json.dumps(spec, indent=2, sort_keys=True) + "\n"
+         assert (now.returncode, now.stdout) == (then.returncode, expected), argv
+         # An unbriefed coding-agent launch is /lcto's BRIEF_REQUIRED refusal, identically.
+diff --git a/tests/ops/autonomy/test_lcto_pec_mode_audit.py b/tests/ops/autonomy/test_lcto_pec_mode_audit.py
+index 54ab589..2a401ac 100644
+--- a/tests/ops/autonomy/test_lcto_pec_mode_audit.py
++++ b/tests/ops/autonomy/test_lcto_pec_mode_audit.py
+@@ -43,7 +43,7 @@ docs/campaigns/x/lanes/X_EXAMPLE.md
+ - launch-spec refuses an incomplete brief with exit 4
+ 
+ ## PUBLISH
+-Finish with `PR_REMEDIATE=0 make pr`, then write CTO-STATUS: ready-to-merge.
++Finish with `PR_REMEDIATE=1 make pr`, then write CTO-STATUS: ready-to-merge.
+ """
+ 
+ 
+diff --git a/tests/ops/autonomy/test_cto_mode_read_only_preauth.py b/tests/ops/autonomy/test_cto_mode_read_only_preauth.py
+index a6e9c55..72a52a4 100644
+--- a/tests/ops/autonomy/test_cto_mode_read_only_preauth.py
++++ b/tests/ops/autonomy/test_cto_mode_read_only_preauth.py
+@@ -64,7 +64,7 @@ docs/campaigns/x/lanes/X_EXAMPLE.md
+ - launch-spec refuses an incomplete brief with exit 4
+ 
+ ## PUBLISH
+-Finish with `PR_REMEDIATE=0 make pr`.
++Finish with `PR_REMEDIATE=1 make pr`.
+ """
+ 
+ 

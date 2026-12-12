@@ -1,0 +1,172 @@
+diff --git a/commands/lcto.md b/commands/lcto.md
+index e4eeb6fc4..c63513449 100644
+--- a/commands/lcto.md
++++ b/commands/lcto.md
+@@ -475,9 +475,8 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
+   M-ANS-CG-63: "I meant 1 for both"): a coding agent's brief carries `## PUBLISH` with
+   `PR_REMEDIATE=1 make pr` (or `PR_REMEDIATE=1 l9 pr`), stated explicitly; the child then
+   subscribes to its PR and fixes every red check in the same turn. `cto_mode.py
+-  launch-spec` refuses a brief whose PUBLISH leaves `PR_REMEDIATE` unset
+-  (`BRIEF_PUBLISH_STEP_MISSING`); refusing `PR_REMEDIATE=0` follows with the held slice
+-  PUBLISH-REMEDIATE-ON-B. The CTO's and master's own publishes are unchanged.
++  launch-spec` refuses a brief whose PUBLISH sets `PR_REMEDIATE=0` or leaves it unset
++  (`BRIEF_PUBLISH_STEP_MISSING`). The CTO's and master's own publishes are unchanged.
+ ---
+ 
+ ## EXECUTION
+diff --git a/governance/cto-mode/MODE.yaml b/governance/cto-mode/MODE.yaml
+index a06269ae1..f27e359ec 100644
+--- a/governance/cto-mode/MODE.yaml
++++ b/governance/cto-mode/MODE.yaml
+@@ -906,9 +906,8 @@ operating_protocol:
+         M-ANS-CG-63, "I meant 1 for both"): a coding agent (swarm child) publishes with
+         PR_REMEDIATE=1 make pr (or PR_REMEDIATE=1 l9 pr), stated explicitly, then
+         subscribe_pr_activity and fixes every red check in the same turn; a child brief
+-        whose PUBLISH leaves PR_REMEDIATE unset is refused, and refusing PR_REMEDIATE=0
+-        follows with the held slice PUBLISH-REMEDIATE-ON-B. The CTO's and master's own
+-        publishes are unchanged.
++        whose PUBLISH sets PR_REMEDIATE=0 or leaves it unset is refused. The CTO's and
++        master's own publishes are unchanged.
+       brief_delivery: >-
+         B7: a brief is inline text or a committed, pushed path (`cto_mode.py assign-spec`
+         prints which); a container-local path is never sent. A session with no
+diff --git a/ops/autonomy/cto_mode.py b/ops/autonomy/cto_mode.py
+index 309119d22..cade14d3b 100644
+--- a/ops/autonomy/cto_mode.py
++++ b/ops/autonomy/cto_mode.py
+@@ -22,7 +22,7 @@ Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch r
+ 
+ launch-spec takes the child's brief (``--brief <path>``, lane E3). A coding-agent launch is
+ refused unless the brief is complete: a builder brief carries a ``## PUBLISH`` step naming
+-``PR_REMEDIATE=1 make pr`` (or ``l9 pr``; unset is refused) and a ``## SPEC``
++``PR_REMEDIATE=1 make pr`` (or ``l9 pr``; ``=0`` or unset is refused) and a ``## SPEC``
+ section that names the CTO's lane spec (a ``.md`` path, the file the lane's pull request
+ carries beside the code) and carries at least one non-placeholder list item, an
+ acceptance criterion (decisions AUDIT-FLOW, SPEC-IN-PR). Anything less is refused
+@@ -237,13 +237,11 @@ def is_acceptance_criterion(item: str) -> bool:
+ 
+ 
+ #: PUBLISH-REMEDIATE-ON (operator rulings M-DIR-CG-61 and M-ANS-CG-63, "I meant 1 for both"):
+-#: a child publishes with remediation on, explicitly: ``PR_REMEDIATE=1 make pr`` (or
+-#: ``l9 pr``). A PUBLISH section that leaves PR_REMEDIATE unset, or names any value other
+-#: than an explicit 1 or 0, is refused ``BRIEF_PUBLISH_STEP_MISSING``. ``PR_REMEDIATE=0`` is
+-#: still admitted in this slice: refusing it needs auditor-owned brief fixtures moved to
+-#: ``=1`` first (held slice PUBLISH-REMEDIATE-ON-B, CTO M-ANS-CG-122).
+-_PUBLISH_STEP = re.compile(r"(?<![\w=])PR_REMEDIATE=[01][ \t]+(?:make|l9)[ \t]+pr\b")
+-_PUBLISH_REMEDIATE_OTHER = re.compile(r"PR_REMEDIATE=(?![01](?!\w))")
++#: a child publishes with remediation on, explicitly. ``PR_REMEDIATE=1 make pr`` (or
++#: ``l9 pr``) is the one accepted step; a PUBLISH section that names ``PR_REMEDIATE=0``
++#: (or any value but 1) or leaves it unset is refused ``BRIEF_PUBLISH_STEP_MISSING``.
++_PUBLISH_STEP = re.compile(r"(?<![\w=])PR_REMEDIATE=1[ \t]+(?:make|l9)[ \t]+pr\b")
++_PUBLISH_REMEDIATE_NOT_ON = re.compile(r"PR_REMEDIATE=(?!1(?!\w))")
+ #: A Markdown list marker: ``-``, ``*``, ``+`` or an ordered ``1.`` / ``1)``.
+ _LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])(?:[ \t]+|$)")
+ _CODE_SPAN = re.compile(r"`([^`]*)`")
+@@ -381,7 +379,7 @@ def judge_brief(text: str) -> tuple[str | None, str]:
+     if not specs or not criteria:
+         return "BRIEF_SPEC_ACCEPTANCE_MISSING", kind
+     publish = "\n".join(sections.get("PUBLISH", []))
+-    if not _PUBLISH_STEP.search(publish) or _PUBLISH_REMEDIATE_OTHER.search(publish):
++    if not _PUBLISH_STEP.search(publish) or _PUBLISH_REMEDIATE_NOT_ON.search(publish):
+         return "BRIEF_PUBLISH_STEP_MISSING", kind
+     return None, kind
+ 
+@@ -512,7 +510,7 @@ REFUSAL_EXPECTED = {
+     ),
+     "BRIEF_PUBLISH_STEP_MISSING": (
+         "a '## PUBLISH' section naming 'PR_REMEDIATE=1 make pr' (or 'PR_REMEDIATE=1 l9 pr'), "
+-        "with PR_REMEDIATE set explicitly"
++        "with no PR_REMEDIATE=0 or other value"
+     ),
+ }
+ 
+diff --git a/rules/48-make-pr-remediation.mdc b/rules/48-make-pr-remediation.mdc
+index 96aa00293..292420c9d 100644
+--- a/rules/48-make-pr-remediation.mdc
++++ b/rules/48-make-pr-remediation.mdc
+@@ -241,13 +241,12 @@ make pr  # L9_GOVERNANCE_SURFACE=claude-code
+ Operator decision "I meant 1 for both" (M-DIR-CG-61, M-ANS-CG-63; lane
+ PUBLISH-REMEDIATE-ON). A coding agent launched by a CTO (`/lcto` swarm child)
+ publishes with `PR_REMEDIATE=1 make pr` (or `PR_REMEDIATE=1 l9 pr`), stated
+-explicitly:
++explicitly. `=0` and unset are refused for children:
+ 
+-- `cto_mode.py launch-spec` refuses a builder brief whose `## PUBLISH` leaves
+-  `PR_REMEDIATE` unset or names a value other than an explicit `1` or `0`,
+-  `BRIEF_PUBLISH_STEP_MISSING` (`ops/autonomy/cto_mode.py` `judge_brief`).
+-  Refusing `PR_REMEDIATE=0` as well lands with the held slice
+-  PUBLISH-REMEDIATE-ON-B, once the auditor-owned brief fixtures name `=1`.
++- `cto_mode.py launch-spec` refuses a builder brief whose `## PUBLISH` lacks
++  `PR_REMEDIATE=1 make pr` / `l9 pr`, or names any other `PR_REMEDIATE`
++  value, `BRIEF_PUBLISH_STEP_MISSING` (`ops/autonomy/cto_mode.py`
++  `judge_brief`).
+ - The contract's child system prompt
+   (`governance/cto-mode/MODE.yaml` `operating_protocol.child_system_prompt`)
+   must carry `PR_REMEDIATE=1 make pr` and no other `PR_REMEDIATE` value
+diff --git a/rules/88-l4-local-autonomy.mdc b/rules/88-l4-local-autonomy.mdc
+index a17461dd7..7348d27ca 100644
+--- a/rules/88-l4-local-autonomy.mdc
++++ b/rules/88-l4-local-autonomy.mdc
+@@ -112,9 +112,9 @@ to its own `make pr` exactly once.
+ ## Swarm children publish with `PR_REMEDIATE=1` (2026-12-11) — amends MUST 4 for swarm children only
+ 
+ For a CTO swarm child the publish step after `authorize-release` is
+-`PR_REMEDIATE=1 make pr` (or `PR_REMEDIATE=1 l9 pr`), stated explicitly; an
+-unset value is refused at launch (`cto_mode.py` `judge_brief`,
+-`BRIEF_PUBLISH_STEP_MISSING`), and refusing `=0` follows with the held slice. Operator decision "I meant 1 for both"
++`PR_REMEDIATE=1 make pr` (or `PR_REMEDIATE=1 l9 pr`), stated explicitly; `=0`
++or unset is refused at launch (`cto_mode.py` `judge_brief`,
++`BRIEF_PUBLISH_STEP_MISSING`). Operator decision "I meant 1 for both"
+ (M-DIR-CG-61, M-ANS-CG-63); detail in `48-make-pr-remediation` § "CTO swarm
+ children publish with remediation on". `begin` / `authorize-release` and the
+ two-tool-call rule are unchanged.
+diff --git a/rules/99-no-auto-commit.mdc b/rules/99-no-auto-commit.mdc
+index 8e39b007b..bdfd9c67d 100644
+--- a/rules/99-no-auto-commit.mdc
++++ b/rules/99-no-auto-commit.mdc
+@@ -68,7 +68,7 @@ Commit does not need a phrase.
+ ## Swarm-child finish (2026-12-11) — amends precedence item 3 for swarm children only
+ 
+ A CTO swarm child finishes with `authorize-release` then
+-`PR_REMEDIATE=1 make pr` / `PR_REMEDIATE=1 l9 pr`, explicitly; an unset value
++`PR_REMEDIATE=1 make pr` / `PR_REMEDIATE=1 l9 pr`, explicitly; `=0` or unset
+ is refused for children (operator rulings M-DIR-CG-61 and M-ANS-CG-63, "I meant
+ 1 for both"; `48-make-pr-remediation` § "CTO swarm children publish with
+ remediation on"). CTO and master publishes are unchanged. Local commit duty is unchanged.
+diff --git a/tests/ops/autonomy/test_cto_mode_publish_remediate_on.py b/tests/ops/autonomy/test_cto_mode_publish_remediate_on.py
+index c8188a6e8..2a5ba9ff7 100644
+--- a/tests/ops/autonomy/test_cto_mode_publish_remediate_on.py
++++ b/tests/ops/autonomy/test_cto_mode_publish_remediate_on.py
+@@ -53,28 +53,21 @@ def test_remediation_on_publish_step_is_admitted(publish: str) -> None:
+ @pytest.mark.parametrize(
+     "publish",
+     [
++        "Finish with `PR_REMEDIATE=0 make pr`.",
++        "Finish with `PR_REMEDIATE=0 l9 pr`.",
+         "Finish with `make pr`.",
+         "Finish with `l9 pr`.",
+         "Finish with `PR_REMEDIATE= make pr`.",
+         "Finish with `PR_REMEDIATE=true make pr`.",
+         "Finish with `PR_REMEDIATE=10 make pr`.",
+         "Finish with `XPR_REMEDIATE=1 make pr`.",
+-        "Finish with `PR_REMEDIATE=1 make pr`, or `PR_REMEDIATE=yes make pr` when CI is slow.",
++        "Finish with `PR_REMEDIATE=1 make pr`, or `PR_REMEDIATE=0 make pr` when CI is slow.",
+     ],
+ )
+-def test_remediation_unset_or_not_explicit_is_refused(publish: str) -> None:
++def test_remediation_off_or_unset_is_refused(publish: str) -> None:
+     assert _judge(publish) == "BRIEF_PUBLISH_STEP_MISSING"
+ 
+ 
+-@pytest.mark.parametrize(
+-    "publish", ["Finish with `PR_REMEDIATE=0 make pr`.", "Finish with `PR_REMEDIATE=0 l9 pr`."]
+-)
+-def test_remediation_off_is_still_admitted_until_the_held_slice(publish: str) -> None:
+-    # Refusing PR_REMEDIATE=0 is the held slice PUBLISH-REMEDIATE-ON-B (CTO M-ANS-CG-122):
+-    # auditor-owned brief fixtures still name =0 and move to =1 first. Flip this test then.
+-    assert _judge(publish) is None
+-
+-
+ def test_refusal_names_the_remediation_on_form() -> None:
+     expected = cto_mode.REFUSAL_EXPECTED["BRIEF_PUBLISH_STEP_MISSING"]
+     assert "PR_REMEDIATE=1 make pr" in expected
