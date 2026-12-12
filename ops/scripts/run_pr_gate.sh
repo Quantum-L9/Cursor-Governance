@@ -1207,14 +1207,17 @@ _core_failure_inherited() {
   introduced="$(LC_ALL=C comm -23 <(_core_failure_signature "$head_log" "$WS") \
     <(_core_failure_signature "$base_log" "$tmp"))"
   git -C "$WS" worktree remove --force "$tmp" >/dev/null 2>&1 || rm -rf "$tmp"
-  rm -f "$base_log"
+  # Kept beside the gate log so a verdict can be checked against the base run.
+  mkdir -p "$WS/.l9/pr"
+  mv -f "$base_log" "$WS/.l9/pr/core-phase-base-${phase}.log"
+  echo "core phase '$phase': base run log: .l9/pr/core-phase-base-${phase}.log (exit $rc)"
   if [[ "$rc" -eq 0 ]]; then
     echo "core phase '$phase' passes at the base ${base:0:12}: this change introduced the failure"
     return 1
   fi
   if [[ -n "$introduced" ]]; then
     echo "core phase '$phase' also fails at the base ${base:0:12}, but these failures are new:"
-    printf '  %s\n' "$introduced"
+    printf '%s\n' "$introduced" | sed 's/^/  /'
     return 1
   fi
   _CORE_BASE="$base"
