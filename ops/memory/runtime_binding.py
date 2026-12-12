@@ -1214,6 +1214,140 @@ def _optional_text(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
+# ---------------------------------------------------------------------------
+# Live-server compatibility (lane MEM-FOLLOW-DEPLOYED, 2026-12-11).
+#
+# Operator ruling 2026-12-11: the Memory release deployed on C1 is the one
+# every consumer uses, without hand repinning. Compatibility with the live
+# service is therefore judged by the control-plane CONTRACT, never by package
+# version equality: a pin that lags (or leads) the deployed package while
+# speaking the same contract is reported, never degraded and never blocking,
+# and the lag is the signal that the pin must be bumped. A contract mismatch
+# is the one incompatibility, and it fails closed.
+# ---------------------------------------------------------------------------
+
+LIVE_ALIGNED = "aligned"
+#: The pin is older than the deployed package; same contract. Reported; bump.
+LIVE_LAGGING = "lagging"
+#: The pin is newer than the deployed package; same contract. Reported.
+LIVE_AHEAD = "ahead"
+#: The live service speaks another contract than the bound one. Fails closed.
+LIVE_CONTRACT_MISMATCH = "contract_mismatch"
+#: The live service's contract or version could not be read. Never compatible.
+LIVE_UNKNOWN = "unknown"
+
+_RELEASE_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+
+
+def _release_tuple(version: str | None) -> tuple[int, int, int] | None:
+    match = _RELEASE_VERSION_RE.fullmatch((version or "").strip())
+    if match is None:
+        return None
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+
+
+@dataclass(frozen=True)
+class LiveServerCompatibility:
+    """How the bound pin relates to the memory service deployed on C1."""
+
+    verdict: str
+    pinned_version: str
+    live_version: str | None
+    expected_contract_version: str
+    live_contract_version: str | None
+    reasons: tuple[str, ...] = ()
+
+    @property
+    def compatible(self) -> bool:
+        """Same contract as the live service: usable, whatever the version gap."""
+
+        return self.verdict in {LIVE_ALIGNED, LIVE_LAGGING, LIVE_AHEAD}
+
+    @property
+    def degraded(self) -> bool:
+        """Only an incompatible or unreadable live service degrades; a lag never does."""
+
+        return not self.compatible
+
+    @property
+    def bump_required(self) -> bool:
+        """The pin lags the deployed release: the binding engine owes a bump."""
+
+        return self.verdict == LIVE_LAGGING
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "verdict": self.verdict,
+            "compatible": self.compatible,
+            "degraded": self.degraded,
+            "bump_required": self.bump_required,
+            "pinned_version": self.pinned_version,
+            "live_version": self.live_version,
+            "expected_contract_version": self.expected_contract_version,
+            "live_contract_version": self.live_contract_version,
+            "reasons": list(self.reasons),
+        }
+
+
+def judge_live_server(
+    manifest: BindingManifest, live: Mapping[str, Any] | None
+) -> LiveServerCompatibility:
+    """Judge the bound pin against the live service's health payload.
+
+    ``live`` is the service's public health document (``/healthz``), carrying
+    ``contract_version`` and ``package_version``. Pure: it reads nothing else.
+    """
+
+    pinned = manifest.expected_package_version
+    expected_contract = manifest.expected_contract_version
+    payload: Mapping[str, Any] = live if isinstance(live, Mapping) else {}
+    raw_contract = payload.get("contract_version")
+    raw_version = payload.get("package_version")
+    contract = raw_contract.strip() if isinstance(raw_contract, str) else None
+    version = raw_version.strip() if isinstance(raw_version, str) else None
+
+    def verdict(kind: str, *reasons: str) -> LiveServerCompatibility:
+        return LiveServerCompatibility(
+            verdict=kind,
+            pinned_version=pinned,
+            live_version=version,
+            expected_contract_version=expected_contract,
+            live_contract_version=contract,
+            reasons=tuple(reasons),
+        )
+
+    if not contract:
+        # Without the contract there is no compatibility judgement to make;
+        # unknown is never coerced into compatible.
+        return verdict(LIVE_UNKNOWN, "live service reported no contract_version")
+    if contract != expected_contract:
+        return verdict(
+            LIVE_CONTRACT_MISMATCH,
+            f"live service speaks {contract}; the binding speaks {expected_contract}",
+        )
+    live_tuple = _release_tuple(version)
+    pinned_tuple = _release_tuple(pinned)
+    if live_tuple is None or pinned_tuple is None:
+        return verdict(
+            LIVE_UNKNOWN,
+            f"contract {contract} matches but package versions are not comparable "
+            f"(pinned {pinned!r}, live {version!r})",
+        )
+    if live_tuple == pinned_tuple:
+        return verdict(LIVE_ALIGNED)
+    if pinned_tuple < live_tuple:
+        return verdict(
+            LIVE_LAGGING,
+            f"pin {pinned} lags the deployed {version} on the same contract {contract}; "
+            "reported, not degraded — the binding engine owes a bump to the deployed release",
+        )
+    return verdict(
+        LIVE_AHEAD,
+        f"pin {pinned} is newer than the deployed {version} on the same contract {contract}; "
+        "reported, not degraded",
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     import argparse
 

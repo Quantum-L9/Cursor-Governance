@@ -212,6 +212,40 @@
         }
       }
     },
+    "reclaims": {
+      "description": "Append-only record of every take-over of this claim from a session that no longer exists (`cto_claims.py reclaim`). Each entry names both sessions, the verbatim not-found evidence for the predecessor, and the master or operator adoption record (directive id plus digest) that authorised it; nothing removes or rewrites an entry.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "to", "time", "evidence", "adoption"],
+        "properties": {
+          "from": { "type": "string", "minLength": 1 },
+          "to": { "type": "string", "minLength": 1 },
+          "time": { "type": "string", "minLength": 1 },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source", "text", "sha256"],
+            "properties": {
+              "source": { "enum": ["get_session", "rest"] },
+              "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          },
+          "adoption": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "directive_id", "digest"],
+            "properties": {
+              "kind": { "enum": ["master", "operator"] },
+              "directive_id": { "type": "string", "minLength": 1 },
+              "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    },
     "updated_at": {
       "type": "string",
       "minLength": 1
