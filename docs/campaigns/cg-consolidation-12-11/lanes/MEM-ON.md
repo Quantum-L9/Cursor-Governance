@@ -120,9 +120,17 @@ settings files), the PE ingest default (`ingest_memory_candidate.py`) and the
 Cursor SessionEnd default (`graphiti-session-end.sh`, with its default-ON test
 in `test_session_end_close.py`). Completion is one step:
 `git apply MEM-ON/auditor-files.patch MEM-ON/held-code.patch` by an actor
-allowed to change the auditor's tests. The law section `MEMORY_ON_DEFAULTS_V1`
-describes the completed state, so this PR is HELD and must not merge before
-that step.
+allowed to change the auditor's tests, followed by
+`python3 ops/scripts/project_llm_rules.py --root .` and
+`python3 ops/scripts/generate_rules_manifest.py`.
+
+**Law follows code (CTO REMEDIATE #2038).** On this PR the law section
+`MEMORY_ON_DEFAULTS_V1`, its AGENTS.md amendment and the rule 03/87 paragraphs
+claim only the applied code: the PR-publish write, the planning prefetch and
+the Claude SessionEnd close default ON. The full-state text moves into
+`held-code.patch` with the code it describes: the Claude SessionStart
+hydrate/search envelope, the `UserPromptSubmit` prefetch registration, the PE
+ingest default ON and the Cursor SessionEnd default ON.
 
 ## Builder decisions (recorded per DECISIONS)
 

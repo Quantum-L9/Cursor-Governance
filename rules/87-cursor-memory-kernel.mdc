@@ -35,7 +35,7 @@ alwaysApply: true
 
 **Updated: 2026-12-11 (MEMORY_ON_V1)** — Memory is ON (operator directive M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1; supersedes the 2026-10-13 health-only paragraph above and Session Start item 1 below). Session start runs one health call and then ONE bounded hydrate (40 records, 2000 tokens) whose sections are injected as resume context (`### memory resume`); hydrating on demand for the task remains required before non-trivial work. The governed Claude settings env sets the automatic memory switches (`L9_MEMORY_SESSION_END_WRITES`, `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH`, `L9_MEMORY_PE_INGEST_WRITES`) to `1`. Write lessons, corrections and decisions with `memory.write_agent` as they arise. Continuations append and never send `supersedes`. Memory release pin (M-ASN-CG-30): the pin follows the C1-deployed release automatically; never hand-pin.
 
-**Updated: 2026-12-12 (MEMORY_ON_DEFAULTS_V1)** — Memory is ON in code (CANONICAL_LAW MEMORY_ON_DEFAULTS_V1). The four automatic switches are on unless set to exactly `0`, so Cursor's hooks run them without a governed env; Claude SessionStart hydrates and injects the same bounded resume.
+**Updated: 2026-12-12 (MEMORY_ON_DEFAULTS_V1)** — Memory is ON in code (CANONICAL_LAW MEMORY_ON_DEFAULTS_V1). `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and the Claude SessionEnd close's `L9_MEMORY_SESSION_END_WRITES` are on unless set to exactly `0`.
 
 **Effective: 2026-02-14**
 

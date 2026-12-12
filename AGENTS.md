@@ -3123,7 +3123,7 @@ temporarily; it is ON, and agents are to enable and use it.
 <!-- MEMORY_ON_DEFAULTS_AGENTS_V1 -->
 ## Memory ON in code (2026-12-12), the same reading as `CANONICAL_LAW.md` `MEMORY_ON_DEFAULTS_V1`
 
-Append-only. The four automatic memory switches are ON in code as well:
-only an explicit `0` turns one off, so Cursor runs them without a governed env.
-Claude SessionStart now hydrates and injects its bounded resume as Cursor does,
-and Claude `UserPromptSubmit` runs the planning-prompt memory prefetch.
+Append-only. `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and the
+Claude SessionEnd close's `L9_MEMORY_SESSION_END_WRITES` are ON in code as
+well: only an explicit `0` turns one off. Everything else in
+`MEMORY_ON_AGENTS_V1` is unchanged.
