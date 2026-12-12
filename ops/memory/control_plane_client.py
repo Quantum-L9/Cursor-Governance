@@ -389,6 +389,11 @@ class MemoryControlPlaneClient:
             )
         if carrier not in REMOTE_CARRIERS:
             return None
+        # A hook record never asks memory to supersede (CANONICAL_LAW MEMORY_ON_V1
+        # item 4): neither queued for the relay nor sent to the hosted store.
+        from ops.memory.hosted_hook_transport import without_supersedes  # noqa: PLC0415
+
+        arguments = without_supersedes(operation, arguments)
         if carrier_tags:
             arguments = {
                 **arguments,
@@ -757,6 +762,8 @@ class MemoryControlPlaneClient:
         byte_size: int | None = None,
         provenance: bool | None = None,
         namespace: str | None = None,
+        read_records: int = 0,
+        token_budget: int = 0,
     ) -> OperationOutcome | None:
         """Refuse before spawning: unbound runtime, then hook-envelope violation.
 
@@ -797,6 +804,8 @@ class MemoryControlPlaneClient:
             byte_size=byte_size,
             provenance=provenance,
             namespace=namespace,
+            read_records=read_records,
+            token_budget=token_budget,
         )
         if reason is None:
             return None
@@ -963,7 +972,7 @@ class MemoryControlPlaneClient:
     ) -> OperationOutcome:
         """Canonical hydrate. Read fan-in is requested; memory authorizes it."""
 
-        if guard := self._guard("hydrate"):
+        if guard := self._guard("hydrate", read_records=max_records, token_budget=token_budget):
             return guard
         argv = [
             "hydrate",
@@ -1061,7 +1070,7 @@ class MemoryControlPlaneClient:
         Read fan-in is requested; memory authorizes.
         """
 
-        if guard := self._guard("search"):
+        if guard := self._guard("search", read_records=limit):
             return guard
         argv = ["search", query, "--limit", str(limit)]
         if write_namespace_hint:

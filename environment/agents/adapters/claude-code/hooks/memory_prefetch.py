@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
-"""SessionStart memory status: health only, no memory read.
+"""SessionStart memory: health, then one bounded hydrate injected as context.
 
-SessionStart reports whether the canonical memory runtime is bound and healthy
-(``MemoryControlPlaneClient.health``) and which repository namespaces this
-session resolves to locally. It never hydrates, searches, reads conflicts, or
-injects resume content: retrieval is on demand
-(``python -m ops.memory.cli hydrate "<task>" --workspace <repo>``), and the
-``claude-session-start`` hook envelope admits only ``resolve`` / ``health`` /
-``capabilities``, so a reintroduced read is refused before a process spawns.
+Memory is ON (operator decision M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1, superseding
+the §8.9 health-only rule). SessionStart reports whether the canonical memory
+runtime is bound and healthy (``MemoryControlPlaneClient.health``) and which
+repository namespaces this session resolves to locally; when health is OK and
+the ``claude-session-start`` envelope admits ``hydrate``, it runs ONE hydrate
+across those namespaces (40 records, 2000 tokens) and injects the sections
+through ``additionalContext``. Until the envelope admits it (held with the
+auditor-owned MEM-G6 envelope test), the resume is skipped and reported as such.
+On the hosted carrier the hydrate reads the hosted store, not container scratch.
+A failed or empty hydrate is reported, never fatal. ``L9_MEMORY_ENABLED=0``
+disables it.
 
 The receipt this hook writes marks that the session started and what memory
 health was observed. It is no longer a precondition for repository writes
 (``memory_gate.py`` contract): Stop / post-publish hooks read it as the
 session-start timestamp and the repository roots in scope. A receipt records
-what happened — ``health_only`` when the runtime answered healthy, ``degraded``
-when it did not — never ``prefetched``.
+what happened — ``prefetched`` when a resume was injected, ``health_only`` when
+the runtime answered healthy but nothing was injected, ``degraded`` when it did
+not answer healthy.
 
 Mid-session repair: when the automatic SessionStart stamp is missing, run with
 an explicit session id instead of guessing:
@@ -250,12 +255,81 @@ def _memory_health(session_id: str) -> dict[str, str]:
     return {"status": status, "detail": detail[:300]}
 
 
+#: SessionStart hydrate bounds (CANONICAL_LAW MEMORY_ON_V1 item 2). Equal to the
+#: ``claude-session-start`` envelope's ``max_read_records`` / ``max_token_budget``,
+#: which refuses a larger request before any call.
+SESSION_HYDRATE_MAX_RECORDS = 40
+SESSION_HYDRATE_TOKEN_BUDGET = 2000
+#: Hard cap on injected characters, whatever the receipt carries.
+SESSION_HYDRATE_MAX_CHARS = 12000
+SESSION_HYDRATE_TASK = "session start: resume prior work, decisions and open items"
+
+
+def _hydrate_enabled() -> bool:
+    """On unless memory is disabled outright (``L9_MEMORY_ENABLED=0``)."""
+    memory = os.environ.get("L9_MEMORY_ENABLED") or os.environ.get("GRAPHITI_MEMORY_ENABLED")
+    return (memory or "1").strip() != "0"
+
+
+def _session_resume(
+    session_id: str, workspace: Path, group_ids: list[str], client: object | None = None
+) -> tuple[str, list[str]]:
+    """One bounded hydrate across this session's namespaces (MEMORY_ON_V1 item 2).
+
+    Returns ``(status, lines)``: ``status`` is ``hydrated``, ``empty``,
+    ``skipped`` or the outcome status of a failed read; ``lines`` is the
+    resume block to inject (empty unless hydrated). Never raises.
+    """
+    if not group_ids or not _hydrate_enabled():
+        return "skipped", []
+    try:
+        if client is None:
+            client = mb.memory_client(session_id)
+        # The claude-session-start envelope must admit ``hydrate`` before this
+        # read runs; until it does, the resume is skipped, never refused noisily.
+        envelope = getattr(client, "envelope", None)
+        if envelope is not None and not envelope.permits("hydrate"):
+            return "skipped (envelope does not admit hydrate)", []
+        outcome = client.hydrate(  # type: ignore[attr-defined]
+            SESSION_HYDRATE_TASK,
+            workspace=str(workspace),
+            write_namespace_hint=group_ids[0],
+            read_namespace_hints=group_ids,
+            token_budget=SESSION_HYDRATE_TOKEN_BUDGET,
+            max_records=SESSION_HYDRATE_MAX_RECORDS,
+        )
+    except Exception as exc:  # noqa: BLE001 - fail-open, reported
+        return f"error:{type(exc).__name__}", []
+    if not outcome.ok:
+        detail = str(getattr(outcome, "error", "") or "")[:200]
+        return f"{outcome.status.value}" + (f" ({detail})" if detail else ""), []
+    receipt = outcome.receipt
+    sections = [s for s in getattr(receipt, "sections", ()) if str(s.content).strip()]
+    if not sections:
+        return "empty", []
+    lines = [
+        f"### memory resume (SessionStart hydrate; namespaces={', '.join(group_ids)}; "
+        f"max_records={SESSION_HYDRATE_MAX_RECORDS}; "
+        f"token_budget={SESSION_HYDRATE_TOKEN_BUDGET})",
+        "Advisory memory, not repository truth: verify against the code before acting.",
+    ]
+    used = 0
+    for section in sections:
+        block = f"[{section.memory_class}]\n{str(section.content).strip()}"
+        if used + len(block) > SESSION_HYDRATE_MAX_CHARS:
+            lines.append("[truncated: injection cap reached]")
+            break
+        lines.append(block)
+        used += len(block)
+    return "hydrated", lines
+
+
 def _close_status(roots: list[Path], session_id: str) -> tuple[list[str], list[str], list[str]]:
     """Open this session per root; name prior sessions left unclosed, those whose
     close was switched off on purpose, and those skipped because Graphiti was disabled.
 
-    Local receipts only — no memory call, so SessionStart stays health-only
-    (CANONICAL_LAW §8.9). Writing the open latch rotates the previous session
+    Local receipts only — this check makes no memory call (the one SessionStart
+    read is ``_session_resume``, MEMORY_ON_V1). Writing the open latch rotates the previous session
     into ``previous_opened.json``; a prior session with no successful close
     receipt is a lifecycle CLOSE_GAP (ADR-0032), repaired by ``/end-session``.
     A close that did not run because it is off (``skipped_disabled``,
@@ -438,6 +512,11 @@ def main() -> int:
         group_ids = _local_namespaces(roots)
         health = _memory_health(session_id)
         degraded = health["status"] != "OK" or not group_ids
+        resume_status, resume_lines = (
+            _session_resume(session_id, workspace, group_ids)
+            if health["status"] == "OK"
+            else ("skipped", [])
+        )
         # Requested = the in-scope repositories' own namespaces (explicit
         # L9_MEMORY_NAMESPACES aside), never a governance-repo constant.
         namespaces = st.resolve_namespaces(contract, group_ids)
@@ -458,10 +537,16 @@ def main() -> int:
                 # from memory for them; Stop hooks use them to place write-back.
                 "roots": [str(r) for r in roots],
                 "memory_health": health,
-                # A receipt records what HAPPENED: SessionStart observed health
-                # and read no records. ``degraded`` when memory did not answer
-                # healthy or no repository resolved a namespace of its own.
-                "status": "degraded" if degraded else "health_only",
+                "session_hydrate": resume_status,
+                # A receipt records what HAPPENED: ``prefetched`` when SessionStart
+                # injected a bounded resume (MEMORY_ON_V1), ``health_only`` when the
+                # hydrate returned nothing to inject, ``degraded`` when memory did
+                # not answer healthy or no repository resolved a namespace.
+                "status": (
+                    "degraded"
+                    if degraded
+                    else ("prefetched" if resume_status == "hydrated" else "health_only")
+                ),
                 "degraded": degraded,
                 "exclusive_bind": bool(args.workspace),
             },
@@ -469,7 +554,7 @@ def main() -> int:
         )
         resolved = ", ".join(group_ids) if group_ids else "unresolved"
         lines = [
-            "L9 memory: HEALTH-ONLY at SessionStart (no records read, nothing hydrated)",
+            f"L9 memory: ON at SessionStart (CANONICAL_LAW MEMORY_ON_V1); hydrate={resume_status}",
             f"health={health['status']}"
             + (f" ({health['detail']})" if health.get("detail") else ""),
             f"transport={TRANSPORT}",
@@ -519,6 +604,7 @@ def main() -> int:
             loud = (loud + " " if loud else "") + _loud_status(
                 f"OUT OF SCOPE this session: {_dropped_summary(dropped)}."
             )
+        lines.extend(resume_lines)
         _emit("\n".join(line for line in lines if line), loud)
     except Exception as exc:  # fail-open, never silent
         _emit(

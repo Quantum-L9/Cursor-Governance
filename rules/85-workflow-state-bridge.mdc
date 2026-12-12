@@ -15,6 +15,8 @@ alwaysApply: false
 
 **Updated: 2026-09-13** — Resume SSOT is the canonical continuation record (`ContinuationCapsuleV2`) via `python -m ops.memory.cli hydrate` (on demand; SessionStart is health-only since 2026-10-13, CANONICAL_LAW §8.9). Never Graphiti `inject` / PICKUP or `graphiti_memory_client.py`. ADR-0031 / CANONICAL_LAW §8.5.
 
+**Updated: 2026-12-11 (MEMORY_ON_V1)** — Memory is ON (operator directive M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1; supersedes "SessionStart is health-only" above). SessionStart hydrates and injects one bounded resume (40 records, 2000 tokens); hand-offs and resumes still go through the canonical continuation record, which now appends (no hook record sends `supersedes`; hydrate selects the newest). Hydrate on demand for the task before non-trivial work.
+
 ## State sync required before edits
 
 - Before making ANY code changes, always:

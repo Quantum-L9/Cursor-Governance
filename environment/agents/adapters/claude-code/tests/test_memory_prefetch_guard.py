@@ -75,18 +75,18 @@ class PrefetchRuntimeGuardTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertNotIn("canonical surface detector says this is not Claude", proc.stderr)
 
-    def test_session_start_never_compiles_hydrates_or_searches(self) -> None:
-        """SessionStart is health-only: no hydrate, search, conflicts or packet compile."""
+    def test_session_start_hydrates_once_and_never_compiles_or_searches(self) -> None:
+        """MEMORY_ON_V1: one bounded client hydrate; no search, conflicts or packet compile."""
         text = PREFETCH.read_text(encoding="utf-8")
         for forbidden in (
             "compile_and_format",
             "canonical_hydrate",
-            ".hydrate(",
             ".search(",
             ".conflicts(",
             "classify_hydrate_state",
         ):
             self.assertNotIn(forbidden, text)
+        self.assertEqual(text.count("client.hydrate("), 1)
         self.assertIn("client.health()", text)
         self.assertNotIn("_claude_runtime_marker_present", text)
         self.assertNotIn('agent_id="claude-code"', text)
@@ -188,10 +188,34 @@ class PrefetchRuntimeGuardTests(unittest.TestCase):
 class _RecordingClient:
     """Stands in for MemoryControlPlaneClient; records every operation called."""
 
-    def __init__(self, calls: list[str], healthy: bool) -> None:
+    def __init__(
+        self,
+        calls: list[str],
+        healthy: bool,
+        sections: list[tuple[str, str]] | None = None,
+        hydrate_kwargs: list[dict] | None = None,
+        envelope: object | None = None,
+    ) -> None:
         self.calls = calls
         self.healthy = healthy
+        self.sections = sections or []
+        self.hydrate_kwargs = hydrate_kwargs if hydrate_kwargs is not None else []
         self.binding = type("Binding", (), {"ok": True, "reasons": []})()
+        #: ``None`` stands for "no envelope check" (the hydrate path under test);
+        #: an envelope object is consulted exactly as the hook consults it.
+        self.envelope = envelope
+
+    def hydrate(self, task: str, **kwargs):
+        """A fake hosted hydrate: the receipt carries ``self.sections``."""
+        self.calls.append("hydrate")
+        self.hydrate_kwargs.append({"task": task, **kwargs})
+        status = type("Status", (), {"value": "OK"})()
+        sections = tuple(
+            type("Section", (), {"memory_class": cls, "content": content})()
+            for cls, content in self.sections
+        )
+        receipt = type("Receipt", (), {"sections": sections})()
+        return type("Outcome", (), {"ok": True, "status": status, "receipt": receipt})()
 
     def health(self):
         self.calls.append("health")
@@ -211,9 +235,19 @@ class _RecordingClient:
 
 
 class HealthOnlySessionStartTests(unittest.TestCase):
-    """M01: the intercepted call list at SessionStart is exactly ``health``."""
+    """MEMORY_ON_V1: the intercepted call list at SessionStart is ``health`` then, when
+    healthy and a namespace resolves, exactly one bounded ``hydrate``."""
 
-    def _run_main(self, *, healthy: bool, namespaces: list[str]):
+    def _run_main(
+        self,
+        *,
+        healthy: bool,
+        namespaces: list[str],
+        sections: list[tuple[str, str]] | None = None,
+        hydrate_kwargs: list[dict] | None = None,
+        env: dict[str, str] | None = None,
+        envelope: object | None = None,
+    ):
         import contextlib
         import io
         import tempfile
@@ -230,11 +264,16 @@ class HealthOnlySessionStartTests(unittest.TestCase):
             event = json.dumps({"session_id": "chat-1", "transcript_path": ""})
             with (
                 mock.patch.dict(
-                    os.environ, {"CLAUDE_PROJECT_DIR": str(workspace), "CLAUDECODE": "1"}
+                    os.environ,
+                    {"CLAUDE_PROJECT_DIR": str(workspace), "CLAUDECODE": "1", **(env or {})},
                 ),
                 mock.patch.object(prefetch, "is_claude_gate_surface", return_value=True),
                 mock.patch.object(
-                    prefetch.mb, "memory_client", lambda *_a, **_k: _RecordingClient(calls, healthy)
+                    prefetch.mb,
+                    "memory_client",
+                    lambda *_a, **_k: _RecordingClient(
+                        calls, healthy, sections, hydrate_kwargs, envelope
+                    ),
                 ),
                 mock.patch.object(prefetch.mb, "ensure_importable", lambda *_a, **_k: None),
                 mock.patch.object(prefetch, "_local_namespaces", lambda _roots: list(namespaces)),
@@ -247,13 +286,61 @@ class HealthOnlySessionStartTests(unittest.TestCase):
                 receipt = json.loads(receipts[0].read_text()) if receipts else {}
         return calls, json.loads(out.getvalue()), receipt
 
-    def test_healthy_session_start_calls_only_health(self) -> None:
+    def test_healthy_session_start_hydrates_once_and_injects_the_resume(self) -> None:
+        kwargs: list[dict] = []
+        calls, payload, receipt = self._run_main(
+            healthy=True,
+            namespaces=["repo-ns", "other-ns"],
+            sections=[("decision", "Use the hosted carrier for hook reads.")],
+            hydrate_kwargs=kwargs,
+        )
+        self.assertEqual(calls, ["health", "hydrate"])
+        self.assertEqual(kwargs[0]["read_namespace_hints"], ["repo-ns", "other-ns"])
+        self.assertEqual(kwargs[0]["max_records"], 40)
+        self.assertEqual(kwargs[0]["token_budget"], 2000)
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIsInstance(context, str)
+        self.assertIn("hydrate=hydrated", context)
+        self.assertIn("### memory resume", context)
+        self.assertIn("Use the hosted carrier for hook reads.", context)
+        self.assertNotIn("systemMessage", payload)
+        self.assertEqual(receipt["status"], "prefetched")
+        self.assertEqual(receipt["session_hydrate"], "hydrated")
+
+    def test_an_empty_hydrate_injects_nothing_and_stays_health_only(self) -> None:
         calls, payload, receipt = self._run_main(healthy=True, namespaces=["repo-ns"])
+        self.assertEqual(calls, ["health", "hydrate"])
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("hydrate=empty", context)
+        self.assertNotIn("### memory resume", context)
+        self.assertEqual(receipt["status"], "health_only")
+
+    def test_an_envelope_without_hydrate_skips_the_resume_without_a_call(self) -> None:
+        """The real claude-session-start envelope does not admit hydrate yet."""
+        from ops.memory.hook_envelope import envelope_for
+
+        envelope = envelope_for("claude-session-start")
+        calls, payload, receipt = self._run_main(
+            healthy=True, namespaces=["repo-ns"], envelope=envelope
+        )
         self.assertEqual(calls, ["health"])
         context = payload["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("HEALTH-ONLY", context)
+        self.assertIn("hydrate=skipped (envelope does not admit hydrate)", context)
+        self.assertNotIn("systemMessage", payload)
+        self.assertEqual(receipt["status"], "health_only")
+
+    def test_memory_disabled_skips_the_hydrate(self) -> None:
+        calls, _payload, receipt = self._run_main(
+            healthy=True, namespaces=["repo-ns"], env={"L9_MEMORY_ENABLED": "0"}
+        )
+        self.assertEqual(calls, ["health"])
+        self.assertEqual(receipt["session_hydrate"], "skipped")
+
+    def test_healthy_session_start_receipt_shape(self) -> None:
+        calls, payload, receipt = self._run_main(healthy=True, namespaces=["repo-ns"])
+        self.assertEqual(calls, ["health", "hydrate"])
+        context = payload["hookSpecificOutput"]["additionalContext"]
         self.assertIn("health=OK", context)
-        self.assertNotIn("### memory hydrate", context)
         self.assertNotIn("facts_preview", context)
         self.assertNotIn("systemMessage", payload)
         self.assertEqual(receipt["status"], "health_only")
