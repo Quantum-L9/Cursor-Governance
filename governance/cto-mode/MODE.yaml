@@ -49,12 +49,22 @@ selection:
     l9.projection/technical-coordination@1 for this mode and then confirmed the seven
     further canonical profiles below, each required. Doc 05 item A (2026-12-10) moves the
     first to its successor l9.projection/technical-coordination@2 (adds L9-AUTONOMY-003 and
-    bounded_replanning); the selection is otherwise unchanged.
+    bounded_replanning); the selection is otherwise unchanged. Operator ruling 2026-12-12
+    (M-ASN-CG-171): autonomy does not belong in coordination; it is its own projection,
+    l9.projection/autonomy@1, bound in this mode beside architecture@1, and coordination moves
+    to l9.projection/technical-coordination@3 with autonomy split out. HELD: both are Foundation
+    candidates awaiting operator admission (M-ASN-FND-170); until they are admitted and their
+    bundles produced, this mode reports the exact blocker and activates nothing
+    (role_activation below). See docs/campaigns/cg-consolidation-12-11/lanes/AUTONOMY-PROJECTION-REBIND.md.
   projections:
-    - ref: l9.projection/technical-coordination@2
+    - ref: l9.projection/technical-coordination@3
       binding: governance/projection-bindings/technical-coordination.yaml
       required: true
       purpose: Technical coordination role, integration responsibility, decision resolution and escalation
+    - ref: l9.projection/autonomy@1
+      binding: governance/projection-bindings/autonomy.yaml
+      required: true
+      purpose: Bounded decision autonomy, bounded replanning and escalation limits
     - ref: l9.projection/architecture@1
       binding: governance/projection-bindings/architecture.yaml
       required: true
