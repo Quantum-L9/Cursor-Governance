@@ -18,6 +18,11 @@
 #   from 2026-12-03 (run 48854606501), from an Actions setting outside this repository. Every job
 #   is guarded to same-repository pull requests, so a fork PR runs nothing and receives no secret.
 #   Same-repository authors already hold write access to this repository.
+# - A pull_request run is ADVISORY ONLY (master ruling M-ANS-CG-228, audit F03). Under
+#   pull_request the definition comes from the pull request, so its verdict is never trusted: it
+#   posts no commit status, and merge, PR-board and admission consume nothing from it. The
+#   authoritative attestation is the push-to-main run, whose definition comes from the protected
+#   default branch. There is no trust model for same-repository authors.
 # - The producer driver and extractor are checked out from the default branch (the protected
 #   main tip for a pull request, the pushed main SHA for push/dispatch), never from the pull
 #   request. Nothing from the pull request is checked out or executed: its bundle directory is
@@ -26,7 +31,8 @@
 #   persist-credentials false, in a job holding a read-only GITHUB_TOKEN. The private compiler
 #   runs only here, only at a SHA reachable from its protected main, and its source never leaves
 #   the runner: nothing but the attestation JSON is uploaded.
-# - The verdict is posted as a commit status by a separate job that executes no code.
+# - On push and dispatch only, the verdict is posted as a commit status by a separate job that
+#   executes no code.
 name: L9 Projection Bundle Trusted Replay
 on:
   # Same-repository pull requests only (each job's if): no pull-request code is checked out or
@@ -330,11 +336,12 @@ jobs:
   status:
     # Executes no code from any checkout: it only publishes each replay verdict on the exact
     # subject commit, one commit status per bundle, so a branch-protection rule can require it.
+    # Never on pull_request (M-ANS-CG-228): a pull_request run's definition comes from the pull
+    # request, so its verdict is advisory and must not appear as the attestation's status.
     needs: replay
     if: >-
       always() && needs.replay.result != 'skipped' &&
-      (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository)
+      github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       actions: read

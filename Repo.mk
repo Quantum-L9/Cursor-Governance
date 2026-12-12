@@ -281,6 +281,10 @@ REPO_TEST_FAST_PATHS += tests/governance
 # required-check obligation; tests/ops/secrets ran in no required check, so main
 # went red. Literal directory.
 REPO_TEST_FAST_PATHS += tests/ops/secrets
+# NIGHTLY-TEST-COLLECT (cg-consolidation-12-11): #2047 added the nightly-concurrency
+# workflow test under tests/github_workflows, which no required pull-request check
+# collected; collect it here, never on the baseline.
+REPO_TEST_FAST_PATHS += tests/github_workflows/test_lint_test_nightly_concurrency.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
