@@ -382,6 +382,25 @@ def _tool_error_text(result: Mapping[str, Any]) -> str:
     return _clip(" ".join(part for part in parts if part) or "tool reported isError")
 
 
+def without_supersedes(operation: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """``arguments`` with any ``supersedes`` request removed (CANONICAL_LAW MEMORY_ON_V1 item 4).
+
+    A hook-lane record never asks memory to supersede (ADR-109 Option A): the
+    hosted store refused every second continuation that named its predecessor.
+    This also cleans records parked in the relay outbox before the rule, so a
+    drain never re-sends one. Supersession is MAINTAIN's, never a hook's.
+    """
+
+    shaped = dict(arguments)
+    if operation == "write":
+        shaped.pop("supersedes", None)
+    elif operation == "ingest_candidate" and isinstance(shaped.get("candidate"), Mapping):
+        candidate = dict(shaped["candidate"])
+        candidate.pop("supersedes", None)
+        shaped["candidate"] = candidate
+    return shaped
+
+
 def hosted_arguments(operation: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
     """The ``tools/call`` arguments for ``operation`` in its hosted tool's shape.
 
@@ -389,10 +408,11 @@ def hosted_arguments(operation: str, arguments: Mapping[str, Any]) -> dict[str, 
     field the tool does not declare. The other operations pass through, since
     their relay arguments are already their hosted tool's arguments. A record
     that does not fit is refused, not parked: the check is deterministic, so a
-    retry would fail identically and stall the drain behind it.
+    retry would fail identically and stall the drain behind it. A record never
+    carries ``supersedes`` (:func:`without_supersedes`).
     """
 
-    shaped = dict(arguments)
+    shaped = without_supersedes(operation, arguments)
     if operation in READ_FIELDS:
         declared, required = READ_FIELDS[operation]
         tool = HOSTED_TOOLS[operation]
@@ -698,11 +718,13 @@ class HostedHookTransport:
             )
         from ops.memory import relay  # noqa: PLC0415
 
-        if not relay.is_settled(operation, arguments, status):
+        # Judged on what was sent: a hook record never asks for supersession.
+        sent = without_supersedes(operation, arguments)
+        if not relay.is_settled(operation, sent, status):
             # Allowlist, not denylist (MEM-G3): an unknown or future status, or
             # one that does not fit the operation (``superseded`` for a write
             # that superseded nothing), is not a commit. Keep it owed.
-            allowed = sorted(relay.settled_statuses(operation, arguments))
+            allowed = sorted(relay.settled_statuses(operation, sent))
             return HostedResult(
                 VERDICT_UNAVAILABLE,
                 tool,

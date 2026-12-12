@@ -2,6 +2,9 @@
 name: l9-pr-audit
 description: deep-audit one or more GitHub pull requests against current repository architecture, invariants, contracts, ownership, CI, reviews, change proportionality, and cross-PR interactions, using a deterministic evidence census plus recursive verification to produce a revision-bound audit and PR Remediation Contract without mutating the target repository. use when auditing PR correctness, completeness, architecture alignment, merge readiness, or downstream remediation evidence.
 disable-model-invocation: true
+metadata:
+  skill_schema: 1
+  version: "1.0.0"
 ---
 
 # L9 PR Audit

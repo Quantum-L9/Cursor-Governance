@@ -657,6 +657,175 @@ def write_session_briefs(
     return written
 
 
+# ---------------------------------------------------------------------------
+# End-session is memory (lane END-SESSION-MEMORY; operator 2026-12-11, relayed by
+# master M-DIR-CG-52, verbatim: "EndSession should be a memory thing no more briefs
+# it was built to be that from the start just needs activating").
+#
+# The two handoffs already reach hosted memory through their Stop hooks (handoff.json
+# into the session continuation, governance-handoff.json through
+# governance_handoff_writeback). What a Markdown brief carried beyond them — brief 3's
+# CTO findings and the structured handoff items — becomes atomic records built by
+# ops.memory.agent_write (l9.agent_memory_write.v2): one fact per record, linked to the
+# session's records by ``references`` and never by ``supersedes``. --briefs-root stays
+# an explicit opt-in; nothing writes a brief by default.
+# ---------------------------------------------------------------------------
+
+#: brief-3 section -> canonical memory class. ranked_changes are decisions the CTO
+#: proposes; every other section is an insight about the run.
+CTO_SECTION_CLASS: dict[str, str] = {
+    "run_outcome": "insight",
+    "coordination_stalls": "insight",
+    "waste": "insight",
+    "scaled": "insight",
+    "protocol_gaps": "insight",
+    "ranked_changes": "decision",
+    "lcto_vs_lcto_pec": "insight",
+}
+#: Structured repository-handoff sections -> (memory class, label).
+HANDOFF_SECTION_CLASS: dict[str, tuple[str, str]] = {
+    "not_completed": ("episodic", "not completed"),
+    "blocked": ("constraint", "blocked"),
+    "decisions": ("decision", "decision"),
+    "human_actions": ("episodic", "human action"),
+}
+END_SESSION_TAG = "end-session"
+#: Where the default (agent-lane) writer leaves the built records for the agent.
+END_SESSION_RECORDS_REL = Path(".l9") / "memory" / "end-session-records.json"
+END_SESSION_RECORDS_SCHEMA = "l9.end_session_records.v1"
+
+
+def _memory_module(name: str) -> Any:
+    """Import ``ops.memory.<name>`` from the repository this file belongs to."""
+    root = str(Path(__file__).resolve().parents[2])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    import importlib  # noqa: PLC0415
+
+    return importlib.import_module(f"ops.memory.{name}")
+
+
+def _tag(value: str) -> str:
+    """A tag the agent-write contract accepts: lowercase, no spaces, bounded."""
+    cleaned = "".join(ch if (ch.isalnum() or ch in "_.:/-") else "-" for ch in value.lower())
+    return cleaned.strip("-")[:80] or "unknown"
+
+
+def _fact(text: str, *, limit: int = 560) -> str:
+    one_line = " ".join(str(text).split())
+    return one_line if len(one_line) <= limit else one_line[: limit - 1].rstrip() + "…"
+
+
+def _handoff_item_text(section: str, item: dict[str, Any]) -> str:
+    key, optional = _sibling_structured(section)
+    parts = [str(item.get(key, "")).strip()]
+    parts += [f"{name}: {item[name]}" for name in optional if str(item.get(name, "")).strip()]
+    return " — ".join(p for p in parts if p)
+
+
+def _sibling_structured(section: str) -> tuple[str, tuple[str, ...]]:
+    session_handoff, _ = _contracts()
+    key, optional = session_handoff.STRUCTURED[section]
+    return str(key), tuple(optional)
+
+
+def build_memory_records(
+    repo_brief: dict[str, Any],
+    *,
+    namespace: str,
+    agent_id: str,
+    session_id: str | None,
+    cto_mode: str | None,
+    cto_findings: dict[str, Any],
+    references: list[str] | tuple[str, ...] = (),
+) -> list[dict[str, Any]]:
+    """The end-session atomic records, each a validated l9.agent_memory_write.v2 payload.
+
+    Brief 3's sections are written only in a CTO session (``cto_mode``); the structured
+    repository-handoff items always. ``references`` links each record to the session's
+    continuation or other records; ``supersedes`` is never set.
+    """
+    agent_write = _memory_module("agent_write")
+    pr = int(repo_brief["pr_number"])
+    base_tags = [END_SESSION_TAG, f"pr:{pr}"]
+    if session_id:
+        base_tags.append(_tag(f"session:{session_id}"))
+    refs = list(dict.fromkeys(str(r) for r in references))
+    records: list[dict[str, Any]] = []
+
+    def add(memory_class: str, content: str, *tags: str) -> None:
+        payload = agent_write.build(
+            namespace=namespace,
+            memory_class=memory_class,
+            content=_fact(content),
+            agent_id=agent_id,
+            tags=[*base_tags, *tags],
+            source_id=f"session_debt handoff PR #{pr}",
+        )
+        if refs:
+            payload = agent_write.validate({**payload, "references": refs})
+        records.append(payload)
+
+    for section, (memory_class, label) in HANDOFF_SECTION_CLASS.items():
+        for item in repo_brief.get(section) or []:
+            if isinstance(item, dict):
+                add(
+                    memory_class,
+                    f"PR #{pr} handoff, {label}: {_handoff_item_text(section, item)}",
+                    _tag(f"handoff:{section}"),
+                )
+    if cto_mode:
+        for key, heading in CTO_BRIEF_SECTIONS:
+            for rank, item in enumerate(cto_findings.get(key) or [], start=1):
+                if key == "ranked_changes":
+                    files = ", ".join(str(f).strip() for f in item["files"])
+                    change = item["change"].strip()
+                    text = f"/{cto_mode} ranked change {rank}: {change} (files: {files})"
+                else:
+                    text = f"/{cto_mode} {heading.lower()}: {str(item).strip()}"
+                add(
+                    CTO_SECTION_CLASS[key], text, _tag(f"cto-brief:{key}"), _tag(f"mode:{cto_mode}")
+                )
+    return records
+
+
+#: A writer carries one built record and returns what it observed (a receipt or the
+#: record's own idempotency key when it only queued it). Tests pass a fake.
+MemoryWriter = Any
+
+
+def agent_lane_writer(workspace: Path) -> tuple[MemoryWriter, Path]:
+    """Default writer: leave the records for the agent lane (``memory.write_agent``).
+
+    Model-authored facts are written by the agent through ``memory.write_agent``
+    (ADR-0031, ADR-0033): no hook envelope admits insight or decision records for a
+    script. This writer collects the validated arguments, unchanged, into
+    ``.l9/memory/end-session-records.json`` for the agent to pass one by one.
+    """
+    path = workspace / END_SESSION_RECORDS_REL
+    collected: list[dict[str, Any]] = []
+
+    def write(payload: dict[str, Any]) -> dict[str, Any]:
+        collected.append(payload)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        document = {
+            "schema": END_SESSION_RECORDS_SCHEMA,
+            "tool": _memory_module("agent_write").WRITE_TOOL,
+            "records": collected,
+        }
+        path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+        return {"status": "queued_for_agent_lane", "idempotency_key": payload["idempotency_key"]}
+
+    return write, path
+
+
+def write_memory_records(
+    records: list[dict[str, Any]], writer: MemoryWriter
+) -> list[dict[str, Any]]:
+    """Hand every record to ``writer``; returns what the writer reported, in order."""
+    return [dict(writer(record)) for record in records]
+
+
 def _render_findings(findings: list[dict[str, Any]]) -> str:
     lines: list[str] = []
     for item in findings:
@@ -763,6 +932,16 @@ def cmd_handoff(args: argparse.Namespace) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(render_handoffs(repo_brief, governance_brief), encoding="utf-8")
         print(f"wrote {out}")
+    try:
+        findings = load_cto_brief_input(
+            Path(args.cto_brief_input) if args.cto_brief_input else None
+        )
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    if not args.no_memory_records:
+        if (refused := _emit_memory_records(args, workspace, repo_brief, findings)) is not None:
+            return refused
     if args.briefs_root:
         session_id = _sibling("cto_mode").resolve_session_id(args.session_id)
         if session_id is None:
@@ -770,13 +949,6 @@ def cmd_handoff(args: argparse.Namespace) -> int:
                 "ERROR: --briefs-root needs the session id (--session-id or a host session)",
                 file=sys.stderr,
             )
-            return 1
-        try:
-            findings = load_cto_brief_input(
-                Path(args.cto_brief_input) if args.cto_brief_input else None
-            )
-        except ValueError as exc:
-            print(f"ERROR: {exc}", file=sys.stderr)
             return 1
         for path in write_session_briefs(
             Path(args.briefs_root),
@@ -788,6 +960,66 @@ def cmd_handoff(args: argparse.Namespace) -> int:
         ):
             print(f"wrote {path}")
     return 0
+
+
+def _emit_memory_records(
+    args: argparse.Namespace,
+    workspace: Path,
+    repo_brief: dict[str, Any],
+    findings: dict[str, Any],
+) -> int | None:
+    """Build the end-session atomic records and hand them to the default writer.
+
+    Returns an exit code on a malformed record, None otherwise. A missing identity or
+    namespace does not fail the handoffs (they are already written): the records are
+    reported NOT WRITTEN, by name, rather than invented under another author or
+    namespace.
+    """
+    session_id = _sibling("cto_mode").resolve_session_id(args.session_id)
+    identity = _memory_module("agent_identity")
+    agent_id = identity.resolve_agent_id()
+    if not agent_id:
+        print(
+            "WARN: end-session memory records NOT WRITTEN: no memory identity for this "
+            "process (ops/memory/agent_identity.py)",
+            file=sys.stderr,
+        )
+        return None
+    namespace = args.memory_namespace or (
+        _memory_module("namespace_context")
+        .resolve_namespace_context(workspace)
+        .write_namespace_hint
+    )
+    if not namespace:
+        print(
+            f"WARN: end-session memory records NOT WRITTEN: no memory namespace resolves "
+            f"for {workspace}; pass --memory-namespace",
+            file=sys.stderr,
+        )
+        return None
+    try:
+        records = build_memory_records(
+            repo_brief,
+            namespace=namespace,
+            agent_id=agent_id,
+            session_id=session_id,
+            cto_mode=cto_protocol_mode(workspace, session_id),
+            cto_findings=findings,
+            references=args.memory_reference or [],
+        )
+    except ValueError as exc:
+        print(f"ERROR: end-session memory record refused: {exc}", file=sys.stderr)
+        return 1
+    writer, path = agent_lane_writer(workspace)
+    write_memory_records(records, writer)
+    if records:
+        print(
+            f"wrote {path}: {len(records)} end-session memory record(s) for "
+            "memory.write_agent; pass each record's arguments unchanged"
+        )
+    else:
+        print("end-session memory records: none to write (no handoff items or CTO findings)")
+    return None
 
 
 def _unreadable_refusal(root: Path, ledger: dict[str, Any]) -> int | None:
@@ -906,8 +1138,24 @@ def main() -> int:
     handoff.add_argument("--out", help="also write both briefs as one Markdown page here")
     handoff.add_argument(
         "--briefs-root",
-        help="also write <root>/<session-id>/ end-session briefs: 01 and 02 always, and "
-        "03-cto-protocol-brief.md when this session holds /lcto or /lcto-pec",
+        help="explicit opt-in only (END-SESSION-MEMORY): also write <root>/<session-id>/ "
+        "Markdown briefs: 01 and 02 always, and 03-cto-protocol-brief.md when this session "
+        "holds /lcto or /lcto-pec. End-session is memory; no brief is written by default",
+    )
+    handoff.add_argument(
+        "--memory-namespace",
+        help="namespace for the end-session memory records (default: resolved from the workspace)",
+    )
+    handoff.add_argument(
+        "--memory-reference",
+        action="append",
+        help="record id (UUID) each end-session record references, e.g. the session "
+        "continuation (repeatable); records never supersede",
+    )
+    handoff.add_argument(
+        "--no-memory-records",
+        action="store_true",
+        help="skip the end-session atomic memory records",
     )
     handoff.add_argument("--session-id", help="the session folder name (default: host session)")
     handoff.add_argument(
