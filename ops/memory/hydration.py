@@ -253,6 +253,17 @@ class CanonicalHydration:
     def has_hits(self) -> bool:
         return bool(self.record_ids)
 
+    def _hydrate_call_evidence(self) -> dict[str, Any]:
+        """``hydrate_transport`` / ``hydrate_receipt_id`` of the last hydrate call."""
+
+        for receipt in reversed(self.integration_receipts):
+            if isinstance(receipt, dict) and receipt.get("operation") == "hydrate":
+                return {
+                    "hydrate_transport": receipt.get("transport"),
+                    "hydrate_receipt_id": receipt.get("canonical_receipt_id"),
+                }
+        return {"hydrate_transport": None, "hydrate_receipt_id": None}
+
     def as_dict(self) -> dict[str, Any]:
         """Integration-receipt shape (plan §31): ids, digests, statuses; no content."""
 
@@ -281,6 +292,10 @@ class CanonicalHydration:
             "agent_lane_window_hours": self.agent_lane_window_hours,
             "latency_ms": self.latency_ms,
             "hydrate_receipt_digest": self.hydrate_receipt_digest,
+            # The hydrate call's own transport and canonical receipt id (MEM-ON
+            # item 8): ``hosted-mcp`` with the hosted receipt id when the hosted
+            # carrier answered (CG-HOOK-HOSTED-READ), the CLI transport otherwise.
+            **self._hydrate_call_evidence(),
             "warnings": list(self.warnings),
             "timestamp": datetime.now(UTC).isoformat(),
         }
