@@ -96,7 +96,7 @@ Index only. Job tables and pin versions live in the workflow files and `AGENTS.m
 - `claude-preservation.yml` — job `claude-preservation` (also push, dispatch)
 - `l9-canonical-identity-projection.yml` — jobs `verify`, `refresh` (also push, schedule, dispatch, `repository_dispatch`)
 - `l9-projection-bundle-verify.yml` — job `verify` (also push, schedule, dispatch, `repository_dispatch`)
-- `l9-projection-bundle-trusted-replay.yml` — jobs `replay`, `status` (`pull_request`, same-repository only; also push, dispatch)
+- `l9-projection-bundle-trusted-replay.yml` — jobs `replay`, `status` (`pull_request`, same-repository only and advisory: no commit status; push and dispatch post the authoritative `l9/projection-bundle-trusted-replay/<bundle>` statuses)
 
 **Not a PR merge gate** (schedule, dispatch, or post-merge janitor):
 

@@ -204,10 +204,12 @@ def test_trusted_workflow_reads_pull_requests_only_as_data() -> None:
     # pull request must run no job, so no fork code ever meets GH_TOKEN.
     assert "pull_request_target" not in triggers
     same_repo = "github.event.pull_request.head.repo.full_name == github.repository"
-    for name, job in workflow["jobs"].items():
-        assert same_repo in " ".join(str(job.get("if", "")).split()), (
-            f"{name} must skip fork pull requests"
-        )
+    replay_if = " ".join(str(workflow["jobs"]["replay"].get("if", "")).split())
+    assert same_repo in replay_if, "replay must skip fork pull requests"
+    # M-ANS-CG-228: the status job never runs on pull_request, so no fork or same-repository
+    # pull request ever posts the attestation's commit status.
+    status_if = " ".join(str(workflow["jobs"]["status"].get("if", "")).split())
+    assert "github.event_name != 'pull_request'" in status_if
     text = TRUSTED.read_text()
     assert "tar -x" not in text and "git archive" not in text
     assert "tools/authority/extract_bundle_data.py" in text
@@ -243,8 +245,7 @@ def test_trusted_workflow_holds_no_repository_publication_authority() -> None:
     # TRUSTED-REPLAY-TRIGGER: a fork pull request runs no job, and the driver is never the
     # pull request's merge commit (github.sha on pull_request).
     same_repo = "github.event.pull_request.head.repo.full_name == github.repository"
-    for name, job in workflow["jobs"].items():
-        assert same_repo in " ".join(str(job.get("if", "")).split()), name
+    assert same_repo in " ".join(str(workflow["jobs"]["replay"].get("if", "")).split())
     checkout = next(
         step
         for step in workflow["jobs"]["replay"]["steps"]
