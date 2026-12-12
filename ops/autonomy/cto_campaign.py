@@ -3423,11 +3423,13 @@ def state_backend_report(
     Best effort: a failure here never fails the tick; it is the report.
     """
     try:
+        campaign = load_campaign(workspace)
         return cto_state_backend.tick_report(
-            load_campaign(workspace),
+            campaign,
             load_decisions(workspace),
             observations,
             port_factory=STATE_PORT_FACTORY,
+            held=cto_state_backend.held_lanes(workspace, str(campaign["campaign"])),
         )
     except Exception as exc:  # noqa: BLE001 - reported, never raised
         return {

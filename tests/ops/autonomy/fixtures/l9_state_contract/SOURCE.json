@@ -19,6 +19,7 @@
     "contracts/schemas/StateReceipt.schema.json": "c5cf3bc1450eeea288f9272b29eaf9145d28be7e112bddf3cdc8c7dd52a16f8f",
     "contracts/schemas/StateRef.schema.json": "569d8dd50aa8dad8ea0925cb493a11c46cad147831b9dcf053646bab2a43c80c",
     "contracts/schemas/StateReleaseRequest.schema.json": "2e1e8e8dec1fb55386d83db9e616333eac7f798faeb30ebaf9847b3a4426ce40",
+    "contracts/schemas/StateRenewRequest.schema.json": "6e55556329d512598aa5ec59c9dc4fbabcdb4bc91e82ae6f6a16a9f73bf1cea0",
     "contracts/schemas/StateTransitionEvent.schema.json": "e9f4ca02ff3972b859d4fae8bd75dfed61d680fc9d682af231f1292cd9cc62be",
     "contracts/schemas/StateTransitionRequest.schema.json": "ef31d9447dbb5396167264f5042db1589d54a24609747405d46b6494f2e7470b"
   }
