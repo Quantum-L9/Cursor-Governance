@@ -25,12 +25,15 @@
   "surfaces": {
     "cursor-session-start": {
       "callers": [
-        "ops/hooks/graphiti-prefetch.sh (Cursor subagentStart; default off: runs only when L9_MEMORY_WRITE_GATES=1 (legacy alias GRAPHITI_WRITE_GATES=1), the GATES-002 opt-in, and L9_MEMORY_ENABLED is not 0) -> ops/graphiti/hydration/compile_session_packet.py (canonical_hydrate); Cursor sessionStart no longer hydrates"
+        "ops/hooks/graphiti-prefetch.sh (Cursor subagentStart; default off: runs only when L9_MEMORY_WRITE_GATES=1 (legacy alias GRAPHITI_WRITE_GATES=1), the GATES-002 opt-in, and L9_MEMORY_ENABLED is not 0) -> ops/graphiti/hydration/compile_session_packet.py (canonical_hydrate)",
+        "ops/hooks/session_start_memory_orchestrator.sh (Cursor sessionStart: health, then one bounded canonical_hydrate injected as resume context; CANONICAL_LAW MEMORY_ON_V1 item 2)"
       ],
       "allowed_operations": ["resolve", "health", "capabilities", "hydrate", "search", "conflicts"],
       "record_classes": [],
       "max_records": 0,
       "max_bytes": 0,
+      "max_read_records": 40,
+      "max_token_budget": 2000,
       "provenance_required": true
     },
     "claude-session-start": {

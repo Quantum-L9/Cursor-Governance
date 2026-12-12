@@ -1071,17 +1071,18 @@ def test_the_next_session_hydrate_renders_the_full_handoff() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Resumed conversation: a new transcript head supersedes the earlier close
+# Resumed conversation: a new transcript head appends a second close (MEMORY_ON_V1)
 # ---------------------------------------------------------------------------
 
 
-def test_resumed_session_close_supersedes_the_earlier_continuation(
+def test_resumed_session_close_appends_without_supersedes(
     workspace, scripted, fake_cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A conversation reopened after a canonical close has a new transcript
-    head. Its close must run (not ``idempotent_skip``) and supersede the first
-    continuation, so the work done after reopening is captured and exactly one
-    continuation stays ACTIVE."""
+    head. Its close must run (not ``idempotent_skip``) and append a second
+    continuation that names no ``supersedes`` (CANONICAL_LAW MEMORY_ON_V1 item 4,
+    ADR-109 Option A): the hosted store refused every second close that named
+    its predecessor. Supersession is MAINTAIN's; hydrate selects the newest."""
     first = _close(workspace)
     assert first["status"] == STATUS_CLOSED_CANONICALLY
     monkeypatch.setattr(
@@ -1092,10 +1093,10 @@ def test_resumed_session_close_supersedes_the_earlier_continuation(
     second = _close(workspace)
     assert second["status"] == STATUS_CLOSED_CANONICALLY
     assert second["head_hash"] != first["head_hash"]
-    assert second["supersedes"] == RECORD
+    assert "supersedes" not in second
     ingests = [c for c in fake_cli.calls if c[0][1] == "ingest-governed-candidate"]
     assert len(ingests) == 2
-    assert RECORD in ingests[-1][2]
+    assert all('"supersedes"' not in str(call[2]) for call in ingests)
 
 
 def test_unchanged_head_after_a_canonical_close_is_still_an_idempotent_skip(
