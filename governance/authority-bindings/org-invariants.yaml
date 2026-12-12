@@ -24,7 +24,7 @@ projection:
   sha256: b432ab6366e7090d862ee108f1a15c8fbdd3e6e9dfdf4fe87d682fcc288abb9a
 operating_law:
   remains: CANONICAL_LAW.md
-  separate_from: l9.projection/cursor-governance-operating-plane@2
+  separate_from: l9.projection/cursor-governance-operating-plane@3
 roles:
   session:
     when: sessionStart
