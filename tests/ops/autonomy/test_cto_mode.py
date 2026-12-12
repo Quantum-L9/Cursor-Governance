@@ -106,7 +106,10 @@ def test_selection_is_the_owner_confirmed_set_all_required() -> None:
 
 @pytest.mark.parametrize(
     "ref",
-    [pytest.param(ref, marks=PENDING_ADMISSION) if ref in (TC, AUTONOMY) else ref for ref in CTO_SELECTION],
+    [
+        pytest.param(ref, marks=PENDING_ADMISSION) if ref in (TC, AUTONOMY) else ref
+        for ref in CTO_SELECTION
+    ],
 )
 def test_each_selected_binding_names_cto_mode_and_pins_its_bundle(ref: str) -> None:
     entry = next(p for p in cto_mode.load_contract()["selection"]["projections"] if p["ref"] == ref)
