@@ -16,21 +16,39 @@ dispatch. Follows the release blockers 1–3 recorded by CG-RELEASE-READINESS (#
    Core pin `c11817bc` (`ops/config/release-core.json`) carries the current engine, with the
    output as evidence.
 
-## What changed
+## What changed (after the CTO ruling)
 
-| File | Change |
+CTO ruling on RELEASE-DECL: no `ALLOW-ROOT-DELETION` marker (rule 00-global forbids inventing
+one); any root-file edit that needs a deletion stays out; the release pause (M-DIR-ALL-306)
+holds. `pyproject.toml` is `additive_only` (`ops/config/root-file-protection.json`), and its
+version is one `version = "…"` line that TOML does not let a second line override, so the
+version change cannot be made additively. It is held out, and with it `.l9/release.json` (see
+Decisions: the declaration must not land without the version).
+
+| File | In this PR |
 |---|---|
-| `.l9/release.json` | new: `{"schema": "l9.release/v1", "adapter": "python-uv", "version_authority": "pyproject.toml", "changelog": "CHANGELOG.md", "major_tag": false}` — every field the closed schema (`tools/l9_release/release.schema.json`) requires, nothing else |
-| `pyproject.toml` | `[project] version` `2.0.0` → `3.1.1` |
-| `uv.lock` | the virtual root's `version` to `3.1.1` (`uv lock --check`: resolves, lock current) |
-| `CHANGELOG.md` | `## [NEXT] - unreleased` above the existing `[Unreleased]`, seeded from #2069 |
+| `CHANGELOG.md` | `## [NEXT] - unreleased` above the existing `[Unreleased]`, seeded from #2069 (managed file, additive) |
+| this lane doc | spec, evidence, pin verdict, and the held declaration below |
+
+### Held out, ready to land together at the cut
+
+Proven in this lane (commit `15b3c6f7`, then removed again in this PR's next commit): both edits
+were made, `uv lock --check` passed, and the engine's `plan` read them correctly (evidence below).
+
+- `.l9/release.json` (new):
+  `{"schema": "l9.release/v1", "adapter": "python-uv", "version_authority": "pyproject.toml", "changelog": "CHANGELOG.md", "major_tag": false}`
+  — every field the closed schema (`tools/l9_release/release.schema.json`) requires, nothing else.
+- `pyproject.toml` `[project] version`: `2.0.0` → the release version (or `3.1.1` for a no-op
+  declaration), with `uv.lock`'s virtual root `version` to match. This needs the operator's
+  `ALLOW-ROOT-DELETION` justification and CODEOWNERS approval, because `pyproject.toml` is
+  additive-only; an agent may not write that marker.
 
 ## Decisions
 
 - **`major_tag: false`.** Cursor-Governance has never kept a moving `vMAJOR` tag (`v3.0.0`,
   `v3.1.0`, `v3.1.1` only). Turning it on adds a force-with-lease tag move to every release; that
   is the operator's call, and a one-field change later.
-- **Version 3.1.1, not the next number.** At 3.1.1 the engine finds `v3.1.1` already tagged at
+- **Version 3.1.1, not the next number (held with the declaration).** At 3.1.1 the engine finds `v3.1.1` already tagged at
   `d6bc3163` and plans nothing ("this push is not a new release"). This is required, not cosmetic:
   once `.l9/release.json` is on main, Core's daily release runner plans this repository every day
   (`docs/RELEASING.md` §4), and at `2.0.0` the plan is refused (a version must exceed every
