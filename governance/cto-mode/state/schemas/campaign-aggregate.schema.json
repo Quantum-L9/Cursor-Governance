@@ -5,7 +5,15 @@
   "description": "The StateRecord payload of one CTO campaign (object_id \"campaign\" in scope l9.cto.campaign/<campaign>). Pool members and decisions live inside it; every change is a fenced, full-replacement state.transition. Meaning is Cursor-Governance's (governance/cto-mode/state/consumer-contract.yaml); it grants no permission.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["kind", "campaign", "cto_session", "repos", "pool", "decisions", "grants_permission"],
+  "required": [
+    "kind",
+    "campaign",
+    "cto_session",
+    "repos",
+    "pool",
+    "decisions",
+    "grants_permission"
+  ],
   "properties": {
     "kind": { "const": "cto.campaign" },
     "grants_permission": { "const": false },
