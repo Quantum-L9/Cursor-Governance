@@ -35,6 +35,17 @@ the existing token route.
   `tests/ops/state/test_state_client_install.py` with `L9_STATE_CLIENT_REQUIRED=1`.
 - The governance environment's wheels-only gate is unchanged.
 
+## Provenance (CTO REMEDIATE M-REM-CI-229)
+
+The first proof checked import and version only and passed while the Gate SDK came from
+l9-state's floating git requirement (`Gate_SDK.git@v1` -> 5c1cfc2). The proof now installs exactly
+the bound Gate SDK wheel (sha256 `a277bfda…3524`) and the State wheel built from the bound commit,
+and fails unless each installed distribution carries no VCS origin and matches its bound wheel's
+RECORD. It is red until l9-state depends on `constellation-node-sdk==1.3.4` from PyPI.
+
+This PR replaces #2046: adding `tests/ops/state` to `Repo.mk` (required-check collection) is
+outside #2046's original file set, which its footprint check refuses (ADR-0052).
+
 ## Not in this PR
 
 - State's `.l9/release.json` and a `v0.1.0` release (State CTO, via the CTO). Once it exists the
