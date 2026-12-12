@@ -290,3 +290,6 @@ repo-test-fast: venv ## Run the bounded pull-request test selection (literal pat
 		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider \
 		--cov=. --cov-report=xml --cov-report=term \
 		--cov-fail-under=$(REPO_TEST_FAST_COV_FAIL_UNDER)
+# tests/github_workflows (665ba10e added test_lint_test_nightly_concurrency.py with no
+# pull-request job collecting it; found by PREPUB-PARITY's local core phases).
+REPO_TEST_FAST_PATHS += tests/github_workflows
