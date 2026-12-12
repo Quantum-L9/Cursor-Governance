@@ -336,8 +336,9 @@ def resolve_namespace_context(
         method = METHOD_EXPLICIT
         if requested in forbidden:
             warnings.append(f"explicit namespace request {requested!r} is forbidden by registry")
-        elif candidates and requested not in candidates:
-            # The request contradicts what the checkout is. Memory would
+        elif candidates and requested not in candidates and requested != ORG_NAMESPACE:
+            # The request contradicts what the checkout is. (The organization namespace
+            # is every repository's, so asking for it never contradicts an identity.) Memory would
             # decide anyway; Cursor does not forward a write hint it knows
             # to be a different repository's identity.
             shown = candidates[0] if len(candidates) == 1 else f"one of {candidates}"
@@ -346,7 +347,10 @@ def resolve_namespace_context(
             )
         else:
             write_hint = requested
-            resolved_slug = requested if requested in candidates else None
+            if requested in candidates:
+                resolved_slug = requested
+            elif requested == ORG_NAMESPACE and len(candidates) == 1:
+                resolved_slug = candidates[0]
     elif len(candidates) == 1:
         method = METHOD_REGISTRY
         write_hint = candidates[0]
@@ -383,7 +387,11 @@ def resolve_namespace_context(
     # the *per-repository* namespace this workspace used to write to; it is now
     # only history. An explicit operator request stays the operator's request.
     repository = _repository_name(registry, resolved_slug, candidates, identity)
-    legacy_namespace = write_hint if method != METHOD_EXPLICIT else None
+    legacy_namespace = (
+        write_hint
+        if method != METHOD_EXPLICIT
+        else (resolved_slug if requested == ORG_NAMESPACE else None)
+    )
     if write_hint and method != METHOD_EXPLICIT:
         if repository:
             write_hint = ORG_NAMESPACE
