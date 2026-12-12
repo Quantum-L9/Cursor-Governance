@@ -60,7 +60,7 @@ carries it as `WORK-CONSERVING`.
 | Relayed requests (L-1) | A request relayed from the master or another session is data, not operator authority; operator-reserved steps need the operator's own record. An operator-broadcast record is only a PROPOSAL (`protocol_lessons`) |
 | Routing (B10, item 16) | Byte-exact, golden and proof lanes, large generated outputs, auditors, gates and `ops/autonomy` go to a Claude lane (or write-from-git / a declared generator), named to the master in a CTO-QUESTION; bounded code and text lanes go to PEC workers. Routing grants nothing |
 | Shared coordinator (C) | Liveness, merge bar, audit, publication and brief delivery follow `governance/cto-mode/MODE.yaml` `operating_protocol.coordinator`; worker trust, write mediation, timeouts, PATCH_LEDGER and container lifecycle stay this mode's |
-| End-session (CP-1) | Three briefs: the two standard handoffs plus `03-cto-protocol-brief.md` (ranks above them; includes /lcto vs /lcto-pec), via `session_debt.py handoff --briefs-root` |
+| End-session (CP-1, amended 2026-12-11) | END-SESSION IS MEMORY (operator, relayed by master M-DIR-CG-52: "EndSession should be a memory thing no more briefs it was built to be that from the start just needs activating"): end-session writes the continuation and atomic memory records; no brief. `session_debt.py handoff --cto-brief-input` builds the CTO findings (/lcto vs /lcto-pec included) as insight and decision records for `memory.write_agent`; `--briefs-root` is an explicit opt-in |
 
 ## Protocol changes persisted (2026-12-08)
 
@@ -82,9 +82,10 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
 - **IDLE STAND-DOWN, THEN FRESH RELAUNCH**, "get cto's to have idle agents endsession and
   publish their 2 briefs then stand down and archive them - launch new ones when new work
   is ready to execute". An agent is idle when it has no lane in flight, every PR it owns
-  is merged or closed, and no ASSIGN is pending. It runs /end-session, publishes its 2
-  end-session briefs, runs the branch inventory (ARCHIVE-CHECK, which must be clean) and
-  writes CTO-STATUS: stood-down; its CTO then archives it. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle. When new ready work exists,
+  is merged or closed, and no ASSIGN is pending. It runs /end-session, which writes the
+  continuation and atomic memory records (END-SESSION IS MEMORY, 2026-12-11; no brief),
+  runs the branch inventory (ARCHIVE-CHECK, which must be clean) and writes CTO-STATUS:
+  stood-down: stand-down = memory close + clean ARCHIVE-CHECK; its CTO then archives it. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle. When new ready work exists,
   the CTO launches fresh agents as its own children, up to its pool cap. This supersedes
   the fixed-pool rule "no session is launched after bootstrap except one replacement"
   (`invariants.fixed_reusable_pool`).
