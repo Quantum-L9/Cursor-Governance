@@ -122,6 +122,102 @@ def test_an_unrecognised_contract_fails_closed(tmp_path: Path, contract: dict[st
     assert _phases(ws) == []
 
 
+def _donor_isolate(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """A donor-backed isolate whose facade resolves PYTHON at parse time (CG's Repo.mk:45).
+
+    Each phase records the PYTHON it ran with, what ``python3`` and ``bandit`` resolve to
+    on its PATH, and the PYTHON a nested ``make`` resolves when started the way a test
+    does (``l9_release`` copies ``os.environ``, MAKEFLAGS and MAKELEVEL included). The
+    donor's bin holds a decoy ``bandit``: a consumer tool the donor must not shadow.
+    """
+    ws = tmp_path / "iso"
+    (ws / ".l9").mkdir(parents=True)
+    contract = {"schema": "l9.repo-execution/v2", "facade": "make-v2"}
+    (ws / ".l9" / "repo-workflow.json").write_text(json.dumps(contract), encoding="utf-8")
+    log = ws / "env.log"
+    (ws / "nested.mk").write_text(
+        f'PYTHON := nested-own-python\nnested:\n\t@echo "nested $(PYTHON)" >> "{log}"\n',
+        encoding="utf-8",
+    )
+    (ws / "Makefile").write_text(
+        "PYTHON := $(CURDIR)/.venv/bin/python\n"
+        "venv gov-python:\n\tmkdir -p .venv\n"
+        "setup:\n\t$(MAKE) venv\n"
+        "validate check test-fast: venv gov-python\n"
+        f'\t@echo "$@ $(PYTHON)" >> "{log}"\n'
+        f'\t@echo "python3 $$(command -v python3)" >> "{log}"\n'
+        f'\t@echo "bandit $$(command -v bandit || echo none)" >> "{log}"\n'
+        "\t@make --no-print-directory -f nested.mk nested\n",
+        encoding="utf-8",
+    )
+    donor_root = tmp_path / "donor"
+    donor = donor_root / ".venv" / "bin"
+    donor.mkdir(parents=True)
+    (donor / "python").symlink_to(sys.executable)
+    (donor / "bandit").write_text("#!/bin/sh\necho donor-bandit\n", encoding="utf-8")
+    (donor / "bandit").chmod(0o755)
+    return ws, donor_root, log
+
+
+def test_a_donor_override_never_reaches_a_nested_make(tmp_path: Path) -> None:
+    """CIR-L9: the donor PYTHON binds the facade only, not a make a phase's test starts.
+
+    Night Two (CIR-L8 gate run 2): ``make PYTHON=<donor>`` travelled through MAKEFLAGS
+    into the nested ``make`` Core's tests/release_engine/test_build_phases.py runs, so a
+    fixture Repo.mk's own ``PYTHON :=`` lost to the donor ("PYTHON resolved to <donor>
+    before setup created .venv") and 8 passing tests failed in the gate only.
+    """
+    ws, donor_root, log = _donor_isolate(tmp_path)
+    proc = _run_git_script(
+        ws,
+        ["is_l9_isolate_workspace() { return 0; }", f'GOV_TOOLCHAIN_ROOT="{donor_root}"'],
+        "_gate_run_core_phases",
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    lines = log.read_text(encoding="utf-8").splitlines()
+    donor_py = str(donor_root / ".venv" / "bin" / "python")
+    phase_lines = [line for line in lines if line.split()[0] in ("validate", "check", "test-fast")]
+    assert [line.split()[0] for line in phase_lines] == ["validate", "check", "test-fast"]
+    # The facade itself still runs on the donor (CG's Repo.mk `PYTHON :=` loses to it).
+    assert all(line.endswith(donor_py) for line in phase_lines), lines
+    # ...but a nested make resolves its own PYTHON.
+    nested = [line for line in lines if line.startswith("nested ")]
+    assert nested == ["nested nested-own-python"] * 3, lines
+
+
+def test_the_donor_bin_never_shadows_a_consumer_tool(tmp_path: Path) -> None:
+    """CIR-L9: only the donor interpreter is put on PATH, not the donor's whole bin.
+
+    Night Two: with the donor venv's bin first on PATH, Core's bandit test ran the
+    donor's bandit 1.8.6 (no ``-f sarif``) and failed in the gate only.
+    """
+    ws, donor_root, log = _donor_isolate(tmp_path)
+    proc = _run_git_script(
+        ws,
+        ["is_l9_isolate_workspace() { return 0; }", f'GOV_TOOLCHAIN_ROOT="{donor_root}"'],
+        "_gate_run_core_phases",
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    lines = log.read_text(encoding="utf-8").splitlines()
+    donor_bin = str(donor_root / ".venv" / "bin")
+    bandits = [line for line in lines if line.startswith("bandit ")]
+    assert bandits and all(donor_bin not in line for line in bandits), lines
+    # `python3` on the phase's PATH is the donor interpreter (through the shim).
+    pythons = [line.split(" ", 1)[1] for line in lines if line.startswith("python3 ")]
+    assert pythons, lines
+    for found in pythons:
+        assert found and donor_bin not in found
+        out = subprocess.run(
+            [found, "-c", "import sys; print(sys.executable)"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        # The shim may be gone once the run ended; when present it must exec the donor.
+        if out.returncode == 0:
+            assert out.stdout.strip() == str(donor_root / ".venv" / "bin" / "python")
+
+
 def test_the_outer_make_flags_do_not_leak_into_the_phases(tmp_path: Path) -> None:
     ws = _workspace(tmp_path, "make-v2")
     proc = _run(ws, {"MAKEFLAGS": "-j7 --no-builtin-rules", "MAKELEVEL": "3"})

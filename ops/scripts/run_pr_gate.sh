@@ -366,15 +366,26 @@ raise SystemExit(0 if empty else 1)
 PY
 }
 #: Write the STOP LOOPING receipt for a red tree, and only for a red tree.
+#: A run that ended by a signal (`_gate_interrupted`: SIGPIPE from a closed
+#: reader such as `| head`, SIGINT, SIGTERM, SIGHUP, or any exit >= 128) never
+#: finished judging the tree, so it is reported as interrupted, not latched
+#: (CIR-L9: a SIGPIPE-killed run latched a receipt that refused the next run).
 _gate_latch_receipt() {
-  if [[ "${_gate_env_block:-0}" = "1" ]]; then
+  if [[ -n "${_gate_interrupted:-}" ]]; then
+    echo "NOTE: gate run interrupted (${_gate_interrupted}) before it judged the tree —" \
+      "no STOP LOOPING receipt written; the next make pr evaluates the tree again." >&2
+  elif [[ "${_gate_env_block:-0}" = "1" ]]; then
     echo "NOTE: environment- or routing-blocked (not a red tree) — no STOP LOOPING receipt written."
   elif [[ "${_gate_failed:-0}" = "1" && -f "$_GATE_FAILURE_PY" ]]; then
     mkdir -p "$(dirname "$_GATE_FAILURE")"
+    # With the workspace, failed nodes must name its real test files (CIR-L9).
+    local ws_args=()
+    [[ -n "${WS:-}" ]] && ws_args=(--workspace "$WS")
     python3 "$_GATE_FAILURE_PY" write "$_GATE_FAILURE" "$(_gate_state_digest)" \
       --head-sha "$(_gate_head_sha)" \
       --log "$_GATE_LOG" \
       --precommit "${precommit_log:-}" \
+      ${ws_args[@]+"${ws_args[@]}"} \
       --pytest "$GOV_ROOT/.venv/bin/pytest" || true
     if [[ -f "$_GATE_FAILURE" && -z "${_gate_red_cause:-}" ]] \
       && _gate_receipt_names_nothing "$_GATE_FAILURE"; then
@@ -386,6 +397,21 @@ _gate_latch_receipt() {
 }
 # <<< gate-receipt-latch
 _gate_on_exit() {
+  # First statement: $? is the gate's own exit status here. >= 128 means a signal
+  # ended it (or a stage reported one, see the core phases below).
+  local _exit_rc=$?
+  if [[ "$_exit_rc" -ge 128 && -z "${_gate_interrupted:-}" ]]; then
+    _gate_interrupted="exit ${_exit_rc}"
+  fi
+  if [[ -n "${_gate_interrupted:-}" ]]; then
+    # The reader may be gone: a write to it must fail quietly, not kill the
+    # cleanup below (the repo-write lock release among it).
+    trap '' PIPE
+  fi
+  if [[ -n "${_CORE_DONOR_SHIM:-}" && -d "${_CORE_DONOR_SHIM}" ]]; then
+    rm -f -- "${_CORE_DONOR_SHIM}/python" "${_CORE_DONOR_SHIM}/python3"
+    rmdir -- "${_CORE_DONOR_SHIM}" 2>/dev/null || true
+  fi
   if [[ -n "${_prefetch_pid:-}" ]]; then
     wait "$_prefetch_pid" 2>/dev/null || true
     _prefetch_pid=""
@@ -396,6 +422,13 @@ _gate_on_exit() {
   repo_write_lock_release
 }
 trap '_gate_on_exit' EXIT
+# A signal ends the run as interrupted, never as a red tree (CIR-L9). PIPE is
+# trapped so a closed reader (`make pr | head`) exits through the EXIT trap with
+# the interruption recorded instead of a half-written verdict.
+trap '_gate_interrupted=SIGINT; exit 130' INT
+trap '_gate_interrupted=SIGTERM; exit 143' TERM
+trap '_gate_interrupted=SIGHUP; exit 129' HUP
+trap '_gate_interrupted=SIGPIPE; exit 141' PIPE
 
 # P2-12 corpus scans on every make pr are retired. Markdown-only mutations
 # no longer pay full-tree residue/pin/contract-surface scans on the velocity
@@ -1181,15 +1214,36 @@ _core_phases_for() {
 # make or this gate bound. Without this, Repo.mk's exported PYTHON and the gate's
 # UV_PROJECT_ENVIRONMENT / venv PATH pointed a consumer's (or a base worktree's)
 # `make setup` at the governance or HEAD venv.
+#: A directory holding only `python` and `python3`, each exec'ing the donor
+#: interpreter (CIR-L9). The donor venv's whole bin was prepended before; its
+#: other executables then shadowed the consumer's own tools (Core's bandit test ran
+#: the donor's bandit 1.8.6, which has no `-f sarif`). Printed; created once a run.
+_core_donor_shim() {
+  if [[ -z "${_CORE_DONOR_SHIM:-}" || ! -x "${_CORE_DONOR_SHIM}/python3" ]]; then
+    _CORE_DONOR_SHIM="$(mktemp -d)"
+    local name
+    for name in python python3; do
+      printf '#!/bin/sh\nexec "%s" "$@"\n' "$_CORE_DONOR_PY" >"$_CORE_DONOR_SHIM/$name"
+      chmod 0755 "$_CORE_DONOR_SHIM/$name"
+    done
+  fi
+  printf '%s\n' "$_CORE_DONOR_SHIM"
+}
 _core_make() {
   if [[ -n "${_CORE_DONOR_PY:-}" ]]; then
     # A donor-backed isolate with no .venv of its own: the gate forbids
     # materializing one, so the facade runs on the donor's interpreter with its
     # environment prerequisites (venv, gov-python) taken as satisfied.
+    # PYTHON stays a command-line override (a facade's `PYTHON :=`, CG's Repo.mk
+    # among them, must lose to it), and `MAKEOVERRIDES=` keeps it out of the
+    # MAKEFLAGS a recipe's own children inherit (CIR-L9: it reached the nested
+    # make Core's release-engine tests run and beat their fixture's own PYTHON).
+    local shim
+    shim="$(_core_donor_shim)"
     (cd "$1" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u PYTHON -u VIRTUAL_ENV \
       -u UV_PROJECT_ENVIRONMENT -u UV_LOCKED -u PYTHONPATH \
-      PATH="$(dirname "$_CORE_DONOR_PY"):${_GATE_ORIG_PATH:-$PATH}" \
-      make --no-print-directory -o venv -o gov-python PYTHON="$_CORE_DONOR_PY" "$2")
+      PATH="$shim:${_GATE_ORIG_PATH:-$PATH}" \
+      make --no-print-directory -o venv -o gov-python PYTHON="$_CORE_DONOR_PY" MAKEOVERRIDES= "$2")
     return
   fi
   (cd "$1" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u PYTHON -u VIRTUAL_ENV \
@@ -1221,13 +1275,32 @@ _core_without_contributed() {
   printf '%s\n' "$out"
 }
 
-# The failure signature of a phase log: failing pytest node ids when the phase
-# ran pytest, else every non-empty output line except make's own chatter. The
+# The real failing test node ids a phase log reports, relative to $2 (CIR-L9):
+# pytest `FAILED|ERROR path::name` and unittest `FAIL:|ERROR: name (dotted)`
+# outcomes whose test file exists under $2. Node-id-shaped text a passing test
+# prints (Core's fixtures print `FAILED tests/test_x.py::test_y`) and runner
+# summary text (`FAILED (errors=1)`) are not outcomes. pr_gate_failure.py is the
+# one parser; the receipt and the base re-run read the same nodes.
+_core_real_nodes() {
+  local log="$1" root="$2" parser
+  parser="${_GATE_FAILURE_PY:-${GOV_ROOT:-}/ops/scripts/pr_gate_failure.py}"
+  if [[ -f "$parser" ]]; then
+    python3 "$parser" nodes "$log" --workspace "$root" | LC_ALL=C sort -u
+    return
+  fi
+  # No parser (never in the gate): node-shaped pytest ids only.
+  { grep -E '^(FAILED|ERROR) [^ (]+\.py' "$log" || true; } \
+    | sed -E 's/^(FAILED|ERROR) //; s/ - .*$//; s/ .*$//' | LC_ALL=C sort -u
+}
+
+# The failure signature of a phase log: its real failing test node ids when it
+# reports any, else every non-empty output line except make's own chatter. The
 # checkout path is replaced so a base worktree's lines compare with HEAD's.
 _core_failure_signature() {
-  local log="$1" root="$2"
-  if grep -Eq '^(FAILED|ERROR) ' "$log"; then
-    grep -E '^(FAILED|ERROR) ' "$log" | sed -E 's/ - .*$//' | LC_ALL=C sort -u
+  local log="$1" root="$2" nodes
+  nodes="$(_core_real_nodes "$log" "$root")"
+  if [[ -n "$nodes" ]]; then
+    printf '%s\n' "$nodes"
   else
     sed "s#${root}#<ws>#g" "$log" | grep -vE '^make(\[[0-9]+\])?: |^[[:space:]]*$' | LC_ALL=C sort -u
   fi
@@ -1262,14 +1335,16 @@ _core_failure_inherited() {
   fi
   local env_path="${_GATE_ORIG_PATH:-$PATH}" py="python3" nodes line
   if [[ -n "${_CORE_DONOR_PY:-}" ]]; then
-    env_path="$(dirname "$_CORE_DONOR_PY"):$env_path"
+    # The donor interpreter only, never the donor's whole bin (CIR-L9).
+    env_path="$(_core_donor_shim):$env_path"
     py="$_CORE_DONOR_PY"
   elif [[ -x "$WS/.venv/bin/python" ]]; then
     env_path="$WS/.venv/bin:$env_path"
     py="$WS/.venv/bin/python"
   fi
-  nodes="$(grep -E '^(FAILED|ERROR) ' "$head_log" | sed -E 's/^(FAILED|ERROR) //; s/ - .*$//' \
-    | LC_ALL=C sort -u)"
+  # Only real failing node ids are re-run at the base (CIR-L9: fixture text a
+  # passing test printed was passed to pytest as "(errors=1)" and similar).
+  nodes="$(_core_real_nodes "$head_log" "$WS")"
   if [[ -n "$nodes" ]] \
     && grep -Eq 'Required test coverage of .* not reached|INTERNALERROR' "$head_log"; then
     # A coverage threshold or an internal error is a whole-run condition: the
@@ -1293,7 +1368,7 @@ _core_failure_inherited() {
     # satisfied and the phase runs on HEAD's interpreter.
     (cd "$tmp" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u UV_PROJECT_ENVIRONMENT \
       -u UV_LOCKED -u VIRTUAL_ENV -u PYTHON PATH="$env_path" \
-      make --no-print-directory -o venv -o gov-python PYTHON="$py" "$phase") \
+      make --no-print-directory -o venv -o gov-python PYTHON="$py" MAKEOVERRIDES= "$phase") \
       >"$base_log" 2>&1 || rc=$?
   fi
   introduced="$(LC_ALL=C comm -23 <(_core_failure_signature "$head_log" "$WS") \
@@ -1494,6 +1569,13 @@ _core_t0="$(_now_ms)"
 _core_rc=0
 _gate_run_core_phases > >(tee -a "$_GATE_LOG") 2>&1 || _core_rc=$?
 GATE_TIMING_WAVE="${GATE_TIMING_WAVE:+$GATE_TIMING_WAVE }core-phases=$(($(_now_ms) - _core_t0))"
+if [[ "$_core_rc" -ge 128 ]]; then
+  # The phases' process was ended by a signal (CIR-L9: SIGPIPE when the gate's
+  # reader closed): they never finished, so nothing about the tree is known.
+  _gate_interrupted="core phases ended by signal (exit ${_core_rc})"
+  echo "INTERRUPTED: core phases ended by a signal (exit ${_core_rc}); not a verdict on the tree"
+  exit "$_core_rc"
+fi
 if [[ "$_core_rc" -ne 0 ]]; then
   echo "FAIL: core phases failed — the same make phase fails CI; fix it before publishing"
   exit 1

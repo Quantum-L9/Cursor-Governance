@@ -8,6 +8,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 HELPER = ROOT / "ops" / "scripts" / "pr_gate_failure.py"
 HOOK = ROOT / "ops" / "hooks" / "pr_gate_failure_shell.sh"
@@ -409,3 +411,170 @@ def test_dirt_after_the_writer_commit_is_still_source_dirty() -> None:
     assert dirty == ["src/late.py"]
     cls = mod.classify_failure(nodes=[], hooks=[], dirty_paths=dirty, log_text=log)
     assert cls == "source_dirty"
+
+
+# --- CIR-L9: real outcomes only, and no latch for an interrupted run ---------------------
+
+#: What Core's passing tests print about the nested runs they exercise (CIR-L8 gate
+#: logs, Night Two): node-id-shaped text and runner summaries, none a failure of
+#: the run being gated.
+_FIXTURE_TEXT = "\n".join(
+    [
+        "FAILED tests/test_x.py::test_y - assert 1 == 2",
+        "FAILED tests/slow/test_slow.py::test_value_is_one 2",
+        "FAILED test_suite.py::test_fails - assert False",
+        "ERROR test_suite.py::test_errors",
+        "FAILED (errors=1)",
+        "FAILED (failures=3, errors=2, skipped=1, expected failures=1, unexpected successes=1)",
+        "FAIL: test_one (tests.test_a.ATests.test_one)",
+        "FAIL: test_subtests (tests.test_shapes.Shapes.test_subtests) (value=1)",
+    ]
+)
+
+
+def _core_like_workspace(tmp_path: Path) -> Path:
+    ws = tmp_path / "ws"
+    (ws / "tests" / "release_engine").mkdir(parents=True)
+    (ws / "tests" / "release_engine" / "test_build_phases.py").write_text("", encoding="utf-8")
+    (ws / "tests" / "tools").mkdir(parents=True)
+    (ws / "tests" / "tools" / "test_nightly_sink.py").write_text("", encoding="utf-8")
+    return ws
+
+
+def test_runner_summary_text_is_never_a_node() -> None:
+    nodes = mod.parse_failed_nodes(
+        "FAILED (errors=1)\nFAILED (failures=3,\nFAILED tests/x.py::test_x - boom\n"
+    )
+    assert nodes == ["tests/x.py::test_x"]
+
+
+def test_fixture_text_a_passing_test_prints_is_not_a_failure(tmp_path: Path) -> None:
+    ws = _core_like_workspace(tmp_path)
+    assert mod.parse_failed_nodes(_FIXTURE_TEXT, ws) == []
+
+
+def test_real_pytest_and_unittest_failures_are_the_nodes(tmp_path: Path) -> None:
+    ws = _core_like_workspace(tmp_path)
+    log = "\n".join(
+        [
+            _FIXTURE_TEXT,
+            "ERROR: test_each_phase_is_its_own_make_invocation_in_order "
+            "(tests.release_engine.test_build_phases.SeparatePhaseInvocationTests."
+            "test_each_phase_is_its_own_make_invocation_in_order)",
+            "FAIL: test_a_failing_phase_stops_later_phases_and_refuses "
+            "(tests.release_engine.test_build_phases.SeparatePhaseInvocationTests."
+            "test_a_failing_phase_stops_later_phases_and_refuses) (failing='check')",
+            "FAIL: test_old_style (tests.tools.test_nightly_sink.WorkflowTests)",
+            "FAILED tests/tools/test_nightly_sink.py::WorkflowTests::test_bandit - assert 0 == 2",
+        ]
+    )
+    assert mod.parse_failed_nodes(log, ws) == [
+        "tests/tools/test_nightly_sink.py::WorkflowTests::test_bandit",
+        "tests/release_engine/test_build_phases.py::SeparatePhaseInvocationTests::"
+        "test_each_phase_is_its_own_make_invocation_in_order",
+        "tests/release_engine/test_build_phases.py::SeparatePhaseInvocationTests::"
+        "test_a_failing_phase_stops_later_phases_and_refuses",
+        "tests/tools/test_nightly_sink.py::WorkflowTests::test_old_style",
+    ]
+
+
+def test_the_nodes_command_prints_real_nodes_only(tmp_path: Path) -> None:
+    ws = _core_like_workspace(tmp_path)
+    log = tmp_path / "phase.log"
+    log.write_text(
+        _FIXTURE_TEXT + "\nFAILED tests/tools/test_nightly_sink.py::T::test_z - x\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        ["python3", str(HELPER), "nodes", str(log), "--workspace", str(ws)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.splitlines() == ["tests/tools/test_nightly_sink.py::T::test_z"]
+
+
+GATE = ROOT / "ops" / "scripts" / "run_pr_gate.sh"
+
+
+def _exit_path_script(tmp_path: Path, ws: Path, ending: str) -> str:
+    """The gate's own latch block, exit trap and signal traps, then ``ending``."""
+    text = GATE.read_text(encoding="utf-8")
+    latch = text[text.index("# >>> gate-receipt-latch") : text.index("# <<< gate-receipt-latch")]
+    start = text.index("_gate_on_exit() {")
+    stop = text.index("exit 141' PIPE", start) + len("exit 141' PIPE")
+    return "\n".join(
+        [
+            "set -euo pipefail",
+            f'WS="{ws}"',
+            f'_GATE_FAILURE_PY="{HELPER}"',
+            f'_GATE_FAILURE="{tmp_path}/gate-failure.json"',
+            f'_GATE_LOG="{tmp_path}/last-gate.log"',
+            f'GOV_ROOT="{ROOT}"',
+            "_gate_state_digest() { echo 'paths content origin/main'; }",
+            "_gate_head_sha() { echo 0123456789abcdef0123456789abcdef01234567; }",
+            "_write_gate_timing() { :; }",
+            "repo_write_lock_release() { echo lock-released >&2; }",
+            latch,
+            text[start:stop],
+            "_gate_failed=1",
+            ending,
+        ]
+    )
+
+
+def _run_exit_path(tmp_path: Path, ending: str) -> subprocess.CompletedProcess[str]:
+    ws = _core_like_workspace(tmp_path)
+    (tmp_path / "last-gate.log").write_text(
+        _FIXTURE_TEXT + "\nFAILED tests/tools/test_nightly_sink.py::WorkflowTests::test_bandit\n",
+        encoding="utf-8",
+    )
+    return subprocess.run(
+        ["bash", "-c", _exit_path_script(tmp_path, ws, ending)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+
+def _latched(tmp_path: Path) -> int:
+    return subprocess.run(
+        [
+            "python3",
+            str(HELPER),
+            "refuse",
+            str(tmp_path / "gate-failure.json"),
+            "paths content origin/main",
+            "--head-sha",
+            "0123456789abcdef0123456789abcdef01234567",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    ).returncode
+
+
+@pytest.mark.parametrize(
+    ("ending", "code"),
+    [("kill -PIPE $$", 141), ("kill -TERM $$", 143), ("kill -INT $$", 130), ("exit 141", 141)],
+    ids=["sigpipe", "sigterm", "sigint", "exit-141"],
+)
+def test_a_run_ended_by_a_signal_writes_no_receipt(tmp_path: Path, ending: str, code: int) -> None:
+    """CIR-L9: CIR-L8's `make pr | head` run was killed by SIGPIPE and latched a receipt."""
+    proc = _run_exit_path(tmp_path, ending)
+    assert proc.returncode == code, proc.stdout + proc.stderr
+    assert not (tmp_path / "gate-failure.json").exists()
+    assert "interrupted" in proc.stderr
+    assert "lock-released" in proc.stderr  # cleanup still ran
+    assert _latched(tmp_path) == 0  # the next make pr evaluates the tree again
+
+
+def test_a_genuinely_red_tree_still_latches_its_real_node(tmp_path: Path) -> None:
+    """The gate is not weakened: a red run still latches, naming only the real node."""
+    proc = _run_exit_path(tmp_path, "exit 1")
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    doc = json.loads((tmp_path / "gate-failure.json").read_text(encoding="utf-8"))
+    assert doc["failed_nodes"] == ["tests/tools/test_nightly_sink.py::WorkflowTests::test_bandit"]
+    assert "tests/test_x.py" not in doc["recheck_command"]
+    assert _latched(tmp_path) == 2
