@@ -19,7 +19,7 @@ CURSOR_HOOK = REPO / "ops/hooks/session_start_bootstrap.sh"
 CLAUDE_HOOK = (
     REPO / "environment/agents/adapters/claude-code/hooks/session_start_claude_governance.sh"
 )
-PROFILE = "l9.projection/cursor-governance-operating-plane@2"
+PROFILE = "l9.projection/cursor-governance-operating-plane@3"
 
 
 def _run(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
