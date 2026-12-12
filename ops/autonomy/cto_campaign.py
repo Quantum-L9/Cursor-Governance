@@ -67,6 +67,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import campaign_pack  # noqa: E402 - sibling module (G27)
+import cto_state_backend  # noqa: E402 - sibling module (CTO-STATE-BACKEND)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
 import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
 import pec_fill  # noqa: E402 - sibling module (PEC-VELOCITY work-conserving fill)
@@ -3408,6 +3409,33 @@ def brief_block(workspace: Path, ids: Sequence[str] | None = None) -> str:
 # CLI
 
 
+#: CTO-STATE-BACKEND: builds the State port when the switch is on. None is the live
+#: StateClient-over-Gate port; tests pass an in-process double.
+STATE_PORT_FACTORY: Callable[[str], Any] | None = None
+
+
+def state_backend_report(
+    workspace: Path, observations: Mapping[str, Mapping[str, Any]] | None = None
+) -> dict[str, Any]:
+    """The tick's state backend (State, then memory, then local) and any State outcome.
+
+    Best effort: a failure here never fails the tick; it is the report.
+    """
+    try:
+        return cto_state_backend.tick_report(
+            load_campaign(workspace),
+            load_decisions(workspace)["decisions"],
+            observations,
+            port_factory=STATE_PORT_FACTORY,
+        )
+    except Exception as exc:  # noqa: BLE001 - reported, never raised
+        return {
+            "backend": "local",
+            "skipped": {"state": f"report failed: {exc}"},
+            "lines": [f"STATE_BACKEND local (state report failed: {exc})"],
+        }
+
+
 def _emit(payload: dict[str, Any]) -> None:
     print(json.dumps({**payload, "grants_permission": False}, indent=2, sort_keys=True))
 
@@ -3841,9 +3869,13 @@ def _run(args: argparse.Namespace) -> int:
             auditors=args.auditors,
             pec_queue=args.pec_queue,
         )
+        # CTO-STATE-BACKEND: every tick names the state backend in use (never silent).
+        state_report = state_backend_report(workspace, result["observations"])
+        result["state_backend"] = state_report
         if json_out:
             _emit(result)
             return 0
+        print("\n".join(state_report["lines"]), file=sys.stderr)
         if result["lines"]:
             print("\n".join(result["lines"]))
             print(result["reminder"])

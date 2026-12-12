@@ -1,0 +1,669 @@
+"""CTO-STATE-BACKEND: the CTO State consumer against l9-state's PUBLISHED contract.
+
+Master M-ASN-CG-195 (operator: "Prepare the Cursor-Governance State consumer concurrently,
+without making it an artificial prerequisite for Node qualification").
+
+``tests/ops/autonomy/fixtures/l9_state_contract`` is l9-state's published v1.0 contract,
+copied byte for byte at a pinned l9-state main commit (``SOURCE.json``; digests verified
+below). ``PublishedContractState`` is an in-process double that implements the guards of the
+pinned ``STATE_OPERATION_SEMANTICS.yaml`` that this consumer exercises. Every request the
+consumer sends is validated against the pinned request schema, every answer the double gives
+against the pinned response schema, and every reason code it returns must exist in the pinned
+``ERRORS_AND_REASON_CODES.yaml``. So a consumer request that drifts from the published
+contract fails here, and the double cannot answer anything the contract does not define.
+
+Covered (the directive's list): expected-revision rejection, CLAIM_STALE_FENCE, inbox ack and
+resume, and the fallback order with backend reporting (switch off by default).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import pytest
+import yaml
+from referencing import Registry, Resource
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+
+import cto_state_backend as backend  # noqa: E402
+
+PINNED = Path(__file__).resolve().parent / "fixtures" / "l9_state_contract"
+SOURCE = json.loads((PINNED / "SOURCE.json").read_text(encoding="utf-8"))
+SCHEMA_DIR = PINNED / "contracts" / "schemas"
+SCHEMAS = {
+    path.name.removesuffix(".schema.json"): json.loads(path.read_text(encoding="utf-8"))
+    for path in SCHEMA_DIR.glob("*.schema.json")
+}
+REGISTRY = Registry().with_resources(
+    (schema["$id"], Resource.from_contents(schema)) for schema in SCHEMAS.values()
+)
+REASON_CODES = yaml.safe_load(
+    (PINNED / "contracts" / "ERRORS_AND_REASON_CODES.yaml").read_text(encoding="utf-8")
+)
+SEMANTICS = (PINNED / "contracts" / "STATE_OPERATION_SEMANTICS.yaml").read_text(encoding="utf-8")
+
+REQUEST_SCHEMA = {
+    "state.create": "StateCreateRequest",
+    "state.get": "StateReadRequest",
+    "state.transition": "StateTransitionRequest",
+    "state.claim": "StateClaimRequest",
+    "state.release": "StateReleaseRequest",
+    "state.events": "StateEventReadRequest",
+    "state.ack": "StateAckRequest",
+}
+
+
+def _validate(document: dict[str, Any], name: str) -> None:
+    validator = jsonschema.Draft202012Validator(
+        SCHEMAS[name], registry=REGISTRY, format_checker=jsonschema.FormatChecker()
+    )
+    validator.validate(document)
+
+
+def _known_code(code: str) -> str:
+    """Every code the double answers is one the pinned contract publishes."""
+    published = set(REASON_CODES.get("terminal_receipt_recovery") or {}) | set(
+        REASON_CODES.get("problem_codes") or {}
+    )
+    assert code in published, f"{code} is not a published l9-state reason code"
+    return code
+
+
+def _ts(at: datetime) -> str:
+    return at.isoformat().replace("+00:00", "Z")
+
+
+def _digest(payload: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+class PublishedContractState:
+    """In-process l9-state double: the pinned v1.0 semantics this consumer exercises."""
+
+    def __init__(self, principal: str = "cg-cto") -> None:
+        self.principal = principal
+        self.objects: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self.claims: dict[tuple[str, str], dict[str, Any]] = {}
+        self.fences: dict[tuple[str, str], int] = {}
+        self.journal: dict[str, list[dict[str, Any]]] = {}
+        self.checkpoints: dict[tuple[str, str], int] = {}
+        self.now = datetime(2026, 12, 12, 3, 0, tzinfo=UTC)
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self._n = 0
+
+    # -- port -------------------------------------------------------------------------
+    def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
+        _validate(request, REQUEST_SCHEMA[action])  # the consumer speaks the published contract
+        self.calls.append((action, request))
+        self.now += timedelta(seconds=1)
+        handler = getattr(self, "_" + action.removeprefix("state.").replace(".", "_"))
+        answer, schema = handler(request)
+        _validate(answer, schema)  # the double answers only what the contract defines
+        return answer
+
+    # -- helpers ----------------------------------------------------------------------
+    def _id(self, prefix: str) -> str:
+        self._n += 1
+        return f"{prefix}-{self._n}"
+
+    def _ref(self, key: tuple[str, str], record: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "contract_version": "1.0",
+            "object_id": key[1],
+            "scope_ref": key[0],
+            "revision": record["revision"],
+            "state_digest": record["state_digest"],
+            "schema_ref": record["schema_ref"],
+            "schema_digest": record["schema_digest"],
+            "lifecycle": "active",
+        }
+
+    def _receipt(self, action: str, request: dict[str, Any], status: str, codes, key=None):
+        receipt: dict[str, Any] = {
+            "contract_version": "1.0",
+            "receipt_id": self._id("rcpt"),
+            "action": action,
+            "operation_id": request["operation_id"],
+            "request_digest": _digest(request),
+            "scope_ref": request["scope_ref"],
+            "principal_ref": self.principal,
+            "authorization_ref": "authz-test",
+            "status": status,
+            "issued_at": _ts(self.now),
+            "reason_codes": [_known_code(c) for c in codes],
+        }
+        if status == "committed" and key is not None:
+            record = self.objects[key][-1]
+            receipt["state_ref"] = self._ref(key, record)
+            receipt["event_ref"] = record["event_ref"]
+        return receipt, "StateReceipt"
+
+    def _problem(self, code: str, request: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        retry = (REASON_CODES.get("problem_codes") or {}).get(code, {}).get("retry_class", "no")
+        return (
+            {
+                "contract_version": "1.0",
+                "status": "failed",
+                "code": _known_code(code),
+                "retry_class": retry,
+                "scope_ref": request["scope_ref"],
+                "reason_codes": [code],
+            },
+            "StateProblem",
+        )
+
+    def _commit(self, key, payload, schema_ref, schema_digest, kind, label, op) -> None:
+        history = self.objects.setdefault(key, [])
+        revision = history[-1]["revision"] + 1 if history else 0
+        event = {
+            "contract_version": "1.0",
+            "event_id": self._id("evt"),
+            "journal_seq": 0,
+            "event_kind": kind,
+            "state_ref": None,
+            "prior_revision": history[-1]["revision"] if history else None,
+            "operation_id": op,
+            "principal_ref": self.principal,
+            "committed_at": _ts(self.now),
+        }
+        if label is not None:
+            event["transition_label"] = label
+        record = {
+            "revision": revision,
+            "payload": payload,
+            "state_digest": _digest(payload),
+            "schema_ref": schema_ref,
+            "schema_digest": schema_digest,
+            "event_ref": event["event_id"],
+            "recorded_at": _ts(self.now),
+        }
+        history.append(record)
+        journal = self.journal.setdefault(key[0], [])
+        event["journal_seq"] = len(journal) + 1
+        event["state_ref"] = self._ref(key, record)
+        journal.append(event)
+
+    # -- actions (guards cite STATE_OPERATION_SEMANTICS.yaml) -------------------------
+    def _create(self, r):
+        key = (r["scope_ref"], r["object_id"])
+        if key in self.objects:  # StateKey absent, else conflict OBJECT_ALREADY_EXISTS
+            return self._receipt("state.create", r, "conflict", ["OBJECT_ALREADY_EXISTS"])
+        self._commit(
+            key,
+            r["payload"],
+            r["schema_ref"],
+            r["schema_digest"],
+            "created",
+            None,
+            r["operation_id"],
+        )
+        return self._receipt("state.create", r, "committed", [], key)
+
+    def _get(self, r):
+        key = (r["scope_ref"], r["object_id"])
+        history = self.objects.get(key)
+        if not history:
+            return self._problem("OBJECT_NOT_FOUND", r)
+        record = history[-1] if r.get("revision") is None else history[r["revision"]]
+        return (
+            {
+                "contract_version": "1.0",
+                "state_ref": self._ref(key, record),
+                "payload_status": "present",
+                "payload": record["payload"],
+                "recorded_at": record["recorded_at"],
+                "observed_at": _ts(self.now),
+            },
+            "StateReadResult",
+        )
+
+    def _claim_guard(self, key, r) -> str | None:
+        claim = self.claims.get(key)
+        active = claim is not None and claim["expires"] > self.now
+        if r.get("claim_id") is None:  # claimless_request
+            return "CLAIM_REQUIRED" if active else None
+        if claim is None:  # claimed_request
+            return "CLAIM_NOT_FOUND"
+        if claim["claim_id"] != r["claim_id"] or claim["fencing_token"] != r["fencing_token"]:
+            return "CLAIM_STALE_FENCE"
+        return None
+
+    def _transition(self, r):
+        key = (r["scope_ref"], r["object_id"])
+        history = self.objects.get(key)
+        if not history:
+            return self._receipt("state.transition", r, "conflict", ["OBJECT_NOT_FOUND"])
+        current = history[-1]
+        if current["revision"] != r["expected_revision"]:
+            return self._receipt("state.transition", r, "conflict", ["REVISION_CONFLICT"])
+        if current["state_digest"] != r["expected_state_digest"]:
+            return self._receipt("state.transition", r, "conflict", ["STATE_DIGEST_CONFLICT"])
+        fence = self._claim_guard(key, r)
+        if fence is not None:
+            return self._receipt("state.transition", r, "conflict", [fence])
+        self._commit(
+            key,
+            r["payload"],
+            r["expected_schema_ref"],
+            r["expected_schema_digest"],
+            "transitioned",
+            r["transition_label"],
+            r["operation_id"],
+        )
+        return self._receipt("state.transition", r, "committed", [], key)
+
+    def _claim_receipt(self, action, r, status, codes, claim=None):
+        receipt: dict[str, Any] = {
+            "contract_version": "1.0",
+            "receipt_id": self._id("rcpt"),
+            "action": action,
+            "operation_id": r["operation_id"],
+            "request_digest": _digest(r),
+            "scope_ref": r["scope_ref"],
+            "object_id": r["object_id"],
+            "principal_ref": self.principal,
+            "authorization_ref": "authz-test",
+            "status": status,
+            "issued_at": _ts(self.now),
+            "reason_codes": [_known_code(c) for c in codes],
+        }
+        if claim is not None:
+            receipt.update(
+                claim_id=claim["claim_id"],
+                fencing_token=claim["fencing_token"],
+                holder_ref=self.principal,
+            )
+            if status == "released":
+                receipt["released_at"] = _ts(self.now)
+            else:
+                receipt["expires_at"] = _ts(claim["expires"])
+        return receipt, "StateClaimReceipt"
+
+    def _claim(self, r):
+        key = (r["scope_ref"], r["object_id"])
+        history = self.objects.get(key)
+        if not history:
+            return self._claim_receipt("state.claim", r, "conflict", ["OBJECT_NOT_FOUND"])
+        if history[-1]["revision"] != r["expected_revision"]:
+            return self._claim_receipt("state.claim", r, "conflict", ["REVISION_CONFLICT"])
+        claim = self.claims.get(key)
+        if claim is not None and claim["expires"] > self.now:  # no active unexpired claim
+            return self._claim_receipt("state.claim", r, "conflict", ["CLAIM_ACTIVE"])
+        fence = self.fences.get(key, 0) + 1  # fencing_token: highest_fence + 1
+        self.fences[key] = fence
+        claim = {
+            "claim_id": self._id("claim"),
+            "fencing_token": fence,
+            "expires": self.now + timedelta(seconds=r["ttl_seconds"]),
+        }
+        self.claims[key] = claim
+        return self._claim_receipt("state.claim", r, "claimed", [], claim)
+
+    def _release(self, r):
+        key = (r["scope_ref"], r["object_id"])
+        claim = self.claims.get(key)
+        if claim is None or claim["claim_id"] != r["claim_id"]:
+            return self._claim_receipt("state.release", r, "conflict", ["CLAIM_STALE_FENCE"])
+        del self.claims[key]  # released, highest_fence unchanged
+        return self._claim_receipt("state.release", r, "released", [], claim)
+
+    def _cursor(self, scope: str, consumer: str, seq: int) -> str:
+        return f"cur:{scope}:{consumer}:{seq}"
+
+    def _events(self, r):
+        scope, consumer = r["scope_ref"], r["consumer_ref"]
+        journal = self.journal.get(scope, [])
+        if r.get("cursor"):
+            after = int(r["cursor"].rpartition(":")[2])
+        else:  # no cursor: resume from the consumer's durable checkpoint (C5)
+            after = self.checkpoints.get((scope, consumer), 0)
+        events = [e for e in journal if e["journal_seq"] > after][: r["limit"]]
+        last = events[-1]["journal_seq"] if events else after
+        high = journal[-1]["journal_seq"] if journal else 0
+        page = {
+            "contract_version": "1.0",
+            "scope_ref": scope,
+            "consumer_ref": consumer,
+            "events": events,
+            "next_cursor": self._cursor(scope, consumer, last),
+            "coverage": "complete" if last >= high else "bounded",
+            "high_water_seq": high,
+            "observed_at": _ts(self.now),
+        }
+        return page, "StateEventPage"
+
+    def _ack(self, r):
+        scope, consumer = r["scope_ref"], r["consumer_ref"]
+        prefix = f"cur:{scope}:{consumer}:"
+        if not r["cursor"].startswith(prefix):
+            return self._problem("CURSOR_CONSUMER_MISMATCH", r)
+        seq = int(r["cursor"].removeprefix(prefix))
+        if seq < self.checkpoints.get((scope, consumer), 0):
+            return self._problem("ACK_REGRESSION", r)
+        self.checkpoints[(scope, consumer)] = seq
+        return (
+            {
+                "contract_version": "1.0",
+                "receipt_id": self._id("rcpt"),
+                "operation_id": r["operation_id"],
+                "request_digest": _digest(r),
+                "scope_ref": scope,
+                "consumer_ref": consumer,
+                "principal_ref": self.principal,
+                "authorization_ref": "authz-test",
+                "status": "committed",
+                "committed_cursor": r["cursor"],
+                "issued_at": _ts(self.now),
+                "reason_codes": [],
+            },
+            "StateAckReceipt",
+        )
+
+
+CAMPAIGN = {
+    "campaign": "c1",
+    "cto_session": "session_cto",
+    "repos": ["Quantum-L9/Cursor-Governance"],
+    "pool": [
+        {"agent": "a", "session": "session_a", "lane": "L1", "state": "working", "prs": [7]},
+    ],
+}
+DECISION = {
+    "id": "D1",
+    "asked_at": "2026-12-12T01:00:00Z",
+    "question": "Ship it?",
+    "options": [{"key": "A", "text": "yes"}],
+    "recommended": "A",
+    "state": "answered",
+    "answer": "A",
+    "answered_at": "2026-12-12T01:05:00Z",
+    "supersedes": None,
+}
+
+
+@pytest.fixture
+def state() -> PublishedContractState:
+    return PublishedContractState()
+
+
+@pytest.fixture
+def store(state: PublishedContractState) -> backend.CtoStateStore:
+    return backend.CtoStateStore(state)
+
+
+# ------------------------------------------------------------------ the pin itself
+
+
+def test_the_pinned_contract_is_byte_identical_to_its_source_commit() -> None:
+    assert SOURCE["repository"] == "Quantum-L9/l9-state"
+    assert len(SOURCE["commit"]) == 40
+    for rel, digest in SOURCE["files"].items():
+        assert hashlib.sha256((PINNED / rel).read_bytes()).hexdigest() == digest, rel
+    on_disk = {p.relative_to(PINNED).as_posix() for p in (PINNED / "contracts").rglob("*.*")}
+    assert on_disk == set(SOURCE["files"])
+
+
+def test_the_double_implements_the_published_guards_it_claims() -> None:
+    """Each guard the double applies is written in the pinned semantics."""
+    for guard in (
+        "{conflict: REVISION_CONFLICT}",
+        "{conflict: STATE_DIGEST_CONFLICT}",
+        "{conflict: CLAIM_STALE_FENCE}",
+        "{conflict: CLAIM_REQUIRED}",
+        "{conflict: CLAIM_ACTIVE}",
+        "fencing_token: highest_fence + 1",
+        "{outcome: committed, revision: 0}",
+        "{problem: ACK_REGRESSION",
+        "brand_new_consumer",
+    ):
+        assert guard in SEMANTICS, guard
+
+
+# ------------------------------------------------------------------ aggregates
+
+
+def test_aggregates_are_valid_payloads_of_the_consumer_schemas() -> None:
+    campaign = backend.campaign_aggregate(CAMPAIGN, [DECISION])
+    jsonschema.validate(campaign, json.loads((REPO_ROOT / backend.SCHEMAS["campaign"]).read_text()))
+    (lane,) = backend.lane_aggregates(CAMPAIGN).values()
+    jsonschema.validate(lane, json.loads((REPO_ROOT / backend.SCHEMAS["lane"]).read_text()))
+
+
+def test_a_campaign_is_created_then_transitioned_as_a_full_replacement(
+    store: backend.CtoStateStore, state: PublishedContractState
+) -> None:
+    scope = backend.campaign_scope("c1")
+    payload = backend.campaign_aggregate(CAMPAIGN, [])
+    assert store.put(scope, "campaign", "campaign", payload, label="tick").status == "committed"
+    assert state.objects[(scope, "campaign")][-1]["revision"] == 0
+    changed = backend.campaign_aggregate(CAMPAIGN, [DECISION])
+    assert store.put(scope, "campaign", "campaign", changed, label="tick").committed
+    assert state.objects[(scope, "campaign")][-1]["revision"] == 1
+    assert state.objects[(scope, "campaign")][-1]["payload"] == changed
+    # An unchanged payload sends no transition at all.
+    before = len(state.calls)
+    assert store.put(scope, "campaign", "campaign", changed, label="tick").status == "unchanged"
+    assert [a for a, _ in state.calls[before:]] == ["state.get"]
+
+
+# ------------------------------------------------------------------ expected revision
+
+
+def test_a_stale_expected_revision_is_rejected_and_nothing_is_overwritten(
+    store: backend.CtoStateStore, state: PublishedContractState
+) -> None:
+    scope = backend.campaign_scope("c1")
+    first = backend.campaign_aggregate(CAMPAIGN, [])
+    store.put(scope, "campaign", "campaign", first, label="tick")
+    stale = store.read(scope, "campaign")  # this writer's last read: revision 0
+    other = backend.campaign_aggregate(CAMPAIGN, [DECISION])
+    assert store.put(scope, "campaign", "campaign", other, label="other-writer").committed
+    mine = backend.campaign_aggregate({**CAMPAIGN, "cto_session": "session_late"}, [])
+    outcome = store.put(scope, "campaign", "campaign", mine, label="tick", current=stale)
+    assert outcome.status == "conflict"
+    assert outcome.reason_codes == ("REVISION_CONFLICT",)
+    assert state.objects[(scope, "campaign")][-1]["payload"] == other  # never forced
+
+
+# ------------------------------------------------------------------ claim fencing
+
+
+def test_a_stale_fence_is_refused_claim_stale_fence(
+    store: backend.CtoStateStore, state: PublishedContractState
+) -> None:
+    scope, lane = backend.campaign_scope("c1"), backend.lane_object("L1")
+    (payload,) = backend.lane_aggregates(CAMPAIGN).values()
+    store.put(scope, lane, "lane", payload, label="pool-set")
+    first = store.claim(scope, lane)
+    assert first.status == "claimed" and first.detail["fencing_token"] == 1
+    assert store.release(scope, lane, first.detail).status == "released"
+    second = store.claim(scope, lane)
+    assert second.detail["fencing_token"] == 2  # monotonic per StateKey
+    working = {**payload, "state": "ready-to-merge"}
+    stale = store.put(scope, lane, "lane", working, label="pool-set", claim=first.detail)
+    assert stale.status == "conflict" and stale.reason_codes == ("CLAIM_STALE_FENCE",)
+    fresh = store.put(scope, lane, "lane", working, label="pool-set", claim=second.detail)
+    assert fresh.committed
+
+
+def test_a_claimless_write_to_a_claimed_lane_is_claim_required(
+    store: backend.CtoStateStore,
+) -> None:
+    scope, lane = backend.campaign_scope("c1"), backend.lane_object("L1")
+    (payload,) = backend.lane_aggregates(CAMPAIGN).values()
+    store.put(scope, lane, "lane", payload, label="pool-set")
+    assert store.claim(scope, lane).status == "claimed"
+    outcome = store.put(scope, lane, "lane", {**payload, "state": "idle"}, label="tick")
+    assert outcome.reason_codes == ("CLAIM_REQUIRED",)
+
+
+# ------------------------------------------------------------------ inbox ack / resume
+
+
+def _message(mid: str) -> dict[str, Any]:
+    return {
+        "id": mid,
+        "kind": "DIRECTIVE",
+        "from": "session_cto",
+        "campaign": "c1",
+        "pr": None,
+        "sent_at": "2026-12-12T03:00:00Z",
+    }
+
+
+def test_inbox_read_gets_each_event_then_acks_and_resumes_from_the_checkpoint(
+    store: backend.CtoStateStore, state: PublishedContractState
+) -> None:
+    consumer = "consumer:session_a"
+    store.deliver("session_a", _message("M-1"))
+    store.deliver("session_a", _message("M-2"))
+    messages, cursor, coverage = store.read_inbox("session_a", consumer)
+    assert [m["id"] for m in messages] == ["M-1", "M-2"]
+    assert coverage == "complete" and cursor
+    # Events carry no payload: every event was followed by a state.get of its revision.
+    gets = [r for a, r in state.calls if a == "state.get" and r.get("revision") is not None]
+    assert gets
+    assert store.ack("session_a", consumer, cursor).status == "committed"
+    # Same consumer principal, no cursor: resumes after the checkpoint, nothing new.
+    again, _, _ = store.read_inbox("session_a", consumer)
+    assert again == []
+    store.deliver("session_a", _message("M-3"))
+    resumed, cursor3, _ = store.read_inbox("session_a", consumer)
+    assert [m["id"] for m in resumed] == ["M-3"]
+    assert store.ack("session_a", consumer, cursor3).status == "committed"
+    # A delivered message is never a second state.create.
+    creates = [r for a, r in state.calls if a == "state.create"]
+    assert len(creates) == 1 and creates[0]["object_id"] == "inbox"
+
+
+def test_an_ack_behind_the_checkpoint_is_refused(store: backend.CtoStateStore) -> None:
+    consumer = "consumer:session_a"
+    store.deliver("session_a", _message("M-1"))
+    _, first, _ = store.read_inbox("session_a", consumer)
+    store.ack("session_a", consumer, first)
+    store.deliver("session_a", _message("M-2"))
+    _, second, _ = store.read_inbox("session_a", consumer)
+    store.ack("session_a", consumer, second)
+    assert store.ack("session_a", consumer, first).reason_codes == ("ACK_REGRESSION",)
+
+
+# ------------------------------------------------------------------ switch + fallback
+
+
+def test_the_switch_is_off_by_default() -> None:
+    assert backend.switch_on({}) is False
+    assert backend.switch_on({backend.SWITCH_ENV: "0"}) is False
+    for value in ("1", "on", "TRUE", "yes"):
+        assert backend.switch_on({backend.SWITCH_ENV: value}) is True
+
+
+def test_switch_off_is_todays_order_memory_then_local_and_says_so() -> None:
+    def never(_: str) -> backend.StatePort:  # pragma: no cover - must not be built when off
+        raise AssertionError("State must not be contacted with the switch off")
+
+    memory = backend.resolve_backend({backend.MEMORY_REMOTE_ENV: "https://m.invalid"}, never)
+    assert memory.name == "memory"
+    assert memory.line == "STATE_BACKEND memory (skipped state: off (L9_CTO_STATE_BACKEND not set))"
+    local = backend.resolve_backend({}, never)
+    assert local.name == "local"
+    assert "state: off" in local.line and "memory: no hosted memory door" in local.line
+
+
+def test_switch_on_uses_state_first(state: PublishedContractState) -> None:
+    choice = backend.resolve_backend({backend.SWITCH_ENV: "1"}, lambda tenant: state)
+    assert choice.name == "state" and choice.line == "STATE_BACKEND state"
+    report = backend.tick_report(
+        {**CAMPAIGN}, [DECISION], env={backend.SWITCH_ENV: "1"}, port_factory=lambda t: state
+    )
+    assert report["backend"] == "state" and report["lines"] == ["STATE_BACKEND state"]
+    scope = backend.campaign_scope("c1")
+    assert (scope, "campaign") in state.objects and (scope, "lane.L1") in state.objects
+
+
+def test_switch_on_without_l9_state_falls_back_and_names_why(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CG does not install l9-state; the live port reports unavailable, never raises."""
+    monkeypatch.setitem(sys.modules, "l9_state", None)
+    choice = backend.resolve_backend({backend.SWITCH_ENV: "on"})
+    assert choice.name == "local"
+    assert "state: unavailable: l9-state client not installed" in choice.line
+
+
+def test_a_state_conflict_at_tick_is_reported_not_forced(state: PublishedContractState) -> None:
+    env = {backend.SWITCH_ENV: "1"}
+    backend.tick_report(CAMPAIGN, [], env=env, port_factory=lambda t: state)
+    scope, lane = backend.campaign_scope("c1"), backend.lane_object("L1")
+    backend.CtoStateStore(state).claim(scope, lane)  # the builder now holds its lane
+    moved = {**CAMPAIGN, "pool": [{**CAMPAIGN["pool"][0], "state": "idle"}]}
+    report = backend.tick_report(moved, [], env=env, port_factory=lambda t: state)
+    assert any(
+        line.startswith(f"STATE_CONFLICT {scope}/{lane}: CLAIM_REQUIRED")
+        for line in report["lines"]
+    )
+    assert state.objects[(scope, lane)][-1]["payload"]["state"] == "working"
+
+
+# ------------------------------------------------------------------ tick (CLI)
+
+
+def _campaign_fixtures() -> Any:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "_cto_campaign_fixtures_state", Path(__file__).with_name("test_cto_campaign.py")
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_fx = _campaign_fixtures()
+gh = _fx.gh
+
+
+def test_every_tick_names_its_backend_switch_off(
+    tmp_path: Path, gh: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import cto_campaign
+
+    for name in (backend.SWITCH_ENV, backend.MEMORY_REMOTE_ENV):
+        monkeypatch.delenv(name, raising=False)
+    _fx._init(tmp_path)
+    capsys.readouterr()
+    assert _fx._cli(tmp_path, "tick") == 0
+    err = capsys.readouterr().err
+    assert "STATE_BACKEND local (skipped state: off (L9_CTO_STATE_BACKEND not set)" in err
+    assert _fx._cli(tmp_path, "tick", "--json") == 0
+    report = json.loads(capsys.readouterr().out)["state_backend"]
+    assert report["backend"] == "local"
+    assert cto_campaign.STATE_PORT_FACTORY is None  # off by default: no State port is built
+
+
+def test_a_tick_with_the_switch_on_writes_the_aggregates_to_state(
+    tmp_path: Path,
+    gh: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    state: PublishedContractState,
+) -> None:
+    import cto_campaign
+
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", lambda tenant: state)
+    _fx._init(tmp_path)
+    capsys.readouterr()
+    assert _fx._cli(tmp_path, "tick", "--json") == 0
+    report = json.loads(capsys.readouterr().out)["state_backend"]
+    assert report == {"backend": "state", "skipped": {}, "lines": ["STATE_BACKEND state"]}
+    payload = state.objects[(backend.campaign_scope("c1"), "campaign")][-1]["payload"]
+    assert payload["kind"] == "cto.campaign" and payload["campaign"] == "c1"

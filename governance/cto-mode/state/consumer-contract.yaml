@@ -76,3 +76,23 @@ fallback:
   memory: newest agent-lane cto-state record per topic (ops/autonomy/cto_memory_snapshot.py)
   local: .l9/cto-mode/ (campaign.json, decisions.json, sends.json) stays as a cache
   reporting: every tick names the backend in use and why each earlier one was skipped; never silent
+retention:
+  ref: "governance/cto-mode/state/consumer-contract.yaml#retention"
+  digest: sha256 of this file (ops/autonomy/cto_state_backend.py retention_digest)
+  policy: >-
+    CTO campaign aggregates are coordination state with no personal data; State's own
+    retention lifecycle applies unchanged. Cursor-Governance requests no hard erase.
+switch:
+  env: L9_CTO_STATE_BACKEND
+  default: "off"
+  on_values: ["1", "on", "true", "yes"]
+  tenant_env: L9_CTO_STATE_TENANT
+  tenant_default: quantum-l9
+  off_behaviour: memory cto-state snapshot, then the local ledger (unchanged)
+  on_behaviour: >-
+    State first. No code change is needed to turn it on once State is live: the transport is
+    StateClient over GateClient from the platform's Gate environment (GATE_URL ...).
+  qualification: >-
+    Not a gate for State qualification (master M-ASN-CG-195): Cursor-Governance asks no
+    change of State and blocks no State campaign; activation waits on State's admission of
+    the schemas and retention policy above for this consumer.
