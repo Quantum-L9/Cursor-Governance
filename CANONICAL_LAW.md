@@ -3019,3 +3019,29 @@ SSOT: this section; `environment/agents/adapters/claude-code/settings.template.j
 `ops/memory/control_plane_client.py`; `ops/memory/hosted_hook_transport.py`;
 `ops/graphiti/hydration/close_session.py`; `ops/graphiti/hydration/transcript.py`.
 Lane record: `docs/campaigns/cg-consolidation-12-11/lanes/MEM-ON.md`.
+
+<!-- MEMORY_ON_DEFAULTS_V1 -->
+## 8.23 Memory ON in code (2026-12-12) — operator ruling relayed by the CTO; completes `MEMORY_ON_V1` items 1 and 2 (the held change)
+
+Append-only. The operator ruled on 2026-12-12 that the change `MEMORY_ON_V1`
+item 1 held back ships now. The section marked `MEMORY_ON_V1` stays on disk
+as the record; where it says the code defaults are unchanged, or that Claude
+SessionStart waits for its envelope, this section governs.
+
+1. **Code defaults are ON.** `L9_MEMORY_SESSION_END_WRITES`,
+   `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and
+   `L9_MEMORY_PE_INGEST_WRITES` are on unless set to exactly `0`: unset, empty
+   or any other value is on. A surface with no governed env (Cursor's Python
+   hooks, a Cursor `make pr`) therefore runs them too. The governed Claude
+   settings env still sets each to `1`.
+2. **Claude SessionStart hydrates.** The `claude-session-start` envelope admits
+   `hydrate` and `search`, bounded at 40 read records and a 2000-token budget,
+   so `memory_prefetch.py` injects its resume as Cursor sessionStart does.
+3. **Claude planning prefetch.** `plan_memory_prefetch_wrap.py` runs the shared
+   planning-prompt prefetch on Claude `UserPromptSubmit` as an observer.
+4. **Unchanged:** everything else in `MEMORY_ON_V1`, §8.19,
+   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `L9_MEMORY_WRITE_GATES=0`.
+
+SSOT: this section; `ops/config/memory-hook-envelopes.json`;
+`environment/agents/adapters/claude-code/settings.template.json`.
+Lane record: `docs/campaigns/cg-consolidation-12-11/lanes/MEM-ON.md`.

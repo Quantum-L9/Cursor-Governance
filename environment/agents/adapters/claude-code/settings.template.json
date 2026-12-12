@@ -90,8 +90,8 @@
     "the same key in the organisation's server-managed settings.",
     "Memory is ON (CANONICAL_LAW MEMORY_ON_V1, operator directive M-DIR-CG-26): env sets",
     "L9_MEMORY_SESSION_END_WRITES, L9_MEMORY_PR_PUBLISH_WRITES, L9_PLAN_MEMORY_PREFETCH and",
-    "L9_MEMORY_PE_INGEST_WRITES to 1, so every Claude surface runs the automatic memory hooks;",
-    "the hooks' own code defaults are unchanged and an explicit 0 elsewhere still turns one off."
+    "L9_MEMORY_PE_INGEST_WRITES to 1, and the hooks' own code defaults are ON as well, so a",
+    "surface without this env (Cursor) runs them too; only an explicit 0 turns one off."
   ],
   "hooks": {
     "SessionStart": [
@@ -169,6 +169,11 @@
             "type": "command",
             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer operator_merge_instruction_wrap.py'",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer plan_memory_prefetch_wrap.py'",
+            "timeout": 20
           }
         ]
       }

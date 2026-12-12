@@ -3119,3 +3119,11 @@ temporarily; it is ON, and agents are to enable and use it.
 - Unchanged: the hook lane neither distills nor phase-locks (§8.19);
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` stays; `L9_MEMORY_WRITE_GATES` stays `0`,
   so no repository write requires hydration.
+
+<!-- MEMORY_ON_DEFAULTS_AGENTS_V1 -->
+## Memory ON in code (2026-12-12), the same reading as `CANONICAL_LAW.md` `MEMORY_ON_DEFAULTS_V1`
+
+Append-only. The four automatic memory switches are ON in code as well:
+only an explicit `0` turns one off, so Cursor runs them without a governed env.
+Claude SessionStart now hydrates and injects its bounded resume as Cursor does,
+and Claude `UserPromptSubmit` runs the planning-prompt memory prefetch.

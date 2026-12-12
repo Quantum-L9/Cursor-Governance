@@ -82,6 +82,31 @@ loader, `graphiti_load_env` in `ops/hooks/graphiti_common.sh`, serves the shell
 hooks from `~/.cursor/graphiti.env`. Cursor's switches therefore turn on with
 the held code-default flip, not in this slice.
 
+## Full publish (CTO DIRECTIVE, operator ruling 2026-12-12)
+
+The split merged as #2033. The operator ruled: no waiting for an auditor;
+publish the held slice now, apply the auditor-owned test edits, and report any
+binding-gate refusal verbatim. This PR carries the held slice on current main:
+
+- code defaults ON (`!= "0"`) for `L9_MEMORY_SESSION_END_WRITES`,
+  `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and
+  `L9_MEMORY_PE_INGEST_WRITES`, so Cursor runs them without a governed env
+  (closes the Cursor configuration gap above); the settings env stays `1`;
+- `claude-session-start` admits `hydrate`/`search` with the 40-record,
+  2000-token read bound, so Claude SessionStart injects its resume;
+- `plan_memory_prefetch_wrap.py` registered on Claude `UserPromptSubmit`.
+
+The binding gate refused every change to the four auditor-owned tests
+(`tests/ops/memory/test_hook_envelope.py`,
+`ops/scripts/tests/test_user_scope_settings.py`,
+`environment/agents/generated-data/tests/test_ingest_memory_candidate.py`,
+`tests/ops/memory/test_session_start_close_disabled_2.py`): "is
+auditor-authored; … A builder never edits, moves or deletes the auditor's
+tests". Their changes are staged, rebased onto current main, in
+[`MEM-ON/auditor-files.patch`](MEM-ON/auditor-files.patch)
+(`git apply` from the repository root; checked clean against this head).
+Until it is applied those tests pin the old OFF defaults and fail.
+
 ## Builder decisions (recorded per DECISIONS)
 
 1. **Section number: next free, cited by marker** (CTO directive, master
