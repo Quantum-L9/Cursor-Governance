@@ -462,6 +462,16 @@ A1_ADDED = frozenset(
 )
 
 
+#: Definitions lane PUBLISH-REMEDIATE-ON (cg-consolidation-12-11; operator rulings M-DIR-CG-61
+#: and M-ANS-CG-63) had to change so the contract child prompt requires PR_REMEDIATE=1 make pr
+#: and refuses any other value, and the ones it added. Same B9 narrowing as A1: every other
+#: definition stays pinned to the merge base.
+REMEDIATE_ON_CHANGED = frozenset({"CHILD_PROMPT_REQUIRED", "check_child_system_prompt"})
+REMEDIATE_ON_ADDED = frozenset(
+    {"CHILD_PROMPT_REMEDIATE_NOT_ON", "<stmt Import(names=[alias(name='re')])>"}
+)
+
+
 def _definitions(source: str) -> dict[str, str]:
     """Every top-level function, class method and assigned name, by its AST dump."""
     import ast  # noqa: PLC0415
@@ -512,13 +522,16 @@ def test_5_projection_mode_itself_is_unchanged() -> None:
 
 
 def _unexpected_changes(then_source: str, now_source: str) -> list[str]:
-    """Every definition changed, removed or added outside the named A1 set."""
+    """Every definition changed, removed or added outside the named A1 and
+    PUBLISH-REMEDIATE-ON sets."""
     then, now = _definitions(then_source), _definitions(now_source)
     changed = {name for name in then.keys() & now.keys() if then[name] != now[name]}
+    allowed_changed = A1_CHANGED | REMEDIATE_ON_CHANGED
+    allowed_added = A1_ADDED | REMEDIATE_ON_ADDED
     return sorted(
-        [f"changed {name}" for name in changed - A1_CHANGED]
+        [f"changed {name}" for name in changed - allowed_changed]
         + [f"removed {name}" for name in then.keys() - now.keys()]
-        + [f"added {name}" for name in now.keys() - then.keys() - A1_ADDED]
+        + [f"added {name}" for name in now.keys() - then.keys() - allowed_added]
     )
 
 

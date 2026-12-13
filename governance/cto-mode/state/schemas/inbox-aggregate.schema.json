@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9/cto-state-inbox/v1",
+  "title": "L9 CTO session inbox aggregate (l9-state payload) v1",
+  "description": "The StateRecord payload of one session's inbox (object_id \"inbox\" in scope l9.cto.inbox/<session>, one event scope per inbox). Messages live inside it and are never their own state.create. The receiving session reads state.events as its own consumer principal, follows each event with state.get (events carry no payload), and acks next_cursor; resume reads from that checkpoint. Meaning is Cursor-Governance's; it grants no permission.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "session", "messages", "grants_permission"],
+  "properties": {
+    "kind": { "const": "cto.inbox" },
+    "grants_permission": { "const": false },
+    "session": { "type": "string", "minLength": 1 },
+    "messages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "from", "campaign", "sent_at"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "minLength": 1 },
+          "from": { "type": "string", "minLength": 1 },
+          "campaign": { "type": "string", "minLength": 1 },
+          "pr": { "type": ["string", "null"] },
+          "sent_at": { "type": "string", "minLength": 1 },
+          "acked": { "type": ["object", "null"] },
+          "aged_out": { "type": ["object", "null"] }
+        }
+      }
+    }
+  }
+}

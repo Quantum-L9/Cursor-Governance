@@ -503,8 +503,14 @@ def test_a_run_without_a_queue_never_refills(monkeypatch) -> None:
     pec.refill_on_exit("succeeded")
 
 
-def test_a_refill_failure_is_named_and_never_changes_the_exit(monkeypatch, capsys) -> None:
-    monkeypatch.setenv("L9_PEC_QUEUE", "/nonexistent/queue.json")
+def test_a_refill_failure_is_named_and_never_changes_the_exit(
+    monkeypatch, capsys, tmp_path: Path
+) -> None:
+    # A missing queue under tmp_path, never /nonexistent: pec_fill's lock creates
+    # its parent directory, and as root that created /nonexistent for the whole
+    # host, breaking every later test that relies on /nonexistent not existing
+    # (test_publish_path_gate's `git -C /nonexistent` case).
+    monkeypatch.setenv("L9_PEC_QUEUE", str(tmp_path / "absent" / "queue.json"))
     monkeypatch.setattr(pec, "_pec_fill_module", lambda: pec_fill)
     pec.refill_on_exit("succeeded")
     assert "PEC REFILL FAILED" in capsys.readouterr().err

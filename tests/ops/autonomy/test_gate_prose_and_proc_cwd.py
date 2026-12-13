@@ -210,7 +210,9 @@ def test_unreadable_walk_refuses_with_its_reason(
     monkeypatch.setattr(session_role, "auditor_authored_under", walk)
     # A plain directory outside the workspace is still walked; `/`, which contains the
     # workspace, is never walked (PR-G, test_pr_g_binding_gate_paths.py).
-    decision = _decide("rm -rf /proc/1", repo)
+    # `/proc/1` is a directory on Linux and absent on macOS, where a missing path
+    # is not walked. `/usr` is a directory outside the workspace on both.
+    decision = _decide("rm -rf /usr", repo)
     assert not decision.allow
     assert "Permission denied" in decision.reason
 
@@ -424,10 +426,16 @@ def _latch_block() -> str:
 def _run_latch(
     tmp_path: Path, script: str, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """Run the gate's own receipt-latch block with the real receipt writer."""
+    """Run the gate's own receipt-latch block with the real receipt writer.
+
+    ``WS`` is unset: the latch scopes failed nodes to the workspace it names (CIR-L9),
+    and a gate running these tests exports its own ``WS``, whose tree holds none of the
+    fixtures' node ids. Without a workspace the receipt keeps node-shaped ids.
+    """
     prelude = "\n".join(
         [
             "set -euo pipefail",
+            "unset WS",
             f'_GATE_FAILURE_PY="{GATE_FAILURE_PY}"',
             f'_GATE_FAILURE="{tmp_path}/gate-failure.json"',
             f'_GATE_LOG="{tmp_path}/last-gate.log"',

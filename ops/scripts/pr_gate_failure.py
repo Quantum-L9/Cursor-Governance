@@ -78,12 +78,59 @@ def load_doc(path: Path) -> dict[str, Any] | None:
     return doc
 
 
-def parse_failed_nodes(log_text: str) -> list[str]:
+#: pytest's summary lines: `FAILED path::name[ - msg]`, `ERROR path[::name][ - msg]`.
+PYTEST_OUTCOME_RE = re.compile(r"^(?:FAILED|ERROR)\s+(\S+)", re.M)
+#: unittest's failure headers: `FAIL: test_x (pkg.mod.Class.test_x)` (3.11+) or
+#: `FAIL: test_x (pkg.mod.Class)`, each optionally followed by a subtest label.
+UNITTEST_OUTCOME_RE = re.compile(r"^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)", re.M)
+
+
+def _node_shaped(token: str) -> bool:
+    """A pytest node id or test file path, not summary text such as `(errors=1)`."""
+    path = token.split("::", 1)[0]
+    return path.endswith(".py") and not path.startswith("(")
+
+
+def _unittest_node(method: str, dotted: str, workspace: Path) -> str | None:
+    """The pytest node id of a unittest outcome whose module is a file in ``workspace``."""
+    parts = dotted.split(".")
+    if parts[-1] != method:  # pre-3.11 header: `(pkg.mod.Class)`
+        parts.append(method)
+    for cut in range(len(parts) - 1, 0, -1):
+        candidate = Path(*parts[:cut]).with_suffix(".py")
+        if (workspace / candidate).is_file():
+            return "::".join([candidate.as_posix(), *parts[cut:]])
+    return None
+
+
+def parse_failed_nodes(log_text: str, workspace: Path | None = None) -> list[str]:
+    """Failing test node ids a log reports (CIR-L9).
+
+    Only real outcomes count. Without ``workspace``, a pytest token must be node-shaped
+    (a ``.py`` path, optionally ``::name``), which drops runner summary text such as
+    ``FAILED (errors=1)``. With ``workspace``, a node must also name a test file that
+    exists there, so node-id-shaped text a *passing* test prints (Core's fixtures print
+    ``FAILED tests/test_x.py::test_y`` and ``FAIL: test_one (tests.test_a.ATests...)``)
+    is not mistaken for a failure, and unittest headers are converted to pytest ids.
+    """
     seen: list[str] = []
-    for match in FAILED_NODE_RE.finditer(log_text):
-        node = match.group(1)
+
+    def add(node: str) -> None:
         if node not in seen:
             seen.append(node)
+
+    for match in PYTEST_OUTCOME_RE.finditer(log_text):
+        token = match.group(1)
+        if not _node_shaped(token):
+            continue
+        if workspace is not None and not (workspace / token.split("::", 1)[0]).is_file():
+            continue
+        add(token)
+    if workspace is not None:
+        for match in UNITTEST_OUTCOME_RE.finditer(log_text):
+            node = _unittest_node(match.group(1), match.group(2), workspace)
+            if node is not None:
+                add(node)
     return seen
 
 
@@ -306,13 +353,14 @@ def cmd_write(
     precommit_path: Path | None,
     pytest_bin: str,
     head_sha: str = "",
+    workspace: Path | None = None,
 ) -> int:
     chunks: list[str] = []
     for candidate in (log_path, precommit_path):
         if candidate is not None and candidate.is_file():
             chunks.append(candidate.read_text(encoding="utf-8", errors="replace"))
     text = "\n".join(chunks)
-    nodes = parse_failed_nodes(text)
+    nodes = parse_failed_nodes(text, workspace)
     hooks = parse_failed_hooks(text)
     dirty_paths = parse_dirty_paths(text)
     hint = str(log_path) if log_path is not None else ""
@@ -379,6 +427,11 @@ def main(argv: list[str] | None = None) -> int:
     write.add_argument("--precommit", type=Path, default=None)
     write.add_argument("--pytest", default="pytest")
     write.add_argument("--head-sha", default="")
+    write.add_argument("--workspace", type=Path, default=None)
+
+    nodes = sub.add_parser("nodes", help="print the real failing node ids a log reports")
+    nodes.add_argument("log", type=Path)
+    nodes.add_argument("--workspace", type=Path, required=True)
 
     sub.add_parser("after-shell")
 
@@ -393,7 +446,13 @@ def main(argv: list[str] | None = None) -> int:
             precommit_path=args.precommit,
             pytest_bin=args.pytest,
             head_sha=args.head_sha,
+            workspace=args.workspace,
         )
+    if args.cmd == "nodes":
+        text = args.log.read_text(encoding="utf-8", errors="replace") if args.log.is_file() else ""
+        for node in parse_failed_nodes(text, args.workspace):
+            print(node)
+        return 0
     return cmd_after_shell()
 
 

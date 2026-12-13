@@ -25,6 +25,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
@@ -281,11 +282,15 @@ CHILD_PROMPT_REQUIRED = (
     "CTO TRANSFER <new session id>",
     "You own every PR you published until it merges",
     # The child registers its role so hooks enforce it (ops/autonomy/session_role.py),
-    # and publishes without spawning remediation or PR watching.
+    # and publishes with remediation on, explicitly (PUBLISH-REMEDIATE-ON, operator decision
+    # "I meant 1 for both", M-DIR-CG-61, M-ANS-CG-63); any other PR_REMEDIATE value is refused
+    # by CHILD_PROMPT_REMEDIATE_NOT_ON below.
     'session_role.py" register-child --cto-session {cto_session}',
-    "PR_REMEDIATE=0",
+    "PR_REMEDIATE=1 make pr",
 )
 CHILD_PROMPT_FORBIDDEN = ("send_message", "SendMessage")
+#: A PR_REMEDIATE assignment whose value is not exactly 1 (``=0``, ``=``, ``=true``, ...).
+CHILD_PROMPT_REMEDIATE_NOT_ON = re.compile(r"PR_REMEDIATE=(?!1(?!\w))\S*")
 # A child-only bootstrap step is a second bootstrap path; the prompt may never carry one.
 CHILD_PROMPT_BOOTSTRAP_FORBIDDEN = ("l9-materialize-governance", 'web/setup.sh" ', "DEGRADED")
 
@@ -299,6 +304,9 @@ def check_child_system_prompt(template: Any) -> None:
     named = [token for token in CHILD_PROMPT_FORBIDDEN if token in template]
     if named:
         raise ContractError(f"CHILD_SYSTEM_PROMPT_NAMES_SEND_TOOL: {', '.join(named)}")
+    off = sorted({match.group(0) for match in CHILD_PROMPT_REMEDIATE_NOT_ON.finditer(template)})
+    if off:
+        raise ContractError(f"CHILD_SYSTEM_PROMPT_REMEDIATE_NOT_ON: {', '.join(off)}")
     second_path = [token for token in CHILD_PROMPT_BOOTSTRAP_FORBIDDEN if token in template]
     if second_path:
         raise ContractError(f"CHILD_SYSTEM_PROMPT_SECOND_BOOTSTRAP: {', '.join(second_path)}")
