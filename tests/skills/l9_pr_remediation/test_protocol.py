@@ -270,6 +270,11 @@ def test_missing_thread_total_is_not_zero() -> None:
 
 
 def test_ingest_fixture_keeps_cra_note(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The fixture threads are GraphQL-shaped (node id, no databaseId), so pin the
+    # GraphQL transport: a REST-only surface (CLAUDE_CODE_REMOTE=true) keys the
+    # ledger on comment_id and correctly refuses these threads.
+    for name in ("L9_GITHUB_GRAPHQL_MODE", "CLAUDE_CODE_REMOTE", "GH_GRAPHQL_UNSUPPORTED"):
+        monkeypatch.delenv(name, raising=False)
     fixture = tmp_path / "fx"
     fixture.mkdir()
     (fixture / "pr.json").write_text(json.dumps({"head": {"sha": "c" * 40}}), encoding="utf-8")

@@ -254,56 +254,60 @@ def _commit_sha(row: object) -> str | None:
     commit = row.get("commit")
     if isinstance(commit, dict):
         return _sha(commit.get("sha"))
-    return _sha(row.get("revision"))
+    return None
 
 
 def _analyzed_revision(
     transport: DirectTransport,
     project: str,
     organization: str,
-    analysis_id: object,
     branch: str | None,
     pull_request: str | None,
-) -> str | None:
-    """Return the commit Sonar actually analyzed, never the live checkout head."""
-    direct = _sha(analysis_id)
-    if direct:
-        return direct
+) -> tuple[str | None, str | None]:
+    """Return (analyzed commit, analysis marker) for the scope's latest analysis.
+
+    SonarCloud contract (api/webservices/list, checked 2026-12-13):
+    ``qualitygates/project_status`` carries no analysis id, so it cannot bind a
+    revision. A pull request's analyzed commit is ``commit.sha`` on its
+    ``project_pull_requests/list`` row, marked by ``analysisDate``.
+    ``project_analyses/search`` takes no ``pullRequest`` parameter; for a branch
+    its newest analysis carries ``revision``, marked by the analysis ``key``.
+    Anything else is unbound: never the live checkout or pull-request head.
+    """
     if pull_request:
         listed = transport.get(
             "/project_pull_requests/list",
             {"project": project, "organization": organization},
         )
         for row in listed.get("pullRequests") or []:
-            if str(row.get("key") or "") == str(pull_request):
-                return _commit_sha(row)
-        return None
-    params = {"project": project, "organization": organization, "ps": "100"}
+            if isinstance(row, dict) and str(row.get("key") or "") == str(pull_request):
+                marker = str(row.get("analysisDate") or "") or None
+                sha = _commit_sha(row)
+                return (sha, marker) if sha and marker else (None, None)
+        return None, None
+    params = {"project": project, "organization": organization, "ps": "1"}
     if branch:
         params["branch"] = branch
     listed = transport.get("/project_analyses/search", params)
     analyses = [row for row in listed.get("analyses") or [] if isinstance(row, dict)]
-    wanted = str(analysis_id or "")
-    for row in analyses:
-        if wanted and str(row.get("key") or "") == wanted:
-            found = _sha(row.get("revision"))
-            if found:
-                return found
-    for row in analyses:
-        found = _sha(row.get("revision"))
-        if found:
-            return found
-    branches = transport.get(
-        "/project_branches/list",
-        {"project": project, "organization": organization},
-    )
-    for row in branches.get("branches") or []:
-        if not isinstance(row, dict):
-            continue
-        if branch and str(row.get("name") or "") == branch:
-            return _commit_sha(row)
-        if not branch and row.get("isMain"):
-            return _commit_sha(row)
+    if not analyses:
+        return None, None
+    newest = analyses[0]
+    sha = _sha(newest.get("revision"))
+    marker = str(newest.get("key") or "") or None
+    return (sha, marker) if sha and marker else (None, None)
+
+
+def _stable_revision(
+    before: tuple[str | None, str | None], after: tuple[str | None, str | None]
+) -> str | None:
+    """Bind only when the same analysis was current before and after the issue read.
+
+    A new analysis landing between the two samples means the issues read may
+    belong to either one, so the snapshot stays unbound and ingestion holds.
+    """
+    if before[0] and before[1] and before == after:
+        return before[0]
     return None
 
 
@@ -350,6 +354,9 @@ def main() -> int:
     transport = build_transport(base_url)
     scope = _scope_params(args.branch, args.pull_request)
 
+    analysis_before = _analyzed_revision(
+        transport, args.project, args.organization, args.branch, args.pull_request
+    )
     issues_result = fetch_issues(transport, args.project, args.organization, scope)
     rule_keys = [issue.get("rule", "") for issue in issues_result["issues"] if issue.get("rule")]
     rules = fetch_rules(transport, rule_keys, args.organization)
@@ -368,17 +375,13 @@ def main() -> int:
         },
     )
 
-    # The analysis identifier from the quality gate. A per-issue `hash` is a line hash,
-    # not the analyzed revision, so it must not stand in for identity binding.
-    revision = gate.get("projectStatus", {}).get("analysisId")
-    analyzed = _analyzed_revision(
-        transport,
-        args.project,
-        args.organization,
-        revision,
-        args.branch,
-        args.pull_request,
+    # The quality gate carries no analysis id, and a per-issue `hash` is a line
+    # hash: neither binds a revision. Bind only to an analysis that stayed current
+    # across the whole read.
+    analysis_after = _analyzed_revision(
+        transport, args.project, args.organization, args.branch, args.pull_request
     )
+    analyzed = _stable_revision(analysis_before, analysis_after)
     args.head_sha = _scanned_head(args.github_repo, args.pull_request, args.head_sha, analyzed)
     snapshot = {
         "schema_version": "sonarcloud-snapshot-1.0",
@@ -392,7 +395,6 @@ def main() -> int:
                 "/measures/component",
                 "/project_pull_requests/list",
                 "/project_analyses/search",
-                "/project_branches/list",
             ],
             "authenticated": transport.authenticated,
             "authorization_header": "REDACTED" if transport.authenticated else None,
@@ -410,7 +412,7 @@ def main() -> int:
         "repository": args.github_repo,
         "pull_request": args.pull_request,
         "head_sha": args.head_sha,
-        "analysis_revision": revision,
+        "analysis_revision": analyzed,
         "quality_gate": gate.get("projectStatus"),
         "measures": measures.get("component", {}).get("measures", []),
         "rules": rules,
