@@ -408,6 +408,49 @@ def test_a_recorded_baseline_that_disagrees_with_head_is_refused(tmp_path: Path)
     assert "does not match checkout HEAD" in str(caught.value)
 
 
+def test_the_projected_repository_identity_is_accepted(tmp_path: Path) -> None:
+    import subprocess
+
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
+    plan_md = tmp_path / "same-repo.plan.md"
+    plan_md.write_text(
+        "---\nname: t\noverview: t\n---\n\n"
+        "| repository | `Quantum-L9/Cursor-Governance` |\n"
+        f"| commit_sha | `{head}` |\n",
+        encoding="utf-8",
+    )
+    source = render.render(
+        _plan(),
+        target="Quantum-L9/Cursor-Governance",
+        campaign_id="x-plan",
+        repo_root=REPO,
+        plan_md=plan_md,
+    )
+    assert source["targets"][0]["expected_revision"] == head
+
+
+def test_a_github_baseline_repository_that_disagrees_is_refused(tmp_path: Path) -> None:
+    import subprocess
+
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
+    plan_md = tmp_path / "other-repo.plan.md"
+    plan_md.write_text(
+        "---\nname: t\noverview: t\n---\n\n"
+        "| repository | `Quantum-L9/other-repo` |\n"
+        f"| commit_sha | `{head}` |\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(render.RenderError) as caught:
+        render.render(
+            _plan(),
+            target="Quantum-L9/Cursor-Governance",
+            campaign_id="x-plan",
+            repo_root=REPO,
+            plan_md=plan_md,
+        )
+    assert "conflicts with target" in str(caught.value)
+
+
 def test_a_matching_baseline_is_the_pinned_revision(tmp_path: Path) -> None:
     import subprocess
 

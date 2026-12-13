@@ -206,7 +206,15 @@ def bind_expected_revision(
             recorded = sha_match.group(1).lower()
         if repo_match:
             recorded_repo = repo_match.group(1).strip()
-    if recorded_repo and recorded_repo not in {target, Path(repo_root).name}:
+    projected_repo = match.group(1) if match else ""
+    if not projected_repo and origin:
+        local = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", origin)
+        projected_repo = local.group(1) if local else Path(repo_root).name
+    if recorded_repo and recorded_repo not in {
+        target,
+        projected_repo,
+        Path(repo_root).name,
+    }:
         raise RenderError(
             [f"plan baseline repository {recorded_repo!r} conflicts with target {target!r}"]
         )
