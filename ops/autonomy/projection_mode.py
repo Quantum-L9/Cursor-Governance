@@ -142,6 +142,35 @@ CODING_BOUND = ("CURRENT", "BOUND")
 
 Verify = Callable[[Path, Path | None], dict[str, Any]]
 
+_REUSE_MODULE: Any = None
+
+
+def _verdict_reuse() -> Any:
+    """Load the existing run-scoped verdict memo. The memo module imports this module."""
+    global _REUSE_MODULE
+    if _REUSE_MODULE is not None:
+        return _REUSE_MODULE
+    path = Path(__file__).resolve().parents[1] / "scripts" / "projection_verdict_reuse.py"
+    spec = importlib.util.spec_from_file_location("projection_verdict_reuse", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(str(path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _REUSE_MODULE = module
+    return module
+
+
+def _evaluation_verify(mode: str, verify: Verify) -> Verify:
+    """Wrap *verify* with one memo for this evaluation.
+
+    If the memo cannot load, return *verify* unchanged so activation still verifies.
+    """
+    try:
+        memo = _verdict_reuse().VerdictMemo()
+        return memo.wrap(mode, verify)
+    except Exception:  # noqa: BLE001 - a memo load failure must not become admission
+        return verify
+
 
 def binding_profile(doc: dict[str, Any]) -> tuple[str | None, str | None]:
     """(profile ref, verifier path) a binding declares, whichever binding shape it is."""
@@ -841,6 +870,7 @@ class ProjectionMode:
             # The selection changed since the operator asked; ask again rather than widen.
             return {**report, "mode": "STALE", "reason": "MODE_CONTRACT_CHANGED_SINCE_REQUEST"}
         root = resolve_authority(authority_root, workspace)
+        verify = _evaluation_verify(self.name, verify)
         projections, blockers, load = [], [], []
         for entry in contract["selection"]["projections"]:
             result = verify(REPO / entry["binding"], root)

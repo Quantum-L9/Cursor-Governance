@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Run-scoped reuse of projection verifier verdicts on an exact-input key (lane W4-DOG-REUSE).
 
-A caller that evaluates projection modes more than once in one process builds one
-``VerdictMemo`` for that run and passes ``memo.wrap(mode, verify)`` as the ``verify`` argument
-``ops/autonomy/projection_mode.ProjectionMode.evaluate`` already takes. ``projection_mode.py``
-itself is unchanged, so every CLI call and /lcto behave exactly as before.
+``ProjectionMode.evaluate`` connects this memo on each evaluation: it builds one
+``VerdictMemo`` for that evaluation and wraps the verify callable it actually uses.
+A caller may still pass ``memo.wrap(mode, verify)`` as that ``verify`` argument.
 
 Bounds (CTO directives D8/D9): no cache service, no global or shared state, nothing written
 and nothing persisted beyond the one process that holds the memo. The key includes the mode.

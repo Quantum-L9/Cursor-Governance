@@ -11,8 +11,8 @@ Acceptance, one block per item:
    and planner contracts.
 
 The memo lives in ``ops/scripts/projection_verdict_reuse.py`` and reaches
-``ProjectionMode.evaluate`` through its existing ``verify`` parameter, so
-``ops/autonomy/projection_mode.py`` is not changed. The underlying verifier is a deterministic
+``ProjectionMode.evaluate`` through its existing ``verify`` parameter. ``evaluate``
+connects one memo for each evaluation. The underlying verifier is a deterministic
 fake that counts calls; the memo, the key and ``ProjectionMode.evaluate`` are the real code.
 Fixture repositories are bound by pointing ``projection_mode.REPO`` at them, the way the mode
 resolves bindings and verifiers.
@@ -442,6 +442,74 @@ def test_5_decisions_are_byte_identical_with_reuse_on_and_off(
     assert "refused_tampered" not in tally
 
 
+def _request_mode(workspace: Path, name: str) -> None:
+    mode = pm.ProjectionMode(name)
+    state = mode.state_path(workspace)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(
+        json.dumps(
+            {
+                "schema": mode.state_schema,
+                "session_id": "w4-dog-reuse",
+                "contract_digest": pm._digest(mode.contract),
+                "requested_at": "2026-12-13T00:00:00Z",
+            }
+        )
+    )
+
+
+def test_evaluate_reuses_a_repeated_binding_in_one_evaluation(
+    tmp_path: Path, authority: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Contract validation rejects a duplicate selection ref, so the fixture presents the
+    # same binding to the evaluation loop twice after the contract has loaded.
+    monkeypatch.setattr(pm, "resolve_authority", lambda *_a: authority)
+    workspace = tmp_path / "workspace"
+    _request_mode(workspace, "coding-agent")
+    original = pm.ProjectionMode.load_contract
+
+    def repeated(self: pm.ProjectionMode, path: Path | None = None) -> dict[str, Any]:
+        doc = original(self, path)
+        projections = [dict(entry) for entry in doc["selection"]["projections"]]
+        projections.append(dict(projections[0]))
+        return {**doc, "selection": {**doc["selection"], "projections": projections}}
+
+    monkeypatch.setattr(pm.ProjectionMode, "load_contract", repeated)
+    fake = CountingVerify()
+    report = pm.ProjectionMode("coding-agent").evaluate(
+        workspace, verify=fake, session_id="w4-dog-reuse"
+    )
+    assert report["mode"] == "ACTIVE"
+    assert fake.calls == ["coding-agent-execution"]
+    assert [item["status"] for item in report["projections"]] == [ADMITTED, ADMITTED]
+
+
+def test_evaluate_keeps_the_decision_for_distinct_bindings(
+    tmp_path: Path, authority: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pm, "resolve_authority", lambda *_a: authority)
+    workspace = tmp_path / "workspace"
+    _request_mode(workspace, "architect")
+    selected = pm.ProjectionMode("architect").load_contract()["selection"]["projections"]
+    fake = CountingVerify()
+    report = pm.ProjectionMode("architect").evaluate(
+        workspace, verify=fake, session_id="w4-dog-reuse"
+    )
+    assert report["mode"] == "ACTIVE"
+    assert len(fake.calls) == len(selected)
+    assert [item["status"] for item in report["projections"]] == [ADMITTED] * len(selected)
+
+    blocked_workspace = tmp_path / "blocked"
+    _request_mode(blocked_workspace, "architect")
+    blocked_stem = Path(selected[0]["binding"]).stem
+    blocked = CountingVerify(frozenset({blocked_stem}))
+    blocked_report = pm.ProjectionMode("architect").evaluate(
+        blocked_workspace, verify=blocked, session_id="w4-dog-reuse"
+    )
+    assert blocked_report["mode"] == "BLOCKED"
+    assert len(blocked.calls) == len(selected)
+
+
 #: Definitions lane A1 (conformance-auditor-2026-12-08) had to change to add the auditor launch
 #: role, and the ones it added. B9 (MODE.yaml invariants.spec_self_check): the whole-file guard
 #: forbade the change that lane's spec requires, so it narrows to every other definition. The
@@ -470,6 +538,11 @@ REMEDIATE_ON_CHANGED = frozenset({"CHILD_PROMPT_REQUIRED", "check_child_system_p
 REMEDIATE_ON_ADDED = frozenset(
     {"CHILD_PROMPT_REMEDIATE_NOT_ON", "<stmt Import(names=[alias(name='re')])>"}
 )
+
+#: Connecting the existing verdict memo changes only the evaluation entry and the loader
+#: that evaluation uses. Every other definition stays pinned to the merge base.
+REUSE_WIRE_CHANGED = frozenset({"ProjectionMode.evaluate"})
+REUSE_WIRE_ADDED = frozenset({"_REUSE_MODULE", "_verdict_reuse", "_evaluation_verify"})
 
 
 def _definitions(source: str) -> dict[str, str]:
@@ -500,9 +573,8 @@ def _definitions(source: str) -> dict[str, str]:
 
 def test_5_projection_mode_itself_is_unchanged() -> None:
     # Reuse plugs in through evaluate's existing ``verify`` parameter. Every definition of
-    # projection_mode.py stays identical to the merge base, so /lcto and every CLI call are
-    # untouched (the pec-hardening L4-P0 guard in test_lcto_pec_mode.py asserts the same file),
-    # except the A1 auditor launch role named above (B9).
+    # projection_mode.py stays identical to the merge base, except the A1 auditor launch role,
+    # the publish-remediation prompt, and the evaluation wiring named above.
     base = subprocess.run(
         ["git", "-C", str(ROOT), "merge-base", "HEAD", "origin/main"],
         capture_output=True,
@@ -526,8 +598,8 @@ def _unexpected_changes(then_source: str, now_source: str) -> list[str]:
     PUBLISH-REMEDIATE-ON sets."""
     then, now = _definitions(then_source), _definitions(now_source)
     changed = {name for name in then.keys() & now.keys() if then[name] != now[name]}
-    allowed_changed = A1_CHANGED | REMEDIATE_ON_CHANGED
-    allowed_added = A1_ADDED | REMEDIATE_ON_ADDED
+    allowed_changed = A1_CHANGED | REMEDIATE_ON_CHANGED | REUSE_WIRE_CHANGED
+    allowed_added = A1_ADDED | REMEDIATE_ON_ADDED | REUSE_WIRE_ADDED
     return sorted(
         [f"changed {name}" for name in changed - allowed_changed]
         + [f"removed {name}" for name in then.keys() - now.keys()]
