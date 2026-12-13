@@ -212,3 +212,25 @@ def test_rest_read_back_accepts_a_resolved_thread(
     reply_threads._assert_live_threads(
         "o/r", {"number": 612, "threads": [_thread()]}, after_write=True
     )
+
+
+def test_rest_resolution_read_requests_every_page(
+    clean_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    seen: list[str] = []
+
+    def fake(argv: list[str], *, input_text: str | None = None) -> str:
+        joined = " ".join(argv)
+        seen.append(joined)
+        if "ccr/review_threads" in joined:
+            return json.dumps([{"comment_ids": [4053495282], "resolved": True}])
+        if "/comments" in joined:
+            return json.dumps([{"id": 4053495282, "node_id": "PRRC_abc"}])
+        return "{}"
+
+    monkeypatch.setattr(reply_threads, "_run_gh", fake)
+    reply_threads._assert_live_threads(
+        "o/r", {"number": 612, "threads": [_thread()]}, after_write=True
+    )
+    assert any("ccr/review_threads" in item and "--paginate" in item for item in seen)
