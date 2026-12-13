@@ -212,7 +212,28 @@ def test_gate_a_rejects_ceremony_verbs() -> None:
 
 
 def test_gate_d_and_f() -> None:
-    assert not protocol.validate_gate(
+    bound = {
+        "candidate_sha": "a" * 40,
+        "local_verify_log": {
+            "iteration": 1,
+            "command": "PR_BASE=origin/main make precommit-repo",
+            "exit_code": 0,
+            "result": "Passed",
+            "executed": True,
+            "candidate_sha": "a" * 40,
+            "surface": "precommit-repo",
+        },
+    }
+    assert not protocol.validate_gate("D", bound)
+    assert protocol.validate_gate("D", {"local_verify_log": {"result": "Failed"}})
+    assert protocol.validate_gate(
+        "F",
+        {"reply_record": {"threads_total": 2, "threads_replied": 1, "threads_resolved": 2}},
+    )
+
+
+def test_p08_declared_verify_without_execution_binding_is_rejected() -> None:
+    errors = protocol.validate_gate(
         "D",
         {
             "local_verify_log": {
@@ -223,11 +244,21 @@ def test_gate_d_and_f() -> None:
             }
         },
     )
-    assert protocol.validate_gate("D", {"local_verify_log": {"result": "Failed"}})
-    assert protocol.validate_gate(
+    assert any("execution binding" in item for item in errors)
+
+
+def test_p09_zero_review_threads_is_valid() -> None:
+    errors = protocol.validate_gate(
         "F",
-        {"reply_record": {"threads_total": 2, "threads_replied": 1, "threads_resolved": 2}},
+        {
+            "reply_record": {
+                "threads_total": 0,
+                "threads_replied": 0,
+                "threads_resolved": 0,
+            }
+        },
     )
+    assert errors == []
 
 
 def test_ingest_fixture_keeps_cra_note(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -550,6 +581,25 @@ def test_cycle_two_rejects_mixed_old_and_new_ids() -> None:
 def test_cycle_two_accepts_fresh_only_ids() -> None:
     errors = protocol.validate_plan(_cycle_two_plan(["ci-2"]), [{"id": "ci-2"}])
     assert not any("cycle 2 rejected" in item for item in errors), errors
+
+
+def test_p11_recurring_finding_at_new_head_with_fresh_evidence() -> None:
+    plan = _cycle_two_plan(["ci-1"])
+    plan["head_sha"] = "b" * 40
+    plan["cycle1_head_sha"] = "a" * 40
+    plan["cycle1_evidence"] = {"ci-1": "ruff"}
+    plan["findings"][0]["evidence"] = "ruff still fails at the new head"
+    errors = protocol.validate_plan(plan, [{"id": "ci-1"}])
+    assert not any("cycle 2 rejected" in item for item in errors), errors
+
+
+def test_p11_blind_duplicate_against_unchanged_evidence_is_rejected() -> None:
+    plan = _cycle_two_plan(["ci-1"])
+    plan["head_sha"] = "a" * 40
+    plan["cycle1_head_sha"] = "a" * 40
+    plan["cycle1_evidence"] = {"ci-1": "ruff"}
+    errors = protocol.validate_plan(plan, [{"id": "ci-1"}])
+    assert any("cycle 2 rejected" in item for item in errors)
 
 
 @pytest.mark.parametrize("publish", list(protocol.PUBLISH_COMMANDS))

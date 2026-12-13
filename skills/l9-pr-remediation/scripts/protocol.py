@@ -413,9 +413,27 @@ def validate_plan(plan: dict[str, Any], findings: list[dict[str, Any]] | None = 
                 for item in (body.get("cycle1_ingest") or [])
                 if isinstance(item, dict) and item.get("id")
             }
-        # A later cycle exists only for signals that were absent at plan time, so
-        # any overlap with the plan-time set is stale -- not merely an all-old set.
-        stale = ingested & prior_ids if cycle >= 2 else set()
+        # A later cycle may rediagnose a recurring id at a new verified head
+        # when the evidence changed. A blind duplicate against unchanged
+        # evidence stays rejected.
+        stale: set[str] = set()
+        if cycle >= 2:
+            prior_head = str(body.get("cycle1_head_sha") or body.get("prior_head_sha") or "")
+            current_head = str(body.get("head_sha") or "")
+            prior_evidence = body.get("cycle1_evidence") or {}
+            planned_by_id = {
+                str(item.get("id")): item for item in planned if isinstance(item, dict)
+            }
+            for fid in ingested & prior_ids:
+                evidence_now = str((planned_by_id.get(fid) or {}).get("evidence") or "")
+                prior_ev = ""
+                if isinstance(prior_evidence, dict):
+                    prior_ev = str(prior_evidence.get(fid) or "")
+                new_head = bool(prior_head and current_head and prior_head != current_head)
+                fresh = bool(evidence_now) and evidence_now != prior_ev
+                if new_head and fresh:
+                    continue
+                stale.add(fid)
         if stale:
             errors.append(f"cycle 2 rejected: finding ids existed at plan time: {sorted(stale)}")
     return errors
@@ -495,6 +513,16 @@ def validate_gate(
             errors.append("Gate D iteration exceeds 5")
         if log.get("exit_code") not in {0, "0"}:
             errors.append("Gate D exit_code must be 0")
+        candidate = str(log.get("candidate_sha") or log.get("head_sha") or "")
+        expected = str(receipt.get("candidate_sha") or receipt.get("head_sha") or "")
+        if log.get("executed") is not True:
+            errors.append("Gate D requires execution binding")
+        if not re.fullmatch(r"[0-9a-f]{40}", candidate):
+            errors.append("Gate D requires candidate_sha bound to the verified head")
+        elif expected and candidate != expected:
+            errors.append("Gate D candidate_sha does not match the receipt candidate")
+        if not str(log.get("surface") or log.get("test_surface") or "").strip():
+            errors.append("Gate D requires the applicable test surface")
     elif letter == "E":
         record = receipt.get("push_record") or {}
         sha = str(record.get("commit_sha") or "")
@@ -534,12 +562,20 @@ def validate_gate(
                     errors.append("Gate E commit_sha is not HEAD of base_sha..HEAD")
     elif letter == "F":
         record = receipt.get("reply_record") or {}
-        total = int(record.get("threads_total") or 0)
-        if int(record.get("threads_replied") or -1) != total:
+
+        def _thread_count(key: str, missing: int) -> int:
+            if key not in record or record.get(key) is None or record.get(key) == "":
+                return missing
+            return int(record.get(key))
+
+        total = _thread_count("threads_total", 0)
+        replied = _thread_count("threads_replied", -1)
+        resolved = _thread_count("threads_resolved", -1)
+        if replied != total:
             errors.append("threads_replied must equal threads_total")
-        if int(record.get("threads_resolved") or -1) != total:
+        if resolved != total:
             errors.append("threads_resolved must equal threads_total")
-        if record.get("batch_summary_posted") is not True:
+        if total > 0 and record.get("batch_summary_posted") is not True:
             errors.append("batch_summary_posted must be true")
     return errors
 

@@ -75,7 +75,7 @@ This PR is ready for the train when ALL conditions are true:
 
 | Condition | Check Method |
 |-----------|-------------|
-| Local verify Passed | `make precommit-repo` exited 0 |
+| Local verify Passed | `make precommit-repo` exited 0 for this candidate head, with command, exit code, candidate SHA, and test surface recorded as execution evidence |
 | Head SHA recorded | `git rev-parse HEAD` after push |
 | No new unresolved review comments already present | Compare comment count/timestamps before and after push |
 | All review threads resolved | GraphQL `isResolved: false` count is 0 (any author) |
