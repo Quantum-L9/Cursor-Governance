@@ -45,6 +45,10 @@ class TargetFactoryTests(unittest.TestCase):
             spec_path.write_text(json.dumps(spec), encoding="utf-8")
             environment = os.environ.copy()
             environment["PYTHONDONTWRITEBYTECODE"] = "1"
+            # Core's PR test scope puts the selected repository files in
+            # PYTEST_ADDOPTS. A nested pytest inherits that selection and runs
+            # those files instead of only the generated adapter tests.
+            environment.pop("PYTEST_ADDOPTS", None)
             completed = subprocess.run(
                 [
                     sys.executable,
@@ -102,6 +106,22 @@ class TargetFactoryTests(unittest.TestCase):
                 0,
                 generated_tests.stdout + generated_tests.stderr,
             )
+
+    def test_generated_tests_ignore_inherited_scope_selection(self) -> None:
+        previous = os.environ.get("PYTEST_ADDOPTS")
+        with tempfile.TemporaryDirectory() as directory:
+            foreign = Path(directory) / "test_foreign_failure.py"
+            foreign.write_text("def test_foreign():\n    assert False\n", encoding="utf-8")
+            args = Path(directory) / "pytest-addopts.txt"
+            args.write_text(f"{foreign}\n", encoding="utf-8")
+            os.environ["PYTEST_ADDOPTS"] = f"@{args}"
+            try:
+                self.test_generator_produces_complete_non_routable_adapter()
+            finally:
+                if previous is None:
+                    os.environ.pop("PYTEST_ADDOPTS", None)
+                else:
+                    os.environ["PYTEST_ADDOPTS"] = previous
 
 
 if __name__ == "__main__":

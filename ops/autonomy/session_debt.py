@@ -666,7 +666,7 @@ def write_session_briefs(
 # into the session continuation, governance-handoff.json through
 # governance_handoff_writeback). What a Markdown brief carried beyond them — brief 3's
 # CTO findings and the structured handoff items — becomes atomic records built by
-# ops.memory.agent_write (l9.agent_memory_write.v2): one fact per record, linked to the
+# ops.memory.agent_write (l9.agent_memory_write.v3): one fact per record, linked to the
 # session's records by ``references`` and never by ``supersedes``. --briefs-root stays
 # an explicit opt-in; nothing writes a brief by default.
 # ---------------------------------------------------------------------------
@@ -733,13 +733,14 @@ def build_memory_records(
     repo_brief: dict[str, Any],
     *,
     namespace: str,
+    repository: str,
     agent_id: str,
     session_id: str | None,
     cto_mode: str | None,
     cto_findings: dict[str, Any],
     references: list[str] | tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
-    """The end-session atomic records, each a validated l9.agent_memory_write.v2 payload.
+    """The end-session atomic records, each a validated l9.agent_memory_write.v3 payload.
 
     Brief 3's sections are written only in a CTO session (``cto_mode``); the structured
     repository-handoff items always. ``references`` links each record to the session's
@@ -756,6 +757,7 @@ def build_memory_records(
     def add(memory_class: str, content: str, *tags: str) -> None:
         payload = agent_write.build(
             namespace=namespace,
+            repository=repository,
             memory_class=memory_class,
             content=_fact(content),
             agent_id=agent_id,
@@ -985,11 +987,8 @@ def _emit_memory_records(
             file=sys.stderr,
         )
         return None
-    namespace = args.memory_namespace or (
-        _memory_module("namespace_context")
-        .resolve_namespace_context(workspace)
-        .write_namespace_hint
-    )
+    context = _memory_module("namespace_context").resolve_namespace_context(workspace)
+    namespace = args.memory_namespace or context.write_namespace_hint
     if not namespace:
         print(
             f"WARN: end-session memory records NOT WRITTEN: no memory namespace resolves "
@@ -997,10 +996,21 @@ def _emit_memory_records(
             file=sys.stderr,
         )
         return None
+    # Memory ADR-111: one organization namespace, and the repository is the record's
+    # provenance.repository. A repository this checkout cannot name is reported, never guessed.
+    repository = context.repository
+    if not repository:
+        print(
+            f"WARN: end-session memory records NOT WRITTEN: no repository (owner/name) "
+            f"resolves for {workspace}; memory requires provenance.repository",
+            file=sys.stderr,
+        )
+        return None
     try:
         records = build_memory_records(
             repo_brief,
             namespace=namespace,
+            repository=repository,
             agent_id=agent_id,
             session_id=session_id,
             cto_mode=cto_protocol_mode(workspace, session_id),

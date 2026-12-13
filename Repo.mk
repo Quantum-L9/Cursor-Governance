@@ -234,6 +234,11 @@ REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
 # #2047 added the scheduled-concurrency guard there and the coverage guards
 # failed on main. Collect the directory here, never on the baseline.
 REPO_TEST_FAST_PATHS += tests/github_workflows
+# CIR-L6 (2026-12-12): ops/graphiti/hydration ran in no required pull-request
+# check; #2033 (MEM-ON) broke two of its tests and merged with Test Suite
+# cancelled, found only by the scheduled run 48943740846. Literal directory:
+# 48 passed in about 1s locally.
+REPO_TEST_FAST_PATHS += ops/graphiti/hydration
 # A5 (conformance-auditor-2026-12-08): the PR-audit skill suite ran in no required
 # pull-request check, so its swarm-auditor tests never ran on a lane's head.
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_audit
@@ -252,6 +257,10 @@ REPO_TEST_FAST_PATHS += \
 	environment/program-execution/conformance \
 	autonomy/tests \
 	tests/environment
+# Manifest contract tests are collect_ignored under tests/environment, so a
+# change that selects them is otherwise reported as not collected. Naming the
+# directory collects it; Core's pull-request scope still deselects the rest.
+REPO_TEST_FAST_PATHS += tests/environment/program_execution
 # scu-2026-12 (#1563): the campaign handoff audit runs on its own pull request.
 # Literal file only; tests/governance/policy stays on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/governance/test_scu_2026_12_handoff_audit.py

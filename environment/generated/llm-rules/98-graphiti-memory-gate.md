@@ -12,6 +12,8 @@ description: Memory namespace gate — forbidden namespaces; hydration-only writ
 
 **Updated: 2026-12-11 (MEMORY_ON_V1)** — Memory is ON (operator directive M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1; supersedes the 2026-10-13 "sessionStart no longer hydrates" above). SessionStart hydrates and injects one bounded resume, and the governed Claude settings env turns the automatic memory switches on. This gate is unchanged: `L9_MEMORY_WRITE_GATES` stays default `0`, repository mutation never requires a hydration or a lock (E7), and the opt-in GATES-002 gate still reads only the session state an explicit `hydrate --record-session` writes. Memory release pin (M-ASN-CG-30, supersedes "Do not install another version in place of that pin" in this rule): the pin follows the C1-deployed release automatically; never hand-pin.
 
+**Updated: 2026-12-12 (MEMORY_ORG_NAMESPACE_V1)** — Memory ADR-111, operator ruling "I feel like namespace should be the org. And get added once. Then repos get treated like you said." (supersedes the namespace-contract line below that makes the shared workspace namespace a read fan-in, and reads "repository namespace" as the organization namespace `quantum-l9`). Agent and hook memory is one namespace; repository identity is the record's `provenance.repository` (`owner/name`), sent on every write. The resolver's write hint is `quantum-l9`, the `l9-workspace` fan-in is no longer requested, and the old per-repository namespaces stay readable. This gate is unchanged: it gates repository edits on hydration only and never gates a memory write (E7, E10).
+
 ## Namespace contract
 
 - Resolve via `python -m ops.memory.cli resolve`; `L9_MEMORY_NAMESPACE_REQUEST` (legacy `GRAPHITI_GROUP_ID`) is a *request* memory authorizes, never a grant

@@ -148,7 +148,7 @@ except (subprocess.TimeoutExpired, ValueError) as exc:
            "error": type(exc).__name__}
 status = str(doc.get("status") or "UNKNOWN").rsplit(".", 1)[-1]
 print("### memory status")
-print("- SessionStart memory is ON (CANONICAL_LAW 8.21): health, then one bounded hydrate")
+print("- SessionStart memory is ON (CANONICAL_LAW 8.22): health, then one bounded hydrate")
 resume = []
 if doc.get("ok"):
     print("- memory health: OK")
@@ -174,7 +174,14 @@ if doc.get("ok"):
                 break
             resume.append(block)
             used += len(block)
-    except Exception as exc:  # noqa: BLE001 - SessionStart is fail-open, reported
+    # The failures SessionStart tolerates, named (CIR-L6): an unimportable memory
+    # package or contract module (ImportError), filesystem/git/subprocess faults,
+    # a refused argument or binding (ValueError, RuntimeError), and a hydration
+    # result whose shape drifted (AttributeError, TypeError). Anything else
+    # exits this program non-zero and the `|| printf` fallback below still
+    # reports DEGRADED, so SessionStart stays fail-open.
+    except (ImportError, OSError, RuntimeError, ValueError, subprocess.SubprocessError,
+            AttributeError, TypeError) as exc:
         print("- session hydrate: failed (%s)" % type(exc).__name__)
 elif fault_class_for(status) == "environment":
     print("ENVIRONMENT_FAULT memory runtime did not answer health (%s)" % status)
