@@ -241,6 +241,72 @@ def _checkout_binding() -> tuple[str | None, str | None]:
     return _repo_from_remote(remote), None
 
 
+def _sha(value: object) -> str | None:
+    text = str(value or "").strip()
+    if re.fullmatch(r"[0-9a-f]{40}", text, re.IGNORECASE):
+        return text.lower()
+    return None
+
+
+def _commit_sha(row: object) -> str | None:
+    if not isinstance(row, dict):
+        return None
+    commit = row.get("commit")
+    if isinstance(commit, dict):
+        return _sha(commit.get("sha"))
+    return _sha(row.get("revision"))
+
+
+def _analyzed_revision(
+    transport: DirectTransport,
+    project: str,
+    organization: str,
+    analysis_id: object,
+    branch: str | None,
+    pull_request: str | None,
+) -> str | None:
+    """Return the commit Sonar actually analyzed, never the live checkout head."""
+    direct = _sha(analysis_id)
+    if direct:
+        return direct
+    if pull_request:
+        listed = transport.get(
+            "/project_pull_requests/list",
+            {"project": project, "organization": organization},
+        )
+        for row in listed.get("pullRequests") or []:
+            if str(row.get("key") or "") == str(pull_request):
+                return _commit_sha(row)
+        return None
+    params = {"project": project, "organization": organization, "ps": "100"}
+    if branch:
+        params["branch"] = branch
+    listed = transport.get("/project_analyses/search", params)
+    analyses = [row for row in listed.get("analyses") or [] if isinstance(row, dict)]
+    wanted = str(analysis_id or "")
+    for row in analyses:
+        if wanted and str(row.get("key") or "") == wanted:
+            found = _sha(row.get("revision"))
+            if found:
+                return found
+    for row in analyses:
+        found = _sha(row.get("revision"))
+        if found:
+            return found
+    branches = transport.get(
+        "/project_branches/list",
+        {"project": project, "organization": organization},
+    )
+    for row in branches.get("branches") or []:
+        if not isinstance(row, dict):
+            continue
+        if branch and str(row.get("name") or "") == branch:
+            return _commit_sha(row)
+        if not branch and row.get("isMain"):
+            return _commit_sha(row)
+    return None
+
+
 def _scanned_head(
     repo: str | None,
     pull_request: str | None,
@@ -248,11 +314,11 @@ def _scanned_head(
     analysis_revision: object,
 ) -> str | None:
     """Bind the snapshot to the revision the analysis describes."""
-    revision = str(analysis_revision or "")
-    if re.fullmatch(r"[0-9a-f]{40}", revision, re.IGNORECASE):
-        if explicit and explicit.lower() != revision.lower():
+    revision = _sha(analysis_revision)
+    if revision:
+        if explicit and explicit.lower() != revision:
             raise SystemExit("BLOCKED: supplied head does not match the analyzed revision")
-        return revision.lower()
+        return revision
     # A non-SHA analysis id is not the analyzed revision. Do not stamp the
     # live pull-request head onto findings from an earlier analysis.
     return None
@@ -305,7 +371,15 @@ def main() -> int:
     # The analysis identifier from the quality gate. A per-issue `hash` is a line hash,
     # not the analyzed revision, so it must not stand in for identity binding.
     revision = gate.get("projectStatus", {}).get("analysisId")
-    args.head_sha = _scanned_head(args.github_repo, args.pull_request, args.head_sha, revision)
+    analyzed = _analyzed_revision(
+        transport,
+        args.project,
+        args.organization,
+        revision,
+        args.branch,
+        args.pull_request,
+    )
+    args.head_sha = _scanned_head(args.github_repo, args.pull_request, args.head_sha, analyzed)
     snapshot = {
         "schema_version": "sonarcloud-snapshot-1.0",
         "status": "COMPLETE" if issues_result["complete"] else "BLOCKED",
@@ -316,6 +390,9 @@ def main() -> int:
                 "/rules/show",
                 "/qualitygates/project_status",
                 "/measures/component",
+                "/project_pull_requests/list",
+                "/project_analyses/search",
+                "/project_branches/list",
             ],
             "authenticated": transport.authenticated,
             "authorization_header": "REDACTED" if transport.authenticated else None,
