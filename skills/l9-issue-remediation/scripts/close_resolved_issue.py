@@ -166,7 +166,7 @@ def observe_merged_pr(merged_pr: str, issue_id: str) -> dict:
         raise SystemExit("BLOCKED: merged PR lookup returned no pull request")
     state = str(payload.get("state") or "").upper()
     merged = state == "MERGED" or bool(payload.get("mergedAt"))
-    parts = [str(payload.get("title") or ""), str(payload.get("body") or "")]
+    parts: list[str] = []
     for commit in payload.get("commits") or []:
         if isinstance(commit, dict):
             parts.append(str(commit.get("messageHeadline") or ""))
@@ -443,20 +443,16 @@ def validate_close(
     if merged_pr:
         if merged is not True:
             raise SystemExit("BLOCKED: merged PR evidence requires a merged pull request")
-        if resolved == "already-fixed":
-            if not evidence_names_issue(str(evidence), issue_id, observed_repo=observed_repo):
-                raise SystemExit("BLOCKED: merged PR must name this issue")
-        elif addresses_issue is False or not evidence_addresses_issue(
+        if addresses_issue is False or not evidence_addresses_issue(
             str(evidence), issue_id, observed_repo=observed_repo
         ):
             raise SystemExit("BLOCKED: merged PR must name and address this issue")
     if commit:
         if on_default_branch is not True:
             raise SystemExit("BLOCKED: commit evidence must be on the default branch")
-        if resolved == "already-fixed":
-            if not evidence_names_issue(str(evidence), issue_id, observed_repo=observed_repo):
-                raise SystemExit("BLOCKED: commit evidence must name this issue")
-        elif addresses_issue is not True:
+        if addresses_issue is not True and not evidence_addresses_issue(
+            str(evidence), issue_id, observed_repo=observed_repo
+        ):
             raise SystemExit("BLOCKED: commit evidence must address this issue")
     if resolved == "already-fixed" and (merged_pr or commit):
         confirmed = validate_current_code_confirmation(

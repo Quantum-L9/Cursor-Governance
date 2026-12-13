@@ -358,11 +358,25 @@ def test_merged_pr_must_address_the_issue() -> None:
             issue="Quantum-L9/a#1",
             merged=True,
         )
+    with pytest.raises(SystemExit):
+        close_resolved_issue.validate_close(
+            ownership="CODEBASE",
+            status="fixed",
+            reason="already-fixed",
+            merged_pr="merged https://github.com/Quantum-L9/a/pull/9 names (#1)",
+            commit=None,
+            proof=None,
+            on_pr=None,
+            issue="Quantum-L9/a#1",
+            merged=True,
+            current_code_confirmation=_confirmation("Quantum-L9/a#1"),
+            observed_default_branch_sha=TIP,
+        )
     reason = close_resolved_issue.validate_close(
         ownership="CODEBASE",
         status="fixed",
         reason="already-fixed",
-        merged_pr="merged https://github.com/Quantum-L9/a/pull/9 names (#1)",
+        merged_pr="merged https://github.com/Quantum-L9/a/pull/9 Fixes #1",
         commit=None,
         proof=None,
         on_pr=None,
@@ -975,11 +989,25 @@ def test_nightly_findings_stay_non_automatable() -> None:
 
 
 def test_merged_pr_parenthetical_name_with_confirmation_closes() -> None:
+    with pytest.raises(SystemExit):
+        close_resolved_issue.validate_close(
+            ownership="CODEBASE",
+            status="fixed",
+            reason="already-fixed",
+            merged_pr="feat(pins): engine pin 6fa635d (#82)",
+            commit=None,
+            proof=None,
+            on_pr=None,
+            issue="Quantum-L9/l9-repo-template#82",
+            merged=True,
+            current_code_confirmation=_confirmation("Quantum-L9/l9-repo-template#82"),
+            observed_default_branch_sha=TIP,
+        )
     reason = close_resolved_issue.validate_close(
         ownership="CODEBASE",
         status="fixed",
         reason="already-fixed",
-        merged_pr="feat(pins): engine pin 6fa635d (#82)",
+        merged_pr="feat(pins): engine pin 6fa635d Fixes #82",
         commit=None,
         proof=None,
         on_pr=None,
@@ -989,6 +1017,15 @@ def test_merged_pr_parenthetical_name_with_confirmation_closes() -> None:
         observed_default_branch_sha=TIP,
     )
     assert reason == "already-fixed"
+
+
+def test_complete_inventory_without_issues_list_is_refused() -> None:
+    assert (
+        open_issues_gate.inventory_refusal(
+            {"complete": True, "partial": False, "errors": [], "open_issues": 0}
+        )
+        == "inventory_incomplete"
+    )
 
 
 def test_merged_pr_without_confirmation_cannot_close() -> None:

@@ -131,7 +131,7 @@ never close” is not authority.
 | Codebase defects | owning repo source/tests | Fix at obvious owner; local verify; land on PR |
 | Fix belongs on open PR | [pr-landing.md](references/pr-landing.md) | Push that branch when identity matches |
 | Else | no identity match | `PR_REMEDIATE=0 make pr` against `origin/main`; stack only on a genuine unmerged parent |
-| PRs this run created | `open_issues_gate.py --intent converge --issues issues.json --created-prs N` | Chain **`l9-pr-remediation`** for those PRs only when remaining open issues are HUMAN/EXTERNAL/CI_PIPELINE leftovers; report those leftovers |
+| PRs this run created | `open_issues_gate.py --intent converge --issues issues.json --created-prs N --corrective-prs corrective-prs.json` | Chain **`l9-pr-remediation`** for those PRs only when remaining open issues are HUMAN/EXTERNAL/CI_PIPELINE leftovers; report those leftovers |
 | Human/external / architecture | product/secrets/SSOT move | Drain other clusters; then [human-blocker-mcq.md](references/human-blocker-mcq.md) (**A** = recommended); resume after the letter |
 | Phantom / stale / already-fixed issue | [issue-verify.md](references/issue-verify.md) | Close in this turn only with issue-bound revision evidence; keep unreproducible failures open |
 

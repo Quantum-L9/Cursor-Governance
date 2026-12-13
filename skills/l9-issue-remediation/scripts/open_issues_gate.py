@@ -26,6 +26,8 @@ def inventory_refusal(payload: object) -> str | None:
         return "inventory_errors"
     if payload.get("complete") is not True or payload.get("partial") is True:
         return "inventory_incomplete"
+    if not isinstance(payload.get("issues"), list):
+        return "inventory_incomplete"
     return None
 
 
@@ -116,11 +118,7 @@ def _count_from_issues_json(path: Path) -> tuple[int, dict]:
         refusal = inventory_refusal(payload)
         if refusal:
             raise SystemExit(f"BLOCKED: {refusal}")
-        if "open_issues" in payload:
-            return int(payload["open_issues"]), payload
-        if "issue_count" in payload:
-            return int(payload["issue_count"]), payload
-        issues = payload.get("issues") or []
+        issues = payload.get("issues")
         if isinstance(issues, list):
             return len(issues), payload
     if isinstance(payload, list):

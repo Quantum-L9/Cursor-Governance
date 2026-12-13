@@ -61,7 +61,8 @@ Cursor: this command or the skill name; both load the same SSOT pack.
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json --created-prs {n}
+  --intent converge --issues issues.json --created-prs {n} \
+  --corrective-prs corrective-prs.json
 ```
 
 Do not wait for every HUMAN/EXTERNAL/CI_PIPELINE issue to close. Report those
