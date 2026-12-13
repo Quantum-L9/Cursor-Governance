@@ -23,14 +23,15 @@ Same contract as bare `/issues`. Diagnose is `/issues diagnose` only.
 
 1. Read `skills/l9-issue-remediation/SKILL.md` and follow **Converge**.
 2. Drain all automatable clusters, highest leverage first. Do not stop
-   between issues. Verify each issue is real
-   (`references/issue-verify.md`) before a patch; close verified resolved
-   defects with issue-bound evidence.
+   between issues. Fetch linked Quantum-L9 issues, verify each issue is real
+   (`references/issue-verify.md`) before a patch, and classify after
+   verification. Close verified resolved defects with issue-bound evidence.
 3. Land fixes on the matching open PR by exact same-repo issue identity, or
    a new PR against `origin/main`. Stack only when this fix depends on an
    unmerged parent. `make_pr: true` means the fix is on a GitHub PR.
-4. Close when evidence names the issue and the owning revision contains the
-   fix (`scripts/close_resolved_issue.py`). An open PR alone is not closure.
+4. Close an already-fixed issue when a merged PR or default-branch commit
+   names the issue and current-code confirmation shows the defect is gone
+   (`scripts/close_resolved_issue.py`). An open PR alone is not closure.
 5. When only HUMAN/ARCHITECTURE/EXTERNAL remain, ask a recommended
    multiple-choice (**A** first) and resume after the letter. Report
    leftovers; do not close them to force a handoff.

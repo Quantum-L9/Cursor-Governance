@@ -37,6 +37,11 @@ rg -i "<error class or key phrase>" \
    defect is verified already-fixed, duplicate, superseded, or disproved,
    close with issue-bound evidence and do not patch. Keep unreproducible
    failures under missing conditions open. Continue only on `exists`.
+   After verification, `scripts/converge_action.py` chooses close or patch.
+   An `exists` codebase issue is patched: open a worktree with
+   `agent_worktree_start.sh` or `worktree_add_wired.sh`, apply the smallest
+   fix, verify locally, commit once, and land on a matching open PR or a
+   new PR against `origin/main`.
 3. **Lesson recall** — run the search above; apply a matching template only when the current failure matches.
 3. Implement the smallest change that removes the root cause.
 4. Prefer shared contracts/tests that would fail if the audited bug returned.

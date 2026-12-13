@@ -13,11 +13,25 @@ sys.path.insert(0, str(REPO / "skills" / "l9-issue-remediation" / "scripts"))
 
 import close_resolved_issue  # noqa: E402
 import cluster_rank  # noqa: E402
+import converge_action  # noqa: E402
 import issue_ingest  # noqa: E402
 import open_issues_gate  # noqa: E402
 import post_issue_comment  # noqa: E402
 import pr_landing  # noqa: E402
 import secret_redact  # noqa: E402
+
+TIP = "c" * 40
+
+
+def _confirmation(issue: str, sha: str = TIP, **extra: object) -> dict:
+    payload = {
+        "issue": issue,
+        "default_branch_sha": sha,
+        "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+        "defect_gone": True,
+    }
+    payload.update(extra)
+    return payload
 
 
 def _row(
@@ -342,6 +356,20 @@ def test_merged_pr_must_address_the_issue() -> None:
             issue="Quantum-L9/a#1",
             merged=True,
         )
+    reason = close_resolved_issue.validate_close(
+        ownership="CODEBASE",
+        status="fixed",
+        reason="already-fixed",
+        merged_pr="merged https://github.com/Quantum-L9/a/pull/9 names (#1)",
+        commit=None,
+        proof=None,
+        on_pr=None,
+        issue="Quantum-L9/a#1",
+        merged=True,
+        current_code_confirmation=_confirmation("Quantum-L9/a#1"),
+        observed_default_branch_sha=TIP,
+    )
+    assert reason == "already-fixed"
 
 
 def test_missing_completeness_flag_is_refused() -> None:
@@ -764,3 +792,370 @@ def test_unmerged_corrective_commit_is_not_closure() -> None:
             on_default_branch=False,
             addresses_issue=True,
         )
+
+
+def _verified(number: int, **extra: object) -> dict:
+    row = _row(number, extra.pop("ownership", "UNKNOWN"), **extra)
+    return row
+
+
+def test_unlabeled_source_bug_becomes_automatable_after_verification() -> None:
+    row = _verified(
+        82,
+        title="Factory semantic-compiler pin cannot reproduce locks",
+        body="scripts/birth-runner/semantic-compiler.pin.json admits one engine",
+        labels=[],
+        verification={
+            "verdict": "already-fixed",
+            "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+            "repair_requires_workflow_edit": False,
+            "owning_repo": "Quantum-L9/a",
+            "defect_gone": True,
+        },
+    )
+    assert row["ownership"] == "UNKNOWN"
+    clusters = cluster_rank.cluster_issues([row])
+    assert row["ownership"] == "CODEBASE"
+    assert row["ownership_source"] == "verification"
+    assert clusters[0]["automatable"] is True
+
+
+def test_workflow_mention_with_source_defect_stays_codebase() -> None:
+    row = _verified(
+        83,
+        ownership="CI_PIPELINE",
+        title="engine-resolved target binding",
+        body=(
+            "see .github/workflows/repo-birth-dispatch.yml and "
+            "scripts/birth-runner/product_resolution.py"
+        ),
+        labels=["workflow"],
+        verification={
+            "verdict": "already-fixed",
+            "inspected_paths": ["scripts/birth-runner/product_resolution.py"],
+            "repair_requires_workflow_edit": False,
+            "owning_repo": "Quantum-L9/a",
+            "defect_gone": True,
+        },
+    )
+    clusters = cluster_rank.cluster_issues([row])
+    assert row["ownership"] == "CODEBASE"
+    assert clusters[0]["automatable"] is True
+
+
+def test_workflow_edit_stays_ci_pipeline() -> None:
+    row = _verified(
+        90,
+        title="required workflow change",
+        body="scripts/birth-runner/product_resolution.py",
+        verification={
+            "verdict": "exists",
+            "inspected_paths": [".github/workflows/ci.yml"],
+            "repair_requires_workflow_edit": True,
+            "owning_repo": "Quantum-L9/a",
+        },
+    )
+    clusters = cluster_rank.cluster_issues([row])
+    assert row["ownership"] == "CI_PIPELINE"
+    assert clusters[0]["automatable"] is False
+
+
+def test_standing_registry_stays_non_automatable() -> None:
+    row = _verified(
+        84,
+        title="lane registry",
+        body="scripts/birth-runner/product_resolution.py",
+        labels=["l9-cto-registry"],
+        verification={
+            "verdict": "exists",
+            "inspected_paths": ["scripts/birth-runner/product_resolution.py"],
+            "repair_requires_workflow_edit": False,
+            "owning_repo": "Quantum-L9/a",
+        },
+    )
+    clusters = cluster_rank.cluster_issues([row])
+    assert row["standing"] is True
+    assert clusters[0]["automatable"] is False
+
+
+def test_nightly_findings_stay_non_automatable() -> None:
+    row = _verified(
+        108,
+        title="Nightly findings (Core central scan)",
+        body="<!-- l9-nightly-findings -->\nscripts/birth-runner/new_repo.py",
+        verification={
+            "verdict": "exists",
+            "inspected_paths": ["scripts/birth-runner/new_repo.py"],
+            "repair_requires_workflow_edit": False,
+            "owning_repo": "Quantum-L9/a",
+        },
+    )
+    clusters = cluster_rank.cluster_issues([row])
+    assert row["standing"] is True
+    assert clusters[0]["automatable"] is False
+
+
+def test_merged_pr_parenthetical_name_with_confirmation_closes() -> None:
+    reason = close_resolved_issue.validate_close(
+        ownership="CODEBASE",
+        status="fixed",
+        reason="already-fixed",
+        merged_pr="feat(pins): engine pin 6fa635d (#82)",
+        commit=None,
+        proof=None,
+        on_pr=None,
+        issue="Quantum-L9/l9-repo-template#82",
+        merged=True,
+        current_code_confirmation=_confirmation("Quantum-L9/l9-repo-template#82"),
+        observed_default_branch_sha=TIP,
+    )
+    assert reason == "already-fixed"
+
+
+def test_merged_pr_without_confirmation_cannot_close() -> None:
+    with pytest.raises(SystemExit):
+        close_resolved_issue.validate_close(
+            ownership="CODEBASE",
+            status="fixed",
+            reason="already-fixed",
+            merged_pr="feat(pins): engine pin 6fa635d (#82)",
+            commit=None,
+            proof=None,
+            on_pr=None,
+            issue="Quantum-L9/l9-repo-template#82",
+            merged=True,
+            observed_default_branch_sha=TIP,
+        )
+
+
+def test_stale_confirmation_sha_cannot_close() -> None:
+    with pytest.raises(SystemExit):
+        close_resolved_issue.validate_close(
+            ownership="CODEBASE",
+            status="fixed",
+            reason="already-fixed",
+            merged_pr="feat(pins): engine pin 6fa635d (#82)",
+            commit=None,
+            proof=None,
+            on_pr=None,
+            issue="Quantum-L9/l9-repo-template#82",
+            merged=True,
+            current_code_confirmation=_confirmation("Quantum-L9/l9-repo-template#82", sha="d" * 40),
+            observed_default_branch_sha=TIP,
+        )
+
+
+def test_confirmation_defect_present_cannot_close() -> None:
+    with pytest.raises(SystemExit):
+        close_resolved_issue.validate_close(
+            ownership="CODEBASE",
+            status="fixed",
+            reason="already-fixed",
+            merged_pr="feat(pins): engine pin 6fa635d (#82)",
+            commit=None,
+            proof=None,
+            on_pr=None,
+            issue="Quantum-L9/l9-repo-template#82",
+            merged=True,
+            current_code_confirmation=_confirmation(
+                "Quantum-L9/l9-repo-template#82", defect_gone=False
+            ),
+            observed_default_branch_sha=TIP,
+        )
+
+
+def test_bare_confirmation_flag_cannot_close() -> None:
+    with pytest.raises(SystemExit):
+        close_resolved_issue.validate_close(
+            ownership="CODEBASE",
+            status="fixed",
+            reason="already-fixed",
+            merged_pr="feat(pins): engine pin 6fa635d (#82)",
+            commit=None,
+            proof=None,
+            on_pr=None,
+            issue="Quantum-L9/l9-repo-template#82",
+            merged=True,
+            current_code_confirmed=True,
+            observed_default_branch_sha=TIP,
+        )
+
+
+def test_issue_number_boundary_does_not_match_longer_number() -> None:
+    assert close_resolved_issue.evidence_names_issue("repair (#820)", "Quantum-L9/a#82") is False
+    assert close_resolved_issue.evidence_names_issue("repair (#82)", "Quantum-L9/a#82") is True
+
+
+def test_linked_issues_are_fetched_and_clustered() -> None:
+    findings = issue_ingest.ingest_rows(
+        "Quantum-L9/l9-repo-template",
+        [
+            {
+                "number": 82,
+                "labels": [],
+                "title": "pin lag",
+                "body": "see Quantum-L9/.github#305 and Quantum-L9/l9-semantic-compiler-engine#103",
+            }
+        ],
+    )
+
+    def fetch_issue(repo: str, number: int) -> dict:
+        if repo == "Quantum-L9/l9-semantic-compiler-engine" and number == 103:
+            return {
+                "number": 103,
+                "title": "engine pull",
+                "body": "",
+                "state": "closed",
+                "labels": [],
+                "pull_request": {"url": "https://example.invalid/pull/103"},
+            }
+        return {
+            "number": number,
+            "title": "binding",
+            "body": "dependency binding",
+            "state": "open",
+            "labels": [],
+        }
+
+    fetched, errors = issue_ingest.fetch_linked_issues(
+        findings,
+        fetch_issue=fetch_issue,
+        fetch_comments=lambda repo, number: [],
+    )
+    assert errors == []
+    assert findings[0]["linked_pull_requests"] == ["Quantum-L9/l9-semantic-compiler-engine#103"]
+    ids = {row["id"] for row in fetched}
+    assert "Quantum-L9/.github#305" in ids
+    assert "Quantum-L9/l9-semantic-compiler-engine#103" not in ids
+    clusters = cluster_rank.cluster_issues(fetched)
+    joined = [cluster for cluster in clusters if "Quantum-L9/.github#305" in cluster["issues"]]
+    assert joined
+    assert "Quantum-L9/l9-repo-template#82" in joined[0]["issues"]
+
+
+def test_closed_linked_issue_stays_out_of_mutation_queue() -> None:
+    findings = issue_ingest.ingest_rows(
+        "Quantum-L9/a",
+        [
+            {
+                "number": 1,
+                "labels": ["bug"],
+                "title": "source defect",
+                "body": "see Quantum-L9/b#2",
+            }
+        ],
+    )
+
+    def fetch_issue(repo: str, number: int) -> dict:
+        return {
+            "number": number,
+            "title": "already closed",
+            "body": "",
+            "state": "closed",
+            "labels": [],
+        }
+
+    fetched, errors = issue_ingest.fetch_linked_issues(
+        findings,
+        fetch_issue=fetch_issue,
+        fetch_comments=lambda repo, number: [],
+    )
+    assert errors == []
+    closed = next(row for row in fetched if row["id"] == "Quantum-L9/b#2")
+    assert closed["open_mutation"] is False
+    clusters = cluster_rank.cluster_issues(fetched)
+    queued = {issue_id for cluster in clusters for issue_id in cluster["issues"]}
+    assert "Quantum-L9/b#2" not in queued
+    assert "Quantum-L9/a#1" in queued
+
+
+def test_linked_fetch_error_is_partial() -> None:
+    findings = issue_ingest.ingest_rows(
+        "Quantum-L9/a",
+        [{"number": 1, "labels": [], "title": "pin", "body": "see Quantum-L9/b#2"}],
+    )
+
+    def fetch_issue(repo: str, number: int) -> dict:
+        raise SystemExit("BLOCKED: linked issue fetch failed")
+
+    _fetched, errors = issue_ingest.fetch_linked_issues(
+        findings,
+        fetch_issue=fetch_issue,
+        fetch_comments=lambda repo, number: [],
+    )
+    assert errors
+    assert any("Quantum-L9/b#2" in item for item in errors)
+
+
+def test_cross_repo_owner_is_owning_source_not_alphabetical() -> None:
+    clusters = cluster_rank.cluster_issues(
+        [
+            _row(
+                1,
+                "CODEBASE",
+                repo="Quantum-L9/a-consumer",
+                links=("Quantum-L9/z-owner#2",),
+                verification={
+                    "verdict": "exists",
+                    "inspected_paths": ["scripts/owner.py"],
+                    "repair_requires_workflow_edit": False,
+                    "owning_repo": "Quantum-L9/z-owner",
+                },
+                body="scripts/owner.py",
+            ),
+            _row(
+                2,
+                "CODEBASE",
+                repo="Quantum-L9/z-owner",
+                verification={
+                    "verdict": "exists",
+                    "inspected_paths": ["scripts/owner.py"],
+                    "repair_requires_workflow_edit": False,
+                    "owning_repo": "Quantum-L9/z-owner",
+                },
+                body="scripts/owner.py",
+            ),
+        ]
+    )
+    shared = next(cluster for cluster in clusters if cluster["issue_count"] == 2)
+    assert shared["owner_repo"] == "Quantum-L9/z-owner"
+    assert shared["ownership"] == "CROSS_REPO"
+
+
+def test_next_action_for_exists_codebase_is_patch() -> None:
+    assert (
+        converge_action.next_action(
+            {"verdict": "exists", "ownership": "CODEBASE", "automatable": True}
+        )
+        == "patch"
+    )
+
+
+def test_next_action_for_already_fixed_82_is_close() -> None:
+    assert (
+        converge_action.next_action(
+            {
+                "verdict": "already-fixed",
+                "ownership": "CODEBASE",
+                "qualifying_evidence": True,
+                "current_code_confirmed": True,
+            }
+        )
+        == "close"
+    )
+
+
+def test_report_only_automatable_exists_is_incomplete() -> None:
+    result = converge_action.converge_complete(
+        [{"id": "cluster-exists", "automatable": True, "verdict": "exists"}],
+        {},
+    )
+    assert result["complete"] is False
+    assert result["status"] == "INCOMPLETE_CONVERGE"
+    assert result["exit_code"] == 2
+    allowed = converge_action.converge_complete(
+        [{"id": "cluster-exists", "automatable": True, "verdict": "exists"}],
+        {},
+        dry_run=True,
+    )
+    assert allowed["status"] == "REPORT_ALLOWED"

@@ -9,7 +9,7 @@ metadata:
   tags: [l9, issues, github, diagnose, remediation, cross-repo, unblock, graphiti, fleet]
   owner: igor_beylin
   status: active
-  version: 1.4.1
+  version: 1.5.0
   updated: 2026-12-12
 ---
 
@@ -80,10 +80,12 @@ Before claiming Converge done:
 3. **Close-now law** — close verified `already-fixed` / `duplicate` /
    `superseded` / disproved defects in this turn via
    `scripts/close_resolved_issue.py`. Do not close because a fix is only on
-   an open PR. A merged PR qualifies only when it is merged and names that
-   issue. A commit qualifies only when it is on the default branch and
-   addresses that issue. A nonempty string is not proof. Re-read issue state
-   after close.
+   an open PR. For `already-fixed`, a merged PR or default-branch commit
+   qualifies when it names that issue, including a parenthetical mention
+   such as `(#82)`, and current-code confirmation bound to the current
+   default-branch tip shows the defect is gone. `Fixes`, `Closes`, and
+   `Resolves` stay the landing identity for a new fix PR. A nonempty string
+   is not proof. Re-read issue state after close.
 4. **Root session-reference markdown** (`TODO.md`) — update **only if the file
    already exists** in that repo. Never create it. A failed `TODO.md` update
    is reported and does not rewrite a verified resolution as unresolved.
@@ -104,7 +106,7 @@ never close” is not authority.
 
 | Signal | Source | Action |
 |--------|--------|--------|
-| Open issues | `fleet_discover` + `issue_ingest` + `cluster_rank` | Rank; drain automatable queue |
+| Open issues | `fleet_discover` + `issue_ingest --fetch-linked` + `cluster_rank` | Fetch linked Quantum-L9 issues, verify, classify after verification, then rank and drain the automatable queue |
 | Cross-repo links | body refs, titles, labels, comments | Route owner via [cross-repo-routing.md](references/cross-repo-routing.md) |
 | Codebase defects | owning repo source/tests | Fix at obvious owner; local verify; land on PR |
 | Fix belongs on open PR | [pr-landing.md](references/pr-landing.md) | Push that branch when identity matches |
@@ -146,7 +148,13 @@ No tarballs, run-report schemas, or issue-file bundles.
 3. **Codebase only** in owning repo(s). Never edit `.github/workflows/**`,
    branch protection, org secrets policy, or CI-only infra. Note and skip.
 4. **Ownership before edit.** Load [ownership-boundary.md](references/ownership-boundary.md).
-   Unknown, HUMAN, EXTERNAL, and CI_PIPELINE are not automatable.
+   Classify after verification with `classify_after_verification`. An
+   unlabeled defect in source, tests, pins, or scripts becomes CODEBASE
+   when the repair does not require a workflow edit. A workflow path in the
+   body is location evidence. HUMAN, EXTERNAL, standing registries, nightly
+   trackers, and a repair that must edit `.github/workflows/**` stay
+   non-automatable. UNKNOWN after verification is classified from the owning
+   source, then fixed or recorded as non-editable.
 5. **Obvious owner.** Shared package/SSOT before ad-hoc consumer edits.
 6. **One commit per cycle** in the mutated owning repo. Zero if nothing safe.
 7. **PR landing.** Matching open PR wins by exact same-repo issue identity
@@ -171,21 +179,30 @@ No tarballs, run-report schemas, or issue-file bundles.
 0. **Bind target + resume.** Fleet or explicit repo. Reuse cycle markers
    (`<!-- l9-issue-remediation:... -->`).
 1. **Discover gates (read-only)** in the owning repo.
-2. **Ingest + rank** — `issue_ingest.py` then `cluster_rank.py`. Refresh
+2. **Ingest + linked fetch** — `issue_ingest.py --fetch-linked`, then verify,
+   then classify after verification, then `cluster_rank.py`. Refresh
    changed issues between cycles. Do not renumber stable clusters.
 3. **Verify** each issue in the current cluster
    ([issue-verify.md](references/issue-verify.md)). Close verified resolved
    items; skip 404/already-CLOSED. Do not patch until `exists`.
-4. **Fix** only `exists` items (concurrent when independent).
+4. **Next action** — `scripts/converge_action.py`. After verification the
+   next step is close or patch. `already-fixed` with qualifying evidence
+   closes in that turn. `exists` and codebase-owned opens a worktree,
+   applies the smallest fix, verifies locally, commits once, and lands on a
+   matching open PR or a new PR against `origin/main`. A Converge mutation
+   run with automatable `exists` issues and no close, commit, or landed PR
+   is `INCOMPLETE_CONVERGE`.
+5. **Fix** only `exists` items (concurrent when independent).
    [fix-engine.md](references/fix-engine.md) (**Lesson Recall**).
-5. **Local verify** → commit with trailer
+6. **Local verify** → commit with trailer
    `Issue-Remediation-Cycle: {owner}/{repo}#{n}/cycle-{N}`.
-6. **Land on PR** — [pr-landing.md](references/pr-landing.md).
-7. **Breadcrumbs** — memory + comments with evidence + **close if evidence qualifies** + conditional session-ref.
-8. **Re-ingest + gate** — [convergence-loop.md](references/convergence-loop.md).
+7. **Land on PR** — [pr-landing.md](references/pr-landing.md).
+8. **Breadcrumbs** — memory + comments with evidence + **close if evidence qualifies** + conditional session-ref.
+9. **Re-ingest + gate** — [convergence-loop.md](references/convergence-loop.md).
    Next automatable cluster immediately. HUMAN/ARCHITECTURE leftover →
    [human-blocker-mcq.md](references/human-blocker-mcq.md), then resume.
    Chain `/l9-pr-remediation` when `open_issues_gate.py` says `chain: true`.
+   A report is the closeout after the automatable queue is drained.
 
 ## Done When (Converge)
 
@@ -193,7 +210,8 @@ No tarballs, run-report schemas, or issue-file bundles.
 - Remaining HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE presented as
   recommended-A questions or reported leftovers; queue resumes after letters
 - Every verified resolved issue is CLOSED on GitHub in the same turn when
-  evidence names that issue and the owning revision contains the fix
+  evidence names that issue and current-code confirmation shows the defect
+  is gone
 - Linked issues commented; memory breadcrumb written or the failure reported
 - Session-ref updated only where `TODO.md` pre-existed
 - Worktree clean in mutated repos
@@ -209,6 +227,7 @@ No tarballs, run-report schemas, or issue-file bundles.
 - [scripts/close_resolved_issue.py](scripts/close_resolved_issue.py)
 - [scripts/open_issues_gate.py](scripts/open_issues_gate.py)
 - [scripts/ownership.py](scripts/ownership.py)
+- [scripts/converge_action.py](scripts/converge_action.py)
 - [scripts/secret_redact.py](scripts/secret_redact.py)
 - [references/issue-verify.md](references/issue-verify.md)
 
@@ -229,6 +248,7 @@ No tarballs, run-report schemas, or issue-file bundles.
 - [scripts/cluster_rank.py](scripts/cluster_rank.py)
 - [scripts/pr_landing.py](scripts/pr_landing.py)
 - [scripts/open_issues_gate.py](scripts/open_issues_gate.py)
+- [scripts/converge_action.py](scripts/converge_action.py)
 - [scripts/self_test.py](scripts/self_test.py)
 
 ## Defaults
