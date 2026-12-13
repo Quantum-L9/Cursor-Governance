@@ -45,6 +45,14 @@ def _optional_str(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
+def _string_tuple(value: Any) -> tuple[str, ...]:
+    """A reported list of strings as a tuple; anything else (absent, wrong type) is empty."""
+
+    if not isinstance(value, list | tuple):
+        return ()
+    return tuple(str(item) for item in value)
+
+
 def _optional_id_tuple(raw: dict[str, Any], key: str) -> tuple[str, ...] | None:
     """A list of ids the receipt carries, or ``None`` when it does not carry the key.
 
@@ -281,6 +289,23 @@ class HydrationReceipt:
         )
 
     @property
+    def namespaces_authorized(self) -> tuple[str, ...]:
+        """The namespaces memory read (ADR-111 decision e); empty when not reported."""
+
+        return _string_tuple(self.raw.get("namespaces_authorized"))
+
+    @property
+    def namespaces_refused(self) -> tuple[str, ...]:
+        """Requested namespaces memory refused and reported (filter-and-report).
+
+        A refused namespace never fails the read while another was authorized; it is
+        evidence the caller asked for something it may not read. Empty when memory
+        reported none or does not report the field (an older release).
+        """
+
+        return _string_tuple(self.raw.get("namespaces_refused"))
+
+    @property
     def dropped_record_ids(self) -> tuple[str, ...] | None:
         """Every record memory matched and did not serve, or ``None`` if unknown.
 
@@ -416,6 +441,12 @@ class SearchReceipt:
             raw=raw,
             candidate_window_truncated=_optional_bool(raw, "candidate_window_truncated"),
         )
+
+    @property
+    def namespaces_refused(self) -> tuple[str, ...]:
+        """Requested namespaces memory refused and reported (ADR-111 filter-and-report)."""
+
+        return _string_tuple(self.raw.get("namespaces_refused"))
 
     @property
     def has_hits(self) -> bool:
