@@ -924,3 +924,72 @@ def test_cli_rejects_explicit_merge_outside_first_wave_merge(
     err = capsys.readouterr().err
     assert "first_wave.merge" in err
     assert "#2" in err or "[2]" in err
+
+
+def test_stale_audit_subject_stays_out_of_merge_lanes(tmp_path: Path, monkeypatch) -> None:
+    """Codex P1 on #2107: a held PR whose head moved must not become independent."""
+    _probe(tmp_path, monkeypatch, INDEPENDENT)
+    prs = pr_fleet.inventory(TARGET)
+    bind = pr_fleet.recheck_audit_bind(
+        {
+            "hold_merge": True,
+            "eligible_prs": [1],
+            "bound_heads": {"1": "a" * 40},
+            "reason": "same_head_mutation_eligible",
+        },
+        live_heads={1: "b" * 40, 2: "c" * 40, 3: "d" * 40},
+    )
+    assert bind["eligible_prs"] == []
+    assert bind["held_prs"] == [1]
+    plan = pr_fleet.waves(
+        prs,
+        caps=CLAUDE,
+        order=[1, 2, 3],
+        boards={1: "merge", 2: "merge", 3: "merge"},
+        force_remediate=bind["eligible_prs"],
+        hold_merge=bind["hold_merge"],
+        held_prs=bind["held_prs"],
+    )
+    assert plan["hold_merge"] is True
+    assert 1 not in plan["merge_now"]
+    assert 1 not in plan["first_wave"]["merge"]
+    assert plan["merge_now"] == [2, 3]
+
+
+def test_missing_audit_evidence_holds_every_merge(tmp_path: Path, monkeypatch) -> None:
+    """With no handoff the held subject is unknown, so nothing is admitted to merge."""
+    _probe(tmp_path, monkeypatch, INDEPENDENT)
+    prs = pr_fleet.inventory(TARGET)
+    bind = pr_fleet.load_audit_bind(tmp_path / "missing.json")
+    assert bind["hold_all"] is True
+    plan = pr_fleet.waves(
+        prs,
+        caps=CLAUDE,
+        order=[1, 2, 3],
+        boards={1: "merge", 2: "merge", 3: "merge"},
+        force_remediate=bind["eligible_prs"],
+        hold_merge=bind["hold_merge"],
+        held_prs=bind["held_prs"],
+        hold_all=bind["hold_all"],
+    )
+    assert plan["hold_merge"] is True
+    assert plan["merge_now"] == []
+    assert plan["first_wave"]["merge"] == []
+
+
+def test_no_audit_required_admits_ready_merges(tmp_path: Path, monkeypatch) -> None:
+    _probe(tmp_path, monkeypatch, INDEPENDENT)
+    prs = pr_fleet.inventory(TARGET)
+    handoff = tmp_path / "bind.json"
+    handoff.write_text(json.dumps({"no_audit_required": True}), encoding="utf-8")
+    bind = pr_fleet.load_audit_bind(handoff)
+    plan = pr_fleet.waves(
+        prs,
+        caps=CLAUDE,
+        order=[1, 2, 3],
+        boards={1: "merge", 2: "merge", 3: "merge"},
+        hold_merge=bind["hold_merge"],
+        held_prs=bind["held_prs"],
+        hold_all=bind["hold_all"],
+    )
+    assert plan["merge_now"] == [1, 2, 3]

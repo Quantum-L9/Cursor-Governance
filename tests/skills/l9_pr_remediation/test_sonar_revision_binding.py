@@ -96,3 +96,19 @@ def test_scanned_head_refuses_a_mismatched_supplied_head() -> None:
         assert "does not match the analyzed revision" in str(exc)
     else:  # pragma: no cover - the assertion is the failure
         raise AssertionError("mismatched supplied head was accepted")
+
+
+def test_codeql_snapshot_binds_to_the_analyzed_commit() -> None:
+    """Codex P2 on #2107: a supplied head must not override the analyzed commit."""
+    import codeql_fetch
+
+    assert codeql_fetch._analyzed_head({"commit_sha": A.upper()}, None) == A
+    assert codeql_fetch._analyzed_head({"commit_sha": A}, A) == A
+    assert codeql_fetch._analyzed_head(None, B) is None
+    assert codeql_fetch._analyzed_head({"commit_sha": "short"}, None) is None
+    try:
+        codeql_fetch._analyzed_head({"commit_sha": A}, B)
+    except SystemExit as exc:
+        assert "does not match the analyzed CodeQL commit" in str(exc)
+    else:  # pragma: no cover - the assertion is the failure
+        raise AssertionError("a supplied head overrode the analyzed commit")

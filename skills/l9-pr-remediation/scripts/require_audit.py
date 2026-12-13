@@ -104,15 +104,30 @@ def _bind_one(
     *,
     repo: str,
     current_heads: dict[int, str],
-) -> tuple[list[int], list[int], list[dict[str, Any]], dict[str, str]]:
+) -> tuple[list[int], list[int], list[dict[str, Any]], dict[str, str], list[int], list[int]]:
+    """Bind one handoff to the live heads.
+
+    Returns eligible, stale, units, bound heads, held and cleared PRs. ``held``
+    names same-head PRs with a merge-blocking finding nobody may mutate (it still
+    blocks merge). ``cleared`` names PRs the audit bound at their live head with
+    no merge-blocking finding left: a completed clean audit, which is not the
+    same thing as an audit that was never required.
+    """
     eligible: list[int] = []
     stale: list[int] = []
     units: list[dict[str, Any]] = []
     bound_heads: dict[str, str] = {}
+    held: list[int] = []
     seen_eligible: set[int] = set()
     seen_stale: set[int] = set()
+    seen_held: set[int] = set()
+    blocked: set[int] = set()
     for unit in doc.get("work_units") or []:
-        if not isinstance(unit, dict) or not unit.get("mutation_eligible"):
+        if not isinstance(unit, dict):
+            continue
+        mutation = bool(unit.get("mutation_eligible"))
+        blocking = unit.get("merge_blocking") is not False
+        if not mutation and not blocking:
             continue
         finding_id = str(unit.get("finding_id") or "")
         for raw in unit.get("affected_prs") or []:
@@ -122,27 +137,56 @@ def _bind_one(
                 continue
             if number not in current_heads:
                 continue
+            blocked.add(number)
             bound = bound_head(doc, number)
             live = current_heads.get(number) or ""
-            if bound and live and bound == live:
-                if number not in seen_eligible:
-                    seen_eligible.add(number)
-                    eligible.append(number)
-                bound_heads[str(number)] = bound
-                units.append(
-                    {
-                        "finding_id": finding_id,
-                        "pr": number,
-                        "repository": repo,
-                        "head_sha": bound,
-                        "write_surfaces": list(unit.get("write_surfaces") or []),
-                        "disposition": unit.get("disposition"),
-                    }
-                )
-            elif number not in seen_stale:
-                seen_stale.add(number)
-                stale.append(number)
-    return eligible, stale, units, bound_heads
+            if not (bound and live and bound == live):
+                if number not in seen_stale:
+                    seen_stale.add(number)
+                    stale.append(number)
+                continue
+            bound_heads[str(number)] = bound
+            if not mutation:
+                if number not in seen_held:
+                    seen_held.add(number)
+                    held.append(number)
+                continue
+            if number not in seen_eligible:
+                seen_eligible.add(number)
+                eligible.append(number)
+            units.append(
+                {
+                    "finding_id": finding_id,
+                    "pr": number,
+                    "repository": repo,
+                    "head_sha": bound,
+                    "write_surfaces": list(unit.get("write_surfaces") or []),
+                    "disposition": unit.get("disposition"),
+                }
+            )
+    cleared: list[int] = []
+    for binding in doc.get("pr_bindings") or []:
+        if not isinstance(binding, dict):
+            continue
+        raw = binding.get("pr_number")
+        if raw is None:
+            raw = binding.get("number", binding.get("pr"))
+        try:
+            number = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if number not in current_heads or number in blocked:
+            continue
+        bound = bound_head(doc, number)
+        live = current_heads.get(number) or ""
+        if bound and live and bound == live:
+            bound_heads[str(number)] = bound
+            if number not in cleared:
+                cleared.append(number)
+        elif number not in seen_stale:
+            seen_stale.add(number)
+            stale.append(number)
+    return eligible, stale, units, bound_heads, held, cleared
 
 
 def bind(
@@ -162,8 +206,11 @@ def bind(
         "paths": [],
         "audit_id": None,
         "hold_merge": True,
+        "hold_all": True,
         "eligible_prs": [],
         "stale_prs": [],
+        "held_prs": [],
+        "cleared_prs": [],
         "eligible_units": [],
         "bound_heads": {},
         "reason": "no_handoff",
@@ -182,6 +229,7 @@ def bind(
         if isinstance(raw, dict) and raw.get("no_audit_required") is True:
             empty["path"] = str(handoff_path)
             empty["hold_merge"] = False
+            empty["hold_all"] = False
             empty["reason"] = "no_audit_required"
             empty["no_audit_required"] = True
             return empty
@@ -207,43 +255,44 @@ def bind(
         return empty
     eligible: list[int] = []
     stale: list[int] = []
+    held: list[int] = []
+    cleared: list[int] = []
     units: list[dict[str, Any]] = []
     bound_heads: dict[str, str] = {}
-    seen_eligible: set[int] = set()
-    seen_stale: set[int] = set()
     for _path, doc in chosen:
-        one_eligible, one_stale, one_units, one_heads = _bind_one(
+        one_eligible, one_stale, one_units, one_heads, one_held, one_cleared = _bind_one(
             doc, repo=repo, current_heads=current_heads
         )
-        for number in one_eligible:
-            if number not in seen_eligible:
-                seen_eligible.add(number)
-                eligible.append(number)
-        for number in one_stale:
-            if number not in seen_stale and number not in seen_eligible:
-                seen_stale.add(number)
-                stale.append(number)
+        eligible.extend(n for n in one_eligible if n not in eligible)
+        stale.extend(n for n in one_stale if n not in stale)
+        held.extend(n for n in one_held if n not in held)
+        cleared.extend(n for n in one_cleared if n not in cleared)
         units.extend(one_units)
         bound_heads.update(one_heads)
-    stale = [number for number in stale if number not in seen_eligible]
+    # Any handoff that still finds work on a PR outranks another that cleared it.
+    stale = sorted(n for n in stale if n not in eligible)
+    held = sorted(n for n in held if n not in eligible and n not in stale)
+    cleared = sorted(n for n in cleared if n not in eligible and n not in stale and n not in held)
     eligible.sort()
-    stale.sort()
     declared = any(
         isinstance(doc, dict) and doc.get("no_audit_required") is True for _path, doc in chosen
     )
-    hold = bool(eligible) or bool(stale) or (not eligible and not declared)
-    if declared and not eligible and not stale:
-        hold = False
-        reason = "no_audit_required"
-    elif eligible:
-        reason = "same_head_mutation_eligible"
-        hold = True
+    hold_all = False
+    if eligible:
+        reason, hold = "same_head_mutation_eligible", True
     elif stale:
-        reason = "stale_heads"
-        hold = True
+        reason, hold = "stale_heads", True
+    elif held:
+        reason, hold = "merge_blocking_findings", True
+    elif declared:
+        reason, hold = "no_audit_required", False
+    elif cleared:
+        # A same-head audit that left nothing merge-blocking releases its hold.
+        reason, hold = "audit_clean", False
     else:
-        reason = "no_eligible_units"
-        hold = not declared
+        # The handoff binds no open PR at its live head: the held subject is
+        # unknown, so every PR stays held until evidence names one.
+        reason, hold, hold_all = "no_eligible_units", True, True
     path = chosen[0][0]
     doc = chosen[0][1]
     return {
@@ -253,8 +302,11 @@ def bind(
         "paths": [str(item[0]) for item in chosen],
         "audit_id": doc.get("audit_id"),
         "hold_merge": hold,
+        "hold_all": hold_all,
         "eligible_prs": eligible,
         "stale_prs": stale,
+        "held_prs": held,
+        "cleared_prs": cleared,
         "eligible_units": units,
         "bound_heads": bound_heads,
         "reason": reason,

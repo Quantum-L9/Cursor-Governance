@@ -213,3 +213,58 @@ def test_cli_writes_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     doc = json.loads(out.read_text(encoding="utf-8"))
     assert doc["hold_merge"] is True
     assert doc["eligible_prs"] == [1]
+
+
+def _write(tmp_path: Path, doc: dict) -> None:
+    path = tmp_path / ".l9" / "pr" / "topic" / "remediation-handoff.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def test_same_head_clean_audit_releases_its_hold(tmp_path: Path) -> None:
+    """A completed audit with nothing merge-blocking left is not missing evidence."""
+    doc = _handoff()
+    doc["work_units"] = []
+    _write(tmp_path, doc)
+    receipt = require_audit.bind(
+        repo=REPO_SLUG, fleet=_fleet({1: HEAD_A, 2: HEAD_A}), root=tmp_path
+    )
+    assert receipt["hold_merge"] is False
+    assert receipt["reason"] == "audit_clean"
+    assert receipt["cleared_prs"] == [1, 2]
+    assert receipt["hold_all"] is False
+
+
+def test_clean_audit_of_a_moved_head_does_not_release(tmp_path: Path) -> None:
+    doc = _handoff(head=HEAD_A)
+    doc["work_units"] = []
+    _write(tmp_path, doc)
+    receipt = require_audit.bind(
+        repo=REPO_SLUG, fleet=_fleet({1: HEAD_B, 2: HEAD_A}), root=tmp_path
+    )
+    assert receipt["hold_merge"] is True
+    assert receipt["stale_prs"] == [1]
+    assert receipt["cleared_prs"] == [2]
+
+
+def test_unmutatable_merge_blocker_holds_its_pr_by_name(tmp_path: Path) -> None:
+    doc = _handoff(eligible=False)
+    doc["work_units"][0]["merge_blocking"] = True
+    doc["work_units"][1]["merge_blocking"] = False
+    _write(tmp_path, doc)
+    receipt = require_audit.bind(
+        repo=REPO_SLUG, fleet=_fleet({1: HEAD_A, 2: HEAD_A}), root=tmp_path
+    )
+    assert receipt["hold_merge"] is True
+    assert receipt["reason"] == "merge_blocking_findings"
+    assert receipt["held_prs"] == [1]
+    assert receipt["cleared_prs"] == [2]
+    assert receipt["eligible_prs"] == []
+
+
+def test_handoff_naming_no_open_pr_holds_everything(tmp_path: Path) -> None:
+    _write(tmp_path, _handoff(prs=[7]))
+    receipt = require_audit.bind(repo=REPO_SLUG, fleet=_fleet({1: HEAD_A}), root=tmp_path)
+    assert receipt["hold_merge"] is True
+    assert receipt["hold_all"] is True
+    assert receipt["reason"] == "no_eligible_units"

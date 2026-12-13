@@ -459,6 +459,20 @@ def surfaces_by_pr(raw: Any) -> dict[int, list[str]]:
     return out
 
 
+def _held_numbers(bind: dict[str, Any]) -> list[int]:
+    """PRs an audit bind holds by name: stale evidence or unmutatable blockers."""
+    numbers: list[int] = []
+    for key in ("held_prs", "stale_prs"):
+        for raw in bind.get(key) or []:
+            try:
+                number = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if number not in numbers:
+                numbers.append(number)
+    return sorted(numbers)
+
+
 def recheck_audit_bind(
     bind: dict[str, Any], live_heads: dict[int, str] | None = None
 ) -> dict[str, Any]:
@@ -469,6 +483,7 @@ def recheck_audit_bind(
     units = [unit for unit in (bind.get("eligible_units") or []) if isinstance(unit, dict)]
     kept: list[int] = []
     stale = False
+    stale_numbers: list[int] = []
     for raw in bind.get("eligible_prs") or []:
         try:
             number = int(raw)
@@ -486,10 +501,14 @@ def recheck_audit_bind(
         live = str(live_heads.get(number) or "")
         if not bound or not live or bound != live:
             stale = True
+            stale_numbers.append(number)
             continue
         kept.append(number)
     bind = dict(bind)
     bind["eligible_prs"] = kept
+    # Losing mutation eligibility is not losing the hold: the PR whose evidence
+    # went stale stays a held subject, so it cannot fall into a merge lane.
+    bind["held_prs"] = sorted(set(_held_numbers(bind)) | set(stale_numbers))
     # Revoking stale mutation eligibility must not release a merge hold.
     # A stale head stays held until fresh same-head evidence resolves it.
     if stale and not bind.get("no_audit_required"):
@@ -511,7 +530,9 @@ def load_audit_bind(
     """Read ``require_audit.py`` output. Missing/unreadable evidence holds merge."""
     empty: dict[str, Any] = {
         "hold_merge": True,
+        "hold_all": True,
         "eligible_prs": [],
+        "held_prs": [],
         "write_surfaces": {},
         "path": None,
         "reason": "no_handoff",
@@ -537,6 +558,8 @@ def load_audit_bind(
             "path": str(bind_path),
             "reason": "no_audit_required",
             "no_audit_required": True,
+            "hold_all": False,
+            "held_prs": [],
         }
     eligible: list[int] = []
     for raw in doc.get("eligible_prs") or []:
@@ -573,6 +596,8 @@ def load_audit_bind(
         "reason": doc.get("reason")
         or ("same_head_mutation_eligible" if eligible else "no_handoff"),
         "no_audit_required": doc.get("no_audit_required") is True,
+        "held_prs": _held_numbers(doc),
+        "hold_all": doc.get("hold_all") is True,
         "stale_prs": [
             int(n) for n in (doc.get("stale_prs") or []) if str(n).isdigit() or isinstance(n, int)
         ],
@@ -591,6 +616,8 @@ def waves(
     force_remediate: list[int] | None = None,
     hold_merge: bool = False,
     write_surfaces: dict[int, list[str]] | None = None,
+    held_prs: list[int] | None = None,
+    hold_all: bool = False,
 ) -> dict[str, Any]:
     """Assign every PR to the earliest wave in which it may safely run.
 
@@ -626,9 +653,13 @@ def waves(
     requested = [int(n) for n in (force_remediate or [])]
     # A stale or missing audit hold has no remaining eligible units. Keep it.
     # Release only when every named eligible unit is leftover.
-    hold_merge = bool(hold_merge and (forced or not requested))
+    held = {int(n) for n in (held_prs or [])}
+    hold_merge = bool(hold_merge and (forced or held or hold_all or not requested))
     if hold_merge:
-        closure = set(forced)
+        # Held subjects come from mutation eligibility, named holds (stale
+        # evidence, unmutatable blockers), or every PR when the evidence names
+        # none. An empty closure under a hold would hold nothing.
+        closure = set(sequence) if hold_all else set(forced) | held
         changed = True
         while changed:
             changed = False
@@ -772,6 +803,8 @@ def plan(
             force_remediate=eligible,
             hold_merge=hold,
             write_surfaces=bind_surfaces,
+            held_prs=_held_numbers(bind),
+            hold_all=bind.get("hold_all") is True,
         )
         if prs
         else None
@@ -842,6 +875,8 @@ def apply_audit_bind(
             force_remediate=eligible,
             hold_merge=hold,
             write_surfaces=bind_surfaces,
+            held_prs=_held_numbers(bind),
+            hold_all=bind.get("hold_all") is True,
         )
         if prs
         else None
