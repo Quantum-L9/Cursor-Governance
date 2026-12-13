@@ -285,8 +285,16 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
 # Amended 2026-12-13 (lane AUTONOMY-PROJECTION-REBIND, docs/campaigns/cg-consolidation-12-11/lanes/
 # AUTONOMY-PROJECTION-REBIND.md): technical-coordination@3 and autonomy@1 are successors the owner
 # admitted in .github v3.59.0 (ADR-051, in force at bf6016cb); TC@2's 8dfbd788 entry is replaced.
+# Amended 2026-12-13 (lane PINNED-SIBLING-MATERIALIZE): with the admission loader repaired, the
+# admitted head resolves to .github v3.60.0 (a30491ef) instead of falling back to v3.56.0, and
+# evidence-provenance@1's selected artifact_model changed after acbd296, so it was re-produced at
+# that admission with unchanged profile and compose digests; its binding holds both records.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
+    "l9.projection/evidence-provenance@1": (
+        "a30491ef6619ab0b2d629d494e86c475b3e0ff59",
+        "governance/projection-bindings/evidence-provenance.yaml",
+    ),
     "l9.projection/architecture-intelligence@1": (
         "3d8e88c66e2dfd4e4ce2187f7516ae9d238164e1",
         "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
