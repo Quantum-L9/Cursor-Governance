@@ -313,3 +313,64 @@ def test_merge_policy_pr_board_and_admission_consume_no_replay_status() -> None:
         if REPLAY_STATUS_CONTEXT in (REPO / path).read_text(encoding="utf-8", errors="replace")
     ]
     assert consumers == [], consumers
+
+
+# --- A profile the pull request introduces (CONTROL-PLANE-ADMISSION-RECOVERY) ---------------
+# The replay driver comes from protected main, so it cannot know a profile the pull request
+# registers. On the advisory pull_request run that is its own verdict, not a replay failure;
+# the authoritative push-to-main run still fails closed on it, and a real mismatch still fails.
+
+
+def _attest(tmp_path: Path, **env: str) -> dict[str, str]:
+    steps = yaml.safe_load(TRUSTED.read_text())["jobs"]["replay"]["steps"]
+    (step,) = [s for s in steps if s.get("id") == "attest"]
+    output = tmp_path / "output"
+    output.write_text("")
+    base = {
+        "PRESENT": "true",
+        "TRUSTED": "true",
+        "AUTHORITY_TRUSTED": "true",
+        "DRIVER": "true",
+        "PROFILE_KNOWN": "true",
+        "EVENT": "pull_request",
+        "REPLAY_EXIT": "",
+        "SUBJECT": "a" * 40,
+        "COMPILER": "b" * 40,
+        "AUTHORITY": "c" * 40,
+        "DIGEST": "sha256:" + "d" * 64,
+        "DRIVER_REF": "e" * 40,
+        "BUNDLE": "autonomy",
+        "PROFILE": "l9.projection/autonomy@1",
+        "GITHUB_OUTPUT": str(output),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+        "RUNNER_TEMP": str(tmp_path),
+        "PATH": os.environ["PATH"],
+    }
+    subprocess.run(["bash", "-e", "-c", step["run"]], env={**base, **env}, check=True)
+    return dict(line.split("=", 1) for line in output.read_text().splitlines() if "=" in line)
+
+
+@pytest.mark.parametrize(
+    ("env", "verdict", "reason"),
+    [
+        (
+            {"PROFILE_KNOWN": "false", "EVENT": "pull_request"},
+            "NOT_APPLICABLE",
+            "PROFILE_NOT_ON_PROTECTED_MAIN",
+        ),
+        ({"PROFILE_KNOWN": "false", "EVENT": "push"}, "FAIL", "PROFILE_NOT_ON_PROTECTED_MAIN"),
+        ({"PROFILE_KNOWN": "true", "REPLAY_EXIT": "2"}, "FAIL", "REPLAY_MISMATCH_OR_ERROR"),
+        ({"PROFILE_KNOWN": "true", "REPLAY_EXIT": "0"}, "PASS", "BYTE_FOR_BYTE_MATCH"),
+    ],
+)
+def test_an_unregistered_profile_is_not_applicable_only_on_the_advisory_run(
+    tmp_path: Path, env: dict[str, str], verdict: str, reason: str
+) -> None:
+    out = _attest(tmp_path, **env)
+    assert (out["verdict"], out["reason"]) == (verdict, reason)
+
+
+def test_the_replay_never_runs_a_profile_the_trusted_driver_does_not_register() -> None:
+    steps = yaml.safe_load(TRUSTED.read_text())["jobs"]["replay"]["steps"]
+    (replay,) = [s for s in steps if s.get("id") == "replay"]
+    assert "steps.gate.outputs.profile_known == 'true'" in replay["if"]

@@ -232,6 +232,7 @@ jobs:
         env:
           PIN: ${{ steps.pins.outputs.compiler }}
           AUTHORITY: ${{ steps.pins.outputs.authority }}
+          PROFILE: ${{ matrix.profile }}
         run: |
           head="$(git -C compiler rev-parse HEAD)"
           [[ "$head" == "$PIN" ]] || { echo "compiler HEAD $head is not the pinned $PIN"; exit 1; }
@@ -254,17 +255,25 @@ jobs:
           else
             echo "driver=false" >> "$GITHUB_OUTPUT"
           fi
+          # A profile this pull request introduces is not registered in the protected-main
+          # driver yet, so it cannot be replayed until it lands. The attestation records that
+          # as its own verdict instead of a replay failure (advisory pull_request runs only).
+          if grep -qF "\"$PROFILE\"" trusted/tools/authority/produce_projection_bundle.py 2>/dev/null; then
+            echo "profile_known=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "profile_known=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Set up Python
-        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true'
+        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true' && steps.gate.outputs.profile_known == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
       - name: Install the trusted compiler
-        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true'
+        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true' && steps.gate.outputs.profile_known == 'true'
         run: python -m pip install "pyyaml>=6.0,<7" ./compiler
       - name: Replay byte for byte with the trusted driver (subject bundle is data)
         id: replay
-        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true'
+        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true' && steps.gate.outputs.profile_known == 'true'
         shell: bash
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -292,6 +301,8 @@ jobs:
           TRUSTED: ${{ steps.gate.outputs.trusted }}
           AUTHORITY_TRUSTED: ${{ steps.gate.outputs.authority_trusted }}
           DRIVER: ${{ steps.gate.outputs.driver }}
+          PROFILE_KNOWN: ${{ steps.gate.outputs.profile_known }}
+          EVENT: ${{ github.event_name }}
           REPLAY_EXIT: ${{ steps.replay.outputs.exit }}
           SUBJECT: ${{ steps.subject.outputs.sha }}
           COMPILER: ${{ steps.pins.outputs.compiler }}
@@ -305,6 +316,11 @@ jobs:
           elif [[ "$TRUSTED" != "true" ]]; then verdict=FAIL; reason=COMPILER_NOT_ON_PROTECTED_MAIN
           elif [[ "$AUTHORITY_TRUSTED" != "true" ]]; then verdict=FAIL; reason=AUTHORITY_NOT_ON_PROTECTED_MAIN
           elif [[ "$DRIVER" != "true" ]]; then verdict=FAIL; reason=TRUSTED_DRIVER_ABSENT
+          # Advisory pull_request runs only: the protected-main driver cannot replay a profile this
+          # pull request registers. The authoritative push-to-main run, whose driver then knows
+          # the profile, still fails closed on it.
+          elif [[ "$PROFILE_KNOWN" != "true" && "$EVENT" == "pull_request" ]]; then verdict=NOT_APPLICABLE; reason=PROFILE_NOT_ON_PROTECTED_MAIN
+          elif [[ "$PROFILE_KNOWN" != "true" ]]; then verdict=FAIL; reason=PROFILE_NOT_ON_PROTECTED_MAIN
           elif [[ "$REPLAY_EXIT" == "0" ]]; then verdict=PASS; reason=BYTE_FOR_BYTE_MATCH
           else verdict=FAIL; reason=REPLAY_MISMATCH_OR_ERROR; fi
           if [[ "$verdict" != "NOT_APPLICABLE" ]]; then
