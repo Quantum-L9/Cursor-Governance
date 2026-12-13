@@ -229,7 +229,7 @@ _run_hooks() {
     export PATH
   fi
   set +e
-  SKIP="$skip" pre-commit run --config "$GOV_PRECOMMIT_CONFIG" --files "${files[@]}"
+  L9_PRECOMMIT_CHANGED_FILE="$tmp" SKIP="$skip" pre-commit run --config "$GOV_PRECOMMIT_CONFIG" --files "${files[@]}"
   rc=$?
   set -e
   if [[ -n "$_saved_path" ]]; then

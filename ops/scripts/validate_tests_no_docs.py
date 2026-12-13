@@ -12,8 +12,11 @@ from __future__ import annotations
 
 import argparse
 import ast
+import os
 import sys
 from pathlib import Path
+
+CHANGED_FILE_ENV = "L9_PRECOMMIT_CHANGED_FILE"
 
 _SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__"}
 
@@ -145,12 +148,67 @@ def collect_defects(root: Path) -> list[str]:
     return defects
 
 
+def _is_test_path(root: Path, path: Path) -> bool:
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        return False
+    name = path.name
+    return (
+        "tests" in rel.parts
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+        or name == "self_test.py"
+        or name.endswith("_self_test.py")
+    )
+
+
+def collect_changed_defects(root: Path, changed: list[str]) -> list[str]:
+    defects: list[str] = []
+    for item in changed:
+        path = (root / item).resolve()
+        if not path.is_file():
+            continue
+        if not _is_test_path(root, path):
+            continue
+        defects.extend(_file_defects(root, path))
+    return defects
+
+
+def _publication_changed_files() -> tuple[str, list[str] | None]:
+    """Return (status, files). status is absent, empty, missing, or ready."""
+    if CHANGED_FILE_ENV not in os.environ:
+        return "absent", None
+    raw = os.environ.get(CHANGED_FILE_ENV, "")
+    if not raw:
+        return "empty", []
+    path = Path(raw)
+    if not path.is_file():
+        return "missing", None
+    changed = [
+        line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
+    ]
+    if not changed:
+        return "empty", []
+    return "ready", changed
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=None)
     args = parser.parse_args(argv)
     root = (args.root or Path(__file__).resolve().parents[2]).resolve()
-    defects = collect_defects(root)
+    status, changed = _publication_changed_files()
+    if status == "missing":
+        print("FAIL: changed-file list missing", file=sys.stderr)
+        return 2
+    if status == "empty":
+        print("FAIL: changed-file list is empty", file=sys.stderr)
+        return 2
+    if status == "ready" and changed is not None:
+        defects = collect_changed_defects(root, changed)
+    else:
+        defects = collect_defects(root)
     if defects:
         print("FAIL: tests must not depend on or reference files in docs/", file=sys.stderr)
         for item in defects:

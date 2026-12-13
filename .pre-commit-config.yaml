@@ -88,12 +88,14 @@ repos:
         entry: python3 ops/scripts/validate_adr_identity.py
         language: system
         pass_filenames: false
+        files: '^(docs/decisions/|docs/adr/|environment/contracts/execution/adr/|ops/scripts/validate_adr_identity\.py$)'
 
       - id: max-velocity
         name: Committed execution profiles stay at maximum_velocity
         entry: python3 ops/scripts/validate_max_velocity.py
         language: system
         pass_filenames: false
+        files: '^(ops/autonomy/claude-execution-profiles\.json|ops/autonomy/surface_profile\.yaml|ops/autonomy/pr_fleet\.py|rules/07-max-velocity-research\.mdc|rules/53-pr-overlap-guardrail\.mdc|ops/scripts/validate_max_velocity\.py)$'
 
       - id: tests-no-docs
         name: No test resolves a path under docs/

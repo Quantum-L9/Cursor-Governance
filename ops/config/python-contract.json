@@ -31,6 +31,19 @@
         "tests/ops/scripts/test_reconcile_claude_settings.py",
         "ops/scripts/tests/test_claude_projection.py",
         "environment/agents/adapters/claude-code/tests/test_session_start_partial_emit.py"
+      ],
+      ".pre-commit-config.yaml": [
+        "tests/ops/scripts/test_precommit_lint_pipeline.py",
+        "tests/ops/scripts/test_gov_only_hook_skip.py",
+        "tests/ops/scripts/test_pr_lifecycle.py",
+        "tests/ops/scripts/test_precommit_patch_fixture_exclusion.py",
+        "tests/ops/test_precommit_helm_yaml_exclude.py",
+        "tests/ops/test_precommit_markdown_hardbreak.py",
+        "tests/ops/test_precommit_hash_pack_exclude.py"
+      ],
+      "ops/config/precommit-hook-contract.json": [
+        "tests/ops/scripts/test_gov_only_hook_skip.py",
+        "tests/ops/scripts/test_pr_lifecycle.py"
       ]
     }
   },
@@ -280,7 +293,8 @@
       "owned_paths": [
         "environment/program-execution/conformance",
         "environment/program-execution/scripts/tests",
-        "environment/program-execution/tests"
+        "environment/program-execution/tests",
+        "tests/environment/program_execution"
       ],
       "env": {
         "TESTING": "true",
