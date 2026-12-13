@@ -67,16 +67,6 @@ def _label_names(raw: object) -> list[str]:
     return [name.strip() for name in names if str(name).strip()]
 
 
-def _comment_text(issue: dict) -> str:
-    parts: list[str] = []
-    for row in issue.get("comments") or []:
-        if isinstance(row, dict):
-            parts.append(str(row.get("body") or row.get("body_excerpt") or ""))
-        else:
-            parts.append(str(row))
-    return "\n".join(parts)
-
-
 def classify_ownership(issue: dict) -> str:
     """Return a known ownership class for one issue row."""
     explicit = str(issue.get("ownership") or "").strip().upper()
@@ -84,11 +74,11 @@ def classify_ownership(issue: dict) -> str:
         return explicit
 
     labels = {name.lower() for name in _label_names(issue.get("labels"))}
+    # Comments are occurrence evidence. They do not reclassify ownership.
     blob = " ".join(
         [
             str(issue.get("title") or ""),
             str(issue.get("body") or issue.get("body_excerpt") or ""),
-            _comment_text(issue),
             " ".join(str(path) for path in (issue.get("paths") or [])),
         ]
     ).lower()

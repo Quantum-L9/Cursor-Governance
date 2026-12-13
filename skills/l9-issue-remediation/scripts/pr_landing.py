@@ -44,18 +44,32 @@ def _pr_repo(pr: dict) -> str:
     return ""
 
 
-def _exact_issue_identity(text: str, issue_id: str) -> bool:
+def _qualified_issue_identity(text: str, issue_id: str) -> bool:
     number = _issue_number(issue_id)
     repo = _repo(issue_id)
-    if not number:
+    if not number or not repo:
         return False
     patterns = [
-        rf"(?i)\b(?:fixes|closes|resolves)\s+#{re.escape(number)}(?!\d)",
         rf"(?i)\b(?:fixes|closes|resolves)\s+{re.escape(repo)}#{re.escape(number)}(?!\d)",
-        rf"(?i)github\.com/{re.escape(repo)}/issues/{re.escape(number)}(?!\d)",
-        rf"(?i)(?<![A-Za-z0-9_./-]){re.escape(repo)}#{re.escape(number)}(?!\d)",
+        rf"(?i)\b(?:fixes|closes|resolves)\s+https://github\.com/{re.escape(repo)}/issues/{re.escape(number)}(?!\d)",
     ]
     return any(re.search(pattern, text or "") for pattern in patterns)
+
+
+def _exact_issue_identity(text: str, issue_id: str, *, repo_known: bool) -> bool:
+    number = _issue_number(issue_id)
+    if not number:
+        return False
+    if _qualified_issue_identity(text, issue_id):
+        return True
+    if not repo_known:
+        return False
+    return bool(
+        re.search(
+            rf"(?i)\b(?:fixes|closes|resolves)\s+#{re.escape(number)}(?!\d)",
+            text or "",
+        )
+    )
 
 
 def _closing_keyword_for_other(text: str, issue_id: str) -> bool:
@@ -80,15 +94,18 @@ def pr_matches_issue(pr: dict, issue_id: str, changed_paths: list[str] | None) -
         return False
     if not number:
         return False
-    if not _exact_issue_identity(text, issue_id):
+    repo_known = bool(pr_repo)
+    if not _exact_issue_identity(text, issue_id, repo_known=repo_known):
         return False
-    if (
-        _closing_keyword_for_other(text, issue_id)
-        and not re.search(
-            rf"(?i)\b(?:fixes|closes|resolves)\s+(?:{re.escape(repo)}#)?#{re.escape(number)}(?!\d)",
+    closes_this = _exact_issue_identity(text, issue_id, repo_known=repo_known)
+    if _closing_keyword_for_other(text, issue_id) and not closes_this:
+        return False
+    if _closing_keyword_for_other(text, issue_id) and not (
+        re.search(
+            rf"(?i)\b(?:fixes|closes|resolves)\s+#{re.escape(number)}(?!\d)",
             text,
         )
-        and not re.search(
+        or re.search(
             rf"(?i)\b(?:fixes|closes|resolves)\s+{re.escape(repo)}#{re.escape(number)}(?!\d)",
             text,
         )

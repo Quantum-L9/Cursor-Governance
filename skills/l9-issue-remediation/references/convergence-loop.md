@@ -23,15 +23,17 @@ open and reported. See [handoff-to-pr-remediation.md](handoff-to-pr-remediation.
 ## After each cycle
 
 1. Re-run `issue_ingest` for the bound target (fleet or named repo).
-2. Re-run `cluster_rank.py`. Continue with the next automatable cluster
-   (highest remaining leverage). Per-cluster cycles still cap at 3.
+2. Re-run `cluster_rank.py --previous clusters.json` so changed issues are
+   refreshed and unchanged membership keeps its stable id. Continue with the
+   next automatable cluster (highest remaining leverage). Per-cluster cycles
+   still cap at 3.
 3. Close resolved issues (`close_resolved_issue.py`) when evidence names
    the issue and the owning revision contains the fix.
 4. Re-count open issues. Decide:
 
 | State | Action |
 |-------|--------|
-| PRs this run created (intent=converge) | **Chain** `/l9-pr-remediation` for those PRs; report leftovers |
+| PRs this run created and only leftovers remain (intent=converge) | **Chain** `/l9-pr-remediation` for those PRs; report leftovers |
 | complete inventory and `open_issues == 0` | **Chain** `/l9-pr-remediation` |
 | automatable clusters remain | Next cluster / next cycle |
 | only HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE remain | Present [human-blocker-mcq.md](human-blocker-mcq.md) (**A** = recommended). Report leftovers. Resume the queue after the answer. |

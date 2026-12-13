@@ -263,10 +263,22 @@ def test_pr_landing() -> None:
     if first.get("action") != "first_pr" or first.get("base") != "origin/main":
         _fail(f"empty open PRs should first_pr origin/main: {first}")
 
-    if pr_landing.pr_matches_issue({"body": "Fixes #50"}, issue, None):
+    if pr_landing.pr_matches_issue({"body": "Fixes #50", "repo": "Quantum-L9/demo"}, issue, None):
         _fail("#50 must not match issue #5")
-    if pr_landing.pr_matches_issue({"body": "Fixes #9; unrelated discussion #5"}, issue, None):
+    if pr_landing.pr_matches_issue(
+        {"body": "Fixes #9; unrelated discussion #5", "repo": "Quantum-L9/demo"},
+        issue,
+        None,
+    ):
         _fail("unrelated closing keyword plus bare mention must not match")
+    if pr_landing.pr_matches_issue({"body": "Fixes #5"}, issue, None):
+        _fail("Fixes #5 must not match when the pull request repository is unknown")
+    if pr_landing.pr_matches_issue(
+        {"body": "Fixes #9; see Quantum-L9/demo#5", "repo": "Quantum-L9/demo"},
+        issue,
+        None,
+    ):
+        _fail("a repository-qualified mention must not match a PR that closes another issue")
     if pr_landing.pr_matches_issue(
         {"body": "unrelated", "files": ["shared.py"]}, issue, ["shared.py"]
     ):
@@ -280,9 +292,14 @@ def test_open_issues_gate() -> None:
     blocked = open_issues_gate.may_chain_pr_remediation(2, "converge")
     if blocked.get("chain"):
         _fail(f"open issues with no created PRs must not chain: {blocked}")
-    created = open_issues_gate.may_chain_pr_remediation(1, "converge", created_prs=1)
+    created = open_issues_gate.may_chain_pr_remediation(
+        1, "converge", created_prs=1, leftover_only=True
+    )
     if not created.get("chain"):
         _fail(f"created PRs must be allowed to chain while leftovers remain: {created}")
+    still_open = open_issues_gate.may_chain_pr_remediation(1, "converge", created_prs=1)
+    if still_open.get("chain"):
+        _fail(f"created PRs must not chain while automatable issues remain: {still_open}")
     ok = open_issues_gate.may_chain_pr_remediation(0, "converge")
     if not ok.get("chain") or ok.get("status") != "CHAIN_PR_REMEDIATION":
         _fail(f"complete empty inventory may chain: {ok}")
@@ -315,7 +332,7 @@ def test_skill_defaults() -> None:
         "human-blocker-mcq.md",
         "pr-landing.md",
         "close_resolved_issue.py",
-        "version: 1.4.0",
+        "version: 1.4.1",
     ):
         if needle not in SKILL:
             _fail(f"SKILL.md missing required string: {needle!r}")

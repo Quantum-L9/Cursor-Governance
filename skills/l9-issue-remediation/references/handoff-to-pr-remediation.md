@@ -14,8 +14,9 @@ updated: 2026-12-12
 
 This skill **never merges**. Remediator Converge may load `l9-pr-remediation`
 for the PRs this issue run created without waiting for every HUMAN, EXTERNAL,
-or CI_PIPELINE issue to close. Report those leftovers. Do not close them to
-clear the gate.
+or CI_PIPELINE issue to close, after automatable clusters are drained.
+Report those leftovers. Do not close them to clear the gate. A count without
+an inventory completeness record is not handoff-eligible.
 
 Issues opened by `l9-pr-remediation` above-paygrade handoff
 (`skills/l9-pr-remediation/references/issue-handoff.md`) are ordinary issues.

@@ -161,14 +161,29 @@ def cluster_issues(issues: list[dict]) -> list[dict]:
 
 
 def refresh_changed(previous: list[dict], current_issues: list[dict]) -> list[dict]:
-    """Recluster current issues. Stable ids do not depend on prior enumeration."""
-    del previous
-    return cluster_issues(current_issues)
+    """Recluster current issues and keep ids stable for unchanged membership."""
+    prior_ids = {
+        tuple(sorted(str(item) for item in (row.get("issues") or []))): str(row.get("id") or "")
+        for row in previous
+        if isinstance(row, dict)
+    }
+    clusters = cluster_issues(current_issues)
+    for cluster in clusters:
+        key = tuple(sorted(str(item) for item in (cluster.get("issues") or [])))
+        prior = prior_ids.get(key)
+        if prior:
+            cluster["id"] = prior
+    return clusters
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--issues", required=True, help="issues.json from issue_ingest.py")
+    parser.add_argument(
+        "--previous",
+        default="",
+        help="previous clusters.json; refresh keeps stable ids for unchanged membership",
+    )
     parser.add_argument("--output", default="clusters.json")
     parser.add_argument(
         "--automatable-only",
@@ -183,7 +198,19 @@ def main() -> int:
     issues = payload.get("issues") if isinstance(payload, dict) else payload
     if not isinstance(issues, list):
         raise SystemExit("BLOCKED: issues payload must be a list or {issues: [...]}")
-    clusters = cluster_issues(issues)
+    previous: list[dict] = []
+    if args.previous:
+        previous_path = Path(args.previous)
+        if not previous_path.is_file():
+            raise SystemExit(f"BLOCKED: previous clusters file missing: {previous_path}")
+        loaded = json.loads(previous_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            previous = [row for row in (loaded.get("clusters") or []) if isinstance(row, dict)]
+        elif isinstance(loaded, list):
+            previous = [row for row in loaded if isinstance(row, dict)]
+        clusters = refresh_changed(previous, issues)
+    else:
+        clusters = cluster_issues(issues)
     if args.automatable_only:
         clusters = [c for c in clusters if c.get("automatable")]
         for rank, cluster in enumerate(clusters, start=1):

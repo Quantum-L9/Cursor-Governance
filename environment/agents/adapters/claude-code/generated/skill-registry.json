@@ -1,5 +1,5 @@
 {
-  "generation_id": "f0255eee33c204f72cb2080ca7b32a359adda6d50e98f570641662d5b2fb9016",
+  "generation_id": "a2913eefb2b75767afead408aa97d05fca0d9167e274cf3707b8fa7970297d4e",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1219,7 +1219,7 @@
       "path": "skills/l9-issue-remediation",
       "reason": "/issues and /l9-issue-remediation are remediator Converge (verify-before-trust, drain all clusters at max autonomy, recommended-A human blockers, land on matching PRs or origin/main, close verified resolved issues with issue-bound evidence, chain /l9-pr-remediation for PRs this run created while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
       "skill_md": "skills/l9-issue-remediation/SKILL.md",
-      "skill_sha256": "77d7edd62af1978f13b85878fe7226b6d8b5b82e55465f57ce3c115a33640b66",
+      "skill_sha256": "4e0b6f883c6a71647c377281a41ee44146c1b03ccd38a89380c393eea2e7ea5c",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1616,5 +1616,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "e23e581ae3d39c5ceb2d9237a974c4711e5a5920b2d5b0016377276355249866",
-  "source_skill_corpus_sha256": "ef296b73e3a2cb85ce3e8e3bc20bc3e09dc6744f9d72e5b18805bf08912a5680"
+  "source_skill_corpus_sha256": "3fd2a8df1244abe49cbfd31b0e536c0c00c04d8f2448f7c9f33a87b1f130745a"
 }

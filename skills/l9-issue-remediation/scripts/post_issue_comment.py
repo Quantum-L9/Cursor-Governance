@@ -54,20 +54,30 @@ def comment_already_posted(existing_bodies: list[str], body: str) -> bool:
     if not needle:
         return False
     for existing in existing_bodies:
-        if needle in (existing or "") or (existing or "").strip() == needle:
+        current = (existing or "").strip()
+        if needle in (existing or "") or current == needle:
             return True
-        marker = ""
-        for line in needle.splitlines():
-            if "l9-issue-remediation:" in line:
-                marker = line.strip()
-                break
-        if marker and marker in (existing or ""):
+        if FOOTER.strip() in current and needle in current:
             return True
     return False
 
 
-def _list_comment_bodies(owner: str, repo: str, number: int, token: str) -> list[str]:
-    url = _comments_url(owner, repo, number)
+def _comments_page_url(owner: str, repo: str, number: int, page: int, per_page: int) -> str:
+    base = _comments_url(owner, repo, number)
+    url = f"{base}?per_page={int(per_page)}&page={int(page)}"
+    parsed = urllib.parse.urlparse(url)
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != API_HOST
+        or parsed.username
+        or parsed.password
+        or parsed.fragment
+    ):
+        raise SystemExit("BLOCKED: refusing non-https api.github.com comment URL")
+    return url
+
+
+def _fetch_comment_page(url: str, token: str) -> list[dict]:
     request = urllib.request.Request(url, method="GET")
     request.add_header("Accept", "application/vnd.github+json")
     request.add_header("X-GitHub-Api-Version", API_VERSION)
@@ -92,7 +102,20 @@ def _list_comment_bodies(owner: str, repo: str, number: int, token: str) -> list
         raise SystemExit(f"BLOCKED: GitHub comment list returned non-JSON: {exc}") from exc
     if not isinstance(payload, list):
         return []
-    return [str(row.get("body") or "") for row in payload if isinstance(row, dict)]
+    return [row for row in payload if isinstance(row, dict)]
+
+
+def _list_comment_bodies(owner: str, repo: str, number: int, token: str) -> list[str]:
+    bodies: list[str] = []
+    per_page = 100
+    page = 1
+    while page <= 50:
+        rows = _fetch_comment_page(_comments_page_url(owner, repo, number, page, per_page), token)
+        bodies.extend(str(row.get("body") or "") for row in rows)
+        if len(rows) < per_page:
+            break
+        page += 1
+    return bodies
 
 
 def _parse_issue(value: str) -> tuple[str, str, int]:

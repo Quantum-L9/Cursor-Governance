@@ -18,11 +18,11 @@ LEFTOVER_CLASSES = frozenset({"HUMAN", "EXTERNAL", "CI_PIPELINE", "UNKNOWN", "AR
 
 def inventory_refusal(payload: object) -> str | None:
     if not isinstance(payload, dict):
-        return None
+        return "inventory_incomplete"
     errors = payload.get("errors") or []
     if isinstance(errors, list) and errors:
         return "inventory_errors"
-    if payload.get("complete") is False or payload.get("partial") is True:
+    if payload.get("complete") is not True or payload.get("partial") is True:
         return "inventory_incomplete"
     return None
 
@@ -62,13 +62,20 @@ def may_chain_pr_remediation(
             "open_issues": open_issue_count,
             "reason": "inventory_incomplete",
         }
-    if created_prs > 0:
+    if created_prs > 0 and (open_issue_count == 0 or leftover_only):
         return {
             "chain": True,
             "status": "CHAIN_PR_REMEDIATION",
             "open_issues": open_issue_count,
             "reason": "created_prs_ready",
             "leftovers_reported": True,
+        }
+    if created_prs > 0 and open_issue_count > 0 and not leftover_only:
+        return {
+            "chain": False,
+            "status": "BLOCKED_OPEN_ISSUES",
+            "open_issues": open_issue_count,
+            "reason": "automatable_issues_remain",
         }
     if open_issue_count == 0:
         return {
@@ -106,7 +113,7 @@ def _count_from_issues_json(path: Path) -> tuple[int, dict]:
         if isinstance(issues, list):
             return len(issues), payload
     if isinstance(payload, list):
-        return len(payload), {"issues": payload, "complete": True, "errors": []}
+        raise SystemExit("BLOCKED: inventory_incomplete")
     raise SystemExit("BLOCKED: cannot read open issue count from issues JSON")
 
 
@@ -135,6 +142,18 @@ def main() -> int:
     payload: dict = {}
     if args.open_issues is None and not args.issues:
         raise SystemExit("BLOCKED: provide --open-issues or --issues")
+    if args.open_issues is not None and not args.issues:
+        print(
+            json.dumps(
+                {
+                    "chain": False,
+                    "status": "PARTIAL_INVENTORY",
+                    "open_issues": args.open_issues,
+                    "reason": "inventory_incomplete",
+                }
+            )
+        )
+        return 2
     if args.open_issues is not None:
         count = args.open_issues
         complete = True
@@ -157,7 +176,7 @@ def main() -> int:
                 )
             )
             return 2
-        complete = payload.get("complete", True) is not False and not payload.get("partial")
+        complete = payload.get("complete") is True and payload.get("partial") is not True
         errors = list(payload.get("errors") or [])
         leftover_only = args.leftover_only or leftover_only_from_payload(payload)
     decision = may_chain_pr_remediation(

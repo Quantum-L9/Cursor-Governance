@@ -117,13 +117,19 @@ def credential_exposure(title: str, body: str = "", labels: list[str] | None = N
     return bool(_CREDENTIAL_EXPOSURE.search(blob))
 
 
+def _has_severity_token(text: str, tokens: tuple[str, ...]) -> bool:
+    return any(
+        re.search(rf"(?<![A-Za-z0-9]){re.escape(token)}(?![A-Za-z0-9])", text) for token in tokens
+    )
+
+
 def _severity(labels: list[str], title: str, body: str = "") -> str:
     joined = " ".join(labels).lower() + " " + (title or "").lower()
-    if any(x in joined for x in ("critical", "sev1", "p0")):
+    if _has_severity_token(joined, ("critical", "sev1", "p0")):
         return "critical"
-    if any(x in joined for x in ("high", "sev2", "p1", "blocker", "blocking")):
+    if _has_severity_token(joined, ("high", "sev2", "p1", "blocker", "blocking")):
         return "high"
-    if any(x in joined for x in ("medium", "sev3", "p2")):
+    if _has_severity_token(joined, ("medium", "sev3", "p2")):
         return "medium"
     if not labels and credential_exposure(title, body, labels):
         return "critical"

@@ -17,13 +17,15 @@ run `make pr`.” Use `scripts/pr_landing.py`.
 
 After local verify, in the **owning** repo:
 
-1. **Belong on an existing open PR** — same repository, and the open PR names
-   that issue by exact identity with a number boundary (`Fixes #n`,
-   `Fixes owner/repo#n`, `owner/repo#n`, or the issue URL). `#5` must not
-   match `#50`. A closing keyword for another issue must not match a bare
-   mention of this issue. File overlap may support an identity match and
-   must not create one. Commit and `git push` onto **that** branch. Do not
-   open a sibling PR. This is remediator-publish, not a second `make pr`.
+1. **Belong on an existing open PR** — same repository, and the open PR
+   closes that issue by exact identity with a number boundary (`Fixes #n`
+   on a PR whose repository is known, or `Fixes owner/repo#n`). A bare
+   `owner/repo#n` mention does not match. `#5` must not match `#50`. A
+   closing keyword for another issue must not match a mention of this
+   issue. `Fixes #n` does not match when the pull request repository is
+   unknown. File overlap may support an identity match and must not create
+   one. Commit and `git push` onto **that** branch. Do not open a sibling
+   PR. This is remediator-publish, not a second `make pr`.
 2. **Otherwise** — open a **new PR against `origin/main`**. `PR_STACK=auto`
    remains an explicit opt-in. `PR_REMEDIATE=0 make pr`. PR body lists
    `Fixes #n` / `Fixes owner/repo#n` for every issue in the cluster. Trailer:
