@@ -102,7 +102,7 @@ jobs:
           - bundle: pr_audit
             profile: l9.projection/pr-audit@1
           - bundle: auditor_execution
-            profile: l9.projection/auditor-execution@1
+            profile: l9.projection/auditor-execution@2
           - bundle: domain_architecture
             profile: l9.projection/architecture@1
           - bundle: domain_governance

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Auditor mode — opt-in, session-bound binding of the auditor execution and PR-audit projections.
 
-Binds l9.projection/auditor-execution@1 (Quantum-L9/.github v3.46.0, ADR-043: the invariants,
-contracts and authority model that govern an independent audit, including L9-AUDIT-001 and
-l9.contract/independent-audit@1) through governance/authority-bindings/auditor-execution.yaml,
+Binds l9.projection/auditor-execution@2 (Quantum-L9/.github v3.55.0, ADR-046, successor of the
+ADR-043 @1: the invariants, contracts and authority model that govern an independent audit,
+including L9-AUDIT-001 and l9.contract/independent-audit@1) through
+governance/authority-bindings/auditor-execution.yaml,
 and l9.projection/pr-audit@1 through its existing binding
 skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml. Each is judged by the
 verifier its binding declares. It invokes no skill and grants no permission.
@@ -17,8 +18,11 @@ reader (ops/scripts/coding_projection_status.py) reads one fixed binding, the co
 Run through ``projection_mode.run_verifier`` it therefore returned the coding agent's verdict
 for the auditor binding: a wrong auditor digest was still ADMITTED_AND_CURRENT (scu-2026-12
 G1). ``verify`` below runs that same classifier pointed at the binding it is asked about, and a
-verdict naming any other profile is BLOCKED. projection_mode.py itself stays unchanged (its
-byte-identity is guarded by test_projection_mode_reuse.py and test_lcto_pec_mode.py).
+verdict naming any other profile is BLOCKED. The rebind to @2 keeps that protection unchanged:
+``held_to_its_profile`` compares against the binding's own ``upstream.profile_ref``, so a verdict
+for @1, for the coding agent's profile or for any other ref is still BLOCKED.
+projection_mode.py itself stays unchanged (its byte-identity is guarded by
+test_projection_mode_reuse.py and test_lcto_pec_mode.py).
 
 Commands: on | off | status. Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE.
 """
@@ -204,7 +208,7 @@ def bundle_digests(ref: str, contract_path: Path | None, mode: ProjectionMode) -
     this runs the binding's verifier has already judged the bundle ADMITTED_AND_CURRENT.
 
     ``composition`` is None for a profile Quantum-L9/.github composes no view of (for example
-    l9.projection/auditor-execution@1, which has no entry in semantics/composition_profiles.yaml).
+    l9.projection/auditor-execution@2, which has no entry in semantics/composition_profiles.yaml).
     """
     contract = yaml.safe_load((contract_path or mode.contract).read_text(encoding="utf-8"))
     (entry,) = [p for p in contract["selection"]["projections"] if p["ref"] == ref]

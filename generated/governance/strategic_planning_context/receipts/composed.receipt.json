@@ -43,57 +43,57 @@
   },
   "inputs": [
     {
-      "digest": "sha256:1b9b4303c69118204dc005d09bbe5dd0e4b01042797483e8e9ed5c343dd5ae86",
+      "digest": "sha256:699f9763f1a86b86a8844febafdc989d2e0c15ad3fed93b100eede79c70365a2",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/invariants@1"
     },
     {
-      "digest": "sha256:22fe63f1bc22bc71545174d185822d1d28a2d670a911dada08d41eb848dc1979",
+      "digest": "sha256:b4eba6b40dc74b400b6a678d29558e3c6c096552ce5309761ad815f8a8d02f3d",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/contracts@1"
     },
     {
-      "digest": "sha256:4e473013d3e3d0f01404b70fa18d52fe318ebaf2ffcb3c1d70bccaf86c5c0331",
+      "digest": "sha256:d3ea41d5eb9f7fd531e39849278fe7fb18de1ca3c582c9abcadfb5418a8907d1",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/authority-model@1"
     },
     {
-      "digest": "sha256:56e41495990548305eabc8b292764cef534f7f7acb228532604b8e0b6b3762c4",
+      "digest": "sha256:d83ce38f4f77add5ef701380690178a88984f799cd7ce7c084e5b4fc2baa7b2c",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-cognition-model@1"
     },
     {
-      "digest": "sha256:bca3fb2608eb72e1fa2c40bb7ed54bfbdbde6c5988757e11221e58d28d7b8c2e",
+      "digest": "sha256:300d04766a9da8673a0a2e25c4976416cd3fe4950ca7d30bb2d5e2933bfb13ea",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-model@1"
     },
     {
-      "digest": "sha256:016bb32e7804cfc397a56428b673f62511c7f4308f5f5ec99493e78e35fdbf05",
+      "digest": "sha256:23c6d1d0a91d096a5e5c4abdacc6e29e16db0c2c92a134ee26cb6dd56e94f306",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-graph-schema@1"
     },
     {
-      "digest": "sha256:f3d14194859688f19b11f3bceec4dced588fc76c2245dd3905a418edee3f3dad",
+      "digest": "sha256:deea054cc255358db38426386546688df0b7bbc6675da7ce99dd6609bd232b8e",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/affected-strategic-closure-schema@1"
     },
     {
-      "digest": "sha256:2a33208a8b71e4660b9c8c7c67b86006d7c60685567a18d13f70512bdada2f17",
+      "digest": "sha256:337007d7f0b51a46698c8e16ed4b760c391906b2b1c220b60a0230d4aa8894d4",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-planning-episode-schema@1"
     },
     {
-      "digest": "sha256:23442e7952ba453b50f6ebf497386f9b2b63f0c87bcc29ebb1d53914782eaa22",
+      "digest": "sha256:07a72b249e0db30d2f8ec4110bc8494b8c83846f09bf5679e278e57d1cdd7428",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-revision-candidate-schema@1"
     }
   ],
   "operation": "composition",
   "output": {
-    "digest": "sha256:a8e33ade5a701ff2b8349d16372f885ef3a892584e602e20a3e9c47752cf79c5",
+    "digest": "sha256:c8a9785aba58055fa713f69ffe3c239d0c6443c873914fc460efea23269c565f",
     "ref": "l9.compose/strategic-planning-context@2#l9.projection/strategic-planning-context@2"
   },
   "producer_identity": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "profile": {
     "digest": "sha256:933c3c33724ddeacd97bd7abe1c2a5444b4635a4656cd91c0901cf6cf430cf43",
     "ref": "l9.compose/strategic-planning-context@2"
   },
-  "receipt_digest": "sha256:3a3031d9b8e41255e1521ad4534137da39e6eb4a82512f2e6fd0cbe49a3e4525",
-  "receipt_identity": "l9.receipt-instance/1ce7afc913d3d84f086fc6ea84e901ed115db9c0e9482c7b44bc446d7baf503e",
+  "receipt_digest": "sha256:bb98de29bd5324d3100275083fbf430b4bc1e0c7a145d60ebd17060e5d72965f",
+  "receipt_identity": "l9.receipt-instance/20ba77047dba4ae7c28cd91803e3b3da6f83bc3c354ae8e4b633fea3cb60780a",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -139,7 +139,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:f3d14194859688f19b11f3bceec4dced588fc76c2245dd3905a418edee3f3dad",
+            "digest": "sha256:deea054cc255358db38426386546688df0b7bbc6675da7ce99dd6609bd232b8e",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -211,7 +211,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:4e473013d3e3d0f01404b70fa18d52fe318ebaf2ffcb3c1d70bccaf86c5c0331",
+            "digest": "sha256:d3ea41d5eb9f7fd531e39849278fe7fb18de1ca3c582c9abcadfb5418a8907d1",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -283,7 +283,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:22fe63f1bc22bc71545174d185822d1d28a2d670a911dada08d41eb848dc1979",
+            "digest": "sha256:b4eba6b40dc74b400b6a678d29558e3c6c096552ce5309761ad815f8a8d02f3d",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -355,7 +355,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:1b9b4303c69118204dc005d09bbe5dd0e4b01042797483e8e9ed5c343dd5ae86",
+            "digest": "sha256:699f9763f1a86b86a8844febafdc989d2e0c15ad3fed93b100eede79c70365a2",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -427,7 +427,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:56e41495990548305eabc8b292764cef534f7f7acb228532604b8e0b6b3762c4",
+            "digest": "sha256:d83ce38f4f77add5ef701380690178a88984f799cd7ce7c084e5b4fc2baa7b2c",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -499,7 +499,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:016bb32e7804cfc397a56428b673f62511c7f4308f5f5ec99493e78e35fdbf05",
+            "digest": "sha256:23c6d1d0a91d096a5e5c4abdacc6e29e16db0c2c92a134ee26cb6dd56e94f306",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -571,7 +571,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:bca3fb2608eb72e1fa2c40bb7ed54bfbdbde6c5988757e11221e58d28d7b8c2e",
+            "digest": "sha256:300d04766a9da8673a0a2e25c4976416cd3fe4950ca7d30bb2d5e2933bfb13ea",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -643,7 +643,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:23442e7952ba453b50f6ebf497386f9b2b63f0c87bcc29ebb1d53914782eaa22",
+            "digest": "sha256:07a72b249e0db30d2f8ec4110bc8494b8c83846f09bf5679e278e57d1cdd7428",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -715,7 +715,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:2a33208a8b71e4660b9c8c7c67b86006d7c60685567a18d13f70512bdada2f17",
+            "digest": "sha256:337007d7f0b51a46698c8e16ed4b760c391906b2b1c220b60a0230d4aa8894d4",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -769,7 +769,7 @@
         "status": "pass"
       },
       "composition_digest": {
-        "digest": "sha256:a8e33ade5a701ff2b8349d16372f885ef3a892584e602e20a3e9c47752cf79c5",
+        "digest": "sha256:c8a9785aba58055fa713f69ffe3c239d0c6443c873914fc460efea23269c565f",
         "status": "pass"
       },
       "composition_equivalence": {
@@ -781,7 +781,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:84a8c0f16abad863bc9b516bf7a0343457cb875b6cc9c8d4d5fefd529754d815",
+        "content_digest": "sha256:73f16a2f5ff21a2e3c89662154c1f21b3024e0c88d0ea91a8409641d8444877d",
         "path": "composed/l9.compose_strategic-planning-context_2_l9.projection_strategic-planning-context_2.composed.json",
         "status": "pass"
       },
@@ -817,7 +817,8 @@
         "status": "pass"
       }
     },
+    "independent_check": "verify-projection",
     "unresolved_criteria": [],
-    "verification_mode": "independent_reresolution_from_governing_authority"
+    "verification_mode": "producer_reresolution_from_governing_authority"
   }
 }

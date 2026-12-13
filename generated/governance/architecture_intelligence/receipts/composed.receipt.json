@@ -43,117 +43,117 @@
   },
   "inputs": [
     {
-      "digest": "sha256:6b23c42313defdf34305ea3b1aa8351128e663065e539b48d617fc96fe464aff",
+      "digest": "sha256:87a3213546b05b8a6158d5fdda95e46e6f0312a8534cc4b0fbaab81366cfe698",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/vocabulary@1"
     },
     {
-      "digest": "sha256:1f524dd6c73307e5fc6daa36acb332174288595eafa201cd1e1affeffeccd3c7",
+      "digest": "sha256:95a07be0444bafcaf34c45c5d27a468fddc74be6fdd7cd1c05cb0f050b177a95",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/invariants@1"
     },
     {
-      "digest": "sha256:ae9a091edbae1bf1ac8111b8c25106996d2a4b3205c4a5c812d950a3a96bd7e4",
+      "digest": "sha256:f586a859a2c60b7f8dda6c802557ca35cb7dd405d5c66b7d04259f045145dcd8",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/contracts@1"
     },
     {
-      "digest": "sha256:66518a580d43e62828540744ef727600ddb8995a3842306f4dc08bae911ae6be",
+      "digest": "sha256:34790273503384272b7f5b2f70e76fe62c20544cddf05bb55ebb95ae0465aeef",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/requirement-model@1"
     },
     {
-      "digest": "sha256:ec1804cc6e3dc6acef4a05306e34d3401ba0180b75620c63de425d4a907d6cc8",
+      "digest": "sha256:bfaaf7c6be84f3b0766f03bdbdc8440de3f194ed1a919027625bd4fd9cae0217",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/resolution-model@1"
     },
     {
-      "digest": "sha256:f44b8fee5de908bbe87b9609611ec00b50760dcf81ec5ededf0c43f7883eca2f",
+      "digest": "sha256:ff3768d709bedeee709335ab5c20466cdcd2220598bb47ccd12611e7f51acce5",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/architecture-rules@1"
     },
     {
-      "digest": "sha256:db25be5a40dab77ad9363e6a5f53790a87d7fa2d84101ab2052dde2ef594be8b",
+      "digest": "sha256:b68abb4030d331adb09910607e7606f6806ebb1c57abb4d01690279dacf24075",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/product-topology-schema@1"
     },
     {
-      "digest": "sha256:ead30862618221ff4f54a9c11c606044c87451a41f6e8b00bc55c73a32fa641c",
+      "digest": "sha256:670d20cf74880938b636a6a5ba44a0659024b7053ad66b1bd4ebb468f88e2308",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/product-kinds@1"
     },
     {
-      "digest": "sha256:961bf798167f4d350f789c9cac6a717b5aad53642e54e1366a6cbbb43cea9f49",
+      "digest": "sha256:466b9d6c7de7e566952ec3e70cb14d0ef95150a70bc0ebb6882c82b44f349290",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/node-archetypes@1"
     },
     {
-      "digest": "sha256:871ca961823ba3a594c4d922a26398e3dc9280af0fdc216e1d5a49a7403c27ab",
+      "digest": "sha256:1302c6f7b66584086700124c3cb4e0799d9f33b4bcdfe1bbb56ce09222f0dc4d",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/dependency-archetypes@1"
     },
     {
-      "digest": "sha256:c7d1b163582a4c119b0fd9038cadbcc381f88d5c4774fca2cdf2643ae8b853a8",
+      "digest": "sha256:a335b560407cbfa7f83acf1b3bb9d3a734c1cb5f291e91f9c24700511842d82e",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/identity-model@1"
     },
     {
-      "digest": "sha256:beba80ccf6d8ddfc716ec4b49e96575f4d5b3b6461c00a7243eb8dae4c8692eb",
+      "digest": "sha256:3f41d3d894fb6bdbcb143d1208e310e0c6f5fa1e652deb628e7a87249eb79f9f",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/architecture-patterns@1"
     },
     {
-      "digest": "sha256:4c577377baaab8a3a24ada94c1f0684d1b27ef198720d32d871bf2ad822268ad",
+      "digest": "sha256:0c13e6d5bd5574abd9bba6c9468b556b34c80d2ca5aba2af6bf16b9a58ed2a35",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/port-catalog@1"
     },
     {
-      "digest": "sha256:a5d5366b1a695e40ef8f877f4c109e7be21f062645d0c1d74b1790240d9f8f4d",
+      "digest": "sha256:406dd8493c784760de8010411f78455ece778e8e75febb3f3d3fc3f6c296f09b",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/capabilities@1"
     },
     {
-      "digest": "sha256:5d7a07fb8cdfe5f7915f7ab0ca5e161b3c5292c09741ab26bc5b9ab9f87f6b49",
+      "digest": "sha256:6c8f6d1a12571ac6ec1a1a01ae343cf05147f86b6c29359bdde0b938cafa7466",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/capability-resolution@1"
     },
     {
-      "digest": "sha256:92c9a75b17d24cc778170d30c1a86d5c4599cba73005f9a5f920ddc9c80ceb47",
+      "digest": "sha256:4ce0337aaca9f64401db2e974aa77c4b128426a297be4e2e890cacb14022b229",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/technology-profiles@1"
     },
     {
-      "digest": "sha256:bb6e4cb7e90a077355fe9b09341025e13204b19f26016d284484f3b87e20a5d0",
+      "digest": "sha256:138507dc493bb22ac196e437aa6649175278066520849f08c92d1afbb745f297",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/technology-capabilities@1"
     },
     {
-      "digest": "sha256:76d7434651c5958f2bb1c0a71ef916d6c6172f3c354443c7077616b26d1a1d2a",
+      "digest": "sha256:e0ac27a15c2e511f4511d08f756610dc68a1893bb38774f7f0a352c5a3f246eb",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/binding-catalog@1"
     },
     {
-      "digest": "sha256:f90c9ec5165ff4fe366e539133b09ab7c1587d869cd1893eda170cadf3b62ebd",
+      "digest": "sha256:a3bcb07e1db4772021fb88c6a32893adba2ebb903f675355d04eefb5a69d78e1",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/repository-registry@1"
     },
     {
-      "digest": "sha256:0c4b1f22d3a231660070fe50eff55f18c4522d38ae031203cbfce18249d6b107",
+      "digest": "sha256:6c9cbe391997e6c79f90fc82c0e66497946425dd6e6bf4cd996419a6e29dccf7",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/artifact-model@1"
     },
     {
-      "digest": "sha256:274ab95b8ed819c2e48dcd637f5761bbf042012cf586c9723300800c107e8903",
+      "digest": "sha256:71e947bc1878a4051cd65251324faec4c6d0c007a755516c1cbd0cb74d9d0a89",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/product-manifest-schema@1"
     },
     {
-      "digest": "sha256:025048f1df36ce7da09d1d6c9e6eeb6c7648525319329a19ca07bef51f112395",
+      "digest": "sha256:7bb517d21eeb296290a678d79a1d691485a9e6801af7e75f6e9885c83632bb67",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/authority-model@1"
     },
     {
-      "digest": "sha256:b4417d31df2c188449df4cd67a75fa91822550b5eb7693162fc4059b6060ee4e",
+      "digest": "sha256:3030efac98762cf0b799b4134ffe2842c837ee482468b5bb8bb8f8f09d2ca803",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/lifecycle@1"
     },
     {
-      "digest": "sha256:be62c5fe3de4c173b9723d24d18058677bc1a63ed3f7b0a09f2cb1e5829f59ad",
+      "digest": "sha256:2dfe5915f4d8340c9350673a6796e1929c16d63e798005f23453565ff4e8c3bf",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/semantic-dependency-model@1"
     }
   ],
   "operation": "composition",
   "output": {
-    "digest": "sha256:2f7e32e3a65b7a84f97fd324093ad4128fe779e5b27b7da69491673f3750c70a",
+    "digest": "sha256:c241212cc17df7092a9c7fc446568f4080f235e537bb93afb1088e49fe11833c",
     "ref": "l9.compose/architecture-intelligence@1#l9.projection/architecture-intelligence@1"
   },
   "producer_identity": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
     "ref": "l9.compose/architecture-intelligence@1"
   },
-  "receipt_digest": "sha256:044b01558a24deb1d11687f1160b8b8217326ed8e6b78ff05d9ea0379b7f9c03",
-  "receipt_identity": "l9.receipt-instance/005c438066ca207d14962d2aacdcd11cd682e7bcf1dd432d5f585ed6e2370fe1",
+  "receipt_digest": "sha256:df95d64a95240a142b6416016d6fa1b70394dfd417140637a740b37be2a35de2",
+  "receipt_identity": "l9.receipt-instance/43b3a86e1094c9fe2c64cc06b035b9fac92f12d2d0a7ad5cabf4f796b7f7aa41",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -199,7 +199,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:beba80ccf6d8ddfc716ec4b49e96575f4d5b3b6461c00a7243eb8dae4c8692eb",
+            "digest": "sha256:3f41d3d894fb6bdbcb143d1208e310e0c6f5fa1e652deb628e7a87249eb79f9f",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -271,7 +271,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:f44b8fee5de908bbe87b9609611ec00b50760dcf81ec5ededf0c43f7883eca2f",
+            "digest": "sha256:ff3768d709bedeee709335ab5c20466cdcd2220598bb47ccd12611e7f51acce5",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -343,7 +343,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:0c4b1f22d3a231660070fe50eff55f18c4522d38ae031203cbfce18249d6b107",
+            "digest": "sha256:6c9cbe391997e6c79f90fc82c0e66497946425dd6e6bf4cd996419a6e29dccf7",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -415,7 +415,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:025048f1df36ce7da09d1d6c9e6eeb6c7648525319329a19ca07bef51f112395",
+            "digest": "sha256:7bb517d21eeb296290a678d79a1d691485a9e6801af7e75f6e9885c83632bb67",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -487,7 +487,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:76d7434651c5958f2bb1c0a71ef916d6c6172f3c354443c7077616b26d1a1d2a",
+            "digest": "sha256:e0ac27a15c2e511f4511d08f756610dc68a1893bb38774f7f0a352c5a3f246eb",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -559,7 +559,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:a5d5366b1a695e40ef8f877f4c109e7be21f062645d0c1d74b1790240d9f8f4d",
+            "digest": "sha256:406dd8493c784760de8010411f78455ece778e8e75febb3f3d3fc3f6c296f09b",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -631,7 +631,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:5d7a07fb8cdfe5f7915f7ab0ca5e161b3c5292c09741ab26bc5b9ab9f87f6b49",
+            "digest": "sha256:6c8f6d1a12571ac6ec1a1a01ae343cf05147f86b6c29359bdde0b938cafa7466",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -703,7 +703,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:ae9a091edbae1bf1ac8111b8c25106996d2a4b3205c4a5c812d950a3a96bd7e4",
+            "digest": "sha256:f586a859a2c60b7f8dda6c802557ca35cb7dd405d5c66b7d04259f045145dcd8",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -775,7 +775,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:871ca961823ba3a594c4d922a26398e3dc9280af0fdc216e1d5a49a7403c27ab",
+            "digest": "sha256:1302c6f7b66584086700124c3cb4e0799d9f33b4bcdfe1bbb56ce09222f0dc4d",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -847,7 +847,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:c7d1b163582a4c119b0fd9038cadbcc381f88d5c4774fca2cdf2643ae8b853a8",
+            "digest": "sha256:a335b560407cbfa7f83acf1b3bb9d3a734c1cb5f291e91f9c24700511842d82e",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -919,7 +919,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:1f524dd6c73307e5fc6daa36acb332174288595eafa201cd1e1affeffeccd3c7",
+            "digest": "sha256:95a07be0444bafcaf34c45c5d27a468fddc74be6fdd7cd1c05cb0f050b177a95",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -991,7 +991,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:b4417d31df2c188449df4cd67a75fa91822550b5eb7693162fc4059b6060ee4e",
+            "digest": "sha256:3030efac98762cf0b799b4134ffe2842c837ee482468b5bb8bb8f8f09d2ca803",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1063,7 +1063,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:961bf798167f4d350f789c9cac6a717b5aad53642e54e1366a6cbbb43cea9f49",
+            "digest": "sha256:466b9d6c7de7e566952ec3e70cb14d0ef95150a70bc0ebb6882c82b44f349290",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1135,7 +1135,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:4c577377baaab8a3a24ada94c1f0684d1b27ef198720d32d871bf2ad822268ad",
+            "digest": "sha256:0c13e6d5bd5574abd9bba6c9468b556b34c80d2ca5aba2af6bf16b9a58ed2a35",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1207,7 +1207,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:ead30862618221ff4f54a9c11c606044c87451a41f6e8b00bc55c73a32fa641c",
+            "digest": "sha256:670d20cf74880938b636a6a5ba44a0659024b7053ad66b1bd4ebb468f88e2308",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1279,7 +1279,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:274ab95b8ed819c2e48dcd637f5761bbf042012cf586c9723300800c107e8903",
+            "digest": "sha256:71e947bc1878a4051cd65251324faec4c6d0c007a755516c1cbd0cb74d9d0a89",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1351,7 +1351,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:db25be5a40dab77ad9363e6a5f53790a87d7fa2d84101ab2052dde2ef594be8b",
+            "digest": "sha256:b68abb4030d331adb09910607e7606f6806ebb1c57abb4d01690279dacf24075",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1423,7 +1423,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:f90c9ec5165ff4fe366e539133b09ab7c1587d869cd1893eda170cadf3b62ebd",
+            "digest": "sha256:a3bcb07e1db4772021fb88c6a32893adba2ebb903f675355d04eefb5a69d78e1",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1495,7 +1495,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:66518a580d43e62828540744ef727600ddb8995a3842306f4dc08bae911ae6be",
+            "digest": "sha256:34790273503384272b7f5b2f70e76fe62c20544cddf05bb55ebb95ae0465aeef",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1567,7 +1567,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:ec1804cc6e3dc6acef4a05306e34d3401ba0180b75620c63de425d4a907d6cc8",
+            "digest": "sha256:bfaaf7c6be84f3b0766f03bdbdc8440de3f194ed1a919027625bd4fd9cae0217",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1639,7 +1639,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:be62c5fe3de4c173b9723d24d18058677bc1a63ed3f7b0a09f2cb1e5829f59ad",
+            "digest": "sha256:2dfe5915f4d8340c9350673a6796e1929c16d63e798005f23453565ff4e8c3bf",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1711,7 +1711,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:bb6e4cb7e90a077355fe9b09341025e13204b19f26016d284484f3b87e20a5d0",
+            "digest": "sha256:138507dc493bb22ac196e437aa6649175278066520849f08c92d1afbb745f297",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1783,7 +1783,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:92c9a75b17d24cc778170d30c1a86d5c4599cba73005f9a5f920ddc9c80ceb47",
+            "digest": "sha256:4ce0337aaca9f64401db2e974aa77c4b128426a297be4e2e890cacb14022b229",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1855,7 +1855,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:6b23c42313defdf34305ea3b1aa8351128e663065e539b48d617fc96fe464aff",
+            "digest": "sha256:87a3213546b05b8a6158d5fdda95e46e6f0312a8534cc4b0fbaab81366cfe698",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1924,7 +1924,7 @@
         "status": "pass"
       },
       "composition_digest": {
-        "digest": "sha256:2f7e32e3a65b7a84f97fd324093ad4128fe779e5b27b7da69491673f3750c70a",
+        "digest": "sha256:c241212cc17df7092a9c7fc446568f4080f235e537bb93afb1088e49fe11833c",
         "status": "pass"
       },
       "composition_equivalence": {
@@ -1936,7 +1936,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:536072a9a2b6bef418aeaaa264a56a3e4b71600ee7b85a0a98efeaeabd537515",
+        "content_digest": "sha256:2088cd1cea69cf2395409a7eb7f93a12b0e8e2f15f39a444a304b3fcf58c81c1",
         "path": "composed/l9.compose_architecture-intelligence_1_l9.projection_architecture-intelligence_1.composed.json",
         "status": "pass"
       },
@@ -1958,7 +1958,8 @@
         "status": "pass"
       }
     },
+    "independent_check": "verify-projection",
     "unresolved_criteria": [],
-    "verification_mode": "independent_reresolution_from_governing_authority"
+    "verification_mode": "producer_reresolution_from_governing_authority"
   }
 }

@@ -11,7 +11,8 @@ Encodes, at the admitted ``Quantum-L9/.github`` head:
    table, the trusted-replay matrix and the human tables name ``@2`` with the admitted digests.
 3. The two ``@2`` admission records are the owner's (ADR-043 shape, ``decision: admit``, one
    40-hex ``admitted_revision``), never a placeholder.
-4. Every produced bundle lock pins that admitted revision, compiler ``eeac5d28`` 0.10.0, and its
+4. Every produced bundle lock pins that admitted revision, one compiler (``5226b027`` 0.20.0
+   since AUDITOR-REBIND-REPIN; ``eeac5d28`` 0.10.0 before), and its
    own bytes, for all 14 bundles (master ruling: architecture_intelligence included, none
    excluded, none left STALE).
 5. A stale or mismatched digest, an un-admitted record, and a MODE/binding ref mismatch each
@@ -46,8 +47,11 @@ COMPOSE_V2 = "l9.compose/contracts-conformance@2"
 V1_DIGEST = "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312"
 V2_DIGEST = "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df"
 COMPOSE_V2_DIGEST = "sha256:a7f9598045a7e04e053f33bdf6f312f0ec46afe382ed5f72860cf70d588387ce"
-COMPILER_REVISION = "eeac5d28f9f1a44e72287190b9087d06aeb4d574"
-COMPILER_VERSION = "0.10.0"
+# AUDITOR-REBIND-REPIN (2026-12-13): every bundle re-produced at compiler 5226b027 (0.20.0,
+# l9-semantic-compiler-engine#176), the revision auditor-execution@2 needs; semantic payloads are
+# byte-identical to the eeac5d28 output, only the embedded producer identity and its digests move.
+COMPILER_REVISION = "5226b027546ae3b4693d594421e7fb53ed506583"
+COMPILER_VERSION = "0.20.0"
 EXCLUDED_PROFILE = "l9.projection/architecture-intelligence@1"  # the spec once excluded it
 BINDING = REPO / "governance/projection-bindings/contracts-conformance.yaml"
 THIS_FILE = "tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py"
@@ -251,14 +255,16 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
     """Master ruling (2026-12-01): G28 re-produces every bundle, architecture_intelligence included.
 
     Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires; v3.59.0 (ADR-051)
-    added autonomy@1 beside technical-coordination@3.
+    added autonomy@1 beside technical-coordination@3. AUD-SUCC-BIND replaced auditor-execution@1
+    with its successor @2 in the same output directory, so that does not change the count.
     """
     driver = _driver()
     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
     produced = _produced()
     assert len(produced) == 16, sorted(produced)
     assert "l9.projection/autonomy@1" in produced
-    assert "l9.projection/auditor-execution@1" in produced
+    assert "l9.projection/auditor-execution@2" in produced
+    assert "l9.projection/auditor-execution@1" not in produced
     assert EXCLUDED_PROFILE in produced
     on_disk = {p.parent.name for p in (REPO / "generated/governance").glob("*/bundle.lock.json")}
     assert on_disk == {d.name for d in produced.values()}, sorted(on_disk)
@@ -291,6 +297,12 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
 # that admission with unchanged profile and compose digests; its binding holds both records.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
+    # AUDITOR-REBIND-REPIN: auditor-execution@2 is the successor the owner admitted in v3.55.0
+    # (ADR-046, Quantum-L9/.github#349 merged at 88f6f96c); its binding records that admission.
+    "l9.projection/auditor-execution@2": (
+        "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "governance/authority-bindings/auditor-execution.yaml",
+    ),
     "l9.projection/evidence-provenance@1": (
         "a30491ef6619ab0b2d629d494e86c475b3e0ff59",
         "governance/projection-bindings/evidence-provenance.yaml",

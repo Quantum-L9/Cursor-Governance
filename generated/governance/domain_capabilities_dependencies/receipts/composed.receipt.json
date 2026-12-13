@@ -43,45 +43,45 @@
   },
   "inputs": [
     {
-      "digest": "sha256:fb3bcc2aacd43c2f364f158d09b7c73123223170c6b52289ce93c24f5924f55b",
+      "digest": "sha256:cc43dfae68a6edf98a550f78cb81f92baee3e690652fbc325370749d333866c3",
       "ref": "l9.projection/capabilities-dependencies@1#l9.source/capabilities@1"
     },
     {
-      "digest": "sha256:d265a903045de6f59d84239a9817054971ed81f32039c12cc762b5dbb8823a51",
+      "digest": "sha256:238c8740ee4daff9ffb208cab09dc049082d489a124d8c64a627d2347bc640cc",
       "ref": "l9.projection/capabilities-dependencies@1#l9.source/capability-resolution@1"
     },
     {
-      "digest": "sha256:c31d74f86083399c345a1a3662dce7351c4d4775a6951b22e46c7126ac239bc3",
+      "digest": "sha256:d51f916274395bc9614c51165f2dc21a9f95a15761b2bfd8ca98f1610c01510a",
       "ref": "l9.projection/capabilities-dependencies@1#l9.source/semantic-dependency-model@1"
     },
     {
-      "digest": "sha256:6cb66a6e557a568f55de2862c06eb079b70773a0f05ebb1d7053c9c851220497",
+      "digest": "sha256:e7cab7fc4c1ec426e991fa9b2b3495132779017099612d787a1bf128302d3725",
       "ref": "l9.projection/capabilities-dependencies@1#l9.source/dependency-archetypes@1"
     },
     {
-      "digest": "sha256:0888bbf444c8cf9415ed9911e494eae0dd5842838fb6c80e4c7ffc2df49895dc",
+      "digest": "sha256:4fa6e42634af1849f053525572c67d5fd45c9ab23cef27502e15f346d821ec7d",
       "ref": "l9.projection/capabilities-dependencies@1#l9.source/invariants@1"
     },
     {
-      "digest": "sha256:68ffa9aa7988599ab5ec6fc108b2aab82426332aa1ba6bf2afaa9ced1700bc4d",
+      "digest": "sha256:b2e985eb522c9141d22baccb06fae5d7535288e39e822bd5f4fd019f6f51cc16",
       "ref": "l9.projection/capabilities-dependencies@1#l9.source/contracts@1"
     }
   ],
   "operation": "composition",
   "output": {
-    "digest": "sha256:15557ed645cd6dce238d19b0326b772df9fb57777a3780574277910cdba91be7",
+    "digest": "sha256:e6e0520fd020e679aae59bff7081611f48a17837e5d02e4bcabfef3c5e2d5e7a",
     "ref": "l9.compose/capabilities-dependencies@1#l9.projection/capabilities-dependencies@1"
   },
   "producer_identity": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "profile": {
     "digest": "sha256:9a7a9d953896b69a0d670b5cd9dcf22190a5d602af330f110c15011efab6b0e3",
     "ref": "l9.compose/capabilities-dependencies@1"
   },
-  "receipt_digest": "sha256:2564daefc057c2a0111eec7a982cbf5b30f4e0f41f387da833a8895201d46b8e",
-  "receipt_identity": "l9.receipt-instance/673041309f18f7dd248c46dded6154f94b9b2205c9fa4d9b0dddd42e79fe5e9c",
+  "receipt_digest": "sha256:0cd98a9dc9bf2abe3678581af66c32ebd11d5c2d9bc85101561700f1e8cb4b7a",
+  "receipt_identity": "l9.receipt-instance/d4122e0ffd6a4f52acd1c430650a0c998b3b4b69736d6eb3506d7c381a49428b",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -137,7 +137,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:fb3bcc2aacd43c2f364f158d09b7c73123223170c6b52289ce93c24f5924f55b",
+            "digest": "sha256:cc43dfae68a6edf98a550f78cb81f92baee3e690652fbc325370749d333866c3",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -211,7 +211,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:d265a903045de6f59d84239a9817054971ed81f32039c12cc762b5dbb8823a51",
+            "digest": "sha256:238c8740ee4daff9ffb208cab09dc049082d489a124d8c64a627d2347bc640cc",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -285,7 +285,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:68ffa9aa7988599ab5ec6fc108b2aab82426332aa1ba6bf2afaa9ced1700bc4d",
+            "digest": "sha256:b2e985eb522c9141d22baccb06fae5d7535288e39e822bd5f4fd019f6f51cc16",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -359,7 +359,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:6cb66a6e557a568f55de2862c06eb079b70773a0f05ebb1d7053c9c851220497",
+            "digest": "sha256:e7cab7fc4c1ec426e991fa9b2b3495132779017099612d787a1bf128302d3725",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -433,7 +433,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:0888bbf444c8cf9415ed9911e494eae0dd5842838fb6c80e4c7ffc2df49895dc",
+            "digest": "sha256:4fa6e42634af1849f053525572c67d5fd45c9ab23cef27502e15f346d821ec7d",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -507,7 +507,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:c31d74f86083399c345a1a3662dce7351c4d4775a6951b22e46c7126ac239bc3",
+            "digest": "sha256:d51f916274395bc9614c51165f2dc21a9f95a15761b2bfd8ca98f1610c01510a",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -550,7 +550,7 @@
         "status": "pass"
       },
       "composition_digest": {
-        "digest": "sha256:15557ed645cd6dce238d19b0326b772df9fb57777a3780574277910cdba91be7",
+        "digest": "sha256:e6e0520fd020e679aae59bff7081611f48a17837e5d02e4bcabfef3c5e2d5e7a",
         "status": "pass"
       },
       "composition_equivalence": {
@@ -562,7 +562,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:281a6f8d11ad0b3b7230d7890cab762dadc231dc38dda890129ef0a2ac2b8e18",
+        "content_digest": "sha256:e46fd539449ed95892826929058b6414556c9276d5e9a83afa9f21a488401d3c",
         "path": "composed/l9.compose_capabilities-dependencies_1_l9.projection_capabilities-dependencies_1.composed.json",
         "status": "pass"
       },
@@ -595,7 +595,8 @@
         "status": "pass"
       }
     },
+    "independent_check": "verify-projection",
     "unresolved_criteria": [],
-    "verification_mode": "independent_reresolution_from_governing_authority"
+    "verification_mode": "producer_reresolution_from_governing_authority"
   }
 }

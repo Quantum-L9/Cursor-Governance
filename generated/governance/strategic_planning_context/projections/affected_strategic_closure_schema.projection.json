@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "artifact_id": "l9.schema/affected-strategic-closure@1",
@@ -109,7 +109,7 @@
     ],
     "type": "object"
   },
-  "projection_digest": "sha256:f3d14194859688f19b11f3bceec4dced588fc76c2245dd3905a418edee3f3dad",
+  "projection_digest": "sha256:deea054cc255358db38426386546688df0b7bbc6675da7ce99dd6609bd232b8e",
   "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
   "projection_profile_ref": "l9.projection/strategic-planning-context@2",
   "schema": "l9.projection-artifact/v1",

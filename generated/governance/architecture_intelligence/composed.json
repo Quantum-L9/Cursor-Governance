@@ -1,175 +1,175 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:6b23c42313defdf34305ea3b1aa8351128e663065e539b48d617fc96fe464aff",
+      "projection_digest": "sha256:87a3213546b05b8a6158d5fdda95e46e6f0312a8534cc4b0fbaab81366cfe698",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/vocabulary@1",
       "source_class": "vocabulary",
       "source_digest": "sha256:4c9ffb3e8bf6abeef16ee72e37ea9cfe997c28b66ede118c95d9e8c6693f28c9",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
-      "projection_digest": "sha256:1f524dd6c73307e5fc6daa36acb332174288595eafa201cd1e1affeffeccd3c7",
+      "projection_digest": "sha256:95a07be0444bafcaf34c45c5d27a468fddc74be6fdd7cd1c05cb0f050b177a95",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/invariants@1",
       "source_class": "invariants",
       "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:ae9a091edbae1bf1ac8111b8c25106996d2a4b3205c4a5c812d950a3a96bd7e4",
+      "projection_digest": "sha256:f586a859a2c60b7f8dda6c802557ca35cb7dd405d5c66b7d04259f045145dcd8",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/contracts@1",
       "source_class": "contracts",
       "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
       "source_ref": "l9.source/contracts@1"
     },
     {
-      "projection_digest": "sha256:66518a580d43e62828540744ef727600ddb8995a3842306f4dc08bae911ae6be",
+      "projection_digest": "sha256:34790273503384272b7f5b2f70e76fe62c20544cddf05bb55ebb95ae0465aeef",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/requirement-model@1",
       "source_class": "requirement_model",
       "source_digest": "sha256:7865723e78b7f02817db9d5f54aedb1350cb08b45d42759c8bdafeba1320c7c2",
       "source_ref": "l9.source/requirement-model@1"
     },
     {
-      "projection_digest": "sha256:ec1804cc6e3dc6acef4a05306e34d3401ba0180b75620c63de425d4a907d6cc8",
+      "projection_digest": "sha256:bfaaf7c6be84f3b0766f03bdbdc8440de3f194ed1a919027625bd4fd9cae0217",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/resolution-model@1",
       "source_class": "resolution_model",
       "source_digest": "sha256:3c0636b0eaca00789d6ced5425fb1c3a314319dd00525dd5f811f38f81c365fc",
       "source_ref": "l9.source/resolution-model@1"
     },
     {
-      "projection_digest": "sha256:f44b8fee5de908bbe87b9609611ec00b50760dcf81ec5ededf0c43f7883eca2f",
+      "projection_digest": "sha256:ff3768d709bedeee709335ab5c20466cdcd2220598bb47ccd12611e7f51acce5",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/architecture-rules@1",
       "source_class": "architecture_rules",
       "source_digest": "sha256:7026597235f9a5ba168f325f92fcdb7f00c495cd04ce364ca4d70f4c51ccacbe",
       "source_ref": "l9.source/architecture-rules@1"
     },
     {
-      "projection_digest": "sha256:db25be5a40dab77ad9363e6a5f53790a87d7fa2d84101ab2052dde2ef594be8b",
+      "projection_digest": "sha256:b68abb4030d331adb09910607e7606f6806ebb1c57abb4d01690279dacf24075",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/product-topology-schema@1",
       "source_class": "product_topology",
       "source_digest": "sha256:2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
       "source_ref": "l9.source/product-topology-schema@1"
     },
     {
-      "projection_digest": "sha256:ead30862618221ff4f54a9c11c606044c87451a41f6e8b00bc55c73a32fa641c",
+      "projection_digest": "sha256:670d20cf74880938b636a6a5ba44a0659024b7053ad66b1bd4ebb468f88e2308",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/product-kinds@1",
       "source_class": "product_kinds",
       "source_digest": "sha256:294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13",
       "source_ref": "l9.source/product-kinds@1"
     },
     {
-      "projection_digest": "sha256:961bf798167f4d350f789c9cac6a717b5aad53642e54e1366a6cbbb43cea9f49",
+      "projection_digest": "sha256:466b9d6c7de7e566952ec3e70cb14d0ef95150a70bc0ebb6882c82b44f349290",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/node-archetypes@1",
       "source_class": "node_archetypes",
       "source_digest": "sha256:57bb49405e9b888ad5bcfbc3d580755fb7c330e45983bb99821113bf930132bc",
       "source_ref": "l9.source/node-archetypes@1"
     },
     {
-      "projection_digest": "sha256:871ca961823ba3a594c4d922a26398e3dc9280af0fdc216e1d5a49a7403c27ab",
+      "projection_digest": "sha256:1302c6f7b66584086700124c3cb4e0799d9f33b4bcdfe1bbb56ce09222f0dc4d",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/dependency-archetypes@1",
       "source_class": "dependency_archetypes",
       "source_digest": "sha256:31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7",
       "source_ref": "l9.source/dependency-archetypes@1"
     },
     {
-      "projection_digest": "sha256:c7d1b163582a4c119b0fd9038cadbcc381f88d5c4774fca2cdf2643ae8b853a8",
+      "projection_digest": "sha256:a335b560407cbfa7f83acf1b3bb9d3a734c1cb5f291e91f9c24700511842d82e",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/identity-model@1",
       "source_class": "identity_model",
       "source_digest": "sha256:b9245eca99501a38976e909e1d151942c1253b2eee2bd6bab9c6382687db4288",
       "source_ref": "l9.source/identity-model@1"
     },
     {
-      "projection_digest": "sha256:beba80ccf6d8ddfc716ec4b49e96575f4d5b3b6461c00a7243eb8dae4c8692eb",
+      "projection_digest": "sha256:3f41d3d894fb6bdbcb143d1208e310e0c6f5fa1e652deb628e7a87249eb79f9f",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/architecture-patterns@1",
       "source_class": "architecture_patterns",
       "source_digest": "sha256:c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323",
       "source_ref": "l9.source/architecture-patterns@1"
     },
     {
-      "projection_digest": "sha256:4c577377baaab8a3a24ada94c1f0684d1b27ef198720d32d871bf2ad822268ad",
+      "projection_digest": "sha256:0c13e6d5bd5574abd9bba6c9468b556b34c80d2ca5aba2af6bf16b9a58ed2a35",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/port-catalog@1",
       "source_class": "port_catalog",
       "source_digest": "sha256:f53354d355b2d1f5a2e69fb80a30eccb4e73fa8bacaea43071f12a0270a07098",
       "source_ref": "l9.source/port-catalog@1"
     },
     {
-      "projection_digest": "sha256:a5d5366b1a695e40ef8f877f4c109e7be21f062645d0c1d74b1790240d9f8f4d",
+      "projection_digest": "sha256:406dd8493c784760de8010411f78455ece778e8e75febb3f3d3fc3f6c296f09b",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/capabilities@1",
       "source_class": "capabilities",
       "source_digest": "sha256:9c790f706c79ede4d525806f68ff971ad3df20a988740f0c147ce95cdd381bf1",
       "source_ref": "l9.source/capabilities@1"
     },
     {
-      "projection_digest": "sha256:5d7a07fb8cdfe5f7915f7ab0ca5e161b3c5292c09741ab26bc5b9ab9f87f6b49",
+      "projection_digest": "sha256:6c8f6d1a12571ac6ec1a1a01ae343cf05147f86b6c29359bdde0b938cafa7466",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/capability-resolution@1",
       "source_class": "capability_resolution",
       "source_digest": "sha256:7063ca77d6fa9253cd1a71839f50960d2109d6afb32dda1c609b057008e36954",
       "source_ref": "l9.source/capability-resolution@1"
     },
     {
-      "projection_digest": "sha256:92c9a75b17d24cc778170d30c1a86d5c4599cba73005f9a5f920ddc9c80ceb47",
+      "projection_digest": "sha256:4ce0337aaca9f64401db2e974aa77c4b128426a297be4e2e890cacb14022b229",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/technology-profiles@1",
       "source_class": "technology_profiles",
       "source_digest": "sha256:423a6da9cbf80f89d40fb3d524a5ee6c9ae7acff360fc89e25bb997014546246",
       "source_ref": "l9.source/technology-profiles@1"
     },
     {
-      "projection_digest": "sha256:bb6e4cb7e90a077355fe9b09341025e13204b19f26016d284484f3b87e20a5d0",
+      "projection_digest": "sha256:138507dc493bb22ac196e437aa6649175278066520849f08c92d1afbb745f297",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/technology-capabilities@1",
       "source_class": "technology_capabilities",
       "source_digest": "sha256:7d45c29ac8d4812fc6afae8751d275d85852e5975f7238a0cecfa8077e7cc61c",
       "source_ref": "l9.source/technology-capabilities@1"
     },
     {
-      "projection_digest": "sha256:76d7434651c5958f2bb1c0a71ef916d6c6172f3c354443c7077616b26d1a1d2a",
+      "projection_digest": "sha256:e0ac27a15c2e511f4511d08f756610dc68a1893bb38774f7f0a352c5a3f246eb",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/binding-catalog@1",
       "source_class": "binding_catalog",
       "source_digest": "sha256:8fa8b9a296c47e3cf6b0329d40dac397eb997b55f2b4d4bffc616c9e2e15b6dc",
       "source_ref": "l9.source/binding-catalog@1"
     },
     {
-      "projection_digest": "sha256:f90c9ec5165ff4fe366e539133b09ab7c1587d869cd1893eda170cadf3b62ebd",
+      "projection_digest": "sha256:a3bcb07e1db4772021fb88c6a32893adba2ebb903f675355d04eefb5a69d78e1",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/repository-registry@1",
       "source_class": "repository_registry",
       "source_digest": "sha256:ee2d03e6d4fc80184e5d428888db026fc4b12a013c44950e8752a129cf595afd",
       "source_ref": "l9.source/repository-registry@1"
     },
     {
-      "projection_digest": "sha256:0c4b1f22d3a231660070fe50eff55f18c4522d38ae031203cbfce18249d6b107",
+      "projection_digest": "sha256:6c9cbe391997e6c79f90fc82c0e66497946425dd6e6bf4cd996419a6e29dccf7",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/artifact-model@1",
       "source_class": "artifact_model",
       "source_digest": "sha256:01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50",
       "source_ref": "l9.source/artifact-model@1"
     },
     {
-      "projection_digest": "sha256:274ab95b8ed819c2e48dcd637f5761bbf042012cf586c9723300800c107e8903",
+      "projection_digest": "sha256:71e947bc1878a4051cd65251324faec4c6d0c007a755516c1cbd0cb74d9d0a89",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/product-manifest-schema@1",
       "source_class": "product_manifest",
       "source_digest": "sha256:f2e29e7b16b1259b39c14cf5116aa49027879a940425858cee71442e7deecddc",
       "source_ref": "l9.source/product-manifest-schema@1"
     },
     {
-      "projection_digest": "sha256:025048f1df36ce7da09d1d6c9e6eeb6c7648525319329a19ca07bef51f112395",
+      "projection_digest": "sha256:7bb517d21eeb296290a678d79a1d691485a9e6801af7e75f6e9885c83632bb67",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/authority-model@1",
       "source_class": "authority_model",
       "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
       "source_ref": "l9.source/authority-model@1"
     },
     {
-      "projection_digest": "sha256:b4417d31df2c188449df4cd67a75fa91822550b5eb7693162fc4059b6060ee4e",
+      "projection_digest": "sha256:3030efac98762cf0b799b4134ffe2842c837ee482468b5bb8bb8f8f09d2ca803",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/lifecycle@1",
       "source_class": "lifecycle",
       "source_digest": "sha256:5693c6c87d1d7530ace6d1e628a31920d7b2cc93937a5093312b3d1eb75190d2",
       "source_ref": "l9.source/lifecycle@1"
     },
     {
-      "projection_digest": "sha256:be62c5fe3de4c173b9723d24d18058677bc1a63ed3f7b0a09f2cb1e5829f59ad",
+      "projection_digest": "sha256:2dfe5915f4d8340c9350673a6796e1929c16d63e798005f23453565ff4e8c3bf",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/semantic-dependency-model@1",
       "source_class": "semantic_dependency_model",
       "source_digest": "sha256:b6204c0128ba0493c6e70dfd6976fd409efdc6e8a68b70fac8ea9226833fcf9c",
       "source_ref": "l9.source/semantic-dependency-model@1"
     }
   ],
-  "composition_digest": "sha256:2f7e32e3a65b7a84f97fd324093ad4128fe779e5b27b7da69491673f3750c70a",
+  "composition_digest": "sha256:c241212cc17df7092a9c7fc446568f4080f235e537bb93afb1088e49fe11833c",
   "composition_profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
     "ref": "l9.compose/architecture-intelligence@1"
