@@ -128,15 +128,28 @@ def test_unreadable_checks_refuse(monkeypatch) -> None:
     assert "could not be read" in record["reason"]
 
 
-# --- every check identity counts (review #2042: no name collapse may hide a blocker) -----
+# --- the latest run per (name, app) counts (review #2042; master M-ANS-CG-272) ----------
+# A newer run of the same name from the same app supersedes the older one; a same-named
+# run from another app, or a commit status, is its own identity and never masks a failure.
+
+ACTIONS = "github-actions"
 
 
-def _run(run_id: int, name: str, suite: int, status: str, conclusion: str | None = None) -> dict:
+def _run(
+    run_id: int,
+    name: str,
+    status: str,
+    conclusion: str | None = None,
+    *,
+    app: str = ACTIONS,
+    suite: int = 10,
+) -> dict:
     return {
         "id": run_id,
         "name": name,
         "status": status,
         "conclusion": conclusion,
+        "app": {"slug": app},
         "check_suite": {"id": suite},
     }
 
@@ -155,38 +168,84 @@ def _fake_rest(monkeypatch: pytest.MonkeyPatch, runs: list[dict], statuses: list
 def test_a_passing_status_does_not_mask_a_running_check_run(monkeypatch) -> None:
     _fake_rest(
         monkeypatch,
-        runs=[_run(1, "Test Suite", 10, "in_progress")],
+        runs=[_run(1, "Test Suite", "in_progress")],
         statuses=[{"context": "Test Suite", "state": "success"}],
     )
     record = ssm.fix_first_refusal(REPO, PR, HEAD)
     assert record is not None, "a green commit status hid a running check run"
-    assert "Test Suite [suite 10] (in_progress)" in record["reason"]
+    assert f"Test Suite [app {ACTIONS}] (in_progress)" in record["reason"]
 
 
-def test_a_newer_green_run_in_another_workflow_does_not_mask_a_red_one(monkeypatch) -> None:
+def test_2057_superseded_cancelled_duplicate_does_not_block(monkeypatch) -> None:
+    # (1) #2057: two `pr / body` runs at one head, the older cancelled duplicate superseded
+    # by a newer success of the same name and app (runs 150519461653 then 150519471847,
+    # different check suites). Only the latest counts.
     _fake_rest(
         monkeypatch,
         runs=[
-            _run(1, "lint", 10, "completed", "failure"),
-            _run(2, "lint", 20, "completed", "success"),
+            _run(150519461653, "pr / body", "completed", "cancelled", suite=132303368273),
+            _run(150519471847, "pr / body", "completed", "success", suite=132303371111),
+            _run(150519400000, "Test Suite", "completed", "success"),
+        ],
+        statuses=[],
+    )
+    assert ssm.fix_first_refusal(REPO, PR, HEAD) is None
+
+
+def test_an_older_success_then_a_newer_failure_refuses(monkeypatch) -> None:
+    # (2) same name and app: the newer failure is the latest run.
+    _fake_rest(
+        monkeypatch,
+        runs=[
+            _run(1, "lint", "completed", "success"),
+            _run(2, "lint", "completed", "failure"),
         ],
         statuses=[],
     )
     record = ssm.fix_first_refusal(REPO, PR, HEAD)
-    assert record is not None, "a same-named green run in another suite hid a failure"
-    assert "lint [suite 10] (failure)" in record["reason"]
+    assert record is not None
+    assert "lint (failure)" in record["reason"]
 
 
-def test_a_rerun_in_the_same_suite_supersedes_the_earlier_attempt(monkeypatch) -> None:
+def test_the_same_name_from_another_app_never_masks_a_failure(monkeypatch) -> None:
+    # (3) a newer green run of the same name from a different app is its own identity.
     _fake_rest(
         monkeypatch,
         runs=[
-            _run(1, "Test Suite", 10, "completed", "failure"),
-            _run(2, "Test Suite", 10, "completed", "success"),
+            _run(1, "lint", "completed", "failure", app=ACTIONS),
+            _run(2, "lint", "completed", "success", app="other-ci"),
         ],
-        statuses=[{"context": "deploy/preview", "state": "success"}],
+        statuses=[],
     )
-    assert ssm.fix_first_refusal(REPO, PR, HEAD) is None
+    record = ssm.fix_first_refusal(REPO, PR, HEAD)
+    assert record is not None, "a same-named green run from another app hid a failure"
+    assert f"lint [app {ACTIONS}] (failure)" in record["reason"]
+
+
+@pytest.mark.parametrize(
+    ("status", "conclusion", "label"),
+    [
+        ("in_progress", None, "in_progress"),
+        ("queued", None, "queued"),
+        ("completed", "cancelled", "cancelled"),
+        ("completed", "timed_out", "timed_out"),
+    ],
+)
+def test_a_latest_run_that_is_pending_or_cancelled_refuses(
+    monkeypatch, status: str, conclusion: str | None, label: str
+) -> None:
+    # (4) an older success never excuses the latest run.
+    _fake_rest(
+        monkeypatch,
+        runs=[
+            _run(1, "pr / body", "completed", "success"),
+            _run(2, "pr / body", status, conclusion),
+        ],
+        statuses=[],
+    )
+    record = ssm.fix_first_refusal(REPO, PR, HEAD)
+    assert record is not None
+    assert f"pr / body ({label})" in record["reason"]
 
 
 # --- the #2037 regression, through --run --------------------------------------------------

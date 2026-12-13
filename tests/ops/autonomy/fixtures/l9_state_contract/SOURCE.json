@@ -1,0 +1,26 @@
+{
+  "schema": "l9.pinned-contract/v1",
+  "description": "l9-state's published v1.0 contract, copied verbatim and pinned for the Cursor-Governance CTO State consumer tests (lane CTO-STATE-BACKEND). The files are byte-identical to the source at the commit below; tests/ops/autonomy/test_cto_state_backend.py verifies every digest, so an edit here fails. Re-pin by copying the same paths at a newer l9-state main commit and updating commit and digests together.",
+  "repository": "Quantum-L9/l9-state",
+  "commit": "2637c112700f77f7e0709fc9c2d97a12c379ccea",
+  "files": {
+    "contracts/ERRORS_AND_REASON_CODES.yaml": "fcabd3cbaa31e4b77685335ffaaeb12fd7fb63a4861e2ad54c918d8aa3337aa6",
+    "contracts/STATE_OPERATION_SEMANTICS.yaml": "042e4ca09a69bd219268b03633c283f368b6594728778529d2703d66a38be493",
+    "contracts/schemas/StateAckReceipt.schema.json": "079bc45cf519b426a8f5ea276efa7c42586ad996104e514a5aeee2db8d37b98d",
+    "contracts/schemas/StateAckRequest.schema.json": "a5e422a99f3ffb9cf346bb07fcf298eefd55f2f416e1a0d97b00d971f0808655",
+    "contracts/schemas/StateClaimReceipt.schema.json": "1a5d9541f320af60ae5a3c0dd78ea3ebad619afe5162651c4b4c87b8cdec6690",
+    "contracts/schemas/StateClaimRequest.schema.json": "9b1f041f916506359d5032fc34b67156eaf38e115678d374e4288017d3d905e6",
+    "contracts/schemas/StateCreateRequest.schema.json": "b281504404b40835ca6c4c48464dbd72fa20012cd4cd7e8f77569d8a5ce64308",
+    "contracts/schemas/StateEventPage.schema.json": "02971df26c87e4fd1785f376358e80366e688164fd689cc1382b45ba75000a82",
+    "contracts/schemas/StateEventReadRequest.schema.json": "8986a278371e93da755be54ff61dc6189d122c4e7bf3e2ef516bc07064758d22",
+    "contracts/schemas/StateProblem.schema.json": "299bdbea89220128eafc19be6af5e57c71692cc0a734dd8be9920c093ad51a9a",
+    "contracts/schemas/StateReadRequest.schema.json": "5f0ae2cefb16147eb8b7548f9a6eb3f25790752f1d54cb851b7111583d89e0d0",
+    "contracts/schemas/StateReadResult.schema.json": "5e9b000325725287ef8ac45c8f29218d13160262a6ede3663866db7daeffca50",
+    "contracts/schemas/StateReceipt.schema.json": "c5cf3bc1450eeea288f9272b29eaf9145d28be7e112bddf3cdc8c7dd52a16f8f",
+    "contracts/schemas/StateRef.schema.json": "569d8dd50aa8dad8ea0925cb493a11c46cad147831b9dcf053646bab2a43c80c",
+    "contracts/schemas/StateReleaseRequest.schema.json": "2e1e8e8dec1fb55386d83db9e616333eac7f798faeb30ebaf9847b3a4426ce40",
+    "contracts/schemas/StateRenewRequest.schema.json": "6e55556329d512598aa5ec59c9dc4fbabcdb4bc91e82ae6f6a16a9f73bf1cea0",
+    "contracts/schemas/StateTransitionEvent.schema.json": "e9f4ca02ff3972b859d4fae8bd75dfed61d680fc9d682af231f1292cd9cc62be",
+    "contracts/schemas/StateTransitionRequest.schema.json": "ef31d9447dbb5396167264f5042db1589d54a24609747405d46b6494f2e7470b"
+  }
+}
