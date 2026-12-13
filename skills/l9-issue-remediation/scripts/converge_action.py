@@ -51,6 +51,28 @@ def next_action(record: dict) -> str:
     return "report"
 
 
+def _incomplete(cluster_id: str, **extra: object) -> dict:
+    return {
+        "complete": False,
+        "status": "INCOMPLETE_CONVERGE",
+        "cluster": cluster_id,
+        "exit_code": 2,
+        **extra,
+    }
+
+
+def _member_needs_patch(member: dict) -> bool:
+    if member.get("next_action") == "patch":
+        return True
+    units = member.get("finding_units")
+    return any(
+        isinstance(unit, dict)
+        and unit.get("next_action") == "patch"
+        and unit.get("automatable") is not False
+        for unit in (units if isinstance(units, list) else [])
+    )
+
+
 def converge_complete(
     clusters: list[dict],
     actions: dict | None = None,
@@ -58,7 +80,13 @@ def converge_complete(
     intent: str = "converge",
     dry_run: bool = False,
 ) -> dict:
-    """Mark a mutation run incomplete when automatable exists issues were only reported."""
+    """Mark a mutation run incomplete while any required member outcome is outstanding.
+
+    With planned members, every member whose next action is ``close`` must be in
+    the recorded ``closed_issues`` and any patchable member or finding unit needs
+    a recorded commit or landed PR. A cluster-wide ``closed`` stands for a single
+    required closure only, so one closed member never drains its siblings.
+    """
     if intent != "converge" or dry_run:
         return {"complete": True, "status": "REPORT_ALLOWED", "exit_code": 0}
     recorded = actions or {}
@@ -68,25 +96,38 @@ def converge_complete(
         cluster_id = str(cluster.get("id") or "")
         done = recorded.get(cluster_id) or {}
         action = str(cluster.get("next_action") or "")
+        members = [m for m in (cluster.get("members") or []) if isinstance(m, dict)]
+        if members:
+            required = sorted(
+                str(m.get("id") or "") for m in members if m.get("next_action") == "close"
+            )
+            closed = {str(item) for item in (done.get("closed_issues") or [])}
+            if not closed and done.get("closed") and len(required) == 1:
+                closed = set(required)
+            outstanding = [issue for issue in required if issue not in closed]
+            if outstanding:
+                return _incomplete(cluster_id, outstanding=outstanding)
+            if any(_member_needs_patch(m) for m in members) and not (
+                done.get("commit") or done.get("landed_pr")
+            ):
+                return _incomplete(cluster_id, outstanding=["patch"])
+            if (
+                action not in DRAINED
+                and str(cluster.get("verdict") or "") == "exists"
+                and not required
+                and not (closed or done.get("commit") or done.get("landed_pr"))
+            ):
+                return _incomplete(cluster_id)
+            continue
         if action in DRAINED:
             continue
         if action == "close" and not done.get("closed"):
-            return {
-                "complete": False,
-                "status": "INCOMPLETE_CONVERGE",
-                "cluster": cluster_id,
-                "exit_code": 2,
-            }
+            return _incomplete(cluster_id)
         verdict = str(cluster.get("verdict") or "")
         if verdict != "exists":
             continue
         if not (done.get("closed") or done.get("commit") or done.get("landed_pr")):
-            return {
-                "complete": False,
-                "status": "INCOMPLETE_CONVERGE",
-                "cluster": cluster_id,
-                "exit_code": 2,
-            }
+            return _incomplete(cluster_id)
     return {"complete": True, "status": "COMPLETE", "exit_code": 0}
 
 

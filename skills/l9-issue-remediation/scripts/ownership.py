@@ -228,30 +228,44 @@ def bind_verification(issue: dict, verification: dict) -> dict:
     return record
 
 
+_UNIT_KEY = re.compile(r"[A-Z]+-\d+")
+
+
 def derive_holds(issue: dict, verification: dict, text: str | None = None) -> dict:
-    """Derive architecture holds and contract holds from verified evidence."""
+    """Derive architecture holds and contract holds from verified evidence.
+
+    Only the bound verification's ``observed`` facts create a hold: an explicit
+    ``architecture_hold`` / ``contract_hold`` flag, or hold language recorded in
+    the observation itself. Issue body and comment prose never does. It may be
+    historical, negated, or about something else, so a match there is returned
+    as an advisory ``hold_hints`` entry for the verifier and restricts nothing.
+
+    A unit-level call (``text`` given) reads only the observation keyed by that
+    unit's id. An issue-level call ignores unit-keyed observations, so one held
+    unit cannot hold its independently actionable siblings.
+    """
     observed = (
         verification.get("observed") if isinstance(verification.get("observed"), dict) else {}
     )
     source_text = text if text is not None else issue_text(issue)
-    unit_match = re.search(r"\b([A-Z]+-\d+)\b", source_text or "")
-    if unit_match and isinstance(observed.get(unit_match.group(1)), dict):
-        observed = dict(observed.get(unit_match.group(1)) or {})
-    blob = " ".join(
-        [
-            source_text,
-            _comment_text(issue),
-            json.dumps(observed, sort_keys=True),
-        ]
-    )
+    if text is not None:
+        unit_match = re.search(r"\b([A-Z]+-\d+)\b", source_text or "")
+        if unit_match and isinstance(observed.get(unit_match.group(1)), dict):
+            observed = dict(observed.get(unit_match.group(1)) or {})
+        else:
+            observed = {k: v for k, v in observed.items() if not _UNIT_KEY.fullmatch(str(k))}
+    else:
+        observed = {k: v for k, v in observed.items() if not _UNIT_KEY.fullmatch(str(k))}
+    evidence = json.dumps(observed, sort_keys=True)
+    prose = " ".join([source_text or "", _comment_text(issue)])
     paths = [str(path) for path in (verification.get("inspected_paths") or []) if str(path).strip()]
     architecture_reason = ""
     contract_holds: list[str] = []
-    arch = _ARCHITECTURE_HOLD.search(blob)
+    arch = _ARCHITECTURE_HOLD.search(evidence)
     if arch or observed.get("architecture_hold") is True:
-        if "M-ANS-MEM-02" in blob:
+        if "M-ANS-MEM-02" in evidence:
             architecture_reason = "M-ANS-MEM-02 leave the entity held"
-        elif "owner_ids_are_never_promoted" in blob:
+        elif "owner_ids_are_never_promoted" in evidence:
             architecture_reason = "owner_ids_are_never_promoted"
         else:
             architecture_reason = str(
@@ -261,17 +275,23 @@ def derive_holds(issue: dict, verification: dict, text: str | None = None) -> di
             )
         if paths:
             architecture_reason = f"{architecture_reason} @ {', '.join(paths)}"
-    contract = _CONTRACT_HOLD.search(blob)
+    contract = _CONTRACT_HOLD.search(evidence)
     if contract or observed.get("contract_hold") is True:
         contract_holds.append(
             str(observed.get("contract") or (contract.group(0) if contract else "contract hold"))
         )
-    if issue.get("architecture") is True and architecture_reason:
-        architecture_reason = architecture_reason
+    hints = sorted(
+        {
+            match.group(0)
+            for pattern in (_ARCHITECTURE_HOLD, _CONTRACT_HOLD)
+            for match in pattern.finditer(prose)
+        }
+    )
     return {
         "architecture_reason": architecture_reason,
         "architecture_hold": bool(architecture_reason),
         "contract_holds": contract_holds,
+        "hold_hints": hints,
     }
 
 

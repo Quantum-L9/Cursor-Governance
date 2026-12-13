@@ -127,6 +127,9 @@ def stable_cluster_id(issue_ids: list[str]) -> str:
 
 
 def _held(member: dict) -> bool:
+    units = member.get("finding_units")
+    if isinstance(units, list) and units:
+        return all(_held(unit) for unit in units if isinstance(unit, dict))
     if member.get("architecture_hold") is True or member.get("architecture_reason"):
         return True
     holds = member.get("contract_holds")
@@ -182,7 +185,9 @@ def cluster_issues(issues: list[dict]) -> list[dict]:
         if not issue_id:
             continue
         verification = row.get("verification")
-        if isinstance(verification, dict) and verification:
+        # A row already split into finding units carries unit-level holds; re-deriving
+        # issue-wide holds here would let one held unit hold its patchable siblings.
+        if isinstance(verification, dict) and verification and not row.get("finding_units"):
             apply_verification(row, verification)
         if _is_closed(row) or row.get("open_mutation") is False:
             closed_rows[issue_id] = row

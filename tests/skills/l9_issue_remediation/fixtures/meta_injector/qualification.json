@@ -18,9 +18,9 @@
       "issue_count": 1,
       "repo_count": 1,
       "oldest_updated": "2026-12-12T00:00:00Z",
-      "automatable": false,
+      "automatable": true,
       "standing": false,
-      "held": true,
+      "held": false,
       "observation_owners": [],
       "leverage_rank": 1,
       "next_action": "patch",
@@ -81,9 +81,6 @@
             }
           ],
           "parent_open": true,
-          "contract_holds": [
-            "DEC-RC-093"
-          ],
           "comment": true
         }
       ]
@@ -216,7 +213,7 @@
       "oldest_updated": "2026-12-12T00:00:00Z",
       "automatable": false,
       "standing": true,
-      "held": true,
+      "held": false,
       "observation_owners": [],
       "leverage_rank": 5,
       "next_action": "leave_standing",
@@ -227,7 +224,6 @@
           "owning_repo": "Quantum-L9/l9-meta-injector",
           "ownership": "UNKNOWN",
           "verdict": "unresolved",
-          "architecture_reason": "Architecture decision @ src/repository_model.ts",
           "comment": false
         }
       ]
@@ -385,8 +381,6 @@
       },
       "verification_bound": true,
       "ownership_source": "verification",
-      "architecture_reason": "Architecture decision @ src/repository_model.ts",
-      "architecture_hold": true,
       "standing": true,
       "owning_repo": "Quantum-L9/l9-meta-injector"
     },
@@ -1047,9 +1041,6 @@
           "next_action": "patch",
           "automatable": true
         }
-      ],
-      "contract_holds": [
-        "DEC-RC-093"
       ]
     }
   ],

@@ -50,27 +50,51 @@ def memory_breadcrumb(
     }
 
 
+#: Native Memory write-receipt contract (ops/memory/receipts.py): a write is
+#: committed only when its status is accepted AND it names a record.
+ACCEPTED_WRITE_STATUSES = frozenset({"admitted", "duplicate"})
+REFUSED_WRITE_STATUSES = frozenset(
+    {"rejected", "quarantined", "failed", "not_committed", "invalid_receipt"}
+)
+
+
 def apply_memory_receipt(breadcrumb: dict, receipt: dict | None) -> dict:
-    """Record namespace_used from the write receipt, or leave closeout unwritten."""
+    """Mark closeout written only from an accepted native receipt naming a committed record.
+
+    A rejected, quarantined or failed receipt is ``failed``. A receipt without an
+    accepted status, a receipt id, a record id or a namespace is ``unwritten``.
+    """
     if not isinstance(receipt, dict) or not receipt:
         breadcrumb["namespace_used"] = "pending"
         breadcrumb["closeout"] = "unwritten"
         breadcrumb["missing_receipt"] = True
         return breadcrumb
-    if receipt.get("ok") is False or receipt.get("failed") is True:
+    status = str(receipt.get("status") or "").strip().lower()
+    if (
+        receipt.get("ok") is False
+        or receipt.get("failed") is True
+        or status in REFUSED_WRITE_STATUSES
+    ):
         breadcrumb["closeout"] = "failed"
         breadcrumb["memory_write_failed"] = True
+        breadcrumb["memory_status"] = status or "failed"
         breadcrumb["namespace_used"] = str(receipt.get("namespace") or "pending")
         return breadcrumb
     namespace = str(receipt.get("namespace") or receipt.get("namespace_used") or "").strip()
-    if not namespace:
+    receipt_id = str(receipt.get("receipt_id") or "").strip()
+    record_id = str(receipt.get("record_id") or "").strip()
+    if status not in ACCEPTED_WRITE_STATUSES or not (namespace and receipt_id and record_id):
         breadcrumb["namespace_used"] = "pending"
         breadcrumb["closeout"] = "unwritten"
         breadcrumb["missing_receipt"] = True
+        breadcrumb["memory_status"] = status or "missing"
         return breadcrumb
     breadcrumb["namespace_used"] = namespace
     breadcrumb["closeout"] = "written"
     breadcrumb["missing_receipt"] = False
+    breadcrumb["memory_status"] = status
+    breadcrumb["receipt_id"] = receipt_id
+    breadcrumb["record_id"] = record_id
     return breadcrumb
 
 
@@ -277,6 +301,12 @@ def run_converge(
                 for unit in (member.get("finding_units") or [])
             ):
                 cluster["automatable"] = False
+        if any(
+            unit.get("next_action") in {"patch", "close"} and unit.get("automatable") is not False
+            for member in members
+            for unit in (member.get("finding_units") or [])
+        ):
+            cluster["automatable"] = True
         cluster["next_action"] = _cluster_action(member_actions)
         if "exists" in verdicts:
             cluster["verdict"] = "exists"
@@ -351,8 +381,17 @@ def _load_issues(path: Path) -> list[dict]:
     return [row for row in rows if isinstance(row, dict)]
 
 
-def _apply_closes(plan: dict, evidence: dict) -> list[dict]:
-    """Close only planned close actions that supplied evidence and confirmation."""
+PROOF_VERDICTS = frozenset({"duplicate", "superseded", "not-reproducible", "does-not-exist"})
+
+
+def _apply_closes(plan: dict, evidence: dict, *, intent: str = "converge") -> list[dict]:
+    """Close only planned close actions that supplied evidence and confirmation.
+
+    Each member's own verdict and its proof travel to the closure executor, and
+    each closed member is recorded by id: one closure never closes the cluster.
+    """
+    if intent != "converge":
+        raise SystemExit("BLOCKED: --apply mutates GitHub; diagnose never closes")
     results: list[dict] = []
     script = _HERE / "close_resolved_issue.py"
     for cluster in plan.get("clusters") or []:
@@ -390,6 +429,20 @@ def _apply_closes(plan: dict, evidence: dict) -> list[dict]:
                 command.extend(["--issue-text", str(supplied["issue_text"])])
             if supplied.get("bound_repo"):
                 command.extend(["--bound-repo", str(supplied["bound_repo"])])
+            verdict = str(member.get("verdict") or "")
+            if verdict in PROOF_VERDICTS:
+                proof = str(supplied.get("proof") or "").strip()
+                if not proof:
+                    results.append({"id": issue_id, "closed": False, "reason": "missing proof"})
+                    continue
+                command.extend(["--reason", verdict, "--proof", proof])
+                if supplied.get("disproof_verified") is True:
+                    command.append("--disproof-verified")
+                if supplied.get("missing_condition"):
+                    command.extend(["--missing-condition", str(supplied["missing_condition"])])
+            elif verdict:
+                command.extend(["--reason", verdict])
+            command.extend(["--intent", intent])
             completed = subprocess.run(command, check=False, capture_output=True, text=True)
             closed = completed.returncode == 0
             results.append(
@@ -402,7 +455,11 @@ def _apply_closes(plan: dict, evidence: dict) -> list[dict]:
             if closed:
                 cluster_id = str(cluster.get("id") or "")
                 plan.setdefault("recorded", {})
-                plan["recorded"].setdefault(cluster_id, {})["closed"] = True
+                closed_ids = (
+                    plan["recorded"].setdefault(cluster_id, {}).setdefault("closed_issues", [])
+                )
+                if issue_id not in closed_ids:
+                    closed_ids.append(issue_id)
     plan["mutated"] = any(row.get("closed") for row in results)
     return results
 
@@ -457,12 +514,16 @@ def main() -> int:
         bound_repo=args.bound_repo,
         memory_receipt=receipt,
     )
+    if args.apply and (args.dry_run or args.intent == "diagnose"):
+        raise SystemExit(
+            "BLOCKED: --apply mutates GitHub and cannot run with --dry-run or diagnose"
+        )
     if args.apply:
         evidence = {}
         if args.evidence:
             loaded_evidence = json.loads(Path(args.evidence).read_text(encoding="utf-8"))
             evidence = loaded_evidence if isinstance(loaded_evidence, dict) else {}
-        plan["close_results"] = _apply_closes(plan, evidence)
+        plan["close_results"] = _apply_closes(plan, evidence, intent=args.intent)
         plan["completeness"] = converge_complete(
             plan["clusters"],
             {**(recorded or {}), **(plan.get("recorded") or {})},

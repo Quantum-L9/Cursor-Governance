@@ -17,7 +17,16 @@ _REDACTION_PATH = (
 _ASSIGNMENT = re.compile(r"(?i)\b(token|secret|password|api[_-]?key)\b\s*[=:]\s*\S+")
 _BEARER = re.compile(r"(?i)\b(authorization\s*:\s*)?bearer\s+\S+")
 _AUTH_HEADER = re.compile(r"(?i)\bauthorization\s*:\s*\S+(?:\s+\S+)?")
-_HEX_REV = re.compile(r"\b[0-9a-fA-F]{7,40}\b")
+# Prefixed credentials (OpenAI-style sk-, GitHub ghp_/gho_/ghs_/ghu_/ghr_/github_pat_,
+# Slack xox?-) are redacted before anything else, so neither revision shielding nor a
+# phone-number pattern can split one and leave part of it readable.
+_SECRET_TOKEN = re.compile(
+    r"\b(?:sk|gh[pousr]|github_pat|xox[abprs])[-_][A-Za-z0-9_\-]{16,}", re.IGNORECASE
+)
+# A revision is 7-40 hex characters with at least one letter, standing alone. A
+# digit-only run is a number (phone, account, SSN) and stays subject to PII
+# redaction; hex glued to a `-`/`_` prefix is a credential body, not a revision.
+_HEX_REV = re.compile(r"(?<![-_])\b(?=[0-9]*[a-fA-F])[0-9a-fA-F]{7,40}\b")
 
 
 def _load_redact_pii():
@@ -43,10 +52,11 @@ def redact_secrets(text: str) -> str:
         held.append(match.group(0))
         return f"L9HEXREV{len(held) - 1}TOKEN"
 
-    cleaned = _REDACT_PII(_HEX_REV.sub(_hold, text or ""))
+    cleaned = _SECRET_TOKEN.sub("[REDACTED]", text or "")
     cleaned = _BEARER.sub("Bearer [REDACTED]", cleaned)
     cleaned = _AUTH_HEADER.sub("Authorization: [REDACTED]", cleaned)
     cleaned = _ASSIGNMENT.sub(r"\1=[REDACTED]", cleaned)
+    cleaned = _REDACT_PII(_HEX_REV.sub(_hold, cleaned))
     for index in range(len(held) - 1, -1, -1):
         cleaned = cleaned.replace(f"L9HEXREV{index}TOKEN", held[index])
     return cleaned

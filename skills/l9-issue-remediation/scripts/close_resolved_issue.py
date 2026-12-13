@@ -480,6 +480,11 @@ def validate_close(
                 raise SystemExit(
                     "BLOCKED: linked issue close requires verification in its owning repository"
                 )
+    else:
+        # A named hold binds every close reason, not only a repair: a duplicate or
+        # disproof close of an issue that "stays open until …" still needs the
+        # condition shown satisfied.
+        validate_done_criteria(_confirmation_object(current_code_confirmation) or {}, issue_text)
     if proof and not merged_pr and not commit:
         if resolved in {"not-reproducible", "does-not-exist"}:
             if disproof_verified is not True:
@@ -524,6 +529,37 @@ def diagnose_may_close(**kwargs: object) -> bool:
     except SystemExit:
         return False
     return True
+
+
+_LIVE_COMMENT_PAGE = 100
+_LIVE_COMMENT_PAGES = 50
+
+
+def observe_issue_text(owner: str, repo: str, number: int) -> str:
+    """Return the live issue body and every comment, read from GitHub.
+
+    Hold conditions ("stays open until …") live in the body and comments. The
+    caller's copy may be stale or absent, so closure reads them itself. A comment
+    listing that cannot be read to its end refuses rather than closing on a part.
+    """
+    issue = _gh_json(["api", f"repos/{owner}/{repo}/issues/{number}"])
+    if not isinstance(issue, dict):
+        raise SystemExit("BLOCKED: live issue read returned no issue")
+    parts = [str(issue.get("title") or ""), str(issue.get("body") or "")]
+    for page in range(1, _LIVE_COMMENT_PAGES + 1):
+        rows = _gh_json(
+            [
+                "api",
+                f"repos/{owner}/{repo}/issues/{number}/comments"
+                f"?per_page={_LIVE_COMMENT_PAGE}&page={page}",
+            ]
+        )
+        if not isinstance(rows, list):
+            raise SystemExit("BLOCKED: live issue comments returned a non-list page")
+        parts.extend(str(row.get("body") or "") for row in rows if isinstance(row, dict))
+        if len(rows) < _LIVE_COMMENT_PAGE:
+            return "\n".join(parts)
+    raise SystemExit("BLOCKED: live issue comments exceed the readable page bound")
 
 
 def _gh_close(owner: str, repo: str, number: int) -> None:
@@ -661,6 +697,11 @@ def main() -> int:
         issue_text=args.issue_text or None,
         bound_repo=args.bound_repo or None,
     )
+    if not args.dry_run:
+        # A live close reads the hold conditions itself. Caller text may add a
+        # hold, never remove one.
+        live_text = observe_issue_text(owner, repo, number)
+        kwargs["issue_text"] = "\n".join(part for part in (live_text, args.issue_text) if part)
     if args.intent == "diagnose" and not diagnose_may_close(**kwargs):
         raise SystemExit("BLOCKED: Diagnose refuses a weak close")
     if (

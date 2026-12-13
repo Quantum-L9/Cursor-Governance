@@ -2039,10 +2039,38 @@ def test_memory_closeout_requires_receipt_namespace() -> None:
     assert pending["write_mcp"] == "memory.write_agent"
     written = converge_run.apply_memory_receipt(
         dict(pending),
-        {"namespace": "Quantum-L9/l9-meta-injector", "ok": True},
+        {
+            "status": "admitted",
+            "receipt_id": "rcpt-1",
+            "record_id": "rec-1",
+            "namespace": "Quantum-L9/l9-meta-injector",
+        },
     )
     assert written["namespace_used"] == "Quantum-L9/l9-meta-injector"
     assert written["closeout"] == "written"
+    assert written["record_id"] == "rec-1"
+    # IR-07: a namespace alone, or a refused native receipt, is never "written".
+    bare = converge_run.apply_memory_receipt(
+        dict(pending), {"namespace": "Quantum-L9/l9-meta-injector", "ok": True}
+    )
+    assert bare["closeout"] == "unwritten"
+    for status in ("rejected", "quarantined", "REJECTED", "QUARANTINED", "failed"):
+        refused = converge_run.apply_memory_receipt(
+            dict(pending),
+            {
+                "status": status,
+                "receipt_id": "rcpt-2",
+                "record_id": "rec-2",
+                "namespace": "Quantum-L9/l9-meta-injector",
+                "ok": True,
+            },
+        )
+        assert refused["closeout"] == "failed", status
+    no_record = converge_run.apply_memory_receipt(
+        dict(pending),
+        {"status": "admitted", "receipt_id": "rcpt-3", "namespace": "Quantum-L9/l9-meta-injector"},
+    )
+    assert no_record["closeout"] == "unwritten"
     missing = converge_run.apply_memory_receipt(dict(pending), None)
     assert missing["closeout"] == "unwritten"
     assert missing["missing_receipt"] is True
@@ -2110,9 +2138,31 @@ def test_meta_injector_qualification_is_read_only(tmp_path: Path) -> None:
         if "Quantum-L9/l9-meta-injector#218" in cluster.get("issues", [])
     )
     assert held_cluster["automatable"] is False
-    (FIXTURES / "qualification.json").write_text(
-        json.dumps(payload, indent=2) + "\n", encoding="utf-8"
+    # IR-02: held siblings M-1/M-2 never suppress the independently patchable M-3.
+    assert units["M-3"]["next_action"] == "patch"
+    assert units["M-3"]["automatable"] is True
+    assert not split.get("contract_holds")
+    split_cluster = next(
+        cluster
+        for cluster in payload["clusters"]
+        if "Quantum-L9/l9-meta-injector#220" in cluster.get("issues", [])
     )
+    assert split_cluster["automatable"] is True
+    assert split_cluster["next_action"] == "patch"
+    # Read-only: the committed golden is compared, never rewritten by the test.
+    golden = json.loads((FIXTURES / "qualification.json").read_text(encoding="utf-8"))
+    assert payload == golden
+
+
+def test_meta_injector_converge_without_patch_is_incomplete() -> None:
+    """IR-02: a held sibling cannot let an unpatched M-3 report completion."""
+    import converge_run
+
+    plan = converge_run.run_converge(
+        _fixture_issues(), _fixture_verification(), intent="converge", dry_run=False
+    )
+    assert plan["completeness"]["status"] == "INCOMPLETE_CONVERGE"
+    assert plan["completeness"]["complete"] is False
 
 
 def test_repo_template_clusters_stay_separate() -> None:
