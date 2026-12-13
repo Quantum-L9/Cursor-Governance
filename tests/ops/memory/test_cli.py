@@ -97,11 +97,11 @@ def test_write_maps_legacy_kinds_and_stamps_the_agent_tag(
     assert argv[argv.index("--kind") + 1] == "procedural"
     assert not hasattr(cli, "KIND_ALIASES")
     assert "agent:cursor" in argv
-    assert argv[argv.index("--group-id") + 1] == "cursor-governance"
+    assert argv[argv.index("--group-id") + 1] == "quantum-l9"
     assert cwd == str(ROOT), "the CLI runs at the repository root"
     document = json.loads(capsys.readouterr().out)
     assert document["operation"] == "write" and document["status"] == "OK"
-    assert document["namespace"]["write_namespace_hint"] == "cursor-governance"
+    assert document["namespace"]["write_namespace_hint"] == "quantum-l9"
 
 
 def test_pickup_context_writes_an_episodic_record_tagged_as_a_continuation(

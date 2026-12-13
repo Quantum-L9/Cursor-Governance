@@ -20,8 +20,11 @@ def test_locate_clone_for_namespace_finds_a_sibling_when_present() -> None:
 
 def test_this_checkout_yields_one_write_hint_and_a_read_fan_in() -> None:
     context = nc.resolve_namespace_context(ROOT)
-    assert context.write_namespace_hint == "cursor-governance"
-    assert context.read_namespace_hints[0] == "cursor-governance"
+    assert context.write_namespace_hint == nc.ORG_NAMESPACE
+    assert context.read_namespace_hints[0] == nc.ORG_NAMESPACE
+    assert "cursor-governance" in context.read_namespace_hints  # backward-compatible reads
+    assert context.repository == "Quantum-L9/Cursor-Governance"
+    assert context.legacy_namespace == "cursor-governance"
     assert len(context.read_namespace_hints) >= 1
     assert context.repository_identity == "Quantum-L9/Cursor-Governance"
     assert context.git_root == str(ROOT)
@@ -74,7 +77,7 @@ def test_repository_identity_comes_from_the_origin_remote(tmp_path: Path) -> Non
     assert root == str(tmp_path.resolve())
     assert identity == "Quantum-L9/Website-Bot"
     context = nc.resolve_namespace_context(tmp_path)
-    assert context.write_namespace_hint == "website-bot"
+    assert context.write_namespace_hint == nc.ORG_NAMESPACE
 
 
 def test_repository_state_digest_is_head(tmp_path: Path) -> None:
@@ -126,7 +129,7 @@ def _git_repo(path: Path, remote: str) -> Path:
 def test_registry_is_classified_as_request_hints_not_grants() -> None:
     registry = nc.load_registry()
     assert registry["classification"] == "namespace_request_hints"
-    assert nc.shared_read_namespaces(registry) == ("l9-workspace",)
+    assert nc.shared_read_namespaces(registry) == ()  # fan-in retired (ADR-111)
     # The legacy provider group is never a canonical read request.
     assert "igor-workspace" not in nc.shared_read_namespaces(registry)
 
@@ -135,8 +138,9 @@ def test_single_repository_requests_its_own_namespace_plus_shared_read(tmp_path:
     repo = _git_repo(tmp_path / "PR_Repair", "git@github.com:Quantum-L9/PR_Repair.git")
     context = nc.resolve_namespace_context(repo, registry=_registry(), env={})
     assert context.method == nc.METHOD_REGISTRY
-    assert context.write_namespace_hint == "pr-repair"
-    assert context.read_namespace_hints == ("pr-repair", "l9-workspace")
+    assert context.write_namespace_hint == nc.ORG_NAMESPACE
+    assert context.read_namespace_hints == (nc.ORG_NAMESPACE, "pr-repair")
+    assert context.repository == "Quantum-L9/PR_Repair"
     assert context.repository_identity == "Quantum-L9/PR_Repair"
     assert context.parent_git_root is None
 
@@ -144,7 +148,7 @@ def test_single_repository_requests_its_own_namespace_plus_shared_read(tmp_path:
 def test_repository_alias_resolves_to_the_same_slug(tmp_path: Path) -> None:
     repo = _git_repo(tmp_path / "renamed", "https://github.com/Quantum-L9/l9-pr-repair.git")
     context = nc.resolve_namespace_context(repo, registry=_registry(), env={})
-    assert context.write_namespace_hint == "pr-repair"
+    assert context.write_namespace_hint == nc.ORG_NAMESPACE
     assert context.aliases == ("Quantum-L9/l9-pr-repair", "Quantum-L9/PR_Repair")
 
 
@@ -154,7 +158,7 @@ def test_nested_child_repository_is_its_own_identity(tmp_path: Path) -> None:
     )
     child = _git_repo(parent / "vendor" / "child-repo", "git@github.com:Quantum-L9/child-repo.git")
     context = nc.resolve_namespace_context(child, registry=_registry(), env={})
-    assert context.write_namespace_hint == "child-repo"
+    assert context.write_namespace_hint == nc.ORG_NAMESPACE
     assert context.git_root == str(child.resolve())
     assert context.parent_git_root == str(parent.resolve())
     assert "cursor-governance" not in context.read_namespace_hints
@@ -165,7 +169,7 @@ def test_write_namespace_is_exactly_one_while_read_may_fan_in(tmp_path: Path) ->
         tmp_path / "Cursor-Governance", "git@github.com:Quantum-L9/Cursor-Governance.git"
     )
     context = nc.resolve_namespace_context(repo, registry=_registry(), env={})
-    assert context.write_namespace_hint == "cursor-governance"
+    assert context.write_namespace_hint == nc.ORG_NAMESPACE
     assert len(context.read_namespace_hints) == 2
     assert set(context.read_namespace_hints) > {context.write_namespace_hint}
 
@@ -188,7 +192,7 @@ def test_explicit_request_contradicting_identity_is_not_forwarded_as_write(tmp_p
     assert context.method == nc.METHOD_EXPLICIT
     assert context.write_namespace_hint is None
     assert context.explicit_request == "pr-repair"
-    assert context.read_namespace_hints == ("cursor-governance", "l9-workspace")
+    assert context.read_namespace_hints == ("cursor-governance",)
     assert any("contradicts" in warning for warning in context.warnings)
 
 
@@ -200,7 +204,7 @@ def test_ambiguous_container_has_no_write_hint_and_names_the_candidates(tmp_path
     assert context.write_namespace_hint is None
     assert context.candidates == ("cursor-governance", "pr-repair")
     # An ambiguous container requests no repository namespace, only the shared read.
-    assert context.read_namespace_hints == ("l9-workspace",)
+    assert context.read_namespace_hints == ()
 
 
 def test_an_unregistered_repository_derives_its_namespace_from_its_remote(
@@ -210,8 +214,8 @@ def test_an_unregistered_repository_derives_its_namespace_from_its_remote(
     repo = _git_repo(tmp_path / "mystery", "git@github.com:Someone/My_Mystery.Repo.git")
     context = nc.resolve_namespace_context(repo, registry=_registry(), env={})
     assert context.method == nc.METHOD_DERIVED
-    assert context.write_namespace_hint == "someone-my-mystery-repo"
-    assert context.read_namespace_hints == ("someone-my-mystery-repo", "l9-workspace")
+    assert context.write_namespace_hint == nc.ORG_NAMESPACE
+    assert context.read_namespace_hints == (nc.ORG_NAMESPACE, "someone-my-mystery-repo")
     assert context.repository_identity == "Someone/My_Mystery.Repo"
     assert any("derived from its origin remote" in w for w in context.warnings)
 
@@ -225,7 +229,7 @@ def test_a_repository_without_a_remote_still_requests_only_the_shared_read(
     context = nc.resolve_namespace_context(repo, registry=_registry(), env={})
     assert context.method == nc.METHOD_UNRESOLVED
     assert context.write_namespace_hint is None
-    assert context.read_namespace_hints == ("l9-workspace",)
+    assert context.read_namespace_hints == ()
 
 
 def test_a_derived_namespace_never_shadows_a_registered_or_forbidden_one() -> None:
@@ -245,8 +249,8 @@ def test_a_renamed_slug_keeps_its_legacy_namespace_readable(tmp_path: Path) -> N
     }
     repo = _git_repo(tmp_path / "dotgithub", "https://github.com/Quantum-L9/.github")
     context = nc.resolve_namespace_context(repo, registry=registry, env={})
-    assert context.write_namespace_hint == "dot-github"
-    assert context.read_namespace_hints == ("dot-github", "quantum-l9-github", "l9-workspace")
+    assert context.write_namespace_hint == nc.ORG_NAMESPACE
+    assert context.read_namespace_hints == (nc.ORG_NAMESPACE, "dot-github", "quantum-l9-github")
 
 
 def test_locate_clone_survives_an_unresolvable_start_path(tmp_path: Path) -> None:
@@ -336,7 +340,8 @@ def test_every_recon_remote_form_hints_its_own_slug(tmp_path: Path) -> None:
         for form, remote in enumerate(_remote_forms(owner_repo)):
             repo = _git_repo(tmp_path / f"r{index:02d}f{form}" / name, remote)
             context = nc.resolve_namespace_context(repo, registry=registry, env={})
-            assert context.write_namespace_hint == slug, (remote, context.candidates)
+            assert context.write_namespace_hint == nc.ORG_NAMESPACE, (remote, context.candidates)
+            assert context.legacy_namespace == slug, (remote, context.candidates)
             assert context.as_dict()["authorization"] == "not_decided_here"
 
 
@@ -348,7 +353,7 @@ def test_a_nested_dot_github_directory_is_not_the_dot_github_repository(tmp_path
     assert nc.match_registry_slugs(registry, remote=None, path_parts=set(nested.parts)) != [
         "dot-github"
     ]
-    assert nc.resolve_namespace_context(nested, registry=registry, env={}).write_namespace_hint == (
+    assert nc.resolve_namespace_context(nested, registry=registry, env={}).legacy_namespace == (
         "seo-bot"
     )
     orphan = tmp_path / "plain" / ".github" / "workflows"
@@ -356,7 +361,7 @@ def test_a_nested_dot_github_directory_is_not_the_dot_github_repository(tmp_path
     unresolved = nc.resolve_namespace_context(orphan, registry=registry, env={})
     assert unresolved.write_namespace_hint is None
     real = _git_repo(tmp_path / ".github", "https://github.com/Quantum-L9/.github")
-    assert nc.resolve_namespace_context(real, registry=registry, env={}).write_namespace_hint == (
+    assert nc.resolve_namespace_context(real, registry=registry, env={}).legacy_namespace == (
         "dot-github"
     )
 
@@ -435,10 +440,13 @@ def test_a_multi_repo_container_resolves_one_namespace_per_repository(tmp_path: 
     assert found.resolved is True
     # An unregistered repository with a remote is in scope under its derived
     # namespace (2026-11-20); only a repository without a remote has none.
-    assert sorted(ns for _, ns in found.namespaces) == [
-        "cursor-governance",
-        "pr-repair",
-        "someone-else",
+    # Every repository shares the organization namespace (ADR-111); the repository
+    # identity is what tells the selected roots apart.
+    assert {ns for _, ns in found.namespaces} == {nc.ORG_NAMESPACE}
+    assert sorted(repo for _, repo in found.repositories) == [
+        "Quantum-L9/Cursor-Governance",
+        "Quantum-L9/PR_Repair",
+        "someone/else",
     ]
     assert (str(tmp_path / "no-remote"), "no_namespace") in found.excluded
 
@@ -447,7 +455,8 @@ def test_a_single_repository_is_not_reported_as_multi_repo(tmp_path: Path) -> No
     repo = _git_repo(tmp_path / "PR_Repair", "git@github.com:Quantum-L9/PR_Repair.git")
     found = nc.resolve_workspace_namespaces(repo, registry=_registry())
     assert found.multi_repo is False
-    assert found.namespaces == ((str(repo), "pr-repair"),)
+    assert found.namespaces == ((str(repo), nc.ORG_NAMESPACE),)
+    assert found.repositories == ((str(repo), "Quantum-L9/PR_Repair"),)
 
 
 def test_a_second_checkout_of_one_repository_never_takes_a_slot(tmp_path: Path) -> None:
@@ -458,7 +467,10 @@ def test_a_second_checkout_of_one_repository_never_takes_a_slot(tmp_path: Path) 
     _worktree_of(clone, tmp_path / "Cursor-Governance-wt")
     _git_repo(tmp_path / "PR_Repair", "git@github.com:Quantum-L9/PR_Repair.git")
     found = nc.resolve_workspace_namespaces(tmp_path, cap=2, registry=_registry())
-    assert [ns for _, ns in found.namespaces] == ["cursor-governance", "pr-repair"]
+    assert [repo for _, repo in found.repositories] == [
+        "Quantum-L9/Cursor-Governance",
+        "Quantum-L9/PR_Repair",
+    ]
     assert (str(tmp_path / "Cursor-Governance-wt"), nc.DROPPED_DUPLICATE_NAMESPACE) in (
         found.excluded
     )

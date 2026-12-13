@@ -33,6 +33,7 @@ from ops.memory.hook_carrier import HOOK_CLIENT_ID, HOOK_CLIENT_SECRET
 
 ROOT = Path(__file__).resolve().parents[3]
 NS = "cursor-governance"
+REPO = "Quantum-L9/Cursor-Governance"
 RESOURCE = "https://memory.example.test/mcp"
 ISSUER = "https://issuer.example.test/"
 TOKEN_ENDPOINT = "https://issuer.example.test/oauth/token"
@@ -119,6 +120,15 @@ def _fresh_caches() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _resolved_repository(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These workspaces are bare temp dirs with no origin remote, so pin the repository the
+    client would resolve from a real checkout (Memory ADR-111 requires provenance.repository)."""
+    from ops.memory import control_plane_client as cpc  # noqa: PLC0415
+
+    monkeypatch.setattr(cpc, "_repository_of", lambda _workspace, explicit=None: explicit or REPO)
+
+
+@pytest.fixture(autouse=True)
 def _publish_path_writes_on(monkeypatch: pytest.MonkeyPatch) -> None:
     """Setup only (MEM-G12, CTO answer MEM-Q13): keep the switch-on behaviour.
 
@@ -149,7 +159,7 @@ def _owe(root: Path, content: str) -> str:
         root,
         surface="pr-publish",
         operation="write",
-        arguments={"namespace": NS, "content": content},
+        arguments={"namespace": NS, "repository": REPO, "content": content},
     )
     return str(entry["id"])
 

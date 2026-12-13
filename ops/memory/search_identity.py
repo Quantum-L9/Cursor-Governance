@@ -39,6 +39,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from ops.memory.namespace_context import ORG_NAMESPACE
+
 #: Selectors that change which records come back. Anything here that a receipt
 #: cannot bind is a gap in the evidence, not a detail.
 RESULT_AFFECTING_SELECTORS = (
@@ -155,6 +157,13 @@ def verify_request_identity(
         unbound.append("namespaces")
     else:
         unrequested = [ns for ns in authorized if asked and ns not in asked]
+        # Memory ADR-111 decision f: a read that names the organization namespace also
+        # reads the legacy per-repository namespaces the caller may read, until the
+        # migration moves them. They come back in ``namespaces_authorized`` without having
+        # been named, and that is the alias doing its job, not a different search. It never
+        # reaches the other organization-level families (``l9.constellation/*``).
+        if ORG_NAMESPACE in asked:
+            unrequested = [ns for ns in unrequested if ns.startswith("l9.constellation/")]
         if unrequested:
             mismatched.append("namespaces")
             detail.append(f"receipt authorizes namespaces Cursor did not request: {unrequested}")

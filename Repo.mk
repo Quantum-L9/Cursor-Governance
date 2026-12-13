@@ -234,6 +234,11 @@ REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
 # #2047 added the scheduled-concurrency guard there and the coverage guards
 # failed on main. Collect the directory here, never on the baseline.
 REPO_TEST_FAST_PATHS += tests/github_workflows
+# CIR-L6 (2026-12-12): ops/graphiti/hydration ran in no required pull-request
+# check; #2033 (MEM-ON) broke two of its tests and merged with Test Suite
+# cancelled, found only by the scheduled run 48943740846. Literal directory:
+# 48 passed in about 1s locally.
+REPO_TEST_FAST_PATHS += ops/graphiti/hydration
 # A5 (conformance-auditor-2026-12-08): the PR-audit skill suite ran in no required
 # pull-request check, so its swarm-auditor tests never ran on a lane's head.
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_audit

@@ -45,6 +45,7 @@ from ops.memory.runtime_binding import RuntimeBinding
 
 ROOT = Path(__file__).resolve().parents[3]
 NS = "cursor-governance"
+REPO = "Quantum-L9/Cursor-Governance"
 RESOURCE = "https://memory.example.test/mcp"
 ISSUER = "https://issuer.example.test/"
 TOKEN_ENDPOINT = "https://issuer.example.test/oauth/token"
@@ -62,6 +63,15 @@ ONBOARDING = {
 @pytest.fixture(autouse=True)
 def _repository_root(tmp_path: Path) -> None:
     (tmp_path / ".git").mkdir()
+
+
+@pytest.fixture(autouse=True)
+def _resolved_repository(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These workspaces are bare temp dirs with no origin remote, so pin the repository the
+    client would resolve from a real checkout (Memory ADR-111 requires provenance.repository)."""
+    from ops.memory import control_plane_client as cpc  # noqa: PLC0415
+
+    monkeypatch.setattr(cpc, "_repository_of", lambda _workspace, explicit=None: explicit or REPO)
 
 
 @pytest.fixture(autouse=True)
@@ -316,7 +326,13 @@ def test_relay_keeps_write_agent_because_the_agent_carries_it() -> None:
 
 
 def test_write_arguments_fit_memory_ingest() -> None:
-    args = {"namespace": NS, "content": "x", "memory_class": "meta", "tags": ["t"]}
+    args = {
+        "namespace": NS,
+        "repository": REPO,
+        "content": "x",
+        "memory_class": "meta",
+        "tags": ["t"],
+    }
     assert hht.hosted_arguments("write", args) == args
     with pytest.raises(hht.HostedRefused, match="not declared by memory.ingest"):
         hht.hosted_arguments("write", {**args, "agent": "x"})
@@ -329,14 +345,21 @@ def test_write_arguments_fit_memory_ingest() -> None:
 def test_ingest_fields_match_the_bound_release_schema() -> None:
     (tool,) = [t for t in mcp_tools.CANONICAL_TOOLS if t["name"] == "memory.ingest"]
     schema = tool["inputSchema"]
-    assert set(schema["properties"]) == hht.INGEST_FIELDS
-    assert tuple(schema.get("required", ())) == hht.INGEST_REQUIRED
+    # `repository` is Memory ADR-111 (3.4.9); a bound release that predates it does not declare it.
+    declared = set(schema["properties"])
+    assert declared | ({"repository"} - declared) == hht.INGEST_FIELDS
+    assert declared - {"repository"} <= hht.INGEST_FIELDS
+    required = tuple(schema.get("required", ()))
+    assert hht.INGEST_REQUIRED[: len(required)] == required or required == hht.INGEST_REQUIRED[:2]
+    assert ("repository" in required) == ("repository" in declared)
 
 
 @pytest.mark.usefixtures("hosted_env")
 def test_an_undeclared_write_field_is_refused_not_sent(bound, fake_cli, endpoint, tmp_path) -> None:
     transport = _transport(endpoint)
-    result = transport.call("write", {"namespace": NS, "content": "x", "agent": "y"})
+    result = transport.call(
+        "write", {"namespace": NS, "repository": REPO, "content": "x", "agent": "y"}
+    )
     assert result.refused and "not declared by memory.ingest" in (result.reason or "")
     assert endpoint.calls == []
 
@@ -346,7 +369,7 @@ def test_drain_settles_a_malformed_entry_and_carries_the_next(endpoint, tmp_path
         tmp_path,
         surface="pr-publish",
         operation="write",
-        arguments={"namespace": NS, "content": "x", "agent": "y"},
+        arguments={"namespace": NS, "repository": REPO, "content": "x", "agent": "y"},
     )["id"]
     good = _owe(tmp_path, "b")
     report = hht.drain(tmp_path, transport=_transport(endpoint))
@@ -544,7 +567,9 @@ def test_a_transport_failure_parks_the_record_with_its_reason(
 def _refused_reason(endpoint: FakeHosted, body: bytes) -> str:
     endpoint.token_status = 400
     endpoint.token_body = body
-    result = _transport(endpoint).call("write", {"namespace": NS, "content": "x"})
+    result = _transport(endpoint).call(
+        "write", {"namespace": NS, "repository": REPO, "content": "x"}
+    )
     assert not result.ok
     assert not result.refused, "a refused token is a transport failure, not a verdict"
     return result.reason or ""
@@ -623,7 +648,9 @@ def test_https_only(bound, fake_cli, endpoint, tmp_path) -> None:
 def test_issuer_is_discovered_from_protected_resource_metadata_when_unbound(endpoint) -> None:
     endpoint.prm = {"resource": RESOURCE, "authorization_servers": [ISSUER]}
     unbound = {"issuer": {"domain": None, "issuer_url": None}, "resource": {"identifier": RESOURCE}}
-    result = _transport(endpoint, unbound).call("write", {"namespace": NS, "content": "c"})
+    result = _transport(endpoint, unbound).call(
+        "write", {"namespace": NS, "repository": REPO, "content": "c"}
+    )
     assert result.ok, result.reason
     assert endpoint.calls[0][1] == (
         "https://memory.example.test/.well-known/oauth-protected-resource/mcp"
@@ -640,7 +667,7 @@ def test_a_token_endpoint_off_the_issuer_host_is_refused(endpoint) -> None:
 
     result = hht.HostedHookTransport(
         http=elsewhere, onboarding=ONBOARDING, credential=_credential
-    ).call("write", {"namespace": NS, "content": "x"})
+    ).call("write", {"namespace": NS, "repository": REPO, "content": "x"})
     assert result.unavailable
     assert "not on the issuer's host" in (result.reason or "")
     assert not any(u.startswith("https://attacker") for _m, u, _h, _b in endpoint.calls)
@@ -695,7 +722,7 @@ def _owe(tmp_path: Path, content: str) -> str:
         tmp_path,
         surface="pr-publish",
         operation="write",
-        arguments={"namespace": NS, "content": content},
+        arguments={"namespace": NS, "repository": REPO, "content": content},
     )
     return str(entry["id"])
 
@@ -815,7 +842,9 @@ def test_an_unknown_status_with_a_uuid_receipt_is_not_acked_and_stays_owed(
 ) -> None:
     ident = _owe(tmp_path, "a")
     endpoint.receipt = {**endpoint.receipt, "status": status}
-    result = _transport(endpoint).call("write", {"namespace": NS, "content": "a"})
+    result = _transport(endpoint).call(
+        "write", {"namespace": NS, "repository": REPO, "content": "a"}
+    )
     assert result.unavailable and not result.ok and result.receipt_id is None
     assert "does not settle 'write'" in (result.reason or "")
     report = hht.drain(tmp_path, transport=_transport(endpoint))
@@ -841,7 +870,7 @@ def test_a_parked_write_that_named_supersedes_is_sent_without_it(endpoint, tmp_p
     ident = _owe_entry(
         tmp_path,
         "write",
-        {"namespace": NS, "content": "a", "supersedes": [str(uuid.uuid4())]},
+        {"namespace": NS, "repository": REPO, "content": "a", "supersedes": [str(uuid.uuid4())]},
     )
     endpoint.receipt = {**endpoint.receipt, "status": "superseded"}
     report = hht.drain(tmp_path, transport=_transport(endpoint))
@@ -854,7 +883,7 @@ def test_a_parked_write_that_named_supersedes_settles_as_admitted(endpoint, tmp_
     ident = _owe_entry(
         tmp_path,
         "write",
-        {"namespace": NS, "content": "a", "supersedes": [str(uuid.uuid4())]},
+        {"namespace": NS, "repository": REPO, "content": "a", "supersedes": [str(uuid.uuid4())]},
     )
     report = hht.drain(tmp_path, transport=_transport(endpoint))
     assert "supersedes" not in endpoint.tool_calls[-1]["arguments"]
@@ -931,7 +960,7 @@ def test_superseded_on_a_close_continuation_without_a_predecessor_stays_owed(
     [("complete", True), ("partial", False), ("deferred", False), ("admitted", False)],
 )
 def test_close_settles_only_on_complete(endpoint, tmp_path, status, acked) -> None:
-    ident = _owe_entry(tmp_path, "close", {"namespace": NS, "summary": "s"})
+    ident = _owe_entry(tmp_path, "close", {"namespace": NS, "repository": REPO, "summary": "s"})
     endpoint.receipt = {**endpoint.receipt, "status": status}
     report = hht.drain(tmp_path, transport=_transport(endpoint))
     assert (report["acked"] == [ident]) is acked
@@ -939,7 +968,7 @@ def test_close_settles_only_on_complete(endpoint, tmp_path, status, acked) -> No
 
 
 def test_a_failed_close_keeps_the_refused_verdict(endpoint, tmp_path) -> None:
-    ident = _owe_entry(tmp_path, "close", {"namespace": NS, "summary": "s"})
+    ident = _owe_entry(tmp_path, "close", {"namespace": NS, "repository": REPO, "summary": "s"})
     endpoint.receipt = {**endpoint.receipt, "status": "failed"}
     report = hht.drain(tmp_path, transport=_transport(endpoint))
     assert report["rejected"] == [ident]
