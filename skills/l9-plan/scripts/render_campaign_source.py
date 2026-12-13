@@ -779,10 +779,16 @@ def render(
             final_notes.append(f"{final_id} remains pending implementation proof: {criteria}")
         elif command:
             final_notes.append(
-                f"{final_id} is allocated as a terminal inspection because {command!r} "
+                f"{final_id} is recorded on the plan, not executed: {command!r} "
                 "is not a single admissible command."
             )
-    if final_commands or final_notes:
+    # A terminal task needs a command to prove: the Controller executes only
+    # repo_local tasks, and launchability refuses a repo_local task whose only
+    # validation is an inspection (verification_deadlock). Final validations
+    # already bound to a task validation are proven by that task; an
+    # inadmissible or not-applicable one cannot be proven by a command, so it
+    # stays recorded on the plan rather than becoming an unexecutable task.
+    if final_commands:
         final_index = len(tasks) + 1
         final_tid = f"TASK-{final_index:03d}"
         final_gate = f"GATE-{final_index:03d}"
@@ -796,14 +802,6 @@ def render(
                 "expected_result": "PASS",
             }
             for number, command in enumerate(final_commands, start=1)
-        ] or [
-            {
-                "id": f"VAL-{final_index:03d}-01",
-                "method": "inspection",
-                "command_or_inspection": "; ".join(final_notes) or "final validation recorded",
-                "environment": "repo_local",
-                "expected_result": "PASS",
-            }
         ]
         tasks.append(
             {
@@ -813,7 +811,10 @@ def render(
                 "workstream_id": "WS-01",
                 "wave_id": f"W{final_wave}",
                 "target_id": "TARGET-001",
-                "execution_kind": "read_only",
+                # The Controller leases, contracts and verifies repo_local tasks
+                # only; read_only is admitted but never executable. An
+                # inspect-only ceiling keeps this task a non-writer.
+                "execution_kind": "repo_local",
                 "kernel_profile": "AUDIT",
                 "objective": (
                     "Allocate each applicable final_validation property after implementation. "
@@ -831,9 +832,7 @@ def render(
                     {
                         "id": f"AC-{final_index:03d}",
                         "statement": "Every applicable final validation property is checked.",
-                        "required_evidence_types": ["test_result"]
-                        if final_commands
-                        else ["inspection"],
+                        "required_evidence_types": ["test_result"],
                     }
                 ],
                 "validation": validation,

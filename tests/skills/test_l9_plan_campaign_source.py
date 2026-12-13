@@ -119,6 +119,50 @@ def test_the_plans_own_ordering_scope_and_validation_survive(tmp_path: Path) -> 
         assert "dependencies" not in task and "depends_on" not in task
 
 
+def test_the_terminal_final_validation_task_is_executable(tmp_path: Path) -> None:
+    """The Controller leases, contracts and verifies repo_local tasks only.
+
+    Witness pec-witness-wp3: a read_only terminal task was admitted, then the
+    run stopped at `pec draft-contract`: "task does not use a repository Source
+    Contract". The task stays a non-writer through its ceiling.
+    """
+    code, out = _run(tmp_path, _plan())
+    assert code == 0
+    source = yaml.safe_load(out.read_text(encoding="utf-8"))
+    final = source["tasks"][-1]
+    assert final["title"] == "Prove plan-level final validation"
+    assert final["execution_kind"] == "repo_local"
+    assert not final["authorization_ceiling"]["local_write"]
+    assert not final["authorization_ceiling"]["commit"]
+    assert final["paths"] == []
+    assert [v["method"] for v in final["validation"]] == ["command"]
+
+
+def test_final_validations_already_bound_add_no_terminal_task(tmp_path: Path) -> None:
+    """A final validation a task already proves needs no task of its own.
+
+    With nothing left to run the terminal task could only be an inspection,
+    which no Controller path executes and launchability refuses as repo_local.
+    """
+    plan = _plan()
+    plan["final_validation"] = [
+        {
+            "id": f"V{number}",
+            "command": todo["validation"][0],
+            "pass_criteria": "exit 0",
+            "status": "pending",
+        }
+        for number, todo in enumerate(plan["todos"], start=1)
+    ]
+    plan["code_in_scope"] = False
+    code, out = _run(tmp_path, plan)
+    assert code == 0
+    source = yaml.safe_load(out.read_text(encoding="utf-8"))
+    assert [task["id"] for task in source["tasks"]] == ["TASK-001", "TASK-002"]
+    assert all(task["execution_kind"] == "repo_local" for task in source["tasks"])
+    assert not any(gate["name"] == "final_validation_proved" for gate in source["gates"])
+
+
 def test_a_writing_todo_without_validation_is_refused(tmp_path: Path) -> None:
     plan = _plan()
     del plan["todos"][1]["validation"]
