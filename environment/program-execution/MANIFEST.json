@@ -2386,6 +2386,10 @@
       "sha256": "2b7be79c689b4f6a56247754dc580173149dc513a935ce10dbc217f5e351491e"
     },
     {
+      "path": "scripts/tests/test_contract_schema_acceptance_ids.py",
+      "sha256": "07fae9743df61868e7d7d94103a115ae811adc33dd7a7a04fb4c106d4ab52ab7"
+    },
+    {
       "path": "scripts/tests/test_declared_commands_allowlist.py",
       "sha256": "9544d02fa544d6d27dc7bacc73404316cf67458e1233ddb57789331fd32cd49b"
     },
