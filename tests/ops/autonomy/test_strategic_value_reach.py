@@ -20,6 +20,7 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
+
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import architect_mode  # noqa: E402
@@ -117,7 +118,10 @@ needs_authority = pytest.mark.skipif(
 
 
 @needs_authority
-@pytest.mark.parametrize("role", sorted(MODES))
+@pytest.mark.parametrize(
+    "role",
+    sorted(MODES),
+)
 def test_effective_view_reach_through_the_real_mode_tool(role: str, tmp_path: Path) -> None:
     mode = MODES[role]
     sid = f"scu-v0-{role}"

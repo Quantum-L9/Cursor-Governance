@@ -1,0 +1,49 @@
+{
+  "authority": {
+    "repository": "Quantum-L9/.github",
+    "revision": "bf6016cbb0fec687c3c327c2ef1c1cdc77800c01"
+  },
+  "components": [
+    {
+      "path": "projections/vocabulary.projection.json",
+      "projection_digest": "sha256:a6d2af8b2582f48209c52dcf041cfa91c667e764ac215762b17b64724e2f4b36",
+      "receipt": "receipts/vocabulary.receipt.json",
+      "sha256": "sha256:0c3cf75866652e52fcb2571e5a74ef916c8ea2c5bca909717d13d3b8be237c3c",
+      "source_class": "vocabulary",
+      "source_digest": "sha256:4c9ffb3e8bf6abeef16ee72e37ea9cfe997c28b66ede118c95d9e8c6693f28c9",
+      "source_ref": "l9.source/vocabulary@1"
+    },
+    {
+      "path": "projections/invariants.projection.json",
+      "projection_digest": "sha256:e9eb2db74f4a64836b8169d747acfb1c4ad48ea973e4776c9f8babd1c64df1ad",
+      "receipt": "receipts/invariants.receipt.json",
+      "sha256": "sha256:9478dc8f50b47fd910325375c4dcedd8d1a33119e9e9451099b001ca78842126",
+      "source_class": "invariants",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "source_ref": "l9.source/invariants@1"
+    }
+  ],
+  "composed": {
+    "composition_digest": "sha256:34dd7c00e0e58d6948312d1e7c32874ced38a6c96e6c15eb4bba51972e6e8470",
+    "path": "composed.json",
+    "receipt": "receipts/composed.receipt.json",
+    "sha256": "sha256:00304a7e7243b00ba38e429e9c5378ce633c211dcf045c67402a636e7b6cadac"
+  },
+  "composition_profile": {
+    "digest": "sha256:03101ee5e1250c89216aec794bf1808beedf465093b1e3e9dfc5a53577f1e97c",
+    "ref": "l9.compose/autonomy@1"
+  },
+  "generated_by": "tools/authority/produce_projection_bundle.py",
+  "producer": {
+    "compiler": "l9-semantic-compiler",
+    "repository": "Quantum-L9/l9-semantic-compiler-engine",
+    "revision": "eeac5d28f9f1a44e72287190b9087d06aeb4d574",
+    "revision_basis": "caller_asserted",
+    "version": "0.10.0"
+  },
+  "projection_profile": {
+    "digest": "sha256:8c7a9830d8ef08dcdee1769d6cbb979a2bab5f74c97a03fadb4a16e6477af119",
+    "ref": "l9.projection/autonomy@1"
+  },
+  "schema": "l9.projection-bundle/v1"
+}

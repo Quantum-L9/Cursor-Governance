@@ -80,6 +80,34 @@
         ],
         "schema_ref": "l9.schema/identity-assertion@1"
       },
+      "product_authored_source": {
+        "authority_class": "evidence",
+        "digest_basis": "fixture_ir.schema.yaml#digest_bases.product_authored_file",
+        "required": [
+          "repository",
+          "commit",
+          "product_topology_digest",
+          "path",
+          "digest",
+          "role",
+          "declared_by"
+        ],
+        "roles": {
+          "implementation": "repository_structure.implementation_roots",
+          "semantic_contract": "repository_structure.semantic_roots",
+          "verification": "repository_structure.validation_roots"
+        },
+        "rules": [
+          "provenance_is_the_raw_byte_digest_of_the_committed_file_at_the_commit_whose_product_topology_digest_is_bound",
+          "role_maps_only_from_the_owner_declared_repository_structure_root_that_contains_the_path",
+          "root_grammar_is_owned_by_the_repository_semantics_owner_and_is_not_declared_here",
+          "a_path_attested_by_a_compiled_artifact_record_is_never_product_authored_source",
+          "a_repository_authored_list_header_or_manifest_claim_is_never_provenance",
+          "an_unattested_untracked_or_digest_mismatched_file_is_unprovenanced",
+          "product_authored_source_grants_no_authority_and_admits_nothing",
+          "implementation_and_verification_sources_are_never_semantic_authority"
+        ]
+      },
       "product_manifest": {
         "authority_class": "derived",
         "required": [
@@ -186,10 +214,10 @@
       "authority_must_not_expand"
     ]
   },
-  "projection_digest": "sha256:1e56111c93decbfaf646f5e78a14647dfd6303fc515a5b8fcd8bf14b69e03300",
+  "projection_digest": "sha256:6e8b3fb787ac7d744e5c693c0e295d95dd7d0001ab6c31ca6e891a018464ee00",
   "projection_profile_digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a",
   "projection_profile_ref": "l9.projection/evidence-provenance@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:21f8bb783d7611ae1b3c60474c6ca31f6096f29d7ef0e94ef81f12e6d2defe09",
+  "source_digest": "sha256:01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50",
   "source_ref": "l9.source/artifact-model@1"
 }

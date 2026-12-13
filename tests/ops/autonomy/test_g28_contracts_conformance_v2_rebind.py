@@ -53,6 +53,10 @@ BINDING = REPO / "governance/projection-bindings/contracts-conformance.yaml"
 THIS_FILE = "tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py"
 # History the spec keeps unchanged, and the campaign pack that records the lane.
 V1_ALLOWED = ("docs/campaigns/", "skills/l9-strategic-plan/references/l9-consumer-binding.md")
+# The pinned producer records the @2 bundle's lineage as `successor_of.predecessor: @1` in
+# each receipt (M-ANS-CG-02). That one field is history, not a consumer; any other @1 in
+# those receipts, and any @1 anywhere else, still fails.
+V1_LINEAGE_RECEIPTS = "generated/governance/domain_contracts_conformance/receipts/"
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -104,6 +108,26 @@ def _resolver():
 # --- 1. no @1 consumer remains ----------------------------------------------------------
 
 
+def _without_successor_lineage(node: object, key: str | None = None) -> object:
+    """``node`` with every ``successor_of.predecessor == V1`` entry removed, nothing else."""
+    if isinstance(node, dict):
+        return {
+            k: _without_successor_lineage(v, k)
+            for k, v in node.items()
+            if not (key == "successor_of" and k == "predecessor" and v == V1)
+        }
+    if isinstance(node, list):
+        return [_without_successor_lineage(v) for v in node]
+    return node
+
+
+def _v1_only_as_successor_lineage(path: str) -> bool:
+    if not (path.startswith(V1_LINEAGE_RECEIPTS) and path.endswith(".json")):
+        return False
+    receipt = json.loads((REPO / path).read_text(encoding="utf-8"))
+    return V1 not in json.dumps(_without_successor_lineage(receipt))
+
+
 def test_no_contracts_conformance_v1_reference_remains_outside_history() -> None:
     tracked = subprocess.run(
         ["git", "-C", str(REPO), "grep", "-l", "-F", V1, "--", "."],
@@ -114,7 +138,9 @@ def test_no_contracts_conformance_v1_reference_remains_outside_history() -> None
     leftover = [
         path
         for path in tracked
-        if path != THIS_FILE and not any(path.startswith(allowed) for allowed in V1_ALLOWED)
+        if path != THIS_FILE
+        and not any(path.startswith(allowed) for allowed in V1_ALLOWED)
+        and not _v1_only_as_successor_lineage(path)
     ]
     assert leftover == [], leftover
 
@@ -224,12 +250,14 @@ def _produced() -> dict[str, Path]:
 def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
     """Master ruling (2026-12-01): G28 re-produces every bundle, architecture_intelligence included.
 
-    Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires.
+    Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires; v3.59.0 (ADR-051)
+    added autonomy@1 beside technical-coordination@3.
     """
     driver = _driver()
     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
     produced = _produced()
-    assert len(produced) == 15, sorted(produced)
+    assert len(produced) == 16, sorted(produced)
+    assert "l9.projection/autonomy@1" in produced
     assert "l9.projection/auditor-execution@1" in produced
     assert EXCLUDED_PROFILE in produced
     on_disk = {p.parent.name for p in (REPO / "generated/governance").glob("*/bundle.lock.json")}
@@ -250,11 +278,34 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
 # are successors the owner admitted in .github v3.56.0 (ADR-047, in force from 8dfbd788), so
 # they pin that admission's revision; their bindings hold those admission records, and the
 # check below still requires the recorded digests to equal the lock's.
+# Amended 2026-12-13 (lane ARCH-INTEL-RELOCK, docs/campaigns/cg-consolidation-12-11/lanes/
+# ARCH-INTEL-RELOCK.md): .github v3.57.1 (admission 3d8e88c6, #385/#396) renamed the gate-sdk
+# technology to gate-sdk-transport, so architecture-intelligence@1 was re-produced there with
+# unchanged projection and compose digests; its binding holds both admission records.
+# Amended 2026-12-13 (lane AUTONOMY-PROJECTION-REBIND, docs/campaigns/cg-consolidation-12-11/lanes/
+# AUTONOMY-PROJECTION-REBIND.md): technical-coordination@3 and autonomy@1 are successors the owner
+# admitted in .github v3.59.0 (ADR-051, in force at bf6016cb); TC@2's 8dfbd788 entry is replaced.
+# Amended 2026-12-13 (lane PINNED-SIBLING-MATERIALIZE): with the admission loader repaired, the
+# admitted head resolves to .github v3.60.0 (a30491ef) instead of falling back to v3.56.0, and
+# evidence-provenance@1's selected artifact_model changed after acbd296, so it was re-produced at
+# that admission with unchanged profile and compose digests; its binding holds both records.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
-    "l9.projection/technical-coordination@2": (
-        "8dfbd788cd76d92ee2861ddd891815f8237baaea",
+    "l9.projection/evidence-provenance@1": (
+        "a30491ef6619ab0b2d629d494e86c475b3e0ff59",
+        "governance/projection-bindings/evidence-provenance.yaml",
+    ),
+    "l9.projection/architecture-intelligence@1": (
+        "3d8e88c66e2dfd4e4ce2187f7516ae9d238164e1",
+        "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
+    ),
+    "l9.projection/technical-coordination@3": (
+        "bf6016cbb0fec687c3c327c2ef1c1cdc77800c01",
         "governance/projection-bindings/technical-coordination.yaml",
+    ),
+    "l9.projection/autonomy@1": (
+        "bf6016cbb0fec687c3c327c2ef1c1cdc77800c01",
+        "governance/projection-bindings/autonomy.yaml",
     ),
     "l9.projection/cursor-governance-operating-plane@3": (
         "8dfbd788cd76d92ee2861ddd891815f8237baaea",

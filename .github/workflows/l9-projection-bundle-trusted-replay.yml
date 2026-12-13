@@ -13,21 +13,33 @@
 # (tools/authority/produce_projection_bundle.py), one attestation per bundle.
 #
 # Trust model:
-# - pull_request_target and push to main run the definition on the default branch, so pull
-#   request authors cannot change what runs here. Nothing from the pull request is checked out
-#   or executed: its bundle directory is fetched by plain git and extracted as data.
+# - Trigger (TRUSTED-REPLAY-TRIGGER, master ruling M-ANS-CG-117): pull_request, not
+#   pull_request_target. Every pull_request_target run of this workflow ended in startup_failure
+#   from 2026-12-03 (run 48854606501), from an Actions setting outside this repository. Every job
+#   is guarded to same-repository pull requests, so a fork PR runs nothing and receives no secret.
+#   Same-repository authors already hold write access to this repository.
+# - A pull_request run is ADVISORY ONLY (master ruling M-ANS-CG-228, audit F03). Under
+#   pull_request the definition comes from the pull request, so its verdict is never trusted: it
+#   posts no commit status, and merge, PR-board and admission consume nothing from it. The
+#   authoritative attestation is the push-to-main run, whose definition comes from the protected
+#   default branch. There is no trust model for same-repository authors.
+# - The producer driver and extractor are checked out from the default branch (the protected
+#   main tip for a pull request, the pushed main SHA for push/dispatch), never from the pull
+#   request. Nothing from the pull request is checked out or executed: its bundle directory is
+#   fetched by plain git and extracted as data.
 # - The organization secret GH_TOKEN is used only to check out the private compiler, with
 #   persist-credentials false, in a job holding a read-only GITHUB_TOKEN. The private compiler
 #   runs only here, only at a SHA reachable from its protected main, and its source never leaves
 #   the runner: nothing but the attestation JSON is uploaded.
-# - The verdict is posted as a commit status by a separate job that executes no code.
+# - On push and dispatch only, the verdict is posted as a commit status by a separate job that
+#   executes no code.
 name: L9 Projection Bundle Trusted Replay
 on:
-  # zizmor flags every pull_request_target. Here it is the point: the definition comes from the
-  # default branch, no pull-request code is checked out or executed (the bundle is fetched as
-  # data with plain git), the private compiler runs only at a SHA on its protected main, and the
-  # job holding GH_TOKEN has a read-only GITHUB_TOKEN.
-  pull_request_target:  # zizmor: ignore[dangerous-triggers]
+  # Same-repository pull requests only (each job's if): no pull-request code is checked out or
+  # executed (the bundle is fetched as data with plain git), the driver comes from the default
+  # branch, the private compiler runs only at a SHA on its protected main, and the job holding
+  # GH_TOKEN has a read-only GITHUB_TOKEN.
+  pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - "generated/governance/architecture_intelligence/**"
@@ -37,7 +49,11 @@ on:
       - "generated/governance/auditor_execution/**"
       - "generated/governance/domain_*/**"
       - "generated/governance/technical_coordination/**"
+      - "generated/governance/autonomy/**"
       - "generated/governance/strategic_planning_context/**"
+      # Under pull_request this definition comes from the pull request, so a change to it
+      # replays every bundle on that pull request.
+      - ".github/workflows/l9-projection-bundle-trusted-replay.yml"
   push:
     branches:
       - main
@@ -49,8 +65,10 @@ on:
       - "generated/governance/auditor_execution/**"
       - "generated/governance/domain_*/**"
       - "generated/governance/technical_coordination/**"
+      - "generated/governance/autonomy/**"
       - "generated/governance/strategic_planning_context/**"
       - "tools/authority/produce_projection_bundle.py"
+      - ".github/workflows/l9-projection-bundle-trusted-replay.yml"
   workflow_dispatch:
     inputs:
       subject_pr:
@@ -63,7 +81,9 @@ concurrency:
 jobs:
   replay:
     if: >-
-      github.event_name == 'pull_request_target' || github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository) ||
+      github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.subject_pr != '' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
@@ -100,7 +120,9 @@ jobs:
           - bundle: domain_identity_attribution
             profile: l9.projection/identity-attribution@1
           - bundle: technical_coordination
-            profile: l9.projection/technical-coordination@2
+            profile: l9.projection/technical-coordination@3
+          - bundle: autonomy
+            profile: l9.projection/autonomy@1
           - bundle: strategic_planning_context
             profile: l9.projection/strategic-planning-context@2
     steps:
@@ -128,9 +150,15 @@ jobs:
       - name: Checkout the trusted producer driver (default branch)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          # On pull_request github.sha is the PR merge commit, so the driver comes from the
+          # default branch tip instead; push and dispatch run on main, where github.sha is main.
+          ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}
           path: trusted
           persist-credentials: false
+      - name: Record the trusted driver SHA
+        id: driver
+        shell: bash
+        run: printf 'sha=%s\n' "$(git -C trusted rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Fetch the subject bundle as data (nothing is checked out or executed)
         id: pins
         shell: bash
@@ -204,6 +232,7 @@ jobs:
         env:
           PIN: ${{ steps.pins.outputs.compiler }}
           AUTHORITY: ${{ steps.pins.outputs.authority }}
+          PROFILE: ${{ matrix.profile }}
         run: |
           head="$(git -C compiler rev-parse HEAD)"
           [[ "$head" == "$PIN" ]] || { echo "compiler HEAD $head is not the pinned $PIN"; exit 1; }
@@ -226,17 +255,25 @@ jobs:
           else
             echo "driver=false" >> "$GITHUB_OUTPUT"
           fi
+          # A profile this pull request introduces is not registered in the protected-main
+          # driver yet, so it cannot be replayed until it lands. The attestation records that
+          # as its own verdict instead of a replay failure (advisory pull_request runs only).
+          if grep -qF "\"$PROFILE\"" trusted/tools/authority/produce_projection_bundle.py 2>/dev/null; then
+            echo "profile_known=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "profile_known=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Set up Python
-        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true'
+        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true' && steps.gate.outputs.profile_known == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
       - name: Install the trusted compiler
-        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true'
+        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true' && steps.gate.outputs.profile_known == 'true'
         run: python -m pip install "pyyaml>=6.0,<7" ./compiler
       - name: Replay byte for byte with the trusted driver (subject bundle is data)
         id: replay
-        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true'
+        if: steps.gate.outputs.trusted == 'true' && steps.gate.outputs.authority_trusted == 'true' && steps.gate.outputs.driver == 'true' && steps.gate.outputs.profile_known == 'true'
         shell: bash
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -264,12 +301,14 @@ jobs:
           TRUSTED: ${{ steps.gate.outputs.trusted }}
           AUTHORITY_TRUSTED: ${{ steps.gate.outputs.authority_trusted }}
           DRIVER: ${{ steps.gate.outputs.driver }}
+          PROFILE_KNOWN: ${{ steps.gate.outputs.profile_known }}
+          EVENT: ${{ github.event_name }}
           REPLAY_EXIT: ${{ steps.replay.outputs.exit }}
           SUBJECT: ${{ steps.subject.outputs.sha }}
           COMPILER: ${{ steps.pins.outputs.compiler }}
           AUTHORITY: ${{ steps.pins.outputs.authority }}
           DIGEST: ${{ steps.pins.outputs.bundle_digest }}
-          DRIVER_REF: ${{ github.sha }}
+          DRIVER_REF: ${{ steps.driver.outputs.sha }}
           BUNDLE: ${{ matrix.bundle }}
           PROFILE: ${{ matrix.profile }}
         run: |
@@ -277,6 +316,11 @@ jobs:
           elif [[ "$TRUSTED" != "true" ]]; then verdict=FAIL; reason=COMPILER_NOT_ON_PROTECTED_MAIN
           elif [[ "$AUTHORITY_TRUSTED" != "true" ]]; then verdict=FAIL; reason=AUTHORITY_NOT_ON_PROTECTED_MAIN
           elif [[ "$DRIVER" != "true" ]]; then verdict=FAIL; reason=TRUSTED_DRIVER_ABSENT
+          # Advisory pull_request runs only: the protected-main driver cannot replay a profile this
+          # pull request registers. The authoritative push-to-main run, whose driver then knows
+          # the profile, still fails closed on it.
+          elif [[ "$PROFILE_KNOWN" != "true" && "$EVENT" == "pull_request" ]]; then verdict=NOT_APPLICABLE; reason=PROFILE_NOT_ON_PROTECTED_MAIN
+          elif [[ "$PROFILE_KNOWN" != "true" ]]; then verdict=FAIL; reason=PROFILE_NOT_ON_PROTECTED_MAIN
           elif [[ "$REPLAY_EXIT" == "0" ]]; then verdict=PASS; reason=BYTE_FOR_BYTE_MATCH
           else verdict=FAIL; reason=REPLAY_MISMATCH_OR_ERROR; fi
           if [[ "$verdict" != "NOT_APPLICABLE" ]]; then
@@ -312,8 +356,12 @@ jobs:
   status:
     # Executes no code from any checkout: it only publishes each replay verdict on the exact
     # subject commit, one commit status per bundle, so a branch-protection rule can require it.
+    # Never on pull_request (M-ANS-CG-228): a pull_request run's definition comes from the pull
+    # request, so its verdict is advisory and must not appear as the attestation's status.
     needs: replay
-    if: always() && needs.replay.result != 'skipped'
+    if: >-
+      always() && needs.replay.result != 'skipped' &&
+      github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -325,7 +373,7 @@ jobs:
                  auditor_execution,
                  domain_architecture, domain_governance, domain_evidence_provenance, domain_contracts_conformance, domain_capabilities_dependencies, domain_strategic_value, domain_signals,
                  domain_identity_attribution,
-                 technical_coordination, strategic_planning_context]
+                 technical_coordination, autonomy, strategic_planning_context]
     steps:
       - name: Read this bundle's attestation (the uploaded JSON, fetched over the API)
         shell: bash
