@@ -598,6 +598,13 @@ def collect(
     for index, item in enumerate(comments or [], start=1):
         if not isinstance(item, dict):
             continue
+        # A reply inside a thread already in the ledger is part of that thread's
+        # obligation, not a new finding. Once same-line findings stopped
+        # collapsing (F-003), replies such as the author's own "Fixed in …"
+        # surfaced as standalone findings to disposition.
+        parent = item.get("in_reply_to_id")
+        if parent not in (None, "") and _already_ingested(findings, {"comment_id": parent}):
+            continue
         built = _annotate(_from_inline(item, index), required_checks)
         if not _already_ingested(findings, built):
             findings.append(built)

@@ -311,6 +311,51 @@ def test_p03_distinct_findings_share_file_and_line(tmp_path: Path) -> None:
     assert {"inline-21", "inline-22", "ci-31"} <= ids
 
 
+def test_reply_inside_an_ingested_thread_is_not_a_new_finding(tmp_path: Path) -> None:
+    """The author's "Fixed in …" reply folds into its thread; a new root survives."""
+    fixtures = _write_fixture(
+        tmp_path,
+        **{
+            "comments.json": [
+                {
+                    "id": 41,
+                    "user": {"login": "reviewer-bot[bot]"},
+                    "path": "a.py",
+                    "line": 4,
+                    "body": "P1: bind the analyzed revision",
+                },
+                {
+                    "id": 42,
+                    "in_reply_to_id": 41,
+                    "user": {"login": "igor"},
+                    "path": "a.py",
+                    "line": 4,
+                    "body": "**Fixed** in `abc1234`",
+                },
+                {
+                    "id": 43,
+                    "user": {"login": "igor"},
+                    "path": "a.py",
+                    "line": 4,
+                    "body": "separate concern on the same line",
+                },
+            ],
+        },
+    )
+    snap = ingest_signals.collect(
+        owner="acme",
+        repo="app",
+        pr=7,
+        required_checks=set(),
+        fixture_dir=fixtures,
+        cwd=tmp_path,
+        scanners={},
+    )
+    ids = {item["id"] for item in snap["findings"]}
+    assert {"inline-41", "inline-43"} <= ids
+    assert "inline-42" not in ids
+
+
 def test_p04_identity_stable_when_order_changes() -> None:
     first = ingest_signals._from_inline(
         {"id": 9, "user": {"login": "igor"}, "path": "a.py", "line": 1, "body": "n"},
