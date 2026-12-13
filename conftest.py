@@ -225,3 +225,37 @@ def _no_live_handoff_delivery(monkeypatch: pytest.MonkeyPatch) -> None:
 # program-execution-controller suites in ops/config/python-contract.json. The
 # collect_ignore entries stay: they keep root pytest from double-collecting or
 # shadowing those suites' packages. They are not scheduled for removal.
+
+
+#: Environment the organization's central Core sets on its scoped test phase
+#: (Quantum-L9/l9-ci-core run-repository-verification/run.py, PR-TEST-SCOPE):
+#: PYTEST_ADDOPTS carries the scope's argsfile (the selected test files), and
+#: L9_ANALYZE_REPORT plus the l9_analyze_report entry of PYTEST_PLUGINS write the
+#: phase's Analyze report. pytest reads them once, at startup.
+_CORE_SCOPE_ENV = ("PYTEST_ADDOPTS", "L9_ANALYZE_REPORT")
+_CORE_REPORT_PLUGIN = "l9_analyze_report"
+
+
+@pytest.fixture(autouse=True)
+def _no_inherited_core_test_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A nested pytest a test spawns never inherits Core's scope or report.
+
+    Tests that run ``python -m pytest <file>`` in a subprocess inherited
+    PYTEST_ADDOPTS, so the nested run also collected every file Core selected for
+    the parent and ran them serially: test_auditor_contribution_publication and
+    test_w1_commissioning hit the 300 s timeout in Core run 49135325579 (job
+    151147644147) while passing in 1.5 s without the scope. The inherited
+    PYTEST_PLUGINS and L9_ANALYZE_REPORT would also have the nested run write the
+    parent phase's Analyze report. The parent consumed all three at startup, so
+    removing them here changes only what subprocesses inherit; a test that wants
+    them sets them itself.
+    """
+    for name in _CORE_SCOPE_ENV:
+        monkeypatch.delenv(name, raising=False)
+    plugins = os.environ.get("PYTEST_PLUGINS")
+    if plugins is not None:
+        kept = [p for p in plugins.split(",") if p.strip() and p.strip() != _CORE_REPORT_PLUGIN]
+        if kept:
+            monkeypatch.setenv("PYTEST_PLUGINS", ",".join(kept))
+        else:
+            monkeypatch.delenv("PYTEST_PLUGINS")
