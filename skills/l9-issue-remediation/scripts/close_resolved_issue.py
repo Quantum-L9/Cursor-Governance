@@ -85,8 +85,8 @@ def evidence_names_issue(evidence: str, issue_id: str, observed_repo: str | None
     if not _foreign_observation(issue_id, observed_repo):
         patterns.extend(
             [
-                rf"(?<!\d)#{re.escape(number)}(?!\d)",
-                rf"(?<!/)issues/{re.escape(number)}(?!\d)",
+                rf"(?<![\w./-])#{re.escape(number)}(?!\d)",
+                rf"(?<![\w./-])issues/{re.escape(number)}(?!\d)",
             ]
         )
     return any(re.search(pattern, evidence, flags=re.IGNORECASE) for pattern in patterns)
@@ -112,7 +112,9 @@ def evidence_addresses_issue(
             rf"{re.escape(repo)}/issues/{re.escape(number)}(?!\d)"
         )
     if not _foreign_observation(issue_id, observed_repo):
-        patterns.append(rf"(?i)\b(?:fixes|closes|resolves)\s+#{re.escape(number)}(?!\d)")
+        patterns.append(
+            rf"(?i)\b(?:fixes|closes|resolves)\s+(?<![\w./-])#{re.escape(number)}(?!\d)"
+        )
     return any(re.search(pattern, evidence) for pattern in patterns)
 
 
@@ -284,8 +286,8 @@ def validate_current_code_confirmation(
     payload = _confirmation_object(confirmation)
     if payload is None:
         raise SystemExit("BLOCKED: already-fixed close requires current-code confirmation")
-    named = str(payload.get("issue") or "")
-    if not evidence_names_issue(named, issue_id) and named != issue_id:
+    named = str(payload.get("issue") or "").strip()
+    if named != issue_id:
         raise SystemExit("BLOCKED: current-code confirmation must name the issue")
     paths = payload.get("inspected_paths")
     if not isinstance(paths, list) or not [path for path in paths if str(path).strip()]:

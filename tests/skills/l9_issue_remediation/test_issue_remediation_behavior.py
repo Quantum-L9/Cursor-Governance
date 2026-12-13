@@ -2184,3 +2184,79 @@ def test_repo_template_clusters_stay_separate() -> None:
     assert by_issue["Quantum-L9/l9-repo-template#83"]["issue_count"] == 1
     assert by_issue["Quantum-L9/.github#305"]["issue_count"] == 1
     assert by_issue["Quantum-L9/l9-repo-template#84"]["automatable"] is False
+
+
+def test_foreign_qualified_reference_does_not_name_this_issue() -> None:
+    assert (
+        close_resolved_issue.evidence_names_issue(
+            "Fixes Quantum-L9/other#5",
+            "Quantum-L9/a#5",
+            observed_repo="Quantum-L9/a",
+        )
+        is False
+    )
+    with pytest.raises(SystemExit):
+        close_resolved_issue.validate_current_code_confirmation(
+            _confirmation("Quantum-L9/other#5"),
+            "Quantum-L9/a#5",
+            TIP,
+        )
+
+
+def test_closed_context_issue_does_not_block_corrective_handoff(tmp_path: Path) -> None:
+    open_issue = _row(5, "CODEBASE")
+    closed = _row(8, "CODEBASE", state="CLOSED", open_mutation=False, cluster_context=True)
+    inventory = _inventory(tmp_path / "mixed.json", [open_issue, closed])
+    covering = tmp_path / "covering-closed.json"
+    covering.write_text(
+        json.dumps(
+            [
+                {
+                    "number": 9,
+                    "state": "OPEN",
+                    "repo": "Quantum-L9/a",
+                    "title": "Fix hydration",
+                    "body": "Fixes Quantum-L9/a#5",
+                    "url": "https://github.com/Quantum-L9/a/pull/9",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(inventory),
+        "--created-prs",
+        "1",
+        "--corrective-prs",
+        str(covering),
+    )
+    assert code == 0
+    assert decision["chain"] is True
+    assert decision["open_issues"] == 1
+
+
+def test_incomplete_linked_comments_are_reported() -> None:
+    findings = issue_ingest.ingest_rows(
+        "Quantum-L9/a",
+        [{"number": 1, "labels": [], "title": "pin", "body": "see Quantum-L9/b#2"}],
+    )
+
+    def fetch_issue(repo: str, number: int) -> dict:
+        return {
+            "number": number,
+            "title": "linked",
+            "body": "",
+            "state": "open",
+            "labels": [],
+        }
+
+    _fetched, errors = issue_ingest.fetch_linked_issues(
+        findings,
+        fetch_issue=fetch_issue,
+        fetch_comments=lambda repo, number: ([], False, "unexpected payload"),
+    )
+    assert any("incomplete" in item or "unexpected payload" in item for item in errors)

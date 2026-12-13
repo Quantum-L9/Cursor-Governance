@@ -345,7 +345,7 @@ def fetch_linked_issues(
     """Fetch one hop of linked Quantum-L9 issues before clustering."""
     fetch_issue = fetch_issue or _fetch_issue_row
     fetch_comments = fetch_comments or (
-        lambda repo, number: _fetch_comments(repo, number, per_page)[0]
+        lambda repo, number: _fetch_comments(repo, number, per_page)
     )
     present = {str(row.get("id") or "").lower() for row in findings}
     seen_prs: set[str] = set()
@@ -382,10 +382,24 @@ def fetch_linked_issues(
                 present.add(issue_id.lower())
                 continue
             try:
-                comments = fetch_comments(repo, number)
+                fetched_comments = fetch_comments(repo, number)
             except (SystemExit, OSError, ValueError) as exc:
-                comments = []
+                fetched_comments = []
                 errors.append(f"BLOCKED: linked comments fetch failed for {issue_id}: {exc}")
+            comments_complete = True
+            comment_error = None
+            if isinstance(fetched_comments, tuple):
+                comments = fetched_comments[0] if fetched_comments else []
+                if len(fetched_comments) > 1:
+                    comments_complete = bool(fetched_comments[1])
+                if len(fetched_comments) > 2:
+                    comment_error = fetched_comments[2]
+            else:
+                comments = fetched_comments
+            if comment_error:
+                errors.append(str(comment_error))
+            if not comments_complete:
+                errors.append(f"BLOCKED: linked comments incomplete for {issue_id}")
             normalized = _normalize(repo, payload, comments if isinstance(comments, list) else [])
             state = str(normalized.get("state") or payload.get("state") or "OPEN").upper()
             normalized["state"] = state
