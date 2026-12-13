@@ -27,7 +27,7 @@ STATUS_CLOSE_INCOMPLETE = "close_incomplete"
 #: stays a close gap on purpose — a human or a new key has to settle it.
 STATUS_CLOSE_CONFLICTED = "close_conflicted"
 #: The automatic close did not run because it is switched off on purpose
-#: (``L9_MEMORY_SESSION_END_WRITES`` is not ``1``, CANONICAL_LAW §8.18). Nothing failed
+#: (``L9_MEMORY_SESSION_END_WRITES=0``, CANONICAL_LAW MEMORY_ON_V1). Nothing failed
 #: and nothing is owed to repair: it is reported with its own status
 #: (``CLOSE_DISABLED``) at the next SessionStart, never as a CLOSE_GAP with a repair
 #: prompt.
@@ -487,7 +487,7 @@ def close_disabled_reason(project_dir: Path, current_session_id: str) -> str:
         return ""
     return (
         f"prior session {prior} close was switched off ({STATUS_CLOSE_DISABLED}: "
-        "L9_MEMORY_SESSION_END_WRITES is not 1, CANONICAL_LAW §8.18); nothing to repair"
+        "L9_MEMORY_SESSION_END_WRITES=0, CANONICAL_LAW MEMORY_ON_V1); nothing to repair"
     )
 
 

@@ -385,18 +385,32 @@ def _recording_prefetch(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, objec
     return called
 
 
-def test_unset_switch_makes_no_memory_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unset_switch_makes_the_memory_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Default ON (M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1 item 1)."""
     monkeypatch.delenv("L9_PLAN_MEMORY_PREFETCH", raising=False)
     monkeypatch.setenv("L9_MEMORY_ENABLED", "1")
     called = _recording_prefetch(monkeypatch)
     result = hook.run_for_payload(_plan_payload(), workspace=tmp_path, force=True)
-    assert result["status"] == "SKIP"
-    assert result["reason"] == "disabled"
-    assert called == []
+    assert result["status"] == "OK"
+    assert len(called) == 1
 
 
-@pytest.mark.parametrize("value", ["", " ", "true", "yes", "on", "2", "0"])
-def test_non_one_switch_values_make_no_memory_call(
+@pytest.mark.parametrize("value", ["", " ", "true", "yes", "on", "2"])
+def test_non_zero_switch_values_make_the_memory_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("L9_PLAN_MEMORY_PREFETCH", value)
+    monkeypatch.setenv("L9_MEMORY_ENABLED", "1")
+    called = _recording_prefetch(monkeypatch)
+    result = hook.run_for_payload(_plan_payload(), workspace=tmp_path, force=True)
+    assert result["status"] == "OK"
+    assert len(called) == 1
+
+
+@pytest.mark.parametrize("value", ["0", " 0 "])
+def test_explicit_zero_makes_no_memory_call(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
 ) -> None:
     monkeypatch.setenv("L9_PLAN_MEMORY_PREFETCH", value)
@@ -404,6 +418,7 @@ def test_non_one_switch_values_make_no_memory_call(
     called = _recording_prefetch(monkeypatch)
     result = hook.run_for_payload(_plan_payload(), workspace=tmp_path, force=True)
     assert result["status"] == "SKIP"
+    assert result["reason"] == "disabled"
     assert called == []
 
 
