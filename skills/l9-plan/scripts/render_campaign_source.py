@@ -67,6 +67,16 @@ REMOTE_RE = re.compile(r"github\.com[:/]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.
 #: Plan risk -> campaign risk tier. A writing task is never below T2 in PE.
 RISK_TIER = {"low": "T2", "medium": "T2", "high": "T3", "irreversible": "T4"}
 BLOCKING_RESOLUTIONS = frozenset({"ask", "block"})
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+STACK_REF_RE = re.compile(r"^(?:pull/[1-9][0-9]*/head|[0-9a-f]{40})$")
+BASELINE_SHA_RE = re.compile(
+    r"\|\s*commit_sha\s*\|\s*`?([0-9a-f]{40})`?\s*\|",
+    re.I,
+)
+BASELINE_REPO_RE = re.compile(
+    r"\|\s*repository\s*\|\s*`?([^`|\n]+?)`?\s*\|",
+    re.I,
+)
 AUTHORITY_ORDER = [
     "applicable_safety_legal_security_requirements",
     "cursor_governance_canonical_law",
@@ -107,7 +117,12 @@ def _load(name: str, path: Path) -> Any:
         raise RenderError([f"cannot load {path}"])
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
     return module
 
 
@@ -160,6 +175,209 @@ def resolve_campaign_id(plan: Mapping[str, Any], explicit: str | None) -> str:
     return campaign_id
 
 
+def _git(repo_root: Path, *args: str) -> str:
+    proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        ["git", "-C", str(repo_root), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.stdout.strip() if proc.returncode == 0 else ""
+
+
+def bind_expected_revision(
+    repo_root: Path, plan_md: Path | None, target: str
+) -> tuple[str, str | None]:
+    """Pin the planning baseline. Do not replace a recorded SHA with a later HEAD."""
+    head = _git(repo_root, "rev-parse", "HEAD").lower()
+    if not SHA_RE.match(head):
+        raise RenderError([f"cannot bind expected_revision: {repo_root} has no HEAD commit"])
+    origin = _git(repo_root, "remote", "get-url", "origin")
+    match = REMOTE_RE.search(origin) if origin else None
+    if match and match.group(1) != target:
+        raise RenderError(
+            [
+                f"target {target!r} conflicts with checkout origin {match.group(1)!r}; "
+                "refuse a campaign whose repository identity does not match the planning checkout"
+            ]
+        )
+    recorded = ""
+    recorded_repo = ""
+    if plan_md is not None and plan_md.is_file():
+        text = plan_md.read_text(encoding="utf-8")
+        sha_match = BASELINE_SHA_RE.search(text)
+        repo_match = BASELINE_REPO_RE.search(text)
+        if sha_match:
+            recorded = sha_match.group(1).lower()
+        if repo_match:
+            recorded_repo = repo_match.group(1).strip()
+    projected_repo = match.group(1) if match else ""
+    if not projected_repo and origin:
+        local = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", origin)
+        projected_repo = local.group(1) if local else Path(repo_root).name
+    if recorded_repo and recorded_repo not in {
+        target,
+        projected_repo,
+        Path(repo_root).name,
+    }:
+        raise RenderError(
+            [f"plan baseline repository {recorded_repo!r} conflicts with target {target!r}"]
+        )
+    if recorded:
+        if recorded != head:
+            raise RenderError(
+                [
+                    f"plan baseline {recorded} does not match checkout HEAD {head}; "
+                    "re-plan against the current baseline rather than silently advancing it"
+                ]
+            )
+        present = _git(repo_root, "cat-file", "-t", recorded)
+        if present != "commit":
+            raise RenderError([f"plan baseline {recorded} is not a commit in {repo_root}"])
+        return recorded, recorded
+    return head, None
+
+
+def bind_stack(plan: Mapping[str, Any], expected_revision: str) -> str | None:
+    """Preserve an explicitly declared predecessor. Do not infer a stack."""
+    declared = str((plan.get("campaign") or {}).get("source_of_truth") or "").strip()
+    if not declared or declared == "repository_origin_main":
+        return None
+    if declared.startswith("pull/") or SHA_RE.match(declared):
+        if not STACK_REF_RE.match(declared):
+            raise RenderError(
+                [
+                    f"stacked predecessor {declared!r} is not pull/<N>/head or a "
+                    "lower-case 40-character commit id"
+                ]
+            )
+        if SHA_RE.match(declared) and declared != expected_revision:
+            raise RenderError(
+                [
+                    f"stacked predecessor {declared} disagrees with expected_revision "
+                    f"{expected_revision}"
+                ]
+            )
+        return declared
+    if declared in {"main", "origin/main"} or declared.startswith("#"):
+        raise RenderError(
+            [
+                f"source_of_truth {declared!r} is not a stacked predecessor spelling; "
+                "declare pull/<N>/head or the predecessor commit, or omit the stack"
+            ]
+        )
+    return None
+
+
+def consume_gar(
+    plan: Mapping[str, Any],
+    *,
+    plan_path: Path,
+    repo_root: Path,
+    gar_run: Path | None,
+) -> dict[str, Any] | None:
+    """Reuse the existing GAR run file. Do not invent an architecture decision."""
+    boundaries = [
+        str(item).strip()
+        for item in ((plan.get("complexity") or {}).get("architectural_boundaries_crossed") or [])
+        if str(item).strip()
+    ]
+    candidate = gar_run
+    if candidate is None:
+        sibling = plan_path.with_name(plan_path.stem + ".gar-run.json")
+        if sibling.is_file():
+            candidate = sibling
+    if candidate is None:
+        if boundaries:
+            raise RenderError(
+                [
+                    "architecture is unresolved: complexity.architectural_boundaries_crossed "
+                    f"names {boundaries} and no verified GAR run is bound"
+                ]
+            )
+        return None
+    if not candidate.is_file():
+        raise RenderError([f"GAR run file is absent: {candidate}"])
+    scripts = GOV_ROOT / "skills" / "l9-global-architect" / "scripts"
+    writer = _load("l9_plan_gar_write_plan_run", scripts / "write_plan_run.py")
+    problems = writer.verify_run(candidate, workspace=repo_root)
+    if problems:
+        raise RenderError(["GAR run failed verification: " + "; ".join(problems)])
+    try:
+        body = json.loads(candidate.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RenderError([f"GAR run file is not readable: {exc}"]) from exc
+    if not isinstance(body, dict):
+        raise RenderError(["GAR run file root must be an object"])
+    status = str(body.get("status") or body.get("gar_status") or "settled").strip().lower()
+    if status in {"unresolved", "blocked", "missing"}:
+        raise RenderError([f"GAR run {candidate} records unresolved architecture ({status})"])
+    body["_path"] = str(candidate.resolve())
+    body["_sha256"] = hashlib.sha256(candidate.read_bytes()).hexdigest()
+    return body
+
+
+def attach_target_validations(tasks: list[dict[str, Any]], target: str) -> None:
+    """Add the validations the target registry owes for each task's writable paths."""
+    if str(PE_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(PE_SCRIPTS))
+    campaign_input = _load("l9_plan_pe_campaign_input_defaults", PE_SCRIPTS / "campaign_input.py")
+    try:
+        defaults = campaign_input._target_validation_defaults()
+    except RuntimeError as exc:
+        raise RenderError([f"target validation defaults unreadable: {exc}"]) from exc
+    rule = defaults.get(target)
+    if not isinstance(rule, dict):
+        return
+    families = rule.get("families") or {}
+    for task in tasks:
+        paths = [str(path) for path in task.get("paths") or []]
+        if not paths:
+            continue
+        declared = {
+            " ".join(str(item.get("command_or_inspection") or "").split())
+            for item in task.get("validation") or []
+            if isinstance(item, dict)
+        }
+        owed: list[str] = []
+        for name in campaign_input.TARGET_VALIDATION_FAMILIES:
+            family = families.get(name) or {}
+            for family_rule in family.get("rules") or []:
+                commands, outputs = campaign_input._rule_obligations(family_rule, paths)
+                for command in commands:
+                    if command not in declared and command not in owed:
+                        owed.append(command)
+                for output in outputs:
+                    if not campaign_input._scope_covers(paths, output) and output not in paths:
+                        paths.append(output)
+                        task.setdefault("paths", []).append(output)
+        validation = list(task.get("validation") or [])
+        for offset, command in enumerate(owed, start=1):
+            validation.append(
+                {
+                    "id": f"VAL-{task['id'].split('-')[-1]}-T{offset:02d}",
+                    "method": "command",
+                    "command_or_inspection": command,
+                    "environment": "repo_local",
+                    "expected_result": "PASS",
+                }
+            )
+            declared.add(command)
+        task["validation"] = validation
+
+
+def blueprint_digest(blueprint: Path) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(blueprint.rglob("*")):
+        if not path.is_file():
+            continue
+        digest.update(path.relative_to(blueprint).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
 def _waves(order: list[str], deps: Mapping[str, list[str]]) -> dict[str, int]:
     """Topological level of every todo; refuses a cycle or an unknown dependency."""
     level: dict[str, int] = {}
@@ -186,7 +404,15 @@ def _waves(order: list[str], deps: Mapping[str, list[str]]) -> dict[str, int]:
 
 
 def render(
-    plan: Mapping[str, Any], *, target: str, campaign_id: str, stamp: str | None = None
+    plan: Mapping[str, Any],
+    *,
+    target: str,
+    campaign_id: str,
+    stamp: str | None = None,
+    repo_root: Path | None = None,
+    plan_md: Path | None = None,
+    plan_path: Path | None = None,
+    gar_run: Path | None = None,
 ) -> dict[str, Any]:
     """The campaign-source.v2 document for *plan*, or RenderError listing every gap."""
     errors: list[str] = []
@@ -219,6 +445,16 @@ def render(
                 "todos[].validation (single admissible commands) so the campaign task has a "
                 "terminal verifier"
             )
+        if files and not _one_line(todo.get("acceptance")):
+            errors.append(
+                f"todo {todo_id!r} writes {files} but declares no acceptance statement; "
+                "a writing task cannot enter Program Execution without genuine acceptance"
+            )
+        if str(todo.get("risk") or "") == "irreversible":
+            errors.append(
+                f"todo {todo_id!r} is irreversible and the plan records no accepted risk "
+                "disposition; refuse rather than mark the risk accepted"
+            )
     for unknown in plan.get("unknowns") or []:
         if isinstance(unknown, dict) and unknown.get("resolution") in BLOCKING_RESOLUTIONS:
             errors.append(
@@ -235,6 +471,15 @@ def render(
     success = [_one_line(item) for item in plan.get("success_criteria") or [] if item]
     scope = plan.get("scope") or {}
     created = stamp or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    root = (repo_root or Path.cwd()).resolve()
+    expected_revision, _bound = bind_expected_revision(root, plan_md, target)
+    stack_ref = bind_stack(plan, expected_revision)
+    gar = consume_gar(
+        plan,
+        plan_path=plan_path or Path("plan.json"),
+        repo_root=root,
+        gar_run=gar_run,
+    )
 
     tasks: list[dict[str, Any]] = []
     gates: list[dict[str, Any]] = []
@@ -243,6 +488,7 @@ def render(
         tid = task_id[todo_id]
         gate_id = f"GATE-{index:03d}"
         files = [str(path) for path in todo.get("files") or [] if str(path).strip()]
+        _refuse_forbidden_writes(plan, files)
         commands = [str(cmd).strip() for cmd in todo.get("validation") or [] if str(cmd).strip()]
         writes = bool(files)
         risk = str(todo.get("risk") or "medium")
@@ -251,6 +497,14 @@ def render(
             f"{text}: every declared validation command passes."
             if commands
             else f"{text}: the inspection is recorded."
+        )
+        operation = _one_line(todo.get("operation")) or ("change" if writes else "inspect")
+        anchor = _one_line(todo.get("anchor")) or "declared paths"
+        predecessors = ", ".join(task_id[dep] for dep in deps[todo_id]) or "none"
+        objective_text = (
+            f"{text}. Operation {operation} at {anchor}. "
+            f"Writable paths: {', '.join(files) if files else 'none'}. "
+            f"Predecessor outputs: {predecessors}."
         )
         validation = [
             {
@@ -270,6 +524,7 @@ def render(
                 "expected_result": "PASS",
             }
         ]
+        task_evidence = f"EVID-{index + 1:03d}"
         tasks.append(
             {
                 "id": tid,
@@ -280,7 +535,7 @@ def render(
                 "target_id": "TARGET-001",
                 "execution_kind": "repo_local" if writes else "read_only",
                 "kernel_profile": "CHANGE" if writes else "AUDIT",
-                "objective": text,
+                "objective": objective_text,
                 "authority_basis_ids": ["AUTH-001"],
                 "required_decision_ids": [],
                 "blocking_unknown_ids": [],
@@ -288,40 +543,33 @@ def render(
                 "paths": files,
                 "consumers": ["program_execution_controller", "campaign_operator"],
                 "entrypoints": ["make campaign"],
-                "actions": [f"{str(todo.get('operation') or 'change').lower()}_declared_paths"]
-                if writes
-                else ["inspect_declared_scope"],
+                "actions": (
+                    [
+                        f"{operation.lower()}_declared_paths",
+                        f"anchor_{re.sub(r'[^a-z0-9]+', '_', anchor.lower()).strip('_') or 'declared'}",
+                    ]
+                    if writes
+                    else ["inspect_declared_scope"]
+                ),
                 "acceptance": [
                     {
                         "id": f"AC-{index:03d}",
                         "statement": acceptance,
                         "required_evidence_types": ["test_result"] if commands else ["inspection"],
+                        "validation_ids": [
+                            item["id"] for item in validation if item["method"] == "command"
+                        ],
                     }
                 ],
                 "validation": validation,
                 "negative_cases": ["write_outside_declared_scope", "declared_validation_fails"],
-                "rollback": {
-                    "strategy": "discard_unaccepted_artifacts_or_revert_local_commit",
-                    "trigger": "validation_failure_or_scope_violation",
-                    "validation": "git status --short",
-                },
+                "rollback": _declared_rollback(plan),
                 "risk": {
                     "tier": RISK_TIER.get(risk, "T2") if writes else "T0",
                     "reversibility": "irreversible" if risk == "irreversible" else "reversible",
                     "blast_radius": ", ".join(files) if files else "read_only",
                 },
-                "authorization_ceiling": {
-                    "inspect": True,
-                    "local_write": writes,
-                    "commit": writes,
-                    "push": False,
-                    "pull_request": False,
-                    "merge": False,
-                    "publish_or_release": False,
-                    "deploy_or_migrate": False,
-                    "destructive_change": False,
-                    "external_message": False,
-                },
+                "authorization_ceiling": _authorization_ceiling(plan, writes),
                 "completion_gate_ids": [gate_id],
             }
         )
@@ -333,21 +581,302 @@ def render(
                 "blocking": True,
                 "owner_authority_id": "AUTH-002",
                 "task_ids": [tid],
-                "required_evidence_ids": ["EVID-001"],
-                "pass_criteria": [f"{tid} is complete with its declared validation passing."],
+                "required_evidence_ids": ["EVID-001", task_evidence],
+                "pass_criteria": [
+                    f"{tid} is complete with its declared validation passing.",
+                    f"{task_evidence} records this task's own acceptance, not repository identity.",
+                ],
                 "failure_effect": "BLOCKED",
             }
         )
 
+    risks = [
+        {
+            "id": f"RISK-{index:03d}",
+            "statement": _one_line(item.get("risk")),
+            "owner": owner,
+            "mitigations": [_one_line(item.get("mitigation"))],
+            "acceptance_status": "open",
+        }
+        for index, item in enumerate(plan.get("risks") or [], start=1)
+        if isinstance(item, dict) and item.get("risk")
+    ]
+    unknowns: list[dict[str, Any]] = []
+    for index, item in enumerate(plan.get("unknowns") or [], start=1):
+        if not isinstance(item, dict):
+            continue
+        resolution = str(item.get("resolution") or "")
+        if resolution in BLOCKING_RESOLUTIONS:
+            continue
+        unknowns.append(
+            {
+                "id": f"UNK-{index:03d}",
+                "statement": (
+                    f"{_one_line(item.get('id'))}: {_one_line(item.get('question'))} "
+                    f"({_one_line(item.get('decision_effect'))}; resolution {resolution})"
+                ),
+                "owner": "AUTH-001",
+                "status": "accepted_risk" if resolution == "accept_bounded" else "open",
+                "blocking_task_ids": [],
+                "resolution_method": resolution or "probe",
+                "resolution_evidence_ids": [],
+            }
+        )
+    evidence = [
+        {
+            "id": "EVID-001",
+            "claim": "The target repository identity and pre-execution revision are recorded.",
+            "source_type": "repository_inspection",
+            "source_location": target,
+            "collection_method": "read_only_inspection",
+            "freshness": "collect_at_admission",
+            "producer": "controller",
+            "supports": [gate["id"] for gate in gates],
+            "contradicts": [],
+        }
+    ]
+    for index, todo in enumerate(todos, start=1):
+        evidence.append(
+            {
+                "id": f"EVID-{index + 1:03d}",
+                "claim": (
+                    f"TASK-{index:03d} acceptance is proved by its declared validation, "
+                    "not by repository identity evidence."
+                ),
+                "source_type": "task_validation",
+                "source_location": ", ".join(
+                    str(path) for path in todo.get("files") or [] if str(path).strip()
+                )
+                or target,
+                "collection_method": "declared_validation",
+                "freshness": f"collect_at_task_{index}",
+                "producer": f"TASK-{index:03d}",
+                "supports": [f"GATE-{index:03d}"],
+                "contradicts": [],
+            }
+        )
+    next_evidence = len(evidence) + 1
+    for item in plan.get("pre_validation") or []:
+        if not isinstance(item, dict):
+            continue
+        evidence.append(
+            {
+                "id": f"EVID-{next_evidence:03d}",
+                "claim": (
+                    f"Preflight {_one_line(item.get('id')) or 'P'} "
+                    f"{_one_line(item.get('status')) or 'pending'}: "
+                    f"{_one_line(item.get('command_or_action'))} "
+                    f"({_one_line(item.get('pass_criteria'))})."
+                ),
+                "source_type": "plan_pre_validation",
+                "source_location": _one_line(item.get("command_or_action")) or target,
+                "collection_method": "declared_preflight",
+                "freshness": "collect_at_admission",
+                "producer": "controller",
+                "supports": [gate["id"] for gate in gates],
+                "contradicts": [],
+            }
+        )
+        next_evidence += 1
+    handoff = plan.get("gmp_handoff") if isinstance(plan.get("gmp_handoff"), dict) else {}
+    if handoff:
+        evidence.append(
+            {
+                "id": f"EVID-{next_evidence:03d}",
+                "claim": (
+                    "Authorized write surfaces may_modify="
+                    + ", ".join(str(item) for item in handoff.get("may_modify") or [])
+                    + "; must_not_modify="
+                    + ", ".join(str(item) for item in handoff.get("must_not_modify") or [])
+                    + "."
+                ),
+                "source_type": "plan_write_bounds",
+                "source_location": target,
+                "collection_method": "declared_handoff",
+                "freshness": "collect_at_admission",
+                "producer": "controller",
+                "supports": [gate["id"] for gate in gates],
+                "contradicts": [],
+            }
+        )
+        next_evidence += 1
+    if gar is not None:
+        evidence.append(
+            {
+                "id": f"EVID-{next_evidence:03d}",
+                "claim": (
+                    "Accepted architecture decision identity "
+                    f"{gar.get('run_id') or 'gar-plan-run'} sha256 {gar.get('_sha256')} "
+                    f"cause {_one_line(gar.get('governing_cause'))} "
+                    f"intervention {_one_line(gar.get('intervention'))}."
+                ),
+                "source_type": "architecture_decision",
+                "source_location": str(gar.get("_path") or ""),
+                "collection_method": "read_only_inspection",
+                "freshness": "collect_at_admission",
+                "producer": "controller",
+                "supports": [gate["id"] for gate in gates],
+                "contradicts": [],
+            }
+        )
+        next_evidence += 1
+    decisions: list[dict[str, Any]] = []
+    if gar is not None:
+        decisions.append(
+            {
+                "id": "DEC-001",
+                "question": _one_line(gar.get("governing_cause"))
+                or "Which architecture governs this campaign?",
+                "status": "pending",
+                "options": [
+                    {
+                        "id": "OPT-001",
+                        "description": _one_line(gar.get("intervention"))
+                        or "Use the verified GAR intervention.",
+                    }
+                ],
+                "selected_option_id": "OPT-001",
+                "required_evidence_ids": [f"EVID-{next_evidence - 1:03d}"],
+                "blocking_task_ids": [],
+                # Program-definition authority owned by the plan owner. AUTH-002
+                # is controller evidence and gate evaluation, not this decision.
+                "authority_id": "AUTH-001",
+            }
+        )
+    final_commands: list[str] = []
+    final_notes: list[str] = []
+    declared_commands = {
+        str(cmd).strip()
+        for todo in todos
+        for cmd in todo.get("validation") or []
+        if str(cmd).strip()
+    }
+    for item in plan.get("final_validation") or []:
+        if not isinstance(item, dict):
+            continue
+        status = str(item.get("status") or "pending")
+        command = _one_line(item.get("command"))
+        criteria = _one_line(item.get("pass_criteria"))
+        final_id = _one_line(item.get("id")) or "V"
+        if status in {"not_applicable", "skipped"}:
+            final_notes.append(f"{final_id} is {status}: {criteria or command}")
+            continue
+        if command in declared_commands:
+            final_notes.append(
+                f"{final_id} is already bound to a task validation ({command}); not duplicated."
+            )
+            continue
+        admissible = (
+            bool(command)
+            and not re.search(r"[;&|<>]", command)
+            and (
+                " " in command
+                or command.split()[0] in {"test", "python3", "python", "grep", "pytest"}
+            )
+        )
+        if admissible:
+            final_commands.append(command)
+            final_notes.append(f"{final_id} remains pending implementation proof: {criteria}")
+        elif command:
+            final_notes.append(
+                f"{final_id} is recorded on the plan, not executed: {command!r} "
+                "is not a single admissible command."
+            )
+    # A terminal task needs a command to prove: the Controller executes only
+    # repo_local tasks, and launchability refuses a repo_local task whose only
+    # validation is an inspection (verification_deadlock). Final validations
+    # already bound to a task validation are proven by that task; an
+    # inadmissible or not-applicable one cannot be proven by a command, so it
+    # stays recorded on the plan rather than becoming an unexecutable task.
+    if final_commands:
+        final_index = len(tasks) + 1
+        final_tid = f"TASK-{final_index:03d}"
+        final_gate = f"GATE-{final_index:03d}"
+        final_wave = max(level.values(), default=0) + 1
+        validation = [
+            {
+                "id": f"VAL-{final_index:03d}-{number:02d}",
+                "method": "command",
+                "command_or_inspection": command,
+                "environment": "repo_local",
+                "expected_result": "PASS",
+            }
+            for number, command in enumerate(final_commands, start=1)
+        ]
+        tasks.append(
+            {
+                "id": final_tid,
+                "title": "Prove plan-level final validation",
+                "definition_status": "ready",
+                "workstream_id": "WS-01",
+                "wave_id": f"W{final_wave}",
+                "target_id": "TARGET-001",
+                # The Controller leases, contracts and verifies repo_local tasks
+                # only; read_only is admitted but never executable. An
+                # inspect-only ceiling keeps this task a non-writer.
+                "execution_kind": "repo_local",
+                "kernel_profile": "AUDIT",
+                "objective": (
+                    "Allocate each applicable final_validation property after implementation. "
+                    "A structurally complete plan is not completed work. " + " ".join(final_notes)
+                ),
+                "authority_basis_ids": ["AUTH-001"],
+                "required_decision_ids": [],
+                "blocking_unknown_ids": [],
+                "input_evidence_ids": ["EVID-001"],
+                "paths": [],
+                "consumers": ["program_execution_controller", "campaign_operator"],
+                "entrypoints": ["make campaign"],
+                "actions": ["inspect_declared_scope"],
+                "acceptance": [
+                    {
+                        "id": f"AC-{final_index:03d}",
+                        "statement": "Every applicable final validation property is checked.",
+                        "required_evidence_types": ["test_result"],
+                    }
+                ],
+                "validation": validation,
+                "negative_cases": ["declared_validation_fails"],
+                "rollback": _declared_rollback(plan),
+                "risk": {
+                    "tier": "T0",
+                    "reversibility": "reversible",
+                    "blast_radius": "read_only",
+                },
+                "authorization_ceiling": _authorization_ceiling(plan, False),
+                "completion_gate_ids": [final_gate],
+            }
+        )
+        gates.append(
+            {
+                "id": final_gate,
+                "name": "final_validation_proved",
+                "gate_type": "completion",
+                "blocking": True,
+                "owner_authority_id": "AUTH-002",
+                "task_ids": [final_tid],
+                "required_evidence_ids": ["EVID-001"],
+                "pass_criteria": final_notes or ["final validation properties are checked"],
+                "failure_effect": "BLOCKED",
+            }
+        )
     by_wave: dict[int, list[str]] = {}
     for todo_id in todo_ids:
         by_wave.setdefault(level[todo_id], []).append(task_id[todo_id])
+    final_tasks = [task for task in tasks if task["id"] not in set(task_id.values())]
+    for task in final_tasks:
+        wave_number = int(str(task["wave_id"]).lstrip("W") or "0")
+        by_wave.setdefault(wave_number, []).append(task["id"])
     waves = [
         {
             "id": f"W{number}",
             "name": f"wave_{number}",
             "task_ids": by_wave[number],
-            "predecessor_wave_ids": [f"W{number - 1}"] if number else [],
+            "predecessor_wave_ids": (
+                [f"W{prev}"]
+                if (prev := max((n for n in by_wave if n < number), default=None)) is not None
+                else []
+            ),
             "exit_gate_ids": [
                 gate["id"] for gate in gates if gate["task_ids"][0] in by_wave[number]
             ],
@@ -359,20 +888,13 @@ def render(
         for todo_id in todo_ids
         for dep in deps[todo_id]
     ]
-    risks = [
-        {
-            "id": f"RISK-{index:03d}",
-            "statement": _one_line(item.get("risk")),
-            "owner": owner,
-            "mitigations": [_one_line(item.get("mitigation"))],
-            "acceptance_status": "accepted",
-        }
-        for index, item in enumerate(plan.get("risks") or [], start=1)
-        if isinstance(item, dict) and item.get("risk")
-    ]
+    for task in final_tasks:
+        for todo_id in todo_ids:
+            edges.append({"from": task_id[todo_id], "to": task["id"]})
+    attach_target_validations(tasks, target)
     return {
         "schema": SOURCE_SCHEMA,
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "plan_status": "Ready",
         "metadata": {
             "campaign_id": campaign_id,
@@ -430,12 +952,18 @@ def render(
                 "execution_mode": "repo_local",
                 "adapter": "git",
                 "repository_id": target,
-                "source_of_truth": str(
-                    (plan.get("campaign") or {}).get("source_of_truth") or "repository_origin_main"
+                "source_of_truth": (
+                    "repository_origin_main"
+                    if stack_ref
+                    else str(
+                        (plan.get("campaign") or {}).get("source_of_truth")
+                        or "repository_origin_main"
+                    )
                 ),
                 "environments": ["local"],
                 "mutability": "reversible",
-                "expected_revision": "UNKNOWN",
+                "expected_revision": expected_revision,
+                **({"base_ref": stack_ref} if stack_ref else {}),
             }
         ],
         "authorities": [
@@ -452,21 +980,9 @@ def render(
                 "scope": ["evidence_collection", "gate_evaluation"],
             },
         ],
-        "decisions": [],
-        "unknowns": [],
-        "evidence_requirements": [
-            {
-                "id": "EVID-001",
-                "claim": "The target repository identity and pre-execution revision are recorded.",
-                "source_type": "repository_inspection",
-                "source_location": target,
-                "collection_method": "read_only_inspection",
-                "freshness": "collect_at_admission",
-                "producer": "controller",
-                "supports": [gate["id"] for gate in gates],
-                "contradicts": [],
-            }
-        ],
+        "decisions": decisions,
+        "unknowns": unknowns,
+        "evidence_requirements": evidence,
         "workstreams": [
             {
                 "id": "WS-01",
@@ -492,7 +1008,13 @@ def _upsert_frontmatter_scalar(body: str, key: str, value: str) -> str:
     return body.rstrip() + "\n" + line + "\n"
 
 
-def record_plan_paths(plan_md: Path, source: Path, blueprint: Path, source_sha256: str) -> None:
+def record_plan_paths(
+    plan_md: Path,
+    source: Path,
+    blueprint: Path,
+    source_sha256: str,
+    blueprint_sha256: str = "",
+) -> None:
     """Write the admitted campaign paths onto a Cursor plan without rewriting its body."""
     text = plan_md.read_text(encoding="utf-8")
     match = re.match(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", text, re.S)
@@ -501,7 +1023,28 @@ def record_plan_paths(plan_md: Path, source: Path, blueprint: Path, source_sha25
     body = _upsert_frontmatter_scalar(match.group(1), "campaign_source", str(source.resolve()))
     body = _upsert_frontmatter_scalar(body, "campaign_source_sha256", source_sha256)
     body = _upsert_frontmatter_scalar(body, "campaign_blueprint", str(blueprint.resolve()))
-    plan_md.write_text("---\n" + body.rstrip() + "\n---\n" + text[match.end() :], encoding="utf-8")
+    if blueprint_sha256:
+        body = _upsert_frontmatter_scalar(body, "campaign_blueprint_sha256", blueprint_sha256)
+    stamped = "---\n" + body.rstrip() + "\n---\n" + text[match.end() :]
+    temporary = plan_md.with_name(f".{plan_md.name}.stamp-{os.getpid()}")
+    temporary.write_text(stamped, encoding="utf-8")
+    os.replace(temporary, plan_md)
+    if "kernel_pass:" in stamped:
+        if str(SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS))
+        checker = _load(
+            "l9_plan_validate_plan_kernel_receipt", SCRIPTS / "validate_plan_kernel_receipt.py"
+        )
+        failures = checker.check_plan(plan_md)
+        if failures:
+            plan_md.write_text(text, encoding="utf-8")
+            raise RenderError(
+                [
+                    "stamped plan failed the kernel receipt check; apply kernels after the "
+                    "stamp and do not refresh a digest to hide an unperformed pass: "
+                    + "; ".join(failures[:6])
+                ]
+            )
 
 
 def bind_blueprint_to_source(blueprint: Path, source: Path) -> str:
@@ -519,6 +1062,128 @@ def bind_blueprint_to_source(blueprint: Path, source: Path) -> str:
         encoding="utf-8",
     )
     return digest
+
+
+def _pipeline_latch_paths(repo_root: Path | None) -> list[Path]:
+    """Workspace pipeline latches that belong to the admitted artifact set."""
+    roots: list[Path] = []
+    if repo_root is not None:
+        roots.append(repo_root.resolve())
+    cwd = Path.cwd().resolve()
+    if cwd not in roots:
+        roots.append(cwd)
+    return [root / ".l9" / "plan" / "pipeline-required.json" for root in roots]
+
+
+def _snapshot_admitted_set(
+    out: Path, plan_md: Path | None, repo_root: Path | None = None
+) -> dict[str, Any]:
+    """Capture the previously admitted coherent artifact set before promotion."""
+    blueprint = out.parent / "blueprint"
+    files: dict[str, bytes] | None = None
+    if blueprint.is_dir():
+        files = {
+            str(path.relative_to(blueprint)): path.read_bytes()
+            for path in blueprint.rglob("*")
+            if path.is_file()
+        }
+    latches: dict[str, bytes | None] = {}
+    for path in _pipeline_latch_paths(repo_root):
+        latches[str(path)] = path.read_bytes() if path.is_file() else None
+    return {
+        "source": out.read_bytes() if out.is_file() else None,
+        "blueprint": files,
+        "plan": plan_md.read_bytes() if plan_md is not None and plan_md.is_file() else None,
+        "latches": latches,
+    }
+
+
+def _restore_admitted_set(out: Path, plan_md: Path | None, snapshot: dict[str, Any]) -> None:
+    """Restore the previously admitted coherent artifact set after a refused stamp."""
+    blueprint = out.parent / "blueprint"
+    previous_source = snapshot.get("source")
+    if previous_source is None:
+        out.unlink(missing_ok=True)
+    else:
+        out.write_bytes(previous_source)
+    if blueprint.exists():
+        shutil.rmtree(blueprint)
+    previous_blueprint = snapshot.get("blueprint")
+    if isinstance(previous_blueprint, dict):
+        for relative, data in previous_blueprint.items():
+            destination = blueprint / str(relative)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(data)
+    previous_plan = snapshot.get("plan")
+    if plan_md is not None and isinstance(previous_plan, bytes):
+        plan_md.write_bytes(previous_plan)
+    previous_latches = snapshot.get("latches")
+    if isinstance(previous_latches, dict):
+        for raw_path, data in previous_latches.items():
+            path = Path(str(raw_path))
+            if data is None:
+                path.unlink(missing_ok=True)
+            elif isinstance(data, bytes):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+
+
+def _path_matches_bound(path: str, bound: str) -> bool:
+    candidate = path.strip().lstrip("./")
+    limit = bound.strip().lstrip("./")
+    if not candidate or not limit:
+        return False
+    if candidate == limit.rstrip("/"):
+        return True
+    prefix = limit if limit.endswith("/") else f"{limit}/"
+    return candidate.startswith(prefix)
+
+
+def _declared_rollback(plan: Mapping[str, Any]) -> dict[str, str]:
+    stress = plan.get("stress_test") if isinstance(plan.get("stress_test"), dict) else {}
+    strategy = _one_line(stress.get("rollback")) if isinstance(stress, dict) else ""
+    return {
+        "strategy": strategy or "discard_unaccepted_artifacts_or_revert_local_commit",
+        "trigger": "validation_failure_or_scope_violation",
+        "validation": "git status --short",
+    }
+
+
+def _authorization_ceiling(plan: Mapping[str, Any], writes: bool) -> dict[str, bool]:
+    envelope = (
+        plan.get("execution_envelope") if isinstance(plan.get("execution_envelope"), dict) else {}
+    )
+    network = envelope.get("network") if isinstance(envelope.get("network"), dict) else {}
+    mode = str(network.get("mode") or "none")
+    complexity = plan.get("complexity") if isinstance(plan.get("complexity"), dict) else {}
+    return {
+        "inspect": True,
+        "local_write": writes,
+        "commit": writes,
+        "push": False,
+        "pull_request": False,
+        "merge": False,
+        "publish_or_release": False,
+        "deploy_or_migrate": bool(writes and complexity.get("migration_required")),
+        "destructive_change": False,
+        "external_message": mode == "bounded_external_write",
+    }
+
+
+def _refuse_forbidden_writes(plan: Mapping[str, Any], files: list[str]) -> None:
+    handoff = plan.get("gmp_handoff") if isinstance(plan.get("gmp_handoff"), dict) else {}
+    forbidden = [str(item) for item in handoff.get("must_not_modify") or [] if str(item).strip()]
+    blocked = [
+        path for path in files if any(_path_matches_bound(path, bound) for bound in forbidden)
+    ]
+    if blocked:
+        raise RenderError(
+            [
+                "todo writes a path the plan forbids: "
+                + ", ".join(blocked)
+                + "; gmp_handoff.must_not_modify is an authorized-write bound"
+            ]
+        )
 
 
 def _clear_plan_pipeline_latch(plan_md: Path, repo_root: Path) -> None:
@@ -622,6 +1287,7 @@ def main(argv: list[str] | None = None) -> int:
         help="record campaign_source and campaign_blueprint on this .plan.md",
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--gar-run", type=Path, default=None)
     args = parser.parse_args(argv)
     if str(SCRIPTS) not in sys.path:
         # The validator imports its sibling `paths`; loaded by path from another
@@ -643,9 +1309,28 @@ def main(argv: list[str] | None = None) -> int:
                     "stamp is not a deliverable."
                 ]
             )
+        if not args.no_check and args.plan_md is not None:
+            plan_text = args.plan_md.read_text(encoding="utf-8") if args.plan_md.is_file() else ""
+            if not re.match(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", plan_text, re.S):
+                raise RenderError(
+                    [f"{args.plan_md} has no YAML frontmatter to record campaign paths on"]
+                )
         campaign_id = resolve_campaign_id(plan, args.campaign_id)
         target = resolve_target(plan, args.target, repo_root)
-        source = render(plan, target=target, campaign_id=campaign_id)
+        declared = (plan.get("campaign") or {}).get("target_repository")
+        if args.target and declared and str(declared) != str(args.target):
+            raise RenderError(
+                [f"--target {args.target!r} conflicts with campaign.target_repository {declared!r}"]
+            )
+        source = render(
+            plan,
+            target=target,
+            campaign_id=campaign_id,
+            repo_root=repo_root,
+            plan_md=args.plan_md,
+            plan_path=plan_path,
+            gar_run=args.gar_run,
+        )
         out = (
             args.out or repo_root / ".l9" / "plans" / campaign_id / "CAMPAIGN_SOURCE.yaml"
         ).resolve()
@@ -660,6 +1345,12 @@ def main(argv: list[str] | None = None) -> int:
         staged_blueprint = out.parent / f"blueprint.staged-{os.getpid()}"
         blueprint_path: Path | None = None
         source_sha256 = ""
+        snapshot = _snapshot_admitted_set(
+            out,
+            args.plan_md.resolve() if args.plan_md is not None else None,
+            args.repo_root.resolve(),
+        )
+        promoted = False
         try:
             if args.no_check:
                 if args.plan_md is not None:
@@ -670,6 +1361,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 admission = check_admission(staged, repo_root, blueprint_dir=staged_blueprint)
             os.replace(staged, out)
+            promoted = True
             if not args.no_check:
                 final_blueprint = out.parent / "blueprint"
                 if final_blueprint.exists():
@@ -679,9 +1371,24 @@ def main(argv: list[str] | None = None) -> int:
                 source_sha256 = bind_blueprint_to_source(blueprint_path, out)
                 admission["blueprint"] = str(blueprint_path)
                 admission["source_sha256"] = source_sha256
+                admission["blueprint_sha256"] = blueprint_digest(blueprint_path)
             if args.plan_md is not None and blueprint_path is not None:
-                record_plan_paths(args.plan_md.resolve(), out, blueprint_path, source_sha256)
+                record_plan_paths(
+                    args.plan_md.resolve(),
+                    out,
+                    blueprint_path,
+                    source_sha256,
+                    str(admission.get("blueprint_sha256") or ""),
+                )
                 _clear_plan_pipeline_latch(args.plan_md.resolve(), repo_root)
+        except Exception:
+            if promoted:
+                _restore_admitted_set(
+                    out,
+                    args.plan_md.resolve() if args.plan_md is not None else None,
+                    snapshot,
+                )
+            raise
         finally:
             # Admitted: the yaml is already at --out and the blueprint has been renamed.
             # Refused or interrupted: discard both staged artifacts.
