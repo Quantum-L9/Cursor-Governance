@@ -155,7 +155,6 @@
     "tests/skills/l9_global_architect/test_architecture_intelligence_binding.py",
     "tests/skills/l9_global_architect/test_validate_product_architecture_decision.py",
     "tests/skills/l9_global_architect/test_validate_runtime_alignment.py",
-    "tests/skills/l9_issue_remediation/test_post_issue_comment.py",
     "tests/skills/l9_plan/test_plan_kernel_either_or.py",
     "tests/skills/l9_plan_simple/test_plan_pipeline.py",
     "tests/skills/l9_plan_simple/test_receipt_outside_governance.py",

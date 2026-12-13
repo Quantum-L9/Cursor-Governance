@@ -296,6 +296,9 @@ REPO_TEST_FAST_PATHS += tests/ops/secrets
 # workflow test under tests/github_workflows, which no required pull-request check
 # collected; collect it here, never on the baseline.
 REPO_TEST_FAST_PATHS += tests/github_workflows/test_lint_test_nightly_concurrency.py
+# Issue remediation behavior tests ran in no required pull-request check.
+# Literal directory; never add the new file to the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/skills/l9_issue_remediation
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
