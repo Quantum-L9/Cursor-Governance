@@ -107,6 +107,7 @@ import merge_authority_switch  # noqa: E402
 import session_role  # noqa: E402
 from command_parse import (  # noqa: E402
     ENV_ASSIGN_RE,
+    argv_words,
     segment_words,
     split_segments,
     strip_heredoc_bodies,
@@ -1745,7 +1746,7 @@ def _forces_push(command: str) -> bool:
     builtins = None
     for inner in commands:
         try:
-            words = segment_words(inner)
+            words = argv_words(inner)  # a redirection is not a push argument (#1688)
         except ValueError:
             if FORCE_PUSH_BASH.search(inner):
                 return True
@@ -2769,7 +2770,10 @@ def _push_ancestry_detail(command: str, root: Path | None = None, *, _depth: int
             for inner in commands
         )
         for inner in commands:
-            words, why = _ff_expand(segment_words(inner), variables)
+            # A redirection is not a push argument: `git push o HEAD:x 2>&1` read `2>&1` as
+            # a refspec source and refused it as a force-push (#1688, #1769, #1777, #1784,
+            # #1820).
+            words, why = _ff_expand(argv_words(inner), variables)
             if why:
                 return why
             cwd = None if moved else here

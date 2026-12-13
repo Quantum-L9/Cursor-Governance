@@ -60,6 +60,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from command_parse import (  # noqa: E402
+    argv_words,
     git_toplevel,
     resolve_literal_variables,
     segment_head,
@@ -2297,7 +2298,9 @@ def classify_segment(ctx: GuardContext, segment: str) -> Finding | None:
     if not words:
         return None
     if name == "git":
-        return _classify_git(ctx, words)
+        # git reads its argv, never a redirection: `git push origin x 2>&1` has no third
+        # positional (#1688). rm keeps every word, so a redirection target stays judged.
+        return _classify_git(ctx, _strip_env_prefix(argv_words(segment)))
     if name == "gh":
         return _classify_gh(ctx, words)
     return _classify_rm(ctx, words)

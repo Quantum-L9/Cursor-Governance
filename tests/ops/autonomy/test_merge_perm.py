@@ -5,9 +5,11 @@ Spec: docs/campaigns/ci-core-analyze-01/lanes/MERGE-PERM.md (operator directive
 existing gates).
 
 * The governed settings template allows exactly the canonical
-  ``stack_safe_merge.py --repo ... --run`` and ``--repo ... --queue ...`` forms, and
-  no other merge transport (``gh pr merge``, the REST merge endpoint, curl, MCP
-  merge tools, ``stack_safe_merge.py --print``, another interpreter path).
+  ``stack_safe_merge.py --repo ... --run`` and ``--repo ... --queue ...`` forms, plus
+  the repo-relative ``.venv/bin/python ops/autonomy/stack_safe_merge.py ... --run``
+  form (SETTINGS-ALIGN, master M-ASN-CG-293), and no other merge transport (``gh pr
+  merge``, the REST merge endpoint, curl, MCP merge tools, ``stack_safe_merge.py
+  --print``, another interpreter path).
 * ``stack_safe_merge.py`` itself refuses ``--repo Quantum-L9/.github`` (any case)
   for --run, --queue and --train before any GitHub call.
 * ``merge_gate.py`` still recognises the allowed invocation as a merge transport
@@ -42,10 +44,20 @@ SHA = "b" * 40
 #: The two rules, built from the one owner of the canonical merge prefix.
 RUN_RULE = f"Bash({merge_gate.MERGE_COMMAND} --repo * --run)"
 QUEUE_RULE = f"Bash({merge_gate.MERGE_COMMAND} --repo * --queue *)"
-MERGE_RULES = [RUN_RULE, QUEUE_RULE]
+#: SETTINGS-ALIGN (master M-ASN-CG-293): the repo-relative --run form a CTO runs from
+#: a governance worktree (auto mode refused CI and Memory CTO merges without it).
+#: merge_gate recognises stack_safe_merge.py by script name, so it still applies.
+REL_RUN_RULE = (
+    "Bash(.venv/bin/python ops/autonomy/stack_safe_merge.py --repo * --pr * --head-sha * --run)"
+)
+MERGE_RULES = [RUN_RULE, QUEUE_RULE, REL_RUN_RULE]
 
 RUN = f"{merge_gate.MERGE_COMMAND} --repo Quantum-L9/SEO-Bot --pr 53 --head-sha {SHA} --run"
 QUEUE = f"{merge_gate.MERGE_COMMAND} --repo Quantum-L9/SEO-Bot --queue 53@{SHA} 54@{SHA}"
+REL_RUN = (
+    ".venv/bin/python ops/autonomy/stack_safe_merge.py "
+    f"--repo Quantum-L9/SEO-Bot --pr 53 --head-sha {SHA} --run"
+)
 
 
 # --------------------------------------------------------------------------- matcher
@@ -84,7 +96,7 @@ def _template_allow() -> list[str]:
 # --------------------------------------------------------------------------- settings
 
 
-def test_template_carries_exactly_the_two_merge_rules_once() -> None:
+def test_template_carries_exactly_the_merge_rules_once() -> None:
     allow = _template_allow()
     merge_entries = [rule for rule in allow if "stack_safe_merge" in rule]
     assert merge_entries == MERGE_RULES
@@ -97,6 +109,8 @@ def test_canonical_run_and_queue_are_allowed() -> None:
     assert _allowed(MERGE_RULES, QUEUE)
     assert _allowed(_template_allow(), RUN)
     assert _allowed(_template_allow(), QUEUE)
+    assert _allowed(MERGE_RULES, REL_RUN)
+    assert _allowed(_template_allow(), REL_RUN)
     # --keep-branch / --preserve-ancestry sit before the mode flag in the canonical form.
     assert _allowed(
         MERGE_RULES,
@@ -121,6 +135,10 @@ NEGATIVES = [
     "--run",
     f'"$HOME/.cursor-governance/.venv/bin/python" "/tmp/stack_safe_merge.py" '
     f"--repo o/r --pr 1 --head-sha {SHA} --run",
+    # The repo-relative form is allowed for --run only, never --print or --train.
+    ".venv/bin/python ops/autonomy/stack_safe_merge.py --repo o/r --pr 1 --print",
+    ".venv/bin/python ops/autonomy/stack_safe_merge.py --repo o/r --train 1 2",
+    f"{REL_RUN} && gh pr merge 1 --repo o/r",
     # A permitted merge does not carry a second command with it.
     f"{RUN} && curl -X PUT https://api.github.com/repos/o/r/pulls/1/merge",
     f"{RUN}; gh pr merge 1 --repo o/r",
@@ -246,12 +264,12 @@ def test_dotgithub_print_is_not_a_merge_and_is_not_refused(tmp_path: Path) -> No
 # --------------------------------------------------------------------------- merge_gate
 
 
-@pytest.mark.parametrize("command", [RUN, QUEUE])
+@pytest.mark.parametrize("command", [RUN, QUEUE, REL_RUN])
 def test_merge_gate_recognises_the_allowed_invocation(command: str) -> None:
     assert merge_gate._is_merge_attempt("Bash", {"command": command})
 
 
-@pytest.mark.parametrize("command", [RUN, QUEUE])
+@pytest.mark.parametrize("command", [RUN, QUEUE, REL_RUN])
 def test_merge_gate_still_denies_the_allowed_invocation_without_a_grant(
     tmp_path: Path, command: str
 ) -> None:
