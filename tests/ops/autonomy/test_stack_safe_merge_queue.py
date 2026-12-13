@@ -484,10 +484,41 @@ def _pending_body(uuid: str = "u-1", head: str = A) -> dict[str, Any]:
     }
 
 
-def _rest(monkeypatch: pytest.MonkeyPatch, fake: FakeGh) -> None:
+def _rest(monkeypatch: pytest.MonkeyPatch, fake: FakeGh, base: str = "main") -> None:
     monkeypatch.setattr(ssm, "_rest_only", lambda: True)
     monkeypatch.setattr(ssm.subprocess, "run", fake)
     monkeypatch.setattr(ssm, "MERGE_ASYNC_POLL_SECONDS", 0)
+    monkeypatch.setattr(
+        ssm,
+        "_pull",
+        lambda repo, pr: {"base": {"ref": base, "repo": {"default_branch": "main"}}},
+    )
+
+
+@pytest.mark.parametrize("base", ["agent/parent-branch", ""])
+def test_merge_async_refuses_a_pr_that_may_carry_downstack_members(
+    monkeypatch: pytest.MonkeyPatch, base: str
+) -> None:
+    """GitHub includes open downstack PRs in merge-async; only a trunk-based PR has none."""
+    fake = FakeGh([])
+    _rest(monkeypatch, fake, base=base)
+    with pytest.raises(RuntimeError, match="downstack"):
+        ssm.enqueue_call(REPO, "8", B)
+    assert fake.argvs == []  # nothing was sent
+
+
+def test_a_pending_request_blocker_survives_until_the_request_settles(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ledger = tmp_path / ssm.UNBOUND_LEDGER_NAME
+    entry = {"status": "UNBOUND_QUEUE_ENTRY", "pr": 7, "merge_async": {"uuid": "u-1"}}
+    ledger.write_text(json.dumps({REPO: {"7": entry}}), encoding="utf-8")
+    monkeypatch.setattr(ssm, "queue_state", lambda repo, pr: {"queued": False, "head": A})
+    fake = FakeGh([(0, _pending_body(), ""), (0, {"status": "failed", "details": {}}, "")])
+    monkeypatch.setattr(ssm.subprocess, "run", fake)
+    assert ssm.unbound_blockers(REPO, path=ledger) == [entry]  # not queued is not settled
+    assert ssm.unbound_blockers(REPO, path=ledger) == []  # the request failed: settled
+    assert fake.argvs[0] == ["gh", "api", f"repos/{REPO}/pulls/7/merge-async/u-1"]
 
 
 def test_rest_enqueue_is_merge_async_bound_to_the_granted_head(

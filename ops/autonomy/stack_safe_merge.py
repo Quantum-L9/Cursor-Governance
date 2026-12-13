@@ -2121,6 +2121,27 @@ def _merge_async_outcome(body: Any) -> tuple[str, dict[str, Any]]:
     return str(body.get("status") or "").lower(), details
 
 
+def _refuse_downstack(repo: str, pr: str) -> None:
+    """Refuse merge-async for a PR that is not based on the default branch (fails closed).
+
+    GitHub documents that merge-async on a stacked PR "includes all open downstack pull
+    requests". A PR based directly on the repository's default branch has none: nothing lies
+    between it and the trunk. Any other base could carry downstack members whose own
+    authorization at their own heads this call cannot prove, so it is refused, not sent.
+    """
+    view = _pull(repo, pr)
+    base = view.get("base") or {}
+    ref = str(base.get("ref") or "")
+    default = str((base.get("repo") or {}).get("default_branch") or "")
+    if not ref or not default:
+        raise RuntimeError("base or default branch unreadable; downstack members unverified")
+    if ref != default:
+        raise RuntimeError(
+            f"base '{ref}' is not the default branch '{default}': merge-async would include "
+            "downstack pull requests without their own head-bound authorization"
+        )
+
+
 def merge_async_enqueue(repo: str, pr: str, head_sha: str, *, sleep: Any = None) -> dict[str, Any]:
     """REST ``PUT pulls/{n}/merge-async`` with ``merge_action=merge_queue`` bound to ``head_sha``.
 
@@ -2136,6 +2157,7 @@ def merge_async_enqueue(repo: str, pr: str, head_sha: str, *, sleep: Any = None)
     import time  # noqa: PLC0415
 
     sleep = sleep or time.sleep
+    _refuse_downstack(repo, pr)
     code, body, err = _gh_api_capture(
         [
             "gh",
@@ -2250,6 +2272,26 @@ def record_unbound(entry: dict[str, Any], *, path: Path | None = None) -> None:
     target.write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _merge_async_unsettled(repo: str, pr: str, entry: Any) -> bool:
+    """True while a recorded merge-async request may still run (CIR-L11).
+
+    Only an entry that recorded a request is checked. Its documented result decides: a
+    ``pending`` result, an unreadable one, or a request whose uuid was never read stays
+    unsettled (unknown is not resolved).
+    """
+    request = entry.get("merge_async") if isinstance(entry, dict) else None
+    if not isinstance(request, dict):
+        return False
+    uuid = str(request.get("uuid") or "")
+    if not uuid:
+        return True
+    code, body, _err = _gh_api_capture(["gh", "api", f"repos/{repo}/pulls/{pr}/merge-async/{uuid}"])
+    if code != 0:
+        return True
+    status, _details = _merge_async_outcome(body)
+    return status not in ("failed", "merged", "enqueued")
+
+
 def unbound_blockers(repo: str, *, path: Path | None = None) -> list[dict[str, Any]]:
     """Unbound entries for ``repo`` still in the queue. Entries no longer queued are cleared.
 
@@ -2260,6 +2302,10 @@ def unbound_blockers(repo: str, *, path: Path | None = None) -> list[dict[str, A
     entries = ledger.get(repo) or {}
     remaining: dict[str, Any] = {}
     for pr, entry in entries.items():
+        if _merge_async_unsettled(repo, pr, entry):
+            # Not queued yet is not settled: the background request can still enqueue.
+            remaining[pr] = entry
+            continue
         try:
             state = queue_state(repo, pr)
         except RuntimeError:

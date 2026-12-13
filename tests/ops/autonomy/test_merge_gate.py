@@ -1877,6 +1877,8 @@ def _gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         f"gh api --input body.json {_MA}",
         f'curl -XPUT https://api.github.com/{_MA} -d \'{{"merge_action":"merge_queue"}}\'',
         f"curl --request PUT https://api.github.com/{_MA}",
+        f"curl -T body.json -H 'Content-Type: application/json' https://api.github.com/{_MA}",
+        f"curl --upload-file body.json https://api.github.com/{_MA}",
         f"env GH_TOKEN=x gh api --method PUT {_MA}",
         f"bash -c 'gh api --method PUT {_MA}'",
         f"gh api --method POST {_MA}/0000-uuid",

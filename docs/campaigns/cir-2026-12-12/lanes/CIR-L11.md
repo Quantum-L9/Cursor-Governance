@@ -97,6 +97,19 @@ the result of an asynchronous merge".
 - The watcher and withdraw path.
 - The GraphQL transport.
 
+### Review round 1 (Codex, PR #2117)
+
+- **Native stacks.** GitHub documents that merge-async "includes all open downstack pull
+  requests". `_refuse_downstack` sends nothing unless the PR's base is the repository's
+  default branch. A trunk-based PR has no downstack members, so no stack member is ever
+  enqueued without its own grant. An unreadable base is refused too.
+- **Pending blockers.** `unbound_blockers` no longer clears an entry that recorded a
+  merge-async request merely because the PR is not queued. It reads that request's
+  documented result and keeps the blocker while the result is `pending`, unreadable, or
+  has no uuid.
+- **curl uploads.** In the gate, curl `-T` / `--upload-file` (an implicit PUT) counts as a
+  write.
+
 ## Qualification evidence
 
 Live negative probe, 2026-12-13, this session's REST gateway. Neither call can enqueue.

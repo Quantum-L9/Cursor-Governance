@@ -1484,9 +1484,21 @@ def _command_enables_auto_merge(command: str) -> bool:
 
 
 #: Flags by which gh api (``-f``/``-F``/``--field``/``--raw-field``/``--input``) or curl
-#: (``-d``/``--data*``/``--json``) send a body. With no explicit method either tool then
-#: writes (gh api switches to POST), so a merge-async path with one of these is a write.
-_BODY_FLAGS = ("--field", "--raw-field", "--input", "--data", "--json", "-f", "-F", "-d")
+#: (``-d``/``--data*``/``--json``, and ``-T``/``--upload-file``, which curl sends as PUT) send
+#: a body. With no explicit method either tool then writes (gh api switches to POST), so a
+#: merge-async path with one of these is a write.
+_BODY_FLAGS = (
+    "--field",
+    "--raw-field",
+    "--input",
+    "--data",
+    "--json",
+    "--upload-file",
+    "-f",
+    "-F",
+    "-d",
+    "-T",
+)
 
 
 def _segment_writes_merge_async(words: list[str]) -> bool:
