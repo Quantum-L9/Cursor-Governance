@@ -16,11 +16,23 @@ REFS = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "references").glo
 sys.path.insert(0, str(ROOT / "scripts"))
 import close_resolved_issue  # noqa: E402
 import cluster_rank  # noqa: E402
+import converge_action  # noqa: E402
 import issue_ingest  # noqa: E402
 import open_issues_gate  # noqa: E402
 import post_issue_comment  # noqa: E402
 import pr_landing  # noqa: E402
 import secret_redact  # noqa: E402
+
+TIP = "a" * 40
+
+
+def _confirmation(issue: str, sha: str = TIP) -> dict:
+    return {
+        "issue": issue,
+        "default_branch_sha": sha,
+        "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+        "defect_gone": True,
+    }
 
 
 def _fail(msg: str) -> None:
@@ -93,6 +105,8 @@ def test_close_gates() -> None:
         on_pr=None,
         issue="Quantum-L9/a#1",
         merged=True,
+        current_code_confirmation=_confirmation("Quantum-L9/a#1"),
+        observed_default_branch_sha=TIP,
     )
     if reason != "already-fixed":
         _fail(f"merged-PR close reason={reason!r}")
@@ -332,7 +346,8 @@ def test_skill_defaults() -> None:
         "human-blocker-mcq.md",
         "pr-landing.md",
         "close_resolved_issue.py",
-        "version: 1.4.1",
+        "version: 1.5.0",
+        "converge_action.py",
     ):
         if needle not in SKILL:
             _fail(f"SKILL.md missing required string: {needle!r}")
@@ -484,6 +499,101 @@ def test_extra_cases() -> None:
         _fail("identity match must stay in the same repository")
 
 
+def test_activation_cases() -> None:
+    unlabeled = {
+        "id": "Quantum-L9/a#82",
+        "repo": "Quantum-L9/a",
+        "title": "Factory semantic-compiler pin cannot reproduce locks",
+        "body": "scripts/birth-runner/semantic-compiler.pin.json admits one engine",
+        "labels": [],
+        "ownership": "UNKNOWN",
+        "severity": "low",
+        "linked_issues": [],
+        "updated_at": "2026-08-01T00:00:00Z",
+        "verification": {
+            "verdict": "already-fixed",
+            "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+            "repair_requires_workflow_edit": False,
+            "owning_repo": "Quantum-L9/a",
+            "defect_gone": True,
+        },
+    }
+    clusters = cluster_rank.cluster_issues([unlabeled])
+    if unlabeled["ownership"] != "CODEBASE" or not clusters[0]["automatable"]:
+        _fail(f"unlabeled source bug must become automatable after verification: {unlabeled}")
+
+    workflow = {
+        "id": "Quantum-L9/a#83",
+        "repo": "Quantum-L9/a",
+        "title": "engine-resolved target binding",
+        "body": (
+            "see .github/workflows/repo-birth-dispatch.yml and "
+            "scripts/birth-runner/product_resolution.py"
+        ),
+        "labels": [],
+        "ownership": "CI_PIPELINE",
+        "severity": "low",
+        "linked_issues": [],
+        "updated_at": "2026-08-01T00:00:00Z",
+        "verification": {
+            "verdict": "already-fixed",
+            "inspected_paths": ["scripts/birth-runner/product_resolution.py"],
+            "repair_requires_workflow_edit": False,
+            "owning_repo": "Quantum-L9/a",
+            "defect_gone": True,
+        },
+    }
+    workflow_clusters = cluster_rank.cluster_issues([workflow])
+    if workflow["ownership"] != "CODEBASE" or not workflow_clusters[0]["automatable"]:
+        _fail(f"workflow mention with a source defect must stay CODEBASE: {workflow}")
+
+    ci_edit = dict(workflow)
+    ci_edit["id"] = "Quantum-L9/a#90"
+    ci_edit["verification"] = {
+        "verdict": "exists",
+        "inspected_paths": [".github/workflows/ci.yml"],
+        "repair_requires_workflow_edit": True,
+        "owning_repo": "Quantum-L9/a",
+    }
+    ci_clusters = cluster_rank.cluster_issues([ci_edit])
+    if ci_edit["ownership"] != "CI_PIPELINE" or ci_clusters[0]["automatable"]:
+        _fail("a repair that must edit workflows must stay CI_PIPELINE")
+
+    named = close_resolved_issue.validate_close(
+        ownership="CODEBASE",
+        status="fixed",
+        reason="already-fixed",
+        merged_pr="merged pull request names the repair (#82) Quantum-L9/a#82",
+        commit=None,
+        proof=None,
+        on_pr=None,
+        issue="Quantum-L9/a#82",
+        merged=True,
+        current_code_confirmation=_confirmation("Quantum-L9/a#82"),
+        observed_default_branch_sha=TIP,
+    )
+    if named != "already-fixed":
+        _fail("merged PR that names the issue with confirmation must close")
+
+    if (
+        converge_action.next_action(
+            {
+                "verdict": "exists",
+                "ownership": "CODEBASE",
+                "automatable": True,
+            }
+        )
+        != "patch"
+    ):
+        _fail("exists codebase issue must patch")
+    incomplete = converge_action.converge_complete(
+        [{"id": "cluster-1", "automatable": True, "verdict": "exists"}],
+        {},
+    )
+    if incomplete.get("status") != "INCOMPLETE_CONVERGE":
+        _fail("report-only automatable exists issues must be incomplete")
+
+
 def main() -> int:
     test_close_gates()
     test_cluster_rank_shared_cause_first()
@@ -493,6 +603,7 @@ def main() -> int:
     test_skill_defaults()
     test_counterexamples()
     test_extra_cases()
+    test_activation_cases()
     print("PASS: l9-issue-remediation self_test")
     return 0
 
