@@ -1611,7 +1611,7 @@
     },
     {
       "path": "integrations/autonomy-control-plane/worker_process.py",
-      "sha256": "6d39e7027354ab7c16ba6b696d2dad847d12b05abe0ab6a90db8f455f70a8ae4"
+      "sha256": "3e8810f681f625dafbd4a188e964baad2e05295bbff04d0927fe3ce49b28f64a"
     },
     {
       "path": "integrations/bootstrap/README.md",
@@ -2563,7 +2563,7 @@
     },
     {
       "path": "scripts/tests/test_pec_retry_hardening.py",
-      "sha256": "efb8cd237e039cf110158b48778510cf2d7ef22f131b5dd18c91dc051fdd43eb"
+      "sha256": "ce092fde41de8fa1e0648145b20b24b882978a1a8819368de6e7d588c8620068"
     },
     {
       "path": "scripts/tests/test_pec_same_default_guard_audit.py",

@@ -35,7 +35,6 @@ import json
 import os
 import re
 import shlex
-import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -66,43 +65,18 @@ def _stat_fields(pid: int) -> list[str] | None:
     return fields if len(fields) >= 20 else None
 
 
-def _ps_field(pid: int, field: str) -> str | None:
-    """One ``ps`` field for ``pid``, used where ``/proc`` is absent."""
-    try:
-        raw = subprocess.check_output(
-            ["ps", "-o", f"{field}=", "-p", str(pid)],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return raw or None
-
-
 def process_start(pid: int) -> str | None:
     """The kernel start time of ``pid`` (clock ticks since boot), or None."""
     fields = _stat_fields(pid)
-    if fields is not None:
-        return fields[19]
-    if _PROC.is_dir():
-        return None
-    return _ps_field(pid, "lstart")
+    return fields[19] if fields is not None else None
 
 
 def parent_pid(pid: int) -> int | None:
     fields = _stat_fields(pid)
-    if fields is not None:
-        try:
-            return int(fields[1])
-        except ValueError:
-            return None
-    if _PROC.is_dir():
-        return None
-    raw = _ps_field(pid, "ppid")
-    if raw is None:
+    if fields is None:
         return None
     try:
-        return int(raw)
+        return int(fields[1])
     except ValueError:
         return None
 
