@@ -99,11 +99,14 @@ AUDIT_TEST_DISABLED = "AUDIT_TEST_DISABLED"
 AUDIT_TEST_UNREADABLE = "AUDIT_TEST_UNREADABLE"
 SUPERSEDE_IDENTITY_UNVERIFIED = "SUPERSEDE_IDENTITY_UNVERIFIED"
 #: Lane AUD-SUCC-VERDICT (AUD:390-406): the verified l9-pr-audit skill evidence a PASS rests on.
-#: No accepted verdict without verified bound-skill evidence (AUD:402).
+#: Since CIR-L10 (operator CIR-D1 A, superseding CTO REMEDIATE 1920 / AUD:402) a PASS citing no
+#: bundle is accepted on the auditor's judgment; this code stays mapped for a separately governing
+#: contract that mandates a bundle, should one be declared (none is today).
 SKILL_EVIDENCE_MISSING = "SKILL_EVIDENCE_MISSING"
 #: The cited bundle is unreadable, does not verify, or contradicts the verdict.
 SKILL_EVIDENCE_UNVERIFIED = "SKILL_EVIDENCE_UNVERIFIED"
-#: The bundle still holds Unknown or undispositioned obligations, or the pending Bind (AUD:403).
+#: The bundle still holds Unknown or undispositioned obligations (AUD:403); the pending Bind alone
+#: is no longer one (CIR-L10).
 SKILL_EVIDENCE_UNRESOLVED = "SKILL_EVIDENCE_UNRESOLVED"
 #: The bundle audits another repository, PR or head than the verdict (AUD:405).
 SKILL_EVIDENCE_SUBJECT_MISMATCH = "SKILL_EVIDENCE_SUBJECT_MISMATCH"
@@ -560,6 +563,10 @@ class Precondition:
     live_passed: int | None = None
     live_total: int | None = None
     carried_from: str | None = None
+    #: The evidence class of the verdict record this evaluation accepted (CIR-L10,
+    #: ``audit_verdict.evidence_class``), taken from that record itself, never from a re-read of
+    #: the comment. None when no verdict was accepted.
+    audit_evidence: str | None = None
 
     @property
     def met(self) -> bool:
@@ -574,6 +581,7 @@ class Precondition:
             "findings": [finding.to_dict() for finding in self.findings],
             "verdict_comment": self.verdict_comment,
             "carried_from": self.carried_from,
+            "audit_evidence": self.audit_evidence,
             "live_required_checks": (
                 None
                 if self.live_total is None
@@ -1496,12 +1504,13 @@ def evaluate(
     judged by ``supersede_verifier``, else the active one (``supersede_verify.ACTIVE``, set by the
     ``cto_campaign.py`` CLI), else it refuses.
 
-    Skill evidence (lane AUD-SUCC-VERDICT, AUD:390-406; operator ruling via CTO REMEDIATE 1920:
-    verified skill evidence is REQUIRED at final acceptance). A PASS stands only when
-    ``audit_verdict.verify`` re-verified the l9-pr-audit bundle it cites: a PASS citing none is
-    ``SKILL_EVIDENCE_MISSING``; a bundle that does not verify, holds Unknown work, or audits another
-    subject is a finding. There is no switch that turns this off. Every PASS must keep each
-    criterion an earlier FAIL established (``criterion_findings``).
+    Skill evidence (lane AUD-SUCC-VERDICT, AUD:390-406; amended by lane CIR-L10, operator CIR-D1 A,
+    which supersedes the CTO REMEDIATE 1920 requirement): the bundle is evidence when provided,
+    never a universal hard dependency. A PASS citing no bundle rests on the auditor's judgment
+    (``audit_verdict.evidence_class``, never labelled verified). A cited bundle is re-verified by
+    ``audit_verdict.verify``; one that does not verify, holds Unknown work, concludes FINDINGS or
+    audits another subject is a finding. Every PASS must keep each criterion an earlier FAIL
+    established (``criterion_findings``).
     """
     live, findings = _live_checks(repo, pr, head_sha, checks_client)
     result: audit_verdict.VerdictRecord | audit_verdict.Refusal = audit_verdict.verify(
@@ -1509,6 +1518,7 @@ def evaluate(
     )
     comment: int | None = None
     carried: str | None = None
+    evidence: str | None = None
     if (
         merge_facts is not None
         and isinstance(result, audit_verdict.Refusal)
@@ -1533,6 +1543,7 @@ def evaluate(
         findings.insert(0, _verdict_findings(result, earlier, head_sha))
     else:
         comment = result.comment_id
+        evidence = audit_verdict.evidence_class(result)
         verifier = (
             supersede_verifier if supersede_verifier is not None else supersede_verify.ACTIVE.get()
         )
@@ -1540,17 +1551,9 @@ def evaluate(
         if superseded is not None:
             findings.insert(0, superseded)
         findings[:0] = criterion_findings(repo, pr, result, verdict_client)
-        # verify() already refuses a PASS without evidence; this repeats it for any record that
-        # reaches here another way (a carried PASS, a substituted verifier), so none is accepted.
-        if result.audit_evidence is None:
-            findings.insert(
-                0,
-                Finding(
-                    SKILL_EVIDENCE_MISSING,
-                    f"the PASS (comment {result.comment_id}) cites no 'Audit evidence:' bundle; "
-                    "no verdict is accepted without verified l9-pr-audit skill evidence",
-                ),
-            )
+        # CIR-L10 (operator CIR-D1 A): a PASS citing no bundle is not refused here. Every record
+        # reaching this point, a carried PASS included, came through audit_verdict.verify, which
+        # re-verifies any bundle the verdict cites.
         if result.audit_tests:
             findings[:0] = audit_test_findings(
                 repo,
@@ -1578,6 +1581,7 @@ def evaluate(
         live_passed=None if live is None else live[0],
         live_total=None if live is None else live[1],
         carried_from=carried,
+        audit_evidence=evidence,
     )
 
 

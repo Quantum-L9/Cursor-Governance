@@ -346,7 +346,9 @@ def _normalize_exit(code: int, allow_exit_5: bool, suite_id: str) -> int:
 
 
 def _load_selector() -> Any:
-    script = Path(__file__).with_name("select_pr_pytest_paths.py")
+    script = REPO_ROOT / "ops" / "scripts" / "select_pr_pytest_paths.py"
+    if not script.is_file():
+        script = Path(__file__).with_name("select_pr_pytest_paths.py")
     spec = importlib.util.spec_from_file_location("select_pr_pytest_paths", script)
     if spec is None or spec.loader is None:
         msg = f"pytest path selector missing: {script}"
@@ -436,6 +438,91 @@ def _root_suite_paths(selected: list[str], non_dot_roots: list[str], selector: A
     ]
 
 
+_OPTIONS_WITH_VALUE = frozenset(
+    {
+        "-o",
+        "-n",
+        "-k",
+        "-m",
+        "--dist",
+        "--timeout",
+        "--tb",
+        "--ignore",
+        "--cov",
+        "--cov-report",
+        "--cov-fail-under",
+    }
+)
+
+
+def _pytest_option_tokens(tokens: list[str]) -> list[str]:
+    """Keep profile options and drop positional collection directories."""
+    kept: list[str] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "." or not token.startswith("-"):
+            index += 1
+            continue
+        kept.append(token)
+        if (
+            token in _OPTIONS_WITH_VALUE
+            and index + 1 < len(tokens)
+            and not tokens[index + 1].startswith("-")
+        ):
+            kept.append(tokens[index + 1])
+            index += 2
+            continue
+        index += 1
+    return kept
+
+
+def _path_belongs_to_suite(suite: dict[str, Any], path: str, selector: Any) -> bool:
+    owned = [
+        str(root) for root in (suite.get("owned_paths") or []) if str(root) and str(root) != "."
+    ]
+    if any(
+        selector.path_under(path, root) or path == root or selector.path_under(root, path)
+        for root in owned
+    ):
+        return True
+    cwd = str(suite.get("working_directory") or ".").strip() or "."
+    if cwd in {".", ""}:
+        return False
+    joined = f"{cwd.rstrip('/')}/{path.lstrip('./')}"
+    return any(selector.path_under(joined, root) or joined == root for root in owned)
+
+
+def _suite_relative_path(suite: dict[str, Any], path: str) -> str:
+    """Rewrite a repository-relative selected path for the suite working directory."""
+    cwd = str(suite.get("working_directory") or ".").strip() or "."
+    if cwd in {".", ""}:
+        return path
+    prefix = cwd.rstrip("/") + "/"
+    if path == cwd:
+        return "."
+    if path.startswith(prefix):
+        return path[len(prefix) :]
+    suite_candidate = REPO_ROOT / cwd / path
+    if suite_candidate.exists():
+        return path
+    repo_candidate = REPO_ROOT / path
+    if repo_candidate.exists():
+        return str(repo_candidate)
+    return path
+
+
+def _suite_scoped_paths(suite: dict[str, Any], selected: list[str], selector: Any) -> list[str]:
+    paths: list[str] = []
+    for path in selected:
+        if not _path_belongs_to_suite(suite, path, selector):
+            continue
+        rewritten = _suite_relative_path(suite, path)
+        if rewritten not in paths:
+            paths.append(rewritten)
+    return paths
+
+
 def run_suite(
     suite: dict[str, Any],
     profile: str,
@@ -467,7 +554,16 @@ def run_suite(
                 if not paths:
                     print(f"[runner] SKIP  suite={suite_id} reason=no_scoped_root_paths")
                     return 0
+                print(f"[runner] scoped suite={suite_id} selected_count={len(paths)} paths={paths}")
                 extra_args = [*user_args, *paths]
+            elif selector is not None:
+                paths = _suite_scoped_paths(suite, scoped_paths, selector)
+                print(f"[runner] scoped suite={suite_id} selected_count={len(paths)} paths={paths}")
+                if not paths:
+                    print(f"[runner] SKIP  suite={suite_id} reason=no_scoped_suite_paths")
+                    return 0
+                tokens = [*_pytest_option_tokens(tokens), *paths]
+                extra_args = list(user_args)
             elif not extra_args:
                 extra_args = list(user_args)
         # importlib mode: scoped PRs can pass two skill scripts/self_test.py paths.
