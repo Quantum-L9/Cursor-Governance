@@ -408,6 +408,20 @@ def test_a_recorded_baseline_that_disagrees_with_head_is_refused(tmp_path: Path)
     assert "does not match checkout HEAD" in str(caught.value)
 
 
+def test_a_python_write_receives_the_target_validation_defaults() -> None:
+    plan = _plan()
+    plan["todos"][0]["files"] = ["pec_qual_marker.py"]
+    plan["todos"][0]["validation"] = ["python3 -m pytest tests/pec_qual/test_marker.py -q"]
+    source = render.render(
+        plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+    )
+    commands = [item["command_or_inspection"] for item in source["tasks"][0]["validation"]]
+    assert "ruff check --no-cache pec_qual_marker.py" in commands
+    assert "ruff format --check --no-cache pec_qual_marker.py" in commands
+    assert "python3 ops/scripts/validate_python_contract.py" in commands
+    assert "bandit -lll -q pec_qual_marker.py" in commands
+
+
 def test_the_projected_repository_identity_is_accepted(tmp_path: Path) -> None:
     import subprocess
 

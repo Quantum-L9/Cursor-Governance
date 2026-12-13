@@ -312,6 +312,55 @@ def consume_gar(
     return body
 
 
+def attach_target_validations(tasks: list[dict[str, Any]], target: str) -> None:
+    """Add the validations the target registry owes for each task's writable paths."""
+    if str(PE_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(PE_SCRIPTS))
+    campaign_input = _load("l9_plan_pe_campaign_input_defaults", PE_SCRIPTS / "campaign_input.py")
+    try:
+        defaults = campaign_input._target_validation_defaults()
+    except RuntimeError as exc:
+        raise RenderError([f"target validation defaults unreadable: {exc}"]) from exc
+    rule = defaults.get(target)
+    if not isinstance(rule, dict):
+        return
+    families = rule.get("families") or {}
+    for task in tasks:
+        paths = [str(path) for path in task.get("paths") or []]
+        if not paths:
+            continue
+        declared = {
+            " ".join(str(item.get("command_or_inspection") or "").split())
+            for item in task.get("validation") or []
+            if isinstance(item, dict)
+        }
+        owed: list[str] = []
+        for name in campaign_input.TARGET_VALIDATION_FAMILIES:
+            family = families.get(name) or {}
+            for family_rule in family.get("rules") or []:
+                commands, outputs = campaign_input._rule_obligations(family_rule, paths)
+                for command in commands:
+                    if command not in declared and command not in owed:
+                        owed.append(command)
+                for output in outputs:
+                    if not campaign_input._scope_covers(paths, output) and output not in paths:
+                        paths.append(output)
+                        task.setdefault("paths", []).append(output)
+        validation = list(task.get("validation") or [])
+        for offset, command in enumerate(owed, start=1):
+            validation.append(
+                {
+                    "id": f"VAL-{task['id'].split('-')[-1]}-T{offset:02d}",
+                    "method": "command",
+                    "command_or_inspection": command,
+                    "environment": "repo_local",
+                    "expected_result": "PASS",
+                }
+            )
+            declared.add(command)
+        task["validation"] = validation
+
+
 def blueprint_digest(blueprint: Path) -> str:
     digest = hashlib.sha256()
     for path in sorted(blueprint.rglob("*")):
@@ -820,6 +869,7 @@ def render(
     for task in final_tasks:
         for todo_id in todo_ids:
             edges.append({"from": task_id[todo_id], "to": task["id"]})
+    attach_target_validations(tasks, target)
     return {
         "schema": SOURCE_SCHEMA,
         "schema_version": "2.1.0",
