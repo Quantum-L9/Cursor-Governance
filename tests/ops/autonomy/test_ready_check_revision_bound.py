@@ -204,3 +204,101 @@ def test_a_later_pass_at_the_live_head_is_ready_beside_a_stale_one() -> None:
     verdict = _ready(Verdicts([_pass(EARLIER, comment_id=10), _pass(LIVE, comment_id=11)]))
     assert verdict["ready"] is True, verdict["findings"]
     assert verdict["verdict_comment"] == 11
+
+
+# --- CIR-L10 (operator CIR-D1 A): the audit bundle is evidence when provided, never required ----
+
+
+def _bare_pass(head: str, *, auditor: str = "auditor-revbound", comment_id: int = 10) -> dict:
+    """An AUDIT PASS with no ``Audit evidence:`` line: the auditor's judgment alone."""
+    comment = _pass(head, comment_id=comment_id)
+    comment["body"] = "\n".join(
+        line.replace("auditor-revbound", auditor)
+        for line in comment["body"].splitlines()
+        if not line.startswith("Audit evidence:")
+    )
+    return comment
+
+
+def test_a_bare_pass_at_the_live_head_is_ready_as_auditor_judgment() -> None:
+    """Criterion 1: no bundle attached, green CI at the live head: ready, classed honestly."""
+    verdict = _ready(Verdicts([_bare_pass(LIVE)]))
+    assert verdict["ready"] is True, verdict["findings"]
+    assert verdict["audit_evidence"] == "auditor-judgment (bundle not provided)"
+    assert verdict["pending_bindings"] == ["bind:F-AUD-DCB"]
+
+
+def test_a_pass_citing_a_verified_bundle_is_classed_verified() -> None:
+    """Criterion 2: a cited bundle is re-verified; only then is the class 'verified'."""
+    verdict = _ready(Verdicts([_pass(LIVE)]))
+    assert verdict["ready"] is True, verdict["findings"]
+    assert verdict["audit_evidence"] == "skill-bundle (verified)"
+
+
+def test_a_pass_citing_a_bundle_that_does_not_verify_is_not_ready() -> None:
+    """Criterion 2: a provided bad bundle is evidence against the PASS, not absent evidence."""
+    comment = _pass(LIVE)
+    comment["body"] = comment["body"].replace(EVIDENCE_DIGEST, "7" * 64)
+    verdict = _ready(Verdicts([comment]))
+    assert verdict["ready"] is False
+    assert any("SKILL_EVIDENCE" in code for code in _codes(verdict)), verdict["findings"]
+
+
+def test_the_evidence_class_comes_from_the_accepted_record_not_a_reread(monkeypatch) -> None:
+    """Codex review on #2119: a comment edited after evaluation to add an unverified
+    ``Audit evidence:`` line must never be labelled 'skill-bundle (verified)'. The class is the
+    one merge_policy.evaluate took from the record it verified."""
+    import merge_policy  # noqa: PLC0415
+
+    accepted = merge_policy.Precondition(
+        repo=REPO,
+        pr=PR,
+        head_sha=LIVE,
+        verdict_comment=10,
+        audit_evidence=av.EVIDENCE_CLASS_JUDGMENT,
+    )
+    monkeypatch.setattr(merge_policy, "evaluate", lambda *a, **k: accepted)
+    edited = _pass(LIVE)  # the comment now carries an Audit evidence: line
+    verdict = _ready(Verdicts([edited]))
+    assert verdict["audit_evidence"] == "auditor-judgment (bundle not provided)"
+
+
+def test_no_accepted_verdict_is_never_classed_verified() -> None:
+    verdict = _ready(Verdicts([_pass(EARLIER)]))
+    assert verdict["ready"] is False
+    assert verdict["audit_evidence"] == "none"
+
+
+def test_a_bare_pass_at_an_earlier_head_is_void() -> None:
+    """Criterion 5, exact-head binding: unchanged for a PASS without a bundle."""
+    verdict = _ready(Verdicts([_bare_pass(EARLIER)]))
+    assert verdict["ready"] is False
+    assert "VERDICT_EARLIER_HEAD" in _codes(verdict)
+
+
+def test_a_bare_pass_never_stands_over_a_red_check() -> None:
+    """Criterion 5, FIX-FIRST: every check at the head must be green, required or not."""
+    verdict = cto_campaign.ready_check(
+        REPO,
+        PR,
+        fetch=lambda repo, pr: {"state": "open", "head": LIVE, "mergeable_state": "clean"},
+        verdict_client=Verdicts([_bare_pass(LIVE)]),
+        checks_client=GreenChecks(),
+        merge_facts=NotAMerge(),
+        all_checks=lambda repo, head: [{"name": "Analyze", "kind": "check", "result": "failure"}],
+    )
+    assert verdict["ready"] is False
+    assert verdict["audit_evidence"] == "auditor-judgment (bundle not provided)"
+
+
+def test_a_bare_pass_by_an_unregistered_auditor_is_not_ready() -> None:
+    """Criterion 5, auditor registration: the campaign gate still names its auditors."""
+    token = cto_campaign.READY_GATE.set({"auditors": ["auditor-registered"], "hold": None})
+    try:
+        stranger = _ready(Verdicts([_bare_pass(LIVE, auditor="auditor-stranger")]))
+        registered = _ready(Verdicts([_bare_pass(LIVE, auditor="auditor-registered")]))
+    finally:
+        cto_campaign.READY_GATE.reset(token)
+    assert stranger["ready"] is False
+    assert "CAMPAIGN_AUDITOR_PASS_MISSING" in _codes(stranger)
+    assert registered["ready"] is True, registered["findings"]

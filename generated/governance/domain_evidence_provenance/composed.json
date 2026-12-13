@@ -1,42 +1,42 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:be361658c5f77956e7026a2fbe966161bc8350b5548b883b5307a0d04302115e",
+      "projection_digest": "sha256:ac283d4c386103ff98e7336fed92f76abcda52648dac4ed81194edd9da9930bf",
       "projection_ref": "l9.projection/evidence-provenance@1#l9.source/receipt-catalog@1",
       "source_class": "receipt_catalog",
       "source_digest": "sha256:2b8c38f739f99199ab74086249dec792ddbdda023d883d60b2de56e261c017b6",
       "source_ref": "l9.source/receipt-catalog@1"
     },
     {
-      "projection_digest": "sha256:6e8b3fb787ac7d744e5c693c0e295d95dd7d0001ab6c31ca6e891a018464ee00",
+      "projection_digest": "sha256:6ed2155f0d884f3d1761dc2ad2889270d15ec908339696bafb8d09852f77c010",
       "projection_ref": "l9.projection/evidence-provenance@1#l9.source/artifact-model@1",
       "source_class": "artifact_model",
       "source_digest": "sha256:01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50",
       "source_ref": "l9.source/artifact-model@1"
     },
     {
-      "projection_digest": "sha256:8bae26cd7f9051f50e2fa30abfc106eae2e041aadd3f0bafbe90a848450fc9ff",
+      "projection_digest": "sha256:ea7dc79d1e20f39bbe8f4804c643e5c45b39e3e9dd543a8c803d9063b8c385b0",
       "projection_ref": "l9.projection/evidence-provenance@1#l9.source/semantic-dependency-model@1",
       "source_class": "semantic_dependency_model",
       "source_digest": "sha256:b6204c0128ba0493c6e70dfd6976fd409efdc6e8a68b70fac8ea9226833fcf9c",
       "source_ref": "l9.source/semantic-dependency-model@1"
     },
     {
-      "projection_digest": "sha256:ad1fe474272e5b82cf067110ca4a8e6a34156c945a40b9e1371de8aca5658b5b",
+      "projection_digest": "sha256:aebcffacda5ab4b8c7f417cafc77584526832eed877a55033776764ce122023d",
       "projection_ref": "l9.projection/evidence-provenance@1#l9.source/invariants@1",
       "source_class": "invariants",
       "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:cbe2f8849c4c62412315b2d11b64598a89a35dd7e0577c49fa8d33012ca551a3",
+      "projection_digest": "sha256:684669360129bd40ca5261168551988583e7fda47be0e97add6f15fcaaa32bfb",
       "projection_ref": "l9.projection/evidence-provenance@1#l9.source/contracts@1",
       "source_class": "contracts",
       "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
       "source_ref": "l9.source/contracts@1"
     }
   ],
-  "composition_digest": "sha256:64552ada831b7a95c594db35df1cbf64e58901679eae4f8607861c305de05df5",
+  "composition_digest": "sha256:eb129a5e2bffd830cb6ea3a4b54dc66cc60c89d481289abf7a687fbc1ba5e417",
   "composition_profile": {
     "digest": "sha256:49dbb04dd497cbd5e0bd2f3d87556323e19d388eb2734d54b809e81ac25fc7a3",
     "ref": "l9.compose/evidence-provenance@1"

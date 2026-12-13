@@ -720,12 +720,35 @@ def test_a_fail_resting_on_an_unjudged_bundle_is_returned(tmp_path: Path) -> Non
     assert isinstance(result, av.VerdictRecord), result
 
 
-def test_a_pass_over_an_unresolved_bundle_is_refused(tmp_path: Path) -> None:
-    """The Bind step is pending F-AUD-DCB: no genuine bundle can carry a PASS yet."""
+def test_a_pass_over_a_clean_bundle_stands_with_the_bind_pending(tmp_path: Path) -> None:
+    """CIR-L10 criteria 2 and 3: a cited bundle is still re-verified by the real skill verifier;
+    the pending F-AUD-DCB Bind alone no longer refuses the PASS, and stays reported by name."""
     bundle = _bundle(tmp_path, judgment="PASS")
     result = _verify_with(bundle, _verdict("PASS", extra=_evidence_lines(_digest(bundle))))
+    assert isinstance(result, av.VerdictRecord), result
+    assert av.evidence_class(result) == av.EVIDENCE_CLASS_BUNDLE
+    assert av.pending_bindings() == ["bind:F-AUD-DCB"]
+
+
+def test_a_pass_over_an_unjudged_bundle_is_still_unresolved(tmp_path: Path) -> None:
+    """CIR-L10 criterion 3: real undispositioned work still blocks a PASS."""
+    bundle = _bundle(tmp_path, judgment=None)
+    result = _verify_with(bundle, _verdict("PASS", extra=_evidence_lines(_digest(bundle))))
     _refused(result, "AUDIT_EVIDENCE_UNRESOLVED")
-    assert "bind:F-AUD-DCB" in result.detail
+    assert "bind:F-AUD-DCB" not in result.detail
+
+
+def test_a_pass_over_a_pre_cir_l10_bind_only_bundle_stands(tmp_path: Path) -> None:
+    """CIR-L10: a bundle concluded before this lane names the Bind as its only blocker; it still
+    verifies and no longer refuses the PASS that cites it."""
+    bundle = _bundle(tmp_path, judgment="PASS")
+    path = bundle / "swarm-audit.json"
+    doc = json.loads(path.read_text())
+    doc["conclusion"] = {"outcome": "UNRESOLVED", "findings": [], "blockers": ["bind:F-AUD-DCB"]}
+    doc["evidence_binding"] = av._swarm_module().bind_evidence(bundle, doc)
+    path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    result = _verify_with(bundle, _verdict("PASS", extra=_evidence_lines(_digest(bundle))))
+    assert isinstance(result, av.VerdictRecord), result
 
 
 def test_a_pass_over_a_findings_bundle_is_contradicted(tmp_path: Path) -> None:
@@ -759,7 +782,8 @@ def test_a_tampered_bundle_file_is_unverified(tmp_path: Path) -> None:
 
 
 def test_a_hand_edited_conclusion_is_unverified(tmp_path: Path) -> None:
-    bundle = _bundle(tmp_path, judgment="PASS")
+    """CIR-L10 criterion 2: a provided bundle that fails verification is evidence against."""
+    bundle = _bundle(tmp_path, judgment=None)
     reader = FakeEvidence(bundle)
     doc = json.loads(reader.files[EVIDENCE_PATH])
     doc["conclusion"] = {"outcome": "NO_FINDINGS", "findings": [], "blockers": []}
@@ -857,12 +881,34 @@ def test_a_bundle_binding_an_invalid_path_is_refused_not_raised(tmp_path: Path, 
     _refused(result, "AUDIT_EVIDENCE_UNVERIFIED")
 
 
-def test_a_pass_without_evidence_is_never_accepted() -> None:
-    """Branch 1 (CTO REMEDIATE 1920): verify() refused nothing for a PASS citing no bundle."""
+def test_a_pass_without_evidence_rests_on_auditor_judgment() -> None:
+    """CIR-L10 criterion 1 (operator CIR-D1 A supersedes CTO REMEDIATE 1920): a well-formed PASS
+    citing no bundle is accepted, classed as auditor judgment, never as verified."""
     result = av.verify(
         GH, PR, HEAD, FakeClient(comments=[_comment(_verdict())]), evidence_reader=FakeEvidence()
     )
-    _refused(result, "AUDIT_EVIDENCE_MISSING")
+    assert isinstance(result, av.VerdictRecord), result
+    assert result.audit_evidence is None
+    assert av.evidence_class(result) == "auditor-judgment (bundle not provided)"
+    assert "verified" not in av.evidence_class(result)
+
+
+def test_a_pass_without_evidence_keeps_exact_head_and_required_ci() -> None:
+    """CIR-L10 criterion 5: dropping the bundle requirement drops nothing else. The verdict
+    must still name the live head and state green required CI at it."""
+    stale = av.verify(
+        GH,
+        PR,
+        HEAD,
+        FakeClient(head=OTHER, comments=[_comment(_verdict())]),
+        evidence_reader=FakeEvidence(),
+    )
+    _refused(stale, "HEAD_NOT_LIVE")
+    red = _verdict(ci=f"Required CI at {HEAD}: 5/6 success")
+    refused = av.verify(
+        GH, PR, HEAD, FakeClient(comments=[_comment(red)]), evidence_reader=FakeEvidence()
+    )
+    _refused(refused, "REQUIRED_CI_NOT_GREEN")
 
 
 def test_citing_the_document_sha_instead_of_the_binding_digest_is_unverified(
@@ -882,12 +928,14 @@ def test_citing_the_document_sha_instead_of_the_binding_digest_is_unverified(
 
 def test_the_profile_offers_no_unverified_evidence_reference() -> None:
     """Skill branch 4, profile half (CTO REMEDIATE 1920): swarm-auditor-profile.md offered
-    'or the document's sha256' as a verdict's evidence reference; only the binding digest on a
-    required Audit evidence: line is verified evidence."""
+    'or the document's sha256' as a verdict's evidence reference; only the binding digest on the
+    Audit evidence: line is verified evidence. CIR-L10: that line is required only when the
+    verdict rests on a bundle, and a bare PASS is never called verified."""
     profile = (REPO / "skills/l9-pr-audit/references/swarm-auditor-profile.md").read_text()
     assert "or the document's sha256" not in profile
     assert "**must** cite" in profile
-    assert "required `Audit evidence:` line" in profile
+    assert "required `Audit evidence:` line" not in profile
+    assert "auditor-judgment (bundle not provided)" in profile
 
 
 def test_a_fail_without_evidence_is_still_recorded() -> None:

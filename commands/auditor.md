@@ -1,6 +1,6 @@
 ---
 name: auditor
-version: "1.0.0"
+version: "1.1.0"
 description: "Auditor mode — opt-in binding of the auditor execution and PR-audit projections"
 ---
 
@@ -16,10 +16,10 @@ that in every session. Contract: `governance/auditor-mode/MODE.yaml`.
 
 | Projection | Why |
 |---|---|
-| `l9.projection/auditor-execution@1` | invariants, contracts and authority model of an independent audit, including `L9-AUDIT-001` and `l9.contract/independent-audit@1` (ADR-043) |
+| `l9.projection/auditor-execution@2` | invariants, contracts and authority model of an independent audit, including `L9-AUDIT-001` and `l9.contract/independent-audit@1` (ADR-046, successor of the ADR-043 `@1`) |
 | `l9.projection/pr-audit@1` | the admitted global law a pull-request audit cites |
 
-`auditor-execution@1` is bound through `governance/authority-bindings/auditor-execution.yaml`;
+`auditor-execution@2` is bound through `governance/authority-bindings/auditor-execution.yaml`;
 `pr-audit@1` through its existing binding `skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml`.
 
 ## Execution

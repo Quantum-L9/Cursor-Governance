@@ -43,37 +43,37 @@
   },
   "inputs": [
     {
-      "digest": "sha256:a67a9b2360e781d08f59cde47272b072c45a91b929a956fec71c3e2e1d196135",
+      "digest": "sha256:685db022ba1a457c6665d01c3a34c8e93d2adf97725cf81005f0ea8a1eecea66",
       "ref": "l9.projection/strategic-value@1#l9.source/strategic-value-model@1"
     },
     {
-      "digest": "sha256:e60506ac4f65fe5fd7054cce4b919f7a2ff0900a0adefff72af097bf3e536ffa",
+      "digest": "sha256:7f3f2c60061a292f0aa37b6b0f4524f889e2dc348d9593a134dbf7bac700192a",
       "ref": "l9.projection/strategic-value@1#l9.source/vocabulary@1"
     },
     {
-      "digest": "sha256:950baf15ebb760fe1f9c4ba62c5cceafdc68635fe3512fe4c36268cd4355ff24",
+      "digest": "sha256:7559e668c0514517f4fe2e9a5d8a9fe3cb7d3eed0f1712707a7978fbe1477392",
       "ref": "l9.projection/strategic-value@1#l9.source/invariants@1"
     },
     {
-      "digest": "sha256:356c6e8b8ae09ea27f08f846d7d420422931d5371962ea6852af9659e0e78bb6",
+      "digest": "sha256:4ec4725492ffea66fc0a8b729c5aab1a0bd0de3fe46fa15601c2d6a38805da54",
       "ref": "l9.projection/strategic-value@1#l9.source/contracts@1"
     }
   ],
   "operation": "composition",
   "output": {
-    "digest": "sha256:b5d1ffedf1b196f74badd59443d59416203e0bfffd6502010cad64b0672ace28",
+    "digest": "sha256:b4af54746ac6c406063143fe97b23900a12290da160f790c3359cbed6096a229",
     "ref": "l9.compose/strategic-value@1#l9.projection/strategic-value@1"
   },
   "producer_identity": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "profile": {
     "digest": "sha256:56098ba2ec5808c8cd4587ce1946045ef6f2d0abf535f6adbf048bfc8034adc4",
     "ref": "l9.compose/strategic-value@1"
   },
-  "receipt_digest": "sha256:c016df1238f8bb9efda1cecc3819fb5f4926b78061a4ce4803bf963e525a6eb0",
-  "receipt_identity": "l9.receipt-instance/c4d32bc725733aa9b47d604213a23407878bceb6bb7888530daabf3dd5cfbb5b",
+  "receipt_digest": "sha256:c7b62591fc38d3840bd8077153e6dc49e7523c648ee419e63f15b6f489c13f7e",
+  "receipt_identity": "l9.receipt-instance/54816e1ab815f687b870634e0a492f84da2274ccb978745506b8572485b1e1b1",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -124,7 +124,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:356c6e8b8ae09ea27f08f846d7d420422931d5371962ea6852af9659e0e78bb6",
+            "digest": "sha256:4ec4725492ffea66fc0a8b729c5aab1a0bd0de3fe46fa15601c2d6a38805da54",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -193,7 +193,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:950baf15ebb760fe1f9c4ba62c5cceafdc68635fe3512fe4c36268cd4355ff24",
+            "digest": "sha256:7559e668c0514517f4fe2e9a5d8a9fe3cb7d3eed0f1712707a7978fbe1477392",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -262,7 +262,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:a67a9b2360e781d08f59cde47272b072c45a91b929a956fec71c3e2e1d196135",
+            "digest": "sha256:685db022ba1a457c6665d01c3a34c8e93d2adf97725cf81005f0ea8a1eecea66",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -331,7 +331,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:e60506ac4f65fe5fd7054cce4b919f7a2ff0900a0adefff72af097bf3e536ffa",
+            "digest": "sha256:7f3f2c60061a292f0aa37b6b0f4524f889e2dc348d9593a134dbf7bac700192a",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -372,7 +372,7 @@
         "status": "pass"
       },
       "composition_digest": {
-        "digest": "sha256:b5d1ffedf1b196f74badd59443d59416203e0bfffd6502010cad64b0672ace28",
+        "digest": "sha256:b4af54746ac6c406063143fe97b23900a12290da160f790c3359cbed6096a229",
         "status": "pass"
       },
       "composition_equivalence": {
@@ -384,7 +384,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:c57b1192ec02b6877314efc6e6c8204bfc3f3befe3a06cb9ff8fca3ba637ce04",
+        "content_digest": "sha256:b15739c28148bac04b4008e4b66002c68c99f41398c3f486ce52a0b3e20deb10",
         "path": "composed/l9.compose_strategic-value_1_l9.projection_strategic-value_1.composed.json",
         "status": "pass"
       },
@@ -415,7 +415,8 @@
         "status": "pass"
       }
     },
+    "independent_check": "verify-projection",
     "unresolved_criteria": [],
-    "verification_mode": "independent_reresolution_from_governing_authority"
+    "verification_mode": "producer_reresolution_from_governing_authority"
   }
 }

@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "consumer_rules": {
@@ -161,7 +161,7 @@
     },
     "purpose": "Define distinct L9 identity dimensions, their binding and resolution semantics, and the provenance-bearing assertion consumed by downstream systems without conflating governance profile, provider, adapter, or transport identity with actor authorship."
   },
-  "projection_digest": "sha256:c7d1b163582a4c119b0fd9038cadbcc381f88d5c4774fca2cdf2643ae8b853a8",
+  "projection_digest": "sha256:a335b560407cbfa7f83acf1b3bb9d3a734c1cb5f291e91f9c24700511842d82e",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",

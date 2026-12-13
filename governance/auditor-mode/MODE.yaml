@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.0.0
-#   updated: 2026-12-03
+#   version: 1.1.0
+#   updated: 2026-12-11
 # Consumer-local contract for the opt-in auditor mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.auditor-mode/v1
@@ -17,8 +17,9 @@ organization_policy:
   role: auditor
   separate_from: l9.projection/cursor-governance-operating-plane@3
   # The governing law and contract of an independent audit, as Quantum-L9/.github v3.46.0
-  # (ADR-043) admitted them. Both arrive through l9.projection/auditor-execution@1; this
-  # contract names them and authors neither.
+  # (ADR-043) admitted them. Both arrive through l9.projection/auditor-execution@2 (ADR-046,
+  # v3.55.0), which selects l9.contract/independent-audit@1 by id and L9-AUDIT-001 by its
+  # reference closure; this contract names them and authors neither.
   governing_law: L9-AUDIT-001
   governing_contract: l9.contract/independent-audit@1
 authority:
@@ -55,12 +56,13 @@ selection:
   owner: repository owner
   status: complete
   basis:
-    - Quantum-L9/.github ADR-043 (l9.projection/auditor-execution@1, consumer Cursor-Governance)
+    - Quantum-L9/.github ADR-046 (l9.projection/auditor-execution@2, successor of @1 under
+      ADR-043, consumer Cursor-Governance)
   projections:
-    - ref: l9.projection/auditor-execution@1
+    - ref: l9.projection/auditor-execution@2
       binding: governance/authority-bindings/auditor-execution.yaml
       required: true
-      basis: Quantum-L9/.github ADR-043
+      basis: Quantum-L9/.github ADR-046
       purpose: >-
         Invariants, contracts and the authority model governing an independent audit
         (L9-AUDIT-001, l9.contract/independent-audit@1)

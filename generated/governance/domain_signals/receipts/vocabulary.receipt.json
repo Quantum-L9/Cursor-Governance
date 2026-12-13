@@ -56,19 +56,19 @@
   ],
   "operation": "projection",
   "output": {
-    "digest": "sha256:df020c84202a701deab63307dd69cfce55e1aa03038ce6018f1c0f2b20fe03d4",
+    "digest": "sha256:b077e3caeca6ac16ee2ad0cd7db02461de6f3a645243c1f0ef786bee4a5206bb",
     "ref": "l9.projection/signals@1#l9.source/vocabulary@1"
   },
   "producer_identity": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "profile": {
     "digest": "sha256:bf19a48c6d7c70dfedf9d295e6f88e43f7a80a255212a2bae4b109a371bce843",
     "ref": "l9.projection/signals@1"
   },
-  "receipt_digest": "sha256:81d3a826ab8cbf8fe0ad9c3cb121816a993205e93fc8badf984e0da90a23b691",
-  "receipt_identity": "l9.receipt-instance/f63b7fc405640e7cd5079e8303cbbb34d3ee0a216c95d1fb8c137d41d4634c73",
+  "receipt_digest": "sha256:2f919dc8fe9ee6064e1fb60f34a3f6120d78cf2bee766c698b9ce1236c9ebbcb",
+  "receipt_identity": "l9.receipt-instance/dd89fb75d4a50193ca277665fb2b613d4db84550edf79417e28e8f1b1e004168",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -91,7 +91,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:b204223b7d6e9f15abe7111ee06522af2bff164212c39237350c080f7ad0a412",
+        "content_digest": "sha256:235021610cce309c53d049b5990a1c44e7beee6f09a245193ff832a3a7da9c57",
         "path": "l9.projection_signals_1/l9.source_vocabulary_1.projection.json",
         "status": "pass"
       },
@@ -123,7 +123,7 @@
         "status": "pass"
       },
       "projection_digest": {
-        "digest": "sha256:df020c84202a701deab63307dd69cfce55e1aa03038ce6018f1c0f2b20fe03d4",
+        "digest": "sha256:b077e3caeca6ac16ee2ad0cd7db02461de6f3a645243c1f0ef786bee4a5206bb",
         "status": "pass"
       },
       "selection_equivalence": {
@@ -142,6 +142,7 @@
         "status": "pass"
       }
     },
+    "independent_check": "verify-projection",
     "selection_coverage": [
       {
         "records_lacking_selection": [],
@@ -165,6 +166,6 @@
       }
     ],
     "unresolved_criteria": [],
-    "verification_mode": "independent_reresolution_from_governing_authority"
+    "verification_mode": "producer_reresolution_from_governing_authority"
   }
 }
