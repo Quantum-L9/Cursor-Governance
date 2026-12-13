@@ -103,6 +103,8 @@ if [ -n "$REPO" ] && [ -f "$GOV_ROOT/ops/graphiti/hydration/session_latches.py" 
 fi
 
 if [ -n "$REPO" ] && [ -f "$GOV_ROOT/ops/graphiti/hydration/cli.py" ]; then
+  # macOS ships bash 3.2, where "${arr[@]}" of an empty array is an unbound-variable
+  # error under `set -u`; the guarded expansion below keeps an empty BG_OPEN safe there.
   BG_OPEN=()
   if [ "${CURSOR_IS_BACKGROUND_AGENT:-}" = "1" ] || [ "${L9_MEMORY_BACKGROUND:-}" = "1" ]; then
     BG_OPEN+=(--background)
@@ -110,7 +112,7 @@ if [ -n "$REPO" ] && [ -f "$GOV_ROOT/ops/graphiti/hydration/cli.py" ]; then
   (cd "$GOV_ROOT" && PYTHONPATH="$GOV_ROOT${PYTHONPATH:+:$PYTHONPATH}" \
     "$PY" -m ops.graphiti.hydration.cli open \
     --project-dir "$REPO" --session-id "$CURSOR_SESSION_ID" \
-    "${BG_OPEN[@]}" >/dev/null 2>&1) || true
+    ${BG_OPEN[@]+"${BG_OPEN[@]}"} >/dev/null 2>&1) || true
 fi
 
 # SessionStart memory is ON (M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1, superseding the
