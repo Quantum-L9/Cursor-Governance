@@ -249,6 +249,12 @@ def test_precommit_config_alone_selects_the_mapped_catalog_tests() -> None:
     assert "." not in selected
 
 
+def test_selector_loads_from_the_rebound_repository_root() -> None:
+    selector = _load_selector()
+    assert selector.REPO_ROOT == runner.REPO_ROOT
+    assert (selector.REPO_ROOT / "tests/ops/scripts/test_scoped_dedicated_suites.py").is_file()
+
+
 def test_adr_identity_files_filter_includes_validator_and_inputs() -> None:
     config = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
     block = config.split("- id: adr-identity", 1)[1].split("- id: ", 1)[0]

@@ -346,7 +346,9 @@ def _normalize_exit(code: int, allow_exit_5: bool, suite_id: str) -> int:
 
 
 def _load_selector() -> Any:
-    script = Path(__file__).with_name("select_pr_pytest_paths.py")
+    script = REPO_ROOT / "ops" / "scripts" / "select_pr_pytest_paths.py"
+    if not script.is_file():
+        script = Path(__file__).with_name("select_pr_pytest_paths.py")
     spec = importlib.util.spec_from_file_location("select_pr_pytest_paths", script)
     if spec is None or spec.loader is None:
         msg = f"pytest path selector missing: {script}"
