@@ -1668,7 +1668,7 @@ def _fixture_issues() -> list[dict]:
 
 
 def _fixture_verification() -> dict:
-    return json.loads((FIXTURES / "verification.json").read_text(encoding="utf-8"))
+    return json.loads((FIXTURES / "bound_verification.json").read_text(encoding="utf-8"))
 
 
 def test_stale_pack_version_is_refused(tmp_path: Path) -> None:
@@ -1991,7 +1991,7 @@ def test_meta_injector_qualification_is_read_only(tmp_path: Path) -> None:
     verification = tmp_path / "verification.json"
     issues.write_text((FIXTURES / "issues.json").read_text(encoding="utf-8"), encoding="utf-8")
     verification.write_text(
-        (FIXTURES / "verification.json").read_text(encoding="utf-8"), encoding="utf-8"
+        (FIXTURES / "bound_verification.json").read_text(encoding="utf-8"), encoding="utf-8"
     )
     script = REPO / "skills" / "l9-issue-remediation" / "scripts" / "converge_run.py"
     result = subprocess.run(
