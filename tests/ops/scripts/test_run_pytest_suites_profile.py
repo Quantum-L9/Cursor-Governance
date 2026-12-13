@@ -4,9 +4,14 @@ Core's dispatched nightly runs this repository's `make test` on a `schedule`
 event. Under `--profile local` the unscoped full suite ran serially and hit the
 runner's 1800 s suite timeout (exit 124). A scheduled or manually dispatched
 GitHub Actions run must therefore select `--profile ci` (registry-declared
-xdist), the profile the native nightly already uses. pull_request, merge_group
-and push keep their existing behavior (issue #1162: those events must stay
-bounded), and a local shell keeps `--profile local`.
+xdist), the profile the native nightly already uses.
+
+merge_group selects `--profile ci` too: Core runs the bounded `make test-fast`
+there, but its scope fail-safe escalates to `make test` (the unscoped whole
+suite) when no test names a changed file, and serially that run timed out
+(exit 124) and ejected every such queue entry. pull_request keeps its
+changed-file scope, push keeps `--profile local`, and a local shell keeps
+`--profile local`.
 
 Each case runs the real wrapper in a temporary root whose interpreter is a stub
 that records the runner argv, so no suite executes.
@@ -76,7 +81,7 @@ def _profile(argv: list[str]) -> str:
     return argv[argv.index("--profile") + 1]
 
 
-@pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])
+@pytest.mark.parametrize("event", ["schedule", "workflow_dispatch", "merge_group"])
 def test_scheduled_or_dispatched_actions_run_uses_the_ci_profile(
     tmp_path: Path, event: str
 ) -> None:
@@ -95,9 +100,15 @@ def test_full_suite_override_on_schedule_still_uses_the_ci_profile(tmp_path: Pat
     assert _profile(argv) == "ci"
 
 
-@pytest.mark.parametrize("event", ["push", "merge_group"])
-def test_bounded_events_keep_the_local_profile(tmp_path: Path, event: str) -> None:
-    result, argv = _run(tmp_path, GITHUB_ACTIONS="true", GITHUB_EVENT_NAME=event)
+def test_push_keeps_the_local_profile(tmp_path: Path) -> None:
+    result, argv = _run(tmp_path, GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push")
+    assert result.returncode == 0, result.stderr
+    assert _profile(argv) == "local"
+
+
+def test_merge_group_outside_actions_keeps_the_local_profile(tmp_path: Path) -> None:
+    """The event name alone never selects ci: only a GitHub Actions run does."""
+    result, argv = _run(tmp_path, GITHUB_EVENT_NAME="merge_group")
     assert result.returncode == 0, result.stderr
     assert _profile(argv) == "local"
 
