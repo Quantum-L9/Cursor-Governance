@@ -2224,8 +2224,91 @@ def _accepted_admission(body: str) -> bool:
     return bool(subjects) and all(version == accepted.group(1) for version in subjects)
 
 
+_ADMIT_SUBJECT_LINE = re.compile(
+    r"ADMIT-SUBJECT " + _VERSION + r" ([0-9a-f]{40}) (sha256:[0-9a-f]{64}) verify=PASS"
+)
+_RELEASE_OF_STATUS = re.compile(r"for semantic-foundation " + _VERSION)
+
+
+def _packet_admission(
+    root: Path, main_tip: str, at: str, authority_ref: str, status_body: str
+) -> tuple[str, dict[str, Any]] | None:
+    """Admission of a release above ``.github``'s packet cutover, on the authority's own verdict.
+
+    Above the cutover ``.github`` admits a release from its AdmissionDecisionPacket and the
+    owner's ``ADMIT-SUBJECT`` record; the ADR's status line is documentation and is never
+    flipped ("successor acceptance reads no prose", ``admission_runtime``). Such a decision is
+    accepted only when ALL hold: *authority_ref* carries exactly one ``ADMIT-SUBJECT v<X>
+    <tree> sha256:<digest> verify=PASS``; the ADR it names is the record for that same v<X>;
+    the authority's own resolver, at the independently resolved *main_tip*, classifies v<X>
+    ADMITTED; the release's packet on *main_tip* carries that same digest; and the record's
+    ``admitted_revision`` (*at*) descends from v<X>'s admission commit. Returns
+    ``ADMISSION_NOT_A_PACKET_RELEASE`` when the record does not claim a packet admission, so the
+    caller keeps its prose refusal; any other reason is a refusal; ``None`` admits.
+    """
+    subjects = _ADMIT_SUBJECT_LINE.findall(authority_ref)
+    if not subjects:
+        return "ADMISSION_NOT_A_PACKET_RELEASE", {}
+    if len(subjects) != 1:
+        return "ADMISSION_PACKET_SUBJECT_AMBIGUOUS", {"subjects": len(subjects)}
+    version, tree_oid, digest = subjects[0]
+    release = f"v{version}"
+    named = _RELEASE_OF_STATUS.search(status_body)
+    if named is None or named.group(1) != version:
+        return "ADMISSION_PACKET_ADR_MISMATCH", {"release": release}
+    resolver = _admission_resolver(root, main_tip)
+    successor = getattr(resolver, "successor", None)
+    if successor is None or not successor(release):
+        return "ADMISSION_NOT_A_PACKET_RELEASE", {}
+    try:
+        tree = resolver.Tree(root, main_tip)
+        status = resolver.release_status(tree, release)
+        commit = resolver.admission_commit(root, main_tip, release)
+    except Exception as exc:  # an unreadable verdict is Unknown, never admitted
+        raise Outcome(
+            "BLOCKED",
+            "ADMISSION_PACKET_VERDICT_UNRESOLVED",
+            release=release,
+            error=f"{type(exc).__name__}: {exc}",
+        ) from exc
+    if status != "ADMITTED":
+        return "ADMISSION_PACKET_NOT_ADMITTED", {"release": release, "release_status": status}
+    if not isinstance(commit, str) or not _SHA1.fullmatch(commit):
+        return "ADMISSION_PACKET_COMMIT_UNRESOLVED", {"release": release}
+    records = f"{RELEASE_RECORDS}/{release}"
+    packets = [
+        n
+        for n in PinnedTree(root, main_tip).names(records, "ADMISSION_PACKET")
+        if re.fullmatch(r"admission-decision(-\d+)?\.json", n)
+    ]
+    if len(packets) != 1:
+        return "ADMISSION_PACKET_ABSENT", {"release": release, "packets": packets}
+    packet = json.loads(
+        PinnedTree(root, main_tip).read(f"{records}/{packets[0]}", "ADMISSION_PACKET")
+    )
+    if not isinstance(packet, dict) or packet.get("candidate_digest") != digest:
+        return "ADMISSION_PACKET_DIGEST_MISMATCH", {"release": release, "claimed": digest}
+    if packet.get("decision") != "admit":
+        return "ADMISSION_PACKET_NOT_ADMIT", {"release": release}
+    if _git_raw(root, "merge-base", "--is-ancestor", commit, at)[0] != 0:
+        return "ADMISSION_PACKET_REVISION_BEFORE_ADMISSION", {
+            "release": release,
+            "admission_commit": commit,
+            "admitted_revision": at,
+        }
+    code, raw, _ = _git_raw(root, "rev-parse", f"{commit}:semantics")
+    approved = raw.decode("ascii", "replace").strip() if code == 0 else None
+    if approved != tree_oid:
+        return "ADMISSION_PACKET_TREE_MISMATCH", {
+            "release": release,
+            "approved_tree": tree_oid,
+            "admission_tree": approved,
+        }
+    return None
+
+
 def _admission_authority(
-    root: Path, at: str, authority_ref: str
+    root: Path, at: str, authority_ref: str, main_tip: str | None = None
 ) -> tuple[str, dict[str, Any]] | None:
     """The refusal reason when *authority_ref* does not resolve to an accepted ADR at *at* that
     records the admission (R1-R4), else None."""
@@ -2251,6 +2334,13 @@ def _admission_authority(
     )
     body = status[len(_STATUS_PREFIX) :].strip()
     if not _accepted_admission(body):
+        if main_tip is not None:
+            packet_refusal = _packet_admission(root, main_tip, at, authority_ref, body)
+            if packet_refusal is None:
+                return None  # admitted by the authority's own packet verdict (no prose)
+            if packet_refusal[0] != "ADMISSION_NOT_A_PACKET_RELEASE":
+                reason, detail = packet_refusal
+                return reason, {"adr": adr_path, "adr_status": status, **detail}
         return "ADMISSION_AUTHORITY_NOT_ACCEPTED", {"adr": adr_path, "adr_status": status}
     cited = authority_ref.split("bound for", 1)[0]
     absent = [s for s in _ADMISSION_SESSION.findall(cited) if s not in status]
@@ -2461,7 +2551,7 @@ def resolve_admission(
                 "NOT_ADMITTED", "ADMISSION_SUBJECT_NOT_AT_ADMITTED_REVISION", subject=ref, at=at
             )
         if not _grandfathered(record):
-            unresolved = _admission_authority(root, str(at), record["authority_ref"])
+            unresolved = _admission_authority(root, str(at), record["authority_ref"], main_tip)
             if unresolved is not None:
                 reason, detail = unresolved
                 return refused("NOT_ADMITTED", reason, subject=ref, at=at, **detail)
