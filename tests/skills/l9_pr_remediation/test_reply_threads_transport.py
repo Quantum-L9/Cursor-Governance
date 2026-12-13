@@ -165,3 +165,50 @@ def test_summary_survives_a_ledger_with_no_thread_id(clean_env: None) -> None:
     pr = {"number": 612, "threads": [_thread(thread_id=None, finding=None, path=None)]}
     body = reply_threads._summary_markdown(pr, cycle=1, commit="abc", verify="pass")
     assert "4053495282"[-8:] in body
+
+
+def _rest_live(monkeypatch: pytest.MonkeyPatch, *, resolved: bool | None) -> None:
+    def fake(argv: list[str], *, input_text: str | None = None) -> str:
+        joined = " ".join(argv)
+        if "ccr/review_threads" in joined:
+            thread: dict[str, Any] = {"comment_ids": [4053495282]}
+            if resolved is not None:
+                thread["resolved"] = resolved
+            return json.dumps([thread])
+        if joined.endswith("/comments --paginate") or "/comments" in joined:
+            return json.dumps([{"id": 4053495282, "node_id": "PRRC_abc"}])
+        return "{}"
+
+    monkeypatch.setattr(reply_threads, "_run_gh", fake)
+
+
+def test_rest_read_back_refuses_an_unresolved_thread(
+    clean_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    _rest_live(monkeypatch, resolved=False)
+    with pytest.raises(SystemExit):
+        reply_threads._assert_live_threads(
+            "o/r", {"number": 612, "threads": [_thread()]}, after_write=True
+        )
+
+
+def test_rest_read_back_refuses_an_unobserved_resolution(
+    clean_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    _rest_live(monkeypatch, resolved=None)
+    with pytest.raises(SystemExit):
+        reply_threads._assert_live_threads(
+            "o/r", {"number": 612, "threads": [_thread()]}, after_write=True
+        )
+
+
+def test_rest_read_back_accepts_a_resolved_thread(
+    clean_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    _rest_live(monkeypatch, resolved=True)
+    reply_threads._assert_live_threads(
+        "o/r", {"number": 612, "threads": [_thread()]}, after_write=True
+    )
