@@ -153,8 +153,8 @@ def test_force_remediate_independent_audit_prs_launch_together(tmp_path: Path, m
         hold_merge=True,
     )
     assert plan["hold_merge"] is True
-    assert plan["merge_now"] == []
-    assert plan["first_wave"]["merge"] == []
+    assert 1 not in plan["merge_now"]
+    assert 3 not in plan["merge_now"]
     assert plan["first_wave"]["remediate"] == [1, 3, 2]
     assert plan["first_wave"]["blocked_claim"] == []
 
@@ -496,6 +496,71 @@ def test_merge_assignment_is_stack_safe_only(tmp_path: Path, monkeypatch) -> Non
     assert "never run authorize_merge.py" in packet["objective"]
     out = pr_fleet.accept(packet, _document(packet), use_gateway=False)
     assert out["status"] == "ACCEPTED", out
+
+
+def test_audit_hold_leaves_independent_ready_merge_available(tmp_path: Path, monkeypatch) -> None:
+    cohort = [
+        *_pr_list_independent(),
+        _pr(4, ["docs/other.md"]),
+    ]
+    _probe(tmp_path, monkeypatch, cohort)
+    prs = pr_fleet.inventory(TARGET)
+    plan = pr_fleet.waves(
+        prs,
+        caps=CLAUDE,
+        order=[1, 2, 3, 4],
+        boards={1: "merge", 2: "fix", 3: "merge", 4: "merge"},
+        force_remediate=[1, 3],
+        hold_merge=True,
+    )
+    assert plan["hold_merge"] is True
+    assert plan["merge_now"] == [4]
+    assert 1 not in plan["merge_now"]
+    assert 3 not in plan["merge_now"]
+
+
+def _pr_list_independent() -> list[dict]:
+    return list(INDEPENDENT)
+
+
+def test_fingerprint_changes_when_base_or_retarget_moves(tmp_path: Path, monkeypatch) -> None:
+    _probe(tmp_path, monkeypatch, INDEPENDENT)
+    first = pr_fleet.plan(TARGET, surface="claude_cloud")
+    retargeted = [
+        dict(INDEPENDENT[0], base={"ref": "release", "sha": "e" * 40}),
+        *INDEPENDENT[1:],
+    ]
+    _probe(tmp_path, monkeypatch, retargeted)
+    second = pr_fleet.plan(TARGET, surface="claude_cloud", prior=first)
+    assert second["unchanged"] is False
+    assert second["fingerprint"] != first["fingerprint"]
+
+
+def test_load_audit_bind_drops_eligibility_when_live_head_moved(tmp_path: Path) -> None:
+    handoff = tmp_path / "audit-bind.json"
+    handoff.write_text(
+        json.dumps(
+            {
+                "hold_merge": True,
+                "eligible_prs": [1],
+                "bound_heads": {"1": "a" * 40},
+                "eligible_units": [
+                    {
+                        "finding_id": "F-1",
+                        "pr": 1,
+                        "head_sha": "a" * 40,
+                        "write_surfaces": ["ops/x.py"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    same = pr_fleet.load_audit_bind(handoff, live_heads={1: "a" * 40})
+    assert same["eligible_prs"] == [1]
+    moved = pr_fleet.load_audit_bind(handoff, live_heads={1: "b" * 40})
+    assert moved["eligible_prs"] == []
+    assert moved["hold_merge"] is False
 
 
 def test_fingerprint_reuses_the_inventory_until_a_head_moves(tmp_path: Path, monkeypatch) -> None:

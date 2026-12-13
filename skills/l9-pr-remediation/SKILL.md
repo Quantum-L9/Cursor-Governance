@@ -53,7 +53,7 @@ Converge is **PLAN → AUDIT-BIND → WAVES (remediate, then MERGE_NOW)**. Same-
 
 ## Target
 
-All **open** PRs in the target `{owner}/{repo}`. A single `{owner}/{repo}#{pr}` argument still starts there, then continues through the remaining open PRs. The fleet is inventoried once before the first merge. If no PR exists and Converge points at baseline debt/alerts: open a PR, then continue.
+All **open** PRs in the target `{owner}/{repo}` when the invocation names the repository or asks to converge the open set. A single `{owner}/{repo}#{pr}` argument stays on that pull request unless the user widens the scope. The fleet is inventoried once before the first merge. If no PR exists and Converge points at baseline debt/alerts: open a PR, then continue.
 
 ## Deterministic owners (this host)
 

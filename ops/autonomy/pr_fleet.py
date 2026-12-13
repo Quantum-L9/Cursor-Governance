@@ -152,6 +152,7 @@ def _normalize_pr(item: dict[str, Any]) -> dict[str, Any]:
         "headRefName": str(head.get("ref") or item.get("headRefName") or ""),
         "headRefOid": str(head.get("sha") or item.get("headRefOid") or ""),
         "baseRefName": str(base.get("ref") or item.get("baseRefName") or ""),
+        "baseRefOid": str(base.get("sha") or item.get("baseRefOid") or item.get("base_sha") or ""),
         "isDraft": bool(item.get("draft", item.get("isDraft", False))),
         "files": [str(f) for f in item.get("files") or []],
     }
@@ -181,7 +182,15 @@ def inventory(repo: str) -> list[dict[str, Any]]:
 
 
 def fingerprint(prs: list[dict[str, Any]]) -> str:
-    seed = sorted((pr["number"], pr["headRefOid"]) for pr in prs)
+    seed = sorted(
+        (
+            pr["number"],
+            pr["headRefOid"],
+            pr.get("baseRefName") or "",
+            pr.get("baseRefOid") or "",
+        )
+        for pr in prs
+    )
     return hashlib.sha256(json.dumps(seed, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
@@ -450,7 +459,46 @@ def surfaces_by_pr(raw: Any) -> dict[int, list[str]]:
     return out
 
 
-def load_audit_bind(path: Path | str | None) -> dict[str, Any]:
+def recheck_audit_bind(
+    bind: dict[str, Any], live_heads: dict[int, str] | None = None
+) -> dict[str, Any]:
+    """Drop eligibility whose bound head no longer matches the live head."""
+    if not live_heads:
+        return bind
+    heads = bind.get("bound_heads") or {}
+    units = [unit for unit in (bind.get("eligible_units") or []) if isinstance(unit, dict)]
+    kept: list[int] = []
+    for raw in bind.get("eligible_prs") or []:
+        try:
+            number = int(raw)
+        except (TypeError, ValueError):
+            continue
+        bound = str(heads.get(str(number)) or heads.get(number) or "")
+        if not bound:
+            for unit in units:
+                try:
+                    if int(unit.get("pr")) == number and unit.get("head_sha"):
+                        bound = str(unit.get("head_sha"))
+                        break
+                except (TypeError, ValueError):
+                    continue
+        live = str(live_heads.get(number) or "")
+        if bound and live and bound != live:
+            continue
+        if bound and live and bound == live:
+            kept.append(number)
+            continue
+        if not bound:
+            kept.append(number)
+    bind = dict(bind)
+    bind["eligible_prs"] = kept
+    bind["hold_merge"] = bool(bind.get("hold_merge") and kept)
+    return bind
+
+
+def load_audit_bind(
+    path: Path | str | None, live_heads: dict[int, str] | None = None
+) -> dict[str, Any]:
     """Read ``require_audit.py`` output. Missing/unreadable → no hold."""
     empty: dict[str, Any] = {
         "hold_merge": False,
@@ -494,9 +542,11 @@ def load_audit_bind(path: Path | str | None) -> dict[str, Any]:
             text = str(surface or "").strip()
             if text and text not in bucket:
                 bucket.append(text)
-    return {
+    loaded = {
         "hold_merge": bool(doc.get("hold_merge")),
         "eligible_prs": eligible,
+        "eligible_units": list(doc.get("eligible_units") or []),
+        "bound_heads": dict(doc.get("bound_heads") or {}),
         "write_surfaces": {number: sorted(paths) for number, paths in surfaces.items() if paths},
         "path": str(bind_path),
         "audit_id": doc.get("audit_id"),
@@ -506,6 +556,7 @@ def load_audit_bind(path: Path | str | None) -> dict[str, Any]:
             int(n) for n in (doc.get("stale_prs") or []) if str(n).isdigit() or isinstance(n, int)
         ],
     }
+    return recheck_audit_bind(loaded, live_heads)
 
 
 def waves(
@@ -553,9 +604,30 @@ def waves(
     # whole board forever.
     hold_merge = bool(hold_merge and forced)
     if hold_merge:
-        held_greens = [n for n in merge_ready if n not in forced]
-        merge_admitted: list[int] = []
-        merge_blocked_cap: list[int] = []
+        closure = set(forced)
+        changed = True
+        while changed:
+            changed = False
+            for edge in edge_list:
+                child, parent = int(edge["child"]), int(edge["parent"])
+                if child in closure or parent in closure:
+                    for number in (child, parent):
+                        if number not in closure:
+                            closure.add(number)
+                            changed = True
+            for item in overlap_list:
+                if item.get("generated_only"):
+                    continue
+                nums = [int(n) for n in (item.get("prs") or [])]
+                if any(n in closure for n in nums):
+                    for number in nums:
+                        if number not in closure:
+                            closure.add(number)
+                            changed = True
+        held_greens = [n for n in merge_ready if n in closure]
+        independent_ready = [n for n in merge_ready if n not in closure]
+        merge_admitted = independent_ready[: caps["max_mutation_lanes"]]
+        merge_blocked_cap = independent_ready[caps["max_mutation_lanes"] :]
     else:
         held_greens = []
         merge_admitted = merge_ready[: caps["max_mutation_lanes"]]
@@ -660,6 +732,8 @@ def plan(
             verdicts[str(pr["number"])] = verdict
     caps = skill_caps(profile_caps(surface))
     bind = audit_bind or {"hold_merge": False, "eligible_prs": []}
+    live_heads = {int(pr["number"]): str(pr.get("headRefOid") or "") for pr in prs}
+    bind = recheck_audit_bind(dict(bind), live_heads)
     hold = bool(bind.get("hold_merge"))
     eligible = [int(n) for n in (bind.get("eligible_prs") or [])]
     bind_surfaces = surfaces_by_pr(bind.get("write_surfaces"))

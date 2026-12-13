@@ -142,6 +142,41 @@ def test_normalize_audit_findings_only_eligible_for_this_pr() -> None:
     assert skipped == []
 
 
+def test_p10_invalid_schema_is_rejected(tmp_path: Path) -> None:
+    handoff = tmp_path / "handoff.json"
+    doc = _handoff(prs=[1])
+    doc["schema_version"] = "l9.pr-audit.remediation-handoff.v1.0"
+    handoff.write_text(json.dumps(doc), encoding="utf-8")
+    receipt = require_audit.bind(
+        repo=REPO_SLUG,
+        fleet=_fleet({1: HEAD_A}),
+        handoff_path=handoff,
+        root=tmp_path,
+    )
+    assert receipt["reason"] == "invalid_schema"
+    assert receipt["hold_merge"] is False
+    assert receipt["eligible_prs"] == []
+
+
+def test_p10_every_applicable_handoff_is_consumed(tmp_path: Path) -> None:
+    first = tmp_path / ".l9" / "pr" / "one" / "remediation-handoff.json"
+    second = tmp_path / ".l9" / "pr" / "two" / "remediation-handoff.json"
+    first.parent.mkdir(parents=True)
+    second.parent.mkdir(parents=True)
+    first.write_text(json.dumps(_handoff(prs=[1])), encoding="utf-8")
+    second.write_text(json.dumps(_handoff(prs=[2])), encoding="utf-8")
+    receipt = require_audit.bind(
+        repo=REPO_SLUG, fleet=_fleet({1: HEAD_A, 2: HEAD_A}), root=tmp_path
+    )
+    assert receipt["eligible_prs"] == [1, 2]
+    assert {unit["finding_id"] for unit in receipt["eligible_units"]} == {"F-1", "F-2"}
+    assert len(receipt["paths"]) == 2
+    unit = next(item for item in receipt["eligible_units"] if item["pr"] == 1)
+    assert unit["repository"] == REPO_SLUG
+    assert unit["head_sha"] == HEAD_A
+    assert unit["write_surfaces"] == ["ops/1.py"]
+
+
 def test_cli_writes_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     fleet_path = tmp_path / "fleet.json"
