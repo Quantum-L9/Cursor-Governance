@@ -250,8 +250,16 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
 # are successors the owner admitted in .github v3.56.0 (ADR-047, in force from 8dfbd788), so
 # they pin that admission's revision; their bindings hold those admission records, and the
 # check below still requires the recorded digests to equal the lock's.
+# Amended 2026-12-13 (lane ARCH-INTEL-RELOCK, docs/campaigns/cg-consolidation-12-11/lanes/
+# ARCH-INTEL-RELOCK.md): .github v3.57.1 (admission 3d8e88c6, #385/#396) renamed the gate-sdk
+# technology to gate-sdk-transport, so architecture-intelligence@1 was re-produced there with
+# unchanged projection and compose digests; its binding holds both admission records.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
+    "l9.projection/architecture-intelligence@1": (
+        "3d8e88c66e2dfd4e4ce2187f7516ae9d238164e1",
+        "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
+    ),
     "l9.projection/technical-coordination@2": (
         "8dfbd788cd76d92ee2861ddd891815f8237baaea",
         "governance/projection-bindings/technical-coordination.yaml",
