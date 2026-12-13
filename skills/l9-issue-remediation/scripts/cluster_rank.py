@@ -18,7 +18,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from ownership import classify_ownership  # noqa: E402
+from ownership import apply_verification, classify_ownership  # noqa: E402
 
 SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 NON_CODEBASE = frozenset({"UNKNOWN", "HUMAN", "EXTERNAL", "CI_PIPELINE"})
@@ -47,10 +47,31 @@ def _union(ids: dict[str, str], a: str, b: str) -> None:
 
 
 def _member_ownership(row: dict) -> str:
+    if row.get("standing") is True:
+        return "UNKNOWN"
     raw = str(row.get("ownership") or "").strip().upper()
     if raw:
         return raw
     return classify_ownership(row)
+
+
+def _is_closed(row: dict) -> bool:
+    return str(row.get("state") or "OPEN").upper() == "CLOSED"
+
+
+def _owner_repo(members: list[dict], repos: set[str]) -> str:
+    for member in members:
+        verification = member.get("verification")
+        if isinstance(verification, dict) and verification.get("owning_repo"):
+            return str(verification.get("owning_repo"))
+        if member.get("owning_repo"):
+            return str(member.get("owning_repo"))
+    open_members = [member for member in members if not _is_closed(member)]
+    for member in open_members or members:
+        repo = str(member.get("repo") or "")
+        if repo:
+            return repo
+    return sorted(repos)[0] if repos else ""
 
 
 def _has_disproof(row: dict) -> bool:
@@ -71,6 +92,12 @@ def stable_cluster_id(issue_ids: list[str]) -> str:
 
 
 def _cluster_ownership(members: list[dict], repos: set[str]) -> tuple[str, bool]:
+    if any(member.get("standing") is True for member in members):
+        return "UNKNOWN", False
+    open_members = [member for member in members if not _is_closed(member)]
+    if not open_members:
+        return "UNKNOWN", False
+    members = open_members
     ownerships = [_member_ownership(m) for m in members]
     owned = set(ownerships)
 
@@ -100,9 +127,16 @@ def _cluster_ownership(members: list[dict], repos: set[str]) -> tuple[str, bool]
 def cluster_issues(issues: list[dict]) -> list[dict]:
     """Group by explicit links; rank critical/credential, then shared cause."""
     by_id: dict[str, dict] = {}
+    context_ids: list[str] = []
     for row in issues:
         issue_id = str(row.get("id") or "")
         if not issue_id:
+            continue
+        verification = row.get("verification")
+        if isinstance(verification, dict) and verification:
+            apply_verification(row, verification)
+        if _is_closed(row) or row.get("open_mutation") is False:
+            context_ids.append(issue_id)
             continue
         by_id[issue_id] = row
 
@@ -136,8 +170,9 @@ def cluster_issues(issues: list[dict]) -> list[dict]:
                 "severity": severity,
                 "credential_exposure": exposure,
                 "root_cause": "shared-link" if len(members) > 1 else "single",
-                "owner_repo": sorted(repos)[0] if repos else "",
+                "owner_repo": _owner_repo(members, repos),
                 "issues": sorted(issue_ids),
+                "context_issues": sorted(context_ids),
                 "issue_count": len(members),
                 "repo_count": len(repos),
                 "oldest_updated": min(updated) if updated else "",

@@ -268,6 +268,82 @@ def _repos_from_fleet(path: Path) -> tuple[list[str], bool]:
     return out, fleet_complete
 
 
+def _parse_link(value: str) -> tuple[str, int] | None:
+    if "#" not in (value or ""):
+        return None
+    repo, number = value.rsplit("#", 1)
+    if not number.isdigit() or "/" not in repo:
+        return None
+    return repo, int(number)
+
+
+def _fetch_issue_row(full_name: str, number: int) -> dict:
+    payload = _gh_json(["api", f"repos/{full_name}/issues/{int(number)}"])
+    if not isinstance(payload, dict):
+        raise SystemExit(f"BLOCKED: linked issue lookup returned no issue for {full_name}#{number}")
+    return payload
+
+
+def fetch_linked_issues(
+    findings: list[dict],
+    *,
+    per_page: int = PAGE_SIZE_DEFAULT,
+    fetch_issue=None,
+    fetch_comments=None,
+) -> tuple[list[dict], list[str]]:
+    """Fetch one hop of linked Quantum-L9 issues before clustering."""
+    fetch_issue = fetch_issue or _fetch_issue_row
+    fetch_comments = fetch_comments or (
+        lambda repo, number: _fetch_comments(repo, number, per_page)[0]
+    )
+    present = {str(row.get("id") or "").lower() for row in findings}
+    errors: list[str] = []
+    extras: list[dict] = []
+    seeds = list(findings)
+    for row in seeds:
+        linked_prs: list[str] = list(row.get("linked_pull_requests") or [])
+        for linked in row.get("linked_issues") or []:
+            parsed = _parse_link(str(linked))
+            if parsed is None:
+                continue
+            repo, number = parsed
+            owner = repo.split("/", 1)[0]
+            if owner != "Quantum-L9":
+                continue
+            issue_id = f"{repo}#{number}"
+            if issue_id.lower() in present:
+                continue
+            try:
+                payload = fetch_issue(repo, number)
+            except (SystemExit, OSError, ValueError) as exc:
+                errors.append(f"BLOCKED: linked issue fetch failed for {issue_id}: {exc}")
+                continue
+            if not isinstance(payload, dict):
+                errors.append(f"BLOCKED: linked issue fetch failed for {issue_id}")
+                continue
+            if payload.get("pull_request"):
+                linked_prs.append(issue_id)
+                present.add(issue_id.lower())
+                continue
+            try:
+                comments = fetch_comments(repo, number)
+            except (SystemExit, OSError, ValueError) as exc:
+                comments = []
+                errors.append(f"BLOCKED: linked comments fetch failed for {issue_id}: {exc}")
+            normalized = _normalize(repo, payload, comments if isinstance(comments, list) else [])
+            state = str(normalized.get("state") or payload.get("state") or "OPEN").upper()
+            normalized["state"] = state
+            if state == "CLOSED":
+                normalized["open_mutation"] = False
+                normalized["cluster_context"] = True
+            extras.append(normalized)
+            present.add(issue_id.lower())
+        if linked_prs:
+            row["linked_pull_requests"] = linked_prs
+    findings.extend(extras)
+    return findings, errors
+
+
 def ingest_rows(
     full_name: str,
     rows: list[dict],
@@ -304,6 +380,11 @@ def main() -> int:
     parser.add_argument("--repo", help="single owner/name")
     parser.add_argument("--limit-per-repo", type=int, default=PAGE_SIZE_DEFAULT)
     parser.add_argument("--output", default="issues.json")
+    parser.add_argument(
+        "--fetch-linked",
+        action="store_true",
+        help="fetch one hop of linked Quantum-L9 issues before clustering",
+    )
     args = parser.parse_args()
     if bool(args.fleet) == bool(args.repo):
         raise SystemExit("BLOCKED: provide exactly one of --fleet or --repo")
@@ -338,6 +419,12 @@ def main() -> int:
             errors.append(str(exc))
             complete = False
             continue
+
+    if args.fetch_linked:
+        findings, linked_errors = fetch_linked_issues(findings, per_page=args.limit_per_repo)
+        if linked_errors:
+            errors.extend(linked_errors)
+            complete = False
 
     sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     findings.sort(

@@ -64,8 +64,10 @@ then re-read issue state). If the helper cannot post (missing User-Agent /
 token), close with `gh issue comment` then `gh issue close --reason completed`
 in the same turn, still with evidence in the comment.
 
-- Converge: close when a merged PR names the issue, or a default-branch commit
-  addresses the issue. `--on-pr` alone is never sufficient.
+- Converge: close an already-fixed issue when a merged PR or default-branch
+  commit names the issue and current-code confirmation bound to the current
+  default-branch tip shows the defect is gone. `--on-pr` alone is never
+  sufficient.
 - Diagnose: close already-resolved in the same turn only when the corrected
   evidence rules pass. Diagnose refuses a weak close.
 - HUMAN / EXTERNAL: refuse unless `--reason superseded|duplicate|already-fixed|not-reproducible|does-not-exist`

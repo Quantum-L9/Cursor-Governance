@@ -36,7 +36,10 @@ updated: 2026-12-12
 - [ ] `max_clusters_per_invoke: all` — leverage-ranked queue, not sticky ≤ 1
 - [ ] `verify_before_trust: true` — recreate live issue; close verified resolved defects; remediate only if `exists`
 - [ ] Do not stop between automatable issues; HUMAN/ARCHITECTURE uses recommended-A MCQ then resume
-- [ ] Ownership classified before edit; UNKNOWN / HUMAN / EXTERNAL / CI_PIPELINE stay non-automatable
+- [ ] Ownership classified after verification before edit; HUMAN / EXTERNAL / standing registries / nightly trackers / true CI_PIPELINE stay non-automatable
+- [ ] After verification, an unlabeled source, test, pin, or script defect becomes CODEBASE when the repair does not edit workflows
+- [ ] Linked Quantum-L9 issues are fetched before clustering
+- [ ] Converge takes close or patch after verification; a report-only mutation run with automatable `exists` issues is incomplete
 - [ ] CROSS_REPO fixed at obvious owner only when the shared cause is a codebase defect
 - [ ] Cycles ≤ 3 per cluster; land on matching open PR by exact issue identity, else `origin/main`
 - [ ] No workflow/CI infra edits; no merge; no force-push

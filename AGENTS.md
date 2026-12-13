@@ -1165,6 +1165,27 @@ fold them. Live pack: `skills/l9-issue-remediation` v1.4.0.
 - Diagnose closes only when those evidence rules pass. It never commits,
   pushes, or chains PR remediation.
 
+<!-- L9_ISSUE_REMEDIATE_CONVERGE_V3 -->
+## Issue remediation classifies after verification and closes named repairs (2026-12-12)
+
+This fragment supersedes only the keyword-only ownership implication and the
+closing-keyword requirement for already-fixed evidence in
+`L9_ISSUE_REMEDIATE_HANDOFF_V2`. Those paragraphs stay on disk (additive_only).
+Do not fold them. Live pack: `skills/l9-issue-remediation` v1.5.0.
+
+- After verification, a defect in source, tests, pins, or scripts whose fix
+  does not require a workflow edit is CODEBASE and enters the mutation queue.
+  A workflow path in the body stays location evidence unless the repair itself
+  must edit `.github/workflows/**`. Standing registries and nightly trackers
+  stay non-automatable.
+- An already-fixed issue closes when a merged PR or default-branch commit
+  names that issue and current-code confirmation bound to the current
+  default-branch tip shows the defect is gone. `Fixes #n` remains the landing
+  identity for a new fix PR. A nonempty string is not proof. An open PR is
+  not closure.
+- After verification, Converge closes or patches. A mutation run with
+  automatable `exists` issues and no close, commit, or landed PR is incomplete.
+
 <!-- L9_PLAN_AUDIT_ABSORBED_V1 -->
 ## `l9-plan-audit` absorbed into `l9-pipeline-audit` (2026-08-29)
 
