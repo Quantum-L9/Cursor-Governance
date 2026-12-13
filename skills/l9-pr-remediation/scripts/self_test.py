@@ -449,7 +449,9 @@ def test_sonar_snapshot_binding() -> None:
         (root / "sonarcloud-issues-before.json").write_text(
             json.dumps(
                 {
+                    "repository": "acme/app",
                     "branch_or_pull_request": {"pullRequest": "584"},
+                    "head_sha": "c" * 40,
                     "issues": [{"key": "S2", "message": "live", "component": "src:b.py"}],
                 }
             ),

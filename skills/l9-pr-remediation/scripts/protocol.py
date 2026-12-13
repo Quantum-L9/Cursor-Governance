@@ -57,10 +57,12 @@ CI_PIPELINE_ENV_RE = re.compile(r"^\.env(?:\.|$)")
 
 EDIT_CODEBASE = "CODEBASE"
 EDIT_CI_PIPELINE = "CI_PIPELINE"
+EDIT_UNKNOWN = "UNKNOWN"
 EDIT_CLASSES = frozenset(
     {
         EDIT_CODEBASE,
         EDIT_CI_PIPELINE,
+        EDIT_UNKNOWN,
         "ENVIRONMENT",
         "HUMAN",
         "FALSE_POSITIVE",
@@ -211,10 +213,13 @@ def _normalize_path(path: str | None) -> str:
 
 
 def edit_axis(path: str | None) -> str:
-    """Path-only edit axis. Never returns HUMAN or FALSE_POSITIVE."""
+    """Path-only edit axis. Never returns HUMAN or FALSE_POSITIVE.
+
+    A missing or unknown path stays UNKNOWN and does not grant a codebase edit.
+    """
     rel = _normalize_path(path)
     if not rel:
-        return EDIT_CODEBASE
+        return EDIT_UNKNOWN
     lowered = rel.lower()
     name = Path(lowered).name
     if name in CI_PIPELINE_NAMES or CI_PIPELINE_ENV_RE.match(name):
@@ -597,8 +602,20 @@ def normalize_scanner_findings(source: str, snapshot: dict[str, Any]) -> list[di
             or (item.get("textRange") or {}).get("startLine")
         )
         message = str(item.get("message") or item.get("rule_name") or item.get("id") or source)
+        native = (
+            item.get("key")
+            or item.get("alert_number")
+            or item.get("number")
+            or item.get("id")
+            or item.get("fingerprint")
+            or item.get("rule_id")
+        )
         finding = {
-            "id": f"{source}-{index}",
+            "id": (
+                f"{source}-{native}"
+                if native not in (None, "")
+                else f"{source}-{path}-{line}-{message}"
+            ),
             "source": ledger_source(author=str(source), kind=source),
             "author": source,
             "reviewer_class": REVIEWER_BOT,
@@ -673,32 +690,22 @@ def _carry_review_identity(winner: dict[str, Any], loser: dict[str, Any]) -> dic
 
 
 def merge_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Same file+line collapses. CI message wins; review text and thread_id stay."""
+    """Keep distinct findings, including those that share a file and line.
+
+    Collapse only an exact duplicate identity. Carry every thread and comment
+    identity on the surviving record.
+    """
     merged: list[dict[str, Any]] = []
-    index: dict[tuple[str, int], int] = {}
+    index: dict[str, int] = {}
     for finding in findings:
-        file_name = finding.get("file")
-        line = finding.get("line")
-        if not file_name or line in {None, ""}:
-            merged.append(finding)
+        fid = str(finding.get("id") or "")
+        if fid and fid in index:
+            existing = merged[index[fid]]
+            _carry_review_identity(existing, finding)
+            if not existing.get("comment_id") and finding.get("comment_id"):
+                existing["comment_id"] = finding["comment_id"]
             continue
-        try:
-            key = (str(file_name), int(line))
-        except (TypeError, ValueError):
-            merged.append(finding)
-            continue
-        if key in index:
-            existing = merged[index[key]]
-            if existing.get("source") != "ci" and finding.get("source") == "ci":
-                finding = {
-                    **finding,
-                    "raw": f"{finding.get('raw')}\n---\n{existing.get('raw')}",
-                }
-                merged[index[key]] = _carry_review_identity(finding, existing)
-            else:
-                existing["raw"] = f"{existing.get('raw')}\n---\n{finding.get('raw')}"
-                _carry_review_identity(existing, finding)
-            continue
-        index[key] = len(merged)
+        if fid:
+            index[fid] = len(merged)
         merged.append(finding)
     return merged

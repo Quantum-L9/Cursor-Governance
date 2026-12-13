@@ -265,6 +265,7 @@ def main() -> int:
     parser.add_argument("--status", default="open", help="open (default), fixed, ignored, …")
     parser.add_argument("--base-url", default="https://semgrep.dev/api/v1")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--head-sha", help="live pull-request head this snapshot describes")
     args = parser.parse_args()
 
     if args.ref and args.pull_request:
@@ -301,6 +302,8 @@ def main() -> int:
         },
         "deployment": slug,
         "repository": repo,
+        "pull_request": args.pull_request,
+        "head_sha": args.head_sha,
         "severity_breakdown": _severity_breakdown(normalized),
         "findings": normalized,
     }

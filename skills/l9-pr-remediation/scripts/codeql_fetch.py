@@ -190,6 +190,8 @@ def main() -> int:
     parser.add_argument("--ref", default="refs/heads/main", help="git ref (branch or PR)")
     parser.add_argument("--base-url", default="https://api.github.com")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--pull-request", help="pull request number this snapshot describes")
+    parser.add_argument("--head-sha", help="live pull-request head this snapshot describes")
     args = parser.parse_args()
 
     base_url = _validated_base_url(args.base_url)
@@ -223,6 +225,8 @@ def main() -> int:
         },
         "repository": f"{args.owner}/{args.repo}",
         "ref": args.ref,
+        "pull_request": args.pull_request,
+        "head_sha": args.head_sha or (analysis or {}).get("commit_sha"),
         "latest_analysis": analysis,
         "severity_breakdown": _severity_breakdown(open_result["alerts"]),
         "alerts": [_normalize(alert) for alert in open_result["alerts"]],

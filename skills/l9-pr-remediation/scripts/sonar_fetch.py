@@ -213,6 +213,8 @@ def main() -> int:
     )
     parser.add_argument("--base-url", default="https://sonarcloud.io/api")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--github-repo", help="owner/name this snapshot is evidence for")
+    parser.add_argument("--head-sha", help="live pull-request head this snapshot describes")
     args = parser.parse_args()
 
     if args.branch and args.pull_request:
@@ -269,6 +271,9 @@ def main() -> int:
         "project": args.project,
         "organization": args.organization,
         "branch_or_pull_request": scope or {"scope": "main-analysis"},
+        "repository": args.github_repo,
+        "pull_request": args.pull_request,
+        "head_sha": args.head_sha,
         "analysis_revision": revision,
         "quality_gate": gate.get("projectStatus"),
         "measures": measures.get("component", {}).get("measures", []),

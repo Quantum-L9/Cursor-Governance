@@ -196,6 +196,263 @@ def test_graphql_thread_keys_comment_id_on_databaseid_not_node_id() -> None:
     assert int(str(finding["comment_id"])) == 4053495282
 
 
+def _write_fixture(root: Path, **payloads: Any) -> Path:
+    fixtures = root / "fx"
+    fixtures.mkdir()
+    defaults = {
+        "pr.json": {"head": {"sha": "c" * 40}},
+        "reviews.json": [],
+        "comments.json": [],
+        "issue_comments.json": [],
+        "checks.json": [],
+        "threads.json": {"nodes": []},
+    }
+    defaults.update(payloads)
+    for name, value in defaults.items():
+        (fixtures / name).write_text(json.dumps(value), encoding="utf-8")
+    return fixtures
+
+
+def test_p01_flattens_later_check_run_object_pages() -> None:
+    pages = [
+        {"check_runs": [{"id": 1, "name": "lint", "conclusion": "failure"}]},
+        {"check_runs": [{"id": 2, "name": "test", "conclusion": "failure"}]},
+    ]
+    flat = ingest_signals.flatten_check_runs(pages)
+    assert [item["id"] for item in flat] == [1, 2]
+    via_pages = ingest_signals._gh_json
+    assert via_pages is not None
+
+
+def test_p01_collect_keeps_later_page_checks(tmp_path: Path) -> None:
+    fixtures = _write_fixture(
+        tmp_path,
+        **{
+            "checks.json": [
+                {"check_runs": [{"id": 11, "name": "lint", "conclusion": "failure"}]},
+                {"check_runs": [{"id": 12, "name": "types", "conclusion": "failure"}]},
+            ]
+        },
+    )
+    snap = ingest_signals.collect(
+        owner="acme",
+        repo="app",
+        pr=7,
+        required_checks={"lint"},
+        fixture_dir=fixtures,
+        cwd=tmp_path,
+        scanners={},
+    )
+    ids = {item["id"] for item in snap["findings"] if item["source"] == "ci"}
+    assert ids == {"ci-11", "ci-12"}
+
+
+def test_p02_pending_check_is_wait_evidence(tmp_path: Path) -> None:
+    fixtures = _write_fixture(
+        tmp_path,
+        **{
+            "checks.json": [
+                {"id": 3, "name": "lint", "status": "in_progress", "conclusion": None},
+                {"id": 4, "name": "queued", "status": "queued", "conclusion": None},
+                {"id": 5, "name": "gone", "status": "completed", "conclusion": "cancelled"},
+            ]
+        },
+    )
+    snap = ingest_signals.collect(
+        owner="acme",
+        repo="app",
+        pr=7,
+        required_checks=set(),
+        fixture_dir=fixtures,
+        cwd=tmp_path,
+        scanners={},
+    )
+    assert [item for item in snap["findings"] if item["source"] == "ci"] == []
+    assert snap["completeness"]["waiting_checks"] == ["lint", "queued"]
+    assert snap["completeness"]["unresolved_checks"] == ["gone"]
+    assert ingest_signals._from_check({"id": 3, "name": "lint", "status": "in_progress"}, 1) is None
+
+
+def test_p03_distinct_findings_share_file_and_line(tmp_path: Path) -> None:
+    fixtures = _write_fixture(
+        tmp_path,
+        **{
+            "comments.json": [
+                {
+                    "id": 21,
+                    "user": {"login": "igor"},
+                    "path": "a.py",
+                    "line": 4,
+                    "body": "first note",
+                },
+                {
+                    "id": 22,
+                    "user": {"login": "igor"},
+                    "path": "a.py",
+                    "line": 4,
+                    "body": "second note",
+                },
+            ],
+            "checks.json": [
+                {"id": 31, "name": "lint", "conclusion": "failure", "path": "a.py", "line": 4}
+            ],
+        },
+    )
+    snap = ingest_signals.collect(
+        owner="acme",
+        repo="app",
+        pr=7,
+        required_checks=set(),
+        fixture_dir=fixtures,
+        cwd=tmp_path,
+        scanners={},
+    )
+    ids = {item["id"] for item in snap["findings"]}
+    assert {"inline-21", "inline-22", "ci-31"} <= ids
+
+
+def test_p04_identity_stable_when_order_changes() -> None:
+    first = ingest_signals._from_inline(
+        {"id": 9, "user": {"login": "igor"}, "path": "a.py", "line": 1, "body": "n"},
+        1,
+    )
+    second = ingest_signals._from_inline(
+        {"id": 9, "user": {"login": "igor"}, "path": "a.py", "line": 1, "body": "n"},
+        8,
+    )
+    assert first["id"] == second["id"] == "inline-9"
+    review_a = ingest_signals._from_review({"id": 4, "user": {"login": "igor"}, "body": "x"}, 1)
+    review_b = ingest_signals._from_review({"id": 4, "user": {"login": "igor"}, "body": "x"}, 3)
+    assert review_a["id"] == review_b["id"] == "review-4"
+
+
+def test_p05_scanner_evidence_for_another_head_is_rejected(tmp_path: Path) -> None:
+    fixtures = _write_fixture(tmp_path)
+    scanner = tmp_path / "semgrep.json"
+    scanner.write_text(
+        json.dumps(
+            {
+                "repository": "acme/app",
+                "pull_request": "7",
+                "head_sha": "d" * 40,
+                "findings": [{"id": "sg", "path": "a.py", "start_line": 1, "message": "x"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit):
+        ingest_signals.collect(
+            owner="acme",
+            repo="app",
+            pr=7,
+            required_checks=set(),
+            fixture_dir=fixtures,
+            cwd=tmp_path,
+            scanners={"semgrep": scanner},
+        )
+    error = ingest_signals.scanner_binding_error(
+        {
+            "repository": "acme/app",
+            "pull_request": "7",
+            "head_sha": "c" * 40,
+        },
+        repo="acme/app",
+        pr=7,
+        head_sha="c" * 40,
+        source="semgrep",
+    )
+    assert error is None
+
+
+def test_p06_completeness_fails_when_final_ledger_loses_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixtures = _write_fixture(
+        tmp_path,
+        **{
+            "threads.json": {
+                "nodes": [
+                    {
+                        "id": "T9",
+                        "isResolved": False,
+                        "comments": {
+                            "nodes": [
+                                {
+                                    "databaseId": 44,
+                                    "author": {"login": "igor"},
+                                    "path": "a.py",
+                                    "line": 2,
+                                    "body": "keep me",
+                                }
+                            ]
+                        },
+                    }
+                ]
+            }
+        },
+    )
+    monkeypatch.setattr(ingest_signals, "merge_findings", lambda findings: [])
+    snap = ingest_signals.collect(
+        owner="acme",
+        repo="app",
+        pr=7,
+        required_checks=set(),
+        fixture_dir=fixtures,
+        cwd=tmp_path,
+        scanners={},
+    )
+    assert snap["completeness"]["unresolved_threads_captured"] is False
+    assert snap["completeness"]["final_identities_survived"] is False
+
+
+def test_p06_partial_comment_read_stays_unresolved(tmp_path: Path) -> None:
+    fixtures = _write_fixture(
+        tmp_path,
+        **{
+            "threads.json": {
+                "nodes": [
+                    {
+                        "id": "T8",
+                        "isResolved": False,
+                        "comments": {
+                            "pageInfo": {"hasNextPage": True},
+                            "nodes": [
+                                {
+                                    "databaseId": 45,
+                                    "author": {"login": "igor"},
+                                    "path": "a.py",
+                                    "line": 2,
+                                    "body": "partial",
+                                }
+                            ],
+                        },
+                    }
+                ]
+            }
+        },
+    )
+    snap = ingest_signals.collect(
+        owner="acme",
+        repo="app",
+        pr=7,
+        required_checks=set(),
+        fixture_dir=fixtures,
+        cwd=tmp_path,
+        scanners={},
+    )
+    assert snap["completeness"]["unresolved_threads_captured"] is False
+
+
+def test_p07_missing_path_does_not_authorize_codebase_edit() -> None:
+    import protocol
+
+    assert protocol.edit_axis(None) == "UNKNOWN"
+    assert protocol.edit_axis(None) != "CODEBASE"
+    finding = ingest_signals._from_review({"id": 1, "user": {"login": "igor"}, "body": "x"}, 1)
+    annotated = ingest_signals._annotate(finding, set())
+    assert annotated["ownership_hint"] == "UNKNOWN"
+
+
 def test_graphql_surface_still_uses_graphql(graphql: None, monkeypatch: pytest.MonkeyPatch) -> None:
     called: list[list[str]] = []
 

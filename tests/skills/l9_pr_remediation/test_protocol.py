@@ -43,7 +43,8 @@ def test_edit_axis_path_only() -> None:
     assert protocol.edit_axis("ops/secrets/openclaw.yaml") == "CI_PIPELINE"
     assert protocol.edit_axis(".env.local") == "CI_PIPELINE"
     assert protocol.edit_axis("skills/l9-pr-remediation/SKILL.md") == "CODEBASE"
-    assert protocol.edit_axis(None) == "CODEBASE"
+    assert protocol.edit_axis(None) == "UNKNOWN"
+    assert protocol.edit_axis("") == "UNKNOWN"
     # Judgment classes are never inferred from a path.
     assert protocol.edit_axis("docs/legal.md") == "CODEBASE"
 
@@ -124,6 +125,7 @@ def test_merge_keeps_thread_id_when_ci_wins() -> None:
                 "line": 3,
                 "raw": "note",
                 "thread_id": "T1",
+                "comment_id": 11,
             },
             {
                 "id": "ci-1",
@@ -135,9 +137,11 @@ def test_merge_keeps_thread_id_when_ci_wins() -> None:
             },
         ]
     )
-    assert len(merged) == 1
-    assert merged[0]["source"] == "ci"
-    assert merged[0]["thread_id"] == "T1"
+    assert len(merged) == 2
+    assert {item["id"] for item in merged} == {"thread-1", "ci-1"}
+    thread = next(item for item in merged if item["id"] == "thread-1")
+    assert thread["thread_id"] == "T1"
+    assert thread["comment_id"] == 11
 
 
 def test_gate_b_requires_clean_worktree() -> None:
@@ -276,14 +280,18 @@ def test_ingest_fixture_keeps_cra_note(tmp_path: Path, monkeypatch: pytest.Monke
     (tmp_path / "semgrep.json").write_text(
         json.dumps(
             {
+                "repository": "acme/app",
+                "pull_request": "7",
+                "head_sha": "c" * 40,
                 "findings": [
                     {
+                        "id": "sg-1",
                         "rule_name": "python.lang.security",
                         "path": "a.py",
                         "start_line": 3,
                         "message": "x",
                     }
-                ]
+                ],
             }
         ),
         encoding="utf-8",
@@ -436,7 +444,14 @@ def test_ingest_auto_sonar_without_flag(tmp_path: Path, monkeypatch: pytest.Monk
     (fixture / "checks.json").write_text("[]", encoding="utf-8")
     (fixture / "threads.json").write_text(json.dumps({"nodes": []}), encoding="utf-8")
     (fixture / "sonar.json").write_text(
-        json.dumps({"issues": [{"key": "S1", "message": "unused", "component": "src:a.py"}]}),
+        json.dumps(
+            {
+                "repository": "acme/app",
+                "branch_or_pull_request": {"pullRequest": "7"},
+                "head_sha": "c" * 40,
+                "issues": [{"key": "S1", "message": "unused", "component": "src:a.py"}],
+            }
+        ),
         encoding="utf-8",
     )
     (tmp_path / "sonar-project.properties").write_text("sonar.projectKey=demo\n", encoding="utf-8")
