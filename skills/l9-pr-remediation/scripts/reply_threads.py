@@ -333,6 +333,62 @@ def _require_published_citations(
     _log(f"cited commits: {stats['commits']} checked, all on origin")
 
 
+def _live_pr(repo: str, number: int) -> dict[str, Any]:
+    raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}"])
+    try:
+        doc = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        _fail(f"live PR {repo}#{number} is not JSON")
+    if not isinstance(doc, dict):
+        _fail(f"live PR {repo}#{number} is not an object")
+    return doc
+
+
+def _is_human_decision(th: dict[str, Any]) -> bool:
+    ownership = str(th.get("ownership") or th.get("owner") or "").upper()
+    return bool(th.get("human_decision")) or ownership == "HUMAN"
+
+
+def _recheck_live(
+    repo: str,
+    pr: dict[str, Any],
+    *,
+    ledger_repo: str | None,
+) -> str:
+    """Re-check repository, pull request, live head, and thread identity."""
+    number = int(pr["number"])
+    if ledger_repo and ledger_repo != repo:
+        _fail(f"ledger repository {ledger_repo} does not match --repo {repo}")
+    if pr.get("repo") and str(pr.get("repo")) != repo:
+        _fail(f"PR #{number} repository {pr.get('repo')} does not match --repo {repo}")
+    live = _live_pr(repo, number)
+    live_repo = str((live.get("base") or {}).get("repo", {}).get("full_name") or "")
+    if live_repo and live_repo != repo:
+        _fail(f"live repository {live_repo} does not match --repo {repo}")
+    live_number = live.get("number")
+    if live_number is not None and int(live_number) != number:
+        _fail(f"live pull request {live_number} does not match #{number}")
+    head = str((live.get("head") or {}).get("sha") or "")
+    if not head:
+        _fail(f"live head missing for {repo}#{number}")
+    expected = str(pr.get("head_sha") or pr.get("head") or "")
+    if expected and expected != head:
+        _fail(f"PR #{number} head {expected} does not match live head {head}")
+    for th in pr.get("threads") or []:
+        if not str(th.get("disposition") or "").strip():
+            _fail(f"PR #{number} thread {_th_label(th)} has no current disposition")
+        if th.get("isResolved") is True and str(th.get("disposition") or "").lower() == "fixed":
+            continue
+    return head
+
+
+def _read_back(repo: str, number: int, expected_head: str) -> None:
+    live = _live_pr(repo, number)
+    head = str((live.get("head") or {}).get("sha") or "")
+    if head and expected_head and head != expected_head:
+        _fail(f"PR #{number} head moved during reply ({expected_head} -> {head})")
+
+
 def _load_input(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -402,8 +458,10 @@ def main(argv: list[str] | None = None) -> int:
     for pr in prs:
         number = int(pr["number"])
         threads = list(pr.get("threads") or [])
+        live_head = _recheck_live(args.repo, pr, ledger_repo=str(data.get("repo") or "") or None)
         _log(f"PR #{number}: {len(threads)} thread(s)")
 
+        resolvable = [th for th in threads if not _is_human_decision(th)]
         if not args.summary_only and threads:
             if rest:
                 # No batch form on the REST routes: one call per thread, and
@@ -412,20 +470,21 @@ def main(argv: list[str] | None = None) -> int:
                 _log(f"PR #{number}: reply via REST ({len(threads)})")
                 gh_calls += _reply_rest(args.repo, number, threads)
                 replied += len(threads)
-                _log(f"PR #{number}: resolve via REST ({len(threads)})")
-                gh_calls += _resolve_rest(args.repo, number, threads)
-                resolved += len(threads)
+                _log(f"PR #{number}: resolve via REST ({len(resolvable)})")
+                gh_calls += _resolve_rest(args.repo, number, resolvable)
+                resolved += len(resolvable)
             else:
                 for i, chunk in enumerate(_chunks(threads, CHUNK_SIZE), start=1):
                     _log(f"PR #{number}: reply chunk {i} ({len(chunk)})")
                     _reply_chunk(chunk)
                     gh_calls += 1
                     replied += len(chunk)
-                for i, chunk in enumerate(_chunks(threads, CHUNK_SIZE), start=1):
+                for i, chunk in enumerate(_chunks(resolvable, CHUNK_SIZE), start=1):
                     _log(f"PR #{number}: resolve chunk {i} ({len(chunk)})")
                     _resolve_chunk(chunk)
                     gh_calls += 1
                     resolved += len(chunk)
+            _read_back(args.repo, number, live_head)
 
         if not args.no_summary:
             _log(f"PR #{number}: posting batch summary")

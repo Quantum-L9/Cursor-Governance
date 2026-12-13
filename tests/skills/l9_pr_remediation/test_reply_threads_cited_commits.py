@@ -69,7 +69,10 @@ def posted(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 
     def fake(argv: list[str], *, input_text: str | None = None) -> str:
         seen.append(argv)
-        if "/resolve" in " ".join(argv):
+        joined = " ".join(argv)
+        if "/pulls/" in joined and "/comments" not in joined and "/resolve" not in joined:
+            return json.dumps({"number": 7, "head": {"sha": "a" * 40}})
+        if "/resolve" in joined:
             return json.dumps({"comment_ids": [1], "resolved": True})
         return "{}"
 
@@ -122,6 +125,42 @@ def test_a_reply_citing_a_commit_not_on_origin_is_refused_before_any_post(
     assert exc.value.code == 1
     assert posted == [], "nothing may be posted when a citation is unpublished"
     assert "origin does not carry" in capsys.readouterr().err
+
+
+def test_reply_refuses_when_live_head_moved(
+    tmp_path: Path,
+    checkout: dict[str, Any],
+    posted: list[list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake(argv: list[str], *, input_text: str | None = None) -> str:
+        posted.append(argv)
+        joined = " ".join(argv)
+        if "/pulls/" in joined and "/comments" not in joined:
+            return json.dumps({"number": 7, "head": {"sha": "b" * 40}})
+        return "{}"
+
+    monkeypatch.setattr(reply_threads, "_run_gh", fake)
+    path = ledger(tmp_path, "**Acknowledged**")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["prs"][0]["head_sha"] = "a" * 40
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        run(path, checkout["path"])
+    assert not any("/replies" in " ".join(item) for item in posted)
+
+
+def test_human_decision_is_not_resolved_to_clear_the_gate(
+    tmp_path: Path, checkout: dict[str, Any], posted: list[list[str]]
+) -> None:
+    path = ledger(tmp_path, "**Deferred**")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["prs"][0]["threads"][0]["disposition"] = "deferred"
+    doc["prs"][0]["threads"][0]["ownership"] = "HUMAN"
+    doc["prs"][0]["threads"][0]["human_decision"] = True
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert run(path, checkout["path"]) == 0
+    assert not any("/resolve" in " ".join(item) for item in posted)
 
 
 def test_a_reply_citing_a_published_commit_is_posted(

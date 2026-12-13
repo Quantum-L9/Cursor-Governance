@@ -440,6 +440,98 @@ def test_issue_handoff_dry_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert doc["class"] == "HUMAN"
 
 
+def test_issue_handoff_validates_output_before_create(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    calls: list[list[str]] = []
+
+    def fake(argv: list[str]) -> str:
+        calls.append(argv)
+        return "[]"
+
+    monkeypatch.setattr(issue_handoff, "_run_gh", fake)
+    with pytest.raises(SystemExit):
+        issue_handoff.main(
+            [
+                "--repo",
+                "acme/app",
+                "--pr",
+                "9",
+                "--class",
+                "HUMAN",
+                "--title",
+                "named product decision",
+                "--head",
+                "e" * 40,
+                "--best-effort",
+                "replied",
+                "--why",
+                "product call",
+                "--output",
+                "../escape.json",
+                "--create",
+            ]
+        )
+    assert calls == []
+
+
+def test_issue_handoff_reconciles_existing_issue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    calls: list[str] = []
+
+    def fake(argv: list[str]) -> str:
+        calls.append(argv[2] if len(argv) > 2 else argv[0])
+        if "list" in argv:
+            return json.dumps(
+                [
+                    {
+                        "number": 4,
+                        "title": "HUMAN: named product decision",
+                        "url": "https://github.com/acme/app/issues/4",
+                        "state": "OPEN",
+                        "body": f"**pr:** #9\n**head:** {'e' * 40}",
+                    }
+                ]
+            )
+        raise AssertionError(f"unexpected create: {argv}")
+
+    monkeypatch.setattr(issue_handoff, "_run_gh", fake)
+    rc = issue_handoff.main(
+        [
+            "--repo",
+            "acme/app",
+            "--pr",
+            "9",
+            "--class",
+            "HUMAN",
+            "--title",
+            "named product decision",
+            "--head",
+            "e" * 40,
+            "--best-effort",
+            "replied",
+            "--why",
+            "product call",
+            "--output",
+            "handoff.json",
+            "--finding",
+            "F-1",
+            "--owner",
+            "igor",
+            "--create",
+        ]
+    )
+    assert rc == 0
+    doc = json.loads((tmp_path / "handoff.json").read_text(encoding="utf-8"))
+    assert doc["created"] is False
+    assert doc["reconciled"] is True
+    assert doc["issue_url"].endswith("/4")
+    assert "create" not in calls
+
+
 def test_issue_handoff_rejects_codebase(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit):

@@ -65,7 +65,10 @@ def posted(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 
     def fake(argv: list[str], *, input_text: str | None = None) -> str:
         seen.append(argv)
-        if "/resolve" in " ".join(argv):
+        joined = " ".join(argv)
+        if "/pulls/" in joined and "/comments" not in joined and "/resolve" not in joined:
+            return json.dumps({"number": 7, "head": {"sha": "a" * 40}})
+        if "/resolve" in joined:
             return json.dumps({"comment_ids": [1], "resolved": True})
         return "{}"
 
