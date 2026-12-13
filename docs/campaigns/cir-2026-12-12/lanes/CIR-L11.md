@@ -110,6 +110,32 @@ the result of an asynchronous merge".
 - **curl uploads.** In the gate, curl `-T` / `--upload-file` (an implicit PUT) counts as a
   write.
 
+### Audit round 1 (AUDIT FAIL F1, CTO REMEDIATE CIR-A36)
+
+- **F1: inline interpreter programs.** `merge_gate._inline_program_writes` now reads the
+  raw command text. It covers an interpreter run with `-c`/`-e`/`-E` or a heredoc (for
+  example `python3 -c …` or `python3 - <<'PY'`). A program that names a literal
+  `pulls/{n}/merge-async` route together with a write is denied with
+  `MERGE_ASYNC_DENY_REASON`, in every mode. A write means any of:
+  - a quoted write method;
+  - a method flag naming one;
+  - `method=`;
+  - `.put(` / `.post(` / `.patch(`;
+  - a quoted body or upload flag.
+- **The auditor's test, unchanged.** It is appended to
+  `tests/ops/autonomy/test_merge_gate.py`, and the file's sha256 is
+  `2b76561134e3b31da9aec72ac9c3056110eb1438a348331b776858af1a0a38f0`.
+- **Fix-first.** The pre-existing `PUT ccr/auto_merge` denial had the same gap and now
+  uses the same mechanism:
+  - `_command_enables_auto_merge` returns `AUTO_MERGE_DENY_REASON`;
+  - on a listed queue base `_enqueue_route_reason` returns `MERGE_QUEUE_ROUTE_DENIED`,
+    breakglass included.
+- **Allowed.** An inline program that only reads (no write token) stays allowed.
+- **Out of scope.** A route assembled at run time from a shell or program variable is
+  beyond a static reader, and this lane does not claim it.
+- **Nit.** `skills/l9-pr-remediation/references/merge-advise.md` now names the
+  merge-async transport instead of `ccr/auto_merge`.
+
 ## Qualification evidence
 
 Live negative probe, 2026-12-13, this session's REST gateway. Neither call can enqueue.

@@ -1480,7 +1480,8 @@ def _command_enables_auto_merge(command: str) -> bool:
             REST_AUTO_MERGE_PATH.search(word.strip("'\"")) for word in words
         ):
             return True
-    return False
+    # CIR-L11 F1 (fix-first): the same PUT inside an inline interpreter program.
+    return _inline_program_writes(command, _INLINE_AUTO_MERGE)
 
 
 #: Flags by which gh api (``-f``/``-F``/``--field``/``--raw-field``/``--input``) or curl
@@ -1515,8 +1516,48 @@ def _segment_writes_merge_async(words: list[str]) -> bool:
     return any(word.strip("'\"").startswith(_BODY_FLAGS) for word in words)
 
 
+#: An interpreter given an inline program (``-c``/``-e``/``-E``, or a heredoc / here-string
+#: such as ``python3 - <<'PY'``). Its program is one opaque word to the segment reader, so
+#: the route and the method inside it are read from the raw command text instead (CIR-L11 F1).
+_INLINE_INTERPRETER = re.compile(
+    r"(?:^|[\s/;&|(`])(?:python[0-9.]*|pypy[0-9.]*|node(?:js)?|deno|bun|ruby|perl|php|lua"
+    r"|bash|sh|zsh|dash|ksh|pwsh|powershell|osascript)\b[^\n;&|]*?(?:\s-[A-Za-z]*[ceE]\b|<<)",
+    re.I,
+)
+#: A write inside such a program: a quoted write method, a method flag naming one, or a quoted
+#: body / upload flag (which makes gh api or curl write without a method).
+_INLINE_WRITE = re.compile(
+    r"""['"](?:PUT|POST|PATCH|DELETE)['"]"""
+    r"""|(?:-X|--method|--request)[\s=,'"]*(?:PUT|POST|PATCH|DELETE)\b"""
+    r"""|method\s*[:=]\s*['"](?:PUT|POST|PATCH|DELETE)['"]"""
+    r"""|\.(?:put|post|patch)\s*\("""
+    r"""|['"](?:-f|-F|--field|--raw-field|--input|-d|--data[\w-]*|--json|-T|--upload-file)['"]""",
+    re.I,
+)
+_INLINE_MERGE_ASYNC = re.compile(r"repos/[^/\s'\"]+/[^/\s'\"]+/pulls/\d+/merge-async\b", re.I)
+_INLINE_AUTO_MERGE = re.compile(
+    r"repos/([^/\s'\"]+)/([^/\s'\"]+)/pulls/(\d+)/ccr/auto_merge\b", re.I
+)
+
+
+def _inline_program_writes(command: str, route: re.Pattern[str]) -> bool:
+    """True when an inline interpreter program in *command* names *route* and a write.
+
+    Static and fail-closed: the literal route and a write token in the command text are
+    enough; a program that only reads (no write method, no body flag) is left alone. A route
+    assembled at run time (a shell or program variable) is beyond a static reader.
+    """
+    return bool(
+        _INLINE_INTERPRETER.search(command)
+        and route.search(command)
+        and _INLINE_WRITE.search(command)
+    )
+
+
 def _command_writes_merge_async(command: str) -> bool:
-    return any(_segment_writes_merge_async(words) for words in _executed_segments(command))
+    return any(
+        _segment_writes_merge_async(words) for words in _executed_segments(command)
+    ) or _inline_program_writes(command, _INLINE_MERGE_ASYNC)
 
 
 def _is_merge_async_tool(tool_name: str, tool_input: dict[str, Any]) -> bool:
@@ -2327,6 +2368,19 @@ def _enqueue_route_reason(
     command = str(tool_input.get("command") or tool_input.get("cmd") or "")
     queues: frozenset[tuple[str, str]] | None = None
     exported_repo = ""  # `export GH_REPO=o/r` earlier in the same command
+    if _inline_program_writes(command, _INLINE_AUTO_MERGE):
+        # CIR-L11 F1: the raw auto-merge PUT inside an inline interpreter program.
+        try:
+            queues = load_merge_queues()
+        except QueueConfigError as exc:
+            return QUEUE_FILE_DENY_REASON.format(file=merge_queue_file(), detail=exc)
+        for match in _INLINE_AUTO_MERGE.finditer(command):
+            repo = "" if "{" in match.group(0) else f"{match.group(1)}/{match.group(2)}"
+            repo = repo or _origin_repo(event)
+            if queues and (not repo or _listed(queues, repo, match.group(3))):
+                return ENQUEUE_ROUTE_DENY_REASON.format(
+                    route="REST auto-merge (PUT ccr/auto_merge) in an inline program"
+                )
     for raw in _raw_executed_segments(command):
         words = _argv_skip_env(raw)
         if words[:1] == ["export"]:

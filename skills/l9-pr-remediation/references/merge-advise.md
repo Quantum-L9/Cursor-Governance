@@ -139,7 +139,8 @@ as before. On a queue base a head behind its base is not refused (the queue
 builds each merge group on the latest base); a failed or absent required check
 and an unresolved thread still are. Do not run `pr_board.py` or the tool from
 anywhere but the governance clone, and do not hand-build `ccr/auto_merge`,
-`gh pr merge` or a GraphQL enqueue:
+`merge-async`, `gh pr merge` or a GraphQL enqueue (merge_gate denies each outside
+the tool):
 
 ```bash
 # every merge_now PR at board=merge with a grant for its live head, in merge_order
@@ -151,9 +152,14 @@ anywhere but the governance clone, and do not hand-build `ccr/auto_merge`,
 Per item it re-checks the queue rule, authorization for that exact head (switch
 disabled or strict alike), `board=merge` and the live head, then enqueues
 (GraphQL `enqueuePullRequest` with `expectedHeadOid`; on the REST-only gateway
-`PUT pulls/{n}/ccr/auto_merge`). The enqueue counts only when the PR is then
-observed in the queue at the granted head; otherwise it is disarmed and reported
-MERGE_PENDING, so auto-merge is never left armed. One watcher then polls the set:
+`PUT pulls/{n}/merge-async` with `sha=<granted head>`, `merge_action=merge_queue`,
+`bypass_rules=false`, sent only for a PR based on the default branch because
+merge-async includes open downstack PRs). A 202 or 409 is reconciled through
+`GET pulls/{n}/merge-async/{uuid}`; a request still pending, or bound to another
+head, is `UNBOUND_QUEUE_ENTRY`. The enqueue counts only when the PR is then
+observed in the queue at the granted head (or the request's documented result is
+`enqueued` at it); otherwise it is withdrawn and reported MERGE_PENDING, so
+auto-merge is never left armed. One watcher then polls the set:
 
 | Outcome | Next |
 |---|---|

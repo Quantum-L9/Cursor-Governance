@@ -1936,3 +1936,27 @@ def test_the_merge_tool_invocation_is_not_a_merge_async_route(_gate) -> None:
 
 def test_a_swarm_child_merge_async_is_a_merge_attempt(_gate) -> None:
     assert _gate._is_merge_attempt("Bash", {"command": f"gh api -X PUT {_MA}"})
+
+
+# --- CIR-L11 audit finding (auditor, #2117 @ f6eadacf) ----------------------------------
+# CIR-D2: "merge_gate denies merge-async outside the tool ... negative tests prove no
+# parallel merge path". At f6eadacf the gate denies the gh api / curl / env / bash -c
+# spellings, but a write whose literal pulls/{n}/merge-async path and PUT method sit inside
+# an interpreter's inline program is allowed: evaluate() returns None. The path and the
+# method are in the command text the gate reads, so this is not an unresolvable expansion.
+@pytest.mark.parametrize("mode", ["disabled", "strict"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -c \"import subprocess; subprocess.run(['gh', 'api', '-X', 'PUT', "
+        f"'{_MA}', '-f', 'merge_action=merge_queue'])\"",
+        "python3 - <<'PY'\nimport subprocess\nsubprocess.run(['gh', 'api', '--method', "
+        f"'PUT', '{_MA}', '-f', 'merge_action=direct_merge'])\nPY",
+    ],
+)
+def test_cir_l11_audit_an_inline_interpreter_merge_async_write_is_denied(
+    _gate, monkeypatch: pytest.MonkeyPatch, mode: str, command: str
+) -> None:
+    monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", mode)
+    reason = _gate.evaluate("Bash", {"command": command}, event={"session_id": "not-a-child"})
+    assert reason == _gate.MERGE_ASYNC_DENY_REASON, (command, reason)

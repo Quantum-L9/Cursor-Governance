@@ -656,6 +656,98 @@ def test_enqueuing_a_parent_never_enqueues_an_unauthorized_stack_member(
     assert any(r.get("pr") == 8 and r["status"] != "QUEUED" for r in results)
 
 
+# -- CIR-L11 audit F1: inline interpreter programs are read too ----------------------------
+
+_MA_ROUTE = f"repos/{REPO}/pulls/7/merge-async"
+_AM_ROUTE = f"repos/{REPO}/pulls/7/ccr/auto_merge"
+
+
+@pytest.fixture()
+def gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import merge_gate  # noqa: PLC0415
+
+    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
+    monkeypatch.delenv("L9_MERGE_AUTHORIZED", raising=False)
+    empty = tmp_path / "merge-queue.json"
+    empty.write_text(json.dumps({"queues": []}), encoding="utf-8")
+    monkeypatch.setenv("L9_MERGE_QUEUE_FILE", str(empty))
+    return merge_gate
+
+
+_EVENT = {"session_id": "not-a-child"}
+
+
+@pytest.mark.parametrize("mode", ["disabled", "strict"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        "node -e \"require('child_process').execFileSync('gh', "
+        f"['api', '-X', 'PUT', '{_MA_ROUTE}'])\"",
+        f'perl -e \'system("gh", "api", "--method", "PUT", "{_MA_ROUTE}")\'',
+        f"bash <<'SH'\ngh api --method PUT {_MA_ROUTE} -f merge_action=merge_queue\nSH",
+        "python3 -c \"import subprocess; subprocess.run(['gh', 'api', "
+        f"'{_MA_ROUTE}', '-f', 'sha=x'])\"",
+        f"python3 -c \"import requests; requests.put('https://api.github.com/{_MA_ROUTE}')\"",
+    ],
+)
+def test_other_inline_merge_async_writes_are_denied(
+    gate, monkeypatch: pytest.MonkeyPatch, mode: str, command: str
+) -> None:
+    monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", mode)
+    assert gate.evaluate("Bash", {"command": command}, event=_EVENT) == gate.MERGE_ASYNC_DENY_REASON
+
+
+@pytest.mark.parametrize("mode", ["disabled", "strict"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -c \"import subprocess; subprocess.run(['gh', 'api', '-X', 'PUT', "
+        f"'{_AM_ROUTE}'])\"",
+        f"python3 - <<'PY'\nimport subprocess\nsubprocess.run(['gh', 'api', '--method', 'PUT', "
+        f"'{_AM_ROUTE}'])\nPY",
+    ],
+)
+def test_an_inline_auto_merge_enqueue_is_denied(
+    gate, monkeypatch: pytest.MonkeyPatch, mode: str, command: str
+) -> None:
+    """Fix-first: the pre-existing ccr/auto_merge denial had the same inline gap."""
+    monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", mode)
+    reason = gate.evaluate("Bash", {"command": command}, event=_EVENT)
+    assert reason == gate.AUTO_MERGE_DENY_REASON, (command, reason)
+
+
+def test_an_inline_auto_merge_onto_a_queue_base_is_denied_under_breakglass(
+    gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = tmp_path / "queues.json"
+    listed.write_text(json.dumps({"queues": [{"repo": REPO, "base": "main"}]}), encoding="utf-8")
+    monkeypatch.setenv("L9_MERGE_QUEUE_FILE", str(listed))
+    monkeypatch.setenv("L9_MERGE_AUTHORIZED", "human breakglass")
+    command = (
+        f"python3 -c \"import subprocess; subprocess.run(['gh','api','-X','PUT','{_AM_ROUTE}'])\""
+    )
+    reason = gate.evaluate("Bash", {"command": command}, event=_EVENT)
+    assert reason is not None and reason.startswith("MERGE_QUEUE_ROUTE_DENIED"), reason
+
+
+@pytest.mark.parametrize("mode", ["disabled", "strict"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"python3 -c \"import subprocess; subprocess.run(['gh', 'api', '{_MA_ROUTE}/0b3c'])\"",
+        f"python3 - <<'PY'\nimport subprocess\nsubprocess.run(['gh', 'api', '-X', 'GET', "
+        f"'{_MA_ROUTE}/0b3c'])\nPY",
+        f"python3 -c \"print('{_AM_ROUTE}')\"",
+    ],
+)
+def test_an_inline_program_that_only_reads_stays_allowed(
+    gate, monkeypatch: pytest.MonkeyPatch, mode: str, command: str
+) -> None:
+    monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", mode)
+    reason = gate.evaluate("Bash", {"command": command}, event=_EVENT)
+    assert reason not in (gate.MERGE_ASYNC_DENY_REASON, gate.AUTO_MERGE_DENY_REASON), reason
+
+
 def test_graphql_variables_take_their_type_from_the_caller(monkeypatch) -> None:
     """An Int! goes typed (-F); a numeric-looking String! (repo "123") stays -f."""
     import stack_safe_merge as ssm  # noqa: PLC0415
