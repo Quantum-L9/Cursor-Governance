@@ -29,6 +29,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import atexit
 import builtins
 import contextlib
 import hashlib
@@ -37,10 +38,12 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import site
 import subprocess
 import sys
 import sysconfig
+import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
 from types import ModuleType
@@ -994,6 +997,42 @@ class _PinnedScriptsFinder(importlib.abc.MetaPathFinder):
         raise ModuleNotFoundError(f"No module named {fullname!r} in the pinned tree", name=fullname)
 
 
+_MATERIALIZED: dict[tuple[str, str], Path] = {}
+
+
+def _materialize_pinned_dir(tree: PinnedTree, rel_dir: str) -> Path:
+    """A private on-disk copy of *rel_dir* at the pinned revision, every byte via ``PinnedTree``.
+
+    Created once per (repository, revision, directory) in a fresh ``mkdtemp`` directory (mode
+    0700) and removed at interpreter exit. Only regular files and subdirectories the pinned tree
+    lists are written; nothing is read from a working copy.
+    """
+    key = (f"{tree.revision}:{rel_dir}", str(tree.root))
+    if key in _MATERIALIZED:
+        return _MATERIALIZED[key]
+    base = Path(tempfile.mkdtemp(prefix=f"l9-pinned-{tree.revision[:12]}-"))
+    atexit.register(shutil.rmtree, base, True)
+
+    def copy(rel: str, dest: Path) -> None:
+        dest.mkdir(parents=True, exist_ok=True)
+        for name in tree.names(rel, "PINNED_SCRIPTS"):
+            child = f"{rel}/{name}"
+            try:
+                raw = tree.read(child, "PINNED_SIBLING")
+            except Outcome:
+                try:
+                    tree.names(child, "PINNED_SCRIPTS")
+                except Outcome:
+                    continue  # neither a blob nor a tree (e.g. a symlink): not materialized
+                copy(child, dest / name)
+                continue
+            (dest / name).write_bytes(raw)
+
+    copy(rel_dir, base)
+    _MATERIALIZED[key] = base
+    return base
+
+
 class _PinnedImporter:
     """Per-load ``__import__`` for modules executed from a pinned commit.
 
@@ -1011,12 +1050,17 @@ class _PinnedImporter:
         self.builtins = dict(vars(builtins))
         self.builtins["__import__"] = self._import
         self._library_dirs = _trusted_library_dirs()
+        self._scripts_dir = scripts_dir
+        self._materialized = _materialize_pinned_dir(tree, scripts_dir)
 
     def adopt(self, plain_name: str, module: ModuleType, rel: str) -> None:
         module.__dict__["__builtins__"] = self.builtins
-        # A module that derives a path from ``__file__`` gets a location that exists nowhere:
-        # whatever it would read there fails closed, and never resolves into a working copy.
-        module.__dict__["__file__"] = f"/__pinned__/{self.revision}/{rel}"
+        # A module that derives a path from ``__file__`` (``admission_runtime`` runs its sibling
+        # ``legacy_reader_driver.py`` as a subprocess) gets the private copy of the SAME pinned,
+        # hash-verified bytes: never a working copy, never another revision.
+        module.__dict__["__file__"] = str(
+            self._materialized / PurePosixPath(rel).relative_to(self._scripts_dir)
+        )
         self.cache[plain_name] = module
 
     def load(self, plain_name: str) -> ModuleType:

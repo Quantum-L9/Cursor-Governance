@@ -217,3 +217,53 @@ def test_the_selector_evaluator_uses_the_same_sibling_loader(
     out = blocked(lambda: verifier.load_selector_evaluator(root2, revision2))
     assert out.reason == "SELECTOR_EVALUATOR_UNAVAILABLE"
     assert "selector_mirror" in str(out.detail["error"])
+
+
+DRIVER_MAIN = (
+    MAIN
+    + """
+
+def run_driver():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    import admission_runtime
+
+    here = Path(admission_runtime.__file__).resolve().parent
+    done = subprocess.run(
+        [sys.executable, str(here / "driver.py")], capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+"""
+)
+DRIVER = 'print("pinned-driver")\n'
+
+
+def test_a_sibling_run_as_a_subprocess_from_file_executes_the_pinned_bytes(
+    tmp_path: Path,
+) -> None:
+    # admission_runtime.legacy_evidence runs SKILL_SCRIPTS / "legacy_reader_driver.py", where
+    # SKILL_SCRIPTS derives from __file__. That path must exist and hold the pinned bytes.
+    root, revision = authority(
+        tmp_path, {**FILES, "check_admission_closure.py": DRIVER_MAIN, "driver.py": DRIVER}
+    )
+    (root / SCRIPTS / "driver.py").write_text('print("working-copy")\n', encoding="utf-8")
+    resolver = verifier._admission_resolver(root, revision)
+    assert resolver.run_driver() == "pinned-driver"
+
+
+def test_file_points_at_a_private_copy_of_the_pinned_tree_not_the_working_copy(
+    tmp_path: Path,
+) -> None:
+    root, revision = authority(tmp_path, FILES)
+    (root / SCRIPTS / "admission_runtime.py").write_text("tampered = True\n", encoding="utf-8")
+    resolver = verifier._admission_resolver(root, revision)
+    location = Path(resolver.__file__)
+    assert location.is_file()
+    assert root not in location.resolve().parents
+    assert location.parent.joinpath("admission_runtime.py").read_text(encoding="utf-8") == RUNTIME
+    assert (
+        location.parent.joinpath("legacy", "selector_mirror.py").read_text(encoding="utf-8")
+        == MIRROR
+    )
