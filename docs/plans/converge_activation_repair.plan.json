@@ -1,0 +1,384 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "plan",
+  "title": "Make issue remediation Converge actually converge",
+  "objective": "Repair skills/l9-issue-remediation so Converge classifies after verification, closes verified already-fixed issues, fetches linked issues, and takes the fix-or-close action instead of stopping at a report.",
+  "success_criteria": [
+    "V1 self_test.py passes against the repaired modules",
+    "V2 pytest tests/skills/l9_issue_remediation passes including classification, already-fixed close, linked fetch, and incomplete report-only Converge",
+    "V3 read-only qualification of saved l9-repo-template evidence classifies #82 and #83 as CODEBASE, keeps #84 #85 and #108 non-automatable, and does not mutate GitHub issues",
+    "V4 .pre-commit-config.yaml remains the hook catalog for this code change",
+    "V5 later publication uses PR_BASE=agent/cursor/issue-remediation-skill-fix PR_REMEDIATE=0 make pr and the finish report shows the opened PR URL"
+  ],
+  "scope": {
+    "in": [
+      "skills/l9-issue-remediation pack, commands/issues.md, archived issue command, AUTONOMY_MANIFEST reason text, PR-remediation issue handoff text, AGENTS.md append-only fragment, generated skill registries, Claude projection, and tests/skills/l9_issue_remediation"
+    ],
+    "out": [
+      "Live issue drain or close of l9-repo-template issues",
+      "Workflow edits, branch protection, and org secrets policy",
+      "Merges from the issue skill",
+      "Closing standing registries or nightly trackers",
+      "Closing because a fix is only on an open PR",
+      "Mass-closing HUMAN issues",
+      "Mixing the change into feat/l9-feedback-gateway"
+    ]
+  },
+  "code_in_scope": true,
+  "pre_validation": [
+    {
+      "id": "P0",
+      "command_or_action": "bind execution worktree agent/cursor/issue-remediation-converge at PR 2082 head 21864747e6b929d8b79df8d53ef07ca1c6620e2b",
+      "pass_criteria": "skill version 1.4.1 and the over-strict ownership and close gates still reproduce",
+      "status": "passed"
+    },
+    {
+      "id": "P1",
+      "command_or_action": "inventory ownership, close, ingest, cluster, command, and handoff surfaces",
+      "pass_criteria": "files listed and current behavior bound",
+      "status": "passed"
+    }
+  ],
+  "todos": [
+    {
+      "id": "T1",
+      "task": "Classify ownership after verification, write the result onto the issue row, and keep standing surfaces non-automatable",
+      "files": [
+        "skills/l9-issue-remediation/scripts/ownership.py",
+        "skills/l9-issue-remediation/scripts/cluster_rank.py"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": [],
+      "operation": "Replace",
+      "anchor": "ownership.py classify_after_verification",
+      "layer": "control_plane",
+      "leverage_rank": 1,
+      "shared_root_cause": "keyword-only ownership keeps source defects out of the mutation queue"
+    },
+    {
+      "id": "T2",
+      "task": "Close verified already-fixed issues when named merged-PR or default-branch evidence and current-code confirmation bound to the default-branch tip show the defect is gone",
+      "files": [
+        "skills/l9-issue-remediation/scripts/close_resolved_issue.py"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T1"],
+      "operation": "Replace",
+      "anchor": "close_resolved_issue.py already-fixed evidence",
+      "layer": "control_plane",
+      "leverage_rank": 2,
+      "shared_root_cause": "closing-keyword requirement refuses historical repairs that name the issue"
+    },
+    {
+      "id": "T3",
+      "task": "Require close or patch after verification, ask recommended-A questions for human leftovers, and mark report-only automatable runs incomplete",
+      "files": [
+        "skills/l9-issue-remediation/scripts/converge_action.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": ["T1", "T2"],
+      "operation": "Create",
+      "anchor": "converge_action.py next_action",
+      "layer": "control_plane",
+      "leverage_rank": 3,
+      "shared_root_cause": "Converge can finish as a report while automatable exists issues remain"
+    },
+    {
+      "id": "T4",
+      "task": "Fetch linked Quantum-L9 issues before clustering, keep closed links as context, and keep fetch errors partial",
+      "files": [
+        "skills/l9-issue-remediation/scripts/issue_ingest.py",
+        "skills/l9-issue-remediation/scripts/cluster_rank.py"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T1"],
+      "operation": "Replace",
+      "anchor": "issue_ingest.py linked-issue fetch",
+      "layer": "control_plane",
+      "leverage_rank": 4,
+      "shared_root_cause": "linked issues join a cluster only when both are already in the ingest"
+    },
+    {
+      "id": "T5",
+      "task": "Update skill docs, commands, manifest, registries, Claude projection, and the additive AGENTS.md fragment, and bump the skill version to 1.5.0",
+      "files": [
+        "skills/l9-issue-remediation/SKILL.md",
+        "skills/l9-issue-remediation/references/",
+        "skills/l9-issue-remediation/agents/meta.yaml",
+        "commands/issues.md",
+        "commands/_archived/l9-issue-remediation.md",
+        "skills/AUTONOMY_MANIFEST.yaml",
+        "skills/l9-pr-remediation/references/issue-handoff.md",
+        "AGENTS.md",
+        "ops/generated/skill-registry.json",
+        "environment/agents/adapters/claude-code/generated/skill-registry.json"
+      ],
+      "effort": "L",
+      "risk": "medium",
+      "dependencies": ["T3", "T4"],
+      "operation": "Replace",
+      "anchor": "SKILL.md and enforcing surfaces",
+      "layer": "docs",
+      "leverage_rank": 5,
+      "shared_root_cause": "invocation surfaces still describe the over-strict contract"
+    },
+    {
+      "id": "T6",
+      "task": "Add behavioral tests for classification, already-fixed close, linked fetch, and incomplete report-only Converge, then run tests and lint",
+      "files": [
+        "skills/l9-issue-remediation/scripts/self_test.py",
+        "tests/skills/l9_issue_remediation/test_issue_remediation_behavior.py"
+      ],
+      "effort": "L",
+      "risk": "medium",
+      "dependencies": ["T5"],
+      "operation": "Replace",
+      "anchor": "self_test.py and tests/skills/l9_issue_remediation",
+      "layer": "assurance",
+      "leverage_rank": 6,
+      "shared_root_cause": "current tests lock the over-strict close and ownership rules"
+    },
+    {
+      "id": "T7",
+      "task": "Qualify the saved l9-repo-template cases against the new rules without mutating GitHub issues",
+      "files": [
+        "skills/l9-issue-remediation/scripts/ownership.py",
+        "skills/l9-issue-remediation/scripts/close_resolved_issue.py",
+        "skills/l9-issue-remediation/scripts/converge_action.py"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T6"],
+      "operation": "Wrap",
+      "anchor": "read-only qualification of l9-repo-template evidence",
+      "layer": "assurance",
+      "leverage_rank": 7
+    },
+    {
+      "id": "T8",
+      "task": "Scoped-commit authored paths, authorize L4 release, publish with PR_BASE set to the PR 2082 branch, and show the opened PR URL",
+      "files": [
+        "skills/l9-issue-remediation/SKILL.md"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": ["T7"],
+      "operation": "Wrap",
+      "anchor": "publication finish path",
+      "layer": "ops",
+      "leverage_rank": 8
+    }
+  ],
+  "critical_path": ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"],
+  "milestones": [
+    {
+      "id": "M1",
+      "outcome": "classification, already-fixed closure, linked fetch, and next-action modules enforce the activation contract",
+      "unlocks": "surface alignment and behavioral tests"
+    },
+    {
+      "id": "M2",
+      "outcome": "behavioral suites pass and read-only qualification records the required evidence",
+      "unlocks": "publication of the Converge activation repair"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "after": "M1",
+      "evidence_required": "unlabeled source bugs become automatable after verification and standing surfaces stay non-automatable",
+      "no_go_action": "stop and repair the module that still encodes the over-strict gate"
+    },
+    {
+      "id": "C2",
+      "after": "M2",
+      "evidence_required": "self_test.py and pytest pass, and qualification stays read-only",
+      "no_go_action": "block publication and keep issues unmutated"
+    }
+  ],
+  "doc_root_surface_impact": [
+    {
+      "surface": "AGENTS.md",
+      "action": "update",
+      "todo_ids": ["T5"],
+      "reason": "append a named fragment that supersedes keyword-only ownership and the closing-keyword requirement for already-fixed evidence"
+    },
+    {
+      "surface": "CANONICAL_LAW.md",
+      "action": "n_a",
+      "reason": "this repair does not change constitutional law"
+    },
+    {
+      "surface": "TODO.md",
+      "action": "n_a",
+      "reason": "this repair does not own the task-queue file"
+    }
+  ],
+  "stress_test": {
+    "disconfirming_questions": [
+      "Can an unlabeled source bug still stay UNKNOWN after verification?",
+      "Can a workflow path mention still exclude a source defect from CODEBASE?",
+      "Can a merged PR that names the issue still fail to close when current-code confirmation shows the defect is gone?",
+      "Can a Converge pass with an exists codebase issue still finish as report-only?",
+      "Can a standing registry or nightly tracker become automatable because its body names a script path?"
+    ],
+    "assumed_false_ifs": [
+      "qualification mutates GitHub issues or pull requests",
+      "the repair is mixed into feat/l9-feedback-gateway",
+      "landing identity for a new fix PR drops the closing-keyword requirement"
+    ],
+    "blast_radius": "a partial repair leaves Converge reporting instead of closing already-fixed issues or patching codebase defects",
+    "rollback": "revert the converge branch to PR 2082 head 21864747e; leave GitHub issues unchanged"
+  },
+  "leverage": {
+    "ranked_todo_ids": ["T1", "T2", "T3", "T4", "T6", "T5", "T7", "T8"],
+    "shared_causes": [
+      "keyword-only ownership",
+      "closing-keyword requirement for already-fixed evidence",
+      "linked issues fetched only when already ingested",
+      "Converge allowed to finish as a report"
+    ],
+    "deletions_or_consolidations": [
+      "stop treating a workflow path mention as CI_PIPELINE when the repair does not edit workflows",
+      "stop requiring Fixes, Closes, or Resolves for already-fixed closure"
+    ]
+  },
+  "risks": [
+    {
+      "risk": "relaxing already-fixed closure could accept weak proof",
+      "mitigation": "keep nonempty-string, open-PR, number-boundary, and current-code confirmation refusals"
+    },
+    {
+      "risk": "linked-issue fetch multiplies GitHub API calls",
+      "mitigation": "fetch one hop, skip non-Quantum-L9 owners, and mark fetch errors partial"
+    },
+    {
+      "risk": "AGENTS.md is additive-only",
+      "mitigation": "append a named fragment beside the existing issue fragments and leave historical paragraphs unchanged"
+    }
+  ],
+  "unknowns": [
+    {
+      "id": "U1",
+      "question": "Does the projected Claude skill destination resolve under the execution worktree or the user skill directory?",
+      "decision_effect": "wiring reads the projected SKILL.md and fails if version is not 1.5.0",
+      "resolution": "probe"
+    },
+    {
+      "id": "U2",
+      "question": "Will linked-issue fetch of engine #103 return a pull-request row?",
+      "decision_effect": "qualification records a linked pull request and does not cluster it as an open issue",
+      "resolution": "accept_bounded"
+    }
+  ],
+  "final_validation": [
+    {
+      "id": "V1",
+      "command": "python3 skills/l9-issue-remediation/scripts/self_test.py",
+      "pass_criteria": "PASS: l9-issue-remediation self_test",
+      "status": "pending"
+    },
+    {
+      "id": "V2",
+      "command": "python3 -m pytest tests/skills/l9_issue_remediation -q",
+      "pass_criteria": "pytest exits 0 including the activation cases",
+      "status": "pending"
+    },
+    {
+      "id": "V3",
+      "command": "python3 skills/l9-issue-remediation/scripts/ownership.py",
+      "pass_criteria": "saved l9-repo-template evidence classifies #82 and #83 as CODEBASE and keeps standing surfaces non-automatable",
+      "status": "pending"
+    },
+    {
+      "id": "V4",
+      "command": ".pre-commit-config.yaml",
+      "pass_criteria": "changed-file hooks and locked ruff pass on the repair changeset",
+      "status": "pending"
+    },
+    {
+      "id": "V5",
+      "command": "PR_REMEDIATE=0 make pr",
+      "pass_criteria": "publication succeeds and the finish report shows the opened PR URL",
+      "status": "pending"
+    }
+  ],
+  "convergence": {
+    "status": "partial",
+    "remaining_unknown_ids": ["U1", "U2"],
+    "next_skill": "l9-plan-simple",
+    "stop_reason": "plan admitted for Build; implementation and qualification have not run"
+  },
+  "gmp_handoff": {
+    "may_modify": [
+      "skills/l9-issue-remediation/",
+      "commands/issues.md",
+      "commands/_archived/l9-issue-remediation.md",
+      "skills/AUTONOMY_MANIFEST.yaml",
+      "skills/l9-pr-remediation/references/issue-handoff.md",
+      "AGENTS.md",
+      "ops/generated/skill-registry.json",
+      "environment/agents/adapters/claude-code/generated/skill-registry.json",
+      "environment/agents/adapters/claude-code/baseline/claude-projection-baseline.json",
+      "tests/skills/l9_issue_remediation/",
+      "docs/plans/converge_activation_repair.plan.md",
+      "docs/plans/converge_activation_repair.plan.json",
+      "docs/plans/converge_activation_repair.gar-decision.json",
+      "docs/plans/converge_activation_repair.gar-run.json",
+      "docs/plans/converge_activation_repair.section-receipt.json"
+    ],
+    "must_not_modify": [
+      ".github/workflows/",
+      "environment/program-execution/",
+      "CANONICAL_LAW.md"
+    ],
+    "preserved_contracts": [
+      "architecture approval",
+      "recommended-A human questions",
+      "three-cycle cap",
+      "verify-before-trust",
+      "ban on editing .github/workflows",
+      "issue skill never merges",
+      "landing identity keeps Fixes #n"
+    ],
+    "validation_commands": [
+      "python3 skills/l9-issue-remediation/scripts/self_test.py",
+      "python3 -m pytest tests/skills/l9_issue_remediation -q",
+      ".pre-commit-config.yaml"
+    ]
+  },
+  "depth": "deep",
+  "checklist": [
+    "classification after verification",
+    "already-fixed closure with current-code confirmation",
+    "linked-issue ingest",
+    "Converge next action",
+    "surface wiring",
+    "read-only qualification"
+  ],
+  "estimate": "1 Build",
+  "owner": "igor_beylin",
+  "execution_envelope": {
+    "network": {
+      "mode": "named_services_only",
+      "allowed_services": ["github.com", "api.github.com"]
+    },
+    "secrets": {
+      "access": "runtime_injected_only"
+    }
+  },
+  "complexity": {
+    "architectural_boundaries_crossed": [
+      "issue remediation skill pack",
+      "PR remediation handoff text",
+      "AGENTS.md additive fragment",
+      "generated skill registries"
+    ],
+    "external_systems_touched": ["GitHub Issues API", "GitHub Pull Requests API"],
+    "migration_required": false
+  }
+}

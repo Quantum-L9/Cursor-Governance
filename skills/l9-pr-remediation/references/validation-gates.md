@@ -117,11 +117,15 @@ local_verify_log:
   command: "PR_BASE=origin/main make precommit-repo"
   exit_code: 0
   cited_paths_checked: true
+  executed: true
+  candidate_sha: "{candidate head}"
+  surface: "precommit-repo"
   result: Passed | Failed | Unknown
 ```
 
 Validation:
 - [ ] `result: Passed` before commit on a code-changing PR
+- [ ] `executed: true`, `candidate_sha` matches the candidate head, and `surface` names the applicable test surface
 - [ ] Remote CI is not recorded here (independent later)
 - [ ] `make precommit-repo` ran (hooks plus ruff). Did **not** run `OPEN_PR=0 make pr`
 - [ ] cited/planned paths were checked even if the default toolchain excludes them
@@ -165,7 +169,7 @@ Validation:
 Required artifact:
 ```yaml
 reply_record:
-  threads_total: {integer}          # paginated reviewThreads
+  threads_total: {integer}          # required; 0 is a valid zero-obligation result; a missing total is not zero
   threads_replied: {integer}
   threads_resolved: {integer}
   human_deferred_issues: {integer}  # HUMAN Deferred only

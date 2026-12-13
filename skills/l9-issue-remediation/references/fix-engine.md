@@ -6,8 +6,8 @@ role: fix_engine
 tags: [issues, fix, verify, commit]
 owner: igor_beylin
 status: active
-version: 1.1.0
-updated: 2026-08-13
+version: 1.2.0
+updated: 2026-12-12
 /L9_META -->
 
 # Fix Engine
@@ -15,6 +15,10 @@ updated: 2026-08-13
 Concurrent safe codebase fixes for one cluster → local verify → land on a PR.
 
 ## Lesson Recall (before inventing a fix)
+
+Do not patch an architecture hold or a required contract hold. A workflow
+read stays a source repair when the defect is in source, tests, pins, or
+scripts. Never edit `.github/workflows/**`.
 
 Before proposing a new patch, search the governance learning corpus for a matching known pattern:
 
@@ -27,15 +31,24 @@ rg -i "<error class or key phrase>" \
 - If a match is found, apply that template (smallest diff that implements it).
 - If no match, proceed with the smallest original fix.
 - Do **not** auto-apply unmatched regex patches.
-- Do **not** write `memory_log.json` or `session_status.md` (retired; Graphiti is session SSOT).
+- Do **not** write `memory_log.json` or `session_status.md` (retired; Graphiti is a projection memory owns).
 
 ## Steps
 
 1. Clone or open the **owning repo** worktree (never invent paths).
 2. **Verify the issue** — [issue-verify.md](issue-verify.md). Recreate the
    live GitHub record. If 404 or already CLOSED, stop this item. If the
-   defect is absent, close (`not-reproducible` / `does-not-exist` /
-   `already-fixed`) and do not patch. Continue only on `exists`.
+   defect is verified already-fixed, duplicate, superseded, or disproved,
+   close with issue-bound evidence and do not patch. Keep unreproducible
+   failures under missing conditions open. Continue only on `exists`.
+   After verification, `scripts/converge_run.py` classifies, clusters by
+   shared defect, and chooses close or patch. `--apply` does not patch. An
+   `exists` codebase issue returns `patch` with the owning repository, so
+   the fix engine still opens the worktree.
+   An `exists` codebase issue is patched: open a worktree with
+   `agent_worktree_start.sh` or `worktree_add_wired.sh`, apply the smallest
+   fix, verify locally, commit once, and land on a matching open PR or a
+   new PR against `origin/main`.
 3. **Lesson recall** — run the search above; apply a matching template only when the current failure matches.
 3. Implement the smallest change that removes the root cause.
 4. Prefer shared contracts/tests that would fail if the audited bug returned.
@@ -49,13 +62,14 @@ Issue-Remediation-Cycle: {owner}/{repo}#{issue}/cycle-{N}
 ```
 
 8. Land the commit per [pr-landing.md](pr-landing.md) (`scripts/pr_landing.py`):
-   matching open PR → `git push` that branch; else `PR_REMEDIATE=0 make pr`
-   stacked on the newest open PR (`PR_STACK=auto`); else first PR on
-   `origin/main`. PR body lists `Fixes #n` for every cluster issue.
-9. Close the issue once the fix is on that PR
-   (`scripts/close_resolved_issue.py --on-pr`). Do **not** invoke
-   `/l9-pr-remediation` here — that waits for `open_issues=0`
-   ([handoff-to-pr-remediation.md](handoff-to-pr-remediation.md)).
+   matching open PR by exact same-repo issue identity → `git push` that
+   branch; else `PR_REMEDIATE=0 make pr` against `origin/main`; stack only
+   when this fix depends on an unmerged parent. PR body lists `Fixes #n`
+   for every cluster issue.
+9. Close the issue only when evidence names that issue and the owning
+   revision contains the fix (`scripts/close_resolved_issue.py`). An open
+   PR alone is not closure. `/l9-pr-remediation` may start for PRs this run
+   created ([handoff-to-pr-remediation.md](handoff-to-pr-remediation.md)).
 
 ## Forbidden
 

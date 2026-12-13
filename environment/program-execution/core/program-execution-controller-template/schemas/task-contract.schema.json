@@ -124,6 +124,16 @@
             "enum": [
               "PASS"
             ]
+          },
+          "acceptance_ids": {
+            "description": "The acceptance criteria this validation proves, carried unchanged from the Task Card (task-cards.schema.json). The Controller's acceptance_bound gate reads it; without it here a rendered contract from a compiled campaign fails the contract gate.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "additionalProperties": false
