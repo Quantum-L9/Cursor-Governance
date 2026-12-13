@@ -76,7 +76,7 @@
     "digest": "sha256:a7f9598045a7e04e053f33bdf6f312f0ec46afe382ed5f72860cf70d588387ce",
     "ref": "l9.compose/contracts-conformance@2"
   },
-  "receipt_digest": "sha256:0db35ee1ff41cc01a08d7685d8384459f935a553696de06ffc35dcf7eb9a7d3e",
+  "receipt_digest": "sha256:71f959cd77b95cb4848809adf1c8706afccedcdb32bea339f80f3f03fcde0ff2",
   "receipt_identity": "l9.receipt-instance/69031d3a429120f263ec82e83f0c04e447b44466cc21b34a95fd016b6c45ee70",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
@@ -148,6 +148,7 @@
           },
           "successor_of": {
             "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@1",
             "predecessor_digest": "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312",
             "removed_selections": [],
             "rule": "PROJECTION-014",
@@ -224,6 +225,7 @@
           },
           "successor_of": {
             "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@1",
             "predecessor_digest": "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312",
             "removed_selections": [],
             "rule": "PROJECTION-014",
@@ -300,6 +302,7 @@
           },
           "successor_of": {
             "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@1",
             "predecessor_digest": "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312",
             "removed_selections": [],
             "rule": "PROJECTION-014",
@@ -376,6 +379,7 @@
           },
           "successor_of": {
             "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@1",
             "predecessor_digest": "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312",
             "removed_selections": [],
             "rule": "PROJECTION-014",
@@ -452,6 +456,7 @@
           },
           "successor_of": {
             "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@1",
             "predecessor_digest": "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312",
             "removed_selections": [],
             "rule": "PROJECTION-014",
