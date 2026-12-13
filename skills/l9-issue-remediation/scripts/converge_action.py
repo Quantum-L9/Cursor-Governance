@@ -14,15 +14,24 @@ CODEBASEISH = frozenset({"CODEBASE", "CROSS_REPO"})
 HUMANISH = frozenset({"HUMAN", "EXTERNAL", "ARCHITECTURE"})
 
 
+DRAINED = frozenset({"ask_human", "leave_standing", "leave_ci", "leave_contract"})
+
+
 def next_action(record: dict) -> str:
     """Return the required next step for one verified issue or cluster."""
+    if record.get("verification_bound") is False:
+        return "report"
     if record.get("standing") is True:
         return "leave_standing"
     ownership = str(record.get("ownership") or "").strip().upper()
     verdict = str(record.get("verdict") or "").strip()
     if ownership == "CI_PIPELINE":
         return "leave_ci"
-    if ownership in HUMANISH or record.get("architecture") is True:
+    if record.get("architecture_hold") is True or record.get("architecture_reason"):
+        return "ask_human"
+    if record.get("contract_holds"):
+        return "leave_contract"
+    if ownership in HUMANISH:
         return "ask_human"
     if verdict == "already-fixed":
         if (
@@ -59,6 +68,8 @@ def converge_complete(
         cluster_id = str(cluster.get("id") or "")
         done = recorded.get(cluster_id) or {}
         action = str(cluster.get("next_action") or "")
+        if action in DRAINED:
+            continue
         if action == "close" and not done.get("closed"):
             return {
                 "complete": False,

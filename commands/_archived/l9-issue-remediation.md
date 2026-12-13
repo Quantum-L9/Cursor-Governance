@@ -22,6 +22,9 @@ Same contract as bare `/issues`. Diagnose is `/issues diagnose` only.
 ## Contract
 
 1. Read `skills/l9-issue-remediation/SKILL.md` and follow **Converge**.
+   Use the pack whose `SKILL.md` version matches this contract. Until
+   `1.7.0` is on `main`, name the execution checkout that contains it.
+   Refuse a `1.3.0`, `1.5.0`, or `1.6.0` copy for this contract.
 2. Drain all automatable clusters, highest leverage first. Do not stop
    between issues. Fetch linked Quantum-L9 issues, verify each issue is real
    (`references/issue-verify.md`) before a patch, and run

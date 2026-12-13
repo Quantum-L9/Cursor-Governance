@@ -1,4 +1,4 @@
 interface:
   display_name: "L9 Issue Remediation"
-  short_description: "Verify, cluster shared defects, close already-fixed issues with observed confirmation, and patch Quantum-L9 codebase defects"
+  short_description: "Verify, derive architecture and contract holds, split finding units, close already-fixed issues with observed confirmation, and patch Quantum-L9 codebase defects"
   brand_color: "#B45309"

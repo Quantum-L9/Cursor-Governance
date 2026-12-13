@@ -20,7 +20,13 @@ if str(_HERE) not in sys.path:
 
 from cluster_rank import _validated_output, cluster_issues  # noqa: E402
 from converge_action import converge_complete, next_action  # noqa: E402
-from ownership import apply_verification, candidate_findings  # noqa: E402
+from ownership import (  # noqa: E402
+    apply_verification,
+    candidate_findings,
+    derive_holds,
+    refuse_stale_pack,
+)
+from ownership import split_finding_units as split_units  # noqa: E402
 from session_ref import plan_session_ref  # noqa: E402
 
 
@@ -36,8 +42,43 @@ def memory_breadcrumb(
         "pickup": f"Issue unblock for {owning_repo or session_namespace}",
         "owning_repo": owning_repo,
         "namespace": namespace,
-        "namespace_used": namespace,
+        "namespace_used": "pending",
+        "write_command": "l9-memory write",
+        "write_mcp": "memory.write_agent",
+        "receipt_required": True,
+        "closeout": "unwritten",
     }
+
+
+def apply_memory_receipt(breadcrumb: dict, receipt: dict | None) -> dict:
+    """Record namespace_used from the write receipt, or leave closeout unwritten."""
+    if not isinstance(receipt, dict) or not receipt:
+        breadcrumb["namespace_used"] = "pending"
+        breadcrumb["closeout"] = "unwritten"
+        breadcrumb["missing_receipt"] = True
+        return breadcrumb
+    if receipt.get("ok") is False or receipt.get("failed") is True:
+        breadcrumb["closeout"] = "failed"
+        breadcrumb["memory_write_failed"] = True
+        breadcrumb["namespace_used"] = str(receipt.get("namespace") or "pending")
+        return breadcrumb
+    namespace = str(receipt.get("namespace") or receipt.get("namespace_used") or "").strip()
+    if not namespace:
+        breadcrumb["namespace_used"] = "pending"
+        breadcrumb["closeout"] = "unwritten"
+        breadcrumb["missing_receipt"] = True
+        return breadcrumb
+    breadcrumb["namespace_used"] = namespace
+    breadcrumb["closeout"] = "written"
+    breadcrumb["missing_receipt"] = False
+    return breadcrumb
+
+
+def should_comment(action: str, *, closed: bool = False) -> bool:
+    """Leave-standing issues are reported and are not commented unless closed."""
+    if action == "leave_standing" and not closed:
+        return False
+    return True
 
 
 def _verification_for(issue: dict, verification: dict) -> dict | None:
@@ -64,14 +105,65 @@ def _action_record(issue: dict) -> dict:
             "current_code_confirmed", issue.get("current_code_confirmed")
         ),
         "architecture": issue.get("architecture"),
+        "architecture_hold": issue.get("architecture_hold"),
+        "architecture_reason": issue.get("architecture_reason"),
+        "contract_holds": issue.get("contract_holds"),
+        "verification_bound": issue.get("verification_bound"),
     }
 
 
 def _cluster_action(actions: list[str]) -> str:
-    for name in ("close", "patch", "classify", "ask_human", "leave_ci", "leave_standing"):
+    for name in (
+        "patch",
+        "ask_human",
+        "leave_contract",
+        "close",
+        "classify",
+        "leave_ci",
+        "leave_standing",
+        "leave_open",
+        "report",
+    ):
         if name in actions:
             return name
     return actions[0] if actions else "report"
+
+
+def split_finding_units(issue: dict) -> list[dict]:
+    """Split independent defects after bound verification and before next_action."""
+    verification = issue.get("verification") if isinstance(issue.get("verification"), dict) else {}
+    if verification.get("verification_bound") is not True:
+        return []
+    units = split_units(issue)
+    if not units:
+        return []
+    built: list[dict] = []
+    for unit in units:
+        text = " ".join(
+            str(unit.get(key) or "") for key in ("unit_id", "text", "defect", "evidence")
+        )
+        holds = derive_holds(issue, verification, text=text)
+        record = {
+            **_action_record(issue),
+            "architecture_hold": holds["architecture_hold"],
+            "architecture_reason": holds["architecture_reason"],
+            "contract_holds": holds["contract_holds"],
+        }
+        built.append(
+            {
+                **unit,
+                "verdict": verification.get("verdict") or issue.get("verdict") or "",
+                "ownership": issue.get("ownership"),
+                "architecture_reason": holds["architecture_reason"],
+                "architecture_hold": holds["architecture_hold"],
+                "contract_holds": holds["contract_holds"],
+                "next_action": next_action(record),
+                "automatable": not (
+                    holds["architecture_hold"] or holds["contract_holds"] or issue.get("standing")
+                ),
+            }
+        )
+    return built
 
 
 def run_converge(
@@ -84,6 +176,7 @@ def run_converge(
     todo_state: dict | None = None,
     memory_authorized: bool = False,
     bound_repo: str = "",
+    memory_receipt: dict | None = None,
 ) -> dict:
     """Classify, cluster, and choose next actions without mutating GitHub."""
     rows = [dict(row) for row in issues if isinstance(row, dict)]
@@ -92,6 +185,28 @@ def run_converge(
         record = _verification_for(row, verification)
         if isinstance(record, dict) and record:
             apply_verification(row, record)
+        units = split_finding_units(row)
+        if units:
+            row["finding_units"] = units
+            row.pop("architecture_hold", None)
+            row.pop("architecture_reason", None)
+            row.pop("contract_holds", None)
+            if all(unit.get("architecture_hold") or unit.get("contract_holds") for unit in units):
+                if any(unit.get("architecture_hold") for unit in units):
+                    row["architecture_hold"] = True
+                    row["architecture_reason"] = next(
+                        (
+                            str(unit.get("architecture_reason") or "")
+                            for unit in units
+                            if unit.get("architecture_reason")
+                        ),
+                        "architecture hold",
+                    )
+                held_contracts = [
+                    hold for unit in units for hold in (unit.get("contract_holds") or [])
+                ]
+                if held_contracts:
+                    row["contract_holds"] = held_contracts
         findings = row.get("candidate_findings") or candidate_findings(row)
         if findings:
             row["candidate_findings"] = findings
@@ -105,7 +220,13 @@ def run_converge(
         verdicts: list[str] = []
         for issue_id in cluster.get("issues") or []:
             issue = by_id.get(str(issue_id)) or {}
-            action = next_action(_action_record(issue))
+            units = (
+                issue.get("finding_units") if isinstance(issue.get("finding_units"), list) else []
+            )
+            if units:
+                action = _cluster_action([str(unit.get("next_action") or "") for unit in units])
+            else:
+                action = next_action(_action_record(issue))
             member_actions.append(action)
             verification_row = (
                 issue.get("verification") if isinstance(issue.get("verification"), dict) else {}
@@ -128,7 +249,34 @@ def run_converge(
                 item["owning_repo"] = owning
             if bound_repo and owning and bound_repo.lower() != str(issue.get("repo") or "").lower():
                 item["linked_close"] = action == "close"
+            if units:
+                item["finding_units"] = units
+                item["parent_open"] = True
+            if issue.get("architecture_reason"):
+                item["architecture_reason"] = issue.get("architecture_reason")
+            if issue.get("contract_holds"):
+                item["contract_holds"] = issue.get("contract_holds")
+            item["comment"] = should_comment(action)
             members.append(item)
+        if any(
+            isinstance(member.get("finding_units"), list)
+            and member.get("finding_units")
+            and all(
+                unit.get("architecture_hold") or unit.get("contract_holds")
+                for unit in member["finding_units"]
+            )
+            for member in members
+        ) or any(
+            (by_id.get(str(member.get("id") or "")) or {}).get("architecture_hold")
+            or (by_id.get(str(member.get("id") or "")) or {}).get("contract_holds")
+            for member in members
+        ):
+            if not any(
+                unit.get("next_action") == "patch"
+                for member in members
+                for unit in (member.get("finding_units") or [])
+            ):
+                cluster["automatable"] = False
         cluster["next_action"] = _cluster_action(member_actions)
         if "exists" in verdicts:
             cluster["verdict"] = "exists"
@@ -161,7 +309,21 @@ def run_converge(
         }
     )
     breadcrumbs = [
-        memory_breadcrumb(owner, authorized=memory_authorized) for owner in owners if owner
+        apply_memory_receipt(
+            memory_breadcrumb(owner, authorized=memory_authorized),
+            memory_receipt,
+        )
+        for owner in owners
+        if owner
+    ]
+    comment_plan = [
+        {
+            "id": member.get("id"),
+            "comment": bool(member.get("comment")),
+            "next_action": member.get("next_action"),
+        }
+        for cluster in planned
+        for member in cluster.get("members") or []
     ]
     completeness = converge_complete(
         planned,
@@ -175,6 +337,7 @@ def run_converge(
         "candidate_findings": candidates,
         "session_refs": session_refs,
         "memory": breadcrumbs,
+        "comment_plan": comment_plan,
         "completeness": completeness,
         "mutated": False,
     }
@@ -257,8 +420,10 @@ def main() -> int:
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--require-complete", action="store_true")
     parser.add_argument("--memory-authorized", action="store_true")
+    parser.add_argument("--memory-receipt", default="")
     parser.add_argument("--bound-repo", default="")
     args = parser.parse_args()
+    refuse_stale_pack(_HERE.parent / "SKILL.md")
 
     issues_path = Path(args.issues)
     verification_path = Path(args.verification)
@@ -277,15 +442,20 @@ def main() -> int:
     if args.todo_state:
         loaded_todo = json.loads(Path(args.todo_state).read_text(encoding="utf-8"))
         todo_state = loaded_todo if isinstance(loaded_todo, dict) else {}
+    receipt = None
+    if args.memory_receipt:
+        loaded_receipt = json.loads(Path(args.memory_receipt).read_text(encoding="utf-8"))
+        receipt = loaded_receipt if isinstance(loaded_receipt, dict) else None
     plan = run_converge(
         _load_issues(issues_path),
         verification,
         actions=recorded,
         intent=args.intent,
-        dry_run=args.dry_run or (not args.apply and not args.require_complete),
+        dry_run=bool(args.dry_run) or args.intent == "diagnose",
         todo_state=todo_state,
         memory_authorized=args.memory_authorized,
         bound_repo=args.bound_repo,
+        memory_receipt=receipt,
     )
     if args.apply:
         evidence = {}
@@ -313,7 +483,10 @@ def main() -> int:
         )
     )
     completeness = plan["completeness"]
-    if (args.apply or args.require_complete) and completeness.get("complete") is False:
+    if (
+        completeness.get("complete") is False
+        and not plan["completeness"].get("status") == "REPORT_ALLOWED"
+    ):
         return int(completeness.get("exit_code") or 2)
     return 0
 

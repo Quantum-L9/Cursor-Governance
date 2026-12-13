@@ -16,6 +16,10 @@ Concurrent safe codebase fixes for one cluster → local verify → land on a PR
 
 ## Lesson Recall (before inventing a fix)
 
+Do not patch an architecture hold or a required contract hold. A workflow
+read stays a source repair when the defect is in source, tests, pins, or
+scripts. Never edit `.github/workflows/**`.
+
 Before proposing a new patch, search the governance learning corpus for a matching known pattern:
 
 ```bash

@@ -136,6 +136,39 @@ def _require_marker_safe(label: str, value: str) -> str:
     return cleaned
 
 
+def render_evidence_block(payload: dict) -> str:
+    """Render a structured evidence block after secret redaction."""
+    allowed = (
+        "tip_sha",
+        "inspected_paths",
+        "observed",
+        "architecture_reason",
+        "contract_holds",
+        "citations",
+    )
+    lines = ["**Evidence block:**"]
+    for key in allowed:
+        if key not in payload:
+            continue
+        value = payload[key]
+        if isinstance(value, (dict, list)):
+            rendered = json.dumps(value, sort_keys=True)
+        else:
+            rendered = str(value)
+        cleaned = _clean(rendered).replace("\n", " ")
+        if not cleaned:
+            continue
+        if any(char in cleaned for char in "<>@") or any(ord(char) < 32 for char in cleaned):
+            raise SystemExit(f"BLOCKED: unsafe characters in evidence {key}")
+        lines.append(f"- {key}: {cleaned}")
+    return "\n".join(lines)
+
+
+def should_comment(action: str, *, closed: bool = False) -> bool:
+    """Leave-standing issues are reported and are not commented unless closed."""
+    return not (action == "leave_standing" and not closed)
+
+
 def _require_safe(label: str, value: str) -> str:
     """Validate one field; marker-embedded labels use the strict token set."""
     if label in _MARKER_LABELS:
@@ -221,6 +254,16 @@ def main() -> int:
     parser.add_argument(
         "--evidence", default="", help="evidence reference written into the comment"
     )
+    parser.add_argument(
+        "--evidence-json",
+        default="",
+        help=(
+            "optional JSON object with tip_sha, inspected_paths, observed, "
+            "architecture_reason, contract_holds, and citations"
+        ),
+    )
+    parser.add_argument("--next-action", default="")
+    parser.add_argument("--closed", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
         "--existing-comments-json",
@@ -236,13 +279,23 @@ def main() -> int:
     change = _require_safe("change", args.change)
     resume = _require_safe("resume", args.resume)
     remaining = _require_safe("remaining", args.remaining)
+    if args.next_action and not should_comment(args.next_action, closed=args.closed):
+        print(json.dumps({"ok": True, "comment": False, "reason": "leave_standing"}))
+        return 0
     evidence = _clean(args.evidence) if args.evidence else ""
+    evidence_block = ""
+    if args.evidence_json:
+        loaded_evidence = json.loads(args.evidence_json)
+        if not isinstance(loaded_evidence, dict):
+            raise SystemExit("BLOCKED: --evidence-json must be an object")
+        evidence_block = render_evidence_block(loaded_evidence)
 
     marker = (
         f"<!-- l9-issue-remediation: cluster={cluster_id}; "
         f"cycle={args.cycle}; status={args.status} -->"
     )
     evidence_line = f"**Evidence:** {evidence}\n" if evidence else ""
+    block_line = f"{evidence_block}\n" if evidence_block else ""
     body = f"""## l9-issue-remediation unblock
 
 **Cluster:** {cluster_id}
@@ -251,7 +304,7 @@ def main() -> int:
 **Change:** {change}
 **Unblocked for resume:** {resume}
 **Remaining:** {remaining}
-{evidence_line}
+{evidence_line}{block_line}
 {marker}
 """
     if args.dry_run:

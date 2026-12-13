@@ -27,7 +27,8 @@ Cursor: this command or the skill name; both load the same SSOT pack.
 
 1. Read `skills/l9-issue-remediation/SKILL.md` and follow **Converge**.
    Use the pack whose `SKILL.md` version matches this contract. Until
-   `1.6.0` is on `main`, name the execution checkout that contains it.
+   `1.7.0` is on `main`, name the execution checkout that contains it.
+   Refuse a `1.3.0`, `1.5.0`, or `1.6.0` copy for this contract.
 2. Fleet default: all non-archived `Quantum-L9/*` via `scripts/fleet_discover.py`.
    Page until a short or empty following page. A partial inventory cannot look
    empty, CLEAN, or handoff-eligible.

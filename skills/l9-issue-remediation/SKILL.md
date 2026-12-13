@@ -9,7 +9,7 @@ metadata:
   tags: [l9, issues, github, diagnose, remediation, cross-repo, unblock, graphiti, fleet]
   owner: igor_beylin
   status: active
-  version: 1.6.0
+  version: 1.7.0
   updated: 2026-12-13
 ---
 
@@ -39,8 +39,10 @@ multiple-choice (**A** first) and resume.
 An inspection request must not widen into mutation.
 
 Converge uses the pack whose `SKILL.md` version matches this contract.
-Until `1.6.0` is on `main`, the command names the execution checkout that
-contains this pack. Do not load a `1.3.0` or `1.5.0` copy for this contract.
+Until `1.7.0` is on `main`, the command names the execution checkout that
+contains this pack. Do not load a `1.3.0`, `1.5.0`, or `1.6.0` copy for this
+contract. A loaded `SKILL.md` whose version is not `1.7.0` is a stale pack
+and the load path refuses it.
 
 ## Host-native Task admission
 
@@ -75,12 +77,18 @@ issue ids.
 Before claiming Converge done:
 
 1. **Memory breadcrumb** — write through `ops.memory` / `l9-graphite-memory`
-   (`memory.write_agent` or the package MCP). A failed memory write is
-   reported and does not rewrite a verified resolution as unresolved.
-2. **Issue comment** — required on every issue in each touched cluster
+   (`l9-memory write` or `memory.write_agent`). Closeout requires the write
+   receipt and records `namespace_used` from that receipt. A missing receipt
+   leaves memory closeout unwritten. A failed memory write is reported and
+   does not rewrite a verified resolution as unresolved.
+2. **Issue comment** — required on classified, held, closed, or patched
+   issues in each touched cluster
    ([references/unblock-breadcrumb.md](references/unblock-breadcrumb.md)).
-   Include the evidence reference. A retry must not post a second identical
-   breadcrumb.
+   A `leave_standing` issue is reported and is not commented unless this run
+   closed it. Include the evidence reference. A comment may carry a
+   structured evidence block with tip SHA, inspected paths, observed facts,
+   architecture reason, contract holds, and citations. A retry must not post
+   a second identical breadcrumb.
 3. **Close-now law** — close verified `already-fixed` / `duplicate` /
    `superseded` / disproved defects in this turn via
    `scripts/close_resolved_issue.py`. Do not close because a fix is only on
