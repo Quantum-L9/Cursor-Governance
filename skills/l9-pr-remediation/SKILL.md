@@ -117,7 +117,7 @@ Failure loop: diagnose → fix in-scope files → `make precommit-repo` → comm
 
 | Signal | Source | Action |
 |--------|--------|--------|
-| Audit handoff | `scripts/require_audit.py` + `ingest_signals.py --audit` | Same-head `mutation_eligible` work units are the first remediations. `hold_merge: true` blocks `--kind merge` until those units are published. Absent/stale → no hold. Independent eligible PRs launch together. |
+| Audit handoff | `scripts/require_audit.py` + `ingest_signals.py --audit` | Same-head `mutation_eligible` work units are the first remediations. `hold_merge: true` blocks `--kind merge` until those units are published. Where an audit is required, absent or stale same-head evidence holds merge. An explicit `no_audit_required` declaration does not hold. Absence is never that declaration. Independent eligible PRs launch together. |
 | Fleet | `pr_fleet.py plan --board` | One receipt: inventory, topology, merge order, waves, board per head |
 | CI + reviews + CRA | `scripts/ingest_signals.py` | One findings snapshot; then classify. Do not re-type `gh api` loops. |
 | CI failures | ingest `source: ci` (+ `gh run view --log-failed` for root cause) | Fix codebase root cause |

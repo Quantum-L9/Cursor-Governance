@@ -626,7 +626,9 @@ def collect(
         packet = _load_json(audit)
         if not isinstance(packet, dict):
             _fail("audit handoff is not an object")
-        findings.extend(normalize_audit_findings(packet, pr))
+        if str(packet.get("schema_version") or "") != "l9.pr-audit.remediation-handoff.v2.0":
+            _fail("audit handoff schema is not supported")
+        findings.extend(normalize_audit_findings(packet, pr, head_sha=head_sha))
 
     cra_before_merge = [
         item for item in findings if item.get("reviewer_class") == "code_review_agent"

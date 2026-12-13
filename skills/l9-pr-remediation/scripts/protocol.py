@@ -677,8 +677,27 @@ def normalize_scanner_findings(source: str, snapshot: dict[str, Any]) -> list[di
     return out
 
 
-def normalize_audit_findings(handoff: dict[str, Any], pr: int) -> list[dict[str, Any]]:
+def normalize_audit_findings(
+    handoff: dict[str, Any], pr: int, head_sha: str | None = None
+) -> list[dict[str, Any]]:
     """Same-head mutation_eligible work units for one PR. No disposition."""
+    if head_sha:
+        bound = ""
+        for binding in handoff.get("pr_bindings") or []:
+            if not isinstance(binding, dict):
+                continue
+            raw = binding.get("pr_number")
+            if raw is None:
+                raw = binding.get("number", binding.get("pr"))
+            try:
+                if int(raw) != pr:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            bound = str(binding.get("head_sha") or binding.get("source_head_sha") or "")
+            break
+        if not bound or bound != head_sha:
+            return []
     out: list[dict[str, Any]] = []
     for index, unit in enumerate(handoff.get("work_units") or [], start=1):
         if not isinstance(unit, dict) or not unit.get("mutation_eligible"):
