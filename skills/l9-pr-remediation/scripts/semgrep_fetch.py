@@ -33,6 +33,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -253,6 +254,28 @@ def _severity_breakdown(findings: list[dict]) -> dict[str, int]:
     return breakdown
 
 
+def _checkout_binding() -> tuple[str | None, str | None]:
+    """Derive repository and HEAD from the current checkout when flags are omitted."""
+    try:
+        remote = subprocess.check_output(
+            ["git", "remote", "get-url", "origin"], text=True, stderr=subprocess.DEVNULL
+        ).strip()
+        head = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None, None
+    repo = None
+    text = remote.removesuffix(".git")
+    if "github.com" in text:
+        repo = text.split("github.com", 1)[1].lstrip(":/")
+    if repo and "/" not in repo:
+        repo = None
+    if len(head) != 40:
+        head = None
+    return repo, head
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Fetch a secret-free Semgrep App findings snapshot."
@@ -270,6 +293,11 @@ def main() -> int:
 
     if args.ref and args.pull_request:
         raise SystemExit("BLOCKED: pass only one of --ref / --pull-request")
+    derived_repo, derived_head = _checkout_binding()
+    if not args.repo:
+        args.repo = derived_repo
+    if not args.head_sha:
+        args.head_sha = derived_head
 
     base_url = _validated_base_url(args.base_url)
     output_path = _validated_output(args.output)

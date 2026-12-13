@@ -154,6 +154,14 @@ def test_reply_refuses_when_live_head_moved(
     assert not any("/replies" in " ".join(item) for item in posted)
 
 
+def test_paginated_comment_pages_are_decoded_before_indexing() -> None:
+    pages = reply_threads._decode_paginated(
+        '[{"id": 1, "node_id": "PRRC_a"}]\n[{"id": 2, "node_id": "PRRC_b"}]',
+        "live threads",
+    )
+    assert [row["id"] for row in pages] == [1, 2]
+
+
 def test_reply_refuses_when_live_thread_identity_is_absent(
     tmp_path: Path,
     checkout: dict[str, Any],

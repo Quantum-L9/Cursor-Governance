@@ -468,6 +468,7 @@ def recheck_audit_bind(
     heads = bind.get("bound_heads") or {}
     units = [unit for unit in (bind.get("eligible_units") or []) if isinstance(unit, dict)]
     kept: list[int] = []
+    stale = False
     for raw in bind.get("eligible_prs") or []:
         try:
             number = int(raw)
@@ -483,14 +484,17 @@ def recheck_audit_bind(
                 except (TypeError, ValueError):
                     continue
         live = str(live_heads.get(number) or "")
-        if not bound or not live:
-            continue
-        if bound != live:
+        if not bound or not live or bound != live:
+            stale = True
             continue
         kept.append(number)
     bind = dict(bind)
     bind["eligible_prs"] = kept
-    bind["hold_merge"] = bool(bind.get("hold_merge") and kept)
+    # Revoking stale mutation eligibility must not release a merge hold.
+    if stale and bind.get("hold_merge"):
+        bind["hold_merge"] = True
+    else:
+        bind["hold_merge"] = bool(bind.get("hold_merge") and kept)
     return bind
 
 

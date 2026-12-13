@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -203,6 +204,28 @@ def fetch_rules(transport: DirectTransport, rule_keys: list[str], organization: 
     return rules
 
 
+def _checkout_binding() -> tuple[str | None, str | None]:
+    """Derive repository and HEAD from the current checkout when flags are omitted."""
+    try:
+        remote = subprocess.check_output(
+            ["git", "remote", "get-url", "origin"], text=True, stderr=subprocess.DEVNULL
+        ).strip()
+        head = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None, None
+    repo = None
+    text = remote.removesuffix(".git")
+    if "github.com" in text:
+        repo = text.split("github.com", 1)[1].lstrip(":/")
+    if repo and "/" not in repo:
+        repo = None
+    if len(head) != 40:
+        head = None
+    return repo, head
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch a secret-free SonarCloud issue snapshot.")
     parser.add_argument("--project", required=True, help="sonar.projectKey")
@@ -219,6 +242,11 @@ def main() -> int:
 
     if args.branch and args.pull_request:
         raise SystemExit("BLOCKED: pass only one of --branch / --pull-request")
+    derived_repo, derived_head = _checkout_binding()
+    if not args.github_repo:
+        args.github_repo = derived_repo
+    if not args.head_sha:
+        args.head_sha = derived_head
 
     # Sanitize both tainted CLI inputs before they reach a network or file-system sink.
     base_url = _validated_base_url(args.base_url)

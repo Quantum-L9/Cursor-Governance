@@ -382,17 +382,92 @@ def _recheck_live(
     return head
 
 
-def _live_thread_index(repo: str, number: int) -> dict[str, dict[str, Any]]:
-    """Index live review comments by REST id and node id."""
-    raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}/comments", "--paginate"])
+def _decode_paginated(raw: str, label: str) -> list[Any]:
+    """Decode one JSON value or the concatenated pages ``gh api --paginate`` emits."""
+    text = (raw or "[]").strip() or "[]"
+    decoder = json.JSONDecoder()
+    rows: list[Any] = []
+    index = 0
     try:
-        rows = json.loads(raw or "[]")
+        while index < len(text):
+            while index < len(text) and text[index].isspace():
+                index += 1
+            if index >= len(text):
+                break
+            value, end = decoder.raw_decode(text, index)
+            index = end
+            if isinstance(value, list):
+                rows.extend(value)
+            elif isinstance(value, dict):
+                nested = value.get("comments") or value.get("nodes")
+                if isinstance(nested, list):
+                    rows.extend(nested)
+                else:
+                    rows.append(value)
+            else:
+                _fail(f"{label} are not a list")
     except json.JSONDecodeError:
-        _fail(f"live threads for {repo}#{number} are not JSON")
-    if isinstance(rows, dict):
-        rows = rows.get("comments") or rows.get("nodes") or []
-    if not isinstance(rows, list):
-        _fail(f"live threads for {repo}#{number} are not a list")
+        _fail(f"{label} are not JSON")
+    return rows
+
+
+def _index_graphql_threads(repo: str, number: int, index: dict[str, dict[str, Any]]) -> None:
+    """Index GraphQL review-thread node ids and the comments they contain."""
+    if "/" not in repo:
+        _fail(f"repository {repo} is not owner/name")
+    owner, name = repo.split("/", 1)
+    cursor: str | None = None
+    while True:
+        payload = _graphql(
+            {
+                "query": (
+                    "query($owner: String!, $name: String!, $number: Int!, $cursor: String) {"
+                    " repository(owner: $owner, name: $name) {"
+                    " pullRequest(number: $number) {"
+                    " reviewThreads(first: 100, after: $cursor) {"
+                    " pageInfo { hasNextPage endCursor }"
+                    " nodes { id isResolved comments(first: 50) { nodes { id databaseId } } }"
+                    " } } } }"
+                ),
+                "variables": {
+                    "owner": owner,
+                    "name": name,
+                    "number": number,
+                    "cursor": cursor,
+                },
+            }
+        )
+        threads = (
+            ((payload.get("data") or {}).get("repository") or {}).get("pullRequest") or {}
+        ).get("reviewThreads") or {}
+        for node in threads.get("nodes") or []:
+            if not isinstance(node, dict) or not node.get("id"):
+                continue
+            record = {
+                "id": node.get("id"),
+                "node_id": node.get("id"),
+                "resolved": node.get("isResolved"),
+            }
+            index[str(node["id"])] = record
+            for comment in (node.get("comments") or {}).get("nodes") or []:
+                if not isinstance(comment, dict):
+                    continue
+                if comment.get("databaseId") is not None:
+                    index[str(comment["databaseId"])] = record
+                if comment.get("id"):
+                    index[str(comment["id"])] = record
+        info = threads.get("pageInfo") or {}
+        if not info.get("hasNextPage"):
+            return
+        cursor = str(info.get("endCursor") or "") or None
+        if cursor is None:
+            return
+
+
+def _live_thread_index(repo: str, number: int) -> dict[str, dict[str, Any]]:
+    """Index live review comments by REST id, comment node id, and GraphQL thread id."""
+    raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}/comments", "--paginate"])
+    rows = _decode_paginated(raw, f"live threads for {repo}#{number}")
     index: dict[str, dict[str, Any]] = {}
     for row in rows:
         if not isinstance(row, dict):
@@ -401,6 +476,8 @@ def _live_thread_index(repo: str, number: int) -> dict[str, dict[str, Any]]:
             index[str(row["id"])] = row
         if row.get("node_id"):
             index[str(row["node_id"])] = row
+    if not _rest_only():
+        _index_graphql_threads(repo, number, index)
     return index
 
 

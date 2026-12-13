@@ -596,7 +596,7 @@ def test_load_audit_bind_drops_eligibility_when_live_head_moved(tmp_path: Path) 
     assert same["eligible_prs"] == [1]
     moved = pr_fleet.load_audit_bind(handoff, live_heads={1: "b" * 40})
     assert moved["eligible_prs"] == []
-    assert moved["hold_merge"] is False
+    assert moved["hold_merge"] is True
     unbound = tmp_path / "unbound.json"
     unbound.write_text(
         json.dumps({"hold_merge": True, "eligible_prs": [1], "bound_heads": {}}),
@@ -604,7 +604,7 @@ def test_load_audit_bind_drops_eligibility_when_live_head_moved(tmp_path: Path) 
     )
     dropped = pr_fleet.load_audit_bind(unbound, live_heads={1: "a" * 40})
     assert dropped["eligible_prs"] == []
-    assert dropped["hold_merge"] is False
+    assert dropped["hold_merge"] is True
 
 
 def test_fingerprint_reuses_the_inventory_until_a_head_moves(tmp_path: Path, monkeypatch) -> None:
