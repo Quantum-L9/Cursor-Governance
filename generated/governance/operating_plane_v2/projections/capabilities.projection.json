@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "capabilities": [],
@@ -117,7 +117,7 @@
       "rule": "A capability is invocable only when every state dimension required by its applicable canonical contracts is satisfied, all declared semantic requirements and applicable authorization requirements are satisfied for the invocation scope, and no applicable hard constraint is unresolved or violated.\n"
     }
   },
-  "projection_digest": "sha256:18c64cb85db88b109f94ba824dfea348144fde7fe34817877e6c3fca4a6822b7",
+  "projection_digest": "sha256:9b6dde386a74abb3c7bb5254b887e5b0c4c7d9906e8ccdbfc194b07619a8bf08",
   "projection_profile_digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
   "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@3",
   "schema": "l9.projection-artifact/v1",

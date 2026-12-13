@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "archetypes": [
@@ -131,7 +131,7 @@
       "package_complexity_does_not_imply_node_kind": true
     }
   },
-  "projection_digest": "sha256:6cb66a6e557a568f55de2862c06eb079b70773a0f05ebb1d7053c9c851220497",
+  "projection_digest": "sha256:e7cab7fc4c1ec426e991fa9b2b3495132779017099612d787a1bf128302d3725",
   "projection_profile_digest": "sha256:e17c474013e3a3a150c4eac3b67ed4f5118274e1fe599cb78655c081040e3302",
   "projection_profile_ref": "l9.projection/capabilities-dependencies@1",
   "schema": "l9.projection-artifact/v1",

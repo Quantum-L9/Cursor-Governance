@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "artifact_id": "l9.schema/strategic-planning-episode@1",
@@ -308,7 +308,7 @@
       "recommendation_is_not_a_strategic_decision": true
     }
   },
-  "projection_digest": "sha256:2a33208a8b71e4660b9c8c7c67b86006d7c60685567a18d13f70512bdada2f17",
+  "projection_digest": "sha256:337007d7f0b51a46698c8e16ed4b760c391906b2b1c220b60a0230d4aa8894d4",
   "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
   "projection_profile_ref": "l9.projection/strategic-planning-context@2",
   "schema": "l9.projection-artifact/v1",

@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
@@ -29,7 +30,10 @@ import auditor_mode  # noqa: E402
 import projection_mode  # noqa: E402
 import session_role  # noqa: E402
 
-AUDITOR_REF = "l9.projection/auditor-execution@1"
+# The ref the committed binding pins, so the proof follows a rebind (@1 -> @2) unchanged.
+AUDITOR_REF = yaml.safe_load(
+    (REPO / "governance/authority-bindings/auditor-execution.yaml").read_text(encoding="utf-8")
+)["upstream"]["profile_ref"]
 PR_AUDIT_REF = "l9.projection/pr-audit@1"
 SESSION = "fresh-auditor-1"
 CTO = "session_cto_proof"

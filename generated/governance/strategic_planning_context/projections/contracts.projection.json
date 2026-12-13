@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "contracts": [
@@ -134,7 +134,7 @@
       }
     ]
   },
-  "projection_digest": "sha256:22fe63f1bc22bc71545174d185822d1d28a2d670a911dada08d41eb848dc1979",
+  "projection_digest": "sha256:b4eba6b40dc74b400b6a678d29558e3c6c096552ce5309761ad815f8a8d02f3d",
   "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
   "projection_profile_ref": "l9.projection/strategic-planning-context@2",
   "schema": "l9.projection-artifact/v1",

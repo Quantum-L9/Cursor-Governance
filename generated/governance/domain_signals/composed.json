@@ -1,21 +1,21 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:df020c84202a701deab63307dd69cfce55e1aa03038ce6018f1c0f2b20fe03d4",
+      "projection_digest": "sha256:b077e3caeca6ac16ee2ad0cd7db02461de6f3a645243c1f0ef786bee4a5206bb",
       "projection_ref": "l9.projection/signals@1#l9.source/vocabulary@1",
       "source_class": "vocabulary",
       "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
-      "projection_digest": "sha256:6caf59411570c0e03977769d7a262ca0e9ecb67f71033a28f29f24d48a14ec5b",
+      "projection_digest": "sha256:8c774e41423d8835d066cefd17ec75b0deabfad55cdb0e15b2e98f988b97ffc2",
       "projection_ref": "l9.projection/signals@1#l9.source/invariants@1",
       "source_class": "invariants",
       "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
       "source_ref": "l9.source/invariants@1"
     }
   ],
-  "composition_digest": "sha256:d38306696510f43bb55f784cd8b15f65520fea89cff2b12d875fa56e02c7be00",
+  "composition_digest": "sha256:6def1978bd0a972f946ab3aa0a1fb304e24f7bea1d541e165d5e6e2ec4e0b8f5",
   "composition_profile": {
     "digest": "sha256:7e1b0642487818cbfb740cdd8aa919d33dbe5f2b336761fcb578aa683ce5dd94",
     "ref": "l9.compose/signals@1"

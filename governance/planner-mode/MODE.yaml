@@ -197,7 +197,7 @@ strategic_value_appraisal:
     binding: governance/projection-bindings/strategic-value.yaml
     path: generated/governance/domain_strategic_value/composed.json
     authority_revision: f45e1d3407ef0a21f407f4eb82ccff349b70a17a
-    composition_digest: sha256:b5d1ffedf1b196f74badd59443d59416203e0bfffd6502010cad64b0672ace28
+    composition_digest: sha256:b4af54746ac6c406063143fe97b23900a12290da160f790c3359cbed6096a229
     term: vocabulary.terms.qualitative_strategic_value_screen
     governing_invariant: L9-SVQ-001
   # Never summed, converted or traded against each other. No admitted record names these three;
