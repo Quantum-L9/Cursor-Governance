@@ -600,7 +600,7 @@ def test_activation_cases() -> None:
         ownership="CODEBASE",
         status="fixed",
         reason="already-fixed",
-        merged_pr="merged pull request names the repair (#82) Quantum-L9/a#82",
+        merged_pr="merged pull request Fixes #82 Quantum-L9/a#82",
         commit=None,
         proof=None,
         on_pr=None,
@@ -610,7 +610,7 @@ def test_activation_cases() -> None:
         observed_default_branch_sha=TIP,
     )
     if named != "already-fixed":
-        _fail("merged PR that names the issue with confirmation must close")
+        _fail("merged PR that addresses the issue with confirmation must close")
 
     if (
         converge_action.next_action(
