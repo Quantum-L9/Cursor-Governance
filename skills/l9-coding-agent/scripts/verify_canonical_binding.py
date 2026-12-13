@@ -175,13 +175,7 @@ def _load(path: Path, what: str, missing_status: str = "BLOCKED") -> Any:
         raise Outcome("REJECTED", f"{what}_MALFORMED", path=str(path), error=str(exc)) from exc
 
 
-_GIT_RESULTS: dict[tuple[str, tuple[str, ...]], tuple[int, bytes, str]] = {}
-
-
 def _git_raw(root: Path, *args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
-    cache_key = (str(root), args)
-    if stdin is None and cache_key in _GIT_RESULTS:
-        return _GIT_RESULTS[cache_key]
     try:
         result = subprocess.run(
             ["git", "-C", str(root), *args],
@@ -194,10 +188,7 @@ def _git_raw(root: Path, *args: str, stdin: bytes | None = None) -> tuple[int, b
         raise Outcome(
             "BLOCKED", "AUTHORITY_ROOT_PROVENANCE_UNKNOWN", git=list(args), error=repr(exc)
         ) from exc
-    outcome = result.returncode, result.stdout, result.stderr.decode("utf-8", "replace").strip()
-    if stdin is None:
-        _GIT_RESULTS[cache_key] = outcome
-    return outcome
+    return result.returncode, result.stdout, result.stderr.decode("utf-8", "replace").strip()
 
 
 def _git(root: Path, *args: str) -> str:
@@ -297,7 +288,8 @@ _OBJECT_FORMAT: dict[str, str] = {}
 def _sha1_object_id(kind: str, raw: bytes) -> str:
     """Git object id for *raw*, the same digest ``hash-object --no-filters`` computes."""
     return hashlib.sha1(
-        kind.encode("ascii") + b" " + str(len(raw)).encode("ascii") + b"\0" + raw
+        kind.encode("ascii") + b" " + str(len(raw)).encode("ascii") + b"\0" + raw,
+        usedforsecurity=False,
     ).hexdigest()
 
 
@@ -334,11 +326,8 @@ class PinnedTree:
         cached = _VERIFIED_OBJECTS.get((str(self.root), oid, kind))
         if cached is not None:
             return cached
-        evidence = _admission_evidence()
-        raw = evidence.load_object_bytes(oid)
-        if raw is not None and _object_id_matches(self.root, oid, kind, raw):
-            _VERIFIED_OBJECTS[(str(self.root), oid, kind)] = raw
-            return raw
+        # Always read the live object. A previously verified copy must not hide a
+        # rewritten loose object that no longer hashes to the pinned id.
         returncode, raw, stderr = _git_raw(self.root, "cat-file", kind, oid)
         if returncode != 0:
             raise Outcome(
@@ -347,7 +336,6 @@ class PinnedTree:
         # Recompute the id from the bytes read, in git's own object format.
         if not _object_id_matches(self.root, oid, kind, raw):
             raise Outcome("REJECTED", "AUTHORITY_OBJECT_NOT_BOUND_TO_PIN", oid=oid, kind=kind)
-        evidence.save_object_bytes(oid, raw)
         _VERIFIED_OBJECTS[(str(self.root), oid, kind)] = raw
         return raw
 

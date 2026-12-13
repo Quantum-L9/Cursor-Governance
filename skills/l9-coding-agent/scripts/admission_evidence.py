@@ -85,13 +85,7 @@ def verifier_identity() -> str:
     return digest
 
 
-_GIT_TEXT: dict[tuple[str, tuple[str, ...]], str | None] = {}
-
-
 def _git(root: Path, *args: str) -> str | None:
-    cache_key = (str(root), args)
-    if cache_key in _GIT_TEXT:
-        return _GIT_TEXT[cache_key]
     try:
         done = subprocess.run(
             ["git", "-C", str(root), *args],
@@ -103,9 +97,9 @@ def _git(root: Path, *args: str) -> str | None:
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
-    value = None if done.returncode != 0 else (done.stdout.strip() or None)
-    _GIT_TEXT[cache_key] = value
-    return value
+    if done.returncode != 0:
+        return None
+    return done.stdout.strip() or None
 
 
 def authority_identity(root: Path, revision: str | None = None) -> str | None:
@@ -134,14 +128,13 @@ def _origin_url(root: Path) -> str | None:
 
 def _object_id(kind: str, raw: bytes) -> str:
     return hashlib.sha1(
-        kind.encode("ascii") + b" " + str(len(raw)).encode("ascii") + b"\0" + raw
+        kind.encode("ascii") + b" " + str(len(raw)).encode("ascii") + b"\0" + raw,
+        usedforsecurity=False,
     ).hexdigest()
 
 
 def _read_verified(root: Path, oid: str, kind: str) -> bytes | None:
-    raw = load_object_bytes(oid)
-    if raw is not None and _object_id(kind, raw) == oid:
-        return raw
+    # Identity walks must observe the live object, including a rewritten loose object.
     try:
         done = subprocess.run(
             ["git", "-C", str(root), "cat-file", kind, oid],
