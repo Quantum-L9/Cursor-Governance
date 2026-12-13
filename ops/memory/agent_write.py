@@ -1,4 +1,4 @@
-"""The agent memory write contract — ``l9.agent_memory_write.v2``.
+"""The agent memory write contract — ``l9.agent_memory_write.v3``.
 
 A model-authored durable fact is not freehand text. It is one atomic fact in a
 fixed shape: the ARGUMENTS of the MCP tool ``memory_write_agent`` (or
@@ -19,12 +19,15 @@ What this module is and is not (CANONICAL_LAW §8.6, ADR-0033, INV-03b):
 * ``MemoryService`` still decides identity, namespace grants, admission and
   quarantine; nothing here widens or narrows that.
 
-Machine form: ``ops/memory/schemas/l9.agent_memory_write.v2.schema.json``
+Machine form: ``ops/memory/schemas/l9.agent_memory_write.v3.schema.json``
 (held to this module by ``tests/ops/memory/test_agent_write_schema.py``).
-Contract: ``ops/memory/AGENT_WRITE_CONTRACT.md``. v2 sends no caller-reserved
+Contract: ``ops/memory/AGENT_WRITE_CONTRACT.md``. v2 sent no caller-reserved
 provenance tag (``surface:``, ``hook-surface:``, ``actor:``, ``claimed-*``):
-the memory server stamps provenance itself (l9-graphite-memory 3.2.0). The v1
-schema stays on disk because memory still accepts v1 payloads.
+the memory server stamps provenance itself (l9-graphite-memory 3.2.0). v3 adds
+the required ``repository`` (``owner/name``): Memory ADR-111 makes agent memory
+one organization namespace (``quantum-l9``) and repository identity the record's
+``provenance.repository``; the server refuses a write without it. The v1 and v2
+schemas stay on disk because memory still accepts those payloads.
 """
 
 from __future__ import annotations
@@ -44,7 +47,7 @@ from ops.memory.agent_identity import (
     resolve_agent_id,
 )
 
-SCHEMA_ID = "l9.agent_memory_write.v2"
+SCHEMA_ID = "l9.agent_memory_write.v3"
 WRITE_TOOL = "mcp__l9-graphite-memory__memory_write_agent"
 GOVERNED_TOOL = "mcp__l9-graphite-memory__memory_write_governed"
 
@@ -80,6 +83,8 @@ def writable_class_names() -> tuple[str, ...]:
 #: Never write targets: shared, default or ambiguous namespaces.
 FORBIDDEN_NAMESPACES = ("main", "master", "default", "test", "l9-workspace")
 NAMESPACE_RE = r"^[a-z0-9][a-z0-9-]{1,62}$"
+#: ``owner/name`` (Memory ADR-111 ``require_repository``): the record's provenance.repository.
+REPOSITORY_RE = r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$"
 
 MIN_CONTENT = 12
 MAX_CONTENT = 600
@@ -103,7 +108,7 @@ IDEMPOTENCY_RE = r"^[A-Za-z0-9._:/#@-]{8,200}$"
 MAX_TEXT_FIELD = 300
 MAX_REFS = 20
 
-REQUIRED = ("namespace", "content", "memory_class", "tags", "idempotency_key")
+REQUIRED = ("namespace", "repository", "content", "memory_class", "tags", "idempotency_key")
 OPTIONAL = (
     "source_id",
     "subject",
@@ -122,7 +127,7 @@ ASSERTION = ("subject", "predicate", "object")
 
 
 class AgentWriteError(ValueError):
-    """The payload does not satisfy l9.agent_memory_write.v2."""
+    """The payload does not satisfy l9.agent_memory_write.v3."""
 
 
 def _string(value: Any, field: str, *, max_len: int = MAX_TEXT_FIELD) -> str:
@@ -169,6 +174,13 @@ def validate(payload: Any) -> dict[str, Any]:
         raise AgentWriteError(f"namespace {namespace!r} is not a repository namespace slug")
     if namespace in FORBIDDEN_NAMESPACES:
         raise AgentWriteError(f"namespace {namespace!r} is never a write target")
+
+    repository = _string(payload["repository"], "repository", max_len=140)
+    if not re.search(REPOSITORY_RE, repository):
+        raise AgentWriteError(
+            f"repository {repository!r} is not owner/name "
+            "(for example Quantum-L9/Cursor-Governance)"
+        )
 
     content = payload["content"]
     if not isinstance(content, str):
@@ -259,16 +271,24 @@ def validate(payload: Any) -> dict[str, Any]:
     return payload
 
 
-def fact_key(namespace: str, memory_class: str, content: str) -> str:
-    """The default idempotency key: the same fact in the same namespace is one record."""
+def fact_key(namespace: str, memory_class: str, content: str, repository: str | None = None) -> str:
+    """The default idempotency key: the same fact in the same namespace is one record.
+
+    Every repository shares the organization namespace (ADR-111), so the repository is part
+    of the fact's identity: one sentence about two repositories is two records.
+    """
     normalized = " ".join(content.split()).casefold()
-    digest = hashlib.sha256(f"{memory_class}\x1f{normalized}".encode()).hexdigest()[:16]
+    scope = f"{memory_class}\x1f{normalized}"
+    if repository:
+        scope = f"{repository.casefold()}\x1f{scope}"
+    digest = hashlib.sha256(scope.encode()).hexdigest()[:16]
     return f"agent:{namespace}:{digest}"
 
 
 def build(
     *,
     namespace: str,
+    repository: str,
     memory_class: str,
     content: str,
     agent_id: str,
@@ -292,12 +312,15 @@ def build(
     content = " ".join(str(content).split())
     topics = [t for t in tags if t != f"agent:{agent_id}"]
     all_tags = [f"agent:{agent_id}", *topics]
+    repository = str(repository).strip()
     payload: dict[str, Any] = {
         "namespace": namespace,
+        "repository": repository,
         "content": content,
         "memory_class": memory_class,
         "tags": list(dict.fromkeys(all_tags)),
-        "idempotency_key": idempotency_key or fact_key(namespace, memory_class, content),
+        "idempotency_key": idempotency_key
+        or fact_key(namespace, memory_class, content, repository),
     }
     if source_id:
         payload["source_id"] = source_id
@@ -324,6 +347,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     b = sub.add_parser("build", help="build a conforming payload and print tool + arguments")
     b.add_argument("--namespace", required=True, help="from `ops.memory.cli resolve`")
+    b.add_argument(
+        "--repository",
+        required=True,
+        help="owner/name this fact is about (provenance.repository, Memory ADR-111); "
+        "the `repository` field of `python -m ops.memory.cli resolve`",
+    )
     b.add_argument(
         "--class",
         dest="memory_class",
@@ -359,6 +388,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             payload = build(
                 namespace=args.namespace,
+                repository=args.repository,
                 memory_class=args.memory_class,
                 content=args.content,
                 agent_id=args.agent_id,

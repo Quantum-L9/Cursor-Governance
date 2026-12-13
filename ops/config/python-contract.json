@@ -293,7 +293,8 @@
           "argv": [
             "environment/program-execution/conformance",
             "environment/program-execution/scripts/tests",
-            "environment/program-execution/tests"
+            "environment/program-execution/tests",
+            "tests/environment/program_execution"
           ]
         },
         "ci": {
@@ -301,6 +302,7 @@
             "environment/program-execution/conformance",
             "environment/program-execution/scripts/tests",
             "environment/program-execution/tests",
+            "tests/environment/program_execution",
             "-n",
             "auto",
             "--dist",

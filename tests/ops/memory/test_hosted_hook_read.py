@@ -309,7 +309,7 @@ def _authorization_error(endpoint: FakeHosted) -> None:
 
 @pytest.mark.usefixtures("hosted_env")
 @pytest.mark.parametrize("operation", ["hydrate", "search"])
-def test_a_minus_32010_is_not_ok_with_the_server_message_and_no_fallback(
+def test_a_minus_32010_is_unauthorized_namespace_with_the_server_message_and_no_fallback(
     bound, fake_cli, endpoint: FakeHosted, tmp_path: Path, operation: str
 ) -> None:
     _authorization_error(endpoint)
@@ -319,7 +319,7 @@ def test_a_minus_32010_is_not_ok_with_the_server_message_and_no_fallback(
     reader = _hydrate if operation == "hydrate" else _search
     outcome = reader(client, tmp_path)
     assert not outcome.ok
-    assert outcome.status is OutcomeStatus.REJECTED
+    assert outcome.status is OutcomeStatus.UNAUTHORIZED_NAMESPACE
     assert "-32010" in (outcome.error or "")
     assert "may not read 'other-namespace'" in (outcome.error or "")
     assert outcome.integration_receipt["transport"] == hht.TRANSPORT

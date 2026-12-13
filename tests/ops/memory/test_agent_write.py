@@ -11,7 +11,8 @@ from ops.memory import agent_write as aw
 
 def _build(**extra: object) -> dict:
     args = {
-        "namespace": "cursor-governance",
+        "namespace": "quantum-l9",
+        "repository": "Quantum-L9/Cursor-Governance",
         "memory_class": "lesson",
         "content": "  Stop hooks gate on usable_receipt,\tnot fresh_receipt  ",
         "agent_id": "claude-code",
@@ -26,11 +27,12 @@ def test_build_maps_aliases_collapses_whitespace_and_stamps_agent_and_key() -> N
     assert payload["memory_class"] == "procedural"
     assert payload["content"] == "Stop hooks gate on usable_receipt, not fresh_receipt"
     assert payload["tags"] == ["agent:claude-code", "hooks"]
-    assert payload["idempotency_key"].startswith("agent:cursor-governance:")
+    assert payload["repository"] == "Quantum-L9/Cursor-Governance"
+    assert payload["idempotency_key"].startswith("agent:quantum-l9:")
 
 
 #: Provenance the memory server stamps (l9-graphite-memory 3.2.0): a caller never
-#: sends one, and the v2 builder refuses one rather than stripping it.
+#: sends one, and the builder refuses one rather than stripping it.
 RESERVED = [
     "surface:claude-code-web",
     "hook-surface:cursor-session-end",
@@ -113,6 +115,8 @@ def test_the_cli_prints_tool_and_arguments(
     code = aw.main(
         [
             "build",
+            "--repository",
+            "Quantum-L9/Cursor-Governance",
             "--namespace",
             "cursor-governance",
             "--class",
@@ -139,7 +143,7 @@ def test_the_cli_refuses_loudly(capsys: pytest.CaptureFixture[str], tmp_path) ->
     bad = tmp_path / "p.json"
     bad.write_text(json.dumps({"arguments": {"namespace": "main", "content": "x"}}))
     assert aw.main(["validate", str(bad)]) == 1
-    assert "REFUSED (l9.agent_memory_write.v2)" in capsys.readouterr().err
+    assert "REFUSED (l9.agent_memory_write.v3)" in capsys.readouterr().err
 
 
 def test_the_module_does_no_memory_io() -> None:
@@ -178,6 +182,8 @@ def test_the_cli_refuses_an_agent_id_that_is_not_this_process(
     code = aw.main(
         [
             "build",
+            "--repository",
+            "Quantum-L9/Cursor-Governance",
             "--namespace",
             "cursor-governance",
             "--class",
@@ -211,6 +217,8 @@ def test_the_cli_refuses_a_caller_surface_tag(
     code = aw.main(
         [
             "build",
+            "--repository",
+            "Quantum-L9/Cursor-Governance",
             "--namespace",
             "cursor-governance",
             "--class",

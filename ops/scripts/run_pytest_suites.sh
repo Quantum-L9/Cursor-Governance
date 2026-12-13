@@ -74,11 +74,19 @@ fi
 # nightly `make test`) is the unscoped full suite. --profile local runs it
 # serially and exceeds the runner's per-suite timeout, so select the registry's
 # ci profile (declared xdist), as the native nightly in l9-lint-test.yml does.
-# pull_request, merge_group and push keep --profile local (issue #1162).
+#
+# merge_group joins them (2026-12-13). Core's required check runs the bounded
+# `make test-fast` there (issue #1162), but its scope fail-safe escalates to
+# `make test` when no test names a changed file. That call is the unscoped
+# whole suite by Core's own decision; serially it reached 78% at the 1800 s
+# suite timeout and every such queue entry was ejected (exit 124; runs
+# 49084146044, 49078454892, 49090037314). The ci profile runs the same suites
+# in parallel, so the escalated suite keeps its full coverage and finishes.
+# pull_request keeps its changed-file scope and push keeps --profile local.
 profile=local
 if [[ "$scope_rc" -eq 1 && "${GITHUB_ACTIONS:-}" == "true" ]]; then
   case "${GITHUB_EVENT_NAME:-}" in
-    schedule | workflow_dispatch) profile=ci ;;
+    schedule | workflow_dispatch | merge_group) profile=ci ;;
   esac
 fi
 if [[ -x "$ROOT/.venv/bin/python" ]] && "$ROOT/.venv/bin/python" -c 'import pytest' 2>/dev/null; then

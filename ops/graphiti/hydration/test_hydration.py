@@ -539,7 +539,15 @@ def test_orchestrator_opens_latch_before_graphiti_enabled() -> None:
 
 
 def test_orchestrator_session_start_reads_no_memory_records() -> None:
-    """M02: Cursor sessionStart makes one health call and no read."""
+    """M02, as amended by CANONICAL_LAW §8.22 (MEMORY_ON_V1, 2026-12-11).
+
+    Cursor sessionStart makes one health call and then exactly ONE bounded
+    canonical hydrate (cursor-session-start envelope: 40 records, 2000 tokens).
+    §8.22 supersedes §8.9 item 1's health-only sessionStart for Cursor, so the
+    former "no hydrate" assertion is replaced by this bounded-hydrate contract
+    (CIR-L6). Every other read stays forbidden: no packet compile, no search,
+    no conflicts call.
+    """
     text = (ROOT / "ops" / "hooks" / "session_start_memory_orchestrator.sh").read_text(
         encoding="utf-8"
     )
@@ -547,12 +555,17 @@ def test_orchestrator_session_start_reads_no_memory_records() -> None:
     for forbidden in (
         "cli compile",
         "compile_session_packet",
-        "canonical_hydrate",
         '"hydrate"',
         '"search"',
         '"conflicts"',
     ):
         assert forbidden not in text, forbidden
+    # MEMORY_ON_V1: one bounded hydrate through canonical_hydrate, after health.
+    assert text.count("canonical_hydrate(") == 1
+    assert 'surface="cursor-session-start"' in text
+    assert "max_records=40" in text
+    assert "token_budget=2000" in text
+    assert text.index('"health"') < text.index("canonical_hydrate(")
     # Session identity, open latch and code-graph diagnostics are preserved.
     for kept in ("resolve_or_create_session_id", "cli open", "code-graph-health.sh"):
         assert kept in text, kept

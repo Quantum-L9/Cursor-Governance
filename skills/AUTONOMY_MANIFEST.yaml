@@ -79,7 +79,7 @@ tiers:
     use_when: writing or running Python tests under uv — red-green-refactor, vertical slicing, or uv project setup
   explicit_only:
   - skill: l9-plan
-    reason: Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) — renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged — and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; a campaign runs only on the operator's own words and its broad planning description would hijack l9-plan-simple routing — user-invoked only
+    reason: Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) — renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged — and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; explicit /l9-plan only, never ambient routing. Any agent instructed to use Program Execution may invoke an already planned campaign (CL16); that invocation does not authorize planning, mutation, or publication. The broad planning description would hijack l9-plan-simple routing — user-invoked only
   - skill: l9-forge
     reason: zero-pause batch execution
   - skill: l9-end-session

@@ -84,6 +84,8 @@ from ops.memory import auth0_native_oauth as oauth  # noqa: E402
 GRANTS_NAME = "L9_MEMORY_OAUTH_GRANTS_JSON"
 ACTORS_NAME = "L9_MEMORY_OAUTH_ACTORS_JSON"
 TOKEN = "@l9-repositories"
+ORG_NAMESPACE = "quantum-l9"
+DESIRED = (ORG_NAMESPACE, TOKEN)
 DERIVED_FIELDS = ("read_namespaces", "write_namespaces")
 #: First release carrying ADR-107 (derived token) and ADR-108 (hook principal).
 MIN_DERIVED_RELEASE = (3, 1, 0)
@@ -141,8 +143,8 @@ def derive(
 ) -> tuple[list[str], list[str]]:
     """``(desired, extras)`` for one grant field."""
 
-    extras = [ns for ns in current if ns != TOKEN and ns not in covered]
-    return [TOKEN, *(extras if keep_extra else [])], extras
+    extras = [ns for ns in current if ns not in DESIRED and ns not in covered]
+    return [*DESIRED, *(extras if keep_extra else [])], extras
 
 
 @dataclass

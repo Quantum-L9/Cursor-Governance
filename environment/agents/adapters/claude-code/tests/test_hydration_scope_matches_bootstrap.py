@@ -91,7 +91,12 @@ def test_bootstrap_reports_exactly_the_hydrated_roots(
     hydrated = [str(root) for root in prefetch._hydration_selection(container).selected]
     reported = nc.resolve_workspace_namespaces(container, cap=2)
     assert [root for root, _ in reported.namespaces] == hydrated
-    assert [ns for _, ns in reported.namespaces] == ["cursor-governance", "l9-ci-core"]
+    # Every repository shares the organization namespace (ADR-111): the repository tells them apart.
+    assert {ns for _, ns in reported.namespaces} == {nc.ORG_NAMESPACE}
+    assert [repo for _, repo in reported.repositories] == [
+        "Quantum-L9/Cursor-Governance",
+        "Quantum-L9/l9-ci-core",
+    ]
 
 
 def test_the_hydration_cap_is_the_shared_default_and_not_six() -> None:

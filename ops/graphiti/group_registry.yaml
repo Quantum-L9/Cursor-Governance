@@ -11,10 +11,10 @@
 # at stage C11; identity confidence is a warning, never authorization.
 schema_version: 3
 classification: namespace_request_hints
-# Namespaces Cursor requests as read fan-in beside its own repository namespace.
-# The canonical shared namespace is memory's configured workspace namespace;
-# memory authorizes or refuses the fan-in, Cursor only asks.
-shared_read_namespaces: [l9-workspace]
+# Retired by Memory ADR-111 (organization namespace): the shared fan-in is no longer requested.
+# Agent and hook memory is one org namespace (quantum-l9); repositories are told apart by
+# provenance.repository, so there is nothing to fan in.
+shared_read_namespaces: []
 # Legacy Graphiti provider group. Consulted only by the legacy resolver until
 # stage C11; never a canonical read or write request.
 workspace_group: igor-workspace
