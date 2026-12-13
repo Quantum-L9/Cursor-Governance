@@ -4096,11 +4096,11 @@ def _run(args: argparse.Namespace) -> int:
         if json_out:
             _emit(verdict)
         elif verdict["ready"]:
-            pending = verdict.get("pending_bindings") or []
+            binds = verdict.get("pending_bindings") or []
             print(
                 f"READY {args.repo}#{args.pr}@{verdict['head']}: audit PASS and required CI green"
                 f"; audit_evidence: {verdict.get('audit_evidence', 'unknown')}"
-                + (f"; pending_bindings: {', '.join(pending)}" if pending else "")
+                + (f"; pending_bindings: {', '.join(binds)}" if binds else "")
             )
         else:
             print(
