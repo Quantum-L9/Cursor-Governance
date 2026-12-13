@@ -69,10 +69,10 @@ GOV_PY="${GOV_PY:-$PWD/.venv/bin/python}"
 Then, in **one** assistant message, launch one background Task per assignment
 using its `cursor.managed_task_type` and `prompt` (profile caps). `--record`
 must write `.l9/pr/assignments/` before launch. Serializing independent ready
-lanes is a protocol violation. Main agent afterwards: poll every PR in
-`first_wave.poll` (15s snapshots) and launch `--kind merge` the moment
-`hold_merge` is false and `merge_now` grows. Never `AwaitShell` on a lane. A watcher report does not
-waive remediator poll duty.
+lanes is a protocol violation. Main agent afterwards: one status read of
+each PR in `first_wave.poll`, continue independent work, and launch `--kind merge` the moment
+`hold_merge` is false for that PR and `merge_now` grows. Never `AwaitShell` on a lane. A watcher report does not
+waive ownership of the terminal result. One observation owner per wait condition.
 
 Each lane works on its own worktree for its own branch (`git worktree list`
 first; `worktree_add_wired.sh` only when none holds the branch). Two lanes

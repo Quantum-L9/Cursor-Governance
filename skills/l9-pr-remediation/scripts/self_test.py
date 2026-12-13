@@ -79,7 +79,7 @@ def _forbid(text: str, needle: str, where: str) -> None:
 
 
 def test_frontmatter_and_map() -> None:
-    _need(SKILL, "version: 5.12.0", "SKILL.md")
+    _need(SKILL, "version: 5.14.0", "SKILL.md")
     _need(SKILL, "tier: exemplary", "SKILL.md")
     _need(SKILL, "disable-model-invocation: true", "SKILL.md")
     match = re.search(r"^description: (.+)$", SKILL, re.M)
@@ -256,7 +256,11 @@ def test_fleet_and_waves() -> None:
     _need(SKILL, "wave_launch: merge_now_plus_remediate", "SKILL.md")
     _need(SKILL, "result_acceptance: pr_fleet.py accept", "SKILL.md")
     _need(SKILL, "in **one** message", "SKILL.md")
-    _need(SKILL, "polls every PR", "SKILL.md")
+    _need(SKILL, "one status read", "SKILL.md")
+    _need(SKILL, "owns the terminal result", "SKILL.md")
+    _need(SKILL, "One census per unchanged cohort", "SKILL.md")
+    _forbid(SKILL, "15s snapshots", "SKILL.md")
+    _forbid(SKILL, "polls every PR", "SKILL.md")
     _need(SKILL, "Results are documents, not sentences", "SKILL.md")
     _need(SKILL, "l9.cursor-subagent.result.v1", "SKILL.md")
     _need(REFS["run-contract.md"], "P_fleet", "run-contract.md")
