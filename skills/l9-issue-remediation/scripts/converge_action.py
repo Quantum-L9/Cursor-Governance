@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Choose the next Converge action after verification.
+
+Returns the required next step and does not mutate GitHub.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+CODEBASEISH = frozenset({"CODEBASE", "CROSS_REPO"})
+HUMANISH = frozenset({"HUMAN", "EXTERNAL", "ARCHITECTURE"})
+
+
+DRAINED = frozenset({"ask_human", "leave_standing", "leave_ci", "leave_contract"})
+
+
+def next_action(record: dict) -> str:
+    """Return the required next step for one verified issue or cluster."""
+    if record.get("verification_bound") is False:
+        return "report"
+    if record.get("standing") is True:
+        return "leave_standing"
+    ownership = str(record.get("ownership") or "").strip().upper()
+    verdict = str(record.get("verdict") or "").strip()
+    if ownership == "CI_PIPELINE":
+        return "leave_ci"
+    if record.get("architecture_hold") is True or record.get("architecture_reason"):
+        return "ask_human"
+    if record.get("contract_holds"):
+        return "leave_contract"
+    if ownership in HUMANISH:
+        return "ask_human"
+    if verdict == "already-fixed":
+        if (
+            record.get("qualifying_evidence") is True
+            and record.get("current_code_confirmed") is True
+        ):
+            return "close"
+        return "leave_open"
+    if verdict == "exists" and ownership in CODEBASEISH:
+        return "patch"
+    if verdict == "exists" and ownership in {"", "UNKNOWN"}:
+        return "classify"
+    if verdict in {"duplicate", "superseded", "not-reproducible", "does-not-exist"}:
+        if record.get("qualifying_evidence") is True:
+            return "close"
+        return "leave_open"
+    return "report"
+
+
+def converge_complete(
+    clusters: list[dict],
+    actions: dict | None = None,
+    *,
+    intent: str = "converge",
+    dry_run: bool = False,
+) -> dict:
+    """Mark a mutation run incomplete when automatable exists issues were only reported."""
+    if intent != "converge" or dry_run:
+        return {"complete": True, "status": "REPORT_ALLOWED", "exit_code": 0}
+    recorded = actions or {}
+    for cluster in clusters:
+        if not cluster.get("automatable"):
+            continue
+        cluster_id = str(cluster.get("id") or "")
+        done = recorded.get(cluster_id) or {}
+        action = str(cluster.get("next_action") or "")
+        if action in DRAINED:
+            continue
+        if action == "close" and not done.get("closed"):
+            return {
+                "complete": False,
+                "status": "INCOMPLETE_CONVERGE",
+                "cluster": cluster_id,
+                "exit_code": 2,
+            }
+        verdict = str(cluster.get("verdict") or "")
+        if verdict != "exists":
+            continue
+        if not (done.get("closed") or done.get("commit") or done.get("landed_pr")):
+            return {
+                "complete": False,
+                "status": "INCOMPLETE_CONVERGE",
+                "cluster": cluster_id,
+                "exit_code": 2,
+            }
+    return {"complete": True, "status": "COMPLETE", "exit_code": 0}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--record", help="JSON object for next_action")
+    parser.add_argument("--clusters", help="JSON list or {clusters: [...]} for completeness")
+    parser.add_argument("--actions", default="", help="JSON object of recorded cluster actions")
+    parser.add_argument("--intent", choices=["converge", "diagnose"], default="converge")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    if args.record:
+        payload = json.loads(Path(args.record).read_text(encoding="utf-8"))
+        print(json.dumps({"action": next_action(payload)}))
+        return 0
+    if not args.clusters:
+        raise SystemExit("BLOCKED: provide --record or --clusters")
+    loaded = json.loads(Path(args.clusters).read_text(encoding="utf-8"))
+    clusters = loaded.get("clusters") if isinstance(loaded, dict) else loaded
+    if not isinstance(clusters, list):
+        raise SystemExit("BLOCKED: clusters payload must be a list")
+    actions = {}
+    if args.actions:
+        actions = json.loads(Path(args.actions).read_text(encoding="utf-8"))
+    result = converge_complete(
+        [row for row in clusters if isinstance(row, dict)],
+        actions if isinstance(actions, dict) else {},
+        intent=args.intent,
+        dry_run=args.dry_run,
+    )
+    print(json.dumps(result))
+    return int(result.get("exit_code") or 0)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,113 @@
+{
+  "Quantum-L9/l9-meta-injector#185": {
+    "issue": "Quantum-L9/l9-meta-injector#185",
+    "verdict": "unresolved",
+    "inspected_paths": [
+      "src/repository_model.ts"
+    ],
+    "repair_requires_workflow_edit": false,
+    "owning_repo": "Quantum-L9/l9-meta-injector",
+    "owning_source_class": "source",
+    "tip_sha": "67fccdbd9542962e4b5eff50dd1a6ca8955e53dc",
+    "observed": {
+      "standing": true,
+      "path": "src/repository_model.ts"
+    },
+    "existing_paths": [
+      "src/repository_model.ts"
+    ]
+  },
+  "Quantum-L9/l9-meta-injector#186": {
+    "issue": "Quantum-L9/l9-meta-injector#186",
+    "verdict": "unresolved",
+    "inspected_paths": [
+      "src/repository_model.ts"
+    ],
+    "repair_requires_workflow_edit": false,
+    "owning_repo": "Quantum-L9/l9-meta-injector",
+    "owning_source_class": "source",
+    "tip_sha": "67fccdbd9542962e4b5eff50dd1a6ca8955e53dc",
+    "observed": {
+      "standing": true,
+      "path": "src/repository_model.ts"
+    },
+    "existing_paths": [
+      "src/repository_model.ts"
+    ]
+  },
+  "Quantum-L9/l9-meta-injector#218": {
+    "issue": "Quantum-L9/l9-meta-injector#218",
+    "verdict": "exists",
+    "inspected_paths": [
+      "src/repository_model.ts",
+      "src/extractors/codeowners.ts"
+    ],
+    "repair_requires_workflow_edit": false,
+    "owning_repo": "Quantum-L9/l9-meta-injector",
+    "owning_source_class": "source",
+    "defect_gone": false,
+    "tip_sha": "67fccdbd9542962e4b5eff50dd1a6ca8955e53dc",
+    "observed": {
+      "invariant": "owner_ids_are_never_promoted",
+      "decision": "M-ANS-MEM-02",
+      "adr": "ADR-082",
+      "held": "leave the entity held"
+    },
+    "existing_paths": [
+      "src/repository_model.ts",
+      "src/extractors/codeowners.ts"
+    ]
+  },
+  "Quantum-L9/l9-meta-injector#219": {
+    "issue": "Quantum-L9/l9-meta-injector#219",
+    "verdict": "exists",
+    "inspected_paths": [
+      "src/archive_execution.ts",
+      "src/archives.ts"
+    ],
+    "repair_requires_workflow_edit": false,
+    "owning_repo": "Quantum-L9/l9-meta-injector",
+    "owning_source_class": "source",
+    "tip_sha": "67fccdbd9542962e4b5eff50dd1a6ca8955e53dc",
+    "observed": {
+      "standing": true,
+      "counted": 82
+    },
+    "existing_paths": [
+      "src/archive_execution.ts",
+      "src/archives.ts"
+    ]
+  },
+  "Quantum-L9/l9-meta-injector#220": {
+    "issue": "Quantum-L9/l9-meta-injector#220",
+    "verdict": "exists",
+    "inspected_paths": [
+      "src/extractors/structured.ts",
+      "src/mutation_policy.ts"
+    ],
+    "repair_requires_workflow_edit": false,
+    "owning_repo": "Quantum-L9/l9-meta-injector",
+    "owning_source_class": "source",
+    "defect_gone": false,
+    "tip_sha": "67fccdbd9542962e4b5eff50dd1a6ca8955e53dc",
+    "observed": {
+      "M-1": {
+        "contract": "DEC-RC-093",
+        "contract_hold": true,
+        "skip": "[project.optional-dependencies]"
+      },
+      "M-2": {
+        "contract": "mutation_policy hard-skip .l9/",
+        "contract_hold": true
+      },
+      "M-3": {
+        "predicate": "T-5 D1/D2/D3 still open",
+        "workflow_run": "location evidence"
+      }
+    },
+    "existing_paths": [
+      "src/extractors/structured.ts",
+      "src/mutation_policy.ts"
+    ]
+  }
+}

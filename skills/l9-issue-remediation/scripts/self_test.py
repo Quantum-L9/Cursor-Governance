@@ -16,11 +16,25 @@ REFS = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "references").glo
 sys.path.insert(0, str(ROOT / "scripts"))
 import close_resolved_issue  # noqa: E402
 import cluster_rank  # noqa: E402
+import converge_action  # noqa: E402
 import issue_ingest  # noqa: E402
 import open_issues_gate  # noqa: E402
+import ownership  # noqa: E402
 import post_issue_comment  # noqa: E402
 import pr_landing  # noqa: E402
 import secret_redact  # noqa: E402
+
+TIP = "a" * 40
+
+
+def _confirmation(issue: str, sha: str = TIP) -> dict:
+    return {
+        "issue": issue,
+        "default_branch_sha": sha,
+        "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+        "defect_gone": True,
+        "observed": {"revision": "6fa635d", "version": "0.18.0"},
+    }
 
 
 def _fail(msg: str) -> None:
@@ -93,6 +107,8 @@ def test_close_gates() -> None:
         on_pr=None,
         issue="Quantum-L9/a#1",
         merged=True,
+        current_code_confirmation=_confirmation("Quantum-L9/a#1"),
+        observed_default_branch_sha=TIP,
     )
     if reason != "already-fixed":
         _fail(f"merged-PR close reason={reason!r}")
@@ -186,9 +202,30 @@ def test_close_gates() -> None:
 
 
 def test_cluster_rank_shared_cause_first() -> None:
+    shared = {
+        "verdict": "exists",
+        "inspected_paths": ["scripts/shared.py"],
+        "owning_repo": "Quantum-L9/a",
+        "repair_requires_workflow_edit": False,
+        "tip_sha": TIP,
+        "observed": {"path": "scripts/shared.py"},
+        "existing_paths": ["scripts/shared.py"],
+    }
     issues = [
-        _row(1, "CODEBASE", links=("Quantum-L9/b#2",), repo="Quantum-L9/a"),
-        _row(2, "CODEBASE", links=("Quantum-L9/a#1",), repo="Quantum-L9/b"),
+        _row(
+            1,
+            "CODEBASE",
+            links=("Quantum-L9/a#2",),
+            repo="Quantum-L9/a",
+            verification=dict(shared),
+        ),
+        _row(
+            2,
+            "CODEBASE",
+            links=("Quantum-L9/a#1",),
+            repo="Quantum-L9/a",
+            verification=dict(shared),
+        ),
         _row(9, "CODEBASE", repo="Quantum-L9/c", updated_at="2026-01-01T00:00:00Z"),
     ]
     clusters = cluster_rank.cluster_issues(issues)
@@ -199,7 +236,7 @@ def test_cluster_rank_shared_cause_first() -> None:
         _fail(
             f"shared-cause cluster should rank first among equal severity: {json.dumps(clusters)}"
         )
-    if set(top.get("issues") or []) != {"Quantum-L9/a#1", "Quantum-L9/b#2"}:
+    if set(top.get("issues") or []) != {"Quantum-L9/a#1", "Quantum-L9/a#2"}:
         _fail(f"top cluster issues unexpected: {top}")
 
 
@@ -332,7 +369,9 @@ def test_skill_defaults() -> None:
         "human-blocker-mcq.md",
         "pr-landing.md",
         "close_resolved_issue.py",
-        "version: 1.4.1",
+        "version: 1.7.0",
+        "converge_action.py",
+        "converge_run.py",
     ):
         if needle not in SKILL:
             _fail(f"SKILL.md missing required string: {needle!r}")
@@ -381,7 +420,7 @@ def test_counterexamples() -> None:
             _row(2, "EXTERNAL", repo="Quantum-L9/b"),
         ]
     )
-    if linked[0]["automatable"]:
+    if any(cluster["automatable"] for cluster in linked):
         _fail("linked HUMAN and EXTERNAL issues across repositories must not be automatable")
 
     ranked = cluster_rank.cluster_issues(
@@ -446,7 +485,8 @@ def test_extra_cases() -> None:
             _row(2, "CODEBASE"),
         ]
     )
-    if mixed[0]["automatable"] or mixed[0]["ownership"] != "HUMAN":
+    human = next(cluster for cluster in mixed if cluster["ownership"] == "HUMAN")
+    if human["automatable"]:
         _fail(f"mixed HUMAN plus CODEBASE must stay non-automatable: {mixed}")
 
     ingested = issue_ingest.ingest_rows(
@@ -484,6 +524,126 @@ def test_extra_cases() -> None:
         _fail("identity match must stay in the same repository")
 
 
+def test_activation_cases() -> None:
+    unlabeled = {
+        "id": "Quantum-L9/a#82",
+        "repo": "Quantum-L9/a",
+        "title": "Factory semantic-compiler pin cannot reproduce locks",
+        "body": "scripts/birth-runner/semantic-compiler.pin.json admits one engine",
+        "labels": [],
+        "ownership": "UNKNOWN",
+        "severity": "low",
+        "linked_issues": [],
+        "updated_at": "2026-08-01T00:00:00Z",
+        "verification": {
+            "verdict": "already-fixed",
+            "issue": "Quantum-L9/a#82",
+            "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+            "repair_requires_workflow_edit": False,
+            "owning_repo": "Quantum-L9/a",
+            "defect_gone": True,
+            "tip_sha": TIP,
+            "observed": {"revision": "6fa635d"},
+            "existing_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+        },
+    }
+    clusters = cluster_rank.cluster_issues([unlabeled])
+    if unlabeled["ownership"] != "CODEBASE" or not clusters[0]["automatable"]:
+        _fail(f"unlabeled source bug must become automatable after verification: {unlabeled}")
+
+    workflow = {
+        "id": "Quantum-L9/a#83",
+        "repo": "Quantum-L9/a",
+        "title": "engine-resolved target binding",
+        "body": (
+            "see .github/workflows/repo-birth-dispatch.yml and "
+            "scripts/birth-runner/product_resolution.py"
+        ),
+        "labels": [],
+        "ownership": "CI_PIPELINE",
+        "severity": "low",
+        "linked_issues": [],
+        "updated_at": "2026-08-01T00:00:00Z",
+        "verification": {
+            "verdict": "already-fixed",
+            "issue": "Quantum-L9/a#83",
+            "inspected_paths": ["scripts/birth-runner/product_resolution.py"],
+            "repair_requires_workflow_edit": False,
+            "owning_repo": "Quantum-L9/a",
+            "defect_gone": True,
+            "tip_sha": TIP,
+            "observed": {"path": "scripts/birth-runner/product_resolution.py"},
+            "existing_paths": ["scripts/birth-runner/product_resolution.py"],
+        },
+    }
+    workflow_clusters = cluster_rank.cluster_issues([workflow])
+    if workflow["ownership"] != "CODEBASE" or not workflow_clusters[0]["automatable"]:
+        _fail(f"workflow mention with a source defect must stay CODEBASE: {workflow}")
+
+    ci_edit = dict(workflow)
+    ci_edit["id"] = "Quantum-L9/a#90"
+    ci_edit["verification"] = {
+        "verdict": "exists",
+        "issue": "Quantum-L9/a#90",
+        "inspected_paths": [".github/workflows/ci.yml"],
+        "repair_requires_workflow_edit": True,
+        "owning_repo": "Quantum-L9/a",
+        "tip_sha": TIP,
+        "observed": {"path": ".github/workflows/ci.yml"},
+        "existing_paths": [".github/workflows/ci.yml"],
+    }
+    ci_clusters = cluster_rank.cluster_issues([ci_edit])
+    if ci_edit["ownership"] != "CI_PIPELINE" or ci_clusters[0]["automatable"]:
+        _fail("a repair that must edit workflows must stay CI_PIPELINE")
+
+    named = close_resolved_issue.validate_close(
+        ownership="CODEBASE",
+        status="fixed",
+        reason="already-fixed",
+        merged_pr="merged pull request Fixes #82 Quantum-L9/a#82",
+        commit=None,
+        proof=None,
+        on_pr=None,
+        issue="Quantum-L9/a#82",
+        merged=True,
+        current_code_confirmation=_confirmation("Quantum-L9/a#82"),
+        observed_default_branch_sha=TIP,
+    )
+    if named != "already-fixed":
+        _fail("merged PR that addresses the issue with confirmation must close")
+
+    if (
+        converge_action.next_action(
+            {
+                "verdict": "exists",
+                "ownership": "CODEBASE",
+                "automatable": True,
+            }
+        )
+        != "patch"
+    ):
+        _fail("exists codebase issue must patch")
+    incomplete = converge_action.converge_complete(
+        [{"id": "cluster-1", "automatable": True, "verdict": "exists"}],
+        {},
+    )
+    if incomplete.get("status") != "INCOMPLETE_CONVERGE":
+        _fail("report-only automatable exists issues must be incomplete")
+
+
+def test_stale_pack_is_refused() -> None:
+    ownership.refuse_stale_pack(ROOT / "SKILL.md")
+    with tempfile.TemporaryDirectory() as tmp:
+        stale = Path(tmp) / "SKILL.md"
+        stale.write_text("version: 1.6.0\n", encoding="utf-8")
+        try:
+            ownership.refuse_stale_pack(stale)
+            _fail("stale pack version 1.6.0 must be refused")
+        except SystemExit as exc:
+            if "stale pack" not in str(exc):
+                _fail(f"unexpected stale pack refusal: {exc}")
+
+
 def main() -> int:
     test_close_gates()
     test_cluster_rank_shared_cause_first()
@@ -493,6 +653,8 @@ def main() -> int:
     test_skill_defaults()
     test_counterexamples()
     test_extra_cases()
+    test_activation_cases()
+    test_stale_pack_is_refused()
     print("PASS: l9-issue-remediation self_test")
     return 0
 

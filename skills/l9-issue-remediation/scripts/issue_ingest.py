@@ -27,6 +27,7 @@ REF_RE = re.compile(
     r"\b([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)\b|"
     r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/(\d+)"
 )
+SHORTHAND_RE = re.compile(r"(?<![A-Za-z0-9_./-])([A-Z][A-Za-z0-9_-]{1,20})#(\d+)\b")
 
 _GH_REPO_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
 
@@ -45,6 +46,12 @@ _CREDENTIAL_EXPOSURE = re.compile(
 
 PAGE_SIZE_DEFAULT = 100
 PAGE_GUARD = 200
+GITHUB_PAGE_MAX = 100
+
+
+def effective_page_size(per_page: int) -> int:
+    """GitHub list endpoints return at most 100 rows, even when a larger size is requested."""
+    return min(max(int(per_page), 1), GITHUB_PAGE_MAX)
 
 
 def _validated_repo(value: str) -> str:
@@ -79,6 +86,22 @@ def _gh_json(args: list[str]) -> object:
         return json.loads(raw)
     except json.JSONDecodeError as exc:
         raise SystemExit(f"BLOCKED: gh returned non-JSON: {exc}") from exc
+
+
+def _extract_unresolved_refs(body: str) -> list[str]:
+    """Record shorthand references that do not name owner/repo."""
+    text = body or ""
+    resolved_numbers = {item.rsplit("#", 1)[-1] for item in _extract_links(text)}
+    refs: list[str] = []
+    seen: set[str] = set()
+    for match in SHORTHAND_RE.finditer(text):
+        token = match.group(0)
+        if match.group(2) in resolved_numbers and "/" in text:
+            continue
+        if token not in seen:
+            seen.add(token)
+            refs.append(token)
+    return refs
 
 
 def _extract_links(body: str) -> list[str]:
@@ -146,6 +169,35 @@ def _normalize_comment(row: dict) -> dict:
     }
 
 
+_OBS_OWNER_REPO = re.compile(r"\bQuantum-L9/([A-Za-z0-9_.-]+)\b")
+_OBS_BLOB = re.compile(r"https://github\.com/Quantum-L9/([A-Za-z0-9_.-]+)")
+_OBS_SLUG = re.compile(r"\b(l9-[a-z0-9-]+|Cursor-Governance)\b")
+
+
+def extract_observation_owners(text: str, own_repo: str = "") -> list[str]:
+    """Record other repositories named by a plan, report, or rule citation."""
+    found: list[str] = []
+    seen: set[str] = set()
+    own = own_repo.strip().lower()
+
+    def _add(name: str) -> None:
+        repo = name if "/" in name else f"Quantum-L9/{name}"
+        key = repo.lower()
+        if not name or key == own or key in seen:
+            return
+        seen.add(key)
+        found.append(repo)
+
+    blob = text or ""
+    for match in _OBS_OWNER_REPO.finditer(blob):
+        _add(f"Quantum-L9/{match.group(1)}")
+    for match in _OBS_BLOB.finditer(blob):
+        _add(f"Quantum-L9/{match.group(1)}")
+    for match in _OBS_SLUG.finditer(blob):
+        _add(match.group(1))
+    return found
+
+
 def _normalize(full_name: str, issue: dict, comments: list[dict] | None = None) -> dict:
     labels = _label_names(issue.get("labels"))
     title = _redact(str(issue.get("title") or ""))
@@ -163,12 +215,17 @@ def _normalize(full_name: str, issue: dict, comments: list[dict] | None = None) 
         "number": number,
         "title": title,
         "body_excerpt": body[:800],
+        "body_redacted": body,
         "labels": labels,
         "severity": severity,
         "credential_exposure": exposure,
         "url": issue.get("url") or issue.get("html_url"),
         "updated_at": issue.get("updatedAt") or issue.get("updated_at"),
         "linked_issues": _extract_links(f"{title}\n{body}\n{comment_blob}"),
+        "unresolved_refs": _extract_unresolved_refs(f"{title}\n{body}\n{comment_blob}"),
+        "observation_owners": extract_observation_owners(
+            f"{title}\n{body}\n{comment_blob}", full_name
+        ),
         "state": issue.get("state") or "OPEN",
         "comments": comment_rows,
         "comment_count": len(comment_rows),
@@ -187,6 +244,7 @@ def _api_pages(path: str, per_page: int) -> tuple[list[dict], bool, str | None]:
     """Page a GitHub list endpoint until a short or empty following page."""
     if path.startswith("-") or ".." in path:
         raise SystemExit("BLOCKED: unsafe api path")
+    per_page = effective_page_size(per_page)
     items: list[dict] = []
     page = 1
     complete = False
@@ -261,6 +319,101 @@ def _repos_from_fleet(path: Path) -> tuple[list[str], bool]:
     return out, fleet_complete
 
 
+def _parse_link(value: str) -> tuple[str, int] | None:
+    if "#" not in (value or ""):
+        return None
+    repo, number = value.rsplit("#", 1)
+    if not number.isdigit() or "/" not in repo:
+        return None
+    return repo, int(number)
+
+
+def _fetch_issue_row(full_name: str, number: int) -> dict:
+    payload = _gh_json(["api", f"repos/{full_name}/issues/{int(number)}"])
+    if not isinstance(payload, dict):
+        raise SystemExit(f"BLOCKED: linked issue lookup returned no issue for {full_name}#{number}")
+    return payload
+
+
+def fetch_linked_issues(
+    findings: list[dict],
+    *,
+    per_page: int = PAGE_SIZE_DEFAULT,
+    fetch_issue=None,
+    fetch_comments=None,
+) -> tuple[list[dict], list[str]]:
+    """Fetch one hop of linked Quantum-L9 issues before clustering."""
+    fetch_issue = fetch_issue or _fetch_issue_row
+    fetch_comments = fetch_comments or (
+        lambda repo, number: _fetch_comments(repo, number, per_page)
+    )
+    present = {str(row.get("id") or "").lower() for row in findings}
+    seen_prs: set[str] = set()
+    errors: list[str] = []
+    extras: list[dict] = []
+    seeds = list(findings)
+    for row in seeds:
+        linked_prs: list[str] = list(row.get("linked_pull_requests") or [])
+        for linked in row.get("linked_issues") or []:
+            parsed = _parse_link(str(linked))
+            if parsed is None:
+                continue
+            repo, number = parsed
+            owner = repo.split("/", 1)[0]
+            if owner != "Quantum-L9":
+                continue
+            issue_id = f"{repo}#{number}"
+            if issue_id.lower() in present:
+                if issue_id in seen_prs and issue_id not in linked_prs:
+                    linked_prs.append(issue_id)
+                continue
+            try:
+                payload = fetch_issue(repo, number)
+            except (SystemExit, OSError, ValueError) as exc:
+                errors.append(f"BLOCKED: linked issue fetch failed for {issue_id}: {exc}")
+                continue
+            if not isinstance(payload, dict):
+                errors.append(f"BLOCKED: linked issue fetch failed for {issue_id}")
+                continue
+            if payload.get("pull_request"):
+                if issue_id not in linked_prs:
+                    linked_prs.append(issue_id)
+                seen_prs.add(issue_id)
+                present.add(issue_id.lower())
+                continue
+            try:
+                fetched_comments = fetch_comments(repo, number)
+            except (SystemExit, OSError, ValueError) as exc:
+                fetched_comments = []
+                errors.append(f"BLOCKED: linked comments fetch failed for {issue_id}: {exc}")
+            comments_complete = True
+            comment_error = None
+            if isinstance(fetched_comments, tuple):
+                comments = fetched_comments[0] if fetched_comments else []
+                if len(fetched_comments) > 1:
+                    comments_complete = bool(fetched_comments[1])
+                if len(fetched_comments) > 2:
+                    comment_error = fetched_comments[2]
+            else:
+                comments = fetched_comments
+            if comment_error:
+                errors.append(str(comment_error))
+            if not comments_complete:
+                errors.append(f"BLOCKED: linked comments incomplete for {issue_id}")
+            normalized = _normalize(repo, payload, comments if isinstance(comments, list) else [])
+            state = str(normalized.get("state") or payload.get("state") or "OPEN").upper()
+            normalized["state"] = state
+            if state == "CLOSED":
+                normalized["open_mutation"] = False
+                normalized["cluster_context"] = True
+            extras.append(normalized)
+            present.add(issue_id.lower())
+        if linked_prs:
+            row["linked_pull_requests"] = linked_prs
+    findings.extend(extras)
+    return findings, errors
+
+
 def ingest_rows(
     full_name: str,
     rows: list[dict],
@@ -285,6 +438,7 @@ def page_complete(page_lengths: list[int], per_page: int) -> bool:
     """A count equal to the requested limit is incomplete until a later page is short."""
     if not page_lengths:
         return True
+    per_page = effective_page_size(per_page)
     if page_lengths[-1] == per_page:
         return False
     return page_lengths[-1] < per_page
@@ -296,6 +450,11 @@ def main() -> int:
     parser.add_argument("--repo", help="single owner/name")
     parser.add_argument("--limit-per-repo", type=int, default=PAGE_SIZE_DEFAULT)
     parser.add_argument("--output", default="issues.json")
+    parser.add_argument(
+        "--fetch-linked",
+        action="store_true",
+        help="fetch one hop of linked Quantum-L9 issues before clustering",
+    )
     args = parser.parse_args()
     if bool(args.fleet) == bool(args.repo):
         raise SystemExit("BLOCKED: provide exactly one of --fleet or --repo")
@@ -330,6 +489,12 @@ def main() -> int:
             errors.append(str(exc))
             complete = False
             continue
+
+    if args.fetch_linked:
+        findings, linked_errors = fetch_linked_issues(findings, per_page=args.limit_per_repo)
+        if linked_errors:
+            errors.extend(linked_errors)
+            complete = False
 
     sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     findings.sort(

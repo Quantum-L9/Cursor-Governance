@@ -1165,6 +1165,80 @@ fold them. Live pack: `skills/l9-issue-remediation` v1.4.0.
 - Diagnose closes only when those evidence rules pass. It never commits,
   pushes, or chains PR remediation.
 
+<!-- L9_ISSUE_REMEDIATE_CONVERGE_V3 -->
+## Issue remediation classifies after verification and closes named repairs (2026-12-12)
+
+This fragment supersedes only the keyword-only ownership implication and the
+closing-keyword requirement for already-fixed evidence in
+`L9_ISSUE_REMEDIATE_HANDOFF_V2`. Those paragraphs stay on disk (additive_only).
+Do not fold them. Live pack: `skills/l9-issue-remediation` v1.5.0.
+
+- After verification, a defect in source, tests, pins, or scripts whose fix
+  does not require a workflow edit is CODEBASE and enters the mutation queue.
+  A workflow path in the body stays location evidence unless the repair itself
+  must edit `.github/workflows/**`. Standing registries and nightly trackers
+  stay non-automatable.
+- An already-fixed issue closes when a merged PR or default-branch commit
+  names that issue and current-code confirmation bound to the current
+  default-branch tip shows the defect is gone. `Fixes #n` remains the landing
+  identity for a new fix PR. A nonempty string is not proof. An open PR is
+  not closure.
+- After verification, Converge closes or patches. A mutation run with
+  automatable `exists` issues and no close, commit, or landed PR is incomplete.
+
+<!-- L9_ISSUE_REMEDIATE_CONVERGE_V4 -->
+## Issue remediation runs the shared-defect Converge runner (2026-12-13)
+
+This fragment supersedes only the hand-assembled Converge steps and the
+link-only cluster rule implied by `L9_ISSUE_REMEDIATE_CONVERGE_V3`. Those
+paragraphs stay on disk (additive_only). Do not fold them. Live pack:
+`skills/l9-issue-remediation` v1.6.0.
+
+- Converge uses the pack whose `SKILL.md` version matches this contract.
+  Until `1.6.0` is on `main`, the command names the execution checkout.
+- After ingest with `--fetch-linked` and verification, run
+  `scripts/converge_run.py`. Default mode writes the action plan and does
+  not mutate GitHub. `--apply` may close only when the next action is close
+  and evidence plus confirmation were supplied. `--apply` does not patch.
+- Linked issues cluster only when they share one defect. A link alone does
+  not union them. Each member keeps its owning repository.
+- An already-fixed close requires observed facts, satisfied done criteria
+  when a hold condition is named, and inspected paths that exist at the
+  current tip. The close comment includes those facts.
+- An automatable already-fixed issue whose next action is close and that
+  was not closed is `INCOMPLETE_CONVERGE`.
+
+<!-- L9_ISSUE_REMEDIATE_META_INJECTOR_LESSONS_V1 -->
+## Issue remediation derives holds and binds verification (2026-12-13)
+
+This fragment supersedes only the planned-namespace closeout and the
+agent-supplied architecture flag implied by `L9_ISSUE_REMEDIATE_CONVERGE_V4`.
+Those paragraphs stay on disk (additive_only). Do not fold them. Live pack:
+`skills/l9-issue-remediation` v1.7.0.
+
+- Converge uses the pack whose `SKILL.md` version matches this contract.
+  Until `1.7.0` is on `main`, the command names the execution checkout.
+  A loaded pack whose version is not `1.7.0` is refused.
+- Ingest stores the full redacted body. Classification, candidate extraction,
+  standing-surface detection, hold derivation, and finding-unit split read
+  that body when present.
+- A verification record binds the issue, the inspected tip SHA, nonempty
+  observed facts, and inspected paths that exist at that tip. An unbound
+  record does not authorize patch, close, or hold derivation.
+- Architecture holds and contract holds are derived from verified evidence.
+  An agent architecture flag cannot create a hold. Architecture holds return
+  `ask_human`. Contract holds return `leave_contract`. Both stay
+  non-automatable.
+- An issue that names independent defects splits into finding units. The
+  parent stays open until every unit is resolved, held, or left as a
+  contract hold.
+- A mutation Converge checks completeness unless `--dry-run` is explicit or
+  the intent is diagnose.
+- Nightly candidates keep counted findings and omit advisory `lint/` notes.
+- Leave-standing issues are reported without a comment unless closed.
+- Memory closeout requires the write receipt and records `namespace_used`
+  from that receipt.
+
 <!-- L9_PLAN_AUDIT_ABSORBED_V1 -->
 ## `l9-plan-audit` absorbed into `l9-pipeline-audit` (2026-08-29)
 

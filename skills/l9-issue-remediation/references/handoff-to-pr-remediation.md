@@ -32,8 +32,17 @@ handoff-eligible.
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json --created-prs {n}
+  --intent converge --issues issues.json --created-prs {n} \
+  --corrective-prs corrective-prs.json
 ```
+
+`--corrective-prs` is the JSON list of corrective pull requests whose
+identities cover CODEBASE issues that stay open until the fix lands. Each
+row names the pull request repository, number, state, and the issue it
+fixes. Pass that file whenever a corrective pull request is still open or
+already merged and the covered issue remains open. `--created-prs` alone
+does not establish that coverage. Omit `--corrective-prs` only when no
+issue is awaiting that landing.
 
 - `chain: true` → invoke `/l9-pr-remediation` Converge on each owning repo
   that has the PRs this run created.

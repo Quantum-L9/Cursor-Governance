@@ -1,6 +1,6 @@
 ---
 name: l9-issue-remediation
-version: "1.1.0"
+version: "1.2.0"
 description: "Issue remediator Converge — drain open issues, land on PRs, close resolved with issue-bound evidence, chain /l9-pr-remediation for PRs this run created"
 before_chain: rules
 strict_mode: true
@@ -22,15 +22,20 @@ Same contract as bare `/issues`. Diagnose is `/issues diagnose` only.
 ## Contract
 
 1. Read `skills/l9-issue-remediation/SKILL.md` and follow **Converge**.
+   Use the pack whose `SKILL.md` version matches this contract. Until
+   `1.7.0` is on `main`, name the execution checkout that contains it.
+   Refuse a `1.3.0`, `1.5.0`, or `1.6.0` copy for this contract.
 2. Drain all automatable clusters, highest leverage first. Do not stop
-   between issues. Verify each issue is real
-   (`references/issue-verify.md`) before a patch; close verified resolved
-   defects with issue-bound evidence.
+   between issues. Fetch linked Quantum-L9 issues, verify each issue is real
+   (`references/issue-verify.md`) before a patch, and run
+   `scripts/converge_run.py` to classify after verification and cluster by
+   shared defect. Close verified resolved defects with issue-bound evidence.
 3. Land fixes on the matching open PR by exact same-repo issue identity, or
    a new PR against `origin/main`. Stack only when this fix depends on an
    unmerged parent. `make_pr: true` means the fix is on a GitHub PR.
-4. Close when evidence names the issue and the owning revision contains the
-   fix (`scripts/close_resolved_issue.py`). An open PR alone is not closure.
+4. Close an already-fixed issue when a merged PR or default-branch commit
+   names the issue and current-code confirmation shows the defect is gone
+   (`scripts/close_resolved_issue.py`). An open PR alone is not closure.
 5. When only HUMAN/ARCHITECTURE/EXTERNAL remain, ask a recommended
    multiple-choice (**A** first) and resume after the letter. Report
    leftovers; do not close them to force a handoff.

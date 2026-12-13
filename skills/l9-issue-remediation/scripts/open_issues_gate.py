@@ -26,6 +26,8 @@ def inventory_refusal(payload: object) -> str | None:
         return "inventory_errors"
     if payload.get("complete") is not True or payload.get("partial") is True:
         return "inventory_incomplete"
+    if not isinstance(payload.get("issues"), list):
+        return "inventory_incomplete"
     return None
 
 
@@ -116,13 +118,11 @@ def _count_from_issues_json(path: Path) -> tuple[int, dict]:
         refusal = inventory_refusal(payload)
         if refusal:
             raise SystemExit(f"BLOCKED: {refusal}")
-        if "open_issues" in payload:
-            return int(payload["open_issues"]), payload
-        if "issue_count" in payload:
-            return int(payload["issue_count"]), payload
-        issues = payload.get("issues") or []
+        issues = payload.get("issues")
         if isinstance(issues, list):
-            return len(issues), payload
+            return sum(
+                1 for row in issues if isinstance(row, dict) and _open_mutation_row(row)
+            ), payload
     if isinstance(payload, list):
         raise SystemExit("BLOCKED: inventory_incomplete")
     raise SystemExit("BLOCKED: cannot read open issue count from issues JSON")
@@ -149,6 +149,13 @@ def issue_covered_by_corrective_pr(issue: dict, prs: list[dict]) -> bool:
     return False
 
 
+def _open_mutation_row(row: dict) -> bool:
+    """Closed and context-only rows are not part of the open mutation queue."""
+    if row.get("open_mutation") is False or row.get("cluster_context") is True:
+        return False
+    return str(row.get("state") or "OPEN").upper() != "CLOSED"
+
+
 def automatable_issues_awaiting_landing(payload: dict, prs: list[dict]) -> bool:
     """True when every remaining automatable issue is covered by a corrective PR."""
     issues = payload.get("issues") or []
@@ -158,6 +165,8 @@ def automatable_issues_awaiting_landing(payload: dict, prs: list[dict]) -> bool:
     for row in issues:
         if not isinstance(row, dict):
             return False
+        if not _open_mutation_row(row):
+            continue
         ownership = str(row.get("ownership") or "UNKNOWN").upper()
         if ownership in LEFTOVER_CLASSES:
             continue
@@ -182,10 +191,33 @@ def leftover_only_from_payload(payload: dict) -> bool:
     issues = payload.get("issues") or []
     if not isinstance(issues, list) or not issues:
         return False
-    classes = {
-        str(row.get("ownership") or "UNKNOWN").upper() for row in issues if isinstance(row, dict)
-    }
-    return bool(classes) and classes <= LEFTOVER_CLASSES
+    saw = False
+    for row in issues:
+        if not isinstance(row, dict):
+            return False
+        if not _open_mutation_row(row):
+            continue
+        saw = True
+        if row.get("standing") is True:
+            continue
+        ownership = str(row.get("ownership") or "UNKNOWN").upper()
+        if row.get("ownership_source") != "verification" and ownership == "UNKNOWN":
+            return False
+        if ownership not in LEFTOVER_CLASSES:
+            return False
+    return saw
+
+
+def standing_leftovers(payload: dict) -> list[str]:
+    """Return standing issue ids that remain open leftovers."""
+    issues = payload.get("issues") or []
+    if not isinstance(issues, list):
+        return []
+    return [
+        str(row.get("id") or "")
+        for row in issues
+        if isinstance(row, dict) and row.get("standing") is True and row.get("id")
+    ]
 
 
 def main() -> int:
@@ -246,7 +278,7 @@ def main() -> int:
         return 2
     issues = payload.get("issues")
     if isinstance(issues, list):
-        count = len(issues)
+        count = sum(1 for row in issues if isinstance(row, dict) and _open_mutation_row(row))
     if args.open_issues is not None and args.open_issues != count:
         print(
             json.dumps(
@@ -264,6 +296,7 @@ def main() -> int:
     inventory_leftover = leftover_only_from_payload(payload)
     # An explicit leftover-only flag cannot override contradictory inventory evidence.
     leftover_only = inventory_leftover
+    standing = standing_leftovers(payload)
     corrective: list[dict] = []
     if args.corrective_prs:
         corrective_path = Path(args.corrective_prs)
@@ -301,6 +334,9 @@ def main() -> int:
         leftover_only=leftover_only,
         awaiting_landing=awaiting_landing,
     )
+    if standing:
+        decision["standing_leftovers"] = standing
+        decision["leftover_kind"] = "standing"
     print(json.dumps(decision))
     return 0 if decision["chain"] or decision["status"] == "DIAGNOSE_NO_CHAIN" else 2
 

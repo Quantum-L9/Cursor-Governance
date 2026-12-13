@@ -17,9 +17,12 @@ evidence qualifies → conditional session-ref**.
 
 ## 1. Memory breadcrumb
 
-Write through `ops.memory` / `l9-graphite-memory` (`memory.write_agent` or the
-package MCP) after **one** prefetch of the owning repository (the repo the
-issue lives in — not Cursor-Governance unless that is the owning repo).
+Write through `ops.memory` / `l9-graphite-memory` (`l9-memory write` or
+`memory.write_agent`) after **one** prefetch of the owning repository (the
+repo the issue lives in — not Cursor-Governance unless that is the owning
+repo). Closeout requires the write receipt and records `namespace_used` from
+that receipt. A missing receipt leaves memory closeout unwritten and reports
+the missing receipt.
 Do not restore `graphiti_memory_client.py`. Do not use
 `python -m ops.memory.cli write` as the model write path.
 
@@ -30,9 +33,18 @@ PICKUP|date=YYYY-MM-DD|task={what was unblocked}|files={paths}|next={resume acti
 ```
 
 If the write fails, report the failure. Still post issue comments. A failed
-memory write does not rewrite a verified resolution as unresolved.
+memory write does not rewrite a verified resolution as unresolved. The
+runner emits the pickup body and the owning repository. The memory write
+uses that owning repository namespace when the write is authorized.
+Otherwise it writes to the session namespace. The recorded namespace is the
+receipt namespace, not the planned namespace.
 
-## 2. Issue comment (required on every cluster issue)
+## 2. Issue comment (required on classified, held, closed, or patched issues)
+
+A `leave_standing` issue is reported and is not commented unless this run
+closed it. `--evidence-json` may carry `tip_sha`, `inspected_paths`,
+`observed`, `architecture_reason`, `contract_holds`, and `citations`,
+rendered as a structured evidence block after secret redaction.
 
 Use `scripts/post_issue_comment.py`. Body template:
 
@@ -45,7 +57,7 @@ Use `scripts/post_issue_comment.py`. Body template:
 **Change:** {commit_sha or PR url or "none — HUMAN/EXTERNAL"}
 **Unblocked for resume:** {next agent action in one line}
 **Remaining:** {none | HUMAN/EXTERNAL note}
-**Evidence:** {merged PR, commit, or disproof reference}
+**Evidence:** {merged PR or commit, tip SHA, inspected paths, observed facts}
 
 <!-- l9-issue-remediation: cluster={cluster_id}; cycle={N}; status={fixed|partial|blocked} -->
 ```
@@ -64,8 +76,10 @@ then re-read issue state). If the helper cannot post (missing User-Agent /
 token), close with `gh issue comment` then `gh issue close --reason completed`
 in the same turn, still with evidence in the comment.
 
-- Converge: close when a merged PR names the issue, or a default-branch commit
-  addresses the issue. `--on-pr` alone is never sufficient.
+- Converge: close an already-fixed issue when a merged PR or default-branch
+  commit names the issue and current-code confirmation bound to the current
+  default-branch tip shows the defect is gone. `--on-pr` alone is never
+  sufficient.
 - Diagnose: close already-resolved in the same turn only when the corrected
   evidence rules pass. Diagnose refuses a weak close.
 - HUMAN / EXTERNAL: refuse unless `--reason superseded|duplicate|already-fixed|not-reproducible|does-not-exist`
@@ -87,6 +101,11 @@ Path: repo-root `TODO.md`.
 ```
 
 - **If the file does not exist:** skip. Do not create `TODO.md`.
+- **If the file exists and this run already has a checkout of that
+  repository:** refresh the session-reference section.
+- **If the file exists and no such checkout is part of this run:** report
+  `todo_update_deferred` with the repository and path. Do not open a
+  TODO-only pull request.
 
 Idempotent: refresh the same heading body; do not spawn duplicate sections.
 A failed `TODO.md` update is reported and does not rewrite a verified

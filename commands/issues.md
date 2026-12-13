@@ -1,7 +1,7 @@
 ---
 name: issues
-version: "2.1.0"
-description: "Issues remediator — drain open issues, land on PRs, close resolved with issue-bound evidence, chain /l9-pr-remediation for PRs this run created"
+version: "2.3.0"
+description: "Issues remediator — run Converge through the shared-defect runner, close already-fixed issues with observed confirmation, and chain /l9-pr-remediation for PRs this run created"
 before_chain: rules
 strict_mode: true
 ---
@@ -26,30 +26,43 @@ Cursor: this command or the skill name; both load the same SSOT pack.
 ## Contract (Converge — default)
 
 1. Read `skills/l9-issue-remediation/SKILL.md` and follow **Converge**.
+   Use the pack whose `SKILL.md` version matches this contract. Until
+   `1.7.0` is on `main`, name the execution checkout that contains it.
+   Refuse a `1.3.0`, `1.5.0`, or `1.6.0` copy for this contract.
 2. Fleet default: all non-archived `Quantum-L9/*` via `scripts/fleet_discover.py`.
    Page until a short or empty following page. A partial inventory cannot look
    empty, CLEAN, or handoff-eligible.
 3. Drain **all** automatable clusters, highest leverage first
    (`scripts/cluster_rank.py`). Critical severity and credential exposure rank
    first. Do not stop between issues.
-4. Verify each issue is real (`references/issue-verify.md`) before a patch.
-   Close verified already-fixed, duplicate, superseded, and disproved defects.
-   Keep unreproducible failures under missing conditions open. Remediate only
-   `exists`.
+4. Fetch linked Quantum-L9 issues (`issue_ingest.py --fetch-linked`), then
+   verify each issue is real (`references/issue-verify.md`) before a patch.
+   Run `scripts/converge_run.py` to classify after verification, cluster
+   linked issues only when they share one defect, and choose the next action.
+   An unlabeled source, test, pin, or script defect becomes CODEBASE when the
+   repair does not edit workflows. Close verified already-fixed, duplicate,
+   superseded, and disproved defects. Keep unreproducible failures under
+   missing conditions open. Remediate only `exists`. After verification the
+   next action is close or patch.
 5. Land each fix on the matching open PR by exact same-repo issue identity,
    else a new PR against `origin/main`. Stack only when this fix depends on an
    unmerged parent (`PR_REMEDIATE=0 make pr`).
 6. Close resolved issues **in the same turn**
-   (`scripts/close_resolved_issue.py`) only when evidence names that issue and
-   the owning revision contains the fix. Do not close because a fix is only on
-   an open PR. `status=fixed` with qualifying evidence must not stay OPEN.
+   (`scripts/close_resolved_issue.py`). An already-fixed issue closes when a
+   merged PR or default-branch commit names that issue and current-code
+   confirmation bound to the current default-branch tip shows the defect is
+   gone. Do not close because a fix is only on an open PR. `status=fixed`
+   with qualifying evidence must not stay OPEN. A Converge mutation run with
+   automatable `exists` issues and no close, commit, or landed PR is
+   incomplete.
 7. HUMAN/ARCHITECTURE leftover → recommended-A multiple-choice, then resume.
    HUMAN/EXTERNAL/CI_PIPELINE leftovers stay open and reported.
 8. Invoke `/l9-pr-remediation` for PRs this run created:
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json --created-prs {n}
+  --intent converge --issues issues.json --created-prs {n} \
+  --corrective-prs corrective-prs.json
 ```
 
 Do not wait for every HUMAN/EXTERNAL/CI_PIPELINE issue to close. Report those

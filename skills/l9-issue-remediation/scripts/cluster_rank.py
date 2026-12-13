@@ -18,7 +18,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from ownership import classify_ownership  # noqa: E402
+from ownership import apply_verification, classify_ownership  # noqa: E402
 
 SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 NON_CODEBASE = frozenset({"UNKNOWN", "HUMAN", "EXTERNAL", "CI_PIPELINE"})
@@ -47,10 +47,66 @@ def _union(ids: dict[str, str], a: str, b: str) -> None:
 
 
 def _member_ownership(row: dict) -> str:
+    if row.get("standing") is True:
+        return "UNKNOWN"
     raw = str(row.get("ownership") or "").strip().upper()
     if raw:
         return raw
     return classify_ownership(row)
+
+
+def _is_closed(row: dict) -> bool:
+    return str(row.get("state") or "OPEN").upper() == "CLOSED"
+
+
+def _owning_repo(member: dict) -> str:
+    verification = member.get("verification")
+    if isinstance(verification, dict) and verification.get("owning_repo"):
+        return str(verification.get("owning_repo"))
+    if member.get("owning_repo"):
+        return str(member.get("owning_repo"))
+    return str(member.get("repo") or "")
+
+
+def _inspected_paths(member: dict) -> set[str]:
+    verification = member.get("verification")
+    if not isinstance(verification, dict):
+        return set()
+    return {str(path) for path in (verification.get("inspected_paths") or []) if str(path).strip()}
+
+
+def _defect_key(member: dict) -> str:
+    verification = member.get("verification")
+    if isinstance(verification, dict) and verification.get("defect_key"):
+        return str(verification.get("defect_key")).strip()
+    return str(member.get("defect_key") or "").strip()
+
+
+def shares_defect(left: dict, right: dict) -> bool:
+    """True when two open issues share one owning repository and one defect."""
+    owner = _owning_repo(left)
+    if not owner or owner != _owning_repo(right):
+        return False
+    left_key, right_key = _defect_key(left), _defect_key(right)
+    if left_key and left_key == right_key:
+        return True
+    left_paths, right_paths = _inspected_paths(left), _inspected_paths(right)
+    return bool(left_paths and right_paths and left_paths & right_paths)
+
+
+def _owner_repo(members: list[dict], repos: set[str]) -> str:
+    open_members = [member for member in members if not _is_closed(member)]
+    owners = [_owning_repo(member) for member in (open_members or members)]
+    unique = {owner for owner in owners if owner}
+    if len(unique) == 1:
+        return next(iter(unique))
+    if owners and owners[0]:
+        return owners[0]
+    for member in open_members or members:
+        repo = str(member.get("repo") or "")
+        if repo:
+            return repo
+    return sorted(repos)[0] if repos else ""
 
 
 def _has_disproof(row: dict) -> bool:
@@ -70,7 +126,27 @@ def stable_cluster_id(issue_ids: list[str]) -> str:
     return f"cluster-{digest}"
 
 
+def _held(member: dict) -> bool:
+    if member.get("architecture_hold") is True or member.get("architecture_reason"):
+        return True
+    holds = member.get("contract_holds")
+    return bool(holds)
+
+
 def _cluster_ownership(members: list[dict], repos: set[str]) -> tuple[str, bool]:
+    if any(member.get("standing") is True for member in members):
+        return "UNKNOWN", False
+    if members and all(_held(member) for member in members if not _is_closed(member)):
+        ownership = (
+            "CODEBASE"
+            if any(str(member.get("ownership") or "") == "CODEBASE" for member in members)
+            else "UNKNOWN"
+        )
+        return ownership, False
+    open_members = [member for member in members if not _is_closed(member)]
+    if not open_members:
+        return "UNKNOWN", False
+    members = open_members
     ownerships = [_member_ownership(m) for m in members]
     owned = set(ownerships)
 
@@ -100,9 +176,16 @@ def _cluster_ownership(members: list[dict], repos: set[str]) -> tuple[str, bool]
 def cluster_issues(issues: list[dict]) -> list[dict]:
     """Group by explicit links; rank critical/credential, then shared cause."""
     by_id: dict[str, dict] = {}
+    closed_rows: dict[str, dict] = {}
     for row in issues:
         issue_id = str(row.get("id") or "")
         if not issue_id:
+            continue
+        verification = row.get("verification")
+        if isinstance(verification, dict) and verification:
+            apply_verification(row, verification)
+        if _is_closed(row) or row.get("open_mutation") is False:
+            closed_rows[issue_id] = row
             continue
         by_id[issue_id] = row
 
@@ -110,7 +193,7 @@ def cluster_issues(issues: list[dict]) -> list[dict]:
     for issue_id, row in by_id.items():
         for linked in row.get("linked_issues") or []:
             other = str(linked)
-            if other in ids:
+            if other in ids and shares_defect(row, by_id[other]):
                 _union(ids, issue_id, other)
 
     groups: dict[str, list[dict]] = {}
@@ -124,6 +207,16 @@ def cluster_issues(issues: list[dict]) -> list[dict]:
         updated = [str(m.get("updated_at") or "") for m in members]
         ownership, automatable = _cluster_ownership(members, repos)
         issue_ids = [str(m["id"]) for m in members]
+        member_ids = set(issue_ids)
+        related: list[str] = []
+        context: list[str] = []
+        for member in members:
+            for linked in member.get("linked_issues") or []:
+                other = str(linked)
+                if other in closed_rows and other not in context:
+                    context.append(other)
+                elif other and other not in member_ids and other not in related:
+                    related.append(other)
         exposure = any(bool(m.get("credential_exposure")) for m in members)
         severity = next((k for k, v in SEV_RANK.items() if v == min(sevs)), "low")
         if exposure and severity != "critical":
@@ -135,19 +228,42 @@ def cluster_issues(issues: list[dict]) -> list[dict]:
                 "ownership": ownership,
                 "severity": severity,
                 "credential_exposure": exposure,
-                "root_cause": "shared-link" if len(members) > 1 else "single",
-                "owner_repo": sorted(repos)[0] if repos else "",
+                "root_cause": "shared-defect" if len(members) > 1 else "single",
+                "owner_repo": _owner_repo(members, repos),
+                "member_owners": sorted(
+                    {_owning_repo(member) for member in members if _owning_repo(member)}
+                ),
                 "issues": sorted(issue_ids),
+                "related_issues": sorted(related),
+                "context_issues": sorted(context),
                 "issue_count": len(members),
                 "repo_count": len(repos),
                 "oldest_updated": min(updated) if updated else "",
                 "automatable": automatable,
+                "standing": any(member.get("standing") is True for member in members),
+                "held": any(_held(member) for member in members),
+                "observation_owners": sorted(
+                    {
+                        str(owner)
+                        for member in members
+                        for owner in (member.get("observation_owners") or [])
+                        if str(owner).strip()
+                    }
+                ),
             }
         )
+
+    def _rank_class(cluster: dict) -> int:
+        if cluster.get("standing"):
+            return 3
+        if cluster.get("held") or cluster.get("automatable"):
+            return 1
+        return 2
 
     clusters.sort(
         key=lambda c: (
             0 if c["severity"] == "critical" or c.get("credential_exposure") else 1,
+            _rank_class(c),
             0 if int(c["issue_count"]) > 1 else 1,
             -int(c["repo_count"]),
             SEV_RANK.get(str(c["severity"]), 9),

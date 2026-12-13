@@ -16,7 +16,34 @@ Classify before any edit. Resolve ownership before automation. This skill
 repairs **codebase** defects at the **obvious owning repo** only.
 
 Unknown, HUMAN, EXTERNAL, and CI_PIPELINE are not automatable. Missing
-ownership stays UNKNOWN and is not edited.
+ownership stays UNKNOWN and is not edited until verification classifies it.
+
+After the live check, call `classify_after_verification` and write the
+result onto the issue row before clustering. A defect in source, tests,
+pins, or scripts whose fix does not require a workflow edit becomes
+CODEBASE, including an unlabeled issue that names `scripts/`, `tests/`,
+`src/`, a pin file, or a package manifest. A workflow path in the body is
+location evidence unless the repair itself must edit `.github/workflows/**`.
+Standing surfaces stay non-automatable: label `l9-cto-registry`, title
+`L9 CTO lane registry`, titles that start with `Nightly findings`, and body
+marker `<!-- l9-nightly-findings -->`. A nightly tracker stays standing and
+records counted source findings as `candidate_findings`. The runner does not
+close the tracker and does not open new GitHub issues.
+
+A workflow path in the body, a workflow `run:` invocation, or a GitHub
+Actions mention stays location evidence unless the repair itself must edit
+`.github/workflows/**`. A repair that only reads workflow files stays
+CODEBASE when the defect is in source, tests, pins, or scripts. A repair
+that must edit workflow files stays CI_PIPELINE and non-automatable.
+
+After bound verification, derive architecture holds and `contract_holds`
+from policy, invariant, recorded decision, and make-no-change evidence.
+Write `architecture_reason` with the cited identifier and the inspected
+paths. An agent architecture flag may confirm a derived hold and cannot
+create one. An architecture hold returns `ask_human`. A contract hold
+returns `leave_contract` when no architecture hold requires a human letter.
+Architecture and contract holds are non-automatable. Architecture approval
+stays human.
 
 ## CODEBASE
 
@@ -79,7 +106,11 @@ ownership is FALSE_POSITIVE and verify cannot emit one of those reasons.
 
 Ownership could not be resolved from labels, title, body, comments, or paths.
 
-**Action:** do not edit. Keep the cluster out of the mutation queue.
+**Action:** after verification, classify from the owning source. If the
+source shows a codebase defect, set CODEBASE and edit. If it cannot be
+edited, keep UNKNOWN, record `cannot_edit_reason`, and keep the cluster
+out of the mutation queue. Standing registries and nightly trackers stay
+UNKNOWN and non-automatable.
 
 ## Decision Test
 
