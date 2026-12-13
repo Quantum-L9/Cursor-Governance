@@ -852,7 +852,9 @@ def test_run_lists_every_owed_item_and_concludes_unresolved(bundle: Path) -> Non
     assert judgment["undispositioned"] == judgment["owed"]
     assert judgment["complete"] is False
     assert doc["conclusion"]["outcome"] == "UNRESOLVED"
-    assert doc["conclusion"]["blockers"] == [BIND_BLOCKER, *judgment["owed"]]
+    # CIR-L10 (operator CIR-D1 A): the pending Bind is reported, never a blocker by itself.
+    assert doc["conclusion"]["blockers"] == judgment["owed"]
+    assert doc["bind"]["canonical_authority"]["status"] == "PENDING"
 
 
 def test_evidence_binding_names_the_subject_and_every_file(bundle: Path) -> None:
@@ -955,12 +957,11 @@ def test_conclude_binds_a_complete_judgment_and_reads_the_source_only(
     assert doc["judgment"]["supplied"] is True
     assert doc["judgment"]["complete"] is True
     assert set(doc["judgment"]["dispositions"].values()) == {"PASS"}
-    # The Bind step is pending F-AUD-DCB, so a clean judgment is still not NO_FINDINGS.
-    assert doc["conclusion"] == {
-        "outcome": "UNRESOLVED",
-        "findings": [],
-        "blockers": [BIND_BLOCKER],
-    }
+    # CIR-L10 (operator CIR-D1 A): the pending F-AUD-DCB Bind no longer forces UNRESOLVED; it
+    # stays reported, named, in ``bind`` and ``pending_bindings``.
+    assert doc["conclusion"] == {"outcome": "NO_FINDINGS", "findings": [], "blockers": []}
+    assert doc["bind"]["canonical_authority"]["status"] == "PENDING"
+    assert swarm.pending_bindings(doc["bind"]) == [BIND_BLOCKER]
     assert "evidence/auditor-judgment.json" in doc["evidence_binding"]["files"]
     assert swarm.verify(out) == []
     summary = json.loads(done.stdout)
@@ -993,7 +994,37 @@ def test_unknown_and_undispositioned_items_stay_blockers(bundle: Path, tmp_path:
     assert judged["judgment"]["undispositioned"] == owed[1:]
     assert judged["judgment"]["complete"] is False
     assert judged["conclusion"]["outcome"] == "UNRESOLVED"
-    assert judged["conclusion"]["blockers"] == [BIND_BLOCKER, *owed[1:], owed[0]]
+    # Real Unknown and undispositioned work still blocks (CIR-L10 criterion 3).
+    assert judged["conclusion"]["blockers"] == [*owed[1:], owed[0]]
+
+
+def test_a_bundle_concluded_before_cir_l10_still_verifies(bundle: Path, tmp_path: Path) -> None:
+    """CIR-L10: a bundle a verdict already cites listed ``bind:F-AUD-DCB`` among its blockers.
+    It still verifies, so the change voids no published evidence; any other edit still fails."""
+    out = tmp_path / "judged"
+    assert _conclude(bundle, out, _judge_all(bundle)).returncode == 0
+    legacy = {"outcome": "UNRESOLVED", "findings": [], "blockers": [BIND_BLOCKER]}
+
+    def rebound(conclusion: dict) -> None:
+        # What the pre-CIR-L10 ``conclude`` wrote: that conclusion, bound into the digest.
+        def mutate(doc: dict) -> None:
+            doc["conclusion"] = conclusion
+            doc["evidence_binding"] = swarm.bind_evidence(out, doc)
+
+        _edit(out, mutate)
+
+    rebound(legacy)
+    assert swarm.verify(out) == []
+    rebound({**legacy, "blockers": []})
+    assert any("conclusion does not re-derive" in e for e in swarm.verify(out))
+
+
+def test_the_pending_bind_is_reported_never_assumed_bound() -> None:
+    """CIR-L10 criterion 3: the binding check stays, reported by name, never as bound."""
+    assert swarm.pending_bindings() == [BIND_BLOCKER]
+    bound = {"canonical_authority": {"status": "BOUND", "coordinate": "F-AUD-DCB"}}
+    assert swarm.pending_bindings(bound) == []
+    assert swarm.BIND["canonical_authority"]["status"] == "PENDING"
 
 
 @pytest.mark.parametrize(
