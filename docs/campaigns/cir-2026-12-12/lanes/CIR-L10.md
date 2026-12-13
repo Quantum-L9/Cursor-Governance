@@ -57,8 +57,24 @@ Base: `origin/main` @ `431e3db2`. Governing projection: `l9.projection/coding-ag
   - The `READY` line prints both.
   - No parameter of `ready_check` changed (`test_cto_fix_first` pins them).
 - **`SKILL.md`:** dated in-place amendments to lifecycle steps 1 and 7.
-- **`merge_policy.py`:** pending CTO answer (see below). The only edit would be dropping the
-  duplicate `SKILL_EVIDENCE_MISSING` refusal and amending its docstring.
+- **`merge_policy.py`** (footprint added by CTO ANSWER CIR-A35): the duplicate
+  `SKILL_EVIDENCE_MISSING` refusal in `evaluate` is deleted, and its docstring and the
+  `SKILL_EVIDENCE_*` comments are amended. Every record reaching it, a carried pure-merge PASS
+  included, came through `audit_verdict.verify`, which re-verifies any cited bundle.
+- **`references/swarm-auditor-profile.md`** and the `conclusion.description` in
+  **`schemas/swarm-audit.schema.json`** (CIR-A35): dated amendments, so the docs do not
+  contradict the law. The schema's `blockers` pattern is unchanged, because legacy bundles list
+  `bind:F-AUD-DCB`.
+
+## Footprint
+
+`docs/campaigns/cir-2026-12-12/lanes/CIR-L10.md`, `skills/l9-pr-audit/scripts/swarm_audit.py`,
+`ops/autonomy/audit_verdict.py`, `ops/autonomy/cto_campaign.py`, `skills/l9-pr-audit/SKILL.md`,
+`tests/skills/l9_pr_audit/test_swarm_auditor_profile.py`, `tests/ops/autonomy/test_audit_verdict.py`,
+`tests/ops/autonomy/test_ready_check_revision_bound.py`; added by CTO ANSWER CIR-A35:
+`ops/autonomy/merge_policy.py`, `tests/ops/autonomy/test_merge_policy.py`,
+`skills/l9-pr-audit/references/swarm-auditor-profile.md`,
+`skills/l9-pr-audit/schemas/swarm-audit.schema.json`.
 
 ## Acceptance criteria and evidence
 
@@ -72,13 +88,20 @@ Base: `origin/main` @ `431e3db2`. Governing projection: `l9.projection/coding-ag
 
 Full suite: NOT RUN (gate). Targeted runs only.
 
-## Known follow-ons outside the write paths (reported, not edited)
+## Superseded-rule tests rewritten (test defects: they encoded CTO REMEDIATE 1920)
 
-- `ops/autonomy/merge_policy.py` l.1543-1553 and `tests/ops/autonomy/test_merge_policy.py`
-  (`test_a_pass_resting_on_an_unresolved_bundle_is_not_met`,
-  `test_a_pure_merge_never_carries_a_parent_pass_without_evidence`): CTO-QUESTION, needed for
-  criterion 1.
-- `skills/l9-pr-audit/references/swarm-auditor-profile.md` (Conclusion section, Evidence binding
-  section) and `skills/l9-pr-audit/schemas/swarm-audit.schema.json` (`conclusion.description`)
-  still describe the superseded rule. The schema's `blockers` pattern still admits
-  `bind:F-AUD-DCB`, which legacy bundles need.
+`test_merge_policy.py`:
+- `test_enforce_refuses_a_pass_without_verified_skill_evidence` became
+  `test_enforce_accepts_a_bare_pass_and_refuses_an_unverified_bundle`.
+- `test_shipped_report_mode_reports_an_evidence_less_pass_and_does_not_block` became
+  `test_shipped_report_mode_has_nothing_to_report_for_an_evidence_less_pass`.
+- `test_a_pass_resting_on_an_unresolved_bundle_is_not_met` now uses an unjudged bundle, so the
+  blocker is real work, not the Bind. New: `test_a_pass_resting_on_a_fully_judged_bundle_is_met_with_the_bind_pending`.
+- `test_a_pass_without_a_bundle_is_never_met` became
+  `test_a_pass_without_a_bundle_is_met_as_auditor_judgment`.
+- `test_a_pure_merge_never_carries_a_parent_pass_without_evidence` became
+  `test_a_pure_merge_carries_a_parent_pass_with_or_without_a_bundle`.
+
+`test_audit_verdict.py`: the profile assertions in
+`test_the_profile_offers_no_unverified_evidence_reference` now follow the amended profile. Each
+rewrite keeps its original intent: a bad or unresolved cited bundle still refuses.

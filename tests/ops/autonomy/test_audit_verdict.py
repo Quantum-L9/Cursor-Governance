@@ -928,12 +928,14 @@ def test_citing_the_document_sha_instead_of_the_binding_digest_is_unverified(
 
 def test_the_profile_offers_no_unverified_evidence_reference() -> None:
     """Skill branch 4, profile half (CTO REMEDIATE 1920): swarm-auditor-profile.md offered
-    'or the document's sha256' as a verdict's evidence reference; only the binding digest on a
-    required Audit evidence: line is verified evidence."""
+    'or the document's sha256' as a verdict's evidence reference; only the binding digest on the
+    Audit evidence: line is verified evidence. CIR-L10: that line is required only when the
+    verdict rests on a bundle, and a bare PASS is never called verified."""
     profile = (REPO / "skills/l9-pr-audit/references/swarm-auditor-profile.md").read_text()
     assert "or the document's sha256" not in profile
     assert "**must** cite" in profile
-    assert "required `Audit evidence:` line" in profile
+    assert "required `Audit evidence:` line" not in profile
+    assert "auditor-judgment (bundle not provided)" in profile
 
 
 def test_a_fail_without_evidence_is_still_recorded() -> None:
