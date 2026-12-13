@@ -112,8 +112,8 @@ def test_apply_on_a_capable_service_writes_only_the_token_and_keeps_promote() ->
     provisioner, _ = make(fake, apply=True, live="3.1.0")
     assert provisioner.run() == prov.EXIT_OK
     written = json.loads(fake.store[prov.GRANTS_NAME])[SUBJECT]
-    assert written["read_namespaces"] == [prov.TOKEN]
-    assert written["write_namespaces"] == [prov.TOKEN]
+    assert written["read_namespaces"] == list(prov.DESIRED)
+    assert written["write_namespaces"] == list(prov.DESIRED)
     assert written["promote_namespaces"] == ["cursor-governance"]
 
 
@@ -141,11 +141,11 @@ def test_extras_stop_apply_until_a_decision_is_named() -> None:
     keep, _ = make(fake, apply=True, live="3.1.0", keep_extra=True)
     assert keep.run() == prov.EXIT_OK
     written = json.loads(fake.store[prov.GRANTS_NAME])[SUBJECT]
-    assert written["read_namespaces"] == [prov.TOKEN, "custom-ns"]
+    assert written["read_namespaces"] == [*prov.DESIRED, "custom-ns"]
 
 
 def test_already_derived_grant_is_a_no_op() -> None:
-    fake = FakeInfisical(grant([prov.TOKEN], [prov.TOKEN]))
+    fake = FakeInfisical(grant(list(prov.DESIRED), list(prov.DESIRED)))
     provisioner, lines = make(fake, apply=True, live="3.0.0")
     assert provisioner.run() == prov.EXIT_OK
     assert fake.writes == []
