@@ -37,6 +37,16 @@ If evidence conflicts → STOP; ask; do not patch both sides.
 When fixing CROSS_REPO, comment on **every** issue in the cluster (same
 canonical unblock body, per-repo `owner_repo` + PR/commit links). CROSS_REPO
 is automatable only when the shared cause is a codebase defect.
+A link alone does not union two issues. Union them only when both are open
+and they share one defect: the same owning repository, and overlapping
+inspected paths or the same verified defect key. Otherwise keep them in
+separate clusters and record the other id on `related_issues`.
+`owner_repo` is the member owning repository. A cluster that still spans
+repositories keeps `member_owners` and sets `owner_repo` to the shared
+owning repository only when every open member names the same one.
+`context_issues` lists only the closed links of that cluster.
+A shorthand such as `SCE#167` is not fetched unless the same text also
+names `owner/repo`. Record it on `unresolved_refs`.
 
 ## Anti-patterns
 

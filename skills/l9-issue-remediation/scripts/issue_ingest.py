@@ -27,6 +27,7 @@ REF_RE = re.compile(
     r"\b([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)\b|"
     r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/(\d+)"
 )
+SHORTHAND_RE = re.compile(r"(?<![A-Za-z0-9_./-])([A-Z][A-Za-z0-9_-]{1,20})#(\d+)\b")
 
 _GH_REPO_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
 
@@ -85,6 +86,22 @@ def _gh_json(args: list[str]) -> object:
         return json.loads(raw)
     except json.JSONDecodeError as exc:
         raise SystemExit(f"BLOCKED: gh returned non-JSON: {exc}") from exc
+
+
+def _extract_unresolved_refs(body: str) -> list[str]:
+    """Record shorthand references that do not name owner/repo."""
+    text = body or ""
+    resolved_numbers = {item.rsplit("#", 1)[-1] for item in _extract_links(text)}
+    refs: list[str] = []
+    seen: set[str] = set()
+    for match in SHORTHAND_RE.finditer(text):
+        token = match.group(0)
+        if match.group(2) in resolved_numbers and "/" in text:
+            continue
+        if token not in seen:
+            seen.add(token)
+            refs.append(token)
+    return refs
 
 
 def _extract_links(body: str) -> list[str]:
@@ -175,6 +192,7 @@ def _normalize(full_name: str, issue: dict, comments: list[dict] | None = None) 
         "url": issue.get("url") or issue.get("html_url"),
         "updated_at": issue.get("updatedAt") or issue.get("updated_at"),
         "linked_issues": _extract_links(f"{title}\n{body}\n{comment_blob}"),
+        "unresolved_refs": _extract_unresolved_refs(f"{title}\n{body}\n{comment_blob}"),
         "state": issue.get("state") or "OPEN",
         "comments": comment_rows,
         "comment_count": len(comment_rows),
@@ -297,6 +315,7 @@ def fetch_linked_issues(
         lambda repo, number: _fetch_comments(repo, number, per_page)[0]
     )
     present = {str(row.get("id") or "").lower() for row in findings}
+    seen_prs: set[str] = set()
     errors: list[str] = []
     extras: list[dict] = []
     seeds = list(findings)
@@ -312,6 +331,8 @@ def fetch_linked_issues(
                 continue
             issue_id = f"{repo}#{number}"
             if issue_id.lower() in present:
+                if issue_id in seen_prs and issue_id not in linked_prs:
+                    linked_prs.append(issue_id)
                 continue
             try:
                 payload = fetch_issue(repo, number)
@@ -322,7 +343,9 @@ def fetch_linked_issues(
                 errors.append(f"BLOCKED: linked issue fetch failed for {issue_id}")
                 continue
             if payload.get("pull_request"):
-                linked_prs.append(issue_id)
+                if issue_id not in linked_prs:
+                    linked_prs.append(issue_id)
+                seen_prs.add(issue_id)
                 present.add(issue_id.lower())
                 continue
             try:

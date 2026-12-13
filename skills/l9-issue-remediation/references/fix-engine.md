@@ -37,7 +37,10 @@ rg -i "<error class or key phrase>" \
    defect is verified already-fixed, duplicate, superseded, or disproved,
    close with issue-bound evidence and do not patch. Keep unreproducible
    failures under missing conditions open. Continue only on `exists`.
-   After verification, `scripts/converge_action.py` chooses close or patch.
+   After verification, `scripts/converge_run.py` classifies, clusters by
+   shared defect, and chooses close or patch. `--apply` does not patch. An
+   `exists` codebase issue returns `patch` with the owning repository, so
+   the fix engine still opens the worktree.
    An `exists` codebase issue is patched: open a worktree with
    `agent_worktree_start.sh` or `worktree_add_wired.sh`, apply the smallest
    fix, verify locally, commit once, and land on a matching open PR or a

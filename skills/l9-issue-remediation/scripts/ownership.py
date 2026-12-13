@@ -72,6 +72,12 @@ _SOURCE_PATH = re.compile(
     re.IGNORECASE,
 )
 _SOURCE_CLASSES = frozenset({"source", "tests", "pins", "scripts"})
+_BLOCKING = re.compile(
+    r"\bcannot birth\b|\bcannot activate\b|\bcannot reproduce\b|\bblocks\b",
+    re.IGNORECASE,
+)
+_FINDING = re.compile(r"`([^`]+)`[^\n]*\bin\s+`([^`]+)`")
+_ALERT = re.compile(r"\[#(\d+)\]|#(\d+)")
 
 
 def _label_names(raw: object) -> list[str]:
@@ -187,6 +193,48 @@ def classify_after_verification(issue: dict, verification: dict | None) -> str:
     return classify_ownership({**issue, "ownership": ""})
 
 
+def raise_verified_severity(issue: dict) -> dict:
+    """Raise low severity when verified text shows blocking impact."""
+    if is_standing_surface(issue) or issue.get("standing") is True:
+        return issue
+    if str(issue.get("severity") or "low") != "low":
+        return issue
+    blob = " ".join(
+        [
+            str(issue.get("title") or ""),
+            str(issue.get("body") or issue.get("body_excerpt") or ""),
+        ]
+    )
+    if _BLOCKING.search(blob):
+        issue["severity"] = "high"
+    return issue
+
+
+def candidate_findings(issue: dict) -> list[dict]:
+    """Return counted nightly findings that name a source path."""
+    title = str(issue.get("title") or "")
+    body = str(issue.get("body") or issue.get("body_excerpt") or "")
+    if not (title.startswith("Nightly findings") or "<!-- l9-nightly-findings -->" in body):
+        return []
+    findings: list[dict] = []
+    for line in body.splitlines():
+        match = _FINDING.search(line)
+        if not match:
+            continue
+        alert = _ALERT.search(line)
+        alert_id = ""
+        if alert:
+            alert_id = alert.group(1) or alert.group(2) or ""
+        findings.append(
+            {
+                "rule": match.group(1),
+                "path": match.group(2),
+                "alert_id": alert_id,
+            }
+        )
+    return findings
+
+
 def apply_verification(issue: dict, verification: dict | None) -> dict:
     """Write the post-verification class onto the issue row."""
     if not isinstance(verification, dict) or not verification:
@@ -197,6 +245,11 @@ def apply_verification(issue: dict, verification: dict | None) -> dict:
     if is_standing_surface(issue):
         issue["standing"] = True
         issue["ownership"] = "UNKNOWN"
+        findings = candidate_findings(issue)
+        if findings:
+            issue["candidate_findings"] = findings
+    else:
+        raise_verified_severity(issue)
     if verification.get("owning_repo"):
         issue["owning_repo"] = str(verification.get("owning_repo"))
     if verification.get("cannot_edit_reason"):

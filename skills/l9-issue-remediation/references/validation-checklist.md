@@ -39,6 +39,11 @@ updated: 2026-12-12
 - [ ] Ownership classified after verification before edit; HUMAN / EXTERNAL / standing registries / nightly trackers / true CI_PIPELINE stay non-automatable
 - [ ] After verification, an unlabeled source, test, pin, or script defect becomes CODEBASE when the repair does not edit workflows
 - [ ] Linked Quantum-L9 issues are fetched before clustering
+- [ ] Linked issues cluster only when they share one defect
+- [ ] Already-fixed confirmation includes observed facts and satisfied done criteria when a hold condition is named
+- [ ] An unclosed already-fixed issue is incomplete
+- [ ] Standing leftovers are reported as standing
+- [ ] Git revisions survive issue-skill redaction
 - [ ] Converge takes close or patch after verification; a report-only mutation run with automatable `exists` issues is incomplete
 - [ ] CROSS_REPO fixed at obvious owner only when the shared cause is a codebase defect
 - [ ] Cycles ≤ 3 per cluster; land on matching open PR by exact issue identity, else `origin/main`

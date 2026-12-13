@@ -32,6 +32,7 @@ def _confirmation(issue: str, sha: str = TIP) -> dict:
         "default_branch_sha": sha,
         "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
         "defect_gone": True,
+        "observed": {"revision": "6fa635d", "version": "0.18.0"},
     }
 
 
@@ -200,9 +201,27 @@ def test_close_gates() -> None:
 
 
 def test_cluster_rank_shared_cause_first() -> None:
+    shared = {
+        "verdict": "exists",
+        "inspected_paths": ["scripts/shared.py"],
+        "owning_repo": "Quantum-L9/a",
+        "repair_requires_workflow_edit": False,
+    }
     issues = [
-        _row(1, "CODEBASE", links=("Quantum-L9/b#2",), repo="Quantum-L9/a"),
-        _row(2, "CODEBASE", links=("Quantum-L9/a#1",), repo="Quantum-L9/b"),
+        _row(
+            1,
+            "CODEBASE",
+            links=("Quantum-L9/a#2",),
+            repo="Quantum-L9/a",
+            verification=dict(shared),
+        ),
+        _row(
+            2,
+            "CODEBASE",
+            links=("Quantum-L9/a#1",),
+            repo="Quantum-L9/a",
+            verification=dict(shared),
+        ),
         _row(9, "CODEBASE", repo="Quantum-L9/c", updated_at="2026-01-01T00:00:00Z"),
     ]
     clusters = cluster_rank.cluster_issues(issues)
@@ -213,7 +232,7 @@ def test_cluster_rank_shared_cause_first() -> None:
         _fail(
             f"shared-cause cluster should rank first among equal severity: {json.dumps(clusters)}"
         )
-    if set(top.get("issues") or []) != {"Quantum-L9/a#1", "Quantum-L9/b#2"}:
+    if set(top.get("issues") or []) != {"Quantum-L9/a#1", "Quantum-L9/a#2"}:
         _fail(f"top cluster issues unexpected: {top}")
 
 
@@ -346,8 +365,9 @@ def test_skill_defaults() -> None:
         "human-blocker-mcq.md",
         "pr-landing.md",
         "close_resolved_issue.py",
-        "version: 1.5.0",
+        "version: 1.6.0",
         "converge_action.py",
+        "converge_run.py",
     ):
         if needle not in SKILL:
             _fail(f"SKILL.md missing required string: {needle!r}")
@@ -396,7 +416,7 @@ def test_counterexamples() -> None:
             _row(2, "EXTERNAL", repo="Quantum-L9/b"),
         ]
     )
-    if linked[0]["automatable"]:
+    if any(cluster["automatable"] for cluster in linked):
         _fail("linked HUMAN and EXTERNAL issues across repositories must not be automatable")
 
     ranked = cluster_rank.cluster_issues(
@@ -461,7 +481,8 @@ def test_extra_cases() -> None:
             _row(2, "CODEBASE"),
         ]
     )
-    if mixed[0]["automatable"] or mixed[0]["ownership"] != "HUMAN":
+    human = next(cluster for cluster in mixed if cluster["ownership"] == "HUMAN")
+    if human["automatable"]:
         _fail(f"mixed HUMAN plus CODEBASE must stay non-automatable: {mixed}")
 
     ingested = issue_ingest.ingest_rows(
