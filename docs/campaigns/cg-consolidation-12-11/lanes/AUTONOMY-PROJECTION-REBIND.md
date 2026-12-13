@@ -88,3 +88,31 @@ point that constant and the matching test constant back at TC@3.
 `tests/ops/autonomy/test_cto_mode.py`, `test_cto_mode_bounded_replanning.py`, `test_cto_sv_appraisal.py`, `test_planner_mode.py`,
 `test_strategic_value_reach.py` and the other tests that read the CTO-mode bindings: all pass except
 the bundle-dependent cases, which are `xfail` (non-strict) until the bundles are produced.
+
+## Completed at the v3.59.0 admission (2026-12-13, CG-4 control-plane integration)
+
+Admission: Quantum-L9/.github v3.59.0 (ADR-051), in force at main `bf6016cbb0fec687c3c327c2ef1c1cdc77800c01`
+(#390/#395). Owner record: issue comment 7651916740, `ADMIT-SUBJECT v3.59.0
+b48f67cf0998e10ce13d52e355c9774d54360db3 sha256:32cd0bf16e4aab854ca43ad4876d8316c63e8f6fe74130e2d8adad56d7fb6759
+verify=PASS`; packet `docs/semantic-foundation/v3.59.0/admission-decision.json` (candidate `e36936ed`).
+
+- **Assumption checked:** at `bf6016cb`, `l9.projection/autonomy@1` selects L9-AUTONOMY-001/002/003
+  and `technical-coordination@3` selects no L9-AUTONOMY invariant, so `BOUNDED_REPLANNING_PROJECTION`
+  stays `l9.projection/autonomy@1`.
+- **Bindings:** every `PENDING_ADMISSION` filled from the admitted registry entries (consumer
+  `bounded_autonomy`, source classes `[vocabulary, invariants]`, schemas `l9.projection.autonomy/v1`,
+  `l9.composed-projection.autonomy/v1`, `l9.projection.technical-coordination/v3`,
+  `l9.composed-projection.technical-coordination/v3`); the owner's admission transcribed as
+  `admission.decisions` for all four refs. Autonomy binding status `active`.
+- **Producer registry and workflows:** TC@2 → TC@3, `autonomy@1` added (output
+  `generated/governance/autonomy`); trusted-replay and verify workflows list `autonomy`.
+- **Bundles:** produced by `tools/authority/produce_projection_bundle.py` at `bf6016cb`, compiler
+  `eeac5d28` (unchanged pin); `--check` current for both. Digests: autonomy@1 profile
+  `sha256:8c7a9830…f119`, compose `sha256:03101ee5…e97c`; TC@3 profile `sha256:43daf32b…5789`,
+  compose `sha256:2ade0595…48c0`.
+- **Tests:** the temporary `PENDING_ADMISSION` xfail is removed (its prerequisite, the produced
+  autonomy bundle, exists). g28 `REPINNED` moves TC@2/8dfbd788 → TC@3 and autonomy@1/bf6016cb; the
+  produced-bundle count is 16.
+- **Dependency:** `/lcto` activation in admitted mode needs the pinned admission loader fix
+  (#2077 and its successor PINNED-SIBLING-MATERIALIZE). On a loader without it, admitted-mode
+  resolution is `BLOCKED ADMISSION_RESOLVER_UNAVAILABLE` for every projection, on main as well.

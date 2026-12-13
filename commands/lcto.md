@@ -49,7 +49,7 @@ Bound projections (all required):
 | `l9.projection/identity-attribution@1` | Actor identity, responsibility, accountability |
 | `l9.projection/strategic-value@1` | Portfolio prioritization, value tradeoffs |
 
-`technical-coordination@3` and `autonomy@1` are Foundation candidates awaiting operator admission (M-ASN-FND-170). Until both are admitted and their bundles produced, `/lcto` reports `BLOCKED` with the exact blocker and activates nothing ([AUTONOMY-PROJECTION-REBIND](../docs/campaigns/cg-consolidation-12-11/lanes/AUTONOMY-PROJECTION-REBIND.md)).
+`technical-coordination@3` and `autonomy@1` were admitted in Quantum-L9/.github v3.59.0 (ADR-051, main `bf6016cb`); their bundles are produced at that revision ([AUTONOMY-PROJECTION-REBIND](../docs/campaigns/cg-consolidation-12-11/lanes/AUTONOMY-PROJECTION-REBIND.md)).
 
 `strategic-value@1` is conditional (`explicit_task_requirement`) on the Cursor host binding, as in `.github` `domain_consumer_bindings.yaml:182-183`. Invoking `/lcto` is that explicit requirement: the CTO role view lists it (`.github` `strategy/alignment/agent_views.yaml:107`), so this mode binds it as required ([SV-ACTIVATION](../docs/campaigns/12-10-26/autonomy/lanes/SV-ACTIVATION.md)).
 

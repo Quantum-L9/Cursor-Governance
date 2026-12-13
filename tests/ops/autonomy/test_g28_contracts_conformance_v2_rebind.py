@@ -224,12 +224,14 @@ def _produced() -> dict[str, Path]:
 def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
     """Master ruling (2026-12-01): G28 re-produces every bundle, architecture_intelligence included.
 
-    Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires.
+    Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires; v3.59.0 (ADR-051)
+    added autonomy@1 beside technical-coordination@3.
     """
     driver = _driver()
     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
     produced = _produced()
-    assert len(produced) == 15, sorted(produced)
+    assert len(produced) == 16, sorted(produced)
+    assert "l9.projection/autonomy@1" in produced
     assert "l9.projection/auditor-execution@1" in produced
     assert EXCLUDED_PROFILE in produced
     on_disk = {p.parent.name for p in (REPO / "generated/governance").glob("*/bundle.lock.json")}
@@ -250,11 +252,18 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
 # are successors the owner admitted in .github v3.56.0 (ADR-047, in force from 8dfbd788), so
 # they pin that admission's revision; their bindings hold those admission records, and the
 # check below still requires the recorded digests to equal the lock's.
+# Amended 2026-12-13 (lane AUTONOMY-PROJECTION-REBIND, docs/campaigns/cg-consolidation-12-11/lanes/
+# AUTONOMY-PROJECTION-REBIND.md): technical-coordination@3 and autonomy@1 are successors the owner
+# admitted in .github v3.59.0 (ADR-051, in force at bf6016cb); TC@2's 8dfbd788 entry is replaced.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
-    "l9.projection/technical-coordination@2": (
-        "8dfbd788cd76d92ee2861ddd891815f8237baaea",
+    "l9.projection/technical-coordination@3": (
+        "bf6016cbb0fec687c3c327c2ef1c1cdc77800c01",
         "governance/projection-bindings/technical-coordination.yaml",
+    ),
+    "l9.projection/autonomy@1": (
+        "bf6016cbb0fec687c3c327c2ef1c1cdc77800c01",
+        "governance/projection-bindings/autonomy.yaml",
     ),
     "l9.projection/cursor-governance-operating-plane@3": (
         "8dfbd788cd76d92ee2861ddd891815f8237baaea",

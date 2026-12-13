@@ -52,10 +52,9 @@ selection:
     bounded_replanning); the selection is otherwise unchanged. Operator ruling 2026-12-12
     (M-ASN-CG-171): autonomy does not belong in coordination; it is its own projection,
     l9.projection/autonomy@1, bound in this mode beside architecture@1, and coordination moves
-    to l9.projection/technical-coordination@3 with autonomy split out. HELD: both are Foundation
-    candidates awaiting operator admission (M-ASN-FND-170); until they are admitted and their
-    bundles produced, this mode reports the exact blocker and activates nothing
-    (role_activation below). See docs/campaigns/cg-consolidation-12-11/lanes/AUTONOMY-PROJECTION-REBIND.md.
+    to l9.projection/technical-coordination@3 with autonomy split out. Both were admitted in
+    Quantum-L9/.github v3.59.0 (ADR-051, main bf6016cb) and their bundles are produced there.
+    See docs/campaigns/cg-consolidation-12-11/lanes/AUTONOMY-PROJECTION-REBIND.md.
   projections:
     - ref: l9.projection/technical-coordination@3
       binding: governance/projection-bindings/technical-coordination.yaml

@@ -6,7 +6,7 @@
 #   owner: governance-control-plane
 #   status: active
 #   version: 3.0.0
-#   updated: 2026-12-12
+#   updated: 2026-12-13
 # Same shape as skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml
 # and verified by the same adapter over the one shared consumer verifier.
 integration:
@@ -26,21 +26,18 @@ input:
   authority:
     repository: Quantum-L9/.github
     projection_profile_ref: l9.projection/technical-coordination@3
-    # HELD (M-ASN-FND-170): technical-coordination@3 (autonomy split out into
-    # l9.projection/autonomy@1) is a Foundation candidate awaiting operator admission. Its
-    # coordinates are NOT published in Quantum-L9/.github yet, so none is invented here: each
-    # PENDING_ADMISSION value is filled from the admitted registry entry (canonical-JSON digest via
-    # the producer's _canonical_digest) when the candidate is admitted. Until then the shared
-    # verifier cannot resolve this binding, and the mode blocks, which is the intended HELD state.
-    # Last admitted: @2 (ADR-047, v3.56.0, main 8dfbd788) sha256:77d49360…a6ea; @1 sha256:68c2727e…c036.
-    projection_profile_digest: PENDING_ADMISSION
+    # Admitted in Quantum-L9/.github v3.59.0 (ADR-051, main bf6016cb) with autonomy split out
+    # into l9.projection/autonomy@1 (governance/projection-bindings/autonomy.yaml). Digests are
+    # the producer's canonical-JSON digests recorded in the bundle lock.
+    # Previously admitted: @2 (ADR-047, v3.56.0, main 8dfbd788) sha256:77d49360…a6ea; @1 sha256:68c2727e…c036.
+    projection_profile_digest: sha256:43daf32ba96440e47684aee8c71692abbf6aa1f6d417040fb122f9dc28155789
     projection_profile_class: consumer
     projection_profile_consumer: technical_coordination_role
     composition_profile_ref: l9.compose/technical-coordination@3
     # Last admitted @2: sha256:ecd851ec…c3f2 (semantics/composition_profiles.yaml:522-539 at 8dfbd788).
-    composition_profile_digest: PENDING_ADMISSION
-    projection_payload_schema: PENDING_ADMISSION
-    composed_payload_schema: PENDING_ADMISSION
+    composition_profile_digest: sha256:2ade0595dd65956d3adcde825714900de67583cd77b3075d20cfdafb84bc48c0
+    projection_payload_schema: l9.projection.technical-coordination/v3
+    composed_payload_schema: l9.composed-projection.technical-coordination/v3
     expected_source_classes:
       - vocabulary
       - invariants
@@ -95,6 +92,22 @@ admission:
       decided_at: "2026-12-11"
       authority_ref: >-
         Quantum-L9/.github ADR-047, Semantic Foundation v3.56.0, admitted by the repository owner (ADMIT-SUBJECT v3.56.0 8c8de16a2547f3cb7df86d148dd919ae66d487c7 sha256:a7a15350aa62bc975ba70bd06bd5fe3fac909fbf8ea4c7a55aba3784f848c963 verify=PASS), relayed by sessions session_01X2K62Gh7V5LnmLoJUTdmBV and session_01X2K62JEPCnCdPGWqxz7JPJ; candidate Quantum-L9/.github#358 merged as e2e0bab9, in force from the finalization Quantum-L9/.github#368 merged at main 8dfbd788.
+    # The @3 records below transcribe the owner's v3.59.0 admission (ADR-051); the @1/@2 records
+    # above are history. This consumer authors no decision.
+    - candidate_ref: l9.projection/technical-coordination@3
+      candidate_digest: sha256:43daf32ba96440e47684aee8c71692abbf6aa1f6d417040fb122f9dc28155789
+      decision: admit
+      admitted_revision: bf6016cbb0fec687c3c327c2ef1c1cdc77800c01
+      decided_at: "2026-12-12"
+      authority_ref: >-
+        Quantum-L9/.github ADR-051, Semantic Foundation v3.59.0, admitted by the repository owner (ADMIT-SUBJECT v3.59.0 b48f67cf0998e10ce13d52e355c9774d54360db3 sha256:32cd0bf16e4aab854ca43ad4876d8316c63e8f6fe74130e2d8adad56d7fb6759 verify=PASS, Quantum-L9/.github issue comment 7651916740 on #395); admission packet docs/semantic-foundation/v3.59.0/admission-decision.json (candidate e36936ed, an ancestor of bf6016cb), in force at .github main bf6016cbb0fec687c3c327c2ef1c1cdc77800c01 (#390/#395).
+    - candidate_ref: l9.compose/technical-coordination@3
+      candidate_digest: sha256:2ade0595dd65956d3adcde825714900de67583cd77b3075d20cfdafb84bc48c0
+      decision: admit
+      admitted_revision: bf6016cbb0fec687c3c327c2ef1c1cdc77800c01
+      decided_at: "2026-12-12"
+      authority_ref: >-
+        Quantum-L9/.github ADR-051, Semantic Foundation v3.59.0, admitted by the repository owner (ADMIT-SUBJECT v3.59.0 b48f67cf0998e10ce13d52e355c9774d54360db3 sha256:32cd0bf16e4aab854ca43ad4876d8316c63e8f6fe74130e2d8adad56d7fb6759 verify=PASS, Quantum-L9/.github issue comment 7651916740 on #395); admission packet docs/semantic-foundation/v3.59.0/admission-decision.json (candidate e36936ed, an ancestor of bf6016cb), in force at .github main bf6016cbb0fec687c3c327c2ef1c1cdc77800c01 (#390/#395).
 load_condition:
   when:
     - cto_mode_active
