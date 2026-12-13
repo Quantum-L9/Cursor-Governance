@@ -483,13 +483,11 @@ def recheck_audit_bind(
                 except (TypeError, ValueError):
                     continue
         live = str(live_heads.get(number) or "")
-        if bound and live and bound != live:
+        if not bound or not live:
             continue
-        if bound and live and bound == live:
-            kept.append(number)
+        if bound != live:
             continue
-        if not bound:
-            kept.append(number)
+        kept.append(number)
     bind = dict(bind)
     bind["eligible_prs"] = kept
     bind["hold_merge"] = bool(bind.get("hold_merge") and kept)
@@ -783,6 +781,56 @@ def plan(
         "hold_merge": hold,
         "audit_bind": bind,
     }
+
+
+def apply_audit_bind(
+    receipt: dict[str, Any],
+    bind: dict[str, Any],
+    *,
+    surface: str | None = None,
+) -> dict[str, Any]:
+    """Apply an audit bind to an existing census without a second board read."""
+    prs = [dict(pr) for pr in (receipt.get("prs") or []) if isinstance(pr, dict)]
+    live_heads = {int(pr["number"]): str(pr.get("headRefOid") or "") for pr in prs}
+    bind = recheck_audit_bind(dict(bind), live_heads)
+    boards = {
+        int(pr["number"]): str(pr.get("board"))
+        for pr in prs
+        if pr.get("number") is not None and pr.get("board")
+    }
+    caps = skill_caps(profile_caps(surface))
+    hold = bool(bind.get("hold_merge"))
+    eligible = [int(n) for n in (bind.get("eligible_prs") or [])]
+    bind_surfaces = surfaces_by_pr(bind.get("write_surfaces"))
+    edges = list(receipt["stack_edges"]) if "stack_edges" in receipt else stack_edges(prs)
+    overlap = list(receipt["overlap"]) if "overlap" in receipt else overlap_matrix(prs)
+    order = list(receipt["merge_order"]) if "merge_order" in receipt else merge_order(prs, edges)
+    wave_plan = (
+        waves(
+            prs,
+            caps=caps,
+            order=order,
+            boards=boards,
+            overlap=overlap,
+            edges=edges,
+            force_remediate=eligible,
+            hold_merge=hold,
+            write_surfaces=bind_surfaces,
+        )
+        if prs
+        else None
+    )
+    hold = bool((wave_plan or {}).get("hold_merge", hold))
+    updated = dict(receipt)
+    updated["audit_bind"] = bind
+    updated["hold_merge"] = hold
+    updated["waves"] = wave_plan
+    if boards:
+        updated["merge_now"] = (wave_plan or {}).get("merge_now")
+        updated["merge_blocked"] = (wave_plan or {}).get("merge_blocked")
+        updated["merge_train"] = [n for n in order if boards.get(n) == "merge"]
+    updated["velocity"] = velocity_model(prs, wave_plan) if wave_plan else None
+    return updated
 
 
 def write_receipt(payload: dict[str, Any], root: Path | None = None) -> Path:
@@ -1207,6 +1255,16 @@ def main(argv: list[str] | None = None) -> int:
         help="require_audit.py receipt; same-head eligible units hold merge",
     )
 
+    p_apply = sub.add_parser(
+        "apply-bind",
+        help="apply an audit bind to the existing fleet receipt without a second board census",
+    )
+    p_apply.add_argument("--repo", required=True, help="owner/name")
+    p_apply.add_argument("--audit-bind", type=Path, required=True)
+    p_apply.add_argument("--surface", choices=["cursor", "claude_local", "claude_cloud"])
+    p_apply.add_argument("--json", action="store_true")
+    p_apply.add_argument("--no-receipt", action="store_true")
+
     p_assign = sub.add_parser("assign", help="emit bounded assignments for a wave")
     p_assign.add_argument("--repo", required=True)
     p_assign.add_argument("--pr", type=int, action="append", default=[], help="repeatable")
@@ -1238,6 +1296,22 @@ def main(argv: list[str] | None = None) -> int:
                 surface=args.surface,
                 prior=prior,
                 audit_bind=load_audit_bind(args.audit_bind),
+            )
+            if not args.no_receipt:
+                payload["receipt"] = str(write_receipt(payload))
+            _print(payload, args.json)
+            return 0
+        if args.command == "apply-bind":
+            fleet = load_receipt()
+            if fleet is None or fleet.get("repo") != args.repo:
+                raise FleetError("apply-bind requires the existing fleet receipt for this repo")
+            current = fingerprint(inventory(args.repo))
+            if fleet.get("fingerprint") != current:
+                raise FleetError("apply-bind refused: fleet fingerprint changed; run plan again")
+            payload = apply_audit_bind(
+                fleet,
+                load_audit_bind(args.audit_bind),
+                surface=args.surface,
             )
             if not args.no_receipt:
                 payload["receipt"] = str(write_receipt(payload))

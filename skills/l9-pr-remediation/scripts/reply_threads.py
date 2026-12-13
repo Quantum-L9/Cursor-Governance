@@ -382,11 +382,69 @@ def _recheck_live(
     return head
 
 
-def _read_back(repo: str, number: int, expected_head: str) -> None:
+def _live_thread_index(repo: str, number: int) -> dict[str, dict[str, Any]]:
+    """Index live review comments by REST id and node id."""
+    raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}/comments", "--paginate"])
+    try:
+        rows = json.loads(raw or "[]")
+    except json.JSONDecodeError:
+        _fail(f"live threads for {repo}#{number} are not JSON")
+    if isinstance(rows, dict):
+        rows = rows.get("comments") or rows.get("nodes") or []
+    if not isinstance(rows, list):
+        _fail(f"live threads for {repo}#{number} are not a list")
+    index: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        if row.get("id") is not None:
+            index[str(row["id"])] = row
+        if row.get("node_id"):
+            index[str(row["node_id"])] = row
+    return index
+
+
+def _match_live_thread(th: dict[str, Any], index: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    keys = [
+        str(th.get(key)) for key in ("comment_id", "thread_id") if th.get(key) not in (None, "")
+    ]
+    if not keys:
+        _fail(f"thread {_th_label(th)} has no identity to match on the live pull request")
+    for key in keys:
+        if key in index:
+            return index[key]
+    _fail(f"thread {_th_label(th)} is not present on the live pull request")
+
+
+def _assert_live_threads(
+    repo: str,
+    pr: dict[str, Any],
+    *,
+    after_write: bool = False,
+) -> None:
+    """Confirm each ledger thread still exists, and read resolution back after a write."""
+    number = int(pr["number"])
+    index = _live_thread_index(repo, number)
+    for th in pr.get("threads") or []:
+        live = _match_live_thread(th, index)
+        if after_write and not _is_human_decision(th):
+            resolved = live.get("resolved")
+            if resolved is False:
+                _fail(f"PR #{number} thread {_th_label(th)} is still unresolved after the write")
+
+
+def _read_back(
+    repo: str,
+    number: int,
+    expected_head: str,
+    pr: dict[str, Any] | None = None,
+) -> None:
     live = _live_pr(repo, number)
     head = str((live.get("head") or {}).get("sha") or "")
     if head and expected_head and head != expected_head:
         _fail(f"PR #{number} head moved during reply ({expected_head} -> {head})")
+    if pr is not None:
+        _assert_live_threads(repo, pr, after_write=True)
 
 
 def _load_input(path: Path) -> dict[str, Any]:
@@ -459,6 +517,8 @@ def main(argv: list[str] | None = None) -> int:
         number = int(pr["number"])
         threads = list(pr.get("threads") or [])
         live_head = _recheck_live(args.repo, pr, ledger_repo=str(data.get("repo") or "") or None)
+        if threads:
+            _assert_live_threads(args.repo, pr)
         _log(f"PR #{number}: {len(threads)} thread(s)")
 
         resolvable = [th for th in threads if not _is_human_decision(th)]
@@ -484,7 +544,7 @@ def main(argv: list[str] | None = None) -> int:
                     _resolve_chunk(chunk)
                     gh_calls += 1
                     resolved += len(chunk)
-            _read_back(args.repo, number, live_head)
+            _read_back(args.repo, number, live_head, pr)
 
         if not args.no_summary:
             _log(f"PR #{number}: posting batch summary")

@@ -169,7 +169,7 @@ Validation:
 Required artifact:
 ```yaml
 reply_record:
-  threads_total: {integer}          # paginated reviewThreads; 0 is a valid zero-obligation result
+  threads_total: {integer}          # required; 0 is a valid zero-obligation result; a missing total is not zero
   threads_replied: {integer}
   threads_resolved: {integer}
   human_deferred_issues: {integer}  # HUMAN Deferred only

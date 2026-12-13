@@ -55,7 +55,7 @@ There is no tighter hidden Cursor cap this skill should wait on.
 
 ```bash
 GOV_PY="${GOV_PY:-$PWD/.venv/bin/python}"
-"$GOV_PY" ops/autonomy/pr_fleet.py plan --repo {owner}/{repo} --board --json \
+"$GOV_PY" ops/autonomy/pr_fleet.py apply-bind --repo {owner}/{repo} --json \
   --audit-bind .l9/pr/audit-bind.json
 # wave 1, all assignments in one call per kind; --record writes the lifecycle
 # assignment the results gateway loads; --prompt renders the Task prompt

@@ -362,6 +362,22 @@ def test_p05_scanner_evidence_for_another_head_is_rejected(tmp_path: Path) -> No
         source="semgrep",
     )
     assert error is None
+    missing_repo = ingest_signals.scanner_binding_error(
+        {"pull_request": "7", "head_sha": "c" * 40},
+        repo="acme/app",
+        pr=7,
+        head_sha="c" * 40,
+        source="debt",
+    )
+    assert missing_repo is not None
+    foreign = ingest_signals.scanner_binding_error(
+        {"repository": "other/repo", "pull_request": "7", "head_sha": "c" * 40},
+        repo="acme/app",
+        pr=7,
+        head_sha="c" * 40,
+        source="debt",
+    )
+    assert foreign is not None
 
 
 def test_p06_completeness_fails_when_final_ledger_loses_identity(

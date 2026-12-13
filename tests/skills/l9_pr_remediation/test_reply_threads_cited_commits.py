@@ -72,6 +72,8 @@ def posted(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         joined = " ".join(argv)
         if "/pulls/" in joined and "/comments" not in joined and "/resolve" not in joined:
             return json.dumps({"number": 7, "head": {"sha": "a" * 40}})
+        if joined.rstrip().endswith("/comments") or "/comments --paginate" in joined:
+            return json.dumps([{"id": 4053495282, "node_id": "PRRT_abc", "resolved": True}])
         if "/resolve" in joined:
             return json.dumps({"comment_ids": [1], "resolved": True})
         return "{}"
@@ -138,6 +140,8 @@ def test_reply_refuses_when_live_head_moved(
         joined = " ".join(argv)
         if "/pulls/" in joined and "/comments" not in joined:
             return json.dumps({"number": 7, "head": {"sha": "b" * 40}})
+        if joined.rstrip().endswith("/comments") or "/comments --paginate" in joined:
+            return json.dumps([{"id": 4053495282, "node_id": "PRRT_abc", "resolved": True}])
         return "{}"
 
     monkeypatch.setattr(reply_threads, "_run_gh", fake)
@@ -147,6 +151,27 @@ def test_reply_refuses_when_live_head_moved(
     path.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(SystemExit):
         run(path, checkout["path"])
+    assert not any("/replies" in " ".join(item) for item in posted)
+
+
+def test_reply_refuses_when_live_thread_identity_is_absent(
+    tmp_path: Path,
+    checkout: dict[str, Any],
+    posted: list[list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake(argv: list[str], *, input_text: str | None = None) -> str:
+        posted.append(argv)
+        joined = " ".join(argv)
+        if "/pulls/" in joined and "/comments" not in joined:
+            return json.dumps({"number": 7, "head": {"sha": "a" * 40}})
+        if joined.rstrip().endswith("/comments") or "/comments --paginate" in joined:
+            return "[]"
+        return "{}"
+
+    monkeypatch.setattr(reply_threads, "_run_gh", fake)
+    with pytest.raises(SystemExit):
+        run(ledger(tmp_path, "**Acknowledged**"), checkout["path"])
     assert not any("/replies" in " ".join(item) for item in posted)
 
 

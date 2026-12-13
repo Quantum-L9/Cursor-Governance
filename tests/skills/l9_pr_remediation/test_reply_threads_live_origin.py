@@ -68,6 +68,8 @@ def posted(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         joined = " ".join(argv)
         if "/pulls/" in joined and "/comments" not in joined and "/resolve" not in joined:
             return json.dumps({"number": 7, "head": {"sha": "a" * 40}})
+        if joined.rstrip().endswith("/comments") or "/comments --paginate" in joined:
+            return json.dumps([{"id": 1, "node_id": "PRRT_abc", "resolved": True}])
         if "/resolve" in joined:
             return json.dumps({"comment_ids": [1], "resolved": True})
         return "{}"

@@ -15,7 +15,7 @@ updated: 2026-09-07
 The remediator does **not** stop to ask the human to unblock. After it has
 done its own best-effort fix (codebase cycles, venv preflight, required-check
 
-Validate the output path before `gh issue create`. Reconcile a matching open or completed issue before creating another, and reconcile an ambiguous timeout before retry. Parallel retries create at most one issue. Keep the parent pull request, finding, and owner link.
+Validate the output path before `gh issue create`. Reconcile a matching open or completed issue before creating another, and reconcile an ambiguous timeout before retry. Parallel retries wait on an exclusive lock and create at most one issue. Keep the parent pull request, finding, and owner link.
 board), anything still above this pack's edit axis is a GitHub issue plus a
 downstream `l9-issue-remediation` launch. Independent PRs stay on the train.
 

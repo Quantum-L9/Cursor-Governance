@@ -9,6 +9,7 @@ launch the issue skill (that stays an agent Task).
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import subprocess
@@ -150,22 +151,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.create:
         lock = Path(str(output) + ".lock")
         lock.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(lock), os.O_CREAT | os.O_RDWR)
         try:
-            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            time.sleep(0.05)
-            fd = None
-        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
             url, created = _create_or_reconcile(args.repo, title, body, args.pr, args.head)
         except TimeoutError as exc:
             _fail(str(exc))
         finally:
-            if fd is not None:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
                 os.close(fd)
-                try:
-                    lock.unlink()
-                except OSError:
-                    pass
         receipt["created"] = created
         receipt["reconciled"] = not created
         receipt["issue_url"] = url

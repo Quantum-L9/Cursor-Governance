@@ -536,6 +536,42 @@ def test_fingerprint_changes_when_base_or_retarget_moves(tmp_path: Path, monkeyp
     assert second["fingerprint"] != first["fingerprint"]
 
 
+def test_apply_bind_reuses_the_census_without_a_second_board(tmp_path: Path) -> None:
+    receipt = {
+        "repo": TARGET,
+        "fingerprint": "abc",
+        "prs": [
+            {
+                "number": 1,
+                "headRefOid": "a" * 40,
+                "headRefName": "feat/one",
+                "files": ["ops/a.py"],
+                "board": "merge",
+            },
+            {
+                "number": 2,
+                "headRefOid": "b" * 40,
+                "headRefName": "feat/two",
+                "files": ["ops/b.py"],
+                "board": "merge",
+            },
+        ],
+        "stack_edges": [],
+        "overlap": [],
+        "merge_order": [1, 2],
+    }
+    bind = {
+        "hold_merge": True,
+        "eligible_prs": [1],
+        "bound_heads": {"1": "a" * 40},
+        "write_surfaces": {"1": ["ops/x.py"]},
+    }
+    updated = pr_fleet.apply_audit_bind(receipt, bind)
+    assert updated["hold_merge"] is True
+    assert 2 in updated["merge_now"]
+    assert 1 not in updated["merge_now"]
+
+
 def test_load_audit_bind_drops_eligibility_when_live_head_moved(tmp_path: Path) -> None:
     handoff = tmp_path / "audit-bind.json"
     handoff.write_text(
@@ -561,6 +597,14 @@ def test_load_audit_bind_drops_eligibility_when_live_head_moved(tmp_path: Path) 
     moved = pr_fleet.load_audit_bind(handoff, live_heads={1: "b" * 40})
     assert moved["eligible_prs"] == []
     assert moved["hold_merge"] is False
+    unbound = tmp_path / "unbound.json"
+    unbound.write_text(
+        json.dumps({"hold_merge": True, "eligible_prs": [1], "bound_heads": {}}),
+        encoding="utf-8",
+    )
+    dropped = pr_fleet.load_audit_bind(unbound, live_heads={1: "a" * 40})
+    assert dropped["eligible_prs"] == []
+    assert dropped["hold_merge"] is False
 
 
 def test_fingerprint_reuses_the_inventory_until_a_head_moves(tmp_path: Path, monkeypatch) -> None:

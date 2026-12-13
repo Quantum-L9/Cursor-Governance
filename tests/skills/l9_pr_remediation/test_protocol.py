@@ -261,6 +261,14 @@ def test_p09_zero_review_threads_is_valid() -> None:
     assert errors == []
 
 
+def test_missing_thread_total_is_not_zero() -> None:
+    errors = protocol.validate_gate(
+        "F",
+        {"reply_record": {"threads_replied": 0, "threads_resolved": 0}},
+    )
+    assert any("threads_total is required" in item for item in errors)
+
+
 def test_ingest_fixture_keeps_cra_note(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fixture = tmp_path / "fx"
     fixture.mkdir()
@@ -474,6 +482,53 @@ def test_issue_handoff_validates_output_before_create(
             ]
         )
     assert calls == []
+
+
+def test_issue_handoff_lock_serializes_a_second_create(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    created = {"count": 0}
+    issues: list[dict] = []
+
+    def fake(argv: list[str]) -> str:
+        if "list" in argv:
+            return json.dumps(issues)
+        created["count"] += 1
+        issues.append(
+            {
+                "number": 8,
+                "title": "HUMAN: named product decision",
+                "url": "https://github.com/acme/app/issues/8",
+                "state": "OPEN",
+                "body": f"**pr:** #9\n**head:** {'e' * 40}",
+            }
+        )
+        return "https://github.com/acme/app/issues/8"
+
+    monkeypatch.setattr(issue_handoff, "_run_gh", fake)
+    argv = [
+        "--repo",
+        "acme/app",
+        "--pr",
+        "9",
+        "--class",
+        "HUMAN",
+        "--title",
+        "named product decision",
+        "--head",
+        "e" * 40,
+        "--best-effort",
+        "replied",
+        "--why",
+        "product call",
+        "--output",
+        "handoff.json",
+        "--create",
+    ]
+    assert issue_handoff.main(argv) == 0
+    assert issue_handoff.main(argv) == 0
+    assert created["count"] == 1
 
 
 def test_issue_handoff_reconciles_existing_issue(

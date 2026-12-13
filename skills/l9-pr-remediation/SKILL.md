@@ -9,7 +9,7 @@ metadata:
   tags: [l9, pr, ci, code-review, github-code-quality, copilot, diagnose, sonarcloud, codeql, debt, remediation, concurrent, subagents, github, makefile]
   owner: igor_beylin
   status: active
-  version: 5.14.0
+  version: 5.15.0
   updated: 2026-12-12
   tier: exemplary
 ---
@@ -74,7 +74,7 @@ Prose never recomputes what these helpers compute. Each one is read-only advice 
 | Plan gate (every ingested id has a disposition) | `scripts/validate_plan.py` | editing mid-census |
 | Gate A–F latch | `scripts/gate_receipt.py` | checklist-only progress |
 | Above-paygrade issue body / create | `scripts/issue_handoff.py` | asking the human to unblock |
-| Same-head audit bind / merge hold | `scripts/require_audit.py` + `pr_fleet.py plan --audit-bind` | merge while `hold_merge` |
+| Same-head audit bind / merge hold | `scripts/require_audit.py` + `pr_fleet.py apply-bind` | merge while `hold_merge` |
 | Subagent hydrate before write | host `subagentStart` → `ops/hooks/graphiti-prefetch.sh` | spawn a mutating Task without prefetch |
 | Subagent governed close | host `subagentStop` → `ops/hooks/graphiti-session-end.sh` | skip close / invent a second write path |
 
@@ -162,7 +162,7 @@ Applies `kernels/Diagnose First Kernel.md`, `kernels/Validate & Repair.md`, and 
 
 ## Laws (Converge)
 
-1. **Diagnose First, then one fleet plan.** One census per unchanged cohort: `pr_fleet.py plan --board` once, then `scripts/require_audit.py --fleet .l9/pr/fleet.json`, then apply that audit bind to the same receipt. Do not repeat `plan --board` for unchanged facts. Command surface, venv fingerprint, subscribe each PR. First Converge status line names `merge_order`, `merge_now`, `hold_merge`, and wave sizes. Emit `RUN_CONTRACT` from the receipt and reuse it. Re-plan only when the fingerprint changes (a head moved, a base retargeted, a PR opened or merged) — never by hand. Per PR: ingest + diagnose (observed / expected / root cause / Unknown) **before** any edit of that PR. [references/run-contract.md](references/run-contract.md).
+1. **Diagnose First, then one fleet plan.** One census per unchanged cohort: `pr_fleet.py plan --board` once, then `scripts/require_audit.py --fleet .l9/pr/fleet.json`, then `pr_fleet.py apply-bind --audit-bind .l9/pr/audit-bind.json` on that same receipt. Apply-bind reuses the census boards and does not repeat `plan --board` for unchanged facts. Command surface, venv fingerprint, subscribe each PR. First Converge status line names `merge_order`, `merge_now`, `hold_merge`, and wave sizes. Emit `RUN_CONTRACT` from the receipt and reuse it. Re-plan only when the fingerprint changes (a head moved, a base retargeted, a PR opened or merged) — never by hand. Per PR: ingest + diagnose (observed / expected / root cause / Unknown) **before** any edit of that PR. [references/run-contract.md](references/run-contract.md).
 2. **Launch the whole safe wave, then keep working.** If `hold_merge` is true, skip `--kind merge` and launch every `first_wave.remediate` PR in **one** message (audit-eligible plus independent non-overlapping remediations, claim-isolated, up to `max_mutation_lanes`). After those units are published, re-run `require_audit.py`; `hold_merge: false` then starts `merge_now`. That hold is audit-packet work only — not REMEDIATE_ALL and not a serial queue. When there is no same-head eligible audit unit, every PR in `waves.first_wave.merge` gets `--kind merge` and every PR in `waves.first_wave.remediate` gets `--kind remediate`, launched in **one** message (execution-profile caps). PRs blocked by a claim conflict get recon now and remediation in the next wave; `board=wait` and merge-blocked greens get a watcher. The remediator owns the terminal result of every PR in `first_wave.poll` until `open_prs=0`, with one observation owner per wait condition. [references/fleet-waves.md](references/fleet-waves.md).
 3. **One-and-done per PR, then a safety valve.** Success path is **one** plan, **one** commit, **one** CI run per PR. Max three cycles; never start cycle 4. Extra cycles are only for signals that did not exist at plan time.
 4. **Codebase only.** Repair source, tests, fixtures, package deps. Never edit `.github/workflows/**`, actions, runners, permissions, secrets, OIDC, branch protection, check wiring, or CI-only infra. Never add `continue-on-error` or skip conditions to “heal” CI. Pipeline blockers: record one line in the status and keep remediating everything else. Assignments carry these as `forbidden_paths`; a result that touched one is rejected.
@@ -193,7 +193,7 @@ GOV_PY="${GOV_PY:-$PWD/.venv/bin/python}"
 "$GOV_PY" skills/l9-pr-remediation/scripts/require_audit.py \
   --repo {owner}/{repo} --fleet .l9/pr/fleet.json \
   --output .l9/pr/audit-bind.json
-"$GOV_PY" ops/autonomy/pr_fleet.py plan --repo {owner}/{repo} --board --json \
+"$GOV_PY" ops/autonomy/pr_fleet.py apply-bind --repo {owner}/{repo} --json \
   --audit-bind .l9/pr/audit-bind.json
 #   → .l9/pr/fleet.json: prs, waves, hold_merge, merge_now
 ```
@@ -252,7 +252,7 @@ Not a second publish path. After any merge that touched generated paths — or w
 - [references/run-contract.md](references/run-contract.md)
 
 ### Converge
-- `scripts/require_audit.py` — `hold_merge` from same-head `mutation_eligible` units; then `pr_fleet.py plan --audit-bind`
+- `scripts/require_audit.py` — `hold_merge` from same-head `mutation_eligible` units; then `pr_fleet.py apply-bind`
 - `ops/hooks/graphiti-prefetch.sh` / `ops/hooks/graphiti-session-end.sh` — host `subagentStart` / `subagentStop`
 - [references/run-contract.md](references/run-contract.md) — preflight, Makefile surface, venv, fleet receipt
 - [references/fleet-waves.md](references/fleet-waves.md) — wave launch, assignments, result acceptance, watchers

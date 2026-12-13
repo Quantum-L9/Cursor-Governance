@@ -568,14 +568,22 @@ def validate_gate(
                 return missing
             return int(record.get(key))
 
-        total = _thread_count("threads_total", 0)
+        if (
+            "threads_total" not in record
+            or record.get("threads_total") is None
+            or record.get("threads_total") == ""
+        ):
+            errors.append("threads_total is required")
+            total = None
+        else:
+            total = int(record.get("threads_total"))
         replied = _thread_count("threads_replied", -1)
         resolved = _thread_count("threads_resolved", -1)
-        if replied != total:
+        if total is not None and replied != total:
             errors.append("threads_replied must equal threads_total")
-        if resolved != total:
+        if total is not None and resolved != total:
             errors.append("threads_resolved must equal threads_total")
-        if total > 0 and record.get("batch_summary_posted") is not True:
+        if total is not None and total > 0 and record.get("batch_summary_posted") is not True:
             errors.append("batch_summary_posted must be true")
     return errors
 
