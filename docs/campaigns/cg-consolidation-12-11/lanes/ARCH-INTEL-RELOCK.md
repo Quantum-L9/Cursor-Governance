@@ -180,3 +180,26 @@ Run from this lane's worktree. `<ADMITTED>` is `<V3571_ADMISSION_SHA>` from the 
 4. Run the binding tests: `tests/skills/l9_global_architect/test_architecture_intelligence_binding.py` and `tests/test_extract_bundle_data.py`.
 5. Commit the regenerated `generated/governance/architecture_intelligence/**`, publish through `make pr`, and confirm the commit status `l9/projection-bundle-trusted-replay/architecture_intelligence` is PASS on this PR.
 6. Drop HELD from the title and body.
+
+## Relocked at the v3.57.1 admission (2026-12-13, CG-4 control-plane integration)
+
+`<V3571_ADMISSION_SHA>` = `3d8e88c66e2dfd4e4ce2187f7516ae9d238164e1` (`.github` merge of #385/#396).
+
+- (a) `git rev-parse 3d8e88c6:semantics` = `4c74cd0c2bba45a72c4485e274ca10513bbb6847`.
+- (b) `docs/semantic-foundation/v3.57.1/admission-decision.json` on `.github` main: `decision: admit`,
+  `candidate_digest: sha256:8acd5418c16972fdfd606c0df83aacbcc0b61a6475baaf200c645e1618df228b`.
+- (c) `technology_capabilities.yaml` carries `gate-sdk-transport`; no bare `gate-sdk`.
+- (d) `3d8e88c6` is an ancestor of `.github` `origin/main` (`56e0bb2`).
+
+Regenerated with the sanctioned producer at compiler `eeac5d28` (unchanged pin). The five content
+digests equal the staged candidate table exactly (`composed.json` `536072a9a2b6bef4`, …), and
+`--check` reports the bundle current at `3d8e88c6`.
+
+**Test repair (test defect, not product defect).** `test_committed_bundle_verifies_as_a_non_authoritative_candidate`
+asserted the key ORDER of `composed.json`'s `payload` object. The pinned compiler renders every
+artifact with `json.dumps(..., sort_keys=True)` (`passes/projection.py` `render_artifact_bytes`), so
+no sanctioned run can emit profile-ordered payload keys; the bundle on main (`revision_basis:
+caller_asserted`) was not reproducible by that compiler. The declared source order lives in the
+ordered `components` list, which the producer already checks against the profile. The assertion now
+checks that list's order exactly and the payload's key set exactly; the verifier still returns
+`BUNDLE_VERIFIED` for the same bundle.
