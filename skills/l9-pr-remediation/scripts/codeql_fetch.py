@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -183,6 +184,21 @@ def latest_analysis(
     return None
 
 
+def _analyzed_head(analysis: dict | None, expected: str | None) -> str | None:
+    """Bind the snapshot to the commit CodeQL analyzed, never to a supplied head.
+
+    ``--head-sha`` is the head the caller expects; it must equal the analysis
+    commit. An analysis of an older commit stays bound to that commit (and is
+    rejected downstream as stale), and no analysis leaves the snapshot unbound.
+    """
+    analyzed = str((analysis or {}).get("commit_sha") or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", analyzed):
+        return None
+    if expected and expected.strip().lower() != analyzed:
+        raise SystemExit("BLOCKED: supplied head does not match the analyzed CodeQL commit")
+    return analyzed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch a secret-free CodeQL alert snapshot.")
     parser.add_argument("--owner", required=True, help="repository owner")
@@ -190,6 +206,8 @@ def main() -> int:
     parser.add_argument("--ref", default="refs/heads/main", help="git ref (branch or PR)")
     parser.add_argument("--base-url", default="https://api.github.com")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--pull-request", help="pull request number this snapshot describes")
+    parser.add_argument("--head-sha", help="live pull-request head this snapshot describes")
     args = parser.parse_args()
 
     base_url = _validated_base_url(args.base_url)
@@ -201,6 +219,7 @@ def main() -> int:
     analysis = latest_analysis(base_url, args.owner, args.repo, args.ref, token)
 
     complete = open_result["complete"] and dismissed_result["complete"]
+    analyzed_head = _analyzed_head(analysis, args.head_sha)
     snapshot = {
         "schema_version": "codeql-snapshot-1.0",
         "status": "COMPLETE" if complete else "BLOCKED",
@@ -223,6 +242,13 @@ def main() -> int:
         },
         "repository": f"{args.owner}/{args.repo}",
         "ref": args.ref,
+        "pull_request": args.pull_request
+        or (
+            match.group(1)
+            if (match := re.search(r"refs/pull/(\d+)/", str(args.ref or "")))
+            else None
+        ),
+        "head_sha": analyzed_head,
         "latest_analysis": analysis,
         "severity_breakdown": _severity_breakdown(open_result["alerts"]),
         "alerts": [_normalize(alert) for alert in open_result["alerts"]],
