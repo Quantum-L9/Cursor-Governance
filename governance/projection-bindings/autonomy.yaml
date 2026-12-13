@@ -1,0 +1,95 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/projection-bindings/autonomy.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: active
+#   version: 1.0.0
+#   updated: 2026-12-13
+# Admitted in Quantum-L9/.github v3.59.0 (ADR-051, main bf6016cb).
+# Same shape as governance/projection-bindings/technical-coordination.yaml and verified by the
+# same adapter over the one shared consumer verifier.
+integration:
+  integration_id: L9.CG.CTO_MODE.AUTONOMY_BINDING.001
+  version: 1.0.0
+  artifact_class: runtime_integration_binding
+  status: active
+  semantic_owner: governance/projection-bindings/autonomy.yaml
+purpose:
+  assertion: >-
+    Bind the autonomy projection from Quantum-L9/.github into CTO mode as its own explicitly
+    loaded input, separate from technical coordination and loaded beside architecture@1
+    (operator ruling 2026-12-12, M-ASN-CG-171): a bundle the canonical compiler produced and
+    this repository only verifies. It executes no selector, composes no payload, authors no
+    schema, and never substitutes another input when this one is unavailable.
+input:
+  name: autonomy
+  authority:
+    repository: Quantum-L9/.github
+    projection_profile_ref: l9.projection/autonomy@1
+    # Every coordinate below is the admitted registry entry at .github bf6016cb (v3.59.0,
+    # ADR-051); digests are the producer's canonical-JSON digests recorded in the bundle lock.
+    projection_profile_digest: sha256:8c7a9830d8ef08dcdee1769d6cbb979a2bab5f74c97a03fadb4a16e6477af119
+    projection_profile_class: consumer
+    projection_profile_consumer: bounded_autonomy
+    composition_profile_ref: l9.compose/autonomy@1
+    composition_profile_digest: sha256:03101ee5e1250c89216aec794bf1808beedf465093b1e3e9dfc5a53577f1e97c
+    projection_payload_schema: l9.projection.autonomy/v1
+    composed_payload_schema: l9.composed-projection.autonomy/v1
+    expected_source_classes:
+      - vocabulary
+      - invariants
+  bundle:
+    path: generated/governance/autonomy
+    lock: bundle.lock.json
+    composed_view: composed.json
+  producer:
+    compiler: l9-semantic-compiler
+    driver: tools/authority/produce_projection_bundle.py
+    ci: .github/workflows/l9-projection-bundle-verify.yml
+    trusted_replay: .github/workflows/l9-projection-bundle-trusted-replay.yml
+    cg_produces: false
+  verifier: skills/l9-global-architect/scripts/verify_architecture_intelligence.py
+  shared_verifier: skills/l9-coding-agent/scripts/verify_canonical_binding.py
+admission:
+  resolved_independently_of: bundle.lock.json
+  resolver: skills/l9-coding-agent/scripts/verify_canonical_binding.py#resolve_admission
+  authority_main_ref: refs/remotes/origin/main
+  effect_when_absent: ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT); integration is never admission.
+  # This consumer authors no decision (L9-ADMISSION-001); the records below transcribe the
+  # owner's v3.59.0 admission (ADR-051).
+  decisions:
+    - candidate_ref: l9.projection/autonomy@1
+      candidate_digest: sha256:8c7a9830d8ef08dcdee1769d6cbb979a2bab5f74c97a03fadb4a16e6477af119
+      decision: admit
+      admitted_revision: bf6016cbb0fec687c3c327c2ef1c1cdc77800c01
+      decided_at: "2026-12-12"
+      authority_ref: >-
+        Quantum-L9/.github ADR-051, Semantic Foundation v3.59.0, admitted by the repository owner (ADMIT-SUBJECT v3.59.0 b48f67cf0998e10ce13d52e355c9774d54360db3 sha256:32cd0bf16e4aab854ca43ad4876d8316c63e8f6fe74130e2d8adad56d7fb6759 verify=PASS, Quantum-L9/.github issue comment 7651916740 on #395); admission packet docs/semantic-foundation/v3.59.0/admission-decision.json (candidate e36936ed, an ancestor of bf6016cb), in force at .github main bf6016cbb0fec687c3c327c2ef1c1cdc77800c01 (#390/#395).
+    - candidate_ref: l9.compose/autonomy@1
+      candidate_digest: sha256:03101ee5e1250c89216aec794bf1808beedf465093b1e3e9dfc5a53577f1e97c
+      decision: admit
+      admitted_revision: bf6016cbb0fec687c3c327c2ef1c1cdc77800c01
+      decided_at: "2026-12-12"
+      authority_ref: >-
+        Quantum-L9/.github ADR-051, Semantic Foundation v3.59.0, admitted by the repository owner (ADMIT-SUBJECT v3.59.0 b48f67cf0998e10ce13d52e355c9774d54360db3 sha256:32cd0bf16e4aab854ca43ad4876d8316c63e8f6fe74130e2d8adad56d7fb6759 verify=PASS, Quantum-L9/.github issue comment 7651916740 on #395); admission packet docs/semantic-foundation/v3.59.0/admission-decision.json (candidate e36936ed, an ancestor of bf6016cb), in force at .github main bf6016cbb0fec687c3c327c2ef1c1cdc77800c01 (#390/#395).
+load_condition:
+  when:
+    - cto_mode_active
+  requires_all:
+    - verifier.status == ADMITTED_AND_CURRENT (mode admitted)
+  repository_presence_alone_loads: false
+  loads: the composed view only; each namespace is one source projection exactly as produced
+failure_behavior:
+  BUNDLE_VERIFIED: not admitted law; admitted mode reads nothing.
+  BLOCKED: proceed without autonomy semantics; a claim that depends on them is a typed Unknown.
+  REJECTED: no part of the bundle may be read; report the refusal reason.
+  STALE: the bundle must not be treated as current; regeneration belongs to the producer.
+  fallback:
+    partial_bundle: forbidden
+    model_reconstruction_from_memory_or_repository_reads: forbidden
+forbidden_duplication:
+  - selector_execution
+  - projection_or_composition_by_cursor_governance
+  - payload_schema_authoring_or_reinterpretation

@@ -1,0 +1,24 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "payload": {
+    "terms": {
+      "bounded_autonomy": {
+        "definition": "Authorization for an agent or compiler to act independently within an explicitly constrained semantic, capability, fixture-backed, and authority-valid region.\n",
+        "principle": [
+          "semantic_freedom_decreases_as_safe_automation_increases",
+          "conformance_evidence_does_not_replace_authority"
+        ],
+        "semantic_class": "execution_policy"
+      }
+    }
+  },
+  "projection_digest": "sha256:e43bc2be2fd50ba5789c1b01cd58fe0f49c99a889fde96803797f2de9c00d9cd",
+  "projection_profile_digest": "sha256:8c7a9830d8ef08dcdee1769d6cbb979a2bab5f74c97a03fadb4a16e6477af119",
+  "projection_profile_ref": "l9.projection/autonomy@1",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:4c9ffb3e8bf6abeef16ee72e37ea9cfe997c28b66ede118c95d9e8c6693f28c9",
+  "source_ref": "l9.source/vocabulary@1"
+}

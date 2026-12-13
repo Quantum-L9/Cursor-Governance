@@ -1,45 +1,45 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:bc03fd23b7153c32d0c3e66a490f1e74d23f434ba3d63073f4c5af76badaed47",
-      "projection_ref": "l9.projection/technical-coordination@2#l9.source/vocabulary@1",
+      "projection_digest": "sha256:e19acf55c57763e5291ca78ed45f292295a7a8e437dd45095bf7141aa8981f31",
+      "projection_ref": "l9.projection/technical-coordination@3#l9.source/vocabulary@1",
       "source_class": "vocabulary",
-      "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
+      "source_digest": "sha256:4c9ffb3e8bf6abeef16ee72e37ea9cfe997c28b66ede118c95d9e8c6693f28c9",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
-      "projection_digest": "sha256:4336cb806bf4c2cc14039fb8becab8b9df62c393922ec05f581d1b4ac3c34434",
-      "projection_ref": "l9.projection/technical-coordination@2#l9.source/invariants@1",
+      "projection_digest": "sha256:39fa4cc1a18c67d364ffc086dd4adedfed7f501ab389bd52edc428e52bcc3e47",
+      "projection_ref": "l9.projection/technical-coordination@3#l9.source/invariants@1",
       "source_class": "invariants",
       "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:ca6c6a69bfd5ccd40c6b435e8598008b60efd8103e98fbf38abc4d9d70c05150",
-      "projection_ref": "l9.projection/technical-coordination@2#l9.source/contracts@1",
+      "projection_digest": "sha256:0a18da5ef81d186cb1acdb22c76404dfd695f8681c8879988789fec0f394119a",
+      "projection_ref": "l9.projection/technical-coordination@3#l9.source/contracts@1",
       "source_class": "contracts",
       "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
       "source_ref": "l9.source/contracts@1"
     },
     {
-      "projection_digest": "sha256:c61c51edd7dd46b9ecb310d637cc55d3674765cb04b94100a96a13263ce1baec",
-      "projection_ref": "l9.projection/technical-coordination@2#l9.source/authority-model@1",
+      "projection_digest": "sha256:8b761d1bec648cf4b084293ebfd7b3f19861048b976634006432c4c7bfc3facb",
+      "projection_ref": "l9.projection/technical-coordination@3#l9.source/authority-model@1",
       "source_class": "authority_model",
       "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
       "source_ref": "l9.source/authority-model@1"
     },
     {
-      "projection_digest": "sha256:b641d178809ca3a9d3a0fd7b9dc21d9db30fb932b7388646cab46c0f3269ae4e",
-      "projection_ref": "l9.projection/technical-coordination@2#l9.source/strategic-cognition-model@1",
+      "projection_digest": "sha256:c43da8b666eae5f944831010c02667b16970e92b0fc002cbe57656b953bd197a",
+      "projection_ref": "l9.projection/technical-coordination@3#l9.source/strategic-cognition-model@1",
       "source_class": "strategic_cognition_model",
       "source_digest": "sha256:af540e9607915878b66cb7632fd3ca63f57f80707b1c605fc21536d06ec81a7d",
       "source_ref": "l9.source/strategic-cognition-model@1"
     }
   ],
-  "composition_digest": "sha256:5a687fdf5e4bc42ebcc52cb96bcd91217df7601a06468fd15dfcd2e574db5468",
+  "composition_digest": "sha256:a810d6853d449e7e566b65d892ee0fd701f20c3ae2b3aaf96e6e139703ecf961",
   "composition_profile": {
-    "digest": "sha256:ecd851ecc7d25b01f639af245df544178b5a8bb495af6ee379559f37b1c5c3f2",
-    "ref": "l9.compose/technical-coordination@2"
+    "digest": "sha256:2ade0595dd65956d3adcde825714900de67583cd77b3075d20cfdafb84bc48c0",
+    "ref": "l9.compose/technical-coordination@3"
   },
   "payload": {
     "authority_model": {
@@ -390,24 +390,6 @@
           "owner": "Quantum-L9/.github",
           "scope": "global",
           "statement": "When independently produced contributions jointly determine one consequential artifact or acceptance subject, an accountable integration responsibility must be explicitly assigned for that subject and scope before integrated acceptance is claimed. A claim of integrated correctness or completion requires verification of the exact combined subject against its applicable contracts; evidence that individual contributions passed independently does not establish that their combination is correct. Integration responsibility does not transfer canonical semantic ownership or confer strategic, execution, publication, admission, or other governing decision authority."
-        },
-        {
-          "id": "L9-AUTONOMY-001",
-          "owner": "Quantum-L9/.github",
-          "scope": "global",
-          "statement": "When current authorization and applicable policy permit autonomous decision resolution, an agent must resolve decisions determined by authoritative evidence or governing policy without requesting a new discretionary approval. The agent may independently choose and verify a reversible realization among compliant alternatives when the choice preserves the accepted objective, architecture, contracts, scope, constraints, and authorization ceiling. This discretion does not grant capability invocation authority, establish missing facts, alter accepted semantics, or authorize new risk acceptance."
-        },
-        {
-          "id": "L9-AUTONOMY-002",
-          "owner": "Quantum-L9/.github",
-          "scope": "global",
-          "statement": "A request for a governing decision must identify the smallest material unresolved authority question, required fact, contractual conflict, or boundary change that prevents an authorized consequence. The blocker applies to its affected dependency closure. Independent work whose prerequisites and authorization remain satisfied may continue. Novelty, model confidence, or non-authoritative implementation preference alone does not require a higher-authority decision. This rule does not suppress mandatory incident, safety, security, or operational notifications."
-        },
-        {
-          "id": "L9-AUTONOMY-003",
-          "owner": "Quantum-L9/.github",
-          "scope": "global",
-          "statement": "An autonomous revision to future execution work must remain within its accepted objective, architecture, public contracts, permission ceiling, risk acceptance, and mandatory convergence gates. Material replanning requires an evidence-backed trigger and verification under the applicable governing contract. Historical outcomes and receipts must not be rewritten to justify the new plan."
         }
       ]
     },
@@ -479,14 +461,6 @@
     },
     "vocabulary": {
       "terms": {
-        "bounded_autonomy": {
-          "definition": "Authorization for an agent or compiler to act independently within an explicitly constrained semantic, capability, fixture-backed, and authority-valid region.\n",
-          "principle": [
-            "semantic_freedom_decreases_as_safe_automation_increases",
-            "conformance_evidence_does_not_replace_authority"
-          ],
-          "semantic_class": "execution_policy"
-        },
         "bounded_replanning": {
           "definition": "Evidence-based adjustment of unresolved future execution work within an unchanged authorized objective, constraints, permissions, and acceptance obligations, without rewriting historical evidence or assuming a new governing authority.",
           "semantic_class": "semantic_concept"

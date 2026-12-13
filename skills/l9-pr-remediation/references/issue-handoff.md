@@ -14,6 +14,8 @@ updated: 2026-09-07
 
 The remediator does **not** stop to ask the human to unblock. After it has
 done its own best-effort fix (codebase cycles, venv preflight, required-check
+
+Validate the output path before `gh issue create`. Reconcile a matching open or completed issue before creating another, and reconcile an ambiguous timeout before retry. Parallel retries wait on an exclusive lock and create at most one issue. Keep the parent pull request, finding, and owner link.
 board), anything still above this pack's edit axis is a GitHub issue plus a
 downstream `l9-issue-remediation` launch. Independent PRs stay on the train.
 
@@ -63,8 +65,9 @@ Dry-run omits `--create` and still writes the body. `gh issue create` is the hel
    `{owner}/{repo}`. It returns a result document like any lane. Continue the
    PR train immediately. Do not idle for that subagent.
 4. This skill still does **not** merge from the issue agent, and the issue
-   agent still does **not** `gh pr merge`. Reverse gate stays
-   `open_issues=0` before the issue pack may invoke this skill.
+   agent still does **not** `gh pr merge`. The issue pack may invoke this
+   skill for PRs that issue run created. HUMAN, EXTERNAL, and CI_PIPELINE
+   leftovers stay open and reported.
 
 ## Forbidden
 

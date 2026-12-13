@@ -66,9 +66,10 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "composition_profile": "l9.compose/pr-audit@1",
         "output": Path("generated/governance/pr_audit"),
     },
-    # Auditor execution (Quantum-L9/.github v3.46.0, ADR-043), runtime class with no
-    # composition profile, bound by auditor mode (governance/auditor-mode/MODE.yaml).
-    "l9.projection/auditor-execution@1": {
+    # Auditor execution successor (Quantum-L9/.github v3.55.0, ADR-046, successor_of @1),
+    # runtime class with no composition profile, bound by auditor mode
+    # (governance/auditor-mode/MODE.yaml). Same output directory as @1.
+    "l9.projection/auditor-execution@2": {
         "composition_profile": None,
         "output": Path("generated/governance/auditor_execution"),
     },
@@ -98,11 +99,18 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "composition_profile": "l9.compose/strategic-value@1",
         "output": Path("generated/governance/domain_strategic_value"),
     },
-    # Technical coordination role projection (Quantum-L9/.github v3.39.0, ADR-036) bound by
-    # CTO mode (governance/cto-mode/MODE.yaml).
-    "l9.projection/technical-coordination@2": {
-        "composition_profile": "l9.compose/technical-coordination@2",
+    # Technical coordination role projection (Quantum-L9/.github v3.39.0, ADR-036; @3 admitted
+    # in v3.59.0, ADR-051, with autonomy split out) bound by CTO mode
+    # (governance/cto-mode/MODE.yaml).
+    "l9.projection/technical-coordination@3": {
+        "composition_profile": "l9.compose/technical-coordination@3",
         "output": Path("generated/governance/technical_coordination"),
+    },
+    # Bounded-autonomy projection (Quantum-L9/.github v3.59.0, ADR-051), its own required
+    # projection in CTO mode (governance/cto-mode/MODE.yaml).
+    "l9.projection/autonomy@1": {
+        "composition_profile": "l9.compose/autonomy@1",
+        "output": Path("generated/governance/autonomy"),
     },
     # Bound by CTO mode only (governance/cto-mode/MODE.yaml).
     "l9.projection/identity-attribution@1": {

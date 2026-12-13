@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "agent_authority": {
@@ -19,9 +19,9 @@
       "unknown": "remain_unknown"
     }
   },
-  "projection_digest": "sha256:c61c51edd7dd46b9ecb310d637cc55d3674765cb04b94100a96a13263ce1baec",
-  "projection_profile_digest": "sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca",
-  "projection_profile_ref": "l9.projection/technical-coordination@2",
+  "projection_digest": "sha256:8b761d1bec648cf4b084293ebfd7b3f19861048b976634006432c4c7bfc3facb",
+  "projection_profile_digest": "sha256:43daf32ba96440e47684aee8c71692abbf6aa1f6d417040fb122f9dc28155789",
+  "projection_profile_ref": "l9.projection/technical-coordination@3",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
   "source_ref": "l9.source/authority-model@1"

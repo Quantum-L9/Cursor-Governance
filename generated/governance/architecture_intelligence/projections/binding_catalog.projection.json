@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "binding_families": {
@@ -18,10 +18,10 @@
       "unknown_capability": "incompatible_until_resolved"
     }
   },
-  "projection_digest": "sha256:b4fd5fffdb2cb6ca19d4b60dbf2d37d14d803777e412e65632850d2c228a46c7",
+  "projection_digest": "sha256:e0ac27a15c2e511f4511d08f756610dc68a1893bb38774f7f0a352c5a3f246eb",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:6f634102a2acd33fff6f968f505f3f6c7323d7560af4be50c888462ce23ab240",
+  "source_digest": "sha256:8fa8b9a296c47e3cf6b0329d40dac397eb997b55f2b4d4bffc616c9e2e15b6dc",
   "source_ref": "l9.source/binding-catalog@1"
 }

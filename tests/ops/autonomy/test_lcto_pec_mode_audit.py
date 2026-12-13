@@ -43,7 +43,7 @@ docs/campaigns/x/lanes/X_EXAMPLE.md
 - launch-spec refuses an incomplete brief with exit 4
 
 ## PUBLISH
-Finish with `PR_REMEDIATE=0 make pr`, then write CTO-STATUS: ready-to-merge.
+Finish with `PR_REMEDIATE=1 make pr`, then write CTO-STATUS: ready-to-merge.
 """
 
 

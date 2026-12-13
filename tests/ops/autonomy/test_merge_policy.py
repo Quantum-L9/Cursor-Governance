@@ -132,7 +132,8 @@ def _verdict(
     ]
     if ci is not None:
         lines.append(f"Required CI at {ci_sha or head}: {ci} success")
-    # A PASS is accepted only with verified skill evidence (CTO REMEDIATE 1920).
+    # The default fixture cites (synthetic) skill evidence; ``evidence=False`` is a bare PASS,
+    # accepted on the auditor's judgment since CIR-L10.
     if evidence and verdict == "PASS":
         lines.append(evidence_line(REPO, PR, head))
     return {
@@ -378,20 +379,29 @@ def test_enforce_returns_merge_pending_with_the_findings(tmp_path, monkeypatch) 
     assert record["precondition"]["met"] is False
 
 
-# Proof of "verified skill evidence is REQUIRED at actual acceptance" (CTO DIRECTIVE, lane
-# AUD-SUCC-VERDICT), pending the operator's choice of mode. The two enforce-mode tests run the
-# real merge path (stack_safe_merge.merge_precondition) under a tmp enforce policy; the shipped
-# policy files are not changed. The third pins today's truth: in Cursor-Governance's shipped
-# ``report`` mode an evidence-less PASS is reported, not blocked.
+# Skill evidence at acceptance, amended by lane CIR-L10 (operator CIR-D1 A supersedes the CTO
+# REMEDIATE 1920 requirement): the bundle is evidence when provided, never a universal hard
+# dependency. The two enforce-mode tests run the real merge path
+# (stack_safe_merge.merge_precondition) under a tmp enforce policy; the shipped policy files are
+# not changed. The third pins the shipped ``report`` mode, where an evidence-less PASS is no
+# finding.
 
 
-def test_enforce_refuses_a_pass_without_verified_skill_evidence(tmp_path, monkeypatch) -> None:
+def test_enforce_accepts_a_bare_pass_and_refuses_an_unverified_bundle(
+    tmp_path, monkeypatch
+) -> None:
+    """CIR-L10 (operator CIR-D1 A supersedes CTO REMEDIATE 1920): on the real merge path a PASS
+    citing no bundle rests on the auditor's judgment; a cited bundle that does not verify is
+    evidence against the PASS and still refuses."""
     _mode(tmp_path, monkeypatch, "enforce")
     _wire(monkeypatch, FakeVerdicts([_verdict(LIVE, evidence=False)]), FakeChecks())
+    assert ssm.merge_precondition(REPO, str(PR), LIVE) is None
+    bad = _verdict(LIVE)
+    bad["body"] = bad["body"].replace(EVIDENCE_DIGEST, "7" * 64)
+    _wire(monkeypatch, FakeVerdicts([bad]), FakeChecks())
     record = ssm.merge_precondition(REPO, str(PR), LIVE)
     assert record is not None and record["status"] == "MERGE_PENDING"
-    assert "SKILL_EVIDENCE_MISSING" in record["reason"]
-    assert [f["code"] for f in record["precondition"]["findings"]] == ["SKILL_EVIDENCE_MISSING"]
+    assert [f["code"] for f in record["precondition"]["findings"]] == ["SKILL_EVIDENCE_UNVERIFIED"]
 
 
 def test_enforce_accepts_the_same_pass_with_verified_skill_evidence(tmp_path, monkeypatch) -> None:
@@ -400,19 +410,19 @@ def test_enforce_accepts_the_same_pass_with_verified_skill_evidence(tmp_path, mo
     assert ssm.merge_precondition(REPO, str(PR), LIVE) is None
 
 
-def test_shipped_report_mode_reports_an_evidence_less_pass_and_does_not_block(
+def test_shipped_report_mode_has_nothing_to_report_for_an_evidence_less_pass(
     monkeypatch, capsys
 ) -> None:
-    """Today's truth, enforced by test until the operator flips the mode: the shipped
-    merge-policy.json puts Cursor-Governance in ``report`` and merge-authority.json scopes
-    no routine PR, so the requirement is reported at merge, not enforced."""
+    """The shipped merge-policy.json puts Cursor-Governance in ``report`` and
+    merge-authority.json scopes no routine PR. Since CIR-L10 an evidence-less PASS is no
+    finding at all, so report mode has nothing to report about it."""
     monkeypatch.delenv(merge_policy.POLICY_FILE_ENV, raising=False)
     assert merge_policy.mode_for(REPO) == ("report", None)
     assert not ssm.merge_authority_switch.routine(REPO, str(PR))
     _wire(monkeypatch, FakeVerdicts([_verdict(LIVE, evidence=False)]), FakeChecks())
     assert ssm.merge_precondition(REPO, str(PR), LIVE) is None
     err = capsys.readouterr().err
-    assert "would refuse" in err and "SKILL_EVIDENCE_MISSING" in err
+    assert "SKILL_EVIDENCE_MISSING" not in err
 
 
 def _run_seams(monkeypatch) -> dict[str, Any]:
@@ -904,13 +914,28 @@ def _evaluate_with(comments: list[dict[str, Any]], tree: Any = None, **kw: Any):
 
 
 def test_a_pass_resting_on_an_unresolved_bundle_is_not_met(tmp_path: Path) -> None:
-    bundle = _skill_bundle(tmp_path)
+    """CIR-L10: real undispositioned work in a cited bundle still blocks; the pending
+    F-AUD-DCB Bind is not what blocks it."""
+    bundle = _skill_bundle(tmp_path, judge=False)
     comment = _verdict(LIVE, evidence=False)
     _with_evidence(comment, bundle)
     result = _evaluate_with([comment], FakeOrigin(bundle))
     assert _codes(result)[0] == "SKILL_EVIDENCE_UNRESOLVED"
-    assert "bind:F-AUD-DCB" in result.findings[0].detail
+    assert "bind:F-AUD-DCB" not in result.findings[0].detail
     assert not result.met
+
+
+def test_a_pass_resting_on_a_fully_judged_bundle_is_met_with_the_bind_pending(
+    tmp_path: Path,
+) -> None:
+    """CIR-L10: a genuine bundle the real skill verifier accepts, judged clean, carries a PASS
+    while F-AUD-DCB is still unadmitted."""
+    bundle = _skill_bundle(tmp_path)
+    comment = _verdict(LIVE, evidence=False)
+    _with_evidence(comment, bundle)
+    result = _evaluate_with([comment], FakeOrigin(bundle))
+    assert result.met, result.findings
+    assert av.pending_bindings() == ["bind:F-AUD-DCB"]
 
 
 def test_a_pass_resting_on_another_prs_bundle_is_a_subject_mismatch(tmp_path: Path) -> None:
@@ -940,12 +965,15 @@ def test_a_pass_whose_bundle_cannot_be_read_is_unverified(tmp_path: Path) -> Non
     assert "AUDIT_EVIDENCE_UNREADABLE" in result.findings[0].detail
 
 
-def test_a_pass_without_a_bundle_is_never_met() -> None:
-    """Branch 1/2 (CTO REMEDIATE 1920): no optional-evidence path reaches acceptance, and no
-    switch turns the requirement off."""
-    result = _evaluate_with([_verdict(LIVE, evidence=False)])
-    assert _codes(result) == ["SKILL_EVIDENCE_MISSING"]
-    assert not result.met
+def test_a_pass_without_a_bundle_is_met_as_auditor_judgment() -> None:
+    """CIR-L10 (operator CIR-D1 A supersedes CTO REMEDIATE 1920): a PASS citing no bundle is
+    met on the auditor's judgment and is never labelled verified. No flag was added for it."""
+    comment = _verdict(LIVE, evidence=False)
+    result = _evaluate_with([comment])
+    assert result.met, result.findings
+    record = av.verify(REPO, PR, LIVE, FakeVerdicts([comment]))
+    assert isinstance(record, av.VerdictRecord), record
+    assert av.evidence_class(record) == "auditor-judgment (bundle not provided)"
     assert "require_skill_evidence" not in merge_policy.evaluate.__code__.co_varnames
 
 
@@ -953,9 +981,10 @@ def test_the_same_pass_with_verified_evidence_is_met() -> None:
     assert _evaluate_with([_verdict(LIVE)]).met
 
 
-def test_a_pure_merge_never_carries_a_parent_pass_without_evidence() -> None:
-    """Branch 3 (CTO REMEDIATE 1920): pure_merge_carry accepts the parent's PASS only through
-    audit_verdict.verify, so a parent PASS without evidence carries nothing."""
+def test_a_pure_merge_carries_a_parent_pass_with_or_without_a_bundle() -> None:
+    """CIR-L10: pure_merge_carry accepts the parent's PASS through audit_verdict.verify, which
+    (operator CIR-D1 A) accepts a PASS citing no bundle on the auditor's judgment; the carry
+    stays bound to a pure merge of the base into the audited head."""
     audited, base_tip = EARLIER, "c" * 40
 
     class Facts:
@@ -968,7 +997,7 @@ def test_a_pure_merge_never_carries_a_parent_pass_without_evidence() -> None:
         def changed_paths(self, repo: str, base: str, head: str) -> set[str]:
             return {"a.py"} if base == audited else {"b.py"}
 
-    for evidence, carried in ((False, False), (True, True)):
+    for evidence, carried in ((False, True), (True, True)):
         result = merge_policy.evaluate(
             REPO,
             PR,

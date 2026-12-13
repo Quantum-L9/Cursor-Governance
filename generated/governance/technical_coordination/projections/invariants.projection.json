@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "invariants": [
@@ -124,30 +124,12 @@
         "owner": "Quantum-L9/.github",
         "scope": "global",
         "statement": "When independently produced contributions jointly determine one consequential artifact or acceptance subject, an accountable integration responsibility must be explicitly assigned for that subject and scope before integrated acceptance is claimed. A claim of integrated correctness or completion requires verification of the exact combined subject against its applicable contracts; evidence that individual contributions passed independently does not establish that their combination is correct. Integration responsibility does not transfer canonical semantic ownership or confer strategic, execution, publication, admission, or other governing decision authority."
-      },
-      {
-        "id": "L9-AUTONOMY-001",
-        "owner": "Quantum-L9/.github",
-        "scope": "global",
-        "statement": "When current authorization and applicable policy permit autonomous decision resolution, an agent must resolve decisions determined by authoritative evidence or governing policy without requesting a new discretionary approval. The agent may independently choose and verify a reversible realization among compliant alternatives when the choice preserves the accepted objective, architecture, contracts, scope, constraints, and authorization ceiling. This discretion does not grant capability invocation authority, establish missing facts, alter accepted semantics, or authorize new risk acceptance."
-      },
-      {
-        "id": "L9-AUTONOMY-002",
-        "owner": "Quantum-L9/.github",
-        "scope": "global",
-        "statement": "A request for a governing decision must identify the smallest material unresolved authority question, required fact, contractual conflict, or boundary change that prevents an authorized consequence. The blocker applies to its affected dependency closure. Independent work whose prerequisites and authorization remain satisfied may continue. Novelty, model confidence, or non-authoritative implementation preference alone does not require a higher-authority decision. This rule does not suppress mandatory incident, safety, security, or operational notifications."
-      },
-      {
-        "id": "L9-AUTONOMY-003",
-        "owner": "Quantum-L9/.github",
-        "scope": "global",
-        "statement": "An autonomous revision to future execution work must remain within its accepted objective, architecture, public contracts, permission ceiling, risk acceptance, and mandatory convergence gates. Material replanning requires an evidence-backed trigger and verification under the applicable governing contract. Historical outcomes and receipts must not be rewritten to justify the new plan."
       }
     ]
   },
-  "projection_digest": "sha256:4336cb806bf4c2cc14039fb8becab8b9df62c393922ec05f581d1b4ac3c34434",
-  "projection_profile_digest": "sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca",
-  "projection_profile_ref": "l9.projection/technical-coordination@2",
+  "projection_digest": "sha256:39fa4cc1a18c67d364ffc086dd4adedfed7f501ab389bd52edc428e52bcc3e47",
+  "projection_profile_digest": "sha256:43daf32ba96440e47684aee8c71692abbf6aa1f6d417040fb122f9dc28155789",
+  "projection_profile_ref": "l9.projection/technical-coordination@3",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
   "source_ref": "l9.source/invariants@1"

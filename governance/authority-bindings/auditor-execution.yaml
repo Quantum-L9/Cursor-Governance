@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.0.0
-#   updated: 2026-12-05
+#   version: 2.0.0-candidate
+#   updated: 2026-12-11
 # Sibling of governance/authority-bindings/coding-agent-execution.yaml, same schema. Read by
 # auditor mode (governance/auditor-mode/MODE.yaml, ops/autonomy/auditor_mode.py). It was owed
 # by GV2-01 (#1408, merged incomplete) and never written; #1419 committed only the bundle.
@@ -19,7 +19,9 @@ authority:
   authority_class: local_canonical_binding
 purpose: >
   Bind the canonical auditor execution projection profile from Quantum-L9/.github
-  (ADR-043: L9-AUDIT-001, l9.contract/independent-audit@1) into the
+  (successor l9.projection/auditor-execution@2, admitted by ADR-046 as part of Semantic
+  Foundation v3.55.0; its predecessor @1 was admitted by ADR-043: L9-AUDIT-001,
+  l9.contract/independent-audit@1) into the
   Cursor-Governance operating plane for auditor mode, as a consumer verifier of the
   committed projection bundle. Cursor-Governance never produces the projection:
   l9-semantic-compiler holds the projection role and
@@ -28,13 +30,16 @@ purpose: >
   an auditor reads this projection, it never acts on it.
 upstream:
   repository: Quantum-L9/.github
-  profile_ref: l9.projection/auditor-execution@1
-  # Admitted by Quantum-L9/.github ADR-043 (#299, Semantic Foundation v3.46.0, merged as
-  # acbd296). Canonical-JSON digest of the profile entry; equals the bundle lock's pin and is
-  # unchanged at the authority main this binding was written against (7ed3ac5).
+  profile_ref: l9.projection/auditor-execution@2
+  # PRE-ADMISSION PIN (lane AUD-SUCC-BIND-PRESTAGE): the successor's canonical-JSON digest of
+  # the profile entry (semantics/projection_profiles.yaml:3606-3657), as the producer's
+  # _canonical_digest computes it. It is unchanged from the ADR-046 merge (88f6f96c,
+  # Quantum-L9/.github#349) through 6c3b93ce (#360) and e2e0bab9. The admitted_revision is that
+  # merge. It binds only once the decision record below is filled in at trigger (a) of
+  # docs/campaigns/convergence-12-10/lanes/AUD-SUCC-BIND-PRESTAGE.md §4.
   # A different digest on main is STALE: rebind deliberately, never silently.
-  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
-  admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+  profile_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded
+  admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
   # The profile's class and consumer as the pinned catalog declares them; the shared bundle
   # verifier refuses a profile whose catalog entry disagrees (PROFILE_CLASS_MISMATCH).
   profile_class: runtime
@@ -79,6 +84,21 @@ admission:
         session session_013kCcgKZEFHPYF58bB9JC5X (Quantum-L9/.github#299, Semantic Foundation
         v3.46.0, merged as acbd296); bound for auditor mode (governance/auditor-mode/MODE.yaml),
         Cursor-Governance lane GV2-01, completed by campaign scu-2026-12 lane G1.
+    # The successor's record (lane AUD-SUCC-BIND-PRESTAGE, applied by AUDITOR-WORKS-PROOF per
+    # master M-ASN-CG-140 on 2026-12-11): @2 is already ADMITTED (Semantic Foundation v3.55.0),
+    # so this records Foundation's admitting decision and authors none. Foundation confirmed the
+    # admitting record: ADR-046 at 88f6f96c, admitting session session_0144YsS2u9QRagLBMTLstqma.
+    - candidate_ref: l9.projection/auditor-execution@2
+      candidate_digest: sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded
+      decision: admit
+      admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+      decided_at: "2026-12-11"
+      authority_ref: >-
+        Quantum-L9/.github ADR-046 @88f6f96c, admitting session session_0144YsS2u9QRagLBMTLstqma:
+        the repository owner confirmed admission of Semantic Foundation v3.55.0, including
+        l9.projection/auditor-execution@2, on 2026-12-09 (Quantum-L9/.github#345, merged by
+        #349 as 88f6f96c); reference_closure rung (#360, 6c3b93ce) PASS; bound for auditor mode
+        (governance/auditor-mode/MODE.yaml), Cursor-Governance lane AUD-SUCC-BIND.
 enforcement:
   status_surface:
     # Auditor mode reports the bundle's standing; reporting never blocks anything.

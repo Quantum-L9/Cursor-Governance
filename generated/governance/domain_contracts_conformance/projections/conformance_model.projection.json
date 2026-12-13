@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "conformance_requirement_shape": {
@@ -46,7 +46,7 @@
       "provider_bindings"
     ]
   },
-  "projection_digest": "sha256:c0d79227dd58d5caf58ca5963c18f17b60b4088ac38b1a637aea26c70ee9acf5",
+  "projection_digest": "sha256:29ec18f1e60c2095a6d2b202e6424e606d86991336dbc8170f851bf96fd5b272",
   "projection_profile_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
   "projection_profile_ref": "l9.projection/contracts-conformance@2",
   "schema": "l9.projection-artifact/v1",

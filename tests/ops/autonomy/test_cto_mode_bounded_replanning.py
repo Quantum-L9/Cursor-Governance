@@ -24,9 +24,9 @@ import cto_mode  # noqa: E402
 import projection_mode  # noqa: E402
 
 SID = "session-p5"
-TC = "l9.projection/technical-coordination@2"
+TC = "l9.projection/autonomy@1"  # the projection that hosts L9-AUTONOMY-003 once split out
 INVARIANT = "L9-AUTONOMY-003"
-TC_BUNDLE = REPO / "generated/governance/technical_coordination"
+TC_BUNDLE = REPO / "generated/governance/autonomy"
 
 
 @pytest.fixture(autouse=True)

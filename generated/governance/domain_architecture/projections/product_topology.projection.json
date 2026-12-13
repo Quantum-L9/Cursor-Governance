@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "kind_resolution": {
@@ -579,7 +579,7 @@
       "an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution"
     ]
   },
-  "projection_digest": "sha256:8eb44528afb5082aa45353f8d4ca4613e8b2e26ab47b3b928cfa749daefa7524",
+  "projection_digest": "sha256:b46e06979c3ca5f734f2372c81d7ca57c81fd440d5eb32749fdb3cefa40231e1",
   "projection_profile_digest": "sha256:136dbe9d7e87e3ea4d8bae8a2ce9046880c820eab30c80ca8d81994028531c2a",
   "projection_profile_ref": "l9.projection/architecture@1",
   "schema": "l9.projection-artifact/v1",

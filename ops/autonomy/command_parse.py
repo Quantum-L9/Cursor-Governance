@@ -421,9 +421,19 @@ def _redirection(raw: str) -> tuple[bool, bool]:
 
 
 class _RedirectionWord(str):
-    """A word that was an unquoted shell redirection in the segment it came from."""
+    """A word that was an unquoted shell redirection in the segment it came from.
 
-    __slots__ = ()
+    It carries that raw, still-quoted token, so re-joining emits the redirection exactly as
+    the shell read it: ``2>'>'`` unquotes to ``2>>``, which bare is a target-less append
+    that would swallow the next word as its target (Codex P1 on #2093).
+    """
+
+    raw: str
+
+    def __new__(cls, word: str, raw: str) -> _RedirectionWord:
+        self = super().__new__(cls, word)
+        self.raw = raw
+        return self
 
 
 def _mark_redirections(segment: str, words: list[str]) -> list[str]:
@@ -444,7 +454,7 @@ def _mark_redirections(segment: str, words: list[str]) -> list[str]:
     if len(raw_tokens) != len(words):
         return words
     return [
-        _RedirectionWord(word) if _redirection(raw)[0] else word
+        _RedirectionWord(word, raw) if _redirection(raw)[0] else word
         for raw, word in zip(raw_tokens, words, strict=True)
     ]
 
@@ -456,12 +466,14 @@ def _join_argv(words: list[str]) -> str:
     into the argument ``'2>&1'``, and every gate reading the peeled form saw it as one:
     the push classifier took it for a refspec and refused a fast-forward as a
     force-push (issues #1688, #1769, #1777, #1784, #1820). Only a word marked by
-    ``_mark_redirections`` from its raw token is left bare; a quoted argument that
+    ``_mark_redirections`` from its raw token is left bare, and it is re-emitted as that
+    raw token, never as its unquoted word (``2>'>'`` stays ``2>'>'``, not ``2>>``, which
+    would take the next word as its target and hide a ``--force``); a quoted argument that
     merely looks like a redirection (``-o '>'``) stays quoted, so it can never swallow
     the words after it.
     """
     return " ".join(
-        str(word) if isinstance(word, _RedirectionWord) else shlex.quote(word) for word in words
+        word.raw if isinstance(word, _RedirectionWord) else shlex.quote(word) for word in words
     )
 
 

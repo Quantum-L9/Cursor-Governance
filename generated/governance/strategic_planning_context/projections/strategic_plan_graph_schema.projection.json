@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "artifact_id": "l9.schema/strategic-plan-graph@1",
@@ -183,7 +183,7 @@
     ],
     "type": "object"
   },
-  "projection_digest": "sha256:016bb32e7804cfc397a56428b673f62511c7f4308f5f5ec99493e78e35fdbf05",
+  "projection_digest": "sha256:23c6d1d0a91d096a5e5c4abdacc6e29e16db0c2c92a134ee26cb6dd56e94f306",
   "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
   "projection_profile_ref": "l9.projection/strategic-planning-context@2",
   "schema": "l9.projection-artifact/v1",

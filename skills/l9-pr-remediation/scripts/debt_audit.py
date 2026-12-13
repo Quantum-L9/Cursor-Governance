@@ -300,6 +300,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Record a secret-free pre-existing-debt baseline.")
     parser.add_argument("--repo", default=".", help="repository root (default: cwd)")
     parser.add_argument("--output", required=True, help="snapshot path (must stay in the tree)")
+    parser.add_argument("--pull-request", help="pull request number this baseline describes")
+    parser.add_argument("--repository-name", help="owner/name this baseline describes")
     parser.add_argument(
         "--language",
         choices=["python", "node", "mixed", "auto"],
@@ -341,7 +343,8 @@ def main() -> int:
         "schema_version": "debt-baseline-1.0",
         "status": status,
         "generated_at": datetime.now(tz=UTC).isoformat(),
-        "repository": str(repo),
+        "repository": args.repository_name or str(repo),
+        "pull_request": args.pull_request,
         "head_sha": _git_head(repo),
         "languages": languages,
         "tool_versions": versions,

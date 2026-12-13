@@ -148,9 +148,12 @@ The skill owns the whole lifecycle. Each step names its owner and the evidence i
    - **Canonical authority:** **pending coordinate F-AUD-DCB.** The PR Audit domain-consumer
      binding does not exist in `Quantum-L9/.github` yet. No binding is assumed, and the legacy
      `pr-audit@1` binding is not a fallback (AUD:114, AUD:148). The bundle records
-     `bind.canonical_authority: PENDING` and the conclusion keeps the blocker `bind:F-AUD-DCB`.
-     So until that coordinate is admitted, no swarm conclusion is `NO_FINDINGS`, and no
-     global-law citation is `CONFIRMED`.
+     `bind.canonical_authority: PENDING`, and no global-law citation is `CONFIRMED` until that
+     coordinate is admitted. *Amended 2026-12-12, lane CIR-L10 (operator CIR-D1 A):* the pending
+     Bind is reported by name (`bind:F-AUD-DCB`, `swarm_audit.pending_bindings`). It is no longer
+     a conclusion blocker, so it does not by itself force `UNRESOLVED`. Unknown and
+     undispositioned items still block. F-AUD-DCB admission is not a prerequisite for engineering
+     execution.
 2. **Discover** (AUD:193-195). Run `scripts/swarm_audit.py run` on the frozen head. It produces
    the census, deterministic closure, the five beyond-CI probes and composition obligations. The
    auditor then reads the repository-local law the change answers to. The run is read-only
@@ -182,11 +185,17 @@ The skill owns the whole lifecycle. Each step names its owner and the evidence i
    `FINDINGS`, `UNRESOLVED` or `NO_FINDINGS`. `evidence_binding.digest` binds the subject and
    every bundle file into one evidence reference.
    - The verdict travels to the CTO through the existing `AUDIT PASS|FAIL` transport, whose
-     grammar `ops/autonomy/audit_verdict.py` owns (AUD:372-386). The verdict **must** cite the
-     bundle on its `Audit evidence:` line, with that digest. Verified skill evidence is required
-     at final acceptance: `audit_verdict.verify` refuses a PASS that cites none
-     (`AUDIT_EVIDENCE_MISSING`) and re-verifies any bundle it cites. There is no optional-evidence
-     path to a PASS (operator ruling, CTO REMEDIATE 1920).
+     grammar `ops/autonomy/audit_verdict.py` owns (AUD:372-386). A verdict that rests on a
+     bundle **must** cite it on its `Audit evidence:` line, with that digest, and
+     `audit_verdict.verify` re-verifies any bundle it cites.
+   - *Amended 2026-12-12, lane CIR-L10 (operator CIR-D1 A; supersedes the CTO REMEDIATE 1920
+     requirement that every PASS cite a bundle):* the bundle is evidence when provided, never a
+     universal hard dependency. An independent auditor's PASS at the live head, with green CI,
+     is eligible without a bundle. The ready line records it as `audit_evidence: auditor-judgment
+     (bundle not provided)` and never as verified. A cited bundle that does not verify, or
+     concludes `FINDINGS`, still refuses the PASS. A provided bad bundle is evidence against the
+     PASS, not absent evidence. Where a separately governing contract explicitly mandates a
+     bundle, that stricter requirement applies. None is declared today.
    - The skill never reports a clean outcome while a blocker remains.
    - A self-report that the skill ran is not proof that it ran (AUD:370). `swarm_audit.py
      verify` re-derives the bundle.

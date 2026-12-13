@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -203,6 +205,129 @@ def fetch_rules(transport: DirectTransport, rule_keys: list[str], organization: 
     return rules
 
 
+def _repo_from_remote(remote: str) -> str | None:
+    """Return owner/name only when the remote host is exactly github.com."""
+    text = remote.strip()
+    if text.endswith(".git"):
+        text = text[: -len(".git")]
+    host = ""
+    path = ""
+    if text.startswith("git@") and ":" in text and "://" not in text:
+        userhost, path = text.split(":", 1)
+        host = userhost.rsplit("@", 1)[-1]
+    else:
+        parsed = urllib.parse.urlparse(text)
+        host = parsed.hostname or ""
+        path = parsed.path
+    if host.lower() != "github.com":
+        return None
+    parts = [part for part in path.strip("/").split("/") if part]
+    if len(parts) < 2:
+        return None
+    owner, name = parts[0], parts[1]
+    if owner in {".", ".."} or name in {".", ".."}:
+        return None
+    return f"{owner}/{name}"
+
+
+def _checkout_binding() -> tuple[str | None, str | None]:
+    """Derive repository from the current checkout. HEAD is not analysis identity."""
+    try:
+        remote = subprocess.check_output(
+            ["git", "remote", "get-url", "origin"], text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None, None
+    return _repo_from_remote(remote), None
+
+
+def _sha(value: object) -> str | None:
+    text = str(value or "").strip()
+    if re.fullmatch(r"[0-9a-f]{40}", text, re.IGNORECASE):
+        return text.lower()
+    return None
+
+
+def _commit_sha(row: object) -> str | None:
+    if not isinstance(row, dict):
+        return None
+    commit = row.get("commit")
+    if isinstance(commit, dict):
+        return _sha(commit.get("sha"))
+    return None
+
+
+def _analyzed_revision(
+    transport: DirectTransport,
+    project: str,
+    organization: str,
+    branch: str | None,
+    pull_request: str | None,
+) -> tuple[str | None, str | None]:
+    """Return (analyzed commit, analysis marker) for the scope's latest analysis.
+
+    SonarCloud contract (api/webservices/list, checked 2026-12-13):
+    ``qualitygates/project_status`` carries no analysis id, so it cannot bind a
+    revision. A pull request's analyzed commit is ``commit.sha`` on its
+    ``project_pull_requests/list`` row, marked by ``analysisDate``.
+    ``project_analyses/search`` takes no ``pullRequest`` parameter; for a branch
+    its newest analysis carries ``revision``, marked by the analysis ``key``.
+    Anything else is unbound: never the live checkout or pull-request head.
+    """
+    if pull_request:
+        listed = transport.get(
+            "/project_pull_requests/list",
+            {"project": project, "organization": organization},
+        )
+        for row in listed.get("pullRequests") or []:
+            if isinstance(row, dict) and str(row.get("key") or "") == str(pull_request):
+                marker = str(row.get("analysisDate") or "") or None
+                sha = _commit_sha(row)
+                return (sha, marker) if sha and marker else (None, None)
+        return None, None
+    params = {"project": project, "organization": organization, "ps": "1"}
+    if branch:
+        params["branch"] = branch
+    listed = transport.get("/project_analyses/search", params)
+    analyses = [row for row in listed.get("analyses") or [] if isinstance(row, dict)]
+    if not analyses:
+        return None, None
+    newest = analyses[0]
+    sha = _sha(newest.get("revision"))
+    marker = str(newest.get("key") or "") or None
+    return (sha, marker) if sha and marker else (None, None)
+
+
+def _stable_revision(
+    before: tuple[str | None, str | None], after: tuple[str | None, str | None]
+) -> str | None:
+    """Bind only when the same analysis was current before and after the issue read.
+
+    A new analysis landing between the two samples means the issues read may
+    belong to either one, so the snapshot stays unbound and ingestion holds.
+    """
+    if before[0] and before[1] and before == after:
+        return before[0]
+    return None
+
+
+def _scanned_head(
+    repo: str | None,
+    pull_request: str | None,
+    explicit: str | None,
+    analysis_revision: object,
+) -> str | None:
+    """Bind the snapshot to the revision the analysis describes."""
+    revision = _sha(analysis_revision)
+    if revision:
+        if explicit and explicit.lower() != revision:
+            raise SystemExit("BLOCKED: supplied head does not match the analyzed revision")
+        return revision
+    # A non-SHA analysis id is not the analyzed revision. Do not stamp the
+    # live pull-request head onto findings from an earlier analysis.
+    return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch a secret-free SonarCloud issue snapshot.")
     parser.add_argument("--project", required=True, help="sonar.projectKey")
@@ -213,10 +338,15 @@ def main() -> int:
     )
     parser.add_argument("--base-url", default="https://sonarcloud.io/api")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--github-repo", help="owner/name this snapshot is evidence for")
+    parser.add_argument("--head-sha", help="live pull-request head this snapshot describes")
     args = parser.parse_args()
 
     if args.branch and args.pull_request:
         raise SystemExit("BLOCKED: pass only one of --branch / --pull-request")
+    derived_repo, _derived_head = _checkout_binding()
+    if not args.github_repo:
+        args.github_repo = derived_repo
 
     # Sanitize both tainted CLI inputs before they reach a network or file-system sink.
     base_url = _validated_base_url(args.base_url)
@@ -224,6 +354,9 @@ def main() -> int:
     transport = build_transport(base_url)
     scope = _scope_params(args.branch, args.pull_request)
 
+    analysis_before = _analyzed_revision(
+        transport, args.project, args.organization, args.branch, args.pull_request
+    )
     issues_result = fetch_issues(transport, args.project, args.organization, scope)
     rule_keys = [issue.get("rule", "") for issue in issues_result["issues"] if issue.get("rule")]
     rules = fetch_rules(transport, rule_keys, args.organization)
@@ -242,9 +375,14 @@ def main() -> int:
         },
     )
 
-    # The analysis identifier from the quality gate. A per-issue `hash` is a line hash,
-    # not the analyzed revision, so it must not stand in for identity binding.
-    revision = gate.get("projectStatus", {}).get("analysisId")
+    # The quality gate carries no analysis id, and a per-issue `hash` is a line
+    # hash: neither binds a revision. Bind only to an analysis that stayed current
+    # across the whole read.
+    analysis_after = _analyzed_revision(
+        transport, args.project, args.organization, args.branch, args.pull_request
+    )
+    analyzed = _stable_revision(analysis_before, analysis_after)
+    args.head_sha = _scanned_head(args.github_repo, args.pull_request, args.head_sha, analyzed)
     snapshot = {
         "schema_version": "sonarcloud-snapshot-1.0",
         "status": "COMPLETE" if issues_result["complete"] else "BLOCKED",
@@ -255,6 +393,8 @@ def main() -> int:
                 "/rules/show",
                 "/qualitygates/project_status",
                 "/measures/component",
+                "/project_pull_requests/list",
+                "/project_analyses/search",
             ],
             "authenticated": transport.authenticated,
             "authorization_header": "REDACTED" if transport.authenticated else None,
@@ -269,7 +409,10 @@ def main() -> int:
         "project": args.project,
         "organization": args.organization,
         "branch_or_pull_request": scope or {"scope": "main-analysis"},
-        "analysis_revision": revision,
+        "repository": args.github_repo,
+        "pull_request": args.pull_request,
+        "head_sha": args.head_sha,
+        "analysis_revision": analyzed,
         "quality_gate": gate.get("projectStatus"),
         "measures": measures.get("component", {}).get("measures", []),
         "rules": rules,

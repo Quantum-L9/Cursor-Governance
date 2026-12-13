@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "contracts": [
@@ -611,9 +611,9 @@
       }
     ]
   },
-  "projection_digest": "sha256:18c63583d8f27e8fa35836b02821aec12d906e7921b7955db795a2536d677411",
-  "projection_profile_digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
-  "projection_profile_ref": "l9.projection/auditor-execution@1",
+  "projection_digest": "sha256:2e50c4e348c53b6a22173ab4a6cea488c7bb7669af29d6b62922ad69cac54bed",
+  "projection_profile_digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
+  "projection_profile_ref": "l9.projection/auditor-execution@2",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
   "source_ref": "l9.source/contracts@1"

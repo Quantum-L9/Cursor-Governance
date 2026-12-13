@@ -56,19 +56,19 @@
   ],
   "operation": "projection",
   "output": {
-    "digest": "sha256:c0d79227dd58d5caf58ca5963c18f17b60b4088ac38b1a637aea26c70ee9acf5",
+    "digest": "sha256:29ec18f1e60c2095a6d2b202e6424e606d86991336dbc8170f851bf96fd5b272",
     "ref": "l9.projection/contracts-conformance@2#l9.source/conformance-model@1"
   },
   "producer_identity": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "profile": {
     "digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
     "ref": "l9.projection/contracts-conformance@2"
   },
-  "receipt_digest": "sha256:89026208935df704bb028017e8aa9319a86a7e1860cbaaf1d5d4627b9cf63ffd",
-  "receipt_identity": "l9.receipt-instance/5aa13b1b0257ec9dbabb4462c76baddc7a15eec7a7c88fb6a50de8ac67dbe870",
+  "receipt_digest": "sha256:20967a9b71d5a75ccc893ca600b1f76e063ebc194eb4ae4cf699c91b61084635",
+  "receipt_identity": "l9.receipt-instance/20addbd7afc64576a8ec20114c847cb17ca9536d58832f1ab34cd4e158ee6291",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -91,7 +91,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:b950d815fb65c6b8614e671196f4e24320fdcb8e06ad5ec74f9a71ae82a89b1d",
+        "content_digest": "sha256:3cb376ba46c2f936948fbf895474b2bbe0f9ae26ab8362739e988cd61a1979b2",
         "path": "l9.projection_contracts-conformance_2/l9.source_conformance-model_1.projection.json",
         "status": "pass"
       },
@@ -123,7 +123,7 @@
         "status": "pass"
       },
       "projection_digest": {
-        "digest": "sha256:c0d79227dd58d5caf58ca5963c18f17b60b4088ac38b1a637aea26c70ee9acf5",
+        "digest": "sha256:29ec18f1e60c2095a6d2b202e6424e606d86991336dbc8170f851bf96fd5b272",
         "status": "pass"
       },
       "selection_equivalence": {
@@ -143,12 +143,14 @@
       },
       "successor_of": {
         "breaking_major": false,
+        "predecessor": "l9.projection/contracts-conformance@1",
         "predecessor_digest": "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312",
         "removed_selections": [],
         "rule": "PROJECTION-014",
         "status": "pass"
       }
     },
+    "independent_check": "verify-projection",
     "selection_coverage": [
       {
         "records_lacking_selection": [],
@@ -177,6 +179,6 @@
       }
     ],
     "unresolved_criteria": [],
-    "verification_mode": "independent_reresolution_from_governing_authority"
+    "verification_mode": "producer_reresolution_from_governing_authority"
   }
 }

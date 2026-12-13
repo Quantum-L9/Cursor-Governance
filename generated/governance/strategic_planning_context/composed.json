@@ -1,70 +1,70 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:1b9b4303c69118204dc005d09bbe5dd0e4b01042797483e8e9ed5c343dd5ae86",
+      "projection_digest": "sha256:699f9763f1a86b86a8844febafdc989d2e0c15ad3fed93b100eede79c70365a2",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/invariants@1",
       "source_class": "invariants",
       "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:22fe63f1bc22bc71545174d185822d1d28a2d670a911dada08d41eb848dc1979",
+      "projection_digest": "sha256:b4eba6b40dc74b400b6a678d29558e3c6c096552ce5309761ad815f8a8d02f3d",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/contracts@1",
       "source_class": "contracts",
       "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
       "source_ref": "l9.source/contracts@1"
     },
     {
-      "projection_digest": "sha256:4e473013d3e3d0f01404b70fa18d52fe318ebaf2ffcb3c1d70bccaf86c5c0331",
+      "projection_digest": "sha256:d3ea41d5eb9f7fd531e39849278fe7fb18de1ca3c582c9abcadfb5418a8907d1",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/authority-model@1",
       "source_class": "authority_model",
       "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
       "source_ref": "l9.source/authority-model@1"
     },
     {
-      "projection_digest": "sha256:56e41495990548305eabc8b292764cef534f7f7acb228532604b8e0b6b3762c4",
+      "projection_digest": "sha256:d83ce38f4f77add5ef701380690178a88984f799cd7ce7c084e5b4fc2baa7b2c",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-cognition-model@1",
       "source_class": "strategic_cognition_model",
       "source_digest": "sha256:af540e9607915878b66cb7632fd3ca63f57f80707b1c605fc21536d06ec81a7d",
       "source_ref": "l9.source/strategic-cognition-model@1"
     },
     {
-      "projection_digest": "sha256:bca3fb2608eb72e1fa2c40bb7ed54bfbdbde6c5988757e11221e58d28d7b8c2e",
+      "projection_digest": "sha256:300d04766a9da8673a0a2e25c4976416cd3fe4950ca7d30bb2d5e2933bfb13ea",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-model@1",
       "source_class": "strategic_plan_model",
       "source_digest": "sha256:4fffeb59d95fa05158c718b3637288c20bad41243b58b9ed3be50121acae840a",
       "source_ref": "l9.source/strategic-plan-model@1"
     },
     {
-      "projection_digest": "sha256:016bb32e7804cfc397a56428b673f62511c7f4308f5f5ec99493e78e35fdbf05",
+      "projection_digest": "sha256:23c6d1d0a91d096a5e5c4abdacc6e29e16db0c2c92a134ee26cb6dd56e94f306",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-graph-schema@1",
       "source_class": "strategic_plan_graph_schema",
       "source_digest": "sha256:76bbf51d9233452d3e83e8bf4148a27eb6b8e29ff3126777c6c28d818ce1a885",
       "source_ref": "l9.source/strategic-plan-graph-schema@1"
     },
     {
-      "projection_digest": "sha256:f3d14194859688f19b11f3bceec4dced588fc76c2245dd3905a418edee3f3dad",
+      "projection_digest": "sha256:deea054cc255358db38426386546688df0b7bbc6675da7ce99dd6609bd232b8e",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/affected-strategic-closure-schema@1",
       "source_class": "affected_strategic_closure_schema",
       "source_digest": "sha256:09d7a4f945771bb785340c06bd554d83ef813a9f8674cb542ffdd08bf58c68f4",
       "source_ref": "l9.source/affected-strategic-closure-schema@1"
     },
     {
-      "projection_digest": "sha256:2a33208a8b71e4660b9c8c7c67b86006d7c60685567a18d13f70512bdada2f17",
+      "projection_digest": "sha256:337007d7f0b51a46698c8e16ed4b760c391906b2b1c220b60a0230d4aa8894d4",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-planning-episode-schema@1",
       "source_class": "strategic_planning_episode_schema",
       "source_digest": "sha256:017931d0f8a07e85124a6492e07f65c7781905ed86042c7978c7451a80ab8513",
       "source_ref": "l9.source/strategic-planning-episode-schema@1"
     },
     {
-      "projection_digest": "sha256:23442e7952ba453b50f6ebf497386f9b2b63f0c87bcc29ebb1d53914782eaa22",
+      "projection_digest": "sha256:07a72b249e0db30d2f8ec4110bc8494b8c83846f09bf5679e278e57d1cdd7428",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-revision-candidate-schema@1",
       "source_class": "strategic_plan_revision_candidate_schema",
       "source_digest": "sha256:48fdecd1a015f13cd739e718b3ea48948ce7891c2905311201ea90bd7d56c0fc",
       "source_ref": "l9.source/strategic-plan-revision-candidate-schema@1"
     }
   ],
-  "composition_digest": "sha256:a8e33ade5a701ff2b8349d16372f885ef3a892584e602e20a3e9c47752cf79c5",
+  "composition_digest": "sha256:c8a9785aba58055fa713f69ffe3c239d0c6443c873914fc460efea23269c565f",
   "composition_profile": {
     "digest": "sha256:933c3c33724ddeacd97bd7abe1c2a5444b4635a4656cd91c0901cf6cf430cf43",
     "ref": "l9.compose/strategic-planning-context@2"

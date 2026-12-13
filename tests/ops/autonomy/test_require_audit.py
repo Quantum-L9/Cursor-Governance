@@ -91,11 +91,24 @@ def test_pr_fleet_receipt_same_head_holds_merge(tmp_path: Path) -> None:
     assert receipt["reason"] == "same_head_mutation_eligible"
 
 
-def test_missing_handoff_does_not_hold(tmp_path: Path) -> None:
+def test_missing_handoff_holds_merge(tmp_path: Path) -> None:
     receipt = require_audit.bind(repo=REPO_SLUG, fleet=_fleet({1: HEAD_A}), root=tmp_path)
-    assert receipt["hold_merge"] is False
+    assert receipt["hold_merge"] is True
     assert receipt["eligible_prs"] == []
     assert receipt["reason"] == "no_handoff"
+
+
+def test_explicit_no_audit_required_does_not_hold(tmp_path: Path) -> None:
+    handoff = tmp_path / "handoff.json"
+    handoff.write_text(json.dumps({"no_audit_required": True}), encoding="utf-8")
+    receipt = require_audit.bind(
+        repo=REPO_SLUG,
+        fleet=_fleet({1: HEAD_A}),
+        handoff_path=handoff,
+        root=tmp_path,
+    )
+    assert receipt["hold_merge"] is False
+    assert receipt["reason"] == "no_audit_required"
 
 
 def test_same_head_eligible_units_hold_merge(tmp_path: Path) -> None:
@@ -111,14 +124,14 @@ def test_same_head_eligible_units_hold_merge(tmp_path: Path) -> None:
     assert receipt["path"] == str(path)
 
 
-def test_stale_heads_do_not_hold(tmp_path: Path) -> None:
+def test_stale_heads_hold_merge(tmp_path: Path) -> None:
     path = tmp_path / ".l9" / "pr" / "topic" / "remediation-handoff.json"
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(_handoff(head=HEAD_A)), encoding="utf-8")
     receipt = require_audit.bind(
         repo=REPO_SLUG, fleet=_fleet({1: HEAD_B, 2: HEAD_B}), root=tmp_path
     )
-    assert receipt["hold_merge"] is False
+    assert receipt["hold_merge"] is True
     assert receipt["eligible_prs"] == []
     assert receipt["stale_prs"] == [1, 2]
     assert receipt["reason"] == "stale_heads"
@@ -140,6 +153,41 @@ def test_normalize_audit_findings_only_eligible_for_this_pr() -> None:
     assert findings[0]["file"] == "ops/1.py"
     skipped = normalize_audit_findings(_handoff(eligible=False), pr=1)
     assert skipped == []
+
+
+def test_p10_invalid_schema_is_rejected(tmp_path: Path) -> None:
+    handoff = tmp_path / "handoff.json"
+    doc = _handoff(prs=[1])
+    doc["schema_version"] = "l9.pr-audit.remediation-handoff.v1.0"
+    handoff.write_text(json.dumps(doc), encoding="utf-8")
+    receipt = require_audit.bind(
+        repo=REPO_SLUG,
+        fleet=_fleet({1: HEAD_A}),
+        handoff_path=handoff,
+        root=tmp_path,
+    )
+    assert receipt["reason"] == "invalid_schema"
+    assert receipt["hold_merge"] is True
+    assert receipt["eligible_prs"] == []
+
+
+def test_p10_every_applicable_handoff_is_consumed(tmp_path: Path) -> None:
+    first = tmp_path / ".l9" / "pr" / "one" / "remediation-handoff.json"
+    second = tmp_path / ".l9" / "pr" / "two" / "remediation-handoff.json"
+    first.parent.mkdir(parents=True)
+    second.parent.mkdir(parents=True)
+    first.write_text(json.dumps(_handoff(prs=[1])), encoding="utf-8")
+    second.write_text(json.dumps(_handoff(prs=[2])), encoding="utf-8")
+    receipt = require_audit.bind(
+        repo=REPO_SLUG, fleet=_fleet({1: HEAD_A, 2: HEAD_A}), root=tmp_path
+    )
+    assert receipt["eligible_prs"] == [1, 2]
+    assert {unit["finding_id"] for unit in receipt["eligible_units"]} == {"F-1", "F-2"}
+    assert len(receipt["paths"]) == 2
+    unit = next(item for item in receipt["eligible_units"] if item["pr"] == 1)
+    assert unit["repository"] == REPO_SLUG
+    assert unit["head_sha"] == HEAD_A
+    assert unit["write_surfaces"] == ["ops/1.py"]
 
 
 def test_cli_writes_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -165,3 +213,90 @@ def test_cli_writes_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     doc = json.loads(out.read_text(encoding="utf-8"))
     assert doc["hold_merge"] is True
     assert doc["eligible_prs"] == [1]
+
+
+def _write(tmp_path: Path, doc: dict) -> None:
+    path = tmp_path / ".l9" / "pr" / "topic" / "remediation-handoff.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def test_same_head_clean_audit_releases_its_hold(tmp_path: Path) -> None:
+    """A completed audit with nothing merge-blocking left is not missing evidence."""
+    doc = _handoff()
+    doc["work_units"] = []
+    _write(tmp_path, doc)
+    receipt = require_audit.bind(
+        repo=REPO_SLUG, fleet=_fleet({1: HEAD_A, 2: HEAD_A}), root=tmp_path
+    )
+    assert receipt["hold_merge"] is False
+    assert receipt["reason"] == "audit_clean"
+    assert receipt["cleared_prs"] == [1, 2]
+    assert receipt["hold_all"] is False
+
+
+def test_clean_audit_of_a_moved_head_does_not_release(tmp_path: Path) -> None:
+    doc = _handoff(head=HEAD_A)
+    doc["work_units"] = []
+    _write(tmp_path, doc)
+    receipt = require_audit.bind(
+        repo=REPO_SLUG, fleet=_fleet({1: HEAD_B, 2: HEAD_A}), root=tmp_path
+    )
+    assert receipt["hold_merge"] is True
+    assert receipt["stale_prs"] == [1]
+    assert receipt["cleared_prs"] == [2]
+
+
+def test_unmutatable_merge_blocker_holds_its_pr_by_name(tmp_path: Path) -> None:
+    doc = _handoff(eligible=False)
+    doc["work_units"][0]["merge_blocking"] = True
+    doc["work_units"][1]["merge_blocking"] = False
+    _write(tmp_path, doc)
+    receipt = require_audit.bind(
+        repo=REPO_SLUG, fleet=_fleet({1: HEAD_A, 2: HEAD_A}), root=tmp_path
+    )
+    assert receipt["hold_merge"] is True
+    assert receipt["reason"] == "merge_blocking_findings"
+    assert receipt["held_prs"] == [1]
+    assert receipt["cleared_prs"] == [2]
+    assert receipt["eligible_prs"] == []
+
+
+def test_handoff_naming_no_open_pr_holds_everything(tmp_path: Path) -> None:
+    _write(tmp_path, _handoff(prs=[7]))
+    receipt = require_audit.bind(repo=REPO_SLUG, fleet=_fleet({1: HEAD_A}), root=tmp_path)
+    assert receipt["hold_merge"] is True
+    assert receipt["hold_all"] is True
+    assert receipt["reason"] == "no_eligible_units"
+
+
+def test_current_clean_audit_supersedes_a_stale_packet(tmp_path: Path) -> None:
+    """Codex P2 on #2108: an old head-A packet must not hold a PR audited clean at B."""
+    old = tmp_path / ".l9" / "pr" / "old" / "remediation-handoff.json"
+    new = tmp_path / ".l9" / "pr" / "new" / "remediation-handoff.json"
+    old.parent.mkdir(parents=True)
+    new.parent.mkdir(parents=True)
+    old.write_text(json.dumps(_handoff(head=HEAD_A, prs=[1])), encoding="utf-8")
+    clean = _handoff(head=HEAD_B, prs=[1])
+    clean["work_units"] = []
+    new.write_text(json.dumps(clean), encoding="utf-8")
+    receipt = require_audit.bind(repo=REPO_SLUG, fleet=_fleet({1: HEAD_B}), root=tmp_path)
+    assert receipt["stale_prs"] == []
+    assert receipt["cleared_prs"] == [1]
+    assert receipt["hold_merge"] is False
+    assert receipt["reason"] == "audit_clean"
+
+
+def test_same_head_work_outranks_a_same_head_clean_packet(tmp_path: Path) -> None:
+    first = tmp_path / ".l9" / "pr" / "a" / "remediation-handoff.json"
+    second = tmp_path / ".l9" / "pr" / "b" / "remediation-handoff.json"
+    first.parent.mkdir(parents=True)
+    second.parent.mkdir(parents=True)
+    first.write_text(json.dumps(_handoff(head=HEAD_B, prs=[1])), encoding="utf-8")
+    clean = _handoff(head=HEAD_B, prs=[1])
+    clean["work_units"] = []
+    second.write_text(json.dumps(clean), encoding="utf-8")
+    receipt = require_audit.bind(repo=REPO_SLUG, fleet=_fleet({1: HEAD_B}), root=tmp_path)
+    assert receipt["eligible_prs"] == [1]
+    assert receipt["cleared_prs"] == []
+    assert receipt["hold_merge"] is True

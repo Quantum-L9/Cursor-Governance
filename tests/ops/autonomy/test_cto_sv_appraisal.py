@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
+
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import cto_mode  # noqa: E402

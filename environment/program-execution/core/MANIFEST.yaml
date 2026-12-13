@@ -327,11 +327,11 @@ files:
   sha256: c71c33aa73f8382311cbc5d71fd5e597f5d0b45f9e9ec798be8a3e189a123643
   bytes: 958
 - path: program-execution-controller-template/schemas/source-contract.schema.json
-  sha256: f9412c1d11a89473a3565c35c08e94d69551ab3ab0874242012372fa6ba26d62
-  bytes: 8143
+  sha256: 3dfdb50089f884aed6de9cacb943a10937f97fa5528d19c4011de681a90f9ef4
+  bytes: 8573
 - path: program-execution-controller-template/schemas/task-contract.schema.json
-  sha256: f726cd87888e0fb97aff83850abf69c3ecd8bc0d2eea709cda20a4ca4f8ca046
-  bytes: 9792
+  sha256: 47725368362d49c0c6c5fd254ea78dda789ecdcbab478f884692268cea0691d8
+  bytes: 10298
 - path: program-execution-controller-template/schemas/verification-receipt.schema.json
   sha256: e900d0cee2a4773736e231a4858b59e3509e210613760819f75e03b5f2226744
   bytes: 6255
@@ -694,4 +694,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 229
-  total_bytes: 1425092
+  total_bytes: 1426028

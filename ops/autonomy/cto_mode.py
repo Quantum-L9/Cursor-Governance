@@ -22,7 +22,7 @@ Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch r
 
 launch-spec takes the child's brief (``--brief <path>``, lane E3). A coding-agent launch is
 refused unless the brief is complete: a builder brief carries a ``## PUBLISH`` step naming
-``PR_REMEDIATE=1 make pr`` (or ``l9 pr``; unset is refused) and a ``## SPEC``
+``PR_REMEDIATE=1 make pr`` (or ``l9 pr``; ``=0`` or unset is refused) and a ``## SPEC``
 section that names the CTO's lane spec (a ``.md`` path, the file the lane's pull request
 carries beside the code) and carries at least one non-placeholder list item, an
 acceptance criterion (decisions AUDIT-FLOW, SPEC-IN-PR). Anything less is refused
@@ -237,13 +237,11 @@ def is_acceptance_criterion(item: str) -> bool:
 
 
 #: PUBLISH-REMEDIATE-ON (operator rulings M-DIR-CG-61 and M-ANS-CG-63, "I meant 1 for both"):
-#: a child publishes with remediation on, explicitly: ``PR_REMEDIATE=1 make pr`` (or
-#: ``l9 pr``). A PUBLISH section that leaves PR_REMEDIATE unset, or names any value other
-#: than an explicit 1 or 0, is refused ``BRIEF_PUBLISH_STEP_MISSING``. ``PR_REMEDIATE=0`` is
-#: still admitted in this slice: refusing it needs auditor-owned brief fixtures moved to
-#: ``=1`` first (held slice PUBLISH-REMEDIATE-ON-B, CTO M-ANS-CG-122).
-_PUBLISH_STEP = re.compile(r"(?<![\w=])PR_REMEDIATE=[01][ \t]+(?:make|l9)[ \t]+pr\b")
-_PUBLISH_REMEDIATE_OTHER = re.compile(r"PR_REMEDIATE=(?![01](?!\w))")
+#: a child publishes with remediation on, explicitly. ``PR_REMEDIATE=1 make pr`` (or
+#: ``l9 pr``) is the one accepted step; a PUBLISH section that names ``PR_REMEDIATE=0``
+#: (or any value but 1) or leaves it unset is refused ``BRIEF_PUBLISH_STEP_MISSING``.
+_PUBLISH_STEP = re.compile(r"(?<![\w=])PR_REMEDIATE=1[ \t]+(?:make|l9)[ \t]+pr\b")
+_PUBLISH_REMEDIATE_NOT_ON = re.compile(r"PR_REMEDIATE=(?!1(?!\w))")
 #: A Markdown list marker: ``-``, ``*``, ``+`` or an ordered ``1.`` / ``1)``.
 _LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])(?:[ \t]+|$)")
 _CODE_SPAN = re.compile(r"`([^`]*)`")
@@ -381,7 +379,7 @@ def judge_brief(text: str) -> tuple[str | None, str]:
     if not specs or not criteria:
         return "BRIEF_SPEC_ACCEPTANCE_MISSING", kind
     publish = "\n".join(sections.get("PUBLISH", []))
-    if not _PUBLISH_STEP.search(publish) or _PUBLISH_REMEDIATE_OTHER.search(publish):
+    if not _PUBLISH_STEP.search(publish) or _PUBLISH_REMEDIATE_NOT_ON.search(publish):
         return "BRIEF_PUBLISH_STEP_MISSING", kind
     return None, kind
 
@@ -519,7 +517,7 @@ REFUSAL_EXPECTED = {
     ),
     "BRIEF_PUBLISH_STEP_MISSING": (
         "a '## PUBLISH' section naming 'PR_REMEDIATE=1 make pr' (or 'PR_REMEDIATE=1 l9 pr'), "
-        "with PR_REMEDIATE set explicitly"
+        "with no PR_REMEDIATE=0 or other value"
     ),
 }
 
@@ -1023,11 +1021,15 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
 # Bounded replanning (campaign scu-2026-12, lane P5; corrected by doc 05 item B). The CTO's
 # standing defaults carry the bound invariant L9-AUTONOMY-003 (autonomous revision of future
 # work, ADR-035) by reference: its id and statement are read from the loaded
-# technical-coordination@2 composed view, never written here, and cited by the bundle's
-# authority revision. The reference is declared in code because governance/cto-mode/MODE.yaml
-# and the contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
+# autonomy@1 composed view, never written here, and cited by the bundle's authority revision.
+# Operator ruling 2026-12-12 (M-ASN-CG-171): autonomy is its own projection, split out of
+# technical-coordination (@3). Both were admitted in Quantum-L9/.github v3.59.0 (ADR-051,
+# bf6016cb), where autonomy@1 selects L9-AUTONOMY-001..003 and technical-coordination@3 selects
+# none of them (verified, lane AUTONOMY-PROJECTION-REBIND).
+# The reference is declared in code because governance/cto-mode/MODE.yaml and the
+# contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
 BOUNDED_REPLANNING_INVARIANT = "L9-AUTONOMY-003"
-BOUNDED_REPLANNING_PROJECTION = "l9.projection/technical-coordination@2"
+BOUNDED_REPLANNING_PROJECTION = "l9.projection/autonomy@1"
 # The reporting CTO's strategic-value boundary is scoped to the blocker's affected dependency
 # closure, which is L9-AUTONOMY-002's obligation, not 003's. It was carried by the replanning
 # constant above; it keeps its own id so correcting that constant does not move the closure.
@@ -1038,7 +1040,7 @@ BOUNDED_REPLANNING_ABSENT = "BOUNDED_REPLANNING_INVARIANT_ABSENT"
 
 
 def bounded_replanning(composed: Path) -> dict[str, Any] | None:
-    """The bound L9-AUTONOMY-003 entry from a technical-coordination composed view, or None."""
+    """The bound L9-AUTONOMY-003 entry from an autonomy composed view, or None."""
     try:
         doc = json.loads(composed.read_text(encoding="utf-8"))
         lock = json.loads((composed.parent / "bundle.lock.json").read_text(encoding="utf-8"))
@@ -1565,7 +1567,7 @@ class CtoMode(ProjectionMode):
     def _evaluate_bounded(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:
         """/lcto status plus the bound bounded-replanning entry when ACTIVE.
 
-        The entry is read from the loaded technical-coordination projection. If that
+        The entry is read from the loaded autonomy projection. If that
         projection loads without the invariant, the mode is BLOCKED with a named blocker,
         never ACTIVE with the entry silently omitted. If the projection is optional and did
         not load, the entry is named UNAVAILABLE.
@@ -1582,7 +1584,7 @@ class CtoMode(ProjectionMode):
             None,
         )
         if composed is None:
-            # An optional technical-coordination projection that did not load: the entry is
+            # An optional autonomy projection that did not load: the entry is
             # named unavailable, never silently omitted, and the contract's optionality holds.
             report["projected_operating_protocol"] = {
                 "bounded_replanning": {

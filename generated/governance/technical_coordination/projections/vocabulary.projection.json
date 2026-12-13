@@ -1,18 +1,10 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "terms": {
-      "bounded_autonomy": {
-        "definition": "Authorization for an agent or compiler to act independently within an explicitly constrained semantic, capability, fixture-backed, and authority-valid region.\n",
-        "principle": [
-          "semantic_freedom_decreases_as_safe_automation_increases",
-          "conformance_evidence_does_not_replace_authority"
-        ],
-        "semantic_class": "execution_policy"
-      },
       "bounded_replanning": {
         "definition": "Evidence-based adjustment of unresolved future execution work within an unchanged authorized objective, constraints, permissions, and acceptance obligations, without rewriting historical evidence or assuming a new governing authority.",
         "semantic_class": "semantic_concept"
@@ -66,10 +58,10 @@
       }
     }
   },
-  "projection_digest": "sha256:bc03fd23b7153c32d0c3e66a490f1e74d23f434ba3d63073f4c5af76badaed47",
-  "projection_profile_digest": "sha256:77d493602aa19cc28acb5c64de611ed890632ef9d52a252a6ee04538565ea6ca",
-  "projection_profile_ref": "l9.projection/technical-coordination@2",
+  "projection_digest": "sha256:e19acf55c57763e5291ca78ed45f292295a7a8e437dd45095bf7141aa8981f31",
+  "projection_profile_digest": "sha256:43daf32ba96440e47684aee8c71692abbf6aa1f6d417040fb122f9dc28155789",
+  "projection_profile_ref": "l9.projection/technical-coordination@3",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
+  "source_digest": "sha256:4c9ffb3e8bf6abeef16ee72e37ea9cfe997c28b66ede118c95d9e8c6693f28c9",
   "source_ref": "l9.source/vocabulary@1"
 }
