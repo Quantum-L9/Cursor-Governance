@@ -564,6 +564,8 @@ def test_a_verified_gar_decision_survives_into_the_campaign(tmp_path: Path) -> N
     assert source["decisions"][0]["required_evidence_ids"] == [
         source["evidence_requirements"][-1]["id"]
     ]
+    assert source["decisions"][0]["authority_id"] == "AUTH-001"
+    assert source["decisions"][0]["authority_id"] in {item["id"] for item in source["authorities"]}
 
 
 def test_a_non_blocking_unknown_is_preserved_and_a_blocking_one_is_refused() -> None:
@@ -628,6 +630,132 @@ def test_a_stale_kernel_receipt_is_refused_and_the_plan_is_restored(tmp_path: Pa
     )
     assert code == 1
     assert plan_md.read_text(encoding="utf-8") == original
+    assert not out.exists()
+    assert not (out.parent / "blueprint").exists()
+
+
+def test_a_refused_stamp_restores_the_previously_admitted_artifact_set(tmp_path: Path) -> None:
+    code, out = _run(tmp_path, _plan())
+    assert code == 0
+    admitted_source = out.read_bytes()
+    blueprint = out.parent / "blueprint"
+    admitted_blueprint = {
+        str(path.relative_to(blueprint)): path.read_bytes()
+        for path in blueprint.rglob("*")
+        if path.is_file()
+    }
+    plan_md = tmp_path / "kernel.plan.md"
+    original = (
+        "---\nname: t\noverview: t\nkernel_pass:\n  bound_path: kernel.plan.md\n"
+        "  improve:\n    ran_at: '2026-01-01T00:00:00Z'\n    deltas: ['x']\n"
+        "  recursive_alignment:\n    ran_at: '2026-01-01T00:01:00Z'\n    deltas: ['x']\n"
+        "  validate_repair:\n    ran_at: '2026-01-01T00:02:00Z'\n    deltas: ['x']\n"
+        "    body_sha256: '" + ("0" * 64) + "'\n---\n\n# body\n"
+    )
+    plan_md.write_text(original, encoding="utf-8")
+    code = render.main(
+        [
+            str(_write(tmp_path, _plan())),
+            "--out",
+            str(out),
+            "--repo-root",
+            str(REPO),
+            "--plan-md",
+            str(plan_md),
+        ]
+    )
+    assert code == 1
+    assert plan_md.read_text(encoding="utf-8") == original
+    assert out.read_bytes() == admitted_source
+    restored = {
+        str(path.relative_to(blueprint)): path.read_bytes()
+        for path in blueprint.rglob("*")
+        if path.is_file()
+    }
+    assert restored == admitted_blueprint
+
+
+def test_a_verified_gar_plan_is_admitted_with_authority(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "l9_plan_test_gar_admit",
+        REPO / "skills" / "l9-global-architect" / "scripts" / "write_plan_run.py",
+    )
+    assert spec is not None and spec.loader is not None
+    writer = importlib.util.module_from_spec(spec)
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(writer)
+    finally:
+        sys.dont_write_bytecode = previous
+    run = tmp_path / "plan.gar-run.json"
+    writer.write_run(
+        run,
+        governing_cause="Campaign lowering must keep the accepted architecture identity.",
+        intervention="Reuse the verified GAR run file.",
+        evidence_paths=["CANONICAL_LAW.md"],
+        run_id="gar-plan-run-admit",
+        workspace=REPO,
+    )
+    plan = _plan()
+    plan["complexity"]["architectural_boundaries_crossed"] = ["program-execution"]
+    plan_md = tmp_path / "plan.plan.md"
+    plan_md.write_text("---\nname: t\noverview: t\n---\n\n# body\n", encoding="utf-8")
+    out = tmp_path / "CAMPAIGN_SOURCE.yaml"
+    code = render.main(
+        [
+            str(_write(tmp_path, plan)),
+            "--out",
+            str(out),
+            "--repo-root",
+            str(REPO),
+            "--plan-md",
+            str(plan_md),
+            "--gar-run",
+            str(run),
+        ]
+    )
+    assert code == 0
+    source = yaml.safe_load(out.read_text(encoding="utf-8"))
+    assert source["decisions"][0]["authority_id"] == "AUTH-001"
+    assert source["decisions"][0]["status"] == "pending"
+    stamped = plan_md.read_text(encoding="utf-8")
+    assert "campaign_source_sha256:" in stamped
+    digest = render.hashlib.sha256(out.read_bytes()).hexdigest()
+    assert digest in stamped
+    assert (out.parent / "blueprint" / "MANIFEST.yaml").is_file()
+
+
+def test_missing_or_unknown_decision_authority_is_refused(tmp_path: Path) -> None:
+    code, out = _run(tmp_path, _plan())
+    assert code == 0
+    source = yaml.safe_load(out.read_text(encoding="utf-8"))
+    source["decisions"] = [
+        {
+            "id": "DEC-001",
+            "question": "Which architecture governs this campaign?",
+            "status": "pending",
+            "options": [{"id": "OPT-001", "description": "Keep the accepted identity."}],
+            "selected_option_id": "OPT-001",
+            "required_evidence_ids": [],
+            "blocking_task_ids": [],
+        }
+    ]
+    missing = tmp_path / "missing-authority.yaml"
+    missing.write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
+    with pytest.raises(render.RenderError) as caught:
+        render.check_admission(missing, REPO, blueprint_dir=tmp_path / "missing-blueprint")
+    assert "authority" in str(caught.value).lower()
+
+    source["decisions"][0]["authority_id"] = "AUTH-999"
+    unknown = tmp_path / "unknown-authority.yaml"
+    unknown.write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
+    with pytest.raises(render.RenderError) as caught_unknown:
+        render.check_admission(unknown, REPO, blueprint_dir=tmp_path / "unknown-blueprint")
+    unknown_text = str(caught_unknown.value)
+    assert "AUTH-999" in unknown_text or "authority" in unknown_text.lower()
 
 
 def test_the_stamp_records_the_blueprint_digest(tmp_path: Path) -> None:

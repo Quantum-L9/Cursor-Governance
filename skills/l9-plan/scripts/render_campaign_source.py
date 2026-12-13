@@ -708,6 +708,9 @@ def render(
                 "selected_option_id": "OPT-001",
                 "required_evidence_ids": [f"EVID-{next_evidence - 1:03d}"],
                 "blocking_task_ids": [],
+                # Program-definition authority owned by the plan owner. AUTH-002
+                # is controller evidence and gate evaluation, not this decision.
+                "authority_id": "AUTH-001",
             }
         )
     final_commands: list[str] = []
@@ -1047,6 +1050,44 @@ def bind_blueprint_to_source(blueprint: Path, source: Path) -> str:
     return digest
 
 
+def _snapshot_admitted_set(out: Path, plan_md: Path | None) -> dict[str, Any]:
+    """Capture the previously admitted coherent artifact set before promotion."""
+    blueprint = out.parent / "blueprint"
+    files: dict[str, bytes] | None = None
+    if blueprint.is_dir():
+        files = {
+            str(path.relative_to(blueprint)): path.read_bytes()
+            for path in blueprint.rglob("*")
+            if path.is_file()
+        }
+    return {
+        "source": out.read_bytes() if out.is_file() else None,
+        "blueprint": files,
+        "plan": plan_md.read_bytes() if plan_md is not None and plan_md.is_file() else None,
+    }
+
+
+def _restore_admitted_set(out: Path, plan_md: Path | None, snapshot: dict[str, Any]) -> None:
+    """Restore the previously admitted coherent artifact set after a refused stamp."""
+    blueprint = out.parent / "blueprint"
+    previous_source = snapshot.get("source")
+    if previous_source is None:
+        out.unlink(missing_ok=True)
+    else:
+        out.write_bytes(previous_source)
+    if blueprint.exists():
+        shutil.rmtree(blueprint)
+    previous_blueprint = snapshot.get("blueprint")
+    if isinstance(previous_blueprint, dict):
+        for relative, data in previous_blueprint.items():
+            destination = blueprint / str(relative)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(data)
+    previous_plan = snapshot.get("plan")
+    if plan_md is not None and isinstance(previous_plan, bytes):
+        plan_md.write_bytes(previous_plan)
+
+
 def _clear_plan_pipeline_latch(plan_md: Path, repo_root: Path) -> None:
     """Clear the plan-pipeline latch bound to the stamped plan (best-effort).
 
@@ -1206,6 +1247,10 @@ def main(argv: list[str] | None = None) -> int:
         staged_blueprint = out.parent / f"blueprint.staged-{os.getpid()}"
         blueprint_path: Path | None = None
         source_sha256 = ""
+        snapshot = _snapshot_admitted_set(
+            out, args.plan_md.resolve() if args.plan_md is not None else None
+        )
+        promoted = False
         try:
             if args.no_check:
                 if args.plan_md is not None:
@@ -1216,6 +1261,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 admission = check_admission(staged, repo_root, blueprint_dir=staged_blueprint)
             os.replace(staged, out)
+            promoted = True
             if not args.no_check:
                 final_blueprint = out.parent / "blueprint"
                 if final_blueprint.exists():
@@ -1235,6 +1281,14 @@ def main(argv: list[str] | None = None) -> int:
                     str(admission.get("blueprint_sha256") or ""),
                 )
                 _clear_plan_pipeline_latch(args.plan_md.resolve(), repo_root)
+        except Exception:
+            if promoted:
+                _restore_admitted_set(
+                    out,
+                    args.plan_md.resolve() if args.plan_md is not None else None,
+                    snapshot,
+                )
+            raise
         finally:
             # Admitted: the yaml is already at --out and the blueprint has been renamed.
             # Refused or interrupted: discard both staged artifacts.
