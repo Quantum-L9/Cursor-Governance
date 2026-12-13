@@ -872,3 +872,31 @@ def test_gate_e_git_log_timeout_fails_fast(monkeypatch, tmp_path: Path) -> None:
     )
     assert calls and calls[0].get("timeout") == protocol.GIT_TIMEOUT_S
     assert any("timed out" in item for item in errors), errors
+
+
+def _audit_handoff(head: str) -> dict:
+    return {
+        "schema_version": "l9.pr-audit.remediation-handoff.v2.0",
+        "pr_bindings": [{"pr_number": 7, "head_sha": head}],
+        "work_units": [
+            {
+                "finding_id": "audit-1",
+                "mutation_eligible": True,
+                "affected_prs": [7],
+                "write_surfaces": ["ops/autonomy/pr_fleet.py"],
+                "observed_behavior": "stale head must not become a current finding",
+            }
+        ],
+    }
+
+
+def test_audit_findings_stay_bound_to_the_live_head() -> None:
+    live = "a" * 40
+    current = protocol.normalize_audit_findings(_audit_handoff(live), 7, head_sha=live)
+    assert [item["id"] for item in current] == ["audit-1"]
+    stale = protocol.normalize_audit_findings(_audit_handoff("b" * 40), 7, head_sha=live)
+    assert stale == []
+    unbound = protocol.normalize_audit_findings(
+        {"work_units": _audit_handoff(live)["work_units"]}, 7, head_sha=live
+    )
+    assert unbound == []
