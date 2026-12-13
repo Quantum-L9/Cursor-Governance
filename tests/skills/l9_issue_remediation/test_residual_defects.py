@@ -393,3 +393,17 @@ def test_converge_with_every_member_drained_is_complete() -> None:
     ]
     clusters = _plan(members, automatable=False, next_action="ask_human")["clusters"]
     assert converge_action.converge_complete(clusters, {})["status"] == "COMPLETE"
+
+
+def test_held_cluster_still_owes_its_verified_patch_member() -> None:
+    """Codex P2 on #2108: a non-automatable cluster cannot hide a CODEBASE patch."""
+    members = [
+        {"id": ISSUE_A, "next_action": "patch", "verdict": "exists"},
+        {"id": ISSUE_B, "next_action": "ask_human", "verdict": "exists"},
+    ]
+    clusters = _plan(members, automatable=False, next_action="patch")["clusters"]
+    verdict = converge_action.converge_complete(clusters, {})
+    assert verdict["status"] == "INCOMPLETE_CONVERGE"
+    assert verdict["outstanding"] == ["patch"]
+    done = converge_action.converge_complete(clusters, {"cluster-x": {"landed_pr": "acme/app#9"}})
+    assert done["status"] == "COMPLETE"

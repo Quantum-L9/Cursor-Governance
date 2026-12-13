@@ -109,12 +109,12 @@ def converge_complete(
         )
         return _incomplete(first, outstanding=unverified, reason="unverified")
     for cluster in clusters:
-        if not cluster.get("automatable"):
-            continue
         cluster_id = str(cluster.get("id") or "")
         done = recorded.get(cluster_id) or {}
         action = str(cluster.get("next_action") or "")
         members = [m for m in (cluster.get("members") or []) if isinstance(m, dict)]
+        # Member obligations bind whatever the cluster flag says: a cluster held
+        # by one HUMAN member can still carry a verified CODEBASE patch or close.
         if members:
             required = sorted(
                 str(m.get("id") or "") for m in members if m.get("next_action") == "close"
@@ -130,12 +130,15 @@ def converge_complete(
             ):
                 return _incomplete(cluster_id, outstanding=["patch"])
             if (
-                action not in DRAINED
+                cluster.get("automatable")
+                and action not in DRAINED
                 and str(cluster.get("verdict") or "") == "exists"
                 and not required
                 and not (closed or done.get("commit") or done.get("landed_pr"))
             ):
                 return _incomplete(cluster_id)
+            continue
+        if not cluster.get("automatable"):
             continue
         if action in DRAINED:
             continue

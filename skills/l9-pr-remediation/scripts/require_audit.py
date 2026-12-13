@@ -269,8 +269,12 @@ def bind(
         cleared.extend(n for n in one_cleared if n not in cleared)
         units.extend(one_units)
         bound_heads.update(one_heads)
-    # Any handoff that still finds work on a PR outranks another that cleared it.
-    stale = sorted(n for n in stale if n not in eligible)
+    # Freshness is per PR: a packet bound at the PR's live head supersedes older
+    # packets for that PR, so an obsolete revision cannot hold an audited PR.
+    # Among same-head packets, one that still finds work outranks one that
+    # cleared it.
+    fresh = set(eligible) | set(held) | set(cleared)
+    stale = sorted(n for n in stale if n not in fresh)
     held = sorted(n for n in held if n not in eligible and n not in stale)
     cleared = sorted(n for n in cleared if n not in eligible and n not in stale and n not in held)
     eligible.sort()
