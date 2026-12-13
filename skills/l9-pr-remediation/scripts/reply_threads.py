@@ -464,6 +464,25 @@ def _index_graphql_threads(repo: str, number: int, index: dict[str, dict[str, An
             return
 
 
+def _index_rest_resolution(repo: str, number: int, index: dict[str, dict[str, Any]]) -> None:
+    """Copy REST review-thread resolution onto the live comment records.
+
+    ``ccr/review_threads`` is the REST route that reports ``resolved``. The
+    comments route does not, so a post-write read-back cannot observe a failed
+    resolve unless this state is attached.
+    """
+    raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}/ccr/review_threads"])
+    rows = _decode_paginated(raw, f"live review threads for {repo}#{number}")
+    for thread in rows:
+        if not isinstance(thread, dict):
+            continue
+        resolved = thread.get("resolved") is True
+        for comment_id in thread.get("comment_ids") or []:
+            row = index.get(str(comment_id))
+            if isinstance(row, dict):
+                row["resolved"] = resolved
+
+
 def _live_thread_index(repo: str, number: int) -> dict[str, dict[str, Any]]:
     """Index live review comments by REST id, comment node id, and GraphQL thread id."""
     raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}/comments", "--paginate"])
@@ -476,7 +495,9 @@ def _live_thread_index(repo: str, number: int) -> dict[str, dict[str, Any]]:
             index[str(row["id"])] = row
         if row.get("node_id"):
             index[str(row["node_id"])] = row
-    if not _rest_only():
+    if _rest_only():
+        _index_rest_resolution(repo, number, index)
+    else:
         _index_graphql_threads(repo, number, index)
     return index
 
@@ -505,8 +526,7 @@ def _assert_live_threads(
     for th in pr.get("threads") or []:
         live = _match_live_thread(th, index)
         if after_write and not _is_human_decision(th):
-            resolved = live.get("resolved")
-            if resolved is False:
+            if live.get("resolved") is not True:
                 _fail(f"PR #{number} thread {_th_label(th)} is still unresolved after the write")
 
 
