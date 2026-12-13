@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Bind a same-head /l9-pr-audit remediation-handoff to the remediator fleet.
 
-Absent or stale packets do not fail Converge and do not hold merge. Same-head
-``mutation_eligible`` work units do: they enter remediation first and set
+Absent or stale packets do not fail Converge. Where an audit is required,
+absent or stale same-head evidence sets ``hold_merge``. An explicit
+``no_audit_required`` declaration is distinct from absence. Same-head
+``mutation_eligible`` work units enter remediation first and set
 ``hold_merge``. Generators (``_emit*.py``) are never loaded. Secret-shaped
 paths are skipped.
 """
@@ -159,7 +161,7 @@ def bind(
         "path": None,
         "paths": [],
         "audit_id": None,
-        "hold_merge": False,
+        "hold_merge": True,
         "eligible_prs": [],
         "stale_prs": [],
         "eligible_units": [],
@@ -177,9 +179,16 @@ def bind(
         if not isinstance(raw, dict):
             empty["reason"] = "unreadable_handoff"
             return empty
+        if isinstance(raw, dict) and raw.get("no_audit_required") is True:
+            empty["path"] = str(handoff_path)
+            empty["hold_merge"] = False
+            empty["reason"] = "no_audit_required"
+            empty["no_audit_required"] = True
+            return empty
         if not _schema_ok(raw):
             empty["path"] = str(handoff_path)
             empty["reason"] = "invalid_schema"
+            empty["hold_merge"] = True
             return empty
         if _repo_of(raw) != repo:
             empty["path"] = str(handoff_path)
@@ -219,13 +228,22 @@ def bind(
     stale = [number for number in stale if number not in seen_eligible]
     eligible.sort()
     stale.sort()
-    hold = bool(eligible)
-    if hold:
+    declared = any(
+        isinstance(doc, dict) and doc.get("no_audit_required") is True for _path, doc in chosen
+    )
+    hold = bool(eligible) or bool(stale) or (not eligible and not declared)
+    if declared and not eligible and not stale:
+        hold = False
+        reason = "no_audit_required"
+    elif eligible:
         reason = "same_head_mutation_eligible"
+        hold = True
     elif stale:
         reason = "stale_heads"
+        hold = True
     else:
         reason = "no_eligible_units"
+        hold = not declared
     path = chosen[0][0]
     doc = chosen[0][1]
     return {

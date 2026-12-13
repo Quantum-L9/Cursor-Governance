@@ -491,8 +491,12 @@ def recheck_audit_bind(
     bind = dict(bind)
     bind["eligible_prs"] = kept
     # Revoking stale mutation eligibility must not release a merge hold.
-    if stale and bind.get("hold_merge"):
+    # A stale head stays held until fresh same-head evidence resolves it.
+    if stale and not bind.get("no_audit_required"):
         bind["hold_merge"] = True
+        bind["reason"] = "stale_heads"
+    elif bind.get("no_audit_required") is True:
+        bind["hold_merge"] = False
     else:
         bind["hold_merge"] = bool(bind.get("hold_merge") and kept)
     return bind
@@ -501,9 +505,9 @@ def recheck_audit_bind(
 def load_audit_bind(
     path: Path | str | None, live_heads: dict[int, str] | None = None
 ) -> dict[str, Any]:
-    """Read ``require_audit.py`` output. Missing/unreadable → no hold."""
+    """Read ``require_audit.py`` output. Missing/unreadable evidence holds merge."""
     empty: dict[str, Any] = {
-        "hold_merge": False,
+        "hold_merge": True,
         "eligible_prs": [],
         "write_surfaces": {},
         "path": None,
@@ -517,9 +521,20 @@ def load_audit_bind(
     try:
         doc = json.loads(bind_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
+        empty["reason"] = "unreadable_handoff"
         return empty
     if not isinstance(doc, dict):
+        empty["reason"] = "unreadable_handoff"
         return empty
+    if doc.get("no_audit_required") is True:
+        return {
+            "hold_merge": False,
+            "eligible_prs": [],
+            "write_surfaces": {},
+            "path": str(bind_path),
+            "reason": "no_audit_required",
+            "no_audit_required": True,
+        }
     eligible: list[int] = []
     for raw in doc.get("eligible_prs") or []:
         try:
@@ -554,6 +569,7 @@ def load_audit_bind(
         "audit_id": doc.get("audit_id"),
         "reason": doc.get("reason")
         or ("same_head_mutation_eligible" if eligible else "no_handoff"),
+        "no_audit_required": doc.get("no_audit_required") is True,
         "stale_prs": [
             int(n) for n in (doc.get("stale_prs") or []) if str(n).isdigit() or isinstance(n, int)
         ],
@@ -604,7 +620,10 @@ def waves(
     # anything merges. Once every one of them is leftover, there is nothing
     # left to wait for, and keeping the hold would suppress merge_now for the
     # whole board forever.
-    hold_merge = bool(hold_merge and forced)
+    requested = [int(n) for n in (force_remediate or [])]
+    # A stale or missing audit hold has no remaining eligible units. Keep it.
+    # Release only when every named eligible unit is leftover.
+    hold_merge = bool(hold_merge and (forced or not requested))
     if hold_merge:
         closure = set(forced)
         changed = True

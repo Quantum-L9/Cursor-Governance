@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import urllib.error
@@ -230,20 +231,43 @@ def _repo_from_remote(remote: str) -> str | None:
 
 
 def _checkout_binding() -> tuple[str | None, str | None]:
-    """Derive repository and HEAD from the current checkout when flags are omitted."""
+    """Derive repository from the current checkout. HEAD is not analysis identity."""
     try:
         remote = subprocess.check_output(
             ["git", "remote", "get-url", "origin"], text=True, stderr=subprocess.DEVNULL
         ).strip()
-        head = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL
-        ).strip()
     except (OSError, subprocess.CalledProcessError):
         return None, None
-    repo = _repo_from_remote(remote)
-    if len(head) != 40:
-        head = None
-    return repo, head
+    return _repo_from_remote(remote), None
+
+
+def _scanned_head(
+    repo: str | None,
+    pull_request: str | None,
+    explicit: str | None,
+    analysis_revision: object,
+) -> str | None:
+    """Bind the snapshot to the revision the analysis describes."""
+    revision = str(analysis_revision or "")
+    if re.fullmatch(r"[0-9a-f]{40}", revision, re.IGNORECASE):
+        if explicit and explicit.lower() != revision.lower():
+            raise SystemExit("BLOCKED: supplied head does not match the analyzed revision")
+        return revision.lower()
+    if pull_request and repo and "/" in str(repo):
+        try:
+            raw = subprocess.check_output(
+                ["gh", "api", f"repos/{repo}/pulls/{pull_request}", "--jq", ".head.sha"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            ).strip()
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        if len(raw) != 40:
+            return None
+        if explicit and explicit.lower() != raw.lower():
+            raise SystemExit("BLOCKED: supplied head does not match the scanned pull request head")
+        return raw.lower()
+    return None
 
 
 def main() -> int:
@@ -262,11 +286,9 @@ def main() -> int:
 
     if args.branch and args.pull_request:
         raise SystemExit("BLOCKED: pass only one of --branch / --pull-request")
-    derived_repo, derived_head = _checkout_binding()
+    derived_repo, _derived_head = _checkout_binding()
     if not args.github_repo:
         args.github_repo = derived_repo
-    if not args.head_sha:
-        args.head_sha = derived_head
 
     # Sanitize both tainted CLI inputs before they reach a network or file-system sink.
     base_url = _validated_base_url(args.base_url)
@@ -295,6 +317,7 @@ def main() -> int:
     # The analysis identifier from the quality gate. A per-issue `hash` is a line hash,
     # not the analyzed revision, so it must not stand in for identity binding.
     revision = gate.get("projectStatus", {}).get("analysisId")
+    args.head_sha = _scanned_head(args.github_repo, args.pull_request, args.head_sha, revision)
     snapshot = {
         "schema_version": "sonarcloud-snapshot-1.0",
         "status": "COMPLETE" if issues_result["complete"] else "BLOCKED",

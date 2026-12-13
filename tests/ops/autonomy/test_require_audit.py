@@ -91,11 +91,24 @@ def test_pr_fleet_receipt_same_head_holds_merge(tmp_path: Path) -> None:
     assert receipt["reason"] == "same_head_mutation_eligible"
 
 
-def test_missing_handoff_does_not_hold(tmp_path: Path) -> None:
+def test_missing_handoff_holds_merge(tmp_path: Path) -> None:
     receipt = require_audit.bind(repo=REPO_SLUG, fleet=_fleet({1: HEAD_A}), root=tmp_path)
-    assert receipt["hold_merge"] is False
+    assert receipt["hold_merge"] is True
     assert receipt["eligible_prs"] == []
     assert receipt["reason"] == "no_handoff"
+
+
+def test_explicit_no_audit_required_does_not_hold(tmp_path: Path) -> None:
+    handoff = tmp_path / "handoff.json"
+    handoff.write_text(json.dumps({"no_audit_required": True}), encoding="utf-8")
+    receipt = require_audit.bind(
+        repo=REPO_SLUG,
+        fleet=_fleet({1: HEAD_A}),
+        handoff_path=handoff,
+        root=tmp_path,
+    )
+    assert receipt["hold_merge"] is False
+    assert receipt["reason"] == "no_audit_required"
 
 
 def test_same_head_eligible_units_hold_merge(tmp_path: Path) -> None:
@@ -111,14 +124,14 @@ def test_same_head_eligible_units_hold_merge(tmp_path: Path) -> None:
     assert receipt["path"] == str(path)
 
 
-def test_stale_heads_do_not_hold(tmp_path: Path) -> None:
+def test_stale_heads_hold_merge(tmp_path: Path) -> None:
     path = tmp_path / ".l9" / "pr" / "topic" / "remediation-handoff.json"
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(_handoff(head=HEAD_A)), encoding="utf-8")
     receipt = require_audit.bind(
         repo=REPO_SLUG, fleet=_fleet({1: HEAD_B, 2: HEAD_B}), root=tmp_path
     )
-    assert receipt["hold_merge"] is False
+    assert receipt["hold_merge"] is True
     assert receipt["eligible_prs"] == []
     assert receipt["stale_prs"] == [1, 2]
     assert receipt["reason"] == "stale_heads"
@@ -154,7 +167,7 @@ def test_p10_invalid_schema_is_rejected(tmp_path: Path) -> None:
         root=tmp_path,
     )
     assert receipt["reason"] == "invalid_schema"
-    assert receipt["hold_merge"] is False
+    assert receipt["hold_merge"] is True
     assert receipt["eligible_prs"] == []
 
 
