@@ -1,5 +1,5 @@
 {
-  "generation_id": "0808993cfc4386443537bf0cf478793424537503cdd4c39812e8ea92477601e4",
+  "generation_id": "40de0fca23f8c5453d6890785cee0fb6f10fa7cebfd01b9aec2f7759a316078c",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1308,9 +1308,9 @@
       "invocation": "explicit_only",
       "name": "l9-plan",
       "path": "skills/l9-plan",
-      "reason": "Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) \u2014 renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged \u2014 and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; a campaign runs only on the operator's own words and its broad planning description would hijack l9-plan-simple routing \u2014 user-invoked only",
+      "reason": "Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) \u2014 renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged \u2014 and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; explicit /l9-plan only, never ambient routing. Any agent instructed to use Program Execution may invoke an already planned campaign (CL16); that invocation does not authorize planning, mutation, or publication. The broad planning description would hijack l9-plan-simple routing \u2014 user-invoked only",
       "skill_md": "skills/l9-plan/SKILL.md",
-      "skill_sha256": "80c687b6f88e2322568936e06301e1322b865f1fe6072e22cfb8d3bea8fe376f",
+      "skill_sha256": "37e721447a6503d151a7c368e9b9d69e9715adce73694ad984fc962290028bba",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1615,6 +1615,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "5b45f640c5c55b2435f36b71697970cb2248a985a58f1c3634b1564e52aecfe4",
-  "source_skill_corpus_sha256": "e86023bd5b3479f22fa8b37c4b83d206f29ac425c98d7bd86974bfa659e3106e"
+  "source_manifest_sha256": "feef95e92c96a867709640cb0dfc193b5b21ef579a90c433f4366a3a6946976c",
+  "source_skill_corpus_sha256": "8b6f23becb7a4b530a8eb95547626f589bfd1292ef1d2c3a9a1f146f79b4a82d"
 }

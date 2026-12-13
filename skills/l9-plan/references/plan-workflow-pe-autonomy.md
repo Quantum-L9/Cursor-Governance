@@ -33,7 +33,7 @@ Aligned body contract: WIP/canonical `canonical.schema.plan_document.v1` section
 python3 scripts/render_plan_pe_autonomy.py <plan.json> > .cursor/plans/<snake_slug>_<8hex>.plan.md
 ```
 
-   Or hand-copy the first-class SSOT [`canonical.template.executable_plan.v1.plan.md`](../../../environment/contracts/execution/templates/canonical.template.executable_plan.v1.plan.md) and fill every required section. Do **not** use `render_plan_markdown.py` as the primary deliverable (legacy only).
+   The renderer is the only writer. Do **not** hand-fill the first-class SSOT, and do **not** use `render_plan_markdown.py` as the primary deliverable (legacy only). Bind the immutable baseline with `--workspace`.
 
 3. Ensure frontmatter `todos` are atomic, verb-led, `status: pending`, with `depends_on` matching the execution DAG.
 4. Ensure the **Execute via @environment/program-execution + autonomy** section is present and not stripped.
@@ -55,7 +55,7 @@ Program lease is authoritative; autonomy packet must not widen Task Card ceiling
 
 **Do not** free-form mutate from plan chat. **Do not** treat legacy `plan-workflow.md` sections as sufficient execution authority.
 
-Recommended handoff skills: `/autonomy` + PE Controller runbook; optional `emit_gmp_phase0.py` only when also chaining GMP. Prefer `l9-ynp` to pick the next skill after planning.
+Campaign handoff is the renderer-printed `next` line after `ADMITTED`. Planning does not auto-chain `/ynp`, `/autonomy`, or execution. Optional `emit_gmp_phase0.py` only when the caller also chains GMP.
 
 ## Required `.plan.md` sections (mirror template)
 
