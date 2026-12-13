@@ -98,11 +98,18 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "composition_profile": "l9.compose/strategic-value@1",
         "output": Path("generated/governance/domain_strategic_value"),
     },
-    # Technical coordination role projection (Quantum-L9/.github v3.39.0, ADR-036) bound by
-    # CTO mode (governance/cto-mode/MODE.yaml).
-    "l9.projection/technical-coordination@2": {
-        "composition_profile": "l9.compose/technical-coordination@2",
+    # Technical coordination role projection (Quantum-L9/.github v3.39.0, ADR-036; @3 admitted
+    # in v3.59.0, ADR-051, with autonomy split out) bound by CTO mode
+    # (governance/cto-mode/MODE.yaml).
+    "l9.projection/technical-coordination@3": {
+        "composition_profile": "l9.compose/technical-coordination@3",
         "output": Path("generated/governance/technical_coordination"),
+    },
+    # Bounded-autonomy projection (Quantum-L9/.github v3.59.0, ADR-051), its own required
+    # projection in CTO mode (governance/cto-mode/MODE.yaml).
+    "l9.projection/autonomy@1": {
+        "composition_profile": "l9.compose/autonomy@1",
+        "output": Path("generated/governance/autonomy"),
     },
     # Bound by CTO mode only (governance/cto-mode/MODE.yaml).
     "l9.projection/identity-attribution@1": {

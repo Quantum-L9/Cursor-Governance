@@ -1,16 +1,16 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+    "revision": "3d8e88c66e2dfd4e4ce2187f7516ae9d238164e1"
   },
   "components": [
     {
       "path": "projections/vocabulary.projection.json",
-      "projection_digest": "sha256:b17a1347f4244475800bffcd238d97cd4bdf333f811eb1a632e40432338fb91f",
+      "projection_digest": "sha256:6b23c42313defdf34305ea3b1aa8351128e663065e539b48d617fc96fe464aff",
       "receipt": "receipts/vocabulary.receipt.json",
-      "sha256": "sha256:f9fe4927c9158990d6bd97db9cf5cafd6c67f13ceda95bc69661ec5612549cd7",
+      "sha256": "sha256:63b35e57c5c8fa892a612118ccc6bdf1307cfad0e99ee2f07d5a59acb71ba5c1",
       "source_class": "vocabulary",
-      "source_digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
+      "source_digest": "sha256:4c9ffb3e8bf6abeef16ee72e37ea9cfe997c28b66ede118c95d9e8c6693f28c9",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
@@ -150,20 +150,20 @@
     },
     {
       "path": "projections/technology_capabilities.projection.json",
-      "projection_digest": "sha256:1f02702d3f7fc59fba6acca8f93c5c0d695064e4089fcaea43cac4e08feb49ee",
+      "projection_digest": "sha256:bb6e4cb7e90a077355fe9b09341025e13204b19f26016d284484f3b87e20a5d0",
       "receipt": "receipts/technology_capabilities.receipt.json",
-      "sha256": "sha256:a63317e3afa61eaa131511204c5737dc9118944baa9a389f6d9d9f4319e347bb",
+      "sha256": "sha256:dff82e939ec69b74a29ab9a4b613cead608edfb84cd114381bd528919c352ed1",
       "source_class": "technology_capabilities",
-      "source_digest": "sha256:2c7f8c3f7f98bc48fe782cc72a62d676541f2abfe9c38ba55a8eb948edff3ed6",
+      "source_digest": "sha256:7d45c29ac8d4812fc6afae8751d275d85852e5975f7238a0cecfa8077e7cc61c",
       "source_ref": "l9.source/technology-capabilities@1"
     },
     {
       "path": "projections/binding_catalog.projection.json",
-      "projection_digest": "sha256:b4fd5fffdb2cb6ca19d4b60dbf2d37d14d803777e412e65632850d2c228a46c7",
+      "projection_digest": "sha256:76d7434651c5958f2bb1c0a71ef916d6c6172f3c354443c7077616b26d1a1d2a",
       "receipt": "receipts/binding_catalog.receipt.json",
-      "sha256": "sha256:5f0134b5c513f594522060618d579cd2d24f1e2258c5092e60850f2ee4a7ace8",
+      "sha256": "sha256:3b278b538f94be175ec803ff89398a09320611eb29f0ad522717b09555dd1e5c",
       "source_class": "binding_catalog",
-      "source_digest": "sha256:6f634102a2acd33fff6f968f505f3f6c7323d7560af4be50c888462ce23ab240",
+      "source_digest": "sha256:8fa8b9a296c47e3cf6b0329d40dac397eb997b55f2b4d4bffc616c9e2e15b6dc",
       "source_ref": "l9.source/binding-catalog@1"
     },
     {
@@ -177,11 +177,11 @@
     },
     {
       "path": "projections/artifact_model.projection.json",
-      "projection_digest": "sha256:82f4d90b732dcd5afef14cdb8eac4f142d1147712ccd050fcca9739d1972a2cb",
+      "projection_digest": "sha256:0c4b1f22d3a231660070fe50eff55f18c4522d38ae031203cbfce18249d6b107",
       "receipt": "receipts/artifact_model.receipt.json",
-      "sha256": "sha256:feacf9079177bab8c32df63fd5fee6a6cf23181b30de8c001eb1414cc2f4d444",
+      "sha256": "sha256:96401dc1b079da60d752b689d6843120a402db88370062279bb79884cbd1b2d4",
       "source_class": "artifact_model",
-      "source_digest": "sha256:21f8bb783d7611ae1b3c60474c6ca31f6096f29d7ef0e94ef81f12e6d2defe09",
+      "source_digest": "sha256:01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50",
       "source_ref": "l9.source/artifact-model@1"
     },
     {
@@ -222,10 +222,10 @@
     }
   ],
   "composed": {
-    "composition_digest": "sha256:e0d776663bd2f0bdb55060c02e9dc37f55117caf5efce0f255deb013ceb52485",
+    "composition_digest": "sha256:2f7e32e3a65b7a84f97fd324093ad4128fe779e5b27b7da69491673f3750c70a",
     "path": "composed.json",
     "receipt": "receipts/composed.receipt.json",
-    "sha256": "sha256:950480c69f505800240740532a70b285a9506f9e9f001642687c3532ec2235a9"
+    "sha256": "sha256:536072a9a2b6bef418aeaaa264a56a3e4b71600ee7b85a0a98efeaeabd537515"
   },
   "composition_profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",

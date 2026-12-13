@@ -19,7 +19,8 @@ sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import cto_mode  # noqa: E402
 
-TC = "l9.projection/technical-coordination@2"
+TC = "l9.projection/technical-coordination@3"
+AUTONOMY = "l9.projection/autonomy@1"
 SID = "session-a"
 MODEL = "child-model-x"
 
@@ -70,6 +71,7 @@ def test_contract_is_opt_in_and_selects_technical_coordination() -> None:
 
 CTO_SELECTION = [
     TC,
+    AUTONOMY,
     "l9.projection/architecture@1",
     "l9.projection/governance@1",
     "l9.projection/evidence-provenance@1",
@@ -91,7 +93,10 @@ def test_selection_is_the_owner_confirmed_set_all_required() -> None:
     assert doc["selection"]["status"] == "complete"
 
 
-@pytest.mark.parametrize("ref", CTO_SELECTION)
+@pytest.mark.parametrize(
+    "ref",
+    CTO_SELECTION,
+)
 def test_each_selected_binding_names_cto_mode_and_pins_its_bundle(ref: str) -> None:
     entry = next(p for p in cto_mode.load_contract()["selection"]["projections"] if p["ref"] == ref)
     binding = yaml.safe_load((REPO / entry["binding"]).read_text())
