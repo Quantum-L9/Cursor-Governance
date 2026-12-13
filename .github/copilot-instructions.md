@@ -11,6 +11,11 @@ status: active
 
 Projection of Quantum-L9/.github `.github/copilot-instructions.md`.
 Upstream blob before correction: `2749b2d4f4477df39d2000c2c019e54cf68449f9`.
+Corrected organization blob on open Quantum-L9/.github pull request 415:
+`6f7ad7852c782cbc0f899e561998526721e83c99`.
+That corrected blob is not on `.github` main until pull request 415 lands.
+This projection follows the corrected text and does not treat the uncorrected
+main blob as the current organization instruction.
 Organization policy (`policies/ORG_INVARIANTS.yaml`) and organization semantics
 are the authority. `CANONICAL_LAW.md` is local operating law.
 `rules/*.mdc` are local operating rules.

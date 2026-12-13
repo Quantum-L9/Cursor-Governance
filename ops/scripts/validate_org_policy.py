@@ -360,12 +360,36 @@ def _registered_assertion(
     )
 
 
-def validate_consumer_source(source: Any, findings: list[Finding]) -> None:
+def _verifier_evidence_matches(
+    source_map: dict[str, Any],
+    revision_text: str,
+    verifier_evidence: Any,
+) -> bool:
+    """Accept a verified claim only from independent verifier evidence."""
+    if not isinstance(verifier_evidence, dict):
+        return False
+    return (
+        verifier_evidence.get("verification_result") == "verified"
+        and verifier_evidence.get("signature_status") == "VERIFIED"
+        and verifier_evidence.get("admission") is True
+        and verifier_evidence.get("revision") == revision_text
+        and verifier_evidence.get("payload_sha256") == source_map.get("payload_sha256")
+        and source_map.get("admission") is True
+    )
+
+
+def validate_consumer_source(
+    source: Any,
+    findings: list[Finding],
+    verifier_evidence: Any = None,
+) -> None:
     """Require an immutable pin of the .github policy source.
 
     Until a verified release exists, the candidate head and UNKNOWN signature
-    stay required. A verified claim is accepted only when the signature status
-    matches the verifier result. An unverified claim still fails.
+    stay required. A verified claim is accepted only when independent verifier
+    evidence establishes signature status, admission, payload digest, and the
+    admitted revision. Self-declared fields on the candidate document are not
+    that evidence. An unverified claim still fails.
     """
     source_map = require_mapping(source, "policy.metadata.canonical_source", findings)
     path = "policy.metadata.canonical_source"
@@ -388,8 +412,15 @@ def validate_consumer_source(source: Any, findings: list[Finding]) -> None:
     revision = source_map.get("revision")
     revision_text = revision if isinstance(revision, str) else ""
     signature_status = source_map.get("signature_status", "UNKNOWN")
-    verification_result = source_map.get("verification_result")
     verified_claim = signature_status == "VERIFIED"
+    evidence_matches = verified_claim and _verifier_evidence_matches(
+        source_map, revision_text, verifier_evidence
+    )
+    admitted_revision = (
+        verifier_evidence.get("revision")
+        if evidence_matches and isinstance(verifier_evidence, dict)
+        else CONSUMER_SOURCE_REVISION
+    )
     if not FULL_SHA.fullmatch(revision_text):
         findings.append(
             Finding(
@@ -398,7 +429,7 @@ def validate_consumer_source(source: Any, findings: list[Finding]) -> None:
                 f"{path}.revision",
             )
         )
-    elif not verified_claim and revision_text != CONSUMER_SOURCE_REVISION:
+    elif revision_text != admitted_revision:
         findings.append(
             Finding(
                 "CANONICAL_SOURCE_MISMATCH",
@@ -442,11 +473,11 @@ def validate_consumer_source(source: Any, findings: list[Finding]) -> None:
             )
         )
     if verified_claim:
-        if verification_result != "verified" or source_map.get("admission") is not True:
+        if not evidence_matches:
             findings.append(
                 Finding(
                     "SIGNATURE_STATUS_UNVERIFIED",
-                    "a verified signature is accepted only when the verifier result is verified",
+                    "a verified signature requires matching independent verifier evidence",
                     f"{path}.signature_status",
                 )
             )

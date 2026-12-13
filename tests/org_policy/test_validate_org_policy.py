@@ -156,8 +156,43 @@ class PolicyValidationTests(unittest.TestCase):
         source["admission"] = True
         source["verification_result"] = "verified"
         findings = self.validate(policy)
-        self.assertNotIn("SIGNATURE_STATUS_UNVERIFIED", self.codes(findings))
-        self.assertNotIn("CANONICAL_PAYLOAD_MISMATCH", self.codes(findings))
+        self.assertIn("SIGNATURE_STATUS_UNVERIFIED", self.codes(findings))
+
+    def test_fabricated_verified_revision_fails(self) -> None:
+        findings: list[Any] = []
+        source = {
+            "repository": "Quantum-L9/.github",
+            "path": "policies/ORG_INVARIANTS.yaml",
+            "revision": "0" * 40,
+            "payload_sha256": validator.CONSUMER_PAYLOAD_SHA256,
+            "signature_status": "VERIFIED",
+            "verification_result": "verified",
+            "admission": True,
+        }
+        validator.validate_consumer_source(source, findings)
+        codes = self.codes(findings)
+        self.assertIn("SIGNATURE_STATUS_UNVERIFIED", codes)
+        self.assertIn("CANONICAL_SOURCE_MISMATCH", codes)
+
+    def test_verified_claim_accepts_matching_verifier_evidence(self) -> None:
+        findings: list[Any] = []
+        source = {
+            "repository": "Quantum-L9/.github",
+            "path": "policies/ORG_INVARIANTS.yaml",
+            "revision": validator.CONSUMER_SOURCE_REVISION,
+            "payload_sha256": validator.CONSUMER_PAYLOAD_SHA256,
+            "signature_status": "VERIFIED",
+            "admission": True,
+        }
+        evidence = {
+            "verification_result": "verified",
+            "signature_status": "VERIFIED",
+            "admission": True,
+            "revision": validator.CONSUMER_SOURCE_REVISION,
+            "payload_sha256": validator.CONSUMER_PAYLOAD_SHA256,
+        }
+        validator.validate_consumer_source(source, findings, evidence)
+        self.assertEqual([], findings)
 
     def test_verified_claim_with_mutable_main_ref_fails(self) -> None:
         policy = copy.deepcopy(self.policy)

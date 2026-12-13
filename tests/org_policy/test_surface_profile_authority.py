@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,13 +22,15 @@ class SurfaceProfileAuthorityTests(unittest.TestCase):
         self.assertEqual(checker.main(), 0)
 
     def test_organization_ssot_claim_fails(self) -> None:
+        before = hashlib.sha256(checker.PROFILE.read_bytes()).hexdigest()
         original = checker.PROFILE.read_text(encoding="utf-8")
-        try:
-            checker.PROFILE.write_text(
+        with tempfile.TemporaryDirectory() as tmp:
+            copied = Path(tmp) / "surface_profile.yaml"
+            copied.write_text(
                 "# Autonomy Surface Profile — SSOT for adapter A4 velocity + L4 local autonomy.\n"
                 + original,
                 encoding="utf-8",
             )
-            self.assertEqual(checker.main(), 1)
-        finally:
-            checker.PROFILE.write_text(original, encoding="utf-8")
+            self.assertEqual(checker.main(copied), 1)
+        after = hashlib.sha256(checker.PROFILE.read_bytes()).hexdigest()
+        self.assertEqual(before, after)

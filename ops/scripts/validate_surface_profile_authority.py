@@ -15,8 +15,9 @@ FORBIDDEN = (
 )
 
 
-def main() -> int:
-    text = PROFILE.read_text(encoding="utf-8")
+def main(profile: Path | None = None) -> int:
+    target = PROFILE if profile is None else profile
+    text = target.read_text(encoding="utf-8")
     header = "\n".join(text.splitlines()[:6])
     errors = [token for token in FORBIDDEN if token in header or token in text.splitlines()[0]]
     if "local operating binding" not in header:
