@@ -2666,6 +2666,10 @@
       "sha256": "c5c1a3e7261d7b117047ee94d61a0654300fc394d51c3c6527155ea755df43fc"
     },
     {
+      "path": "scripts/tests/test_worker_process_identity.py",
+      "sha256": "07d4f0e75e45a435977a3776d5096b265806e0198a733eb77cc2e81833eb5f26"
+    },
+    {
       "path": "scripts/validate_campaign_promotion.py",
       "sha256": "01b5b999623a8f179dff7a07b28aa9443e76dee23fcc7bd7f2503d9332cc637c"
     },
