@@ -1848,3 +1848,89 @@ def test_shell_code_that_does_not_force_stays_allowed(ff_repo: Path, command: st
 def test_shell_code_or_unreadable_words_that_force_are_denied(ff_repo: Path, command: str) -> None:
     code, out = _ff_run(command, ff_repo)
     assert code == 0 and _ff_denied(out), (command, out)
+
+
+# --- CIR-L11: REST merge-async is a merge transport, sanctioned only inside the merge tool ---
+
+_MA = "repos/Quantum-L9/SEO-Bot/pulls/53/merge-async"
+
+
+@pytest.fixture()
+def _gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import merge_gate  # noqa: PLC0415
+
+    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
+    monkeypatch.delenv("L9_MERGE_AUTHORIZED", raising=False)
+    # A grant for the exact head must not open this route either.
+    monkeypatch.setenv("L9_MERGE_AUTHORIZATION_FILE", str(_auth_file(tmp_path)))
+    return merge_gate
+
+
+@pytest.mark.parametrize("mode", ["disabled", "strict"])
+@pytest.mark.parametrize("breakglass", [False, True])
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"gh api --method PUT {_MA} -f sha={SHA} -f merge_action=merge_queue",
+        f"gh api -X PUT {_MA} -f merge_action=direct_merge",
+        f"gh api {_MA} -f sha={SHA}",  # a body without a method: gh sends it as a write
+        f"gh api --input body.json {_MA}",
+        f'curl -XPUT https://api.github.com/{_MA} -d \'{{"merge_action":"merge_queue"}}\'',
+        f"curl --request PUT https://api.github.com/{_MA}",
+        f"env GH_TOKEN=x gh api --method PUT {_MA}",
+        f"bash -c 'gh api --method PUT {_MA}'",
+        f"gh api --method POST {_MA}/0000-uuid",
+    ],
+)
+def test_a_merge_async_write_is_denied_outside_the_merge_tool(
+    _gate, monkeypatch: pytest.MonkeyPatch, mode: str, breakglass: bool, command: str
+) -> None:
+    monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", mode)
+    if breakglass:
+        monkeypatch.setenv("L9_MERGE_AUTHORIZED", "human breakglass")
+    reason = _gate.evaluate("Bash", {"command": command}, event={"session_id": "not-a-child"})
+    assert reason == _gate.MERGE_ASYNC_DENY_REASON, (command, reason)
+
+
+@pytest.mark.parametrize("mode", ["disabled", "strict"])
+@pytest.mark.parametrize(
+    "tool",
+    [
+        ("mcp__github__merge_pull_request_async", {"pullNumber": 53}),
+        ("mcp__github__merge_pull_request", {"pullNumber": 53, "merge_action": "merge_queue"}),
+    ],
+)
+def test_an_mcp_merge_async_spelling_is_denied(
+    _gate, monkeypatch: pytest.MonkeyPatch, mode: str, tool: tuple[str, dict]
+) -> None:
+    monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", mode)
+    name, tool_input = tool
+    assert _gate.evaluate(name, tool_input, event={}) == _gate.MERGE_ASYNC_DENY_REASON
+
+
+@pytest.mark.parametrize("mode", ["disabled", "strict"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"gh api {_MA}/0b3c-uuid",
+        f"gh api --method GET {_MA}/0b3c-uuid",
+        f"curl -X GET https://api.github.com/{_MA}/0b3c-uuid",
+    ],
+)
+def test_reading_a_merge_async_result_stays_allowed(
+    _gate, monkeypatch: pytest.MonkeyPatch, mode: str, command: str
+) -> None:
+    monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", mode)
+    reason = _gate.evaluate("Bash", {"command": command}, event={"session_id": "not-a-child"})
+    assert reason != _gate.MERGE_ASYNC_DENY_REASON, (command, reason)
+    assert not _gate._command_writes_merge_async(command)
+
+
+def test_the_merge_tool_invocation_is_not_a_merge_async_route(_gate) -> None:
+    """The sanctioned path is the stack_safe_merge invocation, judged by its own rules."""
+    command = f"python3 ops/autonomy/stack_safe_merge.py --repo Quantum-L9/SEO-Bot --queue 53@{SHA}"
+    assert _gate._merge_async_reason("Bash", {"command": command}) is None
+
+
+def test_a_swarm_child_merge_async_is_a_merge_attempt(_gate) -> None:
+    assert _gate._is_merge_attempt("Bash", {"command": f"gh api -X PUT {_MA}"})

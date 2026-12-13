@@ -198,6 +198,12 @@ _READ_ONLY_HEADS = frozenset(
     "cat less more head tail jq ls stat wc test [ grep rg diff file git".split()
 )
 REST_AUTO_MERGE_PATH = re.compile(r"(?:^|/)repos/[^/\s]+/[^/\s]+/pulls/\d+/ccr/auto_merge/?$", re.I)
+#: REST "Merge a pull request asynchronously" (``PUT pulls/{n}/merge-async``) and its result
+#: route (``GET pulls/{n}/merge-async/{uuid}``). A write here merges (``direct_merge``) or
+#: enqueues (``merge_queue``); only GET reads the result (CIR-L11).
+REST_MERGE_ASYNC_PATH = re.compile(
+    r"(?:^|/)repos/[^/\s]+/[^/\s]+/pulls/\d+/merge-async(?:/[^/\s]*)?/?$", re.I
+)
 
 MERGE_BASH = re.compile(r"\bgh\s+pr\s+merge\b", re.I)
 #: The REST merge endpoint, reached by `gh api` or curl. `gh pr merge` is a
@@ -295,6 +301,17 @@ ENQUEUE_ROUTE_DENY_REASON = (
     "enqueue is " + MERGE_COMMAND + " --repo <owner/name> --queue <pr>@<head> (or --run on a "
     "queue-protected base), which binds the head it enqueues (MQ-c; denied whatever "
     "ops/config/merge-authority.json says)."
+)
+#: CIR-L11: REST merge-async merges or enqueues at whatever head GitHub sees when it runs.
+#: The merge tool sends it bound to the granted head (``sha``) and reconciles the outcome;
+#: any other caller is denied in every merge-authority mode, breakglass included.
+MERGE_ASYNC_DENY_REASON = (
+    "MERGE_QUEUE_ROUTE_DENIED: REST merge-async (PUT pulls/{n}/merge-async) merges or enqueues "
+    "outside the merge tool. The only sanctioned enqueue is " + MERGE_COMMAND + " --repo "
+    "<owner/name> --queue <pr>@<head> (or --run on a queue-protected base), which binds the "
+    "granted head and reconciles the request (CIR-L11; denied whatever "
+    "ops/config/merge-authority.json or L9_MERGE_AUTHORIZED says). A GET of "
+    "pulls/{n}/merge-async/{uuid} only reads a result and stays allowed."
 )
 MERGE_QUEUE_FILE = _HERE.parents[1] / "ops" / "config" / "merge-queue.json"
 MERGE_QUEUE_FILE_ENV = "L9_MERGE_QUEUE_FILE"
@@ -1466,6 +1483,48 @@ def _command_enables_auto_merge(command: str) -> bool:
     return False
 
 
+#: Flags by which gh api (``-f``/``-F``/``--field``/``--raw-field``/``--input``) or curl
+#: (``-d``/``--data*``/``--json``) send a body. With no explicit method either tool then
+#: writes (gh api switches to POST), so a merge-async path with one of these is a write.
+_BODY_FLAGS = ("--field", "--raw-field", "--input", "--data", "--json", "-f", "-F", "-d")
+
+
+def _segment_writes_merge_async(words: list[str]) -> bool:
+    """A non-GET call to REST ``pulls/{n}/merge-async`` (gh api or curl). Fails closed.
+
+    An explicit method decides (GET and HEAD read). With no method, any body flag makes it a
+    write; ``-f`` glued to curl flags (``-fsSL``) also counts, so such a read must say ``-X GET``.
+    """
+    if not any(REST_MERGE_ASYNC_PATH.search(word.strip("'\"").split("?", 1)[0]) for word in words):
+        return False
+    method = _rest_method(words)
+    if method:
+        return method not in {"GET", "HEAD"}
+    return any(word.strip("'\"").startswith(_BODY_FLAGS) for word in words)
+
+
+def _command_writes_merge_async(command: str) -> bool:
+    return any(_segment_writes_merge_async(words) for words in _executed_segments(command))
+
+
+def _is_merge_async_tool(tool_name: str, tool_input: dict[str, Any]) -> bool:
+    """An MCP merge tool driving the asynchronous merge (``async`` or a ``merge_action`` field)."""
+    if not _is_merge_tool(tool_name):
+        return False
+    return "async" in _mcp_action_words(tool_name) or "merge_action" in (tool_input or {})
+
+
+def _merge_async_reason(tool_name: str, tool_input: dict[str, Any]) -> str | None:
+    """CIR-L11: a merge-async write outside the merge tool, denied in every mode."""
+    if _is_merge_async_tool(tool_name, tool_input):
+        return MERGE_ASYNC_DENY_REASON
+    if tool_name in SHELL_TOOL_NAMES:
+        command = str(tool_input.get("command") or tool_input.get("cmd") or "")
+        if _command_writes_merge_async(command):
+            return MERGE_ASYNC_DENY_REASON
+    return None
+
+
 def _mcp_action_words(tool_name: str) -> list[str]:
     """Lower-case words of an MCP tool's action (``mcp__<server>__<action>``), else []."""
     if not tool_name.startswith("mcp__"):
@@ -1508,6 +1567,7 @@ def _is_merge_attempt(tool_name: str, tool_input: dict[str, Any]) -> bool:
         MERGE_BASH.search(command)
         or _command_is_pr_merge(command)
         or _command_enables_auto_merge(command)
+        or _command_writes_merge_async(command)
         or _script_argvs(command, "stack_safe_merge.py")
         or _script_argvs(command, "authorize_merge.py")
     )
@@ -2812,6 +2872,9 @@ def evaluate(
     session_id = str((event or {}).get("session_id") or "") or None
     if _is_merge_attempt(tool_name, tool_input) and session_role.is_child(session_id):
         return SWARM_CHILD_MERGE_REASON
+    merge_async = _merge_async_reason(tool_name, tool_input)
+    if merge_async:
+        return merge_async
     enqueue = _enqueue_route_reason(tool_name, tool_input, event)
     if enqueue:
         return enqueue
