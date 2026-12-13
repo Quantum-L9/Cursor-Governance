@@ -178,7 +178,17 @@ def test_a_revision_older_than_the_admission_commit_is_refused(tmp_path: Path) -
     root, tip, admitted, tree_oid = authority(tmp_path)
     # A parentless commit over the same tree: it carries the ADR but does not descend from
     # the admission commit.
-    older = git(root, "commit-tree", f"{admitted}^{{tree}}", "-m", "orphan")
+    older = git(
+        root,
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "user.name=t",
+        "commit-tree",
+        f"{admitted}^{{tree}}",
+        "-m",
+        "orphan",
+    )
     reason, _ = verifier._admission_authority(root, older, ref(tree_oid), tip)
     assert reason == "ADMISSION_PACKET_REVISION_BEFORE_ADMISSION"
 
