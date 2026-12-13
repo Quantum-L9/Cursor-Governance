@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -225,7 +226,12 @@ def main() -> int:
         },
         "repository": f"{args.owner}/{args.repo}",
         "ref": args.ref,
-        "pull_request": args.pull_request,
+        "pull_request": args.pull_request
+        or (
+            match.group(1)
+            if (match := re.search(r"refs/pull/(\d+)/", str(args.ref or "")))
+            else None
+        ),
         "head_sha": args.head_sha or (analysis or {}).get("commit_sha"),
         "latest_analysis": analysis,
         "severity_breakdown": _severity_breakdown(open_result["alerts"]),

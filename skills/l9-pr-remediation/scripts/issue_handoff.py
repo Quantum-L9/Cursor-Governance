@@ -56,7 +56,7 @@ def _matching_issue(repo: str, title: str, pr: int, head: str) -> dict | None:
             "--state",
             "all",
             "--limit",
-            "100",
+            "1000",
             "--json",
             "number,title,url,state,body",
         ]
@@ -85,8 +85,12 @@ def _create_or_reconcile(repo: str, title: str, body: str, pr: int, head: str) -
         url = _run_gh(["gh", "issue", "create", "--repo", repo, "--title", title, "--body", body])
         return url, True
     except TimeoutError:
-        time.sleep(0)
-        reconciled = _matching_issue(repo, title, pr, head)
+        reconciled = None
+        for _ in range(5):
+            time.sleep(1)
+            reconciled = _matching_issue(repo, title, pr, head)
+            if reconciled:
+                break
         if reconciled:
             return str(reconciled.get("url") or ""), False
         url = _run_gh(["gh", "issue", "create", "--repo", repo, "--title", title, "--body", body])

@@ -253,20 +253,8 @@ def _scanned_head(
         if explicit and explicit.lower() != revision.lower():
             raise SystemExit("BLOCKED: supplied head does not match the analyzed revision")
         return revision.lower()
-    if pull_request and repo and "/" in str(repo):
-        try:
-            raw = subprocess.check_output(
-                ["gh", "api", f"repos/{repo}/pulls/{pull_request}", "--jq", ".head.sha"],
-                text=True,
-                stderr=subprocess.DEVNULL,
-            ).strip()
-        except (OSError, subprocess.CalledProcessError):
-            return None
-        if len(raw) != 40:
-            return None
-        if explicit and explicit.lower() != raw.lower():
-            raise SystemExit("BLOCKED: supplied head does not match the scanned pull request head")
-        return raw.lower()
+    # A non-SHA analysis id is not the analyzed revision. Do not stamp the
+    # live pull-request head onto findings from an earlier analysis.
     return None
 
 

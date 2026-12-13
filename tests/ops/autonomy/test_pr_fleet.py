@@ -607,6 +607,30 @@ def test_load_audit_bind_drops_eligibility_when_live_head_moved(tmp_path: Path) 
     assert dropped["hold_merge"] is True
 
 
+def test_recheck_keeps_a_missing_audit_hold_when_eligibility_is_already_empty() -> None:
+    held = pr_fleet.recheck_audit_bind(
+        {
+            "hold_merge": True,
+            "eligible_prs": [],
+            "bound_heads": {},
+            "reason": "no_handoff",
+        },
+        live_heads={1: "a" * 40},
+    )
+    assert held["eligible_prs"] == []
+    assert held["hold_merge"] is True
+    stale = pr_fleet.recheck_audit_bind(
+        {
+            "hold_merge": True,
+            "eligible_prs": [],
+            "bound_heads": {"1": "a" * 40},
+            "reason": "stale_heads",
+        },
+        live_heads={1: "b" * 40},
+    )
+    assert stale["hold_merge"] is True
+
+
 def test_fingerprint_reuses_the_inventory_until_a_head_moves(tmp_path: Path, monkeypatch) -> None:
     _probe(tmp_path, monkeypatch, INDEPENDENT)
     first = pr_fleet.plan(TARGET, surface="claude_cloud")
