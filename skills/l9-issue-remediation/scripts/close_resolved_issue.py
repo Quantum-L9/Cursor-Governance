@@ -40,6 +40,12 @@ _PR_URL = re.compile(
     re.IGNORECASE,
 )
 _SHA = re.compile(r"\b([0-9a-f]{7,40})\b", re.IGNORECASE)
+_COMMIT_REF = re.compile(
+    r"^(?:https://github\.com/"
+    r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/commit/)?"
+    r"([0-9a-f]{7,40})$",
+    re.IGNORECASE,
+)
 _OTHER_ISSUE = re.compile(
     r"(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#(\d+)\b|issues/(\d+)\b",
     re.IGNORECASE,
@@ -153,13 +159,15 @@ def observe_merged_pr(merged_pr: str, issue_id: str) -> dict:
 
 def observe_default_branch_commit(commit: str, issue_id: str) -> dict:
     """Read whether a commit is on the default branch and addresses the issue."""
-    sha_match = _SHA.search(commit or "")
-    if not sha_match:
+    ref = _COMMIT_REF.fullmatch((commit or "").strip())
+    if not ref:
         raise SystemExit("BLOCKED: commit evidence must name a commit SHA")
-    sha = sha_match.group(1)
+    named_repo, sha = ref.group(1), ref.group(2)
     if "#" not in (issue_id or ""):
         raise SystemExit("BLOCKED: commit evidence requires an issue identity")
     repo = issue_id.rsplit("#", 1)[0]
+    if named_repo and named_repo.lower() != repo.lower():
+        raise SystemExit("BLOCKED: commit evidence belongs to a different repository")
     meta = _gh_json(["api", f"repos/{repo}"])
     if not isinstance(meta, dict) or not meta.get("default_branch"):
         raise SystemExit("BLOCKED: default branch could not be read")
@@ -167,19 +175,35 @@ def observe_default_branch_commit(commit: str, issue_id: str) -> dict:
     commit_payload = _gh_json(["api", f"repos/{repo}/commits/{quote(sha, safe='')}"])
     if not isinstance(commit_payload, dict):
         raise SystemExit("BLOCKED: commit lookup returned no commit")
+    resolved = str(commit_payload.get("sha") or "")
+    if not re.fullmatch(r"[0-9a-f]{40}", resolved, flags=re.IGNORECASE):
+        raise SystemExit("BLOCKED: commit lookup returned no immutable identity")
+    observed_url = str(commit_payload.get("html_url") or commit_payload.get("url") or "")
+    observed_repo = ""
+    url_match = re.search(
+        r"(?:github\.com/|repos/)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/commits?/",
+        observed_url,
+    )
+    if url_match:
+        observed_repo = url_match.group(1)
+    if observed_repo and observed_repo.lower() != repo.lower():
+        raise SystemExit("BLOCKED: commit evidence belongs to a different repository")
     message = str((commit_payload.get("commit") or {}).get("message") or "")
     comparison = _gh_json(
-        ["api", f"repos/{repo}/compare/{quote(sha, safe='')}...{quote(default_branch, safe='')}"]
+        [
+            "api",
+            f"repos/{repo}/compare/{quote(resolved, safe='')}...{quote(default_branch, safe='')}",
+        ]
     )
     status = str((comparison or {}).get("status") or "") if isinstance(comparison, dict) else ""
     on_default = status in {"ahead", "identical"}
-    text = f"{commit}\n{message}"
+    text = message
     return {
         "on_default_branch": on_default,
+        "sha": resolved,
         "text": text,
         "names": evidence_names_issue(text, issue_id),
-        "addresses": evidence_addresses_issue(text, issue_id)
-        or evidence_names_issue(text, issue_id),
+        "addresses": evidence_addresses_issue(text, issue_id),
     }
 
 
@@ -426,6 +450,23 @@ def main() -> int:
     if args.intent == "diagnose" and not diagnose_may_close(**kwargs):
         raise SystemExit("BLOCKED: Diagnose refuses a weak close")
     resolved_reason = validate_close(**kwargs)
+
+    if not args.dry_run:
+        current = _reread_issue(owner, repo, number)
+        if str(current.get("state") or "").upper() == "CLOSED":
+            print(
+                json.dumps(
+                    {
+                        "ok": True,
+                        "issue": issue_id,
+                        "action": "close",
+                        "reason": resolved_reason,
+                        "idempotent": True,
+                        "state_after": current.get("state"),
+                    }
+                )
+            )
+            return 0
 
     cluster_id = comment._require_safe("cluster-id", args.cluster_id)
     owning_repo = comment._require_safe("owning-repo", args.owning_repo)

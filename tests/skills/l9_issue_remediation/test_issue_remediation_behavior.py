@@ -430,3 +430,337 @@ def test_close_requires_closed_state_after_reread() -> None:
     assert "issue remained open after close" in source
     assert "observe_merged_pr" in source
     assert "observe_default_branch_commit" in source
+
+
+def _inventory(path: Path, issues: list[dict], **extra: object) -> Path:
+    payload = {
+        "complete": True,
+        "partial": False,
+        "errors": [],
+        "issues": issues,
+        "issue_count": len(issues),
+        "open_issues": len(issues),
+    }
+    payload.update(extra)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def _gate(tmp_path: Path, *args: str) -> tuple[int, dict]:
+    import subprocess
+
+    script = REPO / "skills" / "l9-issue-remediation" / "scripts" / "open_issues_gate.py"
+    result = subprocess.run(
+        [sys.executable, str(script), *args],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode, json.loads(result.stdout)
+
+
+def test_count_override_cannot_manufacture_completeness(tmp_path: Path) -> None:
+    missing = tmp_path / "missing.json"
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(missing),
+        "--open-issues",
+        "0",
+        "--created-prs",
+        "1",
+    )
+    assert code == 2
+    assert decision["chain"] is False
+
+    partial = _inventory(
+        tmp_path / "partial.json",
+        [],
+        complete=False,
+        partial=True,
+    )
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(partial),
+        "--open-issues",
+        "0",
+        "--created-prs",
+        "1",
+    )
+    assert code == 2
+    assert decision["chain"] is False
+
+    errored = _inventory(
+        tmp_path / "errored.json",
+        [],
+        complete=False,
+        errors=["BLOCKED: inaccessible repository"],
+    )
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(errored),
+        "--open-issues",
+        "0",
+        "--created-prs",
+        "1",
+    )
+    assert code == 2
+    assert decision["chain"] is False
+
+    complete = _inventory(tmp_path / "complete.json", [])
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(complete),
+        "--open-issues",
+        "1",
+    )
+    assert code == 2
+    assert decision["reason"] == "count_inconsistent_with_inventory"
+
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(complete),
+        "--open-issues",
+        "0",
+    )
+    assert code == 0
+    assert decision["chain"] is True
+    assert decision["reason"] == "open_issues_zero"
+
+
+def test_corrective_pr_coverage_allows_handoff_without_closing(tmp_path: Path) -> None:
+    issue = _row(5, "CODEBASE")
+    inventory = _inventory(tmp_path / "open.json", [issue])
+    uncovered_code, uncovered = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(inventory),
+        "--created-prs",
+        "1",
+    )
+    assert uncovered_code == 2
+    assert uncovered["chain"] is False
+    assert uncovered["reason"] == "automatable_issues_remain"
+
+    covering = tmp_path / "covering.json"
+    covering.write_text(
+        json.dumps(
+            [
+                {
+                    "number": 9,
+                    "state": "OPEN",
+                    "repo": "Quantum-L9/a",
+                    "title": "Fix hydration",
+                    "body": "Fixes Quantum-L9/a#5",
+                    "url": "https://github.com/Quantum-L9/a/pull/9",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(inventory),
+        "--created-prs",
+        "1",
+        "--corrective-prs",
+        str(covering),
+    )
+    assert code == 0
+    assert decision["chain"] is True
+    assert decision["reason"] == "corrective_prs_awaiting_landing"
+
+    unrelated = tmp_path / "unrelated.json"
+    unrelated.write_text(
+        json.dumps(
+            [
+                {
+                    "number": 10,
+                    "state": "OPEN",
+                    "repo": "Quantum-L9/a",
+                    "title": "Other",
+                    "body": "Fixes Quantum-L9/a#99",
+                    "url": "https://github.com/Quantum-L9/a/pull/10",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(inventory),
+        "--created-prs",
+        "1",
+        "--corrective-prs",
+        str(unrelated),
+    )
+    assert code == 2
+    assert decision["chain"] is False
+
+    closed = tmp_path / "closed.json"
+    closed.write_text(
+        json.dumps(
+            [
+                {
+                    "number": 9,
+                    "state": "CLOSED",
+                    "repo": "Quantum-L9/a",
+                    "title": "Fix hydration",
+                    "body": "Fixes Quantum-L9/a#5",
+                    "url": "https://github.com/Quantum-L9/a/pull/9",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(inventory),
+        "--created-prs",
+        "1",
+        "--corrective-prs",
+        str(closed),
+    )
+    assert code == 2
+    assert decision["chain"] is False
+
+    leftovers = _inventory(
+        tmp_path / "leftovers.json",
+        [_row(8, "HUMAN"), issue],
+    )
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(leftovers),
+        "--created-prs",
+        "1",
+        "--corrective-prs",
+        str(covering),
+        "--leftover-only",
+    )
+    assert code == 0
+    assert decision["chain"] is True
+
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "diagnose",
+        "--issues",
+        str(inventory),
+        "--created-prs",
+        "1",
+        "--corrective-prs",
+        str(covering),
+    )
+    assert decision["chain"] is False
+    assert decision["status"] == "DIAGNOSE_NO_CHAIN"
+
+    partial = _inventory(tmp_path / "partial-cover.json", [issue], complete=False, partial=True)
+    code, decision = _gate(
+        tmp_path,
+        "--intent",
+        "converge",
+        "--issues",
+        str(partial),
+        "--created-prs",
+        "1",
+        "--corrective-prs",
+        str(covering),
+    )
+    assert code == 2
+    assert decision["chain"] is False
+
+
+def test_caller_prose_is_not_commit_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    observed = {
+        "sha": "a" * 40,
+        "commit": {"message": "unrelated maintenance"},
+        "html_url": "https://github.com/Quantum-L9/a/commit/" + ("a" * 40),
+    }
+
+    def fake_gh(args: list[str]) -> object:
+        joined = " ".join(args)
+        if joined.endswith("repos/Quantum-L9/a") or joined == "api repos/Quantum-L9/a":
+            return {"default_branch": "main"}
+        if "/commits/" in joined:
+            return observed
+        if "/compare/" in joined:
+            return {"status": "identical"}
+        raise AssertionError(args)
+
+    monkeypatch.setattr(close_resolved_issue, "_gh_json", fake_gh)
+    with pytest.raises(SystemExit):
+        close_resolved_issue.observe_default_branch_commit(
+            ("b" * 40) + " Fixes #1",
+            "Quantum-L9/a#1",
+        )
+    result = close_resolved_issue.observe_default_branch_commit("b" * 40, "Quantum-L9/a#1")
+    assert result["names"] is False
+    assert result["addresses"] is False
+    assert "Fixes #1" not in result["text"]
+
+    with pytest.raises(SystemExit):
+        close_resolved_issue.observe_default_branch_commit(
+            "https://github.com/Quantum-L9/other/commit/" + ("b" * 40),
+            "Quantum-L9/a#1",
+        )
+
+    observed["commit"] = {"message": "Fixes #1"}
+    mentioned = close_resolved_issue.observe_default_branch_commit("b" * 40, "Quantum-L9/a#1")
+    assert mentioned["names"] is True
+    assert mentioned["addresses"] is True
+
+    observed["commit"] = {"message": "mentions Quantum-L9/a#1 without a closing keyword"}
+    weak = close_resolved_issue.observe_default_branch_commit("b" * 40, "Quantum-L9/a#1")
+    assert weak["addresses"] is False
+
+    def failing_gh(args: list[str]) -> object:
+        raise SystemExit("BLOCKED: gh lookup failed")
+
+    monkeypatch.setattr(close_resolved_issue, "_gh_json", failing_gh)
+    with pytest.raises(SystemExit):
+        close_resolved_issue.observe_default_branch_commit("b" * 40, "Quantum-L9/a#1")
+
+
+def test_unmerged_corrective_commit_is_not_closure() -> None:
+    with pytest.raises(SystemExit):
+        close_resolved_issue.validate_close(
+            ownership="CODEBASE",
+            status="fixed",
+            reason=None,
+            merged_pr=None,
+            commit="Fixes Quantum-L9/a#1",
+            proof=None,
+            on_pr=None,
+            issue="Quantum-L9/a#1",
+            on_default_branch=False,
+            addresses_issue=True,
+        )
