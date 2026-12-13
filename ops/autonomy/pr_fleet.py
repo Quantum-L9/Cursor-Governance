@@ -498,7 +498,10 @@ def recheck_audit_bind(
     elif bind.get("no_audit_required") is True:
         bind["hold_merge"] = False
     else:
-        bind["hold_merge"] = bool(bind.get("hold_merge") and kept)
+        # An empty eligible set is the missing/stale receipt shape. Dropping
+        # eligibility must not release a hold that fresh same-head evidence
+        # has not cleared.
+        bind["hold_merge"] = bool(bind.get("hold_merge"))
     return bind
 
 

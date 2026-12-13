@@ -483,7 +483,7 @@ def scanner_binding_error(
     if bound_repo:
         text = str(bound_repo).removeprefix("https://github.com/").rstrip("/")
         names = {repo, repo.split("/", 1)[-1]}
-        if text not in names and not text.endswith("/" + repo.split("/", 1)[-1]):
+        if text not in names:
             local_debt = source == "debt" and (text.startswith("/") or text.startswith("."))
             if not local_debt:
                 return f"{source} snapshot repository {text} does not match {repo}"
