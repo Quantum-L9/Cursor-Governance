@@ -244,6 +244,31 @@ def test_a_pass_citing_a_bundle_that_does_not_verify_is_not_ready() -> None:
     assert any("SKILL_EVIDENCE" in code for code in _codes(verdict)), verdict["findings"]
 
 
+def test_the_evidence_class_comes_from_the_accepted_record_not_a_reread(monkeypatch) -> None:
+    """Codex review on #2119: a comment edited after evaluation to add an unverified
+    ``Audit evidence:`` line must never be labelled 'skill-bundle (verified)'. The class is the
+    one merge_policy.evaluate took from the record it verified."""
+    import merge_policy  # noqa: PLC0415
+
+    accepted = merge_policy.Precondition(
+        repo=REPO,
+        pr=PR,
+        head_sha=LIVE,
+        verdict_comment=10,
+        audit_evidence=av.EVIDENCE_CLASS_JUDGMENT,
+    )
+    monkeypatch.setattr(merge_policy, "evaluate", lambda *a, **k: accepted)
+    edited = _pass(LIVE)  # the comment now carries an Audit evidence: line
+    verdict = _ready(Verdicts([edited]))
+    assert verdict["audit_evidence"] == "auditor-judgment (bundle not provided)"
+
+
+def test_no_accepted_verdict_is_never_classed_verified() -> None:
+    verdict = _ready(Verdicts([_pass(EARLIER)]))
+    assert verdict["ready"] is False
+    assert verdict["audit_evidence"] == "none"
+
+
 def test_a_bare_pass_at_an_earlier_head_is_void() -> None:
     """Criterion 5, exact-head binding: unchanged for a PASS without a bundle."""
     verdict = _ready(Verdicts([_bare_pass(EARLIER)]))

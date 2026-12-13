@@ -2062,29 +2062,17 @@ def _blocks_on_base(findings: Sequence[str]) -> bool:
     return any(f.startswith((STACKED_ON_UNMERGED_BASE, STACK_BASE_UNREADABLE)) for f in findings)
 
 
-def audit_evidence_class(repo: str, pr: int, comment_id: int | None, client: Any) -> str:
+def audit_evidence_class(precondition: Any) -> str:
     """The evidence class of the verdict the ready line rests on (CIR-L10, operator CIR-D1 A).
 
+    Read from the record ``merge_policy.evaluate`` itself accepted
+    (``Precondition.audit_evidence``), never from a second read of the comment: a comment edited
+    after evaluation must not be labelled by what it says now (Codex review on #2119).
     ``auditor-judgment (bundle not provided)`` when the accepted PASS cites no bundle;
-    ``skill-bundle (verified)`` when it cites one (``merge_policy.evaluate`` met only after
-    ``audit_verdict.verify`` re-verified it). No accepted verdict, or a verdict that cannot be
-    re-read, is ``none`` or ``unknown``: unavailable evidence is never reported as verified.
+    ``skill-bundle (verified)`` only when ``audit_verdict.verify`` re-verified the bundle it
+    cites. No accepted verdict is ``none``: unavailable evidence is never reported as verified.
     """
-    import audit_verdict  # noqa: PLC0415 - sibling module
-
-    if comment_id is None:
-        return "none"
-    try:
-        comments = list(client.issue_comments(repo, pr))
-    except Exception:  # noqa: BLE001 - unreadable is unknown, never verified
-        return "unknown"
-    for comment in comments:
-        if comment.get("id") != comment_id:
-            continue
-        record = audit_verdict.parse_comment(comment)
-        if isinstance(record, audit_verdict.VerdictRecord):
-            return audit_verdict.evidence_class(record)
-    return "unknown"
+    return getattr(precondition, "audit_evidence", None) or "none"
 
 
 def ready_check(
@@ -2130,12 +2118,11 @@ def ready_check(
         import stack_safe_merge  # noqa: PLC0415 - reuse its live required-check reader
 
         checks_client = stack_safe_merge.LiveRequiredChecks()
-    client = verdict_client or audit_verdict.GhRestClient()
     result = merge_policy.evaluate(
         repo,
         pr,
         pull["head"],
-        verdict_client=client,
+        verdict_client=verdict_client or audit_verdict.GhRestClient(),
         checks_client=checks_client,
         merge_facts=merge_facts or merge_policy.GhMergeFacts(),
     )
@@ -2161,7 +2148,7 @@ def ready_check(
         "ready": bool(result.met) and not fix_first and not _blocks_on_base(findings),
         "findings": findings + fix_first,
         "verdict_comment": result.verdict_comment,
-        "audit_evidence": audit_evidence_class(repo, pr, result.verdict_comment, client),
+        "audit_evidence": audit_evidence_class(result),
         "pending_bindings": audit_verdict.pending_bindings(),
         "grants_permission": False,
     }

@@ -563,6 +563,10 @@ class Precondition:
     live_passed: int | None = None
     live_total: int | None = None
     carried_from: str | None = None
+    #: The evidence class of the verdict record this evaluation accepted (CIR-L10,
+    #: ``audit_verdict.evidence_class``), taken from that record itself, never from a re-read of
+    #: the comment. None when no verdict was accepted.
+    audit_evidence: str | None = None
 
     @property
     def met(self) -> bool:
@@ -577,6 +581,7 @@ class Precondition:
             "findings": [finding.to_dict() for finding in self.findings],
             "verdict_comment": self.verdict_comment,
             "carried_from": self.carried_from,
+            "audit_evidence": self.audit_evidence,
             "live_required_checks": (
                 None
                 if self.live_total is None
@@ -1513,6 +1518,7 @@ def evaluate(
     )
     comment: int | None = None
     carried: str | None = None
+    evidence: str | None = None
     if (
         merge_facts is not None
         and isinstance(result, audit_verdict.Refusal)
@@ -1537,6 +1543,7 @@ def evaluate(
         findings.insert(0, _verdict_findings(result, earlier, head_sha))
     else:
         comment = result.comment_id
+        evidence = audit_verdict.evidence_class(result)
         verifier = (
             supersede_verifier if supersede_verifier is not None else supersede_verify.ACTIVE.get()
         )
@@ -1574,6 +1581,7 @@ def evaluate(
         live_passed=None if live is None else live[0],
         live_total=None if live is None else live[1],
         carried_from=carried,
+        audit_evidence=evidence,
     )
 
 
