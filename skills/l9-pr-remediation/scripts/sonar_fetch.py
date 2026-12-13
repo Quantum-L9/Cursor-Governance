@@ -204,6 +204,31 @@ def fetch_rules(transport: DirectTransport, rule_keys: list[str], organization: 
     return rules
 
 
+def _repo_from_remote(remote: str) -> str | None:
+    """Return owner/name only when the remote host is exactly github.com."""
+    text = remote.strip()
+    if text.endswith(".git"):
+        text = text[: -len(".git")]
+    host = ""
+    path = ""
+    if text.startswith("git@") and ":" in text and "://" not in text:
+        userhost, path = text.split(":", 1)
+        host = userhost.rsplit("@", 1)[-1]
+    else:
+        parsed = urllib.parse.urlparse(text)
+        host = parsed.hostname or ""
+        path = parsed.path
+    if host.lower() != "github.com":
+        return None
+    parts = [part for part in path.strip("/").split("/") if part]
+    if len(parts) < 2:
+        return None
+    owner, name = parts[0], parts[1]
+    if owner in {".", ".."} or name in {".", ".."}:
+        return None
+    return f"{owner}/{name}"
+
+
 def _checkout_binding() -> tuple[str | None, str | None]:
     """Derive repository and HEAD from the current checkout when flags are omitted."""
     try:
@@ -215,12 +240,7 @@ def _checkout_binding() -> tuple[str | None, str | None]:
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         return None, None
-    repo = None
-    text = remote.removesuffix(".git")
-    if "github.com" in text:
-        repo = text.split("github.com", 1)[1].lstrip(":/")
-    if repo and "/" not in repo:
-        repo = None
+    repo = _repo_from_remote(remote)
     if len(head) != 40:
         head = None
     return repo, head
