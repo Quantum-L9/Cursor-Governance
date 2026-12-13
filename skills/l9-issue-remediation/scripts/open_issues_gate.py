@@ -182,10 +182,31 @@ def leftover_only_from_payload(payload: dict) -> bool:
     issues = payload.get("issues") or []
     if not isinstance(issues, list) or not issues:
         return False
-    classes = {
-        str(row.get("ownership") or "UNKNOWN").upper() for row in issues if isinstance(row, dict)
-    }
-    return bool(classes) and classes <= LEFTOVER_CLASSES
+    saw = False
+    for row in issues:
+        if not isinstance(row, dict):
+            return False
+        saw = True
+        if row.get("standing") is True:
+            continue
+        ownership = str(row.get("ownership") or "UNKNOWN").upper()
+        if row.get("ownership_source") != "verification" and ownership == "UNKNOWN":
+            return False
+        if ownership not in LEFTOVER_CLASSES:
+            return False
+    return saw
+
+
+def standing_leftovers(payload: dict) -> list[str]:
+    """Return standing issue ids that remain open leftovers."""
+    issues = payload.get("issues") or []
+    if not isinstance(issues, list):
+        return []
+    return [
+        str(row.get("id") or "")
+        for row in issues
+        if isinstance(row, dict) and row.get("standing") is True and row.get("id")
+    ]
 
 
 def main() -> int:
@@ -264,6 +285,7 @@ def main() -> int:
     inventory_leftover = leftover_only_from_payload(payload)
     # An explicit leftover-only flag cannot override contradictory inventory evidence.
     leftover_only = inventory_leftover
+    standing = standing_leftovers(payload)
     corrective: list[dict] = []
     if args.corrective_prs:
         corrective_path = Path(args.corrective_prs)
@@ -301,6 +323,9 @@ def main() -> int:
         leftover_only=leftover_only,
         awaiting_landing=awaiting_landing,
     )
+    if standing:
+        decision["standing_leftovers"] = standing
+        decision["leftover_kind"] = "standing"
     print(json.dumps(decision))
     return 0 if decision["chain"] or decision["status"] == "DIAGNOSE_NO_CHAIN" else 2
 

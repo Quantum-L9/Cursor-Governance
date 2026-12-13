@@ -30,7 +30,10 @@ PICKUP|date=YYYY-MM-DD|task={what was unblocked}|files={paths}|next={resume acti
 ```
 
 If the write fails, report the failure. Still post issue comments. A failed
-memory write does not rewrite a verified resolution as unresolved.
+memory write does not rewrite a verified resolution as unresolved. The
+runner emits the pickup body and the owning repository. The memory write
+uses that owning repository namespace when the write is authorized.
+Otherwise it writes to the session namespace and records the namespace used.
 
 ## 2. Issue comment (required on every cluster issue)
 
@@ -45,7 +48,7 @@ Use `scripts/post_issue_comment.py`. Body template:
 **Change:** {commit_sha or PR url or "none — HUMAN/EXTERNAL"}
 **Unblocked for resume:** {next agent action in one line}
 **Remaining:** {none | HUMAN/EXTERNAL note}
-**Evidence:** {merged PR, commit, or disproof reference}
+**Evidence:** {merged PR or commit, tip SHA, inspected paths, observed facts}
 
 <!-- l9-issue-remediation: cluster={cluster_id}; cycle={N}; status={fixed|partial|blocked} -->
 ```
@@ -89,6 +92,11 @@ Path: repo-root `TODO.md`.
 ```
 
 - **If the file does not exist:** skip. Do not create `TODO.md`.
+- **If the file exists and this run already has a checkout of that
+  repository:** refresh the session-reference section.
+- **If the file exists and no such checkout is part of this run:** report
+  `todo_update_deferred` with the repository and path. Do not open a
+  TODO-only pull request.
 
 Idempotent: refresh the same heading body; do not spawn duplicate sections.
 A failed `TODO.md` update is reported and does not rewrite a verified

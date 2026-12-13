@@ -17,6 +17,7 @@ _REDACTION_PATH = (
 _ASSIGNMENT = re.compile(r"(?i)\b(token|secret|password|api[_-]?key)\b\s*[=:]\s*\S+")
 _BEARER = re.compile(r"(?i)\b(authorization\s*:\s*)?bearer\s+\S+")
 _AUTH_HEADER = re.compile(r"(?i)\bauthorization\s*:\s*\S+(?:\s+\S+)?")
+_HEX_REV = re.compile(r"\b[0-9a-fA-F]{7,40}\b")
 
 
 def _load_redact_pii():
@@ -32,9 +33,20 @@ _REDACT_PII = _load_redact_pii()
 
 
 def redact_secrets(text: str) -> str:
-    """Return text with PII and secret-shaped values replaced."""
-    cleaned = _REDACT_PII(text or "")
+    """Return text with PII and secret-shaped values replaced.
+
+    Hexadecimal revisions stay intact so phone redaction cannot rewrite a git SHA.
+    """
+    held: list[str] = []
+
+    def _hold(match: re.Match[str]) -> str:
+        held.append(match.group(0))
+        return f"L9HEXREV{len(held) - 1}TOKEN"
+
+    cleaned = _REDACT_PII(_HEX_REV.sub(_hold, text or ""))
     cleaned = _BEARER.sub("Bearer [REDACTED]", cleaned)
     cleaned = _AUTH_HEADER.sub("Authorization: [REDACTED]", cleaned)
     cleaned = _ASSIGNMENT.sub(r"\1=[REDACTED]", cleaned)
+    for index in range(len(held) - 1, -1, -1):
+        cleaned = cleaned.replace(f"L9HEXREV{index}TOKEN", held[index])
     return cleaned

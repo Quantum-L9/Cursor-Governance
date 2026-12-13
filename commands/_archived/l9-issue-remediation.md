@@ -1,6 +1,6 @@
 ---
 name: l9-issue-remediation
-version: "1.1.0"
+version: "1.2.0"
 description: "Issue remediator Converge — drain open issues, land on PRs, close resolved with issue-bound evidence, chain /l9-pr-remediation for PRs this run created"
 before_chain: rules
 strict_mode: true
@@ -24,8 +24,9 @@ Same contract as bare `/issues`. Diagnose is `/issues diagnose` only.
 1. Read `skills/l9-issue-remediation/SKILL.md` and follow **Converge**.
 2. Drain all automatable clusters, highest leverage first. Do not stop
    between issues. Fetch linked Quantum-L9 issues, verify each issue is real
-   (`references/issue-verify.md`) before a patch, and classify after
-   verification. Close verified resolved defects with issue-bound evidence.
+   (`references/issue-verify.md`) before a patch, and run
+   `scripts/converge_run.py` to classify after verification and cluster by
+   shared defect. Close verified resolved defects with issue-bound evidence.
 3. Land fixes on the matching open PR by exact same-repo issue identity, or
    a new PR against `origin/main`. Stack only when this fix depends on an
    unmerged parent. `make_pr: true` means the fix is on a GitHub PR.

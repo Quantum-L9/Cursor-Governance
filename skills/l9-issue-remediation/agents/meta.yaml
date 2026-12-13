@@ -1,4 +1,4 @@
 interface:
   display_name: "L9 Issue Remediation"
-  short_description: "Verify, classify after verification, close already-fixed issues, and patch Quantum-L9 codebase defects at max autonomy"
+  short_description: "Verify, cluster shared defects, close already-fixed issues with observed confirmation, and patch Quantum-L9 codebase defects"
   brand_color: "#B45309"

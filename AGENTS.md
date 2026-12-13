@@ -1186,6 +1186,28 @@ Do not fold them. Live pack: `skills/l9-issue-remediation` v1.5.0.
 - After verification, Converge closes or patches. A mutation run with
   automatable `exists` issues and no close, commit, or landed PR is incomplete.
 
+<!-- L9_ISSUE_REMEDIATE_CONVERGE_V4 -->
+## Issue remediation runs the shared-defect Converge runner (2026-12-13)
+
+This fragment supersedes only the hand-assembled Converge steps and the
+link-only cluster rule implied by `L9_ISSUE_REMEDIATE_CONVERGE_V3`. Those
+paragraphs stay on disk (additive_only). Do not fold them. Live pack:
+`skills/l9-issue-remediation` v1.6.0.
+
+- Converge uses the pack whose `SKILL.md` version matches this contract.
+  Until `1.6.0` is on `main`, the command names the execution checkout.
+- After ingest with `--fetch-linked` and verification, run
+  `scripts/converge_run.py`. Default mode writes the action plan and does
+  not mutate GitHub. `--apply` may close only when the next action is close
+  and evidence plus confirmation were supplied. `--apply` does not patch.
+- Linked issues cluster only when they share one defect. A link alone does
+  not union them. Each member keeps its owning repository.
+- An already-fixed close requires observed facts, satisfied done criteria
+  when a hold condition is named, and inspected paths that exist at the
+  current tip. The close comment includes those facts.
+- An automatable already-fixed issue whose next action is close and that
+  was not closed is `INCOMPLETE_CONVERGE`.
+
 <!-- L9_PLAN_AUDIT_ABSORBED_V1 -->
 ## `l9-plan-audit` absorbed into `l9-pipeline-audit` (2026-08-29)
 

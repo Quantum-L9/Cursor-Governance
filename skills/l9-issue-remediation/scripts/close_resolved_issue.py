@@ -289,6 +289,9 @@ def validate_current_code_confirmation(
         raise SystemExit("BLOCKED: current-code confirmation requires inspected paths")
     if payload.get("defect_gone") is not True:
         raise SystemExit("BLOCKED: current-code confirmation must show the defect is gone")
+    observed = payload.get("observed")
+    if not isinstance(observed, dict) or not observed:
+        raise SystemExit("BLOCKED: current-code confirmation requires observed facts")
     tip = str(observed_default_branch_sha or "").strip().lower()
     claimed = str(payload.get("default_branch_sha") or "").strip().lower()
     if not tip or not claimed or claimed != tip:
@@ -316,6 +319,75 @@ def observe_default_branch_tip(issue_id: str) -> str:
     return sha.lower()
 
 
+def _hold_required(issue_text: str | None) -> bool:
+    blob = (issue_text or "").lower()
+    return "stays open until" in blob or "stay open until" in blob or "remains open until" in blob
+
+
+def validate_done_criteria(confirmation: object, issue_text: str | None) -> None:
+    """Require satisfied done criteria when the issue names a hold condition."""
+    payload = confirmation if isinstance(confirmation, dict) else _confirmation_object(confirmation)
+    if not _hold_required(issue_text) and not (
+        isinstance(payload, dict) and payload.get("hold_until")
+    ):
+        return
+    criteria = payload.get("done_criteria") if isinstance(payload, dict) else None
+    if not isinstance(criteria, dict):
+        raise SystemExit("BLOCKED: hold condition requires satisfied done criteria")
+    if criteria.get("satisfied") is not True:
+        raise SystemExit("BLOCKED: done criteria are not satisfied")
+    if not str(criteria.get("condition") or "").strip():
+        raise SystemExit("BLOCKED: done criteria must name the condition")
+    if not str(criteria.get("evidence") or "").strip():
+        raise SystemExit("BLOCKED: done criteria must name the evidence")
+
+
+def require_inspected_paths(paths: list, existing: set[str] | None) -> None:
+    """Refuse a close when an inspected path is missing at the tip."""
+    if existing is None:
+        return
+    missing = [str(path) for path in paths if str(path).strip() and str(path) not in existing]
+    if missing:
+        raise SystemExit("BLOCKED: inspected path is missing at the default-branch tip")
+
+
+def confirmation_evidence(evidence_ref: str, confirmation: object) -> str:
+    """Return close-comment evidence with tip, paths, and observed facts."""
+    payload = confirmation if isinstance(confirmation, dict) else None
+    if payload is None and confirmation:
+        try:
+            payload = _confirmation_object(confirmation)
+        except SystemExit:
+            payload = None
+    if not isinstance(payload, dict):
+        return evidence_ref
+    paths = ",".join(str(path) for path in (payload.get("inspected_paths") or []))
+    observed = payload.get("observed") if isinstance(payload.get("observed"), dict) else {}
+    facts = ",".join(f"{key}={observed[key]}" for key in sorted(observed))
+    tip = str(payload.get("default_branch_sha") or "")
+    text = f"{evidence_ref} tip {tip} paths {paths} observed {facts}".strip()
+    return text.replace("@", "").replace("<", "").replace(">", "").replace("\n", " ")
+
+
+def observe_inspected_paths(issue_id: str, paths: list, tip: str) -> set[str]:
+    """Read inspected paths at the current default-branch tip."""
+    repo = issue_id.rsplit("#", 1)[0]
+    found: set[str] = set()
+    for path in paths:
+        name = str(path).strip()
+        if not name:
+            continue
+        try:
+            payload = _gh_json(
+                ["api", f"repos/{repo}/contents/{quote(name, safe='/')}?ref={quote(tip, safe='')}"]
+            )
+        except SystemExit:
+            continue
+        if isinstance(payload, dict) and (payload.get("path") or payload.get("name")):
+            found.add(name)
+    return found
+
+
 def validate_close(
     *,
     ownership: str,
@@ -336,6 +408,9 @@ def validate_close(
     current_code_confirmation: object = None,
     observed_default_branch_sha: str | None = None,
     current_code_confirmed: bool | None = None,
+    issue_text: str | None = None,
+    bound_repo: str | None = None,
+    existing_paths: set[str] | None = None,
 ) -> str:
     """Return the resolved reason or raise SystemExit."""
     if status != "fixed":
@@ -384,12 +459,20 @@ def validate_close(
         elif addresses_issue is not True:
             raise SystemExit("BLOCKED: commit evidence must address this issue")
     if resolved == "already-fixed" and (merged_pr or commit):
-        validate_current_code_confirmation(
+        confirmed = validate_current_code_confirmation(
             current_code_confirmation,
             issue_id,
             observed_default_branch_sha,
             current_code_confirmed=current_code_confirmed,
         )
+        validate_done_criteria(confirmed, issue_text)
+        require_inspected_paths(list(confirmed.get("inspected_paths") or []), existing_paths)
+        issue_repo = _issue_repo(issue_id)
+        if bound_repo and issue_repo and bound_repo.lower() != issue_repo.lower():
+            if confirmed.get("owning_repo_verified") is not True:
+                raise SystemExit(
+                    "BLOCKED: linked issue close requires verification in its owning repository"
+                )
     if proof and not merged_pr and not commit:
         if resolved in {"not-reproducible", "does-not-exist"}:
             if disproof_verified is not True:
@@ -517,6 +600,8 @@ def main() -> int:
     parser.add_argument("--intent", choices=["converge", "diagnose"], default="converge")
     parser.add_argument("--current-code-confirmation", default="")
     parser.add_argument("--current-code-confirmed", action="store_true")
+    parser.add_argument("--issue-text", default="")
+    parser.add_argument("--bound-repo", default="")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -566,9 +651,23 @@ def main() -> int:
         current_code_confirmation=args.current_code_confirmation or None,
         observed_default_branch_sha=observed_tip,
         current_code_confirmed=True if args.current_code_confirmed else None,
+        issue_text=args.issue_text or None,
+        bound_repo=args.bound_repo or None,
     )
     if args.intent == "diagnose" and not diagnose_may_close(**kwargs):
         raise SystemExit("BLOCKED: Diagnose refuses a weak close")
+    if (
+        not args.dry_run
+        and (args.reason or "already-fixed") == "already-fixed"
+        and (merged_pr or commit_ref)
+        and observed_tip
+    ):
+        confirmed = _confirmation_object(args.current_code_confirmation or None) or {}
+        kwargs["existing_paths"] = observe_inspected_paths(
+            issue_id,
+            list(confirmed.get("inspected_paths") or []),
+            observed_tip,
+        )
     resolved_reason = validate_close(**kwargs)
 
     if not args.dry_run:
@@ -593,7 +692,10 @@ def main() -> int:
     change = comment._require_safe("change", args.change)
     resume = comment._require_safe("resume", args.resume)
     remaining = comment._require_safe("remaining", args.remaining)
-    evidence_ref = args.merged_pr or args.commit or args.proof or ""
+    evidence_ref = confirmation_evidence(
+        args.merged_pr or args.commit or args.proof or "",
+        args.current_code_confirmation or None,
+    )
 
     marker = (
         f"<!-- l9-issue-remediation: cluster={cluster_id}; "
@@ -618,6 +720,9 @@ def main() -> int:
         "reason": resolved_reason,
         "dry_run": args.dry_run,
     }
+    issue_repo = f"{owner}/{repo}"
+    if args.bound_repo and args.bound_repo.lower() != issue_repo.lower():
+        payload["linked_close"] = True
     if args.dry_run:
         print(body)
         print(json.dumps(payload))

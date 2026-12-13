@@ -61,7 +61,15 @@ Already-fixed closure does not require `Fixes`, `Closes`, or `Resolves`.
 It does require current-code confirmation whose `default_branch_sha` equals
 the current default-branch tip, whose `issue` names this issue, whose
 `inspected_paths` is nonempty, and whose `defect_gone` is true. A bare
-confirmation flag is not confirmation.
+confirmation flag is not confirmation. Confirmation must also include a
+nonempty `observed` object of facts read from the inspected paths. If the
+issue body or comments say the issue stays open until a named condition,
+confirmation must include `done_criteria` with `condition`, `satisfied: true`,
+and an evidence reference. A live already-fixed close reads each inspected
+path at the current default-branch tip and refuses a missing path. The close
+comment includes the pull request or commit, the tip SHA, the inspected
+paths, and the observed facts. A linked issue outside the bound repository
+may close only after its own verification in its owning repository.
 Do not wait for PR merge, `/l9-pr-remediation`, or a later session when
 evidence already qualifies.
 

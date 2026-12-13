@@ -56,11 +56,19 @@ def converge_complete(
     for cluster in clusters:
         if not cluster.get("automatable"):
             continue
+        cluster_id = str(cluster.get("id") or "")
+        done = recorded.get(cluster_id) or {}
+        action = str(cluster.get("next_action") or "")
+        if action == "close" and not done.get("closed"):
+            return {
+                "complete": False,
+                "status": "INCOMPLETE_CONVERGE",
+                "cluster": cluster_id,
+                "exit_code": 2,
+            }
         verdict = str(cluster.get("verdict") or "")
         if verdict != "exists":
             continue
-        cluster_id = str(cluster.get("id") or "")
-        done = recorded.get(cluster_id) or {}
         if not (done.get("closed") or done.get("commit") or done.get("landed_pr")):
             return {
                 "complete": False,
