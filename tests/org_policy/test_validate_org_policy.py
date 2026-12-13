@@ -135,6 +135,40 @@ class PolicyValidationTests(unittest.TestCase):
         findings = self.validate(policy)
         self.assertIn("UNKNOWN_CRITICAL_ASSERTION", self.codes(findings))
 
+    def test_tampered_digest_fails(self) -> None:
+        policy = copy.deepcopy(self.policy)
+        policy["metadata"]["canonical_source"]["payload_sha256"] = "0" * 64
+        findings = self.validate(policy)
+        self.assertIn("CANONICAL_PAYLOAD_MISMATCH", self.codes(findings))
+
+    def test_unverified_verified_claim_fails(self) -> None:
+        policy = copy.deepcopy(self.policy)
+        source = policy["metadata"]["canonical_source"]
+        source["signature_status"] = "VERIFIED"
+        source["admission"] = True
+        findings = self.validate(policy)
+        self.assertIn("SIGNATURE_STATUS_UNVERIFIED", self.codes(findings))
+
+    def test_verified_release_matches_verifier_result(self) -> None:
+        policy = copy.deepcopy(self.policy)
+        source = policy["metadata"]["canonical_source"]
+        source["signature_status"] = "VERIFIED"
+        source["admission"] = True
+        source["verification_result"] = "verified"
+        findings = self.validate(policy)
+        self.assertNotIn("SIGNATURE_STATUS_UNVERIFIED", self.codes(findings))
+        self.assertNotIn("CANONICAL_PAYLOAD_MISMATCH", self.codes(findings))
+
+    def test_verified_claim_with_mutable_main_ref_fails(self) -> None:
+        policy = copy.deepcopy(self.policy)
+        source = policy["metadata"]["canonical_source"]
+        source["signature_status"] = "VERIFIED"
+        source["admission"] = True
+        source["verification_result"] = "verified"
+        source["revision"] = "main"
+        findings = self.validate(policy)
+        self.assertIn("CANONICAL_REF_MUTABLE", self.codes(findings))
+
     def test_release_schema_requires_full_commit(self) -> None:
         schema = validator.load_yaml(ROOT / "releases" / "POLICY_RELEASE.schema.yaml")
         findings: list[Any] = []

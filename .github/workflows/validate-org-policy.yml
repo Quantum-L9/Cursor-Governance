@@ -13,6 +13,10 @@ on:
       - releases/README.md
       - docs/governance/ORG_INVARIANTS.md
       - ops/scripts/validate_org_policy.py
+      - ops/scripts/validate_ci_governance_projection.py
+      - ops/scripts/validate_surface_profile_authority.py
+      - ops/autonomy/surface_profile.yaml
+      - .github/governance/**
       - tests/org_policy/**
       - .github/workflows/validate-org-policy.yml
   push:
@@ -64,5 +68,9 @@ jobs:
           uv sync --locked --no-build
       - name: Validate normative policy artifacts
         run: uv run --frozen --no-build python ops/scripts/validate_org_policy.py
+      - name: Validate CI governance projections
+        run: uv run --frozen --no-build python ops/scripts/validate_ci_governance_projection.py
+      - name: Validate surface profile authority header
+        run: uv run --frozen --no-build python ops/scripts/validate_surface_profile_authority.py
       - name: Run organization-policy tests
         run: uv run --frozen --no-build python -m unittest discover -s tests/org_policy -p 'test_*.py'

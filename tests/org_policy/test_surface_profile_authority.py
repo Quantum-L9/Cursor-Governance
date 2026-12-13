@@ -1,0 +1,32 @@
+from __future__ import annotations
+
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "ops" / "scripts" / "validate_surface_profile_authority.py"
+
+SPEC = importlib.util.spec_from_file_location("validate_surface_profile_authority", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+checker = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = checker
+SPEC.loader.exec_module(checker)
+
+
+class SurfaceProfileAuthorityTests(unittest.TestCase):
+    def test_header_is_local_operating_binding(self) -> None:
+        self.assertEqual(checker.main(), 0)
+
+    def test_organization_ssot_claim_fails(self) -> None:
+        original = checker.PROFILE.read_text(encoding="utf-8")
+        try:
+            checker.PROFILE.write_text(
+                "# Autonomy Surface Profile — SSOT for adapter A4 velocity + L4 local autonomy.\n"
+                + original,
+                encoding="utf-8",
+            )
+            self.assertEqual(checker.main(), 1)
+        finally:
+            checker.PROFILE.write_text(original, encoding="utf-8")

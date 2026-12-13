@@ -150,9 +150,9 @@ invariants:
         pattern: "trigger auto-request"
         present: false
       - type: file_contains
-        path: CONTRIBUTING.md
-        pattern: "require 2 CODEOWNERS approvals for blast-radius"
-        present: false
+        path: governance/community-inheritance.json
+        pattern: "\"contributing\": \"inherited\""
+        present: true
 
   - id: entrypoint-graphiti-not-memory-bank
     priority: P1

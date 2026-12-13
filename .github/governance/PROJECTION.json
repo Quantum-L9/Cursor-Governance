@@ -1,0 +1,30 @@
+{
+  "schema": "l9.ci-governance-projection/v1",
+  "core_revision": "afbaa1aab457683d71fa75f3dd9543b7eafaebed",
+  "files": {
+    "execution-profiles.yaml": {
+      "sha256": "64d0f0e69ac30811925ff87439cd3ec67c25f57743e30ddf2e447886351ff32c",
+      "source_sha256": "f9d9bbc6a6cad3593a3e13fa7f5554659c8d77695e72d4b4e8f220225f0628f6"
+    },
+    "rule-modes.yaml": {
+      "sha256": "89f4c67879f29273123815630a68124e80770036916a83ee7a259af1365d2dfc",
+      "source_sha256": "f12cc7cac66624a1bdac0abb9be11a3e9226528730f0cd9077846074eb4009b8"
+    },
+    "provider-requiredness.yaml": {
+      "sha256": "87320388e472fd1bd5e8294d665a61c3e5e49cd0c82abc288bb07bd57e35fe88",
+      "source_sha256": "e958d26c9198e95a09247149af306b5dd6411202031808fe59bd87316ce6d562"
+    },
+    "quality-thresholds.yaml": {
+      "sha256": "26401b7fd98c1e17af81b59128f258512b366d2b0638e5e8cbec06a2849858eb",
+      "source_sha256": "98826699763663b7128054577d09d54bcd3c9e0bcaa6e66561db0bc1f7228ac5"
+    },
+    "waivers.yaml": {
+      "sha256": "7c928143efff5c46adcca808ee946b9c38683e56a1b40905809be38c7fc8381e",
+      "source_sha256": "fefa39bfbf355c58854c27735f3952d0a3e596d95f5b8cd26f0dfd6d5f7aaa07"
+    },
+    "promotion-policy.yaml": {
+      "sha256": "447364a140a637934d327c5a93663d3e64324168ce6ec383fc49b34e68ebb672",
+      "source_sha256": "ce4697d2aaad3e41426cdc8537d09def619a73121cdc1dd016e0fc8886a98fa9"
+    }
+  }
+}
