@@ -1,0 +1,16 @@
+{
+  "run_id": "gar-converge-activation-repair",
+  "governing_cause": "l9-issue-remediation classifies ownership from keywords, requires closing keywords before an already-fixed issue can close, leaves linked issues unfetched, and lets Converge finish as a report while automatable defects remain.",
+  "intervention": "Repair the existing skill modules in place so classification follows verification, already-fixed closure accepts named merged evidence plus current-code confirmation, linked issues are fetched before clustering, and Converge takes close or patch as the next action. Do not add a remediation engine, registry, state system, or global semantic primitive.",
+  "evidence_paths": [
+    "skills/l9-issue-remediation/SKILL.md",
+    "skills/l9-issue-remediation/scripts/ownership.py",
+    "skills/l9-issue-remediation/scripts/issue_ingest.py",
+    "skills/l9-issue-remediation/scripts/cluster_rank.py",
+    "skills/l9-issue-remediation/scripts/close_resolved_issue.py",
+    "skills/l9-issue-remediation/scripts/pr_landing.py",
+    "skills/l9-issue-remediation/scripts/self_test.py",
+    "commands/issues.md",
+    "AGENTS.md"
+  ]
+}

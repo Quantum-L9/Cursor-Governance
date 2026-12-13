@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
-"""Rank issue clusters by leverage (shared cause first).
+"""Rank issue clusters after ownership is resolved.
 
-Reads issue_ingest JSON. Emits a queue of all automatable clusters.
+Reads issue_ingest JSON. Emits a queue of clusters with stable ids.
 Does not pick a single sticky cluster.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+from ownership import apply_verification, classify_ownership  # noqa: E402
+
 SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-AUTOMATABLE = frozenset({"CODEBASE", "CROSS_REPO", "FALSE_POSITIVE"})
+NON_CODEBASE = frozenset({"UNKNOWN", "HUMAN", "EXTERNAL", "CI_PIPELINE"})
+CODEBASEISH = frozenset({"CODEBASE", "CROSS_REPO"})
 
 
 def _validated_output(value: str) -> Path:
@@ -37,12 +46,97 @@ def _union(ids: dict[str, str], a: str, b: str) -> None:
         ids[pb] = pa
 
 
+def _member_ownership(row: dict) -> str:
+    if row.get("standing") is True:
+        return "UNKNOWN"
+    raw = str(row.get("ownership") or "").strip().upper()
+    if raw:
+        return raw
+    return classify_ownership(row)
+
+
+def _is_closed(row: dict) -> bool:
+    return str(row.get("state") or "OPEN").upper() == "CLOSED"
+
+
+def _owner_repo(members: list[dict], repos: set[str]) -> str:
+    for member in members:
+        verification = member.get("verification")
+        if isinstance(verification, dict) and verification.get("owning_repo"):
+            return str(verification.get("owning_repo"))
+        if member.get("owning_repo"):
+            return str(member.get("owning_repo"))
+    open_members = [member for member in members if not _is_closed(member)]
+    for member in open_members or members:
+        repo = str(member.get("repo") or "")
+        if repo:
+            return repo
+    return sorted(repos)[0] if repos else ""
+
+
+def _has_disproof(row: dict) -> bool:
+    evidence = row.get("disproof_evidence")
+    if evidence is True:
+        return True
+    if isinstance(evidence, str) and evidence.strip():
+        return True
+    if isinstance(evidence, dict) and evidence:
+        return True
+    return False
+
+
+def stable_cluster_id(issue_ids: list[str]) -> str:
+    members = sorted(str(item) for item in issue_ids)
+    digest = hashlib.sha256("|".join(members).encode("utf-8")).hexdigest()[:12]
+    return f"cluster-{digest}"
+
+
+def _cluster_ownership(members: list[dict], repos: set[str]) -> tuple[str, bool]:
+    if any(member.get("standing") is True for member in members):
+        return "UNKNOWN", False
+    open_members = [member for member in members if not _is_closed(member)]
+    if not open_members:
+        return "UNKNOWN", False
+    members = open_members
+    ownerships = [_member_ownership(m) for m in members]
+    owned = set(ownerships)
+
+    if any(item in NON_CODEBASE or item == "" for item in ownerships):
+        if "CI_PIPELINE" in owned:
+            return "CI_PIPELINE", False
+        if "HUMAN" in owned:
+            return "HUMAN", False
+        if "EXTERNAL" in owned:
+            return "EXTERNAL", False
+        return "UNKNOWN", False
+
+    if "FALSE_POSITIVE" in owned:
+        if owned <= {"FALSE_POSITIVE"} and all(_has_disproof(m) for m in members):
+            return "FALSE_POSITIVE", True
+        return "FALSE_POSITIVE", False
+
+    if len(repos) > 1 or "CROSS_REPO" in owned:
+        codebase_cause = all(item in CODEBASEISH for item in ownerships)
+        return "CROSS_REPO", codebase_cause
+
+    if owned <= {"CODEBASE"}:
+        return "CODEBASE", True
+    return "UNKNOWN", False
+
+
 def cluster_issues(issues: list[dict]) -> list[dict]:
-    """Group by explicit links; rank shared-cause / cross-repo / severity / oldest."""
+    """Group by explicit links; rank critical/credential, then shared cause."""
     by_id: dict[str, dict] = {}
+    context_ids: list[str] = []
     for row in issues:
         issue_id = str(row.get("id") or "")
         if not issue_id:
+            continue
+        verification = row.get("verification")
+        if isinstance(verification, dict) and verification:
+            apply_verification(row, verification)
+        if _is_closed(row) or row.get("open_mutation") is False:
+            context_ids.append(issue_id)
             continue
         by_id[issue_id] = row
 
@@ -58,49 +152,42 @@ def cluster_issues(issues: list[dict]) -> list[dict]:
         groups.setdefault(_parent(ids, issue_id), []).append(row)
 
     clusters: list[dict] = []
-    for index, members in enumerate(groups.values(), start=1):
+    for members in groups.values():
         repos = {str(m.get("repo") or "") for m in members if m.get("repo")}
         sevs = [SEV_RANK.get(str(m.get("severity") or "low"), 9) for m in members]
         updated = [str(m.get("updated_at") or "") for m in members]
-        ownerships = {str(m.get("ownership") or "CODEBASE").upper() for m in members}
-        if ownerships & {"CROSS_REPO"} or len(repos) > 1:
-            ownership = "CROSS_REPO"
-        elif ownerships <= {"HUMAN"}:
-            ownership = "HUMAN"
-        elif ownerships <= {"EXTERNAL"}:
-            ownership = "EXTERNAL"
-        elif ownerships <= {"HUMAN", "EXTERNAL"}:
-            ownership = "HUMAN"
-        elif "FALSE_POSITIVE" in ownerships and not (ownerships & {"CODEBASE", "CROSS_REPO"}):
-            ownership = "FALSE_POSITIVE"
-        else:
-            ownership = "CODEBASE"
+        ownership, automatable = _cluster_ownership(members, repos)
         issue_ids = [str(m["id"]) for m in members]
+        exposure = any(bool(m.get("credential_exposure")) for m in members)
+        severity = next((k for k, v in SEV_RANK.items() if v == min(sevs)), "low")
+        if exposure and severity != "critical":
+            # Ranking still treats credential exposure as critical priority.
+            pass
         clusters.append(
             {
-                "id": f"cluster-{index}",
+                "id": stable_cluster_id(issue_ids),
                 "ownership": ownership,
-                "severity": next(
-                    (k for k, v in SEV_RANK.items() if v == min(sevs)),
-                    "low",
-                ),
+                "severity": severity,
+                "credential_exposure": exposure,
                 "root_cause": "shared-link" if len(members) > 1 else "single",
-                "owner_repo": sorted(repos)[0] if repos else "",
-                "issues": issue_ids,
+                "owner_repo": _owner_repo(members, repos),
+                "issues": sorted(issue_ids),
+                "context_issues": sorted(context_ids),
                 "issue_count": len(members),
                 "repo_count": len(repos),
                 "oldest_updated": min(updated) if updated else "",
-                "automatable": ownership in AUTOMATABLE,
+                "automatable": automatable,
             }
         )
 
     clusters.sort(
         key=lambda c: (
-            0 if c["automatable"] else 1,
-            -int(c["issue_count"]),
+            0 if c["severity"] == "critical" or c.get("credential_exposure") else 1,
+            0 if int(c["issue_count"]) > 1 else 1,
             -int(c["repo_count"]),
             SEV_RANK.get(str(c["severity"]), 9),
             str(c["oldest_updated"]),
+            str(c["id"]),
         )
     )
     for rank, cluster in enumerate(clusters, start=1):
@@ -108,14 +195,35 @@ def cluster_issues(issues: list[dict]) -> list[dict]:
     return clusters
 
 
+def refresh_changed(previous: list[dict], current_issues: list[dict]) -> list[dict]:
+    """Recluster current issues and keep ids stable for unchanged membership."""
+    prior_ids = {
+        tuple(sorted(str(item) for item in (row.get("issues") or []))): str(row.get("id") or "")
+        for row in previous
+        if isinstance(row, dict)
+    }
+    clusters = cluster_issues(current_issues)
+    for cluster in clusters:
+        key = tuple(sorted(str(item) for item in (cluster.get("issues") or [])))
+        prior = prior_ids.get(key)
+        if prior:
+            cluster["id"] = prior
+    return clusters
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--issues", required=True, help="issues.json from issue_ingest.py")
+    parser.add_argument(
+        "--previous",
+        default="",
+        help="previous clusters.json; refresh keeps stable ids for unchanged membership",
+    )
     parser.add_argument("--output", default="clusters.json")
     parser.add_argument(
         "--automatable-only",
         action="store_true",
-        help="omit HUMAN/EXTERNAL-only clusters from the mutate queue",
+        help="omit non-automatable clusters from the mutate queue",
     )
     args = parser.parse_args()
     path = Path(args.issues)
@@ -125,7 +233,19 @@ def main() -> int:
     issues = payload.get("issues") if isinstance(payload, dict) else payload
     if not isinstance(issues, list):
         raise SystemExit("BLOCKED: issues payload must be a list or {issues: [...]}")
-    clusters = cluster_issues(issues)
+    previous: list[dict] = []
+    if args.previous:
+        previous_path = Path(args.previous)
+        if not previous_path.is_file():
+            raise SystemExit(f"BLOCKED: previous clusters file missing: {previous_path}")
+        loaded = json.loads(previous_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            previous = [row for row in (loaded.get("clusters") or []) if isinstance(row, dict)]
+        elif isinstance(loaded, list):
+            previous = [row for row in loaded if isinstance(row, dict)]
+        clusters = refresh_changed(previous, issues)
+    else:
+        clusters = cluster_issues(issues)
     if args.automatable_only:
         clusters = [c for c in clusters if c.get("automatable")]
         for rank, cluster in enumerate(clusters, start=1):

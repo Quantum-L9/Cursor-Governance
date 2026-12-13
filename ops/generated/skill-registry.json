@@ -1,5 +1,5 @@
 {
-  "generation_id": "8a2ad7ade6e092b9372f4cc4310560b5a8e9c1b6d524826c271582c6b1f4f06d",
+  "generation_id": "e7e790c7021a10b4e4d0fd9e93f6b86339255b678346d2b8ba1192865f7c3bba",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -101,7 +101,7 @@
           "admin merge",
           "force push"
         ],
-        "note": "explicit_only + hint_allowed \u2014 /issues and /l9-issue-remediation are remediator Converge. Diagnose is /issues diagnose or \u201cwhat\u2019s blocking?\u201d only and never chains /l9-pr-remediation. Converge verifies each issue is real, drains at max autonomy, asks recommended-A questions only for human/architecture blockers, lands fixes on matching or stacked PRs, closes status=fixed, and chains l9-pr-remediation only when open_issues=0.\n",
+        "note": "explicit_only + hint_allowed \u2014 /issues and /l9-issue-remediation are remediator Converge. Diagnose is /issues diagnose or \u201cwhat\u2019s blocking?\u201d only and never chains /l9-pr-remediation. Converge verifies each issue is real, classifies after verification, fetches linked issues, drains at max autonomy, asks recommended-A questions only for human/architecture blockers, lands fixes on matching PRs or origin/main, closes verified already-fixed issues when named evidence and current-code confirmation show the defect is gone, and chains l9-pr-remediation for PRs this run created while leftovers stay reported.\n",
         "positive_signals": [
           "open issues",
           "github issues",
@@ -1217,9 +1217,9 @@
       "invocation": "explicit_only",
       "name": "l9-issue-remediation",
       "path": "skills/l9-issue-remediation",
-      "reason": "/issues and /l9-issue-remediation are remediator Converge (verify-before-trust, drain all clusters at max autonomy, recommended-A human blockers, land on PRs, close phantoms/resolved, chain /l9-pr-remediation only at open_issues=0). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
+      "reason": "/issues and /l9-issue-remediation are remediator Converge (verify-before-trust, classify after verification, fetch linked issues, drain all clusters at max autonomy, recommended-A human blockers, land on matching PRs or origin/main, close verified already-fixed issues when named evidence and current-code confirmation show the defect is gone, chain /l9-pr-remediation for PRs this run created while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
       "skill_md": "skills/l9-issue-remediation/SKILL.md",
-      "skill_sha256": "b4357d132ecb2e1984e3c1a1b1f756a87c79e690546271de21e7622e21c1b2a4",
+      "skill_sha256": "45ff05f78d115d6410c92ccecf228dfec86279bdcca1b538306ad28cffbfc611",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1615,6 +1615,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "93861aaca2bce631389039bdb0474aa3682da47e8545c91ebfa229b3fe21c1f1",
-  "source_skill_corpus_sha256": "786ab0c5dfb5c7a555866cd03f43639fcc46b3625ef9dc96c63890fcb6b2ecf3"
+  "source_manifest_sha256": "002d18b7df467ca1ac0b46667c92bd56ab9c516dc94fbe4feb54d6dd0290fae5",
+  "source_skill_corpus_sha256": "3bb25c0c7c77eb56a5ab7783b112c3670085128c4fe5591b8792c49aa4fadbf0"
 }

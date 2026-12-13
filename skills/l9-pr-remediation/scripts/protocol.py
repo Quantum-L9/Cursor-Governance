@@ -606,7 +606,8 @@ def render_issue_body(
         f"- **best-effort:** {best_effort}\n"
         f"- **why above paygrade:** {why}\n"
         "- **downstream:** l9-issue-remediation\n\n"
-        "Do not bounce this back to the PR remediator until `open_issues=0`.\n"
+        "The issue pack may return PRs it created to the PR remediator; "
+        "HUMAN, EXTERNAL, and CI_PIPELINE leftovers stay open and reported.\n"
     )
 
 

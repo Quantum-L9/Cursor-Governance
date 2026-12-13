@@ -3,32 +3,34 @@ l9_schema: 1
 parent: l9-issue-remediation
 layer: reference
 role: unblock_breadcrumb
-tags: [issues, pickup, graphiti, session-reference, comment, close]
+tags: [issues, pickup, memory, session-reference, comment, close]
 owner: igor_beylin
 status: active
-version: 1.2.0
-updated: 2026-08-30
+version: 1.3.0
+updated: 2026-12-12
 /L9_META -->
 
 # Unblock Breadcrumb Contract
 
-Mandatory Converge closeout. Order: **PICKUP → issue comments → close if
-resolved → conditional session-ref**.
+Mandatory Converge closeout. Order: **memory write → issue comments → close if
+evidence qualifies → conditional session-ref**.
 
-## 1. Graphiti PICKUP (required)
+## 1. Memory breadcrumb
 
-Write via `python -m ops.memory.cli write` after **one** prefetch of the
-owning repository (the repo the issue lives in — not Cursor-Governance
-unless that is the owning repo). `--group-id <owning-namespace>` is
-enough from this session; do not fall back to the session checkout
-namespace. Shape:
+Write through `ops.memory` / `l9-graphite-memory` (`memory.write_agent` or the
+package MCP) after **one** prefetch of the owning repository (the repo the
+issue lives in — not Cursor-Governance unless that is the owning repo).
+Do not restore `graphiti_memory_client.py`. Do not use
+`python -m ops.memory.cli write` as the model write path.
+
+Shape:
 
 ```text
 PICKUP|date=YYYY-MM-DD|task={what was unblocked}|files={paths}|next={resume action}|blocker={remaining or none}|gmps={ids or none}|outcome={fixed|partial|blocked}
 ```
 
-If the write fails → status `BLOCKED_PICKUP`. Still post issue comments. **Do not**
-claim Converge complete.
+If the write fails, report the failure. Still post issue comments. A failed
+memory write does not rewrite a verified resolution as unresolved.
 
 ## 2. Issue comment (required on every cluster issue)
 
@@ -43,33 +45,33 @@ Use `scripts/post_issue_comment.py`. Body template:
 **Change:** {commit_sha or PR url or "none — HUMAN/EXTERNAL"}
 **Unblocked for resume:** {next agent action in one line}
 **Remaining:** {none | HUMAN/EXTERNAL note}
+**Evidence:** {merged PR, commit, or disproof reference}
 
 <!-- l9-issue-remediation: cluster={cluster_id}; cycle={N}; status={fixed|partial|blocked} -->
 ```
 
-Never include secret values, tokens, or `.env` contents.
+Never include secret values, tokens, bearer values, or `.env` contents.
+A retry must not post a second identical breadcrumb.
 
-## 3. Close if resolved (required when status=fixed)
+## 3. Close if resolved (required when evidence qualifies)
 
-If the marker `status=fixed` **or** verify said already-fixed / phantom, the
-GitHub issue **must not stay OPEN**. Close in the **same turn** as the
-verdict. A status reply that says “already-fixed” while the issue is still
-OPEN is not converged.
+If verify said already-fixed / duplicate / superseded / disproved, close in
+the **same turn** only when evidence names that issue and the owning revision
+contains the fix. Do not close because a fix is only on an open PR.
 
-Use `scripts/close_resolved_issue.py` (comment + `gh issue close --reason completed`).
-If the helper cannot post (missing User-Agent / token), close with `gh issue
-comment` then `gh issue close --reason completed` in the same turn.
+Use `scripts/close_resolved_issue.py` (comment + `gh issue close --reason completed`,
+then re-read issue state). If the helper cannot post (missing User-Agent /
+token), close with `gh issue comment` then `gh issue close --reason completed`
+in the same turn, still with evidence in the comment.
 
-- Converge: close when the fix is **on a PR or already landed** (`--on-pr` /
-  `--commit` / `--merged-pr`). Do not wait for remediator merge.
-- Diagnose: close already-resolved in the same turn (linked PR merged, or
-  defect gone on default) with the same evidence flags. Diagnose **does**
-  close already-fixed issues. A stale pack that says “Diagnose never close”
-  is not authority.
+- Converge: close an already-fixed issue when a merged PR or default-branch
+  commit names the issue and current-code confirmation bound to the current
+  default-branch tip shows the defect is gone. `--on-pr` alone is never
+  sufficient.
+- Diagnose: close already-resolved in the same turn only when the corrected
+  evidence rules pass. Diagnose refuses a weak close.
 - HUMAN / EXTERNAL: refuse unless `--reason superseded|duplicate|already-fixed|not-reproducible|does-not-exist`
-  plus proof.
-
-Done-when **fails** if `status=fixed` and the issue is still OPEN.
+  plus issue-bound proof.
 
 ## 4. Root session-reference markdown (conditional)
 
@@ -83,19 +85,21 @@ Path: repo-root `TODO.md`.
 **Cluster:** {owner}/{repo}#{n} (+ linked)
 **Owning fix:** {commit or PR}
 **Next:** {resume action}
-**Pickup:** Graphiti PICKUP written {date}
+**Pickup:** memory breadcrumb written {date}
 ```
 
 - **If the file does not exist:** skip. Do not create `TODO.md`.
 
 Idempotent: refresh the same heading body; do not spawn duplicate sections.
+A failed `TODO.md` update is reported and does not rewrite a verified
+resolution as unresolved.
 
 ## Done-when interaction
 
 | Breadcrumb | Missing | Converge status |
 |------------|---------|-----------------|
-| PICKUP | failed | `BLOCKED_PICKUP` |
+| Memory write | failed | report failure; verified resolution stays resolved |
 | Issue comment | failed | not converged |
-| status=fixed and issue still OPEN | close skipped | not converged |
+| evidence qualifies and issue still OPEN | close skipped | not converged |
 | Session-ref | file absent | ok (skipped) |
-| Session-ref | file present, update failed | not converged |
+| Session-ref | file present, update failed | report failure; verified resolution stays resolved |

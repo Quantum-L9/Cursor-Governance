@@ -1,7 +1,7 @@
 ---
 name: l9-issue-remediation
-version: "1.0.0"
-description: "Issue remediator Converge — drain open issues, land on PRs, close resolved, chain /l9-pr-remediation only at open_issues=0"
+version: "1.1.0"
+description: "Issue remediator Converge — drain open issues, land on PRs, close resolved with issue-bound evidence, chain /l9-pr-remediation for PRs this run created"
 before_chain: rules
 strict_mode: true
 ---
@@ -23,18 +23,23 @@ Same contract as bare `/issues`. Diagnose is `/issues diagnose` only.
 
 1. Read `skills/l9-issue-remediation/SKILL.md` and follow **Converge**.
 2. Drain all automatable clusters, highest leverage first. Do not stop
-   between issues. Verify each issue is real
-   (`references/issue-verify.md`) before a patch; close phantoms.
-3. Land fixes on the matching open PR or a new stacked PR on the newest
-   (`PR_STACK=auto`). `make_pr: true` means the fix is on a GitHub PR.
-4. Close when `status=fixed` (`scripts/close_resolved_issue.py`).
+   between issues. Fetch linked Quantum-L9 issues, verify each issue is real
+   (`references/issue-verify.md`) before a patch, and classify after
+   verification. Close verified resolved defects with issue-bound evidence.
+3. Land fixes on the matching open PR by exact same-repo issue identity, or
+   a new PR against `origin/main`. Stack only when this fix depends on an
+   unmerged parent. `make_pr: true` means the fix is on a GitHub PR.
+4. Close an already-fixed issue when a merged PR or default-branch commit
+   names the issue and current-code confirmation shows the defect is gone
+   (`scripts/close_resolved_issue.py`). An open PR alone is not closure.
 5. When only HUMAN/ARCHITECTURE/EXTERNAL remain, ask a recommended
-   multiple-choice (**A** first) and resume after the letter.
-6. Invoke `/l9-pr-remediation` **only after** bound-target `open_issues=0`:
+   multiple-choice (**A** first) and resume after the letter. Report
+   leftovers; do not close them to force a handoff.
+6. Invoke `/l9-pr-remediation` for PRs this run created:
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json
+  --intent converge --issues issues.json --created-prs {n}
 ```
 
 7. Never `gh pr merge` from this command. Merge stays on
@@ -43,6 +48,6 @@ python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
 ## Forbidden
 
 - Diagnose-only stop
-- `/l9-pr-remediation` while `open_issues != 0`
+- `/l9-pr-remediation` from Diagnose
 - Admin merge / force-push / history rewrite
 - Mass-close HUMAN/EXTERNAL without proof

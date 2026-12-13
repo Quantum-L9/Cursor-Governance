@@ -34,8 +34,9 @@ If evidence conflicts → STOP; ask; do not patch both sides.
 
 ## Multi-issue comment rule
 
-When fixing CROSS_REPO, comment on **every** issue in the sticky cluster (same
-canonical unblock body, per-repo `owner_repo` + PR/commit links).
+When fixing CROSS_REPO, comment on **every** issue in the cluster (same
+canonical unblock body, per-repo `owner_repo` + PR/commit links). CROSS_REPO
+is automatable only when the shared cause is a codebase defect.
 
 ## Anti-patterns
 

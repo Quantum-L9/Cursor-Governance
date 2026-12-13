@@ -1,0 +1,16 @@
+{
+  "run_id": "gar-issue-remediation-skill-fix",
+  "governing_cause": "l9-issue-remediation scripts, tests, and invocation surfaces still encode incomplete inventory, default CODEBASE ownership, weak closure, substring PR matching, newest-PR stacking, and open_issues=0 handoff.",
+  "intervention": "Repair the existing skill modules in place and regenerate derived registries. Do not add a remediation engine, registry, state system, or global semantic primitive.",
+  "evidence_paths": [
+    "skills/l9-issue-remediation/SKILL.md",
+    "skills/l9-issue-remediation/scripts/issue_ingest.py",
+    "skills/l9-issue-remediation/scripts/cluster_rank.py",
+    "skills/l9-issue-remediation/scripts/close_resolved_issue.py",
+    "skills/l9-issue-remediation/scripts/pr_landing.py",
+    "skills/l9-issue-remediation/scripts/open_issues_gate.py",
+    "skills/l9-issue-remediation/scripts/self_test.py",
+    "commands/issues.md",
+    "AGENTS.md"
+  ]
+}

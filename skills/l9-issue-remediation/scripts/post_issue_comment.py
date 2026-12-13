@@ -16,13 +16,17 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
 _OPS_LIB = Path(__file__).resolve().parents[3] / "ops" / "lib"
 if str(_OPS_LIB) not in sys.path:
     sys.path.insert(0, str(_OPS_LIB))
 
 from safe_https import https_exchange  # noqa: E402
+from secret_redact import redact_secrets  # noqa: E402
 
-_SECRETISH = re.compile(r"(?i)(token|secret|password|api[_-]?key)\s*[=:]\s*\S+")
 _ISSUE_RE = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)$")
 _SAFE_TOKEN = re.compile(r"^[A-Za-z0-9_./#: +\-]+$")
 # Free text (change, resume, remaining, ...) may carry ordinary punctuation (#872).
@@ -41,8 +45,77 @@ API_VERSION = "2022-11-28"
 
 
 def _clean(text: str) -> str:
-    text = _SECRETISH.sub(r"\1=[REDACTED]", text or "")
-    return text.strip()
+    return redact_secrets(text or "").strip()
+
+
+def comment_already_posted(existing_bodies: list[str], body: str) -> bool:
+    """True when an identical breadcrumb is already present."""
+    needle = (body or "").strip()
+    if not needle:
+        return False
+    for existing in existing_bodies:
+        current = (existing or "").strip()
+        if needle in (existing or "") or current == needle:
+            return True
+        if FOOTER.strip() in current and needle in current:
+            return True
+    return False
+
+
+def _comments_page_url(owner: str, repo: str, number: int, page: int, per_page: int) -> str:
+    base = _comments_url(owner, repo, number)
+    url = f"{base}?per_page={int(per_page)}&page={int(page)}"
+    parsed = urllib.parse.urlparse(url)
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != API_HOST
+        or parsed.username
+        or parsed.password
+        or parsed.fragment
+    ):
+        raise SystemExit("BLOCKED: refusing non-https api.github.com comment URL")
+    return url
+
+
+def _fetch_comment_page(url: str, token: str) -> list[dict]:
+    request = urllib.request.Request(url, method="GET")
+    request.add_header("Accept", "application/vnd.github+json")
+    request.add_header("X-GitHub-Api-Version", API_VERSION)
+    request.add_header("User-Agent", "Quantum-L9-l9-issue-remediation")
+    request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with https_exchange(
+            request,
+            timeout=45,
+            allowed_hosts=frozenset({API_HOST}),
+            label="GitHub comment URL",
+        ) as response:
+            raw = response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:400]
+        raise SystemExit(f"BLOCKED: GitHub comment list HTTP {exc.code}: {detail}") from exc
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        raise SystemExit(f"BLOCKED: GitHub comment list failed: {exc}") from exc
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"BLOCKED: GitHub comment list returned non-JSON: {exc}") from exc
+    if not isinstance(payload, list):
+        return []
+    return [row for row in payload if isinstance(row, dict)]
+
+
+def _list_comment_bodies(owner: str, repo: str, number: int, token: str) -> list[str]:
+    bodies: list[str] = []
+    per_page = 100
+    page = 1
+    while page <= 50:
+        rows = _fetch_comment_page(_comments_page_url(owner, repo, number, page, per_page), token)
+        bodies.extend(str(row.get("body") or "") for row in rows)
+        if len(rows) < per_page:
+            break
+        page += 1
+    return bodies
 
 
 def _parse_issue(value: str) -> tuple[str, str, int]:
@@ -145,7 +218,15 @@ def main() -> int:
     parser.add_argument("--remaining", default="none")
     parser.add_argument("--cycle", type=int, default=1)
     parser.add_argument("--status", choices=["fixed", "partial", "blocked"], default="partial")
+    parser.add_argument(
+        "--evidence", default="", help="evidence reference written into the comment"
+    )
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--existing-comments-json",
+        default="",
+        help="optional JSON list of existing comment bodies for idempotent dry-run checks",
+    )
     args = parser.parse_args()
 
     owner, repo, number = _parse_issue(args.issue)
@@ -155,11 +236,13 @@ def main() -> int:
     change = _require_safe("change", args.change)
     resume = _require_safe("resume", args.resume)
     remaining = _require_safe("remaining", args.remaining)
+    evidence = _clean(args.evidence) if args.evidence else ""
 
     marker = (
         f"<!-- l9-issue-remediation: cluster={cluster_id}; "
         f"cycle={args.cycle}; status={args.status} -->"
     )
+    evidence_line = f"**Evidence:** {evidence}\n" if evidence else ""
     body = f"""## l9-issue-remediation unblock
 
 **Cluster:** {cluster_id}
@@ -168,10 +251,18 @@ def main() -> int:
 **Change:** {change}
 **Unblocked for resume:** {resume}
 **Remaining:** {remaining}
-
+{evidence_line}
 {marker}
 """
     if args.dry_run:
+        existing: list[str] = []
+        if args.existing_comments_json:
+            loaded = json.loads(args.existing_comments_json)
+            if isinstance(loaded, list):
+                existing = [str(item) for item in loaded]
+        if comment_already_posted(existing, body):
+            print(json.dumps({"ok": True, "duplicate": True, "issue": f"{owner}/{repo}#{number}"}))
+            return 0
         print(_with_footer(body))
         return 0
 
@@ -179,8 +270,21 @@ def main() -> int:
     if not token:
         raise SystemExit("BLOCKED: GITHUB_TOKEN or GH_TOKEN required to post comments")
 
+    existing_bodies = _list_comment_bodies(owner, repo, number, token)
+    if comment_already_posted(existing_bodies, body):
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "duplicate": True,
+                    "issue": f"{owner}/{repo}#{number}",
+                }
+            )
+        )
+        return 0
+
     _post_comment(owner, repo, number, body, token)
-    print(json.dumps({"ok": True, "issue": f"{owner}/{repo}#{number}"}))
+    print(json.dumps({"ok": True, "duplicate": False, "issue": f"{owner}/{repo}#{number}"}))
     return 0
 
 

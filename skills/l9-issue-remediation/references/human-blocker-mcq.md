@@ -14,7 +14,9 @@ updated: 2026-08-29
 
 Converge does **not** pause between automatable issues. Drain the
 leverage-ranked queue until the next step is impossible without a human.
-Then stop, ask, and **resume the same queue** after the answer.
+Then stop, ask the recommended-A question in the same turn, and **resume
+the same queue** after the answer. HUMAN, architecture, and external
+leftovers use `next_action` value `ask_human`.
 
 ## When you may stop
 
