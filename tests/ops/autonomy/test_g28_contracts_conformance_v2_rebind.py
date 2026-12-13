@@ -250,8 +250,16 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
 # are successors the owner admitted in .github v3.56.0 (ADR-047, in force from 8dfbd788), so
 # they pin that admission's revision; their bindings hold those admission records, and the
 # check below still requires the recorded digests to equal the lock's.
+# Amended 2026-12-13 (lane PINNED-SIBLING-MATERIALIZE): with the admission loader repaired, the
+# admitted head resolves to .github v3.60.0 (a30491ef) instead of falling back to v3.56.0, and
+# evidence-provenance@1's selected artifact_model changed after acbd296, so it was re-produced at
+# that admission with unchanged profile and compose digests; its binding holds both records.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
+    "l9.projection/evidence-provenance@1": (
+        "a30491ef6619ab0b2d629d494e86c475b3e0ff59",
+        "governance/projection-bindings/evidence-provenance.yaml",
+    ),
     "l9.projection/technical-coordination@2": (
         "8dfbd788cd76d92ee2861ddd891815f8237baaea",
         "governance/projection-bindings/technical-coordination.yaml",
