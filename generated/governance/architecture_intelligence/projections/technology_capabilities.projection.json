@@ -233,7 +233,7 @@
           "gate_is_routing_authority",
           "application_does_not_require_peer_urls"
         ],
-        "id": "gate-sdk",
+        "id": "gate-sdk-transport",
         "provides": [
           "gate_routed_transport",
           "TransportPacket",
@@ -278,10 +278,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:1f02702d3f7fc59fba6acca8f93c5c0d695064e4089fcaea43cac4e08feb49ee",
+  "projection_digest": "sha256:bb6e4cb7e90a077355fe9b09341025e13204b19f26016d284484f3b87e20a5d0",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:2c7f8c3f7f98bc48fe782cc72a62d676541f2abfe9c38ba55a8eb948edff3ed6",
+  "source_digest": "sha256:7d45c29ac8d4812fc6afae8751d275d85852e5975f7238a0cecfa8077e7cc61c",
   "source_ref": "l9.source/technology-capabilities@1"
 }
