@@ -358,20 +358,20 @@ def test_merged_pr_must_address_the_issue() -> None:
             issue="Quantum-L9/a#1",
             merged=True,
         )
-    with pytest.raises(SystemExit):
-        close_resolved_issue.validate_close(
-            ownership="CODEBASE",
-            status="fixed",
-            reason="already-fixed",
-            merged_pr="merged https://github.com/Quantum-L9/a/pull/9 names (#1)",
-            commit=None,
-            proof=None,
-            on_pr=None,
-            issue="Quantum-L9/a#1",
-            merged=True,
-            current_code_confirmation=_confirmation("Quantum-L9/a#1"),
-            observed_default_branch_sha=TIP,
-        )
+    named_without_keyword = close_resolved_issue.validate_close(
+        ownership="CODEBASE",
+        status="fixed",
+        reason="already-fixed",
+        merged_pr="merged https://github.com/Quantum-L9/a/pull/9 names (#1)",
+        commit=None,
+        proof=None,
+        on_pr=None,
+        issue="Quantum-L9/a#1",
+        merged=True,
+        current_code_confirmation=_confirmation("Quantum-L9/a#1"),
+        observed_default_branch_sha=TIP,
+    )
+    assert named_without_keyword == "already-fixed"
     reason = close_resolved_issue.validate_close(
         ownership="CODEBASE",
         status="fixed",
@@ -784,7 +784,34 @@ def test_caller_prose_is_not_commit_evidence(monkeypatch: pytest.MonkeyPatch) ->
 
     observed["commit"] = {"message": "mentions Quantum-L9/a#1 without a closing keyword"}
     weak = close_resolved_issue.observe_default_branch_commit("b" * 40, "Quantum-L9/a#1")
+    assert weak["names"] is True
     assert weak["addresses"] is False
+
+
+def test_merged_pr_title_and_body_are_observed_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_gh(args: list[str]) -> object:
+        return {
+            "state": "MERGED",
+            "mergedAt": "2026-12-12T00:00:00Z",
+            "title": "Repair hydration (#1)",
+            "body": "Names Quantum-L9/a#1 after the defect is gone.",
+            "commits": [
+                {
+                    "messageHeadline": "Repair bug",
+                    "messageBody": "",
+                    "message": "Repair bug",
+                }
+            ],
+        }
+
+    monkeypatch.setattr(close_resolved_issue, "_gh_json", fake_gh)
+    result = close_resolved_issue.observe_merged_pr(
+        "https://github.com/Quantum-L9/a/pull/9",
+        "Quantum-L9/a#1",
+    )
+    assert result["merged"] is True
+    assert result["names"] is True
+    assert "Repair hydration (#1)" in result["text"]
 
     def failing_gh(args: list[str]) -> object:
         raise SystemExit("BLOCKED: gh lookup failed")
@@ -989,20 +1016,20 @@ def test_nightly_findings_stay_non_automatable() -> None:
 
 
 def test_merged_pr_parenthetical_name_with_confirmation_closes() -> None:
-    with pytest.raises(SystemExit):
-        close_resolved_issue.validate_close(
-            ownership="CODEBASE",
-            status="fixed",
-            reason="already-fixed",
-            merged_pr="feat(pins): engine pin 6fa635d (#82)",
-            commit=None,
-            proof=None,
-            on_pr=None,
-            issue="Quantum-L9/l9-repo-template#82",
-            merged=True,
-            current_code_confirmation=_confirmation("Quantum-L9/l9-repo-template#82"),
-            observed_default_branch_sha=TIP,
-        )
+    parenthetical = close_resolved_issue.validate_close(
+        ownership="CODEBASE",
+        status="fixed",
+        reason="already-fixed",
+        merged_pr="feat(pins): engine pin 6fa635d (#82)",
+        commit=None,
+        proof=None,
+        on_pr=None,
+        issue="Quantum-L9/l9-repo-template#82",
+        merged=True,
+        current_code_confirmation=_confirmation("Quantum-L9/l9-repo-template#82"),
+        observed_default_branch_sha=TIP,
+    )
+    assert parenthetical == "already-fixed"
     reason = close_resolved_issue.validate_close(
         ownership="CODEBASE",
         status="fixed",
