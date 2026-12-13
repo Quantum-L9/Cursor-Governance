@@ -291,7 +291,7 @@
     },
     {
       "path": "adapters/deployment/target-specific/tests/test_target_adapter_factory.py",
-      "sha256": "d98e27fc00ad2811f3a39f32a39bfcaeb416abf15628793d2889aae0f7303afe"
+      "sha256": "853c6a6223c1c34195d20aae6a9605325812c997f8fcdd8b9408ca96fbdf997d"
     },
     {
       "path": "adapters/deployment/target-specific/validate_target_adapter.py",
