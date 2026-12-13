@@ -15,6 +15,7 @@ HUMANISH = frozenset({"HUMAN", "EXTERNAL", "ARCHITECTURE"})
 
 
 DRAINED = frozenset({"ask_human", "leave_standing", "leave_ci", "leave_contract"})
+UNVERIFIED = frozenset({"report", "classify"})
 
 
 def next_action(record: dict) -> str:
@@ -90,6 +91,23 @@ def converge_complete(
     if intent != "converge" or dry_run:
         return {"complete": True, "status": "REPORT_ALLOWED", "exit_code": 0}
     recorded = actions or {}
+    # Verification is Converge's first obligation. A member still at report or
+    # classify was never verified (or never classified after verification), so
+    # the run has work left whatever its cluster's automatable flag says.
+    unverified = sorted(
+        str(member.get("id") or "")
+        for cluster in clusters
+        for member in (cluster.get("members") or [])
+        if isinstance(member, dict) and member.get("next_action") in UNVERIFIED
+    )
+    if unverified:
+        first = next(
+            str(cluster.get("id") or "")
+            for cluster in clusters
+            for member in (cluster.get("members") or [])
+            if isinstance(member, dict) and member.get("next_action") in UNVERIFIED
+        )
+        return _incomplete(first, outstanding=unverified, reason="unverified")
     for cluster in clusters:
         if not cluster.get("automatable"):
             continue

@@ -363,3 +363,31 @@ def test_dry_run_converge_plan_mutates_nothing(tmp_path: Path) -> None:
     plan = converge_run.run_converge([], {}, intent="converge", dry_run=True)
     assert plan["mutated"] is False
     assert json.loads(json.dumps(plan))["completeness"]["status"] == "REPORT_ALLOWED"
+
+
+# --- Unverified issues are remaining work, never a completed Converge -------------
+
+
+def test_converge_with_unverified_issues_is_incomplete() -> None:
+    """Found by the live read-only qualification: zero verification reported COMPLETE."""
+    rows = [
+        {"id": ISSUE_A, "number": 1, "repo": "acme/app", "state": "open", "body": "bug"},
+        {"id": ISSUE_B, "number": 2, "repo": "acme/app", "state": "open", "body": "bug"},
+    ]
+    plan = converge_run.run_converge(rows, {}, intent="converge", dry_run=False)
+    assert {m["next_action"] for c in plan["clusters"] for m in c["members"]} == {"report"}
+    assert plan["completeness"]["status"] == "INCOMPLETE_CONVERGE"
+    assert plan["completeness"]["reason"] == "unverified"
+    assert plan["completeness"]["outstanding"] == [ISSUE_A, ISSUE_B]
+    # Diagnose and previews still only report.
+    preview = converge_run.run_converge(rows, {}, intent="converge", dry_run=True)
+    assert preview["completeness"]["status"] == "REPORT_ALLOWED"
+
+
+def test_converge_with_every_member_drained_is_complete() -> None:
+    members = [
+        {"id": ISSUE_A, "next_action": "leave_standing"},
+        {"id": ISSUE_B, "next_action": "ask_human"},
+    ]
+    clusters = _plan(members, automatable=False, next_action="ask_human")["clusters"]
+    assert converge_action.converge_complete(clusters, {})["status"] == "COMPLETE"
