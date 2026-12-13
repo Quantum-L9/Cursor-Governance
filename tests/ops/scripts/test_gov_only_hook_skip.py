@@ -239,14 +239,23 @@ def test_each_hook_runs_in_exactly_one_pass(tmp_path: Path) -> None:
         assert passes == (0 if hook in corpus else 1), (hook, passes)
 
 
-def test_max_velocity_has_no_files_guard() -> None:
-    """`max-velocity` fires on every consumer publish, which is why it is listed.
+def test_max_velocity_is_scoped_to_its_inputs() -> None:
+    """`max-velocity` stays governance-local and runs when its inputs change.
 
-    A `files:` guard would not make the skip unnecessary (the entry path still
-    could not resolve), but its absence is why this one broke the documented
-    consumer path on *any* nonempty change rather than only a matching one.
+    A `files:` guard does not make the consumer skip unnecessary (the entry
+    path still could not resolve). The hook still scans its full inputs when
+    one of those inputs, or the validator itself, changes.
     """
     config = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
     block = config.split("- id: max-velocity", 1)[1].split("- id: ", 1)[0]
     assert "pass_filenames: false" in block
-    assert "files:" not in block
+    assert "files:" in block
+    for token in (
+        "ops/autonomy/claude-execution-profiles",
+        "ops/autonomy/surface_profile",
+        "ops/autonomy/pr_fleet",
+        "rules/07-max-velocity-research",
+        "rules/53-pr-overlap-guardrail",
+        "ops/scripts/validate_max_velocity",
+    ):
+        assert token in block
