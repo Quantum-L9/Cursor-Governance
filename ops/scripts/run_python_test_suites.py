@@ -107,7 +107,18 @@ _SUBSTITUTION_RE = re.compile(r"\$\{([A-Z_]+)\}")
 
 # Bounded timeout for a single subprocess. A safety net only: the CI job and the
 # per-test pytest --timeout already bound normal execution well below this.
-SUITE_TIMEOUT_SECONDS = 1800
+#
+# 2100 s (2026-12-13, operator-approved temporary protection; was 1800). Under a
+# merge group Core escalates to the whole suite, and repo-root under --profile ci
+# measured 841 s in one group and 1521 s in another under queue load (merge-group
+# runs 49135385713 and 49137276990), 85% of the old backstop. The enclosing Core
+# "Analyze (central Core)" job is bounded at timeout-minutes: 45 (2700 s), and the
+# rest of that job (setup, validate, check and the five later suites) measured
+# about 500 s, so a backstop above roughly 2200 s would never fire there: the job
+# would be cancelled first, without this runner's named suite and exit 124. 2100 s
+# keeps the suite's own failure ahead of the job limit. This is not the CI
+# performance fix (splitting repo-root is); per-test --timeout is unchanged.
+SUITE_TIMEOUT_SECONDS = 2100
 
 
 class RegistryError(Exception):
