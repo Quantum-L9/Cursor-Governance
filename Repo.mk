@@ -252,6 +252,10 @@ REPO_TEST_FAST_PATHS += \
 	environment/program-execution/conformance \
 	autonomy/tests \
 	tests/environment
+# Manifest contract tests are collect_ignored under tests/environment, so a
+# change that selects them is otherwise reported as not collected. Naming the
+# directory collects it; Core's pull-request scope still deselects the rest.
+REPO_TEST_FAST_PATHS += tests/environment/program_execution
 # scu-2026-12 (#1563): the campaign handoff audit runs on its own pull request.
 # Literal file only; tests/governance/policy stays on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/governance/test_scu_2026_12_handoff_audit.py
@@ -292,10 +296,6 @@ REPO_TEST_FAST_PATHS += tests/ops/secrets
 # workflow test under tests/github_workflows, which no required pull-request check
 # collected; collect it here, never on the baseline.
 REPO_TEST_FAST_PATHS += tests/github_workflows/test_lint_test_nightly_concurrency.py
-# Manifest contract tests are collect_ignored under tests/environment, so a
-# change that selects them is otherwise reported as not collected. Naming the
-# directory collects it; Core's pull-request scope still deselects the rest.
-REPO_TEST_FAST_PATHS += tests/environment/program_execution
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
