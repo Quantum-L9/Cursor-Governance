@@ -43,8 +43,15 @@ open and reported. See [handoff-to-pr-remediation.md](handoff-to-pr-remediation.
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json --created-prs {n}
+  --intent converge --issues issues.json --created-prs {n} \
+  --corrective-prs corrective-prs.json
 ```
+
+When Converge has published a corrective pull request for a CODEBASE issue,
+write that pull request's identity, state, and covered issue into
+`corrective-prs.json` and pass `--corrective-prs`. The issue stays open
+until the fix lands. Coverage is the pull request identity, not the count
+of pull requests this run created.
 
 `chain: true` is the allow for `/l9-pr-remediation`. Diagnose never
 evaluates this for the purpose of starting remediator.

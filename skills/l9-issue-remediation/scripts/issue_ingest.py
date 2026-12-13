@@ -45,6 +45,12 @@ _CREDENTIAL_EXPOSURE = re.compile(
 
 PAGE_SIZE_DEFAULT = 100
 PAGE_GUARD = 200
+GITHUB_PAGE_MAX = 100
+
+
+def effective_page_size(per_page: int) -> int:
+    """GitHub list endpoints return at most 100 rows, even when a larger size is requested."""
+    return min(max(int(per_page), 1), GITHUB_PAGE_MAX)
 
 
 def _validated_repo(value: str) -> str:
@@ -187,6 +193,7 @@ def _api_pages(path: str, per_page: int) -> tuple[list[dict], bool, str | None]:
     """Page a GitHub list endpoint until a short or empty following page."""
     if path.startswith("-") or ".." in path:
         raise SystemExit("BLOCKED: unsafe api path")
+    per_page = effective_page_size(per_page)
     items: list[dict] = []
     page = 1
     complete = False
@@ -285,6 +292,7 @@ def page_complete(page_lengths: list[int], per_page: int) -> bool:
     """A count equal to the requested limit is incomplete until a later page is short."""
     if not page_lengths:
         return True
+    per_page = effective_page_size(per_page)
     if page_lengths[-1] == per_page:
         return False
     return page_lengths[-1] < per_page

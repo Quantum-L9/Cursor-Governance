@@ -58,36 +58,61 @@ def _issue_number(issue_id: str) -> str:
     return issue_id.rsplit("#", 1)[-1]
 
 
-def evidence_names_issue(evidence: str, issue_id: str) -> bool:
+def _issue_repo(issue_id: str) -> str:
+    if "#" not in (issue_id or ""):
+        return ""
+    return issue_id.rsplit("#", 1)[0]
+
+
+def _foreign_observation(issue_id: str, observed_repo: str | None) -> bool:
+    """True when the observed pull request belongs to another repository."""
+    repo = _issue_repo(issue_id)
+    if not observed_repo or not repo:
+        return False
+    return observed_repo.lower() != repo.lower()
+
+
+def evidence_names_issue(evidence: str, issue_id: str, observed_repo: str | None = None) -> bool:
     """True when evidence text names this issue with a number boundary."""
     number = _issue_number(issue_id)
     if not number or not evidence:
         return False
-    repo = issue_id.rsplit("#", 1)[0] if "#" in issue_id else ""
-    patterns = [
-        rf"(?<!\d)#{re.escape(number)}(?!\d)",
-        rf"(?<!\d){re.escape(issue_id)}(?!\d)",
-        rf"issues/{re.escape(number)}(?!\d)",
-    ]
+    repo = _issue_repo(issue_id)
+    patterns = [rf"(?<!\d){re.escape(issue_id)}(?!\d)"]
     if repo:
         patterns.append(rf"{re.escape(repo)}#{re.escape(number)}(?!\d)")
+        patterns.append(rf"https://github\.com/{re.escape(repo)}/issues/{re.escape(number)}(?!\d)")
+    if not _foreign_observation(issue_id, observed_repo):
+        patterns.extend(
+            [
+                rf"(?<!\d)#{re.escape(number)}(?!\d)",
+                rf"(?<!/)issues/{re.escape(number)}(?!\d)",
+            ]
+        )
     return any(re.search(pattern, evidence, flags=re.IGNORECASE) for pattern in patterns)
 
 
-def evidence_addresses_issue(evidence: str, issue_id: str) -> bool:
+def evidence_addresses_issue(
+    evidence: str, issue_id: str, observed_repo: str | None = None
+) -> bool:
     """True when evidence binds a closing keyword to this issue."""
     number = _issue_number(issue_id)
     if not number or not evidence:
         return False
-    repo = issue_id.rsplit("#", 1)[0] if "#" in issue_id else ""
+    repo = _issue_repo(issue_id)
     patterns = [
-        rf"(?i)\b(?:fixes|closes|resolves)\s+#{re.escape(number)}(?!\d)",
         rf"(?i)\b(?:fixes|closes|resolves)\s+{re.escape(issue_id)}(?!\d)",
     ]
     if repo:
         patterns.append(
             rf"(?i)\b(?:fixes|closes|resolves)\s+{re.escape(repo)}#{re.escape(number)}(?!\d)"
         )
+        patterns.append(
+            rf"(?i)\b(?:fixes|closes|resolves)\s+https://github\.com/"
+            rf"{re.escape(repo)}/issues/{re.escape(number)}(?!\d)"
+        )
+    if not _foreign_observation(issue_id, observed_repo):
+        patterns.append(rf"(?i)\b(?:fixes|closes|resolves)\s+#{re.escape(number)}(?!\d)")
     return any(re.search(pattern, evidence) for pattern in patterns)
 
 
@@ -151,8 +176,8 @@ def observe_merged_pr(merged_pr: str, issue_id: str) -> dict:
     return {
         "merged": merged,
         "text": text,
-        "names": evidence_names_issue(text, issue_id),
-        "addresses": evidence_addresses_issue(text, issue_id),
+        "names": evidence_names_issue(text, issue_id, observed_repo=repo),
+        "addresses": evidence_addresses_issue(text, issue_id, observed_repo=repo),
         "repo": repo,
     }
 
@@ -242,6 +267,7 @@ def validate_close(
     on_default_branch: bool | None = None,
     addresses_issue: bool | None = None,
     names_issue: bool | None = None,
+    observed_repo: str | None = None,
     missing_condition: str | None = None,
     disproof_verified: bool | None = None,
 ) -> str:
@@ -260,7 +286,9 @@ def validate_close(
     issue_id = issue or ""
     # Caller flags cannot substitute for evidence that names the issue.
     del names_issue
-    named = bool(issue_id) and evidence_names_issue(str(evidence), issue_id)
+    named = bool(issue_id) and evidence_names_issue(
+        str(evidence), issue_id, observed_repo=observed_repo
+    )
     if not named:
         raise SystemExit("BLOCKED: closure evidence must name the issue")
 
@@ -274,7 +302,9 @@ def validate_close(
     if merged_pr:
         if merged is not True:
             raise SystemExit("BLOCKED: merged PR evidence requires a merged pull request")
-        if addresses_issue is False or not evidence_addresses_issue(str(evidence), issue_id):
+        if addresses_issue is False or not evidence_addresses_issue(
+            str(evidence), issue_id, observed_repo=observed_repo
+        ):
             raise SystemExit("BLOCKED: merged PR must name and address this issue")
     if commit:
         if on_default_branch is not True:
@@ -417,6 +447,7 @@ def main() -> int:
     merged_state: bool | None = None
     default_branch_state: bool | None = None
     addresses_state: bool | None = True if args.addresses_issue else None
+    observed_repo: str | None = None
     if merged_pr:
         observed = observe_merged_pr(merged_pr, issue_id)
         if not observed["merged"]:
@@ -424,6 +455,7 @@ def main() -> int:
         merged_pr = f"{merged_pr}\n{observed['text']}"
         merged_state = True
         addresses_state = bool(observed["addresses"])
+        observed_repo = str(observed["repo"])
     if commit_ref:
         observed_commit = observe_default_branch_commit(commit_ref, issue_id)
         if not observed_commit["on_default_branch"]:
@@ -444,6 +476,7 @@ def main() -> int:
         on_default_branch=default_branch_state,
         addresses_issue=addresses_state,
         names_issue=None,
+        observed_repo=observed_repo,
         missing_condition=args.missing_condition or None,
         disproof_verified=True if args.disproof_verified else None,
     )

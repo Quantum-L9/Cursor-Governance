@@ -750,6 +750,68 @@ def test_caller_prose_is_not_commit_evidence(monkeypatch: pytest.MonkeyPatch) ->
         close_resolved_issue.observe_default_branch_commit("b" * 40, "Quantum-L9/a#1")
 
 
+def test_foreign_unqualified_close_reference_does_not_name_this_issue() -> None:
+    text = "Fixes #5"
+    assert close_resolved_issue.evidence_names_issue(text, "Quantum-L9/a#5") is True
+    assert (
+        close_resolved_issue.evidence_names_issue(
+            text, "Quantum-L9/a#5", observed_repo="Quantum-L9/other"
+        )
+        is False
+    )
+    assert (
+        close_resolved_issue.evidence_addresses_issue(
+            text, "Quantum-L9/a#5", observed_repo="Quantum-L9/other"
+        )
+        is False
+    )
+    qualified = "Fixes Quantum-L9/a#5"
+    assert (
+        close_resolved_issue.evidence_addresses_issue(
+            qualified, "Quantum-L9/a#5", observed_repo="Quantum-L9/other"
+        )
+        is True
+    )
+    with pytest.raises(SystemExit):
+        close_resolved_issue.validate_close(
+            ownership="CODEBASE",
+            status="fixed",
+            reason=None,
+            merged_pr="https://github.com/Quantum-L9/other/pull/19\nFixes #5",
+            commit=None,
+            proof=None,
+            on_pr=None,
+            issue="Quantum-L9/a#5",
+            merged=True,
+            observed_repo="Quantum-L9/other",
+        )
+
+
+def test_fully_qualified_issue_url_is_closure_evidence() -> None:
+    url = "Fixes https://github.com/Quantum-L9/a/issues/5"
+    assert close_resolved_issue.evidence_names_issue(url, "Quantum-L9/a#5") is True
+    assert close_resolved_issue.evidence_addresses_issue(url, "Quantum-L9/a#5") is True
+    assert (
+        close_resolved_issue.evidence_addresses_issue(
+            "Fixes https://github.com/Quantum-L9/other/issues/5", "Quantum-L9/a#5"
+        )
+        is False
+    )
+    assert (
+        close_resolved_issue.evidence_addresses_issue(
+            "Fixes https://github.com/Quantum-L9/a/issues/50", "Quantum-L9/a#5"
+        )
+        is False
+    )
+
+
+def test_rest_page_size_is_clamped_before_completeness() -> None:
+    assert issue_ingest.effective_page_size(200) == 100
+    assert issue_ingest.effective_page_size(50) == 50
+    assert issue_ingest.page_complete([100], 200) is False
+    assert issue_ingest.page_complete([40], 200) is True
+
+
 def test_unmerged_corrective_commit_is_not_closure() -> None:
     with pytest.raises(SystemExit):
         close_resolved_issue.validate_close(
