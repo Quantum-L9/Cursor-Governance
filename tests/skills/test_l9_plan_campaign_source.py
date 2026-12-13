@@ -533,7 +533,12 @@ def test_a_verified_gar_decision_survives_into_the_campaign(tmp_path: Path) -> N
     )
     assert spec is not None and spec.loader is not None
     writer = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(writer)
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(writer)
+    finally:
+        sys.dont_write_bytecode = previous
     run = tmp_path / "plan.gar-run.json"
     writer.write_run(
         run,
