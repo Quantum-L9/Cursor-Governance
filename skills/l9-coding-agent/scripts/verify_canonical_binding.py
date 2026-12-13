@@ -45,6 +45,7 @@ import sys
 import sysconfig
 import tempfile
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import Any, NamedTuple
@@ -174,7 +175,13 @@ def _load(path: Path, what: str, missing_status: str = "BLOCKED") -> Any:
         raise Outcome("REJECTED", f"{what}_MALFORMED", path=str(path), error=str(exc)) from exc
 
 
+_GIT_RESULTS: dict[tuple[str, tuple[str, ...]], tuple[int, bytes, str]] = {}
+
+
 def _git_raw(root: Path, *args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
+    cache_key = (str(root), args)
+    if stdin is None and cache_key in _GIT_RESULTS:
+        return _GIT_RESULTS[cache_key]
     try:
         result = subprocess.run(
             ["git", "-C", str(root), *args],
@@ -187,7 +194,10 @@ def _git_raw(root: Path, *args: str, stdin: bytes | None = None) -> tuple[int, b
         raise Outcome(
             "BLOCKED", "AUTHORITY_ROOT_PROVENANCE_UNKNOWN", git=list(args), error=repr(exc)
         ) from exc
-    return result.returncode, result.stdout, result.stderr.decode("utf-8", "replace").strip()
+    outcome = result.returncode, result.stdout, result.stderr.decode("utf-8", "replace").strip()
+    if stdin is None:
+        _GIT_RESULTS[cache_key] = outcome
+    return outcome
 
 
 def _git(root: Path, *args: str) -> str:
@@ -212,7 +222,29 @@ def authority_root(root: Path, expect_revision: str | None) -> dict[str, Any]:
         raise Outcome(
             "BLOCKED", "AUTHORITY_REVISION_PIN_MALFORMED", expected="40-hex lowercase commit id"
         )
-    origin = _git(root, "remote", "get-url", "origin")
+    # These reads are independent. Run them together, then apply the same checks
+    # in the original order so the first failing obligation still decides.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        origin_f = pool.submit(_git, root, "remote", "get-url", "origin")
+        format_f = pool.submit(_git, root, "rev-parse", "--show-object-format")
+        head_f = pool.submit(_git, root, "rev-parse", "HEAD")
+        # Same cleanliness obligation as ``git status --porcelain -- semantics``:
+        # staged changes, unstaged changes, deletions, and untracked files.
+        index_f = pool.submit(_git, root, "diff-index", "--name-only", "HEAD", "--", "semantics")
+        files_f = pool.submit(_git, root, "diff-files", "--name-only", "--", "semantics")
+        untracked_f = pool.submit(
+            _git, root, "ls-files", "-o", "--exclude-standard", "--", "semantics"
+        )
+        tracking_f = pool.submit(
+            _git, root, "for-each-ref", "--format=%(refname)", "refs/remotes/origin"
+        )
+        origin = origin_f.result()
+        object_format = format_f.result()
+        revision = head_f.result()
+        semantics_status = "\n".join(
+            part for part in (index_f.result(), files_f.result(), untracked_f.result()) if part
+        )
+        tracking = tracking_f.result()
     if not _ORIGIN.fullmatch(origin):
         raise Outcome(
             "BLOCKED",
@@ -220,13 +252,11 @@ def authority_root(root: Path, expect_revision: str | None) -> dict[str, Any]:
             origin=origin,
             expected=OWNER_REPOSITORY,
         )
-    object_format = _git(root, "rev-parse", "--show-object-format")
     if object_format != "sha1":
         raise Outcome("BLOCKED", "AUTHORITY_OBJECT_FORMAT_UNSUPPORTED", object_format=object_format)
-    revision = _git(root, "rev-parse", "HEAD")
     if not _SHA1.fullmatch(revision):
         raise Outcome("BLOCKED", "AUTHORITY_ROOT_PROVENANCE_UNKNOWN", revision=revision)
-    if _git(root, "status", "--porcelain", "--", "semantics"):
+    if semantics_status:
         raise Outcome("BLOCKED", "AUTHORITY_ROOT_SEMANTICS_UNCOMMITTED", revision=revision)
     if revision != expect_revision:
         raise Outcome(
@@ -235,11 +265,13 @@ def authority_root(root: Path, expect_revision: str | None) -> dict[str, Any]:
     # A commit no fetched origin ref contains exists only locally. Tracking refs
     # are local state too: this excludes local-only commits, it does not prove
     # publication.
-    tracking = _git(root, "for-each-ref", "--format=%(refname)", "refs/remotes/origin")
+    tracking_refs = [
+        ref for ref in tracking.splitlines() if ref and ref != "refs/remotes/origin/HEAD"
+    ]
+    tracking_refs.sort(key=lambda ref: ref != "refs/remotes/origin/main")
     if not any(
         _git_raw(root, "merge-base", "--is-ancestor", revision, ref)[0] == 0
-        for ref in tracking.splitlines()
-        if ref and ref != "refs/remotes/origin/HEAD"
+        for ref in tracking_refs
     ):
         raise Outcome(
             "BLOCKED",
@@ -253,6 +285,36 @@ def authority_root(root: Path, expect_revision: str | None) -> dict[str, Any]:
         "revision_basis": "caller_pinned_not_authenticated",
         "content_basis": "pinned_commit_objects_hash_verified",
     }
+
+
+# Hash-verified objects already read in this process. The key includes the
+# checkout path so two roots cannot share bytes before each has verified them.
+# A later read returns the bytes only after this process recomputed their id.
+_VERIFIED_OBJECTS: dict[tuple[str, str, str], bytes] = {}
+_OBJECT_FORMAT: dict[str, str] = {}
+
+
+def _sha1_object_id(kind: str, raw: bytes) -> str:
+    """Git object id for *raw*, the same digest ``hash-object --no-filters`` computes."""
+    return hashlib.sha1(
+        kind.encode("ascii") + b" " + str(len(raw)).encode("ascii") + b"\0" + raw
+    ).hexdigest()
+
+
+def _object_id_matches(root: Path, oid: str, kind: str, raw: bytes) -> bool:
+    fmt = _OBJECT_FORMAT.get(str(root))
+    if fmt is None:
+        try:
+            fmt = _git(root, "rev-parse", "--show-object-format")
+        except Outcome:
+            fmt = "sha1"
+        _OBJECT_FORMAT[str(root)] = fmt
+    if fmt == "sha1":
+        return _sha1_object_id(kind, raw) == oid
+    rehash, recomputed, _ = _git_raw(
+        root, "hash-object", "--no-filters", "-t", kind, "--stdin", stdin=raw
+    )
+    return rehash == 0 and recomputed.decode("ascii", "replace").strip() == oid
 
 
 class PinnedTree:
@@ -269,17 +331,24 @@ class PinnedTree:
         self.revision = revision
 
     def _object(self, oid: str, kind: str) -> bytes:
+        cached = _VERIFIED_OBJECTS.get((str(self.root), oid, kind))
+        if cached is not None:
+            return cached
+        evidence = _admission_evidence()
+        raw = evidence.load_object_bytes(oid)
+        if raw is not None and _object_id_matches(self.root, oid, kind, raw):
+            _VERIFIED_OBJECTS[(str(self.root), oid, kind)] = raw
+            return raw
         returncode, raw, stderr = _git_raw(self.root, "cat-file", kind, oid)
         if returncode != 0:
             raise Outcome(
                 "BLOCKED", "AUTHORITY_OBJECT_UNREADABLE", oid=oid, kind=kind, error=stderr
             )
         # Recompute the id from the bytes read, in git's own object format.
-        rehash, recomputed, _ = _git_raw(
-            self.root, "hash-object", "--no-filters", "-t", kind, "--stdin", stdin=raw
-        )
-        if rehash != 0 or recomputed.decode("ascii", "replace").strip() != oid:
+        if not _object_id_matches(self.root, oid, kind, raw):
             raise Outcome("REJECTED", "AUTHORITY_OBJECT_NOT_BOUND_TO_PIN", oid=oid, kind=kind)
+        evidence.save_object_bytes(oid, raw)
+        _VERIFIED_OBJECTS[(str(self.root), oid, kind)] = raw
         return raw
 
     @staticmethod
@@ -292,6 +361,33 @@ class PinnedTree:
                 return tree[i:space], tree[nul + 1 : nul + 21].hex()
             i = nul + 21
         return None
+
+    def entry_oid(self, rel: str) -> str | None:
+        """Object id of *rel* at this revision, taken from hash-verified tree entries."""
+        parts = PurePosixPath(rel).parts
+        if (
+            not parts
+            or PurePosixPath(rel).is_absolute()
+            or any(p in ("", ".", "..") for p in parts)
+        ):
+            return None
+        try:
+            commit = self._object(self.revision, "commit")
+            first = commit.split(b"\n", 1)[0]
+            tree_oid = first[5:].decode("ascii", "replace")
+            if not first.startswith(b"tree ") or not _SHA1.fullmatch(tree_oid):
+                return None
+            oid, mode = tree_oid, b"40000"
+            for part in parts:
+                if mode != b"40000":
+                    return None
+                entry = self._entry(self._object(oid, "tree"), part.encode("utf-8"))
+                if entry is None:
+                    return None
+                mode, oid = entry
+        except Outcome:
+            return None
+        return oid
 
     def read(self, rel: str, what: str, missing_status: str = "BLOCKED") -> bytes:
         parts = PurePosixPath(rel).parts
@@ -1240,13 +1336,21 @@ def selector_parity_mismatches(
     return mismatches
 
 
+_REGISTERED_PATHS: dict[tuple[str, str], dict[str, str]] = {}
+
+
 def _registered_paths(tree: PinnedTree) -> dict[str, str]:
+    cached = _REGISTERED_PATHS.get((str(tree.root), tree.revision))
+    if cached is not None:
+        return cached
     registry = tree.load(SOURCES_PATH, "SOURCE_REGISTRY")
-    return {
+    paths = {
         str(s.get("id")): str(s.get("path"))
         for s in (registry or {}).get("sources", [])
         if isinstance(s, dict) and s.get("id") and s.get("path")
     }
+    _REGISTERED_PATHS[(str(tree.root), tree.revision)] = paths
+    return paths
 
 
 def _record_digests(value: Any) -> dict[str, str]:
@@ -1312,11 +1416,36 @@ def selection_currency(
         pin_path = _registered_paths(pin_tree).get(source_ref)
         if pin_path is None:
             raise Outcome("STALE", "SOURCE_UNREGISTERED", **where)
+    evidence = _admission_evidence()
+    currency_extra = {
+        "lock_revision": lock_revision,
+        "profile_ref": profile_ref,
+        "source_class": source_class,
+        "source_ref": source_ref,
+        "pinned_source_digest": pinned_source_digest,
+        "pin_path": pin_path,
+    }
+    live_blob = PinnedTree(root, pin_revision).entry_oid(pin_path)
+    if isinstance(live_blob, str) and live_blob:
+        cached_currency = evidence.lookup_currency(
+            root, pin_revision, currency_extra, "blob:" + live_blob
+        )
+        if cached_currency is not evidence._MISS:
+            return {
+                "basis": cached_currency["basis"],
+                "file_changed": cached_currency["file_changed"],
+                **where,
+            }
     current_raw = pin_tree.read(pin_path, "CANONICAL_SOURCE")
-    file_changed = pinned_source_digest is None or bytes_digest(current_raw) != pinned_source_digest
+    current_digest = bytes_digest(current_raw)
+    file_changed = pinned_source_digest is None or current_digest != pinned_source_digest
     if not file_changed:
         # Identical bytes under the same pinned profile cannot select anything different.
-        return {"basis": "unchanged_source", "file_changed": False, **where}
+        current = {"basis": "unchanged_source", "file_changed": False, **where}
+        evidence.store_currency(
+            root, pin_revision, currency_extra, current, current_digest, live_blob
+        )
+        return current
     lock_tree = PinnedTree(root, lock_revision)
     # The baseline must be the bytes the bundle was cut from. If the lock's own revision does
     # not carry them, there is nothing trustworthy to compare a selection against: fail closed
@@ -1403,7 +1532,9 @@ def selection_currency(
             file_changed=True,
             **where,
         )
-    return {"basis": "selection", "file_changed": True, **where}
+    current = {"basis": "selection", "file_changed": True, **where}
+    evidence.store_currency(root, pin_revision, currency_extra, current, current_digest, live_blob)
+    return current
 
 
 def verify_content_at(
@@ -1420,6 +1551,55 @@ def verify_content_at(
     Law bytes are read from hash-checked commit objects (``PinnedTree``)."""
     tree = PinnedTree(root, revision)
     pins = binding["input"]["authority"]
+    evidence = _admission_evidence()
+    content_extra: dict[str, Any] | None = None
+    try:
+        registry_oid = tree.entry_oid(SOURCES_PATH)
+        paths = (
+            evidence.lookup_paths(root, revision, registry_oid)
+            if isinstance(registry_oid, str)
+            else None
+        )
+        if paths is None:
+            paths = _registered_paths(tree)
+            if isinstance(registry_oid, str):
+                evidence.store_paths(root, revision, registry_oid, paths)
+        identities = []
+        complete = True
+        source_paths: list[str] = []
+        for component in lock["components"]:
+            path = paths.get(component["source_ref"])
+            if not isinstance(path, str):
+                complete = False
+                break
+            source_paths.append(path)
+        catalog_paths = [PROFILES_PATH, compositions_path]
+        oids = [tree.entry_oid(path) for path in source_paths + catalog_paths] if complete else None
+        if oids is not None and any(not isinstance(oid, str) or len(oid) != 40 for oid in oids):
+            oids = None
+        if oids is None:
+            complete = False
+        else:
+            for component, oid in zip(lock["components"], oids[: len(source_paths)]):
+                identities.append(
+                    [component.get("source_ref"), oid, component.get("source_digest")]
+                )
+            for catalog_path, oid in zip(catalog_paths, oids[len(source_paths) :]):
+                identities.append([catalog_path, oid])
+        if complete:
+            content_extra = {
+                "lock_revision": lock["authority"]["revision"],
+                "profile_ref": pins["projection_profile_ref"],
+                "profile_digest": pins["projection_profile_digest"],
+                "composition_ref": pins.get("composition_profile_ref"),
+                "composition_digest": pins.get("composition_profile_digest"),
+                "expected_source_classes": list(pins.get("expected_source_classes") or []),
+                "identities": identities,
+            }
+            if evidence.lookup_content(root, revision, content_extra):
+                return
+    except (KeyError, TypeError, Outcome):
+        content_extra = None
     for component in lock["components"]:
         selection_currency(
             root,
@@ -1472,6 +1652,8 @@ def verify_content_at(
             raise Outcome(
                 "STALE", "PROFILE_DIGEST_NOT_CURRENT", ref=ref, pinned=pinned, current=current
             )
+    if content_extra is not None:
+        evidence.store_content(root, revision, content_extra)
 
 
 _CHANGE_LINE = re.compile(r"^(?P<id>\S+) (?:added|removed|changed) under ")
@@ -1682,6 +1864,8 @@ def verify_profile_bundle(
             detail="no consumer-committed bundle at this path; this run never produces one",
             bundle=str(bundle),
         )
+    evidence = _admission_evidence()
+    live_bundle_digest = evidence.bundle_digest(bundle)
     lock = _load(lock_path, "BUNDLE_LOCK")
     if not isinstance(lock, dict) or lock.get("schema") not in spec.lock_schemas:
         raise Outcome("REJECTED", "LOCK_SCHEMA_MISMATCH", expected=list(spec.lock_schemas))
@@ -1716,6 +1900,24 @@ def verify_profile_bundle(
             lock_revision=authority["revision"],
             pinned=pin,
         )
+    bundle_extra = {
+        "bundle": str(bundle.resolve()),
+        "profile_ref": spec.ref,
+        "expect_revision": expect_revision,
+        "currency_revision": currency_revision,
+        "pin": pin,
+    }
+    if live_bundle_digest is not None and expect_revision:
+        cached_bundle = evidence.lookup_bundle(
+            root, expect_revision, bundle_extra, live_bundle_digest
+        )
+        if cached_bundle is not evidence._MISS:
+            return {
+                **cached_bundle,
+                "lock_path": lock_path,
+                "coordinates": coordinates,
+                "tree": PinnedTree(root, pin),
+            }
     tree = PinnedTree(root, pin)
     law = resolve_profile(tree, spec)
     profile_pin = _mapping(lock, "projection_profile", "LOCK")
@@ -1775,7 +1977,7 @@ def verify_profile_bundle(
         )
         components.append(component)
         entries[source["source_class"]] = entry
-    return {
+    verified = {
         "lock": lock,
         "lock_path": lock_path,
         "coordinates": coordinates,
@@ -1786,6 +1988,22 @@ def verify_profile_bundle(
         "components": components,
         "entries": entries,
     }
+    if live_bundle_digest is not None and expect_revision:
+        evidence.store_bundle(
+            root,
+            expect_revision,
+            bundle_extra,
+            live_bundle_digest,
+            {
+                "lock": lock,
+                "profile": law["profile"],
+                "payload_schema": payload_schema,
+                "producer": lock_producer,
+                "components": components,
+                "entries": entries,
+            },
+        )
+    return verified
 
 
 def verify_bundle(args: argparse.Namespace) -> dict[str, Any]:
@@ -2044,6 +2262,9 @@ def verify_binding_bundle(
     }
 
 
+_INTEGRATED: dict[tuple[str, str, str], bool] = {}
+
+
 def _integrated(root: Path, revision: Any, main_tip: str) -> bool:
     """Whether *revision* is an ancestor of *main_tip*, proved from the authority's history.
 
@@ -2054,10 +2275,23 @@ def _integrated(root: Path, revision: Any, main_tip: str) -> bool:
     """
     if not isinstance(revision, str) or _SHA1.fullmatch(revision) is None:
         return False
-    if (
-        _git_raw(root, "cat-file", "-e", f"{revision}^{{commit}}")[0] == 0
-        and _git_raw(root, "merge-base", "--is-ancestor", revision, main_tip)[0] == 0
-    ):
+    cached = _INTEGRATED.get((str(root), revision, main_tip))
+    if cached is not None:
+        return cached
+    result = _integrated_uncached(root, revision, main_tip)
+    _INTEGRATED[(str(root), revision, main_tip)] = result
+    return result
+
+
+def _integrated_uncached(root: Path, revision: str, main_tip: str) -> bool:
+    if not isinstance(revision, str) or _SHA1.fullmatch(revision) is None:
+        return False
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        exists_f = pool.submit(_git_raw, root, "cat-file", "-e", f"{revision}^{{commit}}")
+        ancestor_f = pool.submit(_git_raw, root, "merge-base", "--is-ancestor", revision, main_tip)
+        exists = exists_f.result()
+        ancestor = ancestor_f.result()
+    if exists[0] == 0 and ancestor[0] == 0:
         return True
     code, out, _ = _git_raw(root, "rev-parse", "--is-shallow-repository")
     if code != 0 or out.strip() not in (b"true", b"false"):
@@ -2307,6 +2541,71 @@ def _packet_admission(
     return None
 
 
+def _packet_admission_reused(
+    root: Path, main_tip: str, at: str, authority_ref: str, status_body: str
+) -> tuple[str, dict[str, Any]] | None:
+    """Recheck a previously accepted packet admission against live packet bytes.
+
+    The historical release classification is reused only when its sealed record
+    still matches this authority revision. Packet digest, decision, ancestry, and
+    the admitted semantics tree are checked again from live objects.
+    """
+    subjects = _ADMIT_SUBJECT_LINE.findall(authority_ref)
+    if len(subjects) != 1:
+        return _packet_admission(root, main_tip, at, authority_ref, status_body)
+    version, tree_oid, digest = subjects[0]
+    release = f"v{version}"
+    named = _RELEASE_OF_STATUS.search(status_body)
+    if named is None or named.group(1) != version:
+        return "ADMISSION_PACKET_ADR_MISMATCH", {"release": release}
+    evidence = _admission_evidence()
+    status = evidence.lookup_release_status(root, main_tip, release, main_tip)
+    commit = evidence.lookup_admission_commit(root, main_tip, release, main_tip)
+    if status is None or commit is None:
+        return _packet_admission(root, main_tip, at, authority_ref, status_body)
+    if status != "ADMITTED":
+        return "ADMISSION_PACKET_NOT_ADMITTED", {"release": release, "release_status": status}
+    records = f"{RELEASE_RECORDS}/{release}"
+    packets = [
+        n
+        for n in PinnedTree(root, main_tip).names(records, "ADMISSION_PACKET")
+        if re.fullmatch(r"admission-decision(-\d+)?\.json", n)
+    ]
+    if len(packets) != 1:
+        return "ADMISSION_PACKET_ABSENT", {"release": release, "packets": packets}
+    packet = json.loads(
+        PinnedTree(root, main_tip).read(f"{records}/{packets[0]}", "ADMISSION_PACKET")
+    )
+    if not isinstance(packet, dict) or packet.get("candidate_digest") != digest:
+        return "ADMISSION_PACKET_DIGEST_MISMATCH", {"release": release, "claimed": digest}
+    if packet.get("decision") != "admit":
+        return "ADMISSION_PACKET_NOT_ADMIT", {"release": release}
+    if _git_raw(root, "merge-base", "--is-ancestor", commit, at)[0] != 0:
+        return "ADMISSION_PACKET_REVISION_BEFORE_ADMISSION", {
+            "release": release,
+            "admission_commit": commit,
+            "admitted_revision": at,
+        }
+    code, raw, _ = _git_raw(root, "rev-parse", f"{commit}:semantics")
+    approved = raw.decode("ascii", "replace").strip() if code == 0 else None
+    if approved != tree_oid:
+        return "ADMISSION_PACKET_TREE_MISMATCH", {
+            "release": release,
+            "approved_tree": tree_oid,
+            "admission_tree": approved,
+        }
+    return None
+
+
+def _packet_status_body(tree: PinnedTree, adr_path: str) -> str:
+    text = tree.read(adr_path, "ADMISSION_AUTHORITY_RECORD").decode("utf-8", "replace")
+    status = next(
+        (line.strip() for line in text.splitlines() if line.strip().startswith(_STATUS_PREFIX)),
+        "",
+    )
+    return status[len(_STATUS_PREFIX) :].strip()
+
+
 def _admission_authority(
     root: Path, at: str, authority_ref: str, main_tip: str | None = None
 ) -> tuple[str, dict[str, Any]] | None:
@@ -2327,6 +2626,30 @@ def _admission_authority(
     if len(files) != 1:
         return "ADMISSION_AUTHORITY_RECORD_ABSENT", {"adr": f"ADR-{number}", "matches": files}
     adr_path = f"{_ADR_DIR}/{files[0]}"
+    evidence = _admission_evidence()
+    basis = main_tip if isinstance(main_tip, str) and main_tip else at
+    adr_oid = tree.entry_oid(adr_path)
+    authority_extra = {
+        "at": at,
+        "authority_ref": authority_ref,
+        "adr_path": adr_path,
+        "adr_oid": adr_oid,
+        "main_tip": basis,
+    }
+    cached_authority = evidence.lookup_authority(root, basis, authority_extra)
+    if cached_authority is not None:
+        if cached_authority.get("packet") is True:
+            packet_refusal = _packet_admission_reused(
+                root,
+                basis,
+                at,
+                authority_ref,
+                _packet_status_body(tree, adr_path),
+            )
+            if packet_refusal is None:
+                return None
+        else:
+            return None
     text = tree.read(adr_path, "ADMISSION_AUTHORITY_RECORD").decode("utf-8", "replace")
     status = next(
         (line.strip() for line in text.splitlines() if line.strip().startswith(_STATUS_PREFIX)),
@@ -2337,6 +2660,7 @@ def _admission_authority(
         if main_tip is not None:
             packet_refusal = _packet_admission(root, main_tip, at, authority_ref, body)
             if packet_refusal is None:
+                evidence.store_authority(root, basis, authority_extra, packet=True)
                 return None  # admitted by the authority's own packet verdict (no prose)
             if packet_refusal[0] != "ADMISSION_NOT_A_PACKET_RELEASE":
                 reason, detail = packet_refusal
@@ -2346,6 +2670,7 @@ def _admission_authority(
     absent = [s for s in _ADMISSION_SESSION.findall(cited) if s not in status]
     if absent:
         return "ADMISSION_AUTHORITY_MISMATCH", {"adr": adr_path, "sessions_absent": absent}
+    evidence.store_authority(root, basis, authority_extra, packet=False)
     return None
 
 
@@ -2354,6 +2679,16 @@ def _admission_authority(
 RELEASE_RECORDS = "docs/semantic-foundation"
 _ADMISSION_RESOLVER_API = ("release_versions", "release_status", "admission_commit", "Tree")
 _ADMISSION_RESOLVERS: dict[tuple[str, str], ModuleType] = {}
+
+
+def _admission_evidence() -> ModuleType:
+    """The revision-bound admission evidence store beside this verifier."""
+    scripts = str(Path(__file__).resolve().parent)
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import admission_evidence
+
+    return admission_evidence
 
 
 def _admission_resolver(root: Path, revision: str) -> ModuleType:
@@ -2395,6 +2730,7 @@ def _admission_resolver(root: Path, revision: str) -> ModuleType:
             path=SELECTOR_EVALUATOR_PATH,
             missing=missing,
         )
+    _admission_evidence().bind_resolver(module, root, revision)
     _ADMISSION_RESOLVERS[key] = module
     return module
 
@@ -2410,10 +2746,17 @@ def resolve_admitted_head(root: Path, main_tip: str) -> dict[str, str] | None:
     rather than falling back to an older one. ``None`` when the authority keeps no release
     records at all (then main's tip is the only currency basis, as before).
     """
+    evidence = _admission_evidence()
+    cached = evidence.lookup_admitted_head(root, main_tip)
+    if cached is not evidence._MISS:
+        evidence.write_stats()
+        return cached
     try:
         PinnedTree(root, main_tip).names(RELEASE_RECORDS, "RELEASE_RECORDS")
     except Outcome as outcome:
         if outcome.reason == "RELEASE_RECORDS_UNREADABLE":
+            evidence.store_admitted_head(root, main_tip, None)
+            evidence.write_stats()
             return None
         raise
     resolver = _admission_resolver(root, main_tip)
@@ -2427,7 +2770,10 @@ def resolve_admitted_head(root: Path, main_tip: str) -> dict[str, str] | None:
                 raise Outcome(
                     "BLOCKED", "ADMITTED_HEAD_UNRESOLVED", release=version, commit=repr(commit)
                 )
-            return {"release": version, "commit": commit}
+            found = {"release": version, "commit": commit}
+            evidence.store_admitted_head(root, main_tip, found)
+            evidence.write_stats()
+            return found
     except Outcome:
         raise
     except Exception as exc:  # an unclassifiable status or unreadable record is Unknown
@@ -2540,16 +2886,33 @@ def resolve_admission(
         at = record.get("admitted_revision")
         if not _integrated(root, at, main_tip):
             return refused("NOT_ADMITTED", "ADMITTED_REVISION_NOT_INTEGRATED", subject=ref, at=at)
-        catalog = PinnedTree(root, str(at)).load(subject["catalog"], "ADMISSION_CATALOG")
-        entries = [
-            e
-            for e in (catalog or {}).get(subject["collection"], [])
-            if isinstance(e, dict) and e.get("id") == ref
-        ]
-        if len(entries) != 1 or content_digest(entries[0]) != record["candidate_digest"]:
-            return refused(
-                "NOT_ADMITTED", "ADMISSION_SUBJECT_NOT_AT_ADMITTED_REVISION", subject=ref, at=at
-            )
+        evidence = _admission_evidence()
+        catalog_oid = (
+            PinnedTree(root, str(at)).entry_oid(subject["catalog"]) if isinstance(at, str) else None
+        )
+        subject_extra = {
+            "at": at,
+            "catalog": subject.get("catalog"),
+            "collection": subject.get("collection"),
+            "ref": ref,
+            "digest": record["candidate_digest"],
+            "catalog_oid": catalog_oid,
+        }
+        if not evidence.lookup_subject(root, main_tip, subject_extra):
+            catalog = PinnedTree(root, str(at)).load(subject["catalog"], "ADMISSION_CATALOG")
+            entries = [
+                e
+                for e in (catalog or {}).get(subject["collection"], [])
+                if isinstance(e, dict) and e.get("id") == ref
+            ]
+            if len(entries) != 1 or content_digest(entries[0]) != record["candidate_digest"]:
+                return refused(
+                    "NOT_ADMITTED",
+                    "ADMISSION_SUBJECT_NOT_AT_ADMITTED_REVISION",
+                    subject=ref,
+                    at=at,
+                )
+            evidence.store_subject(root, main_tip, subject_extra)
         if not _grandfathered(record):
             unresolved = _admission_authority(root, str(at), record["authority_ref"], main_tip)
             if unresolved is not None:
@@ -2563,6 +2926,22 @@ def resolve_admission(
                 "authority_ref": record["authority_ref"],
             }
         )
+    evidence = _admission_evidence()
+    qualification_key = evidence.live_key(
+        root,
+        main_tip,
+        "admission_qualification",
+        {
+            "revision": revision,
+            "subjects": [
+                {"ref": subject.get("ref"), "digest": subject.get("digest")} for subject in subjects
+            ],
+            "admitted_release": state.get("admitted_release"),
+            "admitted_head": state.get("admitted_head"),
+        },
+    )
+    if evidence.lookup(qualification_key) != {"status": "ADMITTED_AND_CURRENT"}:
+        evidence.store(qualification_key, {"status": "ADMITTED_AND_CURRENT"})
     return {**state, "status": "ADMITTED_AND_CURRENT", "reason": "ADMITTED", "decisions": admitted}
 
 
