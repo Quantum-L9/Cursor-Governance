@@ -488,6 +488,7 @@ def render(
         tid = task_id[todo_id]
         gate_id = f"GATE-{index:03d}"
         files = [str(path) for path in todo.get("files") or [] if str(path).strip()]
+        _refuse_forbidden_writes(plan, files)
         commands = [str(cmd).strip() for cmd in todo.get("validation") or [] if str(cmd).strip()]
         writes = bool(files)
         risk = str(todo.get("risk") or "medium")
@@ -562,28 +563,13 @@ def render(
                 ],
                 "validation": validation,
                 "negative_cases": ["write_outside_declared_scope", "declared_validation_fails"],
-                "rollback": {
-                    "strategy": "discard_unaccepted_artifacts_or_revert_local_commit",
-                    "trigger": "validation_failure_or_scope_violation",
-                    "validation": "git status --short",
-                },
+                "rollback": _declared_rollback(plan),
                 "risk": {
                     "tier": RISK_TIER.get(risk, "T2") if writes else "T0",
                     "reversibility": "irreversible" if risk == "irreversible" else "reversible",
                     "blast_radius": ", ".join(files) if files else "read_only",
                 },
-                "authorization_ceiling": {
-                    "inspect": True,
-                    "local_write": writes,
-                    "commit": writes,
-                    "push": False,
-                    "pull_request": False,
-                    "merge": False,
-                    "publish_or_release": False,
-                    "deploy_or_migrate": False,
-                    "destructive_change": False,
-                    "external_message": False,
-                },
+                "authorization_ceiling": _authorization_ceiling(plan, writes),
                 "completion_gate_ids": [gate_id],
             }
         )
@@ -670,6 +656,50 @@ def render(
             }
         )
     next_evidence = len(evidence) + 1
+    for item in plan.get("pre_validation") or []:
+        if not isinstance(item, dict):
+            continue
+        evidence.append(
+            {
+                "id": f"EVID-{next_evidence:03d}",
+                "claim": (
+                    f"Preflight {_one_line(item.get('id')) or 'P'} "
+                    f"{_one_line(item.get('status')) or 'pending'}: "
+                    f"{_one_line(item.get('command_or_action'))} "
+                    f"({_one_line(item.get('pass_criteria'))})."
+                ),
+                "source_type": "plan_pre_validation",
+                "source_location": _one_line(item.get("command_or_action")) or target,
+                "collection_method": "declared_preflight",
+                "freshness": "collect_at_admission",
+                "producer": "controller",
+                "supports": [gate["id"] for gate in gates],
+                "contradicts": [],
+            }
+        )
+        next_evidence += 1
+    handoff = plan.get("gmp_handoff") if isinstance(plan.get("gmp_handoff"), dict) else {}
+    if handoff:
+        evidence.append(
+            {
+                "id": f"EVID-{next_evidence:03d}",
+                "claim": (
+                    "Authorized write surfaces may_modify="
+                    + ", ".join(str(item) for item in handoff.get("may_modify") or [])
+                    + "; must_not_modify="
+                    + ", ".join(str(item) for item in handoff.get("must_not_modify") or [])
+                    + "."
+                ),
+                "source_type": "plan_write_bounds",
+                "source_location": target,
+                "collection_method": "declared_handoff",
+                "freshness": "collect_at_admission",
+                "producer": "controller",
+                "supports": [gate["id"] for gate in gates],
+                "contradicts": [],
+            }
+        )
+        next_evidence += 1
     if gar is not None:
         evidence.append(
             {
@@ -808,28 +838,13 @@ def render(
                 ],
                 "validation": validation,
                 "negative_cases": ["declared_validation_fails"],
-                "rollback": {
-                    "strategy": "discard_unaccepted_artifacts_or_revert_local_commit",
-                    "trigger": "validation_failure_or_scope_violation",
-                    "validation": "git status --short",
-                },
+                "rollback": _declared_rollback(plan),
                 "risk": {
                     "tier": "T0",
                     "reversibility": "reversible",
                     "blast_radius": "read_only",
                 },
-                "authorization_ceiling": {
-                    "inspect": True,
-                    "local_write": False,
-                    "commit": False,
-                    "push": False,
-                    "pull_request": False,
-                    "merge": False,
-                    "publish_or_release": False,
-                    "deploy_or_migrate": False,
-                    "destructive_change": False,
-                    "external_message": False,
-                },
+                "authorization_ceiling": _authorization_ceiling(plan, False),
                 "completion_gate_ids": [final_gate],
             }
         )
@@ -1050,7 +1065,20 @@ def bind_blueprint_to_source(blueprint: Path, source: Path) -> str:
     return digest
 
 
-def _snapshot_admitted_set(out: Path, plan_md: Path | None) -> dict[str, Any]:
+def _pipeline_latch_paths(repo_root: Path | None) -> list[Path]:
+    """Workspace pipeline latches that belong to the admitted artifact set."""
+    roots: list[Path] = []
+    if repo_root is not None:
+        roots.append(repo_root.resolve())
+    cwd = Path.cwd().resolve()
+    if cwd not in roots:
+        roots.append(cwd)
+    return [root / ".l9" / "plan" / "pipeline-required.json" for root in roots]
+
+
+def _snapshot_admitted_set(
+    out: Path, plan_md: Path | None, repo_root: Path | None = None
+) -> dict[str, Any]:
     """Capture the previously admitted coherent artifact set before promotion."""
     blueprint = out.parent / "blueprint"
     files: dict[str, bytes] | None = None
@@ -1060,10 +1088,14 @@ def _snapshot_admitted_set(out: Path, plan_md: Path | None) -> dict[str, Any]:
             for path in blueprint.rglob("*")
             if path.is_file()
         }
+    latches: dict[str, bytes | None] = {}
+    for path in _pipeline_latch_paths(repo_root):
+        latches[str(path)] = path.read_bytes() if path.is_file() else None
     return {
         "source": out.read_bytes() if out.is_file() else None,
         "blueprint": files,
         "plan": plan_md.read_bytes() if plan_md is not None and plan_md.is_file() else None,
+        "latches": latches,
     }
 
 
@@ -1086,6 +1118,73 @@ def _restore_admitted_set(out: Path, plan_md: Path | None, snapshot: dict[str, A
     previous_plan = snapshot.get("plan")
     if plan_md is not None and isinstance(previous_plan, bytes):
         plan_md.write_bytes(previous_plan)
+    previous_latches = snapshot.get("latches")
+    if isinstance(previous_latches, dict):
+        for raw_path, data in previous_latches.items():
+            path = Path(str(raw_path))
+            if data is None:
+                path.unlink(missing_ok=True)
+            elif isinstance(data, bytes):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+
+
+def _path_matches_bound(path: str, bound: str) -> bool:
+    candidate = path.strip().lstrip("./")
+    limit = bound.strip().lstrip("./")
+    if not candidate or not limit:
+        return False
+    if candidate == limit.rstrip("/"):
+        return True
+    prefix = limit if limit.endswith("/") else f"{limit}/"
+    return candidate.startswith(prefix)
+
+
+def _declared_rollback(plan: Mapping[str, Any]) -> dict[str, str]:
+    stress = plan.get("stress_test") if isinstance(plan.get("stress_test"), dict) else {}
+    strategy = _one_line(stress.get("rollback")) if isinstance(stress, dict) else ""
+    return {
+        "strategy": strategy or "discard_unaccepted_artifacts_or_revert_local_commit",
+        "trigger": "validation_failure_or_scope_violation",
+        "validation": "git status --short",
+    }
+
+
+def _authorization_ceiling(plan: Mapping[str, Any], writes: bool) -> dict[str, bool]:
+    envelope = (
+        plan.get("execution_envelope") if isinstance(plan.get("execution_envelope"), dict) else {}
+    )
+    network = envelope.get("network") if isinstance(envelope.get("network"), dict) else {}
+    mode = str(network.get("mode") or "none")
+    complexity = plan.get("complexity") if isinstance(plan.get("complexity"), dict) else {}
+    return {
+        "inspect": True,
+        "local_write": writes,
+        "commit": writes,
+        "push": False,
+        "pull_request": False,
+        "merge": False,
+        "publish_or_release": False,
+        "deploy_or_migrate": bool(writes and complexity.get("migration_required")),
+        "destructive_change": False,
+        "external_message": mode == "bounded_external_write",
+    }
+
+
+def _refuse_forbidden_writes(plan: Mapping[str, Any], files: list[str]) -> None:
+    handoff = plan.get("gmp_handoff") if isinstance(plan.get("gmp_handoff"), dict) else {}
+    forbidden = [str(item) for item in handoff.get("must_not_modify") or [] if str(item).strip()]
+    blocked = [
+        path for path in files if any(_path_matches_bound(path, bound) for bound in forbidden)
+    ]
+    if blocked:
+        raise RenderError(
+            [
+                "todo writes a path the plan forbids: "
+                + ", ".join(blocked)
+                + "; gmp_handoff.must_not_modify is an authorized-write bound"
+            ]
+        )
 
 
 def _clear_plan_pipeline_latch(plan_md: Path, repo_root: Path) -> None:
@@ -1248,7 +1347,9 @@ def main(argv: list[str] | None = None) -> int:
         blueprint_path: Path | None = None
         source_sha256 = ""
         snapshot = _snapshot_admitted_set(
-            out, args.plan_md.resolve() if args.plan_md is not None else None
+            out,
+            args.plan_md.resolve() if args.plan_md is not None else None,
+            args.repo_root.resolve(),
         )
         promoted = False
         try:

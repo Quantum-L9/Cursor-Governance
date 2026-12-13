@@ -675,6 +675,82 @@ def test_a_refused_stamp_restores_the_previously_admitted_artifact_set(tmp_path:
     assert restored == admitted_blueprint
 
 
+def test_a_refused_stamp_restores_the_pipeline_latch(tmp_path: Path) -> None:
+    code, out = _run(tmp_path, _plan())
+    assert code == 0
+    latch = REPO / ".l9" / "plan" / "pipeline-required.json"
+    previous = latch.read_bytes() if latch.is_file() else None
+    bound = (tmp_path / "kernel.plan.md").resolve()
+    latch.parent.mkdir(parents=True, exist_ok=True)
+    latch.write_text(
+        json.dumps(
+            {
+                "schema": "l9.plan.pipeline_required.v1",
+                "reason": "restore proof",
+                "plan": str(bound),
+                "repair": "skills/l9-plan/scripts/render_campaign_source.py",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    original = (
+        "---\nname: t\noverview: t\nkernel_pass:\n  bound_path: kernel.plan.md\n"
+        "  improve:\n    ran_at: '2026-01-01T00:00:00Z'\n    deltas: ['x']\n"
+        "  recursive_alignment:\n    ran_at: '2026-01-01T00:01:00Z'\n    deltas: ['x']\n"
+        "  validate_repair:\n    ran_at: '2026-01-01T00:02:00Z'\n    deltas: ['x']\n"
+        "    body_sha256: '" + ("0" * 64) + "'\n---\n\n# body\n"
+    )
+    bound.write_text(original, encoding="utf-8")
+    try:
+        code = render.main(
+            [
+                str(_write(tmp_path, _plan())),
+                "--out",
+                str(out),
+                "--repo-root",
+                str(REPO),
+                "--plan-md",
+                str(bound),
+            ]
+        )
+        assert code == 1
+        assert latch.read_text(encoding="utf-8").startswith("{")
+        assert "restore proof" in latch.read_text(encoding="utf-8")
+    finally:
+        if previous is None:
+            latch.unlink(missing_ok=True)
+        else:
+            latch.write_bytes(previous)
+
+
+def test_declared_rollback_preflight_and_write_bounds_survive() -> None:
+    source = render.render(
+        _plan(),
+        target="Quantum-L9/Cursor-Governance",
+        campaign_id="x-plan",
+        repo_root=REPO,
+    )
+    assert source["tasks"][0]["rollback"]["strategy"] == (
+        "revert skill pack to previous tag; keep consumer repos unchanged"
+    )
+    assert source["tasks"][0]["authorization_ceiling"]["push"] is False
+    assert source["tasks"][0]["authorization_ceiling"]["external_message"] is False
+    claims = [item["claim"] for item in source["evidence_requirements"]]
+    assert any("Preflight P0" in claim for claim in claims)
+    assert any("must_not_modify=src/constellation_node_sdk/" in claim for claim in claims)
+
+
+def test_a_write_inside_must_not_modify_is_refused() -> None:
+    plan = _plan()
+    plan["todos"][0]["files"] = ["src/constellation_node_sdk/transport.py"]
+    with pytest.raises(render.RenderError) as caught:
+        render.render(
+            plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+        )
+    assert "must_not_modify" in str(caught.value)
+
+
 def test_a_verified_gar_plan_is_admitted_with_authority(tmp_path: Path) -> None:
     import importlib.util
 
