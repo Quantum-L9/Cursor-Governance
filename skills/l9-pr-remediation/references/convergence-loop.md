@@ -59,7 +59,7 @@ A second cycle is **not** the normal path. It is only for signals that did not e
 
 Subscribe to every in-scope open PR at preflight (`viewerSubscription`; `ops/scripts/lib/gh_subscribe_pr.sh` → GraphQL `updateSubscription` when not `SUBSCRIBED`). Never `PUT issues/{n}/subscription` (that route 404s). A classified GraphQL refusal or subscribe WARN does not waive ownership.
 
-After remediator publish, record the head SHA, launch a background watcher lane (`pr_fleet.py assign --kind watch`, read-only `recon` role — [fleet-waves.md](fleet-waves.md)), **and poll that PR** until `board=merge` or a red required check. The watcher reports the terminal observation (`mergeStateStatus=CLEAN`, or a CODEBASE-red required check naming a source file this PR owns); a watcher report does not waive remediator poll duty. When the PR enters `merge_now`, assign `--kind merge`. Never tell the human to re-invoke `/l9-pr-remediation` because CI is still running.
+After remediator publish, record the head SHA, launch a background watcher lane (`pr_fleet.py assign --kind watch`, read-only `recon` role — [fleet-waves.md](fleet-waves.md)), and take one status read of that PR. Continue independent work. The watcher reports the terminal observation (`mergeStateStatus=CLEAN`, or a CODEBASE-red required check naming a source file this PR owns); a watcher report does not waive ownership of the terminal result. When the PR enters `merge_now`, assign `--kind merge`. Never tell the human to re-invoke `/l9-pr-remediation` because CI is still running.
 
 If CI is already red on a source file this PR owns:
 
@@ -75,7 +75,7 @@ This PR is ready for the train when ALL conditions are true:
 
 | Condition | Check Method |
 |-----------|-------------|
-| Local verify Passed | `make precommit-repo` exited 0 |
+| Local verify Passed | `make precommit-repo` exited 0 for this candidate head, with command, exit code, candidate SHA, and test surface recorded as execution evidence |
 | Head SHA recorded | `git rev-parse HEAD` after push |
 | No new unresolved review comments already present | Compare comment count/timestamps before and after push |
 | All review threads resolved | GraphQL `isResolved: false` count is 0 (any author) |

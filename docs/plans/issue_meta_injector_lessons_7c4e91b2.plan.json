@@ -1,0 +1,683 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "plan",
+  "title": "Improve issue remediation from the meta-injector Converge lessons",
+  "objective": "Repair skills/l9-issue-remediation from version 1.6.0 to 1.7.0 so the next Converge run derives architecture holds, contract holds, verification binding, finding units, completeness, counted nightly candidates, standing-surface comments, observation owners, and load-path version checks from evidence rather than agent-authored flags. Execute in /Users/ib-mac/.l9/gov-worktrees/cursor__issue-remediation-lessons on branch agent/cursor/issue-remediation-lessons at PR 2088 head ef198565494653d09974d05f51f643258cdd7d3f. Extend the existing runner and modules in place. Do not add a second skill, registry, state system, or global semantic primitive. Do not mutate live GitHub issues during the repair.",
+  "success_criteria": [
+    "V1 self_test.py passes against the repaired modules and asserts version 1.7.0",
+    "V2 pytest tests/skills/l9_issue_remediation passes including architecture holds, contract holds, finding units, verification binding, completeness, counted nightly candidates, standing comments, severity ranking, workflow-read classification, observation owners, memory receipts, and stale-pack refusal",
+    "V3 read-only qualification of saved l9-meta-injector evidence holds #218 and #220 without an agent architecture flag, keeps #185 #186 and #219 standing, records only counted nightly findings, and does not mutate GitHub issues",
+    "V4 read-only qualification of saved l9-repo-template evidence keeps #82 #83 and #305 in separate clusters and keeps standing surfaces non-automatable",
+    "V5 .pre-commit-config.yaml remains the hook catalog for this code change",
+    "V6 later publication uses PR_BASE=origin/agent/cursor/issue-remediation-lessons PR_REMEDIATE=0 make pr and the finish report shows the opened PR URL"
+  ],
+  "scope": {
+    "in": [
+      "skills/l9-issue-remediation pack at version 1.6.0 in the lessons worktree, including SKILL.md, agents/meta.yaml, scripts/issue_ingest.py, scripts/ownership.py, scripts/converge_run.py, scripts/converge_action.py, scripts/cluster_rank.py, scripts/post_issue_comment.py, scripts/open_issues_gate.py, scripts/self_test.py, and the skill references",
+      "commands/issues.md, commands/_archived/l9-issue-remediation.md, skills/AUTONOMY_MANIFEST.yaml reason text, AGENTS.md append-only fragment, generated skill registries, Claude projection baseline, and tests/skills/l9_issue_remediation",
+      "read-only qualification fixtures copied from .l9/issue-converge-meta-injector and the saved l9-repo-template evidence",
+      "lesson evidence from Quantum-L9/l9-meta-injector issues #185, #186, #218, #219, and #220 at main 67fccdbd9542962e4b5eff50dd1a6ca8955e53dc"
+    ],
+    "out": [
+      "Live issue close, comment, or reopen during this repair",
+      "Workflow edits, branch protection, and org secrets policy",
+      "Merges from the issue skill",
+      "Closing standing registries or nightly trackers",
+      "Opening GitHub issues from nightly candidate findings",
+      "Patching nightly findings from a standing tracker",
+      "Changing ops/graphiti/hydration/redaction.py",
+      "Creating the task-queue file or opening a task-queue-only pull request",
+      "Mixing the change into feat/l9-feedback-gateway",
+      "Implementing architecture changes in l9-meta-injector",
+      "Answering the unanswered architecture letters for #218 and #220",
+      "Editing the dirty workspace /Users/ib-mac/Cursor-Governance"
+    ]
+  },
+  "code_in_scope": true,
+  "pre_validation": [
+    {
+      "id": "P0",
+      "command_or_action": "bind execution worktree agent/cursor/issue-remediation-lessons at PR 2088 head ef198565494653d09974d05f51f643258cdd7d3f",
+      "pass_criteria": "skill version 1.6.0 and the meta-injector lesson gaps still reproduce",
+      "status": "passed"
+    },
+    {
+      "id": "P1",
+      "command_or_action": "inventory architecture hold, contract hold, verification binding, finding unit, completeness, nightly candidate, standing comment, severity, workflow-read, observation-owner, memory receipt, and load-path surfaces",
+      "pass_criteria": "files listed and current behavior bound",
+      "status": "passed"
+    },
+    {
+      "id": "P2",
+      "command_or_action": "confirm saved meta-injector artifacts remain under .l9/issue-converge-meta-injector with issues.json, verification.json, actions.json, and issue-185.json through issue-220.json",
+      "pass_criteria": "saved evidence is readable and qualification can copy it into test fixtures without a live GitHub mutation",
+      "status": "passed"
+    }
+  ],
+  "todos": [
+    {
+      "id": "T1",
+      "task": "Bump the skill to 1.7.0 and refuse a stale pack whose SKILL.md version does not match this contract. Set metadata.version to 1.7.0 in skills/l9-issue-remediation/SKILL.md and set updated to 2026-12-13. Update the load sentence so Converge uses the pack whose SKILL.md version matches this contract, and until 1.7.0 is on main the command names the execution checkout that contains this pack. Refuse a 1.3.0, 1.5.0, or 1.6.0 copy for this contract. Update commands/issues.md so the load sentence names 1.7.0. Update commands/_archived/l9-issue-remediation.md to the same load rule. Update skills/AUTONOMY_MANIFEST.yaml reason text so the routed pack is 1.7.0. Update skills/l9-issue-remediation/agents/meta.yaml short_description only if the 1.7.0 contract changes the displayed capability. Make self_test.py assert version: 1.7.0. Add a load-path check that fails when the loaded SKILL.md version is not 1.7.0. Keep the attached Claude copy and the home projection out of the live contract until projection regenerates them in T14.",
+      "files": [
+        "skills/l9-issue-remediation/SKILL.md",
+        "commands/issues.md",
+        "commands/_archived/l9-issue-remediation.md",
+        "skills/AUTONOMY_MANIFEST.yaml",
+        "skills/l9-issue-remediation/agents/meta.yaml",
+        "skills/l9-issue-remediation/scripts/self_test.py"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": [],
+      "operation": "Replace",
+      "anchor": "SKILL.md version 1.7.0 and stale-pack refusal",
+      "layer": "docs",
+      "leverage_rank": 1,
+      "shared_root_cause": "attached and projected copies still load the 1.3.0 pack while the live contract is 1.6.0",
+      "acceptance": "version is 1.7.0, load instructions refuse a SKILL.md whose version does not match the contract, and self_test.py asserts version: 1.7.0",
+      "validation": [
+        "python3 skills/l9-issue-remediation/scripts/self_test.py"
+      ]
+    },
+    {
+      "id": "T2",
+      "task": "Persist the full redacted issue body and classify, extract candidates, and detect architecture evidence from that body. In issue_ingest.py _normalize, keep body_excerpt as body[:800] for display, and add body_redacted holding the full redact_secrets result. Classification, candidate extraction, standing-surface detection, severity raise, architecture-hold detection, and finding-unit split read body_redacted when present, then body, then body_excerpt. Preserve hexadecimal revisions through secret_redact.redact_secrets. On the saved #218 body of 1023 characters, the Scope section and the sentence that records Master CTO decision M-ANS-MEM-02, leave the entity held, and make no change in the current Topology lane, sit past character 800 and become visible to classification. On the saved #220 body of 1355 characters, the M-1, M-2, and M-3 table rows past the excerpt remain available to the finding-unit split. On the saved #219 body of 65470 characters, candidate extraction reads the full redacted body. Do not store an unredacted body. Do not change ops/graphiti/hydration/redaction.py.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/issue_ingest.py",
+        "skills/l9-issue-remediation/scripts/ownership.py",
+        "skills/l9-issue-remediation/scripts/secret_redact.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": ["T1"],
+      "operation": "Replace",
+      "anchor": "issue_ingest.py full redacted body",
+      "layer": "control_plane",
+      "leverage_rank": 2,
+      "shared_root_cause": "ingest keeps only an 800-character excerpt, so a recorded decision past that cutoff is invisible to classification",
+      "acceptance": "normalized issues carry the full redacted body, classification reads that body when present, and the #218 Scope decision past character 800 is visible",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T3",
+      "task": "Bind verification records to the inspected tip SHA, observed facts, and existing inspected paths, and reject an agent-supplied source class as proof. Add bind_verification in ownership.py and call it from apply_verification and from converge_run.py before classify_after_verification. A usable verification record names the issue, carries tip_sha or default_branch_sha equal to the inspected default-branch tip, carries a nonempty observed object of facts read from the inspected paths, and lists inspected_paths that exist at that tip. Refuse a record that omits the tip, omits observed facts, names a missing path, or names a path that does not exist. owning_source_class alone does not prove CODEBASE. The saved #185 and #186 records inspect src/repository_model.ts with owning_source_class source and verdict unresolved; those paths are not evidence for the standing registry body, so the bound record does not reclassify a standing surface as CODEBASE. The saved #218 record inspects src/repository_model.ts and src/extractors/codeowners.ts. The saved #220 record inspects src/extractors/structured.ts and src/mutation_policy.ts. The saved #219 record inspects src/archive_execution.ts and src/archives.ts. Keep the current verdict set: exists, already-fixed, unresolved, duplicate, superseded, not-reproducible, and does-not-exist. An unbound record stays unverified and does not authorize patch, close, or architecture hold derivation.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/ownership.py",
+        "skills/l9-issue-remediation/scripts/converge_run.py",
+        "skills/l9-issue-remediation/references/issue-verify.md"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T2"],
+      "operation": "Replace",
+      "anchor": "verification record tip binding",
+      "layer": "control_plane",
+      "leverage_rank": 3,
+      "shared_root_cause": "verification records are unbound agent claims, including unrelated inspected paths on standing surfaces",
+      "acceptance": "a verification record without tip SHA, observed facts, or existing inspected paths is refused, and owning_source_class alone does not prove CODEBASE",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T4",
+      "task": "Derive architecture holds and contract_holds from verified policy, invariant, decision, and make-no-change evidence, and write architecture_reason. Do not treat an agent-supplied architecture true flag as the hold gate. After a bound verification, derive_holds reads the full redacted body, comments, and observed facts. An architecture hold is present when verified evidence cites a policy, invariant, recorded decision, or make-no-change instruction that leaves the entity held or forbids the current repair. Write architecture_reason with the cited identifier and the inspected paths. For saved #218, derive the hold from invariant owner_ids_are_never_promoted, from CODEOWNERS remaining declared evidence under ADR-082, and from M-ANS-MEM-02 leave the entity held and make no change in the current Topology lane. Return ask_human for that architecture hold and do not return patch. A contract hold is present when exists describes required contract behavior rather than an unfixed defect. Write contract_holds with the cited decision or invariant. For saved #220 unit M-1, DEC-RC-093 skips [project.optional-dependencies] in src/extractors/structured.ts, so that unit returns leave_contract when the skip is the required contract behavior. For saved #220 unit M-2, src/mutation_policy.ts hard-skips .l9/, so that unit returns leave_contract when the skip is the required contract behavior. Unit M-3 stays a separate finding unit and receives its own hold or defect verdict from its own evidence. An agent architecture flag may confirm a derived hold and cannot create one. Architecture approval stays human. Do not implement the held architecture.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/ownership.py",
+        "skills/l9-issue-remediation/scripts/converge_action.py",
+        "skills/l9-issue-remediation/scripts/converge_run.py",
+        "skills/l9-issue-remediation/references/ownership-boundary.md",
+        "skills/l9-issue-remediation/references/human-blocker-mcq.md"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T3"],
+      "operation": "Replace",
+      "anchor": "architecture hold and contract_holds derivation",
+      "layer": "control_plane",
+      "leverage_rank": 4,
+      "shared_root_cause": "architecture is an agent-supplied flag, and exists treats a required contract behavior as an unfixed bug",
+      "acceptance": "a policy hold or required invariant returns ask_human or leave_contract with architecture_reason, and does not return patch, even when the agent omits the architecture flag",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T5",
+      "task": "Split an issue that names independent defects into finding units, each with its own verdict, ownership, and next action. Add split_finding_units in converge_run.py and call it after bound verification and before next_action. Split only when the body names independent defect ids or table rows with distinct evidence. Saved #220 names M-1, M-2, and M-3 in one table, each with its own defect, evidence, and blocked questions, so the split yields three units. M-1 evidence is Intelligence pyproject.toml optional-dependencies versus the package.dependency claims. M-2 evidence is .l9/bindings.yaml carrying zero claims. M-3 evidence is the open T-5 D1, D2, and D3 predicate inventory. Each unit carries unit_id, parent issue id, verdict, ownership, architecture_reason or contract_holds when derived, and next_action. Do not split one defect that uses several labels. The parent issue stays open until every unit is resolved, held, or left as a contract hold. Cluster membership stays on the parent issue id. The cluster next_action prefers patch, then ask_human, then leave_contract, then the remaining drained actions, so one held unit does not hide an automatable sibling unit.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/converge_run.py",
+        "skills/l9-issue-remediation/scripts/ownership.py",
+        "skills/l9-issue-remediation/scripts/converge_action.py"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T4"],
+      "operation": "Create",
+      "anchor": "finding unit split for independent defects",
+      "layer": "control_plane",
+      "leverage_rank": 5,
+      "shared_root_cause": "one GitHub issue with several named defects receives one verdict and one next action",
+      "acceptance": "an issue body that names independent defect ids yields one unit per id, saved #220 yields units M-1, M-2, and M-3, and the issue stays open until every unit is resolved or held",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T6",
+      "task": "Mark architecture and contract holds non-automatable, and treat ask_human, leave_standing, leave_ci, and leave_contract as drained. In cluster_rank.py _cluster_ownership, a member with a derived architecture hold or a nonempty contract_holds sets automatable false even when ownership is CODEBASE. The saved run left #218 and #220 as CODEBASE with automatable true after next_action became ask_human; after this repair those clusters are non-automatable. In converge_action.py next_action, return ask_human when a derived architecture hold is present, return leave_contract when contract_holds is nonempty and no architecture hold requires a human letter, return leave_standing for a standing surface, and return leave_ci for CI_PIPELINE. In converge_complete, treat ask_human, leave_standing, leave_ci, and leave_contract as drained for that cluster or unit. A held cluster does not become INCOMPLETE_CONVERGE merely because it was not patched. An automatable patch unit remains subject to the completeness check in T7. Standing surfaces #185, #186, and #219 stay non-automatable and stay open.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/cluster_rank.py",
+        "skills/l9-issue-remediation/scripts/converge_action.py",
+        "skills/l9-issue-remediation/scripts/converge_run.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": ["T4", "T5"],
+      "operation": "Replace",
+      "anchor": "architecture hold cluster ownership",
+      "layer": "control_plane",
+      "leverage_rank": 6,
+      "shared_root_cause": "an architecture hold stays CODEBASE and automatable after next_action becomes ask_human",
+      "acceptance": "an architecture or contract hold sets automatable false and completeness treats ask_human, leave_standing, leave_ci, and leave_contract as drained",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T7",
+      "task": "Require completeness on a mutation Converge unless dry-run is explicit, and mark an unpatched automatable patch incomplete. In converge_run.py main, stop treating a plan without --apply or --require-complete as a dry run. Set dry_run true only when --dry-run is present or intent is diagnose. A mutation Converge without explicit dry-run calls converge_complete with dry_run false. The saved meta-injector run reported completeness REPORT_ALLOWED and complete true with mutated false; a later mutation Converge of the same shape checks completeness. An automatable exists unit whose next_action is patch and whose recorded actions contain no close, commit, or landed PR returns INCOMPLETE_CONVERGE with exit code 2. An automatable already-fixed unit whose next_action is close and that was not closed also returns INCOMPLETE_CONVERGE. Explicit --dry-run still returns REPORT_ALLOWED. Diagnose still returns REPORT_ALLOWED. --apply still closes only when next_action is close and evidence plus confirmation were supplied, and --apply still does not patch. After --apply, recompute completeness with dry_run false.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/converge_run.py",
+        "skills/l9-issue-remediation/scripts/converge_action.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": ["T6"],
+      "operation": "Replace",
+      "anchor": "mutation Converge completeness",
+      "layer": "control_plane",
+      "leverage_rank": 7,
+      "shared_root_cause": "a plan without apply or require-complete is treated as a dry run and reports REPORT_ALLOWED",
+      "acceptance": "a mutation Converge without explicit dry-run checks completeness, and an automatable patch with no close, commit, or landed PR is INCOMPLETE_CONVERGE",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T8",
+      "task": "Record only counted nightly findings, exclude advisory lint notes, and keep credential-like candidates without secret values. In ownership.py candidate_findings, keep a finding only when the nightly tracker names it as counted. Omit a rule whose name starts with lint/. Omit advisory tool rows that the tracker reports and never counts, including biome advisory notes. The saved #219 body produced 409 candidate findings, of which 327 were advisory lint/ notes and 82 were counted-like findings; after this repair the candidate list keeps the counted findings and omits the 327 lint/ notes. Keep CodeQL rules such as js/insecure-temporary-file when they are counted. Keep credential-like candidates, including generic-api-key, l9-private-key-header, and l9-postgres-url-password, as rule, path, and alert_id only. Do not copy a secret value, token, or credential string into the candidate record. The tracker stays standing, stays open, and stays non-automatable. Do not open GitHub issues from candidate findings and do not patch from the standing tracker.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/ownership.py",
+        "skills/l9-issue-remediation/scripts/converge_run.py"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T2"],
+      "operation": "Replace",
+      "anchor": "counted nightly candidate findings",
+      "layer": "control_plane",
+      "leverage_rank": 8,
+      "shared_root_cause": "candidate extraction records advisory lint notes together with counted findings",
+      "acceptance": "advisory lint notes are omitted, counted findings remain candidates, credential-like candidates carry no secret values, and the tracker stays standing",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T9",
+      "task": "Raise severity from verified blocking impact and rank ask_human and patch clusters ahead of standing surfaces. In raise_verified_severity, raise a low severity only when bound verification observed facts show blocking impact, such as a held publication, a blocked witness answer confirmed by inspection, or a blocked activation. Do not raise severity from the table header Questions it blocks alone. The saved #220 row became high because the body contains blocks; after this repair that phrase without verified blocking impact leaves the prior severity, and verified blocked witness impact raises it. The saved #218 row stayed low; a verified held publication raises it. Standing surfaces stay at their current severity. In cluster_rank.py cluster_issues, rank critical severity and credential exposure first, then ask_human and patch clusters, then other non-standing clusters, then standing surfaces. A standing registry or nightly tracker does not rank ahead of a held defect or an automatable patch. Keep stable cluster ids.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/ownership.py",
+        "skills/l9-issue-remediation/scripts/cluster_rank.py"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T6", "T8"],
+      "operation": "Replace",
+      "anchor": "verified blocking impact severity and rank",
+      "layer": "control_plane",
+      "leverage_rank": 9,
+      "shared_root_cause": "severity rises only for a narrow phrase set, and standing surfaces can rank ahead of held defects",
+      "acceptance": "held publication or blocked witness impact raises severity, a bare blocks phrase without verified impact does not, and standing clusters rank after ask_human and patch clusters",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T10",
+      "task": "Treat a workflow path as location evidence unless the repair itself must edit workflow files. Keep _requires_ci_edit true only when verification sets repair_requires_workflow_edit or repair_requires_ci_edit, or when repair_target names .github/workflows or a CI edit phrase such as branch protection, required check, action pin, runner, permissions, or secrets wiring. A body or inspected path that mentions .github/workflows, a workflow run invocation, or GitHub Actions stays location evidence. Saved #220 unit M-3 names workflow run invocation claims; that mention does not classify the unit as CI_PIPELINE unless the repair must edit workflow files. A repair that only reads workflow files stays CODEBASE when the defect is in source, tests, pins, or scripts. A repair that must edit .github/workflows stays CI_PIPELINE and non-automatable. Never edit .github/workflows during this repair or during a later Converge.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/ownership.py",
+        "skills/l9-issue-remediation/references/ownership-boundary.md"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": ["T3"],
+      "operation": "Replace",
+      "anchor": "workflow read versus workflow edit classification",
+      "layer": "control_plane",
+      "leverage_rank": 10,
+      "shared_root_cause": "a workflow path in the body can classify a source repair as CI_PIPELINE",
+      "acceptance": "a repair that only reads workflow files stays CODEBASE, and a repair that must edit workflow files stays CI_PIPELINE",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T11",
+      "task": "Record the observation owner when a body names another repository plan, report, or rule without a linked issue id. In issue_ingest.py, extract Quantum-L9 repository names that appear as owner/repo, as a repository slug in a plan, report, or rule citation, or as a GitHub blob URL, and store them on observation_owners. Do not fetch a missing issue for an observation owner. Keep linked_issues limited to owner/repo#number and GitHub issue URLs. Keep unresolved_refs for shorthand such as CG#1716, CEG#742, Cursor-Governance#1848, CG#1855, and CG#1623 on saved #185. Saved #218 names l9-constellation-topology in the Topology v4.1.1 publication plan, so that repository is an observation owner. Saved #220 names the L3-CI-CONST REPORT in l9-constellation-topology, so that repository is an observation owner. In cluster_rank.py, copy observation_owners onto the cluster and do not union issues merely because they share an observation owner. Update references/cross-repo-routing.md so observation owners are recorded and are not treated as mutation owners unless the existing ownership evidence also names that repository as the defect owner.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/issue_ingest.py",
+        "skills/l9-issue-remediation/scripts/cluster_rank.py",
+        "skills/l9-issue-remediation/references/cross-repo-routing.md"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T2"],
+      "operation": "Replace",
+      "anchor": "observation owner recording",
+      "layer": "control_plane",
+      "leverage_rank": 11,
+      "shared_root_cause": "cross-repo routing runs only when a linked issue id is present",
+      "acceptance": "a body that names another Quantum-L9 repository plan, report, or rule records that repository as an observation owner without fetching a missing issue",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T12",
+      "task": "Skip comments on leave-standing surfaces, keep comments for classified held closed or patched issues, and allow a structured evidence block. Update breadcrumb law so a leave_standing issue is reported and is not commented unless this run closed it. The saved run commented on #185, #186, and #219; after this repair those standing surfaces receive no remediator comment. Keep comments for classified, held, closed, or patched issues, including architecture holds and contract holds. In post_issue_comment.py, accept an optional --evidence-json object with tip_sha, inspected_paths, observed, architecture_reason, contract_holds, and citations. Render that object as a structured evidence block in the comment. Redact secret values before posting. Keep the existing --evidence string. Keep idempotent duplicate detection. Allow the punctuation required by paths, SHAs, and citations, and continue to refuse control characters, angle brackets, and bare mentions. A retry does not post a second identical breadcrumb. Update references/unblock-breadcrumb.md to the standing-surface skip and the structured evidence block. Do not post live comments during this repair.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/post_issue_comment.py",
+        "skills/l9-issue-remediation/scripts/converge_run.py",
+        "skills/l9-issue-remediation/references/unblock-breadcrumb.md",
+        "skills/l9-issue-remediation/SKILL.md"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T6", "T7"],
+      "operation": "Replace",
+      "anchor": "standing-surface comment skip and structured evidence",
+      "layer": "control_plane",
+      "leverage_rank": 12,
+      "shared_root_cause": "breadcrumb law comments every touched cluster issue, including advisory registries, and comment fields cannot carry a small evidence block",
+      "acceptance": "leave-standing issues are reported without a comment unless closed, and a comment can carry tip SHA, inspected paths, observed facts, and contract citations",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T13",
+      "task": "Require the memory write receipt at closeout and record namespace_used from that receipt. In converge_run.py memory_breadcrumb, emit the planned namespace and mark namespace_used as pending until the write receipt exists. Closeout names l9-memory write as the shell form of the agent lane, and names memory.write_agent as the MCP form. Require the write receipt before recording closeout as written. Copy namespace_used from the receipt namespace, not from the planned namespace. The saved run recorded namespace_used cursor-governance from the planned session namespace; after this repair the recorded namespace is the receipt namespace. When the write is authorized for the owning repository, the receipt namespace is that owning repository. Otherwise the receipt namespace is the session namespace. A failed memory write is reported, still allows issue comments, and does not rewrite a verified resolution as unresolved. A missing receipt leaves memory closeout unwritten and reports the missing receipt. Update references/unblock-breadcrumb.md to require the receipt. Do not write provider memory directly.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/converge_run.py",
+        "skills/l9-issue-remediation/references/unblock-breadcrumb.md",
+        "skills/l9-issue-remediation/SKILL.md"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T12"],
+      "operation": "Replace",
+      "anchor": "memory write receipt namespace",
+      "layer": "memory",
+      "leverage_rank": 13,
+      "shared_root_cause": "the runner emits a planned namespace and does not bind closeout to the write receipt",
+      "acceptance": "closeout names l9-memory write as the shell form of the agent lane, requires the write receipt, and records namespace_used from that receipt",
+      "validation": [
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T14",
+      "task": "Update skill references, registries, Claude projection, and the additive AGENTS.md fragment. Update references/issue-verify.md, references/ownership-boundary.md, references/human-blocker-mcq.md, references/finding-classifier.md, references/convergence-loop.md, references/validation-checklist.md, references/diagnose-workflow.md, references/fix-engine.md, references/cross-repo-routing.md, and references/unblock-breadcrumb.md so they describe full-body classification, bound verification, derived architecture holds, contract holds, finding units, non-automatable holds, mutation completeness, counted nightly candidates, standing-surface comment skip, structured evidence, observation owners, workflow-read classification, verified severity, and memory write receipts. Keep recommended A first in human-blocker-mcq.md. Append a named AGENTS.md fragment for the 1.7.0 meta-injector lesson repairs and leave historical paragraphs unchanged. Regenerate ops/generated/skill-registry.json and environment/agents/adapters/claude-code/generated/skill-registry.json. Refresh the Claude projection and re-attest environment/agents/adapters/claude-code/baseline/claude-projection-baseline.json when the projection changes. The projected Claude SKILL.md version is 1.7.0. Probe whether that destination resolves under the execution worktree or the user skill directory, and fail the wiring check if the projected version is not 1.7.0.",
+      "files": [
+        "skills/l9-issue-remediation/references/",
+        "skills/l9-issue-remediation/SKILL.md",
+        "AGENTS.md",
+        "ops/generated/skill-registry.json",
+        "environment/agents/adapters/claude-code/generated/skill-registry.json",
+        "environment/agents/adapters/claude-code/baseline/claude-projection-baseline.json"
+      ],
+      "effort": "L",
+      "risk": "medium",
+      "dependencies": ["T1", "T9", "T10", "T11", "T13"],
+      "operation": "Replace",
+      "anchor": "skill references and enforcing surfaces",
+      "layer": "docs",
+      "leverage_rank": 14,
+      "shared_root_cause": "invocation surfaces do not describe the meta-injector lesson repairs",
+      "acceptance": "references, registries, projection, and an additive AGENTS.md fragment describe the 1.7.0 contract",
+      "validation": [
+        "python3 skills/l9-issue-remediation/scripts/self_test.py"
+      ]
+    },
+    {
+      "id": "T15",
+      "task": "Add behavioral tests for every lesson repair, then run tests and lint. Extend skills/l9-issue-remediation/scripts/self_test.py and tests/skills/l9_issue_remediation/test_issue_remediation_behavior.py. Cover stale-pack refusal for a version other than 1.7.0. Cover full redacted body persistence and classification of the #218 Scope decision past character 800. Cover refusal of a verification record that lacks tip SHA, observed facts, or existing inspected paths, and cover owning_source_class alone failing to prove CODEBASE. Cover derived architecture hold for #218 without an agent architecture flag, and derived contract hold for required skip behavior. Cover finding units M-1, M-2, and M-3 on one issue. Cover automatable false for architecture and contract holds, and drained completeness for ask_human, leave_standing, leave_ci, and leave_contract. Cover mutation completeness without explicit dry-run, and INCOMPLETE_CONVERGE for an unpatched automatable patch. Cover omission of lint/ advisory notes, retention of counted findings, and credential-like candidates without secret values. Cover severity raise from verified blocking impact and standing clusters ranking after ask_human and patch clusters. Cover workflow-read staying CODEBASE and workflow-edit staying CI_PIPELINE. Cover observation owners without a linked issue id, and unresolved shorthand remaining unfetched. Cover skipped comments on leave-standing surfaces and a structured evidence block. Cover memory closeout requiring the write receipt and recording namespace_used from that receipt. Run python3 skills/l9-issue-remediation/scripts/self_test.py and python3 -m pytest tests/skills/l9_issue_remediation -q. Run changed-file hooks and locked ruff from .pre-commit-config.yaml. Format Python with ruff.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/self_test.py",
+        "tests/skills/l9_issue_remediation/test_issue_remediation_behavior.py"
+      ],
+      "effort": "L",
+      "risk": "medium",
+      "dependencies": ["T14"],
+      "operation": "Replace",
+      "anchor": "self_test.py and tests/skills/l9_issue_remediation",
+      "layer": "assurance",
+      "leverage_rank": 15,
+      "shared_root_cause": "current tests do not lock the meta-injector lesson repairs",
+      "acceptance": "self_test.py and pytest pass, including the new lesson cases, and changed-file hooks plus locked ruff pass",
+      "validation": [
+        "python3 skills/l9-issue-remediation/scripts/self_test.py",
+        "python3 -m pytest tests/skills/l9_issue_remediation -q"
+      ]
+    },
+    {
+      "id": "T16",
+      "task": "Qualify saved l9-meta-injector evidence and saved l9-repo-template evidence through the runner without mutating GitHub. If the saved meta-injector artifacts under .l9/issue-converge-meta-injector are gitignored, copy issues, verification, and issue bodies into tests/skills/l9_issue_remediation fixtures before qualification. Run converge_run.py on the saved meta-injector issues and verification with explicit dry-run so qualification stays read-only. Expect #218 to hold as ask_human without an agent architecture flag, with architecture_reason citing the held-entity decision, and with automatable false. Expect #220 to split into M-1, M-2, and M-3, with contract holds returning leave_contract where the skip is required contract behavior, and with automatable false for held units. Expect #185, #186, and #219 to stay leave_standing, non-automatable, and open. Expect #219 candidates to omit lint/ notes and keep counted findings. Expect standing surfaces to receive no comment plan. Expect no GitHub mutation. Then qualify saved l9-repo-template evidence through cluster_rank.py and expect #82, #83, and #305 to stay in separate clusters, with standing surfaces non-automatable. Record the qualification output beside the fixtures or under the worktree qualification directory. Do not close, comment, or reopen live issues.",
+      "files": [
+        "skills/l9-issue-remediation/scripts/converge_run.py",
+        "skills/l9-issue-remediation/scripts/cluster_rank.py",
+        "tests/skills/l9_issue_remediation/"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T15"],
+      "operation": "Wrap",
+      "anchor": "read-only qualification of saved Converge evidence",
+      "layer": "assurance",
+      "leverage_rank": 16,
+      "acceptance": "meta-injector qualification holds #218 and #220 without an agent architecture flag, keeps standing surfaces open, records only counted nightly findings, and leaves GitHub issues unmutated",
+      "validation": [
+        "python3 skills/l9-issue-remediation/scripts/converge_run.py",
+        "python3 skills/l9-issue-remediation/scripts/cluster_rank.py"
+      ]
+    },
+    {
+      "id": "T17",
+      "task": "Scoped-commit authored paths, authorize L4 release, publish against the PR 2088 branch, and show the opened PR URL. Stage only the authored repair paths and the plan artifacts with pathspecs. Commit on agent/cursor/issue-remediation-lessons. Run l4_local.py authorize-release after the commit. Publish with PR_BASE=origin/agent/cursor/issue-remediation-lessons PR_REMEDIATE=0 make pr. Set L9_TASK_BASE_AUTHORIZED only if the gate requires an authorized non-main base. Do not use raw git push, gh pr create, make push, or MCP pull-request creation. Do not merge. Do not mix the change into feat/l9-feedback-gateway. The finish report shows the opened PR URL. Without that URL the Build is incomplete.",
+      "files": [
+        "skills/l9-issue-remediation/SKILL.md",
+        "docs/plans/issue_meta_injector_lessons_7c4e91b2.plan.md",
+        "docs/plans/issue_meta_injector_lessons_7c4e91b2.plan.json",
+        "docs/plans/issue_meta_injector_lessons_7c4e91b2.gar-decision.json",
+        "docs/plans/issue_meta_injector_lessons_7c4e91b2.gar-run.json",
+        "docs/plans/issue_meta_injector_lessons_7c4e91b2.section-receipt.json"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": ["T16"],
+      "operation": "Wrap",
+      "anchor": "publication finish path",
+      "layer": "ops",
+      "leverage_rank": 17,
+      "acceptance": "publication succeeds and the finish report shows the opened PR URL",
+      "validation": [
+        "PR_REMEDIATE=0 make pr"
+      ]
+    }
+  ],
+  "critical_path": ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12", "T13", "T14", "T15", "T16", "T17"],
+  "milestones": [
+    {
+      "id": "M1",
+      "outcome": "full body, bound verification, architecture holds, contract holds, finding units, non-automatable holds, and mutation completeness enforce the lesson contract",
+      "unlocks": "candidate, ranking, routing, comment, and memory closeout repairs"
+    },
+    {
+      "id": "M2",
+      "outcome": "counted candidates, severity ranking, workflow-read classification, observation owners, standing comments, and memory receipts enforce the closeout contract",
+      "unlocks": "surface alignment and behavioral tests"
+    },
+    {
+      "id": "M3",
+      "outcome": "behavioral suites pass and read-only qualification records the required evidence",
+      "unlocks": "publication of the meta-injector lessons repair"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "after": "M1",
+      "evidence_required": "a policy hold returns ask_human or leave_contract without an agent architecture flag, and a mutation Converge without explicit dry-run checks completeness",
+      "no_go_action": "stop and repair the module that still encodes the lesson gap"
+    },
+    {
+      "id": "C2",
+      "after": "M2",
+      "evidence_required": "advisory lint notes are omitted from candidates, standing surfaces are not commented, and memory closeout records the write receipt",
+      "no_go_action": "stop and repair the closeout module that still encodes the lesson gap"
+    },
+    {
+      "id": "C3",
+      "after": "M3",
+      "evidence_required": "self_test.py and pytest pass, and qualification stays read-only",
+      "no_go_action": "block publication and keep issues unmutated"
+    }
+  ],
+  "doc_root_surface_impact": [
+    {
+      "surface": "AGENTS.md",
+      "action": "update",
+      "todo_ids": ["T14"],
+      "reason": "append a named fragment for the meta-injector Converge lesson repairs"
+    },
+    {
+      "surface": "CANONICAL_LAW.md",
+      "action": "n_a",
+      "reason": "this repair does not change constitutional law"
+    },
+    {
+      "surface": "TODO.md",
+      "action": "n_a",
+      "reason": "this repair does not own the Cursor-Governance task-queue file"
+    }
+  ],
+  "stress_test": {
+    "disconfirming_questions": [
+      "Can a policy hold still return patch when the agent omits the architecture flag?",
+      "Can a required invariant still be treated as an unfixed exists defect?",
+      "Can one issue with independent defect ids still receive one next action?",
+      "Can a mutation Converge still report complete without checking completeness?",
+      "Can advisory lint notes still enter candidate_findings?",
+      "Can a standing registry still receive a remediator comment?",
+      "Can classification still miss a recorded decision that sits past the first 800 characters?",
+      "Can owning_source_class alone still prove CODEBASE?",
+      "Can a bare blocks phrase still raise severity without verified blocking impact?",
+      "Can a workflow read still classify a source repair as CI_PIPELINE?",
+      "Can memory closeout still record a planned namespace without the write receipt?"
+    ],
+    "assumed_false_ifs": [
+      "qualification mutates GitHub issues or pull requests",
+      "the repair is mixed into feat/l9-feedback-gateway",
+      "a task-queue-only pull request is opened on another repository",
+      "nightly candidate findings open new GitHub issues or become an automatic patch queue",
+      "architecture approval is taken by the agent without a human letter",
+      "the repair implements the held meta-injector architecture"
+    ],
+    "blast_radius": "a partial repair leaves the next Converge run patching contract holds, treating architecture as an agent flag, and reporting a mutation run complete without draining the automatable queue",
+    "rollback": "revert the lessons branch to PR 2088 head ef198565494653d09974d05f51f643258cdd7d3f; leave GitHub issues unchanged"
+  },
+  "leverage": {
+    "ranked_todo_ids": ["T4", "T3", "T5", "T6", "T7", "T2", "T8", "T12", "T9", "T1", "T10", "T11", "T13", "T14", "T15", "T16", "T17"],
+    "shared_causes": [
+      "architecture holds depend on an agent-supplied flag",
+      "exists treats required contract behavior as an unfixed bug",
+      "verification records are unbound agent claims",
+      "one issue with several defects receives one next action",
+      "mutation completeness defaults to report mode",
+      "classification reads an 800-character excerpt"
+    ],
+    "deletions_or_consolidations": [
+      "stop treating an agent architecture flag as the only hold gate",
+      "stop recording advisory lint notes as counted nightly candidates",
+      "stop commenting on leave-standing registries"
+    ]
+  },
+  "risks": [
+    {
+      "risk": "contract_holds could hide a real defect that only looks like policy",
+      "mitigation": "require cited policy, invariant, decision, or make-no-change evidence bound to inspected paths at the tip"
+    },
+    {
+      "risk": "finding-unit splits could fragment one defect that uses several labels",
+      "mitigation": "split only when the body names independent defect ids or table rows with distinct evidence"
+    },
+    {
+      "risk": "stricter verification binding could refuse a valid exists record",
+      "mitigation": "require tip SHA, observed facts, and existing paths while keeping the current verdict set"
+    },
+    {
+      "risk": "AGENTS.md is additive-only",
+      "mitigation": "append a named fragment beside the existing issue fragments and leave historical paragraphs unchanged"
+    },
+    {
+      "risk": "full-body persistence could retain a secret that the excerpt previously dropped",
+      "mitigation": "store only the redact_secrets result and keep credential-like nightly candidates free of secret values"
+    }
+  ],
+  "unknowns": [
+    {
+      "id": "U1",
+      "question": "Does the projected Claude skill destination resolve under the execution worktree or the user skill directory?",
+      "decision_effect": "wiring reads the projected SKILL.md and fails if version is not 1.7.0",
+      "resolution": "probe"
+    },
+    {
+      "id": "U2",
+      "question": "Will publication against the PR 2088 branch require an authorized non-main base?",
+      "decision_effect": "set L9_TASK_BASE_AUTHORIZED only if the gate requires it",
+      "resolution": "probe"
+    },
+    {
+      "id": "U3",
+      "question": "Are the saved l9-meta-injector run artifacts still present under the gitignored qualification directory?",
+      "decision_effect": "copy the saved evidence into test fixtures before read-only qualification",
+      "resolution": "probe"
+    }
+  ],
+  "final_validation": [
+    {
+      "id": "V1",
+      "command": "python3 skills/l9-issue-remediation/scripts/self_test.py",
+      "pass_criteria": "PASS: l9-issue-remediation self_test",
+      "status": "pending"
+    },
+    {
+      "id": "V2",
+      "command": "python3 -m pytest tests/skills/l9_issue_remediation -q",
+      "pass_criteria": "pytest exits 0 including the lesson cases",
+      "status": "pending"
+    },
+    {
+      "id": "V3",
+      "command": "python3 skills/l9-issue-remediation/scripts/converge_run.py",
+      "pass_criteria": "saved l9-meta-injector evidence holds #218 and #220 without an agent architecture flag, keeps standing surfaces non-automatable, and records only counted nightly findings",
+      "status": "pending"
+    },
+    {
+      "id": "V4",
+      "command": "python3 skills/l9-issue-remediation/scripts/cluster_rank.py",
+      "pass_criteria": "saved l9-repo-template evidence keeps #82 #83 and #305 in separate clusters and keeps standing surfaces non-automatable",
+      "status": "pending"
+    },
+    {
+      "id": "V5",
+      "command": ".pre-commit-config.yaml",
+      "pass_criteria": "changed-file hooks and locked ruff pass on the repair changeset",
+      "status": "pending"
+    },
+    {
+      "id": "V6",
+      "command": "PR_REMEDIATE=0 make pr",
+      "pass_criteria": "publication succeeds and the finish report shows the opened PR URL",
+      "status": "pending"
+    }
+  ],
+  "convergence": {
+    "status": "partial",
+    "remaining_unknown_ids": ["U1", "U2", "U3"],
+    "next_skill": "l9-plan-simple",
+    "stop_reason": "plan admitted for Build; implementation and qualification have not run"
+  },
+  "gmp_handoff": {
+    "may_modify": [
+      "skills/l9-issue-remediation/",
+      "commands/issues.md",
+      "commands/_archived/l9-issue-remediation.md",
+      "skills/AUTONOMY_MANIFEST.yaml",
+      "AGENTS.md",
+      "ops/generated/skill-registry.json",
+      "environment/agents/adapters/claude-code/generated/skill-registry.json",
+      "environment/agents/adapters/claude-code/baseline/claude-projection-baseline.json",
+      "tests/skills/l9_issue_remediation/",
+      "docs/plans/issue_meta_injector_lessons_7c4e91b2.plan.md",
+      "docs/plans/issue_meta_injector_lessons_7c4e91b2.plan.json",
+      "docs/plans/issue_meta_injector_lessons_7c4e91b2.gar-decision.json",
+      "docs/plans/issue_meta_injector_lessons_7c4e91b2.gar-run.json",
+      "docs/plans/issue_meta_injector_lessons_7c4e91b2.section-receipt.json"
+    ],
+    "must_not_modify": [
+      ".github/workflows/",
+      "environment/program-execution/",
+      "CANONICAL_LAW.md",
+      "ops/graphiti/hydration/redaction.py"
+    ],
+    "preserved_contracts": [
+      "architecture approval",
+      "recommended-A human questions",
+      "three-cycle cap",
+      "verify-before-trust",
+      "ban on editing .github/workflows",
+      "issue skill never merges",
+      "standing surfaces stay non-automatable",
+      "open PR is not closure",
+      "nightly findings stay candidates"
+    ],
+    "validation_commands": [
+      "python3 skills/l9-issue-remediation/scripts/self_test.py",
+      "python3 -m pytest tests/skills/l9_issue_remediation -q",
+      ".pre-commit-config.yaml"
+    ]
+  },
+  "depth": "deep",
+  "checklist": [
+    "stale-pack refusal",
+    "full redacted body",
+    "bound verification records",
+    "architecture holds and contract holds",
+    "finding units",
+    "non-automatable holds",
+    "mutation completeness",
+    "counted nightly candidates",
+    "severity and standing rank",
+    "workflow-read classification",
+    "observation owners",
+    "standing comments and structured evidence",
+    "memory write receipt",
+    "read-only qualification"
+  ],
+  "estimate": "1 Build",
+  "owner": "igor_beylin",
+  "execution_envelope": {
+    "network": {
+      "mode": "named_services_only",
+      "allowed_services": ["github.com", "api.github.com"]
+    },
+    "secrets": {
+      "access": "runtime_injected_only"
+    }
+  },
+  "complexity": {
+    "architectural_boundaries_crossed": [
+      "issue remediation skill pack",
+      "AGENTS.md additive fragment",
+      "generated skill registries"
+    ],
+    "external_systems_touched": ["GitHub Issues API", "GitHub Pull Requests API"],
+    "migration_required": false
+  }
+}

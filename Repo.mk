@@ -283,6 +283,10 @@ REPO_TEST_FAST_PATHS += tests/skills/l9_coding_agent
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_cited_commits.py
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_threads_cited_commits.py
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_live_origin.py
+# The rest of tests/skills/l9_pr_remediation (transport, protocol, Sonar revision
+# binding) ran in no required pull-request check. Literal directory; the pinned
+# baseline shrinks.
+REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation
 # MAIN-RED (2026-12-08): the PEC-HOST-PUBLISH campaign-source tests (#1669) ran
 # in no required pull-request check. Literal file only; tests/governance/policy
 # stays on the pinned baseline.
@@ -301,6 +305,9 @@ REPO_TEST_FAST_PATHS += tests/ops/secrets
 # workflow test under tests/github_workflows, which no required pull-request check
 # collected; collect it here, never on the baseline.
 REPO_TEST_FAST_PATHS += tests/github_workflows/test_lint_test_nightly_concurrency.py
+# Issue remediation behavior tests ran in no required pull-request check.
+# Literal directory; never add the new file to the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/skills/l9_issue_remediation
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast

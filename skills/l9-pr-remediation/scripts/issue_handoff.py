@@ -9,9 +9,13 @@ launch the issue skill (that stays an agent Task).
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
+import os
 import subprocess
 import sys
+import time
+from pathlib import Path
 
 from protocol import HANDOFF_CLASSES, render_issue_body
 from protocol import validated_output as _validated_output
@@ -34,11 +38,66 @@ def _run_gh(argv: list[str]) -> str:
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
-        _fail(f"gh timed out after {GH_TIMEOUT_SEC}s: {exc}")
+        raise TimeoutError(f"gh timed out after {GH_TIMEOUT_SEC}s: {exc}") from exc
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout or "").strip()[-800:]
         _fail(f"gh exit {proc.returncode}: {err}")
     return proc.stdout.strip()
+
+
+def _matching_issue(repo: str, title: str, pr: int, head: str) -> dict | None:
+    raw = _run_gh(
+        [
+            "gh",
+            "issue",
+            "list",
+            "--repo",
+            repo,
+            "--state",
+            "all",
+            "--limit",
+            "1000",
+            "--json",
+            "number,title,url,state,body",
+        ]
+    )
+    try:
+        rows = json.loads(raw or "[]")
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(rows, list):
+        return None
+    marker = f"**pr:** #{pr}"
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        body = str(row.get("body") or "")
+        if str(row.get("title") or "") == title and marker in body and head in body:
+            return row
+    return None
+
+
+def _create_or_reconcile(repo: str, title: str, body: str, pr: int, head: str) -> tuple[str, bool]:
+    existing = _matching_issue(repo, title, pr, head)
+    if existing:
+        return str(existing.get("url") or ""), False
+    try:
+        url = _run_gh(["gh", "issue", "create", "--repo", repo, "--title", title, "--body", body])
+        return url, True
+    except TimeoutError:
+        reconciled = None
+        for _ in range(5):
+            time.sleep(1)
+            reconciled = _matching_issue(repo, title, pr, head)
+            if reconciled:
+                break
+        if reconciled:
+            return str(reconciled.get("url") or ""), False
+        url = _run_gh(["gh", "issue", "create", "--repo", repo, "--title", title, "--body", body])
+        again = _matching_issue(repo, title, pr, head)
+        if again:
+            return str(again.get("url") or url), True
+        return url, True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -51,6 +110,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--best-effort", required=True)
     parser.add_argument("--why", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--finding", default="")
+    parser.add_argument("--owner", default="")
     parser.add_argument(
         "--create",
         action="store_true",
@@ -63,6 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     if "/" not in args.repo:
         _fail("--repo must be owner/name")
 
+    output = _validated_output(args.output)
     body = render_issue_body(
         klass=args.klass,
         repo=args.repo,
@@ -71,6 +133,10 @@ def main(argv: list[str] | None = None) -> int:
         best_effort=args.best_effort,
         why=args.why,
     )
+    if args.finding:
+        body += f"- **finding:** {args.finding}\n"
+    if args.owner:
+        body += f"- **owner:** {args.owner}\n"
     title = f"{args.klass}: {args.title}"
     receipt = {
         "schema_version": "issue-handoff-1.0",
@@ -87,25 +153,25 @@ def main(argv: list[str] | None = None) -> int:
         "issue_number": None,
     }
     if args.create:
-        url = _run_gh(
-            [
-                "gh",
-                "issue",
-                "create",
-                "--repo",
-                args.repo,
-                "--title",
-                title,
-                "--body",
-                body,
-            ]
-        )
-        receipt["created"] = True
+        lock = Path(str(output) + ".lock")
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(lock), os.O_CREAT | os.O_RDWR)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            url, created = _create_or_reconcile(args.repo, title, body, args.pr, args.head)
+        except TimeoutError as exc:
+            _fail(str(exc))
+        finally:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
+                os.close(fd)
+        receipt["created"] = created
+        receipt["reconciled"] = not created
         receipt["issue_url"] = url
         if url.rstrip("/").split("/")[-1].isdigit():
             receipt["issue_number"] = int(url.rstrip("/").split("/")[-1])
 
-    output = _validated_output(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"handoff: {output} class={args.klass} created={receipt['created']}", flush=True)

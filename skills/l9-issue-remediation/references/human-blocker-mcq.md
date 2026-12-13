@@ -14,7 +14,13 @@ updated: 2026-08-29
 
 Converge does **not** pause between automatable issues. Drain the
 leverage-ranked queue until the next step is impossible without a human.
-Then stop, ask, and **resume the same queue** after the answer.
+Then stop, ask the recommended-A question in the same turn, and **resume
+the same queue** after the answer. HUMAN, architecture, and external
+leftovers use `next_action` value `ask_human`. A derived architecture hold
+also returns `ask_human`, even when the agent omits the architecture flag.
+A required contract hold returns `leave_contract` and does not ask for an
+architecture letter unless an architecture hold is also present. Keep
+recommended **A** first.
 
 ## When you may stop
 

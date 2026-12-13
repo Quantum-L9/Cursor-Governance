@@ -1,0 +1,13 @@
+{
+  "run_id": "gar-pr-remediation-skill-fix",
+  "governing_cause": "Existing l9-pr-remediation owners still encode lossy signal identity, unbound audit and fleet state, declared verification without execution binding, and duplicate observation.",
+  "intervention": "Repair the existing skill scripts, fleet owner, references, and native tests in place. Do not add a control plane, scheduler, receipt authority, or canonical semantic primitive.",
+  "evidence_paths": [
+    "docs/campaigns/12-12-26/PR Remediation Skill Fix/CORRECTED_DIRECTIVE.md",
+    "docs/campaigns/12-12-26/PR Remediation Skill Fix/Agent Instructions.md",
+    "docs/campaigns/12-12-26/PR Remediation Skill Fix/VALIDATION.md",
+    "skills/l9-pr-remediation/SKILL.md",
+    "ops/autonomy/pr_fleet.py",
+    "ops/config/merge-authority.json"
+  ]
+}

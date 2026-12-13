@@ -1,0 +1,18 @@
+{
+  "run_id": "gar-issue-converge-lessons",
+  "governing_cause": "The l9-repo-template Converge run closed already-fixed issues, and the next run still depends on hand-assembled steps, clusters related issues by link alone, and leaves confirmation, session reference, leftover gating, redaction, and severity unbound to each issue.",
+  "intervention": "Repair the existing skill modules in place and add one runner that applies verification, classifies, clusters by shared defect, chooses the next action, and reports completeness. Do not add a second skill, registry, state system, or global semantic primitive.",
+  "evidence_paths": [
+    "skills/l9-issue-remediation/SKILL.md",
+    "skills/l9-issue-remediation/scripts/ownership.py",
+    "skills/l9-issue-remediation/scripts/issue_ingest.py",
+    "skills/l9-issue-remediation/scripts/cluster_rank.py",
+    "skills/l9-issue-remediation/scripts/close_resolved_issue.py",
+    "skills/l9-issue-remediation/scripts/converge_action.py",
+    "skills/l9-issue-remediation/scripts/open_issues_gate.py",
+    "skills/l9-issue-remediation/scripts/secret_redact.py",
+    "skills/l9-issue-remediation/scripts/self_test.py",
+    "commands/issues.md",
+    "AGENTS.md"
+  ]
+}

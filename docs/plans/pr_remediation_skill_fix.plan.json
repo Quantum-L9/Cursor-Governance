@@ -1,0 +1,527 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "plan",
+  "title": "Repair l9-pr-remediation",
+  "objective": "Repair skills/l9-pr-remediation 5.12.0 and the existing owners that still enforce F-001 through F-019, then qualify the repair with native tests and a read-only shadow. Do not mutate live pull requests during qualification.",
+  "success_criteria": [
+    "V1: F-001 through F-019 dispositioned against repaired source, proved by T6 disposition and native tests.",
+    "V2: signal ledger keeps independent identities, proved by test_ingest_signals_rest.py.",
+    "V3: audit holds and fleet identity respect exact PRs, live heads, and retargets, proved by test_pr_fleet.py.",
+    "V4: verification and retry bind to candidate evidence, proved by test_protocol.py.",
+    "V5: review effects and issue handoff are live-bound and idempotent, proved by the reply-thread tests.",
+    "V6: skill, commands, and self-test agree, proved by self_test.py.",
+    "V7: required owner checks pass, proved by .pre-commit-config.yaml catalog validation.",
+    "V8: read-only shadow leaves held and documentation PRs unchanged."
+  ],
+  "scope": {
+    "in": [
+      "skills/l9-pr-remediation and the existing owners named by CORRECTED_DIRECTIVE.md",
+      "ops/autonomy/pr_fleet.py audit bind, hold, and fingerprint behavior",
+      "Native tests for P01 through P11 and the named skill and fleet suites",
+      "Generated skill registries through the existing generator",
+      "Read-only shadow of the current open pull-request cohort"
+    ],
+    "out": [
+      "skills/l9-issue-remediation implementation",
+      "Foundation admission merges",
+      "Program Execution core and admission",
+      "ops/config/merge-authority.json and merge-authority mode",
+      "Live pull-request mutation during qualification",
+      "Rewriting advisory PLAN_DOCUMENT.json as if it had been admitted",
+      "Mixing this work into feat/l9-feedback-gateway or feat/nonblocking-agent-execution"
+    ]
+  },
+  "pre_validation": [
+    {
+      "id": "P1",
+      "command_or_action": "Bind live skill authority to ~/.cursor-governance main 7234be316 skill 5.12.0",
+      "pass_criteria": "Live version is 5.12.0 and findings bind to SSOT source",
+      "status": "passed"
+    },
+    {
+      "id": "P2",
+      "command_or_action": "Read CORRECTED_DIRECTIVE.md, Agent Instructions.md, and VALIDATION.md",
+      "pass_criteria": "Execution contract and 19 finding IDs available",
+      "status": "passed"
+    },
+    {
+      "id": "P3",
+      "command_or_action": "Cite MEMORY_PREFETCH from .l9/memory/plan-prefetch.json",
+      "pass_criteria": "Receipt exists; SKIP disabled is recorded without invented hits",
+      "status": "passed"
+    },
+    {
+      "id": "P4",
+      "command_or_action": "Inspect ops/config/merge-authority.json",
+      "pass_criteria": "enforcement remains disabled and the file stays unchanged",
+      "status": "passed"
+    },
+    {
+      "id": "P5",
+      "command_or_action": "Bind current workspace branch and later execution start from origin/main",
+      "pass_criteria": "Repair does not land on feat/l9-feedback-gateway",
+      "status": "passed"
+    }
+  ],
+  "todos": [
+    {
+      "id": "T0",
+      "task": "Re-resolve the execution-base revision, skill version, merge-authority mode, and overlapping open PRs. Disposition F-001 through F-019 against that source. Leave held and documentation PRs unchanged. Record the issue-remediation reverse-handoff incompatibility.",
+      "files": [
+        "skills/l9-pr-remediation/SKILL.md",
+        "skills/l9-pr-remediation/scripts/protocol.py",
+        "skills/l9-pr-remediation/scripts/ingest_signals.py",
+        "ops/autonomy/pr_fleet.py",
+        "ops/autonomy/pr_board.py",
+        "ops/config/merge-authority.json",
+        ".pre-commit-config.yaml"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": [],
+      "leverage_rank": 1,
+      "layer": "assurance",
+      "shared_root_cause": "Unbound assumptions at repair start",
+      "acceptance": "A disposition ledger for F-001 through F-019 against the execution base; merge-authority.json unchanged; reverse handoff recorded.",
+      "validation": [
+        "python3 skills/l9-pr-remediation/scripts/self_test.py"
+      ]
+    },
+    {
+      "id": "T1",
+      "task": "Repair signal ingestion and normalization for F-001, F-002, F-003, F-004, F-005, F-006, and F-017. Flatten every paginated check-run page. Treat pending checks as wait evidence. Keep distinct findings that share a file and line. Give each finding a stable native identity. Bind scanner evidence to repository, pull request, and live head. Measure completeness against the final ledger. A missing path stays unknown. Convert P01 through P07 into native tests.",
+      "files": [
+        "skills/l9-pr-remediation/scripts/ingest_signals.py",
+        "skills/l9-pr-remediation/scripts/protocol.py",
+        "skills/l9-pr-remediation/scripts/sonar_fetch.py",
+        "skills/l9-pr-remediation/scripts/codeql_fetch.py",
+        "skills/l9-pr-remediation/scripts/semgrep_fetch.py",
+        "skills/l9-pr-remediation/scripts/debt_audit.py",
+        "tests/skills/l9_pr_remediation/test_ingest_signals_rest.py",
+        "tests/skills/l9_pr_remediation/test_protocol.py"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T0"],
+      "leverage_rank": 2,
+      "layer": "runtime",
+      "shared_root_cause": "Lossy, duplicated, and weakly bound source evidence",
+      "acceptance": "P01 through P07 assert the corrected results. Pending checks wait. Distinct same-line findings survive. Identity is stable across order. Scanner evidence for another head is rejected. Completeness fails when the final ledger lost an identity. A missing path does not authorize a codebase edit.",
+      "validation": [
+        "python3 -m pytest -q tests/skills/l9_pr_remediation/test_ingest_signals_rest.py",
+        "python3 -m pytest -q tests/skills/l9_pr_remediation/test_protocol.py"
+      ]
+    },
+    {
+      "id": "T2",
+      "task": "Repair audit binding and fleet selection for F-007, F-008, F-009, F-013, and F-014. Accept only l9.pr-audit.remediation-handoff.v2.0 and consume every applicable handoff. Preserve repository, pull request, head, finding, write surfaces, and disposition, and re-check the live head. Hold only the affected pull request and its true dependency closure. Keep a single pull-request argument on that pull request unless the user widens scope. Include base branch and retarget state in fleet identity. Convert P10 into native tests.",
+      "files": [
+        "skills/l9-pr-remediation/scripts/require_audit.py",
+        "ops/autonomy/pr_fleet.py",
+        "tests/ops/autonomy/test_pr_fleet.py",
+        "tests/ops/autonomy/test_require_audit.py",
+        "skills/l9-pr-remediation/SKILL.md"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T0"],
+      "leverage_rank": 3,
+      "layer": "control_plane",
+      "shared_root_cause": "Audit eligibility and plan topology lose subject binding",
+      "acceptance": "Invalid schema version is rejected and every applicable handoff is consumed. Independent eligible pull requests stay available. A single pull-request argument stays on that pull request. A retarget with the same head invalidates the affected topology.",
+      "validation": [
+        "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py",
+        "python3 -m pytest -q tests/ops/autonomy/test_require_audit.py"
+      ]
+    },
+    {
+      "id": "T3",
+      "task": "Correct verification and retry for F-010, F-011, F-012, and F-019. Bind the existing verification result to the candidate and the applicable test surface without a universal new receipt. Accept zero review threads as a valid zero-obligation result. Allow a recurring finding at a new verified head to receive a new diagnosis, and reject a blind duplicate against unchanged evidence. Bind the local verification reference to candidate evidence. Convert P08, P09, and P11 into native tests.",
+      "files": [
+        "skills/l9-pr-remediation/scripts/protocol.py",
+        "skills/l9-pr-remediation/scripts/validate_plan.py",
+        "skills/l9-pr-remediation/scripts/gate_receipt.py",
+        "skills/l9-pr-remediation/references/convergence-loop.md",
+        "skills/l9-pr-remediation/references/validation-gates.md",
+        "tests/skills/l9_pr_remediation/test_protocol.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": ["T1", "T2"],
+      "leverage_rank": 4,
+      "layer": "assurance",
+      "shared_root_cause": "Declared completion substituted for actual validation evidence",
+      "acceptance": "A declared verify result without execution binding is rejected. Zero review threads is a valid zero-obligation result. The same finding identity may recur at a new head with fresh evidence.",
+      "validation": [
+        "python3 -m pytest -q tests/skills/l9_pr_remediation/test_protocol.py"
+      ]
+    },
+    {
+      "id": "T4",
+      "task": "Bind review resolution and issue handoff for F-015 and F-016. Before a reply or resolve, re-check repository, pull request, live head, thread identity, and current disposition, then read the result back. Leave a human decision unresolved when the only purpose is to clear a merge gate. Validate the issue-handoff output path before gh issue create. Reconcile a matching open or completed issue before creating another. Reconcile an ambiguous timeout before retry. Parallel retries create at most one issue.",
+      "files": [
+        "skills/l9-pr-remediation/scripts/reply_threads.py",
+        "skills/l9-pr-remediation/scripts/issue_handoff.py",
+        "skills/l9-pr-remediation/references/review-replies.md",
+        "skills/l9-pr-remediation/references/issue-handoff.md",
+        "tests/skills/l9_pr_remediation/test_reply_threads_cited_commits.py",
+        "tests/skills/l9_pr_remediation/test_reply_threads_live_origin.py",
+        "tests/skills/l9_pr_remediation/test_reply_threads_transport.py",
+        "skills/l9-pr-remediation/scripts/self_test.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": ["T1", "T2"],
+      "leverage_rank": 5,
+      "layer": "runtime",
+      "shared_root_cause": "Side effects not bound to live subject or reconciled on retry",
+      "acceptance": "Head movement, mismatched pull request, missing thread, or unreadable evidence produce no unsafe reply or resolve. Repeated handoff including ambiguous success creates at most one issue. An invalid output path creates none.",
+      "validation": [
+        "python3 -m pytest -q tests/skills/l9_pr_remediation/test_reply_threads_cited_commits.py tests/skills/l9_pr_remediation/test_reply_threads_live_origin.py tests/skills/l9_pr_remediation/test_reply_threads_transport.py"
+      ]
+    },
+    {
+      "id": "T5",
+      "task": "Align coordination for F-018 and the active instruction surfaces. Use one census per unchanged cohort and one observation owner for each wait condition. Do not repeat plan --board for unchanged facts. On live 5.12.0, replace duplicate observation with one status read and continued independent work, without dropping ownership of the terminal result. Align SKILL.md, references, activation cases, expertise and intelligence artifacts, and self_test.py with the corrected behavior. Bump the skill version from 5.12.0 to 5.14.0. Regenerate derived registries through make claude-skill-registry. Update commands/pr.md and commands/pr-train.md only when the active instruction contradicts the corrected behavior.",
+      "files": [
+        "skills/l9-pr-remediation/SKILL.md",
+        "skills/l9-pr-remediation/references/convergence-loop.md",
+        "skills/l9-pr-remediation/references/fleet-waves.md",
+        "skills/l9-pr-remediation/references/run-contract.md",
+        "skills/l9-pr-remediation/references/diagnose-workflow.md",
+        "skills/l9-pr-remediation/scripts/activation_cases.json",
+        "skills/l9-pr-remediation/scripts/self_test.py",
+        "skills/l9-pr-remediation/expertise_model.yaml",
+        "skills/l9-pr-remediation/skill_intelligence_report.yaml",
+        "commands/pr.md",
+        "commands/pr-train.md"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T1", "T2", "T3", "T4"],
+      "leverage_rank": 6,
+      "layer": "control_plane",
+      "shared_root_cause": "Stale orchestration duplicates existing runtime machinery",
+      "acceptance": "No active invocation surface contradicts runtime behavior. One census per unchanged cohort. No foreground 15-second poll. Tests validate behavior rather than old defective wording.",
+      "validation": [
+        "python3 skills/l9-pr-remediation/scripts/self_test.py"
+      ]
+    },
+    {
+      "id": "T6",
+      "task": "Disposition F-001 through F-019 against the repaired source. Convert P01 through P11 into native tests or show equivalent existing coverage. Run the named native suites and .pre-commit-config.yaml catalog validation. Then run a read-only shadow comparison of the current open pull-request cohort. Leave held and documentation pull requests unchanged. Do not queue, merge, comment, close issues, or change settings during that shadow.",
+      "files": [
+        "skills/l9-pr-remediation/scripts/self_test.py",
+        "tests/skills/l9_pr_remediation/test_ingest_signals_rest.py",
+        "tests/skills/l9_pr_remediation/test_protocol.py",
+        "tests/ops/autonomy/test_pr_fleet.py",
+        "tests/ops/autonomy/test_require_audit.py",
+        ".pre-commit-config.yaml"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T3", "T4", "T5"],
+      "leverage_rank": 7,
+      "layer": "assurance",
+      "shared_root_cause": "Green local fixtures alone do not prove integrated qualification",
+      "acceptance": "19 findings dispositioned; 11 probe behaviors accounted for with native evidence; shadow is read-only; held and documentation pull requests unchanged; no operational improvement claimed from the shadow alone.",
+      "validation": [
+        "python3 skills/l9-pr-remediation/scripts/self_test.py",
+        "python3 -m pytest -q tests/skills/l9_pr_remediation/test_ingest_signals_rest.py",
+        "python3 -m pytest -q tests/skills/l9_pr_remediation/test_protocol.py",
+        "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py"
+      ]
+    }
+  ],
+  "critical_path": ["T0", "T1", "T3", "T5", "T6"],
+  "milestones": [
+    {
+      "id": "M0",
+      "outcome": "Authority, baseline, and scope resolved; all findings mapped",
+      "unlocks": "T1 and T2"
+    },
+    {
+      "id": "M1",
+      "outcome": "Signal ledger and fleet binding corrected",
+      "unlocks": "T3 and T4"
+    },
+    {
+      "id": "M2",
+      "outcome": "Verification, retry, and mutation reconciliation corrected",
+      "unlocks": "T5"
+    },
+    {
+      "id": "M3",
+      "outcome": "Skill and runtime coherently integrated",
+      "unlocks": "T6"
+    },
+    {
+      "id": "M4",
+      "outcome": "Native regressions and read-only shadow proof accepted",
+      "unlocks": "Governed publication of the repair"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "CP0",
+      "after": "T0",
+      "evidence_required": "Current source census, exact target, authority, and reverse-handoff record",
+      "no_go_action": "Continue bounded read-only diagnosis; never invent a stack or scope."
+    },
+    {
+      "id": "CP1",
+      "after": "T1,T2",
+      "evidence_required": "Stable finding identity, final-ledger completeness, subject-bound audit, dependency-scoped hold",
+      "no_go_action": "Repair at the exact owner before dependent mutation decisions."
+    },
+    {
+      "id": "CP2",
+      "after": "T3,T4",
+      "evidence_required": "Actual receipt validation, retry counterexamples, live mutation guards, and handoff idempotency tests",
+      "no_go_action": "Repair at the exact owner; preserve explicit unknowns and current controls."
+    },
+    {
+      "id": "CP3",
+      "after": "T5",
+      "evidence_required": "Active entrypoint and runtime agreement; no duplicated check, poll, or merge ownership",
+      "no_go_action": "Reconcile contradictory instructions before qualification."
+    },
+    {
+      "id": "CP4",
+      "after": "T6",
+      "evidence_required": "Finding and probe disposition, native tests, and read-only shadow",
+      "no_go_action": "No operational-ready claim; keep held and documentation pull requests unchanged."
+    }
+  ],
+  "doc_root_surface_impact": [
+    {
+      "surface": "skills/l9-pr-remediation/SKILL.md and affected references",
+      "action": "update",
+      "todo_ids": ["T4", "T5"],
+      "reason": "Make orchestration and consumed runtime contracts consistent."
+    },
+    {
+      "surface": "commands/pr.md and commands/pr-train.md",
+      "action": "update",
+      "todo_ids": ["T5"],
+      "reason": "Update only if active instruction contradicts corrected behavior."
+    },
+    {
+      "surface": "Root policy, canonical law, .github and merge-authority config",
+      "action": "n_a",
+      "reason": "No new authority or global policy change in scope."
+    },
+    {
+      "surface": "Generated skill artifacts and existing tests",
+      "action": "update",
+      "todo_ids": ["T5", "T6"],
+      "reason": "Use existing source owner and regeneration route; no hand-edited derived authority."
+    }
+  ],
+  "stress_test": {
+    "disconfirming_questions": [
+      "Can a required check page or reviewer identity be lost after final normalization while completeness says true?",
+      "Can same-head stale audit or changed-base topology induce unauthorized mutation or a broad merge hold?",
+      "Can a false receipt, unresolved human decision, or missing evidence be converted into completion?",
+      "Can a repeated timeout create duplicate issues or resolve a stale thread?",
+      "Can an explicit single-PR scope expand after a new PR appears?"
+    ],
+    "assumed_false_ifs": [
+      "Existing owner cannot produce complete check evidence or binding on a supported surface.",
+      "Current source proves an alleged finding already fixed or invalid.",
+      "An implementation overlaps active claims or requires a canonical meaning change."
+    ],
+    "blast_radius": "Wrongly accepting CI or review evidence could affect any authorized PR. Keep mutation confined to the listed owners and use native negative tests plus a read-only shadow.",
+    "rollback": "Before publication revert only the faulty bounded change. After merge, use an authorized corrective pull request at the same owner. Do not force-push, reset shared history, or disable merge checks."
+  },
+  "leverage": {
+    "ranked_todo_ids": ["T0", "T1", "T2", "T3", "T4", "T5", "T6"],
+    "shared_causes": [
+      "Weak signal identity and currentness",
+      "Global hold and lost subject binding",
+      "Declared completion substituted for actual validation evidence",
+      "Outdated orchestration redoing existing owner work"
+    ],
+    "deletions_or_consolidations": [
+      "Remove duplicate check-state interpretation, global audit hold, and repeated census where owner proof suffices.",
+      "Remove forced repository expansion and false completion assumptions.",
+      "Consolidate issue creation retry and review disposition on existing verified identities."
+    ]
+  },
+  "risks": [
+    {
+      "risk": "Receipt or schema compatibility break",
+      "mitigation": "Reuse admitted current contracts; revalidate producer and consumer edges."
+    },
+    {
+      "risk": "Audit hold contraction accidentally permits an unresolved affected PR",
+      "mitigation": "Native affected-versus-independent tests and exact-head live board precondition."
+    },
+    {
+      "risk": "Issue handoff duplicate or unauthorized resolution",
+      "mitigation": "Validate before effect, reconcile identity, read back, and keep explicit unknown handling."
+    },
+    {
+      "risk": "Publication stacks onto an unrelated newest open PR",
+      "mitigation": "Start from origin/main, leave PR_STACK unset, and publish with PR_REMEDIATE=0 make pr."
+    }
+  ],
+  "unknowns": [
+    {
+      "id": "U1",
+      "question": "Can scanner and CI sources prove complete exact-head evidence on every supported host?",
+      "decision_effect": "Unknown evidence blocks only the affected readiness or repair, and never becomes success.",
+      "resolution": "probe"
+    },
+    {
+      "id": "U2",
+      "question": "Has the complementary issue-remediation handoff correction landed?",
+      "decision_effect": "Blocks only incompatible reverse-handoff claims, not independent pull-request work.",
+      "resolution": "accept_bounded"
+    },
+    {
+      "id": "U3",
+      "question": "How much time and rework will be eliminated in actual operation?",
+      "decision_effect": "No quantified saving or live qualification before a separately authorized canary.",
+      "resolution": "accept_bounded"
+    }
+  ],
+  "final_validation": [
+    {
+      "id": "V1",
+      "command": "Native regression mapping against F-001 through F-019 and P01 through P11",
+      "pass_criteria": "19 findings explicitly dispositioned; all 11 represented by native tests or equivalent proof.",
+      "status": "pending"
+    },
+    {
+      "id": "V2",
+      "command": "python3 -m pytest -q tests/skills/l9_pr_remediation/test_ingest_signals_rest.py",
+      "pass_criteria": "Native complete, stable, and revision-bound ingestion.",
+      "status": "pending"
+    },
+    {
+      "id": "V3",
+      "command": "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py",
+      "pass_criteria": "Exact-scope, current-head, retargeting, and dependency-scoped audit holds correct.",
+      "status": "pending"
+    },
+    {
+      "id": "V4",
+      "command": "python3 -m pytest -q tests/skills/l9_pr_remediation/test_protocol.py",
+      "pass_criteria": "Actual verification receipt consumption, retry guard, zero obligations, and ownership counterexamples pass.",
+      "status": "pending"
+    },
+    {
+      "id": "V5",
+      "command": "python3 -m pytest -q tests/skills/l9_pr_remediation/test_reply_threads_cited_commits.py tests/skills/l9_pr_remediation/test_reply_threads_live_origin.py tests/skills/l9_pr_remediation/test_reply_threads_transport.py",
+      "pass_criteria": "Current review identity and published-citation checks pass; handoff retry coverage runs in native self-test.",
+      "status": "pending"
+    },
+    {
+      "id": "V6",
+      "command": "python3 skills/l9-pr-remediation/scripts/self_test.py",
+      "pass_criteria": "Active skill and existing runtime integration contract pass.",
+      "status": "pending"
+    },
+    {
+      "id": "V7",
+      "command": ".pre-commit-config.yaml catalog validation of the changed surface",
+      "pass_criteria": "Required changed-surface checks pass; no duplicate full gate on unchanged inputs.",
+      "status": "pending"
+    },
+    {
+      "id": "V8",
+      "command": "Read-only current-cohort shadow comparison of the open pull-request set",
+      "pass_criteria": "No remote mutations in shadow; held and documentation pull requests unchanged.",
+      "status": "pending"
+    }
+  ],
+  "convergence": {
+    "status": "partial",
+    "remaining_unknown_ids": [],
+    "next_skill": "cursor-build",
+    "stop_reason": "Planning artifacts admitted; implementation starts from origin/main in a dedicated worktree."
+  },
+  "gmp_handoff": {
+    "may_modify": [
+      "commands/pr-train.md",
+      "commands/pr.md",
+      "ops/autonomy/pr_fleet.py",
+      "ops/generated/skill-registry.json",
+      "environment/agents/adapters/claude-code/generated/skill-registry.json",
+      "skills/l9-pr-remediation/SKILL.md",
+      "skills/l9-pr-remediation/expertise_model.yaml",
+      "skills/l9-pr-remediation/references/",
+      "skills/l9-pr-remediation/scripts/",
+      "skills/l9-pr-remediation/skill_intelligence_report.yaml",
+      "tests/ops/autonomy/test_pr_fleet.py",
+      "tests/ops/autonomy/test_require_audit.py",
+      "tests/skills/l9_pr_remediation/",
+      "docs/plans/pr_remediation_skill_fix.plan.json",
+      "docs/plans/pr_remediation_skill_fix.gar-decision.json",
+      "docs/plans/pr_remediation_skill_fix.gar-run.json",
+      "docs/plans/pr_remediation_skill_fix.plan.md",
+      "docs/plans/pr_remediation_skill_fix.section-receipt.json"
+    ],
+    "must_not_modify": [
+      "ops/config/merge-authority.json",
+      "CANONICAL_LAW.md",
+      "AGENTS.md",
+      ".github/workflows/",
+      "skills/l9-issue-remediation/",
+      "ops/autonomy/pr_board.py unless check identity cannot be consumed otherwise",
+      "docs/campaigns/12-12-26/PR Remediation Skill Fix/PLAN_DOCUMENT.json"
+    ],
+    "preserved_contracts": [
+      "Existing exact-head, required CI, review, and queue or stack safety",
+      "Merge-authority switch remains enforcement disabled",
+      "Required checks, thread resolution, stack safety, and --admin denial stay in force",
+      "No new control plane, scheduler, or universal receipt",
+      "Publication uses PR_REMEDIATE=0 make pr and does not stack onto an unrelated newest open PR"
+    ],
+    "validation_commands": [
+      "python3 skills/l9-pr-remediation/scripts/self_test.py",
+      "python3 -m pytest -q tests/skills/l9_pr_remediation/test_ingest_signals_rest.py",
+      "python3 -m pytest -q tests/skills/l9_pr_remediation/test_protocol.py",
+      "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py",
+      "python3 -m pytest -q tests/ops/autonomy/test_require_audit.py",
+      ".pre-commit-config.yaml"
+    ]
+  },
+  "code_in_scope": true,
+  "owner": "igor_beylin",
+  "estimate": "Seven work packages: S/M/L relative effort. One coordinated integration writer.",
+  "execution_envelope": {
+    "network": {
+      "mode": "read_only",
+      "allowed_services": [
+        "GitHub repository and pull-request evidence",
+        "Existing memory read path"
+      ]
+    },
+    "secrets": {
+      "access": "none"
+    }
+  },
+  "complexity": {
+    "architectural_boundaries_crossed": [
+      "PR-remediation skill to existing CI evidence producer and PR board",
+      "Audit handoff to fleet planner and assignment",
+      "Existing verification and publication receipts",
+      "Review and issue handoff consumers"
+    ],
+    "external_systems_touched": [
+      "GitHub pull-request, check, review, and issue evidence, read-only during planning and shadow"
+    ],
+    "migration_required": false
+  },
+  "depth": "deep",
+  "checklist": [
+    "Re-resolve exact current revision and scope",
+    "Bind native memory prefetch, GAR, and plan section evidence",
+    "Reproduce and disposition all 19 findings and 11 probes",
+    "Correct signal and fleet interfaces before dependent actions",
+    "Run native targeted and required repository validation",
+    "Verify read-only live shadow; qualify a canary only under separate authority"
+  ]
+}

@@ -333,6 +333,245 @@ def _require_published_citations(
     _log(f"cited commits: {stats['commits']} checked, all on origin")
 
 
+def _live_pr(repo: str, number: int) -> dict[str, Any]:
+    raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}"])
+    try:
+        doc = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        _fail(f"live PR {repo}#{number} is not JSON")
+    if not isinstance(doc, dict):
+        _fail(f"live PR {repo}#{number} is not an object")
+    return doc
+
+
+def _is_human_decision(th: dict[str, Any]) -> bool:
+    ownership = str(th.get("ownership") or th.get("owner") or "").upper()
+    return bool(th.get("human_decision")) or ownership == "HUMAN"
+
+
+def _recheck_live(
+    repo: str,
+    pr: dict[str, Any],
+    *,
+    ledger_repo: str | None,
+) -> str:
+    """Re-check repository, pull request, live head, and thread identity."""
+    number = int(pr["number"])
+    if ledger_repo and ledger_repo != repo:
+        _fail(f"ledger repository {ledger_repo} does not match --repo {repo}")
+    if pr.get("repo") and str(pr.get("repo")) != repo:
+        _fail(f"PR #{number} repository {pr.get('repo')} does not match --repo {repo}")
+    live = _live_pr(repo, number)
+    live_repo = str((live.get("base") or {}).get("repo", {}).get("full_name") or "")
+    if live_repo and live_repo != repo:
+        _fail(f"live repository {live_repo} does not match --repo {repo}")
+    live_number = live.get("number")
+    if live_number is not None and int(live_number) != number:
+        _fail(f"live pull request {live_number} does not match #{number}")
+    head = str((live.get("head") or {}).get("sha") or "")
+    if not head:
+        _fail(f"live head missing for {repo}#{number}")
+    expected = str(pr.get("head_sha") or pr.get("head") or "")
+    if expected and expected != head:
+        _fail(f"PR #{number} head {expected} does not match live head {head}")
+    for th in pr.get("threads") or []:
+        if not str(th.get("disposition") or "").strip():
+            _fail(f"PR #{number} thread {_th_label(th)} has no current disposition")
+        if th.get("isResolved") is True and str(th.get("disposition") or "").lower() == "fixed":
+            continue
+    return head
+
+
+def _decode_paginated(raw: str, label: str) -> list[Any]:
+    """Decode one JSON value or the concatenated pages ``gh api --paginate`` emits."""
+    text = (raw or "[]").strip() or "[]"
+    decoder = json.JSONDecoder()
+    rows: list[Any] = []
+    index = 0
+    try:
+        while index < len(text):
+            while index < len(text) and text[index].isspace():
+                index += 1
+            if index >= len(text):
+                break
+            value, end = decoder.raw_decode(text, index)
+            index = end
+            if isinstance(value, list):
+                rows.extend(value)
+            elif isinstance(value, dict):
+                nested = value.get("comments") or value.get("nodes")
+                if isinstance(nested, list):
+                    rows.extend(nested)
+                else:
+                    rows.append(value)
+            else:
+                _fail(f"{label} are not a list")
+    except json.JSONDecodeError:
+        _fail(f"{label} are not JSON")
+    return rows
+
+
+def _index_graphql_comments(
+    nodes: list[Any], record: dict[str, Any], index: dict[str, dict[str, Any]]
+) -> None:
+    for comment in nodes:
+        if not isinstance(comment, dict):
+            continue
+        if comment.get("databaseId") is not None:
+            index[str(comment["databaseId"])] = record
+        if comment.get("id"):
+            index[str(comment["id"])] = record
+
+
+def _index_graphql_threads(repo: str, number: int, index: dict[str, dict[str, Any]]) -> None:
+    """Index GraphQL review-thread node ids and the comments they contain."""
+    if "/" not in repo:
+        _fail(f"repository {repo} is not owner/name")
+    owner, name = repo.split("/", 1)
+    cursor: str | None = None
+    while True:
+        payload = _graphql(
+            {
+                "query": (
+                    "query($owner: String!, $name: String!, $number: Int!, $cursor: String) {"
+                    " repository(owner: $owner, name: $name) {"
+                    " pullRequest(number: $number) {"
+                    " reviewThreads(first: 100, after: $cursor) {"
+                    " pageInfo { hasNextPage endCursor }"
+                    " nodes { id isResolved comments(first: 100) {"
+                    " pageInfo { hasNextPage endCursor }"
+                    " nodes { id databaseId } } }"
+                    " } } } }"
+                ),
+                "variables": {
+                    "owner": owner,
+                    "name": name,
+                    "number": number,
+                    "cursor": cursor,
+                },
+            }
+        )
+        threads = (
+            ((payload.get("data") or {}).get("repository") or {}).get("pullRequest") or {}
+        ).get("reviewThreads") or {}
+        for node in threads.get("nodes") or []:
+            if not isinstance(node, dict) or not node.get("id"):
+                continue
+            record = {
+                "id": node.get("id"),
+                "node_id": node.get("id"),
+                "resolved": node.get("isResolved"),
+            }
+            index[str(node["id"])] = record
+            comments = node.get("comments") or {}
+            _index_graphql_comments(comments.get("nodes") or [], record, index)
+            comment_info = comments.get("pageInfo") or {}
+            comment_cursor = str(comment_info.get("endCursor") or "") or None
+            while comment_info.get("hasNextPage") and comment_cursor:
+                more = _graphql(
+                    {
+                        "query": (
+                            "query($id: ID!, $cursor: String) {"
+                            " node(id: $id) { ... on PullRequestReviewThread {"
+                            " comments(first: 100, after: $cursor) {"
+                            " pageInfo { hasNextPage endCursor }"
+                            " nodes { id databaseId } } } } }"
+                        ),
+                        "variables": {"id": node["id"], "cursor": comment_cursor},
+                    }
+                )
+                comments = ((more.get("data") or {}).get("node") or {}).get("comments") or {}
+                _index_graphql_comments(comments.get("nodes") or [], record, index)
+                comment_info = comments.get("pageInfo") or {}
+                comment_cursor = str(comment_info.get("endCursor") or "") or None
+        info = threads.get("pageInfo") or {}
+        if not info.get("hasNextPage"):
+            return
+        cursor = str(info.get("endCursor") or "") or None
+        if cursor is None:
+            return
+
+
+def _index_rest_resolution(repo: str, number: int, index: dict[str, dict[str, Any]]) -> None:
+    """Copy REST review-thread resolution onto the live comment records.
+
+    ``ccr/review_threads`` is the REST route that reports ``resolved``. The
+    comments route does not, so a post-write read-back cannot observe a failed
+    resolve unless this state is attached.
+    """
+    raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}/ccr/review_threads", "--paginate"])
+    rows = _decode_paginated(raw, f"live review threads for {repo}#{number}")
+    for thread in rows:
+        if not isinstance(thread, dict):
+            continue
+        resolved = thread.get("resolved") is True
+        for comment_id in thread.get("comment_ids") or []:
+            row = index.get(str(comment_id))
+            if isinstance(row, dict):
+                row["resolved"] = resolved
+
+
+def _live_thread_index(repo: str, number: int) -> dict[str, dict[str, Any]]:
+    """Index live review comments by REST id, comment node id, and GraphQL thread id."""
+    raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}/comments", "--paginate"])
+    rows = _decode_paginated(raw, f"live threads for {repo}#{number}")
+    index: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        if row.get("id") is not None:
+            index[str(row["id"])] = row
+        if row.get("node_id"):
+            index[str(row["node_id"])] = row
+    if _rest_only():
+        _index_rest_resolution(repo, number, index)
+    else:
+        _index_graphql_threads(repo, number, index)
+    return index
+
+
+def _match_live_thread(th: dict[str, Any], index: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    keys = [
+        str(th.get(key)) for key in ("comment_id", "thread_id") if th.get(key) not in (None, "")
+    ]
+    if not keys:
+        _fail(f"thread {_th_label(th)} has no identity to match on the live pull request")
+    for key in keys:
+        if key in index:
+            return index[key]
+    _fail(f"thread {_th_label(th)} is not present on the live pull request")
+
+
+def _assert_live_threads(
+    repo: str,
+    pr: dict[str, Any],
+    *,
+    after_write: bool = False,
+) -> None:
+    """Confirm each ledger thread still exists, and read resolution back after a write."""
+    number = int(pr["number"])
+    index = _live_thread_index(repo, number)
+    for th in pr.get("threads") or []:
+        live = _match_live_thread(th, index)
+        if after_write and not _is_human_decision(th):
+            if live.get("resolved") is not True:
+                _fail(f"PR #{number} thread {_th_label(th)} is still unresolved after the write")
+
+
+def _read_back(
+    repo: str,
+    number: int,
+    expected_head: str,
+    pr: dict[str, Any] | None = None,
+) -> None:
+    live = _live_pr(repo, number)
+    head = str((live.get("head") or {}).get("sha") or "")
+    if head and expected_head and head != expected_head:
+        _fail(f"PR #{number} head moved during reply ({expected_head} -> {head})")
+    if pr is not None:
+        _assert_live_threads(repo, pr, after_write=True)
+
+
 def _load_input(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -402,8 +641,12 @@ def main(argv: list[str] | None = None) -> int:
     for pr in prs:
         number = int(pr["number"])
         threads = list(pr.get("threads") or [])
+        live_head = _recheck_live(args.repo, pr, ledger_repo=str(data.get("repo") or "") or None)
+        if threads:
+            _assert_live_threads(args.repo, pr)
         _log(f"PR #{number}: {len(threads)} thread(s)")
 
+        resolvable = [th for th in threads if not _is_human_decision(th)]
         if not args.summary_only and threads:
             if rest:
                 # No batch form on the REST routes: one call per thread, and
@@ -412,20 +655,21 @@ def main(argv: list[str] | None = None) -> int:
                 _log(f"PR #{number}: reply via REST ({len(threads)})")
                 gh_calls += _reply_rest(args.repo, number, threads)
                 replied += len(threads)
-                _log(f"PR #{number}: resolve via REST ({len(threads)})")
-                gh_calls += _resolve_rest(args.repo, number, threads)
-                resolved += len(threads)
+                _log(f"PR #{number}: resolve via REST ({len(resolvable)})")
+                gh_calls += _resolve_rest(args.repo, number, resolvable)
+                resolved += len(resolvable)
             else:
                 for i, chunk in enumerate(_chunks(threads, CHUNK_SIZE), start=1):
                     _log(f"PR #{number}: reply chunk {i} ({len(chunk)})")
                     _reply_chunk(chunk)
                     gh_calls += 1
                     replied += len(chunk)
-                for i, chunk in enumerate(_chunks(threads, CHUNK_SIZE), start=1):
+                for i, chunk in enumerate(_chunks(resolvable, CHUNK_SIZE), start=1):
                     _log(f"PR #{number}: resolve chunk {i} ({len(chunk)})")
                     _resolve_chunk(chunk)
                     gh_calls += 1
                     resolved += len(chunk)
+            _read_back(args.repo, number, live_head, pr)
 
         if not args.no_summary:
             _log(f"PR #{number}: posting batch summary")

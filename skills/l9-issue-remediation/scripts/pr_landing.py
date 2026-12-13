@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decide where an issue fix lands: matching open PR, else stacked on newest.
+"""Decide where an issue fix lands: matching open PR, else a new PR on origin/main.
 
 make_pr:true means the fix is on a GitHub PR — not always a fresh `make pr`.
 """
@@ -11,9 +11,8 @@ import json
 import re
 from datetime import UTC, datetime
 
-FIXES_RE = re.compile(r"(?i)\b(?:fixes|closes|resolves)\s+#(\d+)\b")
-REPO_FIXES_RE = re.compile(
-    r"(?i)\b(?:fixes|closes|resolves)\s+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)\b"
+FIXES_RE = re.compile(
+    r"(?i)\b(?:fixes|closes|resolves)\s+(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#)?(\d+)\b"
 )
 
 
@@ -29,27 +28,99 @@ def _repo(issue_id: str) -> str:
     return issue_id.rsplit("#", 1)[0]
 
 
-def pr_matches_issue(pr: dict, issue_id: str, changed_paths: list[str] | None) -> bool:
-    body = str(pr.get("body") or "")
+def _pr_repo(pr: dict) -> str:
+    for key in ("repo", "repository", "baseRepository"):
+        value = pr.get(key)
+        if isinstance(value, str) and value:
+            return value
+        if isinstance(value, dict):
+            name = value.get("nameWithOwner") or value.get("full_name") or value.get("name")
+            if name:
+                return str(name)
+    url = str(pr.get("url") or pr.get("html_url") or "")
+    match = re.search(r"github\.com/([^/]+/[^/]+)/pull/", url)
+    if match:
+        return match.group(1)
+    return ""
+
+
+def _qualified_issue_identity(text: str, issue_id: str) -> bool:
+    number = _issue_number(issue_id)
+    repo = _repo(issue_id)
+    if not number or not repo:
+        return False
+    patterns = [
+        rf"(?i)\b(?:fixes|closes|resolves)\s+{re.escape(repo)}#{re.escape(number)}(?!\d)",
+        rf"(?i)\b(?:fixes|closes|resolves)\s+https://github\.com/{re.escape(repo)}/issues/{re.escape(number)}(?!\d)",
+    ]
+    return any(re.search(pattern, text or "") for pattern in patterns)
+
+
+def _exact_issue_identity(text: str, issue_id: str, *, repo_known: bool) -> bool:
+    number = _issue_number(issue_id)
+    if not number:
+        return False
+    if _qualified_issue_identity(text, issue_id):
+        return True
+    if not repo_known:
+        return False
+    return bool(
+        re.search(
+            rf"(?i)\b(?:fixes|closes|resolves)\s+#{re.escape(number)}(?!\d)",
+            text or "",
+        )
+    )
+
+
+def _closing_keyword_for_other(text: str, issue_id: str) -> bool:
     number = _issue_number(issue_id)
     repo = _repo(issue_id).lower()
-    if number and f"#{number}" in body:
-        if FIXES_RE.search(body) or issue_id.lower() in body.lower():
+    for match in FIXES_RE.finditer(text or ""):
+        other_repo = (match.group(1) or "").lower()
+        other_number = match.group(2)
+        if other_number != number:
             return True
-    for match in REPO_FIXES_RE.finditer(body):
-        if match.group(1).lower() == repo and match.group(2) == number:
+        if other_repo and other_repo != repo.lower():
             return True
-    paths = {str(p) for p in (pr.get("files") or []) if p}
-    changed = {str(p) for p in (changed_paths or []) if p}
-    if paths and changed and paths & changed:
-        return True
     return False
+
+
+def pr_matches_issue(pr: dict, issue_id: str, changed_paths: list[str] | None) -> bool:
+    text = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
+    number = _issue_number(issue_id)
+    repo = _repo(issue_id)
+    pr_repo = _pr_repo(pr)
+    if pr_repo and repo and pr_repo.lower() != repo.lower():
+        return False
+    if not number:
+        return False
+    repo_known = bool(pr_repo)
+    if not _exact_issue_identity(text, issue_id, repo_known=repo_known):
+        return False
+    closes_this = _exact_issue_identity(text, issue_id, repo_known=repo_known)
+    if _closing_keyword_for_other(text, issue_id) and not closes_this:
+        return False
+    if _closing_keyword_for_other(text, issue_id) and not (
+        re.search(
+            rf"(?i)\b(?:fixes|closes|resolves)\s+#{re.escape(number)}(?!\d)",
+            text,
+        )
+        or re.search(
+            rf"(?i)\b(?:fixes|closes|resolves)\s+{re.escape(repo)}#{re.escape(number)}(?!\d)",
+            text,
+        )
+    ):
+        return False
+    # File overlap may support an identity match and must not create one.
+    _ = changed_paths
+    return True
 
 
 def decide_landing(
     issue_id: str,
     open_prs: list[dict],
     changed_paths: list[str] | None = None,
+    depends_on: dict | None = None,
 ) -> dict:
     """Return landing action for one issue in one owning repo."""
     matches = [pr for pr in open_prs if pr_matches_issue(pr, issue_id, changed_paths)]
@@ -63,25 +134,23 @@ def decide_landing(
             "make_pr": False,
             "reason": "fix belongs on existing open PR",
         }
-    if open_prs:
-        newest = max(
-            open_prs,
-            key=lambda pr: str(pr.get("createdAt") or pr.get("created_at") or ""),
-        )
+    if depends_on and depends_on.get("unmerged", True):
         return {
             "action": "stack_new",
-            "base_pr": newest.get("number"),
-            "base": newest.get("headRefName") or newest.get("head"),
+            "base_pr": depends_on.get("number") or depends_on.get("pr"),
+            "base": (
+                depends_on.get("headRefName") or depends_on.get("head") or depends_on.get("base")
+            ),
             "pr_stack": "auto",
             "make_pr": True,
-            "reason": "new stacked PR on newest open PR",
+            "reason": "stack only because this fix depends on an unmerged parent",
         }
     return {
         "action": "first_pr",
         "base": "origin/main",
         "pr_stack": "",
         "make_pr": True,
-        "reason": "no open PRs; first PR against origin/main",
+        "reason": "no matching PR; open a new PR against origin/main",
     }
 
 
@@ -93,6 +162,11 @@ def main() -> int:
         help="JSON list of open PRs (number, body, files, createdAt, url, headRefName)",
     )
     parser.add_argument("--changed-path", action="append", default=[])
+    parser.add_argument(
+        "--depends-on-json",
+        default="",
+        help="optional JSON object for an unmerged parent this fix depends on",
+    )
     args = parser.parse_args()
     open_prs: list[dict] = []
     if args.open_prs_json:
@@ -100,7 +174,12 @@ def main() -> int:
         if not isinstance(raw, list):
             raise SystemExit("BLOCKED: --open-prs-json must be a JSON list")
         open_prs = [row for row in raw if isinstance(row, dict)]
-    decision = decide_landing(args.issue, open_prs, args.changed_path)
+    depends_on = None
+    if args.depends_on_json:
+        loaded = json.loads(args.depends_on_json)
+        if isinstance(loaded, dict):
+            depends_on = loaded
+    decision = decide_landing(args.issue, open_prs, args.changed_path, depends_on)
     decision["generated_at"] = datetime.now(UTC).isoformat()
     decision["issue"] = args.issue
     print(json.dumps(decision))

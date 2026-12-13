@@ -142,6 +142,26 @@ def test_a_quoted_redirection_shaped_argument_stays_an_argument(command: str) ->
     assert merge_gate._forces_push(command), command
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "timeout 9 git push origin HEAD:lane 2>'>' --force",
+        'timeout 9 git push origin HEAD:lane 2>">" --force',
+        "timeout 9 git push origin HEAD:lane >'>' --force",
+        "env A=1 git push origin HEAD:lane 2>'>' --force",
+    ],
+)
+def test_a_redirection_with_a_quoted_target_keeps_its_quoting_when_peeled(command: str) -> None:
+    """Codex P1 on #2093: ``2>'>'`` was re-joined as the bare word ``2>>``, a target-less
+    append that took ``--force`` as its target, so the peeled push read as a fast-forward.
+    The peeled form keeps the raw redirection token; every layer still sees ``--force``."""
+    commands = command_parse.unwrap_command(command).commands
+    assert len(commands) > 1, commands
+    assert all("--force" in command_parse.argv_words(inner) for inner in commands), commands
+    assert not any(" 2>> " in inner or " >> " in inner for inner in commands), commands
+    assert merge_gate._forces_push(command), command
+
+
 def test_a_quoted_argument_stays_quoted_in_the_peeled_form() -> None:
     commands = command_parse.unwrap_command("timeout 9 git commit -m 'a > b'").commands
     assert "git commit -m 'a > b'" in commands, commands
