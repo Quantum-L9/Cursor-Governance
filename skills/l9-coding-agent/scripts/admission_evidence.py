@@ -22,6 +22,7 @@ import json
 import os
 import secrets
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +40,87 @@ STATS = {
 
 _MISS = object()
 _IDENTITY_CACHE: dict[tuple[str, ...], str | None] = {}
+_GIT_TEXT: dict[tuple[str, tuple[str, ...]], str | None] = {}
+_LIVE_OBJECTS: dict[tuple[str, str, str], bytes] = {}
+_BATCH: dict[str, subprocess.Popen[bytes]] = {}
+_BATCH_LOCK = threading.Lock()
 _FLUSHED = {key: 0 for key in STATS}
+
+
+def _close_batch() -> None:
+    for proc in _BATCH.values():
+        try:
+            if proc.stdin:
+                proc.stdin.close()
+            proc.kill()
+        except OSError:
+            pass
+    _BATCH.clear()
+
+
+def begin_verification() -> None:
+    """Drop process-local reads so the next verification observes live repository state."""
+    _IDENTITY_CACHE.clear()
+    _GIT_TEXT.clear()
+    _LIVE_OBJECTS.clear()
+    _close_batch()
+
+
+def read_live_object(root: Path, oid: str, kind: str) -> tuple[int, bytes, str] | None:
+    """Read one live git object through a reused batch reader.
+
+    Returns the same shape as ``git cat-file <kind> <oid>``: status, bytes, and
+    error text. ``None`` means the batch reader could not answer, and the caller
+    must read the live object itself. The bytes are not trusted until the caller
+    recomputes the object id.
+    """
+    if not isinstance(oid, str) or len(oid) not in {40, 64}:
+        return None
+    key = str(root)
+    with _BATCH_LOCK:
+        proc = _BATCH.get(key)
+        if proc is None or proc.poll() is not None or proc.stdin is None or proc.stdout is None:
+            try:
+                proc = subprocess.Popen(
+                    ["git", "-C", str(root), "cat-file", "--batch"],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    env={**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"},
+                )
+            except OSError:
+                return None
+            _BATCH[key] = proc
+        try:
+            assert proc.stdin is not None and proc.stdout is not None
+            proc.stdin.write(oid.encode("ascii") + b"\n")
+            proc.stdin.flush()
+            header = proc.stdout.readline()
+            if not header:
+                _close_batch()
+                return None
+            parts = header.decode("ascii", "replace").strip().split()
+            if len(parts) == 2 and parts[1] == "missing":
+                return 128, b"", "missing"
+            if len(parts) != 3:
+                _close_batch()
+                return None
+            _reported, obj_type, size_text = parts
+            size = int(size_text)
+            raw = proc.stdout.read(size)
+            proc.stdout.read(1)
+            if len(raw) != size:
+                _close_batch()
+                return None
+            if obj_type != kind:
+                return 128, b"", f"object {oid} is {obj_type}, not {kind}"
+            return 0, raw, ""
+        except (OSError, ValueError, AssertionError):
+            _close_batch()
+            return None
+
+
+atexit.register(_close_batch)
 
 
 def evidence_dir() -> Path:
@@ -86,6 +167,9 @@ def verifier_identity() -> str:
 
 
 def _git(root: Path, *args: str) -> str | None:
+    cache_key = (str(root), args)
+    if cache_key in _GIT_TEXT:
+        return _GIT_TEXT[cache_key]
     try:
         done = subprocess.run(
             ["git", "-C", str(root), *args],
@@ -97,9 +181,9 @@ def _git(root: Path, *args: str) -> str | None:
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
-    if done.returncode != 0:
-        return None
-    return done.stdout.strip() or None
+    value = None if done.returncode != 0 else (done.stdout.strip() or None)
+    _GIT_TEXT[cache_key] = value
+    return value
 
 
 def authority_identity(root: Path, revision: str | None = None) -> str | None:
@@ -135,6 +219,17 @@ def _object_id(kind: str, raw: bytes) -> str:
 
 def _read_verified(root: Path, oid: str, kind: str) -> bytes | None:
     # Identity walks must observe the live object, including a rewritten loose object.
+    # Reuse is limited to bytes this process already read and hash-verified.
+    cached = _LIVE_OBJECTS.get((str(root), oid, kind))
+    if cached is not None:
+        return cached
+    live = read_live_object(root, oid, kind)
+    if live is not None:
+        returncode, raw, _stderr = live
+        if returncode != 0 or _object_id(kind, raw) != oid:
+            return None
+        _LIVE_OBJECTS[(str(root), oid, kind)] = raw
+        return raw
     try:
         done = subprocess.run(
             ["git", "-C", str(root), "cat-file", kind, oid],
@@ -147,7 +242,7 @@ def _read_verified(root: Path, oid: str, kind: str) -> bytes | None:
         return None
     if done.returncode != 0 or _object_id(kind, done.stdout) != oid:
         return None
-    save_object_bytes(oid, done.stdout)
+    _LIVE_OBJECTS[(str(root), oid, kind)] = done.stdout
     return done.stdout
 
 

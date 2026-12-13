@@ -175,7 +175,13 @@ def _load(path: Path, what: str, missing_status: str = "BLOCKED") -> Any:
         raise Outcome("REJECTED", f"{what}_MALFORMED", path=str(path), error=str(exc)) from exc
 
 
+_GIT_RESULTS: dict[tuple[str, tuple[str, ...]], tuple[int, bytes, str]] = {}
+
+
 def _git_raw(root: Path, *args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
+    cache_key = (str(root), args)
+    if stdin is None and cache_key in _GIT_RESULTS:
+        return _GIT_RESULTS[cache_key]
     try:
         result = subprocess.run(
             ["git", "-C", str(root), *args],
@@ -188,7 +194,10 @@ def _git_raw(root: Path, *args: str, stdin: bytes | None = None) -> tuple[int, b
         raise Outcome(
             "BLOCKED", "AUTHORITY_ROOT_PROVENANCE_UNKNOWN", git=list(args), error=repr(exc)
         ) from exc
-    return result.returncode, result.stdout, result.stderr.decode("utf-8", "replace").strip()
+    outcome = result.returncode, result.stdout, result.stderr.decode("utf-8", "replace").strip()
+    if stdin is None:
+        _GIT_RESULTS[cache_key] = outcome
+    return outcome
 
 
 def _git(root: Path, *args: str) -> str:
@@ -328,7 +337,12 @@ class PinnedTree:
             return cached
         # Always read the live object. A previously verified copy must not hide a
         # rewritten loose object that no longer hashes to the pinned id.
-        returncode, raw, stderr = _git_raw(self.root, "cat-file", kind, oid)
+        evidence = _admission_evidence()
+        live = evidence.read_live_object(self.root, oid, kind) if evidence is not None else None
+        if live is None:
+            returncode, raw, stderr = _git_raw(self.root, "cat-file", kind, oid)
+        else:
+            returncode, raw, stderr = live
         if returncode != 0:
             raise Outcome(
                 "BLOCKED", "AUTHORITY_OBJECT_UNREADABLE", oid=oid, kind=kind, error=stderr
@@ -2934,6 +2948,13 @@ def resolve_admission(
 
 
 def main(argv: list[str] | None = None) -> int:
+    _GIT_RESULTS.clear()
+    _VERIFIED_OBJECTS.clear()
+    _OBJECT_FORMAT.clear()
+    _INTEGRATED.clear()
+    evidence = _admission_evidence()
+    if evidence is not None:
+        evidence.begin_verification()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
