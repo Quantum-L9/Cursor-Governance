@@ -1,0 +1,21 @@
+{
+  "run_id": "gar-issue-meta-injector-lessons",
+  "governing_cause": "The l9-meta-injector Converge run left architecture holds, contract holds, verification binding, finding units, and mutation completeness as agent-authored decisions, so a verified policy hold can become a CODEBASE patch and a mutation run can report complete without proving the queue was drained.",
+  "intervention": "Repair the existing skill modules in place and extend the Converge runner so architecture holds, contract holds, verification binding, finding units, completeness, counted nightly candidates, standing-surface comments, and load-path version checks are derived from evidence. Do not add a second skill, registry, state system, or global semantic primitive.",
+  "evidence_paths": [
+    "skills/l9-issue-remediation/SKILL.md",
+    "skills/l9-issue-remediation/scripts/ownership.py",
+    "skills/l9-issue-remediation/scripts/issue_ingest.py",
+    "skills/l9-issue-remediation/scripts/cluster_rank.py",
+    "skills/l9-issue-remediation/scripts/converge_action.py",
+    "skills/l9-issue-remediation/scripts/converge_run.py",
+    "skills/l9-issue-remediation/scripts/post_issue_comment.py",
+    "skills/l9-issue-remediation/scripts/open_issues_gate.py",
+    "skills/l9-issue-remediation/scripts/self_test.py",
+    "skills/l9-issue-remediation/references/issue-verify.md",
+    "skills/l9-issue-remediation/references/ownership-boundary.md",
+    "skills/l9-issue-remediation/references/human-blocker-mcq.md",
+    "commands/issues.md",
+    "AGENTS.md"
+  ]
+}
