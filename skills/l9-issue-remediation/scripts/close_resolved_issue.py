@@ -253,6 +253,69 @@ def classify_reproduction(
     return "unresolved"
 
 
+def _confirmation_object(raw: object) -> dict | None:
+    if raw is None or raw is False:
+        return None
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            loaded = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise SystemExit("BLOCKED: current-code confirmation must be a JSON object") from exc
+        if isinstance(loaded, dict):
+            return loaded
+    raise SystemExit("BLOCKED: current-code confirmation must be a JSON object")
+
+
+def validate_current_code_confirmation(
+    confirmation: object,
+    issue_id: str,
+    observed_default_branch_sha: str | None,
+    *,
+    current_code_confirmed: bool | None = None,
+) -> dict:
+    """Require confirmation bound to the current default-branch tip."""
+    if current_code_confirmed is True and not isinstance(confirmation, dict):
+        raise SystemExit("BLOCKED: a bare confirmation flag is not current-code confirmation")
+    payload = _confirmation_object(confirmation)
+    if payload is None:
+        raise SystemExit("BLOCKED: already-fixed close requires current-code confirmation")
+    named = str(payload.get("issue") or "")
+    if not evidence_names_issue(named, issue_id) and named != issue_id:
+        raise SystemExit("BLOCKED: current-code confirmation must name the issue")
+    paths = payload.get("inspected_paths")
+    if not isinstance(paths, list) or not [path for path in paths if str(path).strip()]:
+        raise SystemExit("BLOCKED: current-code confirmation requires inspected paths")
+    if payload.get("defect_gone") is not True:
+        raise SystemExit("BLOCKED: current-code confirmation must show the defect is gone")
+    tip = str(observed_default_branch_sha or "").strip().lower()
+    claimed = str(payload.get("default_branch_sha") or "").strip().lower()
+    if not tip or not claimed or claimed != tip:
+        raise SystemExit(
+            "BLOCKED: current-code confirmation must match the current default-branch tip"
+        )
+    return payload
+
+
+def observe_default_branch_tip(issue_id: str) -> str:
+    """Read the current default-branch tip SHA for the issue repository."""
+    if "#" not in (issue_id or ""):
+        raise SystemExit("BLOCKED: default-branch tip requires an issue identity")
+    repo = issue_id.rsplit("#", 1)[0]
+    meta = _gh_json(["api", f"repos/{repo}"])
+    if not isinstance(meta, dict) or not meta.get("default_branch"):
+        raise SystemExit("BLOCKED: default branch could not be read")
+    branch = str(meta["default_branch"])
+    payload = _gh_json(["api", f"repos/{repo}/commits/{quote(branch, safe='')}"])
+    if not isinstance(payload, dict):
+        raise SystemExit("BLOCKED: default-branch tip lookup returned no commit")
+    sha = str(payload.get("sha") or "")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha, flags=re.IGNORECASE):
+        raise SystemExit("BLOCKED: default-branch tip lookup returned no immutable identity")
+    return sha.lower()
+
+
 def validate_close(
     *,
     ownership: str,
@@ -270,6 +333,9 @@ def validate_close(
     observed_repo: str | None = None,
     missing_condition: str | None = None,
     disproof_verified: bool | None = None,
+    current_code_confirmation: object = None,
+    observed_default_branch_sha: str | None = None,
+    current_code_confirmed: bool | None = None,
 ) -> str:
     """Return the resolved reason or raise SystemExit."""
     if status != "fixed":
@@ -302,15 +368,28 @@ def validate_close(
     if merged_pr:
         if merged is not True:
             raise SystemExit("BLOCKED: merged PR evidence requires a merged pull request")
-        if addresses_issue is False or not evidence_addresses_issue(
+        if resolved == "already-fixed":
+            if not evidence_names_issue(str(evidence), issue_id, observed_repo=observed_repo):
+                raise SystemExit("BLOCKED: merged PR must name this issue")
+        elif addresses_issue is False or not evidence_addresses_issue(
             str(evidence), issue_id, observed_repo=observed_repo
         ):
             raise SystemExit("BLOCKED: merged PR must name and address this issue")
     if commit:
         if on_default_branch is not True:
             raise SystemExit("BLOCKED: commit evidence must be on the default branch")
-        if addresses_issue is not True:
+        if resolved == "already-fixed":
+            if not evidence_names_issue(str(evidence), issue_id, observed_repo=observed_repo):
+                raise SystemExit("BLOCKED: commit evidence must name this issue")
+        elif addresses_issue is not True:
             raise SystemExit("BLOCKED: commit evidence must address this issue")
+    if resolved == "already-fixed" and (merged_pr or commit):
+        validate_current_code_confirmation(
+            current_code_confirmation,
+            issue_id,
+            observed_default_branch_sha,
+            current_code_confirmed=current_code_confirmed,
+        )
     if proof and not merged_pr and not commit:
         if resolved in {"not-reproducible", "does-not-exist"}:
             if disproof_verified is not True:
@@ -436,6 +515,8 @@ def main() -> int:
     parser.add_argument("--disproof-verified", action="store_true")
     parser.add_argument("--missing-condition", default="")
     parser.add_argument("--intent", choices=["converge", "diagnose"], default="converge")
+    parser.add_argument("--current-code-confirmation", default="")
+    parser.add_argument("--current-code-confirmed", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -463,6 +544,9 @@ def main() -> int:
         commit_ref = str(observed_commit["text"])
         default_branch_state = True
         addresses_state = bool(observed_commit["addresses"])
+    observed_tip = None
+    if (args.reason or "already-fixed") == "already-fixed" and (merged_pr or commit_ref):
+        observed_tip = observe_default_branch_tip(issue_id)
     kwargs = dict(
         ownership=ownership,
         status=args.status,
@@ -479,6 +563,9 @@ def main() -> int:
         observed_repo=observed_repo,
         missing_condition=args.missing_condition or None,
         disproof_verified=True if args.disproof_verified else None,
+        current_code_confirmation=args.current_code_confirmation or None,
+        observed_default_branch_sha=observed_tip,
+        current_code_confirmed=True if args.current_code_confirmed else None,
     )
     if args.intent == "diagnose" and not diagnose_may_close(**kwargs):
         raise SystemExit("BLOCKED: Diagnose refuses a weak close")

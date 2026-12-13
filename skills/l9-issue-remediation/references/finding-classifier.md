@@ -27,6 +27,12 @@ critical. Keep the keyword set narrow enough that ordinary bug titles stay
 at their labeled or default severity. Unlabeled credential exposure,
 including issue `#2075`, must not rank low.
 
+Keyword classification is the ingest first pass. After verification,
+`classify_after_verification` writes the owning class onto the issue row.
+An unlabeled source, test, pin, or script defect becomes CODEBASE when the
+repair does not require a workflow edit. Fetch linked Quantum-L9 issues
+before clustering.
+
 ## Clustering signals
 
 - Explicit refs: `owner/repo#n`, full GitHub URLs

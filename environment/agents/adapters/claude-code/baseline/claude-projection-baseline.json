@@ -134,7 +134,7 @@
     "graphiti_memory": "sha256:59e3cd6e4d69e8943d9072aa5fc21f0ff230a2e66c1bac1cec4e2e6fec5145f2",
     "idea_execute": "sha256:c24643a5f889c6f69912375735c12e6e90483167cc038993efd663815af6fe1f",
     "incident_response": "sha256:707ac72dc432b8277e22a7422619717ac27a245edcf6679ebd11c8af781fcb92",
-    "issue_remediation": "sha256:ac2a88edf5a8b5a5481e5a7c2e467c740a999c9a17f538957d0a6c94241f4060",
+    "issue_remediation": "sha256:7a23ada30f08e7af107b7d829e43900e5fec7f0a41951c484fe7f0ea9bc9672c",
     "memory_consumer_rebind": "sha256:f850b993aa9289e89471dacb37f3792489b039a5845116210614798f8c4bb987",
     "next_action": "sha256:4d63bd72f1f23de99efacdfb0d1ef6a4582a828740877ca9b705ec6f75a68eaf",
     "performance_audit": "sha256:609295db96b9ac55418110ec571f43208f9da27bd17094a842a959fd1aa4f3ed",

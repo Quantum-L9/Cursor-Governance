@@ -43,7 +43,7 @@ In the owning repo (current default branch, or the claimed path):
 | Verdict | Meaning | Next |
 |---------|---------|------|
 | `exists` | Defect is present in source or a failing local gate | Remediate (fix-engine) |
-| `already-fixed` | Code already has the fix; issue is stale | Close **in this turn** only when evidence names this issue and the owning revision contains the fix (`--commit` on the default branch, or `--merged-pr` that is merged and names the issue) |
+| `already-fixed` | Code already has the fix; issue is stale | Close **in this turn** when a merged PR or default-branch commit names this issue, including `(#82)`, and `--current-code-confirmation` bound to the current default-branch tip shows the defect is gone |
 | `not-reproducible` | Disproved defect: claimed failure does not happen and the missing conditions are present | Close **in this turn** with `--reason not-reproducible` and verified disproof that names the issue |
 | `does-not-exist` | Disproved: the described file/API/behavior is absent and the path is accessible | Close **in this turn** with `--reason does-not-exist` and verified disproof that names the issue |
 | `unresolved` | Failure cannot currently be reproduced | Keep OPEN. Record the missing condition |
@@ -57,6 +57,11 @@ Close via `scripts/close_resolved_issue.py` (`--status fixed` + evidence)
 cluster, and only when the corrected evidence rules pass. Reporting
 `already-fixed` while leaving the GitHub issue OPEN is a skill failure when
 closure evidence is valid. Do not close because a fix is only on an open PR.
+Already-fixed closure does not require `Fixes`, `Closes`, or `Resolves`.
+It does require current-code confirmation whose `default_branch_sha` equals
+the current default-branch tip, whose `issue` names this issue, whose
+`inspected_paths` is nonempty, and whose `defect_gone` is true. A bare
+confirmation flag is not confirmation.
 Do not wait for PR merge, `/l9-pr-remediation`, or a later session when
 evidence already qualifies.
 
