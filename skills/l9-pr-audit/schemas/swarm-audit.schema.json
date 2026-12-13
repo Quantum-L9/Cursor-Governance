@@ -383,7 +383,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["outcome", "findings", "blockers"],
-      "description": "The audit's own outcome, never merge readiness. FINDINGS when the auditor recorded any finding; otherwise UNRESOLVED while any blocker remains (the pending Bind, an undispositioned or UNKNOWN item); NO_FINDINGS only when nothing remains.",
+      "description": "The audit's own outcome, never merge readiness. FINDINGS when the auditor recorded any finding; otherwise UNRESOLVED while any blocker remains (an undispositioned or UNKNOWN item); NO_FINDINGS only when nothing remains. Since CIR-L10 the pending Bind (bind:F-AUD-DCB) is reported in bind, not as a blocker; the pattern still admits it because a bundle concluded before CIR-L10 lists it.",
       "properties": {
         "outcome": {
           "enum": ["FINDINGS", "UNRESOLVED", "NO_FINDINGS"]

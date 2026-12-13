@@ -2062,6 +2062,19 @@ def _blocks_on_base(findings: Sequence[str]) -> bool:
     return any(f.startswith((STACKED_ON_UNMERGED_BASE, STACK_BASE_UNREADABLE)) for f in findings)
 
 
+def audit_evidence_class(precondition: Any) -> str:
+    """The evidence class of the verdict the ready line rests on (CIR-L10, operator CIR-D1 A).
+
+    Read from the record ``merge_policy.evaluate`` itself accepted
+    (``Precondition.audit_evidence``), never from a second read of the comment: a comment edited
+    after evaluation must not be labelled by what it says now (Codex review on #2119).
+    ``auditor-judgment (bundle not provided)`` when the accepted PASS cites no bundle;
+    ``skill-bundle (verified)`` only when ``audit_verdict.verify`` re-verified the bundle it
+    cites. No accepted verdict is ``none``: unavailable evidence is never reported as verified.
+    """
+    return getattr(precondition, "audit_evidence", None) or "none"
+
+
 def ready_check(
     repo: str,
     pr: int,
@@ -2081,6 +2094,11 @@ def ready_check(
     too: a failing check, required or not, and whether or not it also fails at base, refuses
     the ready line. Unreadable checks refuse it. There is no accept-known-failure option.
     Anything else refuses the ready line, naming each finding.
+
+    CIR-L10 (operator CIR-D1 A): a PASS citing no audit bundle is eligible on the auditor's
+    judgment. ``audit_evidence`` records the evidence class honestly (``audit_evidence_class``,
+    never "verified" without a re-verified bundle) and ``pending_bindings`` names the Bind
+    coordinates still pending (F-AUD-DCB): reported, never a blocker by themselves.
     Read-only: it merges nothing and grants nothing.
     """
     import audit_verdict  # noqa: PLC0415 - sibling modules
@@ -2130,6 +2148,8 @@ def ready_check(
         "ready": bool(result.met) and not fix_first and not _blocks_on_base(findings),
         "findings": findings + fix_first,
         "verdict_comment": result.verdict_comment,
+        "audit_evidence": audit_evidence_class(result),
+        "pending_bindings": audit_verdict.pending_bindings(),
         "grants_permission": False,
     }
     gate = READY_GATE.get()
@@ -4063,8 +4083,11 @@ def _run(args: argparse.Namespace) -> int:
         if json_out:
             _emit(verdict)
         elif verdict["ready"]:
+            binds = verdict.get("pending_bindings") or []
             print(
                 f"READY {args.repo}#{args.pr}@{verdict['head']}: audit PASS and required CI green"
+                f"; audit_evidence: {verdict.get('audit_evidence', 'unknown')}"
+                + (f"; pending_bindings: {', '.join(binds)}" if binds else "")
             )
         else:
             print(
