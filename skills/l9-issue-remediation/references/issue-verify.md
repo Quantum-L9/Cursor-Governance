@@ -6,8 +6,8 @@ role: issue_verify
 tags: [issues, verify, recreate, phantom, diagnose-first]
 owner: igor_beylin
 status: active
-version: 1.1.0
-updated: 2026-08-30
+version: 1.2.0
+updated: 2026-12-12
 /L9_META -->
 
 # Issue verify (before any remediator trust)
@@ -38,23 +38,31 @@ In the owning repo (current default branch, or the claimed path):
 
 1. Search the code/tests for the claimed symbol, path, error, or missing contract.
 2. Reproduce the failure if the issue names a command or test.
-3. Classify:
+3. Classify with `classify_reproduction` semantics:
 
 | Verdict | Meaning | Next |
 |---------|---------|------|
 | `exists` | Defect is present in source or a failing local gate | Remediate (fix-engine) |
-| `already-fixed` | Code already has the fix; issue is stale | Close **in this turn** with `--commit` or `--merged-pr` |
-| `not-reproducible` | Claimed failure does not happen; no matching defect | Close **in this turn** with `--reason not-reproducible --proof {what you ran}` |
-| `does-not-exist` | Issue describes a file/API/behavior that is not in this repo (wrong target or invented) | Close **in this turn** with `--reason does-not-exist --proof {search}` |
+| `already-fixed` | Code already has the fix; issue is stale | Close **in this turn** only when evidence names this issue and the owning revision contains the fix (`--commit` on the default branch, or `--merged-pr` that is merged and names the issue) |
+| `not-reproducible` | Disproved defect: claimed failure does not happen and the missing conditions are present | Close **in this turn** with `--reason not-reproducible` and verified disproof that names the issue |
+| `does-not-exist` | Disproved: the described file/API/behavior is absent and the path is accessible | Close **in this turn** with `--reason does-not-exist` and verified disproof that names the issue |
+| `unresolved` | Failure cannot currently be reproduced | Keep OPEN. Record the missing condition |
+
+Missing host context, inaccessible paths, and intermittent failures stay open.
+A path that is merely absent is not enough when access failed or a required
+condition was missing. Comment text is occurrence evidence, not closure proof.
 
 Close via `scripts/close_resolved_issue.py` (`--status fixed` + evidence)
 **before** writing the user-facing status and **before** starting the next
-cluster. Reporting `already-fixed` while leaving the GitHub issue OPEN is a
-skill failure. Do not wait for PR merge, `/l9-pr-remediation`, or a later
-session.
+cluster, and only when the corrected evidence rules pass. Reporting
+`already-fixed` while leaving the GitHub issue OPEN is a skill failure when
+closure evidence is valid. Do not close because a fix is only on an open PR.
+Do not wait for PR merge, `/l9-pr-remediation`, or a later session when
+evidence already qualifies.
 
 Do not mass-close HUMAN/EXTERNAL: those still need
-`superseded|duplicate|already-fixed|not-reproducible|does-not-exist` plus proof.
+`superseded|duplicate|already-fixed|not-reproducible|does-not-exist` plus
+issue-bound proof.
 
 ## Forbidden
 
@@ -62,3 +70,4 @@ Do not mass-close HUMAN/EXTERNAL: those still need
 - Treat labels or an agent's title as ground truth
 - Open a new issue to replace a 404
 - Skip verify because ingest already listed the number
+- Close `not-reproducible` or `does-not-exist` because reproduction failed or a path is absent under missing conditions

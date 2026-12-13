@@ -6,48 +6,51 @@ role: convergence_loop
 tags: [issues, converge, open_issues, pr-remediation]
 owner: igor_beylin
 status: active
-version: 1.1.0
-updated: 2026-08-29
+version: 1.2.0
+updated: 2026-12-12
 /L9_META -->
 
 # Convergence Loop
 
 Re-ingest after each cycle. Drain the **leverage-ranked queue** (all
-automatable clusters). Re-count open issues after every close.
+automatable clusters). Refresh changed issues between cycles. Do not
+renumber stable clusters. Re-count open issues after every close.
 
-PR green/merge is owned by `l9-pr-remediation` and may start **only** when
-`open_issues == 0`. See [handoff-to-pr-remediation.md](handoff-to-pr-remediation.md).
+PR green/merge is owned by `l9-pr-remediation` and may start for the PRs
+this issue run created. HUMAN, EXTERNAL, and CI_PIPELINE leftovers stay
+open and reported. See [handoff-to-pr-remediation.md](handoff-to-pr-remediation.md).
 
 ## After each cycle
 
 1. Re-run `issue_ingest` for the bound target (fleet or named repo).
 2. Re-run `cluster_rank.py`. Continue with the next automatable cluster
    (highest remaining leverage). Per-cluster cycles still cap at 3.
-3. Close resolved issues (`close_resolved_issue.py`) when the fix is on a PR
-   or already landed.
+3. Close resolved issues (`close_resolved_issue.py`) when evidence names
+   the issue and the owning revision contains the fix.
 4. Re-count open issues. Decide:
 
 | State | Action |
 |-------|--------|
-| `open_issues == 0` (intent=converge) | **Chain** `/l9-pr-remediation` |
-| `open_issues > 0` and automatable clusters remain | Next cluster / next cycle |
-| `open_issues > 0` and only HUMAN / ARCHITECTURE / EXTERNAL remain | Present [human-blocker-mcq.md](human-blocker-mcq.md) (**A** = recommended). Status `BLOCKED_OPEN_ISSUES` until the letter. Resume the queue after the answer. Do **not** chain |
-| PICKUP failed | `BLOCKED_PICKUP` — not converged |
+| PRs this run created (intent=converge) | **Chain** `/l9-pr-remediation` for those PRs; report leftovers |
+| complete inventory and `open_issues == 0` | **Chain** `/l9-pr-remediation` |
+| automatable clusters remain | Next cluster / next cycle |
+| only HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE remain | Present [human-blocker-mcq.md](human-blocker-mcq.md) (**A** = recommended). Report leftovers. Resume the queue after the answer. |
+| partial or errored inventory | Do not chain; do not report CLEAN |
+| Memory write failed | report failure; verified resolution stays resolved |
 | Cluster cycles == 3 with remaining codebase work | Stop that cluster; continue others |
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json
+  --intent converge --issues issues.json --created-prs {n}
 ```
 
-`chain: true` is the only allow for `/l9-pr-remediation`. Diagnose never
+`chain: true` is the allow for `/l9-pr-remediation`. Diagnose never
 evaluates this for the purpose of starting remediator.
 
 ## Early stop vs chain
 
 Do not burn cycles on HUMAN product forks, ARCHITECTURE approval, or
 EXTERNAL secret provisioning. Drain every other automatable cluster first.
-Then ask the recommended-A questions. They keep `open_issues > 0` and
-**block** the remediator chain until evidence-closed or actually resolved.
-Do not weaken the gate to “automatable subset = 0.” Do not idle the invoke
-waiting on one blocker while other clusters can still move.
+Then ask the recommended-A questions. They keep those issues OPEN. Do not
+close them to force a handoff. Do not idle the invoke waiting on one
+blocker while other clusters can still move.

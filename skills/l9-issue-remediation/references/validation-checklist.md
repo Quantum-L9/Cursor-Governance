@@ -6,8 +6,8 @@ role: validation_checklist
 tags: [issues, validation, done-when]
 owner: igor_beylin
 status: active
-version: 1.1.0
-updated: 2026-08-29
+version: 1.2.0
+updated: 2026-12-12
 /L9_META -->
 
 # Validation Checklist
@@ -22,26 +22,28 @@ updated: 2026-08-29
 
 ## Diagnose (auditor)
 
-- [ ] `fleet_discover.py` returns non-archived Quantum-L9 repos
-- [ ] `issue_ingest.py` produces secret-free JSON
+- [ ] `fleet_discover.py` returns non-archived Quantum-L9 repos and marks a full page incomplete until a short or empty following page
+- [ ] `issue_ingest.py` produces secret-free JSON, pages to completeness, and fetches redacted comments
 - [ ] Verdict emitted only after ingest + live `gh issue view` verify
-- [ ] Already-resolved / phantom close allowed with evidence
+- [ ] Already-resolved / phantom close allowed only when corrected evidence rules pass
+- [ ] Diagnose refuses a weak close
 - [ ] No commit / push / fix
 - [ ] Never chains `/l9-pr-remediation`
+- [ ] Partial inventory is not reported as CLEAN
 
 ## Converge (remediator)
 
 - [ ] `max_clusters_per_invoke: all` — leverage-ranked queue, not sticky ≤ 1
-- [ ] `verify_before_trust: true` — recreate live issue; close if phantom; remediate only if `exists`
+- [ ] `verify_before_trust: true` — recreate live issue; close verified resolved defects; remediate only if `exists`
 - [ ] Do not stop between automatable issues; HUMAN/ARCHITECTURE uses recommended-A MCQ then resume
-- [ ] Ownership classified before edit
-- [ ] CROSS_REPO fixed at obvious owner
-- [ ] Cycles ≤ 3 per cluster; land on matching open PR or stacked newest
+- [ ] Ownership classified before edit; UNKNOWN / HUMAN / EXTERNAL / CI_PIPELINE stay non-automatable
+- [ ] CROSS_REPO fixed at obvious owner only when the shared cause is a codebase defect
+- [ ] Cycles ≤ 3 per cluster; land on matching open PR by exact issue identity, else `origin/main`
 - [ ] No workflow/CI infra edits; no merge; no force-push
-- [ ] `open_issues == 0` before any `/l9-pr-remediation` invoke
-- [ ] `status=fixed` issues are CLOSED (not comment-only)
-- [ ] PICKUP required; issue comments on all cluster issues
-- [ ] `TODO.md` updated only when pre-existing
+- [ ] `/l9-pr-remediation` may start for PRs this run created; leftovers stay reported
+- [ ] Verified resolved issues are CLOSED only with issue-bound revision evidence
+- [ ] Memory breadcrumb through `ops.memory`; issue comments include evidence and retry idempotently
+- [ ] `TODO.md` updated only when pre-existing; a failed update is reported
 
 ## Wiring
 

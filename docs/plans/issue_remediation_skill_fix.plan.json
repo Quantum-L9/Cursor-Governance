@@ -1,0 +1,391 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "plan",
+  "title": "Repair l9-issue-remediation",
+  "objective": "Repair skills/l9-issue-remediation and every active surface that still enforces its current behavior, then qualify the repair with read-only checks. Do not drain the backlog.",
+  "success_criteria": [
+    "V1 self_test.py passes against the repaired modules",
+    "V2 pytest tests/skills/l9_issue_remediation passes including inverted counterexamples",
+    "V3 read-only qualification shows complete or explicitly partial inventory, #2075 not ranked low, friction comments present, unknown and CI_PIPELINE clusters not automatable, and landing decisions that do not stack unrelated PRs",
+    "V4 .pre-commit-config.yaml remains the hook catalog for this code change",
+    "V5 later publication uses PR_REMEDIATE=0 make pr and the finish report shows the opened PR URL"
+  ],
+  "scope": {
+    "in": [
+      "skills/l9-issue-remediation pack, commands/issues.md, archived issue command, AUTONOMY_MANIFEST reason text, PR-remediation issue handoff text, AGENTS.md append-only fragment, generated skill registries, and tests/skills/l9_issue_remediation"
+    ],
+    "out": [
+      "Backlog drain",
+      "Foundation admission merges",
+      "Program Execution core and admission",
+      "Unrelated skills except the named PR-remediation handoff text",
+      "Original audit artifact rewrites",
+      ".github/workflows, branch protection, and org secrets policy"
+    ]
+  },
+  "code_in_scope": true,
+  "pre_validation": [
+    {
+      "id": "P0",
+      "command_or_action": "bind origin/main worktree agent/cursor/issue-remediation-skill-fix at 7234be316",
+      "pass_criteria": "skill version 1.3.0 and bound defects still reproduce",
+      "status": "passed"
+    },
+    {
+      "id": "P1",
+      "command_or_action": "inventory l9-issue-remediation scripts, references, commands, and handoff surfaces",
+      "pass_criteria": "files listed and current behavior bound",
+      "status": "passed"
+    }
+  ],
+  "todos": [
+    {
+      "id": "T1",
+      "task": "Page inventory to completeness, fetch and redact comments, accept string and object labels, and rank unlabeled credential exposure as critical",
+      "files": [
+        "skills/l9-issue-remediation/scripts/issue_ingest.py",
+        "skills/l9-issue-remediation/scripts/fleet_discover.py",
+        "skills/l9-issue-remediation/scripts/post_issue_comment.py"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": [],
+      "operation": "Replace",
+      "anchor": "issue_ingest.py inventory and redaction",
+      "layer": "control_plane",
+      "leverage_rank": 1,
+      "shared_root_cause": "incomplete inventory and missing occurrence evidence"
+    },
+    {
+      "id": "T2",
+      "task": "Resolve ownership before automation, keep non-codebase members out of the mutation queue, assign stable cluster ids, and rank critical or credential exposure first",
+      "files": [
+        "skills/l9-issue-remediation/scripts/cluster_rank.py",
+        "skills/l9-issue-remediation/scripts/issue_ingest.py"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T1"],
+      "operation": "Replace",
+      "anchor": "cluster_rank.py ownership and ranking",
+      "layer": "control_plane",
+      "leverage_rank": 2,
+      "shared_root_cause": "default CODEBASE ownership and leverage-before-severity ranking"
+    },
+    {
+      "id": "T3",
+      "task": "Require issue-bound revision evidence for closure, keep unreproducible failures open, write evidence into comments, and make comment retry idempotent",
+      "files": [
+        "skills/l9-issue-remediation/scripts/close_resolved_issue.py",
+        "skills/l9-issue-remediation/scripts/post_issue_comment.py",
+        "skills/l9-issue-remediation/references/issue-verify.md"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T1"],
+      "operation": "Replace",
+      "anchor": "close_resolved_issue.py evidence gate",
+      "layer": "control_plane",
+      "leverage_rank": 3,
+      "shared_root_cause": "presence-only closure evidence"
+    },
+    {
+      "id": "T4",
+      "task": "Match PRs by exact same-repo issue identity, stop unrelated newest-PR stacking, and let handoff start for PRs this run created while leftovers stay open",
+      "files": [
+        "skills/l9-issue-remediation/scripts/pr_landing.py",
+        "skills/l9-issue-remediation/scripts/open_issues_gate.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": ["T2", "T3"],
+      "operation": "Replace",
+      "anchor": "pr_landing.py identity match and open_issues_gate.py handoff",
+      "layer": "control_plane",
+      "leverage_rank": 4,
+      "shared_root_cause": "substring PR matching and zero-issue handoff deadlock"
+    },
+    {
+      "id": "T5",
+      "task": "Update SKILL.md, references, commands, archived command text, manifest reason text, PR-remediation handoff text, meta description, AGENTS.md fragment, and generated registries, and bump the skill version to 1.4.0",
+      "files": [
+        "skills/l9-issue-remediation/SKILL.md",
+        "skills/l9-issue-remediation/references/",
+        "skills/l9-issue-remediation/agents/meta.yaml",
+        "commands/issues.md",
+        "commands/_archived/l9-issue-remediation.md",
+        "skills/AUTONOMY_MANIFEST.yaml",
+        "skills/l9-pr-remediation/references/issue-handoff.md",
+        "skills/l9-pr-remediation/scripts/protocol.py",
+        "AGENTS.md",
+        "ops/generated/skill-registry.json",
+        "environment/agents/adapters/claude-code/generated/skill-registry.json"
+      ],
+      "effort": "L",
+      "risk": "medium",
+      "dependencies": ["T4"],
+      "operation": "Replace",
+      "anchor": "SKILL.md and enforcing surfaces",
+      "layer": "docs",
+      "leverage_rank": 5,
+      "shared_root_cause": "invocation surfaces still encode the old policy"
+    },
+    {
+      "id": "T6",
+      "task": "Replace old-policy string locks with behavioral tests, invert the 14 counterexamples, and add mixed ownership, partial inventory, comment ingestion, issue-number boundaries, idempotent comment retry, and Diagnose weak-close refusal",
+      "files": [
+        "skills/l9-issue-remediation/scripts/self_test.py",
+        "tests/skills/l9_issue_remediation/"
+      ],
+      "effort": "L",
+      "risk": "medium",
+      "dependencies": ["T5"],
+      "operation": "Replace",
+      "anchor": "self_test.py and tests/skills/l9_issue_remediation",
+      "layer": "assurance",
+      "leverage_rank": 6,
+      "shared_root_cause": "string-lock tests enforce the old policy"
+    },
+    {
+      "id": "T7",
+      "task": "Run a read-only Cursor-Governance inventory and show completeness, #2075 severity, friction comments, non-automatable unknown and CI_PIPELINE clusters, and landing decisions that do not stack unrelated PRs",
+      "files": [
+        "skills/l9-issue-remediation/scripts/issue_ingest.py",
+        "skills/l9-issue-remediation/scripts/cluster_rank.py",
+        "skills/l9-issue-remediation/scripts/pr_landing.py"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T6"],
+      "operation": "Wrap",
+      "anchor": "read-only qualification of Quantum-L9/Cursor-Governance",
+      "layer": "assurance",
+      "leverage_rank": 7
+    },
+    {
+      "id": "T8",
+      "task": "Scoped-commit authored paths, authorize L4 release, publish with PR_REMEDIATE=0 make pr, and show the opened PR URL without draining the backlog",
+      "files": [
+        "skills/l9-issue-remediation/SKILL.md"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": ["T7"],
+      "operation": "Wrap",
+      "anchor": "publication finish path",
+      "layer": "ops",
+      "leverage_rank": 8
+    }
+  ],
+  "critical_path": ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"],
+  "milestones": [
+    {
+      "id": "M1",
+      "outcome": "inventory, ownership, closure, landing, and handoff modules enforce the corrected contract",
+      "unlocks": "surface alignment and behavioral tests"
+    },
+    {
+      "id": "M2",
+      "outcome": "behavioral suites pass and read-only qualification records the required evidence",
+      "unlocks": "publication of the skill repair"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "after": "M1",
+      "evidence_required": "inverted counterexamples fail closed on the old behavior",
+      "no_go_action": "stop and repair the module that still encodes the old policy"
+    },
+    {
+      "id": "C2",
+      "after": "M2",
+      "evidence_required": "self_test.py and pytest pass, and qualification stays read-only",
+      "no_go_action": "block publication and keep issues unmutated"
+    }
+  ],
+  "doc_root_surface_impact": [
+    {
+      "surface": "AGENTS.md",
+      "action": "update",
+      "todo_ids": ["T5"],
+      "reason": "append a named fragment that supersedes the zero-issue handoff and close-on-open-PR timing"
+    },
+    {
+      "surface": "CANONICAL_LAW.md",
+      "action": "n_a",
+      "reason": "origin/main CANONICAL_LAW.md does not state the open_issues=0 gate"
+    },
+    {
+      "surface": "TODO.md",
+      "action": "n_a",
+      "reason": "this repair does not own the task-queue file"
+    }
+  ],
+  "stress_test": {
+    "disconfirming_questions": [
+      "Does a full inventory page still look complete without a following short or empty page?",
+      "Can unknown or CI_PIPELINE ownership still become automatable CODEBASE?",
+      "Can an open PR URL or a nonempty proof string still close an issue?",
+      "Can #5 still match #50 or can file overlap alone select a PR?",
+      "Can a partial or errored inventory still look empty or become handoff-eligible?"
+    ],
+    "assumed_false_ifs": [
+      "string-lock tests remain the acceptance gate",
+      "qualification mutates GitHub issues or pull requests",
+      "the repair is mixed into feat/l9-feedback-gateway"
+    ],
+    "blast_radius": "a partial repair leaves the issue remediator able to omit issues, mis-own clusters, close on weak evidence, or stack unrelated pull requests",
+    "rollback": "revert the repair branch to origin/main 7234be316; leave GitHub issues unchanged"
+  },
+  "leverage": {
+    "ranked_todo_ids": ["T1", "T2", "T3", "T4", "T6", "T5", "T7", "T8"],
+    "shared_causes": [
+      "incomplete inventory treated as complete",
+      "missing ownership defaulting to CODEBASE",
+      "presence-only closure evidence",
+      "substring PR matching and newest-PR stacking",
+      "open_issues=0 handoff deadlock"
+    ],
+    "deletions_or_consolidations": [
+      "remove string-lock assertions that enforce the old policy",
+      "remove newest-unrelated-PR stacking as the default landing path"
+    ]
+  },
+  "risks": [
+    {
+      "risk": "comment fetch multiplies GitHub API calls across the fleet",
+      "mitigation": "paginate comments per issue, record fetch errors, and mark the inventory partial on failure"
+    },
+    {
+      "risk": "ownership inference from labels and text can over-classify ordinary bugs",
+      "mitigation": "keep credential keyword matching narrow and leave labeled ordinary bugs at their labeled severity"
+    },
+    {
+      "risk": "AGENTS.md is additive-only",
+      "mitigation": "append a named fragment and leave historical paragraphs unchanged"
+    }
+  ],
+  "unknowns": [
+    {
+      "id": "U1",
+      "question": "Which label vocabulary marks CI_PIPELINE ownership on live issues?",
+      "decision_effect": "classifier derives CI_PIPELINE from labels, title, body, comments, and workflow paths",
+      "resolution": "accept_bounded"
+    },
+    {
+      "id": "U2",
+      "question": "Will live GitHub comment pagination complete for every friction issue?",
+      "decision_effect": "qualification reports complete or explicitly partial inventory",
+      "resolution": "probe"
+    }
+  ],
+  "final_validation": [
+    {
+      "id": "V1",
+      "command": "python3 skills/l9-issue-remediation/scripts/self_test.py",
+      "pass_criteria": "PASS: l9-issue-remediation self_test",
+      "status": "pending"
+    },
+    {
+      "id": "V2",
+      "command": "python3 -m pytest tests/skills/l9_issue_remediation -q",
+      "pass_criteria": "pytest exits 0 including inverted counterexamples",
+      "status": "pending"
+    },
+    {
+      "id": "V3",
+      "command": "python3 skills/l9-issue-remediation/scripts/issue_ingest.py --repo Quantum-L9/Cursor-Governance --output issues.json",
+      "pass_criteria": "inventory complete or explicitly partial; #2075 not ranked low; friction comments present; unknown and CI_PIPELINE clusters not automatable",
+      "status": "pending"
+    },
+    {
+      "id": "V4",
+      "command": ".pre-commit-config.yaml",
+      "pass_criteria": "changed-file hooks and locked ruff pass on the repair changeset",
+      "status": "pending"
+    },
+    {
+      "id": "V5",
+      "command": "PR_REMEDIATE=0 make pr",
+      "pass_criteria": "publication succeeds and the finish report shows the opened PR URL",
+      "status": "pending"
+    }
+  ],
+  "convergence": {
+    "status": "partial",
+    "remaining_unknown_ids": ["U1", "U2"],
+    "next_skill": "l9-plan-simple",
+    "stop_reason": "plan admitted for Build; implementation and qualification have not run"
+  },
+  "gmp_handoff": {
+    "may_modify": [
+      "skills/l9-issue-remediation/",
+      "commands/issues.md",
+      "commands/_archived/l9-issue-remediation.md",
+      "skills/AUTONOMY_MANIFEST.yaml",
+      "skills/l9-pr-remediation/references/issue-handoff.md",
+      "skills/l9-pr-remediation/scripts/protocol.py",
+      "AGENTS.md",
+      "ops/generated/skill-registry.json",
+      "environment/agents/adapters/claude-code/generated/skill-registry.json",
+      "tests/skills/l9_issue_remediation/",
+      "docs/plans/issue_remediation_skill_fix.plan.md",
+      "docs/plans/issue_remediation_skill_fix.plan.json",
+      "docs/plans/issue_remediation_skill_fix.gar-decision.json",
+      "docs/plans/issue_remediation_skill_fix.gar-run.json",
+      "docs/plans/issue_remediation_skill_fix.section-receipt.json",
+      "ops/graphiti/hydration/redaction.py"
+    ],
+    "must_not_modify": [
+      ".github/workflows/",
+      "environment/program-execution/",
+      "docs/campaigns/12-12-26/Issue Remediation Skill Fix/",
+      "CANONICAL_LAW.md"
+    ],
+    "preserved_contracts": [
+      "architecture approval",
+      "recommended-A human questions",
+      "three-cycle cap",
+      "verify-before-trust",
+      "ban on editing .github/workflows",
+      "issue skill never merges"
+    ],
+    "validation_commands": [
+      "python3 skills/l9-issue-remediation/scripts/self_test.py",
+      "python3 -m pytest tests/skills/l9_issue_remediation -q",
+      ".pre-commit-config.yaml"
+    ]
+  },
+  "depth": "deep",
+  "checklist": [
+    "inventory completeness",
+    "comment ingestion",
+    "ownership before automation",
+    "stable cluster identity",
+    "revision-bound closure",
+    "exact PR identity matching",
+    "read-only qualification"
+  ],
+  "estimate": "1 Build",
+  "owner": "igor_beylin",
+  "execution_envelope": {
+    "network": {
+      "mode": "named_services_only",
+      "allowed_services": ["github.com", "api.github.com"]
+    },
+    "secrets": {
+      "access": "runtime_injected_only"
+    }
+  },
+  "complexity": {
+    "architectural_boundaries_crossed": [
+      "issue remediation skill pack",
+      "PR remediation handoff text",
+      "AGENTS.md additive fragment",
+      "generated skill registries"
+    ],
+    "external_systems_touched": ["GitHub Issues API", "GitHub Pull Requests API"],
+    "migration_required": false
+  }
+}

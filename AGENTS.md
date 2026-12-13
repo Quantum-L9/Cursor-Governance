@@ -3119,3 +3119,25 @@ temporarily; it is ON, and agents are to enable and use it.
 - Unchanged: the hook lane neither distills nor phase-locks (§8.19);
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` stays; `L9_MEMORY_WRITE_GATES` stays `0`,
   so no repository write requires hydration.
+
+<!-- L9_ISSUE_REMEDIATE_HANDOFF_V2 -->
+## Issue remediation handoff and close evidence (2026-12-12)
+
+This fragment supersedes only the zero-issue handoff sentence in
+`L9_ISSUE_REMEDIATE_AUTOMATION_V1` and the close-on-open-PR timing implied by
+`L9_ISSUE_CLOSE_NOW_V1`. Those paragraphs stay on disk (additive_only). Do not
+fold them. Live pack: `skills/l9-issue-remediation` v1.4.0.
+
+- `/l9-pr-remediation` may start for the PRs this issue run created without
+  waiting for every HUMAN, EXTERNAL, or CI_PIPELINE issue to close. Report
+  those leftovers. Do not close them to clear the gate.
+- Diagnose never starts `/l9-pr-remediation`. A partial or errored inventory
+  cannot look empty, CLEAN, or handoff-eligible.
+- Close verified already-fixed, duplicate, superseded, and disproved defects
+  in the same turn only when evidence names that issue and the owning
+  revision contains the fix. Do not close because a fix is only on an open
+  PR. A merged PR qualifies only when it is merged and names that issue. A
+  commit qualifies only when it is on the default branch and addresses that
+  issue. A nonempty string is not proof.
+- Diagnose closes only when those evidence rules pass. It never commits,
+  pushes, or chains PR remediation.

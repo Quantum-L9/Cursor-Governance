@@ -9,8 +9,8 @@ metadata:
   tags: [l9, issues, github, diagnose, remediation, cross-repo, unblock, graphiti, fleet]
   owner: igor_beylin
   status: active
-  version: 1.3.0
-  updated: 2026-08-30
+  version: 1.4.0
+  updated: 2026-12-12
 ---
 
 # Issue Remediation
@@ -26,8 +26,8 @@ multiple-choice (**A** first) and resume.
 
 | Intent | Mutates | Triggers | Behavior |
 |--------|---------|----------|----------|
-| **Diagnose** | already-resolved close only | `/issues diagnose` / readiness / “what’s blocking?” | Fleet ingest + rank; **close already-fixed in the same turn**; **never** commit/push/fix; **never** chain `/l9-pr-remediation` |
-| **Converge** | yes | `/issues` / `/l9-issue-remediation` / fix / remediate / unblock / babysit | Hot path; land on PRs; **close in the same turn when fixed**; chain remediator **only if** `open_issues=0`; **never** `gh pr merge` |
+| **Diagnose** | already-resolved close only when corrected evidence rules pass | `/issues diagnose` / readiness / “what’s blocking?” | Fleet ingest + rank; report inventory, classification, and close eligibility; close only verified already-fixed, duplicate, superseded, or disproved defects; **never** commit/push/fix; **never** chain `/l9-pr-remediation` |
+| **Converge** | yes | `/issues` / `/l9-issue-remediation` / fix / remediate / unblock / babysit | Hot path; land on PRs; **close in the same turn when evidence names the issue and the owning revision contains the fix**; chain remediator for PRs this run created while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay open and reported; **never** `gh pr merge` |
 
 ### Intent precedence (hard)
 
@@ -35,6 +35,8 @@ multiple-choice (**A** first) and resume.
    `unblock`, `babysit`, `push`, autonomy packet) → **Converge**.
 2. `diagnose` / readiness / “what’s blocking?” → **Diagnose** only.
 3. Ambiguous bare “issues” → **Converge**.
+
+An inspection request must not widen into mutation.
 
 ## Host-native Task admission
 
@@ -51,29 +53,40 @@ Default fleet = **all non-archived `Quantum-L9/*` repositories** discovered via 
 
 User may narrow to `{owner}/{repo}` or `{owner}/{repo}#{n}`.
 
+Inventory pages until a short or empty following page. A count equal to the
+requested limit is incomplete. Record per-repo errors and a completeness flag.
+A partial inventory cannot be reported as empty, CLEAN, or eligible for
+PR-remediation handoff.
+
 ## Target
 
 Resolve **issue-clusters**: one primary `{owner}/{repo}#{issue}` plus linked
 cross-repo issues that share the same root cause. Default Converge batch =
 **all** automatable clusters (`max_clusters_per_invoke: all`), ranked by
-`scripts/cluster_rank.py`.
+`scripts/cluster_rank.py`. Cluster ids are stable hashes of sorted member
+issue ids.
 
 ## Breadcrumb law (Converge closeout — mandatory)
 
 Before claiming Converge done:
 
-1. **Graphiti PICKUP** — required. Fail closed as `BLOCKED_PICKUP` if write fails.
+1. **Memory breadcrumb** — write through `ops.memory` / `l9-graphite-memory`
+   (`memory.write_agent` or the package MCP). A failed memory write is
+   reported and does not rewrite a verified resolution as unresolved.
 2. **Issue comment** — required on every issue in each touched cluster
    ([references/unblock-breadcrumb.md](references/unblock-breadcrumb.md)).
-3. **Close-now law** — if the issue is `already-fixed` / `not-reproducible` /
-   `does-not-exist` / `duplicate` / `superseded`, or the fix is on a PR
-   (`status=fixed`), **close it in this turn** via
-   `scripts/close_resolved_issue.py` (or `gh issue close` if the comment
-   helper is blocked). Do not report the verdict and leave the issue OPEN.
-   Do not defer close to merge, to the next cluster, or to a later session.
-   An OPEN GitHub row after a resolved verdict is a skill failure.
+   Include the evidence reference. A retry must not post a second identical
+   breadcrumb.
+3. **Close-now law** — close verified `already-fixed` / `duplicate` /
+   `superseded` / disproved defects in this turn via
+   `scripts/close_resolved_issue.py`. Do not close because a fix is only on
+   an open PR. A merged PR qualifies only when it is merged and names that
+   issue. A commit qualifies only when it is on the default branch and
+   addresses that issue. A nonempty string is not proof. Re-read issue state
+   after close.
 4. **Root session-reference markdown** (`TODO.md`) — update **only if the file
-   already exists** in that repo. Never create it.
+   already exists** in that repo. Never create it. A failed `TODO.md` update
+   is reported and does not rewrite a verified resolution as unresolved.
 
 ## Diagnose
 
@@ -82,28 +95,28 @@ Load [references/diagnose-workflow.md](references/diagnose-workflow.md).
 **Forbidden in Diagnose:** commit, push, fix worktrees, chain
 `/l9-pr-remediation`, alignment %, gap matrix, deep-eval theater.
 
-**Allowed in Diagnose:** already-resolved close with evidence — **required
-in the same turn**, not optional hygiene. A stale backup copy of this skill
-that says “Diagnose never close” is not authority.
+**Allowed in Diagnose:** inventory, classification, close eligibility, and
+already-resolved close only when the corrected evidence rules pass. Diagnose
+refuses a weak close. A stale backup copy of this skill that says “Diagnose
+never close” is not authority.
 
 ## Converge — Inputs → Actions
 
 | Signal | Source | Action |
 |--------|--------|--------|
 | Open issues | `fleet_discover` + `issue_ingest` + `cluster_rank` | Rank; drain automatable queue |
-| Cross-repo links | body refs, titles, labels | Route owner via [cross-repo-routing.md](references/cross-repo-routing.md) |
+| Cross-repo links | body refs, titles, labels, comments | Route owner via [cross-repo-routing.md](references/cross-repo-routing.md) |
 | Codebase defects | owning repo source/tests | Fix at obvious owner; local verify; land on PR |
-| Fix belongs on open PR | [pr-landing.md](references/pr-landing.md) | Push that branch |
-| Else | newest open PR | `PR_REMEDIATE=0 make pr` stacked (`PR_STACK=auto`) |
-| `open_issues == 0` | `open_issues_gate.py --intent converge` | Chain **`l9-pr-remediation`** |
-| `open_issues > 0` | leftover OPEN including HUMAN/EXTERNAL | `BLOCKED_OPEN_ISSUES` — do not chain |
+| Fix belongs on open PR | [pr-landing.md](references/pr-landing.md) | Push that branch when identity matches |
+| Else | no identity match | `PR_REMEDIATE=0 make pr` against `origin/main`; stack only on a genuine unmerged parent |
+| PRs this run created | `open_issues_gate.py --intent converge --created-prs N` | Chain **`l9-pr-remediation`** for those PRs; report HUMAN/EXTERNAL/CI_PIPELINE leftovers |
 | Human/external / architecture | product/secrets/SSOT move | Drain other clusters; then [human-blocker-mcq.md](references/human-blocker-mcq.md) (**A** = recommended); resume after the letter |
-| Phantom / stale / already-fixed issue | [issue-verify.md](references/issue-verify.md) | Close in this turn with evidence; do not remediate; do not leave OPEN |
+| Phantom / stale / already-fixed issue | [issue-verify.md](references/issue-verify.md) | Close in this turn only with issue-bound revision evidence; keep unreproducible failures open |
 
 ## Converge — Outputs (per cycle that changes code)
 
-- One commit, landed on the matching open PR or a new stacked PR
-- Canonical issue comments + close when `status=fixed`
+- One commit, landed on the matching open PR or a new PR against `origin/main`
+- Canonical issue comments with evidence + close when evidence qualifies
 - Short convergence status (what fixed, `open_issues`, breadcrumb state)
 
 No tarballs, run-report schemas, or issue-file bundles.
@@ -126,26 +139,29 @@ No tarballs, run-report schemas, or issue-file bundles.
    [human-blocker-mcq.md](references/human-blocker-mcq.md) and resume.
 2. **Verify before trust.** Recreate the live GitHub issue and prove the
    defect in the owning repo ([issue-verify.md](references/issue-verify.md))
-   before any patch. Close if it does not exist or is not reproducible;
-   remediate only if it does. Agents invent issues — do not assume OPEN
-   means correct. A verified `already-fixed` issue is closed **before**
-   the next tool call that starts another cluster.
+   before any patch. Close verified already-fixed, duplicate, superseded,
+   and disproved defects. Keep missing host context, inaccessible paths,
+   and intermittent failures open, with the missing condition recorded.
+   Agents invent issues — do not assume OPEN means correct.
 3. **Codebase only** in owning repo(s). Never edit `.github/workflows/**`,
    branch protection, org secrets policy, or CI-only infra. Note and skip.
 4. **Ownership before edit.** Load [ownership-boundary.md](references/ownership-boundary.md).
+   Unknown, HUMAN, EXTERNAL, and CI_PIPELINE are not automatable.
 5. **Obvious owner.** Shared package/SSOT before ad-hoc consumer edits.
 6. **One commit per cycle** in the mutated owning repo. Zero if nothing safe.
-7. **PR landing.** Matching open PR wins; else stacked PR on newest; else
-   first PR on `origin/main`. See [pr-landing.md](references/pr-landing.md).
+7. **PR landing.** Matching open PR wins by exact same-repo issue identity
+   with a number boundary. Else open against `origin/main`. Stack only when
+   this fix depends on an unmerged parent. See [pr-landing.md](references/pr-landing.md).
 8. **Local verify blocks publish.** ≤5 re-diag iterations.
 9. **No gate weakening / suppressions** as “fixes.”
 10. **Never** force-push, merge PRs, expose secrets, or mass-close HUMAN
     issues. Evidence-close only as
     superseded|duplicate|already-fixed|not-reproducible|does-not-exist.
-11. **`/l9-pr-remediation` only after `open_issues=0`.**
+11. **`/l9-pr-remediation` may start for PRs this run created.**
+    HUMAN/EXTERNAL/CI_PIPELINE leftovers stay open and reported.
     [handoff-to-pr-remediation.md](references/handoff-to-pr-remediation.md).
-12. **Breadcrumb law** is part of Done When — PICKUP failure or a resolved
-    issue still OPEN blocks “converged.” Close-now is not optional commentary.
+12. **Breadcrumb law** is part of Done When. A failed memory write or
+    `TODO.md` update is reported and does not undo a verified resolution.
 13. **Do not invent** root session-reference markdown files.
 14. **Architecture stays human.** Recommend the optimal path as **A**; do not
     implement a new architecture until they pick a letter.
@@ -155,33 +171,33 @@ No tarballs, run-report schemas, or issue-file bundles.
 0. **Bind target + resume.** Fleet or explicit repo. Reuse cycle markers
    (`<!-- l9-issue-remediation:... -->`).
 1. **Discover gates (read-only)** in the owning repo.
-2. **Ingest + rank** — `issue_ingest.py` then `cluster_rank.py`.
+2. **Ingest + rank** — `issue_ingest.py` then `cluster_rank.py`. Refresh
+   changed issues between cycles. Do not renumber stable clusters.
 3. **Verify** each issue in the current cluster
-   ([issue-verify.md](references/issue-verify.md)). Close phantoms; skip
-   404/already-CLOSED. Do not patch until `exists`.
+   ([issue-verify.md](references/issue-verify.md)). Close verified resolved
+   items; skip 404/already-CLOSED. Do not patch until `exists`.
 4. **Fix** only `exists` items (concurrent when independent).
    [fix-engine.md](references/fix-engine.md) (**Lesson Recall**).
 5. **Local verify** → commit with trailer
    `Issue-Remediation-Cycle: {owner}/{repo}#{n}/cycle-{N}`.
 6. **Land on PR** — [pr-landing.md](references/pr-landing.md).
-7. **Breadcrumbs** — PICKUP + comments + **close if fixed** + conditional session-ref.
+7. **Breadcrumbs** — memory + comments with evidence + **close if evidence qualifies** + conditional session-ref.
 8. **Re-ingest + gate** — [convergence-loop.md](references/convergence-loop.md).
    Next automatable cluster immediately. HUMAN/ARCHITECTURE leftover →
    [human-blocker-mcq.md](references/human-blocker-mcq.md), then resume.
-   Chain `/l9-pr-remediation` **only** when `open_issues_gate.py` says `chain: true`.
+   Chain `/l9-pr-remediation` when `open_issues_gate.py` says `chain: true`.
 
 ## Done When (Converge)
 
 - Automatable clusters drained (verified, closed, or fixed)
-- Remaining HUMAN / ARCHITECTURE / EXTERNAL presented as recommended-A
-  questions; queue resumes after letters
-- Every resolved issue (`status=fixed` / already-fixed / phantom) is
-  CLOSED on GitHub in the same turn — not “will close after merge”
-- Linked issues commented; PICKUP written (or status `BLOCKED_PICKUP`)
+- Remaining HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE presented as
+  recommended-A questions or reported leftovers; queue resumes after letters
+- Every verified resolved issue is CLOSED on GitHub in the same turn when
+  evidence names that issue and the owning revision contains the fix
+- Linked issues commented; memory breadcrumb written or the failure reported
 - Session-ref updated only where `TODO.md` pre-existed
 - Worktree clean in mutated repos
-- `/l9-pr-remediation` invoked **only if** bound-target `open_issues=0`;
-  otherwise status `BLOCKED_OPEN_ISSUES` (after the MCQ turn if humans remain)
+- `/l9-pr-remediation` invoked for PRs this run created; leftovers reported
 
 ## Resource Map
 
@@ -192,6 +208,8 @@ No tarballs, run-report schemas, or issue-file bundles.
 - [scripts/cluster_rank.py](scripts/cluster_rank.py)
 - [scripts/close_resolved_issue.py](scripts/close_resolved_issue.py)
 - [scripts/open_issues_gate.py](scripts/open_issues_gate.py)
+- [scripts/ownership.py](scripts/ownership.py)
+- [scripts/secret_redact.py](scripts/secret_redact.py)
 - [references/issue-verify.md](references/issue-verify.md)
 
 ### Converge
@@ -225,33 +243,32 @@ verify_before_trust: true
 max_cycles: 3
 max_local_verify_iterations: 5
 make_pr: true
-chain_pr_remediation: after_open_issues_zero
+chain_pr_remediation: after_created_prs
 close_resolved: true
 close_now_same_turn: true
 breadcrumb:
-  graphiti_pickup: required
+  memory_write: ops.memory
   issue_comment: required
   close_if_fixed: required
   close_now_same_turn: required
   session_ref_todo_md: only_if_exists
-pr_policy: land_then_chain_after_open_issues_zero  # never merge here
+pr_policy: land_then_chain_created_prs  # never merge here
 ```
 
 ## Failure Handling
 
 ### Diagnose
 - `gh` auth / org list fails → STOP; report BLOCKED
-- Zero open issues → verdict CLEAN; YNP idle
+- Zero open issues on a complete inventory → verdict CLEAN; YNP idle
+- Partial or errored inventory → report partial; never CLEAN
 - Rate limit → honor reset, retry once, else partial inventory with note
 
 ### Converge
 - Unknown owning repo → do not mutate; ask or Diagnose escalate
-- Graphiti PICKUP fails → `BLOCKED_PICKUP`; still post comments; do not claim converged
-- `status=fixed` still OPEN → not converged; run `close_resolved_issue.py`
-- `open_issues != 0` after automatable drain → present
-  [human-blocker-mcq.md](references/human-blocker-mcq.md); status
-  `BLOCKED_OPEN_ISSUES` until letters land or hold; do not chain
-  `/l9-pr-remediation` while any issue stays OPEN
+- Memory write fails → report the failure; still post comments; do not rewrite a verified resolution
+- `status=fixed` still OPEN after a qualifying close → re-read state and retry close
+- HUMAN / EXTERNAL / CI_PIPELINE leftovers remain OPEN and reported; chain
+  `/l9-pr-remediation` for PRs this run created
 - Fix breaks local gate → revert that fix, defer with reason
 - Max cycles on a cluster → continue other clusters; do not start cycle 4 on that one
 
@@ -262,4 +279,4 @@ Verdict · top blockers · cross-repo clusters · already-closed · warnings · 
 
 ### Converge
 Cycles run · owning repo(s) · commits/PRs · fixed clusters · `open_issues` ·
-chain (`CHAIN_PR_REMEDIATION` / `BLOCKED_OPEN_ISSUES`) · breadcrumb state
+chain (`CHAIN_PR_REMEDIATION` / leftovers reported) · breadcrumb state

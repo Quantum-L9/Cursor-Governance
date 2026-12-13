@@ -1,7 +1,7 @@
 ---
 name: issues
-version: "2.0.0"
-description: "Issues remediator — drain open issues, land on PRs, close resolved, chain /l9-pr-remediation only at open_issues=0"
+version: "2.1.0"
+description: "Issues remediator — drain open issues, land on PRs, close resolved with issue-bound evidence, chain /l9-pr-remediation for PRs this run created"
 before_chain: rules
 strict_mode: true
 ---
@@ -27,39 +27,45 @@ Cursor: this command or the skill name; both load the same SSOT pack.
 
 1. Read `skills/l9-issue-remediation/SKILL.md` and follow **Converge**.
 2. Fleet default: all non-archived `Quantum-L9/*` via `scripts/fleet_discover.py`.
+   Page until a short or empty following page. A partial inventory cannot look
+   empty, CLEAN, or handoff-eligible.
 3. Drain **all** automatable clusters, highest leverage first
-   (`scripts/cluster_rank.py`). Do not stop between issues.
+   (`scripts/cluster_rank.py`). Critical severity and credential exposure rank
+   first. Do not stop between issues.
 4. Verify each issue is real (`references/issue-verify.md`) before a patch.
-   Close phantoms. Remediate only `exists`.
-5. Land each fix on the matching open PR, else a new stacked PR on the newest
-   open PR (`PR_STACK=auto` / `PR_REMEDIATE=0 make pr`).
+   Close verified already-fixed, duplicate, superseded, and disproved defects.
+   Keep unreproducible failures under missing conditions open. Remediate only
+   `exists`.
+5. Land each fix on the matching open PR by exact same-repo issue identity,
+   else a new PR against `origin/main`. Stack only when this fix depends on an
+   unmerged parent (`PR_REMEDIATE=0 make pr`).
 6. Close resolved issues **in the same turn**
-   (`scripts/close_resolved_issue.py` or `gh issue close`) when the fix is
-   on a PR **or** verify said already-fixed / phantom. `status=fixed` must
-   not stay OPEN. Do not defer close to merge or a later session.
+   (`scripts/close_resolved_issue.py`) only when evidence names that issue and
+   the owning revision contains the fix. Do not close because a fix is only on
+   an open PR. `status=fixed` with qualifying evidence must not stay OPEN.
 7. HUMAN/ARCHITECTURE leftover → recommended-A multiple-choice, then resume.
-8. Re-count open issues. Invoke `/l9-pr-remediation` **only if**
-   `open_issues == 0`:
+   HUMAN/EXTERNAL/CI_PIPELINE leftovers stay open and reported.
+8. Invoke `/l9-pr-remediation` for PRs this run created:
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json
+  --intent converge --issues issues.json --created-prs {n}
 ```
 
-Zero means zero. Leftover HUMAN/EXTERNAL OPEN issues are `BLOCKED_OPEN_ISSUES`.
-This skill never `gh pr merge`.
+Do not wait for every HUMAN/EXTERNAL/CI_PIPELINE issue to close. Report those
+leftovers. This skill never `gh pr merge`.
 
 ## Auditor opt-out
 
 `/issues diagnose` (or “what’s blocking?”) is Diagnose only:
 [references/diagnose-workflow.md](../skills/l9-issue-remediation/references/diagnose-workflow.md).
-Already-resolved close is allowed. Diagnose **never** invokes
-`/l9-pr-remediation`.
+Already-resolved close is allowed only when the corrected evidence rules pass.
+Diagnose **never** invokes `/l9-pr-remediation`.
 
 ## Forbidden
 
 - Alignment %, gap matrix, deep-eval theater
 - Merging PRs from this slash
-- Chaining `/l9-pr-remediation` while `open_issues != 0`
+- Chaining `/l9-pr-remediation` from Diagnose
 - Inventing root `TODO.md` files
 - Mass-closing HUMAN/EXTERNAL without superseded/duplicate/already-fixed/not-reproducible/does-not-exist proof
