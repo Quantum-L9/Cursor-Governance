@@ -121,9 +121,13 @@ if [[ ${#files[@]} -eq 0 ]]; then
 fi
 cd "$WS"
 
-# Corpus + generated heal + desktop wiring (gate owns check_governance_wiring.sh).
-# Pre-commit ruff/ruff-format are skipped: locked-venv ruff is the one writer.
-_CORPUS_SKIP="sync-generated-artifacts,repo-hygiene,legacy-doctrine-residue,rules-check,skills-check,symlinks-check,ruff,ruff-format,commit-verification-contract"
+# Generated heal stays with run_pr_gate.sh. Desktop wiring stays with
+# check_governance_wiring.sh: a raw catalog run of symlinks-check rejects
+# commits on a non-cursor surface. Pre-commit ruff/ruff-format stay skipped
+# because locked-venv ruff is the one writer. lint-pipeline is the read-only
+# full check and is not skipped. Corpus validators that pass on the current
+# tree run here so make pr executes them through this catalog.
+_CORPUS_SKIP="sync-generated-artifacts,symlinks-check,ruff,ruff-format"
 # Pass membership and locality are declared once per hook, in
 # ops/config/precommit-hook-contract.json (mode: read_only|writer, locality:
 # governance|any), and validate_precommit_hook_contract.py keeps that contract
@@ -162,8 +166,8 @@ _READER_SKIP="${_CORPUS_SKIP},${_WRITER_HOOKS}"
 # consumer workspace it resolves to `<consumer>/ops/scripts/...`, which does not
 # exist, and the hook dies on a missing file rather than on anything it checked
 # — a false FAIL blocking `make pr` for every consumer repository.
-# `commit-verification-contract` is now in `_CORPUS_SKIP` (velocity path);
-# `make precommit` / `make pr-full` still run it `--all-files`.
+# `commit-verification-contract` runs on this path and on
+# `make precommit` / `make pr-full` (`--all-files`).
 #
 # A `files:` guard does not save a hook from this: `gh-package-deps-preflight`
 # has one (`package.json|package-lock.json`), which is exactly what fired it in

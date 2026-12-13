@@ -162,3 +162,16 @@ repos:
       - id: ruff
         args: [--fix]
       - id: ruff-format
+
+  # Read-only full lint. always_run so `pre-commit run --files` (make pr)
+  # still executes the tree checks that CI runs after publication.
+  # Catalog ruff/ruff-format stay the changed-file writers; this hook does
+  # not rewrite. make precommit (--all-files) runs the same hook.
+  - repo: local
+    hooks:
+      - id: lint-pipeline
+        name: Full lint pipeline (ruff check, ruff format --check, biome ci, actionlint)
+        entry: bash ops/scripts/run_precommit_lint.sh
+        language: system
+        pass_filenames: false
+        always_run: true
