@@ -247,10 +247,6 @@ fi
 # Isolates bind PATH to the donor/primary locked interpreter. UV_PROJECT is
 # the gated checkout when it has pyproject.toml, so uv/ruff cannot re-wrap
 # worktree Python against a sibling clone's toolchain.
-# The caller's PATH before the gate binds the governance toolchain: the core
-# phases run the workspace's own facade in the environment CI gives it, never in
-# the governance venv (see _core_make).
-_GATE_ORIG_PATH="$PATH"
 _isolate_venv_existed=0
 if is_l9_isolate_workspace "$WS"; then
   [[ -d "$WS/.venv" ]] && _isolate_venv_existed=1
@@ -366,15 +362,26 @@ raise SystemExit(0 if empty else 1)
 PY
 }
 #: Write the STOP LOOPING receipt for a red tree, and only for a red tree.
+#: A run that ended by a signal (`_gate_interrupted`: SIGPIPE from a closed
+#: reader such as `| head`, SIGINT, SIGTERM, SIGHUP, or any exit >= 128) never
+#: finished judging the tree, so it is reported as interrupted, not latched
+#: (CIR-L9: a SIGPIPE-killed run latched a receipt that refused the next run).
 _gate_latch_receipt() {
-  if [[ "${_gate_env_block:-0}" = "1" ]]; then
+  if [[ -n "${_gate_interrupted:-}" ]]; then
+    echo "NOTE: gate run interrupted (${_gate_interrupted}) before it judged the tree —" \
+      "no STOP LOOPING receipt written; the next make pr evaluates the tree again." >&2
+  elif [[ "${_gate_env_block:-0}" = "1" ]]; then
     echo "NOTE: environment- or routing-blocked (not a red tree) — no STOP LOOPING receipt written."
   elif [[ "${_gate_failed:-0}" = "1" && -f "$_GATE_FAILURE_PY" ]]; then
     mkdir -p "$(dirname "$_GATE_FAILURE")"
+    # With the workspace, failed nodes must name its real test files (CIR-L9).
+    local ws_args=()
+    [[ -n "${WS:-}" ]] && ws_args=(--workspace "$WS")
     python3 "$_GATE_FAILURE_PY" write "$_GATE_FAILURE" "$(_gate_state_digest)" \
       --head-sha "$(_gate_head_sha)" \
       --log "$_GATE_LOG" \
       --precommit "${precommit_log:-}" \
+      ${ws_args[@]+"${ws_args[@]}"} \
       --pytest "$GOV_ROOT/.venv/bin/pytest" || true
     if [[ -f "$_GATE_FAILURE" && -z "${_gate_red_cause:-}" ]] \
       && _gate_receipt_names_nothing "$_GATE_FAILURE"; then
@@ -386,6 +393,17 @@ _gate_latch_receipt() {
 }
 # <<< gate-receipt-latch
 _gate_on_exit() {
+  # First statement: $? is the gate's own exit status here. >= 128 means a signal
+  # ended it.
+  local _exit_rc=$?
+  if [[ "$_exit_rc" -ge 128 && -z "${_gate_interrupted:-}" ]]; then
+    _gate_interrupted="exit ${_exit_rc}"
+  fi
+  if [[ -n "${_gate_interrupted:-}" ]]; then
+    # The reader may be gone: a write to it must fail quietly, not kill the
+    # cleanup below (the repo-write lock release among it).
+    trap '' PIPE
+  fi
   if [[ -n "${_prefetch_pid:-}" ]]; then
     wait "$_prefetch_pid" 2>/dev/null || true
     _prefetch_pid=""
@@ -396,6 +414,13 @@ _gate_on_exit() {
   repo_write_lock_release
 }
 trap '_gate_on_exit' EXIT
+# A signal ends the run as interrupted, never as a red tree (CIR-L9). PIPE is
+# trapped so a closed reader (`make pr | head`) exits through the EXIT trap with
+# the interruption recorded instead of a half-written verdict.
+trap '_gate_interrupted=SIGINT; exit 130' INT
+trap '_gate_interrupted=SIGTERM; exit 143' TERM
+trap '_gate_interrupted=SIGHUP; exit 129' HUP
+trap '_gate_interrupted=SIGPIPE; exit 141' PIPE
 
 # P2-12 corpus scans on every make pr are retired. Markdown-only mutations
 # no longer pay full-tree residue/pin/contract-surface scans on the velocity
@@ -927,8 +952,11 @@ _gate_expected_red() {
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     run_rc=0
-    (cd "$WS" && "$_pytest_py" -m pytest -q -p no:cacheprovider -- "$f") >/dev/null 2>&1 \
-      || run_rc=$?
+    # "Alone" means alone: an inherited PYTEST_ADDOPTS can name test files as
+    # positional arguments (Core's pr-test-scope argsfile does), which would run
+    # them with $f and decide the verdict for them (CIR-L9).
+    (cd "$WS" && env -u PYTEST_ADDOPTS "$_pytest_py" -m pytest -q -p no:cacheprovider -- "$f") \
+      >/dev/null 2>&1 || run_rc=$?
     if [[ "$run_rc" -ne 1 ]]; then
       echo "NOTE: $f exits $run_rc alone (not a failing criterion); not expected-red"
       return 1
@@ -1136,258 +1164,6 @@ _gate_run_security() {
   PR_CHANGED_FILE="$changed_file" bash "$SCRIPT_DIR/run_pr_security.sh" --mode gate "$WS"
 }
 
-# Core phases (PREPUB-PARITY, 2026-12-12). A workspace that declares Core's
-# repository execution contract (.l9/repo-workflow.json, l9.repo-execution/v2)
-# runs, before publishing, the phases CI's Analyze (central Core) runs on a
-# pull request: setup, validate, check, then test-fast (make-v2) or test
-# (make-v1), through the workspace's own generated facade, in Core's order,
-# stopping at the first failure (l9-ci-core run-repository-verification/run.py
-# v2_run_phases / run_v2). Nothing here re-implements a phase: each is the
-# workspace's `make <phase>`, exactly as CI calls it. Hosted-only checks
-# (CodeQL, dependency review, secret-scanning services, replay, admission) stay
-# hosted. A workspace without the contract is not gated here. The PASS receipt
-# and the STOP LOOPING latch of this gate cover this job like every other one.
-#
-# Base-aware (master ruling M-BLK-CG-254): a failing phase is re-run at the
-# merge base with PR_BASE, in a temporary detached worktree. A failure this
-# change introduces blocks. A failure already present at the base is printed
-# verbatim and recorded as a finding (ops/autonomy/session_debt.py record); it
-# does not block the local publish, and the later phases still run, because CI
-# enforces FIX-FIRST at merge. "Present at the base" is exact: for a pytest
-# phase, every failing node id at HEAD also fails at the base; for any other
-# phase, every failure line at HEAD also appears at the base. The base re-run
-# uses HEAD's already provisioned environment (the workspace .venv) and never
-# provisions a second one, so it compares the code change alone; a pytest phase
-# re-runs only HEAD's failing node ids. When a dependency manifest differs
-# between base and HEAD one environment cannot stand for both, and a failing
-# setup has no environment at all: both count as introduced, as does a base
-# that cannot be checked out or compared (fail closed).
-# >>> core-phases (executed alone by tests/ops/scripts/test_pr_gate_core_phases.py)
-_core_phases_for() {
-  local contract="$1" facade
-  facade="$(sed -n 's/.*"facade"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$contract" | head -n 1)"
-  if ! grep -q '"schema"[[:space:]]*:[[:space:]]*"l9.repo-execution/v2"' "$contract"; then
-    echo "INVALID"
-    return 0
-  fi
-  case "$facade" in
-    make-v2) echo "setup validate check test-fast" ;;
-    make-v1) echo "setup validate check test" ;;
-    *) echo "INVALID" ;;
-  esac
-}
-
-# A phase runs as CI runs it: the workspace's own facade, with nothing the outer
-# make or this gate bound. Without this, Repo.mk's exported PYTHON and the gate's
-# UV_PROJECT_ENVIRONMENT / venv PATH pointed a consumer's (or a base worktree's)
-# `make setup` at the governance or HEAD venv.
-_core_make() {
-  if [[ -n "${_CORE_DONOR_PY:-}" ]]; then
-    # A donor-backed isolate with no .venv of its own: the gate forbids
-    # materializing one, so the facade runs on the donor's interpreter with its
-    # environment prerequisites (venv, gov-python) taken as satisfied.
-    (cd "$1" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u PYTHON -u VIRTUAL_ENV \
-      -u UV_PROJECT_ENVIRONMENT -u UV_LOCKED -u PYTHONPATH \
-      PATH="$(dirname "$_CORE_DONOR_PY"):${_GATE_ORIG_PATH:-$PATH}" \
-      make --no-print-directory -o venv -o gov-python PYTHON="$_CORE_DONOR_PY" "$2")
-    return
-  fi
-  (cd "$1" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u PYTHON -u VIRTUAL_ENV \
-    -u UV_PROJECT_ENVIRONMENT -u UV_LOCKED -u PYTHONPATH \
-    PATH="${_GATE_ORIG_PATH:-$PATH}" make --no-print-directory "$2")
-}
-
-# HEAD's log with the failures of an admitted auditor's contributed criteria
-# removed. The wave's pytest job admits them (A3b expected-red, $_EXPECTED_RED,
-# whose "contributed" list names the test files); test-fast runs them again and
-# must not undo that admission. Prints the filtered log's path.
-_core_without_contributed() {
-  local log="$1" out py contributed
-  out="$(mktemp)"
-  cp "$log" "$out"
-  if [[ -n "${_EXPECTED_RED:-}" && -f "$_EXPECTED_RED" ]]; then
-    py="${GOV_TOOLCHAIN_ROOT:-${GOV_ROOT:-}}/.venv/bin/python"
-    [[ -x "$py" ]] || py="python3"
-    contributed="$("$py" -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1])).get("contributed") or []))' \
-      "$_EXPECTED_RED" 2>/dev/null)" || contributed=""
-    if [[ -n "$contributed" ]]; then
-      # grep exits 1 when every line was a contributed failure: still a result.
-      local grc=0
-      grep -vF -f <(printf '%s\n' "$contributed" | sed -E 's/^(.*)$/FAILED \1::/; p; s/^FAILED /ERROR /') \
-        "$log" >"$out" || grc=$?
-      [[ "$grc" -le 1 ]] || cp "$log" "$out"
-    fi
-  fi
-  printf '%s\n' "$out"
-}
-
-# The failure signature of a phase log: failing pytest node ids when the phase
-# ran pytest, else every non-empty output line except make's own chatter. The
-# checkout path is replaced so a base worktree's lines compare with HEAD's.
-_core_failure_signature() {
-  local log="$1" root="$2"
-  if grep -Eq '^(FAILED|ERROR) ' "$log"; then
-    grep -E '^(FAILED|ERROR) ' "$log" | sed -E 's/ - .*$//' | LC_ALL=C sort -u
-  else
-    sed "s#${root}#<ws>#g" "$log" | grep -vE '^make(\[[0-9]+\])?: |^[[:space:]]*$' | LC_ALL=C sort -u
-  fi
-}
-
-# 0 when the failure in HEAD's log for $phase is present, identically, at the
-# merge base; prints the introduced signature lines otherwise.
-_core_failure_inherited() {
-  local phase="$1" head_log="$2" base tmp base_log rc=0 introduced
-  base="$(git -C "$WS" merge-base HEAD "${PR_BASE:-origin/main}" 2>/dev/null)" || {
-    echo "core phase '$phase': no merge base with ${PR_BASE:-origin/main}; treated as introduced"
-    return 1
-  }
-  if [[ "$phase" == "setup" ]]; then
-    echo "core phase 'setup': a failing setup leaves no environment to compare in; treated as introduced"
-    return 1
-  fi
-  local manifests
-  manifests="$(git -C "$WS" diff --name-only "$base" HEAD -- uv.lock pyproject.toml \
-    'requirements*.txt' package.json package-lock.json 2>/dev/null)"
-  if [[ -n "$manifests" ]]; then
-    echo "core phase '$phase': dependency manifests changed since the base" \
-      "($(printf '%s' "$manifests" | tr '\n' ' ')); one environment cannot stand for both;" \
-      "treated as introduced"
-    return 1
-  fi
-  tmp="$(mktemp -d)/base"
-  base_log="$(mktemp)"
-  if ! git -C "$WS" worktree add --detach --quiet "$tmp" "$base" >/dev/null 2>&1; then
-    echo "core phase '$phase': base worktree at ${base:0:12} not created; treated as introduced"
-    return 1
-  fi
-  local env_path="${_GATE_ORIG_PATH:-$PATH}" py="python3" nodes line
-  if [[ -n "${_CORE_DONOR_PY:-}" ]]; then
-    env_path="$(dirname "$_CORE_DONOR_PY"):$env_path"
-    py="$_CORE_DONOR_PY"
-  elif [[ -x "$WS/.venv/bin/python" ]]; then
-    env_path="$WS/.venv/bin:$env_path"
-    py="$WS/.venv/bin/python"
-  fi
-  nodes="$(grep -E '^(FAILED|ERROR) ' "$head_log" | sed -E 's/^(FAILED|ERROR) //; s/ - .*$//' \
-    | LC_ALL=C sort -u)"
-  if [[ -n "$nodes" ]] \
-    && grep -Eq 'Required test coverage of .* not reached|INTERNALERROR' "$head_log"; then
-    # A coverage threshold or an internal error is a whole-run condition: the
-    # node re-run at the base cannot reproduce it, so it is never inherited.
-    git -C "$WS" worktree remove --force "$tmp" >/dev/null 2>&1 || rm -rf "$tmp"
-    rm -f "$base_log"
-    echo "core phase '$phase': a coverage threshold or internal error failed besides the" \
-      "failing tests; it cannot be compared at the base; treated as introduced"
-    return 1
-  fi
-  if [[ -n "$nodes" ]]; then
-    # Only HEAD's failing node ids, at the base, in HEAD's environment.
-    local node_args=()
-    while IFS= read -r line; do node_args+=("$line"); done <<<"$nodes"
-    (cd "$tmp" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u UV_PROJECT_ENVIRONMENT \
-      -u UV_LOCKED PATH="$env_path" PYTHONPATH="$tmp" TESTING=true \
-      "$py" -m pytest -q -p no:cacheprovider -rfE -- "${node_args[@]}") >"$base_log" 2>&1 \
-      || rc=$?
-  else
-    # Never provisions at the base: its environment prerequisites are taken as
-    # satisfied and the phase runs on HEAD's interpreter.
-    (cd "$tmp" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u UV_PROJECT_ENVIRONMENT \
-      -u UV_LOCKED -u VIRTUAL_ENV -u PYTHON PATH="$env_path" \
-      make --no-print-directory -o venv -o gov-python PYTHON="$py" "$phase") \
-      >"$base_log" 2>&1 || rc=$?
-  fi
-  introduced="$(LC_ALL=C comm -23 <(_core_failure_signature "$head_log" "$WS") \
-    <(_core_failure_signature "$base_log" "$tmp"))"
-  git -C "$WS" worktree remove --force "$tmp" >/dev/null 2>&1 || rm -rf "$tmp"
-  # Kept beside the gate log so a verdict can be checked against the base run.
-  mkdir -p "$WS/.l9/pr"
-  mv -f "$base_log" "$WS/.l9/pr/core-phase-base-${phase}.log"
-  echo "core phase '$phase': base run log: .l9/pr/core-phase-base-${phase}.log (exit $rc)"
-  if [[ "$rc" -eq 0 ]]; then
-    echo "core phase '$phase' passes at the base ${base:0:12}: this change introduced the failure"
-    return 1
-  fi
-  if [[ -n "$introduced" ]]; then
-    echo "core phase '$phase' also fails at the base ${base:0:12}, but these failures are new:"
-    printf '%s\n' "$introduced" | sed 's/^/  /'
-    return 1
-  fi
-  _CORE_BASE="$base"
-  return 0
-}
-
-_core_record_base_red() {
-  local phase="$1" head_log="$2" signature py
-  signature="$(_core_failure_signature "$head_log" "$WS" | head -n 40 | tr '\n' ';')"
-  py="${GOV_TOOLCHAIN_ROOT:-${GOV_ROOT:-}}/.venv/bin/python"
-  [[ -x "$py" ]] || py="python3"
-  if ! "$py" "${GOV_ROOT:-}/ops/autonomy/session_debt.py" record \
-    "core-phase-base-red-${phase}-${_CORE_BASE:0:12}" --workspace "$WS" \
-    --source "make pr core phases" \
-    --detail "make ${phase} fails at the merge base ${_CORE_BASE} identically: ${signature}"; then
-    echo "WARN: the base-red finding could not be recorded (session_debt.py); it is printed above"
-  fi
-}
-
-_gate_run_core_phases() {
-  echo "--- core phases (l9.repo-execution/v2) ---"
-  local contract="$WS/.l9/repo-workflow.json" phases phase t0 log
-  if [[ ! -f "$contract" ]]; then
-    echo "OK: skip core phases (no .l9/repo-workflow.json in the workspace)"
-    return 0
-  fi
-  phases="$(_core_phases_for "$contract")"
-  if [[ "$phases" == "INVALID" ]]; then
-    echo "FAIL: .l9/repo-workflow.json is not an l9.repo-execution/v2 make-v1/make-v2 contract"
-    return 1
-  fi
-  _CORE_DONOR_PY=""
-  if declare -F is_l9_isolate_workspace >/dev/null && is_l9_isolate_workspace "$WS" \
-    && [[ ! -d "$WS/.venv" && -x "${GOV_TOOLCHAIN_ROOT:-}/.venv/bin/python" ]]; then
-    _CORE_DONOR_PY="$GOV_TOOLCHAIN_ROOT/.venv/bin/python"
-    echo "core phases: isolate without its own .venv; running on the donor interpreter" \
-      "($_CORE_DONOR_PY), setup skipped"
-  fi
-  local filtered
-  for phase in $phases; do
-    if [[ -n "$_CORE_DONOR_PY" && "$phase" == "setup" ]]; then
-      echo "OK: core phase setup skipped (the isolate's environment is its donor's)"
-      continue
-    fi
-    echo "core phase: make $phase"
-    t0="$(_now_ms)"
-    log="$(mktemp)"
-    if _core_make "$WS" "$phase" >"$log" 2>&1; then
-      cat "$log"
-      rm -f "$log"
-      echo "OK: core phase $phase ($(($(_now_ms) - t0)) ms)"
-      continue
-    fi
-    cat "$log"
-    filtered="$(_core_without_contributed "$log")"
-    if ! cmp -s "$log" "$filtered" && ! grep -Eq '^(FAILED|ERROR) ' "$filtered" \
-      && ! grep -Eq 'Required test coverage of .* not reached|INTERNALERROR' "$filtered"; then
-      echo "EXPECTED-RED: core phase '$phase' fails only on the admitted auditor's contributed" \
-        "criteria ($_EXPECTED_RED); not blocking, nothing marked green"
-      rm -f "$log" "$filtered"
-      continue
-    fi
-    mv -f "$filtered" "$log"
-    echo "core phase '$phase' failed at HEAD; re-running it at the merge base"
-    if _core_failure_inherited "$phase" "$log"; then
-      echo "BASE-RED: core phase '$phase' fails identically at the merge base ${_CORE_BASE:0:12};" \
-        "not introduced by this change. CI enforces it at merge (FIX-FIRST). Failures:"
-      _core_failure_signature "$log" "$WS" | sed 's/^/  /'
-      _core_record_base_red "$phase" "$log"
-      rm -f "$log"
-      continue
-    fi
-    rm -f "$log"
-    echo "FAIL: core phase '$phase' failed (CI's central Core check runs the same make $phase)"
-    return 1
-  done
-}
-# <<< core-phases
 
 # No ci-parity job (2026-12-03,
 # docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md): CI's required
@@ -1485,17 +1261,6 @@ done
 rm -rf "$_wave_dir"
 if [[ "$_wave_rc" -ne 0 ]]; then
   echo "FAIL: reader wave had a failing job"
-  exit 1
-fi
-
-# Sequential, after the wave: `make setup` may re-sync the environment the
-# wave's pytest job is using, so the core phases never run beside it.
-_core_t0="$(_now_ms)"
-_core_rc=0
-_gate_run_core_phases > >(tee -a "$_GATE_LOG") 2>&1 || _core_rc=$?
-GATE_TIMING_WAVE="${GATE_TIMING_WAVE:+$GATE_TIMING_WAVE }core-phases=$(($(_now_ms) - _core_t0))"
-if [[ "$_core_rc" -ne 0 ]]; then
-  echo "FAIL: core phases failed — the same make phase fails CI; fix it before publishing"
   exit 1
 fi
 

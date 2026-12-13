@@ -271,8 +271,12 @@ run_gitleaks() {
   local status=0
   local -a extra=(--redact --exit-code=1)
   extra+=(--no-banner)
-  extra+=("${cfg_args[@]}")
-  extra+=("${ignore_args[@]}")
+  if [[ ${#cfg_args[@]} -gt 0 ]]; then
+    extra+=("${cfg_args[@]}")
+  fi
+  if [[ ${#ignore_args[@]} -gt 0 ]]; then
+    extra+=("${ignore_args[@]}")
+  fi
   if "$gitleaks_bin" dir --help >/dev/null 2>&1; then
     if ! (cd "$_scan_tmp" && "$gitleaks_bin" dir "${extra[@]}" .); then
       status=1
@@ -315,7 +319,9 @@ run_bandit() {
     [[ -n "$f" ]] && fixture_rel+=("$f")
   done <<<"$fixture_out"
   for f in "${py_rel[@]}"; do
-    [[ " ${fixture_rel[*]} " == *" $f "* ]] || py+=("$WS/$f")
+    if [[ ${#fixture_rel[@]} -eq 0 ]] || [[ " ${fixture_rel[*]} " != *" $f "* ]]; then
+      py+=("$WS/$f")
+    fi
   done
   local sev_flag="-lll"
   case "$BANDIT_SEVERITY" in
