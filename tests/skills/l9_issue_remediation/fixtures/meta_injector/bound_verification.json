@@ -2,9 +2,7 @@
   "Quantum-L9/l9-meta-injector#185": {
     "issue": "Quantum-L9/l9-meta-injector#185",
     "verdict": "unresolved",
-    "inspected_paths": [
-      "src/repository_model.ts"
-    ],
+    "inspected_paths": ["src/repository_model.ts"],
     "repair_requires_workflow_edit": false,
     "owning_repo": "Quantum-L9/l9-meta-injector",
     "owning_source_class": "source",
@@ -13,16 +11,12 @@
       "standing": true,
       "path": "src/repository_model.ts"
     },
-    "existing_paths": [
-      "src/repository_model.ts"
-    ]
+    "existing_paths": ["src/repository_model.ts"]
   },
   "Quantum-L9/l9-meta-injector#186": {
     "issue": "Quantum-L9/l9-meta-injector#186",
     "verdict": "unresolved",
-    "inspected_paths": [
-      "src/repository_model.ts"
-    ],
+    "inspected_paths": ["src/repository_model.ts"],
     "repair_requires_workflow_edit": false,
     "owning_repo": "Quantum-L9/l9-meta-injector",
     "owning_source_class": "source",
@@ -31,17 +25,12 @@
       "standing": true,
       "path": "src/repository_model.ts"
     },
-    "existing_paths": [
-      "src/repository_model.ts"
-    ]
+    "existing_paths": ["src/repository_model.ts"]
   },
   "Quantum-L9/l9-meta-injector#218": {
     "issue": "Quantum-L9/l9-meta-injector#218",
     "verdict": "exists",
-    "inspected_paths": [
-      "src/repository_model.ts",
-      "src/extractors/codeowners.ts"
-    ],
+    "inspected_paths": ["src/repository_model.ts", "src/extractors/codeowners.ts"],
     "repair_requires_workflow_edit": false,
     "owning_repo": "Quantum-L9/l9-meta-injector",
     "owning_source_class": "source",
@@ -53,18 +42,12 @@
       "adr": "ADR-082",
       "held": "leave the entity held"
     },
-    "existing_paths": [
-      "src/repository_model.ts",
-      "src/extractors/codeowners.ts"
-    ]
+    "existing_paths": ["src/repository_model.ts", "src/extractors/codeowners.ts"]
   },
   "Quantum-L9/l9-meta-injector#219": {
     "issue": "Quantum-L9/l9-meta-injector#219",
     "verdict": "exists",
-    "inspected_paths": [
-      "src/archive_execution.ts",
-      "src/archives.ts"
-    ],
+    "inspected_paths": ["src/archive_execution.ts", "src/archives.ts"],
     "repair_requires_workflow_edit": false,
     "owning_repo": "Quantum-L9/l9-meta-injector",
     "owning_source_class": "source",
@@ -73,18 +56,12 @@
       "standing": true,
       "counted": 82
     },
-    "existing_paths": [
-      "src/archive_execution.ts",
-      "src/archives.ts"
-    ]
+    "existing_paths": ["src/archive_execution.ts", "src/archives.ts"]
   },
   "Quantum-L9/l9-meta-injector#220": {
     "issue": "Quantum-L9/l9-meta-injector#220",
     "verdict": "exists",
-    "inspected_paths": [
-      "src/extractors/structured.ts",
-      "src/mutation_policy.ts"
-    ],
+    "inspected_paths": ["src/extractors/structured.ts", "src/mutation_policy.ts"],
     "repair_requires_workflow_edit": false,
     "owning_repo": "Quantum-L9/l9-meta-injector",
     "owning_source_class": "source",
@@ -105,9 +82,6 @@
         "workflow_run": "location evidence"
       }
     },
-    "existing_paths": [
-      "src/extractors/structured.ts",
-      "src/mutation_policy.ts"
-    ]
+    "existing_paths": ["src/extractors/structured.ts", "src/mutation_policy.ts"]
   }
 }

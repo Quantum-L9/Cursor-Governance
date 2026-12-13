@@ -290,7 +290,9 @@ def test_proof_close_without_named_hold_is_unaffected() -> None:
     [
         "sk-" + "0123456789abcdef" * 2,
         "sk-" + "a" * 30,
-        "sk-abcdef0123456789ABCDEFGHIJ",
+        # Synthetic values only, built by concatenation so no credential-shaped
+        # literal is committed (repo-hygiene and gitleaks scan the source).
+        "sk-" + "abcdef0123456789" + "ABCDEFGHIJ",
         "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2",
         "github_pat_" + "0a1b2c3d4e5f" * 3,
     ],
