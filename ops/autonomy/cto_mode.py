@@ -1025,9 +1025,9 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
 # work, ADR-035) by reference: its id and statement are read from the loaded
 # autonomy@1 composed view, never written here, and cited by the bundle's authority revision.
 # Operator ruling 2026-12-12 (M-ASN-CG-171): autonomy is its own projection, split out of
-# technical-coordination (@3). HELD pending operator admission (M-ASN-FND-170): this assumes the
-# admitted autonomy@1 carries L9-AUTONOMY-003; verify that against the admitted entry and, if it
-# stays in technical-coordination@3, point this constant there (lane AUTONOMY-PROJECTION-REBIND).
+# technical-coordination (@3). Both were admitted in Quantum-L9/.github v3.59.0 (ADR-051,
+# bf6016cb), where autonomy@1 selects L9-AUTONOMY-001..003 and technical-coordination@3 selects
+# none of them (verified, lane AUTONOMY-PROJECTION-REBIND).
 # The reference is declared in code because governance/cto-mode/MODE.yaml and the
 # contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
 BOUNDED_REPLANNING_INVARIANT = "L9-AUTONOMY-003"
