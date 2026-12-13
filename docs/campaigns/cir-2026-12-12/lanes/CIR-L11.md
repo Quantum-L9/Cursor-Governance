@@ -133,8 +133,9 @@ the result of an asynchronous merge".
 - **Allowed.** An inline program that only reads (no write token) stays allowed.
 - **Out of scope.** A route assembled at run time from a shell or program variable is
   beyond a static reader, and this lane does not claim it.
-- **Nit.** `skills/l9-pr-remediation/references/merge-advise.md` now names the
-  merge-async transport instead of `ccr/auto_merge`.
+- **Nit, not fixed here.** `skills/l9-pr-remediation/references/merge-advise.md:154` still
+  names `ccr/auto_merge`. The ADR-0052 footprint check refused the edit as a scope
+  expansion of this open PR, so it is left for a CTO grant or a stacked PR.
 
 ## Qualification evidence
 
