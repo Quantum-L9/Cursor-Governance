@@ -1208,6 +1208,37 @@ paragraphs stay on disk (additive_only). Do not fold them. Live pack:
 - An automatable already-fixed issue whose next action is close and that
   was not closed is `INCOMPLETE_CONVERGE`.
 
+<!-- L9_ISSUE_REMEDIATE_META_INJECTOR_LESSONS_V1 -->
+## Issue remediation derives holds and binds verification (2026-12-13)
+
+This fragment supersedes only the planned-namespace closeout and the
+agent-supplied architecture flag implied by `L9_ISSUE_REMEDIATE_CONVERGE_V4`.
+Those paragraphs stay on disk (additive_only). Do not fold them. Live pack:
+`skills/l9-issue-remediation` v1.7.0.
+
+- Converge uses the pack whose `SKILL.md` version matches this contract.
+  Until `1.7.0` is on `main`, the command names the execution checkout.
+  A loaded pack whose version is not `1.7.0` is refused.
+- Ingest stores the full redacted body. Classification, candidate extraction,
+  standing-surface detection, hold derivation, and finding-unit split read
+  that body when present.
+- A verification record binds the issue, the inspected tip SHA, nonempty
+  observed facts, and inspected paths that exist at that tip. An unbound
+  record does not authorize patch, close, or hold derivation.
+- Architecture holds and contract holds are derived from verified evidence.
+  An agent architecture flag cannot create a hold. Architecture holds return
+  `ask_human`. Contract holds return `leave_contract`. Both stay
+  non-automatable.
+- An issue that names independent defects splits into finding units. The
+  parent stays open until every unit is resolved, held, or left as a
+  contract hold.
+- A mutation Converge checks completeness unless `--dry-run` is explicit or
+  the intent is diagnose.
+- Nightly candidates keep counted findings and omit advisory `lint/` notes.
+- Leave-standing issues are reported without a comment unless closed.
+- Memory closeout requires the write receipt and records `namespace_used`
+  from that receipt.
+
 <!-- L9_PLAN_AUDIT_ABSORBED_V1 -->
 ## `l9-plan-audit` absorbed into `l9-pipeline-audit` (2026-08-29)
 

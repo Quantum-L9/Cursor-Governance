@@ -17,9 +17,12 @@ evidence qualifies → conditional session-ref**.
 
 ## 1. Memory breadcrumb
 
-Write through `ops.memory` / `l9-graphite-memory` (`memory.write_agent` or the
-package MCP) after **one** prefetch of the owning repository (the repo the
-issue lives in — not Cursor-Governance unless that is the owning repo).
+Write through `ops.memory` / `l9-graphite-memory` (`l9-memory write` or
+`memory.write_agent`) after **one** prefetch of the owning repository (the
+repo the issue lives in — not Cursor-Governance unless that is the owning
+repo). Closeout requires the write receipt and records `namespace_used` from
+that receipt. A missing receipt leaves memory closeout unwritten and reports
+the missing receipt.
 Do not restore `graphiti_memory_client.py`. Do not use
 `python -m ops.memory.cli write` as the model write path.
 
@@ -33,9 +36,15 @@ If the write fails, report the failure. Still post issue comments. A failed
 memory write does not rewrite a verified resolution as unresolved. The
 runner emits the pickup body and the owning repository. The memory write
 uses that owning repository namespace when the write is authorized.
-Otherwise it writes to the session namespace and records the namespace used.
+Otherwise it writes to the session namespace. The recorded namespace is the
+receipt namespace, not the planned namespace.
 
-## 2. Issue comment (required on every cluster issue)
+## 2. Issue comment (required on classified, held, closed, or patched issues)
+
+A `leave_standing` issue is reported and is not commented unless this run
+closed it. `--evidence-json` may carry `tip_sha`, `inspected_paths`,
+`observed`, `architecture_reason`, `contract_holds`, and `citations`,
+rendered as a structured evidence block after secret redaction.
 
 Use `scripts/post_issue_comment.py`. Body template:
 

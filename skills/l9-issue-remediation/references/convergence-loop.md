@@ -17,7 +17,13 @@ automatable clusters). Refresh changed issues between cycles. Do not
 renumber stable clusters. Re-count open issues after every close.
 
 PR green/merge is owned by `l9-pr-remediation` and may start for the PRs
-this issue run created. HUMAN, EXTERNAL, and CI_PIPELINE leftovers stay
+this issue run created. A mutation Converge checks completeness unless
+`--dry-run` is explicit or the intent is diagnose. `ask_human`,
+`leave_standing`, `leave_ci`, and `leave_contract` count as drained. An
+automatable patch with no close, commit, or landed PR is
+`INCOMPLETE_CONVERGE`. An issue that names independent defects splits into
+finding units. The parent stays open until every unit is resolved, held, or
+left as a contract hold. HUMAN, EXTERNAL, and CI_PIPELINE leftovers stay
 open and reported. See [handoff-to-pr-remediation.md](handoff-to-pr-remediation.md).
 
 ## After each cycle

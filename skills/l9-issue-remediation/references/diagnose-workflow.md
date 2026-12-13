@@ -17,6 +17,9 @@ corrected evidence rules pass. Never commit, push, edit worktrees for fixes,
 or invoke `/l9-pr-remediation`. An inspection request must not widen into
 mutation.
 
+Diagnose still returns `REPORT_ALLOWED`. Classification reads the full
+redacted body. Standing surfaces stay open and non-automatable.
+
 ## Usage
 
 ```text

@@ -126,9 +126,23 @@ def stable_cluster_id(issue_ids: list[str]) -> str:
     return f"cluster-{digest}"
 
 
+def _held(member: dict) -> bool:
+    if member.get("architecture_hold") is True or member.get("architecture_reason"):
+        return True
+    holds = member.get("contract_holds")
+    return bool(holds)
+
+
 def _cluster_ownership(members: list[dict], repos: set[str]) -> tuple[str, bool]:
     if any(member.get("standing") is True for member in members):
         return "UNKNOWN", False
+    if members and all(_held(member) for member in members if not _is_closed(member)):
+        ownership = (
+            "CODEBASE"
+            if any(str(member.get("ownership") or "") == "CODEBASE" for member in members)
+            else "UNKNOWN"
+        )
+        return ownership, False
     open_members = [member for member in members if not _is_closed(member)]
     if not open_members:
         return "UNKNOWN", False
@@ -226,12 +240,30 @@ def cluster_issues(issues: list[dict]) -> list[dict]:
                 "repo_count": len(repos),
                 "oldest_updated": min(updated) if updated else "",
                 "automatable": automatable,
+                "standing": any(member.get("standing") is True for member in members),
+                "held": any(_held(member) for member in members),
+                "observation_owners": sorted(
+                    {
+                        str(owner)
+                        for member in members
+                        for owner in (member.get("observation_owners") or [])
+                        if str(owner).strip()
+                    }
+                ),
             }
         )
+
+    def _rank_class(cluster: dict) -> int:
+        if cluster.get("standing"):
+            return 3
+        if cluster.get("held") or cluster.get("automatable"):
+            return 1
+        return 2
 
     clusters.sort(
         key=lambda c: (
             0 if c["severity"] == "critical" or c.get("credential_exposure") else 1,
+            _rank_class(c),
             0 if int(c["issue_count"]) > 1 else 1,
             -int(c["repo_count"]),
             SEV_RANK.get(str(c["severity"]), 9),

@@ -875,6 +875,9 @@ def test_unlabeled_source_bug_becomes_automatable_after_verification() -> None:
             "repair_requires_workflow_edit": False,
             "owning_repo": "Quantum-L9/a",
             "defect_gone": True,
+            "tip_sha": TIP,
+            "observed": {"inspected": True},
+            "existing_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
         },
     )
     assert row["ownership"] == "UNKNOWN"
@@ -900,6 +903,9 @@ def test_workflow_mention_with_source_defect_stays_codebase() -> None:
             "repair_requires_workflow_edit": False,
             "owning_repo": "Quantum-L9/a",
             "defect_gone": True,
+            "tip_sha": TIP,
+            "observed": {"inspected": True},
+            "existing_paths": ["scripts/birth-runner/product_resolution.py"],
         },
     )
     clusters = cluster_rank.cluster_issues([row])
@@ -917,6 +923,9 @@ def test_workflow_edit_stays_ci_pipeline() -> None:
             "inspected_paths": [".github/workflows/ci.yml"],
             "repair_requires_workflow_edit": True,
             "owning_repo": "Quantum-L9/a",
+            "tip_sha": TIP,
+            "observed": {"inspected": True},
+            "existing_paths": [".github/workflows/ci.yml"],
         },
     )
     clusters = cluster_rank.cluster_issues([row])
@@ -935,6 +944,9 @@ def test_standing_registry_stays_non_automatable() -> None:
             "inspected_paths": ["scripts/birth-runner/product_resolution.py"],
             "repair_requires_workflow_edit": False,
             "owning_repo": "Quantum-L9/a",
+            "tip_sha": TIP,
+            "observed": {"inspected": True},
+            "existing_paths": ["scripts/birth-runner/product_resolution.py"],
         },
     )
     clusters = cluster_rank.cluster_issues([row])
@@ -952,6 +964,9 @@ def test_nightly_findings_stay_non_automatable() -> None:
             "inspected_paths": ["scripts/birth-runner/new_repo.py"],
             "repair_requires_workflow_edit": False,
             "owning_repo": "Quantum-L9/a",
+            "tip_sha": TIP,
+            "observed": {"inspected": True},
+            "existing_paths": ["scripts/birth-runner/new_repo.py"],
         },
     )
     clusters = cluster_rank.cluster_issues([row])
@@ -1165,6 +1180,9 @@ def test_cross_repo_owner_is_owning_source_not_alphabetical() -> None:
                     "inspected_paths": ["scripts/owner.py"],
                     "repair_requires_workflow_edit": False,
                     "owning_repo": "Quantum-L9/z-owner",
+                    "tip_sha": TIP,
+                    "observed": {"inspected": True},
+                    "existing_paths": ["scripts/owner.py"],
                 },
                 body="scripts/owner.py",
             ),
@@ -1177,6 +1195,9 @@ def test_cross_repo_owner_is_owning_source_not_alphabetical() -> None:
                     "inspected_paths": ["scripts/owner.py"],
                     "repair_requires_workflow_edit": False,
                     "owning_repo": "Quantum-L9/z-owner",
+                    "tip_sha": TIP,
+                    "observed": {"inspected": True},
+                    "existing_paths": ["scripts/owner.py"],
                 },
                 body="scripts/owner.py",
             ),
@@ -1239,6 +1260,9 @@ def test_linked_issues_with_different_defects_stay_separate() -> None:
                     "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
                     "owning_repo": "Quantum-L9/l9-repo-template",
                     "repair_requires_workflow_edit": False,
+                    "tip_sha": TIP,
+                    "observed": {"inspected": True},
+                    "existing_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
                 },
             ),
             _row(
@@ -1251,6 +1275,9 @@ def test_linked_issues_with_different_defects_stay_separate() -> None:
                     "inspected_paths": ["scripts/birth-runner/product_resolution.py"],
                     "owning_repo": "Quantum-L9/l9-repo-template",
                     "repair_requires_workflow_edit": False,
+                    "tip_sha": TIP,
+                    "observed": {"inspected": True},
+                    "existing_paths": ["scripts/birth-runner/product_resolution.py"],
                 },
             ),
             _row(
@@ -1262,6 +1289,9 @@ def test_linked_issues_with_different_defects_stay_separate() -> None:
                     "inspected_paths": ["ops/build-seed-payload.js"],
                     "owning_repo": "Quantum-L9/.github",
                     "repair_requires_workflow_edit": False,
+                    "tip_sha": TIP,
+                    "observed": {"inspected": True},
+                    "existing_paths": ["ops/build-seed-payload.js"],
                 },
             ),
         ]
@@ -1280,6 +1310,9 @@ def test_linked_issues_with_shared_defect_still_cluster() -> None:
         "inspected_paths": ["scripts/shared.py"],
         "owning_repo": "Quantum-L9/a",
         "repair_requires_workflow_edit": False,
+        "tip_sha": TIP,
+        "observed": {"inspected": True},
+        "existing_paths": ["scripts/shared.py"],
     }
     clusters = cluster_rank.cluster_issues(
         [
@@ -1304,6 +1337,9 @@ def test_cluster_owner_stays_on_member_owning_repository() -> None:
                     "inspected_paths": ["ops/build-seed-payload.js"],
                     "owning_repo": "Quantum-L9/.github",
                     "repair_requires_workflow_edit": False,
+                    "tip_sha": TIP,
+                    "observed": {"inspected": True},
+                    "existing_paths": ["ops/build-seed-payload.js"],
                 },
             )
         ]
@@ -1450,6 +1486,9 @@ def test_nightly_tracker_stays_standing_and_yields_candidates() -> None:
             "inspected_paths": ["scripts/birth-runner/new_repo.py"],
             "repair_requires_workflow_edit": False,
             "owning_repo": "Quantum-L9/l9-repo-template",
+            "tip_sha": TIP,
+            "observed": {"inspected": True},
+            "existing_paths": ["scripts/birth-runner/new_repo.py"],
         },
     )
     clusters = cluster_rank.cluster_issues([row])
@@ -1515,10 +1554,30 @@ def test_blocking_language_raises_low_severity_to_high() -> None:
             "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
             "owning_repo": "Quantum-L9/a",
             "repair_requires_workflow_edit": False,
+            "tip_sha": TIP,
+            "observed": {"inspected": True},
+            "existing_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
         },
     )
     cluster_rank.cluster_issues([row])
-    assert row["severity"] == "high"
+    assert row["severity"] == "low"
+    raised = _verified(
+        82,
+        title="Factory semantic-compiler pin cannot reproduce locks",
+        body="scripts/birth-runner/semantic-compiler.pin.json admits one engine",
+        severity="low",
+        verification={
+            "verdict": "already-fixed",
+            "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+            "owning_repo": "Quantum-L9/a",
+            "repair_requires_workflow_edit": False,
+            "tip_sha": TIP,
+            "observed": {"blocking_impact": True, "held_publication": True},
+            "existing_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+        },
+    )
+    cluster_rank.cluster_issues([raised])
+    assert raised["severity"] == "high"
 
 
 def test_runner_default_mode_writes_actions_without_github_mutation(tmp_path: Path) -> None:
@@ -1542,6 +1601,9 @@ def test_runner_default_mode_writes_actions_without_github_mutation(tmp_path: Pa
                             "repair_requires_workflow_edit": False,
                             "qualifying_evidence": True,
                             "current_code_confirmed": True,
+                            "tip_sha": TIP,
+                            "observed": {"inspected": True},
+                            "existing_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
                         },
                     )
                 ]
@@ -1567,9 +1629,494 @@ def test_runner_default_mode_writes_actions_without_github_mutation(tmp_path: Pa
         text=True,
         check=False,
     )
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 2, result.stderr
     payload = json.loads((tmp_path / "actions.json").read_text(encoding="utf-8"))
     assert payload["mutated"] is False
     assert payload["clusters"][0]["members"][0]["next_action"] == "close"
+    assert payload["completeness"]["status"] == "INCOMPLETE_CONVERGE"
     assert "gh issue close" not in result.stdout
-    assert payload["memory"][0]["namespace_used"] == "cursor-governance"
+    assert payload["memory"][0]["namespace_used"] == "pending"
+    dry = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--issues",
+            str(issues),
+            "--verification",
+            str(verification),
+            "--output",
+            "actions-dry.json",
+            "--dry-run",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert dry.returncode == 0, dry.stderr
+    dry_payload = json.loads((tmp_path / "actions-dry.json").read_text(encoding="utf-8"))
+    assert dry_payload["completeness"]["status"] == "REPORT_ALLOWED"
+    assert dry_payload["mutated"] is False
+
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "meta_injector"
+
+
+def _fixture_issues() -> list[dict]:
+    payload = json.loads((FIXTURES / "issues.json").read_text(encoding="utf-8"))
+    return [dict(row) for row in payload["issues"]]
+
+
+def _fixture_verification() -> dict:
+    return json.loads((FIXTURES / "bound_verification.json").read_text(encoding="utf-8"))
+
+
+def test_stale_pack_version_is_refused(tmp_path: Path) -> None:
+    import ownership
+
+    ownership.refuse_stale_pack(REPO / "skills" / "l9-issue-remediation" / "SKILL.md")
+    stale = tmp_path / "SKILL.md"
+    stale.write_text("version: 1.3.0\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="stale pack"):
+        ownership.refuse_stale_pack(stale)
+
+
+def test_full_redacted_body_keeps_scope_decision_past_excerpt() -> None:
+    import ownership
+
+    rows = issue_ingest.ingest_rows(
+        "Quantum-L9/l9-meta-injector",
+        [
+            {
+                "number": 218,
+                "labels": [],
+                "title": "owner_ids never promoted",
+                "body": next(row["body"] for row in _fixture_issues() if row["number"] == 218),
+            }
+        ],
+    )
+    assert len(rows[0]["body_redacted"]) > 800
+    assert rows[0]["body_excerpt"] == rows[0]["body_redacted"][:800]
+    assert "M-ANS-MEM-02" not in rows[0]["body_excerpt"]
+    assert "M-ANS-MEM-02" in ownership.issue_text(rows[0])
+    assert "leave the entity held" in ownership.issue_text(rows[0])
+
+
+def test_unbound_verification_is_refused() -> None:
+    import ownership
+
+    row = _verified(
+        82,
+        title="pin",
+        body="scripts/birth-runner/semantic-compiler.pin.json",
+        verification={
+            "verdict": "exists",
+            "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+            "owning_source_class": "source",
+        },
+    )
+    ownership.apply_verification(row, row["verification"])
+    assert row["verification_bound"] is False
+    assert row.get("ownership_source") != "verification"
+
+
+def test_owning_source_class_alone_does_not_prove_codebase() -> None:
+    import ownership
+
+    row = {
+        "id": "Quantum-L9/a#9",
+        "repo": "Quantum-L9/a",
+        "title": "unrelated note",
+        "body": "no source path here",
+        "labels": [],
+        "ownership": "UNKNOWN",
+    }
+    ownership.apply_verification(
+        row,
+        {
+            "issue": "Quantum-L9/a#9",
+            "verdict": "exists",
+            "inspected_paths": ["README.md"],
+            "owning_source_class": "source",
+            "tip_sha": TIP,
+            "observed": {"note": "inspected"},
+            "existing_paths": ["README.md"],
+        },
+    )
+    assert row["ownership"] != "CODEBASE"
+
+
+def test_architecture_flag_does_not_create_a_hold() -> None:
+    assert (
+        converge_action.next_action(
+            {
+                "verdict": "exists",
+                "ownership": "CODEBASE",
+                "architecture": True,
+            }
+        )
+        == "patch"
+    )
+
+
+def test_derived_architecture_hold_returns_ask_human_without_flag() -> None:
+    import ownership
+
+    row = next(item for item in _fixture_issues() if item["number"] == 218)
+    ownership.apply_verification(row, _fixture_verification()[row["id"]])
+    assert row.get("architecture") is not True
+    assert row.get("architecture_hold") is True
+    assert "M-ANS-MEM-02" in str(row.get("architecture_reason") or "")
+    assert (
+        converge_action.next_action(
+            {
+                "verdict": "exists",
+                "ownership": row.get("ownership"),
+                "architecture_hold": row.get("architecture_hold"),
+                "architecture_reason": row.get("architecture_reason"),
+            }
+        )
+        == "ask_human"
+    )
+    clusters = cluster_rank.cluster_issues([row])
+    assert clusters[0]["automatable"] is False
+
+
+def test_contract_hold_returns_leave_contract() -> None:
+    assert (
+        converge_action.next_action(
+            {
+                "verdict": "exists",
+                "ownership": "CODEBASE",
+                "contract_holds": ["DEC-RC-093"],
+            }
+        )
+        == "leave_contract"
+    )
+
+
+def test_finding_units_split_independent_defects() -> None:
+    import converge_run
+    import ownership
+
+    row = next(item for item in _fixture_issues() if item["number"] == 220)
+    ownership.apply_verification(row, _fixture_verification()[row["id"]])
+    units = converge_run.split_finding_units(row)
+    assert [unit["unit_id"] for unit in units] == ["M-1", "M-2", "M-3"]
+    by_id = {unit["unit_id"]: unit for unit in units}
+    assert by_id["M-1"]["next_action"] == "leave_contract"
+    assert by_id["M-2"]["next_action"] == "leave_contract"
+    assert by_id["M-1"]["automatable"] is False
+    assert by_id["M-2"]["automatable"] is False
+
+
+def test_held_actions_are_drained() -> None:
+    for action in ("ask_human", "leave_standing", "leave_ci", "leave_contract"):
+        result = converge_action.converge_complete(
+            [
+                {
+                    "id": "cluster-held",
+                    "automatable": True,
+                    "verdict": "exists",
+                    "next_action": action,
+                }
+            ],
+            {},
+        )
+        assert result["status"] == "COMPLETE"
+
+
+def test_lint_advisory_notes_are_omitted_from_candidates() -> None:
+    import ownership
+
+    row = next(item for item in _fixture_issues() if item["number"] == 219)
+    findings = ownership.candidate_findings(row)
+    assert findings
+    assert all(not str(item["rule"]).startswith("lint/") for item in findings)
+    assert any(item["rule"] == "js/insecure-temporary-file" for item in findings)
+    credential = [item for item in findings if item["rule"] == "generic-api-key"]
+    assert credential
+    assert set(credential[0]) == {"rule", "path", "alert_id"}
+
+
+def test_bare_blocks_phrase_does_not_raise_severity() -> None:
+    row = _verified(
+        220,
+        title="Extraction gaps",
+        body="Questions it blocks remain open in src/extractors/structured.ts",
+        severity="low",
+        verification={
+            "verdict": "exists",
+            "inspected_paths": ["src/extractors/structured.ts"],
+            "owning_repo": "Quantum-L9/a",
+            "tip_sha": TIP,
+            "observed": {"inspected": True},
+            "existing_paths": ["src/extractors/structured.ts"],
+        },
+    )
+    cluster_rank.cluster_issues([row])
+    assert row["severity"] == "low"
+
+
+def test_standing_clusters_rank_after_held_defects() -> None:
+    held = _verified(
+        218,
+        title="held entity",
+        body="src/repository_model.ts owner_ids by policy",
+        verification={
+            "verdict": "exists",
+            "inspected_paths": ["src/repository_model.ts"],
+            "owning_repo": "Quantum-L9/a",
+            "tip_sha": TIP,
+            "observed": {"decision": "M-ANS-MEM-02", "held": "leave the entity held"},
+            "existing_paths": ["src/repository_model.ts"],
+        },
+    )
+    standing = _verified(
+        185,
+        title="L9 CTO lane registry",
+        body="Advisory lane registry",
+        labels=["l9-cto-registry"],
+        verification={
+            "verdict": "unresolved",
+            "inspected_paths": ["src/repository_model.ts"],
+            "owning_repo": "Quantum-L9/a",
+            "tip_sha": TIP,
+            "observed": {"standing": True},
+            "existing_paths": ["src/repository_model.ts"],
+        },
+    )
+    clusters = cluster_rank.cluster_issues([standing, held])
+    assert clusters[0]["issues"] == ["Quantum-L9/a#218"]
+    assert clusters[-1]["standing"] is True
+
+
+def test_workflow_read_stays_codebase() -> None:
+    row = _verified(
+        83,
+        title="workflow run invocation claims",
+        body="no workflow run: invocation claims in src/extractors/workflows.ts",
+        verification={
+            "verdict": "exists",
+            "inspected_paths": ["src/extractors/workflows.ts"],
+            "repair_requires_workflow_edit": False,
+            "owning_repo": "Quantum-L9/a",
+            "tip_sha": TIP,
+            "observed": {"read": "workflow files"},
+            "existing_paths": ["src/extractors/workflows.ts"],
+        },
+    )
+    cluster_rank.cluster_issues([row])
+    assert row["ownership"] == "CODEBASE"
+
+
+def test_observation_owners_are_recorded_without_linked_issue() -> None:
+    rows = issue_ingest.ingest_rows(
+        "Quantum-L9/l9-meta-injector",
+        [
+            {
+                "number": 218,
+                "labels": [],
+                "title": "owner_ids never promoted",
+                "body": next(row["body"] for row in _fixture_issues() if row["number"] == 218),
+            }
+        ],
+    )
+    assert "Quantum-L9/l9-constellation-topology" in rows[0]["observation_owners"]
+    assert rows[0]["linked_issues"] == []
+
+
+def test_shorthand_refs_stay_unresolved_on_registry() -> None:
+    rows = issue_ingest.ingest_rows(
+        "Quantum-L9/l9-meta-injector",
+        [
+            {
+                "number": 185,
+                "labels": ["l9-cto-registry"],
+                "title": "L9 CTO lane registry",
+                "body": "blocked by CG#1716 CEG#742 Cursor-Governance#1848 CG#1855 CG#1623",
+            }
+        ],
+    )
+    for token in ("CG#1716", "CEG#742", "CG#1855", "CG#1623"):
+        assert token in rows[0]["unresolved_refs"]
+    assert "Cursor-Governance#1848" in rows[0]["unresolved_refs"] or any(
+        "1848" in item for item in rows[0]["unresolved_refs"]
+    )
+
+
+def test_leave_standing_skips_comment_and_evidence_block_renders() -> None:
+    import post_issue_comment as pic
+
+    assert pic.should_comment("leave_standing") is False
+    assert pic.should_comment("leave_standing", closed=True) is True
+    assert pic.should_comment("ask_human") is True
+    block = pic.render_evidence_block(
+        {
+            "tip_sha": "67fccdbd9542962e4b5eff50dd1a6ca8955e53dc",
+            "inspected_paths": ["src/repository_model.ts"],
+            "observed": {"decision": "M-ANS-MEM-02"},
+            "architecture_reason": "M-ANS-MEM-02 leave the entity held",
+            "contract_holds": ["DEC-RC-093"],
+            "citations": ["ADR-082"],
+        }
+    )
+    assert "tip_sha" in block
+    assert "src/repository_model.ts" in block
+    assert "DEC-RC-093" in block
+
+
+def test_memory_closeout_requires_receipt_namespace() -> None:
+    import converge_run
+
+    pending = converge_run.memory_breadcrumb("Quantum-L9/l9-meta-injector")
+    assert pending["namespace_used"] == "pending"
+    assert pending["write_command"] == "l9-memory write"
+    assert pending["write_mcp"] == "memory.write_agent"
+    written = converge_run.apply_memory_receipt(
+        dict(pending),
+        {"namespace": "Quantum-L9/l9-meta-injector", "ok": True},
+    )
+    assert written["namespace_used"] == "Quantum-L9/l9-meta-injector"
+    assert written["closeout"] == "written"
+    missing = converge_run.apply_memory_receipt(dict(pending), None)
+    assert missing["closeout"] == "unwritten"
+    assert missing["missing_receipt"] is True
+
+
+def test_meta_injector_qualification_is_read_only(tmp_path: Path) -> None:
+    import subprocess
+
+    issues = tmp_path / "issues.json"
+    verification = tmp_path / "verification.json"
+    issues.write_text((FIXTURES / "issues.json").read_text(encoding="utf-8"), encoding="utf-8")
+    verification.write_text(
+        (FIXTURES / "bound_verification.json").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    script = REPO / "skills" / "l9-issue-remediation" / "scripts" / "converge_run.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--issues",
+            str(issues),
+            "--verification",
+            str(verification),
+            "--output",
+            "qualification.json",
+            "--dry-run",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    payload = json.loads((tmp_path / "qualification.json").read_text(encoding="utf-8"))
+    assert payload["mutated"] is False
+    members = {
+        str(member["id"]): member
+        for cluster in payload["clusters"]
+        for member in cluster.get("members") or []
+    }
+    held = members["Quantum-L9/l9-meta-injector#218"]
+    assert held["next_action"] == "ask_human"
+    assert "M-ANS-MEM-02" in str(held.get("architecture_reason") or "")
+    split = members["Quantum-L9/l9-meta-injector#220"]
+    units = {unit["unit_id"]: unit for unit in split.get("finding_units") or []}
+    assert set(units) == {"M-1", "M-2", "M-3"}
+    assert units["M-1"]["next_action"] == "leave_contract"
+    assert units["M-2"]["next_action"] == "leave_contract"
+    for number in (185, 186, 219):
+        member = members[f"Quantum-L9/l9-meta-injector#{number}"]
+        assert member["next_action"] == "leave_standing"
+    comments = {row["id"]: row["comment"] for row in payload.get("comment_plan") or []}
+    assert comments["Quantum-L9/l9-meta-injector#185"] is False
+    assert comments["Quantum-L9/l9-meta-injector#186"] is False
+    assert comments["Quantum-L9/l9-meta-injector#219"] is False
+    nightly = next(
+        row for row in payload["issues"] if row["id"] == "Quantum-L9/l9-meta-injector#219"
+    )
+    findings = nightly.get("candidate_findings") or []
+    assert findings
+    assert all(not str(item["rule"]).startswith("lint/") for item in findings)
+    held_cluster = next(
+        cluster
+        for cluster in payload["clusters"]
+        if "Quantum-L9/l9-meta-injector#218" in cluster.get("issues", [])
+    )
+    assert held_cluster["automatable"] is False
+    (FIXTURES / "qualification.json").write_text(
+        json.dumps(payload, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def test_repo_template_clusters_stay_separate() -> None:
+    clusters = cluster_rank.cluster_issues(
+        [
+            _row(
+                82,
+                "CODEBASE",
+                repo="Quantum-L9/l9-repo-template",
+                links=("Quantum-L9/l9-repo-template#83", "Quantum-L9/.github#305"),
+                verification={
+                    "verdict": "already-fixed",
+                    "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+                    "owning_repo": "Quantum-L9/l9-repo-template",
+                    "repair_requires_workflow_edit": False,
+                    "tip_sha": TIP,
+                    "observed": {"inspected": True},
+                    "existing_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
+                },
+            ),
+            _row(
+                83,
+                "CODEBASE",
+                repo="Quantum-L9/l9-repo-template",
+                links=("Quantum-L9/l9-repo-template#82",),
+                verification={
+                    "verdict": "already-fixed",
+                    "inspected_paths": ["scripts/birth-runner/product_resolution.py"],
+                    "owning_repo": "Quantum-L9/l9-repo-template",
+                    "repair_requires_workflow_edit": False,
+                    "tip_sha": TIP,
+                    "observed": {"inspected": True},
+                    "existing_paths": ["scripts/birth-runner/product_resolution.py"],
+                },
+            ),
+            _row(
+                305,
+                "CODEBASE",
+                repo="Quantum-L9/.github",
+                verification={
+                    "verdict": "already-fixed",
+                    "inspected_paths": ["ops/build-seed-payload.js"],
+                    "owning_repo": "Quantum-L9/.github",
+                    "repair_requires_workflow_edit": False,
+                    "tip_sha": TIP,
+                    "observed": {"inspected": True},
+                    "existing_paths": ["ops/build-seed-payload.js"],
+                },
+            ),
+            _row(
+                84,
+                title="lane registry",
+                body="scripts/birth-runner/product_resolution.py",
+                labels=["l9-cto-registry"],
+                repo="Quantum-L9/l9-repo-template",
+                verification={
+                    "verdict": "exists",
+                    "inspected_paths": ["scripts/birth-runner/product_resolution.py"],
+                    "owning_repo": "Quantum-L9/l9-repo-template",
+                    "tip_sha": TIP,
+                    "observed": {"standing": True},
+                    "existing_paths": ["scripts/birth-runner/product_resolution.py"],
+                },
+            ),
+        ]
+    )
+    by_issue = {issue_id: cluster for cluster in clusters for issue_id in cluster["issues"]}
+    assert by_issue["Quantum-L9/l9-repo-template#82"]["issue_count"] == 1
+    assert by_issue["Quantum-L9/l9-repo-template#83"]["issue_count"] == 1
+    assert by_issue["Quantum-L9/.github#305"]["issue_count"] == 1
+    assert by_issue["Quantum-L9/l9-repo-template#84"]["automatable"] is False

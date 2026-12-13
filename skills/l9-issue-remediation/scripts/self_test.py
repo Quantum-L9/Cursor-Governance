@@ -19,6 +19,7 @@ import cluster_rank  # noqa: E402
 import converge_action  # noqa: E402
 import issue_ingest  # noqa: E402
 import open_issues_gate  # noqa: E402
+import ownership  # noqa: E402
 import post_issue_comment  # noqa: E402
 import pr_landing  # noqa: E402
 import secret_redact  # noqa: E402
@@ -206,6 +207,9 @@ def test_cluster_rank_shared_cause_first() -> None:
         "inspected_paths": ["scripts/shared.py"],
         "owning_repo": "Quantum-L9/a",
         "repair_requires_workflow_edit": False,
+        "tip_sha": TIP,
+        "observed": {"path": "scripts/shared.py"},
+        "existing_paths": ["scripts/shared.py"],
     }
     issues = [
         _row(
@@ -365,7 +369,7 @@ def test_skill_defaults() -> None:
         "human-blocker-mcq.md",
         "pr-landing.md",
         "close_resolved_issue.py",
-        "version: 1.6.0",
+        "version: 1.7.0",
         "converge_action.py",
         "converge_run.py",
     ):
@@ -533,10 +537,14 @@ def test_activation_cases() -> None:
         "updated_at": "2026-08-01T00:00:00Z",
         "verification": {
             "verdict": "already-fixed",
+            "issue": "Quantum-L9/a#82",
             "inspected_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
             "repair_requires_workflow_edit": False,
             "owning_repo": "Quantum-L9/a",
             "defect_gone": True,
+            "tip_sha": TIP,
+            "observed": {"revision": "6fa635d"},
+            "existing_paths": ["scripts/birth-runner/semantic-compiler.pin.json"],
         },
     }
     clusters = cluster_rank.cluster_issues([unlabeled])
@@ -558,10 +566,14 @@ def test_activation_cases() -> None:
         "updated_at": "2026-08-01T00:00:00Z",
         "verification": {
             "verdict": "already-fixed",
+            "issue": "Quantum-L9/a#83",
             "inspected_paths": ["scripts/birth-runner/product_resolution.py"],
             "repair_requires_workflow_edit": False,
             "owning_repo": "Quantum-L9/a",
             "defect_gone": True,
+            "tip_sha": TIP,
+            "observed": {"path": "scripts/birth-runner/product_resolution.py"},
+            "existing_paths": ["scripts/birth-runner/product_resolution.py"],
         },
     }
     workflow_clusters = cluster_rank.cluster_issues([workflow])
@@ -572,9 +584,13 @@ def test_activation_cases() -> None:
     ci_edit["id"] = "Quantum-L9/a#90"
     ci_edit["verification"] = {
         "verdict": "exists",
+        "issue": "Quantum-L9/a#90",
         "inspected_paths": [".github/workflows/ci.yml"],
         "repair_requires_workflow_edit": True,
         "owning_repo": "Quantum-L9/a",
+        "tip_sha": TIP,
+        "observed": {"path": ".github/workflows/ci.yml"},
+        "existing_paths": [".github/workflows/ci.yml"],
     }
     ci_clusters = cluster_rank.cluster_issues([ci_edit])
     if ci_edit["ownership"] != "CI_PIPELINE" or ci_clusters[0]["automatable"]:
@@ -615,6 +631,19 @@ def test_activation_cases() -> None:
         _fail("report-only automatable exists issues must be incomplete")
 
 
+def test_stale_pack_is_refused() -> None:
+    ownership.refuse_stale_pack(ROOT / "SKILL.md")
+    with tempfile.TemporaryDirectory() as tmp:
+        stale = Path(tmp) / "SKILL.md"
+        stale.write_text("version: 1.6.0\n", encoding="utf-8")
+        try:
+            ownership.refuse_stale_pack(stale)
+            _fail("stale pack version 1.6.0 must be refused")
+        except SystemExit as exc:
+            if "stale pack" not in str(exc):
+                _fail(f"unexpected stale pack refusal: {exc}")
+
+
 def main() -> int:
     test_close_gates()
     test_cluster_rank_shared_cause_first()
@@ -625,6 +654,7 @@ def main() -> int:
     test_counterexamples()
     test_extra_cases()
     test_activation_cases()
+    test_stale_pack_is_refused()
     print("PASS: l9-issue-remediation self_test")
     return 0
 

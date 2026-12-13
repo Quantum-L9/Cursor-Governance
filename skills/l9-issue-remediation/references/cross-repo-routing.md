@@ -48,6 +48,14 @@ owning repository only when every open member names the same one.
 A shorthand such as `SCE#167` is not fetched unless the same text also
 names `owner/repo`. Record it on `unresolved_refs`.
 
+When a body names another Quantum-L9 repository as `owner/repo`, as a
+repository slug in a plan, report, or rule citation, or as a GitHub blob
+URL, record that repository on `observation_owners`. Do not fetch a missing
+issue for an observation owner. Copy `observation_owners` onto the cluster.
+Do not union issues merely because they share an observation owner.
+Observation owners are not mutation owners unless the existing ownership
+evidence also names that repository as the defect owner.
+
 ## Anti-patterns
 
 - Copying the same fix into two consumers instead of fixing the publisher

@@ -77,6 +77,18 @@ Do not mass-close HUMAN/EXTERNAL: those still need
 `superseded|duplicate|already-fixed|not-reproducible|does-not-exist` plus
 issue-bound proof.
 
+## Bound verification
+
+A usable verification record names the issue, carries `tip_sha` or
+`default_branch_sha` equal to the inspected default-branch tip, carries a
+nonempty `observed` object of facts read from the inspected paths, and lists
+`inspected_paths` that exist at that tip. Refuse a record that omits the tip,
+omits observed facts, names a missing path, or names a path that does not
+exist. `owning_source_class` alone does not prove CODEBASE. An unbound record
+stays unverified and does not authorize patch, close, or architecture-hold
+derivation. Classification reads `body_redacted` when present, then `body`,
+then `body_excerpt`.
+
 ## Forbidden
 
 - Remediate from the issue body alone

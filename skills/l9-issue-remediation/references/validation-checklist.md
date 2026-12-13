@@ -15,6 +15,11 @@ updated: 2026-12-12
 ## Pack structure
 
 - [ ] `SKILL.md` frontmatter: name, description, audit fields under `metadata:`, `disable-model-invocation: true`
+- [ ] Loaded `SKILL.md` version is `1.7.0`; a stale pack is refused
+- [ ] Verification records bind tip SHA, observed facts, and existing paths
+- [ ] Architecture holds and contract holds are derived from evidence
+- [ ] Independent defects split into finding units
+- [ ] Mutation Converge checks completeness unless dry-run is explicit
 - [ ] `agents/meta.yaml` present; no `agents/openai.yaml`
 - [ ] Every `references/` file linked from `SKILL.md`
 - [ ] Every `scripts/` file named in SKILL.md or linked refs

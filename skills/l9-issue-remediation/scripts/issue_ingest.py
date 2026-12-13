@@ -169,6 +169,35 @@ def _normalize_comment(row: dict) -> dict:
     }
 
 
+_OBS_OWNER_REPO = re.compile(r"\bQuantum-L9/([A-Za-z0-9_.-]+)\b")
+_OBS_BLOB = re.compile(r"https://github\.com/Quantum-L9/([A-Za-z0-9_.-]+)")
+_OBS_SLUG = re.compile(r"\b(l9-[a-z0-9-]+|Cursor-Governance)\b")
+
+
+def extract_observation_owners(text: str, own_repo: str = "") -> list[str]:
+    """Record other repositories named by a plan, report, or rule citation."""
+    found: list[str] = []
+    seen: set[str] = set()
+    own = own_repo.strip().lower()
+
+    def _add(name: str) -> None:
+        repo = name if "/" in name else f"Quantum-L9/{name}"
+        key = repo.lower()
+        if not name or key == own or key in seen:
+            return
+        seen.add(key)
+        found.append(repo)
+
+    blob = text or ""
+    for match in _OBS_OWNER_REPO.finditer(blob):
+        _add(f"Quantum-L9/{match.group(1)}")
+    for match in _OBS_BLOB.finditer(blob):
+        _add(f"Quantum-L9/{match.group(1)}")
+    for match in _OBS_SLUG.finditer(blob):
+        _add(match.group(1))
+    return found
+
+
 def _normalize(full_name: str, issue: dict, comments: list[dict] | None = None) -> dict:
     labels = _label_names(issue.get("labels"))
     title = _redact(str(issue.get("title") or ""))
@@ -186,6 +215,7 @@ def _normalize(full_name: str, issue: dict, comments: list[dict] | None = None) 
         "number": number,
         "title": title,
         "body_excerpt": body[:800],
+        "body_redacted": body,
         "labels": labels,
         "severity": severity,
         "credential_exposure": exposure,
@@ -193,6 +223,9 @@ def _normalize(full_name: str, issue: dict, comments: list[dict] | None = None) 
         "updated_at": issue.get("updatedAt") or issue.get("updated_at"),
         "linked_issues": _extract_links(f"{title}\n{body}\n{comment_blob}"),
         "unresolved_refs": _extract_unresolved_refs(f"{title}\n{body}\n{comment_blob}"),
+        "observation_owners": extract_observation_owners(
+            f"{title}\n{body}\n{comment_blob}", full_name
+        ),
         "state": issue.get("state") or "OPEN",
         "comments": comment_rows,
         "comment_count": len(comment_rows),

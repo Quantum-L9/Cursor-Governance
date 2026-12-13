@@ -30,6 +30,21 @@ marker `<!-- l9-nightly-findings -->`. A nightly tracker stays standing and
 records counted source findings as `candidate_findings`. The runner does not
 close the tracker and does not open new GitHub issues.
 
+A workflow path in the body, a workflow `run:` invocation, or a GitHub
+Actions mention stays location evidence unless the repair itself must edit
+`.github/workflows/**`. A repair that only reads workflow files stays
+CODEBASE when the defect is in source, tests, pins, or scripts. A repair
+that must edit workflow files stays CI_PIPELINE and non-automatable.
+
+After bound verification, derive architecture holds and `contract_holds`
+from policy, invariant, recorded decision, and make-no-change evidence.
+Write `architecture_reason` with the cited identifier and the inspected
+paths. An agent architecture flag may confirm a derived hold and cannot
+create one. An architecture hold returns `ask_human`. A contract hold
+returns `leave_contract` when no architecture hold requires a human letter.
+Architecture and contract holds are non-automatable. Architecture approval
+stays human.
+
 ## CODEBASE
 
 Defect in source, tests, fixtures, package dependencies, or normal runtime
