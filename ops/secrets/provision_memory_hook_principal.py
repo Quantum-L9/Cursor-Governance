@@ -51,15 +51,28 @@ MANAGEMENT_NAMES = ("AUTH0_CLIENT_DOMAIN", "AUTH0_CLIENT_ID", "AUTH0_CLIENT_SECR
 ENVIRONMENT = "prod"
 SECRET_PATH = "/"
 #: The hook principal envelope (REMOTE_MCP_CONTRACT §2b), keyed by client id.
+#: Agent and hook memory is one organization namespace (Memory ADR-111, operator ruling
+#: 2026-12-11: "namespace should be the org. And get added once."). The hook reads and
+#: writes only there; repositories are told apart by provenance.repository.
+ORG_NAMESPACE = "quantum-l9"
 ENVELOPE: dict[str, Any] = {
     "surface": "claude-code",
-    "operations": ["write", "ingest_candidate", "close"],
+    "operations": [
+        "write",
+        "ingest_candidate",
+        "close",
+        "hydrate",
+        "search",
+        "health",
+        "capabilities",
+        "conflicts",
+    ],
     "record_classes": ["meta", "semantic", "episodic", "observation"],
     "max_records": 1,
     "max_bytes": 65536,
     "provenance_required": True,
-    "read_namespaces": [],
-    "write_namespaces": ["@l9-repositories"],
+    "read_namespaces": [ORG_NAMESPACE],
+    "write_namespaces": [ORG_NAMESPACE],
 }
 
 EXIT_OK = 0

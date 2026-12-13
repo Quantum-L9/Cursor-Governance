@@ -82,23 +82,85 @@ def test_the_fixture_plan_is_admitted_by_program_execution(tmp_path: Path) -> No
 
 
 def test_the_plans_own_ordering_scope_and_validation_survive(tmp_path: Path) -> None:
-    source = render.render(_plan(), target="Quantum-L9/Cursor-Governance", campaign_id="x-plan")
-    assert source["dependency_edges"] == [{"from": "TASK-001", "to": "TASK-002"}]
+    source = render.render(
+        _plan(),
+        target="Quantum-L9/Cursor-Governance",
+        campaign_id="x-plan",
+        repo_root=REPO,
+    )
+    assert {"from": "TASK-001", "to": "TASK-002"} in source["dependency_edges"]
+    assert {"from": "TASK-001", "to": "TASK-003"} in source["dependency_edges"]
+    assert {"from": "TASK-002", "to": "TASK-003"} in source["dependency_edges"]
     assert [(w["id"], w["task_ids"], w["predecessor_wave_ids"]) for w in source["waves"]] == [
         ("W0", ["TASK-001"], []),
         ("W1", ["TASK-002"], ["W0"]),
+        ("W2", ["TASK-003"], ["W1"]),
     ]
-    first, second = source["tasks"]
+    first, second, final = source["tasks"]
     assert first["paths"] == ["docs/program-execution/l9-plan-render-proof/NOTE.md"]
     assert [v["command_or_inspection"] for v in second["validation"]] == [
         "test -s docs/program-execution/l9-plan-render-proof/SUMMARY.md"
     ]
+    assert "Operation Create" in first["objective"]
+    assert first["acceptance"][0]["validation_ids"] == ["VAL-001-01"]
+    assert source["risks"][0]["acceptance_status"] == "open"
+    assert source["targets"][0]["expected_revision"] != "UNKNOWN"
+    assert len(source["targets"][0]["expected_revision"]) == 40
+    assert [v["command_or_inspection"] for v in final["validation"]] == [
+        "python3 scripts/self_test.py"
+    ]
+    assert source["evidence_requirements"][0]["id"] == "EVID-001"
+    assert source["gates"][0]["required_evidence_ids"] != ["EVID-001"]
     for task in source["tasks"]:
         ceiling = task["authorization_ceiling"]
         assert not any(
             ceiling[key] for key in ("push", "pull_request", "merge", "deploy_or_migrate")
         )
         assert "dependencies" not in task and "depends_on" not in task
+
+
+def test_the_terminal_final_validation_task_is_executable(tmp_path: Path) -> None:
+    """The Controller leases, contracts and verifies repo_local tasks only.
+
+    Witness pec-witness-wp3: a read_only terminal task was admitted, then the
+    run stopped at `pec draft-contract`: "task does not use a repository Source
+    Contract". The task stays a non-writer through its ceiling.
+    """
+    code, out = _run(tmp_path, _plan())
+    assert code == 0
+    source = yaml.safe_load(out.read_text(encoding="utf-8"))
+    final = source["tasks"][-1]
+    assert final["title"] == "Prove plan-level final validation"
+    assert final["execution_kind"] == "repo_local"
+    assert not final["authorization_ceiling"]["local_write"]
+    assert not final["authorization_ceiling"]["commit"]
+    assert final["paths"] == []
+    assert [v["method"] for v in final["validation"]] == ["command"]
+
+
+def test_final_validations_already_bound_add_no_terminal_task(tmp_path: Path) -> None:
+    """A final validation a task already proves needs no task of its own.
+
+    With nothing left to run the terminal task could only be an inspection,
+    which no Controller path executes and launchability refuses as repo_local.
+    """
+    plan = _plan()
+    plan["final_validation"] = [
+        {
+            "id": f"V{number}",
+            "command": todo["validation"][0],
+            "pass_criteria": "exit 0",
+            "status": "pending",
+        }
+        for number, todo in enumerate(plan["todos"], start=1)
+    ]
+    plan["code_in_scope"] = False
+    code, out = _run(tmp_path, plan)
+    assert code == 0
+    source = yaml.safe_load(out.read_text(encoding="utf-8"))
+    assert [task["id"] for task in source["tasks"]] == ["TASK-001", "TASK-002"]
+    assert all(task["execution_kind"] == "repo_local" for task in source["tasks"])
+    assert not any(gate["name"] == "final_validation_proved" for gate in source["gates"])
 
 
 def test_a_writing_todo_without_validation_is_refused(tmp_path: Path) -> None:
@@ -360,6 +422,475 @@ def test_skill_self_test_stamp_contract_is_executed(tmp_path: Path) -> None:
     assert retired
     module.campaign_stamp_requires_plan_md(errors, str(tmp_path))
     assert errors == []
+
+
+def test_explicit_campaign_entry_is_the_skill_not_the_archived_command() -> None:
+    skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    assert "disable-model-invocation: true" in skill
+    assert "commands/_archived/l9-plan.md" in skill
+    assert not (REPO / "commands" / "l9-plan.md").exists()
+    assert (REPO / "commands" / "_archived" / "l9-plan.md").is_file()
+    manifest = (REPO / "skills" / "AUTONOMY_MANIFEST.yaml").read_text(encoding="utf-8")
+    assert "never ambient routing" in manifest or "explicit /l9-plan only" in manifest
+    assert "operator's own words" not in manifest.split("name: l9-plan", 1)[-1][:800]
+
+
+def test_a_recorded_baseline_that_disagrees_with_head_is_refused(tmp_path: Path) -> None:
+    plan_md = tmp_path / "stale.plan.md"
+    plan_md.write_text(
+        "---\nname: t\noverview: t\n---\n\n| commit_sha | `" + ("0" * 40) + "` |\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(render.RenderError) as caught:
+        render.render(
+            _plan(),
+            target="Quantum-L9/Cursor-Governance",
+            campaign_id="x-plan",
+            repo_root=REPO,
+            plan_md=plan_md,
+        )
+    assert "does not match checkout HEAD" in str(caught.value)
+
+
+def test_a_python_write_receives_the_target_validation_defaults() -> None:
+    plan = _plan()
+    plan["todos"][0]["files"] = ["pec_qual_marker.py"]
+    plan["todos"][0]["validation"] = ["python3 -m pytest tests/pec_qual/test_marker.py -q"]
+    source = render.render(
+        plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+    )
+    commands = [item["command_or_inspection"] for item in source["tasks"][0]["validation"]]
+    assert "ruff check --no-cache pec_qual_marker.py" in commands
+    assert "ruff format --check --no-cache pec_qual_marker.py" in commands
+    assert "python3 ops/scripts/validate_python_contract.py" in commands
+    assert "bandit -lll -q pec_qual_marker.py" in commands
+
+
+def test_the_projected_repository_identity_is_accepted(tmp_path: Path) -> None:
+    import subprocess
+
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
+    plan_md = tmp_path / "same-repo.plan.md"
+    plan_md.write_text(
+        "---\nname: t\noverview: t\n---\n\n"
+        "| repository | `Quantum-L9/Cursor-Governance` |\n"
+        f"| commit_sha | `{head}` |\n",
+        encoding="utf-8",
+    )
+    source = render.render(
+        _plan(),
+        target="Quantum-L9/Cursor-Governance",
+        campaign_id="x-plan",
+        repo_root=REPO,
+        plan_md=plan_md,
+    )
+    assert source["targets"][0]["expected_revision"] == head
+
+
+def test_a_github_baseline_repository_that_disagrees_is_refused(tmp_path: Path) -> None:
+    import subprocess
+
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
+    plan_md = tmp_path / "other-repo.plan.md"
+    plan_md.write_text(
+        "---\nname: t\noverview: t\n---\n\n"
+        "| repository | `Quantum-L9/other-repo` |\n"
+        f"| commit_sha | `{head}` |\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(render.RenderError) as caught:
+        render.render(
+            _plan(),
+            target="Quantum-L9/Cursor-Governance",
+            campaign_id="x-plan",
+            repo_root=REPO,
+            plan_md=plan_md,
+        )
+    assert "conflicts with target" in str(caught.value)
+
+
+def test_a_matching_baseline_is_the_pinned_revision(tmp_path: Path) -> None:
+    import subprocess
+
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
+    plan_md = tmp_path / "pinned.plan.md"
+    plan_md.write_text(
+        f"---\nname: t\noverview: t\n---\n\n| commit_sha | `{head}` |\n",
+        encoding="utf-8",
+    )
+    source = render.render(
+        _plan(),
+        target="Quantum-L9/Cursor-Governance",
+        campaign_id="x-plan",
+        repo_root=REPO,
+        plan_md=plan_md,
+    )
+    assert source["targets"][0]["expected_revision"] == head
+
+
+def test_a_declared_stack_predecessor_is_preserved() -> None:
+    plan = _plan()
+    plan["campaign"]["source_of_truth"] = "pull/12/head"
+    source = render.render(
+        plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+    )
+    assert source["targets"][0]["base_ref"] == "pull/12/head"
+    assert source["targets"][0]["source_of_truth"] == "repository_origin_main"
+
+
+def test_a_stack_spelling_of_main_is_refused() -> None:
+    plan = _plan()
+    plan["campaign"]["source_of_truth"] = "origin/main"
+    with pytest.raises(render.RenderError) as caught:
+        render.render(
+            plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+        )
+    assert "not a stacked predecessor" in str(caught.value)
+
+
+def test_a_stack_commit_that_disagrees_with_the_baseline_is_refused() -> None:
+    plan = _plan()
+    plan["campaign"]["source_of_truth"] = "a" * 40
+    with pytest.raises(render.RenderError) as caught:
+        render.render(
+            plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+        )
+    assert "disagrees with expected_revision" in str(caught.value)
+
+
+def test_missing_architecture_with_declared_boundaries_is_refused() -> None:
+    plan = _plan()
+    plan["complexity"]["architectural_boundaries_crossed"] = ["program-execution"]
+    with pytest.raises(render.RenderError) as caught:
+        render.render(
+            plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+        )
+    assert "architecture is unresolved" in str(caught.value)
+
+
+def test_a_verified_gar_decision_survives_into_the_campaign(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "l9_plan_test_gar_write",
+        REPO / "skills" / "l9-global-architect" / "scripts" / "write_plan_run.py",
+    )
+    assert spec is not None and spec.loader is not None
+    writer = importlib.util.module_from_spec(spec)
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(writer)
+    finally:
+        sys.dont_write_bytecode = previous
+    run = tmp_path / "plan.gar-run.json"
+    writer.write_run(
+        run,
+        governing_cause="Campaign lowering must keep the accepted architecture identity.",
+        intervention="Reuse the verified GAR run file.",
+        evidence_paths=["CANONICAL_LAW.md"],
+        run_id="gar-plan-run-proof",
+        workspace=REPO,
+    )
+    plan = _plan()
+    plan["complexity"]["architectural_boundaries_crossed"] = ["program-execution"]
+    source = render.render(
+        plan,
+        target="Quantum-L9/Cursor-Governance",
+        campaign_id="x-plan",
+        repo_root=REPO,
+        plan_path=tmp_path / "plan.json",
+        gar_run=run,
+    )
+    assert source["decisions"][0]["id"] == "DEC-001"
+    assert source["decisions"][0]["status"] == "pending"
+    assert "gar-plan-run-proof" in source["evidence_requirements"][-1]["claim"]
+    assert source["decisions"][0]["required_evidence_ids"] == [
+        source["evidence_requirements"][-1]["id"]
+    ]
+    assert source["decisions"][0]["authority_id"] == "AUTH-001"
+    assert source["decisions"][0]["authority_id"] in {item["id"] for item in source["authorities"]}
+
+
+def test_a_non_blocking_unknown_is_preserved_and_a_blocking_one_is_refused() -> None:
+    plan = _plan()
+    plan["unknowns"] = [
+        {
+            "id": "U2",
+            "question": "Which note title is current?",
+            "decision_effect": "wording only",
+            "resolution": "accept_bounded",
+        }
+    ]
+    source = render.render(
+        plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+    )
+    assert source["unknowns"][0]["id"] == "UNK-001"
+    assert source["unknowns"][0]["status"] == "accepted_risk"
+    assert "Which note title is current?" in source["unknowns"][0]["statement"]
+
+
+def test_a_writing_todo_without_acceptance_is_refused() -> None:
+    plan = _plan()
+    del plan["todos"][0]["acceptance"]
+    with pytest.raises(render.RenderError) as caught:
+        render.render(
+            plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+        )
+    assert "declares no acceptance statement" in str(caught.value)
+
+
+def test_an_irreversible_todo_is_not_marked_accepted() -> None:
+    plan = _plan()
+    plan["todos"][0]["risk"] = "irreversible"
+    with pytest.raises(render.RenderError) as caught:
+        render.render(
+            plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+        )
+    assert "no accepted risk disposition" in str(caught.value)
+
+
+def test_a_stale_kernel_receipt_is_refused_and_the_plan_is_restored(tmp_path: Path) -> None:
+    plan_md = tmp_path / "kernel.plan.md"
+    original = (
+        "---\nname: t\noverview: t\nkernel_pass:\n  bound_path: kernel.plan.md\n"
+        "  improve:\n    ran_at: '2026-01-01T00:00:00Z'\n    deltas: ['x']\n"
+        "  recursive_alignment:\n    ran_at: '2026-01-01T00:01:00Z'\n    deltas: ['x']\n"
+        "  validate_repair:\n    ran_at: '2026-01-01T00:02:00Z'\n    deltas: ['x']\n"
+        "    body_sha256: '" + ("0" * 64) + "'\n---\n\n# body\n"
+    )
+    plan_md.write_text(original, encoding="utf-8")
+    out = tmp_path / "CAMPAIGN_SOURCE.yaml"
+    code = render.main(
+        [
+            str(_write(tmp_path, _plan())),
+            "--out",
+            str(out),
+            "--repo-root",
+            str(REPO),
+            "--plan-md",
+            str(plan_md),
+        ]
+    )
+    assert code == 1
+    assert plan_md.read_text(encoding="utf-8") == original
+    assert not out.exists()
+    assert not (out.parent / "blueprint").exists()
+
+
+def test_a_refused_stamp_restores_the_previously_admitted_artifact_set(tmp_path: Path) -> None:
+    code, out = _run(tmp_path, _plan())
+    assert code == 0
+    admitted_source = out.read_bytes()
+    blueprint = out.parent / "blueprint"
+    admitted_blueprint = {
+        str(path.relative_to(blueprint)): path.read_bytes()
+        for path in blueprint.rglob("*")
+        if path.is_file()
+    }
+    plan_md = tmp_path / "kernel.plan.md"
+    original = (
+        "---\nname: t\noverview: t\nkernel_pass:\n  bound_path: kernel.plan.md\n"
+        "  improve:\n    ran_at: '2026-01-01T00:00:00Z'\n    deltas: ['x']\n"
+        "  recursive_alignment:\n    ran_at: '2026-01-01T00:01:00Z'\n    deltas: ['x']\n"
+        "  validate_repair:\n    ran_at: '2026-01-01T00:02:00Z'\n    deltas: ['x']\n"
+        "    body_sha256: '" + ("0" * 64) + "'\n---\n\n# body\n"
+    )
+    plan_md.write_text(original, encoding="utf-8")
+    code = render.main(
+        [
+            str(_write(tmp_path, _plan())),
+            "--out",
+            str(out),
+            "--repo-root",
+            str(REPO),
+            "--plan-md",
+            str(plan_md),
+        ]
+    )
+    assert code == 1
+    assert plan_md.read_text(encoding="utf-8") == original
+    assert out.read_bytes() == admitted_source
+    restored = {
+        str(path.relative_to(blueprint)): path.read_bytes()
+        for path in blueprint.rglob("*")
+        if path.is_file()
+    }
+    assert restored == admitted_blueprint
+
+
+def test_a_refused_stamp_restores_the_pipeline_latch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, out = _run(tmp_path, _plan())
+    assert code == 0
+    # The renderer clears and restores the latch of every workspace it serves:
+    # --repo-root and the current directory. Run from a private workspace and
+    # assert on its latch. The live checkout's latch is shared with parallel
+    # tests that clear it (tests/skills/l9_plan_simple run the plan pipeline
+    # with cwd=REPO), which raced this test in Core's xdist run.
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.chdir(workspace)
+    latch = workspace / ".l9" / "plan" / "pipeline-required.json"
+    bound = (tmp_path / "kernel.plan.md").resolve()
+    latch.parent.mkdir(parents=True, exist_ok=True)
+    latch.write_text(
+        json.dumps(
+            {
+                "schema": "l9.plan.pipeline_required.v1",
+                "reason": "restore proof",
+                "plan": str(bound),
+                "repair": "skills/l9-plan/scripts/render_campaign_source.py",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    original = (
+        "---\nname: t\noverview: t\nkernel_pass:\n  bound_path: kernel.plan.md\n"
+        "  improve:\n    ran_at: '2026-01-01T00:00:00Z'\n    deltas: ['x']\n"
+        "  recursive_alignment:\n    ran_at: '2026-01-01T00:01:00Z'\n    deltas: ['x']\n"
+        "  validate_repair:\n    ran_at: '2026-01-01T00:02:00Z'\n    deltas: ['x']\n"
+        "    body_sha256: '" + ("0" * 64) + "'\n---\n\n# body\n"
+    )
+    bound.write_text(original, encoding="utf-8")
+    try:
+        code = render.main(
+            [
+                str(_write(tmp_path, _plan())),
+                "--out",
+                str(out),
+                "--repo-root",
+                str(REPO),
+                "--plan-md",
+                str(bound),
+            ]
+        )
+        assert code == 1
+        assert latch.read_text(encoding="utf-8").startswith("{")
+        assert "restore proof" in latch.read_text(encoding="utf-8")
+    finally:
+        latch.unlink(missing_ok=True)
+
+
+def test_declared_rollback_preflight_and_write_bounds_survive() -> None:
+    source = render.render(
+        _plan(),
+        target="Quantum-L9/Cursor-Governance",
+        campaign_id="x-plan",
+        repo_root=REPO,
+    )
+    assert source["tasks"][0]["rollback"]["strategy"] == (
+        "revert skill pack to previous tag; keep consumer repos unchanged"
+    )
+    assert source["tasks"][0]["authorization_ceiling"]["push"] is False
+    assert source["tasks"][0]["authorization_ceiling"]["external_message"] is False
+    claims = [item["claim"] for item in source["evidence_requirements"]]
+    assert any("Preflight P0" in claim for claim in claims)
+    assert any("must_not_modify=src/constellation_node_sdk/" in claim for claim in claims)
+
+
+def test_a_write_inside_must_not_modify_is_refused() -> None:
+    plan = _plan()
+    plan["todos"][0]["files"] = ["src/constellation_node_sdk/transport.py"]
+    with pytest.raises(render.RenderError) as caught:
+        render.render(
+            plan, target="Quantum-L9/Cursor-Governance", campaign_id="x-plan", repo_root=REPO
+        )
+    assert "must_not_modify" in str(caught.value)
+
+
+def test_a_verified_gar_plan_is_admitted_with_authority(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "l9_plan_test_gar_admit",
+        REPO / "skills" / "l9-global-architect" / "scripts" / "write_plan_run.py",
+    )
+    assert spec is not None and spec.loader is not None
+    writer = importlib.util.module_from_spec(spec)
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(writer)
+    finally:
+        sys.dont_write_bytecode = previous
+    run = tmp_path / "plan.gar-run.json"
+    writer.write_run(
+        run,
+        governing_cause="Campaign lowering must keep the accepted architecture identity.",
+        intervention="Reuse the verified GAR run file.",
+        evidence_paths=["CANONICAL_LAW.md"],
+        run_id="gar-plan-run-admit",
+        workspace=REPO,
+    )
+    plan = _plan()
+    plan["complexity"]["architectural_boundaries_crossed"] = ["program-execution"]
+    plan_md = tmp_path / "plan.plan.md"
+    plan_md.write_text("---\nname: t\noverview: t\n---\n\n# body\n", encoding="utf-8")
+    out = tmp_path / "CAMPAIGN_SOURCE.yaml"
+    code = render.main(
+        [
+            str(_write(tmp_path, plan)),
+            "--out",
+            str(out),
+            "--repo-root",
+            str(REPO),
+            "--plan-md",
+            str(plan_md),
+            "--gar-run",
+            str(run),
+        ]
+    )
+    assert code == 0
+    source = yaml.safe_load(out.read_text(encoding="utf-8"))
+    assert source["decisions"][0]["authority_id"] == "AUTH-001"
+    assert source["decisions"][0]["status"] == "pending"
+    stamped = plan_md.read_text(encoding="utf-8")
+    assert "campaign_source_sha256:" in stamped
+    digest = render.hashlib.sha256(out.read_bytes()).hexdigest()
+    assert digest in stamped
+    assert (out.parent / "blueprint" / "MANIFEST.yaml").is_file()
+
+
+def test_missing_or_unknown_decision_authority_is_refused(tmp_path: Path) -> None:
+    code, out = _run(tmp_path, _plan())
+    assert code == 0
+    source = yaml.safe_load(out.read_text(encoding="utf-8"))
+    source["decisions"] = [
+        {
+            "id": "DEC-001",
+            "question": "Which architecture governs this campaign?",
+            "status": "pending",
+            "options": [{"id": "OPT-001", "description": "Keep the accepted identity."}],
+            "selected_option_id": "OPT-001",
+            "required_evidence_ids": [],
+            "blocking_task_ids": [],
+        }
+    ]
+    missing = tmp_path / "missing-authority.yaml"
+    missing.write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
+    with pytest.raises(render.RenderError) as caught:
+        render.check_admission(missing, REPO, blueprint_dir=tmp_path / "missing-blueprint")
+    assert "authority" in str(caught.value).lower()
+
+    source["decisions"][0]["authority_id"] = "AUTH-999"
+    unknown = tmp_path / "unknown-authority.yaml"
+    unknown.write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
+    with pytest.raises(render.RenderError) as caught_unknown:
+        render.check_admission(unknown, REPO, blueprint_dir=tmp_path / "unknown-blueprint")
+    unknown_text = str(caught_unknown.value)
+    assert "AUTH-999" in unknown_text or "authority" in unknown_text.lower()
+
+
+def test_the_stamp_records_the_blueprint_digest(tmp_path: Path) -> None:
+    code, out = _run(tmp_path, _plan())
+    assert code == 0
+    recorded = (tmp_path / "plan.plan.md").read_text(encoding="utf-8")
+    assert "campaign_blueprint_sha256:" in recorded
+    digest = render.blueprint_digest(out.parent / "blueprint")
+    assert digest in recorded
 
 
 def test_pipeline_latch_clear_is_best_effort(
