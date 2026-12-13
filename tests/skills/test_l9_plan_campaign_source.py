@@ -719,11 +719,20 @@ def test_a_refused_stamp_restores_the_previously_admitted_artifact_set(tmp_path:
     assert restored == admitted_blueprint
 
 
-def test_a_refused_stamp_restores_the_pipeline_latch(tmp_path: Path) -> None:
+def test_a_refused_stamp_restores_the_pipeline_latch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     code, out = _run(tmp_path, _plan())
     assert code == 0
-    latch = REPO / ".l9" / "plan" / "pipeline-required.json"
-    previous = latch.read_bytes() if latch.is_file() else None
+    # The renderer clears and restores the latch of every workspace it serves:
+    # --repo-root and the current directory. Run from a private workspace and
+    # assert on its latch. The live checkout's latch is shared with parallel
+    # tests that clear it (tests/skills/l9_plan_simple run the plan pipeline
+    # with cwd=REPO), which raced this test in Core's xdist run.
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.chdir(workspace)
+    latch = workspace / ".l9" / "plan" / "pipeline-required.json"
     bound = (tmp_path / "kernel.plan.md").resolve()
     latch.parent.mkdir(parents=True, exist_ok=True)
     latch.write_text(
@@ -762,10 +771,7 @@ def test_a_refused_stamp_restores_the_pipeline_latch(tmp_path: Path) -> None:
         assert latch.read_text(encoding="utf-8").startswith("{")
         assert "restore proof" in latch.read_text(encoding="utf-8")
     finally:
-        if previous is None:
-            latch.unlink(missing_ok=True)
-        else:
-            latch.write_bytes(previous)
+        latch.unlink(missing_ok=True)
 
 
 def test_declared_rollback_preflight_and_write_bounds_survive() -> None:
