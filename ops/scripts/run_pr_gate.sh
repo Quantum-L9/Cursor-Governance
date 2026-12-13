@@ -362,15 +362,26 @@ raise SystemExit(0 if empty else 1)
 PY
 }
 #: Write the STOP LOOPING receipt for a red tree, and only for a red tree.
+#: A run that ended by a signal (`_gate_interrupted`: SIGPIPE from a closed
+#: reader such as `| head`, SIGINT, SIGTERM, SIGHUP, or any exit >= 128) never
+#: finished judging the tree, so it is reported as interrupted, not latched
+#: (CIR-L9: a SIGPIPE-killed run latched a receipt that refused the next run).
 _gate_latch_receipt() {
-  if [[ "${_gate_env_block:-0}" = "1" ]]; then
+  if [[ -n "${_gate_interrupted:-}" ]]; then
+    echo "NOTE: gate run interrupted (${_gate_interrupted}) before it judged the tree —" \
+      "no STOP LOOPING receipt written; the next make pr evaluates the tree again." >&2
+  elif [[ "${_gate_env_block:-0}" = "1" ]]; then
     echo "NOTE: environment- or routing-blocked (not a red tree) — no STOP LOOPING receipt written."
   elif [[ "${_gate_failed:-0}" = "1" && -f "$_GATE_FAILURE_PY" ]]; then
     mkdir -p "$(dirname "$_GATE_FAILURE")"
+    # With the workspace, failed nodes must name its real test files (CIR-L9).
+    local ws_args=()
+    [[ -n "${WS:-}" ]] && ws_args=(--workspace "$WS")
     python3 "$_GATE_FAILURE_PY" write "$_GATE_FAILURE" "$(_gate_state_digest)" \
       --head-sha "$(_gate_head_sha)" \
       --log "$_GATE_LOG" \
       --precommit "${precommit_log:-}" \
+      ${ws_args[@]+"${ws_args[@]}"} \
       --pytest "$GOV_ROOT/.venv/bin/pytest" || true
     if [[ -f "$_GATE_FAILURE" && -z "${_gate_red_cause:-}" ]] \
       && _gate_receipt_names_nothing "$_GATE_FAILURE"; then
@@ -382,6 +393,17 @@ _gate_latch_receipt() {
 }
 # <<< gate-receipt-latch
 _gate_on_exit() {
+  # First statement: $? is the gate's own exit status here. >= 128 means a signal
+  # ended it.
+  local _exit_rc=$?
+  if [[ "$_exit_rc" -ge 128 && -z "${_gate_interrupted:-}" ]]; then
+    _gate_interrupted="exit ${_exit_rc}"
+  fi
+  if [[ -n "${_gate_interrupted:-}" ]]; then
+    # The reader may be gone: a write to it must fail quietly, not kill the
+    # cleanup below (the repo-write lock release among it).
+    trap '' PIPE
+  fi
   if [[ -n "${_prefetch_pid:-}" ]]; then
     wait "$_prefetch_pid" 2>/dev/null || true
     _prefetch_pid=""
@@ -392,6 +414,13 @@ _gate_on_exit() {
   repo_write_lock_release
 }
 trap '_gate_on_exit' EXIT
+# A signal ends the run as interrupted, never as a red tree (CIR-L9). PIPE is
+# trapped so a closed reader (`make pr | head`) exits through the EXIT trap with
+# the interruption recorded instead of a half-written verdict.
+trap '_gate_interrupted=SIGINT; exit 130' INT
+trap '_gate_interrupted=SIGTERM; exit 143' TERM
+trap '_gate_interrupted=SIGHUP; exit 129' HUP
+trap '_gate_interrupted=SIGPIPE; exit 141' PIPE
 
 # P2-12 corpus scans on every make pr are retired. Markdown-only mutations
 # no longer pay full-tree residue/pin/contract-surface scans on the velocity
@@ -923,8 +952,11 @@ _gate_expected_red() {
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     run_rc=0
-    (cd "$WS" && "$_pytest_py" -m pytest -q -p no:cacheprovider -- "$f") >/dev/null 2>&1 \
-      || run_rc=$?
+    # "Alone" means alone: an inherited PYTEST_ADDOPTS can name test files as
+    # positional arguments (Core's pr-test-scope argsfile does), which would run
+    # them with $f and decide the verdict for them (CIR-L9).
+    (cd "$WS" && env -u PYTEST_ADDOPTS "$_pytest_py" -m pytest -q -p no:cacheprovider -- "$f") \
+      >/dev/null 2>&1 || run_rc=$?
     if [[ "$run_rc" -ne 1 ]]; then
       echo "NOTE: $f exits $run_rc alone (not a failing criterion); not expected-red"
       return 1
@@ -1131,6 +1163,7 @@ _gate_run_security() {
   echo "--- security ---"
   PR_CHANGED_FILE="$changed_file" bash "$SCRIPT_DIR/run_pr_security.sh" --mode gate "$WS"
 }
+
 
 # No ci-parity job (2026-12-03,
 # docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md): CI's required

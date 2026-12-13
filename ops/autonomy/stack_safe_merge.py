@@ -1207,11 +1207,18 @@ def _check_identity_states(repo: str, head_sha: str) -> dict[str, str]:
     ``_context_states`` collapses by name for required-context matching: the newest run
     of a name wins across workflows, and a passing commit status overwrites a running or
     failed check run of the same name. Either can hide a blocker, so FIX-FIRST reads each
-    identity separately. A check run's identity is its check suite plus its name, so a
-    re-run inside one suite supersedes the earlier attempt, while a same-named check in
-    another workflow stays its own entry. A commit status is its context (the combined
-    status endpoint already reports the latest per context). Labels are the bare name
-    when unique, else qualified by suite or ``status``.
+    identity separately.
+
+    A check run's identity is its name plus the app that reports it, at this head (master
+    M-ANS-CG-272, matching Foundation's admission runtime F02). Only the latest run of an
+    identity counts: a cancelled or failed run superseded by a newer run of the same name
+    from the same app does not block (a duplicate ``pr / body`` trigger, #2057), while a
+    latest run that is pending, failed, cancelled or timed out still does. A same-named
+    run from a different app is its own identity and never masks a failure. "Latest" is
+    the highest check-run id (ids are assigned in creation order), then response order.
+    A commit status is its context (the combined status endpoint already reports the
+    latest per context). Labels are the bare name when unique, else qualified by app or
+    ``status``.
     """
     sha = urllib.parse.quote(head_sha, safe="")
     runs = _rest_pages(f"repos/{repo}/commits/{sha}/check-runs", "check_runs")
@@ -1221,9 +1228,11 @@ def _check_identity_states(repo: str, head_sha: str) -> dict[str, str]:
         if not isinstance(run, dict) or not run.get("name"):
             continue
         name = str(run["name"])
-        suite = run.get("check_suite")
-        suite_id = str(suite.get("id") or "") if isinstance(suite, dict) else ""
-        identity = (suite_id, name)
+        app = run.get("app")
+        app_id = ""
+        if isinstance(app, dict):
+            app_id = str(app.get("slug") or app.get("id") or "")
+        identity = (app_id, name)
         key = (int(run.get("id") or 0), order)
         if identity in latest and latest[identity][0] >= key:
             continue
@@ -1233,8 +1242,8 @@ def _check_identity_states(repo: str, head_sha: str) -> dict[str, str]:
             state = str(run.get("conclusion") or "unknown")
         latest[identity] = (key, state)
     entries: list[tuple[str, str, str]] = [
-        (name, f"{name} [suite {suite_id or '?'}]", state)
-        for (suite_id, name), (_key, state) in latest.items()
+        (name, f"{name} [app {app_id or '?'}]", state)
+        for (app_id, name), (_key, state) in latest.items()
     ]
     for status in statuses:
         if not isinstance(status, dict) or not status.get("context"):

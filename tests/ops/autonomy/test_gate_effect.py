@@ -50,6 +50,28 @@ def _ident(repo: Path) -> None:
     _git(repo, "config", "user.name", "agent")
 
 
+@pytest.fixture(autouse=True)
+def _claims(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Judge scratchpad claims in a private store, never ``~/.l9/scratchpad-claims``.
+
+    ``in_session_scratchpad`` claims a Claude Code scratchpad layout path
+    (``<tmp>/claude-<uid>/s/<id>/scratchpad``) for the judging session on first
+    sight. When pytest's ``tmp_path`` lies in such a scratchpad (an agent running
+    the suite with its scratchpad as the temporary directory), the probe session
+    ``sess-1`` claimed the real one in the machine's store, and the lane checkout
+    became its "scratchpad": the swarm-child repository write was allowed (CIR-L4B).
+
+    The store is redirected here, and ``sess-1`` already owns another scratchpad,
+    so the lane is never that session's scratchpad wherever ``tmp_path`` sits.
+    Scratchpad allows in this module come from ``L9_SCRATCH_ROOT``, not a claim.
+    """
+    store = tmp_path / "claims"
+    monkeypatch.setattr(gate, "SCRATCHPAD_CLAIMS_DIR", store)
+    (store / "by-session").mkdir(parents=True)
+    (store / "by-session" / "sess-1").write_text("not-the-lane", encoding="utf-8")
+    return store
+
+
 @pytest.fixture
 def lane(tmp_path: Path) -> Path:
     """A lane checkout with an auditor-authored test and a CTO briefs directory."""
