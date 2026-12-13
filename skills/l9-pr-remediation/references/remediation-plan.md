@@ -100,7 +100,7 @@ remediation_plan:
     no_verify: false
 ```
 
-**Plan gate (blocks edits):** run `scripts/validate_plan.py --plan plan.json --findings findings.json` (`--findings` is required). Disposition *choice* stays here; the script only refuses a missing field, a `fix` without cause, a per-finding `board`, an ingested id with no row, or a cycle-2 plan whose ids existed at plan time.
+**Plan gate (blocks edits):** run `scripts/validate_plan.py --plan plan.json --findings findings.json` (`--findings` is required). Disposition *choice* stays here; the script only refuses a missing field, a `fix` without cause, a per-finding `board`, an ingested id with no row, or a cycle-2 plan that repeats a plan-time id against unchanged evidence. A recurring id at a new verified head with fresh evidence is a new diagnosis.
 
 - [ ] `RUN_CONTRACT` exists for the run
 - [ ] `board` + `board_reason` came from `pr_board.py` at `head_sha`; `leftover` carries its `board_declaration`

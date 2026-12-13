@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Bind a same-head /l9-pr-audit remediation-handoff to the remediator fleet.
 
-Absent or stale packets do not fail Converge and do not hold merge. Same-head
-``mutation_eligible`` work units do: they enter remediation first and set
+Absent or stale packets do not fail Converge. Where an audit is required,
+absent or stale same-head evidence sets ``hold_merge``. An explicit
+``no_audit_required`` declaration is distinct from absence. Same-head
+``mutation_eligible`` work units enter remediation first and set
 ``hold_merge``. Generators (``_emit*.py``) are never loaded. Secret-shaped
 paths are skipped.
 """
@@ -15,7 +17,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-SCHEMA_PREFIX = "l9.pr-audit.remediation-handoff"
+SCHEMA_VERSION = "l9.pr-audit.remediation-handoff.v2.0"
 BIND_SCHEMA = "l9.pr-audit.bind.v1"
 HANDOFF_NAME = "remediation-handoff.json"
 SECRET_GLOBS = ("*secret*", "*credential*", "*.pem", "*.key")
@@ -54,8 +56,7 @@ def _repo_of(doc: dict[str, Any]) -> str:
 
 
 def _schema_ok(doc: dict[str, Any]) -> bool:
-    version = str(doc.get("schema_version") or "")
-    return version.startswith(SCHEMA_PREFIX)
+    return str(doc.get("schema_version") or "") == SCHEMA_VERSION
 
 
 def _load(path: Path) -> dict[str, Any] | None:
@@ -98,54 +99,16 @@ def bound_head(handoff: dict[str, Any], number: int) -> str:
     return ""
 
 
-def bind(
+def _bind_one(
+    doc: dict[str, Any],
     *,
     repo: str,
-    fleet: dict[str, Any] | None = None,
-    heads: dict[int, str] | None = None,
-    handoff_path: Path | None = None,
-    root: Path | None = None,
-) -> dict[str, Any]:
-    """Return an audit-bind receipt. Never raises for a missing packet."""
-    root = root or Path.cwd()
-    empty = {
-        "schema_version": BIND_SCHEMA,
-        "repo": repo,
-        "path": None,
-        "audit_id": None,
-        "hold_merge": False,
-        "eligible_prs": [],
-        "stale_prs": [],
-        "eligible_units": [],
-        "reason": "no_handoff",
-    }
-    current_heads = heads or (fleet_heads(fleet) if fleet else {})
-    chosen: tuple[Path, dict[str, Any]] | None = None
-    if handoff_path is not None:
-        doc = _load(handoff_path)
-        if doc is None:
-            empty["reason"] = "unreadable_handoff"
-            return empty
-        if _repo_of(doc) != repo:
-            empty["path"] = str(handoff_path)
-            empty["reason"] = "repo_mismatch"
-            return empty
-        chosen = (handoff_path, doc)
-    else:
-        for path in discover_handoffs(root):
-            doc = _load(path)
-            if doc is None:
-                continue
-            if _repo_of(doc) != repo:
-                continue
-            chosen = (path, doc)
-            break
-    if chosen is None:
-        return empty
-    path, doc = chosen
+    current_heads: dict[int, str],
+) -> tuple[list[int], list[int], list[dict[str, Any]], dict[str, str]]:
     eligible: list[int] = []
     stale: list[int] = []
     units: list[dict[str, Any]] = []
+    bound_heads: dict[str, str] = {}
     seen_eligible: set[int] = set()
     seen_stale: set[int] = set()
     for unit in doc.get("work_units") or []:
@@ -165,34 +128,135 @@ def bind(
                 if number not in seen_eligible:
                     seen_eligible.add(number)
                     eligible.append(number)
+                bound_heads[str(number)] = bound
                 units.append(
                     {
                         "finding_id": finding_id,
                         "pr": number,
+                        "repository": repo,
+                        "head_sha": bound,
                         "write_surfaces": list(unit.get("write_surfaces") or []),
+                        "disposition": unit.get("disposition"),
                     }
                 )
             elif number not in seen_stale:
                 seen_stale.add(number)
                 stale.append(number)
+    return eligible, stale, units, bound_heads
+
+
+def bind(
+    *,
+    repo: str,
+    fleet: dict[str, Any] | None = None,
+    heads: dict[int, str] | None = None,
+    handoff_path: Path | None = None,
+    root: Path | None = None,
+) -> dict[str, Any]:
+    """Return an audit-bind receipt. Never raises for a missing packet."""
+    root = root or Path.cwd()
+    empty = {
+        "schema_version": BIND_SCHEMA,
+        "repo": repo,
+        "path": None,
+        "paths": [],
+        "audit_id": None,
+        "hold_merge": True,
+        "eligible_prs": [],
+        "stale_prs": [],
+        "eligible_units": [],
+        "bound_heads": {},
+        "reason": "no_handoff",
+    }
+    current_heads = heads or (fleet_heads(fleet) if fleet else {})
+    chosen: list[tuple[Path, dict[str, Any]]] = []
+    if handoff_path is not None:
+        try:
+            raw = json.loads(handoff_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            empty["reason"] = "unreadable_handoff"
+            return empty
+        if not isinstance(raw, dict):
+            empty["reason"] = "unreadable_handoff"
+            return empty
+        if isinstance(raw, dict) and raw.get("no_audit_required") is True:
+            empty["path"] = str(handoff_path)
+            empty["hold_merge"] = False
+            empty["reason"] = "no_audit_required"
+            empty["no_audit_required"] = True
+            return empty
+        if not _schema_ok(raw):
+            empty["path"] = str(handoff_path)
+            empty["reason"] = "invalid_schema"
+            empty["hold_merge"] = True
+            return empty
+        if _repo_of(raw) != repo:
+            empty["path"] = str(handoff_path)
+            empty["reason"] = "repo_mismatch"
+            return empty
+        chosen = [(handoff_path, raw)]
+    else:
+        for path in discover_handoffs(root):
+            doc = _load(path)
+            if doc is None:
+                continue
+            if _repo_of(doc) != repo:
+                continue
+            chosen.append((path, doc))
+    if not chosen:
+        return empty
+    eligible: list[int] = []
+    stale: list[int] = []
+    units: list[dict[str, Any]] = []
+    bound_heads: dict[str, str] = {}
+    seen_eligible: set[int] = set()
+    seen_stale: set[int] = set()
+    for _path, doc in chosen:
+        one_eligible, one_stale, one_units, one_heads = _bind_one(
+            doc, repo=repo, current_heads=current_heads
+        )
+        for number in one_eligible:
+            if number not in seen_eligible:
+                seen_eligible.add(number)
+                eligible.append(number)
+        for number in one_stale:
+            if number not in seen_stale and number not in seen_eligible:
+                seen_stale.add(number)
+                stale.append(number)
+        units.extend(one_units)
+        bound_heads.update(one_heads)
+    stale = [number for number in stale if number not in seen_eligible]
     eligible.sort()
     stale.sort()
-    hold = bool(eligible)
-    if hold:
+    declared = any(
+        isinstance(doc, dict) and doc.get("no_audit_required") is True for _path, doc in chosen
+    )
+    hold = bool(eligible) or bool(stale) or (not eligible and not declared)
+    if declared and not eligible and not stale:
+        hold = False
+        reason = "no_audit_required"
+    elif eligible:
         reason = "same_head_mutation_eligible"
+        hold = True
     elif stale:
         reason = "stale_heads"
+        hold = True
     else:
         reason = "no_eligible_units"
+        hold = not declared
+    path = chosen[0][0]
+    doc = chosen[0][1]
     return {
         "schema_version": BIND_SCHEMA,
         "repo": repo,
         "path": str(path),
+        "paths": [str(item[0]) for item in chosen],
         "audit_id": doc.get("audit_id"),
         "hold_merge": hold,
         "eligible_prs": eligible,
         "stale_prs": stale,
         "eligible_units": units,
+        "bound_heads": bound_heads,
         "reason": reason,
     }
 

@@ -20,7 +20,7 @@ After sanctioned publish, reply to every review thread with a canonical response
 
 1. **Every thread gets a reply.** No silent fixes. No ignored comments. This includes every [code-review agent](code-review-agents.md) thread (`github-code-quality[bot]`, Copilot) — volume, Note severity, and `skip_bot_discussions` are not exemptions.
 2. **Replies follow canonical format.** No freeform prose — structured responses only.
-3. **Resolve threads after replying.** Unresolved threads block merge perception.
+3. **Resolve threads after replying.** Re-check repository, pull request, live head, live thread identity, and current disposition before the write, then read the thread result back. Do not resolve a human decision solely to clear a merge gate.
 4. **HUMAN Deferred items get linked issues.** Other defers (already-fixed, out-of-diff nits marked defer) do not require a GitHub issue. Never invent issues for bot chatter.
 5. **Batch summary posted as final PR comment.** One comment summarizing all actions taken.
 

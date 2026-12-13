@@ -10,7 +10,9 @@ HUMAN, or FALSE_POSITIVE.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -43,6 +45,7 @@ query($owner: String!, $repo: String!, $pr: Int!, $cursor: String) {
           id
           isResolved
           comments(first: 20) {
+            pageInfo { hasNextPage endCursor }
             nodes {
               id
               databaseId
@@ -116,11 +119,25 @@ def _annotate(finding: dict[str, Any], required: set[str]) -> dict[str, Any]:
     return finding
 
 
+def _stable_id(kind: str, *candidates: Any, fallback: dict[str, Any] | None = None) -> str:
+    for value in candidates:
+        if value not in (None, ""):
+            return f"{kind}-{value}"
+    blob = json.dumps(fallback or {}, sort_keys=True, default=str)
+    digest = hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+    return f"{kind}-h{digest}"
+
+
 def _from_review(item: dict[str, Any], index: int) -> dict[str, Any]:
     login = _login(item)
     body = str(item.get("body") or "")
     return {
-        "id": f"review-{index}",
+        "id": _stable_id(
+            "review",
+            item.get("id"),
+            item.get("databaseId"),
+            fallback={"author": login, "body": body, "state": item.get("state")},
+        ),
         "source": ledger_source(author=login, kind="review"),
         "surface": "general",
         "author": login,
@@ -138,7 +155,17 @@ def _from_inline(item: dict[str, Any], index: int) -> dict[str, Any]:
     login = _login(item)
     body = str(item.get("body") or "")
     return {
-        "id": f"inline-{index}",
+        "id": _stable_id(
+            "inline",
+            item.get("id"),
+            item.get("databaseId"),
+            fallback={
+                "author": login,
+                "path": item.get("path"),
+                "line": item.get("line") or item.get("original_line"),
+                "body": body,
+            },
+        ),
         "source": ledger_source(author=login, kind="review"),
         "surface": "inline",
         "author": login,
@@ -148,6 +175,7 @@ def _from_inline(item: dict[str, Any], index: int) -> dict[str, Any]:
         "gate": None,
         "raw": body,
         "thread_id": item.get("id"),
+        "comment_id": item.get("databaseId") or item.get("id"),
         "severity_label": _severity_label(body),
     }
 
@@ -160,14 +188,29 @@ def _severity_label(body: str) -> str | None:
     return None
 
 
+_WAIT_STATUSES = frozenset({"queued", "in_progress", "pending", "waiting", "requested", "expected"})
+_IGNORED_CONCLUSIONS = frozenset(
+    {"success", "skipped", "neutral", "stale", "cancelled", "unavailable", "superseded"}
+)
+
+
 def _from_check(item: dict[str, Any], index: int) -> dict[str, Any] | None:
+    status = str(item.get("status") or "").lower()
     conclusion = str(item.get("conclusion") or item.get("state") or "").lower()
-    if conclusion in {"success", "skipped", "neutral", "stale"}:
+    if status in _WAIT_STATUSES or conclusion in _WAIT_STATUSES:
+        return None
+    if conclusion in _IGNORED_CONCLUSIONS:
+        return None
+    if not conclusion and status in {"completed", ""}:
         return None
     name = str(item.get("name") or item.get("context") or f"check-{index}")
     message = str(item.get("output") or item.get("description") or conclusion or name)
     return {
-        "id": f"ci-{index}",
+        "id": _stable_id(
+            "ci",
+            item.get("id"),
+            fallback={"name": name, "conclusion": conclusion, "status": status},
+        ),
         "source": "ci",
         "surface": "check",
         "author": "github-actions",
@@ -188,7 +231,12 @@ def _from_thread(node: dict[str, Any], index: int) -> dict[str, Any] | None:
     login = _login(first) if first else ""
     body = str(first.get("body") or "")
     return {
-        "id": f"thread-{index}",
+        "id": _stable_id(
+            "thread",
+            node.get("id"),
+            node.get("comment_id") or first.get("databaseId"),
+            fallback={"path": first.get("path"), "line": first.get("line"), "body": body},
+        ),
         "source": ledger_source(author=login, kind="review"),
         "surface": "inline" if first.get("path") else "general",
         "author": login,
@@ -288,24 +336,47 @@ def _gh_json(path: str) -> Any:
         for page in pages:
             out.extend(page)
         return out
+    if all(isinstance(page, dict) and "check_runs" in page for page in pages):
+        runs: list[Any] = []
+        for page in pages:
+            runs.extend(page.get("check_runs") or [])
+        return runs
     if len(pages) == 1:
         return pages[0]
     return pages
 
 
+def flatten_check_runs(payload: Any) -> list[Any]:
+    """Flatten every check-run page, including later object pages."""
+    if isinstance(payload, dict):
+        return list(payload.get("check_runs") or [])
+    if not isinstance(payload, list):
+        return []
+    if payload and all(isinstance(page, dict) and "check_runs" in page for page in payload):
+        runs: list[Any] = []
+        for page in payload:
+            runs.extend(page.get("check_runs") or [])
+        return runs
+    return list(payload)
+
+
 def _already_ingested(findings: list[dict[str, Any]], candidate: dict[str, Any]) -> bool:
-    author = candidate.get("author")
-    file_name = candidate.get("file")
-    line = candidate.get("line")
-    message = str(candidate.get("message") or "")[:80]
+    """Duplicate only when the native identity already exists.
+
+    Distinct findings that share a file and line stay separate.
+    """
+    cid = candidate.get("id")
+    comment_id = candidate.get("comment_id")
+    thread_id = candidate.get("thread_id")
     for item in findings:
-        if file_name and line not in {None, ""}:
-            if item.get("file") == file_name and item.get("line") == line:
-                return True
-        elif (
-            author
-            and item.get("author") == author
-            and str(item.get("message") or "")[:80] == message
+        if cid and item.get("id") == cid:
+            return True
+        if comment_id not in (None, "") and item.get("comment_id") == comment_id:
+            return True
+        if (
+            thread_id not in (None, "")
+            and item.get("thread_id") == thread_id
+            and item.get("source") == candidate.get("source")
         ):
             return True
     return False
@@ -397,6 +468,63 @@ def resolve_sonar_snapshot(
     return None
 
 
+def scanner_binding_error(
+    snapshot: dict[str, Any],
+    *,
+    repo: str,
+    pr: int,
+    head_sha: str,
+    source: str,
+) -> str | None:
+    """Reject scanner evidence that is not bound to repo, PR, and live head."""
+    bound_repo = snapshot.get("repository") or snapshot.get("repo") or snapshot.get("github_repo")
+    if isinstance(bound_repo, dict):
+        bound_repo = bound_repo.get("full_name") or bound_repo.get("name")
+    if bound_repo:
+        text = str(bound_repo).removeprefix("https://github.com/").rstrip("/")
+        names = {repo, repo.split("/", 1)[-1]}
+        if text not in names and not text.endswith("/" + repo.split("/", 1)[-1]):
+            local_debt = source == "debt" and (text.startswith("/") or text.startswith("."))
+            if not local_debt:
+                return f"{source} snapshot repository {text} does not match {repo}"
+    else:
+        return f"{source} snapshot is not bound to repository {repo}"
+
+    scope = snapshot.get("branch_or_pull_request")
+    scope_pr = scope.get("pullRequest") if isinstance(scope, dict) else None
+    bound_pr = (
+        snapshot.get("pull_request")
+        or snapshot.get("pr")
+        or snapshot.get("pullRequest")
+        or scope_pr
+    )
+    if bound_pr is None:
+        ref = str(snapshot.get("ref") or "")
+        match = re.search(r"refs/pull/(\d+)/", ref)
+        if match:
+            bound_pr = match.group(1)
+    if bound_pr is None:
+        return f"{source} snapshot is not bound to pull request {pr}"
+    if str(bound_pr).strip() != str(pr):
+        return f"{source} snapshot is bound to pull request {bound_pr}, not {pr}"
+
+    analysis = (
+        snapshot.get("latest_analysis") if isinstance(snapshot.get("latest_analysis"), dict) else {}
+    )
+    bound_head = (
+        snapshot.get("head_sha")
+        or snapshot.get("analyzed_commit_sha")
+        or snapshot.get("commit_sha")
+        or snapshot.get("sha")
+        or analysis.get("commit_sha")
+    )
+    if not bound_head:
+        return f"{source} snapshot is not bound to live head {head_sha}"
+    if str(bound_head) != str(head_sha):
+        return f"{source} snapshot head {bound_head} does not match live head {head_sha}"
+    return None
+
+
 def collect(
     *,
     owner: str,
@@ -416,16 +544,14 @@ def collect(
         head_sha = str((pr_doc.get("head") or {}).get("sha") or "")
         if not head_sha:
             _fail("PR head SHA missing")
-        checks = _gh_json(f"repos/{owner}/{repo}/commits/{head_sha}/check-runs")
-        if isinstance(checks, dict):
-            checks = checks.get("check_runs") or []
+        checks = flatten_check_runs(_gh_json(f"repos/{owner}/{repo}/commits/{head_sha}/check-runs"))
         threads = _paginate_threads(owner, repo, pr)
     else:
         pr_doc = _fixture(fixture_dir, "pr.json", {})
         reviews = _fixture(fixture_dir, "reviews.json", [])
         comments = _fixture(fixture_dir, "comments.json", [])
         issue_comments = _fixture(fixture_dir, "issue_comments.json", [])
-        checks = _fixture(fixture_dir, "checks.json", [])
+        checks = flatten_check_runs(_fixture(fixture_dir, "checks.json", []))
         threads_doc = _fixture(fixture_dir, "threads.json", {"nodes": []})
         threads = threads_doc.get("nodes") if isinstance(threads_doc, dict) else threads_doc
         head_sha = str(
@@ -436,8 +562,19 @@ def collect(
         )
 
     findings: list[dict[str, Any]] = []
+    waiting_checks: list[str] = []
+    unresolved_checks: list[str] = []
     for index, item in enumerate(checks or [], start=1):
         if isinstance(item, dict):
+            status = str(item.get("status") or "").lower()
+            conclusion = str(item.get("conclusion") or item.get("state") or "").lower()
+            name = str(item.get("name") or item.get("context") or f"check-{index}")
+            if status in _WAIT_STATUSES or conclusion in _WAIT_STATUSES:
+                waiting_checks.append(name)
+                continue
+            if conclusion in {"cancelled", "unavailable", "superseded"}:
+                unresolved_checks.append(name)
+                continue
             built = _from_check(item, index)
             if built:
                 findings.append(_annotate(built, required_checks))
@@ -471,12 +608,18 @@ def collect(
         if not _already_ingested(findings, built):
             findings.append(built)
 
+    repo_name = f"{owner}/{repo}"
     for source, path in scanners.items():
         snapshot = _load_json(path)
         if not isinstance(snapshot, dict):
             _fail(f"{source} snapshot is not an object")
         if str(snapshot.get("status") or "").upper() == "BLOCKED":
             _fail(f"{source} snapshot status=BLOCKED (incomplete pagination)")
+        bind_error = scanner_binding_error(
+            snapshot, repo=repo_name, pr=pr, head_sha=head_sha, source=source
+        )
+        if bind_error:
+            _fail(bind_error)
         findings.extend(normalize_scanner_findings(source, snapshot))
 
     if audit is not None:
@@ -503,6 +646,37 @@ def collect(
         if isinstance(node, dict) and node.get("isResolved") is not True
     ]
     ledger_key, node_key = ("comment_id", "comment_id") if _rest_only() else ("thread_id", "id")
+    missing_identity = [node for node in unresolved if not node.get(node_key)]
+    partial_comments = any(
+        bool(((node.get("comments") or {}).get("pageInfo") or {}).get("hasNextPage"))
+        for node in unresolved
+        if isinstance(node, dict)
+    )
+    final_ids = {str(item.get("id")) for item in findings if item.get("id")}
+    pre_ids = {str(item.get("id")) for item in pre_merge if item.get("id")}
+    identities_survived = pre_ids <= final_ids or all(
+        any(
+            item.get("id") == prior.get("id")
+            or (prior.get("thread_id") and item.get("thread_id") == prior.get("thread_id"))
+            or (
+                prior.get("comment_id") not in (None, "")
+                and item.get("comment_id") == prior.get("comment_id")
+            )
+            for item in findings
+        )
+        for prior in pre_merge
+        if prior.get("id")
+    )
+    captured = (
+        not missing_identity
+        and not partial_comments
+        and identities_survived
+        and all(
+            any(item.get(ledger_key) == node.get(node_key) for item in findings)
+            for node in unresolved
+            if node.get(node_key)
+        )
+    )
     completeness = {
         "makefile_verbs": True,
         "cra_logins_present": sorted(cra_seen),
@@ -510,15 +684,10 @@ def collect(
         "cra_findings": len(cra_findings),
         "cra_comments_ingested": (not cra_seen) or bool(cra_before_merge),
         "unresolved_threads": len(unresolved),
-        # Key on the id the active surface actually produces. Keyed on "id"
-        # unconditionally this went vacuously true on REST — every node has
-        # id=None, the `if` filters them all out, and `all([])` is True — so a
-        # surface that captured nothing would have reported full capture.
-        "unresolved_threads_captured": all(
-            any(item.get(ledger_key) == node.get(node_key) for item in pre_merge)
-            for node in unresolved
-            if node.get(node_key)
-        ),
+        "waiting_checks": waiting_checks,
+        "unresolved_checks": unresolved_checks,
+        "unresolved_threads_captured": captured,
+        "final_identities_survived": identities_survived,
     }
     return {
         "schema_version": "pr-signals-1.0",

@@ -57,10 +57,12 @@ CI_PIPELINE_ENV_RE = re.compile(r"^\.env(?:\.|$)")
 
 EDIT_CODEBASE = "CODEBASE"
 EDIT_CI_PIPELINE = "CI_PIPELINE"
+EDIT_UNKNOWN = "UNKNOWN"
 EDIT_CLASSES = frozenset(
     {
         EDIT_CODEBASE,
         EDIT_CI_PIPELINE,
+        EDIT_UNKNOWN,
         "ENVIRONMENT",
         "HUMAN",
         "FALSE_POSITIVE",
@@ -211,10 +213,13 @@ def _normalize_path(path: str | None) -> str:
 
 
 def edit_axis(path: str | None) -> str:
-    """Path-only edit axis. Never returns HUMAN or FALSE_POSITIVE."""
+    """Path-only edit axis. Never returns HUMAN or FALSE_POSITIVE.
+
+    A missing or unknown path stays UNKNOWN and does not grant a codebase edit.
+    """
     rel = _normalize_path(path)
     if not rel:
-        return EDIT_CODEBASE
+        return EDIT_UNKNOWN
     lowered = rel.lower()
     name = Path(lowered).name
     if name in CI_PIPELINE_NAMES or CI_PIPELINE_ENV_RE.match(name):
@@ -408,9 +413,27 @@ def validate_plan(plan: dict[str, Any], findings: list[dict[str, Any]] | None = 
                 for item in (body.get("cycle1_ingest") or [])
                 if isinstance(item, dict) and item.get("id")
             }
-        # A later cycle exists only for signals that were absent at plan time, so
-        # any overlap with the plan-time set is stale -- not merely an all-old set.
-        stale = ingested & prior_ids if cycle >= 2 else set()
+        # A later cycle may rediagnose a recurring id at a new verified head
+        # when the evidence changed. A blind duplicate against unchanged
+        # evidence stays rejected.
+        stale: set[str] = set()
+        if cycle >= 2:
+            prior_head = str(body.get("cycle1_head_sha") or body.get("prior_head_sha") or "")
+            current_head = str(body.get("head_sha") or "")
+            prior_evidence = body.get("cycle1_evidence") or {}
+            planned_by_id = {
+                str(item.get("id")): item for item in planned if isinstance(item, dict)
+            }
+            for fid in ingested & prior_ids:
+                evidence_now = str((planned_by_id.get(fid) or {}).get("evidence") or "")
+                prior_ev = ""
+                if isinstance(prior_evidence, dict):
+                    prior_ev = str(prior_evidence.get(fid) or "")
+                new_head = bool(prior_head and current_head and prior_head != current_head)
+                fresh = bool(evidence_now) and evidence_now != prior_ev
+                if new_head and fresh:
+                    continue
+                stale.add(fid)
         if stale:
             errors.append(f"cycle 2 rejected: finding ids existed at plan time: {sorted(stale)}")
     return errors
@@ -490,6 +513,16 @@ def validate_gate(
             errors.append("Gate D iteration exceeds 5")
         if log.get("exit_code") not in {0, "0"}:
             errors.append("Gate D exit_code must be 0")
+        candidate = str(log.get("candidate_sha") or log.get("head_sha") or "")
+        expected = str(receipt.get("candidate_sha") or receipt.get("head_sha") or "")
+        if log.get("executed") is not True:
+            errors.append("Gate D requires execution binding")
+        if not re.fullmatch(r"[0-9a-f]{40}", candidate):
+            errors.append("Gate D requires candidate_sha bound to the verified head")
+        elif expected and candidate != expected:
+            errors.append("Gate D candidate_sha does not match the receipt candidate")
+        if not str(log.get("surface") or log.get("test_surface") or "").strip():
+            errors.append("Gate D requires the applicable test surface")
     elif letter == "E":
         record = receipt.get("push_record") or {}
         sha = str(record.get("commit_sha") or "")
@@ -529,12 +562,28 @@ def validate_gate(
                     errors.append("Gate E commit_sha is not HEAD of base_sha..HEAD")
     elif letter == "F":
         record = receipt.get("reply_record") or {}
-        total = int(record.get("threads_total") or 0)
-        if int(record.get("threads_replied") or -1) != total:
+
+        def _thread_count(key: str, missing: int) -> int:
+            if key not in record or record.get(key) is None or record.get(key) == "":
+                return missing
+            return int(record.get(key))
+
+        if (
+            "threads_total" not in record
+            or record.get("threads_total") is None
+            or record.get("threads_total") == ""
+        ):
+            errors.append("threads_total is required")
+            total = None
+        else:
+            total = int(record.get("threads_total"))
+        replied = _thread_count("threads_replied", -1)
+        resolved = _thread_count("threads_resolved", -1)
+        if total is not None and replied != total:
             errors.append("threads_replied must equal threads_total")
-        if int(record.get("threads_resolved") or -1) != total:
+        if total is not None and resolved != total:
             errors.append("threads_resolved must equal threads_total")
-        if record.get("batch_summary_posted") is not True:
+        if total is not None and total > 0 and record.get("batch_summary_posted") is not True:
             errors.append("batch_summary_posted must be true")
     return errors
 
@@ -598,8 +647,20 @@ def normalize_scanner_findings(source: str, snapshot: dict[str, Any]) -> list[di
             or (item.get("textRange") or {}).get("startLine")
         )
         message = str(item.get("message") or item.get("rule_name") or item.get("id") or source)
+        native = (
+            item.get("key")
+            or item.get("alert_number")
+            or item.get("number")
+            or item.get("id")
+            or item.get("fingerprint")
+            or item.get("rule_id")
+        )
         finding = {
-            "id": f"{source}-{index}",
+            "id": (
+                f"{source}-{native}"
+                if native not in (None, "")
+                else f"{source}-{path}-{line}-{message}"
+            ),
             "source": ledger_source(author=str(source), kind=source),
             "author": source,
             "reviewer_class": REVIEWER_BOT,
@@ -674,32 +735,22 @@ def _carry_review_identity(winner: dict[str, Any], loser: dict[str, Any]) -> dic
 
 
 def merge_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Same file+line collapses. CI message wins; review text and thread_id stay."""
+    """Keep distinct findings, including those that share a file and line.
+
+    Collapse only an exact duplicate identity. Carry every thread and comment
+    identity on the surviving record.
+    """
     merged: list[dict[str, Any]] = []
-    index: dict[tuple[str, int], int] = {}
+    index: dict[str, int] = {}
     for finding in findings:
-        file_name = finding.get("file")
-        line = finding.get("line")
-        if not file_name or line in {None, ""}:
-            merged.append(finding)
+        fid = str(finding.get("id") or "")
+        if fid and fid in index:
+            existing = merged[index[fid]]
+            _carry_review_identity(existing, finding)
+            if not existing.get("comment_id") and finding.get("comment_id"):
+                existing["comment_id"] = finding["comment_id"]
             continue
-        try:
-            key = (str(file_name), int(line))
-        except (TypeError, ValueError):
-            merged.append(finding)
-            continue
-        if key in index:
-            existing = merged[index[key]]
-            if existing.get("source") != "ci" and finding.get("source") == "ci":
-                finding = {
-                    **finding,
-                    "raw": f"{finding.get('raw')}\n---\n{existing.get('raw')}",
-                }
-                merged[index[key]] = _carry_review_identity(finding, existing)
-            else:
-                existing["raw"] = f"{existing.get('raw')}\n---\n{finding.get('raw')}"
-                _carry_review_identity(existing, finding)
-            continue
-        index[key] = len(merged)
+        if fid:
+            index[fid] = len(merged)
         merged.append(finding)
     return merged
