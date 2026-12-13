@@ -233,7 +233,9 @@ class RetryFromBaseTests(unittest.TestCase):
     def _status(self, live: list[dict[str, Any]]) -> Any:
         def fake(workspace: Path, command: str, *rest: str) -> dict[str, Any]:
             self.assertEqual(command, "status")
-            self.assertEqual(workspace, self.root / "programs" / self.CID)
+            self.assertEqual(
+                Path(workspace).resolve(), (self.root / "programs" / self.CID).resolve()
+            )
             return {"live_execution_attempts": live, "tasks": []}
 
         return unittest.mock.patch.object(self.mod, "pec_cmd", side_effect=fake)
