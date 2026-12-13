@@ -411,6 +411,18 @@ def _decode_paginated(raw: str, label: str) -> list[Any]:
     return rows
 
 
+def _index_graphql_comments(
+    nodes: list[Any], record: dict[str, Any], index: dict[str, dict[str, Any]]
+) -> None:
+    for comment in nodes:
+        if not isinstance(comment, dict):
+            continue
+        if comment.get("databaseId") is not None:
+            index[str(comment["databaseId"])] = record
+        if comment.get("id"):
+            index[str(comment["id"])] = record
+
+
 def _index_graphql_threads(repo: str, number: int, index: dict[str, dict[str, Any]]) -> None:
     """Index GraphQL review-thread node ids and the comments they contain."""
     if "/" not in repo:
@@ -426,7 +438,9 @@ def _index_graphql_threads(repo: str, number: int, index: dict[str, dict[str, An
                     " pullRequest(number: $number) {"
                     " reviewThreads(first: 100, after: $cursor) {"
                     " pageInfo { hasNextPage endCursor }"
-                    " nodes { id isResolved comments(first: 50) { nodes { id databaseId } } }"
+                    " nodes { id isResolved comments(first: 100) {"
+                    " pageInfo { hasNextPage endCursor }"
+                    " nodes { id databaseId } } }"
                     " } } } }"
                 ),
                 "variables": {
@@ -449,13 +463,27 @@ def _index_graphql_threads(repo: str, number: int, index: dict[str, dict[str, An
                 "resolved": node.get("isResolved"),
             }
             index[str(node["id"])] = record
-            for comment in (node.get("comments") or {}).get("nodes") or []:
-                if not isinstance(comment, dict):
-                    continue
-                if comment.get("databaseId") is not None:
-                    index[str(comment["databaseId"])] = record
-                if comment.get("id"):
-                    index[str(comment["id"])] = record
+            comments = node.get("comments") or {}
+            _index_graphql_comments(comments.get("nodes") or [], record, index)
+            comment_info = comments.get("pageInfo") or {}
+            comment_cursor = str(comment_info.get("endCursor") or "") or None
+            while comment_info.get("hasNextPage") and comment_cursor:
+                more = _graphql(
+                    {
+                        "query": (
+                            "query($id: ID!, $cursor: String) {"
+                            " node(id: $id) { ... on PullRequestReviewThread {"
+                            " comments(first: 100, after: $cursor) {"
+                            " pageInfo { hasNextPage endCursor }"
+                            " nodes { id databaseId } } } } }"
+                        ),
+                        "variables": {"id": node["id"], "cursor": comment_cursor},
+                    }
+                )
+                comments = ((more.get("data") or {}).get("node") or {}).get("comments") or {}
+                _index_graphql_comments(comments.get("nodes") or [], record, index)
+                comment_info = comments.get("pageInfo") or {}
+                comment_cursor = str(comment_info.get("endCursor") or "") or None
         info = threads.get("pageInfo") or {}
         if not info.get("hasNextPage"):
             return
@@ -471,7 +499,7 @@ def _index_rest_resolution(repo: str, number: int, index: dict[str, dict[str, An
     comments route does not, so a post-write read-back cannot observe a failed
     resolve unless this state is attached.
     """
-    raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}/ccr/review_threads"])
+    raw = _run_gh(["gh", "api", f"repos/{repo}/pulls/{number}/ccr/review_threads", "--paginate"])
     rows = _decode_paginated(raw, f"live review threads for {repo}#{number}")
     for thread in rows:
         if not isinstance(thread, dict):
