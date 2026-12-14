@@ -29,8 +29,11 @@ Evidence binding and judgment (Workstreams B and D, AUD:229, AUD:353-370, AUD:48
              judgment for another subject, a disposition of an item that is not owed (the
              deterministic dispositions are not overridden), and PASS on adverse evidence
   conclusion FINDINGS, UNRESOLVED or NO_FINDINGS. The Bind step's canonical authority is
-             pending F-AUD-DCB (no PR Audit domain-consumer binding exists upstream), so it
-             is always a blocker and NO_FINDINGS is not reachable until that binding lands
+             pending F-AUD-DCB (no PR Audit domain-consumer binding exists upstream). The
+             bundle reports it, named, in ``bind.canonical_authority`` (status PENDING) and
+             ``pending_bindings()``, never as a blocker (operator CIR-D1 A, lane CIR-L10):
+             Unknown or undispositioned items still block, and a bundle concluded before
+             CIR-L10 (with ``bind:F-AUD-DCB`` among its blockers) still verifies
   binding    ``evidence_binding`` names the audited subject and the sha256 of every bundle
              file, so a verdict cites one digest; ``verify`` rejects any added, removed or
              altered file
@@ -691,9 +694,29 @@ def judge(owed: dict[str, bool], judgment: Any, subject: dict[str, Any]) -> dict
     }
 
 
-def conclusion(judgment: dict[str, Any]) -> dict[str, Any]:
-    """The audit's own outcome (never merge readiness). Unknown work stays a blocker."""
-    blockers = [BIND_BLOCKER, *judgment["undispositioned"], *judgment["unknown"]]
+def pending_bindings(bind: dict[str, Any] | None = None) -> list[str]:
+    """The Bind coordinates still pending: reported by name, never a blocker (CIR-L10).
+
+    The operator ruled (CIR-D1 A, 2026-12-12) that an unadmitted F-AUD-DCB binding must not by
+    itself force UNRESOLVED. It stays visible here and in ``bind``; it is never reported as
+    bound or verified (L9-UNKNOWN-001).
+    """
+    authority = (bind or BIND).get("canonical_authority") or {}
+    if authority.get("status") == "PENDING":
+        return [f"bind:{authority.get('coordinate')}"]
+    return []
+
+
+def conclusion(judgment: dict[str, Any], *, legacy_bind: bool = False) -> dict[str, Any]:
+    """The audit's own outcome (never merge readiness). Unknown work stays a blocker.
+
+    The pending Bind (``pending_bindings``) is not a blocker (operator CIR-D1 A, lane CIR-L10).
+    ``legacy_bind`` re-derives the conclusion a bundle recorded before CIR-L10, which listed
+    ``bind:F-AUD-DCB`` first among its blockers; ``verify`` accepts either derivation, so a
+    bundle already cited by a verdict keeps verifying.
+    """
+    pending = [BIND_BLOCKER] if legacy_bind else []
+    blockers = [*pending, *judgment["undispositioned"], *judgment["unknown"]]
     if judgment["findings"]:
         outcome = "FINDINGS"
     elif blockers:
@@ -1027,7 +1050,7 @@ def verify(bundle: Path) -> list[str]:
             errors.append(
                 "judgment does not re-derive from the owed items and the bundled judgment"
             )
-        if doc["conclusion"] != conclusion(judged):
+        if doc["conclusion"] not in (conclusion(judged), conclusion(judged, legacy_bind=True)):
             errors.append("conclusion does not re-derive from the judgment")
     if doc["evidence_binding"] != bind_evidence(bundle, doc):
         errors.append("evidence binding does not re-derive from the bundle's files")

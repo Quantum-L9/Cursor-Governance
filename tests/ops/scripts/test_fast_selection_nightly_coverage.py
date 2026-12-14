@@ -108,13 +108,16 @@ def test_live_registry_suite_names_its_import_root_explicitly() -> None:
     contract = json.loads((REPO / "ops/config/python-contract.json").read_text(encoding="utf-8"))
     suite = next(s for s in contract["suites"] if s["id"] == PE_SUITE.removeprefix("suite:"))
     assert suite["kind"] == "pytest"
-    assert sorted(suite["owned_paths"]) == sorted(PE_FAST_ROOTS)
+    assert sorted(suite["owned_paths"]) == sorted(
+        [*PE_FAST_ROOTS, "tests/environment/program_execution"]
+    )
     assert suite["working_directory"] == "."
     assert suite["allow_exit_5"] is False
     assert "${REPO_ROOT}/environment/program-execution" in suite["env"]["PYTHONPATH"].split(":")
     for profile in ("local", "ci"):
         argv = suite["profiles"][profile]["argv"]
         assert [token for token in argv if token in PE_FAST_ROOTS] == list(PE_FAST_ROOTS)
+        assert "tests/environment/program_execution" in argv
 
 
 def test_live_cli_exit_code_and_report_agree() -> None:

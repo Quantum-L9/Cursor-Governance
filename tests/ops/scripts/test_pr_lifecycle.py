@@ -637,13 +637,16 @@ def test_precommit_writers_run_before_locked_ruff_and_no_kernel() -> None:
 
 def test_precommit_skip_lists_are_disjoint() -> None:
     precommit = (ROOT / "ops" / "scripts" / "run_pr_precommit.sh").read_text(encoding="utf-8")
+    configured = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    skipped = precommit.split("_CORPUS_SKIP=", 1)[1].split("\n", 1)[0]
     for hook in (
         "repo-hygiene",
         "legacy-doctrine-residue",
         "rules-check",
         "skills-check",
     ):
-        assert hook in precommit
+        assert f"id: {hook}" in configured
+        assert hook not in skipped
     assert "_WRITER_SKIP=" in precommit
     assert "_READER_SKIP=" in precommit
     # Pass membership is read from each hook's declared mode, not re-listed.
@@ -733,9 +736,20 @@ def test_gate_hard_stop_precedes_pytest() -> None:
     assert "OK: skip wiring (isolate/ssot_checkout; wiring sources unchanged)" in gate
 
 
-def test_velocity_precommit_skips_commit_verification_contract() -> None:
+def test_velocity_precommit_runs_commit_verification_contract() -> None:
     text = (ROOT / "ops" / "scripts" / "run_pr_precommit.sh").read_text(encoding="utf-8")
-    assert "commit-verification-contract" in text.split("_CORPUS_SKIP=", 1)[1].split("\n", 1)[0]
+    skipped = text.split("_CORPUS_SKIP=", 1)[1].split("\n", 1)[0]
+    assert "commit-verification-contract" not in skipped
+    assert "lint-pipeline" not in skipped
+    for hook in (
+        "repo-hygiene",
+        "legacy-doctrine-residue",
+        "rules-check",
+        "skills-check",
+    ):
+        assert hook not in skipped
+    for hook in ("sync-generated-artifacts", "symlinks-check", "ruff", "ruff-format"):
+        assert hook in skipped
 
 
 def test_workflow_action_pins() -> None:

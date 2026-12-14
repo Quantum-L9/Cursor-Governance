@@ -110,6 +110,15 @@ given -- the caller passes ``merge_order``, bottom-up -- and then ONE watcher
 polls the set until each PR is merged, ejected or stopped. A base without the
 rule is refused here; ``--run`` keeps today's direct merge unchanged.
 
+Enqueue transport (CIR-L11): GraphQL ``enqueuePullRequest`` where GraphQL is served; on
+a REST-only gateway REST ``PUT pulls/{n}/merge-async`` with ``sha=<granted head>``,
+``merge_action=merge_queue`` and ``bypass_rules=false``. A 202 or a 409 (a request already
+pending) is not a queue entry: the request is reconciled through ``GET
+pulls/{n}/merge-async/{uuid}`` and membership is still read back. A request bound to another
+head, or one still pending after reconciliation, is UNBOUND_QUEUE_ENTRY (GitHub documents no
+cancel). The REST auto-merge enqueue (``PUT ccr/auto_merge``) is retired; ``DELETE
+ccr/auto_merge`` remains the REST withdraw (no documented REST dequeue: UNKNOWN ii below).
+
 Head binding is enforced in this code, not assumed from GitHub:
 
 * An enqueue counts only when the PR is observed in the queue at the granted
@@ -2089,8 +2098,120 @@ def _node_id(repo: str, pr: str) -> str:
     return node
 
 
-def enqueue_call(repo: str, pr: str, head_sha: str) -> None:
-    """Ask GitHub to queue ``repo#pr`` at ``head_sha``. Membership is proven by the caller."""
+#: Bounded reconciliation of a merge-async request still ``pending`` (CIR-L11).
+MERGE_ASYNC_POLLS = 10
+MERGE_ASYNC_POLL_SECONDS = 3.0
+_HTTP_STATUS = re.compile(r"\bHTTP (\d{3})\b")
+
+
+def _gh_api_capture(argv: list[str]) -> tuple[int, Any, str]:
+    """(exit code, parsed JSON body or {}, stderr). gh prints the error body on stdout too."""
+    proc = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603
+    try:
+        body = json.loads(proc.stdout or "{}")
+    except ValueError:
+        body = {}
+    return proc.returncode, body, proc.stderr or ""
+
+
+def _merge_async_outcome(body: Any) -> tuple[str, dict[str, Any]]:
+    if not isinstance(body, dict):
+        return "", {}
+    details = body.get("details") if isinstance(body.get("details"), dict) else {}
+    return str(body.get("status") or "").lower(), details
+
+
+def _refuse_downstack(repo: str, pr: str) -> None:
+    """Refuse merge-async for a PR that is not based on the default branch (fails closed).
+
+    GitHub documents that merge-async on a stacked PR "includes all open downstack pull
+    requests". A PR based directly on the repository's default branch has none: nothing lies
+    between it and the trunk. Any other base could carry downstack members whose own
+    authorization at their own heads this call cannot prove, so it is refused, not sent.
+    """
+    view = _pull(repo, pr)
+    base = view.get("base") or {}
+    ref = str(base.get("ref") or "")
+    default = str((base.get("repo") or {}).get("default_branch") or "")
+    if not ref or not default:
+        raise RuntimeError("base or default branch unreadable; downstack members unverified")
+    if ref != default:
+        raise RuntimeError(
+            f"base '{ref}' is not the default branch '{default}': merge-async would include "
+            "downstack pull requests without their own head-bound authorization"
+        )
+
+
+def merge_async_enqueue(repo: str, pr: str, head_sha: str, *, sleep: Any = None) -> dict[str, Any]:
+    """REST ``PUT pulls/{n}/merge-async`` with ``merge_action=merge_queue`` bound to ``head_sha``.
+
+    Documented (docs.github.com/en/rest/pulls/pulls, "Merge a pull request asynchronously"):
+    ``sha`` is the head the PR must match, ``merge_action=merge_queue`` adds it to the queue,
+    ``bypass_rules`` is sent false. 200 = already merged or queued, 202 = accepted
+    (``details.uuid``), 409 = a request is already pending (its UUID), 400/422 = refused.
+    A pending request is reconciled through ``GET pulls/{n}/merge-async/{uuid}`` ("Get the
+    result of an asynchronous merge") a bounded number of times; neither 202 nor 409 is a
+    queue entry. Raises RuntimeError for a refusal or a ``failed`` result; returns the
+    reconciled outcome otherwise, and the caller still reads queue membership back.
+    """
+    import time  # noqa: PLC0415
+
+    sleep = sleep or time.sleep
+    _refuse_downstack(repo, pr)
+    code, body, err = _gh_api_capture(
+        [
+            "gh",
+            "api",
+            "--method",
+            "PUT",
+            f"repos/{repo}/pulls/{pr}/merge-async",
+            "-f",
+            f"sha={head_sha}",
+            "-f",
+            "merge_action=merge_queue",
+            "-F",
+            "bypass_rules=false",
+        ]
+    )
+    status, details = _merge_async_outcome(body)
+    if code != 0:
+        match = _HTTP_STATUS.search(err)
+        http = match.group(1) if match else "unknown"
+        if http != "409":
+            message = details.get("message") or (body or {}).get("message") or err.strip()
+            raise RuntimeError(f"merge-async refused (HTTP {http}): {message}")
+        # An earlier request is pending: it is reconciled like a fresh 202, never taken as success.
+        status = "pending"
+    uuid = str(details.get("uuid") or "")
+    expected = str(details.get("expected_head_sha") or "").lower()
+    polls = 0
+    while status == "pending" and uuid and polls < MERGE_ASYNC_POLLS:
+        polls += 1
+        sleep(MERGE_ASYNC_POLL_SECONDS)
+        code, body, err = _gh_api_capture(
+            ["gh", "api", f"repos/{repo}/pulls/{pr}/merge-async/{uuid}"]
+        )
+        if code != 0:
+            break  # the result is unreadable: the request stays pending (unresolved)
+        status, details = _merge_async_outcome(body)
+        expected = str(details.get("expected_head_sha") or expected).lower()
+    if status == "failed":
+        raise RuntimeError(f"merge-async request failed: {details.get('message') or 'no detail'}")
+    return {
+        "transport": "merge-async",
+        "status": status or "unknown",
+        "uuid": uuid or None,
+        "expected_head_sha": expected or None,
+        "polls": polls,
+    }
+
+
+def enqueue_call(repo: str, pr: str, head_sha: str) -> dict[str, Any] | None:
+    """Ask GitHub to queue ``repo#pr`` at ``head_sha``. Membership is proven by the caller.
+
+    GraphQL ``enqueuePullRequest`` where GraphQL is served; REST merge-async on a REST-only
+    surface (CIR-L11). The REST auto-merge enqueue is retired: merge-async is qualified.
+    """
     if not _rest_only():
         _gh_graphql(
             "mutation($id:ID!,$h:GitObjectID!){enqueuePullRequest(input:"
@@ -2098,9 +2219,8 @@ def enqueue_call(repo: str, pr: str, head_sha: str) -> None:
             id=_node_id(repo, pr),
             h=head_sha,
         )
-        return
-    if _run(["gh", "api", "--method", "PUT", f"repos/{repo}/pulls/{pr}/ccr/auto_merge"]) != 0:
-        raise RuntimeError("PUT ccr/auto_merge failed")
+        return None
+    return merge_async_enqueue(repo, pr, head_sha)
 
 
 def disarm_call(repo: str, pr: str) -> None:
@@ -2152,6 +2272,26 @@ def record_unbound(entry: dict[str, Any], *, path: Path | None = None) -> None:
     target.write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _merge_async_unsettled(repo: str, pr: str, entry: Any) -> bool:
+    """True while a recorded merge-async request may still run (CIR-L11).
+
+    Only an entry that recorded a request is checked. Its documented result decides: a
+    ``pending`` result, an unreadable one, or a request whose uuid was never read stays
+    unsettled (unknown is not resolved).
+    """
+    request = entry.get("merge_async") if isinstance(entry, dict) else None
+    if not isinstance(request, dict):
+        return False
+    uuid = str(request.get("uuid") or "")
+    if not uuid:
+        return True
+    code, body, _err = _gh_api_capture(["gh", "api", f"repos/{repo}/pulls/{pr}/merge-async/{uuid}"])
+    if code != 0:
+        return True
+    status, _details = _merge_async_outcome(body)
+    return status not in ("failed", "merged", "enqueued")
+
+
 def unbound_blockers(repo: str, *, path: Path | None = None) -> list[dict[str, Any]]:
     """Unbound entries for ``repo`` still in the queue. Entries no longer queued are cleared.
 
@@ -2162,6 +2302,10 @@ def unbound_blockers(repo: str, *, path: Path | None = None) -> list[dict[str, A
     entries = ledger.get(repo) or {}
     remaining: dict[str, Any] = {}
     for pr, entry in entries.items():
+        if _merge_async_unsettled(repo, pr, entry):
+            # Not queued yet is not settled: the background request can still enqueue.
+            remaining[pr] = entry
+            continue
         try:
             state = queue_state(repo, pr)
         except RuntimeError:
@@ -2329,7 +2473,7 @@ def admit_for_queue(
 def enqueue_one(repo: str, pr: str, head: str) -> dict[str, Any]:
     """Enqueue at ``head`` and prove membership, or disarm and report MERGE_PENDING."""
     try:
-        enqueue_call(repo, pr, head)
+        outcome = enqueue_call(repo, pr, head) or {}
     except RuntimeError as exc:
         return _pending(repo, pr, head, f"enqueue refused ({exc})")
     try:
@@ -2337,8 +2481,48 @@ def enqueue_one(repo: str, pr: str, head: str) -> dict[str, Any]:
     except RuntimeError as exc:
         state = {"queued": None, "head": "", "error": str(exc)}
     bound = state.get("head") == head and state.get("entry_head") in (None, head)
+    asked = outcome.get("expected_head_sha")
+    if outcome and asked and asked != head:
+        # GitHub bound the request to another head than the one granted: never accept it.
+        return _unbound(
+            repo,
+            pr,
+            head,
+            asked,
+            reason=f"merge-async request {outcome.get('uuid')} is bound to {asked}",
+            merge_async=outcome,
+        )
     if state.get("queued") is True and bound:
         return {"status": "QUEUED", "repo": repo, "pr": int(pr), "granted_head": head}
+    if (
+        outcome.get("status") == "enqueued"
+        and asked == head
+        and state.get("queued") is None
+        and state.get("head") == head
+    ):
+        # REST has no documented membership read, but the request's documented result
+        # (``enqueued`` at expected_head_sha == the granted head) is one.
+        return {
+            "status": "QUEUED",
+            "repo": repo,
+            "pr": int(pr),
+            "granted_head": head,
+            "membership": f"merge-async {outcome.get('uuid')} enqueued",
+        }
+    if outcome.get("status") in ("pending", "unknown") and state.get("queued") is not True:
+        # A request that may still run cannot be withdrawn (no documented cancel): it is
+        # recorded unbound, so no further enqueue runs for the repository until it settles.
+        return _unbound(
+            repo,
+            pr,
+            head,
+            state.get("head") or "unknown",
+            reason=(
+                f"merge-async request {outcome.get('uuid') or '(uuid unread)'} still "
+                f"{outcome.get('status')} after reconciliation"
+            ),
+            merge_async=outcome,
+        )
     if state.get("queued") is True:
         reason = f"queued at {state.get('entry_head') or state.get('head')}, not the granted head"
     elif state.get("queued") is None:

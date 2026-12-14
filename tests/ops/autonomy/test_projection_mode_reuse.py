@@ -215,6 +215,8 @@ def test_2_the_key_names_every_exact_input(repo: Path, authority: Path) -> None:
         "skills/l9-coding-agent/scripts/verify_canonical_binding.py",
         "skills/l9-coding-agent/scripts/selector_parity.json",
         Path(pm.__file__).resolve().as_posix(),
+        # the file defining the verifier callable (CountingVerify, this test module)
+        Path(__file__).resolve().as_posix(),
     }
     assert "composition_digest" not in json.dumps(sorted(key))
 
@@ -471,6 +473,20 @@ REMEDIATE_ON_ADDED = frozenset(
     {"CHILD_PROMPT_REMEDIATE_NOT_ON", "<stmt Import(names=[alias(name='re')])>"}
 )
 
+#: Definitions lane LCTO-FAST-LOAD (operator decision 2026-12-14, taking the cross-run
+#: persistence option CG-D28 logged: "it should run once then load the projections") had to
+#: change so the CLI evaluates through ``PersistentVerdictStore`` and runs the independent
+#: verifiers concurrently, and the ones it added. Same B9 narrowing: every other definition
+#: stays pinned to the merge base.
+VERDICT_STORE_CHANGED = frozenset({"ProjectionMode.evaluate", "ProjectionMode.main"})
+VERDICT_STORE_ADDED = frozenset(
+    {
+        "_verdict_store",
+        "<stmt ImportFrom(module='concurrent.futures', names=[alias(name='ThreadPoolExecutor')], "
+        "level=0)>",
+    }
+)
+
 
 def _definitions(source: str) -> dict[str, str]:
     """Every top-level function, class method and assigned name, by its AST dump."""
@@ -526,8 +542,8 @@ def _unexpected_changes(then_source: str, now_source: str) -> list[str]:
     PUBLISH-REMEDIATE-ON sets."""
     then, now = _definitions(then_source), _definitions(now_source)
     changed = {name for name in then.keys() & now.keys() if then[name] != now[name]}
-    allowed_changed = A1_CHANGED | REMEDIATE_ON_CHANGED
-    allowed_added = A1_ADDED | REMEDIATE_ON_ADDED
+    allowed_changed = A1_CHANGED | REMEDIATE_ON_CHANGED | VERDICT_STORE_CHANGED
+    allowed_added = A1_ADDED | REMEDIATE_ON_ADDED | VERDICT_STORE_ADDED
     return sorted(
         [f"changed {name}" for name in changed - allowed_changed]
         + [f"removed {name}" for name in then.keys() - now.keys()]
@@ -575,3 +591,240 @@ def test_5_narrowed_guard_allows_only_the_a1_set() -> None:
     )
     assert edited != _PM_SOURCE
     assert _unexpected_changes(_PM_SOURCE, edited) == []
+
+
+# --- 6. cross-run persistence (LCTO-FAST-LOAD, operator decision 2026-12-14) ---------------
+
+
+def test_6_a_later_run_loads_the_stored_verdict(
+    repo: Path, authority: Path, tmp_path: Path
+) -> None:
+    fake = CountingVerify()
+    first = reuse.PersistentVerdictStore(tmp_path / "store")
+    assert first.wrap(fake)(binding(repo), authority)["status"] == ADMITTED
+    second = reuse.PersistentVerdictStore(tmp_path / "store")
+    assert second.wrap(fake)(binding(repo), authority) == {
+        "status": ADMITTED,
+        "reason": "fixture x",
+    }
+    assert fake.calls == ["x"]
+    assert (first.tally(), second.tally()) == ({"cold": 1}, {"reused": 1})
+
+
+@pytest.mark.parametrize("change", ["bundle", "binding", "verifier", "authority"])
+def test_6_a_changed_input_verifies_again(
+    repo: Path, authority: Path, tmp_path: Path, change: str
+) -> None:
+    fake = CountingVerify()
+    reuse.PersistentVerdictStore(tmp_path / "store").wrap(fake)(binding(repo), authority)
+    if change == "bundle":
+        (repo / "generated/governance/x/projections/a.projection.json").write_text("{}")
+    elif change == "binding":
+        binding(repo).write_text(binding(repo).read_text() + "# edited\n")
+    elif change == "verifier":
+        (repo / "skills/v/scripts/verify.py").write_text("# verifier v2\n")
+    else:
+        advance(authority, "law v2")
+    later = reuse.PersistentVerdictStore(tmp_path / "store")
+    later.wrap(fake)(binding(repo), authority)
+    assert fake.calls == ["x", "x"]
+    assert later.tally() == {"cold": 1}
+
+
+def test_6_a_non_admitted_verdict_is_never_stored(
+    repo: Path, authority: Path, tmp_path: Path
+) -> None:
+    fake = CountingVerify(blocked=frozenset({"x"}))
+    for _run in range(2):
+        store = reuse.PersistentVerdictStore(tmp_path / "store")
+        assert store.wrap(fake)(binding(repo), authority)["status"] == "BLOCKED"
+        assert store.tally() == {"cold_not_stored": 1}
+    assert fake.calls == ["x", "x"]
+    assert not list((tmp_path / "store").glob("*.json"))
+
+
+@pytest.mark.parametrize("forgery", ["edited_verdict", "foreign_secret", "garbage"])
+def test_6_a_tampered_entry_is_refused_and_verification_reruns(
+    repo: Path, authority: Path, tmp_path: Path, forgery: str
+) -> None:
+    fake = CountingVerify()
+    reuse.PersistentVerdictStore(tmp_path / "store").wrap(fake)(binding(repo), authority)
+    [entry_path] = list((tmp_path / "store").glob("*.json"))
+    entry = json.loads(entry_path.read_text())
+    if forgery == "edited_verdict":
+        entry["verdict"]["reason"] = "forged"
+        entry_path.write_text(json.dumps(entry))
+    elif forgery == "foreign_secret":
+        entry["verdict"]["reason"] = "forged"
+        entry["seal"] = reuse.PersistentVerdictStore._seal(
+            b"0" * 64, "sha256:" + entry_path.stem, entry["verdict"]
+        )
+        entry_path.write_text(json.dumps(entry))
+    else:
+        entry_path.write_text("not json")
+    later = reuse.PersistentVerdictStore(tmp_path / "store")
+    assert later.wrap(fake)(binding(repo), authority) == {
+        "status": ADMITTED,
+        "reason": "fixture x",
+    }
+    assert fake.calls == ["x", "x"]
+    assert later.tally() == {"cold": 1, "refused_tampered": 1}
+    assert json.loads(entry_path.read_text())["verdict"]["reason"] == "fixture x"
+
+
+def test_6_the_seal_key_is_private(repo: Path, authority: Path, tmp_path: Path) -> None:
+    reuse.PersistentVerdictStore(tmp_path / "store").wrap(CountingVerify())(
+        binding(repo), authority
+    )
+    assert ((tmp_path / "store" / ".seal-key").stat().st_mode & 0o777) == 0o600
+
+
+def test_6_an_unwritable_store_never_blocks(repo: Path, authority: Path, tmp_path: Path) -> None:
+    blocker = tmp_path / "file"
+    blocker.write_text("")
+    fake = CountingVerify()
+    store = reuse.PersistentVerdictStore(blocker / "store")
+    assert store.wrap(fake)(binding(repo), authority)["status"] == ADMITTED
+    assert store.tally() == {"unkeyed": 1}
+
+
+def test_6_the_store_location_and_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(reuse.STORE_ENV, raising=False)
+    assert reuse.default_store_dir() == Path.home() / ".l9" / "projection-verdicts"
+    monkeypatch.setenv(reuse.STORE_ENV, str(tmp_path / "s"))
+    assert reuse.default_store_dir() == tmp_path / "s"
+    for off in ("0", "off", "false"):
+        monkeypatch.setenv(reuse.STORE_ENV, off)
+        assert reuse.default_store_dir() is None
+        assert pm._verdict_store() is None
+
+
+@pytest.mark.parametrize("blocked", [frozenset(), frozenset({"signals", "governance"})])
+def test_6_decisions_are_byte_identical_with_the_store_on_and_off(
+    tmp_path: Path, authority: Path, monkeypatch: pytest.MonkeyPatch, blocked: frozenset[str]
+) -> None:
+    monkeypatch.setattr(pm, "resolve_authority", lambda *_a: authority)
+    workspace = tmp_path / "workspace"
+    _request_all(workspace)
+
+    def run(store_dir: Path | None, fake: CountingVerify) -> bytes:
+        reports = [
+            pm.ProjectionMode(name).evaluate(
+                workspace,
+                verify=fake,
+                session_id="w4-dog-reuse",
+                verdict_store=reuse.PersistentVerdictStore(store_dir) if store_dir else None,
+                parallel=True,
+            )
+            for _round in range(2)
+            for name in MODES
+        ]
+        return json.dumps(reports, sort_keys=True).encode()
+
+    off_fake, on_fake = CountingVerify(blocked), CountingVerify(blocked)
+    off, on = run(None, off_fake), run(tmp_path / "store", on_fake)
+    assert on == off
+    # Every admitted binding is verified once across all runs and modes; blocked ones each time.
+    admitted_calls = [c for c in on_fake.calls if c not in blocked]
+    assert len(admitted_calls) == len(set(admitted_calls))
+    # Verifiers run concurrently, so call order is not deterministic; the counts are.
+    assert sorted(c for c in on_fake.calls if c in blocked) == sorted(
+        c for c in off_fake.calls if c in blocked
+    )
+
+
+def test_6_verifiers_run_concurrently(
+    tmp_path: Path, authority: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading  # noqa: PLC0415
+
+    monkeypatch.setattr(pm, "resolve_authority", lambda *_a: authority)
+    workspace = tmp_path / "workspace"
+    _request_all(workspace)
+    mode = pm.ProjectionMode("cto")
+    count = len(mode.load_contract()["selection"]["projections"])
+    assert count > 1
+    barrier = threading.Barrier(count, timeout=30)
+
+    def verify(binding_path: Path, _root: Path | None) -> dict[str, Any]:
+        barrier.wait()  # breaks (BrokenBarrierError) unless every verifier is in flight at once
+        return {"status": ADMITTED, "reason": binding_path.stem}
+
+    report = mode.evaluate(workspace, verify=verify, session_id="w4-dog-reuse", parallel=True)
+    assert report["mode"] == "ACTIVE"
+    contract = mode.load_contract()["selection"]["projections"]
+    assert [p["ref"] for p in report["projections"]] == [e["ref"] for e in contract]
+
+
+def test_6_an_edited_in_process_verifier_verifies_again(
+    repo: Path, authority: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A mode may supply its own in-process verifier (auditor_mode.verify); the declared
+    # verifier directories do not cover it, so its defining source is part of the key.
+    # No cached bytecode: an edit within the same second and size would otherwise reload
+    # the stale .pyc and run the old verifier.
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    module_path = tmp_path / "mode_verifier.py"
+    calls: list[str] = []
+
+    def load() -> Any:
+        spec = importlib.util.spec_from_file_location("mode_verifier", module_path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.CALLS = calls
+        return module.verify
+
+    body = (
+        "CALLS = []\n\n\ndef verify(binding, authority_root):\n"
+        "    CALLS.append(binding.stem)\n"
+        "    return {'status': 'ADMITTED_AND_CURRENT', 'reason': '%s'}\n"
+    )
+    module_path.write_text(body % "v1")
+    reuse.PersistentVerdictStore(tmp_path / "store").wrap(load())(binding(repo), authority)
+    again = reuse.PersistentVerdictStore(tmp_path / "store")
+    assert again.wrap(load())(binding(repo), authority)["reason"] == "v1"
+    assert again.tally() == {"reused": 1}
+    module_path.write_text(body % "version-2")
+    edited = reuse.PersistentVerdictStore(tmp_path / "store")
+    assert edited.wrap(load())(binding(repo), authority)["reason"] == "version-2"
+    assert edited.tally() == {"cold": 1}
+    assert calls == ["x", "x"]
+
+
+def test_6_library_evaluation_stays_serial_and_ordered(
+    tmp_path: Path, authority: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Only the CLI opts into concurrency; a library caller sees main's serial behaviour.
+    monkeypatch.setattr(pm, "resolve_authority", lambda *_a: authority)
+    workspace = tmp_path / "workspace"
+    _request_all(workspace)
+    mode = pm.ProjectionMode("cto")
+    fake = CountingVerify()
+    assert mode.evaluate(workspace, verify=fake, session_id="w4-dog-reuse")["mode"] == "ACTIVE"
+    contract = mode.load_contract()["selection"]["projections"]
+    assert fake.calls == [Path(e["binding"]).stem for e in contract]
+
+
+def test_6_concurrent_first_use_shares_one_seal_key(
+    repo: Path, authority: Path, tmp_path: Path
+) -> None:
+    import threading  # noqa: PLC0415
+
+    store = reuse.PersistentVerdictStore(tmp_path / "store")
+    start = threading.Barrier(16, timeout=30)
+    secrets_seen: list[bytes | None] = []
+
+    def first_use() -> None:
+        start.wait()
+        secrets_seen.append(store._secret())
+
+    threads = [threading.Thread(target=first_use) for _ in range(16)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(secrets_seen) == 16
+    assert None not in secrets_seen
+    assert len(set(secrets_seen)) == 1
+    assert sorted(p.name for p in (tmp_path / "store").iterdir()) == [".seal-key"]

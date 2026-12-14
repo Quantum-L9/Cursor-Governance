@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -20,6 +21,8 @@ from state_store import (
     ProcessingJob,
     utc_now_text,
 )
+
+_LOG = logging.getLogger(__name__)
 
 
 class DeliveryError(RuntimeError):
@@ -539,7 +542,12 @@ class DeliveryWorker:
         try:
             self.drain_memory_outbox(actor=actor, limit=min(5, max(0, limit)))
         except Exception:
-            pass
+            # Fail-soft, never silent: the batch still runs and the undrained
+            # items stay queued; the fault is reported with its traceback.
+            _LOG.warning(
+                "memory outbox pre-drain failed before run_batch; items stay queued",
+                exc_info=True,
+            )
         results: list[DeliveryExecutionResult] = []
         for _ in range(max(0, limit)):
             result = self.run_once(actor=actor)
