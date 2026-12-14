@@ -1022,7 +1022,8 @@ def test_universe_honours_the_pytest_configuration() -> None:
     universe = collected_test_files()
     assert "tests/test_coding_projection.py" in universe
     assert "workflows/dags/test_pipeline_dag.py" not in universe  # addopts --ignore
-    assert not any(p.startswith("tests/environment/program_execution/") for p in universe)
+    assert "tests/environment/program_execution/test_manifest_contract.py" in universe
+    assert "tests/environment/program_execution/test_core_manifest_shapes.py" in universe
     assert not any("_archived" in PurePosixPath(p).parts for p in universe)  # norecursedirs
 
 

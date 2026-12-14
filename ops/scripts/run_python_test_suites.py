@@ -107,7 +107,23 @@ _SUBSTITUTION_RE = re.compile(r"\$\{([A-Z_]+)\}")
 
 # Bounded timeout for a single subprocess. A safety net only: the CI job and the
 # per-test pytest --timeout already bound normal execution well below this.
-SUITE_TIMEOUT_SECONDS = 1800
+#
+# 2100 s (2026-12-13, operator-approved temporary protection; was 1800). Under a
+# merge group Core escalates to the whole suite, and repo-root under --profile ci
+# measured 841 s in one group and 1521 s in another under queue load (merge-group
+# runs 49135385713 and 49137276990), 85% of the old backstop. The enclosing Core
+# "Analyze (central Core)" job is bounded at timeout-minutes: 45 (2700 s), and the
+# rest of that job (setup, validate, check and the five later suites) measured
+# about 500 s, so a backstop above roughly 2200 s would never fire there: the job
+# would be cancelled first, without this runner's named suite and exit 124. 2100 s
+# keeps the suite's own failure ahead of the job limit. This is not the CI
+# performance fix (splitting repo-root is); per-test --timeout is unchanged.
+SUITE_TIMEOUT_SECONDS = 2100
+
+# Bound for the short pre-suite drift validator and the docs-only critical witness.
+# Kept at the previous 1800 s: the suite backstop above moved for repo-root, not
+# for these runs, which fail closed with exit 2 on TimeoutExpired.
+AUXILIARY_TIMEOUT_SECONDS = 1800
 
 
 class RegistryError(Exception):
@@ -346,7 +362,9 @@ def _normalize_exit(code: int, allow_exit_5: bool, suite_id: str) -> int:
 
 
 def _load_selector() -> Any:
-    script = Path(__file__).with_name("select_pr_pytest_paths.py")
+    script = REPO_ROOT / "ops" / "scripts" / "select_pr_pytest_paths.py"
+    if not script.is_file():
+        script = Path(__file__).with_name("select_pr_pytest_paths.py")
     spec = importlib.util.spec_from_file_location("select_pr_pytest_paths", script)
     if spec is None or spec.loader is None:
         msg = f"pytest path selector missing: {script}"
@@ -436,6 +454,91 @@ def _root_suite_paths(selected: list[str], non_dot_roots: list[str], selector: A
     ]
 
 
+_OPTIONS_WITH_VALUE = frozenset(
+    {
+        "-o",
+        "-n",
+        "-k",
+        "-m",
+        "--dist",
+        "--timeout",
+        "--tb",
+        "--ignore",
+        "--cov",
+        "--cov-report",
+        "--cov-fail-under",
+    }
+)
+
+
+def _pytest_option_tokens(tokens: list[str]) -> list[str]:
+    """Keep profile options and drop positional collection directories."""
+    kept: list[str] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "." or not token.startswith("-"):
+            index += 1
+            continue
+        kept.append(token)
+        if (
+            token in _OPTIONS_WITH_VALUE
+            and index + 1 < len(tokens)
+            and not tokens[index + 1].startswith("-")
+        ):
+            kept.append(tokens[index + 1])
+            index += 2
+            continue
+        index += 1
+    return kept
+
+
+def _path_belongs_to_suite(suite: dict[str, Any], path: str, selector: Any) -> bool:
+    owned = [
+        str(root) for root in (suite.get("owned_paths") or []) if str(root) and str(root) != "."
+    ]
+    if any(
+        selector.path_under(path, root) or path == root or selector.path_under(root, path)
+        for root in owned
+    ):
+        return True
+    cwd = str(suite.get("working_directory") or ".").strip() or "."
+    if cwd in {".", ""}:
+        return False
+    joined = f"{cwd.rstrip('/')}/{path.lstrip('./')}"
+    return any(selector.path_under(joined, root) or joined == root for root in owned)
+
+
+def _suite_relative_path(suite: dict[str, Any], path: str) -> str:
+    """Rewrite a repository-relative selected path for the suite working directory."""
+    cwd = str(suite.get("working_directory") or ".").strip() or "."
+    if cwd in {".", ""}:
+        return path
+    prefix = cwd.rstrip("/") + "/"
+    if path == cwd:
+        return "."
+    if path.startswith(prefix):
+        return path[len(prefix) :]
+    suite_candidate = REPO_ROOT / cwd / path
+    if suite_candidate.exists():
+        return path
+    repo_candidate = REPO_ROOT / path
+    if repo_candidate.exists():
+        return str(repo_candidate)
+    return path
+
+
+def _suite_scoped_paths(suite: dict[str, Any], selected: list[str], selector: Any) -> list[str]:
+    paths: list[str] = []
+    for path in selected:
+        if not _path_belongs_to_suite(suite, path, selector):
+            continue
+        rewritten = _suite_relative_path(suite, path)
+        if rewritten not in paths:
+            paths.append(rewritten)
+    return paths
+
+
 def run_suite(
     suite: dict[str, Any],
     profile: str,
@@ -467,7 +570,16 @@ def run_suite(
                 if not paths:
                     print(f"[runner] SKIP  suite={suite_id} reason=no_scoped_root_paths")
                     return 0
+                print(f"[runner] scoped suite={suite_id} selected_count={len(paths)} paths={paths}")
                 extra_args = [*user_args, *paths]
+            elif selector is not None:
+                paths = _suite_scoped_paths(suite, scoped_paths, selector)
+                print(f"[runner] scoped suite={suite_id} selected_count={len(paths)} paths={paths}")
+                if not paths:
+                    print(f"[runner] SKIP  suite={suite_id} reason=no_scoped_suite_paths")
+                    return 0
+                tokens = [*_pytest_option_tokens(tokens), *paths]
+                extra_args = list(user_args)
             elif not extra_args:
                 extra_args = list(user_args)
         # importlib mode: scoped PRs can pass two skill scripts/self_test.py paths.
@@ -502,7 +614,7 @@ def _run_drift_validator() -> int:
     try:
         completed = subprocess.run(  # noqa: S603 - fixed argv, no shell
             [sys.executable, str(validator_path)],
-            timeout=SUITE_TIMEOUT_SECONDS,
+            timeout=AUXILIARY_TIMEOUT_SECONDS,
             check=False,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
@@ -544,7 +656,7 @@ def _run_critical_witness() -> int:
         completed = subprocess.run(  # noqa: S603 - fixed argv, no shell
             [sys.executable, str(witness)],
             cwd=str(REPO_ROOT),
-            timeout=SUITE_TIMEOUT_SECONDS,
+            timeout=AUXILIARY_TIMEOUT_SECONDS,
             check=False,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:

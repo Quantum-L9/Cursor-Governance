@@ -44,8 +44,19 @@ The evidence line points at the l9-pr-audit swarm-auditor bundle (``l9.pr-audit.
 skills/l9-pr-audit) and its ``evidence_binding.digest``. ``verify`` reads the bundle's files at that
 commit, re-verifies them with the skill's own ``swarm_audit.verify`` (no second verifier), and
 refuses a verdict whose bundle does not verify, binds another digest or subject, or concludes
-against the verdict: a PASS needs the outcome ``NO_FINDINGS``, and a FAIL may not rest on
+against the verdict: a PASS needs the outcome ``NO_FINDINGS`` (or a pre-CIR-L10 ``UNRESOLVED``
+whose only blocker is the pending Bind, ``bind:F-AUD-DCB``), and a FAIL may not rest on
 ``NO_FINDINGS``. A self-reported claim that the skill ran is not proof that it ran (AUD:370).
+
+Lane CIR-L10 (operator CIR-D1 A, 2026-12-12; supersedes the CTO REMEDIATE 1920 ruling that every
+PASS must cite a bundle): the bundle is evidence when provided, never a universal hard dependency.
+A well-formed PASS that cites no bundle is accepted on the auditor's judgment, and
+``evidence_class`` names it ``auditor-judgment (bundle not provided)``, never verified. A cited
+bundle is re-verified exactly as before, and one that does not verify or concludes FINDINGS still
+refuses: a provided bad bundle is evidence against the PASS, not absent evidence. The pending
+F-AUD-DCB binding is reported by ``pending_bindings`` and never blocks by itself. Exact-head
+binding, required CI, lane spec and every other check here are unchanged. No separately governing
+contract that mandates a bundle exists today (CIR-L10 spec, criterion 4); none is invented here.
 
 The exact grammar of the two lines verdicts most often get wrong (lane AUD-FRICTION, F2).
 The parser is strict: a refused line names the expected form, and
@@ -139,16 +150,22 @@ SUPERSEDE_REFUSED = "SUPERSEDE_REFUSED"
 #: Lane AUD-SUCC-VERDICT (AUD:379-386): the verification-PR and audit-evidence lines.
 VERIFICATION_PR_MALFORMED = "VERIFICATION_PR_MALFORMED"
 AUDIT_EVIDENCE_MALFORMED = "AUDIT_EVIDENCE_MALFORMED"
-#: A PASS that cites no skill evidence at all: never accepted (operator ruling, AUD:402).
+#: A PASS that cites no skill evidence. Since CIR-L10 (operator CIR-D1 A) ``verify`` no longer
+#: refuses it: the code stays defined for readers that map it (merge_policy) and for a separately
+#: governing contract that mandates a bundle, should one ever be declared.
 AUDIT_EVIDENCE_MISSING = "AUDIT_EVIDENCE_MISSING"
+#: How an accepted verdict's audit evidence is classed (CIR-L10). Unavailable evidence is never
+#: reported as verified (L9-UNKNOWN-001, l9.contract/assurance-and-verification@1).
+EVIDENCE_CLASS_BUNDLE = "skill-bundle (verified)"
+EVIDENCE_CLASS_JUDGMENT = "auditor-judgment (bundle not provided)"
 #: The bundle's files cannot be read at the cited commit (unreadable is never verified).
 AUDIT_EVIDENCE_UNREADABLE = "AUDIT_EVIDENCE_UNREADABLE"
 #: The bundle does not verify, or binds another digest than the verdict cites.
 AUDIT_EVIDENCE_UNVERIFIED = "AUDIT_EVIDENCE_UNVERIFIED"
 #: The bundle audits another repository, PR or head than the verdict names (AUD:405).
 AUDIT_EVIDENCE_SUBJECT_MISMATCH = "AUDIT_EVIDENCE_SUBJECT_MISMATCH"
-#: A PASS whose bundle still holds blockers: Unknown or undispositioned work, or the pending
-#: Bind (AUD:403). Unknown is never PASS.
+#: A PASS whose bundle still holds blockers: Unknown or undispositioned work (AUD:403). The
+#: pending Bind alone is no longer one (CIR-L10). Unknown is never PASS.
 AUDIT_EVIDENCE_UNRESOLVED = "AUDIT_EVIDENCE_UNRESOLVED"
 #: The bundle's conclusion contradicts the verdict: a PASS over findings, a FAIL over none.
 AUDIT_EVIDENCE_CONTRADICTED = "AUDIT_EVIDENCE_CONTRADICTED"
@@ -1105,6 +1122,12 @@ _SWARM_MODULE: Any = None
 
 def _swarm_audit() -> Any:
     """The skill's own bundle verifier (``skills/l9-pr-audit/scripts/swarm_audit.py``)."""
+    return _swarm_module()
+
+
+def _swarm_module() -> Any:
+    """The skill module itself: its Bind record (``pending_bindings``) is read here, not through
+    the verifier seam ``_swarm_audit``, so a substituted verifier never hides a pending binding."""
     global _SWARM_MODULE  # noqa: PLW0603 - one load per process
     if _SWARM_MODULE is None:
         spec = importlib.util.spec_from_file_location("_l9_swarm_audit_verdict", SWARM_AUDIT)
@@ -1142,14 +1165,9 @@ def verify_skill_evidence(record: VerdictRecord, reader: EvidenceReader) -> Refu
     """
     evidence = record.audit_evidence
     if evidence is None:
-        # Operator ruling (CTO REMEDIATE 1920, 2026-12-11): verified skill evidence is REQUIRED
-        # at final acceptance; no optional-evidence path may reach a PASS (AUD:370, AUD:402).
-        if record.passed:
-            return Refusal(
-                AUDIT_EVIDENCE_MISSING,
-                f"the PASS (comment {record.comment_id}) cites no 'Audit evidence:' bundle; "
-                "no verdict is accepted without verified l9-pr-audit skill evidence",
-            )
+        # Operator CIR-D1 A (2026-12-12, lane CIR-L10) supersedes CTO REMEDIATE 1920: a bundle is
+        # evidence when provided, never a universal hard dependency. A PASS citing none rests on
+        # the auditor's judgment; ``evidence_class`` reports that, never "verified".
         return None
     where = f"{evidence.repo}:{evidence.path}@{evidence.commit}"
     try:
@@ -1224,18 +1242,44 @@ def verify_skill_evidence(record: VerdictRecord, reader: EvidenceReader) -> Refu
             AUDIT_EVIDENCE_CONTRADICTED,
             f"a PASS rests on {where}, which concludes FINDINGS: {conclusion['findings']}",
         )
+    # The pending Bind is reported, never a blocker by itself (CIR-L10); a bundle concluded
+    # before CIR-L10 lists it among its blockers, so it is set aside here, and only here.
     if record.passed and outcome != "NO_FINDINGS":
-        return Refusal(
-            AUDIT_EVIDENCE_UNRESOLVED,
-            f"a PASS rests on {where}, which concludes {outcome} with blockers "
-            f"{conclusion['blockers']}; Unknown is never PASS",
-        )
+        pending = pending_bindings() if outcome == "UNRESOLVED" else []
+        blocking = [b for b in conclusion["blockers"] if b not in pending]
+        if outcome != "UNRESOLVED" or blocking or not conclusion["blockers"]:
+            return Refusal(
+                AUDIT_EVIDENCE_UNRESOLVED,
+                f"a PASS rests on {where}, which concludes {outcome} with blockers "
+                f"{blocking or conclusion['blockers']}; Unknown is never PASS",
+            )
     if not record.passed and outcome == "NO_FINDINGS":
         return Refusal(
             AUDIT_EVIDENCE_CONTRADICTED,
             f"a FAIL rests on {where}, which concludes NO_FINDINGS",
         )
     return None
+
+
+def evidence_class(record: VerdictRecord) -> str:
+    """The audit-evidence class of a record ``verify`` accepted (CIR-L10).
+
+    ``verify`` returns a record that cites a bundle only after that bundle re-verified, so a cited
+    bundle is ``skill-bundle (verified)``. A record citing none rests on the auditor's judgment
+    and is never called verified. Only meaningful for a record ``verify`` returned.
+    """
+    if record.audit_evidence is None:
+        return EVIDENCE_CLASS_JUDGMENT
+    return EVIDENCE_CLASS_BUNDLE
+
+
+def pending_bindings() -> list[str]:
+    """The swarm-auditor Bind coordinates still pending (``bind:F-AUD-DCB`` today).
+
+    Reported by name beside a verdict, never a blocker by itself (operator CIR-D1 A); read from
+    the skill's own Bind record, so this module declares no second one.
+    """
+    return list(_swarm_module().pending_bindings())
 
 
 def verify(
@@ -1258,9 +1302,10 @@ def verify(
     line that resolves to a published ``path@commit`` on origin (G27): ``origin`` answers that,
     else ``client`` when it has ``has_commit``/``has_path``, else GitHub REST. With ``require_pass``
     (the default) a FAIL verdict is refused ``VERDICT_FAIL``; otherwise its record is returned.
-    A PASS is returned only when it cites ``Audit evidence:`` and that bundle verifies
-    (``verify_skill_evidence``): a PASS citing none is refused ``AUDIT_EVIDENCE_MISSING``. A FAIL
-    citing evidence is returned only when its bundle verifies too. The bundle is read through
+    A PASS citing ``Audit evidence:`` is returned only when that bundle verifies
+    (``verify_skill_evidence``); a PASS citing none is returned on the auditor's judgment
+    (CIR-L10; ``evidence_class`` names it, never verified). A FAIL citing evidence is returned
+    only when its bundle verifies too. The bundle is read through
     ``evidence_reader``, else ``client`` when it reads files, else GitHub REST.
     """
     if not _FULL_SHA.match(head_sha or ""):
