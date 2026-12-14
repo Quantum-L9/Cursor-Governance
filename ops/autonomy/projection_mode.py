@@ -29,6 +29,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -704,6 +705,20 @@ def run_verifier(binding: Path, authority_root: Path | None) -> dict[str, Any]:
     return coding_verdict(report) if coding else report
 
 
+def _verdict_store() -> Any:
+    """The cross-run verdict store the CLI evaluates with, or None when it is switched off.
+
+    Imported lazily: ``projection_verdict_reuse`` imports this module.
+    """
+    scripts = str(REPO / "ops" / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import projection_verdict_reuse  # noqa: PLC0415
+
+    directory = projection_verdict_reuse.default_store_dir()
+    return None if directory is None else projection_verdict_reuse.PersistentVerdictStore(directory)
+
+
 def coding_verdict(report: dict[str, Any]) -> dict[str, Any]:
     """Map the coding classifier onto the verifier verdict a mode judges.
 
@@ -809,8 +824,17 @@ class ProjectionMode:
         contract_path: Path | None = None,
         verify: Verify = run_verifier,
         session_id: str | None = None,
+        verdict_store: Any = None,
+        parallel: bool = False,
     ) -> dict[str, Any]:
-        """Mode status for *workspace* in the current session. Reads state; never writes it."""
+        """Mode status for *workspace* in the current session. Reads state; never writes it.
+
+        *verdict_store* (``projection_verdict_reuse.PersistentVerdictStore``) answers a
+        binding from a verdict its verifier already produced for byte-identical inputs; the
+        CLI passes one, library callers get none and always verify. *parallel* runs the
+        independent verifiers concurrently (the CLI sets it); library callers keep the
+        serial, contract-ordered calls.
+        """
         contract_path = contract_path or self.contract
         report: dict[str, Any] = {
             "schema": f"l9.{self.name}-mode-status/v1",
@@ -841,9 +865,21 @@ class ProjectionMode:
             # The selection changed since the operator asked; ask again rather than widen.
             return {**report, "mode": "STALE", "reason": "MODE_CONTRACT_CHANGED_SINCE_REQUEST"}
         root = resolve_authority(authority_root, workspace)
+        if verdict_store is not None:
+            verify = verdict_store.wrap(verify)
+        entries = contract["selection"]["projections"]
+        # Each binding's verifier is independent and read-only against its own pinned
+        # checkout, so the CLI runs them concurrently; results are consumed in contract
+        # order either way, so the report is identical to a serial run.
+        if parallel and len(entries) > 1:
+            with ThreadPoolExecutor(max_workers=len(entries)) as pool:
+                results = list(
+                    pool.map(lambda entry: verify(REPO / entry["binding"], root), entries)
+                )
+        else:
+            results = [verify(REPO / entry["binding"], root) for entry in entries]
         projections, blockers, load = [], [], []
-        for entry in contract["selection"]["projections"]:
-            result = verify(REPO / entry["binding"], root)
+        for entry, result in zip(entries, results, strict=True):
             status = result.get("status")
             record = {
                 "ref": entry["ref"],
@@ -1107,9 +1143,16 @@ class ProjectionMode:
             rejected = self._request_on(workspace, args)
             if rejected is not None:
                 return rejected
+        store = _verdict_store()
         report = self.evaluate(
-            workspace, authority_root=args.authority_root, session_id=args.session_id
+            workspace,
+            authority_root=args.authority_root,
+            session_id=args.session_id,
+            verdict_store=store,
+            parallel=True,
         )
+        if store is not None and store.events:
+            print(json.dumps({"verdict_reuse": store.tally()}, sort_keys=True), file=sys.stderr)
         if args.command in ("on", "status"):
             self.record_outcome(workspace, report, session_id=args.session_id)
         print(json.dumps(report, indent=2, sort_keys=True))

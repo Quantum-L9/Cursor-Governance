@@ -14,7 +14,7 @@ builder brief carries the CTO's spec path and acceptance criteria; who wrote the
 - builder: a ``## SPEC`` section that names the spec path (a ``.md`` path) and carries at least
   one non-placeholder list item (an acceptance criterion); otherwise refused
   ``BRIEF_SPEC_ACCEPTANCE_MISSING``. A ``## AUDITOR ACCEPTANCE`` section no longer satisfies it.
-  And a ``## PUBLISH`` section naming ``PR_REMEDIATE=0 make pr`` or ``PR_REMEDIATE=0 l9 pr``.
+  And a ``## PUBLISH`` section naming ``PR_REMEDIATE=1 make pr`` or ``PR_REMEDIATE=1 l9 pr``.
 - auditor: exempt. docs: exempt, but every ``## WRITE PATHS`` item is under ``docs/`` or ends
   ``.md``.
 - ``--role cto`` needs no brief.
@@ -54,7 +54,7 @@ docs/campaigns/x/lanes/X_EXAMPLE.md
 - launch-spec refuses an incomplete brief with exit 4
 
 ## PUBLISH
-Finish with `PR_REMEDIATE=0 make pr`, then write CTO-STATUS: ready-to-merge.
+Finish with `PR_REMEDIATE=1 make pr`, then write CTO-STATUS: ready-to-merge.
 """
 
 
@@ -190,10 +190,10 @@ def _spec(result: subprocess.CompletedProcess[str]) -> dict:
 
 
 @pytest.mark.parametrize(
-    "publish", ["PR_REMEDIATE=0 make pr", "PR_REMEDIATE=0 l9 pr"], ids=["make-pr", "l9-pr"]
+    "publish", ["PR_REMEDIATE=1 make pr", "PR_REMEDIATE=1 l9 pr"], ids=["make-pr", "l9-pr"]
 )
 def test_a8_complete_builder_brief_is_admitted_and_bound(tmp_path: Path, publish: str) -> None:
-    text = BUILDER.replace("PR_REMEDIATE=0 make pr", publish)
+    text = BUILDER.replace("PR_REMEDIATE=1 make pr", publish)
     brief = _brief(tmp_path, text)
     spec = _spec(_launch(tmp_path, brief=brief))
     assert spec["brief"] == {

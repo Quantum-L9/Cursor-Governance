@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import logging
 import os
 import shlex
 import sys
@@ -13,6 +14,9 @@ from typing import Any
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
+
+
+_LOG = logging.getLogger(__name__)
 
 
 def _load_ingress_receipts():
@@ -181,7 +185,13 @@ def _run_delivery_if_configured(
         try:
             worker.drain_memory_outbox(actor=actor, limit=5)
         except Exception:
-            pass
+            # Fail-soft, never silent: the undelivered items stay in the
+            # outbox, and the fault is reported with its traceback.
+            _LOG.warning(
+                "memory outbox drain failed after ingest of job %s; items stay queued",
+                job_id,
+                exc_info=True,
+            )
     return result.to_dict() if result is not None else None
 
 
