@@ -1,9 +1,10 @@
 {
-  "contributing": "inherited",
-  "contributing_owner": "Quantum-L9/.github",
+  "contributing": "local",
+  "contributing_owner": "Quantum-L9/Cursor-Governance",
   "labels": "remote",
   "labels_owner": "Quantum-L9/.github",
   "upstream_labels_blob": "4b4cf8021ba467e305c825bbfe05a5a6931f4036",
   "local_labels_definition": "removed",
-  "note": "Label state is applied remotely. This receipt does not invent labels."
+  "note": "Label state is applied remotely. This receipt does not invent labels.",
+  "contributing_reason": "The organization CONTRIBUTING.md requires CODEOWNERS approval for blast-radius paths; this repository is solo_ruleset with 0 required approvals, so the local file stays."
 }

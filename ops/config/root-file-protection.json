@@ -131,6 +131,11 @@
       "rule": "managed"
     },
     {
+      "path": "CONTRIBUTING.md",
+      "tier": "managed",
+      "rule": "managed"
+    },
+    {
       "path": "CODE_OF_CONDUCT.md",
       "tier": "managed",
       "rule": "managed"
