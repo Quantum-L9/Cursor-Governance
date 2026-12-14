@@ -269,13 +269,17 @@ _FOLD = str.maketrans(
 )
 #: "PR", "PRs", "PR's", "pull requests".
 _PR_NOUN = r"(?:pull[\s-]*requests?|prs?)(?:'s|s')?"
-#: One pull-request reference: ``owner/name#12``, ``#12``, ``PR 12``,
-#: ``pull request #12`` or a github.com pull URL.
+#: One pull-request reference: ``owner/name#12``, ``name#12``, ``#12``, ``PR 12``,
+#: ``pull request #12`` or a github.com pull URL. ``name#12`` keeps the repository
+#: name it was written with (D3/MC-M16): a bare ``#`` directly after a word is never
+#: read as an unqualified ``#12``, so a name can no longer be dropped and the number
+#: bound to some other repository.
 _PR_REF = re.compile(
     rf"(?:(?<![\w.@/-])(?P<qualified>{_SLUG})#"
     rf"|https?://(?:www\.)?github\.com/(?P<url>{_SLUG})/pulls?/"
     rf"|\b{_PR_NOUN}(?:\s*#)?\s*"
-    r"|#)"
+    r"|(?<![\w.@/-])(?P<named>[A-Za-z0-9_][A-Za-z0-9_.-]*)#"
+    r"|(?<![\w.-])#)"
     r"(?P<num>[1-9]\d*)\b",
     re.I,
 )
@@ -843,6 +847,20 @@ def _is_negative(clause: str) -> bool:
     return bool(_NEGATION.search(head) or _REVOKE_VERB.search(head))
 
 
+#: ``repo_source`` of a reference whose written repository name resolved to no single
+#: ``owner/name``: such a reference records nothing, for authorization or cancellation.
+UNRESOLVED_NAME = "unresolved_name"
+
+
+class RepoName(str):
+    """A repository written by name only (``l9-meta-injector#227``), not yet resolved.
+
+    It binds only to the one ``owner/name`` whose name it is exactly
+    (:func:`_repo_by_exact_name`); when none or several match, the reference records
+    nothing (§6.2.15 item 4: "a name that resolves to none records nothing").
+    """
+
+
 def _ref_repo(match: re.Match[str], known_owners: frozenset[str]) -> str | None:
     """The repository a reference carries; an implausible "and/or#96" carries none."""
     if match.group("url"):
@@ -850,7 +868,26 @@ def _ref_repo(match: re.Match[str], known_owners: frozenset[str]) -> str | None:
     qualified = match.group("qualified")
     if qualified and plausible_repo(qualified, known_owners):
         return qualified
+    named = match.group("named")
+    if named:
+        return RepoName(named.rstrip("."))
     return None
+
+
+def _repo_by_exact_name(
+    name: str, prompt_slugs: list[str], context: ConversationContext | None, cwd: str | None
+) -> str | None:
+    """The one ``owner/name`` among the known repositories whose name is ``name``."""
+    wanted = name.casefold()
+    candidates = list(prompt_slugs) + list(context.repos if context else [])
+    if cwd:
+        candidates.append(cwd)
+    exact = {
+        repo.casefold(): repo
+        for repo in (repo_from_token(c) for c in candidates)
+        if repo and repo.partition("/")[2].casefold() == wanted
+    }
+    return next(iter(exact.values())) if len(exact) == 1 else None
 
 
 def _refs_in_run(
@@ -903,7 +940,13 @@ def _sentence_refs(
         carried = _ref_repo(match, known)
         if not carried and match.group(0).startswith("#") and _NOT_A_PR_BEFORE.search(before):
             continue
-        repo = repo_from_token(carried) or own
+        if isinstance(carried, RepoName):
+            # A name binds only to its own message's repository of that exact name.
+            if not own or own.partition("/")[2].casefold() != carried.casefold():
+                continue
+            repo: str | None = own
+        else:
+            repo = repo_from_token(carried) or own
         start = int(match.group("num"))
         numbers = [start]
         end = match.group("end")
@@ -995,6 +1038,11 @@ def _resolve_repo(
     Only for a single pull request does the one repository the whole
     conversation discusses decide; agent text never names a cohort's repository.
     """
+    if isinstance(explicit, RepoName):
+        # A repository written by name binds to that name or to nothing: never to the
+        # prompt's other repository, the conversation's or the workspace's (D3/MC-M16).
+        named = _repo_by_exact_name(explicit, prompt_slugs, context, cwd_repo)
+        return (named, "prompt") if named else (None, UNRESOLVED_NAME)
     if explicit:
         return repo_from_token(explicit) or explicit, "prompt"
     if len(sentence_slugs) == 1:
@@ -1586,7 +1634,16 @@ def parse_prompt(
                 context=context,
                 number=number,
             )
-            if repo is None and kind == KIND_AUTHORIZE:
+            if where == UNRESOLVED_NAME:
+                notes.append(
+                    f"{explicit}#{number}: the repository name '{explicit}' resolves to no single "
+                    "owner/name, so it binds nothing; restate it as "
+                    f"owner/{explicit}#{number}"
+                )
+                if kind != KIND_AUTHORIZE:
+                    # A cancellation needs an explicit, resolved subject (D3/MC-M16).
+                    continue
+            elif repo is None and kind == KIND_AUTHORIZE:
                 notes.append(
                     f"#{number}: the repository could not be resolved (name it as owner/name "
                     "or a github.com URL)"
@@ -1672,6 +1729,7 @@ def parse_prompt(
                     refs=_refs,
                     cohort=_cohort,
                     context_members=_context_members,
+                    note=notes.append,
                 )
             sentence_preceding.extend(clause_refs)
             preceding.extend(clause_refs)
@@ -1820,6 +1878,7 @@ def _parse_cancellation(
     refs: Callable[..., None],
     cohort: Callable[..., None],
     context_members: Callable[[bool], list[tuple[str | None, int]] | None],
+    note: Callable[[str], None] | None = None,
 ) -> None:
     """Record a negative clause as the narrowest cancellation that still covers it.
 
@@ -1865,7 +1924,18 @@ def _parse_cancellation(
     if _EVERYTHING.search(clause):
         add(KIND_REVOKE, SCOPE_ALL, None, None, clause, "all", None)
         return
-    for candidates in (_refs_in_run(clause, known_owners), sentence_refs, prompt_refs):
+    own_refs = _refs_in_run(clause, known_owners)
+    if not own_refs and not sentence_refs and sentence_slugs:
+        # D3/MC-M16: "prepare a PR to Quantum-L9/.github …; do not merge." scopes its
+        # negation to its own sentence's subject. It never reaches pull requests other
+        # sentences named, and with no pull request of its own it cancels nothing.
+        if note is not None:
+            note(
+                f"'{clause.strip()[:80]}' cancels no named pull request: its sentence names "
+                f"{', '.join(sentence_slugs[:3])} but no pull request, so nothing was recorded"
+            )
+        return
+    for candidates in (own_refs, sentence_refs, prompt_refs):
         if candidates:
             refs(KIND_REVOKE, candidates, clause, "prompt", sentence_slugs)
             return
