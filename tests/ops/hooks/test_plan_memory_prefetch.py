@@ -444,3 +444,83 @@ def test_memory_disabled_still_wins_over_explicit_opt_in(
     assert result["status"] == "SKIP"
     assert result["reason"] == "disabled"
     assert called == []
+
+
+# --- Claude wrapper: planning-signal translation (Codex P1 on #2128) ----------
+#
+# The detector above recognizes Cursor's ``mode`` fields, Cursor's route receipt and a
+# ``/l9-plan`` prefix. Claude sends ``permission_mode`` and its prompt router writes no
+# receipt, so plan_memory_prefetch_wrap.translate marks the event ``mode: plan`` from
+# Claude's own signals and fails open on anything it cannot read.
+
+import importlib.util as _ilu  # noqa: E402
+
+_WRAP = ROOT / "environment/agents/adapters/claude-code/hooks/plan_memory_prefetch_wrap.py"
+_wrap_spec = _ilu.spec_from_file_location("plan_memory_prefetch_wrap_under_test", _WRAP)
+assert _wrap_spec is not None and _wrap_spec.loader is not None
+wrap = _ilu.module_from_spec(_wrap_spec)
+_wrap_spec.loader.exec_module(wrap)
+
+
+def _router_root(tmp_path: Path, body: str) -> Path:
+    router = tmp_path / "ops" / "skill_routing" / "route_prompt.py"
+    router.parent.mkdir(parents=True)
+    router.write_text(
+        "def load_registry(root):\n    return {}\n\n"
+        "def route_user_prompt(prompt, registry):\n" + body,
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def _mode(raw: str) -> str | None:
+    return json.loads(raw).get("mode")
+
+
+def test_permission_mode_plan_marks_the_event_planning() -> None:
+    raw = json.dumps({"prompt": "fix the typo", "permission_mode": "plan"})
+    assert _mode(wrap.translate(raw, None)) == "plan"
+
+
+def test_a_router_choice_of_a_planning_skill_marks_the_event(tmp_path: Path) -> None:
+    root = _router_root(tmp_path, "    return {'primary': 'l9-plan-simple', 'supporting': []}\n")
+    raw = json.dumps({"prompt": "Please write a plan for adding a retry policy"})
+    assert _mode(wrap.translate(raw, root)) == "plan"
+
+
+def test_a_planning_skill_among_supporting_counts(tmp_path: Path) -> None:
+    root = _router_root(
+        tmp_path, "    return {'primary': 'l9-gap-analysis', 'supporting': ['l9-plan']}\n"
+    )
+    assert _mode(wrap.translate(json.dumps({"prompt": "assess then plan"}), root)) == "plan"
+
+
+def test_a_non_planning_route_leaves_the_event_unchanged(tmp_path: Path) -> None:
+    root = _router_root(tmp_path, "    return {'primary': 'l9-code-analysis', 'supporting': []}\n")
+    raw = json.dumps({"prompt": "explain this module"})
+    assert wrap.translate(raw, root) == raw
+
+
+def test_a_failing_router_leaves_the_event_unchanged(tmp_path: Path) -> None:
+    root = _router_root(tmp_path, "    raise RuntimeError('registry unreadable')\n")
+    raw = json.dumps({"prompt": "Please write a plan"})
+    assert wrap.translate(raw, root) == raw
+
+
+def test_malformed_or_empty_input_passes_through() -> None:
+    assert wrap.translate("not json", None) == "not json"
+    assert wrap.translate("", None) == ""
+    assert wrap.translate("[1, 2]", None) == "[1, 2]"
+
+
+def test_an_existing_cursor_mode_is_kept() -> None:
+    raw = json.dumps({"prompt": "x", "mode": "planning"})
+    assert wrap.translate(raw, None) == raw
+
+
+def test_the_reported_claude_prompt_now_reaches_the_shared_detector() -> None:
+    """Integration: the real router and the real detector, on Codex's example."""
+    raw = json.dumps({"prompt": "Please write a plan for adding a retry policy"})
+    translated = json.loads(wrap.translate(raw, ROOT))
+    assert hook.planning_requested(translated, route={}) is True
+    assert hook.planning_requested(json.loads(raw), route={}) is False
