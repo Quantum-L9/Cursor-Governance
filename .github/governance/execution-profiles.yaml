@@ -14,8 +14,7 @@
       ],
       "policy": "",
       "allowed_events": [
-        "pull_request",
-        "workflow_dispatch"
+        "pull_request"
       ]
     },
     "merge": {
@@ -28,7 +27,7 @@
       "policy": "",
       "allowed_events": [
         "push",
-        "workflow_dispatch"
+        "merge"
       ]
     },
     "nightly": {
@@ -40,8 +39,7 @@
       ],
       "policy": "",
       "allowed_events": [
-        "schedule",
-        "workflow_dispatch"
+        "nightly"
       ]
     },
     "release": {
@@ -53,8 +51,7 @@
       ],
       "policy": "",
       "allowed_events": [
-        "push",
-        "workflow_dispatch"
+        "release"
       ]
     },
     "supply_chain": {
@@ -66,8 +63,7 @@
       ],
       "policy": "",
       "allowed_events": [
-        "schedule",
-        "workflow_dispatch"
+        "supply_chain"
       ]
     }
   },
