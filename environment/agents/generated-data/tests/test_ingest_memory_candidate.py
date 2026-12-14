@@ -75,8 +75,8 @@ class IngestMemoryCandidateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.module = _load()
         self.client = _Client()
-        # Automatic PE/SGD ingest is default off since MEM16 (§8.18, MEM-G12);
-        # these tests pin main's behaviour with the switch on.
+        # Automatic PE/SGD ingest is default ON (MEMORY_ON_V1, M-DIR-CG-26); these tests
+        # also set it explicitly so they never depend on the ambient environment.
         switch = patch.dict("os.environ", {"L9_MEMORY_PE_INGEST_WRITES": "1"})
         switch.start()
         self.addCleanup(switch.stop)
@@ -151,7 +151,7 @@ if __name__ == "__main__":
 
 
 class IngestSwitchedOffTests(unittest.TestCase):
-    """MEM-G12: automatic PE/SGD ingest is off unless L9_MEMORY_PE_INGEST_WRITES=1."""
+    """MEMORY_ON_V1 (M-DIR-CG-26): automatic PE/SGD ingest is on unless the switch is 0."""
 
     def setUp(self) -> None:
         self.module = _load()
@@ -167,8 +167,17 @@ class IngestSwitchedOffTests(unittest.TestCase):
 
             os.environ.pop("L9_MEMORY_PE_INGEST_WRITES", None)
 
-    def test_default_off_makes_no_memory_call_and_defers(self) -> None:
-        for value in (None, "", "0", "true"):
+    def test_default_on_calls_memory(self) -> None:
+        for value in (None, "", "1", "true"):
+            with self.subTest(switch=value):
+                self._off(value)
+                client = _Client()
+                result = self.module.ingest_candidate(_candidate(), client=client, workspace=REPO)
+                self.assertEqual(len(client.calls), 1)
+                self.assertEqual(result["status"], "accepted")
+
+    def test_explicit_zero_makes_no_memory_call_and_defers(self) -> None:
+        for value in ("0", " 0 "):
             with self.subTest(switch=value):
                 self._off(value)
                 stderr = io.StringIO()
@@ -184,7 +193,7 @@ class IngestSwitchedOffTests(unittest.TestCase):
                 self.assertEqual(len(stderr.getvalue().strip().splitlines()), 1)
 
     def test_main_reports_deferred_with_a_failing_exit_while_off(self) -> None:
-        self._off(None)
+        self._off("0")
         stdin = types.SimpleNamespace(buffer=io.BytesIO(json.dumps(_candidate()).encode("utf-8")))
         stdout = io.StringIO()
         with (
@@ -198,7 +207,7 @@ class IngestSwitchedOffTests(unittest.TestCase):
         self.assertEqual(json.loads(stdout.getvalue())["status"], "deferred")
 
     def test_dry_run_still_works_while_off(self) -> None:
-        self._off(None)
+        self._off("0")
         result = self.module.ingest_candidate(
             _candidate(), dry_run=True, client=self.client, workspace=REPO
         )
@@ -215,7 +224,8 @@ class AuditMemG12PeIngestOffStaysOwedTests(unittest.TestCase):
     attempt toward the dead letter nor dead-letter the job when the adapter
     reports ``deferred``: the delivery worker drains the memory outbox through
     this adapter as its command transport (``delivery_worker.py``
-    ``_drain_transport``), with the switch unset.
+    ``_drain_transport``), with the switch explicitly off (``0``; default ON
+    since CANONICAL_LAW MEMORY_ON_V1).
     """
 
     def test_audit_mem_g12_drain_while_off_never_dead_letters_the_candidate(self) -> None:
@@ -230,7 +240,7 @@ class AuditMemG12PeIngestOffStaysOwedTests(unittest.TestCase):
         harness = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(harness)
 
-        env = {k: v for k, v in os.environ.items() if k != "L9_MEMORY_PE_INGEST_WRITES"}
+        env = {**os.environ, "L9_MEMORY_PE_INGEST_WRITES": "0"}
         with patch.dict("os.environ", env, clear=True), tempfile.TemporaryDirectory() as raw:
             tmp = Path(raw)
             case = harness.MemoryOutboxDrainTests()
