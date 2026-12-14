@@ -24,6 +24,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import hmac
+import inspect
 import json
 import os
 import secrets
@@ -103,15 +104,31 @@ def _callable_name(verify: Verify) -> str:
     return f"{getattr(verify, '__module__', None) or type(verify).__module__}.{name}"
 
 
+def _callable_source(verify: Verify) -> dict[str, str] | None:
+    """Digest of the file that defines the *verify* callable itself, or None when unknown.
+
+    The declared verifier directories do not cover an in-process verifier a mode supplies
+    (``auditor_mode.verify``), so its own source is part of the key: editing it verifies again.
+    """
+    target = verify if inspect.isfunction(verify) or inspect.ismethod(verify) else type(verify)
+    try:
+        source = inspect.getsourcefile(target)
+    except TypeError:
+        return None
+    if source is None or not Path(source).is_file():
+        return None
+    return {_repo_rel(Path(source)): pm._digest(Path(source))}
+
+
 def reuse_key(
     binding: Path, authority_root: Path | None, mode: str, verify: Verify
 ) -> dict[str, Any] | None:
     """The exact-input key a verdict may be reused under, or None when no input is provable.
 
-    It names the mode, the verifier callable, the binding file, every file in the binding's
-    bundle directory (component content, never a composition digest standing in for it), the
-    code the verification executes (``verifier_code``), and the authority checkout's
-    ``origin/main``. Any
+    It names the mode, the verifier callable and the source file defining it, the binding
+    file, every file in the binding's bundle directory (component content, never a
+    composition digest standing in for it), the code the verification executes
+    (``verifier_code``), and the authority checkout's ``origin/main``. Any
     unreadable input yields None, and None is never reused.
     """
     revision = _authority_main(authority_root)
@@ -129,12 +146,14 @@ def reuse_key(
         files = sorted(p for p in (pm.REPO / bundle_rel).rglob("*") if p.is_file())
         verifiers = [pm.resolve_verifier(binding, str(c)) for c in code if c]
         code_digests = verifier_code(verifiers)
-        if not files or not verifiers or code_digests is None:
+        callable_source = _callable_source(verify)
+        if not files or not verifiers or code_digests is None or callable_source is None:
             return None
         return {
             "schema": REUSE_KEY_SCHEMA,
             "mode": mode,
             "verify": _callable_name(verify),
+            "verify_source": callable_source,
             "authority_revision": revision,
             "binding": {_repo_rel(binding): pm._digest(binding)},
             "bundle": {_repo_rel(p): pm._digest(p) for p in files},

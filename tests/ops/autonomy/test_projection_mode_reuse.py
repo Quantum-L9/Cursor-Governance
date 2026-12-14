@@ -216,6 +216,7 @@ def test_2_the_key_names_every_exact_input(repo: Path, authority: Path) -> None:
         "skills/l9-coding-agent/scripts/selector_parity.json",
         Path(pm.__file__).resolve().as_posix(),
     }
+    assert set(key["verify_source"]) == {Path(__file__).resolve().as_posix()}
     assert "composition_digest" not in json.dumps(sorted(key))
 
 
@@ -751,3 +752,36 @@ def test_6_verifiers_run_concurrently(
     assert report["mode"] == "ACTIVE"
     contract = mode.load_contract()["selection"]["projections"]
     assert [p["ref"] for p in report["projections"]] == [e["ref"] for e in contract]
+
+
+def test_6_an_edited_in_process_verifier_verifies_again(
+    repo: Path, authority: Path, tmp_path: Path
+) -> None:
+    # A mode may supply its own in-process verifier (auditor_mode.verify); the declared
+    # verifier directories do not cover it, so its defining source is part of the key.
+    module_path = tmp_path / "mode_verifier.py"
+    calls: list[str] = []
+
+    def load() -> Any:
+        spec = importlib.util.spec_from_file_location("mode_verifier", module_path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.CALLS = calls
+        return module.verify
+
+    body = (
+        "CALLS = []\n\n\ndef verify(binding, authority_root):\n"
+        "    CALLS.append(binding.stem)\n"
+        "    return {'status': 'ADMITTED_AND_CURRENT', 'reason': '%s'}\n"
+    )
+    module_path.write_text(body % "v1")
+    reuse.PersistentVerdictStore(tmp_path / "store").wrap(load())(binding(repo), authority)
+    again = reuse.PersistentVerdictStore(tmp_path / "store")
+    assert again.wrap(load())(binding(repo), authority)["reason"] == "v1"
+    assert again.tally() == {"reused": 1}
+    module_path.write_text(body % "v2")
+    edited = reuse.PersistentVerdictStore(tmp_path / "store")
+    assert edited.wrap(load())(binding(repo), authority)["reason"] == "v2"
+    assert edited.tally() == {"cold": 1}
+    assert calls == ["x", "x"]
