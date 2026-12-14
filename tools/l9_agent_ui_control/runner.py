@@ -62,7 +62,10 @@ def _soft_post_result(channel: str | None, task: dict[str, Any], result: dict[st
     # whose result it reports.
     # nosemgrep: l9.baseline.python.broad-except
     try:
-        from api.slack_client import post_result_async  # type: ignore
+        try:
+            from api.slack_client import post_result_async  # type: ignore
+        except ImportError:
+            return  # no Slack client in this deployment: nothing to send
 
         # Soft import only; do not schedule if no running loop / client
         if channel and asyncio.get_event_loop().is_running():
@@ -74,8 +77,17 @@ def _soft_post_result(channel: str | None, task: dict[str, Any], result: dict[st
             task_handle = asyncio.ensure_future(post_result_async(channel, task, result))
             _PENDING_NOTIFICATIONS.add(task_handle)
             task_handle.add_done_callback(_PENDING_NOTIFICATIONS.discard)
-    except Exception:
-        pass
+    except Exception as exc:
+        # Fail-soft, never silent: the task's result stands, and the lost
+        # notification is reported.
+        logger.warning(
+            "agent_ui_control.notify_failed",
+            task_id=task.get("task_id"),
+            channel=channel,
+            error_type=type(exc).__name__,
+            error=str(exc),
+            exc_info=True,
+        )
 
 
 def _resolve_argv(cmd: str | None = None, argv: list[str] | None = None) -> list[str]:
