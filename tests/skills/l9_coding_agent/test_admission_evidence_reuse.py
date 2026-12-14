@@ -271,28 +271,6 @@ def test_deep_verify_reconstructs_history_again(
     assert evidence.STATS["subject_reconstructions"] > 0
 
 
-def test_modified_bundle_bytes_do_not_match_qualified_identity(tmp_path: Path) -> None:
-    bundle = tmp_path / "bundle"
-    bundle.mkdir()
-    (bundle / "bundle.lock.json").write_text('{"lock": 1}\n', encoding="utf-8")
-    (bundle / "composed.json").write_text('{"composed": true}\n', encoding="utf-8")
-    recorded = evidence.bundle_digest(bundle)
-    assert recorded is not None
-    assert evidence.binding_qualification_matches(
-        profile="l9.projection/example@1",
-        binding_digest="sha256:binding",
-        bundle=bundle,
-        recorded_bundle_digest=recorded,
-    )
-    (bundle / "composed.json").write_text('{"composed": false}\n', encoding="utf-8")
-    assert not evidence.binding_qualification_matches(
-        profile="l9.projection/example@1",
-        binding_digest="sha256:binding",
-        bundle=bundle,
-        recorded_bundle_digest=recorded,
-    )
-
-
 def test_modified_bundle_bytes_refuse_stored_verification(tmp_path: Path) -> None:
     root, tip, _admitted = authority(tmp_path)
     bundle = tmp_path / "bundle"
@@ -322,3 +300,73 @@ def test_insufficient_record_is_refused(tmp_path: Path) -> None:
     result = verifier.resolve_admitted_head(root, tip)
     assert result["release"] == "v1.0.0"
     assert evidence.STATS["refused"] >= 1
+
+
+def _canonical_fixtures():
+    """The canonical-binding test fixtures (authority, bundle builder) on this verifier."""
+    path = REPO / "skills" / "l9-coding-agent" / "tests" / "test_coding_agent_canonical_binding.py"
+    spec = importlib.util.spec_from_file_location("admission_reuse_canonical_fixtures", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _bundle_authority(tmp_path: Path, fixtures) -> tuple[Path, str]:
+    """A canonical-owner authority with release records, so bundle evidence is keyed."""
+    root = tmp_path / "bundle-authority"
+    (root / "semantics").mkdir(parents=True)
+    for name, doc in fixtures.SEMANTICS.items():
+        fixtures.write_semantics(root, name, doc)
+    (root / "README.md").write_text("fixture\n", encoding="utf-8")
+    fixtures.install_selector_evaluator(root)
+    records = root / "docs" / "semantic-foundation" / "v1.0.0"
+    records.mkdir(parents=True)
+    (records / "README.md").write_text("Status: ADMITTED v1.0.0\n", encoding="utf-8")
+    git(root, "init", "-q")
+    git(root, "remote", "add", "origin", fixtures.ORIGIN)
+    return root, fixtures.commit_all(root, "fixture law")
+
+
+def test_bundle_reuse_is_bound_to_the_whole_profile_spec(tmp_path: Path) -> None:
+    fixtures = _canonical_fixtures()
+    bound = fixtures.verifier
+    root, pin = _bundle_authority(tmp_path, fixtures)
+    bundle = fixtures.build_bundle(root, tmp_path / "bundle")
+    stats = bound._admission_evidence()
+    stats.reset_stats()
+    bound.verify_profile_bundle(root, bundle, pin, bound.CODING_AGENT)
+    assert stats.STATS["stored"] >= 1
+    stats.reset_stats()
+    bound.verify_profile_bundle(root, bundle, pin, bound.CODING_AGENT)
+    assert stats.STATS["reused"] >= 1
+    cases = (
+        (bound.CODING_AGENT._replace(consumer="someone_else"), "PROFILE_CONSUMER_MISMATCH"),
+        (
+            bound.CODING_AGENT._replace(payload_schema="l9.projection.other/v9"),
+            "PAYLOAD_SCHEMA_PIN_MISMATCH",
+        ),
+    )
+    for changed, reason in cases:
+        stats.reset_stats()
+        with pytest.raises(bound.Outcome) as refused:
+            bound.verify_profile_bundle(root, bundle, pin, changed)
+        assert refused.value.reason == reason
+        assert stats.STATS["reused"] == 0
+
+
+def test_identical_rewrite_of_tracked_semantics_stays_clean(tmp_path: Path) -> None:
+    fixtures = _canonical_fixtures()
+    bound = fixtures.verifier
+    root, pin = _bundle_authority(tmp_path, fixtures)
+    tracked = root / "semantics" / "invariants.yaml"
+    tracked.write_bytes(tracked.read_bytes())
+    later = tracked.stat().st_mtime + 120
+    os.utime(tracked, (later, later))
+    assert git(root, "diff-files", "--name-only", "--", "semantics")
+    assert bound.authority_root(root, pin)["revision"] == pin
+    tracked.write_text(tracked.read_text(encoding="utf-8") + "# edit\n", encoding="utf-8")
+    with pytest.raises(bound.Outcome) as refused:
+        bound.authority_root(root, pin)
+    assert refused.value.reason == "AUTHORITY_ROOT_SEMANTICS_UNCOMMITTED"

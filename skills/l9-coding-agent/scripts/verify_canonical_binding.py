@@ -178,9 +178,12 @@ def _load(path: Path, what: str, missing_status: str = "BLOCKED") -> Any:
 _GIT_RESULTS: dict[tuple[str, tuple[str, ...]], tuple[int, bytes, str]] = {}
 
 
-def _git_raw(root: Path, *args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
+def _git_raw(
+    root: Path, *args: str, stdin: bytes | None = None, cached: bool = True
+) -> tuple[int, bytes, str]:
+    """Run git; reuse the result within this process only when *cached* (immutable reads)."""
     cache_key = (str(root), args)
-    if stdin is None and cache_key in _GIT_RESULTS:
+    if cached and stdin is None and cache_key in _GIT_RESULTS:
         return _GIT_RESULTS[cache_key]
     try:
         result = subprocess.run(
@@ -195,13 +198,13 @@ def _git_raw(root: Path, *args: str, stdin: bytes | None = None) -> tuple[int, b
             "BLOCKED", "AUTHORITY_ROOT_PROVENANCE_UNKNOWN", git=list(args), error=repr(exc)
         ) from exc
     outcome = result.returncode, result.stdout, result.stderr.decode("utf-8", "replace").strip()
-    if stdin is None:
+    if cached and stdin is None:
         _GIT_RESULTS[cache_key] = outcome
     return outcome
 
 
-def _git(root: Path, *args: str) -> str:
-    returncode, stdout, stderr = _git_raw(root, *args)
+def _git(root: Path, *args: str, cached: bool = True) -> str:
+    returncode, stdout, stderr = _git_raw(root, *args, cached=cached)
     if returncode != 0:
         raise Outcome("BLOCKED", "AUTHORITY_ROOT_PROVENANCE_UNKNOWN", git=list(args), error=stderr)
     return stdout.decode("utf-8", "replace").strip()
@@ -225,25 +228,22 @@ def authority_root(root: Path, expect_revision: str | None) -> dict[str, Any]:
     # These reads are independent. Run them together, then apply the same checks
     # in the original order so the first failing obligation still decides.
     with ThreadPoolExecutor(max_workers=5) as pool:
-        origin_f = pool.submit(_git, root, "remote", "get-url", "origin")
+        origin_f = pool.submit(_git, root, "remote", "get-url", "origin", cached=False)
         format_f = pool.submit(_git, root, "rev-parse", "--show-object-format")
-        head_f = pool.submit(_git, root, "rev-parse", "HEAD")
-        # Same cleanliness obligation as ``git status --porcelain -- semantics``:
-        # staged changes, unstaged changes, deletions, and untracked files.
-        index_f = pool.submit(_git, root, "diff-index", "--name-only", "HEAD", "--", "semantics")
-        files_f = pool.submit(_git, root, "diff-files", "--name-only", "--", "semantics")
-        untracked_f = pool.submit(
-            _git, root, "ls-files", "-o", "--exclude-standard", "--", "semantics"
-        )
+        head_f = pool.submit(_git, root, "rev-parse", "HEAD", cached=False)
+        # The checkout's origin, HEAD, cleanliness and tracking refs are mutable state, so
+        # they are read live, never from this process's git-result cache.
+        # ``git status`` refreshes stale index stat information before comparing, so a
+        # tracked file rewritten with identical bytes is clean; diff-index and diff-files
+        # do not refresh and would report it as changed.
+        status_f = pool.submit(_git, root, "status", "--porcelain", "--", "semantics", cached=False)
         tracking_f = pool.submit(
-            _git, root, "for-each-ref", "--format=%(refname)", "refs/remotes/origin"
+            _git, root, "for-each-ref", "--format=%(refname)", "refs/remotes/origin", cached=False
         )
         origin = origin_f.result()
         object_format = format_f.result()
         revision = head_f.result()
-        semantics_status = "\n".join(
-            part for part in (index_f.result(), files_f.result(), untracked_f.result()) if part
-        )
+        semantics_status = status_f.result()
         tracking = tracking_f.result()
     if not _ORIGIN.fullmatch(origin):
         raise Outcome(
@@ -1902,9 +1902,19 @@ def verify_profile_bundle(
             lock_revision=authority["revision"],
             pinned=pin,
         )
+    # Every ProfileSpec field decides the verdict (resolve_profile checks class and
+    # consumer, the lock check uses lock_schemas, the payload pin and reselect follow),
+    # so the whole spec binds the cached bundle evidence, not only its ref.
     bundle_extra = {
         "bundle": str(bundle.resolve()),
         "profile_ref": spec.ref,
+        "profile_spec": {
+            "profile_class": spec.profile_class,
+            "consumer": spec.consumer,
+            "lock_schemas": list(spec.lock_schemas),
+            "payload_schema": spec.payload_schema,
+            "reselect": spec.reselect,
+        },
         "expect_revision": expect_revision,
         "currency_revision": currency_revision,
         "pin": pin,
@@ -2928,22 +2938,6 @@ def resolve_admission(
                 "authority_ref": record["authority_ref"],
             }
         )
-    evidence = _admission_evidence()
-    qualification_key = evidence.live_key(
-        root,
-        main_tip,
-        "admission_qualification",
-        {
-            "revision": revision,
-            "subjects": [
-                {"ref": subject.get("ref"), "digest": subject.get("digest")} for subject in subjects
-            ],
-            "admitted_release": state.get("admitted_release"),
-            "admitted_head": state.get("admitted_head"),
-        },
-    )
-    if evidence.lookup(qualification_key) != {"status": "ADMITTED_AND_CURRENT"}:
-        evidence.store(qualification_key, {"status": "ADMITTED_AND_CURRENT"})
     return {**state, "status": "ADMITTED_AND_CURRENT", "reason": "ADMITTED", "decisions": admitted}
 
 
