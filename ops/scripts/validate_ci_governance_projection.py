@@ -116,7 +116,9 @@ def check_file(name: str, core_source: Any, local_text: str) -> list[str]:
     if local.get("source_sha256") != PINNED_SOURCE[name]:
         errors.append(f"{name}: source_sha256 does not match the pinned Core default")
     overlay = local.get("overlay")
-    if overlay is not None and (not isinstance(overlay, dict) or overlay.get("cannot_weaken") is not True):
+    if overlay is not None and (
+        not isinstance(overlay, dict) or overlay.get("cannot_weaken") is not True
+    ):
         errors.append(f"{name}: overlay must declare cannot_weaken")
     for delta in _deltas(core, local):
         if not _declared(name, delta, core, local, overlay):

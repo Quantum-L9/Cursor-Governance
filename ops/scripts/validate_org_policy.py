@@ -360,36 +360,14 @@ def _registered_assertion(
     )
 
 
-def _verifier_evidence_matches(
-    source_map: dict[str, Any],
-    revision_text: str,
-    verifier_evidence: Any,
-) -> bool:
-    """Accept a verified claim only from independent verifier evidence."""
-    if not isinstance(verifier_evidence, dict):
-        return False
-    return (
-        verifier_evidence.get("verification_result") == "verified"
-        and verifier_evidence.get("signature_status") == "VERIFIED"
-        and verifier_evidence.get("admission") is True
-        and verifier_evidence.get("revision") == revision_text
-        and verifier_evidence.get("payload_sha256") == source_map.get("payload_sha256")
-        and source_map.get("admission") is True
-    )
-
-
-def validate_consumer_source(
-    source: Any,
-    findings: list[Finding],
-    verifier_evidence: Any = None,
-) -> None:
+def validate_consumer_source(source: Any, findings: list[Finding]) -> None:
     """Require an immutable pin of the .github policy source.
 
     Until a verified release exists, the candidate head and UNKNOWN signature
-    stay required. A verified claim is accepted only when independent verifier
-    evidence establishes signature status, admission, payload digest, and the
-    admitted revision. Self-declared fields on the candidate document are not
-    that evidence. An unverified claim still fails.
+    stay required, and the revision always equals the pinned admitted record.
+    No release verifier exists yet, so a VERIFIED claim is refused: fields on
+    the candidate document, or any caller-supplied dict mirroring them, are
+    not independent verification.
     """
     source_map = require_mapping(source, "policy.metadata.canonical_source", findings)
     path = "policy.metadata.canonical_source"
@@ -413,14 +391,6 @@ def validate_consumer_source(
     revision_text = revision if isinstance(revision, str) else ""
     signature_status = source_map.get("signature_status", "UNKNOWN")
     verified_claim = signature_status == "VERIFIED"
-    evidence_matches = verified_claim and _verifier_evidence_matches(
-        source_map, revision_text, verifier_evidence
-    )
-    admitted_revision = (
-        verifier_evidence.get("revision")
-        if evidence_matches and isinstance(verifier_evidence, dict)
-        else CONSUMER_SOURCE_REVISION
-    )
     if not FULL_SHA.fullmatch(revision_text):
         findings.append(
             Finding(
@@ -429,7 +399,7 @@ def validate_consumer_source(
                 f"{path}.revision",
             )
         )
-    elif revision_text != admitted_revision:
+    elif revision_text != CONSUMER_SOURCE_REVISION:
         findings.append(
             Finding(
                 "CANONICAL_SOURCE_MISMATCH",
@@ -473,14 +443,13 @@ def validate_consumer_source(
             )
         )
     if verified_claim:
-        if not evidence_matches:
-            findings.append(
-                Finding(
-                    "SIGNATURE_STATUS_UNVERIFIED",
-                    "a verified signature requires matching independent verifier evidence",
-                    f"{path}.signature_status",
-                )
+        findings.append(
+            Finding(
+                "SIGNATURE_STATUS_UNVERIFIED",
+                "a verified signature requires an independent release verifier; none exists yet",
+                f"{path}.signature_status",
             )
+        )
         return
     if signature_status != "UNKNOWN":
         findings.append(

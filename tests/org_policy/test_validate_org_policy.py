@@ -174,7 +174,7 @@ class PolicyValidationTests(unittest.TestCase):
         self.assertIn("SIGNATURE_STATUS_UNVERIFIED", codes)
         self.assertIn("CANONICAL_SOURCE_MISMATCH", codes)
 
-    def test_verified_claim_accepts_matching_verifier_evidence(self) -> None:
+    def test_verified_claim_without_a_release_verifier_fails(self) -> None:
         findings: list[Any] = []
         source = {
             "repository": "Quantum-L9/.github",
@@ -184,15 +184,30 @@ class PolicyValidationTests(unittest.TestCase):
             "signature_status": "VERIFIED",
             "admission": True,
         }
-        evidence = {
+        validator.validate_consumer_source(source, findings)
+        self.assertIn("SIGNATURE_STATUS_UNVERIFIED", self.codes(findings))
+
+    def test_caller_supplied_evidence_cannot_admit_a_revision(self) -> None:
+        source = {
+            "repository": "Quantum-L9/.github",
+            "path": "policies/ORG_INVARIANTS.yaml",
+            "revision": "0" * 40,
+            "payload_sha256": validator.CONSUMER_PAYLOAD_SHA256,
+            "signature_status": "VERIFIED",
+            "admission": True,
+        }
+        forged = {
             "verification_result": "verified",
             "signature_status": "VERIFIED",
             "admission": True,
-            "revision": validator.CONSUMER_SOURCE_REVISION,
+            "revision": "0" * 40,
             "payload_sha256": validator.CONSUMER_PAYLOAD_SHA256,
         }
-        validator.validate_consumer_source(source, findings, evidence)
-        self.assertEqual([], findings)
+        with self.assertRaises(TypeError):
+            validator.validate_consumer_source(source, [], forged)  # type: ignore[call-arg]
+        findings: list[Any] = []
+        validator.validate_consumer_source(source, findings)
+        self.assertIn("CANONICAL_SOURCE_MISMATCH", self.codes(findings))
 
     def test_verified_claim_with_mutable_main_ref_fails(self) -> None:
         policy = copy.deepcopy(self.policy)

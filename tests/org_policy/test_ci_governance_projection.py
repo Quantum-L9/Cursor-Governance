@@ -24,7 +24,10 @@ SPEC.loader.exec_module(checker)
 
 class CiGovernanceProjectionTests(unittest.TestCase):
     def _run(self, edit: Callable[[Path], None] | None = None, *, rehash: bool = True) -> int:
-        """Run main() over a copy of the projections after ``edit``; optionally re-hash the receipt."""
+        """Run main() over a copy of the projections after ``edit``.
+
+        ``rehash`` re-records local digests in the receipt, as an editor would.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             governance = Path(tmp) / "governance"
             shutil.copytree(GOVERNANCE, governance)
@@ -35,7 +38,9 @@ class CiGovernanceProjectionTests(unittest.TestCase):
                 receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
                 for name, entry in receipt["files"].items():
                     if (governance / name).is_file():
-                        entry["sha256"] = hashlib.sha256((governance / name).read_bytes()).hexdigest()
+                        entry["sha256"] = hashlib.sha256(
+                            (governance / name).read_bytes()
+                        ).hexdigest()
                 receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
             with (
                 mock.patch.object(checker, "GOVERNANCE", governance),
@@ -107,10 +112,17 @@ class CiGovernanceProjectionTests(unittest.TestCase):
         self.assertEqual(self._run(edit, rehash=False), 1)
 
     def test_malformed_and_empty_inputs_fail_closed(self) -> None:
-        self.assertEqual(self._run(lambda g: (g / "waivers.yaml").write_text("", encoding="utf-8")), 1)
-        self.assertEqual(self._run(lambda g: (g / "waivers.yaml").write_text("[]", encoding="utf-8")), 1)
         self.assertEqual(
-            self._run(lambda g: (g / "PROJECTION.json").write_text("{", encoding="utf-8"), rehash=False), 1
+            self._run(lambda g: (g / "waivers.yaml").write_text("", encoding="utf-8")), 1
+        )
+        self.assertEqual(
+            self._run(lambda g: (g / "waivers.yaml").write_text("[]", encoding="utf-8")), 1
+        )
+        self.assertEqual(
+            self._run(
+                lambda g: (g / "PROJECTION.json").write_text("{", encoding="utf-8"), rehash=False
+            ),
+            1,
         )
         self.assertEqual(self._run(lambda g: (g / "PROJECTION.json").unlink(), rehash=False), 1)
 
