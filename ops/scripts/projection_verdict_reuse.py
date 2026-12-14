@@ -9,6 +9,14 @@ itself is unchanged, so every CLI call and /lcto behave exactly as before.
 Bounds (CTO directives D8/D9): no cache service, no global or shared state, nothing written
 and nothing persisted beyond the one process that holds the memo. The key includes the mode.
 Design and measurement: docs/evidence/dogfood-w4/REUSE-PROPOSAL.md and REUSE-RESULT.md.
+
+Cross-run persistence (``PersistentVerdictStore``, operator decision 2026-12-14, taking the
+operator option CG-D28 logged: "it should run once then load the projections"). Every mode
+activation re-ran all of its verifiers, about 7 minutes for /lcto's nine. The store keeps an
+``ADMITTED_AND_CURRENT`` verdict on disk under the same exact-input key ``reuse_key`` builds
+(binding, every bundle file, all verifier code, the authority's ``origin/main``), so the next
+activation with byte-identical inputs loads it instead of re-verifying, and any change to an
+input verifies again. The run-scoped ``VerdictMemo`` above is unchanged.
 """
 
 from __future__ import annotations
@@ -17,6 +25,7 @@ import copy
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import subprocess
 import sys
@@ -217,6 +226,139 @@ class VerdictMemo:
             self._record(mode, binding, "cold")
         else:
             self._record(mode, binding, "cold_not_stored")
+        return verdict
+
+    def tally(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for event in self.events:
+            counts[event["outcome"]] = counts.get(event["outcome"], 0) + 1
+        return dict(sorted(counts.items()))
+
+
+#: The persistent key's mode field. A verifier is called as ``verify(binding, authority_root)``
+#: and takes no mode, so its verdict cannot depend on one; every mode shares the entry, and the
+#: verifier callable stays in the key, so a mode with its own verifier (auditor) never does.
+PERSISTENT_SCOPE = "any-mode"
+STORE_ENV = "L9_PROJECTION_VERDICT_STORE"
+STORE_ENTRY_SCHEMA = "l9.projection-verdict-store-entry/v1"
+_DISABLED = frozenset({"0", "off", "false", "no"})
+
+
+def default_store_dir() -> Path | None:
+    """``$L9_PROJECTION_VERDICT_STORE``, else ``~/.l9/projection-verdicts``; None when off."""
+    raw = os.environ.get(STORE_ENV, "").strip()
+    if raw.lower() in _DISABLED:
+        return None
+    return Path(raw).expanduser() if raw else Path.home() / ".l9" / "projection-verdicts"
+
+
+class PersistentVerdictStore:
+    """Verifier verdicts reused across runs on the exact-input key only.
+
+    One JSON file per key digest under *directory*. Only ``ADMITTED_AND_CURRENT`` is
+    stored, and only when the key is the same before and after the verifier ran, so a
+    blocked or stale projection is verified on every activation. Each entry is sealed with
+    HMAC-SHA256 under a machine-local secret (``.seal-key``, mode 0600). An entry whose
+    schema, key or seal does not verify is removed and verified again. A store that cannot
+    be read or written never blocks: the verifier runs as if the store were absent.
+    """
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        self.events: list[dict[str, str]] = []
+
+    def _secret(self) -> bytes | None:
+        path = self.directory / ".seal-key"
+        try:
+            self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                pass
+            else:
+                with os.fdopen(fd, "w", encoding="ascii") as handle:
+                    handle.write(secrets.token_hex(32))
+            secret = path.read_text(encoding="ascii").strip()
+        except OSError:
+            return None
+        return secret.encode("ascii") if len(secret) == 64 else None
+
+    @staticmethod
+    def _seal(secret: bytes, digest: str, verdict: dict[str, Any]) -> str:
+        message = _canonical({"key_digest": digest, "verdict": verdict})
+        return hmac.new(secret, message, hashlib.sha256).hexdigest()
+
+    def _record(self, binding: Path, outcome: str) -> None:
+        self.events.append({"binding": _repo_rel(binding), "outcome": outcome})
+
+    def wrap(self, verify: Verify) -> Verify:
+        """*verify*, answered from the store when the exact key matches."""
+
+        def stored(binding: Path, authority_root: Path | None) -> dict[str, Any]:
+            return self._lookup(verify, binding, authority_root)
+
+        return stored
+
+    def _read(self, path: Path, secret: bytes, digest: str, key: dict[str, Any]) -> Any:
+        try:
+            entry = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            entry = None
+        if (
+            isinstance(entry, dict)
+            and entry.get("schema") == STORE_ENTRY_SCHEMA
+            and entry.get("key") == key
+            and isinstance(entry.get("verdict"), dict)
+            and entry["verdict"].get("status") == pm.ADMITTED
+            and hmac.compare_digest(
+                str(entry.get("seal")), self._seal(secret, digest, entry["verdict"])
+            )
+        ):
+            return entry["verdict"]
+        path.unlink(missing_ok=True)
+        return False
+
+    def _lookup(self, verify: Verify, binding: Path, authority_root: Path | None) -> dict[str, Any]:
+        key = reuse_key(binding, authority_root, PERSISTENT_SCOPE, verify)
+        secret = self._secret() if key is not None else None
+        if key is None or secret is None:
+            self._record(binding, "unkeyed")
+            return verify(binding, authority_root)
+        digest = "sha256:" + hashlib.sha256(_canonical(key)).hexdigest()
+        path = self.directory / f"{digest.removeprefix('sha256:')}.json"
+        try:
+            found = self._read(path, secret, digest, key)
+        except OSError:
+            found = None
+        if isinstance(found, dict):
+            self._record(binding, "reused")
+            return copy.deepcopy(found)
+        if found is False:
+            self._record(binding, "refused_tampered")
+        verdict = verify(binding, authority_root)
+        if (
+            verdict.get("status") == pm.ADMITTED
+            and reuse_key(binding, authority_root, PERSISTENT_SCOPE, verify) == key
+        ):
+            entry = {
+                "schema": STORE_ENTRY_SCHEMA,
+                "key": key,
+                "verdict": verdict,
+                "seal": self._seal(secret, digest, verdict),
+            }
+            tmp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
+            try:
+                tmp.write_text(_canonical(entry).decode("utf-8") + "\n", encoding="utf-8")
+                tmp.replace(path)
+            except OSError:
+                tmp.unlink(missing_ok=True)
+                self._record(binding, "cold_not_stored")
+                return verdict
+            self._record(binding, "cold")
+        else:
+            self._record(binding, "cold_not_stored")
         return verdict
 
     def tally(self) -> dict[str, int]:
