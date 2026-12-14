@@ -608,53 +608,6 @@ def bind_resolver(module: Any, root: Path, revision: str) -> Any:
     return module
 
 
-def load_object_bytes(oid: str) -> bytes | None:
-    """Previously read object bytes. The caller must recompute the object id before use."""
-    if not isinstance(oid, str) or len(oid) != 40 or any(c not in _SHA1 for c in oid):
-        return None
-    path = evidence_dir() / "objects" / oid
-    try:
-        if not path.is_file() or path.is_symlink():
-            return None
-        return path.read_bytes()
-    except OSError:
-        return None
-
-
-def save_object_bytes(oid: str, raw: bytes) -> None:
-    if not isinstance(oid, str) or len(oid) != 40 or any(c not in _SHA1 for c in oid):
-        return
-    directory = evidence_dir() / "objects"
-    try:
-        directory.mkdir(parents=True, exist_ok=True)
-        path = directory / oid
-        if path.is_file() and not path.is_symlink():
-            return
-        tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(raw)
-        tmp.replace(path)
-    except OSError:
-        return
-
-
-def blob_oid(root: Path, revision: str, path: str) -> str | None:
-    """Live blob identity for one path at an immutable revision."""
-    return _git(root, "rev-parse", f"{revision}:{path}")
-
-
-def blob_oids(root: Path, revision: str, paths: list[str]) -> list[str] | None:
-    """Live blob identities for several paths, resolved in one git call."""
-    if not paths:
-        return []
-    raw = _git(root, "rev-parse", *[f"{revision}:{path}" for path in paths])
-    if raw is None:
-        return None
-    found = raw.splitlines()
-    if len(found) != len(paths) or any(len(item) != 40 for item in found):
-        return None
-    return found
-
-
 def lookup_release_status(
     root: Path, revision: str, version: str, tree_revision: str
 ) -> str | None:
@@ -851,20 +804,6 @@ def bundle_digest(bundle: Path) -> str | None:
     if not entries:
         return None
     return _digest_bytes("\n".join(entries).encode())
-
-
-def binding_qualification_matches(
-    *,
-    profile: str,
-    binding_digest: str,
-    bundle: Path,
-    recorded_bundle_digest: str,
-) -> bool:
-    """True only when the live binding and bundle bytes still match the qualified identity."""
-    if not profile or not binding_digest or not recorded_bundle_digest:
-        return False
-    current = bundle_digest(bundle)
-    return current is not None and hmac.compare_digest(current, recorded_bundle_digest)
 
 
 def write_stats() -> None:
