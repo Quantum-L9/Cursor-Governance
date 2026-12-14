@@ -175,6 +175,33 @@ def test_w5_bare_cancellation_still_reaches_its_antecedent() -> None:
     assert ("revoke", "pr", "Quantum-L9/l9-alpha", 13) in records
 
 
+def test_w5_cancellation_naming_its_antecedents_repository_still_cancels() -> None:
+    records, _ = _records(
+        "Merge Quantum-L9/l9-alpha#13. Actually, in Quantum-L9/l9-alpha, don't merge it yet.", None
+    )
+    assert ("revoke", "pr", "Quantum-L9/l9-alpha", 13) in records
+
+
+def test_w5_cancellation_takes_only_antecedents_in_the_repository_it_names() -> None:
+    records, _ = _records(
+        "Merge Quantum-L9/l9-alpha#13 and Quantum-L9/l9-beta#14. "
+        "In Quantum-L9/l9-beta, don't merge it yet.",
+        None,
+    )
+    revokes = [r for r in records if r[0] == "revoke"]
+    assert revokes == [("revoke", "pr", "Quantum-L9/l9-beta", 14)]
+
+
+def test_w5_contextual_cancellation_in_a_named_repository_keeps_the_conversations_prs() -> None:
+    context = om.ConversationContext(
+        latest_refs=[("Quantum-L9/l9-alpha", 40), ("Quantum-L9/l9-beta", 41)],
+        repos=["Quantum-L9/l9-alpha", "Quantum-L9/l9-beta"],
+    )
+    records, _ = _records("In Quantum-L9/l9-alpha, don't merge them yet.", None, context)
+    revokes = [r for r in records if r[0] == "revoke"]
+    assert revokes == [("revoke", "pr", "Quantum-L9/l9-alpha", 40)]
+
+
 def test_w5_cancellation_covers_only_its_repository() -> None:
     entry = {"kind": om.KIND_REVOKE, "scope": "pr", "repo": "Quantum-L9/l9-alpha", "pr": 5}
     assert om._covers(entry, "Quantum-L9/l9-alpha", 5)[0] is True

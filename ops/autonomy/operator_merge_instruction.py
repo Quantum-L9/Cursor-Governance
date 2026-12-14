@@ -1926,9 +1926,31 @@ def _parse_cancellation(
         return
     own_refs = _refs_in_run(clause, known_owners)
     if not own_refs and not sentence_refs and sentence_slugs:
-        # D3/MC-M16: "prepare a PR to Quantum-L9/.github …; do not merge." scopes its
-        # negation to its own sentence's subject. It never reaches pull requests other
-        # sentences named, and with no pull request of its own it cancels nothing.
+        # D3/MC-M16: a bare negation in a sentence that names a repository is scoped to
+        # that repository. It takes an antecedent (earlier in the prompt, or the
+        # conversation's for "them") only when that antecedent is in a repository the
+        # sentence names: "in o/r, don't merge it yet" still cancels o/r#13, while
+        # "prepare a PR to Quantum-L9/.github …; do not merge." never reaches another
+        # repository's pull requests and, with no pull request of its own, cancels nothing.
+        named = {repo.casefold() for repo in (repo_from_token(s) for s in sentence_slugs) if repo}
+
+        def _in_named(found: list[tuple[str | None, int]]) -> list[tuple[str | None, int]]:
+            return [
+                (repo, number)
+                for repo, number in found
+                if repo
+                and not isinstance(repo, RepoName)
+                and (repo_from_token(repo) or "").casefold() in named
+            ]
+
+        prior = _in_named(prompt_refs)
+        if prior:
+            refs(KIND_REVOKE, prior, clause, "prompt", sentence_slugs)
+            return
+        members = _in_named((context_members(False) if contextual else None) or [])
+        if members:
+            refs(KIND_REVOKE, members, clause, "conversation", sentence_slugs)
+            return
         if note is not None:
             note(
                 f"'{clause.strip()[:80]}' cancels no named pull request: its sentence names "
