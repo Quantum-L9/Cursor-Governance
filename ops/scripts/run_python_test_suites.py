@@ -120,6 +120,11 @@ _SUBSTITUTION_RE = re.compile(r"\$\{([A-Z_]+)\}")
 # performance fix (splitting repo-root is); per-test --timeout is unchanged.
 SUITE_TIMEOUT_SECONDS = 2100
 
+# Bound for the short pre-suite drift validator and the docs-only critical witness.
+# Kept at the previous 1800 s: the suite backstop above moved for repo-root, not
+# for these runs, which fail closed with exit 2 on TimeoutExpired.
+AUXILIARY_TIMEOUT_SECONDS = 1800
+
 
 class RegistryError(Exception):
     """Raised when the registry is structurally invalid. Always fail closed."""
@@ -513,7 +518,7 @@ def _run_drift_validator() -> int:
     try:
         completed = subprocess.run(  # noqa: S603 - fixed argv, no shell
             [sys.executable, str(validator_path)],
-            timeout=SUITE_TIMEOUT_SECONDS,
+            timeout=AUXILIARY_TIMEOUT_SECONDS,
             check=False,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
@@ -555,7 +560,7 @@ def _run_critical_witness() -> int:
         completed = subprocess.run(  # noqa: S603 - fixed argv, no shell
             [sys.executable, str(witness)],
             cwd=str(REPO_ROOT),
-            timeout=SUITE_TIMEOUT_SECONDS,
+            timeout=AUXILIARY_TIMEOUT_SECONDS,
             check=False,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
