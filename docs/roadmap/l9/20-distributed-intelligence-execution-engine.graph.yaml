@@ -1,0 +1,2096 @@
+# Planning input only. Not an l9.strategic-plan-graph/v1 instance.
+# Reconcile local references with the current admitted Plan; no execution authority.
+artifact_type: non_admitted_roadmap_target_import
+artifact_id: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:import
+created: '2026-12-14'
+purpose: Preserve the actual L9-wide strategic targets selected in the Founder promotion and Emma exploration; reconcile
+  into the authoritative L9 Plan at the earliest authorized Plan Keeper activation.
+authority:
+  classification: planning_input_not_strategy_revision
+  founder_intent: Pursue realization of the extracted targets; this brainstorming session is a planning session.
+  plan_mutation_authorized_by_this_file: false
+  execution_authorized_by_this_file: false
+  canonical_graph_instance: false
+  strategic_value_assessment: false
+conversion_basis:
+  authority_repo: Quantum-L9/.github
+  inspected_revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+  model_path: semantics/strategic_plan_model.yaml
+  graph_schema_path: semantics/strategic_plan_graph.schema.yaml
+  revision_candidate_schema_path: semantics/strategic_plan_revision_candidate.schema.yaml
+  predecessor_plan_ref: null
+  predecessor_revision_ref: null
+  predecessor_graph_digest: null
+  strategic_authority_ref: null
+  note: Graph fragment uses canonical node/relation vocabulary and field shapes as a conversion input. Local refs
+    are not admitted identities. Do not add these wrapper fields or proof annotations to a canonical Plan graph.
+roadmap_placement:
+  repository: Quantum-L9/Cursor-Governance
+  observed_main_revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+  directory: docs/roadmap/l9
+  human_readable: 20-distributed-intelligence-execution-engine.md
+  machine_readable: 20-distributed-intelligence-execution-engine.graph.yaml
+  merge_strategy: Reconcile by meaning and existing identity, preserve predecessor history and unrelated branches;
+    never import all as duplicates.
+strategic_intent: Increase the freedom of the Founder and the productive capacity of the constellation by making
+  intelligence, execution, qualified capability creation and economic participation continuous, composable and progressively
+  less dependent on bespoke human labor.
+protected_constraints:
+- Preserve current lanes, current authorized work and reserved Foundation/production/merge/release boundaries; do
+  not dispatch a new campaign from this artifact.
+- The immediate priority is the State × Semantic Compiler × Cursor-Governance seam and Memory verification/activation;
+  collect first usable Master CTO continuity before pursuing grand-slam breadth.
+- All required control-plane Nodes are realized through the Semantic Compiler. No alternate realization path or
+  manual modification of generated artifacts. Correct actual generic gaps at their owners.
+- Use existing capability composition and configuration before construction; agents are optional realization forms,
+  not default responses to every objective.
+- Profiles, State, Memory, successful executions and provider access do not grant authority; actual principal, runtime
+  and surface remain attributable and grants narrow at delegation.
+- Domain owners retain meaning, external owners retain business truth, State owns generic persistence, Memory owns
+  governed knowledge, Gate/SDK own applicable transport/routing, and effect owners enforce current authorization
+  and reconciliation.
+- No new global primitive, Node, registry, scheduler, or duplicate authority is implied. AgentOS/Communication and
+  other historic designs require current reconciliation and qualification.
+- Preserve independent customer/entity data, resources, liabilities, and failure domains. No bypass of account/provider
+  terms, institutional rules or legal/financial responsibility.
+- Emma remains a separately parked commercial product and not an L9 development interface. Its activation is Founder-controlled
+  and is not a dependency of generic L9 targets.
+- One authoritative Plan maintained by the Plan Keeper under applicable Strategic Authority; this roadmap is an
+  input, never a second Plan. Meta-Planner remains advisory.
+graph_fragment:
+  nodes:
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1
+    kind: strategic_goal
+    statement: Organizational execution, authority and institutional knowledge survive changes of agents, sessions
+      and execution surfaces without routine Founder mediation.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:promotion
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_roadmap
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g2
+    kind: strategic_goal
+    statement: New independently governed domain manifestations are realized primarily by semantic configuration
+      and composition of qualified capabilities, and instantiated only as justified by authorized work.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:configuration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:profile
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agent_boundary
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:patterns
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3
+    kind: strategic_goal
+    statement: L9 continually reduces recurring execution and reasoning cost by qualified learning, semantic realization,
+      reuse and demand-driven capability improvement.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:flywheel
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:learning
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:transfer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g4
+    kind: strategic_goal
+    statement: A persistent Plan, proactive executive cognition and evidence-driven metacognition keep the organization
+      aligned with strategic intent and reserve Founder attention for consequential decisions.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:keeper
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cognition
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:executive_scu
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5
+    kind: strategic_goal
+    statement: Independently governed economic entities can apply reusable L9 intelligence and execution capabilities
+      to the external economy, achieve sustainable value and reduce the marginal cost of subsequent organizational
+      creation.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:economy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:holding
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:transfer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+    kind: strategic_target
+    statement: A compiler-realized, appropriately admitted and hosted State capability is usable by a real authorized
+      organizational consumer.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_roadmap
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_successor
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:compiler
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:gate_sdk
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t02
+    kind: strategic_target
+    statement: A fresh Master CTO session restores at least one real campaign and its outstanding obligations, decisions
+      and evidence references from durable services without the predecessor conversation or workspace.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_consumer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_roadmap
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t03
+    kind: strategic_target
+    statement: Independently authenticated actors and execution surfaces can share authorized organizational state
+      concurrently, recover work and transfer responsibility without conflicting ownership or stale effects.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_consumer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:authority
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t04
+    kind: strategic_target
+    statement: Routine authorized responsibilities survive legitimate session and host turnover without repeated
+      Founder confirmation, while revocation, exact-subject controls and reserved decisions remain enforced.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:authority
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:autonomy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:keeper
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t05
+    kind: strategic_target
+    statement: Hosted Memory is reliably consumed throughout authorized L9 execution surfaces with automatic relevant
+      retrieval, governed writeback and scoped cross-session learning.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:memory
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:learning
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:coordination
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t06
+    kind: strategic_target
+    statement: The Master CTO portfolio, reporting CTOs and applicable specialists preserve commitments, inboxes,
+      ownership and execution progression across turnover, using authenticated events and durable checkpoints to
+      resume eligible work.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_consumer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_roadmap
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:autonomy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t07
+    kind: strategic_target
+    statement: Verification results are produced at their actual owner and reused across Core, SDK, Harness and
+      Assurance where subject, scope, obligation and currentness match; demonstrated redundant execution is eliminated.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:rules
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t08
+    kind: strategic_target
+    statement: The organization continues authorized routine execution for a three-day Founder absence, and a fresh
+      interaction reconstructs the strategic and execution frontier with only genuine exceptions requiring Founder
+      attention.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:promotion
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:keeper
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cos
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t09
+    kind: strategic_target
+    statement: Agents reliably discover applicable qualified capabilities and prefer sufficient reuse, configuration
+      or deterministic invocation before proposing custom code, new agents or new infrastructure.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:configuration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:scu
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:executive_scu
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:patterns
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:authority
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t10
+    kind: strategic_target
+    statement: Independently governed agent manifestations can be configured through resolved, versioned semantic
+      profiles and qualified capability compositions rather than host-specific prompt/code forks.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:profile
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agent_boundary
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:compiler
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t11
+    kind: strategic_target
+    statement: At least two materially different domain manifestations consume the same qualified generic execution
+      substrate, requiring only genuine domain meaning, policy, capability requirements, experience and provider
+      bindings.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agent_boundary
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:profile
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:emma
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:configuration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:patterns
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t12
+    kind: strategic_target
+    statement: An authorized organization can identify a real workload/capability need, select the simplest sufficient
+      execution form, and instantiate a qualified bounded agent when an existing service or worker is insufficient.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:profile
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:autonomy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:authority
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:configuration
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t13
+    kind: strategic_target
+    statement: Agents can be admitted, activated, delegated, suspended, resumed, handed off and retired under bounded
+      purpose, current authority and resource limits while useful evidence and knowledge survive.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:profile
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:autonomy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:authority
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t14
+    kind: strategic_target
+    statement: Provider-independent semantic ports and independently conforming adapters allow multiple providers
+      and host surfaces to coexist or be replaced without changing domain identity or transferring authority.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:patterns
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:rules
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:ports
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:gate_sdk
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    kind: strategic_target
+    statement: Required control-plane Nodes and supported domain realization surfaces are produced through the Semantic
+      Compiler; genuine realization gaps improve the generic machinery rather than causing product-specific bypasses.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:compiler
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:patterns
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_successor
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t16
+    kind: strategic_target
+    statement: Recurring successful reasoning-intensive work is selectively converted into reusable, governed deterministic
+      procedures or supported compiled workflows where this demonstrably reduces future cost or error.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:workflow_learning
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:compiler
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:learning
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t17
+    kind: strategic_target
+    statement: Compiler improvements realize State, and qualified State consumption subsequently improves supported
+      Compiler or consuming-workflow continuity and selective resumption without absorbing workflow semantics.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_roadmap
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_successor
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:compiler
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t18
+    kind: strategic_target
+    statement: Cog and applicable context/Ops-MCP mechanisms supply the smallest sufficient current evidence, constraints
+      and relevant capability intelligence to diverse execution hosts before consequential decisions.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:learning
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:coordination
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t19
+    kind: strategic_target
+    statement: A recurring engineering failure discovered and corrected by one agent becomes qualified preventive
+      intelligence consumed by another agent before repetition.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:learning
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:coordination
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t20
+    kind: strategic_target
+    statement: Applicable architectural decisions, disproven assumptions and counterexamples become qualified reusable
+      context for subsequent architecture reasoning rather than recurring debates.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:learning
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:transfer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:authority
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t21
+    kind: strategic_target
+    statement: Qualified, lawfully reusable decision principles and procedures can improve independently governed
+      domains and customers while preserving source ownership, purpose limits and isolation.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:transfer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:holding
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:learning
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:memory
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    kind: strategic_target
+    statement: Recurring operational friction, unused qualified capability and outcome failures are detected, evaluated,
+      routed to the correct owner, corrected and distributed to applicable consumers with verified benefit.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:flywheel
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:scu
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:executive_scu
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:learning
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t23
+    kind: strategic_target
+    statement: The Plan Keeper maintains one revision-bound Strategic Plan with affected-closure reconsideration,
+      authorized mutation and purpose-scoped projections; roadmap and campaign views no longer compete as planning
+      truth.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:keeper
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan_model
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan_schema
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:revision_schema
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cognition
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t24
+    kind: strategic_target
+    statement: One evidence-grounded intelligence product feeds Founder, Master CTO and sub-CTOs through appropriate
+      views, and the Master CTO supplies an abridged mission, milestones, decisions, recommendations and blockers
+      while routine authorized work continues.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:promotion
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:keeper
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_roadmap
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t25
+    kind: strategic_target
+    statement: Chief of Staff continuously detects material drift, overlooked opportunities, idle capacity and avoidable
+      intervention, using applicable SCU cognition to route the smallest justified response without owning strategy
+      or technical execution.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:executive_scu
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:scu
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:keeper
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t26
+    kind: strategic_target
+    statement: The Strategic Plan Metacognitive Reasoner learns from exact planning episodes, revision history,
+      expected outcomes and independently owned evidence, improving subsequent Plan Keeper reasoning without editing
+      the Plan.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:meta_planner
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cognition
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan_model
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t27
+    kind: strategic_target
+    statement: The Founder can use independent strategic, commercial, economic, architectural, epistemic, adversarial,
+      governance and metacognitive perspectives to decide consequential investments, with accepted decisions flowing
+      into the single Plan.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:holding
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:transfer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cognition
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t28
+    kind: strategic_target
+    statement: The constellation can consume independently owned, compiler-realized communication capabilities for
+      authenticated messaging, native email, telephony, realtime voice, interruption and applicable bounded perception.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:communication
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:effects
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity_events
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:patterns
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:gate_sdk
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t29
+    kind: strategic_target
+    statement: L9 exposes reusable, independently governed external interaction capabilities for applicable browser,
+      documents/forms, calendar, CRM/ERP, procurement and transaction operations through explicit provider-neutral
+      contracts.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:patterns
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:rules
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:ports
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:gate_sdk
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:communication
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t30
+    kind: strategic_target
+    statement: Consequential external effects remain authorized, attributable, durable and reconcilable across interruption,
+      replay, provider ambiguity and agent succession, without treating a transport acknowledgment as objective
+      completion.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:effects
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity_events
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:autonomy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:rules
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+    kind: strategic_target
+    statement: A domain manifestation can accept an authorized outcome, compose multiple qualified external capabilities,
+      recover unfinished work, follow through and return independently verifiable evidence that the objective was
+      fulfilled.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:effects
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:emma
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t32
+    kind: strategic_target
+    statement: Human-led and AI-operated organizations can delegate bounded objectives to applicable reusable real-world
+      fulfillment services through machine-consumable contracts, with independently attributed identity, data and
+      authority.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:economy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:holding
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:autonomy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:authority
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t33
+    kind: strategic_target
+    statement: Existing commercial capabilities produce verified customer value or operating savings beyond attributable
+      costs without waiting for complete constellation realization or a future assistance product.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:economy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:holding
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t34
+    kind: strategic_target
+    statement: A subsequent independently governed economic entity inherits qualified intelligence, realization
+      and operating capabilities instead of reconstructing them, reducing the marginal cost of establishing and
+      operating the next business.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:economy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:holding
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:transfer
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t35
+    kind: strategic_target
+    statement: Sustainable commercial surplus and verified demand inform the authorized development of reusable
+      capabilities and new economic opportunities, producing measurable increases in productive capacity.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:economy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:holding
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:transfer
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h1
+    kind: strategic_hypothesis
+    statement: Jointly usable State, Memory, current authority, host activation and scoped evidence can reduce reconstruction
+      and routine Founder intervention; individual service availability is insufficient.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_roadmap
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_consumer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:memory
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:promotion
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+    kind: strategic_hypothesis
+    statement: If generic profile, execution, capability and authority mechanisms suffice, new manifestations require
+      less custom construction, and justified autonomous staffing becomes feasible without duplicating infrastructure.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:configuration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:profile
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+    kind: strategic_hypothesis
+    statement: Deterministic realization and evidence-current workflow/test reuse can reduce repeated execution
+      while preserving applicable conformance and independent evaluation.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:compiler
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_successor
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:workflow_learning
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h4
+    kind: strategic_hypothesis
+    statement: When applicable evidence and reusable lessons reach independent agents at decision time, avoidable
+      rediscovery and failure should decrease; private or inapplicable knowledge must not transfer.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:learning
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:coordination
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:transfer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h5
+    kind: strategic_hypothesis
+    statement: A live Plan, targeted executive intelligence, proactive alignment and advisory metacognitive lessons
+      should improve allocation and reduce unnecessary intervention when the actual owners consume them.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:keeper
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cognition
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:meta_planner
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h6
+    kind: strategic_hypothesis
+    statement: Combining authorized continuity, communication and heterogeneous effect capabilities at the objective
+      level can enable humans and independent organizations to accomplish more external work than isolated tools,
+      where coordination benefit exceeds cost.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:effects
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:economy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:holding
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h7
+    kind: strategic_hypothesis
+    statement: Verified economic outcomes and appropriately authorized reinvestment in reusable capabilities can
+      lower the marginal cost of creating and operating future entities, if commercial demand, cost and risk constraints
+      hold.
+    evidence_refs:
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:economy
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:holding
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:transfer
+    - urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration
+  relations:
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t01:g1
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t02:g1
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t02
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t03:g1
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t03
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t04:g1
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t04
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t05:g1
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t05
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t06:g1
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t06
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t07:g1
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t07
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t08:g1
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t08
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t09:g2
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t09
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t10:g2
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t10
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t11:g2
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t11
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t12:g2
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t12
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t13:g2
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t13
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t14:g2
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t14
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t15:g3
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t16:g3
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t16
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t17:g3
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t17
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t18:g3
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t18
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t19:g3
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t19
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t20:g3
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t20
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t21:g3
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t21
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t22:g3
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t23:g4
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t23
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t24:g4
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t24
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t25:g4
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t25
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t26:g4
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t26
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t27:g4
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t27
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t28:g5
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t28
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t29:g5
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t29
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t30:g5
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t30
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t31:g5
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t32:g5
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t32
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t33:g5
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t33
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t34:g5
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t34
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:advances:t35:g5
+    relation: advances
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t35
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t02:t01
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t02
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t03:t01
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t03
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t06:t01
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t06
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t06:t03
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t06
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t03
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t06:t04
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t06
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t04
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t06:t05
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t06
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t05
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t08:t06
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t08
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t06
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t08:t23
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t08
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t23
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t08:t24
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t08
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t24
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t11:t10
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t11
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t10
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t12:t09
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t12
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t09
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t12:t10
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t12
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t10
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t12:t13
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t12
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t13
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t12:t04
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t12
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t04
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t13:t01
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t13
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t13:t04
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t13
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t04
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t17:t01
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t17
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t17:t15
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t17
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t26:t23
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t26
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t23
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t30:t01
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t30
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t31:t01
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t31:t05
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t05
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t31:t30
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t30
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t32:t31
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t32
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t32:t04
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t32
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t04
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t35:t33
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t35
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t33
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:depends_on:t35:t34
+    relation: depends_on
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t35
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t34
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t01:t17
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t17
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t02:t06
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t02
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t06
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t03:t12
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t03
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t12
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t05:t02
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t05
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t02
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t05:t19
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t05
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t19
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t05:t20
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t05
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t20
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t05:t21
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t05
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t21
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t06:t24
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t06
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t24
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h1
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t07:t15
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t07
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t07:t19
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t07
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t19
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t07:t22
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t07
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t09:t11
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t09
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t11
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t09:t22
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t09
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t10:t13
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t10
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t13
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t11:t12
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t11
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t12
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t12:t34
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t12
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t34
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t14:t11
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t14
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t11
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t14:t28
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t14
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t28
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h6
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t14:t29
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t14
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t29
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h6
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t14:t34
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t14
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t34
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t15:t01
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t15:t10
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t10
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t15:t11
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t11
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t15:t16
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t16
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t15:t28
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t28
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t15:t29
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t29
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t17:t15
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t17
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t18:t09
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t18
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t09
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t18:t19
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t18
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t19
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t18:t20
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t18
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t20
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t18:t23
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t18
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t23
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t19:t22
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t19
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t20:t22
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t20
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t21:t34
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t21
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t34
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h4
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t22:t15
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t22:t29
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t29
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h6
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t23:t24
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t23
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t24
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t23:t25
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t23
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t25
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t23:t27
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t23
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t27
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t24:t25
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t24
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t25
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t25:t08
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t25
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t08
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t25:t22
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t25
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t26:t23
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t26
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t23
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h5
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t27:t35
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t27
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t35
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h7
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t28:t31
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t28
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h6
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t29:t31
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t29
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h6
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t30:t32
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t30
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t32
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h6
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t31:t16
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t16
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t31:t22
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h6
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t31:t33
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t33
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h6
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t32:t34
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t32
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t34
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h7
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t33:t34
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t33
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t34
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h7
+  - ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:relation:enables:t35:t22
+    relation: enables
+    source_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t35
+    target_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22
+    hypothesis_ref: urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h7
+roadmap_annotations:
+  horizons:
+    A: 'Protected immediate commissioning: finish and activate existing work; do not interrupt or create a competing
+      campaign.'
+    B: Next eligible reuse/continuity/learning integrations; parallel where independently authorized and safe.
+    C: Qualification of generic manifestation, real-world capability and executive alignment; activate per evidence
+      and resources, not calendar.
+    D: Commercial and portfolio extension after relevant independent witnesses; no presumption of commercial, legal
+      or financial readiness.
+  goal_labels:
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1: Continuous organization
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g2: Thin domains and on-demand intelligence workforce
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3: Compounding productive capability
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g4: Continuous strategic alignment
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5: Economic agency and portfolio leverage
+  placement_anchors:
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g1:
+    - docs/roadmap/l9/18-state-as-organizational-continuity-primitive.md
+    - docs/roadmap/l9/19-state-successor-compilation-recommendation.md
+    - docs/campaigns/founder-promotion/02-founder-architect-promotion.md
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g2:
+    - docs/campaigns/founder-promotion/04-configuration-before-construction.md
+    - l9-wip:node AgentOS candidate (see source registry)
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g3:
+    - docs/roadmap/l9/05-l9-flywheel.md
+    - docs/roadmap/l9/15-six-month-acceleration-and-recursive-leverage-loops.md
+    - docs/roadmap/l9/16-collective-learning-across-the-constellation.md
+    - docs/roadmap/l9/17-hierarchical-coordination-horizontal-learning.md
+    - docs/roadmap/l9/19-state-successor-compilation-recommendation.md
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g4:
+    - docs/campaigns/founder-promotion/06-planner-as-persistent-strategic-plan-graph.md
+    - docs/campaigns/founder-promotion/07-plan-keeper-and-governed-mutation-path.md
+    - docs/campaigns/founder-promotion/08-chief-of-staff-missing-responsibility-in-founder-promotion.md
+    - docs/campaigns/founder-promotion/09-scu-application-to-executive-cognition.md
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:g5:
+    - docs/roadmap/l9/09-economic-production-separated-from-human-labor.md
+    - docs/roadmap/l9/10-intelligence-native-holding-company.md
+    - docs/roadmap/l9/11-cross-domain-intelligence-transfer.md
+  hypothesis_labels:
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h1: Durable continuity compounds
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h2: Configuration and composition reduce marginal
+      agent cost
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h3: Qualified reuse reduces repeated work
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h4: Qualified horizontal learning improves future
+      decisions
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h5: Proactive strategic cognition protects Founder
+      attention
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h6: Persistent external fulfillment expands economic
+      reach
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:h7: Portfolio reuse compounds productive capital
+  targets:
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t01:
+      label: Commission usable State through the Compiler
+      roadmap_group: G1
+      horizon: A
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - State
+      - Semantic Compiler
+      - Conformance
+      - Gate/SDK
+      - Deploy
+      - actual consumer owner
+      proof_points:
+      - Exact Compiler, semantic inputs, generated artifacts and applicable independent conformance bind the deployed
+        candidate.
+      - Authenticated read, conditional mutation, operation inspection and recovery work through Gate in the admitted
+        consumer scope.
+      - An isolated persistence witness starts as soon as safe; no general workflow evaluator or complete multi-actor
+        rollout is required.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t02:
+      label: Recover one Master CTO without Founder reconstruction
+      roadmap_group: G1
+      horizon: A
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Cursor-Governance
+      - State
+      - Memory
+      - Master CTO
+      proof_points:
+      - First prove restoration using an isolated campaign copy and appropriate access; do not transfer live authority
+        merely to prove readback.
+      - Compare restored ledger with committed record and current repository/host evidence; distinguish local-only
+        unpublished work.
+      - Demonstrate the next eligible obligation can be identified without Founder context reconstruction.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t03:
+      label: Qualify concurrent actors and safe succession
+      roadmap_group: G1
+      horizon: A/B
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - State
+      - Gate/SDK
+      - Cursor-Governance
+      - authorization and effect owners
+      proof_points:
+      - Two principals read shared authorized state, write independent scopes and reject conflicting revisions;
+        unauthorized scopes and consumer impersonation are denied.
+      - A legitimate successor claims/resumes work; stale actors cannot mutate protected state or perform consequential
+        actions through downstream owners.
+      - A State outage or ambiguous response cannot silently create competing ownership via GitHub or local fallback.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t04:
+      label: Make bounded authority durable and portable
+      roadmap_group: G1
+      horizon: A/B
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - applicable governing authority
+      - Cursor-Governance
+      - Gate and destination authorization owners
+      proof_points:
+      - A successor proves current delegation within scope and performs an eligible operation without a new redundant
+        confirmation.
+      - A revoked, expired, changed-scope or stale-subject grant is refused; short exact-head or effect approvals
+        remain distinct from campaign authorization.
+      - No profile, relayed message, Memory record, provider account or successful past action becomes its own permission.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t05:
+      label: Instantiate Memory across applicable agents
+      roadmap_group: G1
+      horizon: A
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Memory
+      - Cursor-Governance
+      - Gate/Ops-MCP
+      - host lifecycle owners
+      proof_points:
+      - Verify actual deployed release, authenticated connectivity, retrieval, authorized write/readback and denial
+        of unauthorized data access.
+      - A fresh agent automatically retrieves relevant prior context through existing lifecycle hooks; prove actual
+        use rather than configuration presence.
+      - Shared engineering namespace and provenance work across authorized repositories; personal and commercial
+        tenants retain independent access boundaries.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t06:
+      label: Commission the whole organizational continuation loop
+      roadmap_group: G1
+      horizon: B
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Cursor-Governance
+      - State
+      - Memory
+      - execution host/controller
+      - Gate/SDK
+      proof_points:
+      - Recover multiple campaigns, reporting relationships, assigned lanes, pending messages and decisions; reconcile
+        current host and GitHub evidence.
+      - Host/controller wakeup consumes committed events with dedupe, checkpoint/replay and resynchronization; State
+        does not become a scheduler.
+      - Demonstrate an authorized cross-account/provider or surface successor can continue; account use remains
+        within applicable provider terms.
+      - No competing fallback authority; no assumption that State recovers unpublished files.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t07:
+      label: Verify once and reuse exact-current evidence
+      roadmap_group: G1
+      horizon: A
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - CI Core
+      - CI SDK
+      - Harness
+      - Assurance
+      - consumer repositories
+      proof_points:
+      - A complete existing test receipt is projected, packaged and independently evaluated without rerunning the
+        same obligation.
+      - Changed subject/configuration, incomplete collection, unsupported scope or a genuinely distinct obligation
+        requires appropriate new evidence.
+      - Measure reduced duplicate work using observed baseline and successor execution, without lowering control
+        coverage.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t08:
+      label: Qualify Founder Promotion with a 72-hour absence
+      roadmap_group: G1
+      horizon: C
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Plan Keeper
+      - Chief of Staff
+      - Master CTO
+      - existing continuity and intelligence owners
+      proof_points:
+      - No routine manual coordination, repeated permissions, status polling or reconstruction from the Founder.
+      - Preserve required approvals, risk limits and external-effect controls throughout the observation window.
+      - On return, one evidence-grounded executive brief identifies completed outcomes, open obligations, recommendations
+        and genuine reserved decisions.
+      - Partial overnight/one-campaign witnesses count as progress without falsely claiming the complete promotion.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t09:
+      label: Discover and compose before constructing
+      roadmap_group: G2
+      horizon: B
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - SCU and applicable reasoning owners
+      - Cog
+      - capability owners
+      - Planner for investment decisions
+      proof_points:
+      - An agent identifies an existing sufficient composition and avoids a redundant implementation or unnecessary
+        spawn.
+      - When a capability is missing, distinguish declared, admitted, available, authorized and invocable; route
+        the precise gap to the actual owner.
+      - Use applicable SCU law and portable cognition where admitted; an advanced SCU Node is not a universal prerequisite.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t10:
+      label: Qualify portable semantic agent profiles
+      roadmap_group: G2
+      horizon: B
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - applicable AgentOS/profile owner
+      - Cognitive Runtime
+      - Semantic Compiler
+      - Foundation
+      - host owners
+      proof_points:
+      - Reconcile the existing AgentOS candidate with current runtime, Cog, Foundation and Compiler; demonstrate
+        exact profile input/output provenance, conflict rejection and compatibility.
+      - Equivalent configuration remains meaningful across two qualified host surfaces; profile, actor, runtime,
+        provider and credentials stay distinct.
+      - A changed profile cannot reuse invalidated permissions or silently alter in-flight work; admission and activation
+        are separate.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t11:
+      label: Prove thin-domain realization across dissimilar domains
+      roadmap_group: G2
+      horizon: C
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - domain owners
+      - applicable profile/lifecycle owner
+      - Semantic Compiler
+      - Assurance
+      proof_points:
+      - Qualify actual technical execution (LCTO) and a materially different authorized domain on the shared substrate.
+        An unseen profile fixture is useful early evidence but cannot substitute for the second operational witness;
+        Emma is a future product witness only after its separate activation.
+      - No private State, Memory, transport, generic lifecycle or authority engine is added per domain.
+      - Document each new component as reused, configuration, existing owner gap, or irreducible domain logic; measure
+        bespoke engineering and runtime behavior.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t12:
+      label: Autonomously manifest agents on justified demand
+      roadmap_group: G2
+      horizon: C
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - authorized execution controller/host
+      - applicable profile and lifecycle owner
+      - State
+      - Cog/SCU
+      - authority owners
+      proof_points:
+      - Given an authorized objective, evaluate direct deterministic invocation, existing worker, delegation and
+        fresh manifestation; select a justified option.
+      - Resolve profile and capability availability, independent grants, resources, concurrency limits and host/provider
+        entitlement before activation.
+      - A fresh manifestation completes bounded work and returns evidence under correct attribution without Founder
+        provisioning; a duplicate or unjustified request does not spawn.
+      - No autonomous creation of repositories, accounts, infrastructure, new legal entities or authority merely
+        because an agent is needed.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t13:
+      label: Govern the full manifestation lifecycle
+      roadmap_group: G2
+      horizon: B/C
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - applicable agent lifecycle owner
+      - host/controller
+      - State
+      - Memory
+      - effect owners
+      proof_points:
+      - Pinned work/profile identity and attenuated delegation survive recovery; new scope needs independent authorization.
+      - Budget, claims and effect reservations persist across restart; stale/revoked manifestations cannot create
+        new effects.
+      - Completion, cancellation, irrecoverable blocker or expiry leads to governed termination/retirement, released
+        capacity and preserved outcome evidence.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t14:
+      label: Qualify replaceable and coexisting providers
+      roadmap_group: G2
+      horizon: B/C
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - each semantic port owner
+      - provider adapter owners
+      - Compiler
+      - Conformance
+      - Gate where applicable
+      proof_points:
+      - At least two materially distinct applicable provider realizations satisfy the same semantic contract and
+        negative witnesses.
+      - Unsupported features are explicitly unavailable; native identities, source truth, scope and receipt distinctions
+        are preserved.
+      - Where simultaneous providers are required, demonstrate independent bindings, correct routing and no identity
+        or data collision.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t15:
+      label: Make compiler-led realization an accumulating asset
+      roadmap_group: G3
+      horizon: A/B
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Semantic Compiler
+      - Foundation where meaning is missing
+      - product semantic owners
+      - Conformance
+      proof_points:
+      - Exact semantic inputs and compiler/binding revisions reproduce supported generated artifacts; independent
+        conformance checks the relevant meaning.
+      - Every confirmed generic gap is corrected at its actual owner, recompiled and qualified for the demanding
+        consumer and an independent applicable witness.
+      - No hand-edited generated outputs, legacy fallback, provider-specific semantic core, or duplicate engine;
+        existing sufficient capability requires no gratuitous change.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t16:
+      label: Promote repeatable experience into qualified procedures
+      roadmap_group: G3
+      horizon: C
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - applicable workflow/capability owner
+      - Semantic Compiler
+      - Conformance
+      - Memory
+      - Assurance
+      proof_points:
+      - Capture a genuine recurring pattern, its exceptions and outcome evidence; distinguish discovery from qualification
+        and admission.
+      - Realize it through current supported workflow/procedure mechanisms, preserving all permissions and effect
+        contracts.
+      - An independent subsequent task obtains equivalent or better outcomes at lower recurring effort; counterexamples
+        reject invalid reuse.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t17:
+      label: Close the State–Compiler reciprocal leverage loop
+      roadmap_group: G3
+      horizon: B/C
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Semantic Compiler
+      - State
+      - applicable consuming workflow owner
+      - Conformance
+      proof_points:
+      - Retain existing consumer-local Compiler checkpoint ownership unless an admitted owner-bound integration
+        changes the relevant realization boundary.
+      - Interrupt a real applicable compilation or consuming workflow and resume from current evidence without unnecessary
+        repeated stages; changed inputs invalidate affected results.
+      - Compare equivalent output and observed avoided work; do not block initial State commissioning on this later
+        reciprocal witness.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t18:
+      label: Deliver decision-relevant intelligence automatically
+      roadmap_group: G3
+      horizon: B
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Cog/Cognitive Runtime
+      - Ops-MCP
+      - Memory
+      - Meta-Injector
+      - Topology
+      - CEG/EIE
+      - source owners
+      proof_points:
+      - A host retrieves required current authority/context without the agent already knowing every missing input;
+        unavailable material evidence remains explicit.
+      - Demonstrate selective use of Meta/Topology, CEG/EIE, Memory and other actual owners as qualified, not an
+        obligatory universal context dump.
+      - A second host consumes equivalent applicable semantics without copying the underlying truth stores or forcing
+        a custom runtime.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t19:
+      label: Commission collective engineering prevention
+      roadmap_group: G3
+      horizon: B
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - CI intelligence owners
+      - Core/SDK
+      - Memory
+      - Cog
+      - Cursor-Governance
+      - Assurance
+      proof_points:
+      - Bind actual failure, cause, correction and regression evidence; use CI Debt Intelligence/LSP/Resolver and
+        existing CI owners where applicable.
+      - A second independent task retrieves and applies the lesson; known-bad and known-good witnesses discriminate
+        the control.
+      - Measure recurrence, rework and verification cost; do not count Memory writes or findings alone as prevention.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t20:
+      label: Commission collective architectural learning
+      roadmap_group: G3
+      horizon: B/C
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - GAR
+      - applicable semantic owner
+      - Memory
+      - Cog
+      - independent evidence reviewers
+      proof_points:
+      - An exact prior architecture episode and independent challenge yield a transferable lesson or constraint
+        with provenance and scope.
+      - A different architect receives applicable evidence before deciding; incompatible or superseded conclusions
+        are not copied as authority.
+      - Demonstrate avoided rediscovery or improved decision correctness without making Memory or GAR a new canonical
+        law owner.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t21:
+      label: Transfer competence across domains without transferring private truth
+      roadmap_group: G3
+      horizon: C
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Memory
+      - applicable domain and privacy owners
+      - Cog
+      - independent evaluation
+      proof_points:
+      - Separate private facts and raw artifacts from potentially generalized mechanisms; verify consent/retention/transfer
+        rights.
+      - A recipient applies a qualified lesson in a different domain and validates its transfer rather than assuming
+        analogy proves applicability.
+      - Unauthorized cross-tenant retrieval, contaminated observations and unsupported generalizations are rejected.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t22:
+      label: Close the evidence-to-improvement loop
+      roadmap_group: G3
+      horizon: B/C
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Chief of Staff
+      - SCU
+      - Planner
+      - capability owners
+      - CI Core/release and binding owners
+      - Assurance
+      proof_points:
+      - A real engineering or external task exposes a reusable gap; compare reuse, configuration, existing repair
+        and new capability before choosing.
+      - Planner/authority select justified investment; owner produces exact qualified correction; existing release/binding
+        machinery propagates compatible changes with current evidence.
+      - A consuming workload demonstrates the benefit, or the hypothesis is revised; no automatic expansion of authority
+        or speculative infrastructure.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t23:
+      label: Commission one authoritative live Strategic Plan
+      roadmap_group: G4
+      horizon: A/B
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Planner/Plan Keeper
+      - applicable Strategic Authority
+      - State/evidence owners where applicable
+      - Compiler projection owner
+      proof_points:
+      - An authorized planning episode evaluates current reality, proposes a successor from the exact predecessor,
+        and obtains applicable digest-bound admission.
+      - CTO and specialist consumers receive dependency-complete scoped read-only projections, not unrestricted
+        strategy mutation access.
+      - Historical documents remain addressable; a fresh Founder session retrieves current strategy without a manual
+        planning reconstruction.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t24:
+      label: Commission one daily intelligence-to-mission loop
+      roadmap_group: G4
+      horizon: A/B
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - existing executive intelligence producer
+      - Master CTO
+      - Chief of Staff
+      - Plan Keeper
+      - host/distribution owners
+      proof_points:
+      - Compare the common intelligence subject with role-specific views; reconcile current State, Memory, strategic
+        intent and authority.
+      - Demonstrate newly eligible work progresses without a repeated morning approval ceremony.
+      - Group genuinely reserved decisions by cause and leverage, preserve actual evidence and avoid duplicate reports/verification.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t25:
+      label: Commission proactive Chief of Staff alignment
+      roadmap_group: G4
+      horizon: B/C
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Chief of Staff
+      - SCU/Cog
+      - Planner
+      - Master CTO
+      proof_points:
+      - A material capability gain or blocker is discovered and routed before Founder intervention; a low-value
+        opportunity is correctly deferred.
+      - Existing commitments and constraints are respected; strategic revision proposals reach the Plan Keeper and
+        operational actions reach the actual owner.
+      - Report measured reduction in unnecessary interruptions and time-to-resolution, not message count.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t26:
+      label: Commission strategic metacognition adjacent to Planner
+      roadmap_group: G4
+      horizon: B/C
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Strategic Plan Metacognitive Reasoner
+      - Plan Keeper
+      - outcome evidence owners
+      proof_points:
+      - Capture episodes and expectations as soon as Planner is operational; do not wait for a complete Meta-Planner
+        service.
+      - Produce an advisory finding and qualified lesson with traceable evidence and explicit Unknowns.
+      - A subsequent planning episode applies the lesson and demonstrates improved judgment, or rejects it with
+        evidence; all strategy mutations remain governed.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t27:
+      label: Commission evidence-grounded portfolio deliberation
+      roadmap_group: G4
+      horizon: C/D
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Founder/Strategic Authority
+      - Polycognitive Board reasoning owners
+      - Planner
+      - independent evidence owners
+      proof_points:
+      - Evaluate a genuine opportunity using distinct perspectives and shared verified inputs, preserving dissent
+        and uncertainty.
+      - Compare feasible alternatives and explicit constraints; applicable authority decides capital allocation,
+        risk and strategy.
+      - Plan Keeper records the admitted decision; no universal Board or advanced SCU service is a prerequisite
+        for first Planner use.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t28:
+      label: Commission the reusable Agent Communication Plane
+      roadmap_group: G5
+      horizon: C
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Communication capability owner
+      - Semantic Compiler
+      - Gate/SDK
+      - State
+      - Evidence
+      - provider adapters
+      proof_points:
+      - Reconcile and realize COMM-01 to COMM-05 through current owners and Compiler; verify actual approved providers
+        rather than freeze historical selections.
+      - Qualify channel identity, delivery/reconnect, receipt strength, replay prevention and stale-turn rejection;
+        semantic traffic remains Gate-mediated and native media follows admitted paths.
+      - Report per-feature readiness; optional perception is explicitly unavailable if not qualified. The full required
+        communication scope is an actual target, not a reason to delay earlier safe channel benefits.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t29:
+      label: Qualify composable real-world capability access
+      roadmap_group: G5
+      horizon: C/D
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - actual capability and domain owners
+      - provider adapters
+      - Gate/SDK where applicable
+      - Compiler
+      - Assurance
+      proof_points:
+      - Qualify a representative read and permitted effect against each justified capability family; use native
+        APIs where sufficient, browser interaction where necessary.
+      - External authoritative business records, institution-specific requirements and native settlement truth stay
+        with their owners.
+      - No universal ERP schema, unrestricted credentials, mandatory assistant intermediary or speculative adapter
+        catalog; add providers from actual justified demand.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t30:
+      label: Qualify external-effect safety and reconciliation
+      roadmap_group: G5
+      horizon: B/C
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - State
+      - Communication and other actual effect owners
+      - Gate/SDK
+      - Evidence/Assurance
+      - authority owners
+      proof_points:
+      - Persist exact logical operation/request and prepared intent before effect; enforce current authorization
+        at the actual destination.
+      - Crash after provider acceptance, reconnect and reconcile original operation identity; same key/different
+        request conflicts and unknown is not silently retried.
+      - Preserve original provider receipt strength; cancellation/compensation is independently governed. A stale
+        State fence cannot be the only external-effect control.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t31:
+      label: Demonstrate persistent objective-level fulfillment
+      roadmap_group: G5
+      horizon: C
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - consuming domain owner
+      - applicable agent lifecycle owner
+      - State
+      - Memory
+      - Communication/other capabilities
+      - Assurance
+      proof_points:
+      - Demonstrate a real bounded objective spanning heterogeneous channels or systems, with at least one interruption
+        and no duplicate/lost effect.
+      - Verify success at objective level rather than counting messages, tool calls or accepted requests.
+      - The domain owns its completion semantics and actual external records remain external; a simple operation
+        may bypass an assistance application and invoke its owner directly.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t32:
+      label: Enable independently authorized organizational consumers
+      roadmap_group: G5
+      horizon: D
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - consuming entity/domain
+      - applicable fulfillment owner
+      - Gate/SDK
+      - identity/authority and effect owners
+      proof_points:
+      - An independently authorized organizational consumer delegates a concrete objective and receives verified
+        results under its own scope, budget and identity.
+      - Cross-principal requests, expired grants and attempts to evade the requesting entity's own controls are
+        refused.
+      - Do not infer legal personality, anonymity from accountability, authority to sign or hold funds, or universal
+        dependence on Emma; actual lawful institutional access must be established.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t33:
+      label: Prove economic value early and independently of Emma
+      roadmap_group: G5
+      horizon: A/C
+      intent_status: founder_requested_realization_target
+      placement_hint: carry_forward_and_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - existing commercial domain owners
+      - Planner
+      - independent outcome/financial evidence owners
+      proof_points:
+      - Use the existing bounded Quantum Match scoring-only or another authorized commercial witness; preserve product
+        independence and existing scope.
+      - Measure actual completion, quality, operating cost, review/rework and customer value; revenue or willingness-to-pay
+        requires actual evidence.
+      - Repeat a viable outcome rather than infer commercial readiness from implementation or qualification; no
+        artificial dependency on Emma or advanced runtime features.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t34:
+      label: Demonstrate economies of organizational creation
+      roadmap_group: G5
+      horizon: D
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Founder/portfolio authority
+      - Planner
+      - entity/domain owners
+      - shared capability owners
+      - Assurance
+      proof_points:
+      - Compare two bounded organizational realizations and document reused capabilities, avoided bespoke infrastructure
+        and measured time/cost where observable.
+      - Reuse assistance and real-world fulfillment where valuable, without making Emma mandatory or centralizing
+        legal/financial/data authority.
+      - Demonstrate isolated failure domains, access and liabilities; shared learning is authorized and qualified.
+    urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:t35:
+      label: Close the economic reinvestment flywheel
+      roadmap_group: G5
+      horizon: D
+      intent_status: founder_requested_realization_target
+      placement_hint: explicit_cross_domain_refinement_or_reconcile_existing
+      readiness: unverified_at_import
+      owner_routing_hints:
+      - Founder/portfolio authority
+      - Planner/Board
+      - economic entity owners
+      - financial evidence owners
+      proof_points:
+      - Observe actual operating returns after attributable costs and obligations, not hypothetical valuations.
+      - Evaluate reinvestment and new-entity opportunities against evidence, alternatives and applicable capital/risk
+        limits; decisions remain with authorized parties.
+      - Qualify a repeat cycle in which an investment benefits a subsequent real customer or entity and reduces
+        marginal operating/realization cost.
+dependency_semantics:
+  depends_on: A necessary condition for the full stated target witness, not a prohibition on parallel preparation
+    or smaller safe witnesses. Source depends on target.
+  enables: Causal hypothesis about benefit/feasibility, not a hard gate or authorization. Source enables target.
+    Feedback cycles are intentional here.
+  advances: Realizing source contributes to desired goal target.
+  no_new_commitments: No new implementation course, resource allocation or campaign admitted; existing commitments
+    remain unchanged.
+  early_returns:
+  - T02 can prove isolated recovery before T03/T04/T06 are complete.
+  - T05 and T07 proceed independently of State deployment.
+  - T23/T24 start with current evidence and do not wait for complete agent manifestation or Board/Meta-Planner.
+  - T33 can proceed within existing commercial authorization now; Emma is not a prerequisite.
+  - T17 is not a prerequisite for T01; full Communication T28 does not block smaller authorized channel witnesses.
+source_registry:
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:session:
+    evidence_class: direct_founder_intent_and_planning_session
+    date: '2026-12-14'
+    supports: Founder promotion, State and Compiler concentration, Memory activation, thin domains, autonomous agent
+      manifestation, reusable real-world fulfillment, explicit request to realize the extracted targets. Conversation
+      is planning input, not a live Plan revision.
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:flywheel:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/roadmap/l9/05-l9-flywheel.md
+    evidence_class: historical_roadmap
+    supports: Recursive intelligence and capability improvement
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:economy:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/roadmap/l9/09-economic-production-separated-from-human-labor.md
+    evidence_class: historical_roadmap
+    supports: Economic production, autonomous operation and human accountability
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:holding:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/roadmap/l9/10-intelligence-native-holding-company.md
+    evidence_class: historical_roadmap
+    supports: Portfolio leverage and separate entity failure domains
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:transfer:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/roadmap/l9/11-cross-domain-intelligence-transfer.md
+    evidence_class: historical_roadmap
+    supports: Transfer causal knowledge across domains without erasing their meanings
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:acceleration:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/roadmap/l9/15-six-month-acceleration-and-recursive-leverage-loops.md
+    evidence_class: historical_roadmap
+    supports: Five recursive loops, Cog and existing strategic planning horizon
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:learning:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/roadmap/l9/16-collective-learning-across-the-constellation.md
+    evidence_class: historical_roadmap
+    supports: Collective learning, qualified reuse
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:coordination:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/roadmap/l9/17-hierarchical-coordination-horizontal-learning.md
+    evidence_class: historical_roadmap
+    supports: Hierarchy for coordination; horizontal learning
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_roadmap:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/roadmap/l9/18-state-as-organizational-continuity-primitive.md
+    evidence_class: historical_roadmap
+    supports: Session-independent continuity and State/Memory separation
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_successor:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/roadmap/l9/19-state-successor-compilation-recommendation.md
+    evidence_class: historical_roadmap
+    supports: Compiler/State reciprocity, consumer-owned continuation and safe claims
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:promotion:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/campaigns/founder-promotion/02-founder-architect-promotion.md
+    evidence_class: founder_strategy_notes
+    supports: Founder release from routine execution
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:configuration:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/campaigns/founder-promotion/04-configuration-before-construction.md
+    evidence_class: founder_strategy_notes
+    supports: Configure existing capability/surface before building new infrastructure
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/campaigns/founder-promotion/06-planner-as-persistent-strategic-plan-graph.md
+    evidence_class: founder_strategy_notes
+    supports: Persistent Plan and three-day absence witness
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:keeper:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/campaigns/founder-promotion/07-plan-keeper-and-governed-mutation-path.md
+    evidence_class: founder_strategy_notes
+    supports: Single Plan authority and scoped downstream projections
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cos:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/campaigns/founder-promotion/08-chief-of-staff-missing-responsibility-in-founder-promotion.md
+    evidence_class: founder_strategy_notes
+    supports: Proactive strategic alignment
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:executive_scu:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/campaigns/founder-promotion/09-scu-application-to-executive-cognition.md
+    evidence_class: founder_strategy_notes
+    supports: Proactive capability utilization in executive reasoning
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:scu:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: docs/roadmap/Strategic-Capability-Utilization/05-scu-architectural-decision-lock.md
+    evidence_class: historical_operator_confirmed_design
+    supports: Capability-first reasoning; advanced SCU Node not mandatory; re-resolve actual admitted law
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state_consumer:
+    repo: Quantum-L9/Cursor-Governance
+    revision: 6067eef5147649605b66a5136b0318c84c37e1d2
+    path: governance/cto-mode/state/consumer-contract.yaml
+    evidence_class: consumer_contract
+    supports: Campaign/lane/inbox semantics, admission prerequisite, claims and fallback
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:state:
+    repo: Quantum-L9/l9-state
+    revision: a403cafad6200f350595ce017b114827c55031bf
+    path: contracts/STATE_OPERATION_SEMANTICS.yaml
+    evidence_class: source_contract
+    supports: Revision, claim, event and authorization mechanics; C12 default tenant policy
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:compiler:
+    repo: Quantum-L9/l9-semantic-compiler-engine
+    revision: a44887207b2aa2b7b27acfd88984f68a23fc82c4
+    path: README.md
+    evidence_class: source_documentation
+    supports: Deterministic realization, currentness and consumer-local stage-state boundary
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:memory:
+    repo: Quantum-L9/l9-graphiti-memory
+    revision: d4c95b111c6d268854f8f4340cdc6bb1c9ff7f5e
+    path: docs/adr/ADR-111-organization-namespace.md
+    evidence_class: accepted_repo_adr
+    supports: Organization-scoped engineering memory and provenance; does not establish customer isolation or deployment
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agentos:
+    repo: Quantum-L9/l9-wip
+    revision: 9db74763ec033756788f8d835d1e7deb97a6495e
+    path: L9-AgentOS/SEMANTIC_CONTRACTS.md
+    evidence_class: historical_candidate
+    supports: Generic Objective, Work Item, Manifestation, ActionIntent and Receipt semantics
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:profile:
+    repo: Quantum-L9/l9-wip
+    revision: 9db74763ec033756788f8d835d1e7deb97a6495e
+    path: L9-AgentOS/PROFILE_CONTRACT.md
+    evidence_class: historical_candidate
+    supports: Deterministic profile composition, independently admitted activation, fifth unseen profile
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:agent_boundary:
+    repo: Quantum-L9/l9-wip
+    revision: 9db74763ec033756788f8d835d1e7deb97a6495e
+    path: L9-AgentOS/BOUNDARY.yaml
+    evidence_class: historical_candidate
+    supports: Generic ownership and prohibited domain/provider coupling
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:autonomy:
+    repo: Quantum-L9/l9-wip
+    revision: 9db74763ec033756788f8d835d1e7deb97a6495e
+    path: L9-AgentOS/AUTONOMY_CONTRACT.md
+    evidence_class: historical_candidate
+    supports: Current grants, budgets, triggers, revocation and bounded capability attempts
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:communication:
+    repo: Quantum-L9/l9-wip
+    revision: b4c705cc8b999f011ebfac2b2c748e7e2036a181
+    path: l9-communication/ROADMAP.md
+    evidence_class: historical_candidate
+    supports: COMM-01 to COMM-05; full communication capability commissioning
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:effects:
+    repo: Quantum-L9/l9-wip
+    revision: b4c705cc8b999f011ebfac2b2c748e7e2036a181
+    path: l9-communication/EFFECTS_AND_RECONCILIATION.md
+    evidence_class: historical_candidate
+    supports: Prepared attempts, native evidence, uncertain effects, idempotency, reconciliation
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity_events:
+    repo: Quantum-L9/l9-wip
+    revision: b4c705cc8b999f011ebfac2b2c748e7e2036a181
+    path: l9-communication/WEBHOOKS_AND_IDENTITY.md
+    evidence_class: historical_candidate
+    supports: External events are observations, not automatically instructions
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:meta_planner:
+    repo: Quantum-L9/l9-wip
+    revision: fdb17bffe2c784fdb1842d0f085acb97ca5b6545
+    path: L9_Planner_MetaPlanner_Canonical_Candidates/README.md
+    evidence_class: historical_candidate
+    supports: Separate Plan Keeper and advisory metacognitive reasoning
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan_model:
+    repo: Quantum-L9/.github
+    revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+    path: semantics/strategic_plan_model.yaml
+    evidence_class: canonical_source
+    supports: Four Plan-owned primitives, five strategic relations, causal enables hypothesis
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:plan_schema:
+    repo: Quantum-L9/.github
+    revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+    path: semantics/strategic_plan_graph.schema.yaml
+    evidence_class: canonical_source
+    supports: Graph representation, exact revision identity, external ownership, digest
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:revision_schema:
+    repo: Quantum-L9/.github
+    revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+    path: semantics/strategic_plan_revision_candidate.schema.yaml
+    evidence_class: canonical_source
+    supports: Exact predecessor, proposed graph and episode digests; separate admission
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:cognition:
+    repo: Quantum-L9/.github
+    revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+    path: semantics/strategic_cognition_model.yaml
+    evidence_class: canonical_source
+    supports: Plan Keeper owns Plan; metacognition advisory
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:identity:
+    repo: Quantum-L9/.github
+    revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+    path: semantics/identity_model.yaml
+    evidence_class: canonical_source
+    supports: Actor, runtime, provider, surface, profile distinct; no transfer of authority
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:authority:
+    repo: Quantum-L9/.github
+    revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+    path: semantics/authority_model.yaml
+    evidence_class: canonical_source
+    supports: Scope-bound authority and admission; evidence does not grant authority
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:patterns:
+    repo: Quantum-L9/.github
+    revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+    path: semantics/architecture_patterns.yaml
+    evidence_class: canonical_source
+    supports: Semantic-core-provider-adapter, Gate adapter, reference conformance, runnable Node
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:rules:
+    repo: Quantum-L9/.github
+    revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+    path: semantics/architecture_rules.yaml
+    evidence_class: canonical_source
+    supports: Provider-backed and consequential capability requirements
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:ports:
+    repo: Quantum-L9/.github
+    revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+    path: semantics/port_catalog.yaml
+    evidence_class: canonical_source
+    supports: Domain-owned provider-neutral ports and contract refs
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:gate_sdk:
+    repo: Quantum-L9/Gate_SDK
+    revision: 398e3f094beff2ba565cea49a87aec8b5f7711ef
+    path: README.md
+    evidence_class: source_documentation
+    supports: Gate and TransportPacket, no peer URLs; SDK owns transport
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:workflow_learning:
+    repo: Quantum-L9/emma_v1.0
+    revision: b2b281b1f5d17a32c1e7403c38734394ba884d38
+    path: docs/Chat Insights - Emma - AIOS Open Orca 02-07-2026/25_workflow_promotion_and_approval.spec.yaml
+    evidence_class: historical_product_donor
+    supports: Generalizable workflow promotion idea, not an admitted generic runtime
+  urn:l9:roadmap-candidate:2026-12-14:distributed-intelligence:source:emma:
+    repo: Quantum-L9/emma_v1.0
+    revision: b2b281b1f5d17a32c1e7403c38734394ba884d38
+    path: docs/Emma Files - transcript yaml/emma-application.spec.yaml
+    evidence_class: historical_product_donor
+    supports: Thin L9-consuming domain concept; Emma-specific implementation excluded from this branch
+unknowns:
+- id: U01
+  statement: Exact live Plan identity, current revision, graph digest, granted strategic-authority coordinates and
+    existing target identities were not available in this session. Reconcile rather than duplicate at activation.
+- id: U02
+  statement: Hosted State, full Memory hook rollout, cross-principal authority and hosted Compiler/consumer conformance
+    have not been independently requalified here; existing campaigns may satisfy some targets by the time of import.
+- id: U03
+  statement: AgentOS candidate placement and current profile/runtime/Compiler realization coverage are unresolved.
+    Reuse current owners instead of assuming a new Node is required.
+- id: U04
+  statement: Communication candidate deployment and actual provider entitlements/coverage are unqualified in this
+    planning session.
+- id: U05
+  statement: Cross-customer/entity isolation, external-effect reliability, lawful institutional access, demand and
+    sustainable economics require independent live and outcome evidence.
+- id: U06
+  statement: Historical IdeaOS ZIP interiors were not inspected in the preceding exploration; this export preserves
+    converged cross-domain intent, not a lossless historical corpus harvest.
+- id: U07
+  statement: No current compiler-produced strategic projection, canonical Plan validator receipt or independent
+    review was executed in this session.
+plan_keeper_import_procedure:
+- Resolve current admitted law, exact authoritative Plan predecessor, Strategic Intent, Objectives and applicable
+  Strategic Authority. Do not invent identities or digests.
+- Read current owner evidence for each target, and compare existing Plan nodes by meaning, not title. Keep existing
+  IDs where equivalent; refine or add only genuinely missing outcomes.
+- Map local goal anchors to existing goals. Reconcile target statements, hypotheses and edges; verify strict prerequisites
+  and remove any false gate. Preserve all unrelated Plan nodes/relations and prior revisions.
+- Keep roadmap proof points, priority/readiness notes, owner routing and source metadata outside canonical Plan-owned
+  fields, using applicable current evidence/projection/consumer surfaces.
+- Generate the actual planning episode, affected strategic closure where applicable, exact successor graph and revision
+  candidate via current owner mechanisms. Bind true predecessor and digests and obtain applicable admission.
+- Derive mission and campaign frontiers from the admitted Plan under existing execution authority; do not treat
+  admission as permission to deploy, spend or spawn beyond scope.
+- Mark targets proven already satisfied only with exact applicable evidence; otherwise preserve them with missing
+  proof or dependencies. Feed outcomes to Meta-Planner and reconsider causal hypotheses.
+validation:
+  local_structural_checks: PASS after script assertions; not a canonical graph validation or admission
+  canonical_plan_validation: 'NOT_RUN: no live predecessor or native Plan validation/producer receipts'
+  independent_review: NOT_RUN
+  scope: Internal node/edge references, kinds, hypotheses, dependency acyclicity, target/source/proof coverage and
+    Markdown/YAML synchronization.
