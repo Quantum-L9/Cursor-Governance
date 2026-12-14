@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "artifact_id": "l9.schema/strategic-plan-revision-candidate@1",
@@ -149,7 +149,7 @@
     ],
     "type": "object"
   },
-  "projection_digest": "sha256:23442e7952ba453b50f6ebf497386f9b2b63f0c87bcc29ebb1d53914782eaa22",
+  "projection_digest": "sha256:07a72b249e0db30d2f8ec4110bc8494b8c83846f09bf5679e278e57d1cdd7428",
   "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
   "projection_profile_ref": "l9.projection/strategic-planning-context@2",
   "schema": "l9.projection-artifact/v1",

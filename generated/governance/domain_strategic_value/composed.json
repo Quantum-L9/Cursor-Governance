@@ -1,35 +1,35 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:a67a9b2360e781d08f59cde47272b072c45a91b929a956fec71c3e2e1d196135",
+      "projection_digest": "sha256:685db022ba1a457c6665d01c3a34c8e93d2adf97725cf81005f0ea8a1eecea66",
       "projection_ref": "l9.projection/strategic-value@1#l9.source/strategic-value-model@1",
       "source_class": "strategic_value_model",
       "source_digest": "sha256:28156a3363488861fe18ee1647f5851128402e4cac93dd68319a82dab42efc69",
       "source_ref": "l9.source/strategic-value-model@1"
     },
     {
-      "projection_digest": "sha256:e60506ac4f65fe5fd7054cce4b919f7a2ff0900a0adefff72af097bf3e536ffa",
+      "projection_digest": "sha256:7f3f2c60061a292f0aa37b6b0f4524f889e2dc348d9593a134dbf7bac700192a",
       "projection_ref": "l9.projection/strategic-value@1#l9.source/vocabulary@1",
       "source_class": "vocabulary",
       "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
-      "projection_digest": "sha256:950baf15ebb760fe1f9c4ba62c5cceafdc68635fe3512fe4c36268cd4355ff24",
+      "projection_digest": "sha256:7559e668c0514517f4fe2e9a5d8a9fe3cb7d3eed0f1712707a7978fbe1477392",
       "projection_ref": "l9.projection/strategic-value@1#l9.source/invariants@1",
       "source_class": "invariants",
       "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:356c6e8b8ae09ea27f08f846d7d420422931d5371962ea6852af9659e0e78bb6",
+      "projection_digest": "sha256:4ec4725492ffea66fc0a8b729c5aab1a0bd0de3fe46fa15601c2d6a38805da54",
       "projection_ref": "l9.projection/strategic-value@1#l9.source/contracts@1",
       "source_class": "contracts",
       "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
       "source_ref": "l9.source/contracts@1"
     }
   ],
-  "composition_digest": "sha256:b5d1ffedf1b196f74badd59443d59416203e0bfffd6502010cad64b0672ace28",
+  "composition_digest": "sha256:b4af54746ac6c406063143fe97b23900a12290da160f790c3359cbed6096a229",
   "composition_profile": {
     "digest": "sha256:56098ba2ec5808c8cd4587ce1946045ef6f2d0abf535f6adbf048bfc8034adc4",
     "ref": "l9.compose/strategic-value@1"

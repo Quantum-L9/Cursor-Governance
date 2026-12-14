@@ -1,7 +1,7 @@
 {
   "generated_by": {
     "compiler": "l9-semantic-compiler",
-    "version": "0.10.0"
+    "version": "0.20.0"
   },
   "payload": {
     "admission_rules": {
@@ -83,7 +83,7 @@
       ]
     }
   },
-  "projection_digest": "sha256:bd0b28a58a4897d5154b61fc2e0b49a389b86f33fbf37cbf7cfc6c4d2c156f76",
+  "projection_digest": "sha256:be699836eb69bb4cbf7fe7933feb1bf0577d539ef61535baa992b05e49a5f05d",
   "projection_profile_digest": "sha256:e3867848e5846d41c332fc6bcc8b404cba53c73167615d9df057b0f97d87dc2d",
   "projection_profile_ref": "l9.projection/governance@1",
   "schema": "l9.projection-artifact/v1",

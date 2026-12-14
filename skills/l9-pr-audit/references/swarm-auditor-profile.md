@@ -40,7 +40,7 @@ The deep-audit workflow is unchanged by this profile.
 | Realize | correctness criteria on its own verification branch | a criterion failing on the defective head (negative witness) |
 | Publish | `PR_REMEDIATE=0 make pr` from that branch | its own stacked PR against the producer branch |
 | Verify | `run` + `conclude` again on each new producer head | positive witness; unchanged criteria |
-| Conclude | the `AUDIT PASS\|FAIL` transport (`ops/autonomy/audit_verdict.py`) | a verdict whose required `Audit evidence:` line cites `evidence_binding.digest` |
+| Conclude | the `AUDIT PASS\|FAIL` transport (`ops/autonomy/audit_verdict.py`) | a verdict; when it rests on a bundle, its `Audit evidence:` line cites `evidence_binding.digest` (CIR-L10) |
 
 Discover and Falsify are read-only. Realize and Publish happen at the lifecycle level, on the
 auditor's own branch, never inside the census engine (AUD:229).
@@ -133,13 +133,16 @@ every owed item has an entry and none of them is `UNKNOWN`.
 
 - `FINDINGS` when the judgment records any finding.
 - Otherwise `UNRESOLVED` while any blocker remains:
-  - `bind:F-AUD-DCB`, always present while the Bind step's canonical authority is pending;
   - every undispositioned item;
   - every `UNKNOWN` item.
 - Otherwise `NO_FINDINGS`.
 
-`NO_FINDINGS` therefore cannot occur until F-AUD-DCB is admitted and bound. An Unknown never
-becomes a clean outcome (L9-UNKNOWN-001; AUD:403). How the CTO-facing verdict line carries
+*Amended 2026-12-12, lane CIR-L10 (operator CIR-D1 A):* the pending Bind (`bind:F-AUD-DCB`) is
+no longer a blocker. It is reported by name in `bind.canonical_authority` and by
+`swarm_audit.pending_bindings`, and is never reported as bound. A bundle concluded before this
+amendment lists it among its blockers. `verify` still accepts that bundle, and
+`audit_verdict.verify` sets that one blocker aside. An Unknown never becomes a clean outcome
+(L9-UNKNOWN-001; AUD:403). How the CTO-facing verdict line carries
 an `UNRESOLVED` outcome is the verdict grammar's to decide, and `ops/autonomy/audit_verdict.py`
 owns that grammar (AUD:384).
 
@@ -154,11 +157,16 @@ owns that grammar (AUD:384).
   and an edit to such an observation fails `verify`;
 - `digest`, the sha256 of the canonical JSON of the three above.
 
-A verdict **must** cite that digest on its `Audit evidence:` line
+A verdict that rests on a bundle **must** cite that digest on its `Audit evidence:` line
 (`<owner>/<repo>:<path>/swarm-audit.json@<commit> sha256:<digest>`). It is a compact pointer to
-verified evidence, not a second store of findings (AUD:381-386). `audit_verdict.verify` re-verifies
-the cited bundle and refuses a PASS that cites none. No other reference form is accepted, and
-there is no optional-evidence path to a PASS (operator ruling, CTO REMEDIATE 1920).
+verified evidence, not a second store of findings (AUD:381-386). `audit_verdict.verify`
+re-verifies the cited bundle, and no other reference form is accepted.
+
+*Amended 2026-12-12, lane CIR-L10 (operator CIR-D1 A; supersedes CTO REMEDIATE 1920):* the bundle
+is evidence when provided, never a universal hard dependency. A PASS citing none is accepted on
+the auditor's judgment and recorded as `auditor-judgment (bundle not provided)`, never as
+verified. A cited bundle that does not verify, or that concludes `FINDINGS`, still refuses the
+PASS.
 
 ## Composition obligations (repositories with admitted subjects)
 
