@@ -308,10 +308,9 @@ REPO_TEST_FAST_PATHS += tests/github_workflows/test_lint_test_nightly_concurrenc
 # Issue remediation behavior tests ran in no required pull-request check.
 # Literal directory; never add the new file to the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/skills/l9_issue_remediation
-# CICV-D1 (CI-CONVERGENCE-2026-12-13): behaviour tests proving the fail-soft
-# outbox drains and the Slack result notification are logged, never silent.
-# Literal files; never add them to the pinned baseline.
-REPO_TEST_FAST_PATHS += environment/agents/generated-data/tests/test_fail_soft_observable.py
+# CICV-D1 (CI-CONVERGENCE-2026-12-13): behaviour test proving the Slack result
+# notification is logged, never silent (the drain tests sit under the
+# tests/environment fast path). Literal file; never on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/tools/agent_ui_control/test_notify_fail_soft.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \

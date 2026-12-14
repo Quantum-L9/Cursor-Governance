@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[3]
 GENERATED = ROOT / "environment" / "agents" / "generated-data"
 ORCHESTRATION = GENERATED / "orchestration"
 # The orchestration modules import one another by bare name; runtime_paths
