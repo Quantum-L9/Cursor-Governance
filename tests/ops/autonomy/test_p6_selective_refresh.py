@@ -172,8 +172,7 @@ def test_1_unchanged_inputs_are_reused_without_rerunning_the_verifier(
     second = _evaluate(workspace, verify)
     assert first["mode"] == second["mode"] == "ACTIVE"
     assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
-    # Verifiers run concurrently (LCTO-FAST-LOAD): each runs once, in no fixed order.
-    assert sorted(fake.calls) == sorted(NAMES)
+    assert fake.calls == list(NAMES)
     assert memo.tally() == {"cold": 3, "reused": 3}
 
 
@@ -211,8 +210,7 @@ def test_2_an_input_every_component_shares_reverifies_every_component(
     advance(authority, "law v2")
     fake.calls.clear()
     _evaluate(workspace, verify)
-    # Verifiers run concurrently (LCTO-FAST-LOAD): each runs once, in no fixed order.
-    assert sorted(fake.calls) == sorted(NAMES)
+    assert fake.calls == list(NAMES)
 
 
 # --- 3. validity is digest equality, never age --------------------------------------------
@@ -256,18 +254,12 @@ def test_3_the_key_carries_digests_and_no_time(repo: Path, authority: Path) -> N
         "schema",
         "mode",
         "verify",
-        "verify_source",
         "authority_revision",
         "binding",
         "bundle",
         "verifier_code",
     }
-    digests = [
-        *key["binding"].values(),
-        *key["bundle"].values(),
-        *key["verifier_code"].values(),
-        *key["verify_source"].values(),
-    ]
+    digests = [*key["binding"].values(), *key["bundle"].values(), *key["verifier_code"].values()]
     assert all(d.startswith("sha256:") for d in digests)
 
 

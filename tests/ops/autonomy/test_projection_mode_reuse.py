@@ -215,8 +215,9 @@ def test_2_the_key_names_every_exact_input(repo: Path, authority: Path) -> None:
         "skills/l9-coding-agent/scripts/verify_canonical_binding.py",
         "skills/l9-coding-agent/scripts/selector_parity.json",
         Path(pm.__file__).resolve().as_posix(),
+        # the file defining the verifier callable (CountingVerify, this test module)
+        Path(__file__).resolve().as_posix(),
     }
-    assert set(key["verify_source"]) == {Path(__file__).resolve().as_posix()}
     assert "composition_digest" not in json.dumps(sorted(key))
 
 
@@ -713,6 +714,7 @@ def test_6_decisions_are_byte_identical_with_the_store_on_and_off(
                 verify=fake,
                 session_id="w4-dog-reuse",
                 verdict_store=reuse.PersistentVerdictStore(store_dir) if store_dir else None,
+                parallel=True,
             )
             for _round in range(2)
             for name in MODES
@@ -748,7 +750,7 @@ def test_6_verifiers_run_concurrently(
         barrier.wait()  # breaks (BrokenBarrierError) unless every verifier is in flight at once
         return {"status": ADMITTED, "reason": binding_path.stem}
 
-    report = mode.evaluate(workspace, verify=verify, session_id="w4-dog-reuse")
+    report = mode.evaluate(workspace, verify=verify, session_id="w4-dog-reuse", parallel=True)
     assert report["mode"] == "ACTIVE"
     contract = mode.load_contract()["selection"]["projections"]
     assert [p["ref"] for p in report["projections"]] == [e["ref"] for e in contract]
@@ -785,3 +787,41 @@ def test_6_an_edited_in_process_verifier_verifies_again(
     assert edited.wrap(load())(binding(repo), authority)["reason"] == "v2"
     assert edited.tally() == {"cold": 1}
     assert calls == ["x", "x"]
+
+
+def test_6_library_evaluation_stays_serial_and_ordered(
+    tmp_path: Path, authority: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Only the CLI opts into concurrency; a library caller sees main's serial behaviour.
+    monkeypatch.setattr(pm, "resolve_authority", lambda *_a: authority)
+    workspace = tmp_path / "workspace"
+    _request_all(workspace)
+    mode = pm.ProjectionMode("cto")
+    fake = CountingVerify()
+    assert mode.evaluate(workspace, verify=fake, session_id="w4-dog-reuse")["mode"] == "ACTIVE"
+    contract = mode.load_contract()["selection"]["projections"]
+    assert fake.calls == [Path(e["binding"]).stem for e in contract]
+
+
+def test_6_concurrent_first_use_shares_one_seal_key(
+    repo: Path, authority: Path, tmp_path: Path
+) -> None:
+    import threading  # noqa: PLC0415
+
+    store = reuse.PersistentVerdictStore(tmp_path / "store")
+    start = threading.Barrier(16, timeout=30)
+    secrets_seen: list[bytes | None] = []
+
+    def first_use() -> None:
+        start.wait()
+        secrets_seen.append(store._secret())
+
+    threads = [threading.Thread(target=first_use) for _ in range(16)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(secrets_seen) == 16
+    assert None not in secrets_seen
+    assert len(set(secrets_seen)) == 1
+    assert sorted(p.name for p in (tmp_path / "store").iterdir()) == [".seal-key"]

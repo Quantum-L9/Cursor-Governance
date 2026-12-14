@@ -125,10 +125,10 @@ def reuse_key(
 ) -> dict[str, Any] | None:
     """The exact-input key a verdict may be reused under, or None when no input is provable.
 
-    It names the mode, the verifier callable and the source file defining it, the binding
-    file, every file in the binding's bundle directory (component content, never a
-    composition digest standing in for it), the code the verification executes
-    (``verifier_code``), and the authority checkout's ``origin/main``. Any
+    It names the mode, the verifier callable, the binding file, every file in the binding's
+    bundle directory (component content, never a composition digest standing in for it), the
+    code the verification executes (``verifier_code``, including the file that defines the
+    verifier callable itself), and the authority checkout's ``origin/main``. Any
     unreadable input yields None, and None is never reused.
     """
     revision = _authority_main(authority_root)
@@ -153,11 +153,10 @@ def reuse_key(
             "schema": REUSE_KEY_SCHEMA,
             "mode": mode,
             "verify": _callable_name(verify),
-            "verify_source": callable_source,
             "authority_revision": revision,
             "binding": {_repo_rel(binding): pm._digest(binding)},
             "bundle": {_repo_rel(p): pm._digest(p) for p in files},
-            "verifier_code": code_digests,
+            "verifier_code": {**code_digests, **callable_source},
         }
     except (OSError, KeyError, TypeError, AttributeError, yaml.YAMLError):
         return None
@@ -290,13 +289,19 @@ class PersistentVerdictStore:
         path = self.directory / ".seal-key"
         try:
             self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-            try:
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            except FileExistsError:
-                pass
-            else:
+            if not path.exists():
+                # Written whole to a private temp file, then linked into place: concurrent
+                # verifiers never read a half-written key, and the first link wins.
+                tmp = self.directory / f".seal-key.{secrets.token_hex(8)}.tmp"
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 with os.fdopen(fd, "w", encoding="ascii") as handle:
                     handle.write(secrets.token_hex(32))
+                try:
+                    os.link(tmp, path)
+                except FileExistsError:
+                    pass
+                finally:
+                    tmp.unlink(missing_ok=True)
             secret = path.read_text(encoding="ascii").strip()
         except OSError:
             return None
