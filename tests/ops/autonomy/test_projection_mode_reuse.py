@@ -757,10 +757,13 @@ def test_6_verifiers_run_concurrently(
 
 
 def test_6_an_edited_in_process_verifier_verifies_again(
-    repo: Path, authority: Path, tmp_path: Path
+    repo: Path, authority: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # A mode may supply its own in-process verifier (auditor_mode.verify); the declared
     # verifier directories do not cover it, so its defining source is part of the key.
+    # No cached bytecode: an edit within the same second and size would otherwise reload
+    # the stale .pyc and run the old verifier.
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
     module_path = tmp_path / "mode_verifier.py"
     calls: list[str] = []
 
@@ -782,9 +785,9 @@ def test_6_an_edited_in_process_verifier_verifies_again(
     again = reuse.PersistentVerdictStore(tmp_path / "store")
     assert again.wrap(load())(binding(repo), authority)["reason"] == "v1"
     assert again.tally() == {"reused": 1}
-    module_path.write_text(body % "v2")
+    module_path.write_text(body % "version-2")
     edited = reuse.PersistentVerdictStore(tmp_path / "store")
-    assert edited.wrap(load())(binding(repo), authority)["reason"] == "v2"
+    assert edited.wrap(load())(binding(repo), authority)["reason"] == "version-2"
     assert edited.tally() == {"cold": 1}
     assert calls == ["x", "x"]
 
