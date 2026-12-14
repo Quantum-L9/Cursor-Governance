@@ -17,9 +17,9 @@ FORBIDDEN = (
 
 def main(profile: Path | None = None) -> int:
     target = PROFILE if profile is None else profile
-    text = target.read_text(encoding="utf-8")
+    text = target.read_text(encoding="utf-8") if target.is_file() else ""
     header = "\n".join(text.splitlines()[:6])
-    errors = [token for token in FORBIDDEN if token in header or token in text.splitlines()[0]]
+    errors = [f"forbidden SSOT claim {token!r}" for token in FORBIDDEN if token in text]
     if "local operating binding" not in header:
         errors.append("header must name the local operating binding")
     if "Quantum-L9/.github" not in header:

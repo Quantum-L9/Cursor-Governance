@@ -34,3 +34,22 @@ class SurfaceProfileAuthorityTests(unittest.TestCase):
             self.assertEqual(checker.main(copied), 1)
         after = hashlib.sha256(checker.PROFILE.read_bytes()).hexdigest()
         self.assertEqual(before, after)
+
+    def test_ssot_claim_below_the_header_fails(self) -> None:
+        original = checker.PROFILE.read_text(encoding="utf-8")
+        self.assertIn("Local operating binding: `ops/autonomy/surface_profile.yaml`", original)
+        reverted = original.replace(
+            "Local operating binding: `ops/autonomy/surface_profile.yaml`",
+            "Profile SSOT: `ops/autonomy/surface_profile.yaml`",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            copied = Path(tmp) / "surface_profile.yaml"
+            copied.write_text(reverted, encoding="utf-8")
+            self.assertEqual(checker.main(copied), 1)
+
+    def test_empty_and_missing_profiles_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = Path(tmp) / "surface_profile.yaml"
+            empty.write_text("", encoding="utf-8")
+            self.assertEqual(checker.main(empty), 1)
+            self.assertEqual(checker.main(Path(tmp) / "absent.yaml"), 1)
