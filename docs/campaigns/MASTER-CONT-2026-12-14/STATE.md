@@ -130,6 +130,9 @@ P2 Meta+Topology+CI:
   5. Topology `change-impact` for the canary.
   6. Observability and Topology execution ingest (no consumer).
 
+- 19:25Z Founder scope addition "CEG Numerical Intelligence Activation": Lane N coding agent `session_013kCcgLqZY6PSEFwDpN1nqG` reports directly to the master. It has exclusive write on Cognitive.Engine.Graphs and starts read-only at N0; there is no CEG CTO. At commissioning, CEG main was `8eaa4847` and its only open PRs were Dependabot #738/#767/#768. Spec: `lanes/LANE-N-CEG.md`. The research handoff and the MC-A56 archive are under `research/`. N1/N2 run only after N0 names a consumer; otherwise the lane stands down with its evidence.
+- 19:20Z: Core #621 MERGED at `79063a6e` (squash `a96f998d`). Template #128 MERGED at `8dcc6bf6` (`ee9eea21`). The CG auditor (Founder: CG PRs are high blast radius) is blocked until the Founder types `/lcto`, because its commission check needs that record.
+
 ### Founder scope amendment: Activation and Operational Leverage (2026-12-15T19:15Z)
 
 The Founder approved WP1–WP7 inside the existing campaigns. Each WP stays open until its outcome is demonstrated (consumed), or until it is explicitly blocked.
