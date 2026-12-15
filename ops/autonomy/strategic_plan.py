@@ -90,6 +90,11 @@ def _check_value(where: str, value: Any, spec: dict[str, Any], findings: list[st
         if len(value) < spec.get("min_items", 0):
             findings.append(f"{where}: needs at least {spec['min_items']} item(s)")
         items = spec.get("items") or {}
+        if items.get("type") != "object" or "fields" not in items:
+            # Only object items with declared fields are understood; anything else in the
+            # projected schema fails closed rather than passing unexamined.
+            findings.append(f"{where}: item schema {items.get('type')!r} is not understood")
+            return
         for index, item in enumerate(value):
             _check_record(f"{where}[{index}]", item, items, findings)
     elif kind is not None and kind not in {

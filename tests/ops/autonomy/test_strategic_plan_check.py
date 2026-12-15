@@ -170,6 +170,16 @@ def test_cli_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
     capsys.readouterr()
 
 
+@pytest.mark.parametrize("item_type", ["mystery", None])
+def test_unsupported_array_item_schema_fails_closed(item_type: str | None) -> None:
+    """Codex #2147: an array item type the checker does not understand never passes."""
+    schema = copy.deepcopy(GRAPH)
+    schema["properties"]["nodes"]["items"]["type"] = item_type
+    verdict = strategic_plan.check_graph(revision(), schema, CANDIDATE)
+    assert verdict["status"] == "REJECTED"
+    assert "item schema" in " ".join(verdict["findings"])
+
+
 def test_unreadable_projection_is_unresolved_not_valid(tmp_path: Path) -> None:
     with pytest.raises(strategic_plan.ProjectionUnreadable):
         strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA, root=tmp_path)
