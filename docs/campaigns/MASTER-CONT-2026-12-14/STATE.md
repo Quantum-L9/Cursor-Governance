@@ -149,6 +149,15 @@ The Founder approved WP1–WP7 inside the existing campaigns. Each WP stays open
 
 Ledger MC-A251–MC-A257. Capacity shortage: A-core (single Core writer) is serialized across #621, #620, WP1 and WP2. Relief: cognitive-runtime enrollment and the census moved to the idle Deploy agent.
 
+### 2026-12-15 19:40Z progress (EST 2:40 PM)
+
+- MERGED: l9-repo-template#126 (head `58f4311d` → `d32f0bde`); Constellation.Gate#134 L5b delegation-chain binding (`f2806bc1` → `6a2a4741`); l9-ci-core#620 binding engine (`ad5dc477` → `368a3337`); l9-constellation-topology#155 TOPO-FMT with #156 folded in (`48eeddc3` → `dbfd1c3d`, true merge so #157/#158 keep ancestry). Each verified at its live head (CI, mergeable_state clean, 0 unresolved threads) before `stack_safe_merge.py --run`.
+- Founder cancelled-by-instruction: Memory Publish run 47211002354 (v3.4.3) → `cancelled` (Founder: "Cancel it").
+- CTO mode ACTIVE in this session (Founder typed `/lcto`, event `04e0bcfa-4a64-8abb-a23a-30ce3bf5d77b`). CG auditor commissioned: `session_013kCcgLRwDcCZkhumfhKaaH` (MC-A261), scope CG #2125, #2135→#2134→#2128, #2136 and every new campaign CG PR. Founder directive overrides MC-A220 for CG PRs only.
+- Lane N (CEG) STOOD DOWN (MC-A260): the Founder corrected the scope — the Mathematical Intelligence campaign is a two-lane job (Compiler I0 + Founder-controlled Foundation candidate). `lanes/LANE-N-CEG.md` is retained as the record of the withdrawn commission; no CEG write occurred.
+- MI-ACTIVATION adopted (Founder 2026-12-15). WP0 census: Foundation main `56e0bb25` unchanged since research (admitted v3.60.0, merge `a30491ef`; no LawIR schema; no LocalSATBinding registered; reasoning_plane_rule unchanged); State `54d9eead` and Conformance `58215d23` unchanged, fixture blob `ac3dd323` unchanged, no held PR touches the law/fixture/port files; Conformance accepts fixture-ir v1 only (v2 behind HELD #25). Compiler census pending. Packet and research: `research/`.
+- Ledger MC-A260..MC-A266.
+
 ### Founder-reserved queue
 
 1. ADR-111 grants: connect the L9-Memory connector on this account, derive its OAuth subject, make the two Infisical edits, then say "GRANTS SAVED". Then approve production for the single redeploy (Deploy #134).
@@ -158,13 +167,13 @@ Ledger MC-A251–MC-A257. Capacity shortage: A-core (single Core writer) is seri
 5. Dependabot secret `GH_TOKEN` for CG #2131/#2132: minimal read-only access to the private repositories those jobs clone (l9-state, and the memory source).
 6. Whether to unpark #2133 (D3 cancellation fix) and to staff #2125.
 7. Single-repo GitHub App install for Memory release tags, when the Memory lane's PR is ready.
-8. Stale Memory Publish run 47211002354 (v3.4.3, waiting since 2026-12-03): cancel it, or let the master cancel it. Auto mode blocked the master.
+8. DONE 19:38Z: stale Memory Publish run 47211002354 cancelled on the Founder's instruction.
 9. P1 deploy prerequisites for the State witness: F2 `node-image/` approval, release identity for State #31, and the C1 host, MongoDB, secrets and two principals.
 
 ### Known gaps
 
 - This account has no L9-Memory connector, so H01–H15 and M01–M17 cannot be read back, and agent-lane writes and `MEMORY_SNAPSHOT` writes fail. Continuity rests on this folder and the registry issues.
-- No auditor sessions (MC-A220).
+- Auditor: CG PRs only (`session_013kCcgLRwDcCZkhumfhKaaH`); other repositories keep MC-A220 (no auditor).
 
 ### Resumption
 
