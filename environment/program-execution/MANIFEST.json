@@ -1855,43 +1855,43 @@
     },
     {
       "path": "peer_execution/autonomy/tests/test_authority_semantics.py",
-      "sha256": "efacf9cd0e7805bef4a34af2ebf373b9dcd355f44273fcc4c4f5f50f5ce07e78"
+      "sha256": "7eff04cf7ffdeb83ab77626bbe03c6ad8dc7a9cc559c19db2c297076ab1d37de"
     },
     {
       "path": "peer_execution/autonomy/tests/test_bootstrap.py",
-      "sha256": "5ba6c5d96c01bba0eb8552b23dfcc6546fbf812c7a06671ad108ae896193541d"
+      "sha256": "9fa997dea725bebe45120889fcb4eddd3caacb6ee4203606a714b4c7d30b7067"
     },
     {
       "path": "peer_execution/autonomy/tests/test_claim_lease.py",
-      "sha256": "895187d908fb5feee7d2405a49c1ed14fce8909b8217e790e3f439dc43c9e237"
+      "sha256": "5fce475206d6cd248d3ccf409f75241013f0a86501c1a440e7019c07604f0012"
     },
     {
       "path": "peer_execution/autonomy/tests/test_cli.py",
-      "sha256": "10e9612cc2fba636abde1813e4f5467dcf69fa53e487e09d8590a8e6e7301597"
+      "sha256": "60c3a12aff1ec03aa42d135cc4c70ad0918884fd4ca9b4fc2eb3157d58c98ecd"
     },
     {
       "path": "peer_execution/autonomy/tests/test_join_merge.py",
-      "sha256": "b8d9d2570beeeab4821d49d9e0b35eb758f17926c0c43a461d904cc5f1f650e4"
+      "sha256": "c296b40c1f65f20515592a4f23a8a15211d8ce44dab66b00d3ac1d8be4f9a545"
     },
     {
       "path": "peer_execution/autonomy/tests/test_scheduler.py",
-      "sha256": "d6044c2642686a94177af15879f5babc5595c07c4d98c16a435672fc3c4a4e32"
+      "sha256": "f74264b06e2726a52775b065d967a8e0351b0a52101ca7da45329813eba07cfd"
     },
     {
       "path": "peer_execution/autonomy/tests/test_state_dir.py",
-      "sha256": "3f7105392b223b44524653d2626009e098517b82d2db56d3d9bf72875331d045"
+      "sha256": "3ab213a99574a9df0b246525fa444d4d6b52dadfcb1dc826c8b630883364f58e"
     },
     {
       "path": "peer_execution/autonomy/tests/test_state_store.py",
-      "sha256": "f3ba3b2474c0a1581f72b0a2af12dcbe710c82a3414d4fe9b9957adbe4ea2529"
+      "sha256": "702f90d11dac31424545eb40b8120f735160369ba014f1c0b1b6221fe1e35a9d"
     },
     {
       "path": "peer_execution/autonomy/tests/test_worker_lane.py",
-      "sha256": "40ede38cefec9d1580768dd29a1e7a8ac9de6ecb14256b33f6ad19451420524e"
+      "sha256": "2f63cc4deedfe0d43d20796922bb3935abda9ba6967dd2f9c9679b4f507615b4"
     },
     {
       "path": "peer_execution/autonomy/validate_autonomy.py",
-      "sha256": "544240a92baf0e050c80b1325cafd109345139444d4eeaf7e214870148de49eb"
+      "sha256": "9076fa6c19884f3962791b560c380201941684a11d04d1ae0af55c8853454137"
     },
     {
       "path": "peer_execution/autonomy/worker_lane.py",

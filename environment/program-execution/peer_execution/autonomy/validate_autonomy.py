@@ -147,13 +147,6 @@ def main() -> int:
         if result.returncode != 0:
             failures.append(f"Claude compatibility hook syntax failed: {result.stderr.strip()}")
     sys.path.insert(0, str(HERE.parent))
-    # The peer tests import this runtime as ``peer_execution.autonomy`` (the bare
-    # name ``autonomy`` is the repository-root package; CG-AUTONOMY-COLLISION).
-    # unittest discovery loads no pytest conftest, so bind the program-execution
-    # root here too: appended, never inserted, and only when absent.
-    program_execution = str(HERE.parents[1])
-    if program_execution not in sys.path:
-        sys.path.append(program_execution)
     suite = unittest.defaultTestLoader.discover(str(HERE / "tests"), pattern="test_*.py")
     test_result = unittest.TextTestRunner(verbosity=1).run(suite)
     if not test_result.wasSuccessful():

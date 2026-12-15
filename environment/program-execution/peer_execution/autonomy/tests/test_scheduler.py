@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+import sys
 import unittest
+from pathlib import Path
 
-from peer_execution.autonomy.models import (
+# unittest discovery (validate_autonomy.py) loads no pytest conftest: bind peer_execution here.
+_PROGRAM_EXECUTION = str(Path(__file__).resolve().parents[3])
+if _PROGRAM_EXECUTION not in sys.path:
+    sys.path.append(_PROGRAM_EXECUTION)
+
+from peer_execution.autonomy.models import (  # noqa: E402
     ActionRuntime,
     ActionSpec,
     ActionStatus,
@@ -10,7 +17,7 @@ from peer_execution.autonomy.models import (
     ConcurrencyBudget,
     ResourceLock,
 )
-from peer_execution.autonomy.scheduler import plan_ready_set
+from peer_execution.autonomy.scheduler import plan_ready_set  # noqa: E402
 
 
 class SchedulerTests(unittest.TestCase):

@@ -2,11 +2,17 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from peer_execution.autonomy.worker_lane import GitWorktreeLane
+# unittest discovery (validate_autonomy.py) loads no pytest conftest: bind peer_execution here.
+_PROGRAM_EXECUTION = str(Path(__file__).resolve().parents[3])
+if _PROGRAM_EXECUTION not in sys.path:
+    sys.path.append(_PROGRAM_EXECUTION)
+
+from peer_execution.autonomy.worker_lane import GitWorktreeLane  # noqa: E402
 
 
 @unittest.skipUnless(shutil.which("git"), "git is required")

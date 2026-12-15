@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
-from peer_execution.autonomy.claim_lease import LeaseConflict, LeaseStore
+# unittest discovery (validate_autonomy.py) loads no pytest conftest: bind peer_execution here.
+_PROGRAM_EXECUTION = str(Path(__file__).resolve().parents[3])
+if _PROGRAM_EXECUTION not in sys.path:
+    sys.path.append(_PROGRAM_EXECUTION)
+
+from peer_execution.autonomy.claim_lease import LeaseConflict, LeaseStore  # noqa: E402
 
 
 class LeaseStoreTests(unittest.TestCase):
