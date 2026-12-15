@@ -130,6 +130,22 @@ P2 Meta+Topology+CI:
   5. Topology `change-impact` for the canary.
   6. Observability and Topology execution ingest (no consumer).
 
+### Founder scope amendment: Activation and Operational Leverage (2026-12-15T19:15Z)
+
+The Founder approved WP1–WP7 inside the existing campaigns. Each WP stays open until its outcome is demonstrated (consumed), or until it is explicitly blocked.
+
+| WP | Campaign | Accountable | Agent | Immediate action | Dependency | Acceptance witness |
+|---|---|---|---|---|---|---|
+| WP1 scanner compatibility | CI-CONVERGENCE | CI CTO | A-core (+B-sdk #207 evidence) | Verify the stale rule-id diagnosis in Core `constellation-node-rules.json` | #621, #620 ahead in A-core's queue | Hosted Gate release scan passes on the corrected qualified Core |
+| WP2 binding convergence | CI-CONVERGENCE | CI CTO | A-core; ca-builder-1 (binding-schedule.yml, release-schedule.yml, Gate); L7-STATE; Memory builder; Deploy (cognitive-runtime, census) | Core #620 ready; promotion-trigger check | A Core promotion that produces the qualified revision | Automatic run → engine PR → adoption → idempotent replay |
+| WP3 Intelligence→LSP | CI-CONVERGENCE | CI CTO | New builder (being commissioned) | Fix publish-defense-pack (run 48408146939 failed) | Reserved signing and publication go to the Founder | Real editor diagnostic with provenance |
+| WP4 PR-path evidence | CI-CONVERGENCE | CI CTO | B-sdk after W1; Core leg A-core | Wire Core receipt → SDK → Harness → Assurance on the PR path | W1 evidence; M130 seam brief (master) | Shadow PR-path verdict, revision-bound |
+| WP5 #2125 evidence reuse | MASTER-CONT | Master | WP5 builder `session_013kCcgKyoMXkHhFVTLt8d56` | Fix the 3 audit findings; cold vs warm comparison | Founder CG merge | Measured warm saving; no stale or unauthorized success |
+| WP6 Meta+Topology | meta-topo-mem-act | Memory CTO | Meta+Topology builder `session_013kCcgM596vsj8QXWeAwjxS` | Requalify #155 at `48eeddc3` | Core canary leg (CI CTO) | Shadow graph selection vs the static canary on real changes |
+| WP7 Memory release autonomy | meta-topo-mem-act | Memory CTO | Memory builder | #366 after MEM-ACT; operator packet | Operator App, environment and ruleset | Main-bound tag and publish without a recurring manual approval |
+
+Ledger MC-A251–MC-A257. Capacity shortage: A-core (single Core writer) is serialized across #621, #620, WP1 and WP2. Relief: cognitive-runtime enrollment and the census moved to the idle Deploy agent.
+
 ### Founder-reserved queue
 
 1. ADR-111 grants: connect the L9-Memory connector on this account, derive its OAuth subject, make the two Infisical edits, then say "GRANTS SAVED". Then approve production for the single redeploy (Deploy #134).
