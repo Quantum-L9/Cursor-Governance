@@ -15,8 +15,20 @@ its ``semantic_digest`` form only. The projection does not declare which content
 binds, so its binding to the revision content stays ``UNVERIFIED`` and the verdict is never
 ``PASS`` (L9-UNKNOWN-001); it is ``STRUCTURE_VALID`` at best.
 
+Revision candidates (FP-1 S4a). ``candidate`` validates one
+``l9.strategic-plan-revision-candidate/v1`` against ``strategic_plan_revision_candidate_schema``
+from the same projection and, given ``--proposed-graph``, checks that graph with ``check`` and
+applies the candidate rules (same ``plan_ref``; the graph's predecessor binds the candidate's).
+Digest bindings stay ``UNVERIFIED``. ``admit`` always refuses: ``strategic_authority_ref`` does
+not itself prove authorization, admission is external to the candidate artifact, and no
+Strategic Authority grant source is declared (the grant is Founder-reserved). Nothing here
+writes a Plan revision or Memory.
+
 Usage: strategic_plan.py check --file REVISION.json
-Exit codes: 0 STRUCTURE_VALID, 1 REJECTED, 2 the projection itself is unreadable.
+       strategic_plan.py candidate --file CANDIDATE.json [--proposed-graph REVISION.json]
+       strategic_plan.py admit --file CANDIDATE.json
+Exit codes: 0 STRUCTURE_VALID, 1 REJECTED (admit: always REFUSED), 2 the projection itself is
+unreadable.
 """
 
 from __future__ import annotations
@@ -74,6 +86,8 @@ def _check_value(where: str, value: Any, spec: dict[str, Any], findings: list[st
         findings.append(f"{where}: must be a non-empty reference or string")
     elif kind == "string" and not isinstance(value, str):
         findings.append(f"{where}: must be a string")
+    elif kind == "object" and "fields" in spec:
+        _check_record(where, value, spec, findings)
     elif kind == "object" and not isinstance(value, dict):
         findings.append(f"{where}: must be an object")
     elif kind == "semantic_digest" and not (isinstance(value, str) and DIGEST.match(value)):
@@ -183,23 +197,115 @@ def _verdict(findings: list[str]) -> dict[str, Any]:
     }
 
 
+def check_candidate(
+    doc: Any,
+    candidate: dict[str, Any],
+    graph: dict[str, Any],
+    proposed_graph: Any = None,
+) -> dict[str, Any]:
+    """Judge *doc* as one revision candidate; with *proposed_graph*, apply the candidate rules.
+
+    Never admits. Rules come from the projected candidate schema (``candidate_rules``).
+    """
+    if not isinstance(doc, dict):
+        return _candidate_verdict(["candidate: must be a JSON object"])
+    findings: list[str] = []
+    properties = candidate["properties"]
+    for key in candidate.get("required", []):
+        if key not in doc:
+            findings.append(f"candidate: missing required {key!r}")
+    for key, value in doc.items():
+        if key not in properties:
+            findings.append(f"candidate: {key!r} is not a declared candidate field")
+            continue
+        _check_value(key, value, properties[key], findings)
+    if proposed_graph is not None and not findings:
+        rules = candidate.get("candidate_rules") or {}
+        graph_verdict = check_graph(proposed_graph, graph, candidate)
+        if rules.get("proposed_graph_must_conform_to_strategic_plan_graph_schema"):
+            findings += [f"proposed_graph: {item}" for item in graph_verdict["findings"]]
+        if not graph_verdict["findings"]:
+            if rules.get("proposed_graph_plan_ref_must_equal_candidate_plan_ref") and (
+                proposed_graph.get("plan_ref") != doc["plan_ref"]
+            ):
+                findings.append("proposed_graph: plan_ref differs from the candidate's")
+            if rules.get("proposed_graph_predecessor_must_bind_exact_predecessor") and (
+                proposed_graph.get("predecessor_revision_ref") != doc["predecessor"]["revision_ref"]
+            ):
+                findings.append("proposed_graph: predecessor_revision_ref differs from predecessor")
+            if proposed_graph.get("revision_ref") != doc["proposed_graph"]["ref"]:
+                findings.append("proposed_graph: revision_ref differs from proposed_graph.ref")
+    return _candidate_verdict(findings)
+
+
+def _candidate_verdict(findings: list[str]) -> dict[str, Any]:
+    return {
+        "schema": "l9.strategic-plan-candidate-check/v1",
+        "status": "REJECTED" if findings else "STRUCTURE_VALID",
+        "findings": findings,
+        "digest_bindings": "UNVERIFIED",
+        "authority_effect": "none_until_admitted",
+        "claim": (
+            "Structure and candidate rules only, against the bound projection. A candidate "
+            "never self-admits and this check admits nothing."
+        ),
+    }
+
+
+GRANT_UNRESOLVED = (
+    "GRANT_UNRESOLVED: strategic_authority_ref does not itself prove authorization and "
+    "admission is external to the candidate artifact (candidate schema semantic_rules); no "
+    "Strategic Authority grant source is declared to verify against. The grant is "
+    "Founder-reserved."
+)
+
+
+def admit_refusal() -> dict[str, Any]:
+    """``admit`` today: always refused. It writes nothing and emits no write arguments."""
+    return {
+        "schema": "l9.strategic-plan-admission/v1",
+        "status": "REFUSED",
+        "reason": GRANT_UNRESOLVED,
+    }
+
+
+def _read_json(path: Path, label: str) -> tuple[Any, list[str]]:
+    try:
+        return json.loads(path.read_text(encoding="utf-8")), []
+    except (OSError, ValueError) as exc:
+        return None, [f"{label}: unreadable ({exc.__class__.__name__})"]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="strategic_plan.py")
     sub = parser.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check", help="validate one Strategic Plan revision")
     check.add_argument("--file", type=Path, required=True)
+    cand = sub.add_parser("candidate", help="validate one Plan revision candidate")
+    cand.add_argument("--file", type=Path, required=True)
+    cand.add_argument("--proposed-graph", type=Path, default=None)
+    admit = sub.add_parser("admit", help="admission (refused until a grant source exists)")
+    admit.add_argument("--file", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.command == "admit":
+        print(json.dumps(admit_refusal(), indent=2, sort_keys=True))
+        return 1
     try:
         schema, candidate = load_schema(GRAPH_SCHEMA), load_schema(CANDIDATE_SCHEMA)
     except ProjectionUnreadable as exc:
         print(json.dumps({"status": "UNRESOLVED", "reason": str(exc)}, sort_keys=True))
         return 2
-    try:
-        doc = json.loads(args.file.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        verdict = _verdict([f"revision: unreadable ({exc.__class__.__name__})"])
+    if args.command == "check":
+        doc, errors = _read_json(args.file, "revision")
+        verdict = _verdict(errors) if errors else check_graph(doc, schema, candidate)
     else:
-        verdict = check_graph(doc, schema, candidate)
+        doc, errors = _read_json(args.file, "candidate")
+        graph = None
+        if args.proposed_graph is not None and not errors:
+            graph, errors = _read_json(args.proposed_graph, "proposed_graph")
+        verdict = (
+            _candidate_verdict(errors) if errors else check_candidate(doc, candidate, schema, graph)
+        )
     print(json.dumps(verdict, indent=2, sort_keys=True))
     return 0 if verdict["status"] == "STRUCTURE_VALID" else 1
 
