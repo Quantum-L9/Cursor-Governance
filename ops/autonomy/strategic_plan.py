@@ -202,11 +202,16 @@ def _verdict(findings: list[str]) -> dict[str, Any]:
     }
 
 
+#: ``check_candidate`` was given no proposed graph. Distinct from a graph that is JSON ``null``,
+#: which is a supplied, malformed graph and must be judged (and rejected), not skipped.
+OMITTED: Any = object()
+
+
 def check_candidate(
     doc: Any,
     candidate: dict[str, Any],
     graph: dict[str, Any],
-    proposed_graph: Any = None,
+    proposed_graph: Any = OMITTED,
 ) -> dict[str, Any]:
     """Judge *doc* as one revision candidate; with *proposed_graph*, apply the candidate rules.
 
@@ -224,7 +229,7 @@ def check_candidate(
             findings.append(f"candidate: {key!r} is not a declared candidate field")
             continue
         _check_value(key, value, properties[key], findings)
-    if proposed_graph is not None and not findings:
+    if proposed_graph is not OMITTED and not findings:
         rules = candidate.get("candidate_rules") or {}
         graph_verdict = check_graph(proposed_graph, graph, candidate)
         if rules.get("proposed_graph_must_conform_to_strategic_plan_graph_schema"):
@@ -305,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
         verdict = _verdict(errors) if errors else check_graph(doc, schema, candidate)
     else:
         doc, errors = _read_json(args.file, "candidate")
-        graph = None
+        graph = OMITTED
         if args.proposed_graph is not None and not errors:
             graph, errors = _read_json(args.proposed_graph, "proposed_graph")
         verdict = (

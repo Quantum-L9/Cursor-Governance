@@ -61,7 +61,7 @@ def candidate() -> dict[str, Any]:
     }
 
 
-def judge(doc: Any, graph: Any = None) -> dict[str, Any]:
+def judge(doc: Any, graph: Any = strategic_plan.OMITTED) -> dict[str, Any]:
     return strategic_plan.check_candidate(doc, CANDIDATE, GRAPH, graph)
 
 
@@ -137,3 +137,21 @@ def test_candidate_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
         strategic_plan.main(["candidate", "--file", str(cand), "--proposed-graph", str(graph)]) == 1
     )
     capsys.readouterr()
+
+
+def test_a_supplied_null_proposed_graph_is_judged_not_skipped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Codex #2148: JSON null as --proposed-graph is a malformed graph, never 'no graph'."""
+    assert judge(candidate(), None)["status"] == "REJECTED"
+    cand = tmp_path / "c.json"
+    cand.write_text(json.dumps(candidate()), "utf-8")
+    graph = tmp_path / "null.json"
+    graph.write_text("null", "utf-8")
+    argv = ["candidate", "--file", str(cand), "--proposed-graph", str(graph)]
+    assert strategic_plan.main(argv) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "REJECTED"
+
+
+def test_an_omitted_proposed_graph_checks_the_candidate_alone() -> None:
+    assert judge(candidate())["status"] == "STRUCTURE_VALID"
