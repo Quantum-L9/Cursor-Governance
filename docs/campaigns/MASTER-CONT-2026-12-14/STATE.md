@@ -73,6 +73,16 @@ Confirmed absent from GitHub, so they must be rebuilt: deploy `82690b7`, D3 `can
 
 - 18:50Z Founder-supplied PR audit (PARTIAL; CG #2120/#2125/#2128/#2129/#2131-#2135). MC-A235: the Memory findings go to the Memory CTO as one lane, in order F-MEM-2 #2135 convergence (unattended auth, provenance-carrier check, rollback markers) → F-MEM-3 #2134 requalify; F-MEM-1 #2128 namespace/provenance routing runs in parallel. F-MEM-1 supersedes the test-only A2 ruling; the master confirmed its first half at the #2128 head (`ingest_memory_candidate.py:45-112`). Logged as session debt, no lane: #2133 cancellation antecedent (D3, parked), #2125 warm-evidence qualification, #2120 `sdk_policy` strength (held), #2131/#2132 Dependabot jobs NOT_RUN for lack of `GH_TOKEN`.
 
+- 19:05Z: Gate #132 MERGED at `7bfa7a45` (squash `a0b9d322`; R8 exact principal binding, reviewed at source). Template #124 MERGED at `c6a65f25` (`90e4a9aa`). L7-STATE `session_013kCcgP4w1dXsqouU81sHmX` and L8-SCE `session_013kCcgKechF1v7x1WeSZDgn` are commissioned under the CA CTO.
+  - Founder post-checkpoint steering went out as MC-A245 to MC-A248:
+    - State: break the #31 release-enrollment circularity without lifting the hold; produce the F2 packet and the R1–R14 deployment and qualification packet; make Gate runtime deployment explicit on the critical path.
+    - SCE: refocus on the capability-delta assessment.
+    - W1: the corrected Core must be shown in the re-run receipt; #207 is treated as evidence; M130 is reconciled against the approved seams.
+    - W2: Topology #156 into #155's branch, then requalify #155. A dedicated Meta+Topology builder is proposed but not commissioned.
+    - Deploy agent: read-only collection of the State operator-side facts.
+  - l9-wip node-l9-state payload refresh is not granted; it goes to the Founder. The delegation-chain follow-up (option b) is approved.
+  - Publication of this folder is paused at the Founder's instruction; commits stay local.
+
 ### Checkpoint 2026-12-15T19:00Z (Founder Message 6: reconciliation and steering)
 
 Census:
