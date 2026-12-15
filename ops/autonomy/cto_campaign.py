@@ -1221,13 +1221,24 @@ def _seen_notices(workspace: Path) -> list[str]:
     return [str(k) for k in seen] if isinstance(seen, list) else []
 
 
+#: FP-4 (MC-A332): the shared intelligence every check-in reads first. The index is
+#: docs/progress-reports/intelligence-index.json in the governance clone; `latest`
+#: prints the newest Executive Intelligence Brief entries and their finding ids.
+INTEL_SCRIPT = "$HOME/.cursor-governance/ops/scripts/intelligence_index.py"
+CHECKIN_PREFIX = "CTO check-in: read the shared intelligence with "
+CHECKIN_TICK = ", then run "
+
+
 def checkin_text(workspace: Path) -> str:
     py = "$HOME/.cursor-governance/.venv/bin/python"
     script = "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py"
     # --workspace is a top-level option, so it precedes the subcommand. The tick
     # parser also accepts it after `tick`, for check-ins scheduled before this order.
     ws = shlex.quote(str(workspace))
-    return f'CTO check-in: run "{py}" "{script}" --workspace {ws} tick and act on its delta.'
+    return (
+        f'{CHECKIN_PREFIX}"{py}" "{INTEL_SCRIPT}" latest'
+        f'{CHECKIN_TICK}"{py}" "{script}" --workspace {ws} tick and act on its delta.'
+    )
 
 
 # --------------------------------------------------------------------------

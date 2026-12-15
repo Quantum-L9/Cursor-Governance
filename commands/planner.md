@@ -52,7 +52,11 @@ Authority.
 Once ACTIVE, open with one compact executive view: the mission root, at most three protected
 attention items with their reason, then the independent parallel lanes, the blocked or
 waiting items (owner and wake trigger), and the evidence that changed since the last session
-(with its affected closure). Classify new work as `ADVANCE`, `PARK` or `ESCALATE` (mode-local
+(with its affected closure). Read the shared intelligence first:
+`"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/scripts/intelligence_index.py" latest`
+prints the newest Executive Intelligence Brief entries from
+`docs/progress-reports/intelligence-index.json` with their finding ids; cite a finding by its id
+and the entry's `path@blob_sha`. It is evidence, never authority. Classify new work as `ADVANCE`, `PARK` or `ESCALATE` (mode-local
 labels, not Plan node types). Retrieve the Plan through the authorized Memory connector; when
 graph intelligence reports disabled, use search, hydrate and get only and say so.
 
