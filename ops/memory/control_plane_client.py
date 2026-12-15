@@ -84,6 +84,13 @@ DISTILL_CLI_OPTIONS = frozenset({"--group-id", "--repository", "--dry-run"})
 RECORDED_AFTER_OPTION = "--recorded-after"
 _RECORDED_AFTER_REFUSED: set[str] = set()
 
+#: ``write --repository`` (ADR-111 ``provenance.repository``) exists from memory 3.4.10;
+#: 3.4.8's ``write`` parser has none and refuses it with exit 2. The local carrier sends
+#: it, so a 3.4.10 store records the candidate's repository (MC-A273), and learns once per
+#: process and CLI when the bound parser refuses it, the same way ``search`` does above.
+WRITE_REPOSITORY_OPTION = "--repository"
+_WRITE_REPOSITORY_REFUSED: set[str] = set()
+
 # Provider transport variables a stale machine environment may still carry.
 # Assembled from parts on purpose: the boundary never spells the provider
 # vocabulary, and the secret-isolation suite asserts exactly that.
@@ -1296,7 +1303,14 @@ class MemoryControlPlaneClient:
             argv += ["--source-id", source_id]
         if dry_run:
             argv.append("--dry-run")
-        raw = self._invoke(argv, cwd=workspace)
+        cli = str(self.binding.memory_cli)
+        selector: list[str] = []
+        if resolved_repository and cli not in _WRITE_REPOSITORY_REFUSED:
+            selector = [WRITE_REPOSITORY_OPTION, resolved_repository]
+        raw = self._invoke(argv + selector, cwd=workspace)
+        if selector and _refused_option(raw, WRITE_REPOSITORY_OPTION):
+            _WRITE_REPOSITORY_REFUSED.add(cli)
+            raw = self._invoke(argv, cwd=workspace)
         namespaces = (namespace,)
         if raw.payload is None:
             return self._outcome("write", self._classify_failure(raw), raw, namespaces=namespaces)
