@@ -71,13 +71,17 @@ Confirmed absent from GitHub, so they must be rebuilt: deploy `82690b7`, D3 `can
 
 - 18:40Z check-in: Deploy #135 MERGED at `dc601ac0` (squash `5735362b`). Deploy #130 CLOSED as superseded by #131: its tree equals main, so merging would only add an empty commit. MC-A234: keep #134 current with main and keep it HELD. #122 (Dependabot hcloud bump) diagnosed: the base is stale, and a plan/apply is Founder-reserved. Core #588 is mergeable but has no qualified ready line from the CI CTO, so it is not merged.
 
+- 18:50Z Founder-supplied PR audit (PARTIAL; CG #2120/#2125/#2128/#2129/#2131-#2135). MC-A235: the Memory findings go to the Memory CTO as one lane, in order F-MEM-2 #2135 convergence (unattended auth, provenance-carrier check, rollback markers) → F-MEM-3 #2134 requalify; F-MEM-1 #2128 namespace/provenance routing runs in parallel. F-MEM-1 supersedes the test-only A2 ruling; the master confirmed its first half at the #2128 head (`ingest_memory_candidate.py:45-112`). Logged as session debt, no lane: #2133 cancellation antecedent (D3, parked), #2125 warm-evidence qualification, #2120 `sdk_policy` strength (held), #2131/#2132 Dependabot jobs NOT_RUN for lack of `GH_TOKEN`.
+
 ### Founder-reserved queue
 
 1. ADR-111 grants: connect the L9-Memory connector on this account, derive its OAuth subject, make the two Infisical edits, then say "GRANTS SAVED". Then approve production for the single redeploy (Deploy #134).
 2. Cursor-Governance merges, in order: #2135 (into its base) → #2134 (after its Analyze check is green at the new head) → #2128 (after A2 and the grants).
 3. When the CI CTO's evidence arrives: the SDK `tests/` scope ruling (MC-A222), but only if the ruling changes the security policy class.
 4. Deploy #122 (OpenTofu hcloud 1.70.2 → 1.71.0): refresh its base and decide on a reviewed plan before it lands.
-5. Single-repo GitHub App install for Memory release tags, when the Memory lane's PR is ready.
+5. Dependabot secret `GH_TOKEN` for CG #2131/#2132: minimal read-only access to the private repositories those jobs clone (l9-state, and the memory source).
+6. Whether to unpark #2133 (D3 cancellation fix) and to staff #2125.
+7. Single-repo GitHub App install for Memory release tags, when the Memory lane's PR is ready.
 
 ### Known gaps
 
