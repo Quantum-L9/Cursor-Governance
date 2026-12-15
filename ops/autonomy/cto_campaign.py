@@ -3128,13 +3128,21 @@ def _now_operator() -> str:
 
 def _packet_state(
     workspace: Path, state_dir_override: Path | None
-) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], list[str]]:
-    """Campaign, decisions, sends, tick observations and SOURCES lines for one packet.
+) -> tuple[
+    dict[str, Any],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    dict[str, Any],
+    list[str],
+    dict[str, Any] | None,
+]:
+    """Campaign, decisions, sends, tick observations, SOURCES lines and train for one packet.
 
     With *state_dir_override* the state is read from an exported folder (a committed
-    copy of campaign.json, decisions.json and, when present, sends.json and
-    tick-snapshot.json), so a successor can rebuild the packet from committed state
-    alone. Each file read is named with its sha256; a file not present says so.
+    copy of campaign.json, decisions.json and, when present, sends.json,
+    tick-snapshot.json and train.json), so a successor can rebuild the packet from
+    committed state alone. Each file read is named with its sha256; a file not present
+    says so.
     """
     folder = state_dir_override if state_dir_override is not None else state_dir(workspace)
     sources: list[str] = []
@@ -3165,7 +3173,20 @@ def _packet_state(
     observations: dict[str, Any] = {}
     if isinstance(snap, dict) and isinstance(snap.get("observations"), dict):
         observations = snap["observations"]
-    return campaign, decisions, sends, observations, sources
+    if state_dir_override is not None:
+        train = read("train.json", False)
+        if train is not None and (
+            not isinstance(train, dict) or train.get("schema") != TRAIN_SCHEMA
+        ):
+            raise CampaignError(f"{folder / 'train.json'} is not a {TRAIN_SCHEMA} document")
+    else:
+        train, train_path = load_train(workspace, campaign)
+        if train is None:
+            sources.append("  train.json absent")
+        else:
+            digest = hashlib.sha256(Path(train_path).read_bytes()).hexdigest()
+            sources.append(f"  train.json sha256={digest}")
+    return campaign, decisions, sends, observations, sources, train
 
 
 def frontier_items(
@@ -3233,7 +3254,9 @@ def transfer_packet(
     """
     if not to_session.strip():
         raise CampaignError("--to names the receiving CTO session")
-    campaign, decisions, sends, observations, sources = _packet_state(workspace, state_dir_override)
+    campaign, decisions, sends, observations, sources, train = _packet_state(
+        workspace, state_dir_override
+    )
     default_repo = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
     out = [
         f"TRANSFER-PACKET campaign={campaign['campaign']} from={campaign['cto_session']} "
@@ -3340,11 +3363,13 @@ def transfer_packet(
             dependencies.append(f"  {key} base={base} stacked (merges after its base lands)")
         else:
             dependencies.append(f"  {key} base={base}")
-    train, _train_path = (
-        (None, "") if state_dir_override is not None else load_train(workspace, campaign)
-    )
     if train is not None:
-        order = [str(p.get("number")) for p in train.get("prs") or [] if isinstance(p, dict)]
+        # The executor runs train["order"] (cto_train.py), which may differ from prs order.
+        explicit = train.get("order")
+        if isinstance(explicit, list) and explicit:
+            order = [str(n) for n in explicit]
+        else:
+            order = [str(p.get("number")) for p in train.get("prs") or [] if isinstance(p, dict)]
         dependencies.append(f"  train {train.get('repo') or default_repo}: {' -> '.join(order)}")
     out.extend(dependencies or ["  (none recorded)"])
     out.append("FRONTIER:")

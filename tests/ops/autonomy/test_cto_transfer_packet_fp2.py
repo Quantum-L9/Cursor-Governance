@@ -244,6 +244,45 @@ def test_committed_export_rebuilds_the_same_packet(ws: Path, tmp_path_factory: A
         ), name
 
 
+def _train(ws: Path) -> None:
+    """A train whose execution order differs from its prs array order (cto_train.py)."""
+    cto_campaign.default_train_path(ws).write_text(
+        json.dumps(
+            {
+                "schema": cto_campaign.TRAIN_SCHEMA,
+                "repo": GH,
+                "prs": [{"number": 13}, {"number": 14}],
+                "order": [14, 13],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_train_dependency_follows_its_explicit_order(ws: Path) -> None:
+    """Codex P2 on #2144: the executor runs train["order"], not the prs array order."""
+    _train(ws)
+    packet = _packet(ws)
+    assert f"train {GH}: 14 -> 13" in cto_campaign.packet_section(packet, "DEPENDENCIES")
+    assert any(
+        line.startswith("train.json sha256=")
+        for line in cto_campaign.packet_section(packet, "SOURCES")
+    )
+
+
+def test_exported_train_survives_a_rebuild(ws: Path, tmp_path_factory: Any) -> None:
+    """Codex P2 on #2144: --state-dir must not silently drop an exported train."""
+    _train(ws)
+    export = tmp_path_factory.mktemp("export")
+    for name in ("campaign.json", "decisions.json", "tick-snapshot.json", "train.json"):
+        shutil.copy(cto_campaign.state_dir(ws) / name, export / name)
+    rebuilt = _packet(tmp_path_factory.mktemp("successor"), state_dir_override=export)
+    assert f"train {GH}: 14 -> 13" in cto_campaign.packet_section(rebuilt, "DEPENDENCIES")
+    (export / "train.json").unlink()
+    without = _packet(tmp_path_factory.mktemp("successor2"), state_dir_override=export)
+    assert "train.json absent" in cto_campaign.packet_section(without, "SOURCES")
+
+
 def test_export_without_a_campaign_is_refused(tmp_path: Path) -> None:
     with pytest.raises(cto_campaign.CampaignError, match="no campaign at"):
         _packet(tmp_path, state_dir_override=tmp_path)
