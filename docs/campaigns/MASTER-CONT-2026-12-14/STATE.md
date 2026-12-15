@@ -73,6 +73,53 @@ Confirmed absent from GitHub, so they must be rebuilt: deploy `82690b7`, D3 `can
 
 - 18:50Z Founder-supplied PR audit (PARTIAL; CG #2120/#2125/#2128/#2129/#2131-#2135). MC-A235: the Memory findings go to the Memory CTO as one lane, in order F-MEM-2 #2135 convergence (unattended auth, provenance-carrier check, rollback markers) → F-MEM-3 #2134 requalify; F-MEM-1 #2128 namespace/provenance routing runs in parallel. F-MEM-1 supersedes the test-only A2 ruling; the master confirmed its first half at the #2128 head (`ingest_memory_candidate.py:45-112`). Logged as session debt, no lane: #2133 cancellation antecedent (D3, parked), #2125 warm-evidence qualification, #2120 `sdk_policy` strength (held), #2131/#2132 Dependabot jobs NOT_RUN for lack of `GH_TOKEN`.
 
+### Checkpoint 2026-12-15T19:00Z (Founder Message 6: reconciliation and steering)
+
+Census:
+
+| Session | Role | Status | Next |
+|---|---|---|---|
+| `…KzHcrWRi98hifBgf6` | CI CTO | PRODUCTIVE | L6 Core #621, #620 requalify, witness W1 (MC-A242) |
+| `…PwfyYJkr7WoRL2RCB` | A-core | PRODUCTIVE | #621 CI; #620 live head `e1e6b227` not ready; SDK PR B |
+| `…MKK9WPHHvwc2MdRPQ` | B-sdk | TECHNICALLY BLOCKED (#206 stale MANIFEST.md), soon IDLE BUT AVAILABLE | republish #206, then W1 |
+| `…LoNKXHUVdc4N5vDzE` | CA CTO | PRODUCTIVE | commission L7-STATE and L8-SCE (MC-A241) |
+| `…LKuKxbgC4dMV2xAS9` | ca-builder-1 | PRODUCTIVE | template #124, #125 (#126 folded in), Gate #132 (R8); #133 HELD |
+| `…NL9XYYGMqHLiZe3DR` | Memory CTO | PRODUCTIVE | F-MEM-2/3/1 (MC-A235), Topology toolchain fix (MC-A240) |
+| `…MZWfT582NX2i3LN4n` | Memory builder | PRODUCTIVE | MEM-ACT before ADR111-HARNESS (unpublished) |
+| `…LNB1G6PFbkdiBAsY7` | Deploy | IDLE BUT AVAILABLE | #134 green at `6e6ae8a`, HELD for production approval; no MC-A237 reply |
+
+P1 Compiler→State:
+- SCE v0.22.1 (`2b50c319`) is pinned by State. In State CI, `birth-closure` and the generated suite (78 cases) run green on a scratch MongoDB 9.0 replica set (run 49586523160). Contract-level capability is demonstrated.
+- Next milestone: the D4-2 two-principal witness over Gate, on a deployed l9-state image, bound into `runtime-evidence@1`.
+- Critical path:
+  1. Gate R8 #132 (ca-builder-1).
+  2. R2 `node-image/` (Founder F2).
+  3. R4 release identity (#31 HELD).
+  4. R3/R14 image build in CI (operator Core dispatch).
+  5. R1/R5–R7/R10/R11 C1 host, MongoDB, secrets and principals (operator).
+  6. The witness, then R13.
+- The R12 grade chain (`.github` #416 → Conformance #26 → State #55) gates the grade only, not deploy.
+- No active agent on State or SCE. MC-A241 commissions L7-STATE and L8-SCE.
+- Stale pins:
+  - both repos pin `.github@88f6f96c` (365 behind);
+  - CG `ops/config/state-binding.json` pins `6e95a0a` vs State main `54d9eea` (CG change, Founder-reserved merge).
+
+P2 Meta+Topology+CI:
+- Meta v4.7.0 RMP → Topology works.
+- Ranked Topology fixes: toolchain lock → `meta_ref` v4.7.0 → ADR-108 predicates → Meta conformance re-bind (MC-A240).
+- Live today, nightly path only:
+  - Core receipt → SDK `project-tests` → Assurance/Harness shadow;
+  - Core nightly → Resolver → Intelligence ingress.
+- The PR path has no receipt consumer.
+- First witness: the CG #2136 receipt of run 49619495557 names Core as owner (`completeness.missing`, `selection: authoritative`). The Resolver does not read it (MC-A242, W1).
+- Ranked next:
+  1. Resolver receipt attribution.
+  2. Shadow evaluation on PR receipts.
+  3. One defense-pack release (none exists).
+  4. Corrective-outcome event.
+  5. Topology `change-impact` for the canary.
+  6. Observability and Topology execution ingest (no consumer).
+
 ### Founder-reserved queue
 
 1. ADR-111 grants: connect the L9-Memory connector on this account, derive its OAuth subject, make the two Infisical edits, then say "GRANTS SAVED". Then approve production for the single redeploy (Deploy #134).
@@ -82,6 +129,8 @@ Confirmed absent from GitHub, so they must be rebuilt: deploy `82690b7`, D3 `can
 5. Dependabot secret `GH_TOKEN` for CG #2131/#2132: minimal read-only access to the private repositories those jobs clone (l9-state, and the memory source).
 6. Whether to unpark #2133 (D3 cancellation fix) and to staff #2125.
 7. Single-repo GitHub App install for Memory release tags, when the Memory lane's PR is ready.
+8. Stale Memory Publish run 47211002354 (v3.4.3, waiting since 2026-12-03): cancel it, or let the master cancel it. Auto mode blocked the master.
+9. P1 deploy prerequisites for the State witness: F2 `node-image/` approval, release identity for State #31, and the C1 host, MongoDB, secrets and two principals.
 
 ### Known gaps
 
