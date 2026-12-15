@@ -41,8 +41,9 @@ if is_l9_isolate_workspace "$ROOT"; then
   exit 2
 fi
 bash "$ROOT/ops/scripts/ensure_gov_python.sh" "$ROOT"
-# A GitHub Actions pull_request run (Core's required `make test`) tests only the
-# PR's changed files. Unknown scope and L9_CI_FULL_SUITE=1 exit nonzero on a
+# A GitHub Actions pull_request run (Core's required `make test`) tests the bounded
+# test-fast selection plus the PR's changed files (MB-12, below). Unknown scope and
+# L9_CI_FULL_SUITE=1 exit nonzero on a
 # pull request; they never fall through to the full suite or --profile ci.
 # Every other event keeps the non-PR profile. See the helper.
 # shellcheck source=lib/ci_pr_scope.sh
@@ -69,6 +70,17 @@ if [[ "$scope_rc" -eq 0 ]]; then
     printf '%s\n' "$scope_paths" >"$scope_file"
   fi
   scope_args=(--changed-file "$scope_file")
+fi
+# MB-12 (MC-A324, option B): a pull_request `make test` is never narrower than the
+# bounded `make test-fast`. Core's required check runs test-fast on a default-branch
+# pull request, but its scope fail-safe escalates to `make test` when no test names a
+# changed file; the changed-file scope above then ran fewer tests than test-fast
+# (#2128: 1518 executed against test-fast's 15918, and a stale assertion went green).
+# The literal test-fast selection (Repo.mk repo-test-fast, BOUNDED by Core's expense
+# judge) runs first, then the changed-file scope adds whatever names the change.
+if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" && "$scope_rc" -eq 0 ]]; then
+  echo "[ci-scope] pull_request: the bounded test-fast selection runs first (MB-12)" >&2
+  make -C "$ROOT" --no-print-directory repo-test-fast
 fi
 # A scheduled or manually dispatched GitHub Actions run (Core's dispatched
 # nightly `make test`) is the unscoped full suite. --profile local runs it

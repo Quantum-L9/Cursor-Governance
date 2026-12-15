@@ -3,11 +3,12 @@
 # shellcheck shell=bash
 #
 # Its only caller is `make test` (Repo.mk repo-test -> pytest-suites ->
-# ops/scripts/run_pytest_suites.sh). No required check runs it: the required
-# "Analyze (central Core)" (org ruleset "L9 canonical CI required", org-ci.yml)
-# and Test Suite (.github/workflows/l9-lint-test.yml) both run the bounded
-# `make test-fast` (Repo.mk repo-test-fast, a literal path list) on
-# pull_request, merge_group and push.
+# ops/scripts/run_pytest_suites.sh). The required "Analyze (central Core)" (org
+# ruleset "L9 canonical CI required", org-ci.yml) runs the bounded `make test-fast`
+# (Repo.mk repo-test-fast, a literal path list), but its scope fail-safe escalates
+# to `make test` when no test names a changed file (seen on #2128, job
+# 152820861539). On a pull_request the caller therefore runs test-fast first and
+# this scope only adds to it (MB-12), so the escalation is never narrower.
 #
 # When `make test` runs in a pull_request job on a depth-1, token-free checkout
 # of github.sha, github.sha is the merge commit refs/pull/N/merge: parent 1 is
