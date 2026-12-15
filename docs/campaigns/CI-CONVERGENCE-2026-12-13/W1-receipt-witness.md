@@ -25,10 +25,26 @@ Against the expectation in the assignment:
   the subject to Cursor-Governance from the run metadata, and from the PR head
   rather than the tested merge revision. It records no owner, and its closed
   category set has no Core-tool-defect category. Classification
-  (`correlate-classify`) was **NOT RUN**, because the assignment covers
-  acquisition only. Which category the Resolver would assign is therefore
-  UNKNOWN. What the acquisition shows is that nothing in its output, and
+  (`correlate-classify`) was **NOT RUN**: it needs an SDK knowledge document
+  for the subject revision, and none exists to give it (hop e). Which category
+  the Resolver would assign is therefore UNKNOWN. What the acquisition shows is that nothing in its output, and
   nothing in its classification schema, can name Core as the owner.
+
+## Proof hops (MC-A246)
+
+Each hop is PROVEN only when it was observed here with the evidence named. The
+snapshot below was taken 2026-12-15T19:10Z. Core main was then
+`8d47161eb2cf64069270b9d2a00ce1f1eaee297a`.
+
+| Hop | Status | Evidence |
+|---|---|---|
+| a. Original failing receipt | **PROVEN** | Run 49619495557 attempt 1, artifact id 16917688761, receipt sha256 `080489db…6b1eb`. `core_sha` `26eefb366afb5391f254a967f65c99c68ade215f`; `workflow_blob` `6194019629e9be2aca5a6212c10409d0c7c9aeb2`; completeness expected 82, collected 81, missing 1 (`environment/program-execution/peer_execution/autonomy/tests/test_cli.py::CliTests::test_init_and_plan`), status `omitted`; verdict `result: fail`, `omission_gate: fails`. |
+| a′. Receipt binds its own workflow | **PROVEN** | `git rev-parse 26eefb366afb5391f254a967f65c99c68ade215f:.github/workflows/org-ci.yml` = `6194019629e9be2aca5a6212c10409d0c7c9aeb2`, equal to the receipt's `workflow_blob`. At that revision `org-ci.yml:214`, `:1725` and `:2294` read `CORE_SHA: ${{ github.workflow_sha }}`. |
+| b. Corrective revision (Core #621 merge) | **NOT PROVEN — pending** | Quantum-L9/l9-ci-core#621 ("fix(pr-test-scope): honour the root conftest's literal collect_ignore (CICV MC-A232, L6)") is not on Core main. Its head is `81ee2df9da527b8ef5bd9456e79dbc828cbdae31`; main is `8d47161e`. Observed over git (`refs/pull/621/head`); this session has no REST access to Core. |
+| c. Consumer pin and execution revision | **PARTIAL** | The red run executed Core `26eefb36` (receipt `core_sha`, workflow blob matched, a′). The check `git merge-base --is-ancestor <#621 merge> <core_sha>` cannot run until b exists. For the red run it is necessarily false, because #621 is not merged. |
+| d. Corrected receipt from the master's #2136 re-run | **NOT PROVEN — pending** | Not yet run. When it exists, record its run id, `core_sha` and `workflow_blob`, and run the hop c check against it. If its `core_sha` predates the #621 merge, the result is "unchanged revision — proves nothing". |
+| e. Resolver classification and correction owner | **NOT PROVEN** | Acquisition was run on the red run (section 2): subject bound to CG @ `8ac05793`, no owner field. Classification (`correlate-classify --evidence-bundle … --SDK-knowledge …`) was **not run**. It requires an `sdk-knowledge-document` for the subject revision, none exists, and the resolver states it "does not manufacture SDK snapshot, entity, contract, finding … identities" (README, "SDK authority boundary"). Building one by hand would fabricate the input. The schema has no correction-owner field (section 2). Acquisition on the corrected run is pending d. |
+| f. Verified outcome | **NOT PROVEN** | Requires b, c and d. Today the only verified fact is a red receipt for Core `26eefb36` that no consumer attributes to Core. |
 
 ## Subject
 
@@ -193,6 +209,24 @@ The master re-runs #2136 after #621 merges. Record:
 |---|---|---|---|---|---|---|
 | Red (this witness) | 49619495557 | 1 | `26eefb366afb5391f254a967f65c99c68ade215f` | fail | 82 / 81 | FAIL |
 | Green (after #621) | _pending_ | | | | | |
+
+For the green row, also record:
+
+- `git merge-base --is-ancestor <#621 merge sha> <core_sha>`, which must
+  succeed;
+- `git rev-parse <core_sha>:.github/workflows/org-ci.yml`, which must equal
+  the receipt's `workflow_blob`;
+- the Resolver `acquire-github-run` result for the new run.
+
+## Learning hops
+
+| Hop | Status | Evidence |
+|---|---|---|
+| Intelligence ingestion of this failure | **NOT PROVEN** | Not observed. No ingestion record, event id or store write for run 49619495557 was found or checked in this session. |
+| Downstream consumption of any such learning | **NOT PROVEN** | Not observed. |
+
+This document makes no claim that the failure, its cause or its correction
+was learned institutionally.
 
 ## Reproduction notes
 
