@@ -3102,6 +3102,7 @@ TRANSFER_SECTIONS = (
     "PRS",
     "AUDIT",
     "DECISIONS",
+    "AUTHORITY",
     "OBLIGATIONS",
     "DEPENDENCIES",
     "FRONTIER",
@@ -3300,6 +3301,13 @@ def transfer_packet(
             out.append(f"    ruling: {d['note']}")
     if not decisions:
         out.append("  (none recorded)")
+    out.append("AUTHORITY:")
+    in_force = [d for d in decisions if d.get("state") == "answered"]
+    out.extend(
+        f"  {d['id']} {_answer_text(d)}: {d.get('note') or 'NO RULING RECORDED'}" for d in in_force
+    )
+    if not in_force:
+        out.append("  (none recorded)")
     out.append("OBLIGATIONS:")
     obligations: list[str] = []
     obligations.extend(
@@ -3367,6 +3375,57 @@ def check_transfer_packet(text: str) -> list[str]:
         line.rstrip(":") for line in lines if line.endswith(":") and not line.startswith(" ")
     }
     gaps.extend(f"missing section {name}" for name in TRANSFER_SECTIONS if name not in present)
+    return gaps
+
+
+_LAST_TICK = re.compile(r"cadence (\d+) min; last_tick_at_utc (\S+?);")
+#: A tick older than this many cadences no longer describes the campaign.
+STALE_TICK_CADENCES = 2
+
+
+def packet_content_gaps(text: str, now: datetime | None = None) -> list[str]:
+    """Why a structurally complete packet still fails a successor; empty passes (FP-2).
+
+    Headers alone passed a packet whose PRs were never observed, whose audits were not
+    read, whose tick was hours old and whose rulings were absent. A successor cannot act
+    on such a packet, so each of those is a gap, and the CLI ``--check`` refuses it.
+    """
+    gaps = list(check_transfer_packet(text))
+    for name in ("LANES", "SCHEDULE", "MERGE BAR", "SOURCES", "FRONTIER"):
+        if name in TRANSFER_SECTIONS and not packet_section(text, name):
+            gaps.append(f"{name}: empty")
+    for line in packet_section(text, "PRS"):
+        if {"head=UNKNOWN", "state=UNKNOWN"} & set(line.split()):
+            gaps.append(f"PRS {line.split()[0]}: not observed (run `tick` before transfer)")
+    for line in packet_section(text, "AUDIT"):
+        if "UNKNOWN" in line:
+            gaps.append(f"AUDIT {line.split()[0]}: not read (build with --audit)")
+    for line in packet_section(text, "FRONTIER"):
+        if line.startswith("UNKNOWN") or "@UNKNOWN" in line:
+            gaps.append(f"FRONTIER: unresolved item: {line}")
+    for line in packet_section(text, "AUTHORITY"):
+        if line.endswith("NO RULING RECORDED"):
+            gaps.append(
+                f"AUTHORITY {line.split()[0]}: answered without the recorded ruling "
+                "(record the Founder's words with `decide answer --note`)"
+            )
+    schedule = " ".join(packet_section(text, "SCHEDULE"))
+    match = _LAST_TICK.search(schedule)
+    if not match or match.group(2) == "never":
+        gaps.append("SCHEDULE: no tick recorded")
+    else:
+        try:
+            ticked = datetime.fromisoformat(match.group(2).replace("Z", "+00:00"))
+        except ValueError:
+            gaps.append(f"SCHEDULE: unreadable last tick {match.group(2)}")
+        else:
+            limit = timedelta(minutes=int(match.group(1)) * STALE_TICK_CADENCES)
+            age = (now or datetime.now(UTC)) - ticked
+            if age > limit:
+                gaps.append(
+                    f"SCHEDULE: last tick {match.group(2)} is {int(age.total_seconds() // 60)} "
+                    f"min old (limit {int(limit.total_seconds() // 60)} min)"
+                )
     return gaps
 
 
@@ -4342,7 +4401,8 @@ def _run(args: argparse.Namespace) -> int:
                 received = args.check.read_text(encoding="utf-8")
             except OSError as exc:
                 raise CampaignError(f"cannot read packet {args.check}: {exc}") from exc
-            gaps = check_transfer_packet(received)
+            # FP-2: a packet is refused for its content, not only for missing headers.
+            gaps = packet_content_gaps(received)
             if json_out:
                 _emit({"complete": not gaps, "gaps": gaps})
             else:

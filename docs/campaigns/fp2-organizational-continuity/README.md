@@ -28,48 +28,95 @@ This document is evidence and procedure, not authority. The packet grants nothin
 | 4. Evidence and dependencies | Tick snapshot: head, state, mergeable_state, failing and pending required checks, base and default branch (`fetch_pull` `:960-986`, `observe` `:1089-1118`); audit comment at head (`audit_at_head`); train order (`load_train` `:907`) | PRS: head and state; AUDIT | mergeable_state, failing checks, base (stacking) and train order were absent. The committed MASTER-CONT export carries `campaign.json` and `decisions.json` but no tick snapshot or sends ledger, so heads read UNKNOWN from it. |
 | 5. Next authorized frontier | Nowhere as data. STATE.md "Resumption" (:178-183 on #2140) is a prose procedure | Nothing | No derived, checkable frontier, so there was no pass criterion for a successor. |
 
-Also: `--check` only verified section headers (`cto_campaign.py:3180-3190` at main). The
-packet could be built only from the live `.l9/cto-mode` state of the sending session, not
-from a committed export.
+**The first defect: `--check` judged only headers** (`cto_campaign.py:3180-3190` at main). So
+it passed a packet a successor cannot act on. The packet could also be built only from the
+sending session's live `.l9/cto-mode` state, not from a committed export.
+
+**Master baseline (CTO ANSWER, 21:08Z, `transfer-packet` on MASTER-CONT).** `--check` said
+complete, yet:
+
+| # | Observation (master) | Verified here | Disposition |
+|---|---|---|---|
+| B1 | LANES had 9 pool entries, about 10 live sessions were missing (WP5 builder, Lane N, the Foundation auditor, new builders) | NOT verifiable from this session (no `list_sessions` on another account's children). The mechanism is confirmed: LANES renders only `campaign.json` `pool`, and nothing reconciles it with live sessions. | Sender precondition (§3): run `pool set` for every live child before `transfer-packet`. Live session drift cannot be judged from the packet text. |
+| B2 | PRS had 7 PRs (5 merged or closed) against about 40 live campaign PRs; heads not refreshed | Mechanism confirmed: PRS lists only pool-entry `prs` plus the train, and heads come from the last tick. | Now refused when unobserved (`PRS …: not observed`). Missing PRs need `pool set --pr` (§3). |
+| B3 | AUDIT was all UNKNOWN without `--audit` | Confirmed in code (`:3157-3158` at main) | Now refused (`AUDIT …: not read`) |
+| B4 | DECISIONS lacked the Founder's standing rulings until MC-A-FR-PROTECTED, -FD11, -FD6, -FD12 and -WP2 were recorded | Confirmed: DECISIONS printed `id state` only, so a ruling could not travel even once recorded | DECISIONS and AUTHORITY now carry the ruling; an answer without one is refused |
+| B5 | MERGE BAR was empty | NOT reproduced: at main the section always prints `TRANSFER_MERGE_BAR` (`:3175-3176`). UNKNOWN whether the master ran a different revision. | An empty section is now refused (`MERGE BAR: empty`) |
+| B6 | No AUTHORITY, OBLIGATIONS or FRONTIER section | Confirmed | All three added |
+| B7 | SCHEDULE `last_tick` 20:07Z was stale | Confirmed: nothing judged the tick's age | Refused beyond 2 cadences (`STALE_TICK_CADENCES`) |
 
 ## 2. The change (this PR)
 
 `ops/autonomy/cto_campaign.py`, one function family, with no schema change:
 
-- `TRANSFER_SECTIONS` (`:3100`) adds OBLIGATIONS, DEPENDENCIES, FRONTIER and SOURCES, so
-  `--check` refuses a packet missing any of them.
-- `_packet_state` (`:3128`) reads either the live state or, with `--state-dir` (`:3976`), an
+- `TRANSFER_SECTIONS` (`:3100`) adds AUTHORITY, OBLIGATIONS, DEPENDENCIES, FRONTIER and
+  SOURCES.
+- The CLI `--check` (`:4405`) now runs `packet_content_gaps` (`:3386`) and refuses on content.
+  It refuses on:
+  - a missing section, or an empty LANES, SCHEDULE, MERGE BAR, SOURCES or FRONTIER;
+  - a PR whose head or state is UNKNOWN;
+  - an audit that was not read;
+  - an UNKNOWN frontier item;
+  - an answered decision with no recorded ruling;
+  - a tick older than 2 cadences, or no tick.
+
+  `check_transfer_packet` keeps the structural check its callers use.
+- AUTHORITY (`:3304`): the rulings in force, meaning every answered decision with its answer
+  and verbatim ruling. Superseded or retracted rulings stay in DECISIONS as history.
+- `_packet_state` (`:3129`) reads either the live state or, with `--state-dir` (`:4035`), an
   exported folder (committed `campaign.json` and `decisions.json`, plus `sends.json` and
   `tick-snapshot.json` when present). SOURCES names each file's sha256, or says it is absent.
 - LANES adds repo, bound decisions, `brief_sha256` and `parked_on` (item 1).
-- DECISIONS (`:3284`) adds the answer key and option text, `answered_at` and
+- DECISIONS (`:3285`) adds the answer key and option text, `answered_at` and
   supersede links. It also carries the question and, from `note`, the recorded ruling
   verbatim, under the header line "settled rulings are cited by id; an answered decision is
   never re-requested" (item 3).
-- OBLIGATIONS (`:3303`): pending decisions, unacknowledged sends, red PRs (fix-first) and
+- OBLIGATIONS (`:3311`): pending decisions, unacknowledged sends, red PRs (fix-first) and
   merged PRs as satisfied (item 2).
-- PRS adds mergeable_state and failing and pending checks. DEPENDENCIES (`:3324`) gives each
+- PRS adds mergeable_state and failing and pending checks. DEPENDENCIES (`:3332`) gives each
   PR's base, flags a stacked base, and gives the train order (item 4).
-- FRONTIER (`:3342`, from `frontier_items` `:3170`) holds one deterministic item per lane:
+- FRONTIER (`:3350`, from `frontier_items` `:3171`) holds one deterministic item per lane:
   `continue`, `blocked … awaiting decision`, `merge-candidate … (merge bar applies)`,
   `answer`, `assignable`, or `UNKNOWN`. It adds an `operator-decision` item for each
   pending decision no lane binds. A merged PR drops out as satisfied. An unobserved head is
   `UNKNOWN`, never guessed (item 5).
-- `--witness <packet>` (`:3968`, `witness_frontier` `:3386`) rebuilds the packet from the
+- `--witness <packet>` (`:4027`, `witness_frontier` `:3445`) rebuilds the packet from the
   current (or `--state-dir`) state. It exits 0 only when the received packet is complete and
   its FRONTIER matches item for item, in order.
 
-Tests: `tests/ops/autonomy/test_cto_transfer_packet_fp2.py` has one test per item, plus export
-rebuild, refusal of an export with no campaign, and witness pass, drift, incomplete,
-reordered and CLI exit codes. The existing B4 test
+Tests: `tests/ops/autonomy/test_cto_transfer_packet_fp2.py` covers:
+
+- one test per item;
+- export rebuild, and refusal of an export with no campaign;
+- AUTHORITY;
+- the content check: the master's useless-packet baseline, a current packet passing, a stale
+  tick, unobserved PRs and UNKNOWN frontier items, an answer without its ruling, and the CLI
+  exit codes;
+- the witness: pass, drift, incomplete, reordered, and CLI exit codes. The existing B4 test
 (`tests/ops/autonomy/test_cto_campaign_p2.py:240`) passes unchanged.
 
 Run on the committed MASTER-CONT export (`campaign.json` and `decisions.json` at #2140 head
-02ed832a): `--check` reports complete, and `--witness` passes. The frontier lists the four
-lanes as `continue` with every head `UNKNOWN`, because that export has no tick snapshot (gap 4).
+02ed832a), `--check` now refuses with 19 gaps:
+
+- 7 PRs not observed;
+- 7 audits not read;
+- 4 unresolved frontier items, `continue …@UNKNOWN`;
+- `SCHEDULE: no tick recorded`.
+
+That export carries no tick snapshot (gap 4). Every answered decision in it has its ruling, so
+AUTHORITY raised no gap. `--witness` passes against the same export because it compares
+frontiers only; witness criterion (a) adds the content check.
 
 ## 3. Making the remaining gaps ledger state (procedure, no code)
 
+- **Sender preconditions:** a CTO building a TRANSFER-PACKET does three things first:
+  1. Reconciles its pool with its live children (`list_sessions` with `children: true`), with
+     one `pool set` per live child, so ownership and PRs are recorded (B1, B2).
+  2. Runs `tick`, so heads and checks are current (B2, B7).
+  3. Builds with `--audit` (B3).
+
+  The receiver's `--check` refuses a packet that skipped steps 2 or 3. Step 1 needs the
+  sender's live session list, which the packet cannot prove.
 - **Founder-reserved queue:** record each item as a pending decision
   (`cto_campaign.py decide ask --id MC-A<n> …`, mirrored by `decide push`). It then appears
   in OBLIGATIONS and as an `operator-decision` or `blocked` FRONTIER item. When the Founder
@@ -91,7 +138,7 @@ used: it is UNKNOWN on this account.
 3. From the packet text alone, the witness writes out:
    - the lanes and owners (LANES);
    - the obligations (OBLIGATIONS);
-   - the rulings it will cite (DECISIONS: ids and ruling text);
+   - the rulings it will cite (AUTHORITY: ids and ruling text);
    - the PR heads and bases (PRS, DEPENDENCIES);
    - the frontier (FRONTIER).
 
@@ -102,7 +149,9 @@ used: it is UNKNOWN on this account.
 
 **Pass criteria (all required):**
 
-- (a) Step 2 reports the packet complete.
+- (a) Step 2 reports the packet complete. This is the content check: every PR observed,
+  every audit read, a fresh tick, no UNKNOWN frontier item, and every answered decision
+  carrying its ruling. A structurally complete packet is not enough.
 - (b) Step 4 prints `WITNESS PASS`: the witness's FRONTIER equals the Master's current
   FRONTIER item for item, in order.
 - (c) Every SOURCES sha256 matches the export files at the named commit.

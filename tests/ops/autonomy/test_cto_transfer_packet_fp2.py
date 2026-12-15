@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -269,6 +270,77 @@ def test_witness_fails_on_an_incomplete_or_reordered_packet(ws: Path) -> None:
     assert cto_campaign.witness_frontier("\n".join(lines), current) == [
         "same frontier items in a different order"
     ]
+
+
+def _ticked(ws: Path, at: str) -> None:
+    campaign = cto_campaign.load_campaign(ws)
+    campaign["checkin"]["last_tick_at"] = at
+    cto_campaign.save_campaign(ws, campaign)
+
+
+def _audited(ws: Path) -> str:
+    return _packet(ws, audit_checker=lambda repo, pr, head: "none")
+
+
+NOW = datetime(2026, 12, 15, 21, 0, tzinfo=UTC)
+
+
+def test_authority_lists_the_rulings_in_force(ws: Path) -> None:
+    authority = cto_campaign.packet_section(_packet(ws), "AUTHORITY")
+    assert authority == [f"C1-1 A — authorize: {RULING}"]
+
+
+def test_check_refuses_a_structurally_complete_but_useless_packet(ws: Path) -> None:
+    """The master's baseline: headers present, content unusable, `--check` said complete."""
+    packet = _packet(ws)
+    assert cto_campaign.check_transfer_packet(packet) == []
+    gaps = cto_campaign.packet_content_gaps(packet, now=NOW)
+    assert f"AUDIT {GH}#11: not read (build with --audit)" in gaps
+    assert "SCHEDULE: no tick recorded" in gaps
+
+
+def test_check_passes_a_current_audited_packet(ws: Path) -> None:
+    _ticked(ws, "2026-12-15T20:55:00Z")
+    assert cto_campaign.packet_content_gaps(_audited(ws), now=NOW) == []
+
+
+def test_check_refuses_a_stale_tick(ws: Path) -> None:
+    _ticked(ws, "2026-12-15T20:07:00Z")
+    assert cto_campaign.packet_content_gaps(_audited(ws), now=NOW) == [
+        "SCHEDULE: last tick 2026-12-15T20:07:00Z is 53 min old (limit 20 min)"
+    ]
+
+
+def test_check_refuses_unobserved_prs_and_unknown_frontier_items(ws: Path) -> None:
+    _ticked(ws, "2026-12-15T20:55:00Z")
+    _lane(ws, "late", "L-LATE", "assigned", [99])
+    gaps = cto_campaign.packet_content_gaps(_audited(ws), now=NOW)
+    assert f"PRS {GH}#99: not observed (run `tick` before transfer)" in gaps
+    assert f"FRONTIER: unresolved item: continue L-LATE (late s_late): {GH}#99@UNKNOWN" in gaps
+
+
+def test_check_refuses_an_answer_without_its_recorded_ruling(ws: Path) -> None:
+    _ticked(ws, "2026-12-15T20:55:00Z")
+    cto_campaign.decide_answer(ws, decision_id="C1-3", answer="B", note=None, free=False)
+    gaps = cto_campaign.packet_content_gaps(_audited(ws), now=NOW)
+    assert gaps == [
+        "AUTHORITY C1-3: answered without the recorded ruling "
+        "(record the Founder's words with `decide answer --note`)"
+    ]
+
+
+def test_check_cli_judges_content(
+    ws: Path, tmp_path_factory: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    packet_file = tmp_path_factory.mktemp("packet") / "packet.txt"
+    packet_file.write_text(_packet(ws), encoding="utf-8")
+    argv = ["--workspace", str(ws), "transfer-packet", "--check", str(packet_file)]
+    assert cto_campaign.main(argv) == 1
+    assert "INCOMPLETE: " in capsys.readouterr().out
+    _ticked(ws, cto_campaign.now_iso())
+    packet_file.write_text(_audited(ws), encoding="utf-8")
+    assert cto_campaign.main(argv) == 0
+    assert "TRANSFER-PACKET complete" in capsys.readouterr().out
 
 
 def test_witness_cli_exit_codes(
