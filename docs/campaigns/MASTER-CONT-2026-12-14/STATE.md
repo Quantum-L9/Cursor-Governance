@@ -61,6 +61,14 @@ Hosted Memory reports 3.4.10 and is healthy.
 Confirmed absent from GitHub, so they must be rebuilt: deploy `82690b7`, D3 `canonical_ci` `3cbaac6`,
 `.github` `20429a87` (deferred, MC-A223). Held and not rebuilt: HCL `573a27c`, `4641b36`.
 
+### Progress since the snapshot (2026-12-15T18:40Z)
+
+- Core #619 MERGED at head `ea787901`, squash `26eefb36` (Core main). The CI CTO was told (MC-A231).
+- Deploy #131 MERGED at head `1ecc2b3a`, squash `0f7f3ff6`. A push to Deploy main triggers only `validate.yml`; every deploy workflow is dispatch-only, so no production action.
+- MC-A232: a Core defect went to the CI CTO as lane L6-collect-ignore. `tools/pr_test_scope.py` `Discovery.exclusion()` ignores the root `conftest.py` `collect_ignore`, and `names_file()` matches bare basenames. As a result CG #2136 `Analyze (central Core)` is red on an evicted PE test (run 49613242805). Diagnosis: CG #2136 comment 7745402331.
+- MC-A233: Deploy keeps #135 as the lane's spec record. #130 is requalified on new main. #134 stays HELD for production approval.
+- The Memory CTO adopted `meta-topo-mem-act`, with one builder (`session_013kCcgMZWfT582NX2i3LN4n`). Its first lane is A2 on #2128 (ADR-111 `quantum-l9` test expectation, `MEM-MTMA-A2-2 = B`).
+
 ### Founder-reserved queue
 
 1. ADR-111 grants: connect the L9-Memory connector on this account, derive its OAuth subject, make the two Infisical edits, then say "GRANTS SAVED". Then approve production for the single redeploy (Deploy #134).
