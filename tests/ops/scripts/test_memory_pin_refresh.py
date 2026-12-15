@@ -1,16 +1,27 @@
-"""The memory binding follows the deployed release (lane MEM-FOLLOW-DEPLOYED).
+"""The memory binding converges to the deployed release in one atomic refresh (MC-A164).
 
 Pins `.l9/bindings.yaml` to Core's l9.bindings/v1 `version_source` shape (l9-ci-core
 #552, docs/CONVERGENCE.md) and `ops/scripts/memory_pin_refresh.py`, the binding's
-`refresh`, which moves the exact pyproject.toml pins and uv.lock to one release.
+`refresh`. Core's engine hands the refresh only {package, version, lock} and writes only
+its declared fields, so every other obligation of
+`skills/l9-memory-consumer-rebind/references/binding-owners.md` is the refresh's: #2134
+moved the version and left the wheel name, sdist, tag object, publish run, canonical
+epoch and law section at the previous pin.
+
+Acceptance (MC-A164 A'), each pinned below against a fake producer and a fake lock:
+(1) a coherent binding; (2) missing or contradictory evidence refuses convergence;
+(3) a failed refresh leaves no partial update; (4) a second run is a no-op; (5) the next
+release converges with no manual repair; (6) the cross-repo proof stays mandatory.
 """
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -22,6 +33,8 @@ REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "ops" / "scripts" / "memory_pin_refresh.py"
 BINDINGS = REPO / ".l9" / "bindings.yaml"
 MANIFEST = REPO / "ops" / "config" / "memory-binding.json"
+PRODUCER = "Quantum-L9/l9-graphiti-memory"
+DIST = "l9-graphite-memory"
 
 PYPROJECT = """[project]
 dependencies = [
@@ -30,6 +43,80 @@ dependencies = [
     "l9-graphite-memory[postgres]==3.4.7",
     "l9-graphite-memory-tools==3.4.7",
 ]
+"""
+
+# Hand formatted on purpose (a compact list, a nested object on one line): the refresh
+# must splice values in place and keep every other byte.
+BINDING = """{
+  "description": "old",
+  "distribution": "l9-graphite-memory",
+  "expected_package_version": "3.4.7",
+  "expected_contract_version": "memory-control-plane/v1",
+  "required_cli_operations": ["resolve", "health"],
+  "aliases": {"HealthReceipt": ["HealthReport"]},
+  "source": {
+    "kind": "git",
+    "repository": "Quantum-L9/l9-graphiti-memory",
+    "ref": "7777777777777777777777777777777777777777",
+    "ref_note": "old"
+  },
+  "release_evidence": {
+    "description": "old",
+    "memory_sha": "7777777777777777777777777777777777777777",
+    "memory_tag": "v3.4.7",
+    "memory_tag_object_sha": "7070707070707070707070707070707070707070",
+    "package_version": "3.4.7",
+    "artifact_sha256": "@WHEEL@",
+    "sdist": "l9_graphite_memory-3.4.7.tar.gz",
+    "sdist_sha256": "@SDIST@",
+    "publish_run": 1,
+    "build": "old",
+    "build_backend_constraint": "setuptools==84.0.0",
+    "build_backend_note": "history, kept",
+    "source_date_epoch": 1700000000,
+    "proved_at": "2026-12-10 (pin v3.4.7 / 7777777777777777777777777777777777777777)",
+    "rebound_at": "2026-12-10 (pin v3.4.7 / 7777777777777777777777777777777777777777)",
+    "installed_record_digest": null
+  }
+}
+""".replace("@WHEEL@", "a" * 64).replace("@SDIST@", "b" * 64)
+
+EPOCH = """{
+  "schema_version": "1.0.0",
+  "epoch": {
+    "memory_release": "3.4.7",
+    "memory_source_ref": "7777777777777777777777777777777777777777",
+    "memory_source_sha": "7777777777777777777777777777777777777777",
+    "memory_artifact_sha256": "@WHEEL@",
+    "memory_rebound_at": "2026-12-10 (pin v3.4.7 / 7777777777777777777777777777777777777777)"
+  }
+}
+""".replace("@WHEEL@", "a" * 64)
+
+LAW = """# Law
+
+<!-- MEMORY_RELEASE_347_V1 -->
+## 8.20 Memory release 3.4.7 (2026-12-10) — supersedes an older pin
+
+The 3.4.7 pin.
+
+<!-- OTHER_LANE_V1 -->
+## 8.22 Something else, appended by another lane
+
+Its text.
+"""
+
+AGENTS = """# Agents
+
+Its package remains `l9-graphite-memory==2.6.0`.
+
+<!-- MEMORY_PIN_347_STRUCTURAL_CORRECTIONS_V1 -->
+## Memory pin correction 3.4.7 (2026-12-10) — supersedes an older pin fact
+
+`l9-graphite-memory==3.4.7`.
+
+<!-- OTHER_LANE_V1 -->
+## Something else, appended by another lane
 """
 
 
@@ -45,74 +132,471 @@ def _load() -> ModuleType:
 mpr = _load()
 
 
-class _Run:
-    def __init__(self, returncode: int = 0, stderr: str = "") -> None:
+def _sha(seed: str, width: int = 40) -> str:
+    return (seed * width)[:width]
+
+
+def _release(version: str) -> dict[str, Any]:
+    n = version.replace(".", "")
+    return {
+        "version": version,
+        "commit": _sha(n[-1] + "c"),
+        "tag_object": _sha(n[-1] + "d"),
+        "wheel_sha": _sha(n[-1] + "e", 64),
+        "sdist_sha": _sha(n[-1] + "f", 64),
+        "run": 1000 + int(n),
+        "epoch": 1784592000,
+        "setuptools": "setuptools==84.2.1",
+    }
+
+
+def _b64(text: str) -> dict[str, str]:
+    return {"encoding": "base64", "content": base64.b64encode(text.encode()).decode()}
+
+
+class Producer:
+    """A fake GitHub REST producer serving the evidence of ``releases``."""
+
+    def __init__(self, *releases: dict[str, Any]) -> None:
+        self.routes: dict[str, Any] = {}
+        self.calls: list[str] = []
+        for r in releases:
+            self.add(r)
+
+    def add(self, r: dict[str, Any]) -> None:
+        tag, stem = f"v{r['version']}", DIST.replace("-", "_")
+        p = f"repos/{PRODUCER}"
+        self.routes[f"{p}/git/ref/tags/{tag}"] = {"object": {"type": "tag", "sha": r["tag_object"]}}
+        self.routes[f"{p}/git/tags/{r['tag_object']}"] = {
+            "tag": tag,
+            "object": {"type": "commit", "sha": r["commit"]},
+        }
+        self.routes[f"{p}/releases/tags/{tag}"] = {
+            "assets": [
+                {
+                    "name": f"{stem}-{r['version']}-py3-none-any.whl",
+                    "digest": f"sha256:{r['wheel_sha']}",
+                },
+                {"name": f"{stem}-{r['version']}.tar.gz", "digest": f"sha256:{r['sdist_sha']}"},
+                {"name": "SHA256SUMS", "digest": f"sha256:{'0' * 64}"},
+            ]
+        }
+        self.routes[
+            f"{p}/actions/workflows/publish.yml/runs?head_sha={r['commit']}&status=success&per_page=100"
+        ] = {
+            "workflow_runs": [
+                {"id": r["run"] - 500, "head_sha": r["commit"]},
+                {"id": r["run"], "head_sha": r["commit"]},
+            ]
+        }
+        self.routes[f"{p}/contents/pyproject.toml?ref={r['commit']}"] = _b64(
+            f'[build-system]\nrequires = ["{r["setuptools"]}"]\n'
+        )
+        self.routes[f"{p}/contents/.github/workflows/publish.yml?ref={r['commit']}"] = _b64(
+            f'env:\n  SOURCE_DATE_EPOCH: "{r["epoch"]}"\n'
+        )
+
+    def __call__(self, path: str) -> Any:
+        self.calls.append(path)
+        if path not in self.routes:
+            raise mpr.RefreshError(f"GET {path} failed: 404")
+        return self.routes[path]
+
+
+def _lock(version: str, wheel_sha: str, sdist_sha: str) -> str:
+    base = f"https://files.example/{DIST.replace('-', '_')}-{version}"
+    sdist = f'{{ url = "{base}.tar.gz", hash = "sha256:{sdist_sha}" }}'
+    wheel = f'{{ url = "{base}-py3-none-any.whl", hash = "sha256:{wheel_sha}" }}'
+    return (
+        "version = 1\n\n[[package]]\n"
+        f'name = "{DIST}"\nversion = "{version}"\n'
+        f"sdist = {sdist}\nwheels = [\n    {wheel},\n]\n"
+    )
+
+
+class Uv:
+    """A fake ``uv lock`` that writes the lock the registry would resolve."""
+
+    def __init__(self, ws: Path, *, returncode: int = 0, wheel_sha: str | None = None) -> None:
+        self.ws, self.returncode, self.wheel_sha = ws, returncode, wheel_sha
         self.calls: list[list[str]] = []
-        self.returncode = returncode
-        self.stderr = stderr
 
     def __call__(self, argv: list[str], **_kw: Any) -> subprocess.CompletedProcess[str]:
         self.calls.append(argv)
-        return subprocess.CompletedProcess(argv, self.returncode, "", self.stderr)
+        if self.returncode:
+            (self.ws / "uv.lock").write_text("half written", encoding="utf-8")
+            return subprocess.CompletedProcess(argv, self.returncode, "", "no solution")
+        version = argv[-1].split("==")[1]
+        r = _release(version)
+        (self.ws / "uv.lock").write_text(
+            _lock(version, self.wheel_sha or r["wheel_sha"], r["sdist_sha"]), encoding="utf-8"
+        )
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+
+FILES = (
+    "pyproject.toml",
+    "uv.lock",
+    "ops/config/memory-binding.json",
+    "ops/config/memory-canonical-epoch.json",
+    "CANONICAL_LAW.md",
+    "AGENTS.md",
+)
 
 
 def _workspace(tmp_path: Path) -> Path:
+    (tmp_path / "ops" / "config").mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
-    (tmp_path / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+    (tmp_path / "uv.lock").write_text(_lock("3.4.7", "a" * 64, "b" * 64), encoding="utf-8")
+    (tmp_path / "ops/config/memory-binding.json").write_text(BINDING, encoding="utf-8")
+    (tmp_path / "ops/config/memory-canonical-epoch.json").write_text(EPOCH, encoding="utf-8")
+    (tmp_path / "CANONICAL_LAW.md").write_text(LAW, encoding="utf-8")
+    (tmp_path / "AGENTS.md").write_text(AGENTS, encoding="utf-8")
     return tmp_path
 
 
-def test_moves_every_exact_pin_including_extras_and_nothing_else(tmp_path: Path) -> None:
+def _snapshot(ws: Path) -> dict[str, str]:
+    return {name: (ws / name).read_text(encoding="utf-8") for name in FILES}
+
+
+def _converge(ws: Path, version: str, producer: Producer, **kw: Any) -> Any:
+    return mpr.refresh(
+        ws,
+        DIST,
+        version,
+        "uv.lock",
+        run=kw.pop("run", Uv(ws)),
+        fetch=producer,
+        date="2026-12-15",
+        **kw,
+    )
+
+
+def _json(ws: Path, name: str) -> dict[str, Any]:
+    return json.loads((ws / name).read_text(encoding="utf-8"))
+
+
+# --- (1) one coherent release identity ------------------------------------------------
+
+
+def test_one_refresh_converges_every_owner_to_one_release(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
-    run = _Run()
-    count = mpr.refresh(ws, "l9-graphite-memory", "3.4.8", "uv.lock", run=run)
+    r = _release("3.4.10")
+    report = _converge(ws, "3.4.10", Producer(r))
+    assert report.pins == 2
+    assert set(report.changed) == set(FILES)
+
     text = (ws / "pyproject.toml").read_text(encoding="utf-8")
-    assert count == 2
-    assert '"l9-graphite-memory==3.4.8"' in text
-    assert '"l9-graphite-memory[postgres]==3.4.8"' in text
-    # A different distribution whose name merely starts the same is untouched.
-    assert '"l9-graphite-memory-tools==3.4.7"' in text
-    assert '"cryptography>=42,<51"' in text
-    assert run.calls == [["uv", "lock", "--upgrade-package", "l9-graphite-memory==3.4.8"]]
+    assert '"l9-graphite-memory==3.4.10"' in text
+    assert '"l9-graphite-memory[postgres]==3.4.10"' in text
+    assert '"l9-graphite-memory-tools==3.4.7"' in text  # another distribution, untouched
+
+    b = _json(ws, "ops/config/memory-binding.json")
+    ev = b["release_evidence"]
+    assert b["expected_package_version"] == ev["package_version"] == "3.4.10"
+    assert b["source"]["ref"] == ev["memory_sha"] == r["commit"]
+    assert ev["memory_tag"] == "v3.4.10"
+    assert ev["memory_tag_object_sha"] == r["tag_object"]
+    assert ev["artifact_sha256"] == r["wheel_sha"]
+    assert ev["sdist"] == "l9_graphite_memory-3.4.10.tar.gz"
+    assert ev["sdist_sha256"] == r["sdist_sha"]
+    assert ev["publish_run"] == r["run"]  # the newest successful publish of that commit
+    assert ev["source_date_epoch"] == r["epoch"]
+    assert ev["build_backend_constraint"] == r["setuptools"]
+    for prose in (b["description"], b["source"]["ref_note"], ev["description"], ev["build"]):
+        assert "3.4.7" not in prose and "7777777" not in prose
+    assert r["commit"] in ev["build"] and r["tag_object"] in b["source"]["ref_note"]
+
+    e = _json(ws, "ops/config/memory-canonical-epoch.json")["epoch"]
+    assert e["memory_release"] == "3.4.10"
+    assert e["memory_source_ref"] == e["memory_source_sha"] == r["commit"]
+    assert e["memory_artifact_sha256"] == r["wheel_sha"]
+
+    law = (ws / "CANONICAL_LAW.md").read_text(encoding="utf-8")
+    assert "<!-- MEMORY_RELEASE_3410_V1 -->\n## 8.23 Memory release 3.4.10 (2026-12-15)" in law
+    assert "supersedes the 3.4.7 consumer pin recorded in §8.20" in law
+    for fact in (r["commit"], r["tag_object"], r["wheel_sha"], r["sdist_sha"], str(r["run"])):
+        assert fact in law
+
+    agents = (ws / "AGENTS.md").read_text(encoding="utf-8")
+    assert "<!-- MEMORY_PIN_3410_STRUCTURAL_CORRECTIONS_V1 -->" in agents
+    assert "`l9-graphite-memory==3.4.10`" in agents and "§8.23 (`MEMORY_RELEASE_3410_V1`)" in agents
+    assert r["commit"] in agents
 
 
-def test_a_failing_lock_fails_the_refresh(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("name", "original"), [("CANONICAL_LAW.md", LAW), ("AGENTS.md", AGENTS)])
+def test_pin_sections_are_added_beside_the_previous_pin_and_nothing_is_rewritten(
+    tmp_path: Path, name: str, original: str
+) -> None:
+    """Added after the previous pin's section, not at the end where other lanes append."""
     ws = _workspace(tmp_path)
+    _converge(ws, "3.4.10", Producer(_release("3.4.10")))
+    text = (ws / name).read_text(encoding="utf-8")
+    new = text.index("3410_")
+    assert text.index("347_") < new < text.index("<!-- OTHER_LANE_V1 -->")
+    # Removing the added block gives back the original byte for byte: nothing rewritten.
+    start = text.rindex("\n<!-- ", 0, new) + 1
+    end = text.index("<!-- OTHER_LANE_V1 -->")
+    assert text[:start] + text[end:] == original
+
+
+def test_the_splice_keeps_every_byte_it_does_not_converge(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    _converge(ws, "3.4.10", Producer(_release("3.4.10")))
+    text = (ws / "ops/config/memory-binding.json").read_text(encoding="utf-8")
+    assert '  "required_cli_operations": ["resolve", "health"],\n' in text
+    assert '  "aliases": {"HealthReceipt": ["HealthReport"]},\n' in text
+    assert '"build_backend_note": "history, kept"' in text
+    assert '"installed_record_digest": null' in text
+
+
+def test_history_is_appended_never_rewritten(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    r = _release("3.4.10")
+    _converge(ws, "3.4.10", Producer(r))
+    ev = _json(ws, "ops/config/memory-binding.json")["release_evidence"]
+    old = "2026-12-10 (pin v3.4.7 / 7777777777777777777777777777777777777777)"
+    assert ev["rebound_at"].startswith(old + "; 2026-12-15 (pin v3.4.10 / " + r["commit"])
+    epoch = _json(ws, "ops/config/memory-canonical-epoch.json")["epoch"]
+    assert epoch["memory_rebound_at"].startswith(old + "; 2026-12-15 (pin v3.4.10 / ")
+
+
+def test_a_moved_pin_claims_no_proof(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    r = _release("3.4.10")
+    _converge(ws, "3.4.10", Producer(r))
+    proved = _json(ws, "ops/config/memory-binding.json")["release_evidence"]["proved_at"]
+    assert proved.startswith("pending: .github/workflows/memory-cross-repo.yml")
+    assert f"pin v3.4.10 / {r['commit']}" in proved
+
+
+def test_a_recorded_proof_of_this_pin_is_kept(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    r = _release("3.4.10")
+    _converge(ws, "3.4.10", Producer(r))
+    path = ws / "ops/config/memory-binding.json"
+    recorded = f"2026-12-16 (pin v3.4.10 / {r['commit']}; memory-cross-repo run 42)"
+    path.write_text(
+        mpr.splice(path.read_text(encoding="utf-8"), {("release_evidence", "proved_at"): recorded}),
+        encoding="utf-8",
+    )
+    _converge(ws, "3.4.10", Producer(r))
+    assert _json(ws, "ops/config/memory-binding.json")["release_evidence"]["proved_at"] == recorded
+
+
+# --- (2) missing or contradictory evidence refuses convergence ------------------------
+
+
+def _drop(path_suffix: str) -> Callable[[Producer, dict[str, Any]], None]:
+    def apply(p: Producer, _r: dict[str, Any]) -> None:
+        (key,) = [k for k in p.routes if k.endswith(path_suffix) or path_suffix in k]
+        del p.routes[key]
+
+    return apply
+
+
+def _set(path_part: str, value: Any) -> Callable[[Producer, dict[str, Any]], None]:
+    def apply(p: Producer, _r: dict[str, Any]) -> None:
+        (key,) = [k for k in p.routes if path_part in k]
+        p.routes[key] = value
+
+    return apply
+
+
+@pytest.mark.parametrize(
+    ("break_evidence", "reason"),
+    [
+        (_drop("/git/ref/tags/v3.4.10"), "404"),
+        (
+            _set("/git/ref/tags/", {"object": {"type": "commit", "sha": "1" * 40}}),
+            "not an annotated tag",
+        ),
+        (
+            _set("/git/tags/", {"tag": "v9.9.9", "object": {"type": "commit", "sha": "1" * 40}}),
+            "does not peel",
+        ),
+        (_set("/releases/tags/", {"assets": []}), "has no asset"),
+        (
+            _set(
+                "/releases/tags/",
+                {
+                    "assets": [
+                        {"name": "l9_graphite_memory-3.4.10-py3-none-any.whl"},
+                        {
+                            "name": "l9_graphite_memory-3.4.10.tar.gz",
+                            "digest": "sha256:" + "f" * 64,
+                        },
+                    ]
+                },
+            ),
+            "no sha256 digest",
+        ),
+        (_set("/runs?", {"workflow_runs": []}), "no successful publish.yml run"),
+        (
+            _set(
+                "/contents/pyproject.toml", _b64('[build-system]\nrequires = ["setuptools>=80"]\n')
+            ),
+            "single exact setuptools",
+        ),
+        (
+            _set(
+                "/contents/.github/workflows/publish.yml",
+                _b64('a:\n  SOURCE_DATE_EPOCH: "1"\nb:\n  SOURCE_DATE_EPOCH: "2"\n'),
+            ),
+            "SOURCE_DATE_EPOCH",
+        ),
+    ],
+    ids=[
+        "no-tag",
+        "lightweight-tag",
+        "tag-peels-elsewhere",
+        "no-assets",
+        "asset-without-digest",
+        "no-publish-run",
+        "unpinned-backend",
+        "two-epochs",
+    ],
+)
+def test_missing_or_contradictory_evidence_touches_nothing(
+    tmp_path: Path, break_evidence: Callable[[Producer, dict[str, Any]], None], reason: str
+) -> None:
+    ws = _workspace(tmp_path)
+    before = _snapshot(ws)
+    r = _release("3.4.10")
+    producer = Producer(r)
+    break_evidence(producer, r)
+    uv = Uv(ws)
+    with pytest.raises(mpr.RefreshError, match=reason):
+        _converge(ws, "3.4.10", producer, run=uv)
+    assert uv.calls == []  # evidence is complete before the lock is touched
+    assert _snapshot(ws) == before
+
+
+def test_registry_bytes_that_contradict_the_release_refuse_and_restore(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    before = _snapshot(ws)
+    uv = Uv(ws, wheel_sha="9" * 64)  # PyPI serves other bytes than the release asset
+    with pytest.raises(mpr.RefreshError, match="the release asset is"):
+        _converge(ws, "3.4.10", Producer(_release("3.4.10")), run=uv)
+    assert _snapshot(ws) == before
+
+
+# --- (3) a failed refresh leaves no publishable partial update ------------------------
+
+
+def test_a_failing_lock_restores_every_file(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    before = _snapshot(ws)
     with pytest.raises(mpr.RefreshError, match="uv lock failed"):
-        mpr.refresh(ws, "l9-graphite-memory", "3.4.8", "uv.lock", run=_Run(1, "no solution"))
-    # pyproject.toml is put back: never a moved requirement over an unmoved lock.
-    assert (ws / "pyproject.toml").read_text(encoding="utf-8") == PYPROJECT
+        _converge(ws, "3.4.10", Producer(_release("3.4.10")), run=Uv(ws, returncode=1))
+    assert _snapshot(ws) == before
+
+
+def test_a_failure_while_swapping_restores_every_file(tmp_path: Path, monkeypatch) -> None:
+    ws = _workspace(tmp_path)
+    before = _snapshot(ws)
+    real_replace = mpr.os.replace
+    swaps: list[str] = []
+
+    def replace(src: Any, dst: Any) -> None:
+        swaps.append(str(dst))
+        if len(swaps) == 2:
+            raise OSError("disk full")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(mpr.os, "replace", replace)
+    with pytest.raises(OSError, match="disk full"):
+        _converge(ws, "3.4.10", Producer(_release("3.4.10")))
+    assert _snapshot(ws) == before
+    assert not [p for p in (ws / "ops/config").iterdir() if p.name.startswith(".")]
+
+
+# --- (4) idempotent -------------------------------------------------------------------
+
+
+def test_a_second_run_is_a_no_op(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    producer = Producer(_release("3.4.10"))
+    _converge(ws, "3.4.10", producer)
+    after = _snapshot(ws)
+    report = mpr.refresh(
+        ws, DIST, "3.4.10", "uv.lock", run=Uv(ws), fetch=producer, date="2027-01-01"
+    )
+    assert report.changed == ()
+    assert _snapshot(ws) == after
+
+
+# --- (5) the next release needs no manual repair --------------------------------------
+
+
+def test_the_next_release_converges_from_the_last_with_no_repair(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    r10, r11 = _release("3.4.10"), _release("3.4.11")
+    producer = Producer(r10, r11)
+    _converge(ws, "3.4.10", producer)
+    _converge(ws, "3.4.11", producer)
+    b = _json(ws, "ops/config/memory-binding.json")
+    ev = b["release_evidence"]
+    assert (b["expected_package_version"], ev["memory_sha"], ev["memory_tag_object_sha"]) == (
+        "3.4.11",
+        r11["commit"],
+        r11["tag_object"],
+    )
+    assert ev["sdist"] == "l9_graphite_memory-3.4.11.tar.gz"
+    assert r10["commit"] in ev["rebound_at"] and r11["commit"] in ev["rebound_at"]
+    law = (ws / "CANONICAL_LAW.md").read_text(encoding="utf-8")
+    assert law.count("<!-- MEMORY_RELEASE_") == 3
+    heading = "## 8.24 Memory release 3.4.11 (2026-12-15) — supersedes the 3.4.10 consumer pin"
+    assert f"{heading} recorded in §8.23" in law
+
+
+# --- inputs ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     ("package", "version", "lock", "reason"),
     [
-        ("l9-graphite-memory", "3.4", "uv.lock", "MAJOR.MINOR.PATCH"),
-        ("l9-graphite-memory", "3.4.8; rm -rf /", "uv.lock", "MAJOR.MINOR.PATCH"),
+        (DIST, "3.4", "uv.lock", "MAJOR.MINOR.PATCH"),
+        (DIST, "3.4.8; rm -rf /", "uv.lock", "MAJOR.MINOR.PATCH"),
         ("not-pinned-here", "3.4.8", "uv.lock", "no exact pin"),
-        ("l9-graphite-memory", "3.4.8", "../uv.lock", "not this checkout"),
-        ("l9-graphite-memory", "3.4.8", "other.lock", "not this checkout"),
+        (DIST, "3.4.8", "../uv.lock", "not this checkout"),
+        (DIST, "3.4.8", "other.lock", "not this checkout"),
     ],
 )
 def test_refuses_rather_than_half_moving(
     tmp_path: Path, package: str, version: str, lock: str, reason: str
 ) -> None:
     ws = _workspace(tmp_path)
-    run = _Run()
+    before = _snapshot(ws)
+    uv, producer = Uv(ws), Producer(_release("3.4.8"))
     with pytest.raises(mpr.RefreshError, match=reason):
-        mpr.refresh(ws, package, version, lock, run=run)
-    assert run.calls == []
-    assert (ws / "pyproject.toml").read_text(encoding="utf-8") == PYPROJECT
+        mpr.refresh(ws, package, version, lock, run=uv, fetch=producer)
+    assert uv.calls == [] and producer.calls == []
+    assert _snapshot(ws) == before
+
+
+def test_the_binding_must_name_the_refreshed_distribution(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    path = ws / "ops/config/memory-binding.json"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace('"l9-graphite-memory"', '"other"'),
+        encoding="utf-8",
+    )
+    with pytest.raises(mpr.RefreshError, match="binds 'other'"):
+        _converge(ws, "3.4.10", Producer(_release("3.4.10")))
+
+
+def test_splice_refuses_a_path_the_document_lacks() -> None:
+    with pytest.raises(mpr.RefreshError, match="not in the document"):
+        mpr.splice('{"a": 1}\n', {("b",): 2})
 
 
 def test_cli_reports_a_refusal_with_exit_1(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
-    assert (
-        mpr.main(["--package", "l9-graphite-memory", "--version", "x", "--workspace", str(ws)]) == 1
-    )
+    assert mpr.main(["--package", DIST, "--version", "x", "--workspace", str(ws)]) == 1
 
 
-# --- the declaration -----------------------------------------------------------------
+# --- the declaration and (6) the proof stays mandatory --------------------------------
 
 
 def _memory_binding() -> dict[str, Any]:
@@ -132,18 +616,26 @@ def test_binding_follows_the_deployed_readiness_version() -> None:
     }
     # Core refuses version_source on a deployed-class binding.
     assert binding["class"] == "contract"
-    assert binding["producer"] == "Quantum-L9/l9-graphiti-memory"
+    assert binding["producer"] == PRODUCER
     assert binding["channel"] == "v3"
 
 
 def test_binding_moves_pyproject_lock_and_manifest_together() -> None:
     binding = _memory_binding()
     assert binding["lock"] == "uv.lock"
-    assert binding["package"] == "l9-graphite-memory"
+    assert binding["package"] == DIST
     refresh = binding["refresh"]
     assert "{package}" in refresh and "{version}" in refresh and "{lock}" in refresh
     assert refresh.split()[1] == "ops/scripts/memory_pin_refresh.py"
     assert binding["file"] == "ops/config/memory-binding.json"
+
+
+def test_the_cross_repo_proof_stays_mandatory() -> None:
+    binding = _memory_binding()
+    assert binding["proof"] == ".github/workflows/memory-cross-repo.yml"
+    assert binding["policy"]["requires_proof"] is True
+    assert binding["policy"]["auto_merge"] is False
+    assert (REPO / binding["proof"]).is_file()
 
 
 def _dotted(document: dict[str, Any], path: str) -> Any:
@@ -162,3 +654,41 @@ def test_every_declared_field_exists_in_the_manifest() -> None:
     assert _dotted(manifest, "release_evidence.memory_tag") == (
         "v" + manifest["expected_package_version"]
     )
+
+
+def test_the_live_binding_is_the_refresh_fixed_point() -> None:
+    """The committed binding, epoch and law are what the refresh writes for their release.
+
+    The Release is rebuilt from the committed binding, so this does not prove the facts
+    (the cross-repo proof and tests/ops/memory/test_runtime_binding.py check them against
+    the producer and uv.lock); it proves nothing was hand-edited away from the refresh.
+    """
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    ev = manifest["release_evidence"]
+    version = manifest["expected_package_version"]
+    release = mpr.Release(
+        version=version,
+        tag=ev["memory_tag"],
+        tag_object=ev["memory_tag_object_sha"],
+        commit=ev["memory_sha"],
+        wheel=f"l9_graphite_memory-{version}-py3-none-any.whl",
+        wheel_sha256=ev["artifact_sha256"],
+        sdist=ev["sdist"],
+        sdist_sha256=ev["sdist_sha256"],
+        publish_run=ev["publish_run"],
+        source_date_epoch=ev["source_date_epoch"],
+        build_backend_constraint=ev["build_backend_constraint"],
+    )
+    text = MANIFEST.read_text(encoding="utf-8")
+    assert mpr.splice(text, mpr.binding_changes(manifest, release, "any")) == text
+    epoch_path = REPO / "ops" / "config" / "memory-canonical-epoch.json"
+    epoch_text = epoch_path.read_text(encoding="utf-8")
+    assert (
+        mpr.splice(epoch_text, mpr.epoch_changes(json.loads(epoch_text), release, "any"))
+        == epoch_text
+    )
+    law = (REPO / "CANONICAL_LAW.md").read_text(encoding="utf-8")
+    assert mpr.law_text(law, release, manifest["distribution"], 2, "any") == law
+    agents = (REPO / "AGENTS.md").read_text(encoding="utf-8")
+    section = mpr.law_section(law, release)
+    assert mpr.agents_text(agents, release, manifest["distribution"], 2, section, "any") == agents

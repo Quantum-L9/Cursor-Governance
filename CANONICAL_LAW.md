@@ -2960,6 +2960,27 @@ wheel, and does not put a database connection string in git.
    `uv.lock` pin that registry wheel. There is no path override.
 3. **Contract.** `memory-control-plane/v1` is unchanged.
 
+<!-- MEMORY_RELEASE_3410_V1 -->
+## 8.25 Memory release 3.4.10 (2026-12-15) — supersedes the 3.4.8 consumer pin recorded in §8.21
+
+Append-only. §8.21 stays the historical record of the 3.4.8 pin. This
+section is the live package pin. It does not retag `v3.4.10`, does not republish the
+wheel, and does not put a database connection string in git. It was written by
+`ops/scripts/memory_pin_refresh.py` from the release itself.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are `e290e8c1e60cdd543b25392b1bc78af541858c65`. Annotated tag `v3.4.10`, tag
+   object `edc97148eb2fa3f5c0c6d76fa43e32adb035e516`. Package `l9-graphite-memory==3.4.10` (2 exact
+   pins in `pyproject.toml`).
+2. **Wheel.** Official published artifact `l9_graphite_memory-3.4.10-py3-none-any.whl`, sha256
+   `158135f5688f0b3a7eea16c2973c39bc75f99931b586f3d8034c1f4290638fcb`. Sdist `l9_graphite_memory-3.4.10.tar.gz`, sha256
+   `dad98f730d6aef518ed1451b589d7404cd32b2f47b2969b3ee283b0d05a37d2a`. Publish run `49393718144`. These digests are the GitHub
+   release assets and equal the registry hashes in `uv.lock`. There is no path override.
+3. **Recipe.** `SOURCE_DATE_EPOCH=1784592000`; `[build-system]` requires
+   `setuptools==84.2.1`; both read from the release commit.
+4. **Proof.** Not claimed here. The pin is proved only when
+   `.github/workflows/memory-cross-repo.yml` passes at the head that carries it.
+
 <!-- MEMORY_ORG_NAMESPACE_V1 -->
 ## 8.24 Organization memory namespace (2026-12-12) — CG-ORG-NS; amends the namespace contract of §8.2 and §8.5 and invariant E9 of `96-multi-agent-main-bound-execution`
 

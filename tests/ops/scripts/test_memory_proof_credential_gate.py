@@ -311,6 +311,26 @@ def test_the_proof_derives_the_wheel_name_from_the_bound_version(tmp_path: Path)
     assert outputs["artifact"] == f"l9_graphite_memory-{version}-py3-none-any.whl"
     assert outputs["sha256"] == binding["release_evidence"]["artifact_sha256"]
     assert outputs["memory_sha"] == binding["source"]["ref"]
+    assert outputs["tag"] == f"v{version}"
+    assert outputs["tag_object"] == binding["release_evidence"]["memory_tag_object_sha"]
+
+
+def test_the_proof_checks_the_tag_object_on_the_producer() -> None:
+    """The checkout fetches the bound tag, so the tag object is verified independently."""
+    steps = _steps()
+    checkout = next(
+        s
+        for s in steps
+        if str(s.get("uses", "")).startswith("actions/checkout")
+        and s.get("with", {}).get("path") == "memory-src"
+    )
+    assert checkout["with"]["ref"] == "refs/tags/${{ steps.binding.outputs.tag }}"
+    assert checkout["with"]["persist-credentials"] is False
+    verify = next(s for s in steps if s.get("id") == "memory_src")
+    assert verify["env"]["MEMORY_TAG_OBJECT"] == "${{ steps.binding.outputs.tag_object }}"
+    assert 'rev-parse "refs/tags/${MEMORY_TAG}"' in verify["run"]
+    assert '"${tag_object}" != "${MEMORY_TAG_OBJECT}"' in verify["run"]
+    assert 'rev-parse "refs/tags/${MEMORY_TAG}^{commit}"' in verify["run"]
 
 
 @pytest.mark.parametrize(
@@ -322,6 +342,10 @@ def test_the_proof_derives_the_wheel_name_from_the_bound_version(tmp_path: Path)
         (lambda b: b["release_evidence"].update(package_version="0.0.1"), "package_version"),
         # No digest to compare the rebuilt wheel with.
         (lambda b: b["release_evidence"].pop("artifact_sha256"), "artifact_sha256"),
+        # A tag for another release than the bound version.
+        (lambda b: b["release_evidence"].update(memory_tag="v0.0.1"), "memory_tag"),
+        # No annotated tag object for the checkout to compare with.
+        (lambda b: b["release_evidence"].update(memory_tag_object_sha="abc"), "tag object"),
     ],
 )
 def test_the_proof_refuses_a_contradictory_binding(tmp_path: Path, mutate, refusal: str) -> None:

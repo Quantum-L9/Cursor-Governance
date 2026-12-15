@@ -10,6 +10,12 @@ status: active
 
 Load this only while changing the pin.
 
+`ops/scripts/memory_pin_refresh.py` (the `memory` binding's `refresh` in
+`.l9/bindings.yaml`) converges every file row below for one release, from the
+producer's release evidence, atomically or not at all. Run it instead of editing these
+files by hand: `python3 ops/scripts/memory_pin_refresh.py --package l9-graphite-memory
+--version <X.Y.Z> --lock uv.lock`. A second run for the same release writes nothing.
+
 | Owner | Change |
 |---|---|
 | `ops/config/memory-binding.json` | Expected version, source ref, tag, tag object, wheel filename, wheel sha256, release evidence. Do not set `installed_record_digest`. Do not change contract or schema semantics that the release did not change. |
@@ -18,6 +24,7 @@ Load this only while changing the pin.
 | `uv.lock` | Regeneration of that one distribution. Any other package change is a separate decision in the skill entrypoint. |
 | `ops/vendor/wheels/` | Delete the previous wheel when the override is removed. Do not leave two active versions. |
 | `CANONICAL_LAW.md` | Append the new pin. Do not rewrite the previous pin section. |
+| `AGENTS.md` | Append the pin-fact correction (`MEMORY_PIN_<n>_STRUCTURAL_CORRECTIONS_V1`). `tests/ops/scripts/test_arc_l_memory_pin_consumers_audit.py` requires it. |
 | `ops/scripts/ensure_uv_environment.sh` | The sync-and-seal owner. Run it. Do not add a second installer. |
 | `ops/memory/seal_artifact_provenance.py` | Writes the PEP 610 archive hash the binder trusts. |
 
