@@ -11,6 +11,13 @@ The store is not a verdict cache. Transient failures are never written.
 A missing, stale, tampered, unsealed, or insufficient record is ignored and
 the historical evaluation runs again. ``L9_PROJECTION_DEEP_VERIFY=1`` skips
 reuse and performs that full evaluation.
+
+The HMAC seal is not proof of authority. Its key lives beside the records, so
+it only shows that this account's verifier wrote a record (the store and key
+must be owner-only, or nothing is reused). A record may save the cost of a
+derivation; authority is never read from it. On every warm activation the
+verifier re-reads, hash-verified, each authority object a reused decision
+rests on, and re-derives the authority-bearing facts from those live bytes.
 """
 
 from __future__ import annotations
@@ -21,8 +28,11 @@ import hmac
 import json
 import os
 import secrets
+import select
+import stat
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +53,10 @@ _IDENTITY_CACHE: dict[tuple[str, ...], str | None] = {}
 _GIT_TEXT: dict[tuple[str, tuple[str, ...]], str | None] = {}
 _LIVE_OBJECTS: dict[tuple[str, str, str], bytes] = {}
 _BATCH: dict[str, subprocess.Popen[bytes]] = {}
+_PENDING: dict[str, bytearray] = {}
 _BATCH_LOCK = threading.Lock()
+#: Upper bound on one batch-reader answer, equal to the one-shot cat-file timeout.
+BATCH_READ_DEADLINE_S = 30.0
 _FLUSHED = {key: 0 for key in STATS}
 
 
@@ -53,9 +66,16 @@ def _close_batch() -> None:
             if proc.stdin:
                 proc.stdin.close()
             proc.kill()
-        except OSError:
+            proc.wait(timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
             pass
+        if proc.stdout:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
     _BATCH.clear()
+    _PENDING.clear()
 
 
 def begin_verification() -> None:
@@ -66,6 +86,47 @@ def begin_verification() -> None:
     _close_batch()
 
 
+class _ReadDeadline(Exception):
+    """The batch reader did not answer one object request before its deadline."""
+
+
+def _batch_fill(key: str, fd: int, deadline: float) -> bool:
+    """Append the next available bytes to the pending buffer; False on end of stream."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise _ReadDeadline
+    ready, _, _ = select.select([fd], [], [], remaining)
+    if not ready:
+        raise _ReadDeadline
+    chunk = os.read(fd, 65536)
+    if not chunk:
+        return False
+    _PENDING.setdefault(key, bytearray()).extend(chunk)
+    return True
+
+
+def _batch_line(key: str, fd: int, deadline: float) -> bytes | None:
+    while True:
+        pending = _PENDING.setdefault(key, bytearray())
+        newline = pending.find(b"\n")
+        if newline >= 0:
+            line = bytes(pending[: newline + 1])
+            del pending[: newline + 1]
+            return line
+        if not _batch_fill(key, fd, deadline):
+            return None
+
+
+def _batch_exact(key: str, fd: int, size: int, deadline: float) -> bytes | None:
+    while len(_PENDING.setdefault(key, bytearray())) < size:
+        if not _batch_fill(key, fd, deadline):
+            return None
+    pending = _PENDING[key]
+    raw = bytes(pending[:size])
+    del pending[:size]
+    return raw
+
+
 def read_live_object(root: Path, oid: str, kind: str) -> tuple[int, bytes, str] | None:
     """Read one live git object through a reused batch reader.
 
@@ -73,6 +134,11 @@ def read_live_object(root: Path, oid: str, kind: str) -> tuple[int, bytes, str] 
     error text. ``None`` means the batch reader could not answer, and the caller
     must read the live object itself. The bytes are not trusted until the caller
     recomputes the object id.
+
+    Every read is bounded by ``BATCH_READ_DEADLINE_S``, the same bound the
+    one-shot ``git cat-file`` fallback has. A reader that stalls is killed and
+    the request answers as a failed read (status 124), never as an object: a
+    stalled authority read is unknown, and unknown blocks.
     """
     if not isinstance(oid, str) or len(oid) not in {40, 64}:
         return None
@@ -80,22 +146,33 @@ def read_live_object(root: Path, oid: str, kind: str) -> tuple[int, bytes, str] 
     with _BATCH_LOCK:
         proc = _BATCH.get(key)
         if proc is None or proc.poll() is not None or proc.stdin is None or proc.stdout is None:
+            stale = _BATCH.pop(key, None)
+            _PENDING.pop(key, None)
+            if stale is not None:
+                try:
+                    stale.kill()
+                    stale.wait(timeout=5)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
             try:
                 proc = subprocess.Popen(
                     ["git", "-C", str(root), "cat-file", "--batch"],
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    bufsize=0,
                     env={**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"},
                 )
             except OSError:
                 return None
             _BATCH[key] = proc
+        deadline = time.monotonic() + BATCH_READ_DEADLINE_S
         try:
             assert proc.stdin is not None and proc.stdout is not None
+            fd = proc.stdout.fileno()
             proc.stdin.write(oid.encode("ascii") + b"\n")
             proc.stdin.flush()
-            header = proc.stdout.readline()
+            header = _batch_line(key, fd, deadline)
             if not header:
                 _close_batch()
                 return None
@@ -107,14 +184,17 @@ def read_live_object(root: Path, oid: str, kind: str) -> tuple[int, bytes, str] 
                 return None
             _reported, obj_type, size_text = parts
             size = int(size_text)
-            raw = proc.stdout.read(size)
-            proc.stdout.read(1)
-            if len(raw) != size:
+            body = _batch_exact(key, fd, size + 1, deadline)
+            if body is None or body[-1:] != b"\n":
                 _close_batch()
                 return None
+            raw = body[:-1]
             if obj_type != kind:
                 return 128, b"", f"object {oid} is {obj_type}, not {kind}"
             return 0, raw, ""
+        except _ReadDeadline:
+            _close_batch()
+            return 124, b"", f"cat-file --batch read deadline {BATCH_READ_DEADLINE_S}s exceeded"
         except (OSError, ValueError, AssertionError):
             _close_batch()
             return None
@@ -404,10 +484,35 @@ def live_key(root: Path, revision: str, kind: str, extra: dict[str, Any]) -> dic
     }
 
 
+def _owner_only(path: Path, *, readable_by_others_ok: bool = True) -> bool:
+    """True when *path* is a real entry this user owns that no other user can write.
+
+    The seal key and records live beside each other, so anyone who can write the
+    store can also read the key and seal a record. Ownership is therefore the
+    precondition for the seal to mean anything at all, and even then it means
+    only "this account's verifier wrote these bytes" (see ``lookup``).
+    """
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    if stat.S_ISLNK(info.st_mode):
+        return False
+    if hasattr(os, "geteuid") and info.st_uid != os.geteuid():
+        return False
+    if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        return False
+    if not readable_by_others_ok and info.st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+        return False
+    return True
+
+
 def _seal_key() -> bytes | None:
     directory = evidence_dir()
     try:
-        directory.mkdir(parents=True, exist_ok=True)
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not _owner_only(directory):
+            return None
         path = directory / "seal.key"
         if not path.is_file():
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
@@ -418,6 +523,8 @@ def _seal_key() -> bytes | None:
             else:
                 with os.fdopen(fd, "wb") as handle:
                     handle.write(secrets.token_bytes(32))
+        if not _owner_only(path, readable_by_others_ok=False):
+            return None
         raw = path.read_bytes()
     except OSError:
         return None
@@ -435,7 +542,17 @@ def _mac(secret: bytes, key: dict[str, Any], result: Any) -> str:
 
 
 def lookup(key: dict[str, Any] | None) -> Any:
-    """Return the stored result, or ``_MISS`` when reuse is not justified."""
+    """Return the stored result, or ``_MISS`` when reuse is not justified.
+
+    The seal is an integrity check, not proof of authority (L9-EVIDENCE-001):
+    it shows only that this account's verifier wrote the record for exactly
+    this key. A returned result may stand in for recomputing a derivation over
+    the content-addressed inputs the key binds; it never stands in for reading
+    authority. Every caller re-reads, hash-verified, the authority objects the
+    reused decision rests on and re-derives the authority-bearing facts (an
+    ADR's acceptance, a packet's decision, a profile's digest, a producer's
+    role) from those live bytes before it honors the result.
+    """
     if key is None or deep_verify():
         return _MISS
     secret = _seal_key()
@@ -444,6 +561,9 @@ def lookup(key: dict[str, Any] | None) -> Any:
     path = _record_path(key)
     try:
         if not path.is_file() or path.is_symlink():
+            return _MISS
+        if not _owner_only(path):
+            STATS["refused"] += 1
             return _MISS
         record = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeError):
@@ -482,9 +602,11 @@ def store(key: dict[str, Any] | None, result: Any) -> None:
         "seal": _mac(secret, key, result),
     }
     path = _record_path(key)
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
     try:
-        tmp.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, sort_keys=True) + "\n")
         tmp.replace(path)
         STATS["stored"] += 1
     except OSError:
@@ -604,6 +726,8 @@ def bind_resolver(module: Any, root: Path, revision: str) -> Any:
     module.release_status = release_status
     module.admission_commit = admission_commit
     module.release_versions = release_versions
+    # Live corroboration of a reused classification reads the release list itself.
+    module._l9_unbound_release_versions = original_versions
     module._l9_admission_evidence_bound = True
     return module
 
@@ -642,59 +766,18 @@ def lookup_authority(root: Path, revision: str, extra: dict[str, Any]) -> dict[s
     found = lookup(key)
     if found is _MISS:
         return None
-    if not isinstance(found, dict) or found.get("status") != "accepted":
-        STATS["refused"] += 1
-        return None
-    if found.get("packet") not in {True, False}:
+    # Only a packet verdict is reusable: a prose acceptance is re-derived from the live ADR.
+    if not isinstance(found, dict) or found != {"status": "accepted", "packet": True}:
         STATS["refused"] += 1
         return None
     return found
 
 
 def store_authority(root: Path, revision: str, extra: dict[str, Any], *, packet: bool) -> None:
-    if not isinstance(extra.get("adr_oid"), str) or not extra["adr_oid"]:
+    if not packet or not isinstance(extra.get("adr_oid"), str) or not extra["adr_oid"]:
         return
     key = live_key(root, revision, "admission_authority", extra)
-    store(key, {"status": "accepted", "packet": packet})
-
-
-def lookup_subject(root: Path, revision: str, extra: dict[str, Any]) -> bool:
-    """Reuse a prior subject resolution only for the same live catalog blob."""
-    if not isinstance(extra.get("catalog_oid"), str) or not extra["catalog_oid"]:
-        return False
-    key = live_key(root, revision, "admission_subject", extra)
-    found = lookup(key)
-    if found is _MISS:
-        return False
-    if found != {"status": "resolved"}:
-        STATS["refused"] += 1
-        return False
-    return True
-
-
-def store_subject(root: Path, revision: str, extra: dict[str, Any]) -> None:
-    if not isinstance(extra.get("catalog_oid"), str) or not extra["catalog_oid"]:
-        return
-    key = live_key(root, revision, "admission_subject", extra)
-    store(key, {"status": "resolved"})
-
-
-def lookup_paths(root: Path, revision: str, registry_oid: str) -> dict[str, str] | None:
-    key = live_key(root, revision, "registered_paths", {"registry_oid": registry_oid})
-    found = lookup(key)
-    if found is _MISS:
-        return None
-    if not isinstance(found, dict) or not all(
-        isinstance(k, str) and isinstance(v, str) for k, v in found.items()
-    ):
-        STATS["refused"] += 1
-        return None
-    return found
-
-
-def store_paths(root: Path, revision: str, registry_oid: str, paths: dict[str, str]) -> None:
-    key = live_key(root, revision, "registered_paths", {"registry_oid": registry_oid})
-    store(key, dict(paths))
+    store(key, {"status": "accepted", "packet": True})
 
 
 def lookup_currency(
@@ -744,66 +827,6 @@ def store_currency(
             "blob_oid": blob,
         },
     )
-
-
-def lookup_content(root: Path, revision: str, extra: dict[str, Any]) -> bool:
-    """Reuse a prior current content check bound to the live blob identities."""
-    key = live_key(root, revision, "content_currency", extra)
-    found = lookup(key)
-    if found is _MISS:
-        return False
-    if found != {"status": "current"}:
-        STATS["refused"] += 1
-        return False
-    return True
-
-
-def store_content(root: Path, revision: str, extra: dict[str, Any]) -> None:
-    key = live_key(root, revision, "content_currency", extra)
-    store(key, {"status": "current"})
-
-
-def lookup_bundle(root: Path, revision: str, extra: dict[str, Any], digest: str) -> Any:
-    """Reuse a prior bundle verification only when live bundle bytes still match."""
-    key = live_key(root, revision, "bundle_verification", extra)
-    found = lookup(key)
-    if found is _MISS:
-        return _MISS
-    if not isinstance(found, dict) or found.get("bundle_digest") != digest:
-        STATS["refused"] += 1
-        return _MISS
-    payload = found.get("result")
-    if not isinstance(payload, dict):
-        STATS["refused"] += 1
-        return _MISS
-    return payload
-
-
-def store_bundle(
-    root: Path,
-    revision: str,
-    extra: dict[str, Any],
-    digest: str,
-    result: dict[str, Any],
-) -> None:
-    key = live_key(root, revision, "bundle_verification", extra)
-    store(key, {"bundle_digest": digest, "result": result})
-
-
-def bundle_digest(bundle: Path) -> str | None:
-    if not bundle.is_dir():
-        return None
-    entries: list[str] = []
-    try:
-        files = sorted(path for path in bundle.rglob("*") if path.is_file())
-        for path in files:
-            rel = path.relative_to(bundle).as_posix()
-            entries.append(rel + ":" + _digest_bytes(path.read_bytes()))
-    except OSError:
-        return None
-    if not entries:
-        return None
-    return _digest_bytes("\n".join(entries).encode())
 
 
 def write_stats() -> None:

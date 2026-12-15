@@ -1428,26 +1428,14 @@ def selection_currency(
         "pin_path": pin_path,
     }
     live_blob = PinnedTree(root, pin_revision).entry_oid(pin_path)
-    if isinstance(live_blob, str) and live_blob:
-        cached_currency = evidence.lookup_currency(
-            root, pin_revision, currency_extra, "blob:" + live_blob
-        )
-        if cached_currency is not evidence._MISS:
-            return {
-                "basis": cached_currency["basis"],
-                "file_changed": cached_currency["file_changed"],
-                **where,
-            }
+    # The source bytes are always read live and hash-verified, so an unreadable or rewritten
+    # source object blocks a warm activation exactly as it blocks a cold one.
     current_raw = pin_tree.read(pin_path, "CANONICAL_SOURCE")
     current_digest = bytes_digest(current_raw)
     file_changed = pinned_source_digest is None or current_digest != pinned_source_digest
     if not file_changed:
         # Identical bytes under the same pinned profile cannot select anything different.
-        current = {"basis": "unchanged_source", "file_changed": False, **where}
-        evidence.store_currency(
-            root, pin_revision, currency_extra, current, current_digest, live_blob
-        )
-        return current
+        return {"basis": "unchanged_source", "file_changed": False, **where}
     lock_tree = PinnedTree(root, lock_revision)
     # The baseline must be the bytes the bundle was cut from. If the lock's own revision does
     # not carry them, there is nothing trustworthy to compare a selection against: fail closed
@@ -1483,6 +1471,19 @@ def selection_currency(
     selectors = ((entries[0].get("sources") or {}).get(source_class) or {}).get("selectors")
     if not isinstance(selectors, list) or not selectors:
         raise Outcome("REJECTED", "PROFILE_SELECTORS_ABSENT", profile_ref=profile_ref, **where)
+    if isinstance(live_blob, str) and live_blob:
+        # The current, baseline, and catalog bytes above were all read live. Only the
+        # selection comparison below is reused: a derivation over the content-addressed blob,
+        # the lock baseline, and the profile, every one of them bound in the record's key.
+        cached_currency = evidence.lookup_currency(
+            root, pin_revision, currency_extra, "blob:" + live_blob
+        )
+        if (
+            cached_currency is not evidence._MISS
+            and cached_currency["basis"] == "selection"
+            and cached_currency["file_changed"] is True
+        ):
+            return {"basis": "selection", "file_changed": True, **where}
     evaluator = load_selector_evaluator(root, pin_revision)
     for selector in selectors:
         try:
@@ -1553,55 +1554,10 @@ def verify_content_at(
     Law bytes are read from hash-checked commit objects (``PinnedTree``)."""
     tree = PinnedTree(root, revision)
     pins = binding["input"]["authority"]
-    evidence = _admission_evidence()
-    content_extra: dict[str, Any] | None = None
-    try:
-        registry_oid = tree.entry_oid(SOURCES_PATH)
-        paths = (
-            evidence.lookup_paths(root, revision, registry_oid)
-            if isinstance(registry_oid, str)
-            else None
-        )
-        if paths is None:
-            paths = _registered_paths(tree)
-            if isinstance(registry_oid, str):
-                evidence.store_paths(root, revision, registry_oid, paths)
-        identities = []
-        complete = True
-        source_paths: list[str] = []
-        for component in lock["components"]:
-            path = paths.get(component["source_ref"])
-            if not isinstance(path, str):
-                complete = False
-                break
-            source_paths.append(path)
-        catalog_paths = [PROFILES_PATH, compositions_path]
-        oids = [tree.entry_oid(path) for path in source_paths + catalog_paths] if complete else None
-        if oids is not None and any(not isinstance(oid, str) or len(oid) != 40 for oid in oids):
-            oids = None
-        if oids is None:
-            complete = False
-        else:
-            for component, oid in zip(lock["components"], oids[: len(source_paths)]):
-                identities.append(
-                    [component.get("source_ref"), oid, component.get("source_digest")]
-                )
-            for catalog_path, oid in zip(catalog_paths, oids[len(source_paths) :]):
-                identities.append([catalog_path, oid])
-        if complete:
-            content_extra = {
-                "lock_revision": lock["authority"]["revision"],
-                "profile_ref": pins["projection_profile_ref"],
-                "profile_digest": pins["projection_profile_digest"],
-                "composition_ref": pins.get("composition_profile_ref"),
-                "composition_digest": pins.get("composition_profile_digest"),
-                "expected_source_classes": list(pins.get("expected_source_classes") or []),
-                "identities": identities,
-            }
-            if evidence.lookup_content(root, revision, content_extra):
-                return
-    except (KeyError, TypeError, Outcome):
-        content_extra = None
+    # No stored evidence answers this check. Source registration, source bytes, and the
+    # profile catalogs are authority, so every activation re-reads them hash-verified and
+    # re-derives currency from them (the seal of a stored record is not proof of authority).
+    # Only the selection comparison of a changed source reuses a derivation (selection_currency).
     for component in lock["components"]:
         selection_currency(
             root,
@@ -1654,8 +1610,6 @@ def verify_content_at(
             raise Outcome(
                 "STALE", "PROFILE_DIGEST_NOT_CURRENT", ref=ref, pinned=pinned, current=current
             )
-    if content_extra is not None:
-        evidence.store_content(root, revision, content_extra)
 
 
 _CHANGE_LINE = re.compile(r"^(?P<id>\S+) (?:added|removed|changed) under ")
@@ -1866,8 +1820,6 @@ def verify_profile_bundle(
             detail="no consumer-committed bundle at this path; this run never produces one",
             bundle=str(bundle),
         )
-    evidence = _admission_evidence()
-    live_bundle_digest = evidence.bundle_digest(bundle)
     lock = _load(lock_path, "BUNDLE_LOCK")
     if not isinstance(lock, dict) or lock.get("schema") not in spec.lock_schemas:
         raise Outcome("REJECTED", "LOCK_SCHEMA_MISMATCH", expected=list(spec.lock_schemas))
@@ -1902,34 +1854,11 @@ def verify_profile_bundle(
             lock_revision=authority["revision"],
             pinned=pin,
         )
-    # Every ProfileSpec field decides the verdict (resolve_profile checks class and
-    # consumer, the lock check uses lock_schemas, the payload pin and reselect follow),
-    # so the whole spec binds the cached bundle evidence, not only its ref.
-    bundle_extra = {
-        "bundle": str(bundle.resolve()),
-        "profile_ref": spec.ref,
-        "profile_spec": {
-            "profile_class": spec.profile_class,
-            "consumer": spec.consumer,
-            "lock_schemas": list(spec.lock_schemas),
-            "payload_schema": spec.payload_schema,
-            "reselect": spec.reselect,
-        },
-        "expect_revision": expect_revision,
-        "currency_revision": currency_revision,
-        "pin": pin,
-    }
-    if live_bundle_digest is not None and expect_revision:
-        cached_bundle = evidence.lookup_bundle(
-            root, expect_revision, bundle_extra, live_bundle_digest
-        )
-        if cached_bundle is not evidence._MISS:
-            return {
-                **cached_bundle,
-                "lock_path": lock_path,
-                "coordinates": coordinates,
-                "tree": PinnedTree(root, pin),
-            }
+    # No stored evidence answers a bundle verification. Every check below either reads
+    # authority (profile resolution and digest, payload schema, declared sources, producer
+    # role, each component's source currency and receipt) or is a cheap byte comparison, so
+    # all of it runs live on every activation: the seal of a stored record is not proof of
+    # authority. Only the selection comparison inside source currency reuses a derivation.
     tree = PinnedTree(root, pin)
     law = resolve_profile(tree, spec)
     profile_pin = _mapping(lock, "projection_profile", "LOCK")
@@ -2000,21 +1929,6 @@ def verify_profile_bundle(
         "components": components,
         "entries": entries,
     }
-    if live_bundle_digest is not None and expect_revision:
-        evidence.store_bundle(
-            root,
-            expect_revision,
-            bundle_extra,
-            live_bundle_digest,
-            {
-                "lock": lock,
-                "profile": law["profile"],
-                "payload_schema": payload_schema,
-                "producer": lock_producer,
-                "components": components,
-                "entries": entries,
-            },
-        )
     return verified
 
 
@@ -2575,6 +2489,9 @@ def _packet_admission_reused(
     commit = evidence.lookup_admission_commit(root, main_tip, release, main_tip)
     if status is None or commit is None:
         return _packet_admission(root, main_tip, at, authority_ref, status_body)
+    if not _reprove_release(root, main_tip, release, commit, newest=False):
+        evidence.STATS["refused"] += 1
+        return _packet_admission(root, main_tip, at, authority_ref, status_body)
     if status != "ADMITTED":
         return "ADMISSION_PACKET_NOT_ADMITTED", {"release": release, "release_status": status}
     records = f"{RELEASE_RECORDS}/{release}"
@@ -2648,19 +2565,20 @@ def _admission_authority(
         "adr_oid": adr_oid,
         "main_tip": basis,
     }
+    # The ADR is authority: its bytes are re-read, hash-verified, on every activation, and a
+    # prose acceptance is re-derived from them (cheap). Stored evidence can only spare the
+    # historical release reconstruction behind a packet verdict, and that path re-reads the
+    # packet, its decision, its ancestry, and the admitted semantics tree live.
     cached_authority = evidence.lookup_authority(root, basis, authority_extra)
-    if cached_authority is not None:
-        if cached_authority.get("packet") is True:
-            packet_refusal = _packet_admission_reused(
-                root,
-                basis,
-                at,
-                authority_ref,
-                _packet_status_body(tree, adr_path),
-            )
-            if packet_refusal is None:
-                return None
-        else:
+    if cached_authority is not None and cached_authority.get("packet") is True:
+        packet_refusal = _packet_admission_reused(
+            root,
+            basis,
+            at,
+            authority_ref,
+            _packet_status_body(tree, adr_path),
+        )
+        if packet_refusal is None:
             return None
     text = tree.read(adr_path, "ADMISSION_AUTHORITY_RECORD").decode("utf-8", "replace")
     status = next(
@@ -2682,7 +2600,6 @@ def _admission_authority(
     absent = [s for s in _ADMISSION_SESSION.findall(cited) if s not in status]
     if absent:
         return "ADMISSION_AUTHORITY_MISMATCH", {"adr": adr_path, "sessions_absent": absent}
-    evidence.store_authority(root, basis, authority_extra, packet=False)
     return None
 
 
@@ -2747,6 +2664,66 @@ def _admission_resolver(root: Path, revision: str) -> ModuleType:
     return module
 
 
+_DECISION_PACKET = re.compile(r"admission-decision(-\d+)?\.json")
+
+
+def _release_packet_decisions(tree: PinnedTree, version: str) -> list[str]:
+    """The ``decision`` of every admission-decision packet the authority keeps for *version*.
+
+    Read live and hash-verified. An unparseable packet reads as ``"unreadable"``, which
+    corroborates nothing.
+    """
+    folder = f"{RELEASE_RECORDS}/{version}"
+    decisions: list[str] = []
+    for name in tree.names(folder, "RELEASE_RECORD"):
+        if not _DECISION_PACKET.fullmatch(name):
+            continue
+        try:
+            packet = json.loads(tree.read(f"{folder}/{name}", "RELEASE_RECORD"))
+        except (ValueError, UnicodeError):
+            decisions.append("unreadable")
+            continue
+        decision = packet.get("decision") if isinstance(packet, dict) else None
+        decisions.append(decision if isinstance(decision, str) else "unreadable")
+    return decisions
+
+
+def _reprove_release(root: Path, main_tip: str, release: str, commit: str, *, newest: bool) -> bool:
+    """Whether the live authority still corroborates a reused release classification.
+
+    Stored evidence spares the historical reconstruction of *release*; it is never read as
+    authority, because its seal proves only which account wrote it. So the authority objects
+    the classification rests on are read again, live and hash-verified at *main_tip*: the
+    release record and the admission commit. An unreadable or rewritten object raises the same
+    ``Outcome`` a cold verification raises. The authority's own decision packets must then
+    agree: a packet kept for *release* must say ``admit``, and when *newest* is claimed no newer
+    release may carry an ``admit`` packet (a stored record must not pin consumers to an older
+    admission). False sends the caller back to the full evaluation; it never refuses on its own.
+    """
+    tree = PinnedTree(root, main_tip)
+    tree.read(f"{RELEASE_RECORDS}/{release}/README.md", "RELEASE_RECORD")
+    tree._object(commit, "commit")
+    if _git_raw(root, "merge-base", "--is-ancestor", commit, main_tip)[0] != 0:
+        return False
+    decisions = _release_packet_decisions(tree, release)
+    if decisions and decisions != ["admit"]:
+        return False
+    if not newest:
+        return True
+    versions = tree.names(RELEASE_RECORDS, "RELEASE_RECORDS")
+    resolver = _admission_resolver(root, main_tip)
+    unbound = getattr(resolver, "_l9_unbound_release_versions", None)
+    if not callable(unbound):
+        return False
+    ordered = unbound(resolver.Tree(root, main_tip))
+    if not isinstance(ordered, list) or release not in ordered:
+        return False
+    for newer in ordered[ordered.index(release) + 1 :]:
+        if newer in versions and "admit" in _release_packet_decisions(tree, newer):
+            return False
+    return True
+
+
 def resolve_admitted_head(root: Path, main_tip: str) -> dict[str, str] | None:
     """The latest ADMITTED Semantic Foundation release on *main_tip* and its admission commit.
 
@@ -2760,9 +2737,16 @@ def resolve_admitted_head(root: Path, main_tip: str) -> dict[str, str] | None:
     """
     evidence = _admission_evidence()
     cached = evidence.lookup_admitted_head(root, main_tip)
-    if cached is not evidence._MISS:
-        evidence.write_stats()
-        return cached
+    if cached is not evidence._MISS and cached is not None:
+        # The reused classification spares only the historical reconstruction. The authority
+        # objects it rests on are re-read, hash-verified, so an unreadable or rewritten record
+        # blocks a warm activation exactly as it blocks a cold one; an uncorroborated record
+        # is not reused.
+        if _reprove_release(root, main_tip, cached["release"], cached["commit"], newest=True):
+            evidence.write_stats()
+            return cached
+        evidence.STATS["reused"] -= 1
+        evidence.STATS["refused"] += 1
     try:
         PinnedTree(root, main_tip).names(RELEASE_RECORDS, "RELEASE_RECORDS")
     except Outcome as outcome:
@@ -2898,33 +2882,21 @@ def resolve_admission(
         at = record.get("admitted_revision")
         if not _integrated(root, at, main_tip):
             return refused("NOT_ADMITTED", "ADMITTED_REVISION_NOT_INTEGRATED", subject=ref, at=at)
-        evidence = _admission_evidence()
-        catalog_oid = (
-            PinnedTree(root, str(at)).entry_oid(subject["catalog"]) if isinstance(at, str) else None
-        )
-        subject_extra = {
-            "at": at,
-            "catalog": subject.get("catalog"),
-            "collection": subject.get("collection"),
-            "ref": ref,
-            "digest": record["candidate_digest"],
-            "catalog_oid": catalog_oid,
-        }
-        if not evidence.lookup_subject(root, main_tip, subject_extra):
-            catalog = PinnedTree(root, str(at)).load(subject["catalog"], "ADMISSION_CATALOG")
-            entries = [
-                e
-                for e in (catalog or {}).get(subject["collection"], [])
-                if isinstance(e, dict) and e.get("id") == ref
-            ]
-            if len(entries) != 1 or content_digest(entries[0]) != record["candidate_digest"]:
-                return refused(
-                    "NOT_ADMITTED",
-                    "ADMISSION_SUBJECT_NOT_AT_ADMITTED_REVISION",
-                    subject=ref,
-                    at=at,
-                )
-            evidence.store_subject(root, main_tip, subject_extra)
+        # The subject is authority: it is read from the admitted revision on every activation,
+        # never answered by stored evidence.
+        catalog = PinnedTree(root, str(at)).load(subject["catalog"], "ADMISSION_CATALOG")
+        entries = [
+            e
+            for e in (catalog or {}).get(subject["collection"], [])
+            if isinstance(e, dict) and e.get("id") == ref
+        ]
+        if len(entries) != 1 or content_digest(entries[0]) != record["candidate_digest"]:
+            return refused(
+                "NOT_ADMITTED",
+                "ADMISSION_SUBJECT_NOT_AT_ADMITTED_REVISION",
+                subject=ref,
+                at=at,
+            )
         if not _grandfathered(record):
             unresolved = _admission_authority(root, str(at), record["authority_ref"], main_tip)
             if unresolved is not None:

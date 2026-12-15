@@ -10,8 +10,11 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
+import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -271,21 +274,206 @@ def test_deep_verify_reconstructs_history_again(
     assert evidence.STATS["subject_reconstructions"] > 0
 
 
-def test_modified_bundle_bytes_refuse_stored_verification(tmp_path: Path) -> None:
-    root, tip, _admitted = authority(tmp_path)
-    bundle = tmp_path / "bundle"
-    bundle.mkdir()
-    (bundle / "bundle.lock.json").write_text('{"lock": 1}\n', encoding="utf-8")
-    digest = evidence.bundle_digest(bundle)
-    assert digest is not None
-    extra = {"bundle": str(bundle.resolve()), "profile_ref": "l9.projection/example@1"}
-    evidence.store_bundle(root, tip, extra, digest, {"lock": {"ok": True}})
-    assert evidence.lookup_bundle(root, tip, extra, digest) == {"lock": {"ok": True}}
-    (bundle / "bundle.lock.json").write_text('{"lock": 2}\n', encoding="utf-8")
-    changed = evidence.bundle_digest(bundle)
-    assert changed is not None and changed != digest
+def _fresh_activation() -> None:
+    """What a new activation process starts with: no object, resolver, or git-read memory."""
+    verifier._ADMISSION_RESOLVERS.clear()
+    verifier._VERIFIED_OBJECTS.clear()
+    evidence.begin_verification()
     evidence.reset_stats()
-    assert evidence.lookup_bundle(root, tip, extra, changed) is evidence._MISS
+
+
+def _drop_object(root: Path, oid: str) -> None:
+    """Make one authority object unreadable, as a damaged or partial clone would."""
+    loose = root / ".git" / "objects" / oid[:2] / oid[2:]
+    assert loose.is_file(), "fixture objects are loose"
+    loose.chmod(0o644)
+    loose.unlink()
+
+
+def _seal_forged(key: dict, result: object) -> None:
+    """A record sealed with the store's own key, as any writer on this account could make."""
+    secret = evidence._seal_key()
+    assert secret is not None
+    record = {
+        "schema": evidence.SCHEMA,
+        "key": key,
+        "result": result,
+        "producer": key["verifier_identity"],
+        "seal": evidence._mac(secret, key, result),
+    }
+    evidence._record_path(key).write_text(json.dumps(record), encoding="utf-8")
+
+
+def test_stalled_batch_reader_is_bounded_by_its_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F1: a cat-file --batch reader that never answers must not hang activation."""
+    root, tip, _admitted = authority(tmp_path)
+    real = shutil.which("git")
+    assert real is not None
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake = fake_bin / "git"
+    fake.write_text(
+        '#!/bin/sh\nfor a in "$@"; do [ "$a" = "--batch" ] && exec sleep 120; done\n'
+        f'exec "{real}" "$@"\n',
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(evidence, "BATCH_READ_DEADLINE_S", 0.5)
+    _fresh_activation()
+
+    started = time.monotonic()
+    answer = evidence.read_live_object(root, tip, "commit")
+    elapsed = time.monotonic() - started
+
+    assert answer is not None
+    status, raw, error = answer
+    assert (status, raw) == (124, b"")
+    assert "deadline" in error
+    assert elapsed < 10
+    assert evidence._BATCH == {}
+
+    # The stalled read is unknown, and unknown blocks: no object is accepted from it.
+    started = time.monotonic()
+    with pytest.raises(verifier.Outcome) as blocked:
+        verifier.PinnedTree(root, tip)._object(tip, "commit")
+    assert blocked.value.reason == "AUTHORITY_OBJECT_UNREADABLE"
+    assert time.monotonic() - started < 10
+
+
+def test_batch_reader_answers_consecutive_objects_exactly(tmp_path: Path) -> None:
+    """The deadline-bounded reader still frames every object, including after a miss."""
+    root, tip, admitted = authority(tmp_path)
+    _fresh_activation()
+    tree = git(root, "rev-parse", f"{tip}^{{tree}}")
+    for oid, kind in ((tip, "commit"), (tree, "tree"), (admitted, "commit"), (tip, "commit")):
+        status, raw, _error = evidence.read_live_object(root, oid, kind)
+        assert status == 0
+        expected = subprocess.run(
+            ["git", "-C", str(root), "cat-file", kind, oid], check=True, capture_output=True
+        ).stdout
+        assert raw == expected
+    assert evidence.read_live_object(root, "0" * 40, "commit") == (128, b"", "missing")
+    assert evidence.read_live_object(root, tip, "commit")[0] == 0
+
+
+def test_warm_activation_reproves_the_release_record_is_readable(tmp_path: Path) -> None:
+    """F2: reused evidence must not hide an authority object that can no longer be read."""
+    root, tip, _admitted = authority(tmp_path)
+    verifier.resolve_admitted_head(root, tip)
+    _fresh_activation()
+    assert verifier.resolve_admitted_head(root, tip)["release"] == "v1.0.0"
+    assert evidence.STATS["reused"] >= 1
+
+    _drop_object(root, git(root, "rev-parse", f"{tip}:docs/semantic-foundation/v1.0.0/README.md"))
+    _fresh_activation()
+    with pytest.raises(verifier.Outcome) as blocked:
+        verifier.resolve_admitted_head(root, tip)
+    assert blocked.value.reason == "AUTHORITY_OBJECT_UNREADABLE"
+
+
+def test_warm_activation_reproves_source_objects_are_readable(tmp_path: Path) -> None:
+    """F2: a second activation re-reads the canonical sources a bundle is current against."""
+    fixtures = _canonical_fixtures()
+    bound = fixtures.verifier
+    root, pin = _bundle_authority(tmp_path, fixtures)
+    bundle = fixtures.build_bundle(root, tmp_path / "bundle")
+    bound.verify_profile_bundle(root, bundle, pin, bound.CODING_AGENT)
+
+    _drop_object(root, git(root, "rev-parse", f"{pin}:semantics/invariants.yaml"))
+    bound._VERIFIED_OBJECTS.clear()
+    bound._GIT_RESULTS.clear()
+    bound._admission_evidence().begin_verification()
+    with pytest.raises(bound.Outcome) as blocked:
+        bound.verify_profile_bundle(root, bundle, pin, bound.CODING_AGENT)
+    assert blocked.value.reason == "AUTHORITY_OBJECT_UNREADABLE"
+
+
+def test_sealed_record_cannot_pin_consumers_to_an_older_admission(tmp_path: Path) -> None:
+    """F3: a correctly sealed record is not authority; the live decision packets decide.
+
+    The seal key sits beside the records, so any writer on this account can seal a record.
+    Here a newer release carries the authority's own ``admit`` packet; a sealed record that
+    names the older release as the admitted head must not be reused.
+    """
+    root, tip, admitted = authority(tmp_path)
+    newer = root / "docs" / "semantic-foundation" / "v1.1.0"
+    (newer / "admission-decision.json").write_text(
+        json.dumps({"decision": "admit", "candidate_digest": "sha256:" + "1" * 64}),
+        encoding="utf-8",
+    )
+    resolver = (root / SCRIPTS / "check_admission_closure.py").read_text(encoding="utf-8")
+    (root / SCRIPTS / "check_admission_closure.py").write_text(
+        resolver.replace(
+            'if version == VERSIONS[-1] and STATUS == "ADMITTED":',
+            'if version == VERSIONS[-1] and STATUS == "ADMITTED" and False:',
+        ),
+        encoding="utf-8",
+    )
+    tip = commit(root, "v1.1.0 admitted by its packet")
+    key = evidence.live_key(root, tip, "admitted_head", {})
+    assert key is not None
+    _seal_forged(key, {"release": "v1.0.0", "commit": admitted})
+
+    _fresh_activation()
+    result = verifier.resolve_admitted_head(root, tip)
+
+    assert result["release"] == "v1.1.0"
+    assert evidence.STATS["refused"] >= 1
+    assert evidence.STATS["subject_reconstructions"] > 0
+
+
+def test_sealed_record_cannot_override_a_live_refusing_packet(tmp_path: Path) -> None:
+    """F3: a sealed classification is not reused against the release's own live packet."""
+    root, tip, admitted = authority(tmp_path)
+    released = root / "docs" / "semantic-foundation" / "v1.0.0"
+    (released / "admission-decision.json").write_text(
+        json.dumps({"decision": "reject"}), encoding="utf-8"
+    )
+    tip = commit(root, "v1.0.0 refused by its packet")
+    key = evidence.live_key(root, tip, "admitted_head", {})
+    assert key is not None
+    _seal_forged(key, {"release": "v1.0.0", "commit": admitted})
+
+    _fresh_activation()
+    verifier.resolve_admitted_head(root, tip)
+
+    assert evidence.STATS["refused"] >= 1
+    assert evidence.STATS["subject_reconstructions"] > 0
+
+
+def test_store_writable_by_another_account_is_not_trusted(tmp_path: Path) -> None:
+    """F3: the seal means nothing when others can write the store or read its key."""
+    root, tip, _admitted = authority(tmp_path)
+    verifier.resolve_admitted_head(root, tip)
+    store = tmp_path / "evidence"
+    assert stat.S_IMODE(store.stat().st_mode) & 0o077 == 0
+    assert stat.S_IMODE((store / "seal.key").stat().st_mode) == 0o600
+    for record in store.glob("*.json"):
+        assert stat.S_IMODE(record.stat().st_mode) & 0o077 == 0
+
+    (store / "seal.key").chmod(0o644)
+    _fresh_activation()
+    verifier.resolve_admitted_head(root, tip)
+    assert evidence.STATS["reused"] == 0
+    assert evidence.STATS["subject_reconstructions"] > 0
+
+    (store / "seal.key").chmod(0o600)
+    store.chmod(0o777)
+    _fresh_activation()
+    verifier.resolve_admitted_head(root, tip)
+    assert evidence.STATS["reused"] == 0
+    store.chmod(0o700)
+
+    records = sorted(store.glob("*.json"))
+    assert records
+    for record in records:
+        record.chmod(0o666)
+    _fresh_activation()
+    verifier.resolve_admitted_head(root, tip)
+    assert evidence.STATS["reused"] == 0
     assert evidence.STATS["refused"] >= 1
 
 
@@ -329,18 +517,29 @@ def _bundle_authority(tmp_path: Path, fixtures) -> tuple[Path, str]:
     return root, fixtures.commit_all(root, "fixture law")
 
 
-def test_bundle_reuse_is_bound_to_the_whole_profile_spec(tmp_path: Path) -> None:
+def test_bundle_verification_is_never_answered_by_stored_evidence(tmp_path: Path) -> None:
+    """Every bundle check reads authority or is a byte comparison; none is reused.
+
+    A second activation therefore sees a changed bundle byte and a changed ProfileSpec field
+    exactly as the first one would (replaces the bundle-reuse binding test: there is no bundle
+    record to bind any more).
+    """
     fixtures = _canonical_fixtures()
     bound = fixtures.verifier
     root, pin = _bundle_authority(tmp_path, fixtures)
     bundle = fixtures.build_bundle(root, tmp_path / "bundle")
     stats = bound._admission_evidence()
     stats.reset_stats()
-    bound.verify_profile_bundle(root, bundle, pin, bound.CODING_AGENT)
-    assert stats.STATS["stored"] >= 1
+    first = bound.verify_profile_bundle(root, bundle, pin, bound.CODING_AGENT)
     stats.reset_stats()
-    bound.verify_profile_bundle(root, bundle, pin, bound.CODING_AGENT)
-    assert stats.STATS["reused"] >= 1
+    second = bound.verify_profile_bundle(root, bundle, pin, bound.CODING_AGENT)
+    assert stats.STATS["reused"] == 0
+    assert second["components"] == first["components"]
+    assert not any(
+        json.loads(path.read_text(encoding="utf-8")).get("key", {}).get("kind")
+        == "bundle_verification"
+        for path in (tmp_path / "evidence").glob("*.json")
+    )
     cases = (
         (bound.CODING_AGENT._replace(consumer="someone_else"), "PROFILE_CONSUMER_MISMATCH"),
         (
