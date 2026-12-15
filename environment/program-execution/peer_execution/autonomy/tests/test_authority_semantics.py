@@ -3,9 +3,9 @@ from __future__ import annotations
 import unittest
 from dataclasses import asdict
 
-from autonomy.readiness import action_readiness
+from peer_execution.autonomy.readiness import action_readiness
 
-from autonomy.models import ActionRuntime, ActionSpec, CampaignState, ResourceLock
+from peer_execution.autonomy.models import ActionRuntime, ActionSpec, CampaignState, ResourceLock
 
 
 class SchedulerAuthoritySemanticsTests(unittest.TestCase):

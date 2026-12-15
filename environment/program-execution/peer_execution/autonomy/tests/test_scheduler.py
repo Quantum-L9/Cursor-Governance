@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import unittest
 
-from autonomy.scheduler import plan_ready_set
+from peer_execution.autonomy.scheduler import plan_ready_set
 
-from autonomy.models import (
+from peer_execution.autonomy.models import (
     ActionRuntime,
     ActionSpec,
     ActionStatus,

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import unittest
 
-from autonomy.join_controller import evaluate_join
-from autonomy.merge_coordinator import MergeEvidence, evaluate_merge
+from peer_execution.autonomy.join_controller import evaluate_join
+from peer_execution.autonomy.merge_coordinator import MergeEvidence, evaluate_merge
 
-from autonomy.models import (
+from peer_execution.autonomy.models import (
     ActionRuntime,
     ActionSpec,
     ActionStatus,

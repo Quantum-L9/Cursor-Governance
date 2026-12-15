@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from autonomy.state_store import StateStore
+from peer_execution.autonomy.state_store import StateStore
 
-from autonomy.models import ActionRuntime, ActionSpec, CampaignState
+from peer_execution.autonomy.models import ActionRuntime, ActionSpec, CampaignState
 
 
 class StateStoreTests(unittest.TestCase):

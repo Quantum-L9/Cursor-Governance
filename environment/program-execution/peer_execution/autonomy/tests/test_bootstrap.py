@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from autonomy.bootstrap import compile_context
-from autonomy.state_store import StateStore
+from peer_execution.autonomy.bootstrap import compile_context
+from peer_execution.autonomy.state_store import StateStore
 
-from autonomy.models import ActionRuntime, ActionSpec, CampaignState, ResourceLock
+from peer_execution.autonomy.models import ActionRuntime, ActionSpec, CampaignState, ResourceLock
 
 
 class BootstrapTests(unittest.TestCase):

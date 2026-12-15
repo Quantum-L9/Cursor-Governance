@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 
-from autonomy.claim_lease import LeaseConflict, LeaseStore
+from peer_execution.autonomy.claim_lease import LeaseConflict, LeaseStore
 
 
 class LeaseStoreTests(unittest.TestCase):

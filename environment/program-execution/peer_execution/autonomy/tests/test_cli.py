@@ -8,7 +8,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 
-from autonomy.cli import command_init, command_plan
+from peer_execution.autonomy.cli import command_init, command_plan
 
 
 class CliTests(unittest.TestCase):

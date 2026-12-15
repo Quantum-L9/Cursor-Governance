@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from autonomy.worker_lane import GitWorktreeLane
+from peer_execution.autonomy.worker_lane import GitWorktreeLane
 
 
 @unittest.skipUnless(shutil.which("git"), "git is required")
