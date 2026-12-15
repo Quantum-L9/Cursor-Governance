@@ -87,7 +87,8 @@ class IngestMemoryCandidateTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "accepted")
         self.assertTrue(result["dry_run"])
-        self.assertEqual(result["group_id"], "cursor-governance")
+        # MEMORY_ORG_NAMESPACE_V1 (Memory ADR-111): the workspace resolves to the org namespace.
+        self.assertEqual(result["group_id"], "quantum-l9")
         self.assertEqual(self.client.calls, [])
 
     def test_write_crosses_the_control_plane_with_an_idempotency_key(self) -> None:
@@ -95,7 +96,7 @@ class IngestMemoryCandidateTests(unittest.TestCase):
         self.assertEqual(result["status"], "accepted")
         self.assertEqual(result["memory_id"], "rec-1")
         call = self.client.calls[0]
-        self.assertEqual(call["namespace"], "cursor-governance")
+        self.assertEqual(call["namespace"], "quantum-l9")
         self.assertEqual(call["memory_class"], "insight")
         self.assertEqual(call["idempotency_key"], "sgd:memcand-testdryrun00000001")
         self.assertIn("sgd", call["tags"])
