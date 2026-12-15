@@ -672,6 +672,105 @@ def test_check_names_a_stale_tag_object_and_wheel_digest(tmp_path: Path) -> None
     assert any("uv.lock holds no wheel" in p for p in problems), problems
 
 
+# --- (7b) MC-A273: AGENTS cites the law record the same refresh appended ---------------
+
+
+def test_a_rollback_to_a_release_only_the_law_recorded_cites_the_appended_section(
+    tmp_path: Path,
+) -> None:
+    # The live tree's shape: the law recorded 3.4.1 long ago, AGENTS never did. A return
+    # to 3.4.1 appends MEMORY_RELEASE_341_R2_V1; the AGENTS correction must cite that
+    # section, not the superseded MEMORY_RELEASE_341_V1.
+    ws = _workspace(tmp_path)
+    law = (ws / "CANONICAL_LAW.md").read_text(encoding="utf-8")
+    old = (
+        "<!-- MEMORY_RELEASE_341_V1 -->\n"
+        "## 8.19 Memory release 3.4.1 (2026-11-01) — supersedes an older pin\n\n"
+        "The 3.4.1 pin.\n\n"
+    )
+    (ws / "CANONICAL_LAW.md").write_text(
+        law.replace("<!-- MEMORY_RELEASE_347_V1 -->", old + "<!-- MEMORY_RELEASE_347_V1 -->"),
+        encoding="utf-8",
+    )
+    producer = Producer(_release("3.4.10"), _release("3.4.1"))
+    _converge(ws, "3.4.10", producer)
+    _converge(ws, "3.4.1", producer)
+
+    law = (ws / "CANONICAL_LAW.md").read_text(encoding="utf-8")
+    marker, section, version = mpr.live_release(law)
+    assert (marker, version) == ("341_R2", "3.4.1")
+    assert f"<!-- MEMORY_RELEASE_341_R2_V1 -->\n## {section} Memory release 3.4.1" in law
+    agents = (ws / "AGENTS.md").read_text(encoding="utf-8")
+    correction = agents[agents.index("<!-- MEMORY_PIN_341_STRUCTURAL_CORRECTIONS_V1 -->") :]
+    assert f"§{section} (`MEMORY_RELEASE_341_R2_V1`)" in correction
+    assert "(`MEMORY_RELEASE_341_V1`)" not in correction
+    assert mpr.check_binding(ws, DIST) == []
+
+
+def test_check_refuses_an_agents_correction_citing_a_superseded_law_record(
+    tmp_path: Path,
+) -> None:
+    ws = _workspace(tmp_path)
+    producer = Producer(_release("3.4.10"), _release("3.4.11"))
+    for version in ("3.4.10", "3.4.11", "3.4.10"):
+        _converge(ws, version, producer)
+    path = ws / "AGENTS.md"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            "`MEMORY_RELEASE_3410_R2_V1`", "`MEMORY_RELEASE_3410_V1`"
+        ),
+        encoding="utf-8",
+    )
+    problems = mpr.check_binding(ws, DIST)
+    assert any("does not cite the live law record MEMORY_RELEASE_3410_R2_V1" in p for p in problems)
+
+
+# --- (7c) MC-A273 b: the live records' facts, not only their headings ---------------------
+
+
+@pytest.mark.parametrize(
+    ("key", "fact"),
+    [
+        ("commit", "commit"),
+        ("tag_object", "tag object"),
+        ("wheel_sha", "wheel sha256"),
+        ("sdist_sha", "sdist sha256"),
+        ("run", "publish run"),
+    ],
+)
+def test_check_refuses_a_live_law_record_stating_another_releases_fact(
+    tmp_path: Path, key: str, fact: str
+) -> None:
+    ws = _workspace(tmp_path)
+    r = _release("3.4.10")
+    _converge(ws, "3.4.10", Producer(r))
+    path = ws / "CANONICAL_LAW.md"
+    law = path.read_text(encoding="utf-8")
+    start = law.index("<!-- MEMORY_RELEASE_3410_V1 -->")
+    stale = "9" * len(str(r[key]))
+    path.write_text(law[:start] + law[start:].replace(str(r[key]), stale, 1), encoding="utf-8")
+    # Heading, binding, lock, epoch and receipts all still name 3.4.10.
+    problems = mpr.check_binding(ws, DIST)
+    assert any(
+        f"does not state the {fact}" in p or f"does not state {fact}" in p for p in problems
+    ), problems
+
+
+def test_check_refuses_a_live_agents_correction_naming_another_source_ref(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    r = _release("3.4.10")
+    _converge(ws, "3.4.10", Producer(r))
+    path = ws / "AGENTS.md"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            f"`source.ref` is `{r['commit']}`", f"`source.ref` is `{'8' * 40}`"
+        ),
+        encoding="utf-8",
+    )
+    problems = mpr.check_binding(ws, DIST)
+    assert any("live pin correction does not state source.ref" in p for p in problems), problems
+
+
 # --- (8) MC-A235 F-MEM-2 a: the unattended caller's environment ------------------------
 
 

@@ -491,8 +491,9 @@ def epoch_changes(document: Mapping[str, Any], release: Release, date: str) -> d
 #: A release section's marker. A return to a release recorded earlier (a rollback: Core
 #: follows a deployed version older than the pin) is recorded again, as revision ``_R<n>``,
 #: so the last section is always the live pin (MC-A235 F-MEM-2 c).
+#: Group 1 is the marker id (``3410`` or ``3410_R2``), group 2 the section, group 3 the version.
 _RELEASE_HEADING_RE = re.compile(
-    r"^<!-- MEMORY_RELEASE_(\d+)(?:_R\d+)?_V1 -->\n## (8\.\d+) Memory release (\d+\.\d+\.\d+) ",
+    r"^<!-- MEMORY_RELEASE_(\d+(?:_R\d+)?)_V1 -->\n## (8\.\d+) Memory release (\d+\.\d+\.\d+) ",
     re.MULTILINE,
 )
 _PIN_CORRECTION_RE = re.compile(
@@ -527,6 +528,20 @@ def _insert_after(text: str, previous: re.Match[str], block: str) -> str:
         return text.rstrip("\n") + "\n\n" + block
     head = text[: following.start()].rstrip("\n")
     return head + "\n\n" + block + "\n" + text[following.start() :]
+
+
+def live_release(law: str) -> tuple[str, str, str]:
+    """The live pin record of ``law``: its marker id, section and version.
+
+    The live pin is the last release section. ``refresh`` reads it from the law text it
+    is about to write, so the AGENTS correction cites exactly the section and marker the
+    same refresh appended (MC-A273 a), never one an earlier record of the release holds.
+    """
+    recorded = list(_RELEASE_HEADING_RE.finditer(law))
+    if not recorded:
+        raise RefreshError(f"{LAW} records no memory release section")
+    last = recorded[-1]
+    return last.group(1), last.group(2), last.group(3)
 
 
 def law_section(law: str, release: Release) -> str:
@@ -592,13 +607,23 @@ wheel, and does not put a database connection string in git. It was written by
 
 
 def agents_text(
-    agents: str, release: Release, distribution: str, pins: int, section: str, date: str
+    agents: str,
+    release: Release,
+    distribution: str,
+    pins: int,
+    section: str,
+    date: str,
+    law_marker: str | None = None,
 ) -> str:
     """``AGENTS.md`` with one pin-fact correction for ``release``; unchanged if it has one.
 
     ``tests/ops/scripts/test_arc_l_memory_pin_consumers_audit.py`` requires every stale
     root-law pin statement to be followed by a structural correction naming the bound
     version, so this obligation moves with the pin like the law section does.
+
+    ``section`` and ``law_marker`` name the live law record this correction reads (from
+    ``live_release`` over the law text the same refresh wrote). The AGENTS marker keeps
+    its own revision count, because the two documents need not record the same releases.
     """
     r = release
     previous = list(_PIN_CORRECTION_RE.finditer(agents))
@@ -608,12 +633,13 @@ def agents_text(
         return agents
     revision = _revision_id(previous, r.version, 2)
     marker = f"<!-- MEMORY_PIN_{revision}_STRUCTURAL_CORRECTIONS_V1 -->"
+    cited = law_marker or _marker_id(r.version)
     prev_version = previous[-1].group(2)
     block = f"""{marker}
 ## Memory pin correction {r.version} ({date}) — supersedes the {prev_version} pin fact above
 
 Append-only. A version-pin fact only, the same reading as `CANONICAL_LAW.md`
-§{section} (`MEMORY_RELEASE_{revision}_V1`). This checkout's bound package is
+§{section} (`MEMORY_RELEASE_{cited}_V1`). This checkout's bound package is
 `{distribution}=={r.version}` ({pins} exact pins in `pyproject.toml`, extras included;
 `uv.lock`). `ops/config/memory-binding.json` `source.ref` is `{r.commit}`, at tag
 `{r.tag}`. The {prev_version} correction above is the historical record. The binding file
@@ -625,6 +651,13 @@ This amendment changes no rule, gate, test, status or admission field.
 
 
 # --- completeness (MC-A235 F-MEM-2 b) -------------------------------------------------
+
+
+def _record_body(text: str, record: re.Match[str]) -> str:
+    """The record that opens at ``record``, up to the next marker, with whitespace folded."""
+    following = _NEXT_MARKER_RE.search(text, record.end())
+    end = following.start() if following else len(text)
+    return re.sub(r"\s+", " ", text[record.start() : end])
 
 
 def check_binding(workspace: Path, package: str) -> list[str]:
@@ -680,10 +713,39 @@ def check_binding(workspace: Path, package: str) -> list[str]:
     if f"receipts of package {version}" not in str(receipts.get("note") or ""):
         problems.append(f"{RECEIPTS} source.note does not name receipts of package {version}")
 
-    law = list(_RELEASE_HEADING_RE.finditer((workspace / LAW).read_text(encoding="utf-8")))
+    # The live records must state this release, not merely be headed with its version
+    # (MC-A273 b): every fact they carry is compared with the binding.
+    law_doc = (workspace / LAW).read_text(encoding="utf-8")
+    law = list(_RELEASE_HEADING_RE.finditer(law_doc))
     expect(f"{LAW} live release section", law[-1].group(3) if law else None, version)
-    agents = list(_PIN_CORRECTION_RE.finditer((workspace / AGENTS).read_text(encoding="utf-8")))
+    if law:
+        body = _record_body(law_doc, law[-1])
+        for fact, value in (
+            ("commit", commit),
+            ("tag object", evidence.get("memory_tag_object_sha")),
+            ("wheel sha256", wheel_sha),
+            ("sdist", sdist),
+            ("sdist sha256", evidence.get("sdist_sha256")),
+        ):
+            if f"`{value}`" not in body:
+                problems.append(f"{LAW} live release section does not state the {fact} {value!r}")
+        if f"Publish run `{evidence.get('publish_run')}`" not in body:
+            problems.append(
+                f"{LAW} live release section does not state publish run "
+                f"{evidence.get('publish_run')!r}"
+            )
+    agents_doc = (workspace / AGENTS).read_text(encoding="utf-8")
+    agents = list(_PIN_CORRECTION_RE.finditer(agents_doc))
     expect(f"{AGENTS} live pin correction", agents[-1].group(2) if agents else None, version)
+    if agents:
+        body = _record_body(agents_doc, agents[-1])
+        if f"`source.ref` is `{commit}`" not in body:
+            problems.append(f"{AGENTS} live pin correction does not state source.ref {commit!r}")
+        if law and f"(`MEMORY_RELEASE_{law[-1].group(1)}_V1`)" not in body:
+            problems.append(
+                f"{AGENTS} live pin correction does not cite the live law record "
+                f"MEMORY_RELEASE_{law[-1].group(1)}_V1"
+            )
 
     pyproject = (workspace / "pyproject.toml").read_text(encoding="utf-8")
     pinned = {m["version"] for m in pin_pattern(package).finditer(pyproject)}
@@ -791,16 +853,21 @@ def refresh(
             raise RefreshError(f"uv lock failed ({result.returncode}): {detail}")
         check_lock(lock_path.read_text(encoding="utf-8"), package, release)
 
-        # 3. The documents, built and verified in memory, then swapped in together.
+        # 3. The documents, built and verified in memory, then swapped in together. The
+        #    AGENTS correction cites the live law record of the law text written here.
+        new_law = law_text(law, release, package, pins, day)
+        law_marker, section, live_version = live_release(new_law)
+        if live_version != release.version:
+            raise RefreshError(f"{LAW} live pin is {live_version}, not {release.version}")
         targets = {
             binding_path: splice(binding_text, binding_changes(binding, release, day)),
             epoch_path: splice(epoch_text, epoch_changes(json.loads(epoch_text), release, day)),
             receipts_path: splice(
                 receipts_text, receipt_changes(json.loads(receipts_text), release)
             ),
-            law_path: law_text(law, release, package, pins, day),
+            law_path: new_law,
             agents_path: agents_text(
-                agents, release, package, pins, law_section(law, release), day
+                agents, release, package, pins, section, day, law_marker=law_marker
             ),
         }
         _write_atomically(targets)
