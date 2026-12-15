@@ -540,8 +540,6 @@ wheel, and does not put a database connection string in git. It was written by
    release assets and equal the registry hashes in `uv.lock`. There is no path override.
 3. **Recipe.** `SOURCE_DATE_EPOCH={r.source_date_epoch}`; `[build-system]` requires
    `{r.build_backend_constraint}`; both read from the release commit.
-4. **Proof.** Not claimed here. The pin is proved only when
-   `.github/workflows/memory-cross-repo.yml` passes at the head that carries it.
 """
     return _insert_after(law, previous[-1], section)
 

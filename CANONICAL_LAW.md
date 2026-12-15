@@ -2978,8 +2978,6 @@ wheel, and does not put a database connection string in git. It was written by
    release assets and equal the registry hashes in `uv.lock`. There is no path override.
 3. **Recipe.** `SOURCE_DATE_EPOCH=1784592000`; `[build-system]` requires
    `setuptools==84.2.1`; both read from the release commit.
-4. **Proof.** Not claimed here. The pin is proved only when
-   `.github/workflows/memory-cross-repo.yml` passes at the head that carries it.
 
 <!-- MEMORY_ORG_NAMESPACE_V1 -->
 ## 8.24 Organization memory namespace (2026-12-12) — CG-ORG-NS; amends the namespace contract of §8.2 and §8.5 and invariant E9 of `96-multi-agent-main-bound-execution`
