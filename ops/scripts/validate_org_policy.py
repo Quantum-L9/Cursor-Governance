@@ -361,11 +361,13 @@ def _registered_assertion(
 
 
 def validate_consumer_source(source: Any, findings: list[Finding]) -> None:
-    """Require an immutable pin of the open .github candidate.
+    """Require an immutable pin of the .github policy source.
 
-    A branch name, a missing revision, or any revision other than the pinned
-    candidate head is a mutable or unbound source. signature_status other than
-    UNKNOWN would claim a verification this candidate does not have.
+    Until a verified release exists, the candidate head and UNKNOWN signature
+    stay required, and the revision always equals the pinned admitted record.
+    No release verifier exists yet, so a VERIFIED claim is refused: fields on
+    the candidate document, or any caller-supplied dict mirroring them, are
+    not independent verification.
     """
     source_map = require_mapping(source, "policy.metadata.canonical_source", findings)
     path = "policy.metadata.canonical_source"
@@ -387,6 +389,8 @@ def validate_consumer_source(source: Any, findings: list[Finding]) -> None:
         )
     revision = source_map.get("revision")
     revision_text = revision if isinstance(revision, str) else ""
+    signature_status = source_map.get("signature_status", "UNKNOWN")
+    verified_claim = signature_status == "VERIFIED"
     if not FULL_SHA.fullmatch(revision_text):
         findings.append(
             Finding(
@@ -414,7 +418,15 @@ def validate_consumer_source(source: Any, findings: list[Finding]) -> None:
         )
     digest = source_map.get("payload_sha256")
     digest_text = digest if isinstance(digest, str) else ""
-    if not SHA256.fullmatch(digest_text) or digest_text != CONSUMER_PAYLOAD_SHA256:
+    if not SHA256.fullmatch(digest_text):
+        findings.append(
+            Finding(
+                "CANONICAL_PAYLOAD_MISMATCH",
+                "canonical source payload_sha256 must be a SHA-256 digest",
+                f"{path}.payload_sha256",
+            )
+        )
+    elif not verified_claim and digest_text != CONSUMER_PAYLOAD_SHA256:
         findings.append(
             Finding(
                 "CANONICAL_PAYLOAD_MISMATCH",
@@ -422,13 +434,37 @@ def validate_consumer_source(source: Any, findings: list[Finding]) -> None:
                 f"{path}.payload_sha256",
             )
         )
-    signature_status = source_map.get("signature_status", "UNKNOWN")
+    elif verified_claim and digest_text != CONSUMER_PAYLOAD_SHA256:
+        findings.append(
+            Finding(
+                "CANONICAL_PAYLOAD_MISMATCH",
+                "verified payload_sha256 must match the admitted policy digest",
+                f"{path}.payload_sha256",
+            )
+        )
+    if verified_claim:
+        findings.append(
+            Finding(
+                "SIGNATURE_STATUS_UNVERIFIED",
+                "a verified signature requires an independent release verifier; none exists yet",
+                f"{path}.signature_status",
+            )
+        )
+        return
     if signature_status != "UNKNOWN":
         findings.append(
             Finding(
                 "SIGNATURE_STATUS_UNVERIFIED",
                 "a missing signature stays UNKNOWN and is not verified",
                 f"{path}.signature_status",
+            )
+        )
+    if source_map.get("admission") is True:
+        findings.append(
+            Finding(
+                "SIGNATURE_STATUS_UNVERIFIED",
+                "admission cannot be claimed before verification succeeds",
+                f"{path}.admission",
             )
         )
 

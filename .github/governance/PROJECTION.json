@@ -1,0 +1,36 @@
+{
+  "schema": "l9.ci-governance-projection/v1",
+  "core_revision": "afbaa1aab457683d71fa75f3dd9543b7eafaebed",
+  "files": {
+    "execution-profiles.yaml": {
+      "sha256": "0ef6e9b6472cdd82e82d4c7e27a29ddb034dbed96d6a8e8d11e6b5976b3a9d4b",
+      "source_sha256": "f9d9bbc6a6cad3593a3e13fa7f5554659c8d77695e72d4b4e8f220225f0628f6",
+      "core_source": "{\n  \"schema\": \"l9.execution-profiles/v1\",\n  \"profiles\": {\n    \"pr_fast\": {\n      \"sdk_profile\": \"ci_fast\",\n      \"strict\": false,\n      \"default_mode\": \"blocking\",\n      \"providers\": [\"semgrep\"],\n      \"policy\": \"\",\n      \"allowed_events\": [\"pull_request\"]\n    },\n    \"merge\": {\n      \"sdk_profile\": \"ci_fast\",\n      \"strict\": false,\n      \"default_mode\": \"blocking\",\n      \"providers\": [\"semgrep\"],\n      \"policy\": \"\",\n      \"allowed_events\": [\"push\", \"merge\"]\n    },\n    \"nightly\": {\n      \"sdk_profile\": \"ci_deep\",\n      \"strict\": false,\n      \"default_mode\": \"advisory\",\n      \"providers\": [\"semgrep\"],\n      \"policy\": \"\",\n      \"allowed_events\": [\"nightly\"]\n    },\n    \"release\": {\n      \"sdk_profile\": \"ci_deep\",\n      \"strict\": true,\n      \"default_mode\": \"blocking\",\n      \"providers\": [\"semgrep\"],\n      \"policy\": \"\",\n      \"allowed_events\": [\"release\"]\n    },\n    \"supply_chain\": {\n      \"sdk_profile\": \"ci_deep\",\n      \"strict\": false,\n      \"default_mode\": \"blocking\",\n      \"providers\": [\"semgrep\"],\n      \"policy\": \"\",\n      \"allowed_events\": [\"supply_chain\"]\n    }\n  }\n}\n"
+    },
+    "rule-modes.yaml": {
+      "sha256": "89f4c67879f29273123815630a68124e80770036916a83ee7a259af1365d2dfc",
+      "source_sha256": "f12cc7cac66624a1bdac0abb9be11a3e9226528730f0cd9077846074eb4009b8",
+      "core_source": "{\n  \"schema\": \"l9.rule-modes/v1\",\n  \"defaults\": {\n    \"pr_fast\": \"blocking\",\n    \"merge\": \"blocking\",\n    \"nightly\": \"advisory\",\n    \"release\": \"blocking\",\n    \"supply_chain\": \"blocking\"\n  },\n  \"provider_overrides\": {\n    \"semgrep\": {}\n  },\n  \"allowed_modes\": [\n    \"blocking\",\n    \"advisory\",\n    \"shadow\",\n    \"disabled\"\n  ]\n}\n"
+    },
+    "provider-requiredness.yaml": {
+      "sha256": "87320388e472fd1bd5e8294d665a61c3e5e49cd0c82abc288bb07bd57e35fe88",
+      "source_sha256": "e958d26c9198e95a09247149af306b5dd6411202031808fe59bd87316ce6d562",
+      "core_source": "{\n  \"schema\": \"l9.provider-requiredness/v1\",\n  \"profiles\": {\n    \"pr_fast\": {\"semgrep\": true},\n    \"merge\": {\"semgrep\": true},\n    \"nightly\": {\"semgrep\": false},\n    \"release\": {\"semgrep\": true},\n    \"supply_chain\": {\"semgrep\": true}\n  }\n}\n"
+    },
+    "quality-thresholds.yaml": {
+      "sha256": "26401b7fd98c1e17af81b59128f258512b366d2b0638e5e8cbec06a2849858eb",
+      "source_sha256": "98826699763663b7128054577d09d54bcd3c9e0bcaa6e66561db0bc1f7228ac5",
+      "core_source": "{\n  \"schema\": \"l9.quality-threshold-selection/v1\",\n  \"profiles\": {\n    \"pr_fast\": {\"sdk_policy\": \"semgrep-policy.yaml\"},\n    \"merge\": {\"sdk_policy\": \"semgrep-policy.yaml\"},\n    \"nightly\": {\"sdk_policy\": \"semgrep-policy.yaml\"},\n    \"release\": {\"sdk_policy\": \"semgrep-policy.yaml\"},\n    \"supply_chain\": {\"sdk_policy\": \"semgrep-policy.yaml\"}\n  },\n  \"note\": \"sdk_policy names the Core-bundled advisory policy (sibling of defaults/). resolve_policy stages it into the consumer workspace so invoke-sdk's workspace jail can pass --policy. Consumers cannot replace this file.\"\n}\n"
+    },
+    "waivers.yaml": {
+      "sha256": "7c928143efff5c46adcca808ee946b9c38683e56a1b40905809be38c7fc8381e",
+      "source_sha256": "fefa39bfbf355c58854c27735f3952d0a3e596d95f5b8cd26f0dfd6d5f7aaa07",
+      "core_source": "{\n  \"schema\": \"l9.waivers/v1\",\n  \"waivers\": []\n}\n"
+    },
+    "promotion-policy.yaml": {
+      "sha256": "447364a140a637934d327c5a93663d3e64324168ce6ec383fc49b34e68ebb672",
+      "source_sha256": "ce4697d2aaad3e41426cdc8537d09def619a73121cdc1dd016e0fc8886a98fa9",
+      "core_source": "{\n  \"schema\": \"l9.promotion-policy/v1\",\n  \"transitions\": {\n    \"disabled\": [\"shadow\"],\n    \"shadow\": [\"advisory\", \"disabled\"],\n    \"advisory\": [\"blocking\", \"shadow\"],\n    \"blocking\": [\"advisory\"]\n  },\n  \"requirements\": {\n    \"minimum_observation_runs\": 20,\n    \"minimum_observation_days\": 7,\n    \"maximum_contract_failures\": 0,\n    \"maximum_artifact_validation_failures\": 0,\n    \"approval_required\": true\n  }\n}\n"
+    }
+  }
+}

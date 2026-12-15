@@ -1,5 +1,9 @@
 {
   "schema": "l9.provider-requiredness/v1",
+  "projection": true,
+  "core_revision": "afbaa1aab457683d71fa75f3dd9543b7eafaebed",
+  "source_path": ".github/actions/resolve-governance/defaults/provider-requiredness.yaml",
+  "source_sha256": "e958d26c9198e95a09247149af306b5dd6411202031808fe59bd87316ce6d562",
   "profiles": {
     "pr_fast": {
       "semgrep": true
