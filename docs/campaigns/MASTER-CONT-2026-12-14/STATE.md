@@ -69,12 +69,15 @@ Confirmed absent from GitHub, so they must be rebuilt: deploy `82690b7`, D3 `can
 - MC-A233: Deploy keeps #135 as the lane's spec record. #130 is requalified on new main. #134 stays HELD for production approval.
 - The Memory CTO adopted `meta-topo-mem-act`, with one builder (`session_013kCcgMZWfT582NX2i3LN4n`). Its first lane is A2 on #2128 (ADR-111 `quantum-l9` test expectation, `MEM-MTMA-A2-2 = B`).
 
+- 18:40Z check-in: Deploy #135 MERGED at `dc601ac0` (squash `5735362b`). Deploy #130 CLOSED as superseded by #131: its tree equals main, so merging would only add an empty commit. MC-A234: keep #134 current with main and keep it HELD. #122 (Dependabot hcloud bump) diagnosed: the base is stale, and a plan/apply is Founder-reserved. Core #588 is mergeable but has no qualified ready line from the CI CTO, so it is not merged.
+
 ### Founder-reserved queue
 
 1. ADR-111 grants: connect the L9-Memory connector on this account, derive its OAuth subject, make the two Infisical edits, then say "GRANTS SAVED". Then approve production for the single redeploy (Deploy #134).
 2. Cursor-Governance merges, in order: #2135 (into its base) → #2134 (after its Analyze check is green at the new head) → #2128 (after A2 and the grants).
 3. When the CI CTO's evidence arrives: the SDK `tests/` scope ruling (MC-A222), but only if the ruling changes the security policy class.
-4. Single-repo GitHub App install for Memory release tags, when the Memory lane's PR is ready.
+4. Deploy #122 (OpenTofu hcloud 1.70.2 → 1.71.0): refresh its base and decide on a reviewed plan before it lands.
+5. Single-repo GitHub App install for Memory release tags, when the Memory lane's PR is ready.
 
 ### Known gaps
 
