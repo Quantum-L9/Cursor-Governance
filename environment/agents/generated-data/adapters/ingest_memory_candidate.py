@@ -4,9 +4,11 @@
 The candidate's statement is admitted through the memory control plane
 (``ops/memory``) as an ``insight`` with a stable idempotency key; memory
 decides admission, dedup and quarantine, and its receipt is the verdict.
-Nothing here calls a provider. The namespace is a *request* derived from the
-candidate's recorded repository (registry match) or the drain workspace; a
-recorded repository that matches no registry slug fails closed.
+Nothing here calls a provider. Memory ADR-111: the namespace request is the
+organization namespace, and ``provenance.repository`` is the candidate's
+recorded source repository (registry match, answered with its ``owner/name``),
+or the drain workspace's repository when the candidate records none. A recorded
+repository that matches no registry slug fails closed.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -42,14 +45,14 @@ def writes_enabled() -> bool:
     return os.environ.get(WRITES_SWITCH, "").strip() != "0"
 
 
-def _namespace_from_candidate_source(source: Mapping[str, Any]) -> str | None:
-    """Prefer the candidate's recorded repository over the drain process cwd."""
-    recorded = str(source.get("repository") or "").strip()
-    if not recorded:
-        return None
-    from ops.memory.namespace_context import aliases_for, load_registry
+#: ``owner/name`` as Memory's ``require_repository`` accepts it (ADR-111).
+_OWNER_NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
 
-    registry = load_registry()
+
+def _registry_slug_for(recorded: str, registry: Mapping[str, Any]) -> str | None:
+    """The registry slug whose name or alias is the candidate's recorded repository."""
+    from ops.memory.namespace_context import aliases_for
+
     repos = registry.get("repos") or {}
     if recorded in repos:
         return recorded
@@ -65,6 +68,35 @@ def _namespace_from_candidate_source(source: Mapping[str, Any]) -> str | None:
         if needle == str(slug).lower():
             return str(slug)
     return None
+
+
+def _source_repository(source: Mapping[str, Any]) -> str | None:
+    """The candidate's true source repository as ``owner/name``, or ``None`` if unrecorded.
+
+    The recorded value is matched against the namespace registry and answered with
+    that slug's registered ``github`` coordinate, so a legacy slug, an alias or a
+    bare name all reach the one canonical ``owner/name``. A recorded repository the
+    registry does not know, or whose coordinate is not ``owner/name``, fails closed:
+    a record is never attributed to a guessed repository.
+    """
+    recorded = str(source.get("repository") or "").strip()
+    if not recorded:
+        return None
+    from ops.memory.namespace_context import load_registry
+
+    registry = load_registry()
+    slug = _registry_slug_for(recorded, registry)
+    if slug is None:
+        raise RuntimeError(
+            f"write blocked: no namespace match for candidate.source.repository={recorded}"
+        )
+    github = str(((registry.get("repos") or {}).get(slug) or {}).get("github") or "").strip()
+    if not _OWNER_NAME.fullmatch(github):
+        raise RuntimeError(
+            f"write blocked: registry slug {slug!r} for candidate.source.repository={recorded} "
+            "has no owner/name coordinate"
+        )
+    return github
 
 
 def _candidate_from_stdin(raw: bytes) -> dict[str, Any]:
@@ -91,9 +123,19 @@ def _memory_client(session_id: str | None) -> Any:
     )
 
 
-def resolve_namespace(candidate: Mapping[str, Any], *, workspace: Path) -> str:
-    """The namespace request for this candidate; raises when it cannot be honest."""
+def resolve_target(candidate: Mapping[str, Any], *, workspace: Path) -> tuple[str, str]:
+    """The ``(namespace, repository)`` this candidate is written to; raises when not honest.
+
+    Memory ADR-111: every generated candidate is written to the organization
+    namespace, and its repository identity is ``provenance.repository``. The
+    repository is the candidate's recorded source when it has one, whatever
+    workspace the drain runs in; only an unrecorded candidate falls back to the
+    drain workspace's own repository. The recorded repository is never turned
+    into an explicit namespace request: that request is the operator's lever, and
+    an explicit legacy slug would bypass the organization namespace.
+    """
     from ops.memory.namespace_context import (
+        ORG_NAMESPACE,
         forbidden_namespaces,
         load_registry,
         resolve_namespace_context,
@@ -102,21 +144,30 @@ def resolve_namespace(candidate: Mapping[str, Any], *, workspace: Path) -> str:
     source = candidate.get("source")
     if not isinstance(source, Mapping):
         raise ValueError("candidate.source is required")
-    recorded_repo = str(source.get("repository") or "").strip()
-    explicit = _namespace_from_candidate_source(source)
-    if recorded_repo and not explicit:
-        raise RuntimeError(
-            f"write blocked: no namespace match for candidate.source.repository={recorded_repo}"
-        )
-    context = resolve_namespace_context(workspace, explicit=explicit)
-    namespace = context.write_namespace_hint
-    if not namespace:
-        raise RuntimeError(
-            "write blocked: " + ("; ".join(context.warnings) or "namespace unresolved")
-        )
+    repository = _source_repository(source)
+    if repository is not None:
+        namespace: str | None = ORG_NAMESPACE
+    else:
+        context = resolve_namespace_context(workspace)
+        namespace = context.write_namespace_hint
+        repository = context.repository
+        if not namespace:
+            raise RuntimeError(
+                "write blocked: " + ("; ".join(context.warnings) or "namespace unresolved")
+            )
+        if not repository:
+            raise RuntimeError(
+                "write blocked: the drain workspace has no owner/name repository identity, "
+                "and the candidate records none (Memory ADR-111 provenance.repository)"
+            )
     if namespace in forbidden_namespaces(load_registry()):
         raise RuntimeError(f"write blocked: namespace {namespace!r} is forbidden for writes")
-    return namespace
+    return namespace, repository
+
+
+def resolve_namespace(candidate: Mapping[str, Any], *, workspace: Path) -> str:
+    """The namespace request for this candidate; raises when it cannot be honest."""
+    return resolve_target(candidate, workspace=workspace)[0]
 
 
 def ingest_candidate(
@@ -137,7 +188,7 @@ def ingest_candidate(
     if not candidate_id:
         raise ValueError("candidate.candidate_id is required")
     workspace_path = Path(workspace or os.getcwd()).expanduser().resolve()
-    namespace = resolve_namespace(candidate, workspace=workspace_path)
+    namespace, repository = resolve_target(candidate, workspace=workspace_path)
     tags = tuple(
         str(tag)
         for tag in ("sgd", knowledge.get("primary_class"), source.get("campaign_id"))
@@ -151,6 +202,7 @@ def ingest_candidate(
             "memory_id": candidate_id,
             "write_receipt_id": candidate_id,
             "group_id": namespace,
+            "repository": repository,
         }
     if not writes_enabled():
         print(
@@ -162,6 +214,7 @@ def ingest_candidate(
             "status": DEFERRED_STATUS,
             "candidate_id": candidate_id,
             "group_id": namespace,
+            "repository": repository,
             "error": f"automatic writes off ({WRITES_SWITCH}=0)",
         }
     client = client or _memory_client(str(source.get("packet_id") or "") or None)
@@ -176,6 +229,7 @@ def ingest_candidate(
         idempotency_key=f"sgd:{candidate_id}",
         source=SOURCE,
         source_id=candidate_id,
+        repository=repository,
     )
     receipt = outcome.receipt
     if receipt is None:
@@ -189,6 +243,7 @@ def ingest_candidate(
         "memory_id": receipt.record_id or candidate_id,
         "write_receipt_id": receipt.receipt_id,
         "group_id": namespace,
+        "repository": repository,
         "result": {
             "status": receipt.status,
             "record_id": receipt.record_id,

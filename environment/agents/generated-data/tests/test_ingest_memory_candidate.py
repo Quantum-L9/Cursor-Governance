@@ -122,13 +122,49 @@ class IngestMemoryCandidateTests(unittest.TestCase):
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["status"], "accepted")
 
-    def test_recorded_repository_maps_to_registry_namespace(self) -> None:
+    def test_recorded_repository_writes_the_org_namespace_with_its_owner_name(self) -> None:
+        # Memory ADR-111 (MC-A235 F-MEM-1): a recorded repository is provenance,
+        # never an explicit request for its legacy per-repository namespace.
         candidate = _candidate()
         candidate["source"]["repository"] = "Quantum-L9/Cursor-Governance"
         result = self.module.ingest_candidate(
             candidate, dry_run=True, client=self.client, workspace=REPO
         )
-        self.assertEqual(result["group_id"], "cursor-governance")
+        self.assertEqual(result["group_id"], "quantum-l9")
+        self.assertEqual(result["repository"], "Quantum-L9/Cursor-Governance")
+
+    def test_a_legacy_slug_repository_writes_quantum_l9(self) -> None:
+        candidate = _candidate()
+        candidate["source"]["repository"] = "cursor-governance"
+        self.module.ingest_candidate(candidate, client=self.client, workspace=REPO)
+        call = self.client.calls[0]
+        self.assertEqual(call["namespace"], "quantum-l9")
+        self.assertEqual(call["repository"], "Quantum-L9/Cursor-Governance")
+
+    def test_provenance_names_the_source_repository_not_the_drain_workspace(self) -> None:
+        # The drain runs in the Cursor-Governance checkout; the candidate came
+        # from l9-graphiti-memory, and its record must say so.
+        candidate = _candidate()
+        candidate["source"]["repository"] = "Quantum-L9/l9-graphiti-memory"
+        result = self.module.ingest_candidate(candidate, client=self.client, workspace=REPO)
+        call = self.client.calls[0]
+        self.assertEqual(call["namespace"], "quantum-l9")
+        self.assertEqual(call["repository"], "Quantum-L9/l9-graphiti-memory")
+        self.assertEqual(call["workspace"], str(REPO))
+        self.assertEqual(result["repository"], "Quantum-L9/l9-graphiti-memory")
+
+    def test_an_unrecorded_candidate_takes_the_drain_workspaces_repository(self) -> None:
+        self.module.ingest_candidate(_candidate(), client=self.client, workspace=REPO)
+        call = self.client.calls[0]
+        self.assertEqual(call["namespace"], "quantum-l9")
+        self.assertEqual(call["repository"], "Quantum-L9/Cursor-Governance")
+
+    def test_an_unknown_repository_fails_closed_before_any_write(self) -> None:
+        candidate = _candidate()
+        candidate["source"]["repository"] = "Quantum-L9/does-not-exist"
+        with self.assertRaises(RuntimeError):
+            self.module.ingest_candidate(candidate, client=self.client, workspace=REPO)
+        self.assertEqual(self.client.calls, [])
 
     def test_unknown_repository_fails_closed(self) -> None:
         candidate = _candidate()
