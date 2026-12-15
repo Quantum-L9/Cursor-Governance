@@ -424,17 +424,61 @@ def assignment_findings(entry: dict[str, Any]) -> list[str]:
     ]
 
 
+#: FP-2 item 1: a pool entry's PR is a bare number (in the entry's repo) or ``owner/name#n``,
+#: so one agent or lane can hold PRs in several repositories.
+_PR_REF = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)$")
+
+
+def parse_pr_ref(raw: str | int) -> int | str:
+    """A ``--pr`` value as stored: an int, or a normalized ``owner/name#n`` string."""
+    if isinstance(raw, int):
+        if raw < 1:
+            raise CampaignError(f"PR number must be positive, not {raw}")
+        return raw
+    text = str(raw).strip()
+    if text.isdigit():
+        return parse_pr_ref(int(text))
+    match = _PR_REF.match(text)
+    if match is None:
+        raise CampaignError(f"PR must be a number or owner/name#n, not {raw!r}")
+    return f"{match.group(1)}#{int(match.group(2))}"
+
+
+def entry_pr_refs(entry: dict[str, Any], single: str | None) -> list[tuple[str | None, int]]:
+    """``(repo, number)`` for each PR an entry holds; repo is None when it cannot be known."""
+    refs: list[tuple[str | None, int]] = []
+    for item in entry.get("prs") or []:
+        if isinstance(item, str):
+            match = _PR_REF.match(item)
+            if match is not None:
+                refs.append((match.group(1), int(match.group(2))))
+            continue
+        refs.append((entry.get("repo") or single, int(item)))
+    return refs
+
+
+def entry_pr_keys(entry: dict[str, Any], single: str | None) -> list[str]:
+    """``owner/name#n`` for each PR an entry holds; ``?#n`` when its repo is unknown."""
+    return [f"{repo or '?'}#{number}" for repo, number in entry_pr_refs(entry, single)]
+
+
+def _single_repo(document: dict[str, Any]) -> str | None:
+    repos = document.get("repos") or []
+    return repos[0] if len(repos) == 1 else None
+
+
 def lane_ready_findings(document: dict[str, Any], repo: str, pr: int) -> list[str]:
     """Findings for the pool entries that hold ``repo#pr``; [] when none does."""
     findings: list[str] = []
-    single = document.get("repos") or []
+    single = _single_repo(document)
     for entry in document.get("pool") or []:
-        if pr not in (entry.get("prs") or []):
-            continue
-        entry_repo = entry.get("repo") or (single[0] if len(single) == 1 else None)
-        if entry_repo and entry_repo.lower() != repo.lower():
-            continue
-        findings.extend(assignment_findings(entry))
+        held = [
+            (entry_repo, number)
+            for entry_repo, number in entry_pr_refs(entry, single)
+            if number == pr and (not entry_repo or entry_repo.lower() == repo.lower())
+        ]
+        if held:
+            findings.extend(assignment_findings(entry))
     return findings
 
 
@@ -461,7 +505,7 @@ def pool_set(
     session: str | None,
     lane: str | None,
     state: str | None,
-    prs: Sequence[int] | None,
+    prs: Sequence[int | str] | None,
     repo: str | None,
     decisions: Sequence[str] | None = None,
     spec: str | None = None,
@@ -556,7 +600,7 @@ def pool_set(
         }
     _require_resulting_lane(entry)
     if prs is not None:
-        entry["prs"] = list(dict.fromkeys(prs))
+        entry["prs"] = list(dict.fromkeys(parse_pr_ref(p) for p in prs))
     if repo is not None:
         entry["repo"] = repo
     if decisions is not None:
@@ -570,8 +614,8 @@ def lane_set(
     *,
     lane: str,
     state: str | None,
-    prs: Sequence[int] | None,
-    add_prs: Sequence[int],
+    prs: Sequence[int | str] | None,
+    add_prs: Sequence[int | str],
     decisions: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     document = load_campaign(workspace)
@@ -581,9 +625,9 @@ def lane_set(
         if state in LAUNCH_STATES:
             _require_spec(entry)
     if prs is not None:
-        entry["prs"] = list(dict.fromkeys(prs))
+        entry["prs"] = list(dict.fromkeys(parse_pr_ref(p) for p in prs))
     if add_prs:
-        entry["prs"] = list(dict.fromkeys([*entry["prs"], *add_prs]))
+        entry["prs"] = list(dict.fromkeys([*entry["prs"], *(parse_pr_ref(p) for p in add_prs)]))
     if decisions is not None:
         entry["decisions"] = _decision_ids(decisions)
     save_campaign(workspace, document)
@@ -613,7 +657,7 @@ def render_pool(document: dict[str, Any]) -> str:
     if not document["pool"]:
         lines.append("pool: empty")
     for entry in document["pool"]:
-        prs = ",".join(f"#{n}" for n in entry["prs"]) or "-"
+        prs = ",".join(n if isinstance(n, str) else f"#{n}" for n in entry["prs"]) or "-"
         state = entry["state"]
         if state == "parked-on":
             state = f"parked-on #{entry.get('parked_on')}"
@@ -920,18 +964,32 @@ def load_train(workspace: Path, campaign: dict[str, Any]) -> tuple[dict[str, Any
     return document, str(path)
 
 
-def campaign_prs(campaign: dict[str, Any], train: dict[str, Any] | None) -> list[tuple[str, int]]:
-    """Every (repo, pr) the campaign tracks, in stable order. Ambiguity is an error."""
+def campaign_prs(
+    campaign: dict[str, Any],
+    train: dict[str, Any] | None,
+    unplaced_out: list[str] | None = None,
+) -> list[tuple[str, int]]:
+    """Every (repo, pr) the campaign tracks, in stable order.
+
+    A bare PR number whose repository cannot be known is an error, unless
+    ``unplaced_out`` collects it: then it is named there and the rest are returned.
+    """
     targets: list[tuple[str, int]] = []
     single = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
     for entry in campaign["pool"]:
-        repo = entry.get("repo") or single
-        if entry["prs"] and not repo:
+        refs = entry_pr_refs(entry, single)
+        unplaced = [number for repo, number in refs if not repo]
+        if unplaced and unplaced_out is not None:
+            # FP-2 item 1: a tick reports an unplaceable PR and observes the rest.
+            unplaced_out.extend(f"{entry['agent']}: #{n}" for n in unplaced)
+            refs = [(repo, number) for repo, number in refs if repo]
+        elif unplaced:
             raise CampaignError(
-                f"pool agent {entry['agent']!r} lists PRs but the campaign spans several "
-                "repositories; set the entry's repo with `pool set --repo`"
+                f"pool agent {entry['agent']!r} lists PR(s) {unplaced} with no repository and "
+                "the campaign spans several; name each as owner/name#n "
+                "(`pool set --pr owner/name#n`) or set the entry's repo with `pool set --repo`"
             )
-        targets.extend((str(repo), int(n)) for n in entry["prs"])
+        targets.extend((str(repo), number) for repo, number in refs)
     if train is not None:
         repo = str(train.get("repo") or single or "")
         numbers = [p.get("number") for p in train.get("prs") or [] if isinstance(p, dict)]
@@ -1503,9 +1561,7 @@ def _builder_sessions(pool: Sequence[dict[str, Any]], key: str, single: str | No
     return {
         str(entry.get("session"))
         for entry in pool
-        if entry.get("session")
-        and int(number) in [int(n) for n in entry.get("prs") or []]
-        and (entry.get("repo") or single) == repo
+        if entry.get("session") and f"{repo}#{int(number)}" in entry_pr_keys(entry, single)
     }
 
 
@@ -2278,8 +2334,9 @@ def _send_over(
         lanes = [p for p in pool if p.get("session") and same_session_id(str(p["session"]), to)]
         targets = []
         for lane in lanes:
-            repo = lane.get("repo") or single_repo
-            targets += [f"{repo}#{int(n)}" for n in lane.get("prs") or [] if repo]
+            targets += [
+                f"{repo}#{number}" for repo, number in entry_pr_refs(lane, single_repo) if repo
+            ]
     if not targets:
         return None
     states = [str((observations.get(key) or {}).get("state") or "unknown") for key in targets]
@@ -2659,7 +2716,8 @@ def tick(
     # Parsed before anything is observed or written: a bad matrix changes no state.
     lanes = _read_lane_matrix(lane_matrix) if lane_matrix is not None else None
     train, train_path = load_train(workspace, campaign)
-    targets = campaign_prs(campaign, train)
+    unplaced: list[str] = []
+    targets = campaign_prs(campaign, train, unplaced)
     observe_fn = observer or observe
     observations = {f"{repo}#{pr}": observe_fn(repo, pr) for repo, pr in targets}
     previous_digest = campaign["checkin"]["last_digest"]
@@ -2676,6 +2734,8 @@ def tick(
     fresh = [key for key in sorted(notices) if key not in seen]
     lines.extend(notices[key] for key in fresh)
     lines.extend(unknown)
+    # FP-2 item 1: reported every tick, so an unplaceable PR is never silently untracked.
+    lines.extend(f"UNPLACED {item}: no repository; record it as owner/name#n" for item in unplaced)
     # B1 liveness: reported every tick it is asked for, never part of the delta digest.
     liveness: list[str] = []
     if children is not None:
@@ -3208,8 +3268,7 @@ def frontier_items(
         state = entry["state"]
         bound_pending = sorted(set(entry.get("decisions") or []) & pending)
         open_prs = []
-        for number in entry.get("prs") or []:
-            key = f"{entry.get('repo') or default_repo}#{number}"
+        for key in entry_pr_keys(entry, default_repo):
             obs = observations.get(key) or {}
             if obs.get("state") == "merged":
                 continue
@@ -3279,7 +3338,7 @@ def transfer_packet(
     if not pool:
         out.append("  (none)")
     out.append("PRS:")
-    keys = [f"{e.get('repo') or default_repo}#{n}" for e in pool for n in e.get("prs") or []]
+    keys = [key for e in pool for key in entry_pr_keys(e, default_repo)]
     for key in dict.fromkeys(keys):
         obs = observations.get(key)
         head = (obs or {}).get("head") or "UNKNOWN"
@@ -3298,7 +3357,7 @@ def transfer_packet(
     for key in dict.fromkeys(keys):
         head = (observations.get(key) or {}).get("head")
         repo, _, number = key.rpartition("#")
-        if audit_checker is None or not head or not repo or repo == "None":
+        if audit_checker is None or not head or not repo or repo in ("None", "?"):
             audit = "UNKNOWN (pass --audit with an observed head)"
         else:
             audit = audit_checker(repo, int(number), str(head))
@@ -3857,7 +3916,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_pset.add_argument("--session")
     p_pset.add_argument("--lane")
     p_pset.add_argument("--state", choices=POOL_STATES)
-    p_pset.add_argument("--pr", type=int, action="append", dest="prs")
+    p_pset.add_argument(
+        "--pr", action="append", dest="prs", help="PR number, or owner/name#n (repeatable)"
+    )
     p_pset.add_argument("--repo")
     p_pset.add_argument(
         "--decision", action="append", dest="decisions", help="ledger decision id (repeatable)"
@@ -3914,8 +3975,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_lset = lane_sub.add_parser("set", help="update one lane")
     p_lset.add_argument("--lane", required=True)
     p_lset.add_argument("--state", choices=POOL_STATES)
-    p_lset.add_argument("--pr", type=int, action="append", dest="prs", help="replace PR list")
-    p_lset.add_argument("--add-pr", type=int, action="append", default=[], dest="add_prs")
+    p_lset.add_argument(
+        "--pr", action="append", dest="prs", help="replace PR list (n or owner/name#n)"
+    )
+    p_lset.add_argument("--add-pr", action="append", default=[], dest="add_prs")
     p_lset.add_argument(
         "--decision", action="append", dest="decisions", help="replace the lane's decision ids"
     )

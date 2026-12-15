@@ -111,9 +111,15 @@
           "minLength": 1
         },
         "prs": {
+          "description": "FP-2 item 1: a bare number is a PR in the entry's repo (or the campaign's only repo); owner/name#n names a PR in any repository, so one agent or lane holds PRs in several.",
           "type": "array",
           "uniqueItems": true,
-          "items": { "type": "integer", "minimum": 1 }
+          "items": {
+            "oneOf": [
+              { "type": "integer", "minimum": 1 },
+              { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$" }
+            ]
+          }
         },
         "repo": {
           "description": "Repository of this entry's PRs. Optional when the campaign has exactly one repository.",
