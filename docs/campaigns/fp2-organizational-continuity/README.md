@@ -107,6 +107,22 @@ That export carries no tick snapshot (gap 4). Every answered decision in it has 
 AUTHORITY raised no gap. `--witness` passes against the same export because it compares
 frontiers only; witness criterion (a) adds the content check.
 
+### 2a. Scope expansion (MC-A344: the CI, CA and Memory CTO audits)
+
+| # | Required | Disposition | Test (`tests/ops/autonomy/`) |
+|---|---|---|---|
+| 1 | Multi-repo PRs per agent and lane; tick must not abort on a multi-repo pool | Done. `prs` accepts `owner/name#n` beside bare numbers (schema `pool_entry.prs`). A bare number with no knowable repo is named `UNPLACED` every tick, and `tick` observes no guessed repo for it. | `test_cto_campaign.py::test_multi_repo_pool_prs_need_a_repo`, `::test_one_agent_holds_prs_in_several_repositories`, `test_cto_transfer_packet_fp2_expansion.py::test_item1_*` |
+| 2 | Several lanes and a queued lane order per agent | Done. `pool set --queue L` (repeatable) and `--clear-queue`. LANES shows `queue=`, and FRONTIER shows `next <agent>: A -> B`. | `test_item2_*` |
+| 3 | A ledger-aware MERGE BAR per campaign | Done. `merge-bar --text --decision [--repo]` records a default, a per-repo rule, or both, each citing an answered ruling. The packet renders them, and the standard bar only when no default is recorded. `--check` refuses a bar whose ruling is no longer in force. | `test_item3_*` |
+| 4 | OBLIGATIONS, FRONTIER and AUTHORITY sections | Done in the first commits of this PR. AUTHORITY now also lists `reserved` (routed) items. | `test_cto_transfer_packet_fp2.py` |
+| 5 | Decisions render question, option, conditions and precedent; a routed or pending-Founder state | Done. `decide route --to founder` sets state `routed`: open, never "answered". `decide answer --conditions --precedent`. The schema adds `routed`, `routed_to`, `routed_at`, `conditions` and `precedent`; the claims mirror enum adds `routed`. | `test_item5_*` |
+| 6 | Master directives rendered | Done. DIRECTIVES lists every recorded send, acked or not. | `test_item6_*` |
+| 7 | Registry mirror carries pool, lanes and obligations; cross-account succession re-inits, never adopts | Done. `decide push` also writes `pool` and `obligations` into the claim (claims schema). `init --carry-from <export> --campaign <new id>` refuses the prior id. It carries pool, repos, merge bar, decisions and `auditors.json`, and records `carried_from` with each source's sha256. | `test_item7_*` |
+| 8 | `pool set --lane` without a published spec: the brief as assignment record | **Open, CTO-QUESTION.** The brief is already the assignment record in open-work states. Recording `ready-to-merge`, `idle` or `stood-down` on a brief-only lane is refused by G27. Relaxing that fails the auditor-authored criterion `test_cto_planned_assignment.py::test_a_brief_does_not_qualify_a_lane_past_open_work` (LCTO-D9), which a builder may not edit. Not changed. | — |
+| 9 | Schedule reflects a bound trigger or send_later | Done. `checkin-bind --kind create_trigger\|send_later --id [--schedule]`. SCHEDULE shows the bound check-in, or `none bound`, and `--check` refuses `none bound`. | `test_item9_*` |
+| 10 | Semantic `--check`; `--audit` valid on its own | Done. Adds unknown-state (stale) lanes, a merge bar not in force, and no bound check-in to the content gaps. `transfer-packet --audit` without `--to` builds an `(unaddressed)` packet. | `test_item10_*` |
+| 11 | Auditor role in the packet | Done. AUDITORS renders the campaign's existing `auditors.json` (`auditor set` and `auditor none`); no second auditor record was added. | `test_item11_*` |
+
 ## 3. Making the remaining gaps ledger state (procedure, no code)
 
 - **Sender preconditions:** a CTO building a TRANSFER-PACKET does three things first:

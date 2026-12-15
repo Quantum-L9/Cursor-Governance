@@ -87,6 +87,7 @@ def ws(tmp_path: Path) -> Path:
         force=False,
         decision_prefix="C1-",
     )
+    cto_campaign.bind_checkin(tmp_path, kind="create_trigger", trigger_id="trig_1", schedule="*/10")
     _ask(tmp_path, "C1-1", "Relaunch the campaigns?")
     cto_campaign.decide_answer(tmp_path, decision_id="C1-1", answer="A", note=RULING, free=False)
     _ask(tmp_path, "C1-2", "Approve the production redeploy?")
