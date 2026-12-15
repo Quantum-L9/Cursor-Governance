@@ -84,6 +84,10 @@ def _cursor_surface(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 ROOT = Path(__file__).resolve().parents[3]
+#: provenance.repository for the raw MCP writes below. From memory 3.4.10 every
+#: write tool (write_agent, write_governed, ingest) refuses a call without it
+#: (Memory ADR-111): one organization namespace holds every repository.
+PROOF_REPOSITORY = "Quantum-L9/Cursor-Governance"
 ENV_REQUIRED = "L9_MEMORY_CROSS_REPO_REQUIRED"
 ENV_EVIDENCE = "L9_MEMORY_CROSS_REPO_EVIDENCE"
 ENV_WHEEL_SHA256 = "L9_MEMORY_WHEEL_SHA256"
@@ -358,13 +362,28 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
     assert again.ok and again.receipt.replayed is True
     assert again.receipt.record_id == committed.receipt.record_id
 
-    denied = client.hydrate(
+    # Memory ADR-111 filter-and-report (3.4.10): a read never fails whole for one
+    # namespace the caller may not read. The ungranted one is not searched and is
+    # reported refused; only a read with no authorized namespace is refused whole.
+    mixed = client.hydrate(
         "anything",
         workspace=workspace,
         write_namespace_hint=namespace,
         read_namespace_hints=(namespace, "some-other-repo"),
     )
-    assert denied.status is OutcomeStatus.UNAUTHORIZED_NAMESPACE
+    assert mixed.status in {OutcomeStatus.OK, OutcomeStatus.NO_HITS}, mixed.error
+    assert mixed.receipt is not None
+    assert "some-other-repo" in mixed.receipt.namespaces_refused
+    assert "some-other-repo" not in mixed.receipt.namespaces_authorized
+    denied = client.hydrate(
+        "anything",
+        workspace=workspace,
+        write_namespace_hint=namespace,
+        read_namespace_hints=("some-other-repo",),
+    )
+    assert denied.status is OutcomeStatus.UNAUTHORIZED_NAMESPACE, (
+        denied.receipt.raw if denied.receipt else denied.error
+    )
 
     # The read hints a workspace requests (C2); the shared fan-in was retired by ADR-111.
     shared = client.hydrate(
@@ -852,7 +871,7 @@ def test_recency_search_holds_against_the_exact_bound_cli(
 
 
 def repository_identity_for(context) -> str:
-    return context.repository_identity or "Quantum-L9/Cursor-Governance"
+    return context.repository_identity or PROOF_REPOSITORY
 
 
 def _record_state(client: MemoryControlPlaneClient, record_id: str, namespace: str) -> str:
@@ -1072,6 +1091,7 @@ try:
             "content": content,
             "memory_class": "observation",
             "idempotency_key": cfg["idempotency_key"],
+            "repository": cfg["repository"],
         },
     )
     record = runtime.service.get(principal, UUID(str(receipt.record_id)))
@@ -1220,6 +1240,7 @@ def test_canonical_actor_identity_handoff(runtime, tmp_path: Path) -> None:
             "content": "canonical actor handoff proof",
             "idempotency_key": "identity-handoff-write",
             "close_key": "identity-handoff-close",
+            "repository": PROOF_REPOSITORY,
             "env": _door_env(cursor_assertion, agent_id="cursor", signing_key=key),
         },
         data,
@@ -1244,6 +1265,7 @@ def test_canonical_actor_identity_handoff(runtime, tmp_path: Path) -> None:
             "content": "must not persist",
             "idempotency_key": "identity-handoff-mismatch",
             "close_key": "identity-handoff-mismatch-close",
+            "repository": PROOF_REPOSITORY,
             "env": _door_env(claude_assertion, agent_id="cursor", signing_key=key),
         },
         tmp_path / "mismatch-data",
@@ -1390,6 +1412,7 @@ def test_stdio_mcp_write_persists_across_restart(runtime, tmp_path: Path) -> Non
                 "content": content,
                 "memory_class": "observation",
                 "idempotency_key": "mcp-rebind-write",
+                "repository": PROOF_REPOSITORY,
             },
         )
         assert "error" not in written, written.get("error")
@@ -1417,6 +1440,7 @@ def test_stdio_mcp_write_persists_across_restart(runtime, tmp_path: Path) -> Non
                 "memory_class": "observation",
                 "task_signature": "rebind-phase-lock-task",
                 "idempotency_key": "mcp-rebind-governed",
+                "repository": PROOF_REPOSITORY,
             },
         )
         assert "error" not in governed, governed.get("error")
@@ -1427,6 +1451,8 @@ def test_stdio_mcp_write_persists_across_restart(runtime, tmp_path: Path) -> Non
                 "content": "must not persist",
                 "memory_class": "observation",
                 "idempotency_key": "mcp-rebind-denied",
+                # Named, so the refusal proves the namespace grant, not a missing field.
+                "repository": PROOF_REPOSITORY,
             },
         )
         if "error" in refused:
@@ -1666,6 +1692,7 @@ def test_postgres_selection_refuses_without_sqlite_fallback(runtime, tmp_path: P
                 "content": "local ledger record that must stay where it is",
                 "memory_class": "observation",
                 "idempotency_key": "postgres-refusal-ledger",
+                "repository": PROOF_REPOSITORY,
             },
         )
         assert "error" not in written, written.get("error")

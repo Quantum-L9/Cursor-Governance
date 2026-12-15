@@ -142,6 +142,9 @@ HYDRATE_FIELDS = frozenset(
         "idempotency_key",
         "sections",
         "deadline_ms",
+        # Memory ADR-111 read selectors (3.4.10, mcp_tools._repository_read_properties).
+        "repository",
+        "prefer_repository",
     }
 )
 SEARCH_FIELDS = frozenset(
@@ -160,11 +163,16 @@ SEARCH_FIELDS = frozenset(
         "recorded_after",
         "idempotency_key",
         "as_of",
+        # Memory ADR-111 read selectors (3.4.10, mcp_tools._repository_read_properties).
+        "repository",
+        "prefer_repository",
     }
 )
 READ_FIELDS: Mapping[str, tuple[frozenset[str], tuple[str, ...]]] = {
-    "hydrate": (HYDRATE_FIELDS, ("task", "namespaces")),
-    "search": (SEARCH_FIELDS, ("query", "namespaces")),
+    # From 3.4.10 ``namespaces`` is optional (Memory ADR-111): a read naming none
+    # covers the organization namespace and the caller's read grants.
+    "hydrate": (HYDRATE_FIELDS, ("task",)),
+    "search": (SEARCH_FIELDS, ("query",)),
 }
 #: ``memory.ingest`` input properties (the shared ``MemoryWriteRequest`` shape
 #: of the bound ``l9_graphite_memory`` release, ``mcp_tools._write_properties``)
