@@ -3094,16 +3094,123 @@ def reassemble_chunks(dump: Any) -> dict[str, dict[str, Any]]:
 # --------------------------------------------------------------------------
 # transfer packet (B4: pools move only by CTO TRANSFER plus this packet)
 
-TRANSFER_SECTIONS = ("LANES", "PRS", "AUDIT", "DECISIONS", "SCHEDULE", "MERGE BAR")
+#: FP-2 organizational continuity: OBLIGATIONS, DEPENDENCIES, FRONTIER and SOURCES joined
+#: the B4 sections, so a successor recovers all five items from the packet alone
+#: (docs/campaigns/fp2-organizational-continuity/README.md).
+TRANSFER_SECTIONS = (
+    "LANES",
+    "PRS",
+    "AUDIT",
+    "DECISIONS",
+    "OBLIGATIONS",
+    "DEPENDENCIES",
+    "FRONTIER",
+    "SCHEDULE",
+    "MERGE BAR",
+    "SOURCES",
+)
 TRANSFER_MERGE_BAR = (
     "ready-to-merge only when `cto_campaign.py ready-check` finds an AUDIT PASS "
     "audit_verdict.py comment at the exact live head and every check green there, required "
     "or not (fix-first: a check red at base is red; it becomes a lane, never a merge option)"
 )
+#: The pool states whose open PRs wait only on the merge bar.
+_MERGE_STATES = frozenset({"ready-to-merge", "parked-on"})
+_ACTIVE_STATES = frozenset({"assigned", "working"})
+_WAITING_STATES = frozenset({"question", "blocked"})
+_FREE_STATES = frozenset({"unassigned", "idle", "stood-down"})
 
 
 def _now_operator() -> str:
     return operator_time.operator_now()
+
+
+def _packet_state(
+    workspace: Path, state_dir_override: Path | None
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], list[str]]:
+    """Campaign, decisions, sends, tick observations and SOURCES lines for one packet.
+
+    With *state_dir_override* the state is read from an exported folder (a committed
+    copy of campaign.json, decisions.json and, when present, sends.json and
+    tick-snapshot.json), so a successor can rebuild the packet from committed state
+    alone. Each file read is named with its sha256; a file not present says so.
+    """
+    folder = state_dir_override if state_dir_override is not None else state_dir(workspace)
+    sources: list[str] = []
+
+    def read(name: str, required: bool) -> Any:
+        path = folder / name
+        if not path.is_file():
+            if required:
+                raise CampaignError(f"no campaign at {path}; run `cto_campaign.py init`")
+            sources.append(f"  {name} absent")
+            return None
+        raw = path.read_bytes()
+        sources.append(f"  {name} sha256={hashlib.sha256(raw).hexdigest()}")
+        return _read_json(path)
+
+    campaign = read("campaign.json", True)
+    validate(campaign, CAMPAIGN_SCHEMA)
+    decisions_doc = read("decisions.json", False)
+    decisions: list[dict[str, Any]] = []
+    if decisions_doc is not None:
+        validate(decisions_doc, DECISIONS_SCHEMA)
+        decisions = list(decisions_doc["decisions"])
+    sends_doc = read("sends.json", False)
+    sends: list[dict[str, Any]] = []
+    if isinstance(sends_doc, dict) and isinstance(sends_doc.get("sends"), list):
+        sends = [s for s in sends_doc["sends"] if isinstance(s, dict)]
+    snap = read("tick-snapshot.json", False)
+    observations: dict[str, Any] = {}
+    if isinstance(snap, dict) and isinstance(snap.get("observations"), dict):
+        observations = snap["observations"]
+    return campaign, decisions, sends, observations, sources
+
+
+def frontier_items(
+    campaign: dict[str, Any],
+    decisions: Sequence[dict[str, Any]],
+    observations: dict[str, Any],
+) -> list[str]:
+    """The next authorized execution frontier, one deterministic item per line.
+
+    Derived only from recorded state: each lane's pool state, each tracked PR's last
+    observation, and the decisions still pending. A merged PR is a satisfied obligation
+    and drops out; anything the record cannot place is UNKNOWN, never guessed.
+    """
+    default_repo = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
+    pending = {d["id"] for d in decisions if d.get("state") == "pending"}
+    items: list[str] = []
+    for entry in campaign.get("pool") or []:
+        who = f"{entry.get('lane') or '-'} ({entry['agent']} {entry['session']})"
+        state = entry["state"]
+        bound_pending = sorted(set(entry.get("decisions") or []) & pending)
+        open_prs = []
+        for number in entry.get("prs") or []:
+            key = f"{entry.get('repo') or default_repo}#{number}"
+            obs = observations.get(key) or {}
+            if obs.get("state") == "merged":
+                continue
+            open_prs.append(f"{key}@{obs.get('head') or 'UNKNOWN'}")
+        if bound_pending:
+            items.append(f"blocked {who}: awaiting decision {', '.join(bound_pending)}")
+        elif state in _MERGE_STATES:
+            for pr in open_prs:
+                items.append(f"merge-candidate {who}: {pr} (merge bar applies)")
+            if not open_prs:
+                items.append(f"assignable {who}: its PRs are merged")
+        elif state in _ACTIVE_STATES:
+            items.append(f"continue {who}" + (f": {', '.join(open_prs)}" if open_prs else ""))
+        elif state in _WAITING_STATES:
+            items.append(f"answer {who}: lane is in state {state}")
+        elif state in _FREE_STATES:
+            items.append(f"assignable {who}")
+        else:
+            items.append(f"UNKNOWN {who}: state {state}; re-read the session before acting")
+    bound = {d for e in campaign.get("pool") or [] for d in e.get("decisions") or []}
+    for decision_id in sorted(pending - bound):
+        items.append(f"operator-decision {decision_id}: pending, no lane bound")
+    return items
 
 
 def transfer_packet(
@@ -3111,23 +3218,21 @@ def transfer_packet(
     *,
     to_session: str,
     audit_checker: Callable[[str, int, str], str] | None = None,
+    state_dir_override: Path | None = None,
 ) -> str:
-    """The TRANSFER-PACKET a CTO sends with ``CTO TRANSFER`` (B4).
+    """The TRANSFER-PACKET a CTO sends with ``CTO TRANSFER`` (B4, FP-2).
 
     Built from campaign.json, decisions.json, the sends ledger and the last tick
     snapshot; a section with nothing recorded says so, and a PR the last tick did not
-    observe is UNKNOWN, never omitted.
+    observe is UNKNOWN, never omitted. It carries the five recovery items a successor
+    needs: campaigns and ownership (LANES), outstanding obligations (OBLIGATIONS),
+    applicable authority and settled decisions (DECISIONS, each with the recorded
+    ruling, cited and never re-requested), current evidence and dependencies (PRS,
+    AUDIT, DEPENDENCIES), and the next authorized execution frontier (FRONTIER).
     """
     if not to_session.strip():
         raise CampaignError("--to names the receiving CTO session")
-    campaign = load_campaign(workspace)
-    decisions = load_decisions(workspace)["decisions"] if decisions_path(workspace).exists() else []
-    snapshot_file = snapshot_path(workspace)
-    observations: dict[str, Any] = {}
-    if snapshot_file.is_file():
-        snap = _read_json(snapshot_file)
-        if isinstance(snap, dict) and isinstance(snap.get("observations"), dict):
-            observations = snap["observations"]
+    campaign, decisions, sends, observations, sources = _packet_state(workspace, state_dir_override)
     default_repo = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
     out = [
         f"TRANSFER-PACKET campaign={campaign['campaign']} from={campaign['cto_session']} "
@@ -3135,10 +3240,18 @@ def transfer_packet(
         "LANES:",
     ]
     pool = campaign.get("pool") or []
-    out.extend(
-        f"  {e['agent']} lane={e.get('lane') or '-'} state={e['state']} session={e['session']}"
-        for e in pool
-    )
+    for e in pool:
+        brief = (e.get("assignment") or {}).get("brief_sha256")
+        line = (
+            f"  {e['agent']} lane={e.get('lane') or '-'} state={e['state']} session={e['session']}"
+            f" repo={e.get('repo') or default_repo or '-'}"
+            f" decisions={','.join(e.get('decisions') or []) or '-'}"
+        )
+        if brief:
+            line += f" brief_sha256={brief}"
+        if e.get("parked_on"):
+            line += f" parked_on={e['parked_on']}"
+        out.append(line)
     if not pool:
         out.append("  (none)")
     out.append("PRS:")
@@ -3147,7 +3260,14 @@ def transfer_packet(
         obs = observations.get(key)
         head = (obs or {}).get("head") or "UNKNOWN"
         state = (obs or {}).get("state") or "UNKNOWN"
-        out.append(f"  {key} head={head} state={state}")
+        line = f"  {key} head={head} state={state}"
+        if obs:
+            line += f" mergeable_state={obs.get('mergeable_state') or 'UNKNOWN'}"
+            if obs.get("failing"):
+                line += f" failing={','.join(obs['failing'])}"
+            if obs.get("pending"):
+                line += f" pending={','.join(obs['pending'])}"
+        out.append(line)
     if not keys:
         out.append("  (none)")
     out.append("AUDIT:")
@@ -3162,9 +3282,67 @@ def transfer_packet(
     if not keys:
         out.append("  (none)")
     out.append("DECISIONS:")
-    out.extend(f"  {d['id']} {d['state']}" for d in decisions)
+    if decisions:
+        out.append("  settled rulings are cited by id; an answered decision is never re-requested")
+    for d in decisions:
+        line = f"  {d['id']} {d['state']}"
+        if d.get("state") == "answered":
+            line += f" answer={_answer_text(d)} answered_at={d.get('answered_at') or '-'}"
+        elif d.get("state") == "pending":
+            line += f" recommended={d.get('recommended') or '-'} asked_at={d.get('asked_at')}"
+        if d.get("supersedes"):
+            line += f" supersedes={d['supersedes']}"
+        if d.get("superseded_by"):
+            line += f" superseded_by={d['superseded_by']}"
+        out.append(line)
+        out.append(f"    question: {d['question']}")
+        if d.get("note"):
+            out.append(f"    ruling: {d['note']}")
     if not decisions:
         out.append("  (none recorded)")
+    out.append("OBLIGATIONS:")
+    obligations: list[str] = []
+    obligations.extend(
+        f"  decision {d['id']} pending: {d['question']}"
+        for d in decisions
+        if d.get("state") == "pending"
+    )
+    obligations.extend(
+        f"  send {s.get('id')} {s.get('kind')} to {s.get('to')} at {s.get('sent_at_utc')}"
+        + (f" pr={s['pr']}" if s.get("pr") else "")
+        + " unacknowledged"
+        for s in sends
+        if not s.get("acked") and not s.get("aged_out")
+    )
+    for key in dict.fromkeys(keys):
+        obs = observations.get(key) or {}
+        if obs.get("state") == "merged":
+            obligations.append(f"  {key} satisfied: merged at {obs.get('merge_commit') or '-'}")
+        elif obs.get("failing"):
+            obligations.append(f"  {key} red: {', '.join(obs['failing'])} (fix-first)")
+    out.extend(obligations or ["  (none recorded)"])
+    out.append("DEPENDENCIES:")
+    dependencies: list[str] = []
+    for key in dict.fromkeys(keys):
+        obs = observations.get(key) or {}
+        base, default = obs.get("base"), obs.get("default_branch")
+        if not base:
+            dependencies.append(f"  {key} base=UNKNOWN")
+        elif default and base != default:
+            dependencies.append(f"  {key} base={base} stacked (merges after its base lands)")
+        else:
+            dependencies.append(f"  {key} base={base}")
+    train, _train_path = (
+        (None, "") if state_dir_override is not None else load_train(workspace, campaign)
+    )
+    if train is not None:
+        order = [str(p.get("number")) for p in train.get("prs") or [] if isinstance(p, dict)]
+        dependencies.append(f"  train {train.get('repo') or default_repo}: {' -> '.join(order)}")
+    out.extend(dependencies or ["  (none recorded)"])
+    out.append("FRONTIER:")
+    out.extend(f"  {item}" for item in frontier_items(campaign, decisions, observations))
+    if not pool and not any(d.get("state") == "pending" for d in decisions):
+        out.append("  (none)")
     checkin = campaign["checkin"]
     out.append("SCHEDULE:")
     out.append(
@@ -3174,6 +3352,8 @@ def transfer_packet(
     )
     out.append("MERGE BAR:")
     out.append(f"  {TRANSFER_MERGE_BAR}")
+    out.append("SOURCES:")
+    out.extend(sources)
     return "\n".join(out)
 
 
@@ -3187,6 +3367,35 @@ def check_transfer_packet(text: str) -> list[str]:
         line.rstrip(":") for line in lines if line.endswith(":") and not line.startswith(" ")
     }
     gaps.extend(f"missing section {name}" for name in TRANSFER_SECTIONS if name not in present)
+    return gaps
+
+
+def packet_section(text: str, name: str) -> list[str]:
+    """The item lines of one packet section, stripped; ``(none)`` lines are dropped."""
+    items: list[str] = []
+    inside = False
+    for line in text.splitlines():
+        if line.endswith(":") and not line.startswith(" "):
+            inside = line.rstrip(":") == name
+            continue
+        if inside and line.strip() and line.strip() not in {"(none)", "(none recorded)"}:
+            items.append(line.strip())
+    return items
+
+
+def witness_frontier(received: str, current: str) -> list[str]:
+    """Differences between a received packet's FRONTIER and the current one; empty passes.
+
+    The FP-2 witness: a successor given only a packet reconstructs the frontier from it,
+    and the reconstruction passes only when it matches the frontier rebuilt from the
+    current recorded state item for item, in order.
+    """
+    gaps = [f"received packet: {gap}" for gap in check_transfer_packet(received)]
+    mine, theirs = packet_section(received, "FRONTIER"), packet_section(current, "FRONTIER")
+    gaps.extend(f"only in received: {item}" for item in mine if item not in theirs)
+    gaps.extend(f"only in current: {item}" for item in theirs if item not in mine)
+    if not gaps and mine != theirs:
+        gaps.append("same frontier items in a different order")
     return gaps
 
 
@@ -3755,8 +3964,19 @@ def build_parser() -> argparse.ArgumentParser:
     tp_mode = p_tp.add_mutually_exclusive_group(required=True)
     tp_mode.add_argument("--to", dest="to_session", help="the receiving CTO session")
     tp_mode.add_argument("--check", type=Path, help="a received packet: exit 1 when incomplete")
+    tp_mode.add_argument(
+        "--witness",
+        type=Path,
+        help="FP-2 witness: exit 1 unless this packet's FRONTIER matches the current one",
+    )
     p_tp.add_argument(
         "--audit", action="store_true", help="read audit_comment_at_head for each PR (B2)"
+    )
+    p_tp.add_argument(
+        "--state-dir",
+        type=Path,
+        default=None,
+        help="build from an exported state folder (committed campaign.json, decisions.json)",
     )
     p_tp.add_argument("--json", action="store_true")
 
@@ -4128,10 +4348,36 @@ def _run(args: argparse.Namespace) -> int:
             else:
                 print("TRANSFER-PACKET complete" if not gaps else "INCOMPLETE: " + "; ".join(gaps))
             return 0 if not gaps else 1
+        state_override = args.state_dir.expanduser().resolve() if args.state_dir else None
+        if args.witness is not None:
+            try:
+                received = args.witness.read_text(encoding="utf-8")
+            except OSError as exc:
+                raise CampaignError(f"cannot read packet {args.witness}: {exc}") from exc
+            current = transfer_packet(
+                workspace, to_session="witness", state_dir_override=state_override
+            )
+            gaps = witness_frontier(received, current)
+            if json_out:
+                _emit(
+                    {
+                        "pass": not gaps,
+                        "gaps": gaps,
+                        "frontier": packet_section(current, "FRONTIER"),
+                    }
+                )
+            else:
+                print(
+                    "WITNESS PASS: frontier matches"
+                    if not gaps
+                    else "WITNESS FAIL: " + "; ".join(gaps)
+                )
+            return 0 if not gaps else 1
         packet = transfer_packet(
             workspace,
             to_session=args.to_session,
             audit_checker=audit_at_head if args.audit else None,
+            state_dir_override=state_override,
         )
         if json_out:
             _emit({"packet": packet, "sha256": hashlib.sha256(packet.encode()).hexdigest()})

@@ -1,0 +1,284 @@
+"""FP-2 organizational continuity: the TRANSFER-PACKET carries all five recovery items.
+
+A successor Master CTO given only the packet must recover (1) campaigns and ownership,
+(2) outstanding obligations, (3) applicable authority and settled decisions, (4) current
+evidence and dependencies, and (5) the next authorized execution frontier, from recorded
+state alone, and the FP-2 witness must pass only when the frontier it reconstructs
+matches the current one item for item.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+import cto_campaign  # noqa: E402
+
+GH = "Quantum-L9/Cursor-Governance"
+SPEC_SHA = "c" * 40
+SPEC = f"{GH}:docs/lanes/PENDING.md@{SPEC_SHA}"
+RULING = "Founder verbatim 2026-12-15: 'AUTHORIZE RELAUNCH.' Merges reserved for CG."
+
+
+class _Origin:
+    def has_commit(self, repo: str, sha: str) -> bool:
+        return sha == SPEC_SHA
+
+    def has_path(self, repo: str, path: str, sha: str) -> bool:
+        return sha == SPEC_SHA and path == "docs/lanes/PENDING.md"
+
+
+def _lane(ws: Path, agent: str, lane: str, state: str, prs: list[int], **kw: Any) -> None:
+    cto_campaign.pool_set(
+        ws,
+        agent=agent,
+        session=f"s_{agent}",
+        lane=lane,
+        state=state,
+        prs=prs,
+        repo=None,
+        spec=SPEC,
+        origin=_Origin(),
+        **kw,
+    )
+
+
+def _ask(ws: Path, decision_id: str, question: str) -> None:
+    cto_campaign.decide_ask(
+        ws,
+        decision_id=decision_id,
+        question=question,
+        options=["A:authorize", "B:hold"],
+        recommended="A",
+        supersedes=None,
+    )
+
+
+def _observe(ws: Path, observations: dict[str, dict[str, Any]]) -> None:
+    path = cto_campaign.snapshot_path(ws)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"observations": observations}), encoding="utf-8")
+
+
+def _sends(ws: Path, sends: list[dict[str, Any]]) -> None:
+    path = cto_campaign.sends_path(ws)
+    path.write_text(
+        json.dumps({"schema": cto_campaign.SENDS_SCHEMA, "sends": sends}), encoding="utf-8"
+    )
+
+
+@pytest.fixture
+def ws(tmp_path: Path) -> Path:
+    cto_campaign.init_campaign(
+        tmp_path,
+        campaign="c1",
+        cto_session="session_cto",
+        repos=[GH],
+        train=None,
+        cadence_min=10,
+        force=False,
+        decision_prefix="C1-",
+    )
+    _ask(tmp_path, "C1-1", "Relaunch the campaigns?")
+    cto_campaign.decide_answer(tmp_path, decision_id="C1-1", answer="A", note=RULING, free=False)
+    _ask(tmp_path, "C1-2", "Approve the production redeploy?")
+    _ask(tmp_path, "C1-3", "Unpark the D3 fix?")
+    _lane(tmp_path, "builder", "L-ACTIVE", "working", [11], decisions=["C1-1"])
+    _lane(tmp_path, "waiter", "L-WAIT", "working", [12], decisions=["C1-2"])
+    _lane(tmp_path, "merger", "L-READY", "ready-to-merge", [13, 14])
+    _lane(tmp_path, "asker", "L-Q", "question", [])
+    _lane(tmp_path, "spare", None, "idle", [])
+    _observe(
+        tmp_path,
+        {
+            f"{GH}#11": {
+                "state": "open",
+                "head": "a" * 40,
+                "base": "main",
+                "default_branch": "main",
+                "mergeable_state": "clean",
+            },
+            f"{GH}#12": {
+                "state": "open",
+                "head": "b" * 40,
+                "base": "lane/parent",
+                "default_branch": "main",
+                "mergeable_state": "blocked",
+                "failing": ["Test Suite"],
+            },
+            f"{GH}#13": {
+                "state": "open",
+                "head": "d" * 40,
+                "base": "main",
+                "default_branch": "main",
+                "mergeable_state": "clean",
+            },
+            f"{GH}#14": {
+                "state": "merged",
+                "head": "e" * 40,
+                "base": "main",
+                "default_branch": "main",
+                "merge_commit": "f" * 40,
+            },
+        },
+    )
+    _sends(
+        tmp_path,
+        [
+            {
+                "id": "C1-S1",
+                "to": "s_builder",
+                "kind": "ASSIGN",
+                "sent_at_utc": "2026-12-15T20:00:00Z",
+                "acked": None,
+            },
+            {
+                "id": "C1-S2",
+                "to": "s_merger",
+                "kind": "READY",
+                "pr": f"{GH}#13",
+                "sent_at_utc": "2026-12-15T20:01:00Z",
+                "acked": {"how": "echoed", "at_utc": "2026-12-15T20:02:00Z"},
+            },
+        ],
+    )
+    return tmp_path
+
+
+def _packet(ws: Path, **kw: Any) -> str:
+    return cto_campaign.transfer_packet(ws, to_session="session_successor", **kw)
+
+
+def test_packet_is_complete_and_names_every_section(ws: Path) -> None:
+    packet = _packet(ws)
+    assert cto_campaign.check_transfer_packet(packet) == []
+    for name in ("OBLIGATIONS", "DEPENDENCIES", "FRONTIER", "SOURCES"):
+        assert name in cto_campaign.TRANSFER_SECTIONS
+        trimmed = "\n".join(line for line in packet.splitlines() if line != f"{name}:")
+        assert cto_campaign.check_transfer_packet(trimmed) == [f"missing section {name}"]
+
+
+def test_item1_campaigns_and_ownership(ws: Path) -> None:
+    lanes = cto_campaign.packet_section(_packet(ws), "LANES")
+    assert any(
+        line.startswith("builder lane=L-ACTIVE state=working session=s_builder")
+        and f"repo={GH}" in line
+        and "decisions=C1-1" in line
+        for line in lanes
+    )
+    assert any(line.startswith("spare lane=- state=idle session=s_spare") for line in lanes)
+
+
+def test_item2_outstanding_obligations(ws: Path) -> None:
+    obligations = cto_campaign.packet_section(_packet(ws), "OBLIGATIONS")
+    assert "decision C1-2 pending: Approve the production redeploy?" in obligations
+    assert "decision C1-3 pending: Unpark the D3 fix?" in obligations
+    assert any(line.startswith("send C1-S1 ASSIGN to s_builder") for line in obligations)
+    assert not any("C1-S2" in line for line in obligations), "an acknowledged send is done"
+    assert f"{GH}#14 satisfied: merged at {'f' * 40}" in obligations
+    assert f"{GH}#12 red: Test Suite (fix-first)" in obligations
+    assert not any("C1-1" in line for line in obligations), "a settled ruling is no obligation"
+
+
+def test_item3_authority_cites_recorded_rulings_never_re_requests(ws: Path) -> None:
+    packet = _packet(ws)
+    decisions = cto_campaign.packet_section(packet, "DECISIONS")
+    answered = next(line for line in decisions if line.startswith("C1-1 "))
+    assert "answered answer=A — authorize" in answered
+    assert f"ruling: {RULING}" in decisions
+    assert "settled rulings are cited by id; an answered decision is never re-requested" in (
+        decisions
+    )
+    assert not any("C1-1" in item for item in cto_campaign.packet_section(packet, "FRONTIER"))
+
+
+def test_item4_evidence_and_dependencies(ws: Path) -> None:
+    packet = _packet(ws)
+    prs = cto_campaign.packet_section(packet, "PRS")
+    assert f"{GH}#12 head={'b' * 40} state=open mergeable_state=blocked failing=Test Suite" in prs
+    dependencies = cto_campaign.packet_section(packet, "DEPENDENCIES")
+    assert f"{GH}#12 base=lane/parent stacked (merges after its base lands)" in dependencies
+    assert f"{GH}#11 base=main" in dependencies
+    sources = cto_campaign.packet_section(packet, "SOURCES")
+    assert any(line.startswith("campaign.json sha256=") for line in sources)
+    assert any(line.startswith("decisions.json sha256=") for line in sources)
+    assert any(line.startswith("tick-snapshot.json sha256=") for line in sources)
+
+
+def test_item5_frontier_is_derived_item_for_item(ws: Path) -> None:
+    frontier = cto_campaign.packet_section(_packet(ws), "FRONTIER")
+    assert frontier == [
+        f"continue L-ACTIVE (builder s_builder): {GH}#11@{'a' * 40}",
+        "blocked L-WAIT (waiter s_waiter): awaiting decision C1-2",
+        f"merge-candidate L-READY (merger s_merger): {GH}#13@{'d' * 40} (merge bar applies)",
+        "answer L-Q (asker s_asker): lane is in state question",
+        "assignable - (spare s_spare)",
+        "operator-decision C1-3: pending, no lane bound",
+    ]
+
+
+def test_unobserved_pr_is_unknown_in_the_frontier(ws: Path) -> None:
+    _lane(ws, "late", "L-LATE", "assigned", [99])
+    frontier = cto_campaign.packet_section(_packet(ws), "FRONTIER")
+    assert f"continue L-LATE (late s_late): {GH}#99@UNKNOWN" in frontier
+
+
+def test_committed_export_rebuilds_the_same_packet(ws: Path, tmp_path_factory: Any) -> None:
+    export = tmp_path_factory.mktemp("export")
+    for name in ("campaign.json", "decisions.json", "sends.json", "tick-snapshot.json"):
+        shutil.copy(cto_campaign.state_dir(ws) / name, export / name)
+    elsewhere = tmp_path_factory.mktemp("successor")
+    from_export = _packet(elsewhere, state_dir_override=export)
+    from_live = _packet(ws)
+    for name in cto_campaign.TRANSFER_SECTIONS:
+        assert cto_campaign.packet_section(from_export, name) == cto_campaign.packet_section(
+            from_live, name
+        ), name
+
+
+def test_export_without_a_campaign_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(cto_campaign.CampaignError, match="no campaign at"):
+        _packet(tmp_path, state_dir_override=tmp_path)
+
+
+def test_witness_passes_on_the_current_frontier_and_fails_on_drift(ws: Path) -> None:
+    received = _packet(ws)
+    assert cto_campaign.witness_frontier(received, _packet(ws)) == []
+    _lane(ws, "spare", "L-NEW", "assigned", [])
+    gaps = cto_campaign.witness_frontier(received, _packet(ws))
+    assert "only in received: assignable - (spare s_spare)" in gaps
+    assert "only in current: continue L-NEW (spare s_spare)" in gaps
+
+
+def test_witness_fails_on_an_incomplete_or_reordered_packet(ws: Path) -> None:
+    current = _packet(ws)
+    trimmed = "\n".join(line for line in current.splitlines() if line != "SOURCES:")
+    assert cto_campaign.witness_frontier(trimmed, current) == [
+        "received packet: missing section SOURCES"
+    ]
+    lines = current.splitlines()
+    start = lines.index("FRONTIER:") + 1
+    lines[start], lines[start + 1] = lines[start + 1], lines[start]
+    assert cto_campaign.witness_frontier("\n".join(lines), current) == [
+        "same frontier items in a different order"
+    ]
+
+
+def test_witness_cli_exit_codes(
+    ws: Path, tmp_path_factory: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    packet_file = tmp_path_factory.mktemp("packet") / "packet.txt"
+    packet_file.write_text(_packet(ws), encoding="utf-8")
+    argv = ["--workspace", str(ws), "transfer-packet", "--witness", str(packet_file)]
+    assert cto_campaign.main(argv) == 0
+    assert "WITNESS PASS" in capsys.readouterr().out
+    _lane(ws, "spare", "L-NEW", "assigned", [])
+    assert cto_campaign.main(argv) == 1
+    assert "WITNESS FAIL" in capsys.readouterr().out
