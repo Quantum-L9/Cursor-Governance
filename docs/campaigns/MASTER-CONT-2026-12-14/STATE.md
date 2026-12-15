@@ -1,0 +1,81 @@
+# MASTER-CONT-2026-12-14: campaign state (cross-account relaunch)
+
+Recoverable state for the Master CTO campaign and its three sub-campaigns. This
+file plus [`campaign.json`](campaign.json) and [`decisions.json`](decisions.json)
+(exports of `ops/autonomy/cto_campaign.py` state) are what a successor Master
+adopts. The decision ledger is also mirrored to the "L9 CTO lane registry" issue
+in every campaign repository (`cto_campaign.py decide push`). Source handoff:
+[`CTO-COPILOT-HYDRATION-2026-12-15.md`](CTO-COPILOT-HYDRATION-2026-12-15.md).
+
+This is evidence and continuity, not authority. Governing law is
+`CANONICAL_LAW.md`, `AGENTS.md` and `governance/cto-mode/MODE.yaml`.
+
+## Snapshot: 2026-12-15T18:20Z (13:20 EST)
+
+### Hierarchy (nine sessions)
+
+| Role | Session | Exclusive write surface | Commission |
+|---|---|---|---|
+| Master CTO | `session_013kCcgM3ztiQcyRSB7YF8YD` | merges and branch updates only | MC-A219 |
+| CI CTO | `session_013kCcgKzHcrWRi98hifBgf6` | coordinates; pool: Core agent (`l9-ci-core`), SDK agent (`l9-ci-sdk` + scans) | MC-A225 |
+| Constellation Advance CTO | `session_013kCcgLoNKXHUVdc4N5vDzE` | coordinates; pool: one agent (`l9-state`, `l9-repo-template`, `Constellation.Gate`) | MC-A226 |
+| Memory CTO | `session_013kCcgNL9XYYGMqHLiZe3DR` | coordinates; pool: one agent (`l9-graphiti-memory`, `l9-constellation-topology`, `l9-meta-injector`, Cursor-Governance #2128 branch, never merges) | MC-A227 |
+| Deploy agent | `session_013kCcgLNB1G6PFbkdiBAsY7` | `l9-deploy` (single writer) | MC-A228, MC-A229 |
+
+Sub-CTO coding agents are launched by their own CTO; their session ids live in
+each CTO's own campaign record.
+
+### Decisions this relaunch (verbatim quotes in `decisions.json`)
+
+- MC-A218: bootstrap and drift report.
+- MC-A219: Founder "AUTHORIZE RELAUNCH"; merge authority for qualified in-scope PRs through the governed merge mechanism; Cursor-Governance and Foundation merges reserved.
+- MC-A220: Founder "No auditor". Supersedes `one_auditor_per_cto` for these campaigns. Readiness = every check green at the live head, mergeable_state neither `behind` nor `blocked`, required reviews satisfied; the AUDIT PASS leg is recorded as operator-waived.
+- MC-A221: Core #588 supported, bounded to `L9.CI.TESTS`, subject to exact qualification.
+- MC-A222: SDK `tests/` scan-scope narrowing NOT approved. The CI CTO must show that the scope is wrong, which obligations stay covered, and whether a narrower rule fix suffices.
+- MC-A223: `.github` merge-queue settings correction (M123) deferred.
+- MC-A224: the Factory `canonical_ci` repair is in scope; D3 architecture stays parked.
+
+### Reconciliation at 2026-12-15T18:05Z (no drift from the 17:36Z packet)
+
+| Subject | Head | State |
+|---|---|---|
+| CG #2135 | `2cb65ef9` | clean, green; base `l9/binding/memory/3.4.10`; Founder merges first |
+| CG #2134 | `06a2c703` | blocked: Analyze and lifecycle proof red until #2135 lands |
+| CG #2128 | `be34af32` | clean, 30 green; A2 fix outstanding |
+| Core #619 | `ea787901` | clean, 51 green; not canary-qualified |
+| Core #588 | `361b6f57` | mergeable state unknown; requalify |
+| template #124 | `4ded096f` | clean, 6 green; not reviewed |
+| Gate #132 | `358d56ac` | clean, 15 green; R8 end-to-end verification pending |
+| Gate #133 | `ae010ccc` | clean, 13 green; blocked on the MC-A222 evidence |
+| Deploy #131 | `218c8f6f` | behind main, 9 green; fix `82690b7` lost, rebuild |
+| Deploy #130 | `0af408b6` | behind, red: `Analyze (central Core)`, `repository` |
+| Deploy #134 | `54a9ac42` | clean, green; hold until GRANTS SAVED |
+| .github #416, Conformance #25/#26, State #55/#31, l9-wip #25/#26/#27/#37/#40, pr-repair #115 | (unchanged) | HELD |
+
+Mains: CG `6067eef5`, Core `9a0359eb`, Deploy `104b16bf`, Memory `e1cfb838`,
+State `54d9eead`, Conformance `58215d23`, template `860c1d36`, Topology
+`dc0b35f4`, Meta `8d8ebf94`, SCE `052e650b`, SDK `8e25ffc3`, Gate `1f96144d`.
+The qualified Core revision is `56575065666b833890b1a0930e910fd9cc36ab20` (5/5 pins).
+Hosted Memory reports 3.4.10 and is healthy.
+
+Confirmed absent from GitHub, so they must be rebuilt: deploy `82690b7`, D3 `canonical_ci` `3cbaac6`,
+`.github` `20429a87` (deferred, MC-A223). Held and not rebuilt: HCL `573a27c`, `4641b36`.
+
+### Founder-reserved queue
+
+1. ADR-111 grants: connect the L9-Memory connector on this account, derive its OAuth subject, make the two Infisical edits, then say "GRANTS SAVED". Then approve production for the single redeploy (Deploy #134).
+2. Cursor-Governance merges, in order: #2135 (into its base) → #2134 (after its Analyze check is green at the new head) → #2128 (after A2 and the grants).
+3. When the CI CTO's evidence arrives: the SDK `tests/` scope ruling (MC-A222), but only if the ruling changes the security policy class.
+4. Single-repo GitHub App install for Memory release tags, when the Memory lane's PR is ready.
+
+### Known gaps
+
+- This account has no L9-Memory connector, so H01–H15 and M01–M17 cannot be read back, and agent-lane writes and `MEMORY_SNAPSHOT` writes fail. Continuity rests on this folder and the registry issues.
+- No auditor sessions (MC-A220).
+
+### Resumption
+
+A successor Master reads this file, runs `cto_campaign.py decide restore`
+against the registry issue if `decisions.json` is stale, re-reads every PR above
+over REST, and adopts the pool by `cto_campaign.py adopt`. Do not relaunch
+sessions that are still live.
