@@ -58,14 +58,13 @@ def contract_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_committed_index_is_current() -> None:
-    """The committed index equals a fresh build of the repository's own briefs."""
-    assert ii.main(["check", "--root", str(ROOT)]) == 0
-
-
-def test_every_legacy_source_exists_in_the_repository() -> None:
-    for _date, _kind, rel in ii.LEGACY_SOURCES:
-        assert (ROOT / rel).is_file(), rel
+def test_a_missing_legacy_source_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A source the index names but the tree lacks is UNKNOWN, never silently dropped."""
+    monkeypatch.setattr(ii, "LEGACY_SOURCES", (("2026-12-07", "brief", "gone/brief.md"),))
+    assert ii.main(["build", "--root", str(tmp_path)]) == 2
+    assert "INTEL UNKNOWN" in capsys.readouterr().out
 
 
 def test_blob_sha_is_the_git_object_id() -> None:

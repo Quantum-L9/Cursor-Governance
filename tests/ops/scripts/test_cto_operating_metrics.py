@@ -120,11 +120,3 @@ def test_missing_decisions_fails_closed(tmp_path: Path, capsys: pytest.CaptureFi
     (tmp_path / "c").mkdir()
     assert m.main(["--campaign-dir", str(tmp_path / "c")]) == 2
     assert json.loads(capsys.readouterr().out)["status"] == "UNKNOWN"
-
-
-def test_committed_campaign_snapshot_computes(capsys: pytest.CaptureFixture[str]) -> None:
-    snapshot = ROOT / "docs/campaigns/12-01-26/LAST_MILE_MASTER_CTO/handoff"
-    assert m.main(["--campaign-dir", str(snapshot)]) == 0
-    out = json.loads(capsys.readouterr().out)
-    assert out["founder_interventions"]["answered"] == 31
-    assert out["founder_interventions"]["superseded"] == 3

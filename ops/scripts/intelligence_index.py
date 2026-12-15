@@ -86,7 +86,8 @@ class IndexError_(Exception):
 
 def blob_sha(data: bytes) -> str:
     """The git blob id of ``data`` (what ``git hash-object`` prints)."""
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()  # noqa: S324 - git object id
+    # A content address, not a security hash: git's own object id is SHA-1.
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
 
 def brief_sections(text: str) -> list[str]:

@@ -58,7 +58,9 @@ python3 ops/scripts/intelligence_index.py check    # exit 1 when the committed i
 python3 ops/scripts/intelligence_index.py latest   # the newest date's entries and finding ids
 ```
 
-`tests/ops/scripts/test_intelligence_index.py` keeps the committed index current.
+`check` is the freshness gate for the committed index. `tests/ops/scripts/test_intelligence_index.py`
+covers the builder and reader on fixtures; repository tests do not read `docs/`, so they do not
+check this repository's own index.
 
 ## Not done here
 
