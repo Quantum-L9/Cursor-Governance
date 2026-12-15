@@ -578,6 +578,146 @@ def test_the_next_release_converges_from_the_last_with_no_repair(tmp_path: Path)
     assert f"{heading} recorded in §8.23" in law
 
 
+# --- (6) MC-A235 F-MEM-2 c: returning to a recorded release is coherent ------------------
+
+
+def test_a_return_to_a_recorded_release_makes_it_the_live_pin_again(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    r10, r11 = _release("3.4.10"), _release("3.4.11")
+    producer = Producer(r10, r11)
+    _converge(ws, "3.4.10", producer)
+    _converge(ws, "3.4.11", producer)
+    report = _converge(ws, "3.4.10", producer)  # Core follows an older deployed release
+    assert "CANONICAL_LAW.md" in report.changed and "AGENTS.md" in report.changed
+
+    law = (ws / "CANONICAL_LAW.md").read_text(encoding="utf-8")
+    # The 3.4.10 and 3.4.11 records stay; a third record makes 3.4.10 live again.
+    assert law.count("<!-- MEMORY_RELEASE_3410_V1 -->") == 1
+    assert "<!-- MEMORY_RELEASE_3410_R2_V1 -->\n## 8.25 Memory release 3.4.10 (2026-12-15)" in law
+    assert "supersedes the 3.4.11 consumer pin recorded in §8.24" in law
+    assert "This is a return to 3.4.10, recorded earlier in §8.23" in law
+    agents = (ws / "AGENTS.md").read_text(encoding="utf-8")
+    assert "<!-- MEMORY_PIN_3410_R2_STRUCTURAL_CORRECTIONS_V1 -->" in agents
+    assert "§8.25 (`MEMORY_RELEASE_3410_R2_V1`)" in agents
+    # The live records, the binding and every other owner agree again.
+    assert mpr.check_binding(ws, DIST) == []
+    # And it is idempotent at the returned release.
+    after = _snapshot(ws)
+    assert _converge(ws, "3.4.10", producer).changed == ()
+    assert _snapshot(ws) == after
+
+
+# --- (7) MC-A235 F-MEM-2 b: an incomplete binding is detected at the right version ------
+
+
+def test_check_finds_a_complete_binding_complete(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    _converge(ws, "3.4.10", Producer(_release("3.4.10")))
+    assert mpr.check_binding(ws, DIST) == []
+    assert mpr.main(["--package", DIST, "--workspace", str(ws), "--check"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "old", "new", "carrier"),
+    [
+        (
+            "ops/config/memory-canonical-epoch.json",
+            '"memory_release": "3.4.10"',
+            '"memory_release": "3.4.7"',
+            "epoch.memory_release",
+        ),
+        ("CANONICAL_LAW.md", "<!-- MEMORY_RELEASE_3410_V1 -->", "<!-- retired -->", "live release"),
+        (
+            "AGENTS.md",
+            "<!-- MEMORY_PIN_3410_STRUCTURAL",
+            "<!-- RETIRED_3410_STRUCTURAL",
+            "live pin",
+        ),
+        (
+            "ops/config/memory-receipt-contract.json",
+            "receipts of package 3.4.10",
+            "receipts of package 3.4.7",
+            "source.note",
+        ),
+    ],
+)
+def test_check_names_a_stale_carrier_even_when_the_version_is_right(
+    tmp_path: Path, name: str, old: str, new: str, carrier: str
+) -> None:
+    ws = _workspace(tmp_path)
+    _converge(ws, "3.4.10", Producer(_release("3.4.10")))
+    path = ws / name
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    # Core's evaluator reads these as converged: version, revision and lock all agree.
+    b = _json(ws, "ops/config/memory-binding.json")
+    assert b["expected_package_version"] == "3.4.10"
+    problems = mpr.check_binding(ws, DIST)
+    assert any(carrier in problem for problem in problems), problems
+    assert mpr.main(["--package", DIST, "--workspace", str(ws), "--check"]) == 1
+
+
+def test_check_names_a_stale_tag_object_and_wheel_digest(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    _converge(ws, "3.4.10", Producer(_release("3.4.10")))
+    path = ws / "ops/config/memory-binding.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["release_evidence"]["artifact_sha256"] = "c" * 64
+    document["release_evidence"]["sdist"] = "l9_graphite_memory-3.4.7.tar.gz"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    problems = mpr.check_binding(ws, DIST)
+    assert any("epoch.memory_artifact_sha256" in p for p in problems), problems
+    assert any("release_evidence.sdist" in p for p in problems), problems
+    assert any("uv.lock holds no wheel" in p for p in problems), problems
+
+
+# --- (8) MC-A235 F-MEM-2 a: the unattended caller's environment ------------------------
+
+
+@pytest.mark.parametrize(
+    ("environ", "uses_gh"),
+    [
+        # l9-repo-template binding-schedule.yml -> Core binding-converge.yml: Actions, no token.
+        ({"GITHUB_ACTIONS": "true"}, False),
+        ({"GITHUB_ACTIONS": "true", "GH_TOKEN": "t"}, True),
+        ({"GITHUB_ACTIONS": "true", "GITHUB_TOKEN": "t"}, True),
+        ({}, True),  # a workstation, where gh carries its own login
+    ],
+)
+def test_gh_is_used_only_where_it_can_authenticate(
+    monkeypatch: pytest.MonkeyPatch, environ: dict[str, str], uses_gh: bool
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(mpr.shutil, "which", lambda name: "/usr/bin/gh")
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        calls.append("gh")
+        return type("R", (), {"returncode": 0, "stdout": '{"ok": true}', "stderr": ""})()
+
+    class FakeResponse:
+        def __enter__(self) -> FakeResponse:
+            return self
+
+        def __exit__(self, *_: Any) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b'{"ok": true}'
+
+    def fake_urlopen(request: Any, timeout: int) -> FakeResponse:
+        calls.append("urllib:" + str(request.get_header("Authorization") or "anonymous"))
+        return FakeResponse()
+
+    monkeypatch.setattr(mpr.subprocess, "run", fake_run)
+    monkeypatch.setattr(mpr.urllib.request, "urlopen", fake_urlopen)
+    assert mpr.gh_fetch("repos/o/r", environ=environ) == {"ok": True}
+    if uses_gh:
+        assert calls == ["gh"]
+    else:
+        assert calls == ["urllib:anonymous"]
+
+
 # --- inputs ---------------------------------------------------------------------------
 
 

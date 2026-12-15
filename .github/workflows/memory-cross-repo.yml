@@ -118,6 +118,15 @@ jobs:
           command -v uv >/dev/null 2>&1 || python -m pip install --only-binary=:all: uv==0.13.8
           uv sync --locked --no-build --extra dev
 
+      # MC-A235 F-MEM-2 b: Core's convergence evaluator compares only version, revision and
+      # the lock, so a binding whose version is right but whose other owners (tag object,
+      # sdist, publish run, canonical epoch, receipt contract, the live law and AGENTS pin
+      # records, the lock's registry bytes) name another release would pass there. This
+      # refuses it here, read-only, before anything is built.
+      - name: Refuse an incomplete binding (every owner carries the pinned release)
+        if: steps.credential.outputs.proof == 'run'
+        run: python3 ops/scripts/memory_pin_refresh.py --package l9-graphite-memory --check
+
       - name: Read the binding manifest
         id: binding
         if: steps.credential.outputs.proof == 'run'

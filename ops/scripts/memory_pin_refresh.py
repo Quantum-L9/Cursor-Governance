@@ -219,10 +219,31 @@ class Release:
     build_backend_constraint: str
 
 
-def gh_fetch(path: str) -> Any:
-    """GET ``path`` from the GitHub REST API: ``gh api`` when present, else urllib."""
+def _gh_usable(environ: Mapping[str, str]) -> bool:
+    """Whether ``gh api`` can authenticate here.
+
+    In GitHub Actions, ``gh`` refuses to run without ``GH_TOKEN``/``GITHUB_TOKEN`` in its
+    environment, and the unattended caller supplies neither: l9-repo-template
+    ``binding-schedule.yml`` calls Core ``binding-converge.yml``, whose Converge step
+    passes the consumer-scoped App token to Core as ``--token`` only, and Core's
+    ``apply.refresh`` runs this script with that inherited environment (MC-A235 F-MEM-2 a).
+    There the producer, a public repository, is read anonymously over urllib instead.
+    """
+    if environ.get("GH_TOKEN") or environ.get("GITHUB_TOKEN"):
+        return True
+    return environ.get("GITHUB_ACTIONS") != "true"
+
+
+def gh_fetch(path: str, *, environ: Mapping[str, str] | None = None) -> Any:
+    """GET ``path`` from the GitHub REST API.
+
+    ``gh api`` where it can authenticate (a workstation's ``gh`` login, or a token in the
+    environment); otherwise urllib, with ``GITHUB_TOKEN``/``GH_TOKEN`` when one is set and
+    anonymously when none is (the producer is public; a private one then fails closed).
+    """
+    env = os.environ if environ is None else environ
     gh = shutil.which("gh")
-    if gh:
+    if gh and _gh_usable(env):
         result = subprocess.run(
             [gh, "api", path], capture_output=True, text=True, check=False, timeout=60
         )
@@ -230,7 +251,7 @@ def gh_fetch(path: str) -> Any:
             detail = (result.stderr or result.stdout).strip()[:300]
             raise RefreshError(f"GET {path} failed: {detail}")
         return json.loads(result.stdout)
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    token = env.get("GITHUB_TOKEN") or env.get("GH_TOKEN") or ""
     request = urllib.request.Request(f"https://api.github.com/{path}")
     request.add_header("Accept", "application/vnd.github+json")
     if token:
@@ -467,12 +488,15 @@ def epoch_changes(document: Mapping[str, Any], release: Release, date: str) -> d
     }
 
 
+#: A release section's marker. A return to a release recorded earlier (a rollback: Core
+#: follows a deployed version older than the pin) is recorded again, as revision ``_R<n>``,
+#: so the last section is always the live pin (MC-A235 F-MEM-2 c).
 _RELEASE_HEADING_RE = re.compile(
-    r"^<!-- MEMORY_RELEASE_(\d+)_V1 -->\n## (8\.\d+) Memory release (\d+\.\d+\.\d+) ",
+    r"^<!-- MEMORY_RELEASE_(\d+)(?:_R\d+)?_V1 -->\n## (8\.\d+) Memory release (\d+\.\d+\.\d+) ",
     re.MULTILINE,
 )
 _PIN_CORRECTION_RE = re.compile(
-    r"^<!-- MEMORY_PIN_(\d+)_STRUCTURAL_CORRECTIONS_V1 -->\n## Memory pin correction "
+    r"^<!-- MEMORY_PIN_(\d+)(?:_R\d+)?_STRUCTURAL_CORRECTIONS_V1 -->\n## Memory pin correction "
     r"(\d+\.\d+\.\d+) ",
     re.MULTILINE,
 )
@@ -482,6 +506,13 @@ _NEXT_MARKER_RE = re.compile(r"^<!-- ", re.MULTILINE)
 
 def _marker_id(version: str) -> str:
     return version.replace(".", "")
+
+
+def _revision_id(matches: list[re.Match[str]], version: str, version_group: int) -> str:
+    """``<id>`` for a release's first record, ``<id>_R<n>`` for its n-th (a return to it)."""
+    count = sum(1 for match in matches if match.group(version_group) == version)
+    ident = _marker_id(version)
+    return ident if count == 0 else f"{ident}_R{count + 1}"
 
 
 def _insert_after(text: str, previous: re.Match[str], block: str) -> str:
@@ -499,34 +530,50 @@ def _insert_after(text: str, previous: re.Match[str], block: str) -> str:
 
 
 def law_section(law: str, release: Release) -> str:
-    """The law section that records ``release``, existing or about to be written."""
-    marker = f"<!-- MEMORY_RELEASE_{_marker_id(release.version)}_V1 -->"
-    for match in _RELEASE_HEADING_RE.finditer(law):
-        if match.group(0).startswith(marker):
-            return match.group(2)
+    """The law section that records ``release`` as the live pin, existing or about to be.
+
+    The live pin is the last release section. When that already records ``release`` it
+    is the answer; otherwise (a new release, or a return to an earlier one) the section
+    is the next number, because ``law_text`` appends one.
+    """
+    recorded = list(_RELEASE_HEADING_RE.finditer(law))
+    if recorded and recorded[-1].group(3) == release.version:
+        return recorded[-1].group(2)
     return f"8.{max(int(m.group(1)) for m in _SECTION_RE.finditer(law)) + 1}"
 
 
 def law_text(law: str, release: Release, distribution: str, pins: int, date: str) -> str:
-    """``law`` with one pin section for ``release`` added; unchanged if it has one."""
+    """``law`` with one pin section for ``release`` added; unchanged if it is the live pin.
+
+    Only the last release section is live. Returning to a release recorded earlier
+    appends a new section (marker revision ``_R<n>``) rather than leaving a later
+    release's section as the live statement of a pin the binding no longer holds.
+    """
     r = release
-    marker = f"<!-- MEMORY_RELEASE_{_marker_id(r.version)}_V1 -->"
-    if marker in law:
-        return law
     previous = list(_RELEASE_HEADING_RE.finditer(law))
     if not previous:
         raise RefreshError(f"{LAW} records no previous memory release section to supersede")
+    if previous[-1].group(3) == r.version:
+        return law
+    marker = f"<!-- MEMORY_RELEASE_{_revision_id(previous, r.version, 3)}_V1 -->"
     prev_section, prev_version = previous[-1].group(2), previous[-1].group(3)
+    earlier = [m.group(2) for m in previous if m.group(3) == r.version]
     number = int(law_section(law, r).split(".")[1])
     heading = (
         f"## 8.{number} Memory release {r.version} ({date}) — supersedes the "
         f"{prev_version} consumer pin recorded in §{prev_section}"
     )
+    returning = (
+        f" This is a return to {r.version}, recorded earlier in §{', §'.join(earlier)}; the"
+        f" {prev_version} pin it supersedes is no longer live."
+        if earlier
+        else ""
+    )
     section = f"""{marker}
 {heading}
 
-Append-only. §{prev_section} stays the historical record of the {prev_version} pin. This
-section is the live package pin. It does not retag `{r.tag}`, does not republish the
+Append-only. §{prev_section} stays the historical record of the {prev_version} pin.{returning}
+This section is the live package pin. It does not retag `{r.tag}`, does not republish the
 wheel, and does not put a database connection string in git. It was written by
 `ops/scripts/memory_pin_refresh.py` from the release itself.
 
@@ -554,19 +601,19 @@ def agents_text(
     version, so this obligation moves with the pin like the law section does.
     """
     r = release
-    ident = _marker_id(r.version)
-    marker = f"<!-- MEMORY_PIN_{ident}_STRUCTURAL_CORRECTIONS_V1 -->"
-    if marker in agents:
-        return agents
     previous = list(_PIN_CORRECTION_RE.finditer(agents))
     if not previous:
         raise RefreshError("AGENTS.md records no previous memory pin correction to supersede")
+    if previous[-1].group(2) == r.version:
+        return agents
+    revision = _revision_id(previous, r.version, 2)
+    marker = f"<!-- MEMORY_PIN_{revision}_STRUCTURAL_CORRECTIONS_V1 -->"
     prev_version = previous[-1].group(2)
     block = f"""{marker}
 ## Memory pin correction {r.version} ({date}) — supersedes the {prev_version} pin fact above
 
 Append-only. A version-pin fact only, the same reading as `CANONICAL_LAW.md`
-§{section} (`MEMORY_RELEASE_{ident}_V1`). This checkout's bound package is
+§{section} (`MEMORY_RELEASE_{revision}_V1`). This checkout's bound package is
 `{distribution}=={r.version}` ({pins} exact pins in `pyproject.toml`, extras included;
 `uv.lock`). `ops/config/memory-binding.json` `source.ref` is `{r.commit}`, at tag
 `{r.tag}`. The {prev_version} correction above is the historical record. The binding file
@@ -575,6 +622,87 @@ is the live pin. Written by `ops/scripts/memory_pin_refresh.py` from the release
 This amendment changes no rule, gate, test, status or admission field.
 """
     return _insert_after(agents, previous[-1], block)
+
+
+# --- completeness (MC-A235 F-MEM-2 b) -------------------------------------------------
+
+
+def check_binding(workspace: Path, package: str) -> list[str]:
+    """Every owner that does not carry the release the binding pins; empty when complete.
+
+    Offline and read-only. Core's convergence evaluator compares only the declared
+    version and revision fields and the lock version, so a binding whose version is right
+    but whose other carriers (tag object, wheel and sdist, publish run, canonical epoch,
+    receipt contract, the live law and AGENTS pin records, the pyproject pins, the lock's
+    registry bytes) still name another release would read as converged. This names each
+    such carrier, so a caller can refuse the binding as incomplete.
+    """
+    problems: list[str] = []
+    binding = json.loads((workspace / BINDING).read_text(encoding="utf-8"))
+    evidence = binding.get("release_evidence") or {}
+    version = str(binding.get("expected_package_version") or "")
+    commit = str((binding.get("source") or {}).get("ref") or "")
+    if not VERSION_RE.fullmatch(version):
+        return [f"{BINDING} expected_package_version {version!r} is not MAJOR.MINOR.PATCH"]
+
+    def expect(where: str, actual: Any, wanted: Any) -> None:
+        if actual != wanted:
+            problems.append(f"{where} is {actual!r}, the pinned release is {wanted!r}")
+
+    expect(f"{BINDING} release_evidence.package_version", evidence.get("package_version"), version)
+    expect(f"{BINDING} release_evidence.memory_sha", evidence.get("memory_sha"), commit)
+    expect(f"{BINDING} release_evidence.memory_tag", evidence.get("memory_tag"), f"v{version}")
+    if not SHA1_RE.fullmatch(commit):
+        problems.append(f"{BINDING} source.ref {commit!r} is not a 40-hex commit")
+    if not SHA1_RE.fullmatch(str(evidence.get("memory_tag_object_sha") or "")):
+        problems.append(f"{BINDING} release_evidence.memory_tag_object_sha is not a 40-hex object")
+    wheel_sha = str(evidence.get("artifact_sha256") or "")
+    for field in ("artifact_sha256", "sdist_sha256"):
+        if not SHA256_RE.fullmatch(str(evidence.get(field) or "")):
+            problems.append(f"{BINDING} release_evidence.{field} is not a sha256")
+    sdist = str(evidence.get("sdist") or "")
+    if f"-{version}." not in sdist:
+        problems.append(f"{BINDING} release_evidence.sdist {sdist!r} is not the {version} sdist")
+    if not isinstance(evidence.get("publish_run"), int):
+        problems.append(f"{BINDING} release_evidence.publish_run is not a run id")
+    if f"pin v{version} / {commit}" not in str(evidence.get("rebound_at") or ""):
+        problems.append(f"{BINDING} release_evidence.rebound_at records no rebind to v{version}")
+
+    epoch = json.loads((workspace / EPOCH).read_text(encoding="utf-8")).get("epoch") or {}
+    expect(f"{EPOCH} epoch.memory_release", epoch.get("memory_release"), version)
+    expect(f"{EPOCH} epoch.memory_source_ref", epoch.get("memory_source_ref"), commit)
+    expect(f"{EPOCH} epoch.memory_source_sha", epoch.get("memory_source_sha"), commit)
+    expect(f"{EPOCH} epoch.memory_artifact_sha256", epoch.get("memory_artifact_sha256"), wheel_sha)
+
+    receipts = json.loads((workspace / RECEIPTS).read_text(encoding="utf-8")).get("source") or {}
+    expect(f"{RECEIPTS} source.ref", receipts.get("ref"), commit)
+    expect(f"{RECEIPTS} source.memory_sha", receipts.get("memory_sha"), commit)
+    if f"receipts of package {version}" not in str(receipts.get("note") or ""):
+        problems.append(f"{RECEIPTS} source.note does not name receipts of package {version}")
+
+    law = list(_RELEASE_HEADING_RE.finditer((workspace / LAW).read_text(encoding="utf-8")))
+    expect(f"{LAW} live release section", law[-1].group(3) if law else None, version)
+    agents = list(_PIN_CORRECTION_RE.finditer((workspace / AGENTS).read_text(encoding="utf-8")))
+    expect(f"{AGENTS} live pin correction", agents[-1].group(2) if agents else None, version)
+
+    pyproject = (workspace / "pyproject.toml").read_text(encoding="utf-8")
+    pinned = {m["version"] for m in pin_pattern(package).finditer(pyproject)}
+    expect("pyproject.toml exact pins", pinned, {version})
+    locked = [
+        p
+        for p in tomllib.loads((workspace / "uv.lock").read_text(encoding="utf-8")).get(
+            "package", []
+        )
+        if p.get("name") == package
+    ]
+    expect("uv.lock version", [p.get("version") for p in locked], [version])
+    if locked:
+        hashes = [w.get("hash") for w in locked[0].get("wheels", [])]
+        if f"sha256:{wheel_sha}" not in hashes:
+            problems.append(f"uv.lock holds no wheel with the pinned sha256 {wheel_sha}")
+        if (locked[0].get("sdist") or {}).get("hash") != f"sha256:{evidence.get('sdist_sha256')}":
+            problems.append("uv.lock sdist hash is not the pinned sdist_sha256")
+    return problems
 
 
 # --- the refresh ----------------------------------------------------------------------
@@ -700,11 +828,34 @@ def refresh(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--package", required=True)
-    parser.add_argument("--version", required=True)
+    parser.add_argument("--version", default=None)
     parser.add_argument("--lock", default="uv.lock")
     parser.add_argument("--workspace", default=".")
     parser.add_argument("--date", default=None, help="rebind date (YYYY-MM-DD); default today")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="read-only: exit 1 naming every owner that does not carry the pinned release",
+    )
     args = parser.parse_args(argv)
+    if args.check:
+        try:
+            problems = check_binding(Path(args.workspace), args.package)
+        except (OSError, KeyError, ValueError) as exc:
+            problems = [f"unreadable binding owner: {exc}"]
+        if args.version and not problems:
+            pinned = json.loads((Path(args.workspace) / BINDING).read_text(encoding="utf-8"))
+            if pinned.get("expected_package_version") != args.version:
+                problems.append(
+                    f"the binding pins {pinned.get('expected_package_version')}, not {args.version}"
+                )
+        for problem in problems:
+            print(f"memory_pin_refresh: incomplete: {problem}", file=sys.stderr)
+        if not problems:
+            print("memory_pin_refresh: complete: every owner carries the pinned release")
+        return 1 if problems else 0
+    if not args.version:
+        parser.error("--version is required unless --check")
     try:
         report = refresh(
             Path(args.workspace), args.package, args.version, args.lock, date=args.date
