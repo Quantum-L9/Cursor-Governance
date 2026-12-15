@@ -21,6 +21,7 @@ pin). One run converges all of them:
   object, wheel digest, sdist name and digest, publish run, the build recipe facts
   (``source_date_epoch``, ``build_backend_constraint``) and the prose that names them.
 * ``ops/config/memory-canonical-epoch.json``: the same release identity.
+* ``ops/config/memory-receipt-contract.json``: the release its receipts are read from.
 * ``CANONICAL_LAW.md``: one added pin section, and ``AGENTS.md``: one pin-fact
   correction (both ``additive_only``; never a rewrite). Each goes right after the previous
   pin's section, not at the end of the file, where other lanes append and two appends
@@ -73,6 +74,8 @@ SETUPTOOLS_RE = re.compile(r"^setuptools==\d+(?:\.\d+)*$")
 
 BINDING = "ops/config/memory-binding.json"
 EPOCH = "ops/config/memory-canonical-epoch.json"
+RECEIPTS = "ops/config/memory-receipt-contract.json"
+_RECEIPTS_NOTE_RE = re.compile(r"receipts of package \d+\.\d+\.\d+")
 LAW = "CANONICAL_LAW.md"
 AGENTS = "AGENTS.md"
 PUBLISH_WORKFLOW = "publish.yml"
@@ -427,6 +430,28 @@ def binding_changes(
     return changes
 
 
+def receipt_changes(document: Mapping[str, Any], release: Release) -> dict[JsonPath, Any]:
+    """The receipt contract names the release its receipts were read from: the bound one.
+
+    The contract narrows required receipt fields; the cross-repo proof's live schema probe
+    of the bound interpreter still wins, so moving its provenance with the pin keeps it
+    honest instead of naming a release no longer installed.
+    """
+    source = document.get("source") or {}
+    if source.get("repository") != "Quantum-L9/l9-graphiti-memory":
+        raise RefreshError(f"{RECEIPTS} source.repository is {source.get('repository')!r}")
+    note = str(source.get("note") or "")
+    if not _RECEIPTS_NOTE_RE.search(note):
+        raise RefreshError(f"{RECEIPTS} source.note names no 'receipts of package X.Y.Z'")
+    return {
+        ("source", "ref"): release.commit,
+        ("source", "memory_sha"): release.commit,
+        ("source", "note"): _RECEIPTS_NOTE_RE.sub(
+            f"receipts of package {release.version}", note, count=1
+        ),
+    }
+
+
 def epoch_changes(document: Mapping[str, Any], release: Release, date: str) -> dict[JsonPath, Any]:
     r = release
     return {
@@ -604,6 +629,8 @@ def refresh(
         raise RefreshError(f"lock {lock!r} is not this checkout's uv.lock")
     pyproject = workspace / "pyproject.toml"
     binding_path, epoch_path, law_path = workspace / BINDING, workspace / EPOCH, workspace / LAW
+    receipts_path = workspace / RECEIPTS
+    receipts_text = receipts_path.read_text(encoding="utf-8")
     original = pyproject.read_text(encoding="utf-8")
     moved, pins = rewrite_pyproject(original, package, version)
     binding_text = binding_path.read_text(encoding="utf-8")
@@ -642,6 +669,9 @@ def refresh(
         targets = {
             binding_path: splice(binding_text, binding_changes(binding, release, day)),
             epoch_path: splice(epoch_text, epoch_changes(json.loads(epoch_text), release, day)),
+            receipts_path: splice(
+                receipts_text, receipt_changes(json.loads(receipts_text), release)
+            ),
             law_path: law_text(law, release, package, pins, day),
             agents_path: agents_text(
                 agents, release, package, pins, law_section(law, release), day
@@ -657,6 +687,7 @@ def refresh(
         lock_path: lock_original,
         binding_path: binding_text,
         epoch_path: epoch_text,
+        receipts_path: receipts_text,
         law_path: law,
         agents_path: agents,
     }

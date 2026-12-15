@@ -20,6 +20,7 @@ files by hand: `python3 ops/scripts/memory_pin_refresh.py --package l9-graphite-
 |---|---|
 | `ops/config/memory-binding.json` | Expected version, source ref, tag, tag object, wheel filename, wheel sha256, release evidence. Do not set `installed_record_digest`. Do not change contract or schema semantics that the release did not change. |
 | `ops/config/memory-canonical-epoch.json` | Same release identity the binding now claims. Epoch tests compare the two. |
+| `ops/config/memory-receipt-contract.json` | `source.ref`, `source.memory_sha` and the release named in `source.note`: the release its receipts are read from. Receipt field semantics change only when the release changed them. |
 | `pyproject.toml` | Version pin. Remove a path override only when the registry wheel is the admitted bytes. |
 | `uv.lock` | Regeneration of that one distribution. Any other package change is a separate decision in the skill entrypoint. |
 | `ops/vendor/wheels/` | Delete the previous wheel when the override is removed. Do not leave two active versions. |

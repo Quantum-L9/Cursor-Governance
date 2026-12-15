@@ -106,6 +106,18 @@ The 3.4.7 pin.
 Its text.
 """
 
+RECEIPTS = """{
+  "schema": "l9.memory.receipt-contract/v1",
+  "source": {
+    "repository": "Quantum-L9/l9-graphiti-memory",
+    "ref": "7777777777777777777777777777777777777777",
+    "memory_sha": "7777777777777777777777777777777777777777",
+    "note": "Consumer contract for the memory-control-plane/v1 receipts of package 3.4.7. Kept."
+  },
+  "aliases": {"HealthReceipt": ["HealthReport"]}
+}
+"""
+
 AGENTS = """# Agents
 
 Its package remains `l9-graphite-memory==2.6.0`.
@@ -241,6 +253,7 @@ FILES = (
     "ops/config/memory-canonical-epoch.json",
     "CANONICAL_LAW.md",
     "AGENTS.md",
+    "ops/config/memory-receipt-contract.json",
 )
 
 
@@ -252,6 +265,7 @@ def _workspace(tmp_path: Path) -> Path:
     (tmp_path / "ops/config/memory-canonical-epoch.json").write_text(EPOCH, encoding="utf-8")
     (tmp_path / "CANONICAL_LAW.md").write_text(LAW, encoding="utf-8")
     (tmp_path / "AGENTS.md").write_text(AGENTS, encoding="utf-8")
+    (tmp_path / "ops/config/memory-receipt-contract.json").write_text(RECEIPTS, encoding="utf-8")
     return tmp_path
 
 
@@ -322,6 +336,20 @@ def test_one_refresh_converges_every_owner_to_one_release(tmp_path: Path) -> Non
     assert "<!-- MEMORY_PIN_3410_STRUCTURAL_CORRECTIONS_V1 -->" in agents
     assert "`l9-graphite-memory==3.4.10`" in agents and "§8.23 (`MEMORY_RELEASE_3410_V1`)" in agents
     assert r["commit"] in agents
+
+    receipts = _json(ws, "ops/config/memory-receipt-contract.json")["source"]
+    assert receipts["ref"] == receipts["memory_sha"] == r["commit"]
+    assert "receipts of package 3.4.10. Kept." in receipts["note"]
+
+
+def test_a_receipt_contract_naming_no_release_refuses(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    path = ws / "ops/config/memory-receipt-contract.json"
+    path.write_text(RECEIPTS.replace("receipts of package 3.4.7", "receipts"), encoding="utf-8")
+    before = _snapshot(ws)
+    with pytest.raises(mpr.RefreshError, match="names no 'receipts of package"):
+        _converge(ws, "3.4.10", Producer(_release("3.4.10")))
+    assert _snapshot(ws) == before
 
 
 @pytest.mark.parametrize(("name", "original"), [("CANONICAL_LAW.md", LAW), ("AGENTS.md", AGENTS)])
@@ -690,5 +718,12 @@ def test_the_live_binding_is_the_refresh_fixed_point() -> None:
     law = (REPO / "CANONICAL_LAW.md").read_text(encoding="utf-8")
     assert mpr.law_text(law, release, manifest["distribution"], 2, "any") == law
     agents = (REPO / "AGENTS.md").read_text(encoding="utf-8")
+    receipts_path = REPO / "ops" / "config" / "memory-receipt-contract.json"
+    receipts_text = receipts_path.read_text(encoding="utf-8")
+    receipts = json.loads(receipts_text)
+    # Tied to the binding: the receipt contract names the bound release.
+    assert receipts["source"]["memory_sha"] == manifest["release_evidence"]["memory_sha"]
+    assert f"receipts of package {version}" in receipts["source"]["note"]
+    assert mpr.splice(receipts_text, mpr.receipt_changes(receipts, release)) == receipts_text
     section = mpr.law_section(law, release)
     assert mpr.agents_text(agents, release, manifest["distribution"], 2, section, "any") == agents
