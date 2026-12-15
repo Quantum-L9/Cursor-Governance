@@ -154,7 +154,7 @@ def main() -> int:
     program_execution = str(HERE.parents[1])
     if program_execution not in sys.path:
         sys.path.append(program_execution)
-    suite =unittest.defaultTestLoader.discover(str(HERE / "tests"), pattern="test_*.py")
+    suite = unittest.defaultTestLoader.discover(str(HERE / "tests"), pattern="test_*.py")
     test_result = unittest.TextTestRunner(verbosity=1).run(suite)
     if not test_result.wasSuccessful():
         failures.append(

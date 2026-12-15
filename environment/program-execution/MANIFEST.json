@@ -1891,7 +1891,7 @@
     },
     {
       "path": "peer_execution/autonomy/validate_autonomy.py",
-      "sha256": "5827bd17caf2446cc61565cab8566259004078b357ccb731892935dea983a28e"
+      "sha256": "544240a92baf0e050c80b1325cafd109345139444d4eeaf7e214870148de49eb"
     },
     {
       "path": "peer_execution/autonomy/worker_lane.py",
