@@ -39,6 +39,17 @@ OVERLAY_FIELDS = {
     "execution-profiles.yaml": {"strict": "upstream_strict"},
     "quality-thresholds.yaml": {"sdk_policy": "upstream_sdk_policy"},
 }
+# Core's bundled SDK finding policy at CORE_REVISION, vendored in PROJECTION.json
+# (``sdk_policy_source``). An ``sdk_policy`` overlay replaces it, so the policy the
+# overlay names is compared with these bytes rule by rule.
+CORE_SDK_POLICY_PATH = ".github/actions/resolve-governance/semgrep-policy.yaml"
+CORE_SDK_POLICY_SHA256 = "be401bbc9610bec07773527feb17e60ab92768631b054ea4aacd222e600f4b12"
+# How strongly a finding-policy mode holds a finding (l9-ci-sdk RuleMode). A mode
+# not listed here is refused. ``unresolved`` fails only a strict run (l9-ci-sdk
+# l9_ci/integration/projection.py), so it counts as blocking under a strict
+# profile and as advisory under any other.
+MODE_RANK = {"disabled": 0, "shadow": 1, "advisory": 2, "blocking": 3}
+UNRESOLVED = "unresolved"
 
 
 def _deltas(core: Any, local: Any, path: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
@@ -92,6 +103,129 @@ def _weaker(name: str, core: dict, local: dict) -> list[str]:
             not isinstance(local_profile, dict) or local_profile.get("strict") is not True
         ):
             errors.append(f"{name}: strict for {profile} is weaker than Core")
+    return errors
+
+
+def _rank(mode: Any, strict: bool) -> int | None:
+    if mode == UNRESOLVED:
+        return MODE_RANK["blocking"] if strict else MODE_RANK["advisory"]
+    return MODE_RANK.get(mode) if isinstance(mode, str) else None
+
+
+def _policy_modes(document: Any) -> tuple[Any, dict[str, Any]] | None:
+    """(default mode, {rule id: mode}) of an ``l9.finding-policy/v1`` document."""
+    if not isinstance(document, dict) or document.get("schema") != "l9.finding-policy/v1":
+        return None
+    defaults = document.get("defaults")
+    rules = document.get("rules", {})
+    if not isinstance(defaults, dict) or not isinstance(rules, dict):
+        return None
+    modes: dict[str, Any] = {}
+    for rule_id, rule in rules.items():
+        if not isinstance(rule, dict):
+            return None
+        modes[rule_id] = rule.get("mode")
+    return defaults.get("mode", UNRESOLVED), modes
+
+
+def check_sdk_policy(
+    policy_name: str, core_source: Any, local_text: str, *, strict: bool
+) -> list[str]:
+    """Refuse an overlay ``sdk_policy`` that holds any finding less strongly than Core.
+
+    Every finding Core classifies (its default and each of its rules) must be held
+    at least as strongly by the named policy, and every rule the named policy adds
+    must be at least as strong as Core's default, which is what Core would apply.
+    """
+    where = f"quality-thresholds.yaml: sdk_policy {policy_name}"
+    if not isinstance(core_source, str) or (
+        hashlib.sha256(core_source.encode("utf-8")).hexdigest() != CORE_SDK_POLICY_SHA256
+    ):
+        return [f"{where}: vendored Core sdk policy does not match the pinned Core digest"]
+    core_modes = _policy_modes(json.loads(core_source))
+    try:
+        local_modes = _policy_modes(json.loads(local_text))
+    except json.JSONDecodeError as error:
+        return [f"{where}: not a JSON document: {error}"]
+    if core_modes is None or local_modes is None:
+        return [f"{where}: not an l9.finding-policy/v1 document with defaults and rules"]
+    core_default, core_rules = core_modes
+    local_default, local_rules = local_modes
+    errors: list[str] = []
+
+    def compare(label: str, core_mode: Any, local_mode: Any) -> None:
+        core_rank, local_rank = _rank(core_mode, strict), _rank(local_mode, strict)
+        if core_rank is None or local_rank is None:
+            errors.append(
+                f"{where}: {label} has an unknown mode ({local_mode!r} vs Core {core_mode!r})"
+            )
+        elif local_rank < core_rank:
+            errors.append(
+                f"{where}: {label} mode {local_mode!r} is weaker than Core's {core_mode!r}"
+            )
+
+    compare("default", core_default, local_default)
+    for rule_id, core_mode in sorted(core_rules.items()):
+        compare(f"rule {rule_id}", core_mode, local_rules.get(rule_id, local_default))
+    for rule_id, local_mode in sorted(local_rules.items()):
+        if rule_id not in core_rules:
+            compare(f"rule {rule_id}", core_default, local_mode)
+    return errors
+
+
+def _sdk_policy_errors(receipt: dict) -> list[str]:
+    """Check every overlay ``sdk_policy`` against Core's vendored policy."""
+    try:
+        thresholds = json.loads(
+            (GOVERNANCE / "quality-thresholds.yaml").read_text(encoding="utf-8")
+        )
+        profiles = json.loads((GOVERNANCE / "execution-profiles.yaml").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        return [f"quality-thresholds.yaml: cannot read profiles to check sdk_policy: {error}"]
+    source = receipt.get("sdk_policy_source")
+    source = source if isinstance(source, dict) else {}
+    core_value = None
+    files = receipt.get("files") if isinstance(receipt.get("files"), dict) else {}
+    core_entry = files.get("quality-thresholds.yaml")
+    if isinstance(core_entry, dict) and isinstance(core_entry.get("core_source"), str):
+        core_value = json.loads(core_entry["core_source"])
+    errors: list[str] = []
+    local_profiles = thresholds.get("profiles") if isinstance(thresholds, dict) else None
+    strict_profiles = profiles.get("profiles") if isinstance(profiles, dict) else None
+    if not isinstance(local_profiles, dict):
+        return errors
+    for profile, local_profile in sorted(local_profiles.items()):
+        if not isinstance(local_profile, dict):
+            continue
+        name = local_profile.get("sdk_policy")
+        core_profile = (core_value or {}).get("profiles", {}).get(profile, {})
+        if not isinstance(name, str) or name == core_profile.get("sdk_policy"):
+            continue
+        if source.get("path") != CORE_SDK_POLICY_PATH:
+            errors.append(
+                f"quality-thresholds.yaml: sdk_policy {name} for {profile}: PROJECTION.json "
+                "carries no vendored Core sdk policy to prove it is no weaker"
+            )
+            continue
+        policy_path = GOVERNANCE / name
+        if Path(name).name != name or not policy_path.is_file():
+            errors.append(
+                f"quality-thresholds.yaml: sdk_policy {name} for {profile} "
+                "is not a file in .github/governance"
+            )
+            continue
+        strict = (
+            isinstance(strict_profiles, dict)
+            and isinstance(strict_profiles.get(profile), dict)
+            and strict_profiles[profile].get("strict") is True
+        )
+        for error in check_sdk_policy(
+            name,
+            source.get("core_source"),
+            policy_path.read_text(encoding="utf-8"),
+            strict=strict,
+        ):
+            errors.append(f"{error} (profile {profile})")
     return errors
 
 
@@ -150,6 +284,7 @@ def main() -> int:
         if hashlib.sha256(path.read_bytes()).hexdigest() != entry.get("sha256"):
             errors.append(f"{name}: local edit refused; digest does not match PROJECTION.json")
         errors.extend(check_file(name, entry.get("core_source"), path.read_text(encoding="utf-8")))
+    errors.extend(_sdk_policy_errors(receipt))
     if errors:
         for error in errors:
             print(error, file=sys.stderr)

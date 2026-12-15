@@ -126,6 +126,65 @@ class CiGovernanceProjectionTests(unittest.TestCase):
         )
         self.assertEqual(self._run(lambda g: (g / "PROJECTION.json").unlink(), rehash=False), 1)
 
+    @staticmethod
+    def _point_sdk_policy(name: str, policy: dict) -> Callable[[Path], None]:
+        """Write ``policy`` as ``name`` and point every profile's sdk_policy at it."""
+
+        def edit(governance: Path) -> None:
+            (governance / name).write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
+            path = governance / "quality-thresholds.yaml"
+            document = json.loads(path.read_text(encoding="utf-8"))
+            for profile in document["profiles"].values():
+                profile["sdk_policy"] = name
+            path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+
+        return edit
+
+    @staticmethod
+    def _core_policy() -> dict:
+        receipt = json.loads((GOVERNANCE / "PROJECTION.json").read_text(encoding="utf-8"))
+        return json.loads(receipt["sdk_policy_source"]["core_source"])
+
+    def test_sdk_policy_with_weaker_default_is_refused(self) -> None:
+        weak = {"schema": "l9.finding-policy/v1", "defaults": {"mode": "advisory"}, "rules": {}}
+        self.assertEqual(self._run(self._point_sdk_policy("weak-policy.yaml", weak)), 1)
+
+    def test_sdk_policy_demoting_a_rule_below_core_is_refused(self) -> None:
+        policy = self._core_policy()
+        rule_id = next(iter(policy["rules"]))
+        policy["rules"][rule_id]["mode"] = "shadow"
+        self.assertEqual(self._run(self._point_sdk_policy("demoted-policy.yaml", policy)), 1)
+
+    def test_sdk_policy_adding_a_rule_below_core_default_is_refused(self) -> None:
+        policy = self._core_policy()
+        policy["rules"]["new.rule"] = {"policy_key": "new", "mode": "disabled"}
+        self.assertEqual(self._run(self._point_sdk_policy("added-policy.yaml", policy)), 1)
+
+    def test_sdk_policy_with_unknown_mode_fails_closed(self) -> None:
+        policy = self._core_policy()
+        policy["defaults"]["mode"] = "lenient"
+        self.assertEqual(self._run(self._point_sdk_policy("unknown-policy.yaml", policy)), 1)
+
+    def test_sdk_policy_equal_to_core_is_accepted(self) -> None:
+        self.assertEqual(self._run(self._point_sdk_policy("copy.yaml", self._core_policy())), 0)
+
+    def test_unresolved_default_is_weaker_under_a_non_strict_profile(self) -> None:
+        def loosen(document: dict) -> None:
+            document["profiles"]["pr_fast"]["strict"] = False
+
+        def edit(governance: Path) -> None:
+            self._edit_json("execution-profiles.yaml", loosen)(governance)
+
+        # The shipped policy defaults to unresolved; without strict it no longer
+        # fails a run, so it is weaker than Core's blocking default.
+        self.assertEqual(self._run(edit), 1)
+
+    def test_missing_vendored_core_sdk_policy_fails_closed(self) -> None:
+        def drop(document: dict) -> None:
+            del document["sdk_policy_source"]
+
+        self.assertEqual(self._run(self._edit_json("PROJECTION.json", drop)), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
