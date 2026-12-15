@@ -4,7 +4,6 @@ import unittest
 
 from peer_execution.autonomy.join_controller import evaluate_join
 from peer_execution.autonomy.merge_coordinator import MergeEvidence, evaluate_merge
-
 from peer_execution.autonomy.models import (
     ActionRuntime,
     ActionSpec,

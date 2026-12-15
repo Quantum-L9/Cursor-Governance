@@ -7,9 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from peer_execution.autonomy.bootstrap import compile_context
-from peer_execution.autonomy.state_store import StateStore
-
 from peer_execution.autonomy.models import ActionRuntime, ActionSpec, CampaignState, ResourceLock
+from peer_execution.autonomy.state_store import StateStore
 
 
 class BootstrapTests(unittest.TestCase):

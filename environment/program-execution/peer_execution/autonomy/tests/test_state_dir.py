@@ -25,9 +25,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from peer_execution.autonomy.bootstrap import _state_root
-from peer_execution.autonomy.state_dir import expand_state_dir
-
 from peer_execution.autonomy.cli import _root
+from peer_execution.autonomy.state_dir import expand_state_dir
 
 SPELLINGS = ("~/.l9/autonomy", "$HOME/.l9/autonomy", "${HOME}/.l9/autonomy")
 

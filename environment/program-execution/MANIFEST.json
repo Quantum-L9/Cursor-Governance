@@ -1855,11 +1855,11 @@
     },
     {
       "path": "peer_execution/autonomy/tests/test_authority_semantics.py",
-      "sha256": "520bd442e1bcff4130ce7e875b17962513af396305b352baaad9e35455474ec2"
+      "sha256": "efacf9cd0e7805bef4a34af2ebf373b9dcd355f44273fcc4c4f5f50f5ce07e78"
     },
     {
       "path": "peer_execution/autonomy/tests/test_bootstrap.py",
-      "sha256": "c597d15080f4e84ec19116fc605bc8b2bf257d3edaca2590cecacfc0819f6163"
+      "sha256": "5ba6c5d96c01bba0eb8552b23dfcc6546fbf812c7a06671ad108ae896193541d"
     },
     {
       "path": "peer_execution/autonomy/tests/test_claim_lease.py",
@@ -1871,19 +1871,19 @@
     },
     {
       "path": "peer_execution/autonomy/tests/test_join_merge.py",
-      "sha256": "d41860c109d34cb955a4d416c01eec6d02a8bae7115fdbce375f75de8df9a67a"
+      "sha256": "b8d9d2570beeeab4821d49d9e0b35eb758f17926c0c43a461d904cc5f1f650e4"
     },
     {
       "path": "peer_execution/autonomy/tests/test_scheduler.py",
-      "sha256": "9215f5b7fe19299781bff947bfa8c5786bf9956940c9e044a2fab33d3efe7b96"
+      "sha256": "d6044c2642686a94177af15879f5babc5595c07c4d98c16a435672fc3c4a4e32"
     },
     {
       "path": "peer_execution/autonomy/tests/test_state_dir.py",
-      "sha256": "100f1368293e654dccebe4671c29fed3f9f01858ea993a3b6de011f0cd54a833"
+      "sha256": "3f7105392b223b44524653d2626009e098517b82d2db56d3d9bf72875331d045"
     },
     {
       "path": "peer_execution/autonomy/tests/test_state_store.py",
-      "sha256": "3752ce54b2d3bcbf7ac5e715e7d5601baefeb900230b2c897df96dd269e1aca8"
+      "sha256": "f3ba3b2474c0a1581f72b0a2af12dcbe710c82a3414d4fe9b9957adbe4ea2529"
     },
     {
       "path": "peer_execution/autonomy/tests/test_worker_lane.py",

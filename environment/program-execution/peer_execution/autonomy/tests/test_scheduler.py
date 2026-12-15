@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import unittest
 
-from peer_execution.autonomy.scheduler import plan_ready_set
-
 from peer_execution.autonomy.models import (
     ActionRuntime,
     ActionSpec,
@@ -12,6 +10,7 @@ from peer_execution.autonomy.models import (
     ConcurrencyBudget,
     ResourceLock,
 )
+from peer_execution.autonomy.scheduler import plan_ready_set
 
 
 class SchedulerTests(unittest.TestCase):
