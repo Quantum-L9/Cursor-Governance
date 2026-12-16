@@ -26,6 +26,13 @@ pin). One run converges all of them:
   correction (both ``additive_only``; never a rewrite). Each goes right after the previous
   pin's section, not at the end of the file, where other lanes append and two appends
   conflict.
+* The prose that states the live pin (``PROSE_CARRIERS``): the "package pin is" line of
+  ``rules/03-graphiti-memory.mdc`` and ``rules/98-graphiti-memory-gate.mdc``, and the
+  four pin statements of ``ops/memory/README.md``. Every earlier rebind moved these by
+  hand (MEM-REBIND-348); a refresh that skipped them left always-apply rules naming the
+  previous pin (F-membinding-02). Their generated projections
+  (``environment/generated/llm-rules/**``, ``RULES-MANIFEST``) stay the projector's:
+  ``ops/scripts/sync_generated_artifacts.py`` regenerates them, never this script.
 
 Evidence comes from the producer named by the binding's ``source.repository``, over the
 GitHub REST API: the annotated tag (object and peeled commit), the release assets and
@@ -79,6 +86,67 @@ _RECEIPTS_NOTE_RE = re.compile(r"receipts of package \d+\.\d+\.\d+")
 LAW = "CANONICAL_LAW.md"
 AGENTS = "AGENTS.md"
 PUBLISH_WORKFLOW = "publish.yml"
+
+# Prose that states the live pin. Each pattern must match at least once; its ``version``
+# group (and ``commit``, where present) is what the refresh rewrites and --check compares.
+# A carrier that no longer matches refuses: an unrecognised pin statement is unknown, not
+# converged (F-membinding-02).
+_V = r"(?P<version>\d+\.\d+\.\d+)"
+_RULE_PIN_RE = re.compile(
+    r"This repository's package pin is\s+" + _V + r"\s+\(`ops/config/memory-binding\.json`"
+)
+
+
+def prose_carriers(package: str) -> dict[str, tuple[re.Pattern[str], ...]]:
+    """Every prose file that states the live pin, with the patterns that find it."""
+    return {
+        "rules/03-graphiti-memory.mdc": (_RULE_PIN_RE,),
+        "rules/98-graphiti-memory-gate.mdc": (_RULE_PIN_RE,),
+        "ops/memory/README.md": (
+            re.compile(r"`(?P<commit>[0-9a-f]{40})`, the commit annotated tag `v" + _V + "`"),
+            re.compile(r"in `ops/config/memory-binding\.json` is `" + _V + "` / "),
+            re.compile(r"`" + re.escape(package) + r"\[postgres\]==" + _V + "`"),
+            re.compile(r"`" + _V + r"` is the current exact package binding\."),
+        ),
+    }
+
+
+def prose_text(
+    text: str, patterns: tuple[re.Pattern[str], ...], version: str, commit: str, where: str
+) -> str:
+    """``text`` with every pin statement naming ``version`` (and ``commit``)."""
+    edits: list[tuple[int, int, str]] = []
+    for pattern in patterns:
+        matches = list(pattern.finditer(text))
+        if not matches:
+            raise RefreshError(f"{where} no longer states the memory pin ({pattern.pattern})")
+        for match in matches:
+            for name, value in (("version", version), ("commit", commit)):
+                if name in pattern.groupindex:
+                    edits.append((match.start(name), match.end(name), value))
+    for start, end, value in sorted(edits, reverse=True):
+        text = text[:start] + value + text[end:]
+    return text
+
+
+def prose_problems(
+    text: str, patterns: tuple[re.Pattern[str], ...], version: str, commit: str, where: str
+) -> list[str]:
+    """Every pin statement in ``text`` that names another release, or is missing."""
+    problems: list[str] = []
+    for pattern in patterns:
+        matches = list(pattern.finditer(text))
+        if not matches:
+            problems.append(f"{where} states no memory pin ({pattern.pattern})")
+        for match in matches:
+            for name, value in (("version", version), ("commit", commit)):
+                if name in pattern.groupindex and match.group(name) != value:
+                    problems.append(
+                        f"{where} pin statement is {match.group(name)!r}, "
+                        f"the pinned release is {value!r}"
+                    )
+    return problems
+
 
 Fetch = Callable[[str], Any]
 JsonPath = tuple[str | int, ...]
@@ -667,7 +735,8 @@ def check_binding(workspace: Path, package: str) -> list[str]:
     version and revision fields and the lock version, so a binding whose version is right
     but whose other carriers (tag object, wheel and sdist, publish run, canonical epoch,
     receipt contract, the live law and AGENTS pin records, the pyproject pins, the lock's
-    registry bytes) still name another release would read as converged. This names each
+    registry bytes, the prose pin statements of ``prose_carriers``) still name another
+    release would read as converged. This names each
     such carrier, so a caller can refuse the binding as incomplete.
     """
     problems: list[str] = []
@@ -758,6 +827,9 @@ def check_binding(workspace: Path, package: str) -> list[str]:
         if p.get("name") == package
     ]
     expect("uv.lock version", [p.get("version") for p in locked], [version])
+    for name, patterns in prose_carriers(package).items():
+        text = (workspace / name).read_text(encoding="utf-8")
+        problems.extend(prose_problems(text, patterns, version, commit, name))
     if locked:
         hashes = [w.get("hash") for w in locked[0].get("wheels", [])]
         if f"sha256:{wheel_sha}" not in hashes:
@@ -832,6 +904,10 @@ def refresh(
     law = law_path.read_text(encoding="utf-8")
     agents_path = workspace / AGENTS
     agents = agents_path.read_text(encoding="utf-8")
+    prose = {
+        workspace / name: (name, patterns, (workspace / name).read_text(encoding="utf-8"))
+        for name, patterns in prose_carriers(package).items()
+    }
     day = date or _dt.datetime.now(_dt.UTC).date().isoformat()
 
     # 1. Every fact first: a gap or a contradiction here has touched nothing.
@@ -870,6 +946,8 @@ def refresh(
                 agents, release, package, pins, section, day, law_marker=law_marker
             ),
         }
+        for path, (name, patterns, text) in prose.items():
+            targets[path] = prose_text(text, patterns, release.version, release.commit, name)
         _write_atomically(targets)
     except BaseException:
         pyproject.write_text(original, encoding="utf-8")
@@ -883,6 +961,7 @@ def refresh(
         receipts_path: receipts_text,
         law_path: law,
         agents_path: agents,
+        **{path: text for path, (_, _, text) in prose.items()},
     }
     changed = tuple(
         str(path.relative_to(workspace))

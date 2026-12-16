@@ -132,6 +132,34 @@ Its package remains `l9-graphite-memory==2.6.0`.
 """
 
 
+RULE = """# Rule
+
+Tag `v3.0.0` is deployed (2026-11-16). This repository's package pin is
+3.4.7 (`ops/config/memory-binding.json`; `pyproject.toml` / `uv.lock`). Do not
+install another version in place of that pin.
+"""
+
+README = """# Memory
+
+(`cursor.memory-cross-repo-proof/v1`). The live `source.ref` is
+`7777777777777777777777777777777777777777`, the commit annotated tag `v3.4.7`
+peels to. Earlier tags stay immutable history.
+
+The release binding
+in `ops/config/memory-binding.json` is `3.4.7` / `memory-control-plane/v1`.
+
+(`l9-graphite-memory[postgres]==3.4.7`), so `uv sync --locked` installs the
+
+`3.4.7` is the current exact package binding. The First E2E ran on `2.6.0`.
+"""
+
+PROSE = {
+    "rules/03-graphiti-memory.mdc": RULE,
+    "rules/98-graphiti-memory-gate.mdc": RULE,
+    "ops/memory/README.md": README,
+}
+
+
 def _load() -> ModuleType:
     spec = importlib.util.spec_from_file_location("memory_pin_refresh", SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -254,6 +282,7 @@ FILES = (
     "CANONICAL_LAW.md",
     "AGENTS.md",
     "ops/config/memory-receipt-contract.json",
+    *PROSE,
 )
 
 
@@ -266,6 +295,9 @@ def _workspace(tmp_path: Path) -> Path:
     (tmp_path / "CANONICAL_LAW.md").write_text(LAW, encoding="utf-8")
     (tmp_path / "AGENTS.md").write_text(AGENTS, encoding="utf-8")
     (tmp_path / "ops/config/memory-receipt-contract.json").write_text(RECEIPTS, encoding="utf-8")
+    for name, text in PROSE.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
     return tmp_path
 
 
@@ -340,6 +372,18 @@ def test_one_refresh_converges_every_owner_to_one_release(tmp_path: Path) -> Non
     receipts = _json(ws, "ops/config/memory-receipt-contract.json")["source"]
     assert receipts["ref"] == receipts["memory_sha"] == r["commit"]
     assert "receipts of package 3.4.10. Kept." in receipts["note"]
+
+    # F-membinding-02: the prose that states the pin moves with it.
+    for name in ("rules/03-graphiti-memory.mdc", "rules/98-graphiti-memory-gate.mdc"):
+        rule = (ws / name).read_text(encoding="utf-8")
+        assert "package pin is\n3.4.10 (`ops/config/memory-binding.json`" in rule
+        assert "3.4.7" not in rule
+    readme = (ws / "ops/memory/README.md").read_text(encoding="utf-8")
+    assert f"`{r['commit']}`, the commit annotated tag `v3.4.10`" in readme
+    assert "is `3.4.10` / `memory-control-plane/v1`" in readme
+    assert "`l9-graphite-memory[postgres]==3.4.10`" in readme
+    assert "`3.4.10` is the current exact package binding." in readme
+    assert "3.4.7" not in readme and "7777777" not in readme
 
 
 def test_a_receipt_contract_naming_no_release_refuses(tmp_path: Path) -> None:
@@ -638,6 +682,30 @@ def test_check_finds_a_complete_binding_complete(tmp_path: Path) -> None:
             "receipts of package 3.4.10",
             "receipts of package 3.4.7",
             "source.note",
+        ),
+        (
+            "rules/03-graphiti-memory.mdc",
+            "package pin is\n3.4.10",
+            "package pin is\n3.4.8",
+            "rules/03-graphiti-memory.mdc pin statement is '3.4.8'",
+        ),
+        (
+            "rules/98-graphiti-memory-gate.mdc",
+            "package pin is\n3.4.10",
+            "package pin is\n3.4.8",
+            "rules/98-graphiti-memory-gate.mdc pin statement is '3.4.8'",
+        ),
+        (
+            "ops/memory/README.md",
+            "`3.4.10` is the current",
+            "`3.4.8` is the current",
+            "ops/memory/README.md pin statement is '3.4.8'",
+        ),
+        (
+            "rules/03-graphiti-memory.mdc",
+            "This repository's package pin is",
+            "The package pin was",
+            "rules/03-graphiti-memory.mdc states no memory pin",
         ),
     ],
 )
@@ -966,3 +1034,19 @@ def test_the_live_binding_is_the_refresh_fixed_point() -> None:
     assert mpr.splice(receipts_text, mpr.receipt_changes(receipts, release)) == receipts_text
     section = mpr.law_section(law, release)
     assert mpr.agents_text(agents, release, manifest["distribution"], 2, section, "any") == agents
+    # F-membinding-02: the rules and README that state the pin are at the fixed point too.
+    for name, patterns in mpr.prose_carriers(manifest["distribution"]).items():
+        text = (REPO / name).read_text(encoding="utf-8")
+        assert mpr.prose_text(text, patterns, version, release.commit, name) == text, name
+
+
+def test_a_prose_carrier_that_no_longer_states_the_pin_refuses_and_restores(
+    tmp_path: Path,
+) -> None:
+    ws = _workspace(tmp_path)
+    readme = ws / "ops/memory/README.md"
+    readme.write_text(README.replace("is the current exact package binding", "is old"), "utf-8")
+    before = _snapshot(ws)
+    with pytest.raises(mpr.RefreshError, match="ops/memory/README.md no longer states"):
+        _converge(ws, "3.4.10", Producer(_release("3.4.10")))
+    assert _snapshot(ws) == before
