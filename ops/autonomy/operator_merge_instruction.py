@@ -1648,7 +1648,18 @@ def parse_prompt(
                     f"owner/{explicit}#{number}"
                 )
                 if kind != KIND_AUTHORIZE:
-                    # A cancellation needs an explicit, resolved subject (D3/MC-M16).
+                    # CANONICAL_LAW §6.2.14 item 6: a cancellation with no resolvable
+                    # object withdraws every operator authority recorded before it. An
+                    # unresolved name never binds a repository, so the cancellation
+                    # fails closed as a global stop rather than being dropped (a
+                    # dropped cancellation would leave a typo'd subject's
+                    # authorization live; audit F-ctope-01).
+                    notes.append(
+                        f"{explicit}#{number}: the cancellation's repository is unresolved, so "
+                        "it withdraws every prior merge authorization (CANONICAL_LAW §6.2.14 "
+                        "item 6)"
+                    )
+                    _add(KIND_REVOKE, SCOPE_ALL, None, None, text, "all", None)
                     continue
             elif repo is None and kind == KIND_AUTHORIZE:
                 notes.append(

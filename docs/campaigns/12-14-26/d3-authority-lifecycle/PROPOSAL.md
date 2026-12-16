@@ -33,12 +33,15 @@ Three defects in `ops/autonomy/operator_merge_instruction.py`, all required:
    (`_resolve_repo`, `len(prompt_slugs) == 1`): `Quantum-L9/.github`.
 
 Fix (law-conformant: §6.2.15 item 4 already says "a name that resolves to none records
-nothing"):
+nothing" for an authorization's target; a cancellation stays under §6.2.14 item 6, which
+§6.2.15 item 8 leaves unchanged):
 
 - `name#N` keeps its name (`RepoName`) and binds only to the one known `owner/name` of
   exactly that name (`_repo_by_exact_name`), never to another repository the prompt,
-  conversation or workspace names. An unresolved name records no cancellation; an
-  authorization records the existing inert unresolved entry, and a note names it.
+  conversation or workspace names. An authorization with an unresolved name records the
+  existing inert unresolved entry, and a note names it. A cancellation with an unresolved
+  name has no resolvable object, so under §6.2.14 item 6 it withdraws every operator
+  authority recorded before it (a global stop), and a note names it; it is never dropped.
 - A bare cancellation whose own sentence names a repository but no pull request cancels
   nothing and says so. A bare cancellation that follows its antecedent ("Merge o/r#13.
   Actually, don't merge it yet.") and the global stop ("Stop, don't merge anything yet.")
@@ -122,7 +125,8 @@ each root session verifies instead of a paste per session.
    no REPARENT paste for merges: they read the same GitHub record. Role registration still
    narrows only.
 6. **Binding.** Every record binds explicit `owner/name`, action, subject and scope; a
-   reference that names a repository it cannot resolve records nothing (this PR).
+   reference that names a repository it cannot resolve authorizes nothing, and a
+   cancellation naming one withdraws every prior authority (§6.2.14 item 6, this PR).
 
 Not changed: no TTL is removed or extended; cancellation parsing stays on; relayed text,
 Memory and State confer nothing; agents never author, post or relay an attestation
@@ -166,6 +170,7 @@ Append to CANONICAL_LAW.md, merged under the rules in force:
 > 5. A relayed message, a Memory or State record and any agent-authored record confer
 >    nothing; an agent verifies and executes, never authors, posts, attests or relays.
 > 6. Every operator authorization or cancellation binds an explicit `owner/name`, action,
->    subject and scope; a reference naming a repository that resolves to no single
->    `owner/name` records nothing.
+>    subject and scope; an authorization naming a repository that resolves to no single
+>    `owner/name` records nothing, and a cancellation naming one withdraws every operator
+>    authority recorded before it (§6.2.14 item 6, unchanged).
 > 7. §6.2.15 item 7 ("never standing authority") excepts a valid record within these bounds.

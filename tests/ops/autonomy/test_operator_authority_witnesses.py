@@ -123,10 +123,13 @@ def test_w1_name_only_reference_binds_to_the_exact_name_only() -> None:
     assert _bound(records) == [("authorize", "pr", "Quantum-L9/l9-alpha", 5)]
 
 
-def test_w1_ambiguous_name_records_nothing_bound() -> None:
+def test_w1_ambiguous_name_binds_neither_repository_and_fails_closed() -> None:
+    # The name binds neither candidate repository. A cancellation of it has no
+    # resolvable object, so CANONICAL_LAW §6.2.14 item 6 makes it a global stop
+    # (audit F-ctope-01): the only bound record is that stop.
     context = om.ConversationContext(repos=["Quantum-L9/l9-alpha", "Other-Org/l9-alpha"])
     records, notes = _records("Don't merge l9-alpha#5.", None, context)
-    assert not _bound(records)
+    assert _bound(records) == [("revoke", om.SCOPE_ALL, None, None)]
     assert any("l9-alpha#5" in note for note in notes)
 
 
@@ -228,6 +231,34 @@ def test_w5_repository_stop_is_recorded_for_that_repository_only(prompt: str) ->
     entry = {"kind": om.KIND_REVOKE, "scope": om.SCOPE_COHORT, "repo": "Quantum-L9/l9-alpha"}
     assert om._covers(entry, "Quantum-L9/l9-alpha", 99)[0] is True
     assert om._covers(entry, "Quantum-L9/l9-beta", 99)[0] is False
+
+
+@pytest.mark.parametrize("cwd", WORKSPACES)
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Merge Quantum-L9/l9-alpha#13 when green. Hold off on l9-alpa#13, do not merge it.",
+        "Merge Quantum-L9/l9-alpha#13. Hold off on l9-alpa#13, do not merge it.",
+        "Don't merge l9-alpa#13.",
+    ],
+)
+def test_w5_unresolved_name_cancellation_fails_closed(prompt: str, cwd: str | None) -> None:
+    # CANONICAL_LAW §6.2.14 item 6 (audit F-ctope-01): a cancellation whose repository
+    # resolves to nothing has no resolvable object, so it withdraws every prior operator
+    # authority. It is never dropped, so a typo'd name cannot leave an authorization live.
+    records, notes = _records(prompt, cwd)
+    assert ("revoke", om.SCOPE_ALL, None, None) in records
+    assert any("l9-alpa#13" in note for note in notes)
+    stop = {"kind": om.KIND_REVOKE, "scope": om.SCOPE_ALL, "repo": None, "pr": None}
+    assert om._covers(stop, "Quantum-L9/l9-alpha", 13)[0] is True
+
+
+def test_w5_resolved_name_cancellation_still_revokes_only_its_subject() -> None:
+    # The fail-closed path is for unresolved names only: a cancellation whose name binds
+    # exactly one known owner/name still revokes that pull request alone.
+    records, _ = _records("Merge Quantum-L9/l9-alpha#13. Don't merge l9-alpha#13.", None)
+    revokes = [r for r in records if r[0] == "revoke"]
+    assert revokes == [("revoke", "pr", "Quantum-L9/l9-alpha", 13)]
 
 
 def test_w5_a_merge_condition_is_still_not_a_stop() -> None:
