@@ -66,10 +66,11 @@
               "behavior_mismatch",
               "finding_origin",
               "merge_blocking_basis",
+              "pre_existing_blocking_relevance",
               "closure_property"
             ]
           },
-          "description": "only the properties this record actually discriminates; default behavior_mismatch"
+          "description": "only the properties this record actually discriminates; default behavior_mismatch. pre_existing_blocking_relevance: this PR makes a PRE_EXISTING defect newly merge-relevant (it claims to close it, relies on it, or widens its reach)"
         },
         "fact": {
           "type": "string",
@@ -111,7 +112,11 @@
           "items": {
             "type": "integer",
             "minimum": 1
-          }
+          },
+          "description": "audited PRs (frozen set) the finding affects"
+        },
+        "external_prs": {
+          "$ref": "#/$defs/external_prs"
         },
         "title": {
           "type": "string",
@@ -212,7 +217,37 @@
         "detection": {
           "$ref": "#/$defs/detection"
         }
+      },
+      "if": {
+        "required": ["origin", "merge_blocking"],
+        "properties": {
+          "origin": {"const": "PRE_EXISTING"},
+          "merge_blocking": {"const": true}
+        }
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "contains": {
+              "required": ["proves", "status"],
+              "properties": {
+                "status": {"const": "CONFIRMED"},
+                "proves": {"contains": {"const": "pre_existing_blocking_relevance"}}
+              }
+            }
+          }
+        }
       }
+    },
+    "external_prs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "description": "open PRs outside the frozen set that this record is about (stack parents, stacked children, overlap partners); each must be bound in frozen-pr-set.json external_prs"
     },
     "probe": {
       "type": "object",
@@ -515,14 +550,26 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["prs", "relationship", "evidence", "consequence"],
+        "if": {
+          "not": {"required": ["external_prs"]}
+        },
+        "then": {
+          "properties": {
+            "prs": {"minItems": 2}
+          }
+        },
         "properties": {
           "prs": {
             "type": "array",
-            "minItems": 2,
+            "minItems": 1,
             "uniqueItems": true,
             "items": {
               "type": "integer"
-            }
+            },
+            "description": "audited PRs in the relationship; at least two unless external_prs names the other side"
+          },
+          "external_prs": {
+            "$ref": "#/$defs/external_prs"
           },
           "relationship": {
             "enum": [
@@ -563,6 +610,9 @@
             "items": {
               "type": "integer"
             }
+          },
+          "external_prs": {
+            "$ref": "#/$defs/external_prs"
           },
           "blocks": {
             "type": "string"

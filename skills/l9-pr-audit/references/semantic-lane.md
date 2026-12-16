@@ -107,7 +107,19 @@ link.
   CONFIRMED record proves `finding_origin`; blocking findings need `merge_blocking_basis`; a
   mutation-eligible fix needs `implementation_surface`. TEST/CI/RUNTIME records carry `revision`
   and `result` or their outcome is recorded UNKNOWN.
-- `implementation_surfaces`: repository paths only. Prose goes in `fact`.
+- `implementation_surfaces`: repository paths only. Prose goes in `fact`. Each surface needs a
+  CONFIRMED record whose `path` is that surface and whose `proves` names `implementation_surface`.
+- Projection follows `proves`, never record order: the assembler takes `finding_origin`,
+  `implementation_surface` (per path), `merge_blocking_basis` and
+  `pre_existing_blocking_relevance` from whichever records declare them. A property no record
+  declares stays unproven, and the builder refuses it.
+- A blocking `PRE_EXISTING` finding needs a CONFIRMED record proving
+  `pre_existing_blocking_relevance`: evidence that this PR makes the old defect merge-relevant
+  (it claims to close it, relies on it, or widens its reach). Without it the lane is refused.
+- `external_prs`: an open PR outside the audit set (a stack parent, a stacked child, an overlap
+  partner) is named here, never in `prs`. The collector freezes every open PR's head in
+  `frozen-pr-set.json` `external_prs`; naming an unbound one is refused. A PR stacked on or under
+  an external PR still owes the `merged_tree` probe against it.
 - `detection`: whether CI and bot review already caught it on this head (`CAUGHT` / `MISSED` /
   `NOT_APPLICABLE`) with evidence. This is how the audit measures its own value.
 - No finding from diff size alone; no conclusion without evidence; severity by consequence.

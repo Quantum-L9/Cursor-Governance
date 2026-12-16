@@ -107,6 +107,10 @@ python $S/run_audit.py finalize --run-dir RUN
 #      findings only the audit caught, and any probe / objective / verification gaps
 ```
 
+Open PRs outside the audited set are frozen as `external_prs` beside it: a lane names a stack
+parent or overlap partner there, never in `prs`, and an external stack edge makes `merged_tree`
+applicable. Evidence is projected by the property each record declares in `proves`, not by order.
+
 Unadjudicated machine rows and an unadmitted canonical binding become residual Unknowns, so a
 first run is honestly `NOT_CONVERGED`; readiness is still projected per PR from that PR's own
 findings and the ruleset gates observed on its head.

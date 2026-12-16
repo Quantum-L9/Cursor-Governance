@@ -230,6 +230,23 @@ def evidence(
     return item
 
 
+def pick(records: list[dict[str, Any]], prop: str, path: str | None = None) -> list[str]:
+    """Evidence ids among a finding's records that declare ``prop``.
+
+    A lane states which property each record discriminates; projection follows that
+    declaration instead of the record's position. With ``path``, records about that exact
+    path win, and records proving ``prop`` about other or no paths are the fallback.
+    An empty result means the lane never proved ``prop``; the caller's fallback then
+    reaches the builder, which refuses it exactly as before.
+    """
+    proving = [r for r in records if prop in r["proves"]]
+    if path is not None:
+        exact = [r for r in proving if r["path"] == path]
+        if exact:
+            proving = exact
+    return [r["eid"] for r in proving]
+
+
 def assemble(run: Path) -> dict[str, Any]:
     # A swarm-auditor bundle (scripts/swarm_audit.py) is one auditor's evidence; assembling it
     # into a deep audit would present single-auditor work as lane-and-verifier work.
@@ -243,6 +260,32 @@ def assemble(run: Path) -> dict[str, Any]:
     snaps = {p["pr"]: load(run / "snapshots" / f"pr-{p['pr']}.json") for p in frozen["prs"]}
     ledgers = {n: load(run / "ledgers" / f"pr-{n}-ledger.json") for n in snaps}
     prs = sorted(snaps)
+    # Open PRs outside the audit set, frozen with their heads by the collector. A record
+    # may name one (stack parent, stacked child, overlap partner) only through external_prs.
+    ext_heads = {e["pr"]: e["head_sha"] for e in frozen.get("external_prs", [])}
+
+    def bind_external(where: str, inside: list[int], outside: list[int]) -> list[dict[str, Any]]:
+        stray = sorted(set(inside) - set(snaps))
+        if stray:
+            raise InputError(
+                f"{where}: PRs {stray} are not in the frozen set"
+                + (
+                    "; name an open PR outside the audit set in external_prs"
+                    if set(stray) <= set(ext_heads)
+                    else ""
+                )
+            )
+        audited = sorted(set(outside) & set(snaps))
+        if audited:
+            raise InputError(f"{where}: external_prs {audited} are audited PRs; list them in prs")
+        unbound = sorted(set(outside) - set(ext_heads))
+        if unbound:
+            raise InputError(
+                f"{where}: external PRs {unbound} are not bound in frozen-pr-set.json external_prs "
+                "(re-run prepare so the collector freezes their heads)"
+            )
+        return [{"pr_number": n, "head_sha": ext_heads[n]} for n in sorted(set(outside))]
+
     machine = load(run / "machine-rows.json")
     binding = load(run / "canonical-binding.json")
     binding = binding.get("canonical_authority_binding", binding)
@@ -316,6 +359,12 @@ def assemble(run: Path) -> dict[str, Any]:
             ([frozen_by_pr[n]["stacked_on"]] if frozen_by_pr[n].get("stacked_on") else [])
             + list(frozen_by_pr[n].get("overlaps_with") or [])
             + stacked_under[n]
+            + (
+                [frozen_by_pr[n]["stacked_on_external"]]
+                if frozen_by_pr[n].get("stacked_on_external")
+                else []
+            )
+            + list(frozen_by_pr[n].get("stacked_under_external") or [])
         )
         if related and probes["merged_tree"]["status"] == "NOT_APPLICABLE":
             raise InputError(
@@ -609,6 +658,10 @@ def assemble(run: Path) -> dict[str, Any]:
         Draft202012Validator(finding_schema).validate(pf)
         raw[pf["id"]] = pf
         author[pf["id"]] = "parent"
+    # Bind every finding's PRs before anything indexes the frozen heads by them.
+    external_by_fid = {
+        fid: bind_external(fid, f["prs"], f.get("external_prs") or []) for fid, f in raw.items()
+    }
     verdicts_by_fid: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for doc in verifications:
         for v in doc["verifications"]:
@@ -633,11 +686,12 @@ def assemble(run: Path) -> dict[str, Any]:
     for fid, f in sorted(raw.items()):
         if f["authority"] not in authorities:
             raise InputError(f"{fid}: authority {f['authority']} is not declared in judgment.json")
-        unknown_prs = [p for p in f["prs"] if p not in snaps]
-        if unknown_prs:
-            raise InputError(f"{fid}: PRs {unknown_prs} are not in the frozen set")
+        f_external = external_by_fid[fid]
         head = snaps[f["prs"][0]]["head_sha"]
         eids = []
+        # The lane's own records only: an independent verifier proves the defect occurs on the
+        # head, never its origin or where the fix lands, so its records are not projected here.
+        records: list[dict[str, Any]] = []
         for i, e in enumerate(f["evidence"], 1):
             extra = {}
             if e["evidence_type"] in EXECUTION_TYPES:
@@ -666,6 +720,14 @@ def assemble(run: Path) -> dict[str, Any]:
                     )
                 )
             )
+            records.append(
+                {
+                    "eid": eids[-1],
+                    "proves": set(e.get("proves") or ["behavior_mismatch"]),
+                    "path": e.get("path"),
+                    "execution": e["evidence_type"] in EXECUTION_TYPES,
+                }
+            )
         override = judgment["reconcile"].get(fid)
         blocking = override["merge_blocking"] if override else f["merge_blocking"]
         verification_note = None
@@ -690,6 +752,7 @@ def assemble(run: Path) -> dict[str, Any]:
                         )
                     )
                 )
+
             verdict_set = {v["verdict"] for v in seen}
             if "NOT_REPRODUCED" in verdict_set and "REPRODUCED" not in verdict_set:
                 blocking = False
@@ -700,6 +763,15 @@ def assemble(run: Path) -> dict[str, Any]:
                 unverified_blockers.append((fid, f["prs"]))
         aid = f["authority"]
         impl = f["implementation_surfaces"]
+        basis_ids = (
+            list(
+                dict.fromkeys(
+                    pick(records, "merge_blocking_basis")
+                    + pick(records, "pre_existing_blocking_relevance")
+                )
+            )
+            or eids[:1]
+        )
         for p in impl:
             extra_paths[p].update(f["prs"])
         owner_class = f.get("remediation_owner_class") or (
@@ -712,6 +784,7 @@ def assemble(run: Path) -> dict[str, Any]:
                 "severity": f["severity"],
                 "confidence": f["confidence"],
                 "affected_prs": f["prs"],
+                **({"external_prs": f_external} if f_external else {}),
                 "repository_revision": main_sha,
                 "pr_head_bindings": [
                     {"pr_number": p, "head_sha": snaps[p]["head_sha"]} for p in f["prs"]
@@ -749,7 +822,7 @@ def assemble(run: Path) -> dict[str, Any]:
                     }
                 ],
                 "origin": f["origin"],
-                "origin_evidence_ids": eids[:1],
+                "origin_evidence_ids": pick(records, "finding_origin") or eids[:1],
                 "merge_blocking_basis": {
                     "status": "BLOCKING" if blocking else "NON_BLOCKING",
                     "authority_id": aid if blocking else None,
@@ -761,7 +834,7 @@ def assemble(run: Path) -> dict[str, Any]:
                         if blocking
                         else "Does not violate a merge-gating rule on the audited head."
                     ),
-                    "evidence_ids": ([f"E-{aid}"] if blocking else []) + eids[:1],
+                    "evidence_ids": [f"E-{aid}", *basis_ids] if blocking else eids[:1],
                 },
                 "merge_blocking": blocking,
                 "detection": f["detection"],
@@ -779,7 +852,7 @@ def assemble(run: Path) -> dict[str, Any]:
                     {
                         "path": p,
                         "role": "IMPLEMENTATION",
-                        "evidence_ids": eids[:1],
+                        "evidence_ids": pick(records, "implementation_surface", path=p) or eids[:1],
                         "reason": "Lane evidence locates the defect on this surface.",
                     }
                     for p in impl
@@ -803,7 +876,7 @@ def assemble(run: Path) -> dict[str, Any]:
                 "reproduction_command": None,
                 "pre_remediation_result": "UNKNOWN",
                 "expected_post_remediation_result": f["closure_condition"][:500],
-                "evidence_ids": eids[:1],
+                "evidence_ids": [r["eid"] for r in records if r["execution"]][:1] or eids[:1],
             }
         )
     fmap = {f["finding_id"]: f for f in findings}
@@ -825,12 +898,14 @@ def assemble(run: Path) -> dict[str, Any]:
         needed: str,
         owner: str = "UNKNOWN",
         convergence: bool = True,
+        external: list[dict[str, Any]] | None = None,
     ) -> str:
         unknowns.append(
             {
                 "unknown_id": uid,
                 "description": desc,
                 "affected_prs": affected,
+                **({"external_prs": external} if external else {}),
                 "affected_conclusion": concl,
                 "blocks_readiness": readiness,
                 "blocks_convergence": convergence,
@@ -897,22 +972,28 @@ def assemble(run: Path) -> dict[str, Any]:
         )
     for lane in lanes:
         for i, u in enumerate(lane["unknowns"], 1):
+            affected = u.get("prs") or [p["pr"] for p in lane["prs"]]
             unknown(
                 f"U-{lane['lane']}-{i}",
                 u["what"],
-                u.get("prs") or [p["pr"] for p in lane["prs"]],
+                affected,
                 u["blocks"],
                 bool(u.get("blocks_readiness")),
                 u["evidence_needed"],
+                external=bind_external(
+                    f"unknown {i} of lane {lane['lane']}", affected, u.get("external_prs") or []
+                ),
             )
     for i, u in enumerate(judgment.get("unknowns", []), 1):
+        affected = u.get("prs", prs)
         unknown(
             f"U-J-{i}",
             u["what"],
-            u.get("prs", prs),
+            affected,
             u["blocks"],
             bool(u.get("blocks_readiness")),
             u["evidence_needed"],
+            external=bind_external(f"judgment unknown {i}", affected, u.get("external_prs") or []),
         )
 
     # ---- verdicts
@@ -1047,6 +1128,33 @@ def assemble(run: Path) -> dict[str, Any]:
                     "evidence_ids": [eid],
                 }
             )
+        edges = ([(p["stacked_on_external"], p["pr"])] if p.get("stacked_on_external") else []) + [
+            (p["pr"], child) for child in p.get("stacked_under_external") or []
+        ]
+        for parent, child in edges:
+            outside = parent if parent != p["pr"] else child
+            eid = add(
+                evidence(
+                    f"E-STACK-{child}-ON-{parent}",
+                    "CROSS_PR_INTERACTION",
+                    repo,
+                    snaps[p["pr"]]["head_sha"],
+                    "frozen-pr-set.json",
+                    f"#{child} based on #{parent}'s head branch",
+                    f"PR #{child} is based on PR #{parent}'s head branch; #{outside} is outside the audit set.",
+                    ["cross_pr_relationship"],
+                )
+            )
+            rels.append(
+                {
+                    "relationship_id": f"XPR-STACK-{child}-ON-{parent}",
+                    "prs": [p["pr"]],
+                    "external_prs": [{"pr_number": outside, "head_sha": ext_heads[outside]}],
+                    "relationship_type": "STACKED_BASE",
+                    "consequence": f"#{parent} merges before #{child} (or #{child} is retargeted).",
+                    "evidence_ids": [eid],
+                }
+            )
     for lane in lanes:
         for i, r in enumerate(lane["cross_pr"], 1):
             eid = add(
@@ -1061,10 +1169,14 @@ def assemble(run: Path) -> dict[str, Any]:
                     ["cross_pr_relationship"],
                 )
             )
+            r_external = bind_external(
+                f"cross_pr {i} of lane {lane['lane']}", r["prs"], r.get("external_prs") or []
+            )
             rels.append(
                 {
                     "relationship_id": f"XPR-{lane['lane']}-{i}",
                     "prs": sorted(r["prs"]),
+                    **({"external_prs": r_external} if r_external else {}),
                     "relationship_type": r["relationship"],
                     "consequence": r["consequence"],
                     "evidence_ids": [eid],
@@ -1520,6 +1632,15 @@ def assemble(run: Path) -> dict[str, Any]:
             "status": "NOT_APPLICABLE" if len(prs) == 1 else "PARTIAL",
             "relationships": rels,
             "merge_order": [n for n in judgment["merge_order"] if n in snaps],
+            **(
+                {
+                    "external_prs": [
+                        {"pr_number": n, "head_sha": h} for n, h in sorted(ext_heads.items())
+                    ]
+                }
+                if ext_heads
+                else {}
+            ),
         },
         "residual_unknowns": unknowns,
         "combined_merge_readiness": combined,
