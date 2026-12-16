@@ -359,6 +359,13 @@ root session. It is not implemented and grants no authority.
   `cto_campaign.py transfer-packet --to <new> --audit`. The packet covers lanes, PRs with
   heads, audit state, decisions, schedule and the merge bar. The receiver runs
   `transfer-packet --check <file>` and refuses an incomplete packet.
+- **Sender preconditions.** `--check` refuses a packet built without them, so first:
+  bind the recurring check-in (`cto_campaign.py checkin-bind`); run `cto_campaign.py tick`
+  within two cadences; record each ruling with `decide answer --note` and each merge bar
+  with `merge-bar` citing an answered ruling; build with `--audit`. A `--state-dir` export
+  carries campaign.json, decisions.json and tick-snapshot.json of one campaign and one
+  tick. The receiver may also run `transfer-packet --witness <file>`; it fails on a packet
+  naming another campaign.
 - **REPARENT.** `CTO REPARENT <new master>` needs an operator-recorded instruction id
   from the prompt hook (`register-cto --instruction-id <id>`); without it, CTO-BLOCKER.
 - **Addressing.** An operator directive carries `TO: <session-id>`; one addressed

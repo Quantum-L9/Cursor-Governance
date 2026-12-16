@@ -514,3 +514,22 @@ def test_witness_refuses_a_relabelled_campaign(ws: Path) -> None:
     assert cto_campaign.witness_frontier(relabelled, current) == [
         "received packet names campaign c9-OTHER, current is c1"
     ]
+
+
+@pytest.mark.parametrize(
+    "path", ["governance/cto-mode/MODE.yaml", "commands/lcto.md"], ids=["mode", "lcto"]
+)
+def test_transfer_procedure_names_every_sender_step_check_enforces(path: str) -> None:
+    """F-fpintel-05: each step `--check` requires is named where the procedure lives."""
+    text = (ROOT / path).read_text(encoding="utf-8")
+    for step in (
+        "checkin-bind",
+        "cto_campaign.py tick",
+        "decide answer --note",
+        "merge-bar",
+        "--audit",
+        "decisions.json",
+        "tick-snapshot.json",
+        "transfer-packet --witness",
+    ):
+        assert step in text, f"{path} does not name the sender step {step!r}"
