@@ -37,9 +37,12 @@ Authority.
    beside the workspace, is found on its own) with a `Quantum-L9/.github` checkout whose HEAD is
    its `main`; admission is resolved there. The request is bound to this host session.
 2. Read its JSON `mode`:
-   - `ACTIVE`: read each `load[].composed_view` before strategic judgment, then follow
-     `skills/l9-strategic-plan/SKILL.md`. Cite the composition digest and source class for
-     every claim.
+   - `ACTIVE`: read each `load[].composed_view` before strategic judgment, then record it with
+     `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/planner_mode.py" consume --workspace "$PWD"`,
+     which writes `.l9/planner-mode/consumption.json` (`l9.planner-mode-consumption/v1`) only
+     when every view's composition digest matches its verifier's, and refuses otherwise. Then
+     follow `skills/l9-strategic-plan/SKILL.md`. Cite the composition digest and source class
+     for every claim. The receipt attests the read; it confers no Strategic Authority.
    - `BLOCKED`: report every `blockers[]` entry verbatim. Do not cite a blocked projection and
      do not reconstruct it from memory or repository reads.
    - `REJECTED` or `STALE`: stop and report. `STALE` means the mode contract changed after the
