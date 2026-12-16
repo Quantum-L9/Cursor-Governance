@@ -107,6 +107,10 @@ python $S/run_audit.py finalize --run-dir RUN
 #      findings only the audit caught, and any probe / objective / verification gaps
 ```
 
+Open PRs outside the audited set are frozen as `external_prs` beside it: a lane names a stack
+parent or overlap partner there, never in `prs`, and an external stack edge makes `merged_tree`
+applicable. Evidence is projected by the property each record declares in `proves`, not by order.
+
 Unadjudicated machine rows and an unadmitted canonical binding become residual Unknowns, so a
 first run is honestly `NOT_CONVERGED`; readiness is still projected per PR from that PR's own
 findings and the ruleset gates observed on its head.
@@ -282,7 +286,7 @@ Load only what the current stage needs:
 12. **Audit proportionality and economy.** Record the structural complexity delta. For every new architecture candidate, decide whether existing ownership/capability can absorb the requirement before accepting new machinery. Never fail solely because a PR is large or adds an abstraction.
 13. **Audit scope fidelity.** Every changed file must map to `REQUIRED`, `DIRECTLY_COUPLED`, `VALIDATION_REQUIRED`, `GENERATED_CONSEQUENCE`, `SCOPE_EXTENSION`, or `UNKNOWN`. `SCOPE_EXTENSION` is a finding; `UNKNOWN` blocks affected convergence/readiness until represented and resolved.
 14. **Audit supersession, failure paths, and test discrimination.** When behavior/path/owner is replaced, inspect residual live references. For material changed failure behavior, require test or structural proof. For materially changed production behavior, determine whether the validating test/check actually discriminates the property.
-15. **Audit the constellation.** With multiple PRs, analyze overlap, stacked bases, hidden dependencies, duplicate authority, generated collisions, supersession, combined behavior, and proven merge order. `cross_pr_evidence_pack` is `NOT_APPLICABLE` only for a single-PR audit, whose judgment `merge_order` is empty. A dependency on a PR outside the frozen set (any repository) is a lane `cross_pr` item with `external_pr`: a residual Unknown, never a second audited subject. Lanes adjudicate the domains no finding touches through `domain_dispositions` (references/semantic-lane.md); an unadjudicated domain stays `UNKNOWN`.
+15. **Audit the constellation.** With multiple PRs, analyze overlap, stacked bases, hidden dependencies, duplicate authority, generated collisions, supersession, combined behavior, and proven merge order. `cross_pr_evidence_pack` is `NOT_APPLICABLE` only for a single-PR audit, whose judgment `merge_order` is empty. Lanes adjudicate the domains no finding touches through `domain_dispositions` (references/semantic-lane.md); an unadjudicated domain stays `UNKNOWN`.
 16. **Run available read-only validation.** Prefer repository-native checks that discriminate the property under review. Record source head, exact tested revision, command/check, result, and properties discriminated. `NOT_EXECUTED` is never `PASS`.
 17. **Reconcile and consolidate.** Reconfirm prior findings against current heads, remove false positives/already-fixed signals, split mixed CI failures by owner, and consolidate symptoms under evidence-backed root causes.
 18. **Gate findings and repair surfaces.** Retain no correctness/architecture/scope/proportionality finding without governing authority plus direct evidence. Bind each finding to exact heads, owner axes, root-cause state, closure condition, and evidence-backed implementation/coupled surfaces.

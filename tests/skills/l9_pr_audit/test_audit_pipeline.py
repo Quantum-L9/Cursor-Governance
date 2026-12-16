@@ -985,3 +985,191 @@ def test_genuine_empty_graphql_thread_list_does_not_fall_back(
         raise AssertionError(f"empty success must not fall back ({repo}#{n})")
 
     assert collect.review_threads("o/r", 5, rest=rest, selector=lambda: False) == []
+
+
+# ---- evidence projection follows each record's declared property, not its position
+
+
+def edit_finding(run_dir: Path, **changes: object) -> None:
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    lane["findings"][0].update(changes)
+    path.write_text(json.dumps(lane))
+
+
+def finalize(run_dir: Path) -> subprocess.CompletedProcess[str]:
+    return run(SCRIPTS / "run_audit.py", "finalize", "--run-dir", run_dir)
+
+
+def test_origin_and_surface_proof_in_a_later_record_assembles(run_dir: Path) -> None:
+    edit_finding(
+        run_dir,
+        evidence=[
+            evidence(
+                f"src/b.py:1@{HEAD[2]}",
+                "callers pass no argument",
+                proves=["behavior_mismatch", "merge_blocking_basis"],
+            ),
+            evidence(
+                f"src/b.py:1@{HEAD[2]}",
+                "the PR adds the parameter",
+                proves=["finding_origin", "implementation_surface"],
+            ),
+        ],
+    )
+    done = finalize(run_dir)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    finding = next(f for f in audit["findings"] if f["finding_id"] == "F-2-1")
+    assert finding["origin_evidence_ids"] == ["E-F-2-1-2"]
+    assert "E-F-2-1-1" in finding["merge_blocking_basis"]["evidence_ids"]
+    surface = next(s for s in audit["remediation_surface_index"] if s["finding_id"] == "F-2-1")
+    assert surface["surface_evidence"][0]["evidence_ids"] == ["E-F-2-1-2"]
+
+
+def test_origin_never_proved_by_the_lane_is_still_refused(run_dir: Path) -> None:
+    # The verifier's REPRODUCED record proves the defect is on the head, not its origin.
+    edit_finding(
+        run_dir,
+        evidence=[
+            evidence(
+                f"src/b.py:1@{HEAD[2]}",
+                "signature changed",
+                proves=["behavior_mismatch", "merge_blocking_basis", "implementation_surface"],
+            )
+        ],
+    )
+    done = finalize(run_dir)
+    assert done.returncode != 0
+    assert "lacks finding_origin discriminating evidence" in done.stdout + done.stderr
+
+
+def test_surface_evidence_prefers_the_record_about_that_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))  # assemble_audit imports build_audit_bundle
+    assemble = load_script("assemble_audit")
+    records = [
+        {"eid": "E-1", "proves": {"implementation_surface"}, "path": "src/a.py"},
+        {"eid": "E-2", "proves": {"implementation_surface"}, "path": "src/b.py"},
+        {"eid": "E-3", "proves": {"behavior_mismatch"}, "path": "src/c.py"},
+    ]
+    assert assemble.pick(records, "implementation_surface", path="src/b.py") == ["E-2"]
+    # No record about the path: every record proving the property is the fallback.
+    assert assemble.pick(records, "implementation_surface", path="src/c.py") == ["E-1", "E-2"]
+    assert assemble.pick(records, "finding_origin") == []
+
+
+def test_blocking_pre_existing_finding_needs_relevance_evidence(run_dir: Path) -> None:
+    edit_finding(run_dir, origin="PRE_EXISTING")
+    assert "does not contain items matching" in refused(run_dir)
+    edit_finding(
+        run_dir,
+        evidence=[
+            evidence(f"src/b.py:1@{HEAD[2]}", "signature changed"),
+            evidence(
+                f"LAW.md:3@{HEAD[2]}",
+                "the PR claims to close this defect",
+                proves=["pre_existing_blocking_relevance"],
+            ),
+        ],
+    )
+    done = finalize(run_dir)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    finding = next(f for f in audit["findings"] if f["finding_id"] == "F-2-1")
+    assert finding["merge_blocking"] is True
+    assert "E-F-2-1-2" in finding["merge_blocking_basis"]["evidence_ids"]
+
+
+# ---- open PRs outside the audit set are bound, never silently dropped or refused
+
+
+def test_collector_binds_unselected_open_prs_and_their_stack_edges() -> None:
+    collect = load_script("collect_snapshot")
+
+    def pr(n: int, head: str, base: str) -> dict:
+        return {"number": n, "head": {"ref": head, "sha": f"{n:040x}"}, "base": {"ref": base}}
+
+    open_prs = {
+        411: pr(411, "seeder", "main"),
+        420: pr(420, "seeder-fix", "seeder"),
+        424: pr(424, "dependabot", "seeder-fix"),
+        423: pr(423, "release", "main"),
+    }
+    external, on, under = collect.external_bindings(open_prs, [420, 423])
+    assert [e["pr"] for e in external] == [411, 424]
+    assert external[0]["head_sha"] == f"{411:040x}"
+    assert on == {420: 411}
+    assert under == {420: [424], 423: []}
+
+
+def bind_external(run_dir: Path, pr_index: int = 1, **edges: object) -> None:
+    frozen_path = run_dir / "frozen-pr-set.json"
+    frozen = json.loads(frozen_path.read_text())
+    frozen["prs"][pr_index].update(edges)
+    frozen["external_prs"] = [
+        {"pr": 7, "head_sha": "d" * 40, "head_ref": "parent", "base_ref": "main"}
+    ]
+    frozen_path.write_text(json.dumps(frozen))
+
+
+def test_merged_tree_probe_required_for_pr_stacked_on_an_external_pr(run_dir: Path) -> None:
+    bind_external(run_dir, stacked_on_external=7, stacked_under_external=[])
+    assert "merged_tree probe cannot be NOT_APPLICABLE" in refused(run_dir)
+    lane = json.loads((run_dir / "lanes" / "all.json").read_text())
+    probes = lane["prs"][1]["probes"]
+    probes["merged_tree"] = {"status": "DONE", "evidence": "merge-tree with #7 clean"}
+    edit_lane(run_dir, 1, probes=probes)
+    done = finalize(run_dir)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    rel = next(
+        r
+        for r in audit["cross_pr_evidence_pack"]["relationships"]
+        if r["relationship_id"] == "XPR-STACK-2-ON-7"
+    )
+    assert rel["prs"] == [2]
+    assert rel["external_prs"] == [{"pr_number": 7, "head_sha": "d" * 40}]
+
+
+def test_record_naming_an_external_pr_binds_it_to_the_frozen_head(run_dir: Path) -> None:
+    bind_external(run_dir)
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    lane["findings"][0]["external_prs"] = [7]
+    lane["cross_pr"] = [
+        {
+            "prs": [2],
+            "external_prs": [7],
+            "relationship": "ORDERED_DEPENDENCY",
+            "evidence": "#2 calls code #7 adds",
+            "consequence": "#7 merges first",
+        }
+    ]
+    lane["unknowns"] = [
+        {"what": "#7 CI", "prs": [2], "external_prs": [7], "blocks": "x", "evidence_needed": "y"}
+    ]
+    path.write_text(json.dumps(lane))
+    done = finalize(run_dir)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    finding = next(f for f in audit["findings"] if f["finding_id"] == "F-2-1")
+    assert finding["external_prs"] == [{"pr_number": 7, "head_sha": "d" * 40}]
+
+    # The builder refuses an external PR bound to any head but the frozen one.
+    bab = load_script("build_audit_bundle")
+    finding["external_prs"][0]["head_sha"] = "e" * 40
+    assert any("other than the frozen one" in e for e in bab.validate_audit(audit))
+
+
+def test_external_pr_must_be_bound_and_never_audited(run_dir: Path) -> None:
+    edit_finding(run_dir, prs=[2, 7])
+    assert "not in the frozen set" in refused(run_dir)
+    edit_finding(run_dir, prs=[2], external_prs=[7])
+    assert "not bound in frozen-pr-set.json external_prs" in refused(run_dir)
+    bind_external(run_dir)
+    edit_finding(run_dir, prs=[2, 7])
+    assert "name an open PR outside the audit set in external_prs" in refused(run_dir)
+    edit_finding(run_dir, prs=[2], external_prs=[1])
+    assert "are audited PRs" in refused(run_dir)

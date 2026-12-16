@@ -57,3 +57,14 @@ were UNKNOWN on each, and no audit could reach CONVERGED.
 - No change to auditor mode, `audit_verdict` grammar or merge authority.
 - No CANONICAL_LAW, AGENTS.md or Makefile edits.
 - Skill defects 6 (shallow `.github`) and 7 (snapshot timing) are out of scope.
+
+## Routing (CTO ANSWER, DR13)
+
+Stacked on PR #2172 (`agent/claude-code/pr-audit-evidence-projection` @ `dfe5daf5`), which
+already projects evidence by declared property and binds out-of-set PRs: defects 2 and 3 are
+delivered there. This lane keeps defects 1, 4 and 5 on top of it.
+
+Finding (no lane tonight): CONVERGED is still unreachable for any PR that changes code. The
+changed-symbol (`OBLSYM-*`), test-discrimination (`TEST-*`) and, under an admitted binding,
+canonical-invariant machine obligations have no lane adjudication field, so they stay UNKNOWN
+(`U-OBL-*`). Offline fixtures also lack an admitted canonical binding (`U-CANON`).
