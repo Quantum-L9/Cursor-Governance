@@ -11,12 +11,13 @@ from pathlib import Path
 from typing import Any
 
 if __package__ in {None, ""}:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from autonomy.scheduler import plan_ready_set  # type: ignore[import-not-found]
-    from autonomy.state_dir import expand_state_dir  # type: ignore[import-not-found]
-    from autonomy.state_store import StateStore  # type: ignore[import-not-found]
-
-    from autonomy.models import ConcurrencyBudget  # type: ignore[import-not-found]
+    # Run as a script: bind this package by its unique name, peer_execution.autonomy.
+    # The bare name ``autonomy`` is the repository-root W7 control plane.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from peer_execution.autonomy.models import ConcurrencyBudget  # type: ignore[import-not-found]
+    from peer_execution.autonomy.scheduler import plan_ready_set  # type: ignore[import-not-found]
+    from peer_execution.autonomy.state_dir import expand_state_dir  # type: ignore[import-not-found]
+    from peer_execution.autonomy.state_store import StateStore  # type: ignore[import-not-found]
 else:
     from .models import ConcurrencyBudget
     from .scheduler import plan_ready_set

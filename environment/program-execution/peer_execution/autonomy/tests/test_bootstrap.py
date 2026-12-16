@@ -1,15 +1,25 @@
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from autonomy.bootstrap import compile_context
-from autonomy.state_store import StateStore
+# unittest discovery (validate_autonomy.py) loads no pytest conftest: bind peer_execution here.
+_PROGRAM_EXECUTION = str(Path(__file__).resolve().parents[3])
+if _PROGRAM_EXECUTION not in sys.path:
+    sys.path.append(_PROGRAM_EXECUTION)
 
-from autonomy.models import ActionRuntime, ActionSpec, CampaignState, ResourceLock
+from peer_execution.autonomy.bootstrap import compile_context  # noqa: E402
+from peer_execution.autonomy.models import (  # noqa: E402
+    ActionRuntime,
+    ActionSpec,
+    CampaignState,
+    ResourceLock,
+)
+from peer_execution.autonomy.state_store import StateStore  # noqa: E402
 
 
 class BootstrapTests(unittest.TestCase):

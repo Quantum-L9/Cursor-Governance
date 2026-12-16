@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 import unittest
 from argparse import Namespace
@@ -8,7 +9,12 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 
-from autonomy.cli import command_init, command_plan
+# unittest discovery (validate_autonomy.py) loads no pytest conftest: bind peer_execution here.
+_PROGRAM_EXECUTION = str(Path(__file__).resolve().parents[3])
+if _PROGRAM_EXECUTION not in sys.path:
+    sys.path.append(_PROGRAM_EXECUTION)
+
+from peer_execution.autonomy.cli import command_init, command_plan  # noqa: E402
 
 
 class CliTests(unittest.TestCase):
