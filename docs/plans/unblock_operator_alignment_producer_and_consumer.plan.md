@@ -568,3 +568,14 @@ todos:
     content: "Add tests that keep Coding Agent confidentiality and Meta Planner as explicit blocked results. Do not add a mode and do not hide strategy/ from the authority checkout."
     status: "pending"
 ```
+
+## Supersession note (2026-12-16, appended)
+
+The out-of-scope line "Inventing a Meta Planner mode" and the "do not add a mode" clause of T5 are
+superseded by Founder direction of 2026-12-15 (session_013kCcgNrGzvoMvaKPqXJoLQ, executed under
+Master CTO MC-A397/MC-A403). Unknown U2 fired: a real consumer now exists, so the meta-planner
+work moved to its own plan,
+[`docs/roadmap/planner/02-meta-planner-and-operator-alignment-v2.md`](../roadmap/planner/02-meta-planner-and-operator-alignment-v2.md),
+and [ADR-0058](../decisions/ADR-0058-meta-planner-mode-and-mode-generic-operator-view.md). Meta
+Planner stays an explicit blocked result for its operator view: `BLOCKED_VIEW_NOT_BOUND`, never
+ACTIVE. The rest of this plan is unchanged.
