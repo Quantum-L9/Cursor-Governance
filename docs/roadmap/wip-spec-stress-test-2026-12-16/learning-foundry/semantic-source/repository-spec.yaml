@@ -6,7 +6,7 @@ repository:
   status: candidate
 identity:
   repo: Quantum-L9/l9-learning-foundry
-  class: null
+  class: l9.repository-class/l9@1
   semantic_owner: Quantum-L9/l9-learning-foundry
 product_binding:
   product_ref: l9.product/learning-foundry@1
@@ -14,7 +14,7 @@ product_binding:
     schema_ref: l9.product-topology/v1
     source_path: product-topology.yaml
     revision_ref: null
-    digest: sha256:df2744131b6563a30cf58fdc6aad74bc82015d8cb1ca8c5e301f7bcdd83723cd
+    digest: sha256:828b494dd2deeac5e9f4a523190236f6cd19ccd829ab22af3ee9e55f80646f1c
   exact_binding_required: true
   stale_topology_binding_policy: fail_closed
   inherit:
@@ -244,16 +244,16 @@ provenance:
   - Quantum-L9/.github/semantics@1f42b33249310d59a270c05f30cbc75d663185e6
   - product-topology.yaml
   product_topology_revision: null
-  product_topology_digest: null
+  product_topology_digest: sha256:828b494dd2deeac5e9f4a523190236f6cd19ccd829ab22af3ee9e55f80646f1c
   repository_spec_revision: null
   repository_spec_digest: null
 unknowns:
-  material:
+  material: []
+  non_material:
+  - No compiler generated projection is assumed in this conceptual pack.
   - Repository class and membership unresolved until .github repository_registry admission.
   - Exact topology revision/digest and repository revision/digest unavailable before publishing files.
   - No repository-local validation entrypoint exists before implementation.
-  non_material:
-  - No compiler generated projection is assumed in this conceptual pack.
   policy:
     material_unknowns_block_admission: true
     unknowns_must_not_be_inferred: true

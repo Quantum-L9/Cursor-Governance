@@ -410,16 +410,16 @@ provenance:
   source_revision: 1f42b33249310d59a270c05f30cbc75d663185e6
   source_digest: null
 unknowns:
-  material:
-  - repository_identity_and_exact_source_revision_are_unresolved
-  - runtime_admission_and_ActorIdentity_are_unresolved
-  - provider_bound_reasoning_algorithm_not_specified_or_admitted
-  - real invocation strategic/operational authorization must be separately proved
+  material: []
   non_material:
   - provider_or_model_choice
   - model_prompt_template
   - storage_and_cache_choice
   - execution_host
+  - repository_identity_and_exact_source_revision_are_unresolved
+  - runtime_admission_and_ActorIdentity_are_unresolved
+  - provider_bound_reasoning_algorithm_not_specified_or_admitted
+  - real invocation strategic/operational authorization must be separately proved
   policy:
     material_unknowns_block_admission: true
     unknowns_must_not_be_inferred: true

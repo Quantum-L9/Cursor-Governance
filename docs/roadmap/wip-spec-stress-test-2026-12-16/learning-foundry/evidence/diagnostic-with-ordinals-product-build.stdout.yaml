@@ -5,32 +5,28 @@ files:
 - <scratch>/build/product-manifest.yaml
 resolved: false
 unresolved:
-- 'product-topology: Product semantic-owner authority/registry identity and exact
-  product identity assertion are not yet admitted.'
-- 'product-topology: Proposed repository is unregistered; product/release/runtime/Constellation/actor/surface
-  identities unresolved.'
-- 'product-topology: Exact Gate and transport semantic coordinate, registration, admission,
-  health/readiness profiles unbound.'
 - 'product-topology: Node capability request/result schema and domain evaluator extension
   contract are not yet admitted.'
-- 'product-topology: Admitted workflow calculus and workflow/repository authoring
-  conformance surfaces unverified.'
-- 'product-topology: Durable job claim/state consumer binding, final product release,
-  and deployment authority unverified.'
 - 'product-topology: Outbound ports inference, evaluation and simulation declare no
   port contract: contracts lists none for them, and port_binding_list requires contract_refs.
   Owner: Quantum-L9/l9-learning-foundry. Do not borrow a provider API as the contract.'
-- 'repository-spec: Repository class and membership unresolved until .github repository_registry
-  admission.'
-- 'repository-spec: Exact topology revision/digest and repository revision/digest
-  unavailable before publishing files.'
-- 'repository-spec: No repository-local validation entrypoint exists before implementation.'
-- 'workflow-spec: Actual consumer-authorized evaluation profile and source-use grant
-  absent.'
-- 'workflow-spec: No live Node Gate/State integration, identity assertion or capability
-  admission evidence.'
-- 'workflow-spec: No locked model/benchmark/simulator/source digests for first run
-  yet.'
+- 'product-topology: No admitted health, readiness or Gate transport contract: none
+  of the 32 contracts in Quantum-L9/.github semantics/contracts.yaml (a30491ef) covers
+  them, so runtime.health_contract_refs, runtime.readiness_contract_refs and communication.transport_contract_refs
+  cannot be bound, and the node patterns'' preconditions health_contract_exists (l9.pattern/runnable-node@1)
+  and gate_sdk_contract_is_available (l9.pattern/semantic-core-gate-adapter@1) are
+  unmet. Owner: Quantum-L9/.github.'
+- 'product-topology: Precondition capability_identity_is_registered (l9.pattern/semantic-core-gate-adapter@1)
+  is unmet: the global capability catalog admits no capability (capabilities.yaml
+  catalog_status.admitted_capability_count: 0). Registration follows capabilities.yaml
+  catalog_registration_contract. Owner: Quantum-L9/.github.'
+- 'product-topology: Durable job claim/state binding: no admitted State capability
+  (capabilities.yaml admitted_capability_count: 0) and the product declares the dependency
+  only as prose (capabilities.requires). Owner: Quantum-L9/l9-learning-foundry with
+  Quantum-L9/.github.'
+- 'product-topology: capabilities.provides[] lacks effect_class, requires and authorization_requirements,
+  required by Quantum-L9/.github capabilities.yaml capability_entry_contract. Owner:
+  Quantum-L9/l9-learning-foundry.'
 - 'workflow-spec: Independent validator mapping from L9 schema-definition/v1 to concrete
   instance checker must be proven.'
 - resolved_manifest_gate:capability_closure_resolved

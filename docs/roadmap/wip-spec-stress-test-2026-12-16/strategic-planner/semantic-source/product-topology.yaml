@@ -277,9 +277,7 @@ runtime:
   readiness_contract_refs: []
 communication:
   constellation_boundary_required: true
-  transport_contract_refs:
-  - l9.contract/identity-topology@1
-  - l9.contract/authority-boundary@1
+  transport_contract_refs: []
   routing_authority_ref: Gate
   forbidden_paths:
   - direct_node_to_node_dispatch
@@ -301,9 +299,8 @@ configuration:
   - unbound_runtime_identity
 effects:
   effect_classes:
-  - candidate_non_authoritative_output
-  consequential_operations:
-  - Plan_revision_admission_is_external_and_not_part_of_this_product
+  - product_local_derived_analysis_and_candidate_production
+  consequential_operations: []
   idempotency_contract_refs: []
 receipts:
   emits:
@@ -360,6 +357,11 @@ admission:
   - independent_health_and_readiness
   - Gate_routed
   - actor_identity_when_consequential_authorship_exists
+  - independent_runtime_identity
+  - canonical_constellation_communication
+  - gate_routed_inter_product_work
+  - runtime_admission
+  - surface_identity_when_multiple_execution_surfaces_exist
   evidence_requirement_refs: []
   decision_ref: null
 lifecycle:
@@ -378,9 +380,10 @@ compatibility:
   provider_compatibility_refs: []
 distribution:
   artifact_forms: []
-  release_contract_refs: []
+  release_contract_refs:
+  - l9.contract/product-release@1
 build:
-  compilation_profile_ref: null
+  compilation_profile_ref: l9.compilation/product-build@1
   source_owned_surfaces:
   - ProductTopology
   - RepositorySpec
@@ -401,17 +404,24 @@ provenance:
   - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_metacognitive_analysis.schema.yaml
 unknowns:
   material:
+  - 'No admitted health, readiness or Gate transport contract: none of the 32 contracts in Quantum-L9/.github semantics/contracts.yaml
+    (a30491ef) covers them, so runtime.health_contract_refs, runtime.readiness_contract_refs and communication.transport_contract_refs
+    cannot be bound, and the node patterns'' preconditions health_contract_exists (l9.pattern/runnable-node@1) and
+    gate_sdk_contract_is_available (l9.pattern/semantic-core-gate-adapter@1) are unmet. Owner: Quantum-L9/.github.'
+  - 'Precondition capability_identity_is_registered (l9.pattern/semantic-core-gate-adapter@1) is unmet: the global
+    capability catalog admits no capability (capabilities.yaml catalog_status.admitted_capability_count: 0). Registration
+    follows capabilities.yaml catalog_registration_contract. Owner: Quantum-L9/.github.'
+  non_material:
+  - reasoning provider/model implementation
+  - model selection
+  - storage and cache implementation
+  - performance/scaling policy
   - actual source repository selection and admitted repository revision/digest
   - release/runtime/constellation/actor identity binding at realization
   - canonical product capability admission and effect-class resolution
   - Gate transport and runnable-node conformance at exact release
   - identity and authority grants for actual invocation; a semantic role is not a grant
   - Plan revision admission/commit realization external owner and mutation protocol
-  non_material:
-  - reasoning provider/model implementation
-  - model selection
-  - storage and cache implementation
-  - performance/scaling policy
   resolution_requirement_refs:
   - authority_model.yaml#strategic_cognition_authority
   - semantics/product_kinds.yaml#kinds.node

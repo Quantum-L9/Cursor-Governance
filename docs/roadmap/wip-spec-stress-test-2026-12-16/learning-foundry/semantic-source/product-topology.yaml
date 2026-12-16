@@ -12,7 +12,7 @@ identity:
   canonical_repository: Quantum-L9/l9-learning-foundry
   dimensions:
     product:
-      identity_ref: null
+      identity_ref: l9.product/learning-foundry@1
     release:
       identity_ref: null
     runtime:
@@ -123,12 +123,24 @@ capabilities:
   provides:
   - ref: l9.learning-foundry/generate@candidate
     purpose: Source-grounded candidate exercise and counterexample production; explicitly provisional.
+    id: l9.learning-foundry/generate@candidate
+    semantic_owner: Quantum-L9/l9-learning-foundry
+    semantic_scope: domain_agnostic_learning_experiment_and_evaluated_artifact_production
   - ref: l9.learning-foundry/challenge@candidate
     purpose: Adversarial case generation and independently checkable failure probes.
+    id: l9.learning-foundry/challenge@candidate
+    semantic_owner: Quantum-L9/l9-learning-foundry
+    semantic_scope: domain_agnostic_learning_experiment_and_evaluated_artifact_production
   - ref: l9.learning-foundry/evaluate@candidate
     purpose: Execute supplied domain evaluation/simulation profile and compare qualified candidates to baseline.
+    id: l9.learning-foundry/evaluate@candidate
+    semantic_owner: Quantum-L9/l9-learning-foundry
+    semantic_scope: domain_agnostic_learning_experiment_and_evaluated_artifact_production
   - ref: l9.learning-foundry/curate@candidate
     purpose: Assemble reviewable dataset and improvement candidates with immutable provenance and quarantine.
+    id: l9.learning-foundry/curate@candidate
+    semantic_owner: Quantum-L9/l9-learning-foundry
+    semantic_scope: domain_agnostic_learning_experiment_and_evaluated_artifact_production
   requires:
   - admitted Gate/SDK transport and independent runtime for Node participation
   - authorized source/evidence access with rights, tenant boundaries and exact subject refs
@@ -425,6 +437,13 @@ admission:
   - 'Node ProductKind: runtime identity, independent health/readiness, Gate participation and worker capability
     proof.'
   - Prove source and evaluator rights, immutable artifact lineage and separate consumer adoption boundary.
+  - independent_runtime_identity
+  - independent_health_and_readiness
+  - canonical_constellation_communication
+  - gate_routed_inter_product_work
+  - runtime_admission
+  - actor_identity_when_consequential_authorship_exists
+  - surface_identity_when_multiple_execution_surfaces_exist
   evidence_requirement_refs: []
   decision_ref: null
 lifecycle:
@@ -455,7 +474,7 @@ distribution:
   release_contract_refs:
   - l9.contract/product-release@1
 build:
-  compilation_profile_ref: null
+  compilation_profile_ref: l9.compilation/product-build@1
   source_owned_surfaces:
   - ProductTopology
 provenance:
@@ -467,18 +486,30 @@ provenance:
   - supplied:README(20261009-230505).md
 unknowns:
   material:
-  - Product semantic-owner authority/registry identity and exact product identity assertion are not yet admitted.
-  - Proposed repository is unregistered; product/release/runtime/Constellation/actor/surface identities unresolved.
-  - Exact Gate and transport semantic coordinate, registration, admission, health/readiness profiles unbound.
   - Node capability request/result schema and domain evaluator extension contract are not yet admitted.
-  - Admitted workflow calculus and workflow/repository authoring conformance surfaces unverified.
-  - Durable job claim/state consumer binding, final product release, and deployment authority unverified.
   - 'Outbound ports inference, evaluation and simulation declare no port contract: contracts lists none for them,
     and port_binding_list requires contract_refs. Owner: Quantum-L9/l9-learning-foundry. Do not borrow a provider
     API as the contract.'
+  - 'No admitted health, readiness or Gate transport contract: none of the 32 contracts in Quantum-L9/.github semantics/contracts.yaml
+    (a30491ef) covers them, so runtime.health_contract_refs, runtime.readiness_contract_refs and communication.transport_contract_refs
+    cannot be bound, and the node patterns'' preconditions health_contract_exists (l9.pattern/runnable-node@1) and
+    gate_sdk_contract_is_available (l9.pattern/semantic-core-gate-adapter@1) are unmet. Owner: Quantum-L9/.github.'
+  - 'Precondition capability_identity_is_registered (l9.pattern/semantic-core-gate-adapter@1) is unmet: the global
+    capability catalog admits no capability (capabilities.yaml catalog_status.admitted_capability_count: 0). Registration
+    follows capabilities.yaml catalog_registration_contract. Owner: Quantum-L9/.github.'
+  - 'Durable job claim/state binding: no admitted State capability (capabilities.yaml admitted_capability_count:
+    0) and the product declares the dependency only as prose (capabilities.requires). Owner: Quantum-L9/l9-learning-foundry
+    with Quantum-L9/.github.'
+  - 'capabilities.provides[] lacks effect_class, requires and authorization_requirements, required by Quantum-L9/.github
+    capabilities.yaml capability_entry_contract. Owner: Quantum-L9/l9-learning-foundry.'
   non_material:
   - Inference provider, simulator, persistence mechanism, GPU and experimentation corpus remain selectable after
     capability proofs.
+  - Product semantic-owner authority/registry identity and exact product identity assertion are not yet admitted.
+  - Proposed repository is unregistered; product/release/runtime/Constellation/actor/surface identities unresolved.
+  - Exact Gate and transport semantic coordinate, registration, admission, health/readiness profiles unbound.
+  - Admitted workflow calculus and workflow/repository authoring conformance surfaces unverified.
+  - Durable job claim/state consumer binding, final product release, and deployment authority unverified.
   resolution_requirement_refs:
   - l9.contract/identity-resolution@1
   - l9.contract/admission-and-promotion@1

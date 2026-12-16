@@ -6,7 +6,7 @@ repository:
   status: candidate
 identity:
   repo: null
-  class: product-source-repository
+  class: l9.repository-class/l9@1
   semantic_owner: l9.product/strategic-meta-planner
 product_binding:
   product_ref: l9.product/strategic-meta-planner
@@ -14,7 +14,7 @@ product_binding:
     schema_ref: l9.product-topology/v1
     source_path: product-topology.yaml
     revision_ref: null
-    digest: sha256:b6ac1259a0daebe9aad5ccce741d42bb31f6630dec7f45cb3913c5ed244f2f3f
+    digest: sha256:56a8cf1538dd7d3b916c51178c462caa7544ba26df3cd62c7aced54b32468cdc
   exact_binding_required: true
   stale_topology_binding_policy: fail_closed
   inherit:
@@ -233,17 +233,17 @@ provenance:
   - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_revision_candidate.schema.yaml
   - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_metacognitive_analysis.schema.yaml
   product_topology_revision: null
-  product_topology_digest: null
+  product_topology_digest: sha256:56a8cf1538dd7d3b916c51178c462caa7544ba26df3cd62c7aced54b32468cdc
   repository_spec_revision: null
   repository_spec_digest: null
 unknowns:
-  material:
-  - repository identity/location is not yet authorized; do not create a repo based only on this candidate
-  - exact committed ProductTopology revision and digest required before repository binding
-  - repository-local paths, owners, branch policy and validated commands not yet established
+  material: []
   non_material:
   - language and packaging choices
   - CI provider and storage layout
+  - repository identity/location is not yet authorized; do not create a repo based only on this candidate
+  - exact committed ProductTopology revision and digest required before repository binding
+  - repository-local paths, owners, branch policy and validated commands not yet established
   policy:
     material_unknowns_block_admission: true
     unknowns_must_not_be_inferred: true

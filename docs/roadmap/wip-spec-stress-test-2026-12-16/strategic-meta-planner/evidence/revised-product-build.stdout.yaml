@@ -5,24 +5,16 @@ files:
 - <scratch>/build/product-manifest.yaml
 resolved: false
 unresolved:
-- 'product-topology: actual source repository selection and admitted repository revision/digest'
-- 'product-topology: release/runtime/constellation/actor identity binding at realization'
-- 'product-topology: canonical product capability admission and effect-class resolution'
-- 'product-topology: Gate transport and runnable-node conformance at exact release'
-- 'product-topology: identity and authority grants for actual invocation; a semantic
-  role is not a grant'
-- 'product-topology: outcome evidence semantics and event availability per consumer'
-- 'repository-spec: repository identity/location is not yet authorized; do not create
-  a repo based only on this candidate'
-- 'repository-spec: exact committed ProductTopology revision and digest required before
-  repository binding'
-- 'repository-spec: repository-local paths, owners, branch policy and validated commands
-  not yet established'
-- 'workflow-spec: repository_identity_and_exact_source_revision_are_unresolved'
-- 'workflow-spec: runtime_admission_and_ActorIdentity_are_unresolved'
-- 'workflow-spec: provider_bound_reasoning_algorithm_not_specified_or_admitted'
-- 'workflow-spec: real invocation strategic/operational authorization must be separately
-  proved'
+- 'product-topology: No admitted health, readiness or Gate transport contract: none
+  of the 32 contracts in Quantum-L9/.github semantics/contracts.yaml (a30491ef) covers
+  them, so runtime.health_contract_refs, runtime.readiness_contract_refs and communication.transport_contract_refs
+  cannot be bound, and the node patterns'' preconditions health_contract_exists (l9.pattern/runnable-node@1)
+  and gate_sdk_contract_is_available (l9.pattern/semantic-core-gate-adapter@1) are
+  unmet. Owner: Quantum-L9/.github.'
+- 'product-topology: Precondition capability_identity_is_registered (l9.pattern/semantic-core-gate-adapter@1)
+  is unmet: the global capability catalog admits no capability (capabilities.yaml
+  catalog_status.admitted_capability_count: 0). Registration follows capabilities.yaml
+  catalog_registration_contract. Owner: Quantum-L9/.github.'
 - resolved_manifest_gate:capability_closure_resolved
 - resolved_manifest_gate:product_topology_exact_binding_current
 - resolved_manifest_gate:required_adapters_resolved

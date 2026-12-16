@@ -48,7 +48,7 @@ Owner: **S** spec, **C** compiler, **F** Foundation, **F+C** both.
 | F-02 | C | `resolved_manifest_gate` reports booleans only. No schema violation, binding sub-check, unresolved port or capability is named, so diagnosis needed the engine's internal `schema_violations` and resolver functions. | this report's diagnosis |
 | F-03 | F+C | Port and capability contracts resolve only through target-owned sources (`port_binding_list.resolution`: "the product declared contract authority"). Foundation never defines how a product declares an external contract authority, and the compiler indexes only files inside the target root. The planners' contracts are admitted Foundation schemas (`l9.schema/strategic-planning-episode@1` and others, present at the pin), so their ports can never resolve. Counterfactual: with those ids resolvable, both planners' ports resolve. | resolver re-run in this report's diagnosis |
 | F-04 | C | The compiler requires `provenance.current_revision` in all three roots (gates `self_host_current_root_revisions_resolved`, `product_topology_exact_binding_current`, `source_product_topology_valid`). `product_topology.schema.yaml` `provenance` declares only `authority_ref`, `source_revision`, `source_refs` and `predecessor_topology_ref`. The specs are left without the field, `revision_ref` stays null, and these gates fail on a requirement Foundation does not make. | schema line 427 |
-| F-05 | F, C | `capability_binding_list`, `capability_requirement_list` and `unknown_list` are used by `product_topology.schema.yaml` and defined nowhere in Foundation (F). The compiler fills the hole with its own shapes: it requires `capability_ref` and `contract_refs` on provided capabilities (`capability_closure_resolved`) and a list of mappings for `requires` (C). The specs keep their own capability entries unchanged. | revised build |
+| F-05 | C | Foundation defines the capability entry in `capabilities.yaml` `capability_entry_contract`: `id, semantic_owner, semantic_scope, purpose, effect_class, requires, authorization_requirements`. The compiler instead requires `capability_ref` and `contract_refs` (`capability_closure_resolved`), which are not Foundation names. The planners' entries already follow Foundation; learning-foundry's did not (pass 2). Foundation leaves `capability_requirement_list` and `unknown_list` item shapes undefined. (Corrected in pass 2: this row first said the capability entry shape was undefined.) | `capabilities.yaml` |
 | F-06 | F (and C) | Every WorkflowSpec examined uses `consumes`/`produces`/`block_conditions` passes instead of the calculus step primitive `id, operation, preconditions, inputs, outputs`. That covers all six packs, the engine's own self-host roots and COG v0.7. The schema never binds `passes` or `transitions` to the calculus primitives, and the compiler checks neither, so the primitive is unenforced everywhere. | step vocabulary table, below |
 | F-07 | S | `workflow.calculus_ref` is blank (learning-foundry, both planners, template) or names the unadmitted `l9.workflow-calculus/v1` (semantic-compiler). The only admitted calculus is `l9.workflow-calculus/global@1`. | revised |
 | F-08 | S | `admission.subject: exact_product_revision` is not admitted. `authority_model.yaml` `l9.authority/product-admission` lists only `exact_product_topology` and `exact_product_release`. It originates in **canonical-node-template** and propagated to learning-foundry, both planners and both compiler packs. The engine's live roots already use `exact_product_topology`. | revised |
@@ -86,6 +86,64 @@ Each spec's passes against the calculus step primitive.
 - **Not applied:** the F-01 ordinal workaround.
 - **Left as is:** the planners' null repository identity, which is a real open decision.
 - **Loss check:** edits are block-scoped and untouched blocks keep their bytes. A leaf-by-leaf comparison shows the only value removed outside the Unknowns is `exact_product_revision` (F-08).
+
+## Pass 2: Unknowns re-homed into Foundation semantics
+
+All 40 open material Unknowns were checked against `Quantum-L9/.github@a30491ef` (latest admitted, v3.60.0). The files used are identical at the compiler pin `88f6f96c`. Most were not open product meaning. Each went one of three ways:
+- Into a field Foundation already defines.
+- Into a state Foundation already names.
+- Into an obligation Foundation assigns to release, runtime admission or per-run input.
+
+Those were moved verbatim to `unknowns.non_material`. The reason and its Foundation coordinate are in `CHANGES.json` (`pass_2`).
+
+| Pack | Material before | Material after | Re-homed |
+|---|---|---|---|
+| learning-foundry | 14 | 7 | 11 |
+| strategic-planner | 13 | 2 | 13 |
+| strategic-meta-planner | 13 | 2 | 13 |
+
+Re-homed by class, each with its Foundation coordinate:
+- **Runtime identity:** runtime, constellation, actor and surface identity are resolved at runtime into the identity assertion, and the schema says not to author them (`product_topology.schema.yaml` semantic rule `dynamic_identity_is_resolved_into_identity_assertion_not_authored_as_static_session_fact`; `identity_model.yaml` `dynamic: true`).
+- **Release:** release identity, revision and release conformance belong to `l9.contract/product-release@1`, because ProductTopology is release-independent.
+- **Admission:** "not admitted" is lifecycle state `candidate`. Node runtime admission is the `runtime_admission` chain in `product_kinds.yaml`.
+- **Per-run inputs:** grants and digests follow `workflow_calculus.yaml` `missing_required_input_remains_blocking_or_unknown_per_workflow_contract`.
+- **Authorization:** invocation authorization is the capability state `authorized` from the governing authority.
+- **Plan revision:** the admission protocol is defined by `strategic_plan_revision_candidate.schema.yaml` and the authority-candidate-admission pattern. Outcome evidence is `outcome_evidence_refs` under `l9.contract/evidence-and-receipt@1`.
+
+Fields set from Foundation:
+- `admission.kind_specific_requirements`: the node kind's `requires` names appended.
+- `build.compilation_profile_ref: l9.compilation/product-build@1`.
+- `distribution.release_contract_refs: [l9.contract/product-release@1]`.
+- RepositorySpec `identity.class: l9.repository-class/l9@1`, the only admitted class. The planners' `product-source-repository` is not admitted.
+- `provenance.product_topology_digest`: the raw-byte digest.
+
+learning-foundry only:
+- `identity.dimensions.product.identity_ref`, reused from `product.id`.
+- Capability `id`, `semantic_owner` and `semantic_scope`, reused from the spec.
+
+Defects fixed in the planners:
+- `effects.effect_classes` now equals the capability's `effect_class`.
+- Identity and authority contracts were removed from `transport_contract_refs`; both stay in `requirements.contract_refs`.
+- strategic-planner's negative `consequential_operations` entry was removed.
+- strategic-meta-planner gained `l9.contract/evidence-and-receipt@1`.
+
+Still material, with owner:
+
+| Unknown | Packs | Owner |
+|---|---|---|
+| No admitted health, readiness or Gate transport contract (0 of 32 in `contracts.yaml`). Preconditions `health_contract_exists` and `gate_sdk_contract_is_available` are unmet. | all three | Quantum-L9/.github |
+| `capability_identity_is_registered` unmet; the capability catalog admits 0 capabilities | all three | Quantum-L9/.github |
+| `l9.schema-definition/v1` interpreter referenced but undefined; no validation binding admitted | learning-foundry | Quantum-L9/.github |
+| Request/result schema and evaluator extension contract unauthored | learning-foundry | product |
+| Outbound ports inference, evaluation, simulation have no contract | learning-foundry | product |
+| Capability `effect_class`, `requires`, `authorization_requirements` not authored | learning-foundry | product |
+| Durable job/State binding; no admitted State capability | learning-foundry | product with Quantum-L9/.github |
+
+Compile at the pin is unchanged: both planners at 18/25, learning-foundry diagnostic at 16/25. The planners' `unresolved_hard_semantic_gaps_empty` now fails only on the two Foundation gaps. Their other five failing gates are the compiler requirements in F-03, F-04 and F-05.
+
+Not resolved by Foundation, and needing your decision:
+- The planners' repository name. `canonical_repository` is optional and the compiler may not invent it; it now sits in `non_material`.
+- Registry admission of all three repositories and products.
 
 ## Not run
 

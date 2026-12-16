@@ -420,12 +420,12 @@ provenance:
   source_digest: null
 unknowns:
   material:
-  - Actual consumer-authorized evaluation profile and source-use grant absent.
-  - No live Node Gate/State integration, identity assertion or capability admission evidence.
-  - No locked model/benchmark/simulator/source digests for first run yet.
   - Independent validator mapping from L9 schema-definition/v1 to concrete instance checker must be proven.
   non_material:
   - First experiment can run source-only and deterministic replay without a model, simulator or GPU.
+  - Actual consumer-authorized evaluation profile and source-use grant absent.
+  - No live Node Gate/State integration, identity assertion or capability admission evidence.
+  - No locked model/benchmark/simulator/source digests for first run yet.
   policy:
     material_unknowns_block_admission: true
     unknowns_must_not_be_inferred: true
