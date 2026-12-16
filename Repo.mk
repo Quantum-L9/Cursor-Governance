@@ -326,3 +326,5 @@ repo-test-fast: venv ## Run the bounded pull-request test selection (literal pat
 # additive_only: MAKE_FRAGMENTS above is not rewritten.
 # ---------------------------------------------------------------------------
 include ops/make/command-center.mk
+# Command center acceptance suite (ADR-0058) joins the pull-request fast path.
+REPO_TEST_FAST_PATHS += tests/ops/command_center
