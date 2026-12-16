@@ -1,0 +1,516 @@
+schema: l9.product-topology/v1
+product:
+  id: l9.product/learning-foundry@1
+  kind: node
+  archetype_ref: l9.node-archetype/worker@1
+  name: L9 Learning Foundry
+  versioning_family: learning-foundry
+  status: candidate
+identity:
+  semantic_owner: Quantum-L9/l9-learning-foundry
+  semantic_scope: domain_agnostic_learning_experiment_and_evaluated_artifact_production
+  canonical_repository: Quantum-L9/l9-learning-foundry
+  dimensions:
+    product:
+      identity_ref: l9.product/learning-foundry@1
+    release:
+      identity_ref: null
+    runtime:
+      identity_ref: null
+    constellation:
+      identity_ref: null
+    actor:
+      identity_ref: null
+    surface:
+      identity_ref: null
+  resolution:
+    contract_ref: l9.contract/identity-resolution@1
+    assertion_schema_ref: l9.schema/identity-assertion@1
+    unknown_policy: fail_closed
+    evidence_source_refs: []
+  identity_contract_refs:
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+  predecessor_refs: []
+purpose:
+  statement: Run bounded, reproducible and independently checked learning experiments from authorized, domain-owned
+    evidence; produce derived datasets, counterexamples, evaluated hypotheses and candidate improvements for domain
+    owners.
+  primary_responsibility: Produce evidence-bearing learning artifacts without acquiring domain correctness, approval,
+    strategy, or model-deployment authority.
+  capability_refs:
+  - l9.learning-foundry/generate@candidate
+  - l9.learning-foundry/challenge@candidate
+  - l9.learning-foundry/evaluate@candidate
+  - l9.learning-foundry/curate@candidate
+  objectives:
+  - Reuse research-to-learning mechanics across independent L9 domains without copying their semantics.
+  - Support source-grounded exercises, simulation/backtesting when applicable, held-out evaluation and candidate
+    comparison.
+  - Minimize model cost via deterministic tools first, cheap candidate generators and selectively stronger reviewers.
+  - Return independently testable improvement candidates to the original consumer owner.
+  non_goals:
+  - Own any domain evaluator or domain objective.
+  - Admit or mutate Strategy, production policies, prompts, model releases or procedures.
+  - Act as a global Meta-Planner or learning approval authority.
+  - Serve as an authoritative truth, evidence, memory, Gate, State or deployment system.
+  - Require fine-tuning, simulations, GPUs, Graphiti or live Gate for the first offline experiment.
+boundary:
+  owns:
+  - experiment-local process and bounded orchestration
+  - non-authoritative scenario/counterexample generation
+  - experiment-owned simulator fixtures and orchestration of provided evaluators
+  - candidate curation under supplied external evaluation criteria
+  - derived dataset versions, experiment comparisons and replay evidence
+  does_not_own:
+  - domain truth, source rights, evaluation criteria or model/prompt correctness policy
+  - consumer authorization, deployment, production promotion or rollback
+  - global L9 semantics, identity, ProductKind or product admission
+  - cross-node routing, packet/authentication law, canonical Memory/State
+  - strategic planning authority or strategic metacognition ownership
+  authority_boundary_refs:
+  - l9.contract/authority-boundary@1
+  - l9.contract/admission-and-promotion@1
+  semantic_boundary_refs:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/semantic-ownership@1
+requirements:
+  invariant_refs:
+  - L9-AUTH-001
+  - L9-OWNER-001
+  - L9-PROMOTION-001
+  - L9-PROV-001
+  - L9-UNKNOWN-001
+  - L9-DERIVED-001
+  - L9-CORRECTNESS-001
+  - L9-EVIDENCE-001
+  contract_refs:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/hard-constraint@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+  - l9.contract/validation-and-correctness@1
+  - l9.contract/derived-artifact@1
+  - l9.contract/evidence-and-receipt@1
+  - l9.contract/unknown-and-degradation@1
+  - l9.contract/capability-state@1
+  - l9.contract/admission-and-promotion@1
+  hard_constraints:
+  - Every experiment must bind source identity/revision/digests, source-use rights, requester authorization, fixed
+    evaluation criteria, implementation and model identities.
+  - Domain correctness must be independently established by the domain owner or its authorized verifier, never
+    by the Foundry generator or a self-grading model.
+  - Training/benchmark separation is mandatory; reject corpus leakage, source provenance loss and unverified candidate-to-gold
+    promotion.
+  - Consumer-to-consumer transport and future node-originated work must be Gate-routed through the admitted SDK.
+  - No cross-tenant/cross-domain experience re-use without independently demonstrated permission, scope and data
+    minimization.
+  - Artifact replay must verify captured output digests; fresh inference attempts are distinct even with identical
+    prompts.
+  - Absent runtime identity, conformance, Gate enrollment or consumer authorization blocks remote invocation,
+    not draft authoring.
+  operational_requirements:
+  - Bound jobs by explicit request identity, budget, deadline, stage checkpoints and stable idempotency key.
+  - Persist immutable source and model-response evidence; support resume, quarantine and re-evaluation.
+  - A bounded asynchronous worker may acknowledge a job promptly while retaining durable job references; job semantics
+    must use an admitted State/coordination seam.
+  - Support offline paper-to-experiment bootstrap without a deployed node; production Node participation is separate.
+capabilities:
+  provides:
+  - ref: l9.learning-foundry/generate@candidate
+    purpose: Source-grounded candidate exercise and counterexample production; explicitly provisional.
+    id: l9.learning-foundry/generate@candidate
+    semantic_owner: Quantum-L9/l9-learning-foundry
+    semantic_scope: domain_agnostic_learning_experiment_and_evaluated_artifact_production
+  - ref: l9.learning-foundry/challenge@candidate
+    purpose: Adversarial case generation and independently checkable failure probes.
+    id: l9.learning-foundry/challenge@candidate
+    semantic_owner: Quantum-L9/l9-learning-foundry
+    semantic_scope: domain_agnostic_learning_experiment_and_evaluated_artifact_production
+  - ref: l9.learning-foundry/evaluate@candidate
+    purpose: Execute supplied domain evaluation/simulation profile and compare qualified candidates to baseline.
+    id: l9.learning-foundry/evaluate@candidate
+    semantic_owner: Quantum-L9/l9-learning-foundry
+    semantic_scope: domain_agnostic_learning_experiment_and_evaluated_artifact_production
+  - ref: l9.learning-foundry/curate@candidate
+    purpose: Assemble reviewable dataset and improvement candidates with immutable provenance and quarantine.
+    id: l9.learning-foundry/curate@candidate
+    semantic_owner: Quantum-L9/l9-learning-foundry
+    semantic_scope: domain_agnostic_learning_experiment_and_evaluated_artifact_production
+  requires:
+  - admitted Gate/SDK transport and independent runtime for Node participation
+  - authorized source/evidence access with rights, tenant boundaries and exact subject refs
+  - consumer-owned evaluation criteria and independently verifiable scorer or review authority
+  - immutable artifact persistence and reproducible experiment inputs
+  optional:
+  - paper/PDF conversion tool
+  - local or hosted model inference provider
+  - domain-specific simulation tool
+  - approved GPU training executor
+  - governed memory projection
+  degraded_without:
+  - 'No model provider: deterministic replay and validator-only studies remain available.'
+  - 'No simulation profile: perform non-simulation tasks; cannot claim counterfactual simulation evidence.'
+  - 'No live Gate/State: isolated offline/local research mode only; no Node routability.'
+  forbidden:
+  - global-learning-admission
+  - strategy-mutation
+  - model-release-promotion
+  - domain-evaluator-authority
+consumption:
+  model: remote_invocation
+  public_entry_modes:
+  - Gate-routed bounded job request (future admitted runtime)
+  - offline command invocation for experimental qualification, not canonical Node consumption
+  invocation_contract_refs: []
+  consumer_requirements:
+  - Admitted caller identity/authorization and source-use permission
+  - Domain-owned evaluation profile and exact baseline/candidate coordinates
+  - Budget and data handling/retention scope supplied in request
+  forbidden_consumption_modes:
+  - direct peer calls to worker endpoint
+  - peer import of Node implementation as canonical integration
+  - automatic adoption of foundry outputs as domain policy or approved training data
+deployment:
+  model: independent_runtime
+  deployment_unit: independently deployed bounded learning worker (candidate; no deployed instance)
+  runtime_boundary: Gate SDK worker entrypoint and experiment-local executor; external GPU processes optional
+    providers
+  scaling_boundary: bounded per-job concurrency and isolated tenant/job workers; GPU costs separately capped
+  failure_boundary: one job/tenant must fail without mutating other runs or accepted artifacts
+  upgrade_boundary: immutable product release, pinned tool/model/environment identities, independently admitted
+    runtime
+  artifact_forms:
+  - OCI image candidate
+  - Python wheel/source package candidate
+  - immutable experiment evidence stored out of Git
+  deployment_constraints:
+  - Node cannot be remotely invoked before identity, admission, health/readiness and Gate registration are proven.
+  - No always-on GPU, Kubernetes or permanent model cluster required.
+  - Training jobs shall not change serving/model identity without consumer-owned promotion.
+architecture:
+  required_pattern_refs:
+  - l9.pattern/semantic-core-gate-adapter@1
+  - l9.pattern/runnable-node@1
+  - l9.pattern/authority-candidate-admission@1
+  optional_pattern_refs:
+  - l9.pattern/semantic-core-provider-adapter@1
+  - l9.pattern/provider-neutral-persistence@1
+  - l9.pattern/fixture-backed-conformance@1
+  forbidden_pattern_refs: []
+  structural_constraints:
+  - One bounded worker capability; caller/domain remains responsible for cross-node workflow composition.
+  - Core experiment semantics are provider-neutral; Gate SDK is the sole Node transport adapter.
+  - Source ingest, generation, simulation, validation, curation and output manifests share one resumable pipeline
+    runner.
+  - External simulators and scorers are selected by exact consumer-controlled profile; no executable arbitrary
+    untrusted code.
+  - No central mega-learning graph or transitive authority inheritance from repeated patterns.
+contracts:
+  public:
+  - l9.learning-foundry/experiment-request@candidate
+  - l9.learning-foundry/experiment-result@candidate
+  consumed:
+  - l9.contract/product-topology@1
+  - l9.contract/derived-artifact@1
+  - l9.contract/validation-and-correctness@1
+  - l9.contract/evidence-and-receipt@1
+  - l9.contract/admission-and-promotion@1
+  produced:
+  - l9.learning-foundry/experiment-evidence@candidate
+  required:
+  - l9.contract/authority-boundary@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/capability-state@1
+  - l9.contract/identity-resolution@1
+  schemas: []
+interfaces:
+  actions:
+  - action: learning.experiment
+    semantics: Request one bounded, asynchronous experiment; response carries job identity, not a successful dataset.
+  - action: learning.result
+    semantics: Read immutable job progress/result references subject to owner authorization.
+  - action: learning.replay
+    semantics: Revalidate captured exact artifacts without fresh model calls.
+  forbidden_actions:
+  - learning.promote
+  - strategy.revise
+  - policy.apply
+  - model.deploy
+  - peer.route
+ports:
+  inbound:
+  - name: experiment_request
+    purpose: Authorized references to source evidence, intended outputs, evaluation criteria and budgets
+    port_ref: l9.learning-foundry.port/experiment_request
+    contract_refs:
+    - l9.learning-foundry/experiment-request@candidate
+  - name: artifact_lookup
+    purpose: Read-only status/result of previously admitted job
+    port_ref: l9.learning-foundry.port/artifact_lookup
+    contract_refs:
+    - l9.learning-foundry/experiment-result@candidate
+  outbound:
+  - name: artifact_store
+    purpose: Append-only experiment-local evidence/results
+    port_ref: l9.learning-foundry.port/artifact_store
+    contract_refs:
+    - l9.learning-foundry/experiment-evidence@candidate
+  - name: inference
+    purpose: Cheap generation or strong reviewer via configured provider
+    port_ref: l9.learning-foundry.port/inference
+  - name: evaluation
+    purpose: Invoke domain-supplied independent correctness scorer
+    port_ref: l9.learning-foundry.port/evaluation
+  - name: simulation
+    purpose: Run declared controlled future environment when present
+    port_ref: l9.learning-foundry.port/simulation
+adapters:
+  inbound:
+  - name: gate_sdk_worker
+    purpose: Use admitted Gate_SDK Node runtime; no private packet code.
+    adapter_ref: l9.learning-foundry.adapter/gate_sdk_worker
+    realizes_port: l9.learning-foundry.port/experiment_request
+    port_ref: l9.learning-foundry.port/artifact_lookup
+  outbound:
+  - name: model_provider
+    purpose: One compatible model client selected by pinned explicit binding.
+    adapter_ref: l9.learning-foundry.adapter/model_provider
+    realizes_port: l9.learning-foundry.port/inference
+  - name: content_store
+    purpose: Immutable local or S3-compatible evidence.
+    adapter_ref: l9.learning-foundry.adapter/content_store
+    realizes_port: l9.learning-foundry.port/artifact_store
+  - name: evaluation_and_simulation
+    purpose: Direct Python library or bounded pre-authorized provider.
+    adapter_ref: l9.learning-foundry.adapter/evaluation_and_simulation
+    realizes_port: l9.learning-foundry.port/evaluation
+    port_ref: l9.learning-foundry.port/simulation
+relationships:
+  products:
+  - ref: Quantum-L9/.github
+    relation: read_only_canonical_semantic_consumer
+  - ref: Quantum-L9/Gate_SDK
+    relation: transport_sdk_consumer_after_node_admission
+  - ref: Quantum-L9/l9-graphiti-memory
+    relation: optional_governed_evidence_consumer_not_authority
+  - ref: Quantum-L9/l9-deploy
+    relation: future_deployment_control_plane_not_domain_dependency
+  forbidden_relationships:
+  - ref: any_domain_consumer
+    relation: learning_candidate_directly_mutates_consumer_policy_or_truth
+bindings:
+  provider_bindings: []
+providers:
+  allowed:
+  - Any explicitly selected, licensed and interface-qualified inference, document extraction, simulation and artifact
+    provider.
+  prohibited:
+  - Unreviewed model output as sole final evaluator
+  - Providers without appropriate data-use authorization
+  provider_independence_required: true
+technology:
+  hard_constraints:
+  - No hidden inference credentials in reproducible, deterministic replay path.
+  - Untrusted PDF/model outputs never execute as software.
+  - No mandatory simulator or fine-tuning library for generation/evaluation core.
+  preferences:
+  - Python 3 / uv / typed API
+  - Gate_SDK at future Node boundary
+  - Docling for PDF extraction
+  - EMA Workbench for simulation profiles
+  - Inspect AI for model evaluations
+  - OpenAI-compatible model adapter for inexpensive generator and stronger reviewer
+  - S3-compatible content-addressed artifact storage; optional TRL/PEFT training later
+state:
+  owns_authoritative_state: false
+  cache_authority: none
+  state_semantic_refs: []
+  persistence_ports:
+  - immutable-experiment-artifact-reference
+runtime:
+  participation_model: candidate_Node_Gate_routed_after_admission
+  process_model: asynchronous_bounded_worker
+  concurrency_model: bounded_by_tenant_and_experiment_budget
+  resource_model: CPU_first_GPU_optional
+  health_contract_refs: []
+  readiness_contract_refs: []
+communication:
+  constellation_boundary_required: true
+  transport_contract_refs: []
+  routing_authority_ref: null
+  forbidden_paths:
+  - direct-node-to-peer dispatch
+  - peer-address configuration
+  - application-authored TransportPacket authority
+security:
+  authentication_contract_refs:
+  - l9.contract/identity-resolution@1
+  authorization_contract_refs:
+  - l9.contract/authority-boundary@1
+  - l9.contract/admission-and-promotion@1
+  trust_source_refs: []
+  credential_scope:
+  - inbound job actor/tenant scoped
+  - outbound model provider scoped
+  - artifact access scoped
+  isolation_requirement_refs: []
+configuration:
+  namespaces:
+  - experiment
+  - runtime
+  - provider
+  - security
+  forbidden:
+  - ambient latest model alias as verified model identity
+  - unverified source license
+  - implicit provider preference
+  - cross-tenant dataset reuse default
+effects:
+  effect_classes: []
+  consequential_operations:
+  - materialize new experiment artifacts
+  - incur capped provider/compute spend
+  - submit non-authoritative improvement candidate
+  idempotency_contract_refs: []
+receipts:
+  emits:
+  - ref: l9.learning-foundry/experiment-evidence@candidate
+    claim: Only observed stage results, exact inputs/outputs and evaluations; no promotion authority.
+  consumes: []
+  canonicalization_ref: l9.receipt-canonicalization/v1
+failure:
+  taxonomy_refs: []
+  fail_closed_conditions:
+  - missing/ambiguous caller identity, authorization, data rights or tenant scope
+  - unresolved evaluator authority, required evaluation result or material source claim
+  - source/model/schema digest mismatch or hidden holdout exposure
+  - budget exhaustion, deadline breach or unauthorized consequential effect
+  - unqualified simulator claiming observed real-world truth
+  degradable_conditions:
+  - 'unavailable optional GPU trainer: emit evaluated examples only'
+  - 'unavailable optional simulator: perform non-simulation tasks only'
+  unknown_outcome_rules:
+  - Unknown is not pass, zero, false, success or implicit permission.
+  - Fresh model timeout is uncertain execution; stable logical idempotency must guard retries.
+recovery:
+  restart_semantics:
+  - Recover from immutable stage evidence and stable job identity.
+  replay_semantics:
+  - Exact artifact replay validates captured bytes/hashes; fresh model calls create successor attempts.
+  - Unchanged verified stages may be reused; stale or materially changed inputs invalidate reuse.
+  compensation_semantics:
+  - No destructive rollback of immutable accepted artifacts; withdrawn rights trigger exclusion and qualified
+    deletion/retention action.
+observability:
+  capability_metrics:
+  - valid/invalid generated candidates
+  - independently accepted examples
+  - evaluation coverage
+  - held-out performance delta
+  - cross-domain reuse qualification
+  provider_metrics:
+  - model calls and tokens
+  - compute expense
+  - latency
+  - retry/rejection rate
+  correlation_identity_refs: []
+governance:
+  profile_refs: []
+  profile_selection_contract_refs: []
+  rules:
+  - Producer and reviewer verdicts are evidence, not admission.
+  - Human/source owner must authorize training and re-use; downstream consumer owns change authorization.
+  - Cross-domain portability is hypothesis until independently verified by each receiving domain.
+  - Model weights are not a semantic authority source.
+admission:
+  subject: exact_product_topology
+  authority_ref: l9.authority/product-admission
+  requirements:
+  - valid ProductTopology
+  - exact source revision
+  kind_specific_requirements:
+  - 'Node ProductKind: runtime identity, independent health/readiness, Gate participation and worker capability
+    proof.'
+  - Prove source and evaluator rights, immutable artifact lineage and separate consumer adoption boundary.
+  - independent_runtime_identity
+  - independent_health_and_readiness
+  - canonical_constellation_communication
+  - gate_routed_inter_product_work
+  - runtime_admission
+  - actor_identity_when_consequential_authorship_exists
+  - surface_identity_when_multiple_execution_surfaces_exist
+  evidence_requirement_refs: []
+  decision_ref: null
+lifecycle:
+  family_ref: product_topology
+  applicable_state_refs: []
+conformance:
+  profile_refs: []
+  required_classes:
+  - core
+  - capability
+  - runtime
+  negative_proof_refs:
+  - reject_missing_rights
+  - reject_wrong_tenant
+  - reject_invalid_evaluator
+  - reject_self_promotion
+  - reject_direct_peer_dispatch
+  - reject_replay_drift
+  - reject_leaked_holdout
+  - reject_unresolved_unknown
+  final_conformance_required: true
+compatibility:
+  semantic_compatibility_refs: []
+  provider_compatibility_refs: []
+distribution:
+  artifact_forms:
+  - wheel_or_OCI_when_qualified
+  release_contract_refs:
+  - l9.contract/product-release@1
+build:
+  compilation_profile_ref: l9.compilation/product-build@1
+  source_owned_surfaces:
+  - ProductTopology
+provenance:
+  authority_ref: Quantum-L9/l9-learning-foundry
+  source_revision: null
+  source_refs:
+  - https://github.com/Quantum-L9/.github/tree/1f42b33249310d59a270c05f30cbc75d663185e6/semantics
+  - supplied:product-topology(9).yaml
+  - supplied:README(20261009-230505).md
+unknowns:
+  material:
+  - Node capability request/result schema and domain evaluator extension contract are not yet admitted.
+  - 'Outbound ports inference, evaluation and simulation declare no port contract: contracts lists none for them,
+    and port_binding_list requires contract_refs. Owner: Quantum-L9/l9-learning-foundry. Do not borrow a provider
+    API as the contract.'
+  - 'No admitted health, readiness or Gate transport contract: none of the 32 contracts in Quantum-L9/.github semantics/contracts.yaml
+    (a30491ef) covers them, so runtime.health_contract_refs, runtime.readiness_contract_refs and communication.transport_contract_refs
+    cannot be bound, and the node patterns'' preconditions health_contract_exists (l9.pattern/runnable-node@1) and
+    gate_sdk_contract_is_available (l9.pattern/semantic-core-gate-adapter@1) are unmet. Owner: Quantum-L9/.github.'
+  - 'Precondition capability_identity_is_registered (l9.pattern/semantic-core-gate-adapter@1) is unmet: the global
+    capability catalog admits no capability (capabilities.yaml catalog_status.admitted_capability_count: 0). Registration
+    follows capabilities.yaml catalog_registration_contract. Owner: Quantum-L9/.github.'
+  - 'Durable job claim/state binding: no admitted State capability (capabilities.yaml admitted_capability_count:
+    0) and the product declares the dependency only as prose (capabilities.requires). Owner: Quantum-L9/l9-learning-foundry
+    with Quantum-L9/.github.'
+  - 'capabilities.provides[] lacks effect_class, requires and authorization_requirements, required by Quantum-L9/.github
+    capabilities.yaml capability_entry_contract. Owner: Quantum-L9/l9-learning-foundry.'
+  non_material:
+  - Inference provider, simulator, persistence mechanism, GPU and experimentation corpus remain selectable after
+    capability proofs.
+  - Product semantic-owner authority/registry identity and exact product identity assertion are not yet admitted.
+  - Proposed repository is unregistered; product/release/runtime/Constellation/actor/surface identities unresolved.
+  - Exact Gate and transport semantic coordinate, registration, admission, health/readiness profiles unbound.
+  - Admitted workflow calculus and workflow/repository authoring conformance surfaces unverified.
+  - Durable job claim/state consumer binding, final product release, and deployment authority unverified.
+  resolution_requirement_refs:
+  - l9.contract/identity-resolution@1
+  - l9.contract/admission-and-promotion@1
+  - l9.contract/validation-and-correctness@1
