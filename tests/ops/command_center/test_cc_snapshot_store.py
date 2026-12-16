@@ -358,3 +358,20 @@ def test_cc06_window_switch_drops_superseded_responses() -> None:
     assert "inflight.abort()" in body and "signal: controller.signal" in body
     assert "controller !== inflight || requested !== current.window" in body
     assert body.index("requested !== current.window") < body.index("current.payload = payload")
+
+
+def test_window_and_pointer_cannot_escape_the_store(tmp_path: Path) -> None:
+    """CodeQL py/path-injection on #2160: no caller string reaches a file path."""
+    refresh(tmp_path)
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.json"
+    for hostile in ("../x", "today/../../etc", "current-today", "", "TODAY"):
+        assert store.load_current(hostile, tmp_path) is None
+        assert store.history(hostile, tmp_path) == []
+    pointer_path = tmp_path / "current-today.json"
+    pointer = json.loads(pointer_path.read_text(encoding="utf-8"))
+    good = json.loads((tmp_path / pointer["snapshot"]).read_text(encoding="utf-8"))
+    outside.write_text(json.dumps(good), encoding="utf-8")
+    pointer_path.write_text(
+        json.dumps({**pointer, "snapshot": f"../{outside.name}"}), encoding="utf-8"
+    )
+    assert store.load_current("today", tmp_path) is None

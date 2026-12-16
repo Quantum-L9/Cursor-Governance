@@ -131,7 +131,7 @@ def publish(snapshot: dict[str, Any], root: Path | None = None) -> Path:
         "generated_at": snapshot["generated_at"],
         "window": window,
     }
-    _atomic_write(root / f"current-{window}.json", canonical(pointer))
+    _atomic_write(root / WINDOW_FILES[window][0], canonical(pointer))
     return target
 
 
@@ -159,12 +159,35 @@ def record_status(
     _atomic_write(path, canonical(status))
 
 
+# The only window names that may form a file name. A caller's string is mapped to
+# one of these constants and never interpolated into a path itself.
+WINDOW_FILES = {
+    "today": ("current-today.json", "-today-"),
+    "7d": ("current-7d.json", "-7d-"),
+    "30d": ("current-30d.json", "-30d-"),
+}
+
+
+def _contained(root: Path, relative: str) -> Path | None:
+    """Resolve a pointer's snapshot path, refusing anything outside ``root/snapshots``."""
+    snapshots = (root / "snapshots").resolve()
+    candidate = (root / relative).resolve()
+    return candidate if candidate.is_relative_to(snapshots) else None
+
+
 def load_current(window: str, root: Path | None = None) -> dict[str, Any] | None:
     """The last valid snapshot for ``window``, re-verified; ``None`` if there is none."""
     root = root or state_root()
+    names = WINDOW_FILES.get(window)
+    if names is None:
+        return None
+    pointer_name, _ = names
     try:
-        pointer = json.loads((root / f"current-{window}.json").read_text(encoding="utf-8"))
-        snapshot = json.loads((root / pointer["snapshot"]).read_text(encoding="utf-8"))
+        pointer = json.loads((root / pointer_name).read_text(encoding="utf-8"))
+        target = _contained(root, str(pointer["snapshot"]))
+        if target is None:
+            raise SnapshotError("pointer names a path outside the snapshot store")
+        snapshot = json.loads(target.read_text(encoding="utf-8"))
         validate(snapshot)
         if (
             pointer.get("digest") != snapshot["digest"]
@@ -172,7 +195,7 @@ def load_current(window: str, root: Path | None = None) -> dict[str, Any] | None
             or snapshot["window"]["kind"] != window
         ):
             raise SnapshotError("pointer does not match the snapshot it names")
-    except (OSError, json.JSONDecodeError, KeyError, SnapshotError):
+    except (OSError, json.JSONDecodeError, KeyError, TypeError, SnapshotError):
         return None
     return snapshot
 
@@ -210,8 +233,12 @@ def freshness(
 
 def history(window: str, root: Path | None = None) -> list[dict[str, Any]]:
     root = root or state_root()
+    names = WINDOW_FILES.get(window)
+    if names is None:
+        return []
+    _, infix = names
     rows = []
-    for path in sorted((root / "snapshots").glob(f"*-{window}-*.json")):
+    for path in sorted((root / "snapshots").glob(f"*{infix}*.json")):
         rows.append({"path": path.relative_to(root).as_posix(), "name": path.name})
     return rows
 
