@@ -1,0 +1,104 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/projection-bindings/strategic-metacognition.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: active
+#   version: 1.0.0
+#   updated: 2026-12-15
+# Same shape as governance/projection-bindings/strategic-planning-context.yaml and verified by the
+# same binding-parameterized adapter over the one shared consumer verifier.
+integration:
+  integration_id: L9.CG.META_PLANNER_MODE.STRATEGIC_METACOGNITION.001
+  version: 1.0.0
+  artifact_class: runtime_integration_binding
+  status: active
+  semantic_owner: governance/projection-bindings/strategic-metacognition.yaml
+purpose:
+  assertion: >-
+    Bind the Strategic Plan Metacognitive Reasoner role projection from Quantum-L9/.github into
+    meta-planner mode as a separate, explicitly loaded, read-only input: a bundle the canonical
+    compiler produced and this repository only verifies. Its declared consumer is
+    strategic_plan_metacognitive_reasoner, whose output is advisory analysis for the Plan Keeper;
+    reading it confers no Strategic Authority, no Plan mutation right and no right to modify
+    Planner episodes. It executes no selector, composes no payload, authors no schema, and never
+    substitutes another input when this one is unavailable.
+input:
+  name: strategic_metacognition
+  authority:
+    repository: Quantum-L9/.github
+    projection_profile_ref: l9.projection/strategic-metacognition@2
+    # Admitted in Quantum-L9/.github v3.35.0 (ADR-032, merged as #232, 1f034a9). The digest is
+    # identical at 1f034a9, at the bundle pin acbd296 and at .github main 56e0bb2.
+    projection_profile_digest: sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708
+    projection_profile_class: consumer
+    projection_profile_consumer: strategic_plan_metacognitive_reasoner
+    composition_profile_ref: l9.compose/strategic-metacognition@2
+    composition_profile_digest: sha256:cd46f3cae3c87dfd5f3d15072c957268de3fa6ecc324dc61000da7ccd653e09f
+    projection_payload_schema: l9.projection.strategic-metacognition/v2
+    composed_payload_schema: l9.composed-projection.strategic-metacognition/v2
+    expected_source_classes:
+      - invariants
+      - contracts
+      - authority_model
+      - strategic_cognition_model
+      - strategic_plan_model
+      - strategic_plan_metacognitive_analysis_schema
+  bundle:
+    path: generated/governance/strategic_metacognition
+    lock: bundle.lock.json
+    composed_view: composed.json
+  producer:
+    compiler: l9-semantic-compiler
+    driver: tools/authority/produce_projection_bundle.py
+    ci: .github/workflows/l9-projection-bundle-verify.yml
+    trusted_replay: .github/workflows/l9-projection-bundle-trusted-replay.yml
+    cg_produces: false
+  verifier: skills/l9-global-architect/scripts/verify_architecture_intelligence.py
+  shared_verifier: skills/l9-coding-agent/scripts/verify_canonical_binding.py
+admission:
+  resolved_independently_of: bundle.lock.json
+  resolver: skills/l9-coding-agent/scripts/verify_canonical_binding.py#resolve_admission
+  authority_main_ref: refs/remotes/origin/main
+  effect_when_absent: ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT); integration is never admission.
+  decisions:
+    - candidate_ref: l9.projection/strategic-metacognition@2
+      candidate_digest: sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708
+      decision: admit
+      admitted_revision: 1f034a9e0aa89c718fed306e96090ee7d51051ac
+      decided_at: "2026-11-08"
+      authority_ref: >-
+        Quantum-L9/.github ADR-032, admitted by the repository owner on 2026-11-08 in governed
+        session session_017xwbxvywoFfCNxygSZn22m (Quantum-L9/.github#232, Semantic Foundation
+        v3.35.0); bound for meta-planner mode by the owner's instruction of 2026-12-15 in governed
+        session session_013kCcgNrGzvoMvaKPqXJoLQ.
+    - candidate_ref: l9.compose/strategic-metacognition@2
+      candidate_digest: sha256:cd46f3cae3c87dfd5f3d15072c957268de3fa6ecc324dc61000da7ccd653e09f
+      decision: admit
+      admitted_revision: 1f034a9e0aa89c718fed306e96090ee7d51051ac
+      decided_at: "2026-11-08"
+      authority_ref: >-
+        Quantum-L9/.github ADR-032, admitted by the repository owner on 2026-11-08 in governed
+        session session_017xwbxvywoFfCNxygSZn22m (Quantum-L9/.github#232, Semantic Foundation
+        v3.35.0); bound for meta-planner mode by the owner's instruction of 2026-12-15 in governed
+        session session_013kCcgNrGzvoMvaKPqXJoLQ.
+load_condition:
+  when:
+    - meta_planner_mode_active
+  requires_all:
+    - verifier.status == ADMITTED_AND_CURRENT (mode admitted)
+  repository_presence_alone_loads: false
+  loads: the composed view only; each namespace is one source projection exactly as produced
+failure_behavior:
+  BUNDLE_VERIFIED: not admitted law; admitted mode reads nothing.
+  BLOCKED: proceed without this domain; a claim that depends on it is a typed Unknown.
+  REJECTED: no part of the bundle may be read; report the refusal reason.
+  STALE: the bundle must not be treated as current; regeneration belongs to the producer.
+  fallback:
+    partial_bundle: forbidden
+    model_reconstruction_from_memory_or_repository_reads: forbidden
+forbidden_duplication:
+  - selector_execution
+  - projection_or_composition_by_cursor_governance
+  - payload_schema_authoring_or_reinterpretation
