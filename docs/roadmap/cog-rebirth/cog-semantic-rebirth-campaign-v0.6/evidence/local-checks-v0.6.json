@@ -1,0 +1,15 @@
+{
+  "status": "PASS_LOCAL_STRUCTURE_ONLY",
+  "exact_predecessor_archive_verified": true,
+  "root_count": 3,
+  "predecessor_witnesses_unchanged": 29,
+  "additional_witness_specifications": 9,
+  "pass_count": 4,
+  "identity_kind_deployment_state_preserved": true,
+  "exact_topology_digest_binding": true,
+  "capability_contract_coordinate_consistency": true,
+  "mission_optional": true,
+  "native_compilation": "NOT_RUN",
+  "independent_conformance": "NOT_RUN",
+  "source_completeness": "partial"
+}
