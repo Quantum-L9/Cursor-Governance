@@ -112,6 +112,21 @@ link.
   `NOT_APPLICABLE`) with evidence. This is how the audit measures its own value.
 - No finding from diff size alone; no conclusion without evidence; severity by consequence.
 
+- Evidence-id lists are carried whole: a finding's origin, blocking basis, surface and
+  regression rows cite every record of the finding (deduplicated, in order), so origin and
+  surface may be proven by different records.
+
+## Lane-level fields
+
+| Field | Rule |
+|---|---|
+| `domain_dispositions` | Your adjudication of each audit domain over all of your PRs: `PASS`, `FAIL`, `NOT_APPLICABLE` or `UNKNOWN`, with a `basis` and evidence (required unless `UNKNOWN`; a `PASS` needs a CONFIRMED record). A domain no finding touches takes its status from these. It is `PASS`/`NOT_APPLICABLE` only when every frozen PR is covered by such a disposition; any `UNKNOWN`, or a PR no disposition covers, keeps it `UNKNOWN`, and `UNKNOWN` is never promoted. A finding in a domain always makes it `FAIL`; a `FAIL` disposition without one is refused. Omitting a domain leaves it `UNKNOWN` (`CHANGE_DISCIPLINE` excepted: the per-file scope dispositions assess it). |
+| `cross_pr` | A relationship between two or more audited PRs, or, with `external_pr` (`repository`, `number`, `head_sha`) and a stated `blocks_readiness`, a dependency of your PR(s) on a PR outside the frozen set, in any repository. The external form is reported as a dependency and a residual Unknown (`U-XPR-EXT-*`); it never becomes an audited subject or a `cross_pr_evidence_pack` relationship, and with `blocks_readiness: true` it withholds READY. A PR number outside the frozen set without `external_pr` is refused. |
+| `unknowns` | `what`, `blocks` (the conclusion it leaves open), `evidence_needed`, optional `prs` and `blocks_readiness`. |
+
+The parent's `judgment.json` `unknowns` items have the same shape, with `blocks_readiness`
+required, and its `merge_order` is empty for a single-PR audit (`judgment.schema.json`).
+
 ## Close-out
 
 Before writing, re-verify every retained finding against the exact head and drop what does not
