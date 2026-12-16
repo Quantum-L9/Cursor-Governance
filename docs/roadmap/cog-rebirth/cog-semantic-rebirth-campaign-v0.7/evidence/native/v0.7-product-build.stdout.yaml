@@ -1,0 +1,18 @@
+files:
+- <scratch>/v07-r1-build/product-topology.ir.yaml
+- <scratch>/v07-r1-build/repository-spec.ir.yaml
+- <scratch>/v07-r1-build/workflow-spec.ir.yaml
+- <scratch>/v07-r1-build/product-manifest.yaml
+resolved: false
+unresolved:
+- 'workflow-spec: U04P: Executable typing of owner-supplied satisfaction predicates.
+  Quantum-L9/.github semantics/requirement_model.yaml requirement_entry_contract lists
+  satisfaction_semantics untyped at 88f6f96c (engine pin) and 56e0bb25 (main), so
+  staged satisfaction cannot be given an executable representation. Owner: Quantum-L9/.github.
+  Cog must not author the typing.'
+- resolved_manifest_gate:repository_structure_realized
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty
+unresolved_detail:
+  repository_structure_realized:
+  - missing_root:src/
+  - missing_root:tests/

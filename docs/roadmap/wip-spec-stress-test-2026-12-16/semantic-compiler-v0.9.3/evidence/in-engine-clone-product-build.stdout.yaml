@@ -1,0 +1,17 @@
+files:
+- <scratch>/it/v093g-build/product-topology.ir.yaml
+- <scratch>/it/v093g-build/repository-spec.ir.yaml
+- <scratch>/it/v093g-build/workflow-spec.ir.yaml
+- <scratch>/it/v093g-build/product-manifest.yaml
+resolved: false
+unresolved:
+- resolved_manifest_gate:admission_authority_resolved
+- resolved_manifest_gate:conformance_profile_artifact_current
+- resolved_manifest_gate:conformance_profile_coordinate_bound
+- resolved_manifest_gate:repository_ledger_paths_resolved
+- resolved_manifest_gate:repository_structure_realized
+unresolved_detail:
+  repository_structure_realized:
+  - unprovenanced_root:contracts/
+  - unprovenanced_root:src/
+  - unprovenanced_root:tests/

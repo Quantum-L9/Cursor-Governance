@@ -1,0 +1,85 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "payload": {
+    "authority_separation": {
+      "invariant_ref": "L9-STRATEGY-001",
+      "resolution_ref": "authority_model.yaml#strategic_cognition_authority",
+      "strategic_plan_owner": "plan_keeper",
+      "strategic_plan_reasoning_analysis_owner": "strategic_plan_metacognitive_reasoner",
+      "teaching_relation": {
+        "authority_effect": "none",
+        "carries": "planning_cognition_lessons",
+        "from": "strategic_plan_metacognitive_reasoner",
+        "to": "plan_keeper"
+      }
+    },
+    "global_rules": {
+      "metacognition_is_advisory_to_strategic_authority": true,
+      "metacognitive_analysis_is_advisory_and_cannot_mutate_strategy": true,
+      "plan_revision_candidate_is_not_strategy_until_admitted_under_strategic_authority": true,
+      "planning_episode_is_non_authoritative_reasoning_record": true,
+      "projection_consumption_does_not_transfer_truth_source_ownership": true,
+      "reasoning_capability_does_not_confer_strategic_authority": true,
+      "semantic_compiler_remains_independent_of_reasoning_plane": true,
+      "strategic_cognition_does_not_own_runtime_execution": true,
+      "strategic_cognition_does_not_own_underlying_truth_sources": true,
+      "strategic_label_does_not_create_authority_or_ownership": true,
+      "strategic_roles_are_semantic_roles_not_actor_identities": true
+    },
+    "reasoning_artifacts": {
+      "strategic_plan_metacognitive_analysis": {
+        "authority_class": "derived",
+        "authority_effect": "none",
+        "definition": "An immutable advisory analysis of exact Plan Keeper reasoning episodes, Plan revisions, and outcome evidence that identifies findings, recurring reasoning patterns, and planning cognition lessons without deciding or modifying Strategy.",
+        "may_not": [
+          "modify_strategic_plan",
+          "become_strategic_authority",
+          "convert_lesson_into_strategic_decision"
+        ],
+        "output_authority": "advisory",
+        "owner_role": "strategic_plan_metacognitive_reasoner",
+        "producer_role": "strategic_plan_metacognitive_reasoner",
+        "schema_ref": "l9.schema/strategic-plan-metacognitive-analysis@1"
+      }
+    },
+    "roles": {
+      "strategic_plan_metacognitive_reasoner": {
+        "actor_identity_binding": "none",
+        "definition": "The reasoning role responsible for analyzing the reasoning processes that produce and revise the Strategic Plan.",
+        "may": [
+          "analyze_plan_keeper_reasoning_episodes",
+          "compare_planning_reasoning_expectations_outcomes_and_revisions",
+          "identify_recurring_planning_reasoning_strengths_and_failure_patterns",
+          "emit_strategic_plan_metacognitive_analysis",
+          "emit_planning_cognition_lessons_for_plan_keeper"
+        ],
+        "may_not": [
+          "modify_strategic_plan",
+          "supersede_plan_keeper",
+          "become_strategic_authority",
+          "grant_itself_strategic_authority",
+          "treat_metacognitive_analysis_as_strategic_decision",
+          "convert_metacognitive_conclusions_into_strategic_decisions"
+        ],
+        "output_authority": "advisory",
+        "output_consumer": "plan_keeper",
+        "owns": [
+          "strategic_plan_reasoning_analysis"
+        ],
+        "role_kind": "semantic_role",
+        "strategic_authority": false,
+        "subject": "reasoning_processes_that_produce_and_revise_the_strategic_plan",
+        "universal_metacognitive_authority": false
+      }
+    }
+  },
+  "projection_digest": "sha256:5bb56fd40509ee7fc323120ea4957c790db3a0c9ad0c4201ba1b43e91ff91d83",
+  "projection_profile_digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+  "projection_profile_ref": "l9.projection/strategic-metacognition@2",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:af540e9607915878b66cb7632fd3ca63f57f80707b1c605fc21536d06ec81a7d",
+  "source_ref": "l9.source/strategic-cognition-model@1"
+}

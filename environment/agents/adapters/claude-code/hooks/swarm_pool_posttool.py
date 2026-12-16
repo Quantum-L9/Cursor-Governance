@@ -9,7 +9,9 @@ leave the pool. ``ops/autonomy/swarm_role_gate.py`` reads the record to refuse s
 outside the pool and a second auditor.
 
 A ``list_sessions`` or ``get_session`` result also records, as ``swarm_child``, every
-session whose host-reported ``parent_session_id`` is the caller (#1446, CL8). That is the
+session whose host-reported ``parent_session_id`` is the caller (#1446, CL8): its local
+host id, or its own cross-session id ``session_<suffix>``, which is how the host names a
+parent (MC-G01). That is the
 host's own statement of who launched the session, so a CTO whose record missed a launch
 (a response the id was not read from, a launch before this hook, an archived child it now
 unarchives) recovers it, and a session it did not launch is never added: the parent comes
@@ -104,15 +106,23 @@ def _session_of(row: dict[str, Any]) -> str | None:
     return None
 
 
-def children_of(owner: str, response: Any) -> list[str]:
-    """Sessions the host reports with ``parent_session_id == owner``, in response order."""
+def children_of(owner: str, response: Any, aliases: tuple[str, ...] = ()) -> list[str]:
+    """Sessions the host reports as launched by the caller, in response order.
+
+    The caller is ``owner`` (the hook payload's ``session_id``, the host's local id) or one
+    of ``aliases``: the caller's own cross-session id (``session_<suffix>``), which is how
+    ``get_session`` and ``list_sessions`` name a parent. ``record`` takes aliases only from
+    this hook process's environment (``session_role.remote_session_id``), never from a tool
+    input or a response, so a foreign parent never matches (MC-G01).
+    """
+    selves = {owner, *(alias for alias in aliases if alias)}
     found: list[str] = []
     stack = [_decoded(response)]
     while stack:
         node = stack.pop(0)
         if isinstance(node, dict):
             member = _session_of(node)
-            if member and member != owner and node.get("parent_session_id") == owner:
+            if member and member not in selves and node.get("parent_session_id") in selves:
                 found.append(member)
             stack.extend(node.values())
         elif isinstance(node, list):
@@ -174,7 +184,8 @@ def record(event: dict[str, Any], roles: Any) -> str | None:
         roles.add_pool_member(owner, target, role)
         return f"restored {target} ({role})"
     if short in ("list_sessions", "get_session"):
-        children = children_of(owner, event.get("tool_response"))
+        own_remote = getattr(roles, "remote_session_id", lambda: "")()
+        children = children_of(owner, event.get("tool_response"), (own_remote,))
         if not children:
             return None
         pool = roles.read_pool(owner)

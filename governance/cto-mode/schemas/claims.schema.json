@@ -123,10 +123,34 @@
             "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
           },
           "state": {
-            "enum": ["pending", "answered", "superseded", "retracted"]
+            "enum": ["pending", "routed", "answered", "superseded", "retracted"]
           }
         }
       }
+    },
+    "pool": {
+      "description": "FP-2 item 7: mirror of the campaign's pool (agent, session, lane, state, PRs, queue), so a successor reads ownership from the remote record, not only from the sender's checkout.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["agent", "session", "state"],
+        "properties": {
+          "agent": { "type": "string", "minLength": 1 },
+          "session": { "type": "string", "minLength": 1 },
+          "lane": { "type": ["string", "null"] },
+          "state": { "type": "string", "minLength": 1 },
+          "prs": {
+            "type": "array",
+            "items": { "type": ["integer", "string"] }
+          },
+          "queue": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "obligations": {
+      "description": "FP-2 item 7: the campaign's outstanding obligations as the TRANSFER-PACKET states them (pending and routed decisions, unacknowledged sends, red PRs).",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
     },
     "verdicts": {
       "description": "Audit verdicts for this campaign's PRs, oldest first. A new head has no verdict until it is audited again; old verdicts stay as history.",

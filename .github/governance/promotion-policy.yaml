@@ -1,10 +1,24 @@
 {
   "schema": "l9.promotion-policy/v1",
+  "projection": true,
+  "core_revision": "afbaa1aab457683d71fa75f3dd9543b7eafaebed",
+  "source_path": ".github/actions/resolve-governance/defaults/promotion-policy.yaml",
+  "source_sha256": "ce4697d2aaad3e41426cdc8537d09def619a73121cdc1dd016e0fc8886a98fa9",
   "transitions": {
-    "disabled": ["shadow"],
-    "shadow": ["advisory", "disabled"],
-    "advisory": ["blocking", "shadow"],
-    "blocking": ["advisory"]
+    "disabled": [
+      "shadow"
+    ],
+    "shadow": [
+      "advisory",
+      "disabled"
+    ],
+    "advisory": [
+      "blocking",
+      "shadow"
+    ],
+    "blocking": [
+      "advisory"
+    ]
   },
   "requirements": {
     "minimum_observation_runs": 20,

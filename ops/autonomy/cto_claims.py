@@ -1379,6 +1379,8 @@ def put_decisions(
     create: bool = False,
     base: str = "main",
     now: Callable[[], str] = _now,
+    pool: Sequence[dict[str, Any]] | None = None,
+    obligations: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Replace the record's decisions with the ledger's, entry for entry.
 
@@ -1386,6 +1388,9 @@ def put_decisions(
     by ``session`` with an empty lane set, so the first decision of a campaign
     is mirrored before any lane is registered. A record owned by another
     session is still refused.
+
+    FP-2 item 7: ``pool`` and ``obligations``, when given, replace the record's
+    mirror of the campaign's pool and outstanding obligations in the same write.
     """
     entries = json.loads(json.dumps(list(decisions)))
     _validate_decisions(entries)
@@ -1395,6 +1400,17 @@ def put_decisions(
     else:
         issue, comment, doc = _own_doc(rest, repo, campaign, session)
     doc["decisions"] = entries
+    if pool is not None:
+        doc["pool"] = [
+            {
+                key: entry[key]
+                for key in ("agent", "session", "lane", "state", "prs", "queue")
+                if key in entry
+            }
+            for entry in json.loads(json.dumps(list(pool)))
+        ]
+    if obligations is not None:
+        doc["obligations"] = [str(line) for line in obligations if str(line).strip()]
     doc["updated_at"] = stamp
     comment_id = _write(rest, repo, issue, comment, doc)
     return _envelope(

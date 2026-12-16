@@ -1,5 +1,9 @@
 {
   "schema": "l9.quality-threshold-selection/v1",
+  "projection": true,
+  "core_revision": "afbaa1aab457683d71fa75f3dd9543b7eafaebed",
+  "source_path": ".github/actions/resolve-governance/defaults/quality-thresholds.yaml",
+  "source_sha256": "98826699763663b7128054577d09d54bcd3c9e0bcaa6e66561db0bc1f7228ac5",
   "profiles": {
     "pr_fast": {
       "sdk_policy": "semgrep-finding-policy.yaml"
@@ -17,5 +21,11 @@
       "sdk_policy": "semgrep-finding-policy.yaml"
     }
   },
-  "note": "Core selects an SDK policy file but never evaluates finding thresholds itself. sdk_policy is the bare semgrep-finding-policy.yaml filename, which the pinned resolver resolves under .github/governance before the SDK reads it; strict profiles reject a run whose findings that policy does not classify. The repo-local caller .github/workflows/l9-analysis.yml is retired (#732); analysis runs as the org-required 'Analyze (central Core)' check."
+  "overlay": {
+    "kind": "local_classification_binding",
+    "cannot_weaken": true,
+    "upstream_sdk_policy": "semgrep-policy.yaml",
+    "reason": "Core stages its bundled policy. This overlay names the local classification file that remains under .github/governance."
+  },
+  "note": "Projection of the pinned Core quality-thresholds default. Local sdk_policy names the repository classification file."
 }

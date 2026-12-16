@@ -1,0 +1,21 @@
+diagnostics:
+  missing:
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+  - None
+message: target-declared authoritative input is missing or escapes the target root
+status: refused
+typed_failure: l9.semantic-compiler.error/UNRESOLVED_REFERENCE

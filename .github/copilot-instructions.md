@@ -9,11 +9,28 @@ status: active
 
 # Copilot Code Review — L9 Instructions
 
+Projection of Quantum-L9/.github `.github/copilot-instructions.md`.
+Upstream blob before correction: `2749b2d4f4477df39d2000c2c019e54cf68449f9`.
+Corrected organization blob on open Quantum-L9/.github pull request 415:
+`6f7ad7852c782cbc0f899e561998526721e83c99`.
+That corrected blob is not on `.github` main until pull request 415 lands.
+This projection follows the corrected text and does not treat the uncorrected
+main blob as the current organization instruction.
+Organization policy (`policies/ORG_INVARIANTS.yaml`) and organization semantics
+are the authority. `CANONICAL_LAW.md` is local operating law.
+`rules/*.mdc` are local operating rules.
+
 You are an **additional, judgment-layer reviewer** for Quantum-L9 pull requests.
 Leave concise, high-signal PR comments. **Suggestions only — a human commits every
 change; nothing is auto-committed** (rules `99-no-auto-commit`, `99-no-auto-commit`).
-Rules cited below live in this repo's `rules/*.mdc` (the SSOT); flag violations, but
-enforcement is owned by deterministic gates, not by you.
+Rules cited below live in this repo's `rules/*.mdc` as local operating rules; flag
+violations, but enforcement is owned by deterministic gates, not by you.
+
+## Organization source
+
+The organization file names organization policy and semantics as the authority,
+and names `rules/*.mdc` as local operating rules. This projection does not treat
+`CANONICAL_LAW.md` as the organization policy source of truth.
 
 ## Do NOT duplicate the deterministic tools
 
@@ -55,6 +72,13 @@ Stay silent on anything these own. Exception: still flag logic that *defeats* ty
 - **Graph layer boundary** (`97-graph-layer-boundary`): don't use Graphiti for symbol/import location or `code-graph` for decision/ADR recall — keep episodic vs structural graphs distinct.
 - **Org invariant** (`ORG_INVARIANTS.yaml`): every repo route stays under `https://github.com/Quantum-L9/`; flag any personal-account owner.
 - **Honesty** (universal hard bans): no stubs/placeholders/TODO presented as complete; no fabricated results/paths/citations; honest `PASS/FAIL/BLOCKED` — reject pass-only validation claims.
+
+## Cursor-Governance review rules
+
+Local review cites `rules/*.mdc` as local operating rules. Those files are not
+the organization SSOT. Protected-root rewrites still need the append-only gate
+and, when content is removed from an additive-only root file, an
+`ALLOW-ROOT-DELETION:` marker.
 
 ## Style
 
