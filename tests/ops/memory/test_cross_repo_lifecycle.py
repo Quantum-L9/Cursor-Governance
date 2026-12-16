@@ -178,11 +178,12 @@ def _record_evidence(binding, *, test: str) -> None:
 def runtime(
     tmp_path: Path, request, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[MemoryControlPlaneClient, dict[str, str]]:
-    # The bound release (3.4.8) predates Memory ADR-111: its runtime holds only per-repository
-    # namespaces and refuses `quantum-l9` for governed candidates. The proof therefore asks for
-    # the per-repository namespace explicitly, the way an operator would; the resolver itself
-    # returns the organization namespace (tests/ops/memory/test_org_namespace.py). Drop this
-    # when the pin follows the ADR-111 release.
+    # Written against 3.4.8, which predates Memory ADR-111 (its runtime held only
+    # per-repository namespaces and refused `quantum-l9` for governed candidates). The proof
+    # asks for the per-repository namespace explicitly, the way an operator would; the resolver
+    # itself returns the organization namespace (tests/ops/memory/test_org_namespace.py). The
+    # pin is now the ADR-111 release 3.4.10; dropping this request is a separate change that
+    # the exact-head lifecycle proof must show green.
     monkeypatch.setenv("L9_MEMORY_NAMESPACE_REQUEST", "cursor-governance")
     env = {
         **os.environ,
