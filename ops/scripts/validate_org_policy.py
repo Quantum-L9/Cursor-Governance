@@ -459,11 +459,15 @@ def validate_consumer_source(source: Any, findings: list[Finding]) -> None:
                 f"{path}.signature_status",
             )
         )
-    if source_map.get("admission") is True:
+    # Only an absent admission or the literal boolean false is a non-claim.
+    # Any other value ("true", "yes", 1, null, ...) is a truthy or unresolved
+    # claim and is refused rather than coerced (L9-UNKNOWN-001).
+    if "admission" in source_map and source_map["admission"] is not False:
         findings.append(
             Finding(
                 "SIGNATURE_STATUS_UNVERIFIED",
-                "admission cannot be claimed before verification succeeds",
+                "admission cannot be claimed before verification succeeds; "
+                "admission must be absent or false",
                 f"{path}.admission",
             )
         )
