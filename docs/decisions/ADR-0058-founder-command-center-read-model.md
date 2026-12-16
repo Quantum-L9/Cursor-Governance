@@ -97,18 +97,32 @@ Truth rules, enforced by tests in `tests/ops/command_center/`:
   a reason and the proof that would unblock it. Static agent roles are never
   shown as active sessions.
 
-## Alternatives
+## Options Considered
 
-- **`Quantum-L9/quantum-dashboard` as owner: rejected.** It is listed as
-  `lifecycle: current` in `.github` `semantics/repository_registry.yaml:474`,
-  but inspection on 2026-12-16 found it unused. `main@2b36b727` holds one
-  untouched create-next-app commit from 2025-07-10, and its other branches are
-  bot-only. Building there would duplicate every evidence reader. Archiving it,
-  or reusing it later as a hosted shell that reads only this export, is a
-  separate founder decision.
-- **A scheduled GitHub Actions collector: rejected**, by decision 4 above.
-- **A database or telemetry backend: rejected.** It would be new authoritative
-  storage, which the dev pack forbids.
+1. **Cursor-Governance `ops/command_center/` as a non-authoritative read model,
+   refreshed on demand (chosen).**
+   - Reuses the evidence readers already here: `org_dotgithub`, `pr_board`,
+     `session_debt` and the handoff files. This avoids a second collection
+     path.
+   - Matches the admitted `user_agent_operating_plane` role.
+   - Adds no CI run and no new authoritative storage.
+2. **`Quantum-L9/quantum-dashboard` as the owner.**
+   - It is listed as `lifecycle: current` in `.github`
+     `semantics/repository_registry.yaml:474`.
+   - Inspection on 2026-12-16 found it unused: `main@2b36b727` is one untouched
+     create-next-app commit from 2025-07-10, and its other branches are
+     bot-only.
+   - Building there would duplicate every evidence reader and add a Node
+     server runtime.
+   - Rejected. Archiving it, or later reusing it as a hosted shell that reads
+     only this export, is a separate founder decision.
+3. **A scheduled GitHub Actions collector.**
+   - Rejected: each refresh would create CI runs, which breaks the acceptance
+     rule "refresh creates no new CI runs".
+4. **A database or telemetry backend as the store.**
+   - Rejected: it would be new authoritative storage, which the dev pack
+     forbids. The local, digest-addressed snapshot store is enough for the
+     today, 7-day and 30-day comparisons.
 
 ## Residual gaps
 
