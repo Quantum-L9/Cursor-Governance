@@ -55,8 +55,31 @@ avoidable count as an upper bound.
 | Builder time lost to an unclear rule | about 73 minutes | MC-A332 at 21:08Z to MC-A352 at 22:21Z (see FP-3 COS-3). |
 
 The master's ledger at `02ed832a` holds 6 decisions. STATE.md in the same commit records at least
-three further Founder decisions after 18:12Z (FP-3 COS-1). Directive numbering reached MC-A352 today.
-So the ledger-based counts above are a floor for today, not the day's total.
+three further Founder decisions after 18:12Z (FP-3 COS-1). So the ledger-based counts above are a
+floor for today, not the day's total.
+
+### Master-reported counts (MC-A445, as of 2026-12-16 ~02:20Z)
+
+The live `sends.json`, `decisions.json` and `list_sessions` data are in the master's container and
+cannot be read from a child session. The master reported these counts instead. They are **reported,
+not recomputed here**:
+
+| Metric | Value | Source and limits |
+| --- | --- | --- |
+| Directives and answers sent | about 220 (send ids MC-A225…MC-A445) | Master report. The relaunch began at about 18:08Z (MC-A219), so this is about 27 per hour over about 8 hours (inferred). |
+| Founder rulings recorded on 2026-12-15 | 11: FR-PROTECTED, FD11, FD6, FD12, WP2, MB1, MB1-APPLY, FD3, NOBLOCK, METATOPO, MODELB | Master report. Overlap with MC-A219–224 (snapshot) and MC-A-MI-D1/D2/D3B.2 (MC-A352): **UNKNOWN**, so the sets are not summed. |
+| Non-archived sessions in the account tree | about 35 | Master report of `list_sessions`. |
+| Manual relays (master relaying a child line) | **UNKNOWN** | Every MC-A send is master-originated. Which of them relay a child line is not distinguishable from the counts reported. |
+| Repeated authorization requests | **UNKNOWN** for the day; 1 observed by this lane (D3-B) | No live ledger. |
+| Session-recovery burden | **UNKNOWN** | No TRANSFER or adoption count reported. |
+| Operational capabilities activated | **UNKNOWN** | No ledger field records it. |
+| Reserved vs avoidable for the 11 rulings | **UNKNOWN** | Their questions, recommendations and answers were not relayed, so the script cannot classify them. |
+
+Corroborating evidence: the CI CTO ledger snapshot committed in draft #2139
+(`docs/campaigns/CI-CONVERGENCE-2026-12-13/cto-ledger.md` at `29c6ec3b`, 2026-12-15T21:10Z) is a
+prose ledger, not `decisions.json`. It lists 10 decision precedents, of which CICV-Q4 is still open
+with the Founder (lines 27-37). Under "Known gaps" it records "Campaign tool G1–G10 (MC-A333 report):
+local-only ledger" (line 45), the same gap as FP-3 COS-4.
 
 ## Reading the baseline
 
@@ -69,8 +92,8 @@ So the ledger-based counts above are a floor for today, not the day's total.
 
 ## Open
 
-- **CTO-QUESTION (asked):** the master's live `.l9/cto-mode/sends.json` and `decisions.json`, and
-  `list_sessions` data, to replace the floor with the day's real count. The script runs on them
-  unchanged.
+- The live ledgers are not readable from a child session (MC-A445). The day's exact totals need the
+  master to run `cto_operating_metrics.py --campaign-dir <its .l9/cto-mode>` in its own container
+  and commit the output. The method above is unchanged by where it runs.
 - Capability activation needs a recorded field before it can be measured. Adding one is a ledger
   schema change and is not made here.
