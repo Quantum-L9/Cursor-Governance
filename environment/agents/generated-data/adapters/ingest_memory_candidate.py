@@ -39,6 +39,35 @@ WRITES_SWITCH = "L9_MEMORY_PE_INGEST_WRITES"
 #: failed attempt and no dead letter (delivery_worker.drain_memory_outbox).
 DEFERRED_STATUS = "deferred"
 
+#: The only control-plane outcomes, absent a write receipt, that are a definitive
+#: verdict on the candidate itself: a refusal of its content or envelope
+#: (``REJECTED``), a quarantine, or a replayed key under new content. Retrying
+#: cannot change them, so they are reported ``rejected``. Every other
+#: non-receipt outcome (``UNAUTHORIZED_NAMESPACE``, an unavailable, timed-out
+#: or unbound runtime, an unvalidated receipt, a relay) says nothing about the
+#: candidate and leaves it owed: CANONICAL_LAW §8.18 item 3 (owed entries stay
+#: owed) and §8.24 item 4 (``AuthorizationError`` is ``UNAUTHORIZED_NAMESPACE``,
+#: not ``REJECTED``). Audit finding F-memon-01.
+DEFINITIVE_REFUSALS = frozenset({"REJECTED", "QUARANTINED", "IDEMPOTENCY_CONFLICT"})
+
+
+def _owed(
+    candidate_id: str, namespace: str, repository: str, outcome: str, error: str
+) -> dict[str, Any]:
+    """A deferred verdict naming the outcome that kept the candidate owed."""
+    print(
+        f"ingest_memory_candidate: write not admitted ({outcome}); the candidate stays owed",
+        file=sys.stderr,
+    )
+    return {
+        "status": DEFERRED_STATUS,
+        "candidate_id": candidate_id,
+        "group_id": namespace,
+        "repository": repository,
+        "outcome": outcome,
+        "error": error,
+    }
+
 
 def writes_enabled() -> bool:
     """True unless the operator switched automatic PE/SGD ingest off (``0``)."""
@@ -219,7 +248,13 @@ def ingest_candidate(
         }
     client = client or _memory_client(str(source.get("packet_id") or "") or None)
     if not client.binding.ok:
-        raise RuntimeError("memory runtime unbound: " + "; ".join(client.binding.reasons))
+        return _owed(
+            candidate_id,
+            namespace,
+            repository,
+            "BINDING_FAILED",
+            "memory runtime unbound: " + "; ".join(client.binding.reasons),
+        )
     outcome = client.write(
         statement,
         workspace=str(workspace_path),
@@ -233,7 +268,11 @@ def ingest_candidate(
     )
     receipt = outcome.receipt
     if receipt is None:
-        raise RuntimeError(f"write not admitted: {outcome.status.value}: {outcome.error or ''}")
+        outcome_status = str(getattr(outcome.status, "value", outcome.status))
+        error = f"write not admitted: {outcome_status}: {outcome.error or ''}"
+        if outcome_status in DEFINITIVE_REFUSALS:
+            raise RuntimeError(error)
+        return _owed(candidate_id, namespace, repository, outcome_status, error)
     status = "accepted" if receipt.status == "admitted" else receipt.status
     if receipt.status == "duplicate":
         status = "deduplicated"
