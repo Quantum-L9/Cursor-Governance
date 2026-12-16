@@ -1245,3 +1245,15 @@ def test_decide_brief_trailer_names_the_lane_decisions(
     capsys.readouterr()
     assert _cli(ws, "decide", "brief", "--lane", "G04a", "--trailer") == 0
     assert capsys.readouterr().out.strip() == "Decisions: D1, D6"
+
+
+def test_tick_binds_its_snapshot_to_the_campaign_tick(ws: Path, gh: FakeGitHub) -> None:
+    """F-fpintel-03: the snapshot `tick` writes names campaign.json's last_tick_at."""
+    _init(ws)
+    assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--pr", "5") == 0
+    gh.open(5)
+    cto_campaign.tick(ws)
+    snapshot = json.loads(cto_campaign.snapshot_path(ws).read_text(encoding="utf-8"))
+    last = cto_campaign.load_campaign(ws)["checkin"]["last_tick_at"]
+    assert last is not None
+    assert snapshot["campaign_tick_at"] == last

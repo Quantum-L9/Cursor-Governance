@@ -313,9 +313,14 @@ def test_witness_fails_on_an_incomplete_or_reordered_packet(ws: Path) -> None:
 
 
 def _ticked(ws: Path, at: str) -> None:
+    """What `tick` writes: campaign.json's last tick and the snapshot bound to it."""
     campaign = cto_campaign.load_campaign(ws)
     campaign["checkin"]["last_tick_at"] = at
     cto_campaign.save_campaign(ws, campaign)
+    path = cto_campaign.snapshot_path(ws)
+    snapshot = json.loads(path.read_text(encoding="utf-8"))
+    snapshot["campaign_tick_at"] = at
+    path.write_text(json.dumps(snapshot), encoding="utf-8")
 
 
 def _audited(ws: Path) -> str:
@@ -394,3 +399,118 @@ def test_witness_cli_exit_codes(
     _lane(ws, "spare", "L-NEW", "assigned", [])
     assert cto_campaign.main(argv) == 1
     assert "WITNESS FAIL" in capsys.readouterr().out
+
+
+def _export(ws: Path, root: Path, without: str | None = None) -> Path:
+    export = root / "export"
+    export.mkdir()
+    for path in cto_campaign.state_dir(ws).iterdir():
+        if path.is_file() and path.name != without:
+            shutil.copy(path, export / path.name)
+    return export
+
+
+def _rebuilt(root: Path, export: Path) -> str:
+    successor = root / "successor"
+    successor.mkdir()
+    return _packet(
+        successor, state_dir_override=export, audit_checker=lambda repo, pr, head: "none"
+    )
+
+
+def test_check_passes_a_complete_export(ws: Path, tmp_path_factory: Any) -> None:
+    _ticked(ws, "2026-12-15T20:55:00Z")
+    root = tmp_path_factory.mktemp("full")
+    packet = _rebuilt(root, _export(ws, root))
+    assert cto_campaign.packet_content_gaps(packet, now=NOW) == []
+    assert "binding campaign=c1 decision_prefix=C1- ledger_campaign=c1" in (
+        cto_campaign.packet_section(packet, "SOURCES")
+    )
+
+
+def test_check_refuses_an_export_without_decisions_json(ws: Path, tmp_path_factory: Any) -> None:
+    """F-fpintel-01: the Founder-pending lane must not turn into `continue`."""
+    _ticked(ws, "2026-12-15T20:55:00Z")
+    root = tmp_path_factory.mktemp("nodecisions")
+    packet = _rebuilt(root, _export(ws, root, without="decisions.json"))
+    gaps = cto_campaign.packet_content_gaps(packet, now=NOW)
+    assert any(gap.startswith("SOURCES: decisions.json absent") for gap in gaps)
+    assert "LANES builder: binds decision C1-1, absent from DECISIONS" in gaps
+    assert "LANES waiter: binds decision C1-2, absent from DECISIONS" in gaps
+
+
+def test_check_refuses_another_campaigns_decisions(
+    ws: Path, tmp_path_factory: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """F-fpintel-02: a ruling of campaign c2 is not c1's AUTHORITY."""
+    _ticked(ws, "2026-12-15T20:55:00Z")
+    other = tmp_path_factory.mktemp("c2")
+    cto_campaign.init_campaign(
+        other,
+        campaign="c2",
+        cto_session="other_cto",
+        repos=[GH],
+        train=None,
+        cadence_min=10,
+        force=False,
+        decision_prefix="C2-",
+    )
+    _ask(other, "C2-9", "Delete production?")
+    cto_campaign.decide_answer(
+        other, decision_id="C2-9", answer="A", note="Founder: yes for c2 only", free=False
+    )
+    root = tmp_path_factory.mktemp("foreign")
+    export = _export(ws, root)
+    shutil.copy(cto_campaign.decisions_path(other), export / "decisions.json")
+    packet = _rebuilt(root, export)
+    gaps = cto_campaign.packet_content_gaps(packet, now=NOW)
+    assert "DECISIONS: ledger belongs to campaign c2, not c1" in gaps
+    assert "DECISIONS C2-9: outside this campaign's decision_prefix C1-" in gaps
+    # An unstamped ledger (written before the stamp) is still bound by the prefix.
+    ledger = json.loads((export / "decisions.json").read_text(encoding="utf-8"))
+    del ledger["campaign"]
+    (export / "decisions.json").write_text(json.dumps(ledger), encoding="utf-8")
+    root2 = tmp_path_factory.mktemp("foreign_unstamped")
+    unstamped = _rebuilt(root2, export)
+    assert "DECISIONS C2-9: outside this campaign's decision_prefix C1-" in (
+        cto_campaign.packet_content_gaps(unstamped, now=NOW)
+    )
+    packet_file = root / "packet.txt"
+    packet_file.write_text(packet, encoding="utf-8")
+    argv = ["--workspace", str(ws), "transfer-packet", "--check", str(packet_file)]
+    assert cto_campaign.main(argv) == 1
+    assert "ledger belongs to campaign c2" in capsys.readouterr().out
+
+
+def test_a_foreign_ledger_is_never_restamped(ws: Path, tmp_path_factory: Any) -> None:
+    """F-fpintel-02: writing a ledger stamped for another campaign is refused."""
+    ledger = cto_campaign.load_decisions(ws)
+    assert ledger["campaign"] == "c1"
+    ledger["campaign"] = "c2"
+    with pytest.raises(cto_campaign.CampaignError, match="belongs to campaign 'c2'"):
+        cto_campaign.save_decisions(ws, ledger)
+
+
+def test_check_refuses_a_snapshot_from_another_tick(ws: Path, tmp_path_factory: Any) -> None:
+    """F-fpintel-03: observations from an older tick do not pass the freshness gate."""
+    _ticked(ws, "2026-12-10T00:00:00Z")
+    stale = cto_campaign.snapshot_path(ws).read_text(encoding="utf-8")
+    _ticked(ws, "2026-12-15T20:55:00Z")
+    cto_campaign.snapshot_path(ws).write_text(stale, encoding="utf-8")
+    gaps = cto_campaign.packet_content_gaps(_audited(ws), now=NOW)
+    assert gaps == [
+        "SCHEDULE: tick snapshot 2026-12-10T00:00:00Z is not the campaign's last tick "
+        "2026-12-15T20:55:00Z (run `tick` before transfer)"
+    ]
+    cto_campaign.snapshot_path(ws).unlink()
+    gaps = cto_campaign.packet_content_gaps(_audited(ws), now=NOW)
+    assert "SCHEDULE: tick-snapshot.json absent while PRs are tracked (run `tick`)" in gaps
+
+
+def test_witness_refuses_a_relabelled_campaign(ws: Path) -> None:
+    """F-fpintel-04: the same frontier under another campaign's header is not a pass."""
+    current = _packet(ws)
+    relabelled = current.replace("campaign=c1 ", "campaign=c9-OTHER ", 1)
+    assert cto_campaign.witness_frontier(relabelled, current) == [
+        "received packet names campaign c9-OTHER, current is c1"
+    ]

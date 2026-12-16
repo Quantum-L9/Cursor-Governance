@@ -209,6 +209,20 @@ def load_decisions(workspace: Path) -> dict[str, Any]:
 
 
 def save_decisions(workspace: Path, document: dict[str, Any]) -> None:
+    """Write the ledger stamped with this workspace's campaign (F-fpintel-02).
+
+    A ledger already stamped for another campaign is refused, never restamped: the
+    stamp is what lets a TRANSFER-PACKET refuse a foreign ledger.
+    """
+    if campaign_path(workspace).exists():
+        owner = load_campaign(workspace)["campaign"]
+        stamped = document.get("campaign")
+        if stamped is not None and stamped != owner:
+            raise CampaignError(
+                f"decisions ledger belongs to campaign {stamped!r}, not {owner!r}; "
+                "a ledger moves between campaigns only by `carry-from`"
+            )
+        document["campaign"] = owner
     validate(document, DECISIONS_SCHEMA)
     _write_json(decisions_path(workspace), document)
 
@@ -274,6 +288,10 @@ def init_campaign(
     if decision_prefix:
         document["decision_prefix"] = decision_prefix
     save_campaign(workspace, document)
+    # F-fpintel-01: the ledger exists from init, so an export or packet without it is a
+    # gap, never a campaign that simply asked nothing.
+    if not decisions_path(workspace).exists():
+        save_decisions(workspace, load_decisions(workspace))
     return document
 
 
@@ -379,7 +397,14 @@ def carry_campaign(
         carried = _read_json(decisions_file)
         validate(carried, DECISIONS_SCHEMA)
         sources["decisions.json"] = hashlib.sha256(decisions_file.read_bytes()).hexdigest()
-        save_decisions(workspace, carried)
+        carried_from = carried.pop("campaign", None)
+        if carried_from is not None and carried_from != prior["campaign"]:
+            raise CampaignError(
+                f"{decisions_file} belongs to campaign {carried_from!r}, "
+                f"not the carried campaign {prior['campaign']!r}"
+            )
+    else:
+        carried = {"schema": DECISIONS_SCHEMA, "grants_permission": False, "decisions": []}
     auditors_file = source / AUDITORS_FILE
     if auditors_file.is_file():
         auditors = _read_json(auditors_file)
@@ -394,6 +419,7 @@ def carry_campaign(
         "sources": sources,
     }
     save_campaign(workspace, document)
+    save_decisions(workspace, carried)
     return document
 
 
@@ -3008,6 +3034,9 @@ def tick(
             "verdict_since": verdict_seen,
             "verdict_posted_after": verdict_bounds,
             "tick_at": moment.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            # F-fpintel-03: binds these observations to campaign.json checkin.last_tick_at,
+            # so a packet refuses a snapshot from another tick.
+            "campaign_tick_at": campaign["checkin"]["last_tick_at"],
         },
     )
     result: dict[str, Any] = {
@@ -3360,9 +3389,11 @@ def _packet_state(
     validate(campaign, CAMPAIGN_SCHEMA)
     decisions_doc = read("decisions.json", False)
     decisions: list[dict[str, Any]] = []
+    ledger_campaign = "absent"
     if decisions_doc is not None:
         validate(decisions_doc, DECISIONS_SCHEMA)
         decisions = list(decisions_doc["decisions"])
+        ledger_campaign = str(decisions_doc.get("campaign") or "unrecorded")
     sends_doc = read("sends.json", False)
     sends: list[dict[str, Any]] = []
     if isinstance(sends_doc, dict) and isinstance(sends_doc.get("sends"), list):
@@ -3371,6 +3402,12 @@ def _packet_state(
     observations: dict[str, Any] = {}
     if isinstance(snap, dict) and isinstance(snap.get("observations"), dict):
         observations = snap["observations"]
+    if snap is None:
+        snapshot_tick = "absent"
+    elif isinstance(snap, dict) and isinstance(snap.get("campaign_tick_at"), str):
+        snapshot_tick = snap["campaign_tick_at"]
+    else:
+        snapshot_tick = "unbound"
     if state_dir_override is not None:
         train = read("train.json", False)
         if train is not None and (
@@ -3389,7 +3426,12 @@ def _packet_state(
         not isinstance(auditors, dict) or auditors.get("schema") != AUDITORS_SCHEMA
     ):
         raise CampaignError(f"{folder / AUDITORS_FILE} is not a {AUDITORS_SCHEMA} document")
-    campaign = {**campaign, "_auditors": auditors}
+    campaign = {
+        **campaign,
+        "_auditors": auditors,
+        "_ledger_campaign": ledger_campaign,
+        "_snapshot_tick": snapshot_tick,
+    }
     return campaign, decisions, sends, observations, sources, train
 
 
@@ -3648,6 +3690,7 @@ def transfer_packet(
         f"last_tick_at_utc {checkin.get('last_tick_at') or 'never'}; "
         "the receiver binds its own recurring create_trigger before acting"
     )
+    out.append(f"  snapshot_tick_at_utc {campaign['_snapshot_tick']}")
     trigger = checkin.get("trigger")
     if trigger:
         out.append(
@@ -3661,6 +3704,11 @@ def transfer_packet(
     out.extend(_merge_bar_lines(campaign))
     out.append("SOURCES:")
     out.extend(sources)
+    out.append(
+        f"  binding campaign={campaign['campaign']} "
+        f"decision_prefix={campaign.get('decision_prefix') or 'none'} "
+        f"ledger_campaign={campaign['_ledger_campaign']}"
+    )
     return "\n".join(out)
 
 
@@ -3678,6 +3726,9 @@ def check_transfer_packet(text: str) -> list[str]:
 
 
 _LAST_TICK = re.compile(r"cadence (\d+) min; last_tick_at_utc (\S+?);")
+_PACKET_CAMPAIGN = re.compile(r"^TRANSFER-PACKET campaign=(\S+) ")
+_BINDING = re.compile(r"^binding campaign=(\S+) decision_prefix=(\S+) ledger_campaign=(\S+)$")
+_DECISION_STATES = frozenset({"pending", "routed", "answered", "superseded", "retracted"})
 _CITED_RULING = re.compile(r"\(ruling (\S+)\)$")
 #: A tick older than this many cadences no longer describes the campaign.
 STALE_TICK_CADENCES = 2
@@ -3719,6 +3770,7 @@ def packet_content_gaps(text: str, now: datetime | None = None) -> list[str]:
             gaps.append(
                 f"MERGE BAR: {line.split(':', 1)[0]} cites {cited.group(1)}, which is not in force"
             )
+    gaps.extend(_binding_gaps(text))
     if "check-in: none bound" in packet_section(text, "SCHEDULE"):
         gaps.append("SCHEDULE: no recurring check-in bound (`checkin-bind`)")
     schedule = " ".join(packet_section(text, "SCHEDULE"))
@@ -3738,6 +3790,82 @@ def packet_content_gaps(text: str, now: datetime | None = None) -> list[str]:
                     f"SCHEDULE: last tick {match.group(2)} is {int(age.total_seconds() // 60)} "
                     f"min old (limit {int(limit.total_seconds() // 60)} min)"
                 )
+    return gaps
+
+
+def packet_campaign(text: str) -> str | None:
+    """The campaign id the packet's header names; None when the header is unreadable."""
+    lines = text.splitlines()
+    match = _PACKET_CAMPAIGN.match(lines[0]) if lines else None
+    return match.group(1) if match else None
+
+
+def _binding_gaps(text: str) -> list[str]:
+    """The packet's state is one campaign's, at one tick (F-fpintel-01..03); empty passes.
+
+    The decision ledger must be present, stamped for (or prefixed by) the header's
+    campaign, and resolve every decision a lane binds; the tick snapshot the PRS,
+    OBLIGATIONS and FRONTIER come from must be the one written with the campaign's last
+    tick. Anything the packet cannot show bound is a gap, never assumed.
+    """
+    gaps: list[str] = []
+    campaign = packet_campaign(text)
+    sources = packet_section(text, "SOURCES")
+    if "decisions.json absent" in sources:
+        gaps.append(
+            "SOURCES: decisions.json absent (the decision ledger is part of the campaign "
+            "record; export it with campaign.json)"
+        )
+    binding = next((m for m in map(_BINDING.match, sources) if m), None)
+    decision_ids = [
+        parts[0]
+        for parts in (line.split() for line in packet_section(text, "DECISIONS"))
+        if len(parts) >= 2 and parts[1] in _DECISION_STATES
+    ]
+    if binding is None:
+        gaps.append("SOURCES: no binding line (rebuild the packet with this cto_campaign.py)")
+    else:
+        bound_campaign, prefix, ledger_campaign = binding.groups()
+        if campaign is None or bound_campaign != campaign:
+            gaps.append(f"SOURCES: binding names campaign {bound_campaign}, header {campaign}")
+        if ledger_campaign not in {"absent", "unrecorded"} and ledger_campaign != campaign:
+            gaps.append(f"DECISIONS: ledger belongs to campaign {ledger_campaign}, not {campaign}")
+        if prefix == "none":
+            if ledger_campaign == "unrecorded" and decision_ids:
+                gaps.append(
+                    "DECISIONS: ledger is bound to no campaign (no decision_prefix and no "
+                    "ledger stamp; any `decide` write stamps it)"
+                )
+        else:
+            gaps.extend(
+                f"DECISIONS {decision_id}: outside this campaign's decision_prefix {prefix}"
+                for decision_id in decision_ids
+                if not decision_id.startswith(prefix)
+            )
+    known = set(decision_ids)
+    for line in packet_section(text, "LANES"):
+        bound = next((tok for tok in line.split() if tok.startswith("decisions=")), "")
+        for decision_id in bound.removeprefix("decisions=").split(","):
+            if decision_id and decision_id != "-" and decision_id not in known:
+                gaps.append(
+                    f"LANES {line.split()[0]}: binds decision {decision_id}, absent from DECISIONS"
+                )
+    schedule = packet_section(text, "SCHEDULE")
+    last = _LAST_TICK.search(" ".join(schedule))
+    snapshot = next(
+        (line.split()[1] for line in schedule if line.startswith("snapshot_tick_at_utc ")),
+        None,
+    )
+    if snapshot is None:
+        gaps.append("SCHEDULE: no snapshot tick line (rebuild the packet)")
+    elif snapshot == "absent":
+        if packet_section(text, "PRS"):
+            gaps.append("SCHEDULE: tick-snapshot.json absent while PRs are tracked (run `tick`)")
+    elif last is None or snapshot != last.group(2):
+        gaps.append(
+            f"SCHEDULE: tick snapshot {snapshot} is not the campaign's last tick "
+            f"{last.group(2) if last else 'UNKNOWN'} (run `tick` before transfer)"
+        )
     return gaps
 
 
@@ -3762,6 +3890,10 @@ def witness_frontier(received: str, current: str) -> list[str]:
     current recorded state item for item, in order.
     """
     gaps = [f"received packet: {gap}" for gap in check_transfer_packet(received)]
+    # F-fpintel-04: a packet relabelled to (or from) another campaign is not this frontier.
+    ours, its = packet_campaign(current), packet_campaign(received)
+    if its is None or its != ours:
+        gaps.append(f"received packet names campaign {its}, current is {ours}")
     mine, theirs = packet_section(received, "FRONTIER"), packet_section(current, "FRONTIER")
     gaps.extend(f"only in received: {item}" for item in mine if item not in theirs)
     gaps.extend(f"only in current: {item}" for item in theirs if item not in mine)

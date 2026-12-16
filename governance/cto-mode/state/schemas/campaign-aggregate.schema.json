@@ -209,6 +209,11 @@
         "grants_permission": {
           "const": false
         },
+        "campaign": {
+          "description": "F-fpintel-02: the campaign this ledger belongs to, stamped by every cto_campaign.py write. A TRANSFER-PACKET built from a ledger stamped for another campaign fails `transfer-packet --check`. Absent on a ledger written before the stamp; the campaign's decision_prefix then binds it.",
+          "type": "string",
+          "minLength": 1
+        },
         "decisions": {
           "type": "array",
           "items": {
