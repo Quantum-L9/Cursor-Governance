@@ -139,7 +139,8 @@ def test_an_undeclared_read_field_is_refused_before_any_request(
 @pytest.mark.parametrize(
     ("operation", "arguments", "missing"),
     [
-        ("hydrate", {"task": "t", "namespaces": []}, "namespaces"),
+        # memory 3.4.10 requires only task / query (ADR-111 made namespaces optional).
+        ("hydrate", {"namespaces": [NS]}, "task"),
         ("search", {"namespaces": [NS]}, "query"),
     ],
 )

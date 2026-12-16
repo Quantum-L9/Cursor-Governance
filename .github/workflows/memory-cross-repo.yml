@@ -118,6 +118,15 @@ jobs:
           command -v uv >/dev/null 2>&1 || python -m pip install --only-binary=:all: uv==0.13.8
           uv sync --locked --no-build --extra dev
 
+      # MC-A235 F-MEM-2 b: Core's convergence evaluator compares only version, revision and
+      # the lock, so a binding whose version is right but whose other owners (tag object,
+      # sdist, publish run, canonical epoch, receipt contract, the live law and AGENTS pin
+      # records, the lock's registry bytes) name another release would pass there. This
+      # refuses it here, read-only, before anything is built.
+      - name: Refuse an incomplete binding (every owner carries the pinned release)
+        if: steps.credential.outputs.proof == 'run'
+        run: python3 ops/scripts/memory_pin_refresh.py --package l9-graphite-memory --check
+
       - name: Read the binding manifest
         id: binding
         if: steps.credential.outputs.proof == 'run'
@@ -129,7 +138,7 @@ jobs:
           import re
           d = json.load(open("ops/config/memory-binding.json"))
           ev = d.get("release_evidence") or {}
-          missing = [k for k in ("memory_sha", "artifact_sha256", "source_date_epoch", "artifact", "build_backend_constraint") if k not in ev]
+          missing = [k for k in ("memory_sha", "artifact_sha256", "source_date_epoch", "build_backend_constraint") if k not in ev]
           if missing:
               raise SystemExit(f"memory-binding.json release_evidence is missing {missing}")
           sha_re = re.compile(r"^[0-9a-f]{40}$")
@@ -143,8 +152,24 @@ jobs:
           print(f"repository={d['source']['repository']}")
           print(f"ref={ref}")
           print(f"memory_sha={ev['memory_sha']}")
-          print(f"version={d['expected_package_version']}")
-          print(f"artifact={ev['artifact']}")
+          version = d["expected_package_version"]
+          if ev.get("package_version") != version:
+              raise SystemExit("release_evidence.package_version does not equal expected_package_version — rebind before proving")
+          # The wheel name is derived from the bound distribution and version, never
+          # stored: a stored name went stale when the engine moved the version (#2134).
+          # The independent check is still the rebuilt wheel's digest against
+          # release_evidence.artifact_sha256 below.
+          artifact = f"{d['distribution'].replace('-', '_')}-{version}-py3-none-any.whl"
+          # The release tag and its annotated object are checked on the producer below:
+          # the checkout fetches the tag itself, so a moved or re-created tag fails.
+          if ev.get("memory_tag") != f"v{version}":
+              raise SystemExit("release_evidence.memory_tag is not v<expected_package_version> — rebind before proving")
+          if not sha_re.match(str(ev.get("memory_tag_object_sha") or "")):
+              raise SystemExit("release_evidence.memory_tag_object_sha must be the full 40-hex annotated tag object")
+          print(f"tag={ev['memory_tag']}")
+          print(f"tag_object={ev['memory_tag_object_sha']}")
+          print(f"version={version}")
+          print(f"artifact={artifact}")
           print(f"sha256={ev['artifact_sha256']}")
           print(f"epoch={ev['source_date_epoch']}")
           if not re.match(r"^setuptools==\d+(\.\d+)*$", ev["build_backend_constraint"]):
@@ -157,7 +182,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: Quantum-L9/l9-graphiti-memory
-          ref: ${{ steps.binding.outputs.ref }}
+          # The bound release tag, fully qualified: checkout then fetches
+          # +refs/tags/<tag>:refs/tags/<tag>, so the annotated tag object is local
+          # and the next step can check it as well as the commit it peels to.
+          ref: refs/tags/${{ steps.binding.outputs.tag }}
           fetch-depth: 1
           path: memory-src
           persist-credentials: false
@@ -171,6 +199,8 @@ jobs:
           MEMORY_REPO: ${{ steps.binding.outputs.repository }}
           MEMORY_REF: ${{ steps.binding.outputs.ref }}
           MEMORY_SHA: ${{ steps.binding.outputs.memory_sha }}
+          MEMORY_TAG: ${{ steps.binding.outputs.tag }}
+          MEMORY_TAG_OBJECT: ${{ steps.binding.outputs.tag_object }}
         run: |
           set -euo pipefail
           # The checkout above is hardcoded to the memory repository. A binding
@@ -185,6 +215,18 @@ jobs:
           actual="$(git -C memory-src rev-parse HEAD)"
           if [ "${actual}" != "${MEMORY_SHA}" ]; then
             echo "::error::binding ref ${MEMORY_REF} checked out ${actual}, release_evidence.memory_sha is ${MEMORY_SHA} — the tag moved or the manifest is stale"
+            exit 1
+          fi
+          # The annotated tag object on the producer, independently of the binding's
+          # writer: a tag deleted and re-created at the same commit fails here too.
+          tag_object="$(git -C memory-src rev-parse "refs/tags/${MEMORY_TAG}")"
+          tag_type="$(git -C memory-src cat-file -t "${tag_object}")"
+          if [ "${tag_type}" != "tag" ] || [ "${tag_object}" != "${MEMORY_TAG_OBJECT}" ]; then
+            echo "::error::${MEMORY_TAG} is ${tag_type} object ${tag_object} on the producer, release_evidence.memory_tag_object_sha is ${MEMORY_TAG_OBJECT}"
+            exit 1
+          fi
+          if [ "$(git -C memory-src rev-parse "refs/tags/${MEMORY_TAG}^{commit}")" != "${MEMORY_SHA}" ]; then
+            echo "::error::${MEMORY_TAG} does not peel to release_evidence.memory_sha ${MEMORY_SHA}"
             exit 1
           fi
           echo "resolved_sha=${actual}" >> "$GITHUB_OUTPUT"

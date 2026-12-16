@@ -275,3 +275,91 @@ def test_not_run_record_is_uploaded() -> None:
     assert "memory-cross-repo-not-run.json" in upload["with"]["path"]
     gate_env = next(s for s in _steps() if s.get("id") == "credential")["env"]
     assert gate_env["NOT_RUN_RECORD"].endswith("/memory-cross-repo-not-run.json")
+
+
+BINDING = ROOT / "ops" / "config" / "memory-binding.json"
+
+
+def _binding_step_script() -> str:
+    """The Python the proof's "Read the binding manifest" step runs, verbatim."""
+    run = {s["name"]: s for s in _steps()}["Read the binding manifest"]["run"]
+    body = run.split("<<'PY'", 1)[1].split("\n", 1)[1]
+    return body.rsplit("\nPY", 1)[0]
+
+
+def _read_binding(tmp_path: Path, binding: dict) -> subprocess.CompletedProcess[str]:
+    (tmp_path / "ops" / "config").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "ops" / "config" / "memory-binding.json").write_text(
+        json.dumps(binding), encoding="utf-8"
+    )
+    return subprocess.run(
+        [sys.executable, "-c", _binding_step_script()],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_the_proof_derives_the_wheel_name_from_the_bound_version(tmp_path: Path) -> None:
+    binding = json.loads(BINDING.read_text(encoding="utf-8"))
+    result = _read_binding(tmp_path, binding)
+    assert result.returncode == 0, result.stderr
+    outputs = dict(line.split("=", 1) for line in result.stdout.splitlines())
+    version = binding["expected_package_version"]
+    assert outputs["version"] == version
+    assert outputs["artifact"] == f"l9_graphite_memory-{version}-py3-none-any.whl"
+    assert outputs["sha256"] == binding["release_evidence"]["artifact_sha256"]
+    assert outputs["memory_sha"] == binding["source"]["ref"]
+    assert outputs["tag"] == f"v{version}"
+    assert outputs["tag_object"] == binding["release_evidence"]["memory_tag_object_sha"]
+
+
+def test_the_proof_checks_the_tag_object_on_the_producer() -> None:
+    """The checkout fetches the bound tag, so the tag object is verified independently."""
+    steps = _steps()
+    checkout = next(
+        s
+        for s in steps
+        if str(s.get("uses", "")).startswith("actions/checkout")
+        and s.get("with", {}).get("path") == "memory-src"
+    )
+    assert checkout["with"]["ref"] == "refs/tags/${{ steps.binding.outputs.tag }}"
+    assert checkout["with"]["persist-credentials"] is False
+    verify = next(s for s in steps if s.get("id") == "memory_src")
+    assert verify["env"]["MEMORY_TAG_OBJECT"] == "${{ steps.binding.outputs.tag_object }}"
+    assert 'rev-parse "refs/tags/${MEMORY_TAG}"' in verify["run"]
+    assert '"${tag_object}" != "${MEMORY_TAG_OBJECT}"' in verify["run"]
+    assert 'rev-parse "refs/tags/${MEMORY_TAG}^{commit}"' in verify["run"]
+
+
+@pytest.mark.parametrize(
+    ("mutate", "refusal"),
+    [
+        # A moved tag or a stale manifest: the proved commit is not the pinned one.
+        (lambda b: b["release_evidence"].update(memory_sha="0" * 40), "does not equal source.ref"),
+        # Evidence for another release than the one the binding expects.
+        (lambda b: b["release_evidence"].update(package_version="0.0.1"), "package_version"),
+        # No digest to compare the rebuilt wheel with.
+        (lambda b: b["release_evidence"].pop("artifact_sha256"), "artifact_sha256"),
+        # A tag for another release than the bound version.
+        (lambda b: b["release_evidence"].update(memory_tag="v0.0.1"), "memory_tag"),
+        # No annotated tag object for the checkout to compare with.
+        (lambda b: b["release_evidence"].update(memory_tag_object_sha="abc"), "tag object"),
+    ],
+)
+def test_the_proof_refuses_a_contradictory_binding(tmp_path: Path, mutate, refusal: str) -> None:
+    binding = json.loads(BINDING.read_text(encoding="utf-8"))
+    mutate(binding)
+    result = _read_binding(tmp_path, binding)
+    assert result.returncode != 0
+    assert refusal in result.stderr
+
+
+def test_the_proof_still_refuses_any_other_wheel_digest() -> None:
+    steps = _steps()
+    build = next(s for s in steps if "EXPECTED_SHA256" in (s.get("env") or {}) and "run" in s)
+    assert build["env"]["EXPECTED_SHA256"] == "${{ steps.binding.outputs.sha256 }}"
+    assert '"${actual}" != "${EXPECTED_SHA256}"' in build["run"] or (
+        'if [ "${actual}" != "${EXPECTED_SHA256}" ]' in build["run"]
+    )

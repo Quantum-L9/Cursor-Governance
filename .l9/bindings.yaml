@@ -10,17 +10,25 @@
 # The memory control plane Cursor depends on. The pin is the release identity:
 # the version, the peeled commit, and the wheel digest the cross-repo proof
 # reproduces. It is a contract binding, so Core's converge engine rewrites the
-# machine fields and stops — memory-cross-repo.yml is the merge gate, and the
-# prose in source.ref_note stays a human statement because it carries the
-# publish run id and the build recipe, which no release document can derive.
+# machine fields and stops — memory-cross-repo.yml is the merge gate.
+#
+# MC-A164 (2026-12-15): the engine writes only the fields below, and #2134 showed
+# that a release moves more than those (wheel name, sdist, tag object, publish
+# run, build recipe, canonical epoch, the law and AGENTS pin sections). The
+# refresh now converges every owner in
+# skills/l9-memory-consumer-rebind/references/binding-owners.md from the
+# producer's release evidence (annotated tag, release assets, publish run, the
+# build recipe at the tagged commit), cross-checks the wheel and sdist against
+# the registry hashes uv lock resolved, and writes all of it atomically or
+# nothing. The engine's later pass over the declared fields is then a no-op.
 #
 # MEM-FOLLOW-DEPLOYED (2026-12-11; operator: "that which is on c1 is that which
 # should be used (newest)"): the target is the release DEPLOYED on C1, read from
 # Memory's /readyz package_version and resolved to tag v<version> in channel v3
 # (l9-ci-core docs/CONVERGENCE.md, #552). An l9.deployed.v1 event (`plan|converge
 # --event`) converges it on deploy; the scheduled poll is the fallback. The pin
-# moves as one: memory_pin_refresh.py rewrites the exact pyproject.toml pins and
-# uv.lock, then the engine rewrites the fields below. It stays a contract binding:
+# moves as one: memory_pin_refresh.py converges pyproject.toml, uv.lock and every
+# other owner (see MC-A164 above), then the engine rewrites the fields below. It stays a contract binding:
 # only a contract binding may write a document's fields, and the coupled lock
 # (lock/package/refresh) is the engine's library triple on it.
 schema: l9.bindings/v1
