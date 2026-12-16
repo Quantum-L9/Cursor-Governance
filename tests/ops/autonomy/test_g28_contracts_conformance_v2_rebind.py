@@ -257,11 +257,13 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
     Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires; v3.59.0 (ADR-051)
     added autonomy@1 beside technical-coordination@3. AUD-SUCC-BIND replaced auditor-execution@1
     with its successor @2 in the same output directory, so that does not change the count.
+    Meta-planner mode (2026-12-15) added strategic-metacognition@2 (ADR-032), making seventeen.
     """
     driver = _driver()
     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
     produced = _produced()
-    assert len(produced) == 16, sorted(produced)
+    assert len(produced) == 17, sorted(produced)
+    assert "l9.projection/strategic-metacognition@2" in produced
     assert "l9.projection/autonomy@1" in produced
     assert "l9.projection/auditor-execution@2" in produced
     assert "l9.projection/auditor-execution@1" not in produced
