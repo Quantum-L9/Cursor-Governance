@@ -1,0 +1,49 @@
+files:
+- <scratch>/build/product-topology.ir.yaml
+- <scratch>/build/repository-spec.ir.yaml
+- <scratch>/build/workflow-spec.ir.yaml
+- <scratch>/build/product-manifest.yaml
+resolved: false
+unresolved:
+- 'product-topology: Product semantic-owner authority/registry identity and exact
+  product identity assertion are not yet admitted.'
+- 'product-topology: Proposed repository is unregistered; product/release/runtime/Constellation/actor/surface
+  identities unresolved.'
+- 'product-topology: Exact Gate and transport semantic coordinate, registration, admission,
+  health/readiness profiles unbound.'
+- 'product-topology: Node capability request/result schema and domain evaluator extension
+  contract are not yet admitted.'
+- 'product-topology: Admitted workflow calculus and workflow/repository authoring
+  conformance surfaces unverified.'
+- 'product-topology: Durable job claim/state consumer binding, final product release,
+  and deployment authority unverified.'
+- 'product-topology: Outbound ports inference, evaluation and simulation declare no
+  port contract: contracts lists none for them, and port_binding_list requires contract_refs.
+  Owner: Quantum-L9/l9-learning-foundry. Do not borrow a provider API as the contract.'
+- 'repository-spec: Repository class and membership unresolved until .github repository_registry
+  admission.'
+- 'repository-spec: Exact topology revision/digest and repository revision/digest
+  unavailable before publishing files.'
+- 'repository-spec: No repository-local validation entrypoint exists before implementation.'
+- 'workflow-spec: Actual consumer-authorized evaluation profile and source-use grant
+  absent.'
+- 'workflow-spec: No live Node Gate/State integration, identity assertion or capability
+  admission evidence.'
+- 'workflow-spec: No locked model/benchmark/simulator/source digests for first run
+  yet.'
+- 'workflow-spec: Independent validator mapping from L9 schema-definition/v1 to concrete
+  instance checker must be proven.'
+- resolved_manifest_gate:capability_closure_resolved
+- resolved_manifest_gate:product_topology_schema_valid
+- resolved_manifest_gate:repository_structure_realized
+- resolved_manifest_gate:required_adapters_resolved
+- resolved_manifest_gate:required_ports_resolved
+- resolved_manifest_gate:source_product_topology_valid
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty
+unresolved_detail:
+  repository_structure_realized:
+  - not_a_directory:product-topology.yaml
+  - not_a_directory:repository-spec.yaml
+  - not_a_directory:workflow-spec.yaml
+  - missing_root:src/l9_learning_foundry/
+  - missing_root:tests/

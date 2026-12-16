@@ -1,0 +1,464 @@
+schema: l9.workflow-spec/v1
+workflow:
+  id: l9.workflow/strategic-planner-episode
+  name: strategic_planning_episode
+  version: 1
+  status: candidate
+  semantic_owner: l9.product/strategic-planner
+  product_ref: l9.product/strategic-planner
+  repository_ref: null
+  calculus_ref: l9.workflow-calculus/global@1
+purpose:
+  statement: Process one authorized, exact-input Plan Keeper reasoning request into an immutable, non-authoritative
+    Strategic Planning Episode and, if proposed, a separate digest-bound Strategic Plan Revision Candidate.
+    External Strategic Authority alone may admit any Plan revision.
+  primary_responsibility: validate bound planning inputs, record episode, optionally emit revision candidate
+principles:
+- exact_inputs_only
+- no_hidden_defaults
+- no_hidden_provider_selection
+- fail_closed
+- provenance_preserved_through_every_stage
+- generated_artifacts_remain_derived
+- deterministic_validation_and_digest_binding
+- generative_reasoning_output_is_captured_not_assumed_deterministic
+- cognitive_output_has_no_authority_effect
+- raw_private_reasoning_is_not_required_contract_content
+authority:
+  roles:
+    product_runtime:
+      may:
+      - validate_exact_inputs
+      - invoke_bounded_reasoning
+      - validate_artifacts
+      - emit_provenance
+      may_not:
+      - assume_strategic_authority
+      - redefine_semantic_truth
+      - route_around_Gate
+    applicable_governance:
+      owns:
+      - product_and_runtime_admission
+      - consequential_invocation_authorization
+    plan_keeper_semantic_role:
+      may:
+      - reason_over_bound_Plan_and_CurrentMetaView
+      - emit_planning_episode
+      - emit_plan_revision_candidate
+      may_not:
+      - derive_grant_from_role_name
+      - self_admit_candidate
+      - mutate_strategy_without_strategic_authority
+    strategic_authority:
+      owns:
+      - external_revision_admission_decision
+      may_not:
+      - delegate_plan_mutation_by_candidate_existence_alone
+inputs:
+  required:
+    invocation:
+      requires:
+      - caller_identity
+      - exact_subject_ref
+      - authorized_scope
+    strategic_plan_graph:
+      schema_ref: l9.schema/strategic-plan-graph@1
+      exact_revision_and_digest: true
+    current_meta_view:
+      schema_ref: l9.schema/composed-projection@1
+      exact_digest: true
+    strategic_intent_refs:
+      min_items: 1
+      resolution: external_authority
+    strategic_authority_ref:
+      must_resolve: true
+    objective_refs:
+      resolution: external_canonical
+    reasoning_request:
+      exact_subject_required: true
+  conditional:
+    affected_closure:
+      schema_ref: l9.schema/affected-strategic-closure@1
+      required_when: selective_impact_trigger_is_declared_and_closure_is_available
+    proposed_plan_graph:
+      schema_ref: l9.schema/strategic-plan-graph@1
+      required_when: recommendation_is_propose_revision
+    current_meta_view_source_refresh:
+      required_when: projection_was_invalidated
+  optional:
+    prior_advisory_lesson_refs:
+      authority_effect: none
+    prior_episode_receipt:
+      for_replay_only: true
+preconditions:
+- invocation_identity_and_scope_resolved
+- exact_source_digests_verified
+- global_semantic_schema_coordinates_resolved
+- no_material_unknown_for_consequential_claim
+- current_Plan_revision_and_Strategic_Authority_are_resolved
+- upstream_Current_Meta_View_is_derived_and_provenance_bound
+context:
+  required:
+  - exact_invocation_identity
+  - exact_source_coordinates
+  - exact_global_semantic_revision
+  - validated_consumer_authorization
+  derived:
+  - validated_schema_closure
+  - bound_input_set_digest
+  - output_artifact_digest
+  forbidden:
+  - ambient_head_as_exact_revision
+  - mutable_live_documentation_as_authority
+  - unresolved_provider_preference
+  - implicit_binding_precedence
+  - conversation_history_as_required_semantic_input
+  - unbound_reasoning_output_as_authority
+  - raw_private_chain_of_thought_as_contract_artifact
+  - stale_plan_candidate_as_current_strategy
+capabilities:
+  required:
+  - l9.capability/strategic-planning-reasoning
+  workflow_internal:
+  - resolve_plan_inputs
+  - resolve_affected_closure_where_applicable
+  - bounded_planning_reasoning
+  - validate_planning_episode
+  - validate_optional_revision_candidate
+  - digest_provenance_and_emit
+  forbidden:
+  - admit_strategy_candidate
+  - unbounded_cross_product_execution
+  - derive_authority_from_inference
+state_machine:
+  initial_state: requested
+  terminal_states:
+    success:
+    - succeeded
+    - no_change
+    non_success:
+    - failed
+    - blocked
+  states:
+    requested:
+      class: pending
+    input_binding:
+      class: executing
+    closure_resolution:
+      class: executing
+    bounded_reasoning:
+      class: executing
+    episode_validation:
+      class: executing
+    optional_candidate_validation:
+      class: executing
+    artifact_emission:
+      class: executing
+    succeeded:
+      class: terminal_success
+    no_change:
+      class: terminal_success
+    failed:
+      class: terminal_failure
+    blocked:
+      class: terminal_failure
+passes:
+- ordinal: 0
+  id: P0
+  name: input_binding
+  from_state: requested
+  to_state: input_binding
+  operation: input_binding
+  consumes:
+  - exact_bound_inputs
+  produces:
+  - input_binding_result
+  success_transition: P1
+  guarantees:
+  - exact_source_lineage
+  - no_authority_expansion
+  - no_mutation_of_canonical_Plan
+  block_conditions:
+  - material_unknown
+  - invalid_input_ref
+  - schema_or_authority_violation
+- ordinal: 1
+  id: P1
+  name: closure_resolution
+  from_state: input_binding
+  to_state: closure_resolution
+  operation: closure_resolution
+  consumes:
+  - validated_prior_stage_output
+  produces:
+  - closure_resolution_result
+  success_transition: P2
+  guarantees:
+  - exact_source_lineage
+  - no_authority_expansion
+  - no_mutation_of_canonical_Plan
+  block_conditions:
+  - material_unknown
+  - invalid_input_ref
+  - schema_or_authority_violation
+- ordinal: 2
+  id: P2
+  name: bounded_reasoning
+  from_state: closure_resolution
+  to_state: bounded_reasoning
+  operation: bounded_reasoning
+  consumes:
+  - validated_prior_stage_output
+  produces:
+  - bounded_reasoning_result
+  success_transition: P3
+  guarantees:
+  - exact_source_lineage
+  - no_authority_expansion
+  - no_mutation_of_canonical_Plan
+  block_conditions:
+  - material_unknown
+  - invalid_input_ref
+  - schema_or_authority_violation
+- ordinal: 3
+  id: P3
+  name: episode_validation
+  from_state: bounded_reasoning
+  to_state: episode_validation
+  operation: episode_validation
+  consumes:
+  - validated_prior_stage_output
+  produces:
+  - episode_validation_result
+  success_transition: P4
+  guarantees:
+  - exact_source_lineage
+  - no_authority_expansion
+  - no_mutation_of_canonical_Plan
+  block_conditions:
+  - material_unknown
+  - invalid_input_ref
+  - schema_or_authority_violation
+- ordinal: 4
+  id: P4
+  name: optional_candidate_validation
+  from_state: episode_validation
+  to_state: optional_candidate_validation
+  operation: optional_candidate_validation
+  consumes:
+  - validated_prior_stage_output
+  produces:
+  - optional_candidate_validation_result
+  success_transition: P5
+  guarantees:
+  - exact_source_lineage
+  - no_authority_expansion
+  - no_mutation_of_canonical_Plan
+  block_conditions:
+  - material_unknown
+  - invalid_input_ref
+  - schema_or_authority_violation
+- ordinal: 5
+  id: P5
+  name: artifact_emission
+  from_state: optional_candidate_validation
+  to_state: artifact_emission
+  operation: artifact_emission
+  consumes:
+  - validated_prior_stage_output
+  produces:
+  - artifact_emission_result
+  success_transition: succeeded
+  guarantees:
+  - exact_source_lineage
+  - no_authority_expansion
+  - no_mutation_of_canonical_Plan
+  block_conditions:
+  - material_unknown
+  - invalid_input_ref
+  - schema_or_authority_violation
+transitions:
+  global:
+  - from: any_nonterminal_state
+    when: material_unknown_detected
+    to: blocked
+  - from: any_nonterminal_state
+    when: unresolved_reference_detected
+    to: blocked
+  - from: any_nonterminal_state
+    when: source_digest_invalid
+    to: blocked
+  - from: any_nonterminal_state
+    when: authority_boundary_violation_detected
+    to: blocked
+  - from: any_nonterminal_state
+    when: deterministic_operation_failure
+    to: failed
+  - from: any_nonterminal_state
+    when: budget_exhausted
+    to: blocked
+  - from: any_nonterminal_state
+    when: deadline_exceeded
+    to: blocked
+  - from: artifact_emission
+    when: exact_output_already_verified_and_input_digest_unchanged
+    to: no_change
+failure_semantics:
+  fail_closed: true
+  block_on:
+  - unresolved_reference
+  - ambiguous_semantic_meaning
+  - invalid_source_digest
+  - authority_boundary_violation
+  - material_unknown
+  - budget_exhaustion
+  - stale_plan_revision
+  - unverified_actor_identity_when_material
+  - unresolved_product_runtime_admission
+  never_coerce:
+    unknown:
+    - zero
+    - false
+    - empty
+    - default
+    - pass
+    - best_effort_success
+  rules:
+  - infrastructure_failure_must_not_become_semantic_success
+  - failed_validation_must_not_emit_success_receipt
+  - model_provider_failure_is_not_strategic_decision
+  - semantic_validity_does_not_grant_authority
+recovery:
+  resumable: true
+  resume_requirements:
+  - exact_stage_artifact_digests
+  - unchanged_applicable_authority
+  - validated_current_input_refs
+  rules:
+  - historical_stage_artifacts_are_immutable
+  - correction_creates_successor_artifact
+  - stale_stage_output_is_not_reused
+  - unchanged_valid_stage_output_may_be_reused
+  - prior_receipt_is_evidence_not_authority
+incremental_compilation:
+  enabled: false
+  affected_rule: not_a_semantic_compilation_workflow; selective_closure_is_bounded_reasoning_input_not_compiler_incrementality
+  requirements:
+  - unchanged_output_not_rewritten
+  - cache_has_zero_semantic_authority
+  - stale_state_is_digest_detectable
+security:
+  requirements:
+  - path_traversal_blocked
+  - absolute_unauthorized_paths_blocked
+  - forbidden_dependency_blocked
+  - untrusted_output_not_executed
+  - output_schema_validation_requires_no_llm
+  - model_or_reasoning_provider_has_no_semantic_authority
+  - external_invocation_follows_Gate
+  - no_private_internal_reasoning_trace_as_required_output
+outputs:
+  success:
+    required:
+    - strategic_planning_episode
+    conditional:
+    - strategic_plan_revision_candidate_when_episode_recommends_revision
+  no_change:
+    required:
+    - preexisting_exact_output_ref_and_digest
+    must_not:
+    - rewrite_unchanged_artifacts
+    - suppress_new_valid_reasoning_output_by_guess
+    - declare_strategic_admission
+  failure:
+    required:
+    - typed_failure
+    - exact_subject_coordinates
+    - failure_stage
+    - invalidated_or_unreached_output
+    optional: []
+  blocked:
+    required:
+    - typed_block_reason
+    - unresolved_or_invalid_coordinates
+    - required_resolution
+    - missing_authority_or_exact_input_basis
+receipts:
+  workflow_receipt:
+    ref: null
+    subject: l9.product/strategic-planner
+    required_bindings:
+    - exact_invocation_identity
+    - exact_input_digests
+    - exact_output_digest
+    - global_semantics_revision
+    - validation_result
+    grants_authority: false
+conformance_handoff:
+  emit_when: capability_and_runtime_conformance_requested_under_authority
+  required:
+  - schema_validity_evidence
+  - negative_authority_boundary_cases
+  - exact_input_and_output_coords
+  rules:
+  - handoff_is_evidence_bearing_not_authoritative
+determinism:
+  invariant: For an exact captured reasoning artifact, source coordinates, applicable schemas, canonicalization
+    profile and implementation version, structural validation and digest recomputation are deterministic. New
+    generative reasoning with the same prompt may differ; every distinct result gets its own exact digest and
+    provenance.
+  no_change_invariant: NO_CHANGE is permitted only when the exact previously emitted artifact is still current
+    and its complete effective input and output digests match. An equivalent-looking new model response is not
+    automatically NO_CHANGE.
+projection_targets:
+  candidates: []
+  universal_rule: Workflow projections preserve this candidate workflow meaning, exact input/output refs and
+    authority boundaries; a generated projection grants no admission, routing, decision, or Plan mutation authority.
+validation:
+  required: true
+  acceptance:
+  - exact_source_digests_and_schema_refs_verified
+  - material_unknowns_fail_closed
+  - result_schema_and_semantic_rules_enforced
+  - authority_separation_negative_cases_pass
+  - captured_output_digest_recomputes_deterministically
+  - no_change_requires_exact_prior_artifact_and_effective_input_match
+  - offline_schema_validation_does_not_require_llm
+  - workflow_receipt_binds_exact_input_output_and_global_semantic_revision
+provenance:
+  semantic_owner: l9.product/strategic-planner
+  source_refs:
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_cognition_model.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_model.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/authority_model.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/product_kinds.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/node_archetypes.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_graph.schema.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/affected_strategic_closure.schema.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_planning_episode.schema.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_revision_candidate.schema.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_metacognitive_analysis.schema.yaml
+  source_revision: 1f42b33249310d59a270c05f30cbc75d663185e6
+  source_digest: null
+  current_revision: l9.strategic-planner.root/workflow-spec@candidate-r1
+unknowns:
+  material:
+  - repository_identity_and_exact_source_revision_are_unresolved
+  - runtime_admission_and_ActorIdentity_are_unresolved
+  - provider_bound_reasoning_algorithm_not_specified_or_admitted
+  - real invocation strategic/operational authorization must be separately proved
+  non_material:
+  - provider_or_model_choice
+  - model_prompt_template
+  - storage_and_cache_choice
+  - execution_host
+  - status: discharged
+    subject: workflow_calculus_ref_and_current_admission_are_unresolved
+    resolution: 'Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml
+      (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml
+      (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec
+      validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2.'
+    evidence: docs/roadmap/wip-spec-stress-test-2026-12-16/REPORT.md
+  policy:
+    material_unknowns_block_admission: true
+    unknowns_must_not_be_inferred: true

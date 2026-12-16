@@ -1,0 +1,67 @@
+[
+  {
+    "file": "product-topology.yaml",
+    "block": "lifecycle",
+    "why": "product_topology.schema.yaml lifecycle.family_ref is required; lifecycle.yaml defines family product_topology for every ProductTopology revision (Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b)"
+  },
+  {
+    "file": "product-topology.yaml",
+    "block": "admission",
+    "why": "authority_model.yaml l9.authority/product-admission admits subjects exact_product_topology|exact_product_release only; 'exact_product_revision' is not admitted. A candidate topology is admitted as exact_product_topology (Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b)"
+  },
+  {
+    "file": "product-topology.yaml",
+    "block": "capabilities",
+    "why": "capability_closure: each provided capability names capability_ref and contract_refs (compiler capability_closure; field names follow port_binding_list in product_topology.schema.yaml entry_shapes). Existing id/ref and descriptive fields kept."
+  },
+  {
+    "file": "product-topology.yaml",
+    "block": "ports",
+    "why": "product_topology.schema.yaml entry_shapes.port_binding_list requires port_ref and contract_refs; contract_refs taken only from this topology's own contracts section. Ports with no declared contract keep none (see unknowns)."
+  },
+  {
+    "file": "product-topology.yaml",
+    "block": "adapters",
+    "why": "product_topology.schema.yaml entry_shapes.adapter_requirement_list requires adapter_ref and one of port_ref|realizes_port; links follow each adapter's stated purpose. Adapters with no matching port keep none (see unknowns)."
+  },
+  {
+    "file": "product-topology.yaml",
+    "block": "provenance",
+    "why": "provenance.current_revision is required by the compiler-owned RepositorySpec binding grammar (exact binding revision_ref; self_host_current_root_revisions). Not declared in product_topology.schema.yaml provenance: see REPORT finding F-04."
+  },
+  {
+    "file": "product-topology.yaml",
+    "block": "unknowns",
+    "why": "1 stale material Unknown(s) discharged with evidence (text kept verbatim as subject); new material Unknowns: 0"
+  },
+  {
+    "file": "repository-spec.yaml",
+    "block": "provenance",
+    "why": "provenance.current_revision is required by the compiler-owned RepositorySpec binding grammar (exact binding revision_ref; self_host_current_root_revisions). Not declared in product_topology.schema.yaml provenance: see REPORT finding F-04."
+  },
+  {
+    "file": "repository-spec.yaml",
+    "block": "unknowns",
+    "why": "1 stale material Unknown(s) discharged with evidence (text kept verbatim as subject); new material Unknowns: 0"
+  },
+  {
+    "file": "repository-spec.yaml",
+    "block": "product_binding",
+    "why": "exact binding: RepositorySpec binds the raw-byte sha256 and current_revision of the revised ProductTopology"
+  },
+  {
+    "file": "workflow-spec.yaml",
+    "block": "workflow",
+    "why": "workflow_spec.schema.yaml requires workflow.calculus_ref; the only admitted calculus is l9.workflow-calculus/global@1 (Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b:semantics/workflow_calculus.yaml)"
+  },
+  {
+    "file": "workflow-spec.yaml",
+    "block": "provenance",
+    "why": "provenance.current_revision is required by the compiler-owned RepositorySpec binding grammar (exact binding revision_ref; self_host_current_root_revisions). Not declared in product_topology.schema.yaml provenance: see REPORT finding F-04."
+  },
+  {
+    "file": "workflow-spec.yaml",
+    "block": "unknowns",
+    "why": "1 stale material Unknown(s) discharged with evidence (text kept verbatim as subject); new material Unknowns: 0"
+  }
+]

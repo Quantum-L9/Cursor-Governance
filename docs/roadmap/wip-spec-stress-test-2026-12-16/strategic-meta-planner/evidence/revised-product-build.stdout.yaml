@@ -1,0 +1,29 @@
+files:
+- <scratch>/build/product-topology.ir.yaml
+- <scratch>/build/repository-spec.ir.yaml
+- <scratch>/build/workflow-spec.ir.yaml
+- <scratch>/build/product-manifest.yaml
+resolved: false
+unresolved:
+- 'product-topology: actual source repository selection and admitted repository revision/digest'
+- 'product-topology: release/runtime/constellation/actor identity binding at realization'
+- 'product-topology: canonical product capability admission and effect-class resolution'
+- 'product-topology: Gate transport and runnable-node conformance at exact release'
+- 'product-topology: identity and authority grants for actual invocation; a semantic
+  role is not a grant'
+- 'product-topology: outcome evidence semantics and event availability per consumer'
+- 'repository-spec: repository identity/location is not yet authorized; do not create
+  a repo based only on this candidate'
+- 'repository-spec: exact committed ProductTopology revision and digest required before
+  repository binding'
+- 'repository-spec: repository-local paths, owners, branch policy and validated commands
+  not yet established'
+- 'workflow-spec: repository_identity_and_exact_source_revision_are_unresolved'
+- 'workflow-spec: runtime_admission_and_ActorIdentity_are_unresolved'
+- 'workflow-spec: provider_bound_reasoning_algorithm_not_specified_or_admitted'
+- 'workflow-spec: real invocation strategic/operational authorization must be separately
+  proved'
+- resolved_manifest_gate:capability_closure_resolved
+- resolved_manifest_gate:required_adapters_resolved
+- resolved_manifest_gate:required_ports_resolved
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty
