@@ -319,13 +319,32 @@ def test_campaign_schema_rejects_unknown_pool_state() -> None:
 
 
 def test_multi_repo_pool_prs_need_a_repo(ws: Path, gh: FakeGitHub) -> None:
+    """A bare PR number in a multi-repo campaign is never observed against a guessed repo.
+
+    FP-2 item 1 (MC-A344): the tick no longer aborts. It names the unplaceable PR every
+    tick, observes nothing for it, and observes it once its repository is recorded.
+    """
     _init(ws, repos=(GH, "Quantum-L9/other"))
     assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--pr", "5") == 0
     with pytest.raises(cto_campaign.CampaignError, match="several"):
-        cto_campaign.tick(ws)
+        cto_campaign.campaign_prs(cto_campaign.load_campaign(ws), None)
+    first = cto_campaign.tick(ws)
+    assert first["observations"] == {}
+    assert "UNPLACED a: #5: no repository; record it as owner/name#n" in first["lines"]
     assert _cli(ws, "pool", "set", "--agent", "a", "--repo", GH) == 0
     gh.open(5)
     assert cto_campaign.tick(ws)["observations"].keys() == {f"{GH}#5"}
+
+
+def test_one_agent_holds_prs_in_several_repositories(ws: Path, gh: FakeGitHub) -> None:
+    """FP-2 item 1: owner/name#n places each PR in its own repository."""
+    _init(ws, repos=(GH, "Quantum-L9/other"))
+    argv = ["pool", "set", "--agent", "a", "--session", "s", "--repo", GH]
+    assert _cli(ws, *argv, "--pr", "5", "--pr", "Quantum-L9/other#9") == 0
+    assert cto_campaign.load_campaign(ws)["pool"][0]["prs"] == [5, "Quantum-L9/other#9"]
+    targets = cto_campaign.campaign_prs(cto_campaign.load_campaign(ws), None)
+    assert targets == [(GH, 5), ("Quantum-L9/other", 9)]
+    assert _cli(ws, "pool", "set", "--agent", "a", "--pr", "not-a-pr") == 1
 
 
 # ---------------------------------------------------------------- tick delta
@@ -1226,3 +1245,15 @@ def test_decide_brief_trailer_names_the_lane_decisions(
     capsys.readouterr()
     assert _cli(ws, "decide", "brief", "--lane", "G04a", "--trailer") == 0
     assert capsys.readouterr().out.strip() == "Decisions: D1, D6"
+
+
+def test_tick_binds_its_snapshot_to_the_campaign_tick(ws: Path, gh: FakeGitHub) -> None:
+    """F-fpintel-03: the snapshot `tick` writes names campaign.json's last_tick_at."""
+    _init(ws)
+    assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--pr", "5") == 0
+    gh.open(5)
+    cto_campaign.tick(ws)
+    snapshot = json.loads(cto_campaign.snapshot_path(ws).read_text(encoding="utf-8"))
+    last = cto_campaign.load_campaign(ws)["checkin"]["last_tick_at"]
+    assert last is not None
+    assert snapshot["campaign_tick_at"] == last
