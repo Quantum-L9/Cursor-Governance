@@ -24,7 +24,7 @@ not the default operating plane. Contract: `governance/planner-mode/MODE.yaml`.
 | `l9.projection/capabilities-dependencies@1` | capability unlocks, feasibility, blocked paths |
 | `l9.projection/strategic-planning-context@2` | Plan Keeper context (read-only): Plan model, graph, closure, episode, revision candidate |
 
-The six domains are the required set of `l9.domain-consumer-binding/strategic-planner@1`. The
+The six domains are the required set of `l9.domain-consumer-binding/strategic-planner@2`. The
 Plan Keeper context's declared consumer is `plan_keeper`: reading it confers no Strategic
 Authority.
 

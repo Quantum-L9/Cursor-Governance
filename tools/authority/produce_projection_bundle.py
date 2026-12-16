@@ -139,6 +139,11 @@ BINDINGS: dict[str, dict[str, Any]] = {
     "l9.domain-consumer-binding/coding-agent@1": {
         "output": Path("generated/governance/domain_bindings/coding_agent"),
     },
+    # Planner consumer binding (Quantum-L9/.github v3.60.0, ADR-052), successor of
+    # strategic-planner@1; consumed by planner mode (governance/planner-mode/MODE.yaml).
+    "l9.domain-consumer-binding/strategic-planner@2": {
+        "output": Path("generated/governance/domain_bindings/strategic_planner"),
+    },
 }
 # No producer revision exposes composition of a binding's domain set (the compatibility and
 # provenance contracts); .github v3.36.0 records it as an open blocker. The lock says so instead
