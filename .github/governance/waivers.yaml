@@ -1,4 +1,8 @@
 {
   "schema": "l9.waivers/v1",
+  "projection": true,
+  "core_revision": "afbaa1aab457683d71fa75f3dd9543b7eafaebed",
+  "source_path": ".github/actions/resolve-governance/defaults/waivers.yaml",
+  "source_sha256": "fefa39bfbf355c58854c27735f3952d0a3e596d95f5b8cd26f0dfd6d5f7aaa07",
   "waivers": []
 }

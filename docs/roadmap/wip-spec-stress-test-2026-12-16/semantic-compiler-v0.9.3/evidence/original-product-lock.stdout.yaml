@@ -1,0 +1,8 @@
+diagnostics:
+  missing:
+  - contracts/compiler-core.yaml
+  - src/l9_semantic_compiler/resources/bindings.yaml
+  - profiles/repository-self-host.yaml
+message: target-declared authoritative input is missing or escapes the target root
+status: refused
+typed_failure: l9.semantic-compiler.error/UNRESOLVED_REFERENCE
