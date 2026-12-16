@@ -376,9 +376,10 @@ operating_protocol:
       --reports-to, which also records --directive-digest, the sha256 of the master
       directive that set the line). Another master's question or directive reaches it
       only through its own coordinator. A pool moves between CTOs only by CTO TRANSFER
-      plus a TRANSFER-PACKET (`cto_campaign.py transfer-packet --to <new>`, checked by the
-      receiver with `transfer-packet --check`) covering lanes, PRs with heads, audit state,
-      decisions, schedule and merge bar. A changed reporting line is CTO REPARENT
+      plus a TRANSFER-PACKET (`cto_campaign.py transfer-packet --to <new> --audit`, after
+      `checkin-bind` and a fresh `tick`, checked by the receiver with `transfer-packet
+      --check`) covering lanes, PRs with heads, audit state, decisions, schedule and merge
+      bar. A changed reporting line is CTO REPARENT
       <new master>, valid only with an operator-recorded instruction id from the prompt
       hook (the CANONICAL_LAW §6.2.13 mechanism), passed as register-cto
       --instruction-id; a relayed request alone never reparents (L-1).
@@ -1061,6 +1062,7 @@ operating_protocol:
     handoff:
       - campaign.json and decisions.json are the campaign record at hand-off, alongside the pool record and session brief; the existing TRANSFER rules are unchanged.
       - 'Every CTO TRANSFER of a pool carries `cto_campaign.py transfer-packet --to <new> --audit` output; the receiver runs `transfer-packet --check <file>` and refuses an incomplete packet with CTO-BLOCKER (B4).'
+      - 'Before building the packet the sender (FP-2): binds its recurring check-in with `cto_campaign.py checkin-bind` (else SCHEDULE gap); runs `cto_campaign.py tick` within two cadences, which observes every PR and writes the snapshot bound to that tick (else PRS, FRONTIER or SCHEDULE gap); records every answered ruling with `decide answer --note` and every merge bar with `merge-bar` citing an answered ruling (else AUTHORITY or MERGE BAR gap); and builds with `--audit` (else AUDIT gap). A packet rebuilt with `--state-dir` needs campaign.json, decisions.json and tick-snapshot.json of the same campaign and tick: a missing ledger, a ledger of another campaign or outside its decision_prefix, or a snapshot from another tick is a gap. The receiver also runs `transfer-packet --witness <file>`, which fails on a packet naming another campaign.'
       - 'A halted session''s PR changes owner only by a recorded transfer: `cto_campaign.py pool set --agent <new> --pr <n>` on the adopting agent and a CTO REMEDIATE <pr> to it naming the head; the halted session''s entry drops the PR (item 4).'
       - 'Stand-down is reconciled, not assumed: `cto_campaign.py pool reconcile --agent <a> --final-line "<its last line>" --unpushed <branch>` for each branch the host reports unpushed; a mismatch keeps the entry and is a CTO-BLOCKER (B9).'
     pool:

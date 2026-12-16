@@ -1,11 +1,22 @@
 from __future__ import annotations
 
+import sys
 import unittest
 from dataclasses import asdict
+from pathlib import Path
 
-from autonomy.readiness import action_readiness
+# unittest discovery (validate_autonomy.py) loads no pytest conftest: bind peer_execution here.
+_PROGRAM_EXECUTION = str(Path(__file__).resolve().parents[3])
+if _PROGRAM_EXECUTION not in sys.path:
+    sys.path.append(_PROGRAM_EXECUTION)
 
-from autonomy.models import ActionRuntime, ActionSpec, CampaignState, ResourceLock
+from peer_execution.autonomy.models import (  # noqa: E402
+    ActionRuntime,
+    ActionSpec,
+    CampaignState,
+    ResourceLock,
+)
+from peer_execution.autonomy.readiness import action_readiness  # noqa: E402
 
 
 class SchedulerAuthoritySemanticsTests(unittest.TestCase):
