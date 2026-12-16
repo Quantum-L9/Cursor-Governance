@@ -309,14 +309,29 @@ def _sha256(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+def _content_digest(document: dict[str, Any]) -> str:
+    """The composition digest a composed view's bytes actually hash to.
+
+    A composed view's ``composition_digest`` is the canonical sha256 of the document
+    without that field (sorted keys, compact separators, UTF-8), the same encoding the
+    projection producer uses. Recomputing it is what makes the receipt rest on bytes this
+    run read rather than on the value the file declares about itself.
+    """
+    body = {key: value for key, value in document.items() if key != "composition_digest"}
+    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return _sha256(encoded.encode("utf-8"))
+
+
 def consumption_receipt(
     report: dict[str, Any], *, session_id: str, contract_digest: str, consumed_at: str
 ) -> dict[str, Any]:
     """The receipt for one ACTIVE evaluation's ``load[]``, built by reading every view.
 
     Refuses unless the evaluation is ACTIVE with a non-empty ``load``, and for any view that
-    is missing, unreadable, not a JSON object, or whose own ``composition_digest`` differs
-    from the verifier-attested ``provenance.composition_digest``. Writes nothing.
+    is missing, unreadable, or not a JSON object, whose own ``composition_digest`` differs
+    from the verifier-attested ``provenance.composition_digest``, or whose content does not
+    hash to that attested digest (a view whose payload changed while its declared field was
+    left intact is refused). Writes nothing.
     """
     mode = report.get("mode")
     if mode != "ACTIVE":
@@ -340,6 +355,8 @@ def consumption_receipt(
             raise ConsumptionRefused(f"VIEW_UNREADABLE:{ref}") from exc
         if not isinstance(document, dict) or document.get("composition_digest") != attested:
             raise ConsumptionRefused(f"VIEW_DIGEST_MISMATCH:{ref}")
+        if _content_digest(document) != attested:
+            raise ConsumptionRefused(f"VIEW_CONTENT_MISMATCH:{ref}")
         views.append(
             {
                 "ref": ref,
