@@ -32,6 +32,11 @@ from ops.command_center import (
 )
 from ops.command_center.window import Window, iso, make_window
 
+
+class RefreshFailed(RuntimeError):
+    """The refresh produced no usable evidence; nothing is published."""
+
+
 PROBE_FAMILIES = {
     "repository_metadata": "repos/{repo}",
     "pull_requests": "repos/{repo}/pulls?per_page=1",
@@ -130,6 +135,12 @@ def refresh(
                     }
                 )
             log(f"  {repo}: {evidences[-1].get('access')}")
+        if fleet["in_scope"] and not any(e.get("access") == github_source.OK for e in evidences):
+            # Nothing in scope was readable: the transport or credential failed. Publishing
+            # an all-unknown snapshot would replace the last valid evidence, so this is a
+            # failed refresh; the last valid snapshot stays current and is shown stale.
+            details = sorted({str(e["sections"]["meta"].get("detail"))[:120] for e in evidences})
+            raise RefreshFailed(f"no in-scope repository was readable ({details[:3]})")
         local = receipts_source.collect_local(observed_at)
         locator = (
             f"GitHub REST (GET) for {window.kind} window {iso(window.start)}..{iso(window.end)}"

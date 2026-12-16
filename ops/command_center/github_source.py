@@ -590,6 +590,15 @@ def collect_repo(
         evidence[section.name] = section.items
     runs = read_runs(client, repo, window)
     evidence["sections"]["runs"] = runs.to_dict()
+    latest: dict[str, int] = {}
+    for run in runs.items:
+        key = (
+            str(run.get("conclusion") or run.get("status"))
+            if run.get("status") == "completed"
+            else str(run.get("status"))
+        )
+        latest[key] = latest.get(key, 0) + 1
+    evidence["sections"]["runs"]["latest_attempt_by_outcome"] = dict(sorted(latest.items()))
     evidence["runs"] = runs.items
     if job_budget > 0 and runs.items:
         attempts = read_attempts_and_jobs(client, repo, runs.items, job_budget)

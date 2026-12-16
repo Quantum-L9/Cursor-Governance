@@ -59,7 +59,7 @@ def fake_github(fail: bool = False) -> Any:
     def fetch(path: str, headers: dict[str, str]) -> Response:
         if fail:
             raise RuntimeError("network down")
-        base = path.split("?")[0]
+        base = path.split("?")[0].replace("repos/Quantum-L9/r", "repos/o/r")
         if base in routes:
             return Response(200, routes[base], {"x-accepted-github-permissions": "contents=read"})
         return Response(403, {"message": "Resource not accessible by integration"}, {})
@@ -270,3 +270,24 @@ def test_web_renders_text_only() -> None:
     assert "innerHTML" not in app and "insertAdjacentHTML" not in app and "eval(" not in app
     html = (REPO / "ops" / "command_center" / "web" / "index.html").read_text(encoding="utf-8")
     assert "http://" not in html.replace("http://www.w3.org", "") and "cdn" not in html.lower()
+
+
+def test_transport_down_keeps_last_good_instead_of_publishing_unknowns(tmp_path: Path) -> None:
+    good = refresh(tmp_path)
+
+    def gh_missing(path: str, headers: dict[str, str]) -> Response:
+        return Response(0, None, {"x-l9-transport-error": "FileNotFoundError"})
+
+    with pytest.raises(collect.RefreshFailed):
+        collect.refresh(
+            "today",
+            repos=["o/r"],
+            job_budget=0,
+            fetch=gh_missing,
+            now=NOW + timedelta(hours=2),
+            root=tmp_path,
+            log=lambda _line: None,
+        )
+    kept = store.load_current("today", tmp_path)
+    assert kept is not None and kept["digest"] == good["digest"]
+    assert store.freshness(kept, tmp_path, now=NOW + timedelta(hours=2))["stale"] is True
