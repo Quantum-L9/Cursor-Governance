@@ -68,12 +68,16 @@ def test_incident_prompt_bytes_are_the_recorded_prompt() -> None:
     assert hashlib.sha256(INCIDENT_PROMPT.encode("utf-8")).hexdigest() == INCIDENT_SHA256
 
 
+DOTGITHUB_STOP = ("revoke", om.SCOPE_COHORT, "Quantum-L9/.github", None)
+
+
 @pytest.mark.parametrize("cwd", WORKSPACES)
-def test_incident_records_no_cancellation_and_nothing_for_dotgithub(cwd: str | None) -> None:
+def test_incident_stops_dotgithub_and_cancels_nothing_else(cwd: str | None) -> None:
+    # MC-A442 (fail closed): "… PR to Quantum-L9/.github …; do not merge." is a stop for
+    # every pull request in .github, and reaches no other repository's pull requests.
     records, notes = _records(INCIDENT_PROMPT, cwd)
-    assert not [r for r in records if r[0] == om.KIND_REVOKE]
-    assert not [r for r in records if (r[2] or "").casefold() == "quantum-l9/.github"]
-    assert not _bound(records)
+    assert [r for r in records if r[0] == om.KIND_REVOKE] == [DOTGITHUB_STOP]
+    assert _bound(records) == [DOTGITHUB_STOP]
     joined = " ".join(notes)
     assert "l9-semantic-compiler-engine#201" in joined
     assert "l9-meta-injector#227" in joined
@@ -87,6 +91,7 @@ def test_incident_names_bind_when_the_conversation_knows_the_repositories() -> N
     assert sorted(_bound(records)) == [
         ("authorize", "pr", "Quantum-L9/l9-meta-injector", 227),
         ("authorize", "pr", "Quantum-L9/l9-semantic-compiler-engine", 201),
+        DOTGITHUB_STOP,
     ]
 
 
@@ -107,7 +112,8 @@ def test_w1_name_only_reference_never_binds_to_the_prompts_other_repository() ->
     records, notes = _records(
         "Merge l9-alpha#5. Prepare a PR to Quantum-L9/.github; do not merge.", None
     )
-    assert not _bound(records)
+    # The name binds nothing; the .github stop (MC-A442) is the only bound record.
+    assert _bound(records) == [DOTGITHUB_STOP]
     assert any("l9-alpha#5" in note for note in notes)
 
 
@@ -133,7 +139,9 @@ def test_w2_admission_do_not_merge_stays_with_its_own_sentence() -> None:
         "Prepare the admission packet as a PR to Quantum-L9/.github; do not merge.",
         None,
     )
-    assert _bound(records) == [("authorize", "pr", "Quantum-L9/l9-alpha", 7)]
+    assert _bound(records) == [("authorize", "pr", "Quantum-L9/l9-alpha", 7), DOTGITHUB_STOP]
+    # The .github stop stays with its own sentence: it never cancels l9-alpha#7.
+    assert not [r for r in records if r[0] == "revoke" and r[2] == "Quantum-L9/l9-alpha"]
 
 
 # -- 3. quoted reports vs direct instructions ----------------------------------
@@ -200,6 +208,31 @@ def test_w5_contextual_cancellation_in_a_named_repository_keeps_the_conversation
     records, _ = _records("In Quantum-L9/l9-alpha, don't merge them yet.", None, context)
     revokes = [r for r in records if r[0] == "revoke"]
     assert revokes == [("revoke", "pr", "Quantum-L9/l9-alpha", 40)]
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "In Quantum-L9/l9-alpha, don't merge.",
+        "Merge Quantum-L9/l9-alpha#13. In Quantum-L9/l9-alpha, do not merge.",
+        "Stop: in Quantum-L9/l9-alpha, do not merge until I say so.",
+    ],
+)
+def test_w5_repository_stop_is_recorded_for_that_repository_only(prompt: str) -> None:
+    # MC-A442: a stop naming only a repository holds every pull request there.
+    records, _ = _records(prompt, None)
+    stop = ("revoke", om.SCOPE_COHORT, "Quantum-L9/l9-alpha", None)
+    assert stop in records
+    revokes = [r for r in records if r[0] == "revoke"]
+    assert all(r[2] == "Quantum-L9/l9-alpha" for r in revokes)
+    entry = {"kind": om.KIND_REVOKE, "scope": om.SCOPE_COHORT, "repo": "Quantum-L9/l9-alpha"}
+    assert om._covers(entry, "Quantum-L9/l9-alpha", 99)[0] is True
+    assert om._covers(entry, "Quantum-L9/l9-beta", 99)[0] is False
+
+
+def test_w5_a_merge_condition_is_still_not_a_stop() -> None:
+    records, _ = _records("In Quantum-L9/l9-alpha, don't merge until CI is green.", None)
+    assert not [r for r in records if r[0] == "revoke"]
 
 
 def test_w5_cancellation_covers_only_its_repository() -> None:

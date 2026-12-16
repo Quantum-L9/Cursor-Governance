@@ -574,6 +574,13 @@ _EVERYTHING = re.compile(
 _SCOPE_LIMIT = re.compile(r"\b(?:else|other|others|besides)\b", re.I)
 #: "don't merge until CI is green" is a condition on the merge, not a cancellation.
 _CONDITIONAL = re.compile(r"\b(?:until|till|before|unless)\b", re.I)
+#: "don't merge until I say so" names no condition a check could meet: it is a stop that
+#: holds until the operator lifts it, so it is recorded as a cancellation (fail closed).
+_OPEN_ENDED_HOLD = re.compile(
+    r"\b(?:until|till)\s+(?:(?:i|we)\s+(?:say|tell|confirm|approve|give|lift|ok|okay)\b"
+    r"|(?:you\s+(?:hear|are\s+told)\b)|(?:further\s+notice|told\s+otherwise)\b)",
+    re.I,
+)
 #: Tail words that make an unresolved directed merge worth reporting.
 _PR_ISH = re.compile(
     rf"(?:\b(?:{_PR_NOUN}|them|these|those|it|everything|all|open|ones)\b|#\d|github\.com/)",
@@ -1919,20 +1926,26 @@ def _parse_cancellation(
             bare = True
     if named or not bare:
         return
-    if _SCOPE_LIMIT.search(clause) or _CONDITIONAL.search(clause):
+    if _SCOPE_LIMIT.search(clause):
+        return
+    if _CONDITIONAL.search(clause) and not _OPEN_ENDED_HOLD.search(clause):
         return
     if _EVERYTHING.search(clause):
         add(KIND_REVOKE, SCOPE_ALL, None, None, clause, "all", None)
         return
     own_refs = _refs_in_run(clause, known_owners)
     if not own_refs and not sentence_refs and sentence_slugs:
-        # D3/MC-M16: a bare negation in a sentence that names a repository is scoped to
-        # that repository. It takes an antecedent (earlier in the prompt, or the
-        # conversation's for "them") only when that antecedent is in a repository the
-        # sentence names: "in o/r, don't merge it yet" still cancels o/r#13, while
-        # "prepare a PR to Quantum-L9/.github …; do not merge." never reaches another
-        # repository's pull requests and, with no pull request of its own, cancels nothing.
-        named = {repo.casefold() for repo in (repo_from_token(s) for s in sentence_slugs) if repo}
+        # D3/MC-M16, ruled fail-closed (MC-A442): a bare negation in a sentence that
+        # names a repository is scoped to that repository and never reaches another
+        # repository's pull requests. A contextual object ("don't merge it/them") takes
+        # its antecedent when that antecedent is in a repository the sentence names, so
+        # "in o/r, don't merge it yet" cancels exactly o/r#13. Otherwise the negation
+        # stops every pull request in each repository the sentence names, until it is
+        # lifted: "In o/r, don't merge." and "prepare a PR to o/r …; do not merge." are
+        # both repository-wide stops, never dropped (a dropped stop would leave every
+        # outstanding authorization in that repository live).
+        named_repos = [repo for repo in (repo_from_token(s) for s in sentence_slugs) if repo]
+        named_keys = {repo.casefold() for repo in named_repos}
 
         def _in_named(found: list[tuple[str | None, int]]) -> list[tuple[str | None, int]]:
             return [
@@ -1940,22 +1953,23 @@ def _parse_cancellation(
                 for repo, number in found
                 if repo
                 and not isinstance(repo, RepoName)
-                and (repo_from_token(repo) or "").casefold() in named
+                and (repo_from_token(repo) or "").casefold() in named_keys
             ]
 
-        prior = _in_named(prompt_refs)
-        if prior:
-            refs(KIND_REVOKE, prior, clause, "prompt", sentence_slugs)
+        if contextual:
+            prior = _in_named(prompt_refs)
+            if prior:
+                refs(KIND_REVOKE, prior, clause, "prompt", sentence_slugs)
+                return
+            members = _in_named(context_members(False) or [])
+            if members:
+                refs(KIND_REVOKE, members, clause, "conversation", sentence_slugs)
+                return
+        if named_repos:
+            for repo in dict.fromkeys(named_repos):
+                add(KIND_REVOKE, SCOPE_COHORT, repo, None, clause, "cohort", "prompt")
             return
-        members = _in_named((context_members(False) if contextual else None) or [])
-        if members:
-            refs(KIND_REVOKE, members, clause, "conversation", sentence_slugs)
-            return
-        if note is not None:
-            note(
-                f"'{clause.strip()[:80]}' cancels no named pull request: its sentence names "
-                f"{', '.join(sentence_slugs[:3])} but no pull request, so nothing was recorded"
-            )
+        add(KIND_REVOKE, SCOPE_ALL, None, None, clause, "all", None)
         return
     for candidates in (own_refs, sentence_refs, prompt_refs):
         if candidates:
