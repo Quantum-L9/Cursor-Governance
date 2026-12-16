@@ -546,15 +546,34 @@ def test_tick_json_output_grants_no_permission(
 def test_checkin_text_is_fixed_and_offline(ws: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert _cli(ws, "tick", "--checkin-text") == 0
     text = capsys.readouterr().out.strip()
-    assert text.startswith("CTO check-in: run ")
+    assert text.startswith(cto_campaign.CHECKIN_PREFIX)
     assert f'cto_campaign.py" --workspace {ws.resolve()} tick and act' in text
     assert text.endswith("and act on its delta.")
     assert text == cto_campaign.checkin_text(ws.resolve())
 
 
+def _checkin_intel_argv(text: str) -> list[str]:
+    """The argv of the shared-intelligence read step, after the interpreter and script."""
+    step = text.removeprefix(cto_campaign.CHECKIN_PREFIX).split(cto_campaign.CHECKIN_TICK)[0]
+    tokens = shlex.split(step)
+    assert tokens[0].endswith("/.venv/bin/python"), tokens
+    assert tokens[1].endswith("/ops/scripts/intelligence_index.py"), tokens
+    return tokens[2:]
+
+
+def test_checkin_reads_shared_intelligence_before_the_tick(ws: Path) -> None:
+    """FP-4: the read step comes first and names the index reader the repository ships."""
+    text = cto_campaign.checkin_text(ws.resolve())
+    assert text.index("intelligence_index.py") < text.index("cto_campaign.py")
+    assert _checkin_intel_argv(text) == ["latest"]
+    script = Path(cto_campaign.__file__).resolve().parents[2] / "ops/scripts/intelligence_index.py"
+    assert script.is_file()
+    assert cto_campaign.INTEL_SCRIPT.endswith("/ops/scripts/intelligence_index.py")
+
+
 def _checkin_argv(text: str) -> list[str]:
     """The argv the check-in line tells the CTO to run, after the interpreter and script."""
-    command = text.removeprefix("CTO check-in: run ").removesuffix(" and act on its delta.")
+    command = text.split(cto_campaign.CHECKIN_TICK, 1)[1].removesuffix(" and act on its delta.")
     tokens = shlex.split(command)
     assert tokens[0].endswith("/.venv/bin/python"), tokens
     assert tokens[1].endswith("/ops/autonomy/cto_campaign.py"), tokens
