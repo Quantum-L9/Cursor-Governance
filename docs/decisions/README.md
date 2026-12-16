@@ -67,6 +67,7 @@ may share a number only when the filename slug is the same decision.
 | ADR-0055 | Accepted | Hosted hook carrier; relay becomes the fallback | `docs/decisions/ADR-0055-hosted-hook-carrier.md` |
 | ADR-0056 | Proposed | A projection bundle is current when its selections are current | `docs/decisions/ADR-0056-selection-level-projection-currency.md` |
 | ADR-0057 | Accepted | CI-parity is retired from the PR path; edit-time file lanes stay | `docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md` |
+| ADR-0058 | Proposed | Meta-planner mode, and one operator-view slot for every strategic mode | `docs/decisions/ADR-0058-meta-planner-mode-and-mode-generic-operator-view.md` |
 
 <!-- END L9 ADR INDEX -->
 
