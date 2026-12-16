@@ -181,7 +181,12 @@ _GIT_RESULTS: dict[tuple[str, tuple[str, ...]], tuple[int, bytes, str]] = {}
 def _git_raw(
     root: Path, *args: str, stdin: bytes | None = None, cached: bool = True
 ) -> tuple[int, bytes, str]:
-    """Run git; reuse the result within this process only when *cached* (immutable reads)."""
+    """Run git; reuse the result within this process only when *cached*.
+
+    Cache only reads whose answer is fixed by object ids (a commit, a blob, ancestry between
+    two SHAs). A read that names a ref, or reads the checkout's state, can change within a
+    long-lived process and must pass ``cached=False``.
+    """
     cache_key = (str(root), args)
     if cached and stdin is None and cache_key in _GIT_RESULTS:
         return _GIT_RESULTS[cache_key]
@@ -270,7 +275,7 @@ def authority_root(root: Path, expect_revision: str | None) -> dict[str, Any]:
     ]
     tracking_refs.sort(key=lambda ref: ref != "refs/remotes/origin/main")
     if not any(
-        _git_raw(root, "merge-base", "--is-ancestor", revision, ref)[0] == 0
+        _git_raw(root, "merge-base", "--is-ancestor", revision, ref, cached=False)[0] == 0
         for ref in tracking_refs
     ):
         raise Outcome(
@@ -2219,7 +2224,7 @@ def _integrated_uncached(root: Path, revision: str, main_tip: str) -> bool:
         ancestor = ancestor_f.result()
     if exists[0] == 0 and ancestor[0] == 0:
         return True
-    code, out, _ = _git_raw(root, "rev-parse", "--is-shallow-repository")
+    code, out, _ = _git_raw(root, "rev-parse", "--is-shallow-repository", cached=False)
     if code != 0 or out.strip() not in (b"true", b"false"):
         raise Outcome("BLOCKED", "AUTHORITY_SHALLOWNESS_UNKNOWN", root=str(root))
     if out.strip() == b"true":
@@ -2244,7 +2249,12 @@ def resolve_authority_main(root: Path, override: str | None = None) -> str:
             raise Outcome("BLOCKED", "AUTHORITY_MAIN_UNRESOLVED", revision=override)
         return override
     code, out, _ = _git_raw(
-        root, "rev-parse", "--verify", "--quiet", f"{AUTHORITY_MAIN_REF}^{{commit}}"
+        root,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        f"{AUTHORITY_MAIN_REF}^{{commit}}",
+        cached=False,
     )
     tip = out.decode("ascii", "replace").strip()
     if code != 0 or not _SHA1.fullmatch(tip):
@@ -2659,9 +2669,55 @@ def _admission_resolver(root: Path, revision: str) -> ModuleType:
             path=SELECTOR_EVALUATOR_PATH,
             missing=missing,
         )
+    full = (module.release_status, module.admission_commit)
     _admission_evidence().bind_resolver(module, root, revision)
+    _corroborate_reuse(module, root, revision, *full)
     _ADMISSION_RESOLVERS[key] = module
     return module
+
+
+def _corroborate_reuse(
+    module: ModuleType,
+    root: Path,
+    revision: str,
+    full_status: Callable[..., Any],
+    full_commit: Callable[..., Any],
+) -> None:
+    """Honor a stored release classification only where the authority's own packet admits.
+
+    The bound resolver may answer ``release_status`` / ``admission_commit`` from a sealed
+    record, and a seal proves only which account wrote it (L9-EVIDENCE-001). Admission needs
+    an explicit decision record (L9-ADMISSION-001), so a stored answer stands only for a
+    release that keeps exactly one ``admit`` packet, as ``ADMITTED`` with the commit main's
+    first-parent history recorded adding that packet. Every other release (a legacy one
+    below the cutover, a candidate without a packet) is classified by the authority's own
+    resolver in full, every time.
+    """
+    evidence = _admission_evidence()
+    bound_status, bound_commit = module.release_status, module.admission_commit
+
+    def full(evaluate: Callable[..., Any], *args: Any) -> Any:
+        evidence.STATS["historical_evaluations"] += 1
+        evidence.STATS["subject_reconstructions"] += 1
+        return evaluate(*args)
+
+    def release_status(tree: Any, version: str) -> Any:
+        at = evidence._tree_revision(tree, revision)
+        if _packet_admission_commit(root, at, version) is not None:
+            status = bound_status(tree, version)
+            if status == "ADMITTED":
+                return status
+        return full(full_status, tree, version)
+
+    def admission_commit(repo: Any, main: Any, version: str) -> Any:
+        at = main if isinstance(main, str) and _SHA1.fullmatch(main) else revision
+        added = _packet_admission_commit(root, at, version)
+        if added is not None and bound_commit(repo, main, version) == added:
+            return added
+        return full(full_commit, repo, main, version)
+
+    module.release_status = release_status
+    module.admission_commit = admission_commit
 
 
 _DECISION_PACKET = re.compile(r"admission-decision(-\d+)?\.json")
@@ -2688,6 +2744,38 @@ def _release_packet_decisions(tree: PinnedTree, version: str) -> list[str]:
     return decisions
 
 
+def _packet_admission_commit(root: Path, at: str, release: str) -> str | None:
+    """The commit that admitted *release* by its own packet, read live at *at*; else None.
+
+    *release* must keep exactly one decision packet and it must say ``admit``; the commit is
+    the one main's first-parent history recorded adding that packet, and must be unique.
+    None (unreadable, packetless, not ``admit``, ambiguous) means no stored classification of
+    *release* is corroborated.
+    """
+    tree = PinnedTree(root, at)
+    folder = f"{RELEASE_RECORDS}/{release}"
+    try:
+        if _release_packet_decisions(tree, release) != ["admit"]:
+            return None
+        (packet,) = [
+            n for n in tree.names(folder, "RELEASE_RECORD") if _DECISION_PACKET.fullmatch(n)
+        ]
+    except Outcome:
+        return None
+    code, added, _ = _git_raw(
+        root,
+        "log",
+        "--first-parent",
+        "--diff-filter=A",
+        "--format=%H",
+        at,
+        "--",
+        f":(literal){folder}/{packet}",
+    )
+    commits = added.decode("ascii", "replace").split() if code == 0 else []
+    return commits[0] if len(commits) == 1 and _SHA1.fullmatch(commits[0]) else None
+
+
 def _reprove_release(root: Path, main_tip: str, release: str, commit: str, *, newest: bool) -> bool:
     """Whether the live authority still corroborates a reused release classification.
 
@@ -2696,17 +2784,21 @@ def _reprove_release(root: Path, main_tip: str, release: str, commit: str, *, ne
     the classification rests on are read again, live and hash-verified at *main_tip*: the
     release record and the admission commit. An unreadable or rewritten object raises the same
     ``Outcome`` a cold verification raises. The authority's own decision packets must then
-    agree: a packet kept for *release* must say ``admit``, and when *newest* is claimed no newer
-    release may carry an ``admit`` packet (a stored record must not pin consumers to an older
-    admission). False sends the caller back to the full evaluation; it never refuses on its own.
+    agree: *release* must keep exactly one decision packet and it must say ``admit``, and when
+    *newest* is claimed no newer release may carry an ``admit`` packet (a stored record must
+    not pin consumers to an older admission). Admission needs an explicit decision record
+    (L9-ADMISSION-001), so a release without a packet (a legacy release below the cutover, or
+    a candidate folder whose packet has not landed) is never reused: it is re-evaluated in
+    full. The stored *commit* must be the one main's first-parent history recorded adding that
+    packet, so a sealed record cannot move the admission commit either. False sends the
+    caller back to the full evaluation; it never refuses on its own.
     """
     tree = PinnedTree(root, main_tip)
     tree.read(f"{RELEASE_RECORDS}/{release}/README.md", "RELEASE_RECORD")
     tree._object(commit, "commit")
     if _git_raw(root, "merge-base", "--is-ancestor", commit, main_tip)[0] != 0:
         return False
-    decisions = _release_packet_decisions(tree, release)
-    if decisions and decisions != ["admit"]:
+    if _packet_admission_commit(root, main_tip, release) != commit:
         return False
     if not newest:
         return True

@@ -95,8 +95,17 @@ def commit(root: Path, message: str) -> str:
 
 
 def authority(
-    tmp_path: Path, *, versions: tuple[str, ...] = ("v1.0.0", "v1.1.0")
+    tmp_path: Path,
+    *,
+    versions: tuple[str, ...] = ("v1.0.0", "v1.1.0"),
+    admit_packet: bool = True,
 ) -> tuple[Path, str, str]:
+    """An authority whose v1.0.0 is admitted at its first commit.
+
+    With *admit_packet* the admitting commit also lands v1.0.0's own ``admit`` decision packet,
+    as Quantum-L9/.github main records a successor admission; without it v1.0.0 is packetless,
+    like a legacy release below the cutover.
+    """
     root = tmp_path / "authority"
     root.mkdir()
     git(root, "init", "-q")
@@ -106,6 +115,11 @@ def authority(
         folder = records / version
         folder.mkdir(parents=True)
         (folder / "README.md").write_text(f"Status: ADMITTED {version}\n", encoding="utf-8")
+    if admit_packet:
+        (records / "v1.0.0" / "admission-decision.json").write_text(
+            json.dumps({"decision": "admit", "candidate_digest": "sha256:" + "0" * 64}),
+            encoding="utf-8",
+        )
     admitted = None
     (root / SCRIPTS / "check_admission_closure.py").write_text("# placeholder\n", encoding="utf-8")
     (root / SCRIPTS / "admission_runtime.py").write_text("# runtime\n", encoding="utf-8")
@@ -569,3 +583,91 @@ def test_identical_rewrite_of_tracked_semantics_stays_clean(tmp_path: Path) -> N
     with pytest.raises(bound.Outcome) as refused:
         bound.authority_root(root, pin)
     assert refused.value.reason == "AUTHORITY_ROOT_SEMANTICS_UNCOMMITTED"
+
+
+def test_sealed_record_cannot_promote_a_packetless_release(tmp_path: Path) -> None:
+    """F-admissionreuse-01: no explicit ``admit`` packet, no reuse (L9-ADMISSION-001).
+
+    v1.1.0 is a CANDIDATE that keeps no decision packet. A record sealed with the store's own
+    key naming it (and main's tip as its admission commit) must not become the admitted head.
+    """
+    root, tip, _admitted = authority(tmp_path)
+    assert verifier.resolve_admitted_head(root, tip)["release"] == "v1.0.0"
+    key = evidence.live_key(root, tip, "admitted_head", {})
+    assert key is not None
+    _seal_forged(key, {"release": "v1.1.0", "commit": tip})
+
+    _fresh_activation()
+    result = verifier.resolve_admitted_head(root, tip)
+
+    assert result["release"] == "v1.0.0"
+    assert evidence.STATS["refused"] >= 1
+    assert evidence.STATS["subject_reconstructions"] > 0
+
+
+def test_sealed_record_cannot_move_the_admission_commit(tmp_path: Path) -> None:
+    """F-admissionreuse-01: the stored commit must be the one main recorded adding the packet."""
+    root, tip, admitted = authority(tmp_path)
+    assert verifier.resolve_admitted_head(root, tip)["commit"] == admitted
+    key = evidence.live_key(root, tip, "admitted_head", {})
+    assert key is not None
+    _seal_forged(key, {"release": "v1.0.0", "commit": tip})
+
+    _fresh_activation()
+    result = verifier.resolve_admitted_head(root, tip)
+
+    assert result == {"release": "v1.0.0", "commit": admitted}
+    assert evidence.STATS["refused"] >= 1
+    assert evidence.STATS["subject_reconstructions"] > 0
+
+
+def test_packetless_legacy_release_is_evaluated_in_full_every_time(tmp_path: Path) -> None:
+    """A release without a decision packet stays correct by full evaluation, never by reuse."""
+    root, tip, admitted = authority(tmp_path, admit_packet=False)
+    first = verifier.resolve_admitted_head(root, tip)
+    assert first == {"release": "v1.0.0", "commit": admitted}
+
+    _fresh_activation()
+    second = verifier.resolve_admitted_head(root, tip)
+
+    assert second == first
+    # The stored admitted head is refused; only the release listing (a derivation) is reused.
+    assert evidence.STATS["refused"] >= 1
+    assert evidence.STATS["subject_reconstructions"] > 0
+
+
+def test_ref_reads_are_live_within_one_process(tmp_path: Path) -> None:
+    """F-admissionreuse-03: a moved tracking ref is seen without clearing any cache."""
+    root, tip, admitted = authority(tmp_path)
+    git(root, "update-ref", "refs/remotes/origin/main", admitted)
+    assert verifier.resolve_authority_main(root) == admitted
+    git(root, "update-ref", "refs/remotes/origin/main", tip)
+    assert verifier.resolve_authority_main(root) == tip
+
+
+def test_sealed_release_classification_cannot_promote_a_packetless_release(
+    tmp_path: Path,
+) -> None:
+    """F-admissionreuse-01: the fallback evaluation does not trust stored classifications.
+
+    Records sealed for v1.1.0 (status ADMITTED, admission commit main's tip) must not decide
+    the admitted head when v1.1.0 keeps no decision packet.
+    """
+    root, tip, admitted = authority(tmp_path)
+    assert verifier.resolve_admitted_head(root, tip)["release"] == "v1.0.0"
+    resolver = verifier._admission_resolver(root, tip)
+    tree_revision = evidence._tree_revision(resolver.Tree(root, tip), tip)
+    for kind, extra, result in (
+        ("admitted_head", {}, {"release": "v1.1.0", "commit": tip}),
+        ("release_status", {"version": "v1.1.0", "tree_revision": tree_revision}, "ADMITTED"),
+        ("admission_commit", {"version": "v1.1.0", "main": tip}, tip),
+    ):
+        key = evidence.live_key(root, tip, kind, extra)
+        assert key is not None
+        _seal_forged(key, result)
+
+    _fresh_activation()
+    result = verifier.resolve_admitted_head(root, tip)
+
+    assert result == {"release": "v1.0.0", "commit": admitted}
+    assert evidence.STATS["subject_reconstructions"] > 0
