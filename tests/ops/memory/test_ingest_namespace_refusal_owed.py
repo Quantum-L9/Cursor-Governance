@@ -23,9 +23,10 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-TESTS = Path(__file__).resolve().parent
-ADAPTER = TESTS.parent / "adapters" / "ingest_memory_candidate.py"
-REPO = Path(__file__).resolve().parents[4]
+REPO = Path(__file__).resolve().parents[3]
+GENERATED_DATA = REPO / "environment" / "agents" / "generated-data"
+TESTS = GENERATED_DATA / "tests"
+ADAPTER = GENERATED_DATA / "adapters" / "ingest_memory_candidate.py"
 
 
 def _load(name: str, path: Path) -> Any:
