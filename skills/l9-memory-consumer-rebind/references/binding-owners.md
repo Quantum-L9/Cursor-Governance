@@ -26,6 +26,8 @@ files by hand: `python3 ops/scripts/memory_pin_refresh.py --package l9-graphite-
 | `ops/vendor/wheels/` | Delete the previous wheel when the override is removed. Do not leave two active versions. |
 | `CANONICAL_LAW.md` | Append the new pin. Do not rewrite the previous pin section. |
 | `AGENTS.md` | Append the pin-fact correction (`MEMORY_PIN_<n>_STRUCTURAL_CORRECTIONS_V1`). `tests/ops/scripts/test_arc_l_memory_pin_consumers_audit.py` requires it. |
+| `rules/03-graphiti-memory.mdc`, `rules/98-graphiti-memory-gate.mdc` | The "This repository's package pin is X" line. Then regenerate the projections (`environment/generated/llm-rules/**`, `RULES-MANIFEST`) with `python3 ops/scripts/sync_generated_artifacts.py --force`; the refresh never writes generated files. |
+| `ops/memory/README.md` | The four pin statements: live `source.ref` and tag, binding version, `[postgres]` pin, current exact package binding. |
 | `ops/scripts/ensure_uv_environment.sh` | The sync-and-seal owner. Run it. Do not add a second installer. |
 | `ops/memory/seal_artifact_provenance.py` | Writes the PEP 610 archive hash the binder trusts. |
 
