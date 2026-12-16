@@ -229,7 +229,7 @@ provenance:
   authority_ref: null
   source_revision: null
   source_refs: []
-  current_revision: null
+
 unknowns:
   material: []
   non_material: []

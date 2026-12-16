@@ -117,23 +117,11 @@ capabilities:
     effect_class: product_local_derived_analysis_and_candidate_production
     requires:
       capabilities: []
-      contracts:
-      - l9.contract/product-topology@1
-      - l9.contract/product-kind@1
-      - l9.contract/authority-boundary@1
-      - l9.contract/semantic-ownership@1
-      - l9.contract/provenance-and-coordinate@1
-      - l9.contract/identity-topology@1
-      - l9.contract/identity-resolution@1
-      - l9.contract/derived-artifact@1
+      contracts: *id001
     authorization_requirements:
     - valid_identity_assertion
     - valid_invocation_scope
     - Gate_routed_when_interproduct
-    capability_ref: l9.capability/strategic-planning-reasoning
-    contract_refs:
-    - l9.schema/strategic-planning-episode@1
-    - l9.schema/strategic-plan-revision-candidate@1
   requires: []
   optional:
   - subject: strategic_planning_cognition_lessons
@@ -411,7 +399,6 @@ provenance:
   - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_planning_episode.schema.yaml
   - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_revision_candidate.schema.yaml
   - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_metacognitive_analysis.schema.yaml
-  current_revision: l9.strategic-planner.root/product-topology@candidate-r1
 unknowns:
   material:
   - actual source repository selection and admitted repository revision/digest
@@ -425,14 +412,6 @@ unknowns:
   - model selection
   - storage and cache implementation
   - performance/scaling policy
-  - status: discharged
-    subject: WorkflowSpec/RepositorySpec calculus and admission coordinates
-    resolution: 'Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml
-      (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml
-      (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec
-      validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2. Admission
-      resolves through l9.authority/product-admission with subject exact_product_topology.'
-    evidence: docs/roadmap/wip-spec-stress-test-2026-12-16/REPORT.md
   resolution_requirement_refs:
   - authority_model.yaml#strategic_cognition_authority
   - semantics/product_kinds.yaml#kinds.node

@@ -24,6 +24,9 @@ unresolved:
 - 'workflow-spec: real invocation strategic/operational authorization must be separately
   proved'
 - resolved_manifest_gate:capability_closure_resolved
+- resolved_manifest_gate:product_topology_exact_binding_current
 - resolved_manifest_gate:required_adapters_resolved
 - resolved_manifest_gate:required_ports_resolved
+- resolved_manifest_gate:self_host_current_root_revisions_resolved
+- resolved_manifest_gate:source_product_topology_valid
 - resolved_manifest_gate:unresolved_hard_semantic_gaps_empty

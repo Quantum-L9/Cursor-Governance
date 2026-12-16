@@ -13,8 +13,8 @@ product_binding:
   topology:
     schema_ref: l9.product-topology/v1
     source_path: product-topology.yaml
-    revision_ref: l9.learning-foundry.root/product-topology@candidate-r1
-    digest: sha256:24c460fee50935e6ceca99b5ba32ffc444ce569c06f094966fcbbefef497349a
+    revision_ref: null
+    digest: sha256:df2744131b6563a30cf58fdc6aad74bc82015d8cb1ca8c5e301f7bcdd83723cd
   exact_binding_required: true
   stale_topology_binding_policy: fail_closed
   inherit:
@@ -247,7 +247,6 @@ provenance:
   product_topology_digest: null
   repository_spec_revision: null
   repository_spec_digest: null
-  current_revision: l9.learning-foundry.root/repository-spec@candidate-r1
 unknowns:
   material:
   - Repository class and membership unresolved until .github repository_registry admission.
@@ -255,14 +254,6 @@ unknowns:
   - No repository-local validation entrypoint exists before implementation.
   non_material:
   - No compiler generated projection is assumed in this conceptual pack.
-  - status: discharged
-    subject: 'No admitted global RepositorySpec schema/calculus found in inspected .github semantics: projection
-      binding cannot be asserted.'
-    resolution: 'Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml
-      (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml
-      (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec
-      validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2.'
-    evidence: docs/roadmap/wip-spec-stress-test-2026-12-16/REPORT.md
   policy:
     material_unknowns_block_admission: true
     unknowns_must_not_be_inferred: true

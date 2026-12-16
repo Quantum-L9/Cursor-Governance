@@ -123,28 +123,12 @@ capabilities:
   provides:
   - ref: l9.learning-foundry/generate@candidate
     purpose: Source-grounded candidate exercise and counterexample production; explicitly provisional.
-    capability_ref: l9.learning-foundry/generate@candidate
-    contract_refs:
-    - l9.learning-foundry/experiment-request@candidate
-    - l9.learning-foundry/experiment-result@candidate
   - ref: l9.learning-foundry/challenge@candidate
     purpose: Adversarial case generation and independently checkable failure probes.
-    capability_ref: l9.learning-foundry/challenge@candidate
-    contract_refs:
-    - l9.learning-foundry/experiment-request@candidate
-    - l9.learning-foundry/experiment-result@candidate
   - ref: l9.learning-foundry/evaluate@candidate
     purpose: Execute supplied domain evaluation/simulation profile and compare qualified candidates to baseline.
-    capability_ref: l9.learning-foundry/evaluate@candidate
-    contract_refs:
-    - l9.learning-foundry/experiment-request@candidate
-    - l9.learning-foundry/experiment-result@candidate
   - ref: l9.learning-foundry/curate@candidate
     purpose: Assemble reviewable dataset and improvement candidates with immutable provenance and quarantine.
-    capability_ref: l9.learning-foundry/curate@candidate
-    contract_refs:
-    - l9.learning-foundry/experiment-request@candidate
-    - l9.learning-foundry/experiment-result@candidate
   requires:
   - admitted Gate/SDK transport and independent runtime for Node participation
   - authorized source/evidence access with rights, tenant boundaries and exact subject refs
@@ -481,7 +465,6 @@ provenance:
   - https://github.com/Quantum-L9/.github/tree/1f42b33249310d59a270c05f30cbc75d663185e6/semantics
   - supplied:product-topology(9).yaml
   - supplied:README(20261009-230505).md
-  current_revision: l9.learning-foundry.root/product-topology@candidate-r1
 unknowns:
   material:
   - Product semantic-owner authority/registry identity and exact product identity assertion are not yet admitted.

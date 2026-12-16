@@ -13,8 +13,8 @@ product_binding:
   topology:
     schema_ref: l9.product-topology/v1
     source_path: product-topology.yaml
-    revision_ref: l9.strategic-planner.root/product-topology@candidate-r1
-    digest: sha256:1cd077006c7ababc6e15f1975d832ae64ee9109fd1ef1f9047e9259c9bf6310a
+    revision_ref: null
+    digest: sha256:23898821a13ae51b9e8e56607589fa60658246518dc2bf979464634d46cf013a
   exact_binding_required: true
   stale_topology_binding_policy: fail_closed
   inherit:
@@ -236,7 +236,6 @@ provenance:
   product_topology_digest: null
   repository_spec_revision: null
   repository_spec_digest: null
-  current_revision: l9.strategic-planner.root/repository-spec@candidate-r1
 unknowns:
   material:
   - repository identity/location is not yet authorized; do not create a repo based only on this candidate
@@ -245,13 +244,6 @@ unknowns:
   non_material:
   - language and packaging choices
   - CI provider and storage layout
-  - status: discharged
-    subject: applicable RepositorySpec authority and projection calculus must be independently resolved
-    resolution: 'Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml
-      (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml
-      (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec
-      validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2.'
-    evidence: docs/roadmap/wip-spec-stress-test-2026-12-16/REPORT.md
   policy:
     material_unknowns_block_admission: true
     unknowns_must_not_be_inferred: true

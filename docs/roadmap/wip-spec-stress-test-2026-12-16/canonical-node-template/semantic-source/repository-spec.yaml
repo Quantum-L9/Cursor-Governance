@@ -220,7 +220,7 @@ provenance:
   product_topology_digest: null
   repository_spec_revision: null
   repository_spec_digest: null
-  current_revision: null
+
 unknowns:
   material: []
   non_material: []

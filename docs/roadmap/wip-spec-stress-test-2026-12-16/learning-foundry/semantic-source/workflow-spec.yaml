@@ -418,7 +418,6 @@ provenance:
   - Quantum-L9/.github/semantics@1f42b33249310d59a270c05f30cbc75d663185e6
   source_revision: null
   source_digest: null
-  current_revision: l9.learning-foundry.root/workflow-spec@candidate-r1
 unknowns:
   material:
   - Actual consumer-authorized evaluation profile and source-use grant absent.
@@ -427,14 +426,6 @@ unknowns:
   - Independent validator mapping from L9 schema-definition/v1 to concrete instance checker must be proven.
   non_material:
   - First experiment can run source-only and deterministic replay without a model, simulator or GPU.
-  - status: discharged
-    subject: No admitted global WorkflowSpec calculus/source schema found; this workflow is a scoped candidate,
-      not a compiled admitted workflow.
-    resolution: 'Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml
-      (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml
-      (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec
-      validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2.'
-    evidence: docs/roadmap/wip-spec-stress-test-2026-12-16/REPORT.md
   policy:
     material_unknowns_block_admission: true
     unknowns_must_not_be_inferred: true

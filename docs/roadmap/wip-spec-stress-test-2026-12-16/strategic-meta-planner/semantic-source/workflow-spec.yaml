@@ -409,7 +409,6 @@ provenance:
   - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_metacognitive_analysis.schema.yaml
   source_revision: 1f42b33249310d59a270c05f30cbc75d663185e6
   source_digest: null
-  current_revision: l9.strategic-meta-planner.root/workflow-spec@candidate-r1
 unknowns:
   material:
   - repository_identity_and_exact_source_revision_are_unresolved
@@ -421,13 +420,6 @@ unknowns:
   - model_prompt_template
   - storage_and_cache_choice
   - execution_host
-  - status: discharged
-    subject: workflow_calculus_ref_and_current_admission_are_unresolved
-    resolution: 'Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml
-      (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml
-      (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec
-      validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2.'
-    evidence: docs/roadmap/wip-spec-stress-test-2026-12-16/REPORT.md
   policy:
     material_unknowns_block_admission: true
     unknowns_must_not_be_inferred: true

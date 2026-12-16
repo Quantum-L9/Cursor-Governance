@@ -11,11 +11,6 @@
   },
   {
     "file": "product-topology.yaml",
-    "block": "capabilities",
-    "why": "capability_closure: each provided capability names capability_ref and contract_refs (compiler capability_closure; field names follow port_binding_list in product_topology.schema.yaml entry_shapes). Existing id/ref and descriptive fields kept."
-  },
-  {
-    "file": "product-topology.yaml",
     "block": "ports",
     "why": "product_topology.schema.yaml entry_shapes.port_binding_list requires port_ref and contract_refs; contract_refs taken only from this topology's own contracts section. Ports with no declared contract keep none (see unknowns)."
   },
@@ -26,28 +21,25 @@
   },
   {
     "file": "product-topology.yaml",
-    "block": "provenance",
-    "why": "provenance.current_revision is required by the compiler-owned RepositorySpec binding grammar (exact binding revision_ref; self_host_current_root_revisions). Not declared in product_topology.schema.yaml provenance: see REPORT finding F-04."
-  },
-  {
-    "file": "product-topology.yaml",
     "block": "unknowns",
-    "why": "0 stale material Unknown(s) discharged with evidence (text kept verbatim as subject); new material Unknowns: 1"
-  },
-  {
-    "file": "repository-spec.yaml",
-    "block": "provenance",
-    "why": "provenance.current_revision is required by the compiler-owned RepositorySpec binding grammar (exact binding revision_ref; self_host_current_root_revisions). Not declared in product_topology.schema.yaml provenance: see REPORT finding F-04."
+    "why": "0 material Unknown(s) contradicted by admitted Foundation removed; new material Unknowns: 1",
+    "removed": []
   },
   {
     "file": "repository-spec.yaml",
     "block": "unknowns",
-    "why": "1 stale material Unknown(s) discharged with evidence (text kept verbatim as subject); new material Unknowns: 0"
+    "why": "1 material Unknown(s) contradicted by admitted Foundation removed; new material Unknowns: 0",
+    "removed": [
+      {
+        "removed_material_unknown": "No admitted global RepositorySpec schema/calculus found in inspected .github semantics: projection binding cannot be asserted.",
+        "resolution": "Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2."
+      }
+    ]
   },
   {
     "file": "repository-spec.yaml",
     "block": "product_binding",
-    "why": "exact binding: RepositorySpec binds the raw-byte sha256 and current_revision of the revised ProductTopology"
+    "why": "product_binding.topology.digest: raw-byte sha256 of the revised ProductTopology (a computed fact, no new field). revision_ref stays null: its only value would be a current_revision, which Foundation does not define"
   },
   {
     "file": "workflow-spec.yaml",
@@ -56,12 +48,13 @@
   },
   {
     "file": "workflow-spec.yaml",
-    "block": "provenance",
-    "why": "provenance.current_revision is required by the compiler-owned RepositorySpec binding grammar (exact binding revision_ref; self_host_current_root_revisions). Not declared in product_topology.schema.yaml provenance: see REPORT finding F-04."
-  },
-  {
-    "file": "workflow-spec.yaml",
     "block": "unknowns",
-    "why": "1 stale material Unknown(s) discharged with evidence (text kept verbatim as subject); new material Unknowns: 0"
+    "why": "1 material Unknown(s) contradicted by admitted Foundation removed; new material Unknowns: 0",
+    "removed": [
+      {
+        "removed_material_unknown": "No admitted global WorkflowSpec calculus/source schema found; this workflow is a scoped candidate, not a compiled admitted workflow.",
+        "resolution": "Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2."
+      }
+    ]
   }
 ]
