@@ -746,8 +746,8 @@
               "additionalProperties": false,
               "required": ["pr_number", "head_sha"],
               "properties": {
-                "pr_number": {"type": "integer", "minimum": 1},
-                "head_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+                "pr_number": { "type": "integer", "minimum": 1 },
+                "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
               }
             },
             "uniqueItems": true
@@ -1493,11 +1493,11 @@
               "evidence_ids"
             ],
             "if": {
-              "not": {"required": ["external_prs"]}
+              "not": { "required": ["external_prs"] }
             },
             "then": {
               "properties": {
-                "prs": {"minItems": 2}
+                "prs": { "minItems": 2 }
               }
             },
             "properties": {
@@ -1523,8 +1523,8 @@
                   "additionalProperties": false,
                   "required": ["pr_number", "head_sha"],
                   "properties": {
-                    "pr_number": {"type": "integer", "minimum": 1},
-                    "head_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+                    "pr_number": { "type": "integer", "minimum": 1 },
+                    "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
                   }
                 },
                 "uniqueItems": true
@@ -1574,8 +1574,8 @@
             "additionalProperties": false,
             "required": ["pr_number", "head_sha"],
             "properties": {
-              "pr_number": {"type": "integer", "minimum": 1},
-              "head_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+              "pr_number": { "type": "integer", "minimum": 1 },
+              "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
             }
           },
           "uniqueItems": true
@@ -1622,8 +1622,8 @@
               "additionalProperties": false,
               "required": ["pr_number", "head_sha"],
               "properties": {
-                "pr_number": {"type": "integer", "minimum": 1},
-                "head_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+                "pr_number": { "type": "integer", "minimum": 1 },
+                "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
               }
             },
             "uniqueItems": true

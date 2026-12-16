@@ -221,8 +221,8 @@
       "if": {
         "required": ["origin", "merge_blocking"],
         "properties": {
-          "origin": {"const": "PRE_EXISTING"},
-          "merge_blocking": {"const": true}
+          "origin": { "const": "PRE_EXISTING" },
+          "merge_blocking": { "const": true }
         }
       },
       "then": {
@@ -231,8 +231,8 @@
             "contains": {
               "required": ["proves", "status"],
               "properties": {
-                "status": {"const": "CONFIRMED"},
-                "proves": {"contains": {"const": "pre_existing_blocking_relevance"}}
+                "status": { "const": "CONFIRMED" },
+                "proves": { "contains": { "const": "pre_existing_blocking_relevance" } }
               }
             }
           }
@@ -551,11 +551,11 @@
         "additionalProperties": false,
         "required": ["prs", "relationship", "evidence", "consequence"],
         "if": {
-          "not": {"required": ["external_prs"]}
+          "not": { "required": ["external_prs"] }
         },
         "then": {
           "properties": {
-            "prs": {"minItems": 2}
+            "prs": { "minItems": 2 }
           }
         },
         "properties": {
