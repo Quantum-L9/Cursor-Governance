@@ -111,6 +111,26 @@ def test_proposed_graph_must_conform_and_bind_plan_and_predecessor() -> None:
     assert "revision_ref differs" in " ".join(judge(candidate(), other_rev)["findings"])
 
 
+def test_proposed_graph_digest_must_equal_the_candidates_declared_digest() -> None:
+    """F-fpplanner-03: two declared digests that disagree are refused, not left UNVERIFIED."""
+    graph = proposed()
+    graph["graph_digest"] = "sha256:" + "e" * 64
+    verdict = judge(candidate(), graph)
+    assert verdict["status"] == "REJECTED"
+    assert "graph_digest differs from proposed_graph.digest" in " ".join(verdict["findings"])
+
+
+def test_a_revision_that_is_its_own_predecessor_is_refused() -> None:
+    """F-fpplanner-03: a successor revision must not reuse its predecessor's revision_ref."""
+    doc = candidate()
+    doc["proposed_graph"]["ref"] = "plan:l9@r1"
+    graph = proposed()
+    graph["revision_ref"] = "plan:l9@r1"
+    for verdict in (judge(doc, graph), judge(doc)):
+        assert verdict["status"] == "REJECTED"
+        assert "equals predecessor.revision_ref" in " ".join(verdict["findings"])
+
+
 def test_admit_always_refuses_and_names_the_founder_reserved_grant(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
