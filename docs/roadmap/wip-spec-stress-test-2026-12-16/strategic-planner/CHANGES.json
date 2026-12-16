@@ -1,0 +1,188 @@
+{
+  "pass_1": [
+    {
+      "file": "product-topology.yaml",
+      "block": "lifecycle",
+      "why": "product_topology.schema.yaml lifecycle.family_ref is required; lifecycle.yaml defines family product_topology for every ProductTopology revision (Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b)"
+    },
+    {
+      "file": "product-topology.yaml",
+      "block": "admission",
+      "why": "authority_model.yaml l9.authority/product-admission admits subjects exact_product_topology|exact_product_release only; 'exact_product_revision' is not admitted. A candidate topology is admitted as exact_product_topology (Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b)"
+    },
+    {
+      "file": "product-topology.yaml",
+      "block": "ports",
+      "why": "product_topology.schema.yaml entry_shapes.port_binding_list requires port_ref and contract_refs; contract_refs taken only from this topology's own contracts section. Ports with no declared contract keep none (see unknowns)."
+    },
+    {
+      "file": "product-topology.yaml",
+      "block": "adapters",
+      "why": "product_topology.schema.yaml entry_shapes.adapter_requirement_list requires adapter_ref and one of port_ref|realizes_port; links follow each adapter's stated purpose. Adapters with no matching port keep none (see unknowns)."
+    },
+    {
+      "file": "product-topology.yaml",
+      "block": "unknowns",
+      "why": "1 material Unknown(s) contradicted by admitted Foundation removed; new material Unknowns: 0",
+      "removed": [
+        {
+          "removed_material_unknown": "WorkflowSpec/RepositorySpec calculus and admission coordinates",
+          "resolution": "Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2. Admission resolves through l9.authority/product-admission with subject exact_product_topology."
+        }
+      ]
+    },
+    {
+      "file": "repository-spec.yaml",
+      "block": "unknowns",
+      "why": "1 material Unknown(s) contradicted by admitted Foundation removed; new material Unknowns: 0",
+      "removed": [
+        {
+          "removed_material_unknown": "applicable RepositorySpec authority and projection calculus must be independently resolved",
+          "resolution": "Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2."
+        }
+      ]
+    },
+    {
+      "file": "repository-spec.yaml",
+      "block": "product_binding",
+      "why": "product_binding.topology.digest: raw-byte sha256 of the revised ProductTopology (a computed fact, no new field). revision_ref stays null: its only value would be a current_revision, which Foundation does not define"
+    },
+    {
+      "file": "workflow-spec.yaml",
+      "block": "workflow",
+      "why": "workflow_spec.schema.yaml requires workflow.calculus_ref; the only admitted calculus is l9.workflow-calculus/global@1 (Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b:semantics/workflow_calculus.yaml)"
+    },
+    {
+      "file": "workflow-spec.yaml",
+      "block": "unknowns",
+      "why": "1 material Unknown(s) contradicted by admitted Foundation removed; new material Unknowns: 0",
+      "removed": [
+        {
+          "removed_material_unknown": "workflow_calculus_ref_and_current_admission_are_unresolved",
+          "resolution": "Admitted at Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b: semantics/workflow_spec.schema.yaml (l9.schema/workflow-spec@1), semantics/repository_spec.schema.yaml (l9.schema/repository-spec@1) and semantics/workflow_calculus.yaml (l9.workflow-calculus/global@1); calculus_ref now declares l9.workflow-calculus/global@1 and the WorkflowSpec validates natively at Quantum-L9/l9-semantic-compiler-engine@2b50c3192256eceb3f5a3a8b67383f38a268e6c2."
+        }
+      ]
+    }
+  ],
+  "pass_2": [
+    {
+      "file": "product-topology.yaml",
+      "block": "admission",
+      "why": "admission.kind_specific_requirements: appended the node kind's requires names (product_kinds.yaml node.requires) (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59); existing entries kept"
+    },
+    {
+      "file": "product-topology.yaml",
+      "block": "build",
+      "why": "build.compilation_profile_ref: the admitted profile l9.compilation/product-build@1 compiles any admitted ProductTopology (compilation_profiles.yaml) (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+    },
+    {
+      "file": "product-topology.yaml",
+      "block": "distribution",
+      "why": "distribution.release_contract_refs: l9.contract/product-release@1 carries release identity, revision and release conformance (contracts.yaml) (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+    },
+    {
+      "file": "product-topology.yaml",
+      "block": "effects",
+      "why": "effects.effect_classes ['candidate_non_authoritative_output'] -> the capability's declared effect_class (effect_class_is_part_of_capability_semantics, capabilities.yaml) (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59); consequential_operations ['Plan_revision_admission_is_external_and_not_part_of_this_product'] -> []: a negative statement is not an operation and would be lowered as one needing idempotency (binding_catalog.yaml python-gate-node@1); the same boundary is stated in boundary.does_not_own"
+    },
+    {
+      "file": "product-topology.yaml",
+      "block": "communication",
+      "why": "communication.transport_contract_refs: removed ['l9.contract/identity-topology@1', 'l9.contract/authority-boundary@1'] - they are identity and authority contracts, not transport contracts, and both remain in requirements.contract_refs; no transport contract is admitted (kept material) (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+    },
+    {
+      "file": "product-topology.yaml",
+      "block": "unknowns",
+      "why": "unknowns re-homed (see moved/added entries)",
+      "entries": [
+        {
+          "moved_to_non_material": "actual source repository selection and admitted repository revision/digest",
+          "why": "repository registration and class: repository_registry.yaml admission path is an explicit owner decision; the only admitted class l9.repository-class/l9@1 is now declared; RepositorySpec nested grammar is undeclared with product_owned_extensions open (repository_spec.schema.yaml) (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        },
+        {
+          "moved_to_non_material": "release/runtime/constellation/actor identity binding at realization",
+          "why": "identity.dimensions runtime/constellation/actor/surface are dynamic: product_topology.schema.yaml semantic rule dynamic_identity_is_resolved_into_identity_assertion_not_authored_as_static_session_fact; identity_model.yaml marks them dynamic: true (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        },
+        {
+          "moved_to_non_material": "canonical product capability admission and effect-class resolution",
+          "why": "owner-scoped effect class is admitted practice: capabilities.yaml effect_class_model admitted_global_classes: [] and the capability declares its effect_class; capability_resolution.yaml resolves an unregistered component-local capability from its semantic owner (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59); registration remainder kept material"
+        },
+        {
+          "moved_to_non_material": "Gate transport and runnable-node conformance at exact release",
+          "why": "release identity, revision and conformance at an exact release are product-release obligations: ProductTopology is release-independent (product_topology.schema.yaml product_file_resolution) and l9.contract/product-release@1 requires material_unknowns_required_for_release_progression_are_resolved_before_progression (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        },
+        {
+          "moved_to_non_material": "identity and authority grants for actual invocation; a semantic role is not a grant",
+          "why": "invocation authorization is the capability state authorized from governing_authority (capabilities.yaml); authorization_requirements do not constitute a decision; already carried by WorkflowSpec preconditions and capabilities.provides[].authorization_requirements (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        },
+        {
+          "moved_to_non_material": "Plan revision admission/commit realization external owner and mutation protocol",
+          "why": "plan revision admission protocol is defined: strategic_plan_revision_candidate.schema.yaml (predecessor_must_be_current_at_admission_or_admission_fails_closed, admission_is_external_to_candidate_artifact) and architecture_patterns.yaml authority-candidate-admission; the authority is the per-candidate strategic_authority_ref (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        },
+        {
+          "added_material": "No admitted health, readiness or Gate transport contract: none of the 32 contracts in Quantum-L9/.github semantics/contracts.yaml (a30491ef) covers them, so runtime.health_contract_refs, runtime.readiness_contract_refs and communication.transport_contract_refs cannot be bound, and the node patterns' preconditions health_contract_exists (l9.pattern/runnable-node@1) and gate_sdk_contract_is_available (l9.pattern/semantic-core-gate-adapter@1) are unmet. Owner: Quantum-L9/.github."
+        },
+        {
+          "added_material": "Precondition capability_identity_is_registered (l9.pattern/semantic-core-gate-adapter@1) is unmet: the global capability catalog admits no capability (capabilities.yaml catalog_status.admitted_capability_count: 0). Registration follows capabilities.yaml catalog_registration_contract. Owner: Quantum-L9/.github."
+        }
+      ]
+    },
+    {
+      "file": "repository-spec.yaml",
+      "block": "product_binding",
+      "why": "product_binding.topology.digest: raw-byte sha256 of the revised ProductTopology"
+    },
+    {
+      "file": "repository-spec.yaml",
+      "block": "identity",
+      "why": "identity.class 'product-source-repository' -> l9.repository-class/l9@1: the only admitted RepositoryClass; unadmitted_class_assignment_behavior fail_closed (repository_classes.yaml) (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+    },
+    {
+      "file": "repository-spec.yaml",
+      "block": "provenance",
+      "why": "provenance.product_topology_digest: same raw-byte digest as product_binding (field already present, was null)"
+    },
+    {
+      "file": "repository-spec.yaml",
+      "block": "unknowns",
+      "why": "unknowns re-homed (see moved entries)",
+      "entries": [
+        {
+          "moved_to_non_material": "repository identity/location is not yet authorized; do not create a repo based only on this candidate",
+          "why": "repository registration and class: repository_registry.yaml admission path is an explicit owner decision; the only admitted class l9.repository-class/l9@1 is now declared; RepositorySpec nested grammar is undeclared with product_owned_extensions open (repository_spec.schema.yaml) (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        },
+        {
+          "moved_to_non_material": "exact committed ProductTopology revision and digest required before repository binding",
+          "why": "product_binding.topology.digest is bound to the raw-byte sha256 (product_topology.schema.yaml file resolution); a committed revision exists only after the spec is committed in its own repository (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        },
+        {
+          "moved_to_non_material": "repository-local paths, owners, branch policy and validated commands not yet established",
+          "why": "repository registration and class: repository_registry.yaml admission path is an explicit owner decision; the only admitted class l9.repository-class/l9@1 is now declared; RepositorySpec nested grammar is undeclared with product_owned_extensions open (repository_spec.schema.yaml) (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        }
+      ]
+    },
+    {
+      "file": "workflow-spec.yaml",
+      "block": "unknowns",
+      "why": "unknowns re-homed (see moved/added entries)",
+      "entries": [
+        {
+          "moved_to_non_material": "repository_identity_and_exact_source_revision_are_unresolved",
+          "why": "repository registration and class: repository_registry.yaml admission path is an explicit owner decision; the only admitted class l9.repository-class/l9@1 is now declared; RepositorySpec nested grammar is undeclared with product_owned_extensions open (repository_spec.schema.yaml) (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        },
+        {
+          "moved_to_non_material": "runtime_admission_and_ActorIdentity_are_unresolved",
+          "why": "identity.dimensions runtime/constellation/actor/surface are dynamic: product_topology.schema.yaml semantic rule dynamic_identity_is_resolved_into_identity_assertion_not_authored_as_static_session_fact; identity_model.yaml marks them dynamic: true (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        },
+        {
+          "moved_to_non_material": "provider_bound_reasoning_algorithm_not_specified_or_admitted",
+          "why": "provider-neutral by Foundation: strategic_planning_episode.schema.yaml episode_is_provider_model_prompt_and_storage_neutral; strategic_cognition_model.yaml does not define model or provider selection (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        },
+        {
+          "moved_to_non_material": "real invocation strategic/operational authorization must be separately proved",
+          "why": "invocation authorization is the capability state authorized from governing_authority (capabilities.yaml); authorization_requirements do not constitute a decision; already carried by WorkflowSpec preconditions and capabilities.provides[].authorization_requirements (Quantum-L9/.github@a30491ef6619ab0b2d629d494e86c475b3e0ff59)"
+        }
+      ]
+    }
+  ]
+}

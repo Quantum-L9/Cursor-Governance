@@ -1,5 +1,9 @@
 {
   "schema": "l9.rule-modes/v1",
+  "projection": true,
+  "core_revision": "afbaa1aab457683d71fa75f3dd9543b7eafaebed",
+  "source_path": ".github/actions/resolve-governance/defaults/rule-modes.yaml",
+  "source_sha256": "f12cc7cac66624a1bdac0abb9be11a3e9226528730f0cd9077846074eb4009b8",
   "defaults": {
     "pr_fast": "blocking",
     "merge": "blocking",

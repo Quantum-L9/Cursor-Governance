@@ -1,0 +1,8 @@
+diagnostics:
+  field: workflow.calculus_ref
+  rule: calculus_ref_must_resolve
+  schema_ref: l9.schema/workflow-spec@1
+message: 'WorkflowSpec workflow.calculus_ref: ''l9.workflow-calculus/v1'' does not
+  resolve to an admitted workflow calculus (l9.schema/workflow-spec@1)'
+status: refused
+typed_failure: l9.semantic-compiler.error/INVALID_SPEC

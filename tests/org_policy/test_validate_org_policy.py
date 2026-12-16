@@ -135,6 +135,90 @@ class PolicyValidationTests(unittest.TestCase):
         findings = self.validate(policy)
         self.assertIn("UNKNOWN_CRITICAL_ASSERTION", self.codes(findings))
 
+    def test_tampered_digest_fails(self) -> None:
+        policy = copy.deepcopy(self.policy)
+        policy["metadata"]["canonical_source"]["payload_sha256"] = "0" * 64
+        findings = self.validate(policy)
+        self.assertIn("CANONICAL_PAYLOAD_MISMATCH", self.codes(findings))
+
+    def test_unverified_verified_claim_fails(self) -> None:
+        policy = copy.deepcopy(self.policy)
+        source = policy["metadata"]["canonical_source"]
+        source["signature_status"] = "VERIFIED"
+        source["admission"] = True
+        findings = self.validate(policy)
+        self.assertIn("SIGNATURE_STATUS_UNVERIFIED", self.codes(findings))
+
+    def test_verified_release_matches_verifier_result(self) -> None:
+        policy = copy.deepcopy(self.policy)
+        source = policy["metadata"]["canonical_source"]
+        source["signature_status"] = "VERIFIED"
+        source["admission"] = True
+        source["verification_result"] = "verified"
+        findings = self.validate(policy)
+        self.assertIn("SIGNATURE_STATUS_UNVERIFIED", self.codes(findings))
+
+    def test_fabricated_verified_revision_fails(self) -> None:
+        findings: list[Any] = []
+        source = {
+            "repository": "Quantum-L9/.github",
+            "path": "policies/ORG_INVARIANTS.yaml",
+            "revision": "0" * 40,
+            "payload_sha256": validator.CONSUMER_PAYLOAD_SHA256,
+            "signature_status": "VERIFIED",
+            "verification_result": "verified",
+            "admission": True,
+        }
+        validator.validate_consumer_source(source, findings)
+        codes = self.codes(findings)
+        self.assertIn("SIGNATURE_STATUS_UNVERIFIED", codes)
+        self.assertIn("CANONICAL_SOURCE_MISMATCH", codes)
+
+    def test_verified_claim_without_a_release_verifier_fails(self) -> None:
+        findings: list[Any] = []
+        source = {
+            "repository": "Quantum-L9/.github",
+            "path": "policies/ORG_INVARIANTS.yaml",
+            "revision": validator.CONSUMER_SOURCE_REVISION,
+            "payload_sha256": validator.CONSUMER_PAYLOAD_SHA256,
+            "signature_status": "VERIFIED",
+            "admission": True,
+        }
+        validator.validate_consumer_source(source, findings)
+        self.assertIn("SIGNATURE_STATUS_UNVERIFIED", self.codes(findings))
+
+    def test_caller_supplied_evidence_cannot_admit_a_revision(self) -> None:
+        source = {
+            "repository": "Quantum-L9/.github",
+            "path": "policies/ORG_INVARIANTS.yaml",
+            "revision": "0" * 40,
+            "payload_sha256": validator.CONSUMER_PAYLOAD_SHA256,
+            "signature_status": "VERIFIED",
+            "admission": True,
+        }
+        forged = {
+            "verification_result": "verified",
+            "signature_status": "VERIFIED",
+            "admission": True,
+            "revision": "0" * 40,
+            "payload_sha256": validator.CONSUMER_PAYLOAD_SHA256,
+        }
+        with self.assertRaises(TypeError):
+            validator.validate_consumer_source(source, [], forged)  # type: ignore[call-arg]
+        findings: list[Any] = []
+        validator.validate_consumer_source(source, findings)
+        self.assertIn("CANONICAL_SOURCE_MISMATCH", self.codes(findings))
+
+    def test_verified_claim_with_mutable_main_ref_fails(self) -> None:
+        policy = copy.deepcopy(self.policy)
+        source = policy["metadata"]["canonical_source"]
+        source["signature_status"] = "VERIFIED"
+        source["admission"] = True
+        source["verification_result"] = "verified"
+        source["revision"] = "main"
+        findings = self.validate(policy)
+        self.assertIn("CANONICAL_REF_MUTABLE", self.codes(findings))
+
     def test_release_schema_requires_full_commit(self) -> None:
         schema = validator.load_yaml(ROOT / "releases" / "POLICY_RELEASE.schema.yaml")
         findings: list[Any] = []
