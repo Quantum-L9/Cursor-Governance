@@ -18,8 +18,10 @@ binds, so its binding to the revision content stays ``UNVERIFIED`` and the verdi
 Revision candidates (FP-1 S4a). ``candidate`` validates one
 ``l9.strategic-plan-revision-candidate/v1`` against ``strategic_plan_revision_candidate_schema``
 from the same projection and, given ``--proposed-graph``, checks that graph with ``check`` and
-applies the candidate rules (same ``plan_ref``; the graph's predecessor binds the candidate's).
-Digest bindings stay ``UNVERIFIED``. ``admit`` always refuses: ``strategic_authority_ref`` does
+applies the candidate rules (same ``plan_ref``; the graph's predecessor binds the candidate's;
+the graph's declared ``graph_digest`` equals the candidate's ``proposed_graph.digest``). A
+candidate whose proposed revision is its own predecessor is refused. Digest bindings to content
+stay ``UNVERIFIED``. ``admit`` always refuses: ``strategic_authority_ref`` does
 not itself prove authorization, admission is external to the candidate artifact, and no
 Strategic Authority grant source is declared (the grant is Founder-reserved). Nothing here
 writes a Plan revision or Memory.
@@ -206,6 +208,10 @@ def _verdict(findings: list[str]) -> dict[str, Any]:
 #: which is a supplied, malformed graph and must be judged (and rejected), not skipped.
 OMITTED: Any = object()
 
+#: Candidate ``semantic_rules`` entry: two declared digests that disagree cannot both be bound.
+#: Only value equality is judged; which content a digest binds stays ``UNVERIFIED``.
+DIGEST_BINDING_RULE = "authorization_must_bind_exact_candidate_and_proposed_graph_digests"
+
 
 def check_candidate(
     doc: Any,
@@ -229,6 +235,15 @@ def check_candidate(
             findings.append(f"candidate: {key!r} is not a declared candidate field")
             continue
         _check_value(key, value, properties[key], findings)
+    revision_rules = graph.get("revision_rules") or {}
+    if (
+        not findings
+        and revision_rules.get(
+            "predecessor_when_present_must_reference_prior_revision_same_plan_lineage"
+        )
+        and doc["proposed_graph"]["ref"] == doc["predecessor"]["revision_ref"]
+    ):
+        findings.append("candidate: proposed_graph.ref equals predecessor.revision_ref")
     if proposed_graph is not OMITTED and not findings:
         rules = candidate.get("candidate_rules") or {}
         graph_verdict = check_graph(proposed_graph, graph, candidate)
@@ -245,6 +260,11 @@ def check_candidate(
                 findings.append("proposed_graph: predecessor_revision_ref differs from predecessor")
             if proposed_graph.get("revision_ref") != doc["proposed_graph"]["ref"]:
                 findings.append("proposed_graph: revision_ref differs from proposed_graph.ref")
+            if (
+                DIGEST_BINDING_RULE in (candidate.get("semantic_rules") or [])
+                and proposed_graph.get("graph_digest") != doc["proposed_graph"]["digest"]
+            ):
+                findings.append("proposed_graph: graph_digest differs from proposed_graph.digest")
     return _candidate_verdict(findings)
 
 
