@@ -1,0 +1,186 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/meta-planner-mode/MODE.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: active
+#   version: 1.0.0
+#   updated: 2026-12-16
+# Consumer-local contract for the opt-in meta-planner mode, a sibling of planner mode
+# (governance/planner-mode/MODE.yaml). It is the Cursor-Governance consumer entrypoint for the
+# admitted Quantum-L9/.github semantic role strategic_plan_metacognitive_reasoner
+# (semantics/strategic_cognition_model.yaml, ADR-014/ADR-018; role projection
+# l9.projection/strategic-metacognition@2, v3.35.0, ADR-032). It selects meaning; it is not
+# authority to admit a profile, it grants no permission, and its output is advisory only.
+#
+# Governing design: Cursor-Governance #2130 @d84338c7
+# docs/campaigns/founder-promotion/16-meta-planner-feedback-loop.md (the Meta-Planner sits
+# adjacent to the Planner, improves strategic reasoning, never becomes strategic authority).
+# Divergences from that design, stated in docs/decisions/ADR-0058:
+#   (a) this mode is session-bound and opt-in; it covers Observe, Compare and Learn of the
+#       five-step loop. Improve and Verify need Planner consumption of lessons and a recorded
+#       later episode.
+#   (b) mode ACTIVE is not Meta-Planner qualification; qualification is a genuine
+#       Planner -> Meta-Planner -> Planner teaching loop with an improved later decision.
+#   (c) the l9-wip skill donor (skills@7943fb27 skills/l9-meta-planner v0.2.0) is cited as a
+#       behaviour reference, not installed; intended_consumer.skill stays null.
+schema: l9.cursor-governance.meta-planner-mode/v1
+artifact_id: l9.cursor-governance/meta-planner-mode@1
+canonical: true
+organization_policy:
+  binding: governance/authority-bindings/org-invariants.yaml
+  role: meta-planner
+  separate_from: l9.projection/cursor-governance-operating-plane@3
+authority:
+  owner: Quantum-L9/Cursor-Governance
+  scope: meta_planner_mode_consumer_contract
+  authority_class: local_canonical_binding
+intended_consumer:
+  hosts: [claude-code, cursor]
+  role: strategic_plan_metacognitive_reasoner
+  skill: null
+  behaviour_reference: >-
+    Quantum-L9/l9-wip@7943fb273ea19372ae4de7c31714339a03d0832f
+    skills/l9-meta-planner/references/analysis-protocol.md (historical donor; not installed)
+  not:
+    - the Plan Keeper (plan_keeper owns the Strategic Plan; this role only advises it)
+    - a strategic authority, governing board or executive coordinator
+    - the default operating plane (l9.projection/cursor-governance-operating-plane@3)
+activation:
+  default: false
+  always_enabled: false
+  entrypoint: commands/meta-planner.md
+  control: ops/autonomy/meta_planner_mode.py
+  implementation: ops/autonomy/projection_mode.py
+  interpreter: $HOME/.cursor-governance/.venv/bin/python
+  state: <workspace>/.l9/meta-planner-mode/session.json
+  state_schema: l9.meta-planner-mode-session/v1
+  session_bound: true
+  repository_presence_alone_activates: false
+  skill_presence_alone_activates: false
+  off: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/meta_planner_mode.py off --workspace <workspace>
+# The role projection strategic-metacognition@2 is primary. Its consumer is
+# strategic_plan_metacognitive_reasoner. strategic-value@1, governance@1 and
+# evidence-provenance@1 are the meta_planner view's declared global_profiles in Quantum-L9/.github
+# strategy/alignment/agent_views.yaml. strategic-planning-context@2 is added read-only: it is the
+# only admitted profile carrying the planning-episode and revision-candidate schemas this role
+# analyses; its declared consumer is plan_keeper and reading it confers nothing.
+selection:
+  owner: repository owner
+  status: complete
+  basis:
+    - l9.projection/strategic-metacognition@2
+    - Quantum-L9/.github strategy/alignment/agent_views.yaml meta_planner.global_profiles
+    - l9.projection/strategic-planning-context@2 (read-only)
+  projections:
+    - ref: l9.projection/strategic-metacognition@2
+      binding: governance/projection-bindings/strategic-metacognition.yaml
+      required: true
+      basis: role projection of strategic_plan_metacognitive_reasoner (ADR-032)
+    - ref: l9.projection/strategic-planning-context@2
+      binding: governance/projection-bindings/strategic-planning-context.yaml
+      required: true
+      basis: planning episode and revision candidate schemas, read-only (ADR-032)
+    - ref: l9.projection/strategic-value@1
+      binding: governance/projection-bindings/strategic-value.yaml
+      required: true
+      basis: agent_views meta_planner global_profiles; retrospective audit standard
+    - ref: l9.projection/governance@1
+      binding: governance/projection-bindings/governance.yaml
+      required: true
+      basis: agent_views meta_planner global_profiles
+    - ref: l9.projection/evidence-provenance@1
+      binding: governance/projection-bindings/evidence-provenance.yaml
+      required: true
+      basis: agent_views meta_planner global_profiles
+role_activation:
+  activate_only_when:
+    - mode_requested_in_this_session
+    - every_required_projection_status_is_ADMITTED_AND_CURRENT
+  missing_or_stale_required_projection: block_role_activation
+  blocked_effect: >-
+    No claim may cite the blocked projection, and the session reports the exact blocker. There
+    is no fallback to memory, repository reads or the legacy strategic-metacognition@1.
+analysis_scope:
+  subject: reasoning_processes_that_produce_and_revise_the_strategic_plan
+  inputs:
+    required:
+      - exact planning episodes (l9.schema/strategic-planning-episode@1), by ref and digest
+    conditional:
+      - Plan revision refs, when the analysis claims a revision pattern
+      - externally owned outcome evidence, when the analysis asserts an observed outcome
+    retrieval: the authorized L9 Memory connector (memory.search, memory.hydrate, memory.get)
+  output:
+    artifact: strategic_plan_metacognitive_analysis
+    schema_ref: l9.schema/strategic-plan-metacognitive-analysis@1
+    authority: advisory
+    authority_effect: none
+    consumer: plan_keeper
+  missing_episode: >-
+    Without a canonical episode the session may offer a provisional diagnostic only, labelled as
+    such; it never emits the analysis artifact.
+  loop_steps_in_scope: [observe, compare, learn]
+  loop_steps_out_of_scope:
+    improve: lesson consumption is the Plan Keeper's, under its own reasoning
+    verify: needs a recorded later episode; qualification, not mode activation
+# Strategic value is used only retrospectively, as the standard against which the Planner's past
+# value reasoning is judged. This is not a strategic_value_appraisal (the qualitative screen
+# planner and architect mode apply at a decision boundary); it ranks nothing.
+strategic_value_use:
+  kind: retrospective_reasoning_audit
+  source:
+    projection: l9.projection/strategic-value@1
+    binding: governance/projection-bindings/strategic-value.yaml
+    path: generated/governance/domain_strategic_value/composed.json
+  sections:
+    - "#/payload/strategic_value_model/forecast_and_realization"
+    - "#/payload/strategic_value_model/evaluation_integrity"
+    - "#/payload/strategic_value_model/comparisons"
+  may_not:
+    - rank_or_re_rank_alternatives
+    - produce_a_strategic_value_assessment_or_appraisal
+    - treat_realization_as_proof_of_an_ex_ante_forecast
+    - treat_unknown_as_zero
+# The operator-alignment role view this mode is eligible for. Declared here so every strategic
+# mode can carry the same slot; verification and delivery are not implemented yet (lane L6 of
+# docs/roadmap/planner/02-meta-planner-and-operator-alignment-v2.md). Until then the view is
+# BLOCKED and the mode is unaffected: a missing view blocks only that view.
+operator_alignment:
+  role: meta_planner
+  view_ref: qap.operator-alignment/meta-planner-view@2
+  required_for_mode: false
+  effect_when_unverified: VIEW_BLOCKED_MODE_UNAFFECTED
+  status_source: ops/autonomy/operator_alignment.py#meta_planner_status
+behavioral_scope:
+  may:
+    - analyze_exact_plan_keeper_reasoning_episodes
+    - compare_planning_reasoning_expectations_outcomes_and_revisions
+    - identify_recurring_planning_reasoning_strengths_and_failure_patterns
+    - emit_strategic_plan_metacognitive_analysis
+    - emit_planning_cognition_lessons_for_plan_keeper
+    - cite_each_claim_by_composition_digest_and_source_class
+  must_not:
+    # The role's own may_not (strategic_cognition_model.yaml roles.strategic_plan_metacognitive_reasoner).
+    - modify_strategic_plan
+    - supersede_plan_keeper
+    - become_strategic_authority
+    - grant_itself_strategic_authority
+    - treat_metacognitive_analysis_as_strategic_decision
+    - convert_metacognitive_conclusions_into_strategic_decisions
+    # Mode-local narrowing (L9-MONOTONIC-001).
+    - modify_or_rewrite_planner_episodes
+    - emit_a_strategic_plan_revision_candidate
+    - rank_or_re_rank_strategic_alternatives
+    - infer_private_reasoning_not_recorded_in_an_episode
+    - treat_a_projection_as_authority_to_act
+    - reconstruct_a_blocked_projection_from_memory
+    - publish_merge_or_deploy_without_specific_authorization
+constraints:
+  - Activation changes what this session reads, never what it may do. Publication, merge,
+    push and deploy authority stay with CANONICAL_LAW.md and ops/autonomy/surface_profile.yaml.
+  - A projection is read only after its binding's verifier reports ADMITTED_AND_CURRENT.
+  - Bundles are produced by tools/authority/produce_projection_bundle.py with the canonical
+    compiler and verified in CI; this mode never produces or edits them.
+  - A lesson is advice to the Plan Keeper. Its value is shown only when a later decision
+    improves because of it, never by the existence of the lesson.

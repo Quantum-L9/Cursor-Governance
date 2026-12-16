@@ -28,6 +28,12 @@ def test_planner_and_cto_defaults_stay_off() -> None:
     assert "always_enabled: false" in cto
 
 
+def test_meta_planner_defaults_stay_off() -> None:
+    meta_planner = _activation_block("meta-planner-mode")
+    assert "default: false" in meta_planner
+    assert "always_enabled: false" in meta_planner
+
+
 def test_opt_in_cites_only_the_admitted_receipt(tmp_path: Path) -> None:
     receipt = tmp_path / "receipt"
     receipt.write_bytes(next(iter(operator_alignment.ADMITTED_PRODUCER_RECEIPTS)))

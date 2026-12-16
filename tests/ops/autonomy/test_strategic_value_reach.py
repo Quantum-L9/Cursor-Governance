@@ -25,6 +25,7 @@ sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import architect_mode  # noqa: E402
 import cto_mode  # noqa: E402
+import meta_planner_mode  # noqa: E402
 import planner_mode  # noqa: E402
 import projection_mode  # noqa: E402
 
@@ -32,6 +33,7 @@ MODES = {
     "planner": planner_mode.MODE,
     "architect": architect_mode.MODE,
     "cto": cto_mode.MODE,
+    "meta_planner": meta_planner_mode.MODE,
 }
 BINDINGS = {
     "strategic_value": (
@@ -59,6 +61,11 @@ REACH = {
     ("strategic_planning_context", "planner"): True,
     ("strategic_planning_context", "architect"): False,
     ("strategic_planning_context", "cto"): False,
+    # Meta-planner mode (2026-12-16): the meta_planner view's global profiles plus the read-only
+    # planning-episode schemas; signals is not among its declared profiles.
+    ("strategic_value", "meta_planner"): True,
+    ("domain_signals", "meta_planner"): False,
+    ("strategic_planning_context", "meta_planner"): True,
 }
 CELLS = sorted(REACH)
 
@@ -94,7 +101,12 @@ def test_purpose_names_every_mode_the_binding_reaches(binding: str) -> None:
     """The binding's stated purpose does not understate its effective reach."""
     assertion = _binding(binding)["purpose"]["assertion"]
     reached = [role for role in MODES if REACH[(binding, role)]]
-    label = {"planner": "planner mode", "architect": "architect mode", "cto": "CTO mode"}
+    label = {
+        "planner": "planner mode",
+        "architect": "architect mode",
+        "cto": "CTO mode",
+        "meta_planner": "meta-planner mode",
+    }
     missing = [label[role] for role in reached if label[role] not in assertion]
     assert not missing, f"{BINDINGS[binding][1]} purpose omits {missing}"
 
