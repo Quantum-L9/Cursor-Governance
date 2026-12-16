@@ -93,5 +93,6 @@ every strategic mode, not only the Meta-Planner, and that the Operator Alignment
 - The planner contract's digest changes (one comment), so an open planner session reports STALE
   once and must run `on` again.
 - `docs/plans/unblock_operator_alignment_producer_and_consumer.plan.md` listed "Inventing a Meta
-  Planner mode" as out of scope; that line is superseded by Founder direction (note appended).
+  Planner mode" as out of scope; that line is superseded by Founder direction and recorded here.
+  The plan file itself is left unchanged because a pipeline receipt pins its bytes.
 - No `.github` semantics change, no grandfather-list change, no Plan write, no new authority.
