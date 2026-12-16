@@ -291,3 +291,70 @@ def test_transport_down_keeps_last_good_instead_of_publishing_unknowns(tmp_path:
     kept = store.load_current("today", tmp_path)
     assert kept is not None and kept["digest"] == good["digest"]
     assert store.freshness(kept, tmp_path, now=NOW + timedelta(hours=2))["stale"] is True
+
+
+# --- Audit CC-04..CC-06 regressions (PR #2160 review, head 0d7913d4) -------------------
+
+
+def test_cc04_generated_at_tamper_is_detected(tmp_path: Path) -> None:
+    good = refresh(tmp_path)
+    pointer_path = tmp_path / "current-today.json"
+    pointer = json.loads(pointer_path.read_text(encoding="utf-8"))
+    target = tmp_path / pointer["snapshot"]
+    forged = dict(good, generated_at="2099-01-01T00:00:00Z")  # would look fresh forever
+    assert store.compute_digest(forged) == good["digest"]  # content identity unchanged...
+    with pytest.raises(store.SnapshotError, match="integrity"):
+        store.validate(forged)  # ...but the envelope no longer verifies
+    target.write_text(json.dumps(forged), encoding="utf-8")
+    assert store.load_current("today", tmp_path) is None
+    # A pointer that disagrees with the snapshot it names is refused too.
+    target.write_text(json.dumps(good), encoding="utf-8")
+    pointer_path.write_text(
+        json.dumps({**pointer, "generated_at": "2099-01-01T00:00:00Z"}), encoding="utf-8"
+    )
+    assert store.load_current("today", tmp_path) is None
+
+
+def test_cc05_comparison_refuses_unequal_populations(tmp_path: Path) -> None:
+    def fetch_with(readable: set[str]) -> Any:
+        base = fake_github()
+
+        def fetch(path: str, headers: dict[str, str]) -> Response:
+            repo = "/".join(path.split("?")[0].split("/")[1:3]) if path.startswith("repos/") else ""
+            if repo and repo not in readable:
+                return Response(403, {"message": "Resource not accessible by integration"}, {})
+            return base(path.replace("repos/o/s", "repos/o/r"), headers)
+
+        return fetch
+
+    def run_at(now: datetime, readable: set[str]) -> dict[str, Any]:
+        return collect.refresh(
+            "today",
+            repos=["o/r", "o/s"],
+            job_budget=0,
+            fetch=fetch_with(readable),
+            now=now,
+            root=tmp_path,
+            log=lambda _line: None,
+        )
+
+    run_at(NOW - timedelta(days=1, hours=1), {"o/r"})
+    same = run_at(NOW, {"o/r"})
+    day = same["comparison"]["previous_day"]
+    assert day["population"]["same"] is True
+    assert day["metrics"]["ci.attempts.total"]["comparable"] is True
+    grown = run_at(NOW + timedelta(days=1, hours=2), {"o/r", "o/s"})
+    day = grown["comparison"]["previous_day"]
+    assert day["population"]["same"] is False and day["population"]["only_now"] == ["o/s"]
+    metric = day["metrics"]["ci.attempts.total"]
+    assert metric["comparable"] is False
+    assert "observed repository population differs" in metric["reasons"]
+    assert metric["earlier"]["coverage"]["scope_observed"] == 1
+
+
+def test_cc06_window_switch_drops_superseded_responses() -> None:
+    app = (REPO / "ops" / "command_center" / "web" / "app.js").read_text(encoding="utf-8")
+    body = app[app.index("async function load()") : app.index("function selectView")]
+    assert "inflight.abort()" in body and "signal: controller.signal" in body
+    assert "controller !== inflight || requested !== current.window" in body
+    assert body.index("requested !== current.window") < body.index("current.payload = payload")

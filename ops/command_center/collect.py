@@ -188,7 +188,7 @@ def refresh(
             },
             "views": views,
         }
-        candidate["comparison"] = store.comparison({**candidate, "digest": ""}, root)
+        candidate["comparison"] = store.comparison(candidate, root)
         sealed = store.seal(candidate)
         path = store.publish(sealed, root)
         store.prune(root, moment)

@@ -49,8 +49,19 @@ def canonical(payload: Any) -> bytes:
 
 
 def compute_digest(snapshot: dict[str, Any]) -> str:
-    """sha256 over everything but the digest and the build time (identity excludes build time)."""
-    body = {k: v for k, v in snapshot.items() if k not in ("digest", "generated_at")}
+    """Content identity: sha256 over the content, excluding the build time and both digests."""
+    body = {k: v for k, v in snapshot.items() if k not in ("digest", "generated_at", "integrity")}
+    return "sha256:" + hashlib.sha256(canonical(body)).hexdigest()
+
+
+def compute_integrity(snapshot: dict[str, Any]) -> str:
+    """Envelope integrity: sha256 over everything except itself, ``generated_at`` included.
+
+    ``digest`` stays a deterministic content identity; ``integrity`` protects the
+    freshness-critical metadata, so editing ``generated_at`` (and with it the stale
+    decision) invalidates the snapshot.
+    """
+    body = {k: v for k, v in snapshot.items() if k != "integrity"}
     return "sha256:" + hashlib.sha256(canonical(body)).hexdigest()
 
 
@@ -65,6 +76,8 @@ def validate(snapshot: dict[str, Any]) -> None:
         raise SnapshotError(f"schema: {exc.message} at {list(exc.absolute_path)}") from exc
     if snapshot.get("digest") != compute_digest(snapshot):
         raise SnapshotError("digest does not match content")
+    if snapshot.get("integrity") != compute_integrity(snapshot):
+        raise SnapshotError("integrity does not match envelope (generated_at or digest altered)")
     for view, observations in snapshot["views"].items():
         for obs in observations:
             if obs["state"] in ("unavailable", "not_applicable") and obs.get("value") is not None:
@@ -77,8 +90,9 @@ def validate(snapshot: dict[str, Any]) -> None:
 
 
 def seal(snapshot: dict[str, Any]) -> dict[str, Any]:
-    snapshot = dict(snapshot)
+    snapshot = {k: v for k, v in snapshot.items() if k not in ("digest", "integrity")}
     snapshot["digest"] = compute_digest(snapshot)
+    snapshot["integrity"] = compute_integrity(snapshot)
     return snapshot
 
 
@@ -152,6 +166,12 @@ def load_current(window: str, root: Path | None = None) -> dict[str, Any] | None
         pointer = json.loads((root / f"current-{window}.json").read_text(encoding="utf-8"))
         snapshot = json.loads((root / pointer["snapshot"]).read_text(encoding="utf-8"))
         validate(snapshot)
+        if (
+            pointer.get("digest") != snapshot["digest"]
+            or pointer.get("generated_at") != snapshot["generated_at"]
+            or snapshot["window"]["kind"] != window
+        ):
+            raise SnapshotError("pointer does not match the snapshot it names")
     except (OSError, json.JSONDecodeError, KeyError, SnapshotError):
         return None
     return snapshot
@@ -221,8 +241,38 @@ def prune(
     return sorted(removed)
 
 
+def observed_population(snapshot: dict[str, Any]) -> list[str]:
+    """Repositories whose metadata was read: the population every count is over."""
+    repos = (snapshot.get("collection") or {}).get("repositories") or {}
+    return sorted(
+        repo
+        for repo, sections in repos.items()
+        if (sections.get("meta") or {}).get("outcome") == "ok"
+    )
+
+
+def _metric_index(snapshot: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {
+        obs["metric_id"]: obs
+        for view in snapshot["views"].values()
+        for obs in view
+        if obs["measure_kind"] == "interval"
+    }
+
+
+def _span(window: dict[str, Any]) -> float:
+    start = datetime.fromisoformat(window["start_utc"].replace("Z", "+00:00"))
+    end = datetime.fromisoformat(window["end_utc"].replace("Z", "+00:00"))
+    return (end - start).total_seconds()
+
+
 def comparison(snapshot: dict[str, Any], root: Path | None = None) -> dict[str, Any]:
-    """Interval metrics against the nearest earlier snapshots >=1 and >=7 days older."""
+    """Interval metrics against the nearest earlier snapshots >=1 and >=7 days older.
+
+    A pair is ``comparable`` only when both observations are measured, cover the same
+    observed repository population with the same coverage, and span intervals of equal
+    length. Otherwise the reason is given and no change is implied.
+    """
     root = root or state_root()
     window = snapshot["window"]["kind"]
     generated = datetime.fromisoformat(snapshot["generated_at"].replace("Z", "+00:00"))
@@ -236,6 +286,8 @@ def comparison(snapshot: dict[str, Any], root: Path | None = None) -> dict[str, 
         when = datetime.fromisoformat(old["generated_at"].replace("Z", "+00:00"))
         if when < generated:
             earlier.append((when, old))
+    now_metrics = _metric_index(snapshot)
+    now_population = observed_population(snapshot)
     out: dict[str, Any] = {}
     for label, delta in (("previous_day", timedelta(days=1)), ("previous_week", timedelta(days=7))):
         candidates = [(w, s) for w, s in earlier if generated - w >= delta]
@@ -245,17 +297,51 @@ def comparison(snapshot: dict[str, Any], root: Path | None = None) -> dict[str, 
                 "reason": f"no valid snapshot at least {delta.days} day(s) older",
             }
             continue
-        when, old = max(candidates, key=lambda pair: pair[0])
+        _when, old = max(candidates, key=lambda pair: pair[0])
+        old_population = observed_population(old)
+        same_population = old_population == now_population
+        same_span = _span(old["window"]) == _span(snapshot["window"])
+        metrics: dict[str, Any] = {}
+        for metric_id, before in _metric_index(old).items():
+            after = now_metrics.get(metric_id)
+            reasons = []
+            if after is None:
+                reasons.append("metric absent now")
+            else:
+                for side, obs in (("earlier", before), ("now", after)):
+                    if obs["state"] not in ("available", "partial") or not isinstance(
+                        obs.get("value"), int | float
+                    ):
+                        reasons.append(f"{side} value is {obs['state']}")
+                cov_before, cov_after = before.get("coverage") or {}, after.get("coverage") or {}
+                key = ("scope_declared", "scope_observed", "complete")
+                if {k: cov_before.get(k) for k in key} != {k: cov_after.get(k) for k in key}:
+                    reasons.append("coverage differs")
+            if not same_population:
+                reasons.append("observed repository population differs")
+            if not same_span:
+                reasons.append("interval length differs")
+            metrics[metric_id] = {
+                "earlier": {
+                    "state": before["state"],
+                    "value": before.get("value"),
+                    "coverage": before.get("coverage"),
+                },
+                "comparable": not reasons,
+                "reasons": reasons,
+            }
         out[label] = {
             "state": "available",
             "digest": old["digest"],
             "generated_at": old["generated_at"],
             "window": old["window"],
-            "metrics": {
-                obs["metric_id"]: {"state": obs["state"], "value": obs.get("value")}
-                for view in old["views"].values()
-                for obs in view
-                if obs["measure_kind"] == "interval" and isinstance(obs.get("value"), int | float)
+            "population": {
+                "same": same_population,
+                "earlier_count": len(old_population),
+                "now_count": len(now_population),
+                "only_earlier": sorted(set(old_population) - set(now_population)),
+                "only_now": sorted(set(now_population) - set(old_population)),
             },
+            "metrics": metrics,
         }
     return out

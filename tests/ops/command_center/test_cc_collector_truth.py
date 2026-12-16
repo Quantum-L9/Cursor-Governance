@@ -323,10 +323,15 @@ def test_attempt_identity_dedup() -> None:
 
 
 def test_unfetched_earlier_attempt_is_partial_not_assumed() -> None:
+    # Attempt 1 is in the window (created with the run) but unread; attempt 2's start
+    # time was never read, so its window is unknown and it is not assumed in-window
+    # (audit CC-02); attempt 3 is the listed latest attempt, started in the window.
     obs = ci([evidence(runs=[run(11, "success", attempt=3)])])
     total = by_id(obs, "ci.attempts.total")
-    assert total["value"] == 3
-    assert total["detail"]["attempts_with_unfetched_conclusion"] == 2
+    assert total["value"] == 2
+    assert total["state"] == "partial"
+    assert total["detail"]["in_window_with_unread_conclusion"] == 1
+    assert total["detail"]["unknown_window_membership"] == 1
     assert by_id(obs, "ci.success_rate.decisive")["state"] == "partial"
 
 
@@ -652,3 +657,113 @@ def test_window_anchors_to_brief_cutoff() -> None:
     assert window.to_dict()["end_utc"] == "2026-12-16T10:00:00Z"
     early = make_window("today", datetime(2026, 12, 16, 9, 0, tzinfo=UTC))  # 04:00 New York
     assert early.to_dict()["end_utc"] == "2026-12-15T10:00:00Z"
+
+
+# --- Audit CC-01..CC-06 regressions (PR #2160 review, head 0d7913d4) -------------------
+
+
+def test_cc01_unknown_pr_head_is_not_superseded() -> None:
+    attempt = run(1, "success", head="a" * 40, prs=[7], event="pull_request")
+    # The PR's head was never read: the pulls section is complete but PR 7 is absent.
+    absent = ci([evidence(runs=[attempt], pulls=[])])
+    assert by_id(absent, "ci.pr_runs.superseded_head")["value"] == 0
+    unknown = by_id(absent, "ci.pr_runs.unknown_head")
+    assert unknown["value"] == 1
+    assert unknown["detail"]["reasons"] == {"PR not among the PRs read": 1}
+    assert by_id(absent, "ci.pr_runs.current_head")["state"] == "partial"
+    # The pulls section itself was cut short: even a listed PR cannot confirm a head.
+    cut = evidence(
+        runs=[attempt],
+        pulls=[{"number": 7, "state": "open", "head_sha": "b" * 40}],
+        sections={"pulls": {"outcome": "rate_limited", "pages_fetched": 1}},
+    )
+    obs = ci([cut])
+    assert by_id(obs, "ci.pr_runs.superseded_head")["value"] == 0
+    assert by_id(obs, "ci.pr_runs.unknown_head")["detail"]["reasons"] == {
+        "pulls section not completely read": 1
+    }
+
+
+def test_cc02_rerun_outside_window_is_excluded() -> None:
+    late = "2026-12-17T09:00:00Z"  # after WINDOW.end (2026-12-16T10:00Z)
+    latest = run(20, "success", attempt=2, start=late, end="2026-12-17T09:05:00Z")
+    first = run(20, "failure", attempt=1)
+    obs = ci(
+        [
+            evidence(
+                runs=[latest],
+                attempts=[{"run_id": 20, "run_attempt": 1, "run": first, "jobs": None}],
+            )
+        ]
+    )
+    total = by_id(obs, "ci.attempts.total")
+    assert total["value"] == 1
+    assert total["detail"]["by_outcome"] == {"failure": 1}
+    assert total["detail"]["reruns_started_outside_window_excluded"] == 1
+    assert total["state"] == "available"
+    no_start = run(21, "success", attempt=2, start=None)  # type: ignore[arg-type]
+    unknown = by_id(ci([evidence(runs=[no_start])]), "ci.attempts.total")
+    assert unknown["state"] == "partial"
+    assert unknown["detail"]["unknown_window_membership"] == 1
+
+
+def _job(
+    status: str = "completed", conclusion: str | None = "success", **times: Any
+) -> dict[str, Any]:
+    base = {
+        "status": status,
+        "conclusion": conclusion,
+        "created_at": "2026-12-15T12:00:00Z",
+        "started_at": "2026-12-15T12:00:00Z",
+        "completed_at": "2026-12-15T12:05:00Z",
+        "runner_group_name": "GitHub Actions",
+        "labels": ["ubuntu-latest"],
+    }
+    base.update(times)
+    return base
+
+
+def test_cc03_full_retrieval_with_missing_duration_is_partial() -> None:
+    def compute(jobs: list[dict[str, Any]]) -> dict[str, Any]:
+        obs = ci(
+            [
+                evidence(
+                    runs=[run(1, "success")],
+                    attempts=[{"run_id": 1, "run_attempt": 1, "jobs": jobs}],
+                )
+            ]
+        )
+        return by_id(obs, "ci.compute_minutes.measured")
+
+    measured = compute([_job()])
+    assert measured["state"] == "available" and measured["value"] == 5.0
+    missing = compute([_job(), _job(completed_at=None)])
+    assert missing["state"] == "partial"
+    assert "lack a valid start/completion interval" in missing["reason"]
+    running = compute([_job(), _job(status="in_progress", conclusion=None, completed_at=None)])
+    assert running["state"] == "partial"
+    assert "not completed" in running["reason"]
+    skipped = compute([_job(), _job(conclusion="skipped", started_at=None, completed_at=None)])
+    assert skipped["state"] == "available"
+    # GitHub's own shape for skipped jobs: completed one second before started.
+    inverted = _job(
+        conclusion="skipped", started_at="2026-12-15T09:37:30Z", completed_at="2026-12-15T09:37:29Z"
+    )
+    real_skip = compute([_job(), inverted])
+    assert real_skip["state"] == "available" and real_skip["value"] == 5.0
+    assert real_skip["detail"]["skipped_jobs_zero_execution"] == 1
+    broken = compute(
+        [_job(), _job(started_at="2026-12-15T12:05:00Z", completed_at="2026-12-15T12:00:00Z")]
+    )
+    assert broken["state"] == "partial"
+
+
+def test_partial_statistics_do_not_claim_a_bound() -> None:
+    obs = ci([evidence(runs=[run(1, "success"), run(2, "failure")])], declared=2)
+    rate = by_id(obs, "ci.success_rate.decisive")
+    assert rate["state"] == "partial"
+    assert "lower bound" not in rate["reason"] and "not a bound" in rate["reason"]
+    wall = by_id(obs, "ci.workflow_wallclock")
+    assert "lower bound" not in wall["reason"]
+    total = by_id(obs, "ci.attempts.total")
+    assert "lower bound" in total["reason"]  # a sum over the observed scope is one

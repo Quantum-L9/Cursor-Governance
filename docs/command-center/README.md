@@ -53,13 +53,32 @@ needed. It is never shown as zero.
 | Billable minutes and cost | `unavailable` until verified billing evidence exists |
 
 **Attempts:** an attempt is identified by `(repository, run_id, run_attempt)`.
-- The runs list returns only the latest attempt of each run. Earlier attempts
-  are counted from `run_attempt`.
-- Their conclusions count only when the attempt was read. Otherwise the success
-  rate is `partial`.
+- The runs list is filtered by run creation, which is when attempt 1 is
+  created. The population is therefore *attempts that started in the window, of
+  runs created in the window*. A rerun in this window of a run created earlier
+  is not listed by that filter; the metric's limitation says so.
+- Each later attempt is placed by its own `run_started_at`.
+  - A rerun that started outside the window is excluded and counted.
+  - An attempt whose start time was not read has unknown window membership,
+    which makes the metric `partial`.
+- An attempt's conclusion counts only when the attempt was read. Otherwise the
+  success rate is `partial`.
 - A rerun's jobs are read from the attempt-scoped endpoint, so nothing is
   counted twice.
 - Parallel jobs add compute time, not wall-clock time.
+- **Retrieval vs measurement.** Compute and queue time are `partial` when jobs
+  were not read (retrieval), and also when read jobs have no measurable
+  duration (measurement): a job still running, or a completed job without a
+  valid start/completion interval.
+  - A skipped job never executed. It counts as zero execution, not as a gap.
+    GitHub reports skipped jobs with `completed_at` one second before
+    `started_at`.
+- **PR heads.** A PR attempt is classified as current-head or superseded only
+  when that PR's head was read from a completely read pulls section. Anything
+  else is `unknown`, never `superseded`.
+- **Bounds.** Only sums are lower bounds under partial coverage. A rate, median
+  or percentile of a partial population is a statistic of that population and
+  bounds nothing.
 
 **Defects:** a failed run is not a root defect. Unique defects stay
 `unavailable` until correlation evidence is read.
@@ -79,7 +98,14 @@ They are never re-labeled as a pass.
   refresh-status.json                              outcome of the last attempt per window
 ```
 
-1. **Publication.** A candidate is checked before anything moves:
+1. **Integrity.** Each snapshot carries two digests.
+   - `digest` is the content identity. It excludes build time, so identical
+     evidence keeps the same identity.
+   - `integrity` covers the whole envelope, including `generated_at`, so
+     editing the timestamp that decides freshness invalidates the snapshot.
+   - The window pointer must match the snapshot's digest, `generated_at` and
+     window.
+2. **Publication.** A candidate is checked before anything moves:
    - it is validated against `schemas/command-center/l9.command-center-snapshot.v1.schema.json`
      (marked `authority: derived`);
    - its digest is recomputed;
@@ -89,14 +115,20 @@ They are never re-labeled as a pass.
 
    Only after all of that is the window's pointer replaced, the same way. Any
    failure leaves the previous pointer and snapshot untouched.
-2. **Serving.** `load_current` re-verifies the snapshot on every read, so a
+3. **Serving.** `load_current` re-verifies the snapshot on every read, so a
    truncated or edited file is refused, not served.
-3. **Fleet scope.** If the registry read fails (`.github` unreachable), the
+4. **Fleet scope.** If the registry read fails (`.github` unreachable), the
    scope of the last valid snapshot is reused and labeled `stale`. The other
    sources keep reporting.
-4. **History.** Snapshots are kept for 35 days. A snapshot a pointer still
+5. **History.** Snapshots are kept for 35 days. A snapshot a pointer still
    references is never pruned. Each snapshot carries a `comparison` against the
    nearest valid snapshots at least 1 and 7 days older, for interval metrics.
+   - Each compared metric keeps the earlier value, state and coverage.
+   - It is `comparable` only when both values are measured, the coverage is
+     equal, the observed repository population is the same, and the intervals
+     are the same length.
+   - Otherwise the reasons are listed and no improvement or deterioration is
+     implied.
 
 ## Brief export seam
 

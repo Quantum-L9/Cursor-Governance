@@ -131,9 +131,15 @@ def counted(
     observed_at: str,
     unit: str = "",
     reason_if_incomplete: str = "",
+    additive: bool = True,
     **extra: Any,
 ) -> Observation:
-    """Build a count whose state follows its coverage, never the other way round."""
+    """Build a value whose state follows its coverage, never the other way round.
+
+    ``additive`` says whether the value is a sum over the observed scope. Only a sum
+    is a lower bound on the fleet value; a rate, median or percentile of a partial
+    population is a sample statistic and bounds nothing.
+    """
     if coverage.scope_observed == 0 or value is None:
         return Observation(
             metric_id,
@@ -160,7 +166,12 @@ def counted(
             reason=reason_if_incomplete
             or (
                 f"observed {coverage.scope_observed} of {coverage.scope_declared} in scope; "
-                "value is a lower bound, not a fleet total"
+                + (
+                    "value is a lower bound, not a fleet total"
+                    if additive
+                    else "a statistic of the observed population only; not a bound on the "
+                    "fleet value"
+                )
             ),
             coverage=coverage,
             **extra,

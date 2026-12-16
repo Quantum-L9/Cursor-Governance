@@ -143,3 +143,50 @@ does not use it.
 - **Brief integration is unverified** until the ChatGPT producer consumes
   `make cc-export`.
 - **Nothing has been deployed.** The dashboard is localhost only.
+
+## Addendum: source-level audit of PR #2160 (head `0d7913d4`)
+
+The founder's partial audit reported six findings (CC-01 to CC-06). All six were
+confirmed against the code and fixed on this PR, each with a regression test.
+Every new or corrected regression **fails on `0d7913d4`** (8 failed in an
+isolated export of that head) and passes on the fix.
+
+| Finding | Confirmed defect | Fix | Regression |
+|---|---|---|---|
+| CC-01 High — unknown PR head counted as superseded | `_head_split` compared against a head that may never have been read | Three buckets: current, superseded and unknown (with reasons). Only a completely read pulls section can confirm a head. Unknown makes current and superseded `partial` | `test_cc01_unknown_pr_head_is_not_superseded` |
+| CC-02 High — reruns contaminating the window | `attempts_of` expanded every attempt into the run's window | Each attempt is placed by its own start. Attempt 1 by run creation; later attempts by `run_started_at`. An unread start is unknown membership (`partial`); a start outside the window is excluded and counted. The label now names the population exactly | `test_cc02_rerun_outside_window_is_excluded`, corrected `test_unfetched_earlier_attempt_is_partial_not_assumed` |
+| CC-03 High — compute coverage overstated | Coverage measured job retrieval only | Retrieval gaps and measurement gaps (running jobs; completed jobs without a valid interval) each make the metric `partial`. Skipped jobs count as zero execution | `test_cc03_full_retrieval_with_missing_duration_is_partial` |
+| CC-04 High — freshness outside the digest | `generated_at` was excluded from the only digest | `integrity` digest over the whole envelope, verified on every read. The pointer must also match the snapshot's digest, time and window | `test_cc04_generated_at_tamper_is_detected` |
+| CC-05 Medium — unequal populations compared | Comparison kept values only | Each compared metric keeps the earlier coverage and gets a `comparable` verdict, with reasons on population, coverage, interval length and state | `test_cc05_comparison_refuses_unequal_populations` |
+| CC-06 Medium — window-selection race | `load()` rendered whichever response arrived last | The superseded request is aborted. A response renders only if it still matches the selected window, and the server's window must equal the request | `test_cc06_window_switch_drops_superseded_responses`, plus a browser check (below) |
+
+**One related wording defect**, also fixed: partial rates and medians were
+described as "a lower bound". Only sums are. `model.counted(additive=False)` now
+says a partial statistic bounds nothing. Regression:
+`test_partial_statistics_do_not_claim_a_bound`.
+
+**Browser check for CC-06.** Playwright delayed the `today` response by 1.5 s
+and switched to `7d` before it arrived. The page stayed on `7d` (its own
+"no valid snapshot" state), and the late `today` payload was dropped. This was
+not run against the old head.
+
+**Live effect on the fleet snapshot** (`sha256:de324124…`, generated
+2026-12-16T05:17:59Z, same window):
+- **CC-02:** one rerun started outside the window, so run attempts are now
+  1,946, down from 1,947.
+- **CC-03:**
+  - At first, 47 completed jobs looked unmeasurable. Inspection showed that
+    every sampled case was a skipped job, which GitHub reports with
+    `completed_at` one second before `started_at`.
+  - With skipped jobs counted as zero execution (86 in the live snapshot), 0
+    completed jobs lack a valid interval.
+  - Compute stays `partial` for real reasons only: jobs were read for 144 of
+    1,946 attempts, and 2 jobs were still running.
+- **CC-01:** 0 attempts had an unknown head in this window. The fix changes no
+  live count here, but missing pulls evidence can no longer inflate
+  `superseded`.
+
+**Still not done:** the audit's remaining coverage (changed-symbol census,
+review of all 29 files, independent execution of the suite) was not repeated by
+me. That is for the next reviewer. The full repository suite was **NOT RUN**
+locally; it runs in CI.

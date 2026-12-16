@@ -159,15 +159,34 @@ function renderView() {
   for (const obs of observations) main.append(tile(obs));
 }
 
+// Each window change supersedes the previous request: the older one is aborted, and
+// a response is rendered only if it still belongs to the window selected now, so an
+// out-of-order reply can never show one window's data under another's label.
+let inflight = null;
+
 async function load() {
+  const requested = current.window;
+  if (inflight) inflight.abort();
+  const controller = new AbortController();
+  inflight = controller;
+  let payload;
   try {
-    const response = await fetch(`/api/snapshot?window=${encodeURIComponent(current.window)}`, {
+    const response = await fetch(`/api/snapshot?window=${encodeURIComponent(requested)}`, {
       cache: "no-store",
+      signal: controller.signal,
     });
-    current.payload = await response.json();
+    payload = await response.json();
   } catch (error) {
-    current.payload = { reason: `dashboard could not reach its local server: ${error}` };
+    if (controller.signal.aborted) return;
+    payload = { reason: `dashboard could not reach its local server: ${error}` };
   }
+  if (controller !== inflight || requested !== current.window) return;
+  const served = payload?.snapshot?.window?.kind;
+  if (served && served !== requested) {
+    payload = { reason: `server returned window ${served} for request ${requested}; not shown` };
+  }
+  inflight = null;
+  current.payload = payload;
   renderProvenance(current.payload);
   renderView();
 }
