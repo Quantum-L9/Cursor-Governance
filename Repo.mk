@@ -245,6 +245,10 @@ REPO_TEST_FAST_PATHS += tests/skills/l9_pr_audit
 # CIA-PRIVATE-PKG-DISTRIBUTION (2026-12-12, #2046): the State client binding and
 # install-provenance tests run on their own pull request. Literal directory.
 REPO_TEST_FAST_PATHS += tests/ops/state
+# F-memon-01 (2026-12-16, audit repair #2163): the namespace-refusal closure tests
+# for the PE/SGD ingest adapter run on every pull request. Literal file only; the
+# rest of environment/agents/generated-data/tests stays on the pinned baseline.
+REPO_TEST_FAST_PATHS += environment/agents/generated-data/tests/test_ingest_namespace_refusal_owed.py
 # P-CI (2026-12-03, campaign pec-hardening-2026-12): the Program Execution,
 # autonomy and environment test roots ran in no required pull-request check, so
 # a lane's tests and its auditor's tests never ran on its own head. Literal
