@@ -2,10 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "l9.pr-audit.finding-verification.v1",
   "title": "l9-pr-audit independent finding verification",
-  "description": "Written by a verifier lane that did not author the findings it checks. Every merge-blocking finding needs a REPRODUCED verdict here before it can block a merge in the assembled audit.",
+  "description": "Written by a verifier lane that did not author the findings it checks. Every merge-blocking finding needs a REPRODUCED verdict here before it can block a merge in the assembled audit. It may also carry commands[]: each re-observation of a worklist row on the exact head, which run_audit.py verify merges into the verification-run receipt.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["verifier_lane", "verifications"],
+  "required": [
+    "verifier_lane",
+    "verifications"
+  ],
   "properties": {
     "verifier_lane": {
       "type": "string",
@@ -13,18 +16,27 @@
     },
     "verifications": {
       "type": "array",
-      "minItems": 1,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["finding_id", "verdict", "evidence", "rationale", "pr_heads"],
+        "required": [
+          "finding_id",
+          "verdict",
+          "evidence",
+          "rationale",
+          "pr_heads"
+        ],
         "properties": {
           "finding_id": {
             "type": "string",
             "pattern": "^F-[A-Za-z0-9]+-[0-9]+$"
           },
           "verdict": {
-            "enum": ["REPRODUCED", "NOT_REPRODUCED", "INCONCLUSIVE"]
+            "enum": [
+              "REPRODUCED",
+              "NOT_REPRODUCED",
+              "INCONCLUSIVE"
+            ]
           },
           "evidence": {
             "type": "array",
@@ -46,7 +58,10 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["pr", "head_sha"],
+              "required": [
+                "pr",
+                "head_sha"
+              ],
               "properties": {
                 "pr": {
                   "type": "integer",
@@ -61,6 +76,71 @@
           }
         }
       }
+    },
+    "commands": {
+      "type": "array",
+      "description": "re-observations of runs/verification/worklist.json rows; covering a file's surface_obligation also covers its also_covers ids",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "command",
+          "head_sha",
+          "exit_code",
+          "measured_result",
+          "covers"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "minLength": 1,
+            "description": "what was run or read; name a hosted job as actions/jobs/<id> so verify can check the head it ran on"
+          },
+          "head_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "observed_head_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$",
+            "description": "the revision the evidence actually came from, when it differs or was read from hosted CI"
+          },
+          "exit_code": {
+            "type": "integer"
+          },
+          "measured_result": {
+            "type": "string",
+            "minLength": 1
+          },
+          "covers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
     }
-  }
+  },
+  "anyOf": [
+    {
+      "properties": {
+        "verifications": {
+          "minItems": 1
+        }
+      }
+    },
+    {
+      "required": [
+        "commands"
+      ],
+      "properties": {
+        "commands": {
+          "minItems": 1
+        }
+      }
+    }
+  ]
 }

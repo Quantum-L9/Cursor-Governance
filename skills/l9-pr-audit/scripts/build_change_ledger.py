@@ -674,14 +674,15 @@ def build(doc: dict[str, Any]) -> dict[str, Any]:
             )
             stats["failure_path_candidates"] += 1
 
-    for failure in doc.get("ci_failures") or []:
+    ci_failures = doc.get("ci_failures") or []
+    for failure in ci_failures:
         if not isinstance(failure, dict):
             continue
         name = str(failure.get("name") or "UNKNOWN")
         conclusion = str(failure.get("conclusion") or "UNKNOWN")
         obligations.append(
             {
-                "obligation_id": oid("CI", pr, name),
+                "obligation_id": oid("CI", pr, *dc.ci_failure_identity(ci_failures, failure)),
                 "pr_number": pr,
                 "kind": "CI_FAILURE",
                 "subject": name,

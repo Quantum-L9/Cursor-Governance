@@ -77,6 +77,7 @@ def load(path: Path) -> Any:
     return json.loads(path.read_text())
 
 
+VERIFY_PRODUCER = "run_audit.py verify"
 RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v1"
 RECEIPT_REL = Path("runs") / "verification" / "receipt.json"
 _SELF_PROVENANCE = {"self", "author", "lane", "semantic-lane", "l9-pr-audit"}
@@ -154,6 +155,16 @@ def load_verification_receipt(run: Path, frozen_heads: dict[str, str]) -> tuple[
         reason = _command_rejection(item, frozen_head_set)
         if reason:
             return None, f"receipt commands[{index}] {reason}"
+    if doc.get("produced_by") == VERIFY_PRODUCER:
+        # A produced receipt lists an id only because a command covered it. Hold it to that:
+        # an id no command covers is not verified, whatever the list says.
+        covered = {str(i) for c in commands for i in (c.get("covers") or [])}
+        doc = dict(doc)
+        doc["claim_ids"] = [i for i in doc["claim_ids"] if i in covered]
+        doc["obligation_ids"] = [i for i in doc["obligation_ids"] if i in covered]
+        doc["probe_ids"] = {
+            n: [k for k in ks if f"PROBE:{n}:{k}" in covered] for n, ks in probe_ids.items()
+        }
     return doc, "present, head-bound, and executed"
 
 
@@ -165,9 +176,20 @@ def _probe_coverage(receipt: dict | None, n: int) -> bool:
 
 
 def _id_coverage(receipt: dict | None, field: str, ids: set[str]) -> bool:
+    return not _uncovered(receipt, field, ids)
+
+
+def _uncovered(receipt: dict | None, field: str, ids: set[str]) -> set[str]:
     if receipt is None:
-        return False
-    return ids <= {str(k) for k in receipt.get(field) or []}
+        return set(ids)
+    return ids - {str(k) for k in receipt.get(field) or []}
+
+
+def _gap_detail(label: str, missing: set[str]) -> str:
+    """'<label> ids uncovered: n (first ids...)' so the operator sees what to re-observe."""
+    shown = ", ".join(sorted(missing)[:5])
+    more = f", +{len(missing) - 5} more" if len(missing) > 5 else ""
+    return f"{label} ids uncovered: {len(missing)} ({shown}{more})"
 
 
 def _projected_obligation_ids(
@@ -323,13 +345,21 @@ def assemble(run: Path) -> dict[str, Any]:
     frozen_heads = {str(p): snaps[p]["head_sha"] for p in sorted(snaps)}
     receipt, receipt_state = load_verification_receipt(run, frozen_heads)
     receipt_bound = receipt is not None
-    claims_covered = _id_coverage(
+    claims_missing = _uncovered(
         receipt,
         "claim_ids",
         {str(c["claim_id"]) for c in machine["claim_validation_matrix"]},
     )
+    claims_covered = not claims_missing
     projected_obligations = _projected_obligation_ids(machine, prs, judgment)
-    obligations_covered = _id_coverage(receipt, "obligation_ids", projected_obligations)
+    obligations_missing = _uncovered(receipt, "obligation_ids", projected_obligations)
+    obligations_covered = not obligations_missing
+    probes_missing = {
+        f"PROBE:{n}:{k}"
+        for n in prs
+        for k in PROBES
+        if receipt is None or k not in ((receipt.get("probe_ids") or {}).get(str(n)) or [])
+    }
     probes_covered_all = all(_probe_coverage(receipt, n) for n in prs)
     # Complete means bound, executed, and covering claims, obligations, and probes.
     # PASS, SURVIVED, and READY below all read this flag; they do not re-derive it later.
@@ -683,7 +713,9 @@ def assemble(run: Path) -> dict[str, Any]:
             if bound != expected:
                 raise InputError(
                     f"verification of {v['finding_id']} in verify-{doc['verifier_lane']} is bound to {bound}, "
-                    f"but the frozen heads are {expected}: re-run the verifier"
+                    f"but the frozen heads are {expected}: re-run the verifier. pr_heads must name "
+                    f"exactly the finding's prs {raw[v['finding_id']]['prs']}; cite a stack base in "
+                    "evidence, not in pr_heads"
                 )
             verdicts_by_fid[v["finding_id"]].append({**v, "verifier_lane": doc["verifier_lane"]})
     unverified_blockers: list[tuple[str, list[int]]] = []
@@ -1464,19 +1496,19 @@ def assemble(run: Path) -> dict[str, Any]:
         if not receipt_bound:
             gaps.append(receipt_state)
         if receipt_bound and not claims_covered:
-            gaps.append("claim ids uncovered")
+            gaps.append(_gap_detail("claim", claims_missing))
         if receipt_bound and not obligations_covered:
-            gaps.append("obligation ids uncovered")
+            gaps.append(_gap_detail("obligation", obligations_missing))
         if receipt_bound and not probes_covered_all:
-            gaps.append("probe ids uncovered")
+            gaps.append(_gap_detail("probe", probes_missing))
         unknown(
             "U-RECEIPT",
             "The verification-run receipt is missing or incomplete: " + "; ".join(gaps) + ".",
             prs,
             "claim, obligation and probe verification",
             True,
-            "Produce runs/verification/receipt.json from a separate verification run bound to "
-            "the frozen heads (references/semantic-lane.md), then re-run.",
+            "Run run_audit.py verify --plan, have the verifier lane re-observe the worklist rows, "
+            "then run_audit.py verify; runs/verification/uncovered.json names what is left.",
             "VALIDATION_ONLY",
         )
 
