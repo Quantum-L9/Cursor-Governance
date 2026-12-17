@@ -499,17 +499,15 @@ def test_publish_fact_is_attributed_to_the_derived_agent_not_cursor(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("value", [None, "", "0", "true", "on"])
-def test_pr_publish_writes_default_off_make_no_memory_call(
-    value: str | None,
+@pytest.mark.parametrize("value", ["0", " 0 "])
+def test_pr_publish_explicit_zero_makes_no_memory_call(
+    value: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    if value is None:
-        monkeypatch.delenv("L9_MEMORY_PR_PUBLISH_WRITES", raising=False)
-    else:
-        monkeypatch.setenv("L9_MEMORY_PR_PUBLISH_WRITES", value)
+    """CANONICAL_LAW MEMORY_ON_V1: only an explicit ``0`` turns the publish write off."""
+    monkeypatch.setenv("L9_MEMORY_PR_PUBLISH_WRITES", value)
     monkeypatch.setenv("L9_MEMORY_ENABLED", "1")
     (tmp_path / ".l9" / "pr").mkdir(parents=True)
     (tmp_path / hook.SUMMARY_REL).write_text(json.dumps(_summary()), encoding="utf-8")
@@ -531,7 +529,7 @@ def test_pr_publish_writes_default_off_make_no_memory_call(
 def test_pr_publish_off_leaves_the_relay_queue_untouched(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("L9_MEMORY_PR_PUBLISH_WRITES", raising=False)
+    monkeypatch.setenv("L9_MEMORY_PR_PUBLISH_WRITES", "0")
     relay = tmp_path / ".l9" / "memory" / "relay"
     relay.mkdir(parents=True)
     (relay / "outbox.jsonl").write_text('{"id": "owed-1", "operation": "write"}\n', "utf-8")
@@ -543,10 +541,15 @@ def test_pr_publish_off_leaves_the_relay_queue_untouched(
     assert {p.name: p.read_bytes() for p in relay.iterdir()} == before
 
 
-def test_pr_publish_switch_on_writes_as_main_did(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("value", [None, "", "1", "true", "on"])
+def test_pr_publish_default_on_writes(
+    value: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("L9_MEMORY_PR_PUBLISH_WRITES", "1")
+    """Unset, empty or any value but ``0`` is ON (M-DIR-CG-26, MEMORY_ON_V1 item 1)."""
+    if value is None:
+        monkeypatch.delenv("L9_MEMORY_PR_PUBLISH_WRITES", raising=False)
+    else:
+        monkeypatch.setenv("L9_MEMORY_PR_PUBLISH_WRITES", value)
     monkeypatch.delenv("L9_PR_PUBLISH_MEMORY", raising=False)
     monkeypatch.setenv("L9_MEMORY_ENABLED", "1")
     (tmp_path / ".l9" / "pr").mkdir(parents=True)

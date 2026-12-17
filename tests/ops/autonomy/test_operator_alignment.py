@@ -117,8 +117,8 @@ def test_unreadable_github_is_not_a_confidentiality_pass(tmp_path: Path) -> None
     assert result != "PASS"
 
 
-def test_meta_planner_without_consumer_is_blocked() -> None:
-    assert operator_alignment.meta_planner_status(consumer_path=None) == (
+def test_meta_planner_without_consumer_is_blocked(tmp_path: Path) -> None:
+    assert operator_alignment.meta_planner_status(consumer_path=None, repo_root=tmp_path) == (
         operator_alignment.BLOCKED_NO_CONSUMER
     )
 
@@ -126,6 +126,20 @@ def test_meta_planner_without_consumer_is_blocked() -> None:
 def test_view_stub_is_not_a_meta_planner_consumer(tmp_path: Path) -> None:
     stub = tmp_path / "view.yaml"
     stub.write_text("result: pass\n", encoding="utf-8")
-    result = operator_alignment.meta_planner_status(consumer_path=stub)
+    result = operator_alignment.meta_planner_status(consumer_path=stub, repo_root=tmp_path)
     assert result == operator_alignment.BLOCKED_NO_CONSUMER
+    assert result != "ACTIVE"
+
+
+def test_part_of_an_entrypoint_is_not_a_meta_planner_consumer(tmp_path: Path) -> None:
+    (tmp_path / "governance" / "meta-planner-mode").mkdir(parents=True)
+    (tmp_path / "commands").mkdir()
+    (tmp_path / "commands" / "meta-planner.md").write_text("# stub\n", encoding="utf-8")
+    result = operator_alignment.meta_planner_status(repo_root=tmp_path)
+    assert result == operator_alignment.BLOCKED_NO_CONSUMER
+
+
+def test_meta_planner_mode_is_a_consumer_whose_view_stays_unbound() -> None:
+    result = operator_alignment.meta_planner_status()
+    assert result == operator_alignment.BLOCKED_VIEW_NOT_BOUND
     assert result != "ACTIVE"

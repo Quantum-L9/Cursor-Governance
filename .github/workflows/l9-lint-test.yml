@@ -173,22 +173,19 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      # CI-DEDUP-CG (docs/ci/CI-DEDUP-CG.md): on pull_request and merge_group the
-      # bounded selection (`make test-fast`) is owned by Core's required check
-      # "Analyze (central Core)" (l9-ci-core org-ci.yml, step "Run repository
-      # verification contract"), which ran the byte-identical pytest line on the
-      # same head. This job keeps its required name and always runs and concludes
-      # (never skipped, never pending: #136); on those events it runs the
-      # fail-closed test-topology drift validator, which no pull-request job
-      # runs otherwise and which needs only the stdlib.
+      # CI-DEDUP-CG (docs/ci/CI-DEDUP-CG.md): on merge_group the bounded selection
+      # (`make test-fast`) is owned by Core's required check "Analyze (central
+      # Core)" (l9-ci-core org-ci.yml, step "Run repository verification
+      # contract"). On pull_request it runs here as well (MB-12, below), because
+      # Core's scope fail-safe can run a narrower changed-file `make test` instead.
+      # This job keeps its required name and always runs and concludes (never
+      # skipped, never pending: #136); on pull_request and merge_group it also runs
+      # the fail-closed test-topology drift validator, which needs only the stdlib.
       - name: Test topology contract (pull_request and merge_group)
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         run: python3 ops/scripts/validate_python_contract.py
       - name: Install test tools
-        if: >-
-          github.event_name != 'merge_group'
-          && (github.event_name != 'pull_request'
-          || github.event.pull_request.base.ref != github.event.repository.default_branch)
+        if: github.event_name != 'merge_group'
         run: |
           set -euo pipefail
           # [tool.uv] package = false — this repo is not an installable package, so
@@ -211,19 +208,19 @@ jobs:
           # unrelated parallel tests failed together. In CI the wrapper keeps the
           # actions/setup-python interpreter (no --managed-python).
           bash ops/scripts/ensure_gov_python.sh "$PWD"
-      # push to main, and a pull request whose base is not the default branch (a
-      # stacked PR, where Core's organization ruleset does not run), run the
-      # bounded selection: `make test-fast` -> Repo.mk repo-test-fast, a literal
-      # list of test paths that Core's required expense judge proves BOUNDED
-      # (issue #1162). On a default-branch pull_request and on merge_group Core's
-      # repository verification is the single owner of that selection. A
-      # step-level if only: the required job itself always runs and concludes.
+      # push, and every pull request whatever its base, run the bounded selection:
+      # `make test-fast` -> Repo.mk repo-test-fast, a literal list of test paths
+      # that Core's required expense judge proves BOUNDED (issue #1162).
+      # MB-12 (MC-A324, answered MC-A371: accept the partial duplication): on a
+      # default-branch pull request Core's scope fail-safe can escalate to a
+      # changed-file-scoped `make test` that runs far fewer tests (#2128: 1519
+      # collected against test-fast's 15918, and a stale assertion went green), so
+      # Test Suite runs test-fast there too until Core runs the real bounded
+      # selection. merge_group stays Core's alone. A step-level if only: the
+      # required job itself always runs and concludes.
       - name: pytest bounded selection (make test-fast)
         if: >-
-          github.event_name != 'merge_group'
-          && (github.event_name == 'push'
-          || (github.event_name == 'pull_request'
-          && github.event.pull_request.base.ref != github.event.repository.default_branch))
+          github.event_name == 'push' || github.event_name == 'pull_request'
         env:
           TESTING: "true"
         run: make --no-print-directory test-fast
