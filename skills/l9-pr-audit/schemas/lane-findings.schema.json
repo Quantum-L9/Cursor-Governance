@@ -334,8 +334,7 @@
           "readiness",
           "readiness_basis",
           "objective_source",
-          "requirements",
-          "probes"
+          "requirements"
         ],
         "properties": {
           "pr": {
@@ -511,13 +510,7 @@
           "probes": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "adversarial_input",
-              "base_discrimination",
-              "merged_tree",
-              "ci_causality",
-              "ingress_reachability"
-            ],
+            "description": "Omit a probe the census rules out (derived-probes.json): the assembler records it NOT_APPLICABLE. Any other omitted probe is recorded NOT_DONE and withholds READY.",
             "properties": {
               "adversarial_input": {
                 "$ref": "#/$defs/probe"

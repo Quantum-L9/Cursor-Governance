@@ -189,8 +189,21 @@ def prepare(args: argparse.Namespace) -> None:
         *seed,
         *ledger_args(run),
     )
+    derived = probe_facts().plan(
+        frozen,
+        {
+            p["pr"]: json.loads((run / "snapshots" / f"pr-{p['pr']}.json").read_text())
+            for p in frozen["prs"]
+        },
+        {
+            p["pr"]: json.loads((run / "ledgers" / f"pr-{p['pr']}-ledger.json").read_text())
+            for p in frozen["prs"]
+        },
+    )
+    (run / "derived-probes.json").write_text(json.dumps(derived, indent=1))
     plan = {
         "canonical_status": status,
+        "derived_not_applicable_probes": derived["prs"],
         "canonical_refusal_reason": record.get("refusal_reason"),
         "lanes": lane_plan(frozen),
         "verify": "After the lanes and a judgment draft: run_audit.py verify --plan writes "
@@ -319,6 +332,13 @@ PLAN_SCHEMA = "l9.pr-audit.verification-assignments/v1"
 PLAN_NAME = "assignments.json"
 PRODUCER = "run_audit.py verify"
 JOB_ID = re.compile(r"actions/jobs/(\d+)")
+
+
+def probe_facts():  # noqa: ANN201 - the module object
+    """probe_facts, imported from the skill's scripts directory."""
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    return importlib.import_module("probe_facts")
 
 
 def _assembler():  # noqa: ANN202 - the module object

@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import build_audit_bundle as bab
+import probe_facts
 from jsonschema import Draft202012Validator
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -285,11 +286,6 @@ def validate_lane(
         return [f"lanes/{name}.json violates lane-findings.schema.json: {p}" for p in problems[:20]]
     errors: list[str] = []
     ext_heads = {e["pr"]: e["head_sha"] for e in frozen.get("external_prs", [])}
-    frozen_by_pr = {p["pr"]: p for p in frozen["prs"]}
-    stacked_under: dict[int, list[int]] = defaultdict(list)
-    for p in frozen["prs"]:
-        if p.get("stacked_on"):
-            stacked_under[p["stacked_on"]].append(p["pr"])
     findings = lane["findings"]
     for rec in lane["prs"]:
         n = rec["pr"]
@@ -301,19 +297,8 @@ def validate_lane(
                 f"lane {name} judged PR #{n} at {rec['head_sha'][:12]}, frozen head is "
                 f"{snaps[n]['head_sha'][:12]}: re-run the lane"
             )
-        fp = frozen_by_pr[n]
-        related = (
-            ([fp["stacked_on"]] if fp.get("stacked_on") else [])
-            + list(fp.get("overlaps_with") or [])
-            + stacked_under[n]
-            + ([fp["stacked_on_external"]] if fp.get("stacked_on_external") else [])
-            + list(fp.get("stacked_under_external") or [])
-        )
-        if related and rec["probes"]["merged_tree"]["status"] == "NOT_APPLICABLE":
-            errors.append(
-                f"PR #{n} merged_tree probe cannot be NOT_APPLICABLE: it is stacked on or "
-                f"overlaps {sorted(set(related))}"
-            )
+        # A probe the facts rule out may be omitted; a NOT_APPLICABLE the facts refute is not.
+        errors.extend(probe_facts.contradictions(n, rec.get("probes") or {}, frozen, snaps[n]))
         if snaps[n]["intent"].get("linked_issues") and rec["objective_source"] == "PR_BODY":
             errors.append(
                 f"PR #{n} links issues {[i['number'] for i in snaps[n]['intent']['linked_issues']]}: "
@@ -476,6 +461,11 @@ def assemble(run: Path) -> dict[str, Any]:
     lane_errors = [e for lane in lanes for e in validate_lane(lane, frozen, snaps, judgment, False)]
     if lane_errors:
         raise InputError("\n".join(lane_errors))
+    # A probe the lane omitted is NOT_APPLICABLE when the census rules it out, else NOT_DONE.
+    derived = {n: probe_facts.derived_probes(n, frozen, snaps[n], ledgers[n]) for n in prs}
+    for lane in lanes:
+        for rec in lane["prs"]:
+            rec["probes"] = probe_facts.complete(rec.get("probes") or {}, derived[rec["pr"]])
     # judgment.schema.json merge_order: a single-PR audit has no merge order, and the validator
     # requires an empty cross_pr_evidence_pack.merge_order for it.
     if len(prs) == 1 and judgment["merge_order"]:
@@ -519,31 +509,11 @@ def assemble(run: Path) -> dict[str, Any]:
                 elif k not in cur or k in {"readiness", "merge_conflict_with_main"}:
                     cur[k] = v
 
-    # Beyond-CI probes: the method that finds what CI and bot review miss. merged_tree
-    # applicability is machine-checked from stack and overlap edges; the rest are judged.
-    frozen_by_pr = {p["pr"]: p for p in frozen["prs"]}
-    stacked_under = defaultdict(list)
-    for p in frozen["prs"]:
-        if p.get("stacked_on"):
-            stacked_under[p["stacked_on"]].append(p["pr"])
+    # Beyond-CI probes: the method that finds what CI and bot review miss. Applicability is
+    # machine-checked from the census (probe_facts, in validate_lane); the rest are judged.
     probe_gaps: dict[int, list[str]] = {}
     for n in prs:
         probes = lane_pr[n]["probes"]
-        related = (
-            ([frozen_by_pr[n]["stacked_on"]] if frozen_by_pr[n].get("stacked_on") else [])
-            + list(frozen_by_pr[n].get("overlaps_with") or [])
-            + stacked_under[n]
-            + (
-                [frozen_by_pr[n]["stacked_on_external"]]
-                if frozen_by_pr[n].get("stacked_on_external")
-                else []
-            )
-            + list(frozen_by_pr[n].get("stacked_under_external") or [])
-        )
-        if related and probes["merged_tree"]["status"] == "NOT_APPLICABLE":
-            raise InputError(
-                f"PR #{n} merged_tree probe cannot be NOT_APPLICABLE: it is stacked on or overlaps {sorted(set(related))}"
-            )
         probe_gaps[n] = [k for k in PROBES if probes[k]["status"] == "NOT_DONE"]
         if snaps[n]["intent"].get("linked_issues") and lane_pr[n]["objective_source"] == "PR_BODY":
             raise InputError(

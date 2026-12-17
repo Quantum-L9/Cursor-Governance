@@ -589,3 +589,110 @@ def test_whole_run_check_still_refuses_missing_lane_coverage(run_dir: Path) -> N
     done = finalized(run_dir, "--check")
     assert done.returncode == 1
     assert "lanes must cover the frozen PR set exactly" in done.stdout
+
+
+# ---- probes the census rules out are derived NOT_APPLICABLE
+
+
+def probe_facts():  # noqa: ANN201 - the module object
+    return pipeline.load_script("probe_facts")
+
+
+def _facts(classes: list[str], **pr: object) -> tuple[dict, dict, dict]:
+    frozen = {"prs": [{"pr": 1, "stacked_on": None, "overlaps_with": [], **pr}]}
+    ledger = {
+        "artifact_inventory": [{"classification": c} for c in classes],
+        "closure_seeds": [],
+    }
+    return frozen, {"ci_failures": []}, ledger
+
+
+def test_docs_only_pr_derives_runtime_probes_not_applicable() -> None:
+    frozen, snap, ledger = _facts(["DOCUMENTATION"])
+    derived = probe_facts().derived_probes(1, frozen, snap, ledger)
+    assert set(derived) == {
+        "adversarial_input",
+        "base_discrimination",
+        "merged_tree",
+        "ci_causality",
+        "ingress_reachability",
+    }
+
+
+def test_source_change_keeps_runtime_probes_required() -> None:
+    frozen, snap, ledger = _facts(["SOURCE", "DOCUMENTATION"])
+    derived = probe_facts().derived_probes(1, frozen, snap, ledger)
+    assert set(derived) == {"merged_tree", "ci_causality"}
+
+
+def test_workflow_change_keeps_adversarial_input_required() -> None:
+    # A workflow reads event payloads: it can add an external-input path.
+    frozen, snap, ledger = _facts(["WORKFLOW"])
+    derived = probe_facts().derived_probes(1, frozen, snap, ledger)
+    assert "adversarial_input" not in derived
+    assert {"base_discrimination", "ingress_reachability"} <= set(derived)
+
+
+def test_lock_only_change_keeps_base_discrimination_required() -> None:
+    frozen, snap, ledger = _facts(["DEPENDENCY_MANIFEST"])
+    derived = probe_facts().derived_probes(1, frozen, snap, ledger)
+    assert "base_discrimination" not in derived
+    assert {"adversarial_input", "ingress_reachability"} <= set(derived)
+
+
+def test_external_stack_edge_keeps_merged_tree_required() -> None:
+    frozen, snap, ledger = _facts(["DOCUMENTATION"], stacked_on_external=9)
+    assert "merged_tree" not in probe_facts().derived_probes(1, frozen, snap, ledger)
+    frozen, snap, ledger = _facts(["DOCUMENTATION"], stacked_under_external=[9])
+    assert "merged_tree" not in probe_facts().derived_probes(1, frozen, snap, ledger)
+
+
+def test_failing_check_keeps_ci_causality_required() -> None:
+    frozen, _, ledger = _facts(["DOCUMENTATION"])
+    snap = {"ci_failures": [{"name": "lint"}]}
+    assert "ci_causality" not in probe_facts().derived_probes(1, frozen, snap, ledger)
+
+
+def test_lane_na_contradicting_the_facts_is_refused(run_dir: Path) -> None:
+    path = run_dir / "snapshots" / "pr-1.json"
+    snap = json.loads(path.read_text())
+    snap["ci_failures"] = [{"name": "lint", "conclusion": "failure"}]
+    path.write_text(json.dumps(snap))
+    lane_path = run_dir / "lanes" / "all.json"
+    lane = json.loads(lane_path.read_text())
+    lane["prs"][0]["probes"]["ci_causality"] = {"status": "NOT_APPLICABLE", "evidence": "green"}
+    lane_path.write_text(json.dumps(lane))
+    assert "ci_causality probe cannot be NOT_APPLICABLE" in refused(run_dir)
+
+
+def test_omitted_derivable_probe_is_recorded_not_applicable(run_dir: Path) -> None:
+    lane_path = run_dir / "lanes" / "all.json"
+    lane = json.loads(lane_path.read_text())
+    del lane["prs"][0]["probes"]["merged_tree"]
+    lane_path.write_text(json.dumps(lane))
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    probes = next(e for e in audit["shared_evidence_index"] if e["evidence_id"] == "E-PROBES-1")
+    assert "merged_tree=NOT_APPLICABLE: derived:" in probes["fact_proven"]
+    assert "U-PROBE-1-merged_tree" not in {u["unknown_id"] for u in audit["residual_unknowns"]}
+
+
+def test_omitted_nonderivable_probe_withholds_ready(run_dir: Path) -> None:
+    lane_path = run_dir / "lanes" / "all.json"
+    lane = json.loads(lane_path.read_text())
+    del lane["prs"][0]["probes"]["adversarial_input"]  # PR 1 changes source
+    lane_path.write_text(json.dumps(lane))
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    verdict = next(v for v in audit["per_pr_verdicts"] if v["pr_number"] == 1)
+    assert verdict["merge_readiness"] not in {"READY", "READY_WITH_NON_BLOCKING_NOTES"}
+    assert any(u["unknown_id"].startswith("U-PROBE-1") for u in audit["residual_unknowns"])
+
+
+def test_prepare_writes_the_derived_probe_plan() -> None:
+    frozen, snap, ledger = _facts(["DOCUMENTATION"])
+    doc = probe_facts().plan(frozen, {1: snap}, {1: ledger})
+    assert doc["schema"] == "l9.pr-audit.derived-probes/v1"
+    assert "merged_tree" in doc["prs"]["1"]
