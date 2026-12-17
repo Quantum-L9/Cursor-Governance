@@ -89,6 +89,75 @@
             "last_digest": {
               "type": ["string", "null"],
               "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "trigger": {
+              "description": "FP-2 item 9: the recurring check-in this CTO bound (a create_trigger scheduled task or a send_later check-in), recorded by `checkin bind` so a successor sees what wakes the campaign.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "id", "bound_at"],
+              "properties": {
+                "kind": {
+                  "enum": ["create_trigger", "send_later"]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "schedule": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "bound_at": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
+        "merge_bar": {
+          "description": "FP-2 item 3: the merge bar recorded for this campaign, each citing the decision that set it. default applies to every repository without its own entry; repos overrides per repository (the Cursor-Governance and .github rule differs from a campaign override such as MC-A220). Absent: the packet renders the standard audit bar.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "default": {
+              "$ref": "#/$defs/merge_bar_rule"
+            },
+            "repos": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/merge_bar_rule"
+              }
+            }
+          }
+        },
+        "carried_from": {
+          "description": "FP-2 item 7: set by `init --carry-from` when a successor re-initializes a campaign under a new id from an exported state folder. Succession across accounts never adopts the prior claim (Founder rule); it carries state forward under the new id and names where it came from.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["campaign", "cto_session", "at", "sources"],
+          "properties": {
+            "campaign": {
+              "type": "string",
+              "minLength": 1
+            },
+            "cto_session": {
+              "type": "string",
+              "minLength": 1
+            },
+            "at": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sources": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
             }
           }
         },
@@ -140,6 +209,11 @@
         "grants_permission": {
           "const": false
         },
+        "campaign": {
+          "description": "F-fpintel-02: the campaign this ledger belongs to, stamped by every cto_campaign.py write. A TRANSFER-PACKET built from a ledger stamped for another campaign fails `transfer-packet --check`. Absent on a ledger written before the stamp; the campaign's decision_prefix then binds it.",
+          "type": "string",
+          "minLength": 1
+        },
         "decisions": {
           "type": "array",
           "items": {
@@ -168,6 +242,15 @@
         "lane": {
           "type": ["string", "null"]
         },
+        "queue": {
+          "description": "FP-2 item 2: further lanes this agent takes after its current one, in order.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "state": {
           "enum": [
             "unassigned",
@@ -193,11 +276,20 @@
           "minLength": 1
         },
         "prs": {
+          "description": "FP-2 item 1: a bare number is a PR in the entry's repo (or the campaign's only repo); owner/name#n names a PR in any repository, so one agent or lane holds PRs in several.",
           "type": "array",
           "uniqueItems": true,
           "items": {
-            "type": "integer",
-            "minimum": 1
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+              }
+            ]
           }
         },
         "repo": {
@@ -337,7 +429,8 @@
           "type": ["string", "null"]
         },
         "state": {
-          "enum": ["pending", "answered", "superseded", "retracted"]
+          "description": "routed (FP-2 item 5): the question is open and reserved for the named authority (the Founder); it is not answered and nothing may act on it as settled.",
+          "enum": ["pending", "routed", "answered", "superseded", "retracted"]
         },
         "answer": {
           "type": ["string", "null"]
@@ -350,6 +443,25 @@
         },
         "note": {
           "type": ["string", "null"]
+        },
+        "routed_to": {
+          "description": "FP-2 item 5: who holds a routed decision (e.g. founder).",
+          "type": "string",
+          "minLength": 1
+        },
+        "routed_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "conditions": {
+          "description": "FP-2 item 5: conditions the answer carries (e.g. 'subject to exact qualification').",
+          "type": "string",
+          "minLength": 1
+        },
+        "precedent": {
+          "description": "FP-2 item 5: the earlier ruling or rule this answer follows or overrides.",
+          "type": "string",
+          "minLength": 1
         },
         "superseded_by": {
           "type": ["string", "null"]
@@ -412,6 +524,26 @@
           "if": {
             "properties": {
               "state": {
+                "const": "routed"
+              }
+            }
+          },
+          "then": {
+            "required": ["routed_to", "routed_at"],
+            "properties": {
+              "answer": {
+                "type": "null"
+              },
+              "answered_at": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
                 "const": "answered"
               }
             }
@@ -430,6 +562,22 @@
           }
         }
       ]
+    },
+    "merge_bar_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "decision"],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decision": {
+          "description": "The decisions.json id whose answer set this bar; the packet refuses a bar whose decision is not answered.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   }
 }

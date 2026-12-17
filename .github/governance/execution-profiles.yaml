@@ -1,45 +1,82 @@
 {
   "schema": "l9.execution-profiles/v1",
+  "projection": true,
+  "core_revision": "afbaa1aab457683d71fa75f3dd9543b7eafaebed",
+  "source_path": ".github/actions/resolve-governance/defaults/execution-profiles.yaml",
+  "source_sha256": "f9d9bbc6a6cad3593a3e13fa7f5554659c8d77695e72d4b4e8f220225f0628f6",
   "profiles": {
     "pr_fast": {
       "sdk_profile": "ci_fast",
       "strict": true,
       "default_mode": "blocking",
-      "providers": ["semgrep"],
+      "providers": [
+        "semgrep"
+      ],
       "policy": "",
-      "allowed_events": ["pull_request", "workflow_dispatch"]
+      "allowed_events": [
+        "pull_request"
+      ]
     },
     "merge": {
       "sdk_profile": "ci_fast",
       "strict": true,
       "default_mode": "blocking",
-      "providers": ["semgrep"],
+      "providers": [
+        "semgrep"
+      ],
       "policy": "",
-      "allowed_events": ["push", "workflow_dispatch"]
+      "allowed_events": [
+        "push",
+        "merge"
+      ]
     },
     "nightly": {
       "sdk_profile": "ci_deep",
       "strict": true,
       "default_mode": "advisory",
-      "providers": ["semgrep"],
+      "providers": [
+        "semgrep"
+      ],
       "policy": "",
-      "allowed_events": ["schedule", "workflow_dispatch"]
+      "allowed_events": [
+        "nightly"
+      ]
     },
     "release": {
       "sdk_profile": "ci_deep",
       "strict": true,
       "default_mode": "blocking",
-      "providers": ["semgrep"],
+      "providers": [
+        "semgrep"
+      ],
       "policy": "",
-      "allowed_events": ["push", "workflow_dispatch"]
+      "allowed_events": [
+        "release"
+      ]
     },
     "supply_chain": {
       "sdk_profile": "ci_deep",
       "strict": true,
       "default_mode": "blocking",
-      "providers": ["semgrep"],
+      "providers": [
+        "semgrep"
+      ],
       "policy": "",
-      "allowed_events": ["schedule", "workflow_dispatch"]
+      "allowed_events": [
+        "supply_chain"
+      ]
     }
+  },
+  "overlay": {
+    "kind": "local_stricter_delta",
+    "cannot_weaken": true,
+    "upstream_strict": {
+      "pr_fast": false,
+      "merge": false,
+      "nightly": false,
+      "release": true,
+      "supply_chain": false
+    },
+    "reason": "Local identity resolution stays fail-closed. strict true is stricter than the pinned Core default and does not weaken it."
   }
 }

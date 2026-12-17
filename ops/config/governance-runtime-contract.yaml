@@ -153,6 +153,18 @@ invariants:
         path: CONTRIBUTING.md
         pattern: "require 2 CODEOWNERS approvals for blast-radius"
         present: false
+      - type: file_contains
+        path: CONTRIBUTING.md
+        pattern: "CODEOWNERS team plus the extra reviewer"
+        present: false
+      - type: file_contains
+        path: CONTRIBUTING.md
+        pattern: "Ownership mode is `solo_ruleset`"
+        present: true
+      - type: file_contains
+        path: governance/community-inheritance.json
+        pattern: "\"contributing\": \"local\""
+        present: true
 
   - id: entrypoint-graphiti-not-memory-bank
     priority: P1

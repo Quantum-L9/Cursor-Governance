@@ -1,0 +1,39 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "payload": {
+    "global_rules": {
+      "compound_causal_claims_are_expressible_by_one_strategic_hypothesis": true,
+      "outcome_of_one_primitive_does_not_establish_correctness_of_another": true,
+      "planning_horizon_does_not_create_primitive_types": true,
+      "reality_change_may_require_reconsideration_but_never_directly_modifies_or_invalidates_strategic_plan": true,
+      "reasoning_workspace_content_is_not_strategic_plan_content_without_authorized_decision": true,
+      "strategic_hypothesis_is_plan_owned_belief_not_authoritative_truth": true,
+      "strategic_plan_represents_strategy_without_absorbing_external_truth_ownership": true
+    },
+    "reasoning_concepts": {
+      "affected_strategic_closure": {
+        "authoritative": false,
+        "authority_class": "derived",
+        "definition": "The smallest reachable set of Plan-owned claims whose current justification may materially depend on a changed belief, reference, condition, or authoritative input.",
+        "may_not": [
+          "decide_strategy",
+          "modify_strategic_plan",
+          "invalidate_strategic_plan",
+          "mark_dependent_strategy_stale_automatically"
+        ],
+        "purpose": "selective_plan_reconsideration",
+        "representation_does_not_define_closure_algorithm": true,
+        "representation_schema_ref": "l9.schema/affected-strategic-closure@1"
+      }
+    }
+  },
+  "projection_digest": "sha256:8f3f7cf522029b41137a5f8d19d0e73d21e6007d31928659c1d920f54a8f3c6e",
+  "projection_profile_digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+  "projection_profile_ref": "l9.projection/strategic-metacognition@2",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:4fffeb59d95fa05158c718b3637288c20bad41243b58b9ed3be50121acae840a",
+  "source_ref": "l9.source/strategic-plan-model@1"
+}

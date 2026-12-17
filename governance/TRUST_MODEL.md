@@ -132,14 +132,16 @@ Break-glass access must be:
 
 ## Repository boundaries
 
-### Cursor-Governance
-
-Owns policy meaning and normative governance artifacts.
-
 ### Quantum-L9/.github
 
-May own GitHub-specific organization bindings, distribution, rulesets, and
-posture observation.
+Authors organization policy meaning at `policies/ORG_INVARIANTS.yaml` and owns
+GitHub-specific organization bindings, distribution, rulesets, and posture
+observation.
+
+### Cursor-Governance
+
+Holds the consumer mirror of organization policy and local operating law in
+`CANONICAL_LAW.md`. It does not author organization policy meaning.
 
 ### Assurance systems
 
