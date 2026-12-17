@@ -51,8 +51,10 @@ activation:
 # l9.projection/strategic-planning-context@2 (v3.35.0, ADR-032) is added read-only; its declared
 # consumer is plan_keeper and it is the only admitted profile that carries the Plan model, the
 # Plan graph schema, the affected-closure schema, the planning episode and the revision candidate.
-# The legacy consumer profiles strategic-planner-value@1 and strategic-planner-interaction@1 and
-# strategic-metacognition@2 are not selected.
+# The legacy consumer profiles strategic-planner-value@1 and strategic-planner-interaction@1 are
+# not selected. strategic-metacognition@2 is not selected here: it is the role projection of
+# strategic_plan_metacognitive_reasoner, bound by meta-planner mode
+# (governance/meta-planner-mode/MODE.yaml).
 #
 # The canonical binding's repository_ref and entrypoint are unresolved upstream and its
 # predecessor migration dispositions are open. Its versioned successor naming
