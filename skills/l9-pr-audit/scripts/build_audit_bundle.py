@@ -2153,6 +2153,30 @@ def validate_semantics(
     errors.extend(deterministic_closure_errors(audit, emap, fmap, change_ledgers))
 
     pr_by_num = pr_map(audit)
+    # Open PRs outside the audit set, each frozen to one head. A finding, relationship or
+    # unknown may name one only through external_prs, at exactly that head.
+    external_heads = {
+        e["pr_number"]: e["head_sha"].lower()
+        for e in audit["cross_pr_evidence_pack"].get("external_prs", [])
+    }
+    if set(external_heads) & set(pr_by_num):
+        errors.append(
+            "cross_pr_evidence_pack.external_prs names audited PRs: "
+            f"{sorted(set(external_heads) & set(pr_by_num))}"
+        )
+
+    def external_errors(where: str, record: dict[str, Any]) -> list[str]:
+        out = []
+        for e in record.get("external_prs", []):
+            n = e["pr_number"]
+            if n in pr_by_num:
+                out.append(f"{where} lists audited PR {n} in external_prs")
+            elif n not in external_heads:
+                out.append(f"{where} references unbound external PR {n}")
+            elif e["head_sha"].lower() != external_heads[n]:
+                out.append(f"{where} binds external PR {n} to a head other than the frozen one")
+        return out
+
     heads = {num: item["head_sha"].lower() for num, item in pr_by_num.items()}
 
     # Evidence integrity, execution revision identity, and secret-safe repository binding.
@@ -2893,6 +2917,7 @@ def validate_semantics(
             errors.append(
                 f"finding {fid} references unbound PRs: {sorted(affected - set(pr_by_num))}"
             )
+        errors.extend(external_errors(f"finding {fid}", finding))
         bindings = {b["pr_number"]: b["head_sha"].lower() for b in finding["pr_head_bindings"]}
         if len(bindings) != len(finding["pr_head_bindings"]):
             errors.append(f"finding {fid} pr_head_bindings contains duplicate PR bindings")
@@ -3211,10 +3236,17 @@ def validate_semantics(
     if len(pr_by_num) == 1:
         if cross["status"] != "NOT_APPLICABLE":
             errors.append("single-PR audit requires cross_pr_evidence_pack.status NOT_APPLICABLE")
-        if cross["relationships"] or cross["merge_order"]:
+        # The one audited PR may still relate to open PRs outside the set (its stack parent).
+        internal = [r for r in cross["relationships"] if not r.get("external_prs")]
+        if internal or cross["merge_order"]:
             errors.append(
                 "single-PR audit cross_pr_evidence_pack must have empty relationships and merge_order"
             )
+        for relation in cross["relationships"]:
+            rid = relation["relationship_id"]
+            if not set(relation["prs"]).issubset(pr_by_num):
+                errors.append(f"cross-PR relationship {rid} references unbound PR")
+            errors.extend(external_errors(f"cross-PR relationship {rid}", relation))
     else:
         relation_ids: set[str] = set()
         covered_prs: set[int] = set()
@@ -3227,6 +3259,7 @@ def validate_semantics(
             covered_prs.update(relation_prs)
             if not relation_prs.issubset(pr_by_num):
                 errors.append(f"cross-PR relationship {rid} references unbound PR")
+            errors.extend(external_errors(f"cross-PR relationship {rid}", relation))
             for eid in relation["evidence_ids"]:
                 if eid not in emap:
                     errors.append(f"cross-PR relationship {rid} references missing evidence {eid}")
@@ -3253,6 +3286,7 @@ def validate_semantics(
     for uid, item in unknown_by_id.items():
         if not set(item["affected_prs"]).issubset(pr_by_num):
             errors.append(f"residual unknown {uid} references unbound PR")
+        errors.extend(external_errors(f"residual unknown {uid}", item))
 
     # Dependency/order analysis feeds both validation and handoff mutation eligibility.
     order, dependency_blocked = dependency_order(audit)
