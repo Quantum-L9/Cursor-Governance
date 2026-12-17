@@ -243,15 +243,23 @@ def test_adjudicated_domains_give_the_validator_no_domain_objection(single_run: 
     assert domain_convergence_errors(finalize(single_run)) == []
 
 
-def test_unadjudicated_domain_stays_unknown_and_blocks_convergence(single_run: Path) -> None:
+def test_undispositioned_domain_without_finding_is_an_evidenced_pass(single_run: Path) -> None:
+    # Operator decision 2026-12-17: the lane read the diff and found nothing in the domain, so
+    # the domain defaults to PASS, cited by its own evidence record. It never blocks alone.
     edit_lane(single_run, domain_dispositions=without(single_run, "SECURITY"))
     audit = finalize(single_run)
-    assert domain_rows(audit)["SECURITY"] == "UNKNOWN"
-    assert audit["executive_verdict"]["convergence_status"] != "CONVERGED"
-    assert audit["combined_merge_readiness"] != "READY"
-    errors = domain_convergence_errors(audit)
-    assert any("SECURITY" in e for e in errors), errors
-    assert any("CONVERGED cannot retain UNKNOWN audit-domain assessments" in e for e in errors)
+    assert domain_rows(audit)["SECURITY"] == "PASS"
+    row = next(
+        d for d in audit["audit_coverage"]["domain_assessments"] if d["domain"] == "SECURITY"
+    )
+    assert "E-DOMDEFAULT-SECURITY-1" in row["evidence_ids"]
+    record = next(
+        e for e in audit["shared_evidence_index"] if e["evidence_id"] == "E-DOMDEFAULT-SECURITY-1"
+    )
+    assert record["epistemic_state"] == "CONFIRMED"
+    assert "not separately dispositioned" in record["fact_proven"]
+    assert "U-DOMAIN-SECURITY" not in {u["unknown_id"] for u in audit["residual_unknowns"]}
+    assert domain_convergence_errors(audit) == []
 
 
 def test_unknown_disposition_is_never_promoted_to_pass(single_run: Path) -> None:
@@ -262,6 +270,14 @@ def test_unknown_disposition_is_never_promoted_to_pass(single_run: Path) -> None
     audit = finalize(single_run)
     assert domain_rows(audit)["SECURITY"] == "UNKNOWN"
     assert audit["executive_verdict"]["convergence_status"] != "CONVERGED"
+    assert audit["combined_merge_readiness"] != "READY"
+    # An explicit UNKNOWN is a named gap, so coverage reads PARTIAL rather than COMPLETE.
+    gap = next(u for u in audit["residual_unknowns"] if u["unknown_id"] == "U-DOMAIN-SECURITY")
+    assert gap["blocks_convergence"] is True
+    assert audit["audit_coverage"]["status"] == "PARTIAL"
+    errors = domain_convergence_errors(audit)
+    assert any("SECURITY" in e for e in errors), errors
+    assert any("CONVERGED cannot retain UNKNOWN audit-domain assessments" in e for e in errors)
 
 
 def test_fail_disposition_without_a_finding_is_refused(single_run: Path) -> None:
@@ -285,6 +301,14 @@ def test_pass_disposition_on_inference_only_is_refused(single_run: Path) -> None
     assert "PASS without CONFIRMED evidence" in refused(single_run)
 
 
+def test_finding_in_a_domain_still_fails_an_undispositioned_domain(run_dir: Path) -> None:
+    edit_lane(run_dir, domain_dispositions=[])
+    audit = assembled(run_dir)
+    assert domain_rows(audit)["COMMUNICATION_CONTRACTS"] == "FAIL"
+    ids = {e["evidence_id"] for e in audit["shared_evidence_index"]}
+    assert not any(i.startswith("E-DOMDEFAULT-COMMUNICATION_CONTRACTS") for i in ids)
+
+
 def test_finding_in_a_domain_overrides_a_pass_disposition(run_dir: Path) -> None:
     edit_lane(run_dir, domain_dispositions=[disposition("COMMUNICATION_CONTRACTS")])
     audit = assembled(run_dir)
@@ -295,14 +319,25 @@ def test_domain_needs_a_disposition_for_every_frozen_pr(run_dir: Path) -> None:
     # The two-PR fixture's single lane covers both PRs: SECURITY PASS holds for both.
     edit_lane(run_dir, domain_dispositions=[disposition("SECURITY")])
     assert domain_rows(assembled(run_dir))["SECURITY"] == "PASS"
-    # Split the PRs across two lanes, only one of which adjudicates SECURITY: it stays UNKNOWN.
+    # Split the PRs across two lanes, only one of which adjudicates SECURITY: the other PR's
+    # read of its diff, with no SECURITY finding, is the default PASS for that PR alone.
     doc = lane(run_dir)
     first = {**doc, "lane": "one", "prs": doc["prs"][:1], "findings": []}
     second = {**doc, "lane": "two", "prs": doc["prs"][1:], "domain_dispositions": []}
     (run_dir / "lanes" / "all.json").unlink()
     (run_dir / "lanes" / "one.json").write_text(json.dumps(first))
     (run_dir / "lanes" / "two.json").write_text(json.dumps(second))
-    assert domain_rows(assembled(run_dir))["SECURITY"] == "UNKNOWN"
+    audit = assembled(run_dir)
+    assert domain_rows(audit)["SECURITY"] == "PASS"
+    ids = {e["evidence_id"] for e in audit["shared_evidence_index"]}
+    assert "E-DOMDEFAULT-SECURITY-2" in ids and "E-DOMDEFAULT-SECURITY-1" not in ids
+    # An UNKNOWN from the second lane is not overridden by the first lane's PASS.
+    second["domain_dispositions"] = [disposition("SECURITY", "UNKNOWN")]
+    (run_dir / "lanes" / "two.json").write_text(json.dumps(second))
+    audit = assembled(run_dir)
+    assert domain_rows(audit)["SECURITY"] == "UNKNOWN"
+    gap = next(u for u in audit["residual_unknowns"] if u["unknown_id"] == "U-DOMAIN-SECURITY")
+    assert gap["affected_prs"] == [2]
 
 
 # ---- (3) external cross-PR dependency of a single-PR audit ------------------------------

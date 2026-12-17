@@ -1662,6 +1662,11 @@ def assemble(run: Path) -> dict[str, Any]:
             for n in lane_prs:
                 disp_status[(d, n)].append(st)
 
+    # A lane reads every changed file of its PRs (E-DIFF), so a domain it found nothing in and
+    # did not separately disposition defaults to PASS on that reading, with its own evidence
+    # record. An explicit UNKNOWN is never overridden: it stays UNKNOWN and blocks convergence.
+    defaulted: dict[str, list[int]] = defaultdict(list)
+
     def domain_status(d: str) -> str:
         if by_domain[d]:
             return "FAIL"
@@ -1669,7 +1674,9 @@ def assemble(run: Path) -> dict[str, Any]:
         for n in prs:
             sts = set(disp_status.get((d, n), []))
             if not sts:
-                sts = {"PASS"} if d == "CHANGE_DISCIPLINE" else {"UNKNOWN"}
+                sts = {"PASS"}
+                if d != "CHANGE_DISCIPLINE":
+                    defaulted[d].append(n)
             per_pr.append(sts)
         merged = set().union(*per_pr)
         if "UNKNOWN" in merged or "FAIL" in merged:  # FAIL without a retained finding stays open
@@ -1677,6 +1684,41 @@ def assemble(run: Path) -> dict[str, Any]:
         return "PASS" if "PASS" in merged else "NOT_APPLICABLE"
 
     domain_status_by = {d: domain_status(d) for d in DOMAINS}
+    for d in DOMAINS:
+        if domain_status_by[d] == "PASS":
+            for n in defaulted[d]:
+                disp_eids[d].append(
+                    add(
+                        evidence(
+                            f"E-DOMDEFAULT-{d}-{n}",
+                            "DIFF",
+                            repo,
+                            snaps[n]["head_sha"],
+                            f"PR #{n} diff",
+                            f"E-DIFF-{n}",
+                            f"The lane read every changed file of #{n} at {snaps[n]['head_sha'][:12]} "
+                            f"and recorded no finding in {d}; {d} was not separately dispositioned.",
+                            [f"audit_domain:{d}"],
+                        )
+                    )
+                )
+                disp_basis[d].append(
+                    f"#{n}: no finding in this domain; not separately dispositioned"
+                )
+        elif domain_status_by[d] == "UNKNOWN":
+            undecided = sorted(
+                n for n in prs if {"UNKNOWN", "FAIL"} & set(disp_status.get((d, n), []))
+            )
+            unknown(
+                f"U-DOMAIN-{d}",
+                f"Audit domain {d} is UNKNOWN: a lane dispositioned it UNKNOWN (or FAIL with no "
+                f"retained finding) for {['#' + str(n) for n in undecided]}.",
+                undecided or prs,
+                f"audit domain {d}",
+                False,
+                f"Adjudicate {d} with CONFIRMED evidence, or record the finding that fails it.",
+                "VALIDATION_ONLY",
+            )
     domain_rows = [
         {
             "domain": d,
