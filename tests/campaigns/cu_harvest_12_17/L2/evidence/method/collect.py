@@ -19,18 +19,32 @@ OWNER = "Quantum-L9"
 WINDOW_START = datetime(2026, 12, 3, tzinfo=UTC)
 
 
-def gh(path: str, retries: int = 4) -> object:
-    last = ""
-    for attempt in range(retries):
-        proc = subprocess.run(
-            ["gh", "api", "--method", "GET", path], capture_output=True, text=True, timeout=120
-        )
-        if proc.returncode == 0:
-            return json.loads(proc.stdout or "null")
-        last = (proc.stderr or proc.stdout)[-400:]
-        if "404" in last or "Not Found" in last:
-            return {"__error__": "404", "detail": last}
-        time.sleep(2 * (attempt + 1))
+_LAST_CALL = [0.0]
+RATE_LIMITED = [False]
+
+
+def gh(path: str, retries: int = 1) -> object:
+    """One REST GET, at most one call per second (CTO directive CU-D4). No retry loop.
+
+    On a rate-limit refusal, every later call returns an error without touching GitHub.
+    """
+    if RATE_LIMITED[0]:
+        return {"__error__": "rate-limited (stopped)"}
+    wait = 1.0 - (time.monotonic() - _LAST_CALL[0])
+    if wait > 0:
+        time.sleep(wait)
+    _LAST_CALL[0] = time.monotonic()
+    proc = subprocess.run(
+        ["gh", "api", "--method", "GET", path], capture_output=True, text=True, timeout=120
+    )
+    if proc.returncode == 0:
+        return json.loads(proc.stdout or "null")
+    last = (proc.stderr or proc.stdout)[-400:]
+    if "rate limit" in last.lower():
+        RATE_LIMITED[0] = True
+        return {"__error__": "rate-limited", "detail": last}
+    if "404" in last or "Not Found" in last:
+        return {"__error__": "404", "detail": last}
     return {"__error__": "failed", "detail": last}
 
 
@@ -159,7 +173,7 @@ def phase_artifacts(repo: str) -> list[dict]:
                         "run_id": (a.get("workflow_run") or {}).get("id"),
                     }
                 )
-        if len(items) < 100 or stop or page > 300:
+        if len(items) < 100 or stop or page > 50:
             break
         page += 1
     return out
@@ -168,7 +182,8 @@ def phase_artifacts(repo: str) -> list[dict]:
 def main() -> int:
     out_dir = Path(sys.argv[1])
     t0 = datetime.fromisoformat(sys.argv[2].replace("Z", "+00:00"))
-    for repo in sys.argv[3:]:
+    for spec in sys.argv[3:]:
+        repo, _, cap = spec.partition(":")
         d = out_dir / repo
         d.mkdir(parents=True, exist_ok=True)
         runs_path = d / "runs.json"
@@ -180,15 +195,17 @@ def main() -> int:
         print(repo, "runs", len(runs), flush=True)
         jobs_path = d / "jobs.json"
         jobs: dict[str, object] = json.loads(jobs_path.read_text()) if jobs_path.exists() else {}
+        # CU-D4 cap: "<repo>:orgci" fetches jobs only for Organization CI (Core) runs.
+        scope = [r for r in runs if cap != "orgci" or r["name"] == "Organization CI (Core)"]
         todo = [
             r["id"]
-            for r in runs
+            for r in scope
             if str(r["id"]) not in jobs or isinstance(jobs[str(r["id"])], dict)
         ]
-        with ThreadPoolExecutor(10) as ex:
+        with ThreadPoolExecutor(1) as ex:
             for n, (rid, res) in enumerate(zip(todo, ex.map(lambda i: run_jobs(repo, i), todo)), 1):
                 jobs[str(rid)] = res
-                if n % 1000 == 0:
+                if n % 200 == 0:
                     jobs_path.write_text(json.dumps(jobs))
                     print(repo, "jobs checkpoint", n, "of", len(todo), flush=True)
         jobs_path.write_text(json.dumps(jobs))
@@ -197,8 +214,8 @@ def main() -> int:
         trees: dict[str, str | None] = (
             json.loads(trees_path.read_text()) if trees_path.exists() else {}
         )
-        shas = sorted({r["head_sha"] for r in runs} - {k for k, v in trees.items() if v})
-        with ThreadPoolExecutor(8) as ex:
+        shas = sorted({r["head_sha"] for r in scope} - {k for k, v in trees.items() if v})
+        with ThreadPoolExecutor(1) as ex:
             for sha, tr in zip(shas, ex.map(lambda s: tree_of(repo, s), shas)):
                 trees[sha] = tr
         trees_path.write_text(json.dumps(trees))
