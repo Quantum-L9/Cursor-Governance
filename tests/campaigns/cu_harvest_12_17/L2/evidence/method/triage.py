@@ -53,7 +53,7 @@ waste = json.loads(Path(sys.argv[1]).read_text())
 todo = [(repo, j) for repo, rw in waste["repos"].items() for j in rw["org_ci_failed_jobs"]["jobs"]]
 with ThreadPoolExecutor(6) as ex:
     rows = list(ex.map(lambda t: one(*t), todo))
-Path(sys.argv[2]).write_text(json.dumps(rows, indent=1, sort_keys=True))
+Path(sys.argv[2]).write_text(json.dumps(rows, indent=1, sort_keys=True) + "\n")
 from collections import Counter  # noqa: E402
 
 print(len(rows), Counter(r["verdict"] for r in rows), sum(r.get("core_owned", False) for r in rows))

@@ -728,7 +728,7 @@ def write_report(
         "`tests/campaigns/cu_harvest_12_17/L2/evidence/`. "
         "Full suite NOT RUN (gate).\n"
     )
-    lane.write_text("\n".join(L) + "\n")
+    lane.write_text("\n".join(L).rstrip("\n") + "\n")
 
 
 if __name__ == "__main__":

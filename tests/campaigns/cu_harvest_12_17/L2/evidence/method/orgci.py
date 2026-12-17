@@ -49,4 +49,4 @@ for repo in sys.argv[2:]:
         }
     out[repo] = rows
     print(repo, sum(1 for r in rows.values() if r["org_ci"]), "org-ci of", len(rows), flush=True)
-Path(sys.argv[1]).write_text(json.dumps(out, indent=1, sort_keys=True))
+Path(sys.argv[1]).write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")

@@ -43,4 +43,4 @@ for repo in sys.argv[3:]:
         "artifact_index": arts,
     }
     print(repo, len(arts), doc["repos"][repo]["setup_share_of_phase_seconds"])
-out.write_text(json.dumps(doc, indent=1, sort_keys=True))
+out.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")

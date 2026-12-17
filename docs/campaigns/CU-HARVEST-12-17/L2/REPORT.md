@@ -109,4 +109,3 @@ Comments: 1653 by the operator account in reached repos; 1651 carry agent marker
 ## Validation
 
 Ledger: `tests/campaigns/cu_harvest_12_17/L2/findings.jsonl`; evidence under `tests/campaigns/cu_harvest_12_17/L2/evidence/`. Full suite NOT RUN (gate).
-

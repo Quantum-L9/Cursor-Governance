@@ -412,8 +412,8 @@ def main() -> int:
         }
         all_exec.extend(execs)
     waste["totals"] = {k: round(v, 1) for k, v in waste["totals"].items()}
-    (out / "waste.json").write_text(json.dumps(waste, indent=1, sort_keys=True))
-    (out / "raw-manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True))
+    (out / "waste.json").write_text(json.dumps(waste, indent=1, sort_keys=True) + "\n")
+    (out / "raw-manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print(json.dumps(waste["totals"], indent=1))
     return 0
 

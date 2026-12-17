@@ -149,7 +149,7 @@ def main() -> int:
         "unmarked_comment_urls": sorted(u for (r, u) in stats if r == "unmarked_urls"),
         "agent_marker_regex": AGENT_MARK.pattern,
     }
-    summ.write_text(json.dumps(summary, indent=1, sort_keys=True))
+    summ.write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n")
     print(len(rows), json.dumps(summary["comments"]))
     return 0
 
