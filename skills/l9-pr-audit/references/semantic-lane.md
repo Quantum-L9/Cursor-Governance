@@ -41,6 +41,8 @@ probes, and judging the PR against what the requester asked for, are the lane's 
 
 - **Read-only.** Never edit, commit, push, comment, review, label, close or merge. Never write in
   the audited clone. To execute, copy the head: `git -C CLONE archive origin/pr/N | tar -x -C SCRATCH/pr-N`.
+  That includes its object store: run any git command that writes objects (`merge-tree --write-tree`,
+  `hash-object -w`, `commit-tree`) in a `--shared --no-checkout` scratch clone, never in `CLONE`.
 - **Transport follows `protocol.rest_only`.** Review threads come from the GraphQL `reviewThreads`
   query unless `rest_only` is true, then `pulls/N/ccr/review_threads`; if the selected transport
   fails, the collector tries the other once and exits non-zero when both fail. A GraphQL HTTP 200
@@ -96,7 +98,7 @@ link.
 |---|---|---|
 | `adversarial_input` | For every value the PR newly reads from outside the process (request payload, provider/LLM output, file, env, queue message), feed wrong types, empty, oversized, traversal (`../`), and injection-shaped values through the real entry point on a disposable copy. Record inputs and outcomes. | the PR adds no new external-input path |
 | `base_discrimination` | Run the PR's new or changed tests against the base revision (copy the tests onto a base checkout). They must fail there for the behavior they claim to cover. | the PR changes no production behavior |
-| `merged_tree` | Merge the PR with every PR it stacks on, is stacked under, or overlaps (`frozen-pr-set.json`), then run the coupled tests and the probes that touch shared code. Use `git merge-tree --write-tree` for conflicts, then test the merged tree. | the collector records no stack or overlap edge (the assembler enforces this) |
+| `merged_tree` | Merge the PR with every PR it stacks on, is stacked under, or overlaps (`frozen-pr-set.json`), then run the coupled tests and the probes that touch shared code. Use `git merge-tree --write-tree` for conflicts, but only in a scratch clone: it writes the merged tree into the object store of the repository it runs in. Make one with `git clone --quiet --no-checkout --shared CLONE SCRATCH/mt`, bring over the PR heads (a clone copies only branches and tags) with `git -C SCRATCH/mt fetch --quiet origin '+refs/remotes/origin/pr/*:refs/remotes/origin/pr/*'`, and run `git -C SCRATCH/mt merge-tree --write-tree origin/pr/A origin/pr/B`; then test the merged tree. | the collector records no stack or overlap edge (the assembler enforces this) |
 | `ci_causality` | For every failing check, read the job log and classify it `PR_INTRODUCED`, `PR_EXPOSED`, `PRE_EXISTING` (red on the base too: re-run the check's command on the base tree, do not trust an old green) or `ENVIRONMENT`. | no check is failing on the head |
 | `ingress_reachability` | Trace the changed behavior from the real ingress (route, SDK action, CLI, job) to the new code and back to the response or persisted state. File existence and unit tests with mocks are not reachability. | the PR changes no runtime path (docs, CI config, lock-only) |
 
@@ -136,6 +138,24 @@ The parent's `judgment.json` `unknowns` items have the same shape, with `blocks_
 required; a malformed item fails `judgment.schema.json` before assembly. Its `merge_order` is
 empty for a single-PR audit, and the assembler refuses a non-empty one.
 
+### What the validator checks per finding
+
+The assembler cites each property from the evidence records whose `proves` names it, not from
+`evidence[0]`; order your records however you like. Check your file with
+`run_audit.py finalize --run-dir RUN --check`: refusals come back grouped by lane and finding.
+
+| Property | Needs a record that proves | Also |
+|---|---|---|
+| origin | `finding_origin` | CONFIRMED |
+| merge-blocking basis | `merge_blocking_basis`; a PRE_EXISTING blocker also needs `pre_existing_blocking_relevance` | blocking findings only |
+| implementation surface | `implementation_surface` | the record's `path` names the surface |
+| regression | `behavior_mismatch` | |
+| Probable PERFORMANCE | an `evidence_type: MEASUREMENT` record | `revision` and `result`, like TEST/CI/RUNTIME |
+
+A finding whose fix extends scope is `SCOPE_EXTENSION`, and a PARTIAL requirement needs a
+COMPLETENESS finding (see the PR record and root-cause sections above); the validator refuses
+either omission.
+
 ## Close-out
 
 Before writing, re-verify every retained finding against the exact head and drop what does not
@@ -146,7 +166,24 @@ reproduce. Reply to the parent in at most 15 lines: readiness per PR, blocking f
 `SURVIVED`, `validation_result PASS`, the `VERIFICATION` audit pass and `CONVERGED` are never
 projected from a READY lane or from a prose `DONE`. They require a separate run-directory receipt:
 a verification run (not the semantic lane) that actually executed the probes and validations
-writes `[RUN]/runs/verification/receipt.json`:
+writes `[RUN]/runs/verification/receipt.json`. `run_audit.py verify` produces it; do not write it
+by hand:
+
+1. `verify --plan` writes `runs/verification/worklist.json`: per PR, each changed file's
+   `surface_obligation` (covering it also covers the file's symbol rows in `also_covers`), the
+   judgment rows (failure paths, test discrimination, architecture, OB-O/OB-TD/OB-CA, domain,
+   readiness and convergence claims) and the five probe ids. CI failures and review threads are
+   re-observed mechanically.
+2. The verifier lane re-observes rows on the exact head and adds `commands[]` to its
+   `verify-<verifier>.json`: `command`, `head_sha`, `exit_code`, `measured_result`, `covers`,
+   and `observed_head_sha` when the evidence came from hosted CI (name the job
+   `actions/jobs/<id>`; verify checks the head that job ran on). List an id in `covers` only if
+   you re-observed it.
+3. `verify` re-collects the heads, rebuilds each census ledger byte-identically, and writes the
+   receipt with only covered ids, plus `uncovered.json` listing the rest, stale commands (observed
+   on another head, or a moved PR head) and rejected ones (from a lane that judged that PR).
+
+The receipt it writes has this shape:
 
 ```json
 {
@@ -183,9 +220,12 @@ After the semantic lanes, launch one verifier that authored none of the findings
 > Reproduce each merge-blocking finding in `[RUN]/lanes/*.json` on the exact head from its
 > evidence alone: re-run the probe or test, re-read the cited lines. Write
 > `[RUN]/lanes/verify-[verifier].json` (`schemas/finding-verification.schema.json`), binding each
-> verdict to the exact head of every PR the finding affects (`pr_heads`): `REPRODUCED`,
+> verdict to the exact head of exactly the finding's own `prs` (`pr_heads`; cite a stack base in
+> `evidence`, never in `pr_heads`): `REPRODUCED`,
 > `NOT_REPRODUCED` (the defect does not occur as described) or `INCONCLUSIVE`, each with what you
-> ran and saw. Do not add findings; report new defects to the parent in your reply.
+> ran and saw. Then re-observe the rows of `[RUN]/runs/verification/worklist.json` and record
+> each re-observation in `commands[]` with the ids it `covers`. Do not add findings; report new
+> defects to the parent in your reply.
 
 A blocking finding that is `NOT_REPRODUCED` stops blocking; one with no `REPRODUCED` verdict stays
 blocking but leaves a convergence gap. A lane may not verify its own findings.
@@ -196,5 +236,7 @@ The parent owns what no single lane can see: the authority table and its conflic
 component/boundary model (with a `control` judgment per PR for every SECURITY, POLICY_ENFORCEMENT,
 VALIDATION or SOURCE_OF_TRUTH boundary), `reconcile` overrides of a lane's blocking verdict with
 the cross-lane evidence that justifies them, `parent_findings` for defects that span lanes (one
-rule applied unevenly, duplicated changes), and the merge order. Then run
-`scripts/run_audit.py finalize`.
+rule applied unevenly, duplicated changes), and the merge order. `authorities` must include one
+`MUTATION_GUARD` authority, and each `unknowns` entry has the shape under Lane-level fields
+(with `blocks_readiness` required). Then run `run_audit.py verify --plan`, the verifier, `run_audit.py
+verify`, and `run_audit.py finalize`.

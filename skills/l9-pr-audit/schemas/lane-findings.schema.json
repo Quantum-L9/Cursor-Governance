@@ -43,6 +43,7 @@
             "TEST",
             "CI",
             "RUNTIME",
+            "MEASUREMENT",
             "CONFIGURATION",
             "CONTRACT",
             "REVIEW_THREAD",

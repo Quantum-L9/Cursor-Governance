@@ -22,6 +22,12 @@
     "authorities": {
       "type": "array",
       "minItems": 1,
+      "description": "Every authority the audit cites. One must be a MUTATION_GUARD: the rule that bounds what remediation may change.",
+      "contains": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": { "kind": { "const": "MUTATION_GUARD" } }
+      },
       "items": {
         "type": "object",
         "additionalProperties": false,
