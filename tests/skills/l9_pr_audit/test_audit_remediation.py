@@ -440,3 +440,14 @@ def test_d10_a_moved_head_does_not_cover_the_census_rows(run_dir: Path) -> None:
         if o["kind"] == "CHANGED_SYMBOL" and o["pr_number"] == 2
     }
     assert pr2_symbols and pr2_symbols <= set(uncovered["obligation_ids"])
+
+
+def test_prepare_next_steps_put_both_verify_steps_before_finalize() -> None:
+    audit_run = pipeline.load_script("run_audit")
+    text = audit_run.next_steps(Path("RUN"), "AUTH-X")
+    plan = text.index("run_audit.py verify --run-dir RUN --plan")
+    lane = text.index("RUN/lanes/verify-<verifier>.json")
+    receipt = text.index("run_audit.py verify --run-dir RUN --clone <clone>")
+    final = text.index("run_audit.py finalize --run-dir RUN")
+    assert plan < lane < receipt < final
+    assert "authority_id AUTH-X" in text and "MUTATION_GUARD" in text

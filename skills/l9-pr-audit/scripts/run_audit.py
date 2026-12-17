@@ -117,6 +117,20 @@ def lane_plan(frozen: dict) -> list[dict]:
     return [{"lane": k, "prs": sorted(v)} for k, v in sorted(groups.items())]
 
 
+def next_steps(run: Path, authority_id: str) -> str:
+    """The order prepare prints: lanes, judgment, verify --plan, verifier lane, verify, finalize."""
+    return (
+        f"\nNext: run one semantic lane per group (references/semantic-lane.md) writing {run}/lanes/<lane>.json,\n"
+        f"write {run}/judgment.json (schemas/judgment.schema.json: declare authority_id {authority_id} "
+        "and at least one MUTATION_GUARD authority),\n"
+        f"then: run_audit.py verify --run-dir {run} --plan  (the verifier worklist),\n"
+        f"then the independent verifier lane writing {run}/lanes/verify-<verifier>.json "
+        "(findings reproduced, worklist rows re-observed as commands[]),\n"
+        f"then: run_audit.py verify --run-dir {run} --clone <clone>  (writes the receipt),\n"
+        f"then: run_audit.py finalize --run-dir {run}"
+    )
+
+
 def prepare(args: argparse.Namespace) -> None:
     run: Path = args.run_dir
     (run / "ledgers").mkdir(parents=True, exist_ok=True)
@@ -179,19 +193,15 @@ def prepare(args: argparse.Namespace) -> None:
         "canonical_status": status,
         "canonical_refusal_reason": record.get("refusal_reason"),
         "lanes": lane_plan(frozen),
-        "verify": "After the lanes: one verifier lane that authored none of the findings reproduces "
-        "every merge_blocking finding on the exact head and writes lanes/verify-<verifier>.json "
-        "(schemas/finding-verification.schema.json).",
+        "verify": "After the lanes and a judgment draft: run_audit.py verify --plan writes "
+        "runs/verification/worklist.json. One verifier lane that authored none of the findings "
+        "reproduces every merge_blocking finding on the exact head, re-observes the worklist rows "
+        "as commands[] with covers, and writes lanes/verify-<verifier>.json "
+        "(schemas/finding-verification.schema.json). Then run_audit.py verify writes the receipt.",
     }
     (run / "lanes.plan.json").write_text(json.dumps(plan, indent=1))
     print(json.dumps(plan, indent=1))
-    print(
-        f"\nNext: run one semantic lane per group (references/semantic-lane.md) writing {run}/lanes/<lane>.json,\n"
-        f"then the independent verifier lane writing {run}/lanes/verify-<verifier>.json,\n"
-        f"write {run}/judgment.json (schemas/judgment.schema.json: declare authority_id {args.authority_id} "
-        "and at least one MUTATION_GUARD authority),\n"
-        f"then: run_audit.py finalize --run-dir {run}"
-    )
+    print(next_steps(run, args.authority_id))
 
 
 FINDING_ID = re.compile(r"\bF-[A-Za-z0-9][A-Za-z0-9_.-]*[A-Za-z0-9]")
