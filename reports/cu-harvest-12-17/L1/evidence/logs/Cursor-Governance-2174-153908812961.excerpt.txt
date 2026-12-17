@@ -1,0 +1,41 @@
+# excerpt of job log Cursor-Governance-2174-153908812961; full log sha256 bded5ebd5979d6537afd91a1c457e66e7201f44f699778947b787dc751882245, 110318 bytes
+843:2026-12-16T23:49:39.5793454Z E   AssertionError: assert '3.4.10' == '3.4.8'
+844:2026-12-16T23:49:39.5793700Z E     
+845:2026-12-16T23:49:39.5793865Z E     - 3.4.8
+846:2026-12-16T23:49:39.5794031Z E     + 3.4.10
+853:2026-12-16T23:49:39.5797069Z E   AssertionError: assert '3.4.10' == '3.4.8'
+854:2026-12-16T23:49:39.5797297Z E     
+855:2026-12-16T23:49:39.5797450Z E     - 3.4.8
+856:2026-12-16T23:49:39.5797613Z E     + 3.4.10
+861:2026-12-16T23:49:39.5799584Z E   AssertionError: assert '3.4.8' == '3.4.10'
+862:2026-12-16T23:49:39.5800227Z E     
+863:2026-12-16T23:49:39.5800377Z E     - 3.4.10
+864:2026-12-16T23:49:39.5800535Z E     + 3.4.8
+866:2026-12-16T23:49:39.5801367Z FAILED tests/ops/memory/test_agent_assertion.py::test_cursor_claude_cli_and_mobile_use_full_canonical_refs - AssertionError: assert '3.4.10' == '3.4.8'
+870:2026-12-16T23:49:39.5802752Z FAILED tests/ops/memory/test_agent_assertion.py::test_missing_entrypoint_and_adapter_id_leave_surface_unknown - AssertionError: assert '3.4.10' == '3.4.8'
+874:2026-12-16T23:49:39.5804186Z FAILED tests/ops/memory/test_canonical_epoch.py::test_epoch_matches_the_binding_manifest - AssertionError: assert '3.4.8' == '3.4.10'
+891:2026-12-16T23:49:39.7333416Z ##[error]phase test-fast: `make test` exited 2; the last 40 line(s) of its output follow
+897:2026-12-16T23:49:39.7335618Z E   AssertionError: assert '3.4.10' == '3.4.8'
+898:2026-12-16T23:49:39.7335778Z E     
+899:2026-12-16T23:49:39.7335895Z E     - 3.4.8
+900:2026-12-16T23:49:39.7336009Z E     + 3.4.10
+905:2026-12-16T23:49:39.7337358Z E   AssertionError: assert '3.4.8' == '3.4.10'
+906:2026-12-16T23:49:39.7337620Z E     
+907:2026-12-16T23:49:39.7337727Z E     - 3.4.10
+908:2026-12-16T23:49:39.7337838Z E     + 3.4.8
+910:2026-12-16T23:49:39.7338389Z FAILED tests/ops/memory/test_agent_assertion.py::test_cursor_claude_cli_and_mobile_use_full_canonical_refs - AssertionError: assert '3.4.10' == '3.4.8'
+914:2026-12-16T23:49:39.7339249Z FAILED tests/ops/memory/test_agent_assertion.py::test_missing_entrypoint_and_adapter_id_leave_surface_unknown - AssertionError: assert '3.4.10' == '3.4.8'
+918:2026-12-16T23:49:39.7340049Z FAILED tests/ops/memory/test_canonical_epoch.py::test_epoch_matches_the_binding_manifest - AssertionError: assert '3.4.8' == '3.4.10'
+1070:2026-12-16T23:49:39.7939924Z E   AssertionError: assert '3.4.10' == '3.4.8'
+1071:2026-12-16T23:49:39.7940160Z E     
+1072:2026-12-16T23:49:39.7940325Z E     - 3.4.8
+1073:2026-12-16T23:49:39.7940490Z E     + 3.4.10
+1078:2026-12-16T23:49:39.7942104Z E   AssertionError: assert '3.4.8' == '3.4.10'
+1079:2026-12-16T23:49:39.7942258Z E     
+1080:2026-12-16T23:49:39.7942369Z E     - 3.4.10
+1081:2026-12-16T23:49:39.7942482Z E     + 3.4.8
+1083:2026-12-16T23:49:39.7943292Z FAILED tests/ops/memory/test_agent_assertion.py::test_cursor_claude_cli_and_mobile_use_full_canonical_refs - AssertionError: assert '3.4.10' == '3.4.8'
+1087:2026-12-16T23:49:39.7944144Z FAILED tests/ops/memory/test_agent_assertion.py::test_missing_entrypoint_and_adapter_id_leave_surface_unknown - AssertionError: assert '3.4.10' == '3.4.8'
+1091:2026-12-16T23:49:39.7945123Z FAILED tests/ops/memory/test_canonical_epoch.py::test_epoch_matches_the_binding_manifest - AssertionError: assert '3.4.8' == '3.4.10'
+1106:2026-12-16T23:49:39.7955219Z ##[error]phase test-fast: `make test` exited 2 (mode required; status fail; failure command)
+1107:2026-12-16T23:49:39.7958449Z ##[error]Process completed with exit code 1.

@@ -1,0 +1,8 @@
+# excerpt of job log Cursor-Governance-2174-153908812702; full log sha256 39599fa760e13bc3fe7a039fe3534f4ba3015aab54be699d4f19e35f95cd66f2, 266518 bytes
+78:2026-12-16T23:48:52.7082597Z   NOT_RUN_RECORD: /home/runner/work/_temp/memory-cross-repo-not-run.json
+2266:2026-12-16T23:49:10.1645472Z ##[error]expected artifact l9_graphite_memory-3.4.8-py3-none-any.whl was not built; got: l9_graphite_memory-3.4.10-py3-none-any.whl
+2268:2026-12-16T23:49:10.1654748Z ##[error]Process completed with exit code 1.
+2271:2026-12-16T23:49:10.1738423Z # The declared Dependabot NOT_RUN ran no proof step and has already
+2277:2026-12-16T23:49:10.1741618Z if [ "${PROOF_GATE}" = "not_run" ] || [ -f "${NOT_RUN_RECORD}" ]; then
+2278:2026-12-16T23:49:10.1742246Z   echo "memory lifecycle proof NOT_RUN for ${CURSOR_SHA}; job failed at the credential gate; no proof record"
+2326:2026-12-16T23:49:10.1794886Z   NOT_RUN_RECORD: /home/runner/work/_temp/memory-cross-repo-not-run.json
