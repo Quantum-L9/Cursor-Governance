@@ -225,6 +225,18 @@ def schema_check(doc: Any, schema_name: str, label: str) -> None:
         raise InputError(f"{label} violates {schema_name}:\n  " + "\n  ".join(problems[:20]))
 
 
+def execution_fields(e: dict[str, Any], head: str) -> dict[str, str]:
+    """Execution evidence (TEST, CI, RUNTIME, MEASUREMENT) from a lane carries the head it was
+    audited for, the revision it ran on and its result; any other type carries none of them."""
+    if e["evidence_type"] not in EXECUTION_TYPES:
+        return {}
+    rev = e.get("revision") or "UNKNOWN"
+    result = e.get("result") or "UNKNOWN"
+    if rev == "UNKNOWN":  # an outcome needs the exact revision it was observed on
+        result = "UNKNOWN"
+    return {"source_head_sha": head, "tested_revision_sha": rev, "validation_result": result}
+
+
 def evidence(
     eid: str,
     etype: str,
@@ -732,17 +744,7 @@ def assemble(run: Path) -> dict[str, Any]:
         # head, never its origin or where the fix lands, so its records are not projected here.
         records: list[dict[str, Any]] = []
         for i, e in enumerate(f["evidence"], 1):
-            extra = {}
-            if e["evidence_type"] in EXECUTION_TYPES:
-                rev = e.get("revision") or "UNKNOWN"
-                result = e.get("result") or "UNKNOWN"
-                if rev == "UNKNOWN":  # an outcome needs the exact revision it was observed on
-                    result = "UNKNOWN"
-                extra = {
-                    "source_head_sha": head,
-                    "tested_revision_sha": rev,
-                    "validation_result": result,
-                }
+            extra = execution_fields(e, head)
             eids.append(
                 add(
                     evidence(
@@ -1566,6 +1568,7 @@ def assemble(run: Path) -> dict[str, Any]:
                             f"{st}: {disp['basis']} — {e['fact']}",
                             [f"audit_domain:{d}"],
                             state=e["status"],
+                            **execution_fields(e, lane_head),
                         )
                     )
                 )

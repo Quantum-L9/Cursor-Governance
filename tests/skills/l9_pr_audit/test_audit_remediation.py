@@ -451,3 +451,35 @@ def test_prepare_next_steps_put_both_verify_steps_before_finalize() -> None:
     final = text.index("run_audit.py finalize --run-dir RUN")
     assert plan < lane < receipt < final
     assert "authority_id AUTH-X" in text and "MUTATION_GUARD" in text
+
+
+# ---- domain dispositions carry execution evidence the bundle validator accepts
+
+
+def test_a_domain_disposition_may_cite_a_test_run(run_dir: Path) -> None:
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    lane["domain_dispositions"] = [
+        {
+            "domain": "SECURITY",
+            "status": "PASS",
+            "basis": "the validator suite passes on the head",
+            "evidence": [
+                evidence(
+                    "pytest tests/ -q",
+                    "12 passed on the head",
+                    evidence_type="TEST",
+                    revision=HEAD[1],
+                    result="PASS",
+                )
+            ],
+        }
+    ]
+    path.write_text(json.dumps(lane))
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-4000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    (dom,) = [e for e in audit["shared_evidence_index"] if e["evidence_id"].startswith("E-DOM-")]
+    assert dom["evidence_type"] == "TEST"
+    assert dom["tested_revision_sha"] == HEAD[1]
+    assert dom["validation_result"] == "PASS"
