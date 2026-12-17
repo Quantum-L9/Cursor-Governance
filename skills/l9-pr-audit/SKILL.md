@@ -109,6 +109,7 @@ python $S/run_audit.py verify --run-dir RUN --plan
 python $S/run_audit.py verify --run-dir RUN --clone PATH
 #   -> re-collects the heads, rebuilds each census byte for byte, writes receipt.json and
 #      uncovered.json (missing verdicts, stale heads, rejected verdicts)
+python $S/run_audit.py finalize --run-dir RUN --check --lane NAME   # each lane, alone, before handing back
 python $S/run_audit.py finalize --run-dir RUN --check   # optional: refusals grouped by lane, run untouched
 python $S/run_audit.py finalize --run-dir RUN
 #   -> assemble -> derive -> validate -> bundle -> verify; prints per-PR readiness, the

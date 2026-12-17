@@ -141,8 +141,12 @@ empty for a single-PR audit, and the assembler refuses a non-empty one.
 ### What the validator checks per finding
 
 The assembler cites each property from the evidence records whose `proves` names it, not from
-`evidence[0]`; order your records however you like. Check your file with
-`run_audit.py finalize --run-dir RUN --check`: refusals come back grouped by lane and finding.
+`evidence[0]`; order your records however you like. Before you hand back, check your own file
+with `run_audit.py finalize --run-dir RUN --check --lane <your lane>`. It needs no other lane
+and no copy of the run, writes nothing, and lists every refusal at once: heads, probes, scope
+dispositions, requirements, implementation-surface evidence, external PRs, domain dispositions,
+and (once `judgment.json` exists) authority ids. The parent runs the whole-run
+`run_audit.py finalize --run-dir RUN --check`, whose refusals come back grouped by lane and finding.
 
 | Property | Needs a record that proves | Also |
 |---|---|---|

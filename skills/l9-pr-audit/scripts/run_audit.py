@@ -21,7 +21,7 @@ PR head refs fetched into the given clone.
 Usage:
   run_audit.py prepare  --repo OWNER/NAME --clone PATH --run-dir DIR [--pr N ...] [--authority-root PATH]
   run_audit.py verify   --run-dir DIR (--clone PATH | --fresh-snapshots DIR) [--plan]
-  run_audit.py finalize --run-dir DIR [--autoremediate 0|1] [--check]
+  run_audit.py finalize --run-dir DIR [--autoremediate 0|1] [--check [--lane NAME]]
 """
 
 from __future__ import annotations
@@ -237,6 +237,35 @@ def attribute(text: str, authors: dict[str, str]) -> str:
         f"-- {owner} ({len(lines)})\n" + "\n".join(f"   {x}" for x in lines)
         for owner, lines in sorted(groups.items())
     )
+
+
+def check_lane(run: Path, name: str) -> int:
+    """finalize --check --lane NAME: every rule one lane file breaks, with no other lane.
+
+    Reads lanes/NAME.json, the frozen set, the snapshots and judgment.json when it exists
+    (without it, authority checks are skipped and said so). Writes nothing.
+    """
+    aa = _assembler()
+    path = run / "lanes" / f"{name}.json"
+    if not path.is_file():
+        print(f"CHECK FAIL: no {path}")
+        return 1
+    frozen = json.loads((run / "frozen-pr-set.json").read_text())
+    snaps = {
+        p["pr"]: json.loads((run / "snapshots" / f"pr-{p['pr']}.json").read_text())
+        for p in frozen["prs"]
+    }
+    judgment_path = run / "judgment.json"
+    judgment = json.loads(judgment_path.read_text()) if judgment_path.is_file() else None
+    errors = aa.validate_lane(json.loads(path.read_text()), frozen, snaps, judgment, True)
+    if errors:
+        print(f"CHECK FAIL (lane {name}): {len(errors)} refusals in lanes/{name}.json")
+        for line in errors:
+            print(f"   {line}")
+        return 1
+    skipped = "" if judgment is not None else " (no judgment.json yet: authority ids not checked)"
+    print(f"CHECK PASS (lane {name}){skipped}; the parent runs finalize --check for the whole run")
+    return 0
 
 
 def check(run: Path) -> int:
@@ -537,8 +566,10 @@ def receipt_is_current(run: Path) -> str | None:
 
 def finalize(args: argparse.Namespace) -> None:
     run: Path = args.run_dir
+    if args.lane and not args.check:
+        raise SystemExit("FAIL: --lane goes with --check")
     if args.check:
-        raise SystemExit(check(run))
+        raise SystemExit(check_lane(run, args.lane) if args.lane else check(run))
     stale = receipt_is_current(run)
     if stale:
         raise SystemExit(f"FAIL: {stale}")
@@ -636,6 +667,10 @@ def main() -> int:
         "--check",
         action="store_true",
         help="assemble, derive and validate a temporary copy; write nothing; attribute refusals",
+    )
+    f.add_argument(
+        "--lane",
+        help="with --check: check only lanes/<LANE>.json, needing no other lane; write nothing",
     )
     args = ap.parse_args()
     {"prepare": prepare, "verify": verify, "finalize": finalize}[args.phase](args)

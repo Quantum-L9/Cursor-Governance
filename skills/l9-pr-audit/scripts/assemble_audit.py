@@ -261,6 +261,162 @@ def pick(records: list[dict[str, Any]], prop: str, path: str | None = None) -> l
     return [r["eid"] for r in proving]
 
 
+def validate_lane(
+    lane: dict[str, Any],
+    frozen: dict[str, Any],
+    snaps: dict[int, dict[str, Any]],
+    judgment: dict[str, Any] | None,
+    standalone: bool,
+) -> list[str]:
+    """Every rule one lane file breaks, collected rather than raised on the first.
+
+    It reads only this lane, the frozen set, the snapshots and (when present) judgment.json,
+    so a lane can check itself before any other lane exists. ``standalone`` adds the rules a
+    whole run checks across lanes: every changed file of the lane's PRs dispositioned, and a
+    NOT_MET or PARTIAL requirement naming one of the lane's own gap findings.
+    """
+    name = lane.get("lane", "?")
+    schema = load(SKILL / "schemas" / "lane-findings.schema.json")
+    problems = sorted(
+        (".".join(map(str, e.absolute_path)) or "<root>") + f": {e.message}"
+        for e in Draft202012Validator(schema).iter_errors(lane)
+    )
+    if problems:
+        return [f"lanes/{name}.json violates lane-findings.schema.json: {p}" for p in problems[:20]]
+    errors: list[str] = []
+    ext_heads = {e["pr"]: e["head_sha"] for e in frozen.get("external_prs", [])}
+    frozen_by_pr = {p["pr"]: p for p in frozen["prs"]}
+    stacked_under: dict[int, list[int]] = defaultdict(list)
+    for p in frozen["prs"]:
+        if p.get("stacked_on"):
+            stacked_under[p["stacked_on"]].append(p["pr"])
+    findings = lane["findings"]
+    for rec in lane["prs"]:
+        n = rec["pr"]
+        if n not in snaps:
+            errors.append(f"lane {name} judged PR #{n}, which is not in the frozen set")
+            continue
+        if rec["head_sha"] != snaps[n]["head_sha"]:
+            errors.append(
+                f"lane {name} judged PR #{n} at {rec['head_sha'][:12]}, frozen head is "
+                f"{snaps[n]['head_sha'][:12]}: re-run the lane"
+            )
+        fp = frozen_by_pr[n]
+        related = (
+            ([fp["stacked_on"]] if fp.get("stacked_on") else [])
+            + list(fp.get("overlaps_with") or [])
+            + stacked_under[n]
+            + ([fp["stacked_on_external"]] if fp.get("stacked_on_external") else [])
+            + list(fp.get("stacked_under_external") or [])
+        )
+        if related and rec["probes"]["merged_tree"]["status"] == "NOT_APPLICABLE":
+            errors.append(
+                f"PR #{n} merged_tree probe cannot be NOT_APPLICABLE: it is stacked on or "
+                f"overlaps {sorted(set(related))}"
+            )
+        if snaps[n]["intent"].get("linked_issues") and rec["objective_source"] == "PR_BODY":
+            errors.append(
+                f"PR #{n} links issues {[i['number'] for i in snaps[n]['intent']['linked_issues']]}: "
+                "judge completeness against them (objective_source ISSUE), not the PR body"
+            )
+        names_path = {p for f in findings if n in f["prs"] for p in f["implementation_surfaces"]}
+        for s in rec["scope_fidelity"]:
+            if s["disposition"] == "SCOPE_EXTENSION" and s["path"] not in names_path:
+                errors.append(
+                    f"PR #{n} {s['path']} is SCOPE_EXTENSION without a finding naming it in "
+                    "implementation_surfaces"
+                )
+        if standalone:
+            covered = {s["path"] for s in rec["scope_fidelity"]}
+            missing = [f["path"] for f in snaps[n]["files"] if f["path"] not in covered]
+            if missing:
+                errors.append(
+                    f"lane {name} must disposition every changed file of #{n} in scope_fidelity; "
+                    "missing: " + ", ".join(missing[:20])
+                )
+            gap_ids = {
+                f["id"]
+                for f in findings
+                if n in f["prs"] and f["finding_class"] in REQUIREMENT_GAP_CLASSES
+            }
+            for r in rec["requirements"]:
+                if (
+                    r["status"] in {"NOT_MET", "PARTIAL"}
+                    and not set(r.get("finding_ids", [])) & gap_ids
+                ):
+                    errors.append(
+                        f"PR #{n} requirement {r['id']} is {r['status']} but names no "
+                        "COMPLETENESS/SCOPE finding for this PR"
+                    )
+    authorities = {a["authority_id"] for a in (judgment or {}).get("authorities", [])}
+    for f in findings:
+        fid = f["id"]
+        stray = sorted(set(f["prs"]) - set(snaps))
+        if stray:
+            errors.append(
+                f"{fid}: PRs {stray} are not in the frozen set"
+                + (
+                    "; name an open PR outside the audit set in external_prs"
+                    if set(stray) <= set(ext_heads)
+                    else ""
+                )
+            )
+        outside = f.get("external_prs") or []
+        if sorted(set(outside) & set(snaps)):
+            errors.append(
+                f"{fid}: external_prs {sorted(set(outside) & set(snaps))} are audited PRs; list them in prs"
+            )
+        if sorted(set(outside) - set(ext_heads)):
+            errors.append(
+                f"{fid}: external PRs {sorted(set(outside) - set(ext_heads))} are not bound in "
+                "frozen-pr-set.json external_prs (re-run prepare so the collector freezes their heads)"
+            )
+        if judgment is not None and f["authority"] not in authorities:
+            errors.append(f"{fid}: authority {f['authority']} is not declared in judgment.json")
+        proving = {
+            e.get("path")
+            for e in f["evidence"]
+            if "implementation_surface" in (e.get("proves") or ["behavior_mismatch"])
+        }
+        unproven = [p for p in f["implementation_surfaces"] if p not in proving]
+        if unproven:
+            errors.append(
+                f"{fid}: implementation surfaces {unproven} have no evidence record about that "
+                "path proving implementation_surface; a record about another path does not "
+                "certify it"
+            )
+    for i, r in enumerate(lane["cross_pr"], 1):
+        if r.get("external_pr"):
+            stray = sorted(set(r["prs"]) - set(snaps))
+            if stray:
+                errors.append(
+                    f"lane {name} cross_pr item {i} names PRs {stray} outside the frozen set; "
+                    "the PR that is not audited goes in external_pr"
+                )
+    seen: set[str] = set()
+    for disp in lane.get("domain_dispositions", []):
+        d, st = disp["domain"], disp["status"]
+        if d in seen:
+            errors.append(f"lane {name} dispositions domain {d} more than once")
+        seen.add(d)
+        lane_fail = any(
+            CLASS_DOMAIN.get(f["finding_class"], "CHANGE_DISCIPLINE") == d
+            or (d == "CHANGE_DISCIPLINE" and f["finding_class"] in CHANGE_DISCIPLINE_CLASSES)
+            for f in findings
+        )
+        if st == "FAIL" and not lane_fail:
+            errors.append(
+                f"lane {name} dispositions {d} FAIL but records no finding in that domain; "
+                "a FAIL domain needs the finding that fails it"
+            )
+        if st == "PASS" and not any(e["status"] == "CONFIRMED" for e in disp["evidence"]):
+            errors.append(
+                f"lane {name} dispositions {d} PASS without CONFIRMED evidence; "
+                "record the evidence or disposition the domain UNKNOWN"
+            )
+    return errors
+
+
 def assemble(run: Path) -> dict[str, Any]:
     # A swarm-auditor bundle (scripts/swarm_audit.py) is one auditor's evidence; assembling it
     # into a deep audit would present single-auditor work as lane-and-verifier work.
@@ -316,6 +472,10 @@ def assemble(run: Path) -> dict[str, Any]:
             lanes.append(doc)
     if not lanes:
         raise InputError("no lane outputs in lanes/; run the semantic lanes first")
+    # Every per-lane rule, reported together so a lane fixes them in one pass.
+    lane_errors = [e for lane in lanes for e in validate_lane(lane, frozen, snaps, judgment, False)]
+    if lane_errors:
+        raise InputError("\n".join(lane_errors))
     # judgment.schema.json merge_order: a single-PR audit has no merge order, and the validator
     # requires an empty cross_pr_evidence_pack.merge_order for it.
     if len(prs) == 1 and judgment["merge_order"]:

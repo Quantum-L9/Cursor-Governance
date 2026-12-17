@@ -540,3 +540,52 @@ def test_an_audit_with_no_changed_symbols_fits_the_schema() -> None:
     schema = json.loads((SCRIPTS.parent / "schemas" / "audit-output.schema.json").read_text())
     ledger_schema = schema["properties"]["changed_symbol_ledger"]
     assert not list(Draft202012Validator(ledger_schema).iter_errors([]))
+
+
+# ---- finalize --check --lane: a lane checks itself before any other lane exists
+
+
+def lane_check(run_dir: Path, name: str = "all") -> subprocess.CompletedProcess[str]:
+    return finalized(run_dir, "--check", "--lane", name)
+
+
+def test_lane_check_passes_alone_without_other_lanes_or_judgment(run_dir: Path) -> None:
+    (run_dir / "lanes" / "verify-checker.json").unlink()
+    (run_dir / "judgment.json").unlink()
+    before = _tree_digest(run_dir)
+    done = lane_check(run_dir)
+    assert done.returncode == 0, output(done)
+    assert "CHECK PASS (lane all)" in done.stdout and "authority ids not checked" in done.stdout
+    assert _tree_digest(run_dir) == before
+
+
+def test_lane_check_reports_every_refusal_not_just_the_first(run_dir: Path) -> None:
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    lane["prs"][0]["head_sha"] = "e" * 40
+    lane["prs"][0]["scope_fidelity"] = lane["prs"][0]["scope_fidelity"][:-1]
+    lane["findings"][0]["authority"] = "AUTH-UNDECLARED"
+    path.write_text(json.dumps(lane))
+    before = _tree_digest(run_dir)
+    done = lane_check(run_dir)
+    assert done.returncode == 1, output(done)
+    assert "frozen head is" in done.stdout
+    assert "must disposition every changed file" in done.stdout
+    assert "AUTH-UNDECLARED is not declared" in done.stdout
+    assert _tree_digest(run_dir) == before
+
+
+def test_lane_check_refuses_a_missing_lane_file(run_dir: Path) -> None:
+    done = lane_check(run_dir, "nope")
+    assert done.returncode == 1 and "no " in done.stdout
+
+
+def test_whole_run_check_still_refuses_missing_lane_coverage(run_dir: Path) -> None:
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    lane["prs"] = lane["prs"][:1]
+    lane["findings"] = [f for f in lane["findings"] if 2 not in f["prs"]]
+    path.write_text(json.dumps(lane))
+    done = finalized(run_dir, "--check")
+    assert done.returncode == 1
+    assert "lanes must cover the frozen PR set exactly" in done.stdout
