@@ -52,8 +52,8 @@ The full sha256 values are in the ledger rows. Each `l9-core-analyze-receipt.jso
 
 ## UNKNOWN
 
-- **13 repos recorded UNKNOWN** (row `L1-P01`): l9-ci-core, l9-ci-sdk, l9-ci-debt-resolver, l9-ci-debt-intelligence, l9-ci-debt-lsp, l9-assurance, l9-harness, l9-conformance, l9-graphiti-memory, l9-semantic-compiler-engine, Cognitive.Engine.Graphs, Enrichment.Inference.Engine, l9-pr-repair. Reason: `add_repo` with access `read` gives git-only access to a public repo, and REST GET returns HTTP 403 "not enabled for this session". API access needs access `push`, which the CTO did not grant (CU-A3). Unauthenticated REST through the session proxy also answers 403, and a git clone carries no PR or check data. Their red checks are not counted above.
-- **command-center:** no repository with that name appears in the organization's `list_repos`.
+- **13 repos recorded UNKNOWN** (one row each, `L1-P01-unknown-<repo>`): l9-ci-core, l9-ci-sdk, l9-ci-debt-resolver, l9-ci-debt-intelligence, l9-ci-debt-lsp, l9-assurance, l9-harness, l9-conformance, l9-graphiti-memory, l9-semantic-compiler-engine, Cognitive.Engine.Graphs, Enrichment.Inference.Engine, l9-pr-repair. Reason: **access: read-only by Founder decision CU7.** REST reads of these public repos would need a push-scoped attach, which the Founder declined. Their red checks are not counted above.
+- **command-center** (row `L1-P01-unknown-command-center`): no repository with that name appears in the organization's `list_repos`.
 - **Debt Intelligence ranking** (row `L1-P02`): main `9affa8d` has no committed corpus snapshot, and a workflow artifact sits behind the same 403.
 - Ledger, schema and evidence live under `tests/campaigns/cu_harvest_12_17/` (decisions CU6, CU8), so the contract test never reads `docs/` (INV-TESTS-NO-DOCS).
 
