@@ -12,11 +12,11 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 OWNER = "Quantum-L9"
-WINDOW_START = datetime(2026, 12, 3, tzinfo=timezone.utc)
+WINDOW_START = datetime(2026, 12, 3, tzinfo=UTC)
 
 
 def gh(path: str, retries: int = 4) -> object:
@@ -66,8 +66,20 @@ def list_runs(repo: str, t0: datetime) -> list[dict]:
         chunk(day, end)
         day += timedelta(days=1)
     keep = (
-        "id", "name", "path", "workflow_id", "event", "status", "conclusion", "head_sha",
-        "head_branch", "run_attempt", "run_number", "created_at", "run_started_at", "updated_at",
+        "id",
+        "name",
+        "path",
+        "workflow_id",
+        "event",
+        "status",
+        "conclusion",
+        "head_sha",
+        "head_branch",
+        "run_attempt",
+        "run_number",
+        "created_at",
+        "run_started_at",
+        "updated_at",
     )
     out = []
     for r in runs.values():
@@ -83,21 +95,31 @@ def run_jobs(repo: str, run_id: int) -> list[dict] | dict:
     jobs: list[dict] = []
     page = 1
     while True:
-        data = gh(f"repos/{OWNER}/{repo}/actions/runs/{run_id}/jobs?filter=all&per_page=100&page={page}")
+        data = gh(
+            f"repos/{OWNER}/{repo}/actions/runs/{run_id}/jobs?filter=all&per_page=100&page={page}"
+        )
         if not isinstance(data, dict) or "__error__" in data:
             return {"__error__": data}
         items = data.get("jobs", [])
         for j in items:
             jobs.append(
                 {
-                    "id": j["id"], "run_id": j["run_id"], "run_attempt": j.get("run_attempt"),
-                    "name": j.get("name"), "status": j.get("status"), "conclusion": j.get("conclusion"),
-                    "started_at": j.get("started_at"), "completed_at": j.get("completed_at"),
-                    "runner_group": j.get("runner_group_name"), "labels": j.get("labels"),
+                    "id": j["id"],
+                    "run_id": j["run_id"],
+                    "run_attempt": j.get("run_attempt"),
+                    "name": j.get("name"),
+                    "status": j.get("status"),
+                    "conclusion": j.get("conclusion"),
+                    "started_at": j.get("started_at"),
+                    "completed_at": j.get("completed_at"),
+                    "runner_group": j.get("runner_group_name"),
+                    "labels": j.get("labels"),
                     "steps": [
                         {
-                            "name": s.get("name"), "conclusion": s.get("conclusion"),
-                            "started_at": s.get("started_at"), "completed_at": s.get("completed_at"),
+                            "name": s.get("name"),
+                            "conclusion": s.get("conclusion"),
+                            "started_at": s.get("started_at"),
+                            "completed_at": s.get("completed_at"),
                         }
                         for s in (j.get("steps") or [])
                     ],
@@ -129,8 +151,11 @@ def phase_artifacts(repo: str) -> list[dict]:
             if str(a.get("name", "")).startswith("l9-core-phase-durations-"):
                 out.append(
                     {
-                        "id": a["id"], "name": a["name"], "size": a.get("size_in_bytes"),
-                        "expired": a.get("expired"), "created_at": a.get("created_at"),
+                        "id": a["id"],
+                        "name": a["name"],
+                        "size": a.get("size_in_bytes"),
+                        "expired": a.get("expired"),
+                        "created_at": a.get("created_at"),
                         "run_id": (a.get("workflow_run") or {}).get("id"),
                     }
                 )
@@ -155,7 +180,11 @@ def main() -> int:
         print(repo, "runs", len(runs), flush=True)
         jobs_path = d / "jobs.json"
         jobs: dict[str, object] = json.loads(jobs_path.read_text()) if jobs_path.exists() else {}
-        todo = [r["id"] for r in runs if str(r["id"]) not in jobs or isinstance(jobs[str(r["id"])], dict)]
+        todo = [
+            r["id"]
+            for r in runs
+            if str(r["id"]) not in jobs or isinstance(jobs[str(r["id"])], dict)
+        ]
         with ThreadPoolExecutor(10) as ex:
             for n, (rid, res) in enumerate(zip(todo, ex.map(lambda i: run_jobs(repo, i), todo)), 1):
                 jobs[str(rid)] = res
@@ -165,7 +194,9 @@ def main() -> int:
         jobs_path.write_text(json.dumps(jobs))
         print(repo, "jobs fetched", len(todo), flush=True)
         trees_path = d / "trees.json"
-        trees: dict[str, str | None] = json.loads(trees_path.read_text()) if trees_path.exists() else {}
+        trees: dict[str, str | None] = (
+            json.loads(trees_path.read_text()) if trees_path.exists() else {}
+        )
         shas = sorted({r["head_sha"] for r in runs} - {k for k, v in trees.items() if v})
         with ThreadPoolExecutor(8) as ex:
             for sha, tr in zip(shas, ex.map(lambda s: tree_of(repo, s), shas)):

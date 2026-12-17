@@ -2,7 +2,8 @@
 """CU-HARVEST-12-17 L2 analyzer: wall-clock runner minutes and the six waste classes.
 
 Inputs: <raw>/<repo>/{runs,jobs,trees,phase_artifacts}.json and <raw>/orgci_workflows.json.
-Outputs (committed evidence): <out>/executions-<repo>.jsonl, <out>/waste.json, <out>/raw-manifest.json.
+Outputs (committed evidence): <out>/executions-<repo>.<shard>.jsonl, <out>/waste.json,
+<out>/raw-manifest.json.
 
 All minutes are WALL-CLOCK runner minutes: sum over jobs of (completed_at - started_at).
 Billable minutes are unavailable (timing endpoint reports billable_ms=0); no money is computed.
@@ -84,7 +85,8 @@ def attempt_conclusion(jobs: list[dict]) -> str:
 
 def main() -> int:
     raw, out = Path(sys.argv[1]), Path(sys.argv[2])
-    # A repo given as "+name" is listed only: its raw files are hashed into the manifest, not analysed.
+    # A repo given as "+name" is listed only: its raw files are hashed into the manifest, not
+    # analysed.
     listed = [r[1:] for r in sys.argv[3:] if r.startswith("+")]
     repos = [r for r in sys.argv[3:] if not r.startswith("+")]
     out.mkdir(parents=True, exist_ok=True)
@@ -94,8 +96,11 @@ def main() -> int:
         for f in ("runs.json", "comments.json"):
             p = raw / repo / f
             if p.exists():
-                manifest["files"][f"{repo}/{f}"] = {"sha256": sha256(p), "bytes": p.stat().st_size,
-                                                    "rows": len(json.loads(p.read_text()))}
+                manifest["files"][f"{repo}/{f}"] = {
+                    "sha256": sha256(p),
+                    "bytes": p.stat().st_size,
+                    "rows": len(json.loads(p.read_text())),
+                }
     waste: dict = {"repos": {}, "totals": defaultdict(float)}
     all_exec: list[dict] = []
     for repo in repos:
@@ -106,7 +111,10 @@ def main() -> int:
         arts = json.loads((d / "phase_artifacts.json").read_text())
         for f in ("runs.json", "jobs.json", "trees.json", "phase_artifacts.json", "comments.json"):
             if (d / f).exists():
-                manifest["files"][f"{repo}/{f}"] = {"sha256": sha256(d / f), "bytes": (d / f).stat().st_size}
+                manifest["files"][f"{repo}/{f}"] = {
+                    "sha256": sha256(d / f),
+                    "bytes": (d / f).stat().st_size,
+                }
         wf_org = {k for k, v in orgci.get(repo, {}).items() if v.get("org_ci")}
         job_errors = [rid for rid, v in jobs.items() if isinstance(v, dict)]
         execs: list[dict] = []
@@ -120,22 +128,53 @@ def main() -> int:
             for att, jl in sorted(by_att.items()):
                 starts = [ts(j["started_at"]) for j in jl if j.get("started_at")]
                 ends = [ts(j["completed_at"]) for j in jl if j.get("completed_at")]
-                inst = sum(step_seconds(s) for j in jl for s in j.get("steps", []) if INSTALL_STEP.search(s.get("name") or "") and not RUNNER_SETUP_STEP.search(s.get("name") or ""))
-                rsetup = sum(step_seconds(s) for j in jl for s in j.get("steps", []) if RUNNER_SETUP_STEP.search(s.get("name") or ""))
+                inst = sum(
+                    step_seconds(s)
+                    for j in jl
+                    for s in j.get("steps", [])
+                    if INSTALL_STEP.search(s.get("name") or "")
+                    and not RUNNER_SETUP_STEP.search(s.get("name") or "")
+                )
+                rsetup = sum(
+                    step_seconds(s)
+                    for j in jl
+                    for s in j.get("steps", [])
+                    if RUNNER_SETUP_STEP.search(s.get("name") or "")
+                )
                 execs.append(
                     {
-                        "repo": repo, "run_id": r["id"], "attempt": att, "workflow_id": r["workflow_id"],
-                        "workflow": r["name"] if not str(r["path"]).startswith("dynamic/") else r["path"],
-                        "event": r["event"], "head_sha": r["head_sha"], "head_branch": r["head_branch"],
-                        "tree": trees.get(r["head_sha"]), "org_ci": r["name"] == ORG_CI_NAME or str(r["workflow_id"]) in wf_org,
-                        "created_at": r["created_at"], "start": min(starts) if starts else None,
-                        "end": max(ends) if ends else None, "conclusion": attempt_conclusion(jl),
-                        "job_s": round(sum(job_seconds(j) for j in jl), 1), "install_s": round(inst, 1),
-                        "runner_setup_s": round(rsetup, 1), "n_jobs": len(jl),
-                        "stepless_wait_s": round(sum(raw_job_seconds(j) for j in jl if not ran_steps(j)), 1),
+                        "repo": repo,
+                        "run_id": r["id"],
+                        "attempt": att,
+                        "workflow_id": r["workflow_id"],
+                        "workflow": r["name"]
+                        if not str(r["path"]).startswith("dynamic/")
+                        else r["path"],
+                        "event": r["event"],
+                        "head_sha": r["head_sha"],
+                        "head_branch": r["head_branch"],
+                        "tree": trees.get(r["head_sha"]),
+                        "org_ci": r["name"] == ORG_CI_NAME or str(r["workflow_id"]) in wf_org,
+                        "created_at": r["created_at"],
+                        "start": min(starts) if starts else None,
+                        "end": max(ends) if ends else None,
+                        "conclusion": attempt_conclusion(jl),
+                        "job_s": round(sum(job_seconds(j) for j in jl), 1),
+                        "install_s": round(inst, 1),
+                        "runner_setup_s": round(rsetup, 1),
+                        "n_jobs": len(jl),
+                        "stepless_wait_s": round(
+                            sum(raw_job_seconds(j) for j in jl if not ran_steps(j)), 1
+                        ),
                         "jobs": [
-                            {"id": j["id"], "name": j["name"], "c": j.get("conclusion"), "s": round(job_seconds(j), 1),
-                             "a": j.get("started_at"), "b": j.get("completed_at")}
+                            {
+                                "id": j["id"],
+                                "name": j["name"],
+                                "c": j.get("conclusion"),
+                                "s": round(job_seconds(j), 1),
+                                "a": j.get("started_at"),
+                                "b": j.get("completed_at"),
+                            }
                             for j in jl
                         ],
                     }
@@ -148,7 +187,9 @@ def main() -> int:
         rw["jobs_fetch_errors"] = len(job_errors)
         rw["total_wallclock_min"] = round(total_s / 60, 1)
         rw["stepless_wait_excluded_min"] = round(sum(e["stepless_wait_s"] for e in execs) / 60, 1)
-        rw["stepless_wait_run_ids"] = sorted({e["run_id"] for e in execs if e["stepless_wait_s"] > 0})
+        rw["stepless_wait_run_ids"] = sorted(
+            {e["run_id"] for e in execs if e["stepless_wait_s"] > 0}
+        )
         # identical_tree_repeat (attempt 1 only; reruns belong to rerun_attempts)
         groups: dict[tuple, list[dict]] = defaultdict(list)
         unknown_tree_s = 0.0
@@ -168,7 +209,9 @@ def main() -> int:
         itr_ids: list[int] = []
         itr_org_ids: list[int] = []
         for _, g in groups.items():
-            conc_ends = [e["end"] for e in g if e["conclusion"] in ("success", "failure") and e["end"]]
+            conc_ends = [
+                e["end"] for e in g if e["conclusion"] in ("success", "failure") and e["end"]
+            ]
             if not conc_ends:
                 continue
             first_end = min(conc_ends)
@@ -184,17 +227,28 @@ def main() -> int:
         for g in non_tree.values():
             ends = [e["end"] for e in g if e["conclusion"] in ("success", "failure") and e["end"]]
             if ends:
-                nt_s += sum(e["job_s"] for e in g if e["start"] is not None and e["start"] >= min(ends))
+                nt_s += sum(
+                    e["job_s"] for e in g if e["start"] is not None and e["start"] >= min(ends)
+                )
         rw["identical_tree_non_tree_event_min"] = round(nt_s / 60, 1)
-        rw["identical_tree_repeat"] = {"min": round(itr_s / 60, 1), "runs": len(itr_ids), "run_ids": itr_ids,
-                                       "org_ci_min": round(itr_org_s / 60, 1), "org_ci_runs": len(itr_org_ids),
-                                       "org_ci_run_ids": itr_org_ids, "unknown_tree_min": round(unknown_tree_s / 60, 1)}
-        # superseded (non-default branches): minutes after the head moved + cancelled minutes before it
+        rw["identical_tree_repeat"] = {
+            "min": round(itr_s / 60, 1),
+            "runs": len(itr_ids),
+            "run_ids": itr_ids,
+            "org_ci_min": round(itr_org_s / 60, 1),
+            "org_ci_runs": len(itr_org_ids),
+            "org_ci_run_ids": itr_org_ids,
+            "unknown_tree_min": round(unknown_tree_s / 60, 1),
+        }
+        # superseded (non-default branches): minutes after the head moved + cancelled minutes
+        # before it
         first_seen: dict[tuple, float] = {}
         for r in runs:
             if not r["head_branch"] or r["head_branch"] in ("main", "master"):
                 continue
-            if r["event"] not in TREE_EVENTS and not str(r["path"]).startswith(DYNAMIC_TREE_PREFIXES):
+            if r["event"] not in TREE_EVENTS and not str(r["path"]).startswith(
+                DYNAMIC_TREE_PREFIXES
+            ):
                 continue
             k = (r["head_branch"], r["head_sha"])
             c = ts(r["created_at"])
@@ -231,9 +285,13 @@ def main() -> int:
                 e["superseded_s"] = round(a_s + c_s, 1)
             after_s += a_s
             cancel_s += c_s
-        rw["superseded"] = {"min": round((after_s + cancel_s) / 60, 1), "after_head_move_min": round(after_s / 60, 1),
-                            "cancelled_before_move_min": round(cancel_s / 60, 1), "runs": len(sup_ids),
-                            "run_ids": sorted(sup_ids)}
+        rw["superseded"] = {
+            "min": round((after_s + cancel_s) / 60, 1),
+            "after_head_move_min": round(after_s / 60, 1),
+            "cancelled_before_move_min": round(cancel_s / 60, 1),
+            "runs": len(sup_ids),
+            "run_ids": sorted(sup_ids),
+        }
         # rerun attempts
         prev: dict[int, str] = {}
         rr = defaultdict(float)
@@ -243,20 +301,35 @@ def main() -> int:
                 rr[prev.get(e["run_id"], "unknown")] += e["job_s"]
                 rr_ids.add(e["run_id"])
             prev[e["run_id"]] = e["conclusion"]
-        rw["rerun_attempts"] = {"min": round(sum(rr.values()) / 60, 1),
-                                "by_prior_attempt_conclusion_min": {k: round(v / 60, 1) for k, v in rr.items()},
-                                "runs": len(rr_ids), "run_ids": sorted(rr_ids)}
+        rw["rerun_attempts"] = {
+            "min": round(sum(rr.values()) / 60, 1),
+            "by_prior_attempt_conclusion_min": {k: round(v / 60, 1) for k, v in rr.items()},
+            "runs": len(rr_ids),
+            "run_ids": sorted(rr_ids),
+        }
         # central failure candidates (org-ci failed jobs; classified separately by ci_triage)
-        cf_jobs = [(e["run_id"], j["id"], j["s"]) for e in execs if e["org_ci"] for j in e["jobs"] if j["c"] in FAIL]
-        rw["org_ci_failed_jobs"] = {"n": len(cf_jobs), "min": round(sum(s for *_, s in cf_jobs) / 60, 1),
-                                    "jobs": [{"run_id": a, "job_id": b, "s": s} for a, b, s in cf_jobs]}
+        cf_jobs = [
+            (e["run_id"], j["id"], j["s"])
+            for e in execs
+            if e["org_ci"]
+            for j in e["jobs"]
+            if j["c"] in FAIL
+        ]
+        rw["org_ci_failed_jobs"] = {
+            "n": len(cf_jobs),
+            "min": round(sum(s for *_, s in cf_jobs) / 60, 1),
+            "jobs": [{"run_id": a, "job_id": b, "s": s} for a, b, s in cf_jobs],
+        }
         # dependency install
         inst_s = sum(e["install_s"] for e in execs)
         rs_s = sum(e["runner_setup_s"] for e in execs)
-        rw["dependency_install"] = {"install_min": round(inst_s / 60, 1), "runner_setup_min": round(rs_s / 60, 1),
-                                    "install_share": round(inst_s / total_s, 4) if total_s else None,
-                                    "phase_duration_artifacts": len(arts),
-                                    "phase_duration_artifacts_unexpired": sum(1 for a in arts if not a.get("expired"))}
+        rw["dependency_install"] = {
+            "install_min": round(inst_s / 60, 1),
+            "runner_setup_min": round(rs_s / 60, 1),
+            "install_share": round(inst_s / total_s, 4) if total_s else None,
+            "phase_duration_artifacts": len(arts),
+            "phase_duration_artifacts_unexpired": sum(1 for a in arts if not a.get("expired")),
+        }
         # low decision value: PR-event checks that never failed in the window
         chk: dict[tuple, list] = defaultdict(lambda: [0, 0, 0.0, set()])
         for e in execs:
@@ -271,9 +344,17 @@ def main() -> int:
                 chk[k][2] += j["s"]
                 chk[k][3].add(e["run_id"])
         low = [
-            {"workflow": k[0], "job": k[1], "executions": v[0], "failures": 0, "min": round(v[2] / 60, 1),
-             "run_ids_sample": sorted(v[3])[:5], "run_count": len(v[3])}
-            for k, v in chk.items() if v[1] == 0 and v[0] >= 20
+            {
+                "workflow": k[0],
+                "job": k[1],
+                "executions": v[0],
+                "failures": 0,
+                "min": round(v[2] / 60, 1),
+                "run_ids_sample": sorted(v[3])[:5],
+                "run_count": len(v[3]),
+            }
+            for k, v in chk.items()
+            if v[1] == 0 and v[0] >= 20
         ]
         low.sort(key=lambda x: -x["min"])
         rw["low_decision_value_candidates"] = low
@@ -282,14 +363,18 @@ def main() -> int:
         for k in ("total_wallclock_min",):
             waste["totals"][k] += rw[k]
         waste["totals"]["identical_tree_repeat_min"] += rw["identical_tree_repeat"]["min"]
-        waste["totals"]["identical_tree_repeat_org_ci_min"] += rw["identical_tree_repeat"]["org_ci_min"]
+        waste["totals"]["identical_tree_repeat_org_ci_min"] += rw["identical_tree_repeat"][
+            "org_ci_min"
+        ]
         waste["totals"]["superseded_min"] += rw["superseded"]["min"]
         waste["totals"]["rerun_attempts_min"] += rw["rerun_attempts"]["min"]
         waste["totals"]["org_ci_failed_jobs_min"] += rw["org_ci_failed_jobs"]["min"]
         waste["totals"]["install_min"] += rw["dependency_install"]["install_min"]
         waste["totals"]["low_decision_value_min"] += rw["low_decision_value_min"]
         waste["totals"]["stepless_wait_excluded_min"] += rw["stepless_wait_excluded_min"]
-        waste["totals"]["identical_tree_non_tree_event_min"] += rw["identical_tree_non_tree_event_min"]
+        waste["totals"]["identical_tree_non_tree_event_min"] += rw[
+            "identical_tree_non_tree_event_min"
+        ]
         # compact evidence table (no per-job rows), sharded so each file stays under 1 MB
         shard_rows = 2500
         for old in out.glob(f"executions-{repo}.*.jsonl"):
@@ -298,16 +383,33 @@ def main() -> int:
             with (out / f"executions-{repo}.{i // shard_rows:02d}.jsonl").open("w") as fh:
                 for e in execs[i : i + shard_rows]:
                     row = {
-                        "run_id": e["run_id"], "attempt": e["attempt"], "workflow_id": e["workflow_id"],
-                        "event": e["event"], "head_sha": e["head_sha"], "head_branch": e["head_branch"],
-                        "tree": e["tree"], "org_ci": e["org_ci"], "created_at": e["created_at"],
-                        "start": int(e["start"]) if e["start"] else None, "end": int(e["end"]) if e["end"] else None,
-                        "conclusion": e["conclusion"], "job_s": e["job_s"], "install_s": e["install_s"],
+                        "run_id": e["run_id"],
+                        "attempt": e["attempt"],
+                        "workflow_id": e["workflow_id"],
+                        "event": e["event"],
+                        "head_sha": e["head_sha"],
+                        "head_branch": e["head_branch"],
+                        "tree": e["tree"],
+                        "org_ci": e["org_ci"],
+                        "created_at": e["created_at"],
+                        "start": int(e["start"]) if e["start"] else None,
+                        "end": int(e["end"]) if e["end"] else None,
+                        "conclusion": e["conclusion"],
+                        "job_s": e["job_s"],
+                        "install_s": e["install_s"],
                         "runner_setup_s": e["runner_setup_s"],
-                        "itr": bool(e.get("identical_tree_repeat")), "sup_s": e.get("superseded_s", 0),
+                        "itr": bool(e.get("identical_tree_repeat")),
+                        "sup_s": e.get("superseded_s", 0),
                     }
                     fh.write(json.dumps(row, separators=(",", ":")) + "\n")
-        manifest["repos"][repo] = {"workflows": {str(r["workflow_id"]): (r["name"] if not str(r["path"]).startswith("dynamic/") else r["path"]) for r in runs}}
+        manifest["repos"][repo] = {
+            "workflows": {
+                str(r["workflow_id"]): (
+                    r["name"] if not str(r["path"]).startswith("dynamic/") else r["path"]
+                )
+                for r in runs
+            }
+        }
         all_exec.extend(execs)
     waste["totals"] = {k: round(v, 1) for k, v in waste["totals"].items()}
     (out / "waste.json").write_text(json.dumps(waste, indent=1, sort_keys=True))

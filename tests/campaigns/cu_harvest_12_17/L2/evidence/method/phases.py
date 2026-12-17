@@ -16,7 +16,8 @@ from pathlib import Path
 def fetch_zip(repo: str, aid: int) -> bytes | None:
     proc = subprocess.run(
         ["gh", "api", "--method", "GET", f"repos/Quantum-L9/{repo}/actions/artifacts/{aid}/zip"],
-        capture_output=True, timeout=120,
+        capture_output=True,
+        timeout=120,
     )
     return proc.stdout if proc.returncode == 0 else None
 

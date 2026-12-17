@@ -10,7 +10,9 @@ from pathlib import Path
 
 
 def gh(path: str) -> object:
-    proc = subprocess.run(["gh", "api", "--method", "GET", path], capture_output=True, text=True, timeout=120)
+    proc = subprocess.run(
+        ["gh", "api", "--method", "GET", path], capture_output=True, text=True, timeout=120
+    )
     if proc.returncode != 0:
         return {"__error__": (proc.stderr or proc.stdout)[-300:]}
     return json.loads(proc.stdout or "null")
@@ -22,7 +24,9 @@ def main() -> int:
     for repo in sys.argv[3:]:
         rows, page = [], 1
         while True:
-            data = gh(f"repos/Quantum-L9/{repo}/issues/comments?since=2026-12-03T00:00:00Z&per_page=100&page={page}")
+            data = gh(
+                f"repos/Quantum-L9/{repo}/issues/comments?since=2026-12-03T00:00:00Z&per_page=100&page={page}"
+            )
             if not isinstance(data, list):
                 rows.append({"__error__": data})
                 break
@@ -31,9 +35,13 @@ def main() -> int:
                     continue
                 rows.append(
                     {
-                        "id": c["id"], "url": c.get("html_url"), "issue_url": c.get("issue_url"),
-                        "login": (c.get("user") or {}).get("login"), "type": (c.get("user") or {}).get("type"),
-                        "assoc": c.get("author_association"), "created_at": c.get("created_at"),
+                        "id": c["id"],
+                        "url": c.get("html_url"),
+                        "issue_url": c.get("issue_url"),
+                        "login": (c.get("user") or {}).get("login"),
+                        "type": (c.get("user") or {}).get("type"),
+                        "assoc": c.get("author_association"),
+                        "created_at": c.get("created_at"),
                         "body": (c.get("body") or "")[:3000],
                     }
                 )

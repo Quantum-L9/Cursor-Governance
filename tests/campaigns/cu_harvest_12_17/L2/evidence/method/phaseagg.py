@@ -17,15 +17,28 @@ for repo in sys.argv[3:]:
     arts = []
     for f in sorted((src / repo).glob("*.json")):
         d = json.loads(f.read_text())
-        payloads = [v for v in d["files"].values() if isinstance(v, dict) and v.get("schema") == "l9.core-phase-durations/v1"]
+        payloads = [
+            v
+            for v in d["files"].values()
+            if isinstance(v, dict) and v.get("schema") == "l9.core-phase-durations/v1"
+        ]
         for p in payloads:
             for ph in p.get("phases", []):
                 per[ph.get("phase")] += float(ph.get("seconds") or 0)
-        arts.append({"artifact_id": d["artifact"]["id"], "run_id": d["artifact"]["run_id"], "name": d["artifact"]["name"],
-                     "payload_sha256": hashlib.sha256(json.dumps(payloads, sort_keys=True).encode()).hexdigest()})
+        arts.append(
+            {
+                "artifact_id": d["artifact"]["id"],
+                "run_id": d["artifact"]["run_id"],
+                "name": d["artifact"]["name"],
+                "payload_sha256": hashlib.sha256(
+                    json.dumps(payloads, sort_keys=True).encode()
+                ).hexdigest(),
+            }
+        )
     total = sum(per.values())
     doc["repos"][repo] = {
-        "artifacts": len(arts), "phase_seconds": {k: round(v, 1) for k, v in sorted(per.items())},
+        "artifacts": len(arts),
+        "phase_seconds": {k: round(v, 1) for k, v in sorted(per.items())},
         "setup_share_of_phase_seconds": round(per.get("setup", 0) / total, 4) if total else None,
         "artifact_index": arts,
     }

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Classify every failed org-ci job with the shipped ci_triage.classify_run (l9.ci-triage/v1 verdicts).
+"""Classify every failed org-ci job with the shipped ci_triage.classify_run (l9.ci-triage/v1
+verdicts).
 
 Usage: triage.py <waste.json> <out.json>
 REST GET only (`gh api --method GET`). Uses ops/autonomy/ci_triage.py from Cursor-Governance main.
@@ -32,9 +33,20 @@ def one(repo: str, job: dict) -> dict:
     try:
         cr = fetch(f"repos/{full}/check-runs/{job['job_id']}")
     except RuntimeError as exc:
-        return {**job, "repo": repo, "verdict": "unknown", "evidence": f"check run unreadable: {exc}"}
+        return {
+            **job,
+            "repo": repo,
+            "verdict": "unknown",
+            "evidence": f"check run unreadable: {exc}",
+        }
     res = ci_triage.classify_run(full, cr, fetch)
-    return {**job, "repo": repo, "check_name": cr.get("name"), **res, "core_owned": ci_triage.core_owned(res)}
+    return {
+        **job,
+        "repo": repo,
+        "check_name": cr.get("name"),
+        **res,
+        "core_owned": ci_triage.core_owned(res),
+    }
 
 
 waste = json.loads(Path(sys.argv[1]).read_text())

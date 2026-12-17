@@ -39,7 +39,7 @@ Classes overlap (a superseded execution can also be an identical-tree repeat); d
 | 8 | `L2-W-RR-l9-meta-injector` | rerun_attempts | Quantum-L9/l9-meta-injector | 23.0 | 23.0 | MEASURED |
 | 9 | `L2-W-SUP-l9-constellation-topology` | superseded | Quantum-L9/l9-constellation-topology | 20.6 | 20.6 | ROUTED → peer Meta-Topology Loop (CTO NOTICE) |
 | 10 | `L2-W-SUP-l9-deploy` | superseded | Quantum-L9/l9-deploy | 18.0 | 18.0 | ROUTED → Quantum-L9/l9-deploy (issue (one per upstream cause)) |
-| 11 | `L2-W-ITR-ORGCI-BASELINE` | identical_tree_repeat | Quantum-L9/l9-ci-core (org-ci callers in reached repos) | 10.0 | 10.0 | ROUTED → peer CI Constellation integration (CTO NOTICE (baseline for existing issue Quantum-L9/l9-ci-core#655)) |
+| 11 | `L2-W-ITR-ORGCI-BASELINE` | identical_tree_repeat | Quantum-L9/l9-ci-core | 10.0 | 10.0 | ROUTED → peer CI Constellation integration (CTO NOTICE (baseline for existing issue Quantum-L9/l9-ci-core#655)) |
 | 12 | `L2-W-RR-l9-deploy` | rerun_attempts | Quantum-L9/l9-deploy | 7.2 | 7.2 | MEASURED |
 | 13 | `L2-W-SUP-l9-repo-template` | superseded | Quantum-L9/l9-repo-template | 7.1 | 7.1 | ROUTED → Quantum-L9/l9-repo-template (issue (one per upstream cause)) |
 | 14 | `L2-W-RR-l9-repo-template` | rerun_attempts | Quantum-L9/l9-repo-template | 5.2 | 5.2 | MEASURED |
@@ -108,5 +108,5 @@ Comments: 1653 by the operator account in reached repos; 1651 carry agent marker
 
 ## Validation
 
-`tests/campaigns/test_cu_harvest_ledgers.py` (lane L1) was not on main at T0; NOT RUN against this ledger until L1's schema and test are readable. Full suite NOT RUN (gate).
+Ledger: `tests/campaigns/cu_harvest_12_17/L2/findings.jsonl`; evidence under `tests/campaigns/cu_harvest_12_17/L2/evidence/`. Full suite NOT RUN (gate).
 
