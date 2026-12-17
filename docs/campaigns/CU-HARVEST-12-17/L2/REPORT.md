@@ -82,6 +82,7 @@ Classes overlap (a superseded execution can also be an identical-tree repeat); d
 - rerun_attempts: executions with attempt > 1, split by the previous attempt's conclusion.
 - repeated_central_failure: every failed job of an org-ci execution, classified with the shipped `ops/autonomy/ci_triage.py` `classify_run` and `core_owned` (Cursor-Governance main), through a lane-local fetch adapter that adds `--allow-escape-sequences` to log reads (see `L2-D-TRIAGE-LOGS`). Central = `upstream:core`, or `gate_config` that `core_owned` attributes to Quantum-L9/l9-ci-core (REPO_TEST_FULL). L1 cause ids were not readable at T0.
 - dependency_install: job steps named like setup/install/cache/dependency (regex in `waste.json`'s producer, excluding GitHub's `Set up job`) ÷ job seconds; and, where present, `l9-core-phase-durations-*` artifacts (`l9.core-phase-durations/v1`) phase `setup` ÷ all phase seconds.
+- Committed JSON evidence is the producer output formatted with biome (the repository's JSON formatter); the lane brief is stored as JSON, its digest over the UTF-8 bytes of `text`.
 - low_decision_value: a (workflow, job) on pull_request / pull_request_target / merge_group events with at least 20 non-skipped executions and zero failures in the window. Candidate only.
 
 ## Founder interventions

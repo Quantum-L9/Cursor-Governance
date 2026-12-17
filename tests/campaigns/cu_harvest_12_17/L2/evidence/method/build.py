@@ -415,6 +415,28 @@ def main() -> int:
         disposition="ROUTED",
         route=route("Cursor-Governance", "ci_triage treats warning annotations as code evidence"),
     )
+    add(
+        id="L2-D-TESTS-NO-DOCS",
+        kind="defect",
+        cls="tooling",
+        repo="Quantum-L9/Cursor-Governance",
+        summary="ops/scripts/validate_tests_no_docs.py, in changed-file mode, parses every changed "
+        "file under tests/ as Python whatever its extension (collect_changed_defects -> "
+        "_is_test_path has no .py check), so a Markdown file under tests/ fails publication as "
+        "'unparseable'. Observed on this lane's brief.md (U+00B7 on line 5); worked around by "
+        "storing the brief as JSON.",
+        measure={"count": 1},
+        evidence=[
+            {
+                "kind": "file at Cursor-Governance main 79e3f9d6 (sha256 of the blob bytes)",
+                "path_or_url": "https://github.com/Quantum-L9/Cursor-Governance/blob/"
+                "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804/ops/scripts/validate_tests_no_docs.py",
+                "sha256": "3eb4887ed0492ed62ba7054656e31622825f476a3003be1afb35406b841b983b",
+            }
+        ],
+        disposition="ROUTED",
+        route=route("Cursor-Governance", "tests-no-docs parses non-Python files under tests/"),
+    )
     # access gaps
     for repo in UNREACHED:
         add(
@@ -517,7 +539,7 @@ def main() -> int:
         measure={"count": "UNKNOWN"},
         avoidable=None,
         capability_or_ruling=None,
-        evidence=[ev(lane, "brief.md")],
+        evidence=[ev(lane, "brief.json")],
         disposition="PARKED",
         parked_reason="awaiting CTO ASSIGN with session dump (brief TASK 4a)",
     )
@@ -674,6 +696,11 @@ def write_report(
         "excluding GitHub's `Set up job`) ÷ job seconds; and, where present, "
         "`l9-core-phase-durations-*` artifacts "
         "(`l9.core-phase-durations/v1`) phase `setup` ÷ all phase seconds."
+    )
+    L.append(
+        "- Committed JSON evidence is the producer output formatted with biome (the repository's "
+        "JSON formatter); the lane brief is stored as JSON, its digest over the UTF-8 bytes of "
+        "`text`."
     )
     L.append(
         "- low_decision_value: a (workflow, job) on pull_request / pull_request_target / "
