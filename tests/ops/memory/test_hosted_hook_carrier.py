@@ -514,6 +514,64 @@ def test_a_hosted_refusal_is_rejected_and_never_parked(
     assert fake_cli.calls == []
 
 
+UNGRANTED = (
+    "namespace did not match any write grant "
+    "(auth_method=client_credentials, granted=@l9-repositories)"
+)
+
+
+@pytest.mark.usefixtures("hosted_env")
+def test_an_ungranted_close_names_the_authorization_denial(
+    bound, fake_cli, endpoint, tmp_path
+) -> None:
+    """MC-A488: memory 3.4.10 answers an ungranted close with status ``failed``,
+    no ``reason`` field and the denial only in ``authorization.reasons``."""
+    endpoint.receipt = {
+        "receipt_id": str(uuid.uuid4()),
+        "status": "failed",
+        "namespace": NS,
+        "write_receipt_id": str(uuid.uuid4()),
+        "record_id": None,
+        "warnings": [],
+        "authorization": {"allowed": False, "reasons": [UNGRANTED]},
+    }
+    closed = _client(bound, fake_cli, endpoint).close(
+        workspace=str(tmp_path), namespace=NS, summary="closed", idempotency_key="close:1"
+    )
+    assert closed.status is OutcomeStatus.REJECTED
+    assert closed.error == f"hosted refusal: failed: authorization: {UNGRANTED}"
+
+
+@pytest.mark.usefixtures("hosted_env")
+def test_a_refused_candidate_keeps_memorys_reason_and_any_denial(
+    bound, fake_cli, endpoint, tmp_path
+) -> None:
+    endpoint.receipt = {"status": "rejected", "reason": "write rejected", "namespace": NS}
+    candidate = {"source": {"namespace": NS, "repository": "Quantum-L9/X"}, "knowledge": {}}
+    client = _client(bound, fake_cli, endpoint)
+    plain = client.ingest_candidate(candidate, workspace=str(tmp_path))
+    assert plain.error == "hosted refusal: rejected: write rejected"
+    endpoint.receipt = {
+        **endpoint.receipt,
+        "authorization": {"allowed": False, "reasons": [UNGRANTED]},
+    }
+    named = client.ingest_candidate(candidate, workspace=str(tmp_path))
+    assert named.error == f"hosted refusal: rejected: write rejected — authorization: {UNGRANTED}"
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"status": "failed"}, "receipt status failed (the service gave no reason)"),
+        ({"status": "failed", "error": "boom"}, "boom"),
+        ({"status": "failed", "authorization": {"reasons": ["", " "]}}, "receipt status failed"),
+    ],
+    ids=["nothing", "error-field", "blank-denials"],
+)
+def test_refusal_reason_never_invents_a_cause(payload: dict, expected: str) -> None:
+    assert hht.refusal_reason(payload, "failed").startswith(expected)
+
+
 # --- transport failure is not a verdict: park in the relay outbox -------------
 
 

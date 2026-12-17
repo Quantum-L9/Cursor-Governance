@@ -2028,6 +2028,13 @@ def _receipt_reason(payload: dict[str, Any] | None) -> str | None:
             return "; ".join(str(item) for item in value)[:500]
         if isinstance(value, str) and value:
             return value[:500]
+    # A close refused by namespace authorization names its cause only here: the
+    # CloseReceipt has no ``reason`` field (MC-A488; l9-graphite-memory 3.4.10).
+    authorization = payload.get("authorization")
+    if isinstance(authorization, dict):
+        denials = [str(item) for item in authorization.get("reasons") or () if str(item).strip()]
+        if denials:
+            return ("authorization: " + "; ".join(denials))[:500]
     status = payload.get("status")
     return f"status={status}" if status else None
 
