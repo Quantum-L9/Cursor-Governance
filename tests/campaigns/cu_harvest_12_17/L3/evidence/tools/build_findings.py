@@ -77,11 +77,11 @@ def route(repo: str, cause: str) -> dict:
     owner = OWNER.get(name.lower())
     if owner == META_TOPOLOGY:
         # CU4 / CTO REMEDIATE CU-R4: a peer-owned area is a direct CTO NOTICE to that peer;
-        # the CTO sends it and supplies the send-record id that replaces the pending ref.
+        # the CTO sent it; CU-N-L3 is its send-record id (CTO ANSWER CU-A19).
         return {
             "to": "Meta-Topology Loop",
             "via": "cto_notice",
-            "ref": "pending:CU-N-L3",
+            "ref": "CU-N-L3",
             "cause": cause,
         }
     if owner:

@@ -33,7 +33,7 @@ with add_repo push, so these repositories stay UNKNOWN. That is the recorded sta
 | Rank | Capability | Executed by (k) | Eligible, not executing | Existing adoption mechanism | Owner / route |
 |---:|---|---|---|---|---|
 | 1 | SHADOW: Core per-PR test completeness (`l9.tests` evidence, Assurance-derived) | l9-deploy, l9-state (2) | l9-constellation-topology, l9-meta-injector, l9-repo-template: 116 of 287 receipts say "no declared test roots in Core's .l9/pr-classes.json" | `test_roots` in l9-ci-core `.l9/pr-classes.json` | CI Constellation. **MEASURED**: Core main `0005e7d2` (2026-12-17T00:17Z) already declares test_roots for all five. Every window receipt predates it, so re-measure on new receipts |
-| 2 | `l9-topology` CLI (l9-constellation-topology v4.4.0) | l9-meta-injector `topology-conformance.yml` job `conformance`, run in window (1) | l9-repo-template `repo-birth-dispatch.yml` job `activate`, which names `l9-topology` but did not run in the window | invoke `l9-topology` after installing the v4.4.0 wheel | `cto_notice` to Meta-Topology Loop, ref `pending:CU-N-L3` (CU4: the producer is its area) |
+| 2 | `l9-topology` CLI (l9-constellation-topology v4.4.0) | l9-meta-injector `topology-conformance.yml` job `conformance`, run in window (1) | l9-repo-template `repo-birth-dispatch.yml` job `activate`, which names `l9-topology` but did not run in the window | invoke `l9-topology` after installing the v4.4.0 wheel | `cto_notice` to Meta-Topology Loop, ref `CU-N-L3` (CU4: the producer is its area; notice sent by the CTO, CU-A19) |
 
 Three Core bindings were observed **drifted**:
 
@@ -58,7 +58,7 @@ proposed, and no pin is described as needing manual work.
   - `core-binding-engine` and `core-release-engine` report a pin at `478fcc4256ca`, which is not an ancestor of the qualified `1ca132baa2ec`.
   - `core-settings-apply` reports that Core `.l9/release-plane.yaml` does not list the repo-template caller.
   - All three are pin-automation observations, routed per CU-D2.
-- The `l9-meta-injector` CLI is named in repo-template `repo-birth-dispatch.yml`, but no run happened in the window. It is routed `cto_notice` to Meta-Topology Loop (ref `pending:CU-N-L3`), the peer that owns the producer (CU4).
+- The `l9-meta-injector` CLI is named in repo-template `repo-birth-dispatch.yml`, but no run happened in the window. It is routed `cto_notice` to Meta-Topology Loop (ref `CU-N-L3`), the peer that owns the producer (CU4).
 
 ## Calibration (SHADOW, advisory)
 
@@ -117,13 +117,13 @@ unexpired main-branch artifact, and compiling one is a non-goal.
   - Resolver-derived rows read l9-ci-debt-resolver main `9a45cb6`, not tag v0.7.0 `afea28b`, and are source_bound.
 - **Core org-ci.yml** runs through the organization ruleset rather than a `uses:`. Its execution is joined from the window's Core receipt artifacts, which were observed for the five attached consumers only.
 
-## Routes proposed (CU4; `ref: "proposed"` or `pending:CU-N-L3`, the CTO files or sends them)
+## Routes proposed (CU4; `ref: "proposed"` until the CTO files it, or the CTO send-record id once sent)
 
 | To | Rows |
 |---|---:|
 | CI Constellation integration (this CTO, per CU5) | 21 |
 | cg-drain-12-16 (relay to Meta-Topology Loop), `cto_notice`: every pin/binding finding (CU-D2) | 6 |
-| Meta-Topology Loop (peer), `cto_notice`, ref `pending:CU-N-L3` until the CTO sends the notice | 6 |
+| Meta-Topology Loop (peer), `cto_notice`, ref `CU-N-L3` (notice sent by the CTO, CU-A19) | 6 |
 | Founder (strategic: CEG l9-harness / l9-assurance adoption, GDPR erasure, match-intelligence activation) | 4 |
 | issue: l9-deploy (3), l9-graphiti-memory (3), Enrichment.Inference.Engine (2), Cognitive.Engine.Graphs (1) | 9 |
 
@@ -136,8 +136,8 @@ Paths below are relative to `tests/campaigns/cu_harvest_12_17/L3/` (CTO DIRECTIV
 
 | File | sha256 |
 |---|---|
-| findings.jsonl (tests/campaigns/cu_harvest_12_17/L3) | `31cadb27e7bae1c6c3aaaa55f10776c71ff3105693ca62f2026362677bc14570` |
-| evidence/details.jsonl | `8b2cca1b5712c163aa660a5e7353265fc2cb96be038e148a61169f13fc94a13e` |
+| findings.jsonl (tests/campaigns/cu_harvest_12_17/L3) | `41a2f8b3d6fe712780ef97e706b8ea7cce1570d1acbb8d79721c4b3a655da893` |
+| evidence/details.jsonl | `91e1280ec39febe198ac220eb0617b03f914750bc25e77e566a9239ab96fbf64` |
 | evidence/inventory.json | `42f13fd3008d39ba0839405011e11bc96648c66880922139623bf36870fcca4c` |
 | evidence/consumption.json | `430338466736e79c55ec63a55e084709344a149d2523ce417217ca0abf6b3963` |
 | evidence/topology.json | `f008b46e982c600470ef375a64a5cf35310a8f5fa15c07d6c30da9a0a838bc33` |
