@@ -1,9 +1,14 @@
 # CU-HARVEST-12-17 L1 — CI root-cause inventory
 
-**T0:** 2026-12-17T00:44:16Z (machine record: [`evidence/snapshot-t0.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/snapshot-t0.json), field `t0`).
+**T0 is a sampling interval, not an instant:** from 2026-12-17T00:44:16Z to 2026-12-17T00:44:49Z.
+- The start is the collector's start time, recorded as field `t0` in [`evidence/snapshot-t0.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/snapshot-t0.json).
+- The end is when the collector wrote its output file. That file's write time is not in the committed evidence.
+- Because the REST reads ran one after another during the interval, two check runs (`consumer-node-floor (18)` and `consumer-node-floor (20)`) show `completed_at` of 00:44:18Z and 00:44:20Z, 2 and 4 seconds after the start. They are still inside the interval.
 **Ledger:** [`tests/campaigns/cu_harvest_12_17/L1/findings.jsonl`](../../../../tests/campaigns/cu_harvest_12_17/L1/findings.jsonl), schema [`tests/campaigns/cu_harvest_12_17/schema/finding.schema.json`](../../../../tests/campaigns/cu_harvest_12_17/schema/finding.schema.json) (`l9.cu-harvest.finding/v1`), contract test [`tests/campaigns/test_cu_harvest_ledgers.py`](../../../../tests/campaigns/test_cu_harvest_ledgers.py).
 
-## Counts at T0 (reachable repos only)
+## Counts at T0 (the 6 REST-reachable repos only)
+
+**Scope:** every count below covers only the 6 repositories this session could read over REST at T0. The other 13 are read-only by Founder decision CU7 and are recorded as UNKNOWN rows (`L1-P01-unknown-<repo>`). None of these numbers describes the whole organization. The ledger test `test_l1_t0_counts_are_scoped_to_the_six_reachable_repos` pins this scope and the 31 / 10 / 170 counts against the snapshot.
 
 | Measure | Value |
 |---|---|
