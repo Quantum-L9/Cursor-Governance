@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Dispatch a release for a merged head that is an untagged version bump (MC-A544).
+
+``stack_safe_merge.py --run`` calls :func:`after_merge` once it has read the
+merge back from GitHub. This module then asks Core's release engine, at the
+revision pinned in ``ops/config/release-core.json``, to ``plan`` the merge
+commit. It dispatches exactly that one repository, through the existing
+``ops/scripts/l9_release.py`` ``dispatch(pin, slug)`` (the factory's release
+schedule, the same path as ``l9 release DISPATCH=1``), only when the plan says:
+
+* the repository is declared (``.l9/release.json``; ``configured`` is true), and
+* the merge commit is an untagged version bump (``create_tag`` is true: the
+  version's exact tag does not exist yet).
+
+Anything else is ``skipped`` with the plan's reason: an undeclared repository,
+a head whose exact tag already exists (here or elsewhere), a version that is
+not ahead of the latest release (the plan refuses, exit 1).
+
+A release dispatch never fails or reverts the merge. Every outcome, including
+an error in this module, is one ``RELEASE-DISPATCH`` line on stderr naming the
+slug, the head and the run or the reason, and a record that the caller adds to
+its MERGED receipt. No new credential is used (the dispatch is ``gh`` as the
+caller already is), nothing is scheduled, and no other repository is touched.
+
+Gaps, by design: a merge made outside ``stack_safe_merge.py --run`` (the GitHub
+UI, the merge queue path ``--queue``, a binding-engine auto-merge) is not seen
+here. Recovery is ``l9 release DISPATCH=1`` from a checkout of that repository.
+
+Offline (tests): with ``L9_STACK_PROBE_FILE`` set, the PR's probe entry supplies
+``release_plan`` (the plan JSON; or ``{"exit": n}`` for a refused or failed
+plan) and ``release_dispatch`` (``{"run": url}`` or ``{"error": text}``); an
+entry without ``release_plan`` is skipped. Nothing is fetched or dispatched.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+_HERE = Path(__file__).resolve().parent
+_SCRIPTS = _HERE.parent / "scripts"
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+if str(_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
+
+import l9_release  # noqa: E402
+from merge_gate import _probe_file_entry  # noqa: E402
+
+DISPATCHED = "dispatched"
+SKIPPED = "skipped"
+FAILED = "failed"
+
+#: Core's ``plan`` exit codes (tools/l9_release/__main__.py): 1 refused by a
+#: precondition (a version not ahead of the latest release is not a release),
+#: 2 tool, transport or contract failure.
+_PLAN_REFUSED = 1
+
+
+def _line(record: dict[str, Any]) -> None:
+    detail = (
+        f"run={record['run']}"
+        if record.get("run")
+        else f"reason={record.get('reason') or 'unknown'}"
+    )
+    print(
+        f"RELEASE-DISPATCH slug={record['slug']} head={record['head']} "
+        f"result={record['status']} {detail}",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
+def _plan_json(stdout: str) -> dict[str, Any] | None:
+    """The plan's JSON object: the last ``{...}`` block the engine printed."""
+    start = stdout.rfind("\n{")
+    text = stdout[start + 1 :] if start >= 0 else stdout
+    if not text.lstrip().startswith("{"):
+        return None
+    try:
+        document = json.loads(text)
+    except ValueError:
+        return None
+    return document if isinstance(document, dict) else None
+
+
+def _checkout(repo: str, sha: str, into: Path) -> None:
+    """A one-commit checkout of ``repo`` at ``sha`` with ``origin`` set for the plan."""
+    url = f"https://github.com/{repo}"
+    steps = (
+        ("init", "--quiet"),
+        ("remote", "add", "origin", url),
+        ("fetch", "--quiet", "--depth", "1", "origin", sha),
+        ("checkout", "--quiet", "--detach", "FETCH_HEAD"),
+    )
+    for step in steps:
+        proc = l9_release._git(into, *step)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"cannot check out {repo}@{sha[:12]}: {(proc.stderr or proc.stdout).strip()}"
+            )
+
+
+def live_plan(repo: str, sha: str, pin: dict[str, str]) -> tuple[int, dict[str, Any] | None, str]:
+    """Run Core's ``plan`` on ``repo`` at ``sha``: (exit code, plan JSON, output)."""
+    core = l9_release.materialize_core(pin)
+    with tempfile.TemporaryDirectory(prefix="l9-merge-release-") as scratch:
+        workspace = Path(scratch)
+        _checkout(repo, sha, workspace)
+        argv = [
+            sys.executable,
+            "-m",
+            pin["engine_module"],
+            "--workspace",
+            str(workspace),
+            "--repository",
+            repo,
+            "plan",
+        ]
+        env = {k: v for k, v in l9_release.engine_env().items() if k != "GITHUB_OUTPUT"}
+        proc = subprocess.run(  # noqa: S603 - argv only
+            argv, cwd=core, env=env, text=True, capture_output=True, check=False
+        )
+    output = (proc.stdout or "") + (proc.stderr or "")
+    if "no .l9/release.json" in output and proc.returncode == 0:
+        return 0, {"configured": "false"}, output
+    return proc.returncode, _plan_json(proc.stdout or ""), output
+
+
+def decide(code: int, plan: dict[str, Any] | None) -> tuple[bool, str]:
+    """Whether a plan result is an untagged version bump of a declared repository."""
+    if code == _PLAN_REFUSED:
+        return False, "release plan refused (not a new release)"
+    if code != 0:
+        return False, f"release plan failed (exit {code})"
+    if plan is None:
+        return False, "release plan printed no decision"
+    if str(plan.get("configured", "true")).lower() == "false":
+        return False, "repository declares no release (.l9/release.json absent)"
+    if str(plan.get("create_tag", "")).lower() != "true":
+        reason = str(plan.get("reason") or "").strip()
+        tag = plan.get("exact_tag") or "the exact tag"
+        return False, reason or f"{tag} already exists; not an untagged version bump"
+    return True, f"untagged version bump to {plan.get('exact_tag') or plan.get('version')}"
+
+
+def _probe_outcome(entry: dict[str, Any]) -> tuple[int, dict[str, Any] | None] | None:
+    plan = entry.get("release_plan")
+    if not isinstance(plan, dict):
+        return None
+    if "exit" in plan:
+        return int(plan["exit"]), None
+    return 0, plan
+
+
+def after_merge(
+    repo: str,
+    pr: str,
+    merge_sha: str | None,
+    *,
+    pin_path: Path = l9_release.PIN_PATH,
+    planner: Callable[[str, str, dict[str, str]], tuple[int, dict[str, Any] | None, str]]
+    | None = None,
+    dispatcher: Callable[[dict[str, str], str], str] | None = None,
+) -> dict[str, Any]:
+    """Plan the merged head and dispatch its release when it is an untagged bump.
+
+    Never raises: the merge has already happened and is reported regardless.
+    """
+    record: dict[str, Any] = {"slug": repo, "head": merge_sha, "status": SKIPPED}
+    try:
+        if not merge_sha:
+            record["reason"] = "merge readback named no merge commit"
+            return record
+        entry = (
+            _probe_file_entry(repo, str(pr))
+            if os.environ.get("L9_STACK_PROBE_FILE", "").strip()
+            else None
+        )
+        if os.environ.get("L9_STACK_PROBE_FILE", "").strip():
+            outcome = _probe_outcome(entry or {})
+            if outcome is None:
+                record["reason"] = "probe supplies no release plan"
+                return record
+            code, plan = outcome
+        else:
+            pin = l9_release.load_pin(pin_path)
+            code, plan, _ = (planner or live_plan)(repo, merge_sha, pin)
+        release, reason = decide(code, plan)
+        record["reason"] = reason
+        if not release:
+            return record
+        if os.environ.get("L9_STACK_PROBE_FILE", "").strip():
+            dispatched = (entry or {}).get("release_dispatch") or {}
+            if "error" in dispatched:
+                raise l9_release.Refused(l9_release.EXIT_TRANSPORT, str(dispatched["error"]))
+            run = str(dispatched.get("run") or "")
+        else:
+            run = (dispatcher or l9_release.dispatch)(l9_release.load_pin(pin_path), repo)
+        record.update(status=DISPATCHED, run=run)
+        return record
+    except Exception as exc:  # noqa: BLE001 - a dispatch failure never fails the merge
+        record.update(status=FAILED, reason=f"{type(exc).__name__}: {exc}")
+        return record
+    finally:
+        _line(record)

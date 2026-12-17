@@ -169,6 +169,7 @@ import audit_verdict  # noqa: E402
 import fix_first_checks  # noqa: E402
 import merge_authority_switch  # noqa: E402
 import merge_policy  # noqa: E402
+import merge_release_dispatch  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
 from github_merge_authorization import authorization_line, authorize_for_merge  # noqa: E402
 from merge_gate import (  # noqa: E402
@@ -3134,6 +3135,13 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return MERGE_UNVERIFIED_EXIT
+        # MC-A544: the merge is read back, so the merged head is real. A
+        # declared repository whose merge commit is an untagged version bump
+        # gets its release dispatched; any outcome, a failure included, is only
+        # recorded here and never changes this MERGED result.
+        release_dispatch = merge_release_dispatch.after_merge(
+            args.repo, str(args.pr), observed.get("merge_commit_sha")
+        )
         print(
             json.dumps(
                 {
@@ -3145,6 +3153,7 @@ def main(argv: list[str] | None = None) -> int:
                     "merged_by": observed.get("merged_by"),
                     "method": selection["method"],
                     "authorization": selection["authorization"],
+                    "release_dispatch": release_dispatch,
                     **(
                         {"retargeted": selection["retargeted"]}
                         if selection.get("retargeted")

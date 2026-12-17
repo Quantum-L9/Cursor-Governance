@@ -43,6 +43,7 @@ commands (executors, DAGs, bootstrap, or protocols with no 1:1 skill name).
 | `/architect` | Architect mode: opt-in architecture + strategic-planning projections |
 | `/coding-agent` | Coding-agent mode: opt-in coding-agent execution projection |
 | `/planner` | Planner mode: opt-in strategic-planning projections + Plan Keeper context (read-only) |
+| `/meta-planner` | Meta-planner mode: opt-in strategic-metacognition projections; advisory analysis of planning reasoning |
 | `/spec` | Specification generator |
 | `/rules` | List governance rules from `.cursor/rules/` |
 | `/update-command` | Slash-command minimizer DAG (legacy) |

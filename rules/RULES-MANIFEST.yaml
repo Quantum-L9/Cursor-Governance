@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-14T12:31:18Z'
+generated_utc: '2026-12-17T03:53:16Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:5eabad369b00fe743e86b1a781956cc1fddd7062e0a8dbe87ff60b3fad9ef259
+source_tree_digest: sha256:664d553e4e4a94f1502b528b5f9c3bc14fd41d12443fd2bc8d3ae4e9795f19cc
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -69,8 +69,8 @@ rules:
   globs: null
   first_heading: Slash Command Recognition
   has_yaml_frontmatter: true
-  line_count: 138
-  content_digest: sha256:67c358660bce0434d2a9bcf8a0139c52ddf7430a7e2a8b938c801b2a1a900e4d
+  line_count: 139
+  content_digest: sha256:708c169c20beaf6cd4926fff4eb7ee5f356ae7623e42e83979f06dbba20e0234
   authority: canonical_global
   context_cost: moderate
   deprecated: false

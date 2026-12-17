@@ -60,7 +60,8 @@ def _run(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[str], 
     full_env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith(("GITHUB_", "GIT_")) and k != "L9_CI_FULL_SUITE"
+        if not k.startswith(("GITHUB_", "GIT_"))
+        and k not in ("L9_CI_FULL_SUITE", "L9_CORE_TEST_SCOPE")
     }
     full_env.update(env)
     full_env["ARGV_LOG"] = str(argv_log)
@@ -117,6 +118,45 @@ def test_local_shell_keeps_the_local_profile(tmp_path: Path) -> None:
     result, argv = _run(tmp_path, GITHUB_EVENT_NAME="schedule")
     assert result.returncode == 0, result.stderr
     assert _profile(argv) == "local"
+
+
+def test_cores_full_scope_signal_runs_the_whole_suite_on_pull_request(tmp_path: Path) -> None:
+    """l9-ci-core #651: Core's escalated `make test` carries L9_CORE_TEST_SCOPE=full.
+    The wrapper runs it unscoped under the ci profile instead of refusing it
+    (Codex P1 on #2167: a helper-only change made that run exit 1)."""
+    result, argv = _run(
+        tmp_path,
+        GITHUB_ACTIONS="true",
+        GITHUB_EVENT_NAME="pull_request",
+        L9_CORE_TEST_SCOPE="full",
+    )
+    assert result.returncode == 0, result.stderr
+    assert _profile(argv) == "ci"
+    assert "--changed-file" not in argv
+    assert "full suite refused" not in result.stderr
+
+
+@pytest.mark.parametrize("value", ["", "FULL", "changed", "1"])
+def test_any_other_core_scope_value_on_pull_request_still_refuses(
+    tmp_path: Path, value: str
+) -> None:
+    """No git repository, so the PR scope is unknown: the wrapper still exits 2."""
+    result, argv = _run(
+        tmp_path,
+        GITHUB_ACTIONS="true",
+        GITHUB_EVENT_NAME="pull_request",
+        L9_CORE_TEST_SCOPE=value,
+    )
+    assert result.returncode == 2
+    assert argv == []
+
+
+def test_full_suite_override_on_pull_request_is_still_refused(tmp_path: Path) -> None:
+    result, argv = _run(
+        tmp_path, GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="pull_request", L9_CI_FULL_SUITE="1"
+    )
+    assert result.returncode == 2
+    assert argv == []
 
 
 def test_pull_request_with_unprovable_scope_still_refuses(tmp_path: Path) -> None:
