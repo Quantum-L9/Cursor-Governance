@@ -257,12 +257,11 @@ REPO_TEST_FAST_PATHS += \
 	environment/program-execution/conformance \
 	autonomy/tests \
 	tests/environment
-# CU-HARVEST-12-17 (2026-12-17, #2184): the campaign ledger contract test and the
-# campaign's own test tree run on their own pull request. Scoped to what this
-# campaign owns, so another campaign's tests are not swept in. Literal paths;
-# never on the pinned baseline.
+# CU-HARVEST-12-17 (2026-12-17, #2184): the campaign ledger contract test runs on
+# its own pull request. Scoped to the one test file this campaign owns, so
+# another campaign's tests are not swept in; a later lane test file adds its own
+# literal entry. Never on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/campaigns/test_cu_harvest_ledgers.py
-REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17
 # Manifest contract tests are collect_ignored under tests/environment, so a
 # change that selects them is otherwise reported as not collected. Naming the
 # directory collects it; Core's pull-request scope still deselects the rest.
