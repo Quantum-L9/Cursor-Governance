@@ -135,7 +135,7 @@ Comments: 1653 by the operator account in reached repos; 1651 carry agent marker
 
 ## UNKNOWN
 
-- Actions data for l9-ci-core, l9-ci-sdk, l9-ci-debt-resolver, l9-ci-debt-intelligence, l9-ci-debt-lsp, l9-assurance, l9-harness, l9-conformance, l9-graphiti-memory, l9-semantic-compiler-engine, Cognitive.Engine.Graphs, Enrichment.Inference.Engine, l9-pr-repair: REST refused (HTTP 403) with read-only attachment; routed to Founder BLOCKERS (proposed).
+- Actions data for l9-ci-core, l9-ci-sdk, l9-ci-debt-resolver, l9-ci-debt-intelligence, l9-ci-debt-lsp, l9-assurance, l9-harness, l9-conformance, l9-graphiti-memory, l9-semantic-compiler-engine, Cognitive.Engine.Graphs, Enrichment.Inference.Engine, l9-pr-repair: REST refused (HTTP 403) with read-only attachment; access: read-only by Founder decision CU7 (final; rows PARKED).
 - Cursor-Governance minutes: 22008 runs listed, jobs not fetched (shared API quota); row `L2-U-Cursor-Governance` PARKED.
 - Command-center repository: not identifiable.
 - Session-level Founder interventions: partial, first 100 sessions only; operator time per intervention UNKNOWN.

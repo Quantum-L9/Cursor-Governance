@@ -474,16 +474,13 @@ def main() -> int:
             cls="UNKNOWN",
             repo=f"Quantum-L9/{repo}",
             summary="Actions runs/jobs UNKNOWN: add_repo read gives git only; REST GET refused "
-            "(HTTP 403, not enabled for this session).",
+            "(HTTP 403, not enabled for this session). Access: read-only by Founder decision CU7 "
+            "(CTO directive CU-D6, final).",
             measure={"value": "UNKNOWN", "unit": UNIT},
             evidence=[ev(lane, "access.json", f"/{repo}")],
-            disposition="ROUTED",
-            route={
-                "to": "Founder",
-                "via": "BLOCKERS",
-                "ref": "proposed",
-                "subject": "REST access for read-only lane repos",
-            },
+            disposition="PARKED",
+            parked_reason="access: read-only by Founder decision CU7",
+            unknowns=["access: read-only by Founder decision CU7"],
         )
     add(
         id="L2-U-Cursor-Governance",
@@ -785,8 +782,8 @@ def write_report(
     L.append(
         "- Actions data for "
         + ", ".join(UNREACHED)
-        + ": REST refused (HTTP 403) with read-only attachment; routed to Founder BLOCKERS "
-        "(proposed)."
+        + ": REST refused (HTTP 403) with read-only attachment; access: read-only by Founder "
+        "decision CU7 (final; rows PARKED)."
     )
     L.append(
         "- Cursor-Governance minutes: 22008 runs listed, jobs not fetched (shared API quota); row "
