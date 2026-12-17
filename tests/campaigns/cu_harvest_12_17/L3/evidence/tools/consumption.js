@@ -75,9 +75,14 @@ function jobNames(assertions, text) {
     const end = i + 1 < jobs.length ? jobs[i + 1].source_range.start_line - 1 : lines.length;
     let display = job.object;
     for (let n = start; n < end; n += 1) {
-      const m = /^ {4}name:\s*["']?([^"'#\n]*?)["']?\s*$/.exec(lines[n] ?? "");
+      // The job's own `name:` value: strip a trailing comment and one pair of
+      // matching outer quotes only, so an apostrophe inside the name survives.
+      const m = /^ {4}name:\s*(.*?)\s*$/.exec(lines[n] ?? "");
       if (m) {
-        display = m[1].split("${{")[0].trim() || job.object;
+        let value = m[1].replace(/\s+#.*$/, "");
+        const quoted = /^(["'])(.*)\1$/.exec(value);
+        if (quoted) value = quoted[2];
+        display = value.split("${{")[0].trim() || job.object;
         break;
       }
     }
@@ -201,7 +206,7 @@ for (const spec of specs) {
         } else {
           const job = evidenceRuns.at(-1).jobs.find((j) => j.job === jobId);
           cls = job?.ran === true ? "EXECUTED" : job?.ran === false ? "DECLARED_ONLY" : "UNKNOWN";
-          basis = `run ${latest.run_id} job ${jobId} ran=${job?.ran ?? null}${job?.conclusion ? ` (${job.conclusion})` : ""}`;
+          basis = `run ${latest.run_id} job ${jobId} ran=${job?.ran ?? null}${job?.conclusion ? ` (${job.conclusion})` : ""}${job?.ran == null ? "; job-scope join unresolved: no API job of that run matched this job" : ""}`;
           run = { run_id: latest.run_id, job_id: job?.job_id };
         }
         all.push({
@@ -241,7 +246,7 @@ for (const spec of specs) {
       } else {
         const job = evidenceRuns.at(-1).jobs.find((j) => j.job === jobId);
         cls = job?.ran === true ? "EXECUTED" : job?.ran === false ? "DECLARED_ONLY" : "UNKNOWN";
-        basis = `run ${latest.run_id} job ${jobId} ran=${job?.ran ?? null}${job?.conclusion ? ` (${job.conclusion})` : ""}`;
+        basis = `run ${latest.run_id} job ${jobId} ran=${job?.ran ?? null}${job?.conclusion ? ` (${job.conclusion})` : ""}${job?.ran == null ? "; job-scope join unresolved: no API job of that run matched this job" : ""}`;
         run = { run_id: latest.run_id, job_id: job?.job_id };
       }
       all.push({

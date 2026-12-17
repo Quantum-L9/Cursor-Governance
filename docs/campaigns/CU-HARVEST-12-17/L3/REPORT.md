@@ -1,8 +1,8 @@
 # CU-HARVEST-12-17 L3 — Capability utilization census
 
-Window 2026-12-03 to T0 = 2026-12-17T00:45:26Z. Ledger: [`findings.jsonl`](../../../../tests/campaigns/cu_harvest_12_17/L3/findings.jsonl), 121 rows,
+Window 2026-12-03 to T0 = 2026-12-17T00:45:26Z. Ledger: [`findings.jsonl`](../../../../tests/campaigns/cu_harvest_12_17/L3/findings.jsonl), 120 rows,
 ranked `operational_underutilized` first. Each row is an `l9.cu-harvest.finding/v1` row (lane L1's
-schema, PR #2178), and all 121 pass L1's `row_errors`/`ledger_errors` with 0 errors. Detail the schema
+schema, read from PR #2184 head b702166f at tests/campaigns/cu_harvest_12_17/schema/), and all 120 pass L1's `row_errors`/`ledger_errors` with 0 errors. Detail the schema
 has no field for (consumer states, eligible set, adoption mechanism, route cause) is in
 [`evidence/details.jsonl`](../../../../tests/campaigns/cu_harvest_12_17/L3/evidence/details.jsonl), which every row cites by sha256. Rows that share one upstream cause
 carry `repeat_of` pointing at the first row with that cause. Every number here comes from a file under
@@ -15,17 +15,16 @@ Assurance figures are **SHADOW, advisory only**. Nothing was posted to any PR.
 |---|---:|---|
 | operational_underutilized | 2 | 1 ROUTED, 1 MEASURED |
 | connected_unexecuted | 4 | 4 ROUTED |
-| exposed_unconsumed | 60 | 35 ROUTED (one cause per producer), 22 MEASURED (producer-internal only), 3 PARKED (campaign exclusion) |
+| exposed_unconsumed | 59 | 34 ROUTED (one cause per producer), 22 MEASURED (producer-internal only), 3 PARKED (campaign exclusion) |
 | implemented_unreachable | 16 | 4 ROUTED (Founder: operator decisions), 10 MEASURED, 2 PARKED (CEG-KGE-PARK) |
-| UNKNOWN (reason on the row) | 38 | 35 MEASURED, 3 ROUTED (binding drift, CU-D2) |
-| shadow_calibration (not a capability) | 1 | 1 MEASURED |
+| UNKNOWN (reason on the row) | 39 | 36 MEASURED, 3 ROUTED (binding drift, CU-D2) |
 
 The main limit is that consumption is **unobservable for 13 of the 19 repositories**. For the unattached
 public repositories (l9-ci-core, l9-ci-sdk, l9-ci-debt-resolver, l9-ci-debt-intelligence, l9-ci-debt-lsp,
 l9-assurance, l9-harness, l9-conformance, l9-graphiti-memory, l9-semantic-compiler-engine,
 Cognitive.Engine.Graphs, Enrichment.Inference.Engine and l9-pr-repair), `add_repo` read gives git only.
 The REST gateway refuses releases, Actions runs and PRs for them ("not enabled for this session").
-Those repositories are the largest consumers of Core, so 178 of the 231 workflow-derived consumption
+Those repositories are the largest consumers of Core, so 177 of the 231 workflow-derived consumption
 records are UNKNOWN (`evidence/consumption.json` `.counts`). Founder decision CU7 (CTO DIRECTIVE CU-D6) keeps them read-only, final; every affected row records "access: read-only by Founder decision CU7". No repository is attached
 with add_repo push, so these repositories stay UNKNOWN. That is the recorded state, not a workaround.
 
@@ -34,7 +33,7 @@ with add_repo push, so these repositories stay UNKNOWN. That is the recorded sta
 | Rank | Capability | Executed by (k) | Eligible, not executing | Existing adoption mechanism | Owner / route |
 |---:|---|---|---|---|---|
 | 1 | SHADOW: Core per-PR test completeness (`l9.tests` evidence, Assurance-derived) | l9-deploy, l9-state (2) | l9-constellation-topology, l9-meta-injector, l9-repo-template: 116 of 287 receipts say "no declared test roots in Core's .l9/pr-classes.json" | `test_roots` in l9-ci-core `.l9/pr-classes.json` | CI Constellation. **MEASURED**: Core main `0005e7d2` (2026-12-17T00:17Z) already declares test_roots for all five. Every window receipt predates it, so re-measure on new receipts |
-| 2 | `l9-topology` CLI (l9-constellation-topology v4.4.0) | l9-meta-injector `topology-conformance.yml` job `conformance`, run in window (1) | l9-repo-template `repo-birth-dispatch.yml` job `activate`, which names `l9-topology` but did not run in the window | invoke `l9-topology` after installing the v4.4.0 wheel | CTO NOTICE, Meta-Topology Loop |
+| 2 | `l9-topology` CLI (l9-constellation-topology v4.4.0) | l9-meta-injector `topology-conformance.yml` job `conformance`, run in window (1) | l9-repo-template `repo-birth-dispatch.yml` job `activate`, which names `l9-topology` but did not run in the window | invoke `l9-topology` after installing the v4.4.0 wheel | `cto_notice` to Meta-Topology Loop, ref `CU-N-L3` (CU4: the producer is its area; notice sent by the CTO, CU-A19) |
 
 Three Core bindings were observed **drifted**:
 
@@ -59,7 +58,7 @@ proposed, and no pin is described as needing manual work.
   - `core-binding-engine` and `core-release-engine` report a pin at `478fcc4256ca`, which is not an ancestor of the qualified `1ca132baa2ec`.
   - `core-settings-apply` reports that Core `.l9/release-plane.yaml` does not list the repo-template caller.
   - All three are pin-automation observations, routed per CU-D2.
-- The `l9-meta-injector` CLI is named in repo-template `repo-birth-dispatch.yml`, but no run happened in the window.
+- The `l9-meta-injector` CLI is named in repo-template `repo-birth-dispatch.yml`, but no run happened in the window. It is routed `cto_notice` to Meta-Topology Loop (ref `CU-N-L3`), the peer that owns the producer (CU4).
 
 ## Calibration (SHADOW, advisory)
 
@@ -89,6 +88,8 @@ This is the same invocation shape as Core `tools/nightly_shadow.py`.
   5. The subject is the revision Core tested: the PR merge-preview commit, never the PR head.
   6. The tools were installed from their release tags' source. Release-asset digests were not read (REST refused).
 
+  The calibration result is not a ledger row: it measures a tool, not a capability, and the four categories are fixed (CU-D4, CTO REMEDIATE CU-R4).
+
   Summary: [`evidence/calibration/summary.json`](../../../../tests/campaigns/cu_harvest_12_17/L3/evidence/calibration/summary.json).
 
 ## Topology impact
@@ -116,15 +117,15 @@ unexpired main-branch artifact, and compiling one is a non-goal.
   - Resolver-derived rows read l9-ci-debt-resolver main `9a45cb6`, not tag v0.7.0 `afea28b`, and are source_bound.
 - **Core org-ci.yml** runs through the organization ruleset rather than a `uses:`. Its execution is joined from the window's Core receipt artifacts, which were observed for the five attached consumers only.
 
-## Routes proposed (CU4; `ref: "proposed"`, the CTO files them)
+## Routes proposed (CU4; `ref: "proposed"` until the CTO files it, or the CTO send-record id once sent)
 
 | To | Rows |
 |---|---:|
 | CI Constellation integration (this CTO, per CU5) | 21 |
 | cg-drain-12-16 (relay to Meta-Topology Loop), `cto_notice`: every pin/binding finding (CU-D2) | 6 |
-| Meta-Topology Loop (peer) | 4 |
+| Meta-Topology Loop (peer), `cto_notice`, ref `CU-N-L3` (notice sent by the CTO, CU-A19) | 6 |
 | Founder (strategic: CEG l9-harness / l9-assurance adoption, GDPR erasure, match-intelligence activation) | 4 |
-| issue: l9-deploy (4), l9-graphiti-memory (3), l9-repo-template (2), Enrichment.Inference.Engine (2), Cognitive.Engine.Graphs (1) | 12 |
+| issue: l9-deploy (3), l9-graphiti-memory (3), Enrichment.Inference.Engine (2), Cognitive.Engine.Graphs (1) | 9 |
 
 Grouping rows by `disposition.ROUTED.cause` gives one issue per upstream cause. The CU4 ownership map is
 L3's reading of the brief's peer list (`tools/build_findings.py` `OWNER`); the CTO confirms it.
@@ -135,10 +136,10 @@ Paths below are relative to `tests/campaigns/cu_harvest_12_17/L3/` (CTO DIRECTIV
 
 | File | sha256 |
 |---|---|
-| findings.jsonl (tests/campaigns/cu_harvest_12_17/L3) | `dacccc933343b57d4dc688052314782300465922de950cea742c540215592368` |
-| evidence/details.jsonl | `5a4a1d1e451d14722ae74a7c07dd21b53af2adfacdc171f211d3667dfee52ec8` |
+| findings.jsonl (tests/campaigns/cu_harvest_12_17/L3) | `41a2f8b3d6fe712780ef97e706b8ea7cce1570d1acbb8d79721c4b3a655da893` |
+| evidence/details.jsonl | `91e1280ec39febe198ac220eb0617b03f914750bc25e77e566a9239ab96fbf64` |
 | evidence/inventory.json | `42f13fd3008d39ba0839405011e11bc96648c66880922139623bf36870fcca4c` |
-| evidence/consumption.json | `d9f2ea5823cc70d9091b1249bfcabfcff511d015190b1c33f18171b5ce478cca` |
+| evidence/consumption.json | `430338466736e79c55ec63a55e084709344a149d2523ce417217ca0abf6b3963` |
 | evidence/topology.json | `f008b46e982c600470ef375a64a5cf35310a8f5fa15c07d6c30da9a0a838bc33` |
 | evidence/calibration/results.jsonl | `bc83b87b9501313cc2498c9dcfbea71d970bbe080d5198fda4bcdb9d13c138c1` |
 | evidence/calibration/summary.json | `41975fc80dd23843330d6cca8f07724eb3726cdafc63d1cb259dc5cdb274976c` |

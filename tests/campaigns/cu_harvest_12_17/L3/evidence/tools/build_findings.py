@@ -75,6 +75,15 @@ PIN_MECHANISM = "automatic pin updating (DR18); pin-automation gaps are owned by
 def route(repo: str, cause: str) -> dict:
     name = repo.split("/")[-1]
     owner = OWNER.get(name.lower())
+    if owner == META_TOPOLOGY:
+        # CU4 / CTO REMEDIATE CU-R4: a peer-owned area is a direct CTO NOTICE to that peer;
+        # the CTO sent it; CU-N-L3 is its send-record id (CTO ANSWER CU-A19).
+        return {
+            "to": "Meta-Topology Loop",
+            "via": "cto_notice",
+            "ref": "CU-N-L3",
+            "cause": cause,
+        }
     if owner:
         return {"to": owner, "via": "CTO NOTICE", "ref": "proposed", "cause": cause}
     return {"to": repo, "via": "issue (one per upstream cause)", "ref": "proposed", "cause": cause}
@@ -178,6 +187,25 @@ def main() -> int:
             c for c, s in state.items() if s in {"DECLARED_ONLY", "CHECKOUT_ONLY", "NOT_ADOPTED"}
         )
         unknown = sorted(c for c, s in state.items() if s in {"UNKNOWN", "DISPATCHED"})
+
+        def cause(consumer: str) -> str:
+            # Name the real reason a consumer's execution is UNKNOWN, from the census basis.
+            text = " ".join(
+                b
+                for r in found
+                if r["consumer"]["repository"] == consumer
+                and r["class"] in {"UNKNOWN", "DISPATCHED"}
+                for b in r.get("basis", [])
+            )
+            if "job-scope join unresolved" in text:
+                return f"{consumer} (job-scope join unresolved: its run exists but no API job matched the job)"
+            if "run evidence unavailable" in text or "REST GET refused" in text:
+                return f"{consumer} (access: read-only by Founder decision CU7)"
+            if "DISPATCHED" == state.get(consumer):
+                return f"{consumer} (dispatched; downstream run UNKNOWN)"
+            return f"{consumer} (classifier UNKNOWN: conflicting or unattested revision, see consumption.json)"
+
+        unknown_causes = ", ".join(cause(c) for c in unknown)
         out = {
             "consumers": state,
             "executed_by": executed,
@@ -198,12 +226,12 @@ def main() -> int:
         elif executed and not determinate_gap and not unknown:
             out.update(
                 category="UNKNOWN",
-                reason="no utilization gap: EXECUTED by every eligible consumer observed; fits none of the four gap categories (CTO-QUESTION open)",
+                reason="no utilization gap: EXECUTED by every eligible consumer observed; fits none of the four gap categories, recorded UNKNOWN per CTO DIRECTIVE CU-D4 item 2",
             )
         elif executed:
             out.update(
                 category="UNKNOWN",
-                reason=f"EXECUTED by {len(executed)}; remaining eligible consumers' execution is unobservable (access: read-only by Founder decision CU7): {', '.join(unknown)}",
+                reason=f"EXECUTED by {len(executed)}; remaining eligible consumers' execution is UNKNOWN: {unknown_causes}",
             )
         elif determinate_gap and not unknown:
             out.update(
@@ -213,7 +241,7 @@ def main() -> int:
         else:
             out.update(
                 category="UNKNOWN",
-                reason=f"declared by {', '.join(sorted(state))}; execution unobservable for {', '.join(unknown)} (access: read-only by Founder decision CU7)",
+                reason=f"declared by {', '.join(sorted(state))}; execution UNKNOWN for {unknown_causes}",
             )
         return out
 
@@ -257,7 +285,10 @@ def main() -> int:
                 for c, s in cls["consumers"].items()
                 if s in {"DECLARED_ONLY", "CHECKOUT_ONLY", "NOT_ADOPTED"}
             ]
-            to = targets[0] if len(targets) == 1 else repo
+            # The capability's own area decides the route: a peer-owned producer is a CTO
+            # NOTICE to that peer (CU4); only an unowned producer routes to its one consumer.
+            owned = OWNER.get(repo.split("/")[-1].lower())
+            to = repo if owned or len(targets) != 1 else targets[0]
             return {"ROUTED": route(to, f"{cap_id}: {cls['reason']}")}
         return {
             "MEASURED": {"basis": cls["reason"] if cat == "UNKNOWN" else f"{cat}: {cls['reason']}"}
@@ -675,36 +706,8 @@ def main() -> int:
             }
         )
 
-    # ---- calibration (shadow) --------------------------------------------------
-    cal = ev / "calibration" / "summary.json"
-    if cal.is_file():
-        s = json.loads(cal.read_text())
-        add(
-            {
-                "repo": "Quantum-L9/l9-assurance",
-                "capability": "calibration:l9-assurance-2.2.0-via-l9-harness-2.0.4",
-                "kind": "calibration",
-                "detail": s,
-                "category": "UNKNOWN",
-                "unknown_reason": "a calibration measurement, not a capability; categorised under the l9-assurance CLI row",
-                "reason": f"n={s['n_evaluated']} PRs evaluated in SHADOW; agreement {s['agreement']}",
-                "consumers": {},
-                "executed_by": [],
-                "k": 0,
-                "eligible": [],
-                "adoption_mechanism": "n/a",
-                "owner": CI_CONSTELLATION,
-                "topology_impact": topo(),
-                "source_bound": False,
-                "shadow": True,
-                "evidence": [
-                    "evidence/calibration/results.jsonl",
-                    "evidence/calibration/summary.json",
-                ],
-                "evidence_sha256": {"results.jsonl": sha(ev / "calibration" / "results.jsonl")},
-                "disposition": {"MEASURED": {"basis": "SHADOW, advisory only; nothing posted"}},
-            }
-        )
+    # The SHADOW calibration result is not a capability row (CTO REMEDIATE CU-R4, no fifth
+    # category): its figures live in evidence/calibration/summary.json and REPORT.md only.
 
     comp = ev / "calibration" / "receipt_completeness.json"
     if comp.is_file():
