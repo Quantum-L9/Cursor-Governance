@@ -136,6 +136,24 @@ The parent's `judgment.json` `unknowns` items have the same shape, with `blocks_
 required; a malformed item fails `judgment.schema.json` before assembly. Its `merge_order` is
 empty for a single-PR audit, and the assembler refuses a non-empty one.
 
+### What the validator checks per finding
+
+The assembler cites each property from the evidence records whose `proves` names it, not from
+`evidence[0]`; order your records however you like. Check your file with
+`run_audit.py finalize --run-dir RUN --check`: refusals come back grouped by lane and finding.
+
+| Property | Needs a record that proves | Also |
+|---|---|---|
+| origin | `finding_origin` | CONFIRMED |
+| merge-blocking basis | `merge_blocking_basis`; a PRE_EXISTING blocker also needs `pre_existing_blocking_relevance` | blocking findings only |
+| implementation surface | `implementation_surface` | the record's `path` names the surface |
+| regression | `behavior_mismatch` | |
+| Probable PERFORMANCE | an `evidence_type: MEASUREMENT` record | `revision` and `result`, like TEST/CI/RUNTIME |
+
+A finding whose fix extends scope is `SCOPE_EXTENSION`, and a PARTIAL requirement needs a
+COMPLETENESS finding (see the PR record and root-cause sections above); the validator refuses
+either omission.
+
 ## Close-out
 
 Before writing, re-verify every retained finding against the exact head and drop what does not
@@ -146,7 +164,24 @@ reproduce. Reply to the parent in at most 15 lines: readiness per PR, blocking f
 `SURVIVED`, `validation_result PASS`, the `VERIFICATION` audit pass and `CONVERGED` are never
 projected from a READY lane or from a prose `DONE`. They require a separate run-directory receipt:
 a verification run (not the semantic lane) that actually executed the probes and validations
-writes `[RUN]/runs/verification/receipt.json`:
+writes `[RUN]/runs/verification/receipt.json`. `run_audit.py verify` produces it; do not write it
+by hand:
+
+1. `verify --plan` writes `runs/verification/worklist.json`: per PR, each changed file's
+   `surface_obligation` (covering it also covers the file's symbol rows in `also_covers`), the
+   judgment rows (failure paths, test discrimination, architecture, OB-O/OB-TD/OB-CA, domain,
+   readiness and convergence claims) and the five probe ids. CI failures and review threads are
+   re-observed mechanically.
+2. The verifier lane re-observes rows on the exact head and adds `commands[]` to its
+   `verify-<verifier>.json`: `command`, `head_sha`, `exit_code`, `measured_result`, `covers`,
+   and `observed_head_sha` when the evidence came from hosted CI (name the job
+   `actions/jobs/<id>`; verify checks the head that job ran on). List an id in `covers` only if
+   you re-observed it.
+3. `verify` re-collects the heads, rebuilds each census ledger byte-identically, and writes the
+   receipt with only covered ids, plus `uncovered.json` listing the rest, stale commands (observed
+   on another head, or a moved PR head) and rejected ones (from a lane that judged that PR).
+
+The receipt it writes has this shape:
 
 ```json
 {
@@ -183,9 +218,12 @@ After the semantic lanes, launch one verifier that authored none of the findings
 > Reproduce each merge-blocking finding in `[RUN]/lanes/*.json` on the exact head from its
 > evidence alone: re-run the probe or test, re-read the cited lines. Write
 > `[RUN]/lanes/verify-[verifier].json` (`schemas/finding-verification.schema.json`), binding each
-> verdict to the exact head of every PR the finding affects (`pr_heads`): `REPRODUCED`,
+> verdict to the exact head of exactly the finding's own `prs` (`pr_heads`; cite a stack base in
+> `evidence`, never in `pr_heads`): `REPRODUCED`,
 > `NOT_REPRODUCED` (the defect does not occur as described) or `INCONCLUSIVE`, each with what you
-> ran and saw. Do not add findings; report new defects to the parent in your reply.
+> ran and saw. Then re-observe the rows of `[RUN]/runs/verification/worklist.json` and record
+> each re-observation in `commands[]` with the ids it `covers`. Do not add findings; report new
+> defects to the parent in your reply.
 
 A blocking finding that is `NOT_REPRODUCED` stops blocking; one with no `REPRODUCED` verdict stays
 blocking but leaves a convergence gap. A lane may not verify its own findings.
@@ -196,5 +234,7 @@ The parent owns what no single lane can see: the authority table and its conflic
 component/boundary model (with a `control` judgment per PR for every SECURITY, POLICY_ENFORCEMENT,
 VALIDATION or SOURCE_OF_TRUTH boundary), `reconcile` overrides of a lane's blocking verdict with
 the cross-lane evidence that justifies them, `parent_findings` for defects that span lanes (one
-rule applied unevenly, duplicated changes), and the merge order. Then run
-`scripts/run_audit.py finalize`.
+rule applied unevenly, duplicated changes), and the merge order. `authorities` must include one
+`MUTATION_GUARD` authority, and each `unknowns` entry has the shape under Lane-level fields
+(with `blocks_readiness` required). Then run `run_audit.py verify --plan`, the verifier, `run_audit.py
+verify`, and `run_audit.py finalize`.

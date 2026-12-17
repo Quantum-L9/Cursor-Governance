@@ -89,7 +89,8 @@ Higher authority wins. An index or pointer is navigation evidence, not a replace
 ## Quickstart
 
 One run directory holds every artifact; the audited repository is only read (PR head refs are
-fetched into the given clone).
+fetched into the given clone). `--clone` may be the existing checkout of the audited repository:
+the only write to it is the fetched `refs/remotes/origin/pr/N` refs.
 
 ```bash
 S=skills/l9-pr-audit/scripts
@@ -101,7 +102,14 @@ python $S/run_audit.py prepare --repo OWNER/NAME --clone PATH --run-dir RUN [--p
 # RUN/lanes/<lane>.json (schemas/lane-findings.schema.json). Then one independent verifier lane
 # reproduces every merge-blocking finding into RUN/lanes/verify-<verifier>.json
 # (schemas/finding-verification.schema.json). Then write RUN/judgment.json
-# (schemas/judgment.schema.json): authorities, boundary model, reconciliation.
+# (schemas/judgment.schema.json): authorities (one MUTATION_GUARD), boundary model, reconciliation.
+python $S/run_audit.py verify --run-dir RUN --plan
+#   -> RUN/runs/verification/worklist.json: every claim, obligation and probe id to re-observe
+# The verifier lane re-observes each worklist row on its head and records commands[] (with
+# covers) in its verify-<verifier>.json (references/semantic-lane.md § Verification-run receipt).
+python $S/run_audit.py verify --run-dir RUN --clone PATH
+#   -> re-collects the heads, rebuilds the census, writes receipt.json and uncovered.json
+python $S/run_audit.py finalize --run-dir RUN --check   # optional: refusals grouped by lane, run untouched
 python $S/run_audit.py finalize --run-dir RUN
 #   -> assemble -> derive -> validate -> bundle -> verify; prints per-PR readiness, the
 #      findings only the audit caught, and any probe / objective / verification gaps
@@ -110,6 +118,11 @@ python $S/run_audit.py finalize --run-dir RUN
 Open PRs outside the audited set are frozen as `external_prs` beside it: a lane names a stack
 parent or overlap partner there, never in `prs`, and an external stack edge makes `merged_tree`
 applicable. Evidence is projected by the property each record declares in `proves`, not by order.
+
+`prepare` prints a `WARNING` with the refusal reason and its repair when the canonical authority
+is not `ADMITTED_AND_CURRENT` (for example a shallow `--authority-root`): repair it before the
+lanes run, or the run cannot reach CONVERGED. Editing `judgment.json` after `verify` makes the
+receipt stale, and `finalize` refuses until `verify` runs again.
 
 Unadjudicated machine rows and an unadmitted canonical binding become residual Unknowns, so a
 first run is honestly `NOT_CONVERGED`; readiness is still projected per PR from that PR's own
@@ -254,7 +267,7 @@ Load only what the current stage needs:
 - Canonical audit schema: [schemas/audit-output.schema.json](schemas/audit-output.schema.json)
 - Derived handoff schema: [schemas/remediation-handoff.schema.json](schemas/remediation-handoff.schema.json)
 - Bundle manifest schema: [schemas/bundle-manifest.schema.json](schemas/bundle-manifest.schema.json)
-- Pipeline entry point: [scripts/run_audit.py](scripts/run_audit.py) (`prepare` / `finalize`)
+- Pipeline entry point: [scripts/run_audit.py](scripts/run_audit.py) (`prepare` / `verify` / `finalize`)
 - Swarm-auditor profile, the canonical CTO Auditor execution profile (single auditor, one process): [references/swarm-auditor-profile.md](references/swarm-auditor-profile.md) + [scripts/swarm_audit.py](scripts/swarm_audit.py) (`run` / `conclude` / `verify`) + [schemas/swarm-audit.schema.json](schemas/swarm-audit.schema.json) (`l9.pr-audit.swarm-audit/v2`, judgment input `$defs/judgment_input`)
 - Read-only PR collector: [scripts/collect_snapshot.py](scripts/collect_snapshot.py)
 - Semantic lane contract: [references/semantic-lane.md](references/semantic-lane.md) + [schemas/lane-findings.schema.json](schemas/lane-findings.schema.json)
