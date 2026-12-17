@@ -1055,8 +1055,9 @@ def test_surface_evidence_prefers_the_record_about_that_path(
         {"eid": "E-3", "proves": {"behavior_mismatch"}, "path": "src/c.py"},
     ]
     assert assemble.pick(records, "implementation_surface", path="src/b.py") == ["E-2"]
-    # No record about the path: every record proving the property is the fallback.
-    assert assemble.pick(records, "implementation_surface", path="src/c.py") == ["E-1", "E-2"]
+    # No record about the path: nothing certifies it (PRAUDIT-SURF); records about other
+    # paths are never a fallback.
+    assert assemble.pick(records, "implementation_surface", path="src/c.py") == []
     assert assemble.pick(records, "finding_origin") == []
 
 

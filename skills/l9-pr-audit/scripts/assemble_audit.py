@@ -234,16 +234,14 @@ def pick(records: list[dict[str, Any]], prop: str, path: str | None = None) -> l
     """Evidence ids among a finding's records that declare ``prop``.
 
     A lane states which property each record discriminates; projection follows that
-    declaration instead of the record's position. With ``path``, records about that exact
-    path win, and records proving ``prop`` about other or no paths are the fallback.
-    An empty result means the lane never proved ``prop``; the caller's fallback then
-    reaches the builder, which refuses it exactly as before.
+    declaration instead of the record's position. With ``path``, only records about that exact
+    path count: a record about another path, or about no path, never certifies this one.
+    An empty result means the lane never proved ``prop`` (for ``path``: never proved it about
+    that path), and the caller refuses it.
     """
     proving = [r for r in records if prop in r["proves"]]
     if path is not None:
-        exact = [r for r in proving if r["path"] == path]
-        if exact:
-            proving = exact
+        proving = [r for r in proving if r["path"] == path]
     return [r["eid"] for r in proving]
 
 
@@ -840,6 +838,16 @@ def assemble(run: Path) -> dict[str, Any]:
                 "detection": f["detection"],
             }
         )
+        # Surface proof is per path: each implementation surface is certified only by a record
+        # about that exact path that declares implementation_surface (semantic-lane.md).
+        surface_ids = {p: pick(records, "implementation_surface", path=p) for p in impl}
+        unproven = [p for p in impl if not surface_ids[p]]
+        if unproven:
+            raise InputError(
+                f"{fid}: implementation surfaces {unproven} have no evidence record about that "
+                "path proving implementation_surface; a record about another path does not "
+                "certify it"
+            )
         auth_path = authorities[aid]["source"].split("#")[0].strip()
         surfaces.append(
             {
@@ -852,7 +860,7 @@ def assemble(run: Path) -> dict[str, Any]:
                     {
                         "path": p,
                         "role": "IMPLEMENTATION",
-                        "evidence_ids": pick(records, "implementation_surface", path=p) or eids[:1],
+                        "evidence_ids": surface_ids[p],
                         "reason": "Lane evidence locates the defect on this surface.",
                     }
                     for p in impl
