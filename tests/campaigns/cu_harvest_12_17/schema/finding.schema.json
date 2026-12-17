@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "l9.cu-harvest.finding/v1",
   "title": "CU-HARVEST-12-17 finding row",
-  "description": "One row of a CU-HARVEST-12-17 lane ledger (reports/cu-harvest-12-17/<lane>/findings.jsonl). Owned by lane L1; L2 and L3 read it and never edit it. Every row ends in exactly one disposition. A local evidence path is repository-relative and its sha256 must match the committed file; an http(s) URL cites a run or artifact whose sha256 was taken at download time.",
+  "description": "One row of a CU-HARVEST-12-17 lane ledger (tests/campaigns/cu_harvest_12_17/<lane>/findings.jsonl). Owned by lane L1; L2 and L3 read it and never edit it. Every row ends in exactly one disposition. A local evidence path is repository-relative and its sha256 must match the committed file; an http(s) URL cites a run or artifact whose sha256 was taken at download time.",
   "type": "object",
   "additionalProperties": false,
   "required": [

@@ -1,6 +1,6 @@
 """Ledger contract for campaign CU-HARVEST-12-17.
 
-Every reports/cu-harvest-12-17/*/findings.jsonl row must validate against
+Every tests/campaigns/cu_harvest_12_17/*/findings.jsonl row must validate against
 schema l9.cu-harvest.finding/v1, carry exactly one disposition, cite local
 evidence whose sha256 matches the committed bytes, reference an existing cause
 when it carries ``repeat_of``, and contain no dollar amounts or "billed" text
@@ -19,7 +19,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CAMPAIGN = REPO_ROOT / "reports" / "cu-harvest-12-17"
+CAMPAIGN = Path(__file__).resolve().parent / "cu_harvest_12_17"
 SCHEMA_PATH = CAMPAIGN / "schema" / "finding.schema.json"
 DOLLAR = re.compile(r"\$\s?\d")
 BILLED = re.compile(r"\bbilled\b", re.IGNORECASE)
@@ -97,7 +97,7 @@ def test_schema_is_valid_draft_2020_12() -> None:
 
 
 def test_at_least_one_ledger_is_committed() -> None:
-    assert _ledgers(), "no reports/cu-harvest-12-17/*/findings.jsonl found"
+    assert _ledgers(), "no tests/campaigns/cu_harvest_12_17/*/findings.jsonl found"
 
 
 @pytest.mark.parametrize("ledger", _ledgers(), ids=lambda p: p.parent.name)

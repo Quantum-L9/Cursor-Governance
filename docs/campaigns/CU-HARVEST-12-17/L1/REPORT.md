@@ -1,7 +1,7 @@
 # CU-HARVEST-12-17 L1 — CI root-cause inventory
 
-**T0:** 2026-12-17T00:44:16Z (machine record: [`evidence/snapshot-t0.json`](../../../../reports/cu-harvest-12-17/L1/evidence/snapshot-t0.json), field `t0`).
-**Ledger:** [`reports/cu-harvest-12-17/L1/findings.jsonl`](../../../../reports/cu-harvest-12-17/L1/findings.jsonl), schema [`reports/cu-harvest-12-17/schema/finding.schema.json`](../../../../reports/cu-harvest-12-17/schema/finding.schema.json) (`l9.cu-harvest.finding/v1`), contract test [`tests/campaigns/test_cu_harvest_ledgers.py`](../../../../tests/campaigns/test_cu_harvest_ledgers.py).
+**T0:** 2026-12-17T00:44:16Z (machine record: [`evidence/snapshot-t0.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/snapshot-t0.json), field `t0`).
+**Ledger:** [`tests/campaigns/cu_harvest_12_17/L1/findings.jsonl`](../../../../tests/campaigns/cu_harvest_12_17/L1/findings.jsonl), schema [`tests/campaigns/cu_harvest_12_17/schema/finding.schema.json`](../../../../tests/campaigns/cu_harvest_12_17/schema/finding.schema.json) (`l9.cu-harvest.finding/v1`), contract test [`tests/campaigns/test_cu_harvest_ledgers.py`](../../../../tests/campaigns/test_cu_harvest_ledgers.py).
 
 ## Counts at T0 (reachable repos only)
 
@@ -36,8 +36,8 @@ No red check at T0 is a Core tool defect. Core Analyze failed on 3 of the 10 red
 
 | Row | Finding | Evidence |
 |---|---|---|
-| `L1-C04-resolver-omission-misattribution` | `core_receipt_authoritative_omission` produced one attribution at T0 (`category: core_tool_defect`, owner `l9-ci-core@26eefb3`). The job log shows a consumer-side ImportError at collection, and the record's own `limitations` field names exactly this case. That is 1 of 1 attributions contradicted. The other three receipts were refused ("no attribution"), which is not a consumer defect. `source_bound: true` (resolver from source at `9a45cb6`; release 0.7.0 predates the rule). | [`evidence/attr-49619495557.json`](../../../../reports/cu-harvest-12-17/L1/evidence/attr-49619495557.json), [`evidence/receipts/core-analyze-receipt-49619495557.json`](../../../../reports/cu-harvest-12-17/L1/evidence/receipts/core-analyze-receipt-49619495557.json), [`evidence/triage/Cursor-Governance-2136.json`](../../../../reports/cu-harvest-12-17/L1/evidence/triage/Cursor-Governance-2136.json) |
-| `L1-C08-ci-triage-log-unreadable` | `ci_triage.py classify` returns `unknown` for 9 of the 10 red checks, because `gh api …/jobs/{id}/logs` refuses output that contains terminal escape sequences. The logs are readable with `--allow-escape-sequences`, which is how this lane read them. The one non-unknown verdict (l9-deploy #150, `code`) cites a Node.js 20 deprecation warning instead of the gitleaks error. | [`evidence/triage/`](../../../../reports/cu-harvest-12-17/L1/evidence/triage/) |
+| `L1-C04-resolver-omission-misattribution` | `core_receipt_authoritative_omission` produced one attribution at T0 (`category: core_tool_defect`, owner `l9-ci-core@26eefb3`). The job log shows a consumer-side ImportError at collection, and the record's own `limitations` field names exactly this case. That is 1 of 1 attributions contradicted. The other three receipts were refused ("no attribution"), which is not a consumer defect. `source_bound: true` (resolver from source at `9a45cb6`; release 0.7.0 predates the rule). | [`evidence/attr-49619495557.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/attr-49619495557.json), [`evidence/receipts/core-analyze-receipt-49619495557.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/receipts/core-analyze-receipt-49619495557.json), [`evidence/triage/Cursor-Governance-2136.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/triage/Cursor-Governance-2136.json) |
+| `L1-C08-ci-triage-log-unreadable` | `ci_triage.py classify` returns `unknown` for 9 of the 10 red checks, because `gh api …/jobs/{id}/logs` refuses output that contains terminal escape sequences. The logs are readable with `--allow-escape-sequences`, which is how this lane read them. The one non-unknown verdict (l9-deploy #150, `code`) cites a Node.js 20 deprecation warning instead of the gitleaks error. | [`evidence/triage/`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/triage/) |
 
 ## Core receipts
 
@@ -48,14 +48,14 @@ No red check at T0 is a Core tool defect. Core Analyze failed on 3 of the 10 red
 | 49936969164 | l9-deploy #151 | b791bb2 | fail (command) | 17063321550 | `521d1d8a…c6c` |
 | 49930720881 | l9-deploy #150 | 478fcc4 | pass (the red check is Scanners) | 17060866946 | `4f66d0d0…9ba` |
 
-The full sha256 values are in the ledger rows. Each `l9-core-analyze-receipt.json` is committed under [`evidence/receipts/`](../../../../reports/cu-harvest-12-17/L1/evidence/receipts/). The larger `expected-tests.json` (up to 3.1 MB) is cited by artifact id and zip sha256, not committed.
+The full sha256 values are in the ledger rows. Each `l9-core-analyze-receipt.json` is committed under [`evidence/receipts/`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/receipts/). The larger `expected-tests.json` (up to 3.1 MB) is cited by artifact id and zip sha256, not committed.
 
 ## UNKNOWN
 
 - **13 repos recorded UNKNOWN** (row `L1-P01`): l9-ci-core, l9-ci-sdk, l9-ci-debt-resolver, l9-ci-debt-intelligence, l9-ci-debt-lsp, l9-assurance, l9-harness, l9-conformance, l9-graphiti-memory, l9-semantic-compiler-engine, Cognitive.Engine.Graphs, Enrichment.Inference.Engine, l9-pr-repair. Reason: `add_repo` with access `read` gives git-only access to a public repo, and REST GET returns HTTP 403 "not enabled for this session". API access needs access `push`, which the CTO did not grant (CU-A3). Unauthenticated REST through the session proxy also answers 403, and a git clone carries no PR or check data. Their red checks are not counted above.
 - **command-center:** no repository with that name appears in the organization's `list_repos`.
 - **Debt Intelligence ranking** (row `L1-P02`): main `9affa8d` has no committed corpus snapshot, and a workflow artifact sits behind the same 403.
-- Ledger, schema and evidence live under `reports/cu-harvest-12-17/` (decision CU6), so the contract test never reads `docs/` (INV-TESTS-NO-DOCS).
+- Ledger, schema and evidence live under `tests/campaigns/cu_harvest_12_17/` (decisions CU6, CU8), so the contract test never reads `docs/` (INV-TESTS-NO-DOCS).
 
 ## Method
 
