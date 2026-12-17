@@ -68,7 +68,7 @@ may share a number only when the filename slug is the same decision.
 | ADR-0056 | Proposed | A projection bundle is current when its selections are current | `docs/decisions/ADR-0056-selection-level-projection-currency.md` |
 | ADR-0057 | Accepted | CI-parity is retired from the PR path; edit-time file lanes stay | `docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md` |
 | ADR-0058 | Proposed | Meta-planner mode, and one operator-view slot for every strategic mode | `docs/decisions/ADR-0058-meta-planner-mode-and-mode-generic-operator-view.md` |
-| ADR-0059 | Accepted. Implementation is blocked upstream in `Quantum-L9/l9-ci-core`. Until that changes, this repository keeps `policy.auto_merge: false` (see Consequences). | The memory pin merges itself once its cross-repo proof passes | `docs/decisions/ADR-0059-memory-pin-auto-merges-on-proof.md` |
+| ADR-0059 | Accepted | The memory pin merges itself once its cross-repo proof passes | `docs/decisions/ADR-0059-memory-pin-auto-merges-on-proof.md` |
 
 <!-- END L9 ADR INDEX -->
 
