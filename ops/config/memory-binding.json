@@ -4,7 +4,7 @@
   "distribution": "l9-graphite-memory",
   "import_package": "l9_graphite_memory",
   "console_script": "l9-memory",
-  "expected_package_version": "3.4.8",
+  "expected_package_version": "3.4.10",
   "expected_contract_version": "memory-control-plane/v1",
   "required_cli_operations": [
     "resolve",
@@ -33,7 +33,7 @@
   "source": {
     "kind": "git",
     "repository": "Quantum-L9/l9-graphiti-memory",
-    "ref": "493cd2903fc1567eb93fe136523cde82ffd19245",
+    "ref": "e290e8c1e60cdd543b25392b1bc78af541858c65",
     "ref_note": "Annotated tag v3.4.8 (object 3c4f30633c81c5ef97ffa0301db180c55d7d48ac) peels to 493cd2903fc1567eb93fe136523cde82ffd19245. Pin is that full commit SHA. The official wheel is the PyPI upload from publish run 48864958752, byte-identical to the GitHub release asset. scripts/build_release_artifacts.sh under the recorded SOURCE_DATE_EPOCH is the release recipe. uv build --wheel --build-constraint setuptools==84.2.1 is not the release recipe, so the cross-repo job runs the release recipe and refuses any other bytes."
   },
   "binding_policy": {
@@ -65,12 +65,12 @@
   },
   "release_evidence": {
     "description": "Exact-head proof of the binding (audit P1-01/P2-02). artifact_sha256 is the official published wheel (PyPI 3.4.8 and publish run 48864958752); sdist_sha256 is the PyPI sdist of the same run. Both match the GitHub release assets. They are reproduced by the release recipe below, not by uv build --wheel. .github/workflows/memory-cross-repo.yml resolves source.ref, runs scripts/build_release_artifacts.sh at source_date_epoch, refuses any other digest, installs that wheel into a clean environment, and runs tests/ops/memory/test_cross_repo_lifecycle.py with L9_MEMORY_CROSS_REPO_REQUIRED=1 (a skip is a failure) and no provider credential in the environment. build_backend_constraint stays the exact setuptools pin in the memory [build-system] requires; the job refuses a checkout whose pin differs. A digest here without that job green on the same Cursor head is a claim, not a proof.",
-    "memory_sha": "493cd2903fc1567eb93fe136523cde82ffd19245",
-    "memory_tag": "v3.4.8",
+    "memory_sha": "e290e8c1e60cdd543b25392b1bc78af541858c65",
+    "memory_tag": "v3.4.10",
     "memory_tag_object_sha": "3c4f30633c81c5ef97ffa0301db180c55d7d48ac",
-    "package_version": "3.4.8",
+    "package_version": "3.4.10",
     "artifact": "l9_graphite_memory-3.4.8-py3-none-any.whl",
-    "artifact_sha256": "139069165c0f0065f9e4a9dac74e78c1e111d576110865838ba03d6b209c5c1d",
+    "artifact_sha256": "158135f5688f0b3a7eea16c2973c39bc75f99931b586f3d8034c1f4290638fcb",
     "sdist": "l9_graphite_memory-3.4.8.tar.gz",
     "sdist_sha256": "47fa81f9387d3ebe41f8ee55293fe91a20ebada4a7fbf7f5bd76be8259ff9c3d",
     "publish_run": 48864958752,
