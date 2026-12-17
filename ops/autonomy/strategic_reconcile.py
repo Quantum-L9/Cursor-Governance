@@ -95,10 +95,49 @@ def trigger_source(pull: Any, repo: str) -> dict[str, Any]:
     }
 
 
+def trigger_is_valid(candidate: Any) -> bool:
+    """True only for a ``trigger`` output whose refs and digest reproduce from its evidence.
+
+    A file is counted as an accepted trigger source only when it has the shape ``trigger``
+    prints (``trigger_source.{ref,change_ref,digest}`` and ``evidence``), its evidence is a
+    merged PR with full SHAs, and the digest, ref and change_ref recompute from that evidence.
+    Anything else is not evidence and is not counted (L9-UNKNOWN-001).
+    """
+    if not isinstance(candidate, dict):
+        return False
+    source = candidate.get("trigger_source")
+    evidence = candidate.get("evidence")
+    if not isinstance(source, dict) or not isinstance(evidence, dict):
+        return False
+    repo = evidence.get("repository")
+    number = evidence.get("pull_request")
+    head_sha = evidence.get("head_sha")
+    merge_sha = evidence.get("merge_commit_sha")
+    if not (isinstance(repo, str) and REPO_NAME.match(repo)):
+        return False
+    if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+        return False
+    if evidence.get("merged") is not True:
+        return False
+    if not (isinstance(head_sha, str) and SHA.match(head_sha)):
+        return False
+    if not (isinstance(merge_sha, str) and SHA.match(merge_sha)):
+        return False
+    return (
+        source.get("ref") == f"pr:{repo}#{number}@{head_sha}"
+        and source.get("change_ref") == f"commit:{repo}@{merge_sha}"
+        and source.get("digest") == "sha256:" + hashlib.sha256(_canonical(evidence)).hexdigest()
+    )
+
+
 def episode_refusal(revision: Any, triggers: list[Any]) -> dict[str, Any]:
-    """Every reason an episode cannot be assembled from the given inputs. Never empty today."""
+    """Every reason an episode cannot be assembled from the given inputs. Never empty today.
+
+    Only inputs that pass ``trigger_is_valid`` are counted as accepted trigger sources.
+    """
+    accepted = [item for item in triggers if trigger_is_valid(item)]
     reasons: list[str] = []
-    if not triggers:
+    if not accepted:
         reasons.append("NO_TRIGGER_SOURCES")
     if revision is None:
         reasons.append("PLAN_REVISION_ABSENT")
@@ -109,7 +148,7 @@ def episode_refusal(revision: Any, triggers: list[Any]) -> dict[str, Any]:
         "status": "REFUSED",
         "reasons": reasons,
         "authority_effect": "none",
-        "trigger_sources_accepted": len(triggers),
+        "trigger_sources_accepted": len(accepted),
     }
 
 
