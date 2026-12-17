@@ -46,10 +46,16 @@ Details are in [run4/receipt.yaml](run4/receipt.yaml).
 | run4/receipt.yaml | `f685773a79e031f71cb6d7b0ad062bb39623b518056223b9ecc158c382d82f13` |
 | run4/compare.json | `e7cc388c8ea6748eb75541e8eea2a0308dc4a776e5ba8eb606b7627e5c097b71` |
 | run4/bench.json | `423e16068cf590c7ea047be64022fc63d4d7a8bae68e3b8c6363c8886231645e` |
-| run4/junit.xml | `01c5464bc207f9d602cd66bc5829421194dfc9f76c28767de1f953bc586bf2c3` |
+| run4/junit.xml | `58e7115686ed442e89f54ad9bb26a399e5198e8a8e6160879e8b94570c715ac6` (committed; see note) |
 | run4/replay.log | `9de6739e92cc922f331cbae963855ef9ab5471c4eef824ae260b5425dfed1035` |
 
-[run4/SHA256SUMS](run4/SHA256SUMS) lists the output digests, and
+Note on `junit.xml`: the run wrote it without a trailing newline, and this
+repository's `end-of-file-fixer` hook added one. The receipt records the
+digest of the file as the run wrote it, `01c5464bc207f9d602cd66bc5829421194dfc9f76c28767de1f953bc586bf2c3`.
+Removing the final byte of the committed file reproduces that digest exactly:
+`head -c -1 run4/junit.xml | sha256sum`.
+
+[run4/SHA256SUMS](run4/SHA256SUMS) lists the output digests as committed, and
 [harness.SHA256SUMS](harness.SHA256SUMS) lists a digest for every harness file.
 The receipt's `harness_sha256` section records the same values.
 
