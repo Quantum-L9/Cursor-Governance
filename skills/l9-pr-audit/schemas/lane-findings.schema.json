@@ -544,20 +544,93 @@
         "$ref": "#/$defs/finding"
       }
     },
+    "domain_dispositions": {
+      "type": "array",
+      "description": "The lane's explicit adjudication of audit domains over all of its PRs. scripts/assemble_audit.py uses it for a domain no finding touches; a finding in a domain always makes it FAIL. A domain is PASS or NOT_APPLICABLE only when every frozen PR is covered by such a disposition; any UNKNOWN disposition, or a PR no disposition covers, leaves it UNKNOWN. UNKNOWN is never promoted to PASS.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["domain", "status", "basis", "evidence"],
+        "properties": {
+          "domain": {
+            "enum": [
+              "INTENT_SCOPE",
+              "COMMUNICATION_CONTRACTS",
+              "ROUTING_INTEGRATION",
+              "OWNERSHIP_AUTHORITY",
+              "STRUCTURE_SOURCE_OF_TRUTH",
+              "SCHEMA_CONFIGURATION",
+              "SECURITY",
+              "RELIABILITY_OBSERVABILITY",
+              "TESTING_VALIDATION",
+              "LEVERAGE_SIMPLICITY",
+              "CROSS_PR",
+              "CHANGE_DISCIPLINE"
+            ]
+          },
+          "status": {
+            "enum": ["PASS", "FAIL", "NOT_APPLICABLE", "UNKNOWN"],
+            "description": "FAIL requires a finding of this lane in the domain; PASS requires CONFIRMED evidence"
+          },
+          "basis": {
+            "type": "string",
+            "minLength": 1,
+            "description": "why the domain has this status on the lane's PR heads"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence"
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": ["PASS", "FAIL", "NOT_APPLICABLE"]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "evidence": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
     "cross_pr": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["prs", "relationship", "evidence", "consequence"],
-        "if": {
-          "not": { "required": ["external_prs"] }
-        },
-        "then": {
-          "properties": {
-            "prs": { "minItems": 2 }
+        "allOf": [
+          {
+            "if": {
+              "not": {
+                "anyOf": [{ "required": ["external_prs"] }, { "required": ["external_pr"] }]
+              }
+            },
+            "then": {
+              "properties": {
+                "prs": { "minItems": 2 }
+              }
+            }
+          },
+          {
+            "if": { "required": ["external_pr"] },
+            "then": {
+              "required": ["blocks_readiness"],
+              "not": { "required": ["external_prs"] }
+            }
           }
-        },
+        ],
         "properties": {
           "prs": {
             "type": "array",
@@ -566,10 +639,33 @@
             "items": {
               "type": "integer"
             },
-            "description": "audited PRs in the relationship; at least two unless external_prs names the other side"
+            "description": "audited PRs in the relationship; at least two unless external_prs or external_pr names the other side"
           },
           "external_prs": {
             "$ref": "#/$defs/external_prs"
+          },
+          "external_pr": {
+            "type": "object",
+            "description": "a PR in any repository, outside the frozen set and not bound by the collector, that the audited PR(s) depend on, named by owner/repo#n plus head. It is reported as a dependency and a residual Unknown (U-XPR-EXT-*), never as an audited subject or a cross_pr_evidence_pack relationship.",
+            "additionalProperties": false,
+            "required": ["repository", "number", "head_sha"],
+            "properties": {
+              "repository": {
+                "type": "string",
+                "pattern": "^[^/\\s]+/[^/\\s]+$"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "head_sha": {
+                "$ref": "#/$defs/sha"
+              }
+            }
+          },
+          "blocks_readiness": {
+            "type": "boolean",
+            "description": "with external_pr: true when the audited PR cannot be merge-ready until the external PR's state is known"
           },
           "relationship": {
             "enum": [

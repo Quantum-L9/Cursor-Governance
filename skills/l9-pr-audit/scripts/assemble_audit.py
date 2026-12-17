@@ -300,6 +300,13 @@ def assemble(run: Path) -> dict[str, Any]:
             lanes.append(doc)
     if not lanes:
         raise InputError("no lane outputs in lanes/; run the semantic lanes first")
+    # judgment.schema.json merge_order: a single-PR audit has no merge order, and the validator
+    # requires an empty cross_pr_evidence_pack.merge_order for it.
+    if len(prs) == 1 and judgment["merge_order"]:
+        raise InputError(
+            f"judgment.json merge_order must be empty for a single-PR audit (got {judgment['merge_order']}); "
+            "a PR outside the frozen set is named through external_prs, never merge_order"
+        )
 
     covered = {p["pr"] for lane in lanes for p in lane["prs"]}
     if covered != set(prs):
@@ -999,10 +1006,44 @@ def assemble(run: Path) -> dict[str, Any]:
             u["what"],
             affected,
             u["blocks"],
-            bool(u.get("blocks_readiness")),
+            u["blocks_readiness"],  # required by judgment.schema.json
             u["evidence_needed"],
             external=bind_external(f"judgment unknown {i}", affected, u.get("external_prs") or []),
         )
+    # Lane cross_pr items naming external_pr: a dependency on a PR in any repository that is
+    # neither audited nor bound by the collector (owner/repo#n plus head). It is reported as a
+    # dependency and a residual Unknown on the audited PR(s): never a second audited subject,
+    # never a cross_pr_evidence_pack relationship. Whether it blocks readiness is the lane's
+    # stated judgment; it does not block convergence, because the audit of the frozen set is
+    # complete while the external PR's state stays an Unknown.
+    ext_blocked: dict[int, list[str]] = defaultdict(list)
+    for lane in lanes:
+        for i, r in enumerate(lane["cross_pr"], 1):
+            ext = r.get("external_pr")
+            if not ext:
+                continue
+            stray = sorted(set(r["prs"]) - set(snaps))
+            if stray:
+                raise InputError(
+                    f"lane {lane['lane']} cross_pr item {i} names PRs {stray} outside the frozen set; "
+                    "the PR that is not audited goes in external_pr"
+                )
+            ref = f"{ext['repository']}#{ext['number']}@{ext['head_sha'][:12]}"
+            uid = unknown(
+                f"U-XPR-EXT-{lane['lane']}-{i}",
+                f"Dependency ({r['relationship']}) of PR(s) {sorted(r['prs'])} on external PR {ref}, "
+                f"outside the audited set: {r['evidence']} Consequence: {r['consequence']}",
+                sorted(r["prs"]),
+                f"state of external dependency {ext['repository']}#{ext['number']}",
+                r["blocks_readiness"],
+                f"Observe {ext['repository']}#{ext['number']} at head {ext['head_sha']} and record "
+                "its merge state, or audit it in its own run.",
+                "HUMAN",
+                convergence=False,
+            )
+            if r["blocks_readiness"]:
+                for n in r["prs"]:
+                    ext_blocked[n].append(f"external dependency {ref} unresolved ({uid})")
 
     # ---- verdicts
     verdicts, ready_prs = [], []
@@ -1010,7 +1051,7 @@ def assemble(run: Path) -> dict[str, Any]:
         lp = lane_pr[n]
         mine = [f for f in findings if n in f["affected_prs"]]
         blockers = sorted(f["finding_id"] for f in mine if f["merge_blocking"])
-        unmet = [k for k, ok in ready_pre[n].items() if not ok]
+        unmet = [k for k, ok in ready_pre[n].items() if not ok] + ext_blocked[n]
         vids = val_ids_by_pr[n]
         mandatory = [v for v in vids if "mandatory_validation" in ev[v]["properties_discriminated"]]
         mandatory += [
@@ -1165,6 +1206,8 @@ def assemble(run: Path) -> dict[str, Any]:
             )
     for lane in lanes:
         for i, r in enumerate(lane["cross_pr"], 1):
+            if r.get("external_pr"):  # a residual Unknown (U-XPR-EXT-*), never a relationship
+                continue
             eid = add(
                 evidence(
                     f"E-XPR-{lane['lane']}-{i}",
@@ -1443,14 +1486,85 @@ def assemble(run: Path) -> dict[str, Any]:
         by_domain[CLASS_DOMAIN.get(f["finding_class"], "CHANGE_DISCIPLINE")].add(f["finding_id"])
         if f["finding_class"] in CHANGE_DISCIPLINE_CLASSES:
             by_domain["CHANGE_DISCIPLINE"].add(f["finding_id"])
-    # CHANGE_DISCIPLINE is always assessed: every changed file carries a lane scope disposition
-    # (enforced above), so with no change-discipline finding the domain PASSes.
+    # Lane domain dispositions (lane-findings.schema.json domain_dispositions) adjudicate the
+    # domains no finding touches. A finding in a domain always makes it FAIL. A domain is PASS or
+    # NOT_APPLICABLE only when every frozen PR is covered by a PASS/NOT_APPLICABLE disposition;
+    # any UNKNOWN disposition, or a PR no disposition covers, leaves it UNKNOWN. UNKNOWN is never
+    # promoted. CHANGE_DISCIPLINE is always assessed: every changed file carries a lane scope
+    # disposition (enforced above), so a PR without a CHANGE_DISCIPLINE disposition counts PASS.
+    disp_status: dict[tuple[str, int], list[str]] = defaultdict(list)
+    disp_eids: dict[str, list[str]] = defaultdict(list)
+    disp_basis: dict[str, list[str]] = defaultdict(list)
+    for lane in lanes:
+        lane_prs = [p["pr"] for p in lane["prs"]]
+        lane_head = snaps[lane_prs[0]]["head_sha"]
+        seen_domains: set[str] = set()
+        for disp in lane.get("domain_dispositions", []):
+            d, st = disp["domain"], disp["status"]
+            if d in seen_domains:
+                raise InputError(f"lane {lane['lane']} dispositions domain {d} more than once")
+            seen_domains.add(d)
+            lane_fail = any(
+                CLASS_DOMAIN.get(f["finding_class"], "CHANGE_DISCIPLINE") == d
+                or (d == "CHANGE_DISCIPLINE" and f["finding_class"] in CHANGE_DISCIPLINE_CLASSES)
+                for f in lane["findings"]
+            )
+            if st == "FAIL" and not lane_fail:
+                raise InputError(
+                    f"lane {lane['lane']} dispositions {d} FAIL but records no finding in that domain; "
+                    "a FAIL domain needs the finding that fails it"
+                )
+            if st == "PASS" and not any(e["status"] == "CONFIRMED" for e in disp["evidence"]):
+                raise InputError(
+                    f"lane {lane['lane']} dispositions {d} PASS without CONFIRMED evidence; "
+                    "record the evidence or disposition the domain UNKNOWN"
+                )
+            for i, e in enumerate(disp["evidence"], 1):
+                disp_eids[d].append(
+                    add(
+                        evidence(
+                            f"E-DOM-{lane['lane']}-{d}-{i}",
+                            e["evidence_type"],
+                            repo,
+                            e.get("revision") or lane_head,
+                            e.get("path") or e["locator"][:200],
+                            e["locator"],
+                            f"{st}: {disp['basis']} — {e['fact']}",
+                            [f"audit_domain:{d}"],
+                            state=e["status"],
+                        )
+                    )
+                )
+            disp_basis[d].append(f"{lane['lane']}: {st}: {disp['basis']}")
+            for n in lane_prs:
+                disp_status[(d, n)].append(st)
+
+    def domain_status(d: str) -> str:
+        if by_domain[d]:
+            return "FAIL"
+        per_pr = []
+        for n in prs:
+            sts = set(disp_status.get((d, n), []))
+            if not sts:
+                sts = {"PASS"} if d == "CHANGE_DISCIPLINE" else {"UNKNOWN"}
+            per_pr.append(sts)
+        merged = set().union(*per_pr)
+        if "UNKNOWN" in merged or "FAIL" in merged:  # FAIL without a retained finding stays open
+            return "UNKNOWN"
+        return "PASS" if "PASS" in merged else "NOT_APPLICABLE"
+
+    domain_status_by = {d: domain_status(d) for d in DOMAINS}
     domain_rows = [
         {
             "domain": d,
-            "status": "FAIL" if by_domain[d] else "PASS" if d == "CHANGE_DISCIPLINE" else "UNKNOWN",
-            "evidence_ids": sorted(
-                {f"E-DIFF-{p}" for fid in by_domain[d] for p in fmap[fid]["affected_prs"]}
+            "status": domain_status_by[d],
+            "evidence_ids": list(
+                dict.fromkeys(
+                    sorted(
+                        {f"E-DIFF-{p}" for fid in by_domain[d] for p in fmap[fid]["affected_prs"]}
+                    )
+                    + disp_eids[d]
+                )
             )
             or [f"E-DIFF-{prs[0]}"],
             "finding_ids": sorted(by_domain[d]),
@@ -1515,7 +1629,22 @@ def assemble(run: Path) -> dict[str, Any]:
     # ---- verdict roll-up
     convergence_blocked = any(u["blocks_convergence"] for u in unknowns)
     any_block = any(f["merge_blocking"] for f in findings)
-    combined = "READY" if len(ready_prs) == len(prs) else "NOT_READY" if any_block else "UNKNOWN"
+    # Combined READY is the validator's conjunction, not a count of ready PRs: every PR ready,
+    # COMPLETE coverage (no convergence-blocking Unknown), no readiness-blocking Unknown and
+    # RESOLVED authority. Short of that the combined state is UNKNOWN, never READY.
+    authority_resolved = binding.get("status") == "ADMITTED_AND_CURRENT" and not judgment.get(
+        "authority_conflicts"
+    )
+    combined = (
+        "READY"
+        if len(ready_prs) == len(prs)
+        and not convergence_blocked
+        and authority_resolved
+        and not any(u["blocks_readiness"] for u in unknowns)
+        else "NOT_READY"
+        if any_block
+        else "UNKNOWN"
+    )
     ready_note = f"Ready: {sorted(ready_prs) or 'none'}." if ready_prs else "No PR is ready."
     caught_only = [
         f["finding_id"]
@@ -1799,6 +1928,77 @@ def assemble(run: Path) -> dict[str, Any]:
                         judgment_required=True,
                         judgment_rationale="Per-file scope dispositions found no change-discipline defect.",
                     )
+    # A domain adjudicated NOT_APPLICABLE mirrors NOT_APPLICABLE claims, whose probes are
+    # NOT_APPLICABLE too: there is nothing in the domain to attack.
+    for d in DOMAINS:
+        if domain_status_by[d] != "NOT_APPLICABLE":
+            continue
+        for n in prs:
+            cids = [
+                c
+                for c in audit["claim_validation_matrix"]
+                if c["claim_kind"] == "AUDIT_DOMAIN"
+                and c["subject"] == d
+                and c["pr_numbers"] == [n]
+            ]
+            if not cids:
+                continue
+            add(
+                evidence(
+                    f"E-DOMNA-{d}-{n}",
+                    "DIFF",
+                    repo,
+                    snaps[n]["head_sha"],
+                    f"PR #{n} {d} disposition",
+                    f"lane domain_dispositions {d} for #{n}",
+                    f"Lane dispositions adjudicated {d} NOT_APPLICABLE on {snaps[n]['head_sha'][:12]}: "
+                    + "; ".join(disp_basis[d])[:1500],
+                    [f"falsification:{c['claim_id']}" for c in cids],
+                )
+            )
+            for c in cids:
+                for fid in c["falsification_ids"]:
+                    fals[fid].update(
+                        result="NOT_APPLICABLE",
+                        evidence_ids=[f"E-DOMNA-{d}-{n}"],
+                        judgment_required=True,
+                        judgment_rationale=f"Lane disposition: {d} does not apply to this PR.",
+                    )
+    if receipt_complete:
+        for d in DOMAINS:
+            if d == "CHANGE_DISCIPLINE" or domain_status_by[d] != "PASS":
+                continue
+            for n in prs:
+                cids = [
+                    c
+                    for c in audit["claim_validation_matrix"]
+                    if c["claim_kind"] == "AUDIT_DOMAIN"
+                    and c["subject"] == d
+                    and c["pr_numbers"] == [n]
+                ]
+                if not cids:
+                    continue
+                add(
+                    evidence(
+                        f"E-DOMPASS-{d}-{n}",
+                        "DIFF",
+                        repo,
+                        snaps[n]["head_sha"],
+                        f"PR #{n} {d} disposition",
+                        f"lane domain_dispositions {d} for #{n}",
+                        f"Lane dispositions adjudicated {d} PASS on {snaps[n]['head_sha'][:12]} and no "
+                        "finding in the domain was retained: " + "; ".join(disp_basis[d])[:1500],
+                        [f"falsification:{c['claim_id']}" for c in cids],
+                    )
+                )
+                for c in cids:
+                    for fid in c["falsification_ids"]:
+                        fals[fid].update(
+                            result="SURVIVED",
+                            evidence_ids=[f"E-DOMPASS-{d}-{n}"],
+                            judgment_required=True,
+                            judgment_rationale=f"Lane disposition of {d} attacked the domain and found no defect.",
+                        )
     audit["shared_evidence_index"] = list(ev.values())
 
     obl = [o["obligation_id"] for o in obligations]
