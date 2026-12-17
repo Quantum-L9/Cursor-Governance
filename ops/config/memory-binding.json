@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "description": "Cursor-Governance binding to the canonical memory control plane (l9-graphiti-memory). Release 3.4.8 (tag v3.4.8; official PyPI wheel from publish run 48864958752). Control-plane contract is unchanged (memory-control-plane/v1).",
+  "description": "Cursor-Governance binding to the canonical memory control plane (l9-graphiti-memory). Release 3.4.10 (tag v3.4.10; official PyPI wheel from publish run 49393718144). Control-plane contract is unchanged (memory-control-plane/v1).",
   "distribution": "l9-graphite-memory",
   "import_package": "l9_graphite_memory",
   "console_script": "l9-memory",
@@ -34,7 +34,7 @@
     "kind": "git",
     "repository": "Quantum-L9/l9-graphiti-memory",
     "ref": "e290e8c1e60cdd543b25392b1bc78af541858c65",
-    "ref_note": "Annotated tag v3.4.8 (object 3c4f30633c81c5ef97ffa0301db180c55d7d48ac) peels to 493cd2903fc1567eb93fe136523cde82ffd19245. Pin is that full commit SHA. The official wheel is the PyPI upload from publish run 48864958752, byte-identical to the GitHub release asset. scripts/build_release_artifacts.sh under the recorded SOURCE_DATE_EPOCH is the release recipe. uv build --wheel --build-constraint setuptools==84.2.1 is not the release recipe, so the cross-repo job runs the release recipe and refuses any other bytes."
+    "ref_note": "Annotated tag v3.4.10 (object edc97148eb2fa3f5c0c6d76fa43e32adb035e516) peels to e290e8c1e60cdd543b25392b1bc78af541858c65. Pin is that full commit SHA. The official wheel is the PyPI upload from publish run 49393718144, byte-identical to the GitHub release asset. scripts/build_release_artifacts.sh under the recorded SOURCE_DATE_EPOCH is the release recipe. uv build --wheel --build-constraint setuptools==84.2.1 is not the release recipe, so the cross-repo job runs the release recipe and refuses any other bytes."
   },
   "binding_policy": {
     "production": "exact release artifact locked in uv.lock; runtime_mode=pinned_environment",
@@ -64,17 +64,17 @@
     "default_timeout_seconds": 180
   },
   "release_evidence": {
-    "description": "Exact-head proof of the binding (audit P1-01/P2-02). artifact_sha256 is the official published wheel (PyPI 3.4.8 and publish run 48864958752); sdist_sha256 is the PyPI sdist of the same run. Both match the GitHub release assets. They are reproduced by the release recipe below, not by uv build --wheel. .github/workflows/memory-cross-repo.yml resolves source.ref, runs scripts/build_release_artifacts.sh at source_date_epoch, refuses any other digest, installs that wheel into a clean environment, and runs tests/ops/memory/test_cross_repo_lifecycle.py with L9_MEMORY_CROSS_REPO_REQUIRED=1 (a skip is a failure) and no provider credential in the environment. build_backend_constraint stays the exact setuptools pin in the memory [build-system] requires; the job refuses a checkout whose pin differs. A digest here without that job green on the same Cursor head is a claim, not a proof.",
+    "description": "Exact-head proof of the binding (audit P1-01/P2-02). artifact_sha256 is the official published wheel (PyPI 3.4.10 and publish run 49393718144); sdist_sha256 is the PyPI sdist of the same run. Both match the GitHub release assets. They are reproduced by the release recipe below, not by uv build --wheel. .github/workflows/memory-cross-repo.yml resolves source.ref, runs scripts/build_release_artifacts.sh at source_date_epoch, refuses any other digest, installs that wheel into a clean environment, and runs tests/ops/memory/test_cross_repo_lifecycle.py with L9_MEMORY_CROSS_REPO_REQUIRED=1 (a skip is a failure) and no provider credential in the environment. build_backend_constraint stays the exact setuptools pin in the memory [build-system] requires; the job refuses a checkout whose pin differs. A digest here without that job green on the same Cursor head is a claim, not a proof.",
     "memory_sha": "e290e8c1e60cdd543b25392b1bc78af541858c65",
     "memory_tag": "v3.4.10",
-    "memory_tag_object_sha": "3c4f30633c81c5ef97ffa0301db180c55d7d48ac",
+    "memory_tag_object_sha": "edc97148eb2fa3f5c0c6d76fa43e32adb035e516",
     "package_version": "3.4.10",
-    "artifact": "l9_graphite_memory-3.4.8-py3-none-any.whl",
+    "artifact": "l9_graphite_memory-3.4.10-py3-none-any.whl",
     "artifact_sha256": "158135f5688f0b3a7eea16c2973c39bc75f99931b586f3d8034c1f4290638fcb",
-    "sdist": "l9_graphite_memory-3.4.8.tar.gz",
-    "sdist_sha256": "47fa81f9387d3ebe41f8ee55293fe91a20ebada4a7fbf7f5bd76be8259ff9c3d",
-    "publish_run": 48864958752,
-    "build": "SOURCE_DATE_EPOCH=1784592000 bash scripts/build_release_artifacts.sh <out-dir> at 493cd2903fc1567eb93fe136523cde82ffd19245 (python -m build, then tools/assurance/reproducible_artifacts.py canonicalize). [build-system] requires setuptools==84.2.1.",
+    "sdist": "l9_graphite_memory-3.4.10.tar.gz",
+    "sdist_sha256": "dad98f730d6aef518ed1451b589d7404cd32b2f47b2969b3ee283b0d05a37d2a",
+    "publish_run": 49393718144,
+    "build": "SOURCE_DATE_EPOCH=1784592000 bash scripts/build_release_artifacts.sh <out-dir> at e290e8c1e60cdd543b25392b1bc78af541858c65 (python -m build, then tools/assurance/reproducible_artifacts.py canonicalize). [build-system] requires setuptools==84.2.1.",
     "build_backend_constraint": "setuptools==84.2.1",
     "build_backend_note": "setuptools==84.0.0 is the 2.6.0 fact: it reproduces d493573254cecedafb66ad3e1ccc380841ec8c617e9501adb5d993c989653d15, and setuptools==84.2.1 without the canonicalizer builds 9021eebb... on that source. The 3.0.1 tree pinned setuptools==84.2.1 and the uv build --build-constraint command on 96ed99eb produced e44d3cafafab3723796bb325dd860280c58ab3093fc3df26b4a482c4ddbcf37d, not the admitted digest. The 3.4.0 tree (22935d08) still pins setuptools==84.2.1 and publish.yml still sets SOURCE_DATE_EPOCH=1784592000. The 3.4.5 tree (e2784039) keeps that same setuptools pin and the same SOURCE_DATE_EPOCH. The 3.4.7 tree (f7e3df4f) keeps that same setuptools pin and the same SOURCE_DATE_EPOCH. The 3.4.8 tree (493cd290) keeps that same setuptools pin and the same SOURCE_DATE_EPOCH. The admitted digest is the release recipe, not that uv build.",
     "source_date_epoch": 1784592000,
