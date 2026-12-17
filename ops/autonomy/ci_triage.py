@@ -268,18 +268,23 @@ Fetch = Callable[[str], Any]
 #: - nF escapes: intermediates 0x20-0x2F, then a final byte, e.g. the charset
 #:   designation ``ESC ( B`` that ``tput sgr0`` emits;
 #: - two-byte Fp / Fe / Fs escapes, ESC + 0x30-0x7E (``ESC 7``, ``ESC =``,
-#:   ``ESC c``), and any other single C1 control code point.
+#:   ``ESC c``), and any other single C1 control code point;
+#: - a stray ESC that starts none of the above (``ESC ESC``, ``ESC DEL``, a
+#:   trailing ESC), so it never glues itself to the next token.
 #:
-#: Longer forms are tried first. An unterminated string command, or a malformed
-#: CSI, loses only its introducer and keeps its payload text, since without a
-#: terminator the payload's end cannot be known. Text without an ESC or a C1
-#: control is never changed.
+#: Longer forms are tried first. A job log is one timestamped record per line,
+#: so a string command's payload and terminator must sit on its own record: the
+#: payload never crosses a CR or LF. An unterminated string command, or a
+#: malformed CSI, loses only its introducer and keeps its payload text, since
+#: without a terminator the payload's end cannot be known. Text without an ESC
+#: or a C1 control is never changed.
 _TERMINAL_ESCAPE = re.compile(
     r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
-    r"|(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]*(?:\x07|\x9c|\x1b\\)"
+    r"|(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c\r\n]*(?:\x07|\x9c|\x1b\\)"
     r"|\x1b[ -/]+[0-~]"
     r"|\x1b[0-~]"
     r"|[\x80-\x9f]"
+    r"|\x1b"
 )
 
 
