@@ -100,6 +100,33 @@ def test_episode_still_refuses_with_a_revision_and_triggers() -> None:
     assert "EPISODE_DIGEST_RULE_UNDECLARED" in verdict["reasons"]
 
 
+def test_episode_counts_only_valid_trigger_outputs() -> None:
+    valid = strategic_reconcile.trigger_source(pull(), "Quantum-L9/Cursor-Governance")
+    verdict = strategic_reconcile.episode_refusal(None, [valid, {"not": "a trigger"}, [1, 2]])
+    assert verdict["trigger_sources_accepted"] == 1
+    assert "NO_TRIGGER_SOURCES" not in verdict["reasons"]
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda t: t["trigger_source"].__setitem__("digest", "sha256:" + "0" * 64),
+        lambda t: t["trigger_source"].__setitem__("ref", "pr:Other/repo#1@" + "a" * 40),
+        lambda t: t["trigger_source"].__setitem__("change_ref", "commit:x@" + "b" * 40),
+        lambda t: t["evidence"].__setitem__("merged", False),
+        lambda t: t.pop("evidence"),
+    ],
+)
+def test_episode_does_not_count_a_tampered_or_partial_trigger(mutate: Any) -> None:
+    trigger = json.loads(
+        json.dumps(strategic_reconcile.trigger_source(pull(), "Quantum-L9/Cursor-Governance"))
+    )
+    mutate(trigger)
+    verdict = strategic_reconcile.episode_refusal(None, [trigger])
+    assert verdict["trigger_sources_accepted"] == 0
+    assert "NO_TRIGGER_SOURCES" in verdict["reasons"]
+
+
 def test_episode_schema_still_requires_what_the_refusal_names() -> None:
     """If Foundation declares these sources, this test tells the refusal to change."""
     required = json.loads(PROJECTION.read_text("utf-8"))["payload"]["required"]
