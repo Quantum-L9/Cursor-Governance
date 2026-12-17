@@ -4,8 +4,9 @@ Each test replays a failure met in the 2026-12-17 Quantum-L9/.github 14-PR deep 
 names its defect id (D1..D10) from that run's remediation plan. The fix tests fail on skill
 revision 433293b; the refusal and golden-id tests guard behaviour that must not change. D4
 (evidence by ``proves``) and D7 (judgment unknown shape) are fixed by PRs #2172 and #2173, which
-this work stacks on; their tests here confirm the stack still holds them. The synthetic run directory, helpers and
-constants are those of ``test_audit_pipeline.py``, loaded rather than copied.
+this work stacks on; their tests here confirm the stack still holds them. The synthetic run
+directory, helpers and constants are those of ``test_audit_pipeline.py``, loaded rather than
+copied.
 """
 
 from __future__ import annotations
