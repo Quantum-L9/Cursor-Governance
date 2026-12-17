@@ -13,11 +13,12 @@ Assurance figures are **SHADOW, advisory only**. Nothing was posted to any PR.
 
 | Category | Rows | Dispositions |
 |---|---:|---|
-| operational_underutilized | 5 | 4 ROUTED, 1 MEASURED |
+| operational_underutilized | 2 | 1 ROUTED, 1 MEASURED |
 | connected_unexecuted | 4 | 4 ROUTED |
 | exposed_unconsumed | 60 | 35 ROUTED (one cause per producer), 22 MEASURED (producer-internal only), 3 PARKED (campaign exclusion) |
 | implemented_unreachable | 16 | 4 ROUTED (Founder: operator decisions), 10 MEASURED, 2 PARKED (CEG-KGE-PARK) |
-| UNKNOWN (reason on the row) | 36 | 36 MEASURED |
+| UNKNOWN (reason on the row) | 38 | 35 MEASURED, 3 ROUTED (binding drift, CU-D2) |
+| shadow_calibration (not a capability) | 1 | 1 MEASURED |
 
 The main limit is that consumption is **unobservable for 13 of the 19 repositories**. For the unattached
 public repositories (l9-ci-core, l9-ci-sdk, l9-ci-debt-resolver, l9-ci-debt-intelligence, l9-ci-debt-lsp,
@@ -32,14 +33,21 @@ with add_repo push, so these repositories stay UNKNOWN. That is the recorded sta
 
 | Rank | Capability | Executed by (k) | Eligible, not executing | Existing adoption mechanism | Owner / route |
 |---:|---|---|---|---|---|
-| 1 | Core per-PR test completeness (`l9.tests` evidence) | l9-deploy, l9-state (2) | l9-constellation-topology, l9-meta-injector, l9-repo-template: 116 of 287 receipts say "no declared test roots in Core's .l9/pr-classes.json" | `test_roots` in l9-ci-core `.l9/pr-classes.json` | CI Constellation. **MEASURED**: Core main `0005e7d2` (2026-12-17T00:17Z) already declares test_roots for all five. Every window receipt predates it, so re-measure on new receipts |
-| 2 | Core binding `core-l9-release` (observed) | 0 at the qualified pin | Cognitive.Engine.Graphs: pinned at `89c9bc4e5cea`, qualified `1ca132baa2ec` | automatic pin updating (DR18), observed only | cto_notice, cg-drain-12-16 (relay to Meta-Topology Loop), per CU-D2 |
-| 3 | Core binding `core-l9-release` (observed) | 0 | Enrichment.Inference.Engine: same pin, same target | same | same |
-| 4 | Core binding `core` (observed) | 0 | l9-graphiti-memory: pinned at `db7fc903ddc5` | same | same |
-| 5 | `l9-topology` CLI (l9-constellation-topology v4.4.0) | l9-meta-injector `topology-conformance.yml` job `conformance`, run in window (1) | l9-repo-template `repo-birth-dispatch.yml` job `activate`, which names `l9-topology` but did not run in the window | invoke `l9-topology` after installing the v4.4.0 wheel | CTO NOTICE, Meta-Topology Loop |
+| 1 | SHADOW: Core per-PR test completeness (`l9.tests` evidence, Assurance-derived) | l9-deploy, l9-state (2) | l9-constellation-topology, l9-meta-injector, l9-repo-template: 116 of 287 receipts say "no declared test roots in Core's .l9/pr-classes.json" | `test_roots` in l9-ci-core `.l9/pr-classes.json` | CI Constellation. **MEASURED**: Core main `0005e7d2` (2026-12-17T00:17Z) already declares test_roots for all five. Every window receipt predates it, so re-measure on new receipts |
+| 2 | `l9-topology` CLI (l9-constellation-topology v4.4.0) | l9-meta-injector `topology-conformance.yml` job `conformance`, run in window (1) | l9-repo-template `repo-birth-dispatch.yml` job `activate`, which names `l9-topology` but did not run in the window | invoke `l9-topology` after installing the v4.4.0 wheel | CTO NOTICE, Meta-Topology Loop |
 
-The binding rows come from `tools.l9_bindings plan --json` at l9-ci-core `0005e7d2`
-(`evidence/bindings/*.json`). A `drifted` state means the consumer pin is behind the revision Core main qualified.
+Three Core bindings were observed **drifted**:
+
+| Consumer | Binding | Pinned at | Qualified |
+|---|---|---|---|
+| Cognitive.Engine.Graphs | `core-l9-release` | `89c9bc4e5cea` | `1ca132baa2ec` |
+| Enrichment.Inference.Engine | `core-l9-release` | `89c9bc4e5cea` | `1ca132baa2ec` |
+| l9-graphiti-memory | `core` | `db7fc903ddc5` | `1ca132baa2ec` |
+
+They are UNKNOWN, not operational_underutilized: that category needs an EXECUTED consumer (TASK 6), and none is
+observable for these read-only repositories (Founder decision CU7). They stay routed per CU-D2. The binding rows
+come from `tools.l9_bindings plan --json` at l9-ci-core `0005e7d2` (`evidence/bindings/*.json`). A `drifted` state
+means the consumer pin is behind the revision Core main qualified.
 Per CTO DIRECTIVE CU-D2 (Founder ruling DR18), binding drift is **observe-only**. Pin updating is
 automatic, and Meta-Topology Loop owns every pin-automation gap. Each pin or binding finding is routed
 `cto_notice` to cg-drain-12-16 for relay to Meta-Topology Loop. No pin bump or binding edit is
@@ -127,8 +135,8 @@ Paths below are relative to `tests/campaigns/cu_harvest_12_17/L3/` (CTO DIRECTIV
 
 | File | sha256 |
 |---|---|
-| findings.jsonl (tests/campaigns/cu_harvest_12_17/L3) | `7f3275ba405b82c1f78dcfb19ba41c19164c3868a766497fe4280aff3dbe6c15` |
-| evidence/details.jsonl | `31cd393c3f3242952dae504e7f9305cca8e98f1fb09cad3a87c0ee639980be8d` |
+| findings.jsonl (tests/campaigns/cu_harvest_12_17/L3) | `dacccc933343b57d4dc688052314782300465922de950cea742c540215592368` |
+| evidence/details.jsonl | `5a4a1d1e451d14722ae74a7c07dd21b53af2adfacdc171f211d3667dfee52ec8` |
 | evidence/inventory.json | `42f13fd3008d39ba0839405011e11bc96648c66880922139623bf36870fcca4c` |
 | evidence/consumption.json | `d9f2ea5823cc70d9091b1249bfcabfcff511d015190b1c33f18171b5ce478cca` |
 | evidence/topology.json | `f008b46e982c600470ef375a64a5cf35310a8f5fa15c07d6c30da9a0a838bc33` |

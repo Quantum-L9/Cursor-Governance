@@ -474,9 +474,10 @@ def main() -> int:
                 "adoption_mechanism": PIN_MECHANISM,
                 "owner": OWNER.get(name, repo),
                 "topology_impact": topo(),
-                "source_bound": False,
+                "source_bound": True,  # the "no EXECUTED consumer" test reads the Meta-source-bound census
                 "shadow": False,
-                "evidence": [rel["source"]] + sorted({x["evidence"] for x in b}),
+                "evidence": [rel["source"], "evidence/consumption.json"]
+                + sorted({x["evidence"] for x in b}),
                 "evidence_sha256": {},
                 "disposition": {
                     "ROUTED": route(
@@ -500,7 +501,7 @@ def main() -> int:
                     "capability": f"binding:{item['consumer'].split('/')[1]}:{item['id']}",
                     "kind": "binding-drift",
                     "detail": item,
-                    "category": "operational_underutilized",
+                    "category": "UNKNOWN",
                     "reason": f"behind a qualified producer: {item['detail']}",
                     "consumers": {item["consumer"]: "DRIFTED"},
                     "executed_by": [],
@@ -511,7 +512,7 @@ def main() -> int:
                     "topology_impact": topo(),
                     "source_bound": False,
                     "shadow": False,
-                    "unknown_reason": None,
+                    "unknown_reason": "binding drift observed (pin behind the qualified producer); no EXECUTED consumer is observable for this repository, so it is not operational_underutilized (spec TASK 6 needs k>=1); access: read-only by Founder decision CU7",
                     "evidence": [item["evidence"]],
                     "evidence_sha256": {},
                     "disposition": {
@@ -717,7 +718,7 @@ def main() -> int:
                 "kind": "evidence-completeness",
                 "detail": c,
                 "category": "operational_underutilized",
-                "reason": f"Core per-PR receipts reach result=pass for {', '.join(determinate)} only; {sum(v['no_declared_test_roots'] for v in c.values())} of {sum(v['receipts'] for v in c.values())} receipts say 'no declared test roots in Core's .l9/pr-classes.json', which leaves Assurance L9.CI.TESTS indeterminate (CONTROL_EVIDENCE_ERROR)",
+                "reason": f"SHADOW (advisory, l9-assurance 2.2.0 via l9-harness 2.0.4): Core per-PR receipts reach result=pass for {', '.join(determinate)} only; {sum(v['no_declared_test_roots'] for v in c.values())} of {sum(v['receipts'] for v in c.values())} receipts say 'no declared test roots in Core's .l9/pr-classes.json', which leaves Assurance L9.CI.TESTS indeterminate (CONTROL_EVIDENCE_ERROR)",
                 "consumers": {r: ("EXECUTED" if v["pass"] else "INCOMPLETE") for r, v in c.items()},
                 "executed_by": determinate,
                 "k": len(determinate),
@@ -902,6 +903,9 @@ def project(rows: list[dict], l3: Path) -> list[dict]:
                 "unit": "repositories",
                 "basis": r["reason"],
             }
+        # Acceptance 3: every Assurance-derived figure is labelled shadow.
+        if r.get("shadow") and "metric" in row and not row["metric"]["name"].startswith("SHADOW"):
+            row["metric"]["name"] = f"SHADOW {row['metric']['name']}"
         cause = disp.get("cause") if kind == "ROUTED" else None
         if cause:
             if cause in first_by_cause:
