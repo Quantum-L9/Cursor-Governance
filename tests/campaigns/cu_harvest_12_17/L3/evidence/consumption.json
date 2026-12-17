@@ -11,12 +11,12 @@
   "counts": {
     "l3-uses-join:EXECUTED": 7,
     "l3-uses-join:DECLARED_ONLY": 5,
-    "l3-cli-join:EXECUTED": 14,
-    "meta-classifier:CHECKOUT_ONLY": 7,
-    "meta-classifier:DECLARED_ONLY": 5,
+    "l3-cli-join:EXECUTED": 15,
+    "meta-classifier:CHECKOUT_ONLY": 8,
+    "meta-classifier:DECLARED_ONLY": 4,
     "meta-classifier:EXECUTED": 1,
     "l3-cli-join:DECLARED_ONLY": 14,
-    "l3-cli-join:UNKNOWN": 31,
+    "l3-cli-join:UNKNOWN": 30,
     "l3-uses-join:UNKNOWN": 123,
     "meta-classifier:UNKNOWN": 24
   },
@@ -2007,7 +2007,7 @@
       "self": true,
       "basis": [
         "l9-deploy named at .github/workflows/deploy-dispatch.yml:439",
-        "run 49943733742 job promote-next ran=null"
+        "run 49943733742 job promote-next ran=null; job-scope join unresolved: no API job of that run matched this job"
       ],
       "run": {
         "run_id": "49943733742"
@@ -2570,14 +2570,15 @@
         "path": "cli:l9-deploy",
         "ref": null
       },
-      "class": "UNKNOWN",
+      "class": "EXECUTED",
       "self": false,
       "basis": [
         "l9-deploy named at .github/workflows/deploy-profile.yml:35",
-        "run 49925104534 job validate ran=null"
+        "run 49925104534 job validate ran=true (success)"
       ],
       "run": {
-        "run_id": "49925104534"
+        "run_id": "49925104534",
+        "job_id": "153873741504"
       }
     },
     {
@@ -2679,14 +2680,18 @@
         "repository": "Quantum-L9/l9-deploy",
         "revision": "4ddb811e126e8b1293cfbdb33347629f8e4af3c5"
       },
-      "class": "DECLARED_ONLY",
+      "class": "CHECKOUT_ONLY",
       "revision_status": "known",
       "downstream": null,
       "basis": [
         "workflow.checkout_in_job validate: Quantum-L9/l9-deploy @.github/workflows/deploy-profile.yml:43",
-        "workflow.checkout_in_job_ref validate: Quantum-L9/l9-deploy@4ddb811e126e8b1293cfbdb33347629f8e4af3c5 @.github/workflows/deploy-profile.yml:31"
+        "workflow.checkout_in_job_ref validate: Quantum-L9/l9-deploy@4ddb811e126e8b1293cfbdb33347629f8e4af3c5 @.github/workflows/deploy-profile.yml:31",
+        "run 49925104534 job validate ran (success)"
       ],
-      "run": null
+      "run": {
+        "run_id": "49925104534",
+        "job_id": "153873741504"
+      }
     },
     {
       "method": "meta-classifier",
