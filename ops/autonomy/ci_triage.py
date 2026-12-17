@@ -258,10 +258,15 @@ class TriageError(RuntimeError):
 Fetch = Callable[[str], Any]
 
 
-#: Every terminal escape sequence a job log can carry: CSI (colour, cursor),
-#: OSC (titles, hyperlinks; BEL- or ST-terminated) and the two-byte escapes.
+#: Every terminal escape sequence a job log can carry (ECMA-35 / ECMA-48):
+#: CSI (colour, cursor), OSC (titles, hyperlinks; BEL- or ST-terminated),
+#: nF escapes (one or more intermediate bytes 0x20-0x2F, then a final byte,
+#: e.g. the charset designation ``ESC ( B`` that ``tput sgr0`` emits) and the
+#: two-byte Fp / Fe / Fs escapes (ESC + 0x30-0x7E, e.g. ``ESC 7``, ``ESC =``,
+#: ``ESC c``). CSI and OSC are tried first, so ``ESC [`` / ``ESC ]`` fall to
+#: the two-byte form only when the longer sequence is malformed.
 _TERMINAL_ESCAPE = re.compile(
-    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])"
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]+[0-~]|[0-~])"
 )
 
 

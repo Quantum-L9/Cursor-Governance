@@ -145,6 +145,60 @@ def test_coloured_log_classifies_like_plain_log(fake_gh: Any) -> None:
     assert "\x1b" not in ci_triage.live_fetch(log_path), "escapes are stripped"
 
 
+# Escape families beyond CSI and OSC: two-byte Fp (ESC 0x30-0x3F), Fe
+# (ESC 0x40-0x5F), Fs (ESC 0x60-0x7E), and nF (intermediates 0x20-0x2F, final).
+_OTHER_ESCAPES = {
+    "Fp DECSC": "\x1b7",
+    "Fp DECRC": "\x1b8",
+    "Fp DECKPAM": "\x1b=",
+    "Fp DECKPNM": "\x1b>",
+    "Fe IND": "\x1bD",
+    "Fs RIS": "\x1bc",
+    "nF G0 ASCII (tput sgr0)": "\x1b(B",
+    "nF G1 DEC graphics": "\x1b)0",
+    "nF DECALN": "\x1b#8",
+    "nF two intermediates": "\x1b$(C",
+}
+
+
+@pytest.mark.parametrize("seq", list(_OTHER_ESCAPES.values()), ids=list(_OTHER_ESCAPES))
+def test_strip_removes_two_byte_and_nf_escapes(seq: str) -> None:
+    assert ci_triage.strip_terminal_escapes(f"{seq}E401{seq} on {seq}x.py\n") == "E401 on x.py\n"
+
+
+@pytest.mark.parametrize("seq", list(_OTHER_ESCAPES.values()), ids=list(_OTHER_ESCAPES))
+def test_escape_before_path_keeps_path_and_owner(fake_gh: Any, seq: str) -> None:
+    path = "addons/sale_x/models/order.py"
+    fake_gh(_PLAIN_RUFF_LOG.replace(path, seq + path).replace("Found", seq + "Found"))
+    log_path = f"repos/{REPO}/actions/jobs/{JOB}/logs"
+    plain_fixture = _fixture(_PLAIN_RUFF_LOG)
+    plain = _only_check(plain_fixture)
+    assert plain["owner_hint"] == "this_pr"
+
+    def fetch(p: str) -> Any:
+        if p == log_path:
+            return ci_triage.live_fetch(p)
+        return ci_triage.fixture_fetch(plain_fixture)(p)
+
+    escaped = _only_check(plain_fixture, fetch)
+    for key in ("verdict", "evidence", "failing_paths", "owner_hint"):
+        assert escaped[key] == plain[key], key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[ERROR] a[0] ]x[ [[ ]] (B) #8 =>\n",
+        "2026-12-17T06:00:00.1234567Z ##[group]Run pytest -q\n",
+        "✓ ünïcødé — 日本語 ✗ e\u0301\n",
+        "C:\\path\\to and ~ ^ @ _ ` { | }\n",
+    ],
+    ids=["brackets-and-final-bytes", "timestamp-group", "unicode", "punctuation"],
+)
+def test_text_without_escape_is_unchanged(text: str) -> None:
+    assert ci_triage.strip_terminal_escapes(text) == text
+
+
 def test_non_log_path_argv_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[list[str]] = []
 
