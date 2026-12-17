@@ -153,6 +153,10 @@ def _is_test_path(root: Path, path: Path) -> bool:
         rel = path.relative_to(root)
     except ValueError:
         return False
+    # Same file set as the full scan (_test_files globs *.py): a non-Python
+    # fixture or script under tests/ is not a test and is never parsed as one.
+    if path.suffix != ".py":
+        return False
     name = path.name
     return (
         "tests" in rel.parts

@@ -51,6 +51,39 @@ def test_publication_path_scans_only_changed_tests(tmp_path: Path, monkeypatch) 
     assert v.main(["--root", str(tmp_path)]) == 1
 
 
+def test_publication_path_parses_only_python_like_the_full_scan(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A changed non-Python file under tests/ is not parsed as Python (the full
+    scan globs only *.py); a changed .py test that resolves docs/ still fails."""
+    tests = tmp_path / "tests" / "fixtures"
+    tests.mkdir(parents=True)
+    (tests / "tags.txt").write_text("v1.0.0\nv2.0.0\n", encoding="utf-8")
+    (tests / "collect.sh").write_text("#!/usr/bin/env bash\necho 'it''s\n", encoding="utf-8")
+    (tests / "driver.js").write_text('const x = `a`;\nconsole.log("docs/x");\n', encoding="utf-8")
+    (tests / "test_notes.txt").write_text("not python: (\n", encoding="utf-8")
+    (tests / "test_reads.py").write_text(
+        "from pathlib import Path\n"
+        "ROOT = Path(__file__).resolve().parents[2]\n"
+        'DOC = ROOT / "docs" / "NOTE.md"\n',
+        encoding="utf-8",
+    )
+    changed = tmp_path / "changed.txt"
+    changed.write_text(
+        "tests/fixtures/tags.txt\ntests/fixtures/collect.sh\n"
+        "tests/fixtures/driver.js\ntests/fixtures/test_notes.txt\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("L9_PRECOMMIT_CHANGED_FILE", str(changed))
+    assert v.collect_changed_defects(tmp_path, changed.read_text().split()) == []
+    assert v.main(["--root", str(tmp_path)]) == 0
+    changed.write_text(changed.read_text() + "tests/fixtures/test_reads.py\n", encoding="utf-8")
+    defects = v.collect_changed_defects(tmp_path, changed.read_text().split())
+    assert len(defects) == 1
+    assert defects[0].startswith("tests/fixtures/test_reads.py:")
+    assert v.main(["--root", str(tmp_path)]) == 1
+
+
 def test_publication_path_fails_closed_on_an_empty_changed_list(
     tmp_path: Path, monkeypatch
 ) -> None:
