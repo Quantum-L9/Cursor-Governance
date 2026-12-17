@@ -310,7 +310,7 @@ def main() -> int:
             },
             avoidable_minutes=0.0,
             evidence=[
-                ev(lane, "waste.json", f"/repos/{repo}/dependency_install"),
+                ev(lane, "waste.json", f"/repos/{repo}/dependency_install/run_ids"),
                 ev(lane, "phases.json", f"/repos/{repo}"),
                 raw(repo),
             ],
@@ -333,6 +333,7 @@ def main() -> int:
                 },
                 avoidable_minutes=0.0,
                 evidence=[
+                    ev(lane, "waste.json", f"/repos/{repo}/low_decision_value_run_ids"),
                     ev(lane, "waste.json", f"/repos/{repo}/low_decision_value_candidates"),
                     raw(repo),
                 ],
@@ -357,7 +358,11 @@ def main() -> int:
             repo=f"Quantum-L9/{repo}",
             summary=f"Failed org-ci jobs classified by shipped ci_triage.classify_run: "
             f"{dict(sorted(c.items()))}. Central (upstream:core or Core-owned REPO_TEST_FULL "
-            f"gate_config): {n_central} jobs. L1 cause ids not readable (L1 ledger absent at T0).",
+            f"gate_config): {n_central} jobs. Join to L1 (#2184@b702166f, "
+            "tests/campaigns/cu_harvest_12_17/L1/findings.jsonl): no L1 cause names the Core "
+            "expense "
+            "guard REPO_TEST_FULL refusal; nearest, L1-C04-resolver-omission-misattribution, is a "
+            "different cause (resolver names l9-ci-core for a consumer ImportError).",
             measure={
                 "value": central,
                 "unit": UNIT,
@@ -730,7 +735,7 @@ def write_report(
         "Central = "
         "`upstream:core`, or `gate_config` that `core_owned` attributes to Quantum-L9/l9-ci-core "
         "(REPO_TEST_FULL). "
-        "L1 cause ids were not readable at T0."
+        "Joined to L1 cause ids at #2184@b702166f: none names the REPO_TEST_FULL refusal."
     )
     L.append(
         "- dependency_install: job steps named like setup/install/cache/dependency (regex in "
