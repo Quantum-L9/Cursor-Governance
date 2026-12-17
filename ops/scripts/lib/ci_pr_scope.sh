@@ -31,7 +31,9 @@
 # Exit 2 (UNKNOWN or POLICY_PR_DEEP_FORBIDDEN): a pull_request whose scope
 # cannot be proved, or L9_CI_FULL_SUITE=1 on a pull_request. The caller exits
 # with this status. Never a signal to run --profile ci or the full suite.
-# Exit 1: not a pull_request. A local or push caller may run the non-PR
+# Exit 1: not a pull_request, or Core's whole-suite fail-safe
+# (L9_CORE_TEST_SCOPE=full, set by Core's repository verification on the one
+# `make test` run it escalates to). A local or push caller may run the non-PR
 # profile. Never exits the caller. Run from the repository root.
 
 _l9_ci_scope_full() {
@@ -55,6 +57,13 @@ _l9_ci_path_unsafe() {
 l9_ci_pr_changed_files() {
   local sha parents diff_file path count=0
   local -a kept=()
+  # Core's whole-suite fail-safe (l9-ci-core docs/core-test-scope.md): Core
+  # asked for every test, so the pull request is not narrowed. Only the value
+  # `full` is honoured; anything else is ignored.
+  if [[ "${L9_CORE_TEST_SCOPE:-}" == "full" ]]; then
+    _l9_ci_scope_full "L9_CORE_TEST_SCOPE=full"
+    return 1
+  fi
   if [[ "${L9_CI_FULL_SUITE:-}" == "1" ]]; then
     if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" ]]; then
       printf 'POLICY_PR_DEEP_FORBIDDEN: L9_CI_FULL_SUITE=1\n' >&2

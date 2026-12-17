@@ -1,0 +1,83 @@
+{
+  "class": "measured",
+  "note": "every number below was observed in this run; nothing is modeled",
+  "cold_import": {
+    "what": "fresh interpreter: import numpy, scipy.optimize (OS page cache warm)",
+    "runs": 7,
+    "median_s": 0.30300401999988935,
+    "min_s": 0.2512366670000574,
+    "max_s": 0.9312149170000339,
+    "maxrss_kib_median": 76996
+  },
+  "sizes": [
+    {
+      "n": 12,
+      "reps": 21,
+      "pairs": 19,
+      "variables": 31,
+      "rows": 63,
+      "model_digest": "sha256:354e66d540296edca16fbf6cdc606fdfeae2bb02425f453aaa3a41775188be34",
+      "time_limit_s": 120.0,
+      "setup_s_median": 0.002024985999923956,
+      "solve_s_median": 0.017281856999943557,
+      "validation_s_median": 8.341400007338962e-05,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "nodes": 1,
+      "gap": 0.0,
+      "objective": 19.853518,
+      "checker_objective": 19.853518,
+      "checker_feasible": true,
+      "python_heap_peak_bytes": 88552,
+      "maxrss_kib_after_imports": 78108,
+      "maxrss_kib_peak": 84368
+    },
+    {
+      "n": 50,
+      "reps": 7,
+      "pairs": 97,
+      "variables": 146,
+      "rows": 295,
+      "model_digest": "sha256:a796fc67aadde38181698ee9559b5383b7b1a6f7843ac824166921e90fee078d",
+      "time_limit_s": 120.0,
+      "setup_s_median": 0.006802345999858517,
+      "solve_s_median": 0.05491611900015414,
+      "validation_s_median": 0.0001616600000033941,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "nodes": 1,
+      "gap": 0.0,
+      "objective": 190.887527,
+      "checker_objective": 190.887527,
+      "checker_feasible": true,
+      "python_heap_peak_bytes": 172287,
+      "maxrss_kib_after_imports": 78164,
+      "maxrss_kib_peak": 87200
+    },
+    {
+      "n": 200,
+      "reps": 3,
+      "pairs": 377,
+      "variables": 573,
+      "rows": 1125,
+      "model_digest": "sha256:ae3e8507e54891428733e0f1dda4cb01bb1812fd48221036372503d227fbe738",
+      "time_limit_s": 120.0,
+      "setup_s_median": 0.026123846000018602,
+      "solve_s_median": 0.20281317899980422,
+      "validation_s_median": 0.00029843400011486665,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "nodes": 5,
+      "gap": 0.0,
+      "objective": 549.385887,
+      "checker_objective": 549.385887,
+      "checker_feasible": true,
+      "python_heap_peak_bytes": 623077,
+      "maxrss_kib_after_imports": 78272,
+      "maxrss_kib_peak": 93444
+    }
+  ]
+}

@@ -191,9 +191,11 @@ class GovernanceHandoffHookTest(unittest.TestCase):
         text = out.getvalue().strip()
         return (json.loads(text) if text else None), receipt
 
-    # -- MEM-G12: the governance write is off by default (MEM3, MEM16) -------
-    def test_governance_write_is_off_by_default_and_makes_no_memory_call(self) -> None:
-        self.switch = ""
+    # -- MEMORY_ON_V1 (M-DIR-CG-26): the governance write is on unless the switch is 0 --
+    def test_governance_write_is_off_with_an_explicit_zero_and_makes_no_memory_call(
+        self,
+    ) -> None:
+        self.switch = "0"
         self.bootstrap = {"state": "DEGRADED", "not_ready": {"memory_mcp": "DEGRADED"}}
         self._prefetch()
         self._publish()
@@ -219,8 +221,8 @@ class GovernanceHandoffHookTest(unittest.TestCase):
         self.assertEqual(len(notes), 1)
         self.assertEqual({p.name: p.read_bytes() for p in relay.iterdir()}, before)
 
-    def test_governance_write_runs_as_main_did_with_the_switch_on(self) -> None:
-        self.switch = "1"
+    def test_governance_write_runs_by_default_with_the_switch_empty(self) -> None:
+        self.switch = ""
         self._prefetch()
         self._publish()
         self._write_brief(_brief())

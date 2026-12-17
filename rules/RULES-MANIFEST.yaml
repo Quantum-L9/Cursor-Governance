@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-13T21:58:45Z'
+generated_utc: '2026-12-17T03:53:16Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:659cd8fae3bee0ff2ebdc707438064a74961bc2ebab589f711677fd5c0c30fc7
+source_tree_digest: sha256:664d553e4e4a94f1502b528b5f9c3bc14fd41d12443fd2bc8d3ae4e9795f19cc
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -69,8 +69,8 @@ rules:
   globs: null
   first_heading: Slash Command Recognition
   has_yaml_frontmatter: true
-  line_count: 138
-  content_digest: sha256:67c358660bce0434d2a9bcf8a0139c52ddf7430a7e2a8b938c801b2a1a900e4d
+  line_count: 139
+  content_digest: sha256:708c169c20beaf6cd4926fff4eb7ee5f356ae7623e42e83979f06dbba20e0234
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -91,8 +91,8 @@ rules:
   globs: null
   first_heading: Graphiti Memory (SSOT)
   has_yaml_frontmatter: true
-  line_count: 136
-  content_digest: sha256:4e6c5980c814b4c959bf89db8304e0021b80a3856214f2aeeb1dfa83140b9ad3
+  line_count: 138
+  content_digest: sha256:a84387af61e30b20727e704ec214b2149f35d49fadb24e2a60ce9dc36076e7e3
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1320,8 +1320,8 @@ rules:
   globs: null
   first_heading: Cursor Memory Kernel Enforcement
   has_yaml_frontmatter: true
-  line_count: 257
-  content_digest: sha256:dbbc80deb41819aa955ccafdb22276fa4c24e987905062b0f130f16b9c390783
+  line_count: 259
+  content_digest: sha256:95787c450c775ba320fa86146f8817e294db03e367979a51810b22217cede3fe
   authority: canonical_global
   context_cost: moderate
   deprecated: false

@@ -939,7 +939,8 @@ _MEM_G6_MAIN_ALLOWED: dict[str, frozenset[str]] = {
     "cursor-session-start": frozenset(
         {"resolve", "health", "capabilities", "hydrate", "search", "conflicts"}
     ),
-    "claude-session-start": frozenset({"resolve", "health", "capabilities"}),
+    # MEM-ON (CANONICAL_LAW MEMORY_ON_V1 item 2): SessionStart hydrates a bounded resume.
+    "claude-session-start": frozenset({"resolve", "health", "capabilities", "hydrate", "search"}),
     "manus-session-start": frozenset({"resolve", "health", "capabilities"}),
     "cursor-session-end": frozenset(
         {
