@@ -1,2 +1,0 @@
-# l9-debt-resolver attribute-core-receipt stdout; resolver source 9a45cb6672b28034db46c21006995b523b52f660 (source_bound); receipt run 49935214234
-attribute-core-receipt: no attribution (rule core_receipt_authoritative_omission does not apply)

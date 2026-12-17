@@ -42,9 +42,7 @@
       "conclusion": "failure",
       "verdict": "code",
       "evidence": "Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5, actions/upload-artifact@ea165f8…",
-      "failing_paths": [
-        "tests/security/test_redaction_redos.py"
-      ],
+      "failing_paths": ["tests/security/test_redaction_redos.py"],
       "owner_hint": "this_pr"
     },
     {

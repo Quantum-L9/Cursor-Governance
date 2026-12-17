@@ -36,7 +36,7 @@ No red check at T0 is a Core tool defect. Core Analyze failed on 3 of the 10 red
 
 | Row | Finding | Evidence |
 |---|---|---|
-| `L1-C04-resolver-omission-misattribution` | `core_receipt_authoritative_omission` produced one attribution at T0 (`category: core_tool_defect`, owner `l9-ci-core@26eefb3`). The job log shows a consumer-side ImportError at collection, and the record's own `limitations` field names exactly this case. That is 1 of 1 attributions contradicted. The other three receipts were refused ("no attribution"), which is not a consumer defect. `source_bound: true` (resolver from source at `9a45cb6`; release 0.7.0 predates the rule). | [`evidence/attr-49619495557.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/attr-49619495557.json), [`evidence/receipts/core-analyze-receipt-49619495557.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/receipts/core-analyze-receipt-49619495557.json), [`evidence/triage/Cursor-Governance-2136.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/triage/Cursor-Governance-2136.json) |
+| `L1-C04-resolver-omission-misattribution` | `core_receipt_authoritative_omission` produced one attribution at T0 (`category: core_tool_defect`, owner `l9-ci-core@26eefb3`). The job log shows a consumer-side ImportError at collection, and the record's own `limitations` field names exactly this case. That is 1 of 1 attributions contradicted. The other three receipts were refused ("no attribution"), which is not a consumer defect. `source_bound: true` (resolver from source at `9a45cb6`; release 0.7.0 predates the rule). | [`evidence/attr-49619495557.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/attr-49619495557.json), [`evidence/generated/receipts/core-analyze-receipt-49619495557.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/generated/receipts/core-analyze-receipt-49619495557.json), [`evidence/triage/Cursor-Governance-2136.json`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/triage/Cursor-Governance-2136.json) |
 | `L1-C08-ci-triage-log-unreadable` | `ci_triage.py classify` returns `unknown` for 9 of the 10 red checks, because `gh api …/jobs/{id}/logs` refuses output that contains terminal escape sequences. The logs are readable with `--allow-escape-sequences`, which is how this lane read them. The one non-unknown verdict (l9-deploy #150, `code`) cites a Node.js 20 deprecation warning instead of the gitleaks error. | [`evidence/triage/`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/triage/) |
 
 ## Core receipts
@@ -48,7 +48,7 @@ No red check at T0 is a Core tool defect. Core Analyze failed on 3 of the 10 red
 | 49936969164 | l9-deploy #151 | b791bb2 | fail (command) | 17063321550 | `521d1d8a…c6c` |
 | 49930720881 | l9-deploy #150 | 478fcc4 | pass (the red check is Scanners) | 17060866946 | `4f66d0d0…9ba` |
 
-The full sha256 values are in the ledger rows. Each `l9-core-analyze-receipt.json` is committed under [`evidence/receipts/`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/receipts/). The larger `expected-tests.json` (up to 3.1 MB) is cited by artifact id and zip sha256, not committed.
+The full sha256 values are in the ledger rows. Each `l9-core-analyze-receipt.json` is committed under [`evidence/generated/receipts/`](../../../../tests/campaigns/cu_harvest_12_17/L1/evidence/generated/receipts/). The larger `expected-tests.json` (up to 3.1 MB) is cited by artifact id and zip sha256, not committed.
 
 ## UNKNOWN
 

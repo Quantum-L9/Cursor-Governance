@@ -29,10 +29,7 @@
         "kind": { "enum": ["pr", "run", "capability"] },
         "ref": { "type": "string", "minLength": 1 },
         "sha": {
-          "anyOf": [
-            { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
-            { "const": "UNKNOWN" }
-          ]
+          "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{7,40}$" }, { "const": "UNKNOWN" }]
         }
       }
     },
