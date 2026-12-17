@@ -2,9 +2,10 @@
 
 ## Status
 
-Accepted. Implementation is blocked upstream in `Quantum-L9/l9-ci-core`.
-Until that changes, this repository keeps `policy.auto_merge: false` (see
-Consequences).
+Accepted
+
+Implementation is blocked upstream in `Quantum-L9/l9-ci-core`. Until that
+changes, this repository keeps `policy.auto_merge: false` (see Consequences).
 
 ## Date
 
@@ -37,6 +38,23 @@ The memory pin is fully automatic:
 - The engine merges it only after `memory-cross-repo.yml` passes at that exact
   head, with `requires_proof: true` unchanged.
 - No person merges a memory pin.
+
+## Options Considered
+
+1. **Set `auto_merge: true` on the binding now.** This is the literal order,
+   but the engine's manifest parser rejects it for a contract binding
+   (`model.py:450-455`). The binding would become invalid and the engine would
+   stop proposing pins at all, which leaves the pin less automatic than today.
+   Rejected.
+2. **Record the decision here and change the engine in l9-ci-core.** Core
+   admits `auto_merge` on a contract binding only with `requires_proof` and a
+   passing proof at the live head, and lifts the repository hold for this
+   binding. Cursor-Governance then flips the policy in the same change that
+   turns the engine on. Chosen.
+3. **Re-class the binding from `contract` to `library`.** Libraries
+   auto-merge by default, but a library binding names no proof, so the merge
+   would no longer wait for `memory-cross-repo.yml`. That breaks
+   `requires_proof`, which the order keeps. Rejected.
 
 ## Consequences
 
