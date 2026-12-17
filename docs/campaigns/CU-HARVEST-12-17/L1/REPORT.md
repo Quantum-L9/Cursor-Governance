@@ -60,7 +60,7 @@ The full sha256 values are in the ledger rows. Each `l9-core-analyze-receipt.jso
 ## Method
 
 1. Snapshot (`gh api --method GET`, `per_page=100&page=N`): open PRs, the check runs on each head, failed default-branch runs since 2026-12-03, and each branch tip.
-2. Triage of every red PR: `ops/autonomy/ci_triage.py classify --json` at Cursor-Governance `79e3f9d`. The job logs were then read directly; excerpts are in [`evidence/logs/`](../../../../reports/cu-harvest-12-17/L1/evidence/logs/), each with the full log's sha256 in its header.
+2. Triage of every red PR: `ops/autonomy/ci_triage.py classify --json` at Cursor-Governance `79e3f9d`. The job logs were then read directly (`gh api --allow-escape-sequences …/actions/jobs/{id}/logs`). Each ledger row cites the full log by that API URL and the sha256 of the raw bytes as downloaded at T0; the logs themselves are not committed (they are large raw dumps).
 3. Each Core Analyze receipt artifact was downloaded and hashed, then run through `uv run l9-debt-resolver attribute-core-receipt` at l9-ci-debt-resolver `9a45cb6672b2`.
 4. Superseded runs were excluded. Symptoms were grouped into causes by failing step and error line, because no `core_tool_defect` group key applied.
 5. No issue was filed, no notice was sent, and nothing was changed in any other repository. Every `ROUTED` ref is `proposed`; the CTO fills in the ref (CU4).
