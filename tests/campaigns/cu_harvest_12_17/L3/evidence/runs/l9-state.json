@@ -3,7 +3,7 @@
   "repository": "Quantum-L9/l9-state",
   "branch": "main",
   "window": "2026-12-03..2026-12-17T00:45:26Z",
-  "source": "GitHub REST GET actions/workflows, workflows/{id}/runs, runs/{id}/jobs",
+  "source": "GitHub REST GET actions/workflows, workflows/{id}/runs, runs/{id}/jobs; jobs and steps re-read for the pinned run ids",
   "workflows": [
     {
       "workflow_id": 449172792,
@@ -26,7 +26,57 @@
           "name": "l9-deploy admits State's profile",
           "started_at": "2026-12-16T22:50:35Z",
           "status": "completed",
-          "steps_ran": 8
+          "steps_ran": 8,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T22:50:37Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T22:50:38Z",
+              "conclusion": "success",
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T22:50:39Z",
+              "conclusion": "success",
+              "name": "Check out Quantum-L9/l9-deploy (read-only, pinned)",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T22:51:00Z",
+              "conclusion": "success",
+              "name": "Install State and its test tools",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T22:51:01Z",
+              "conclusion": "success",
+              "name": "Run the l9-deploy validator group (mandatory here)",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-16T22:51:01Z",
+              "conclusion": "success",
+              "name": "Post Check out Quantum-L9/l9-deploy (read-only, pinned)",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-16T22:51:01Z",
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-16T22:51:01Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 11
+            }
+          ]
         }
       ]
     },
@@ -65,7 +115,87 @@
           "name": "compiler-generated conformance (in memory and MongoDB)",
           "started_at": "2026-12-16T22:50:35Z",
           "status": "completed",
-          "steps_ran": 13
+          "steps_ran": 13,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T22:50:37Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T22:50:38Z",
+              "conclusion": "success",
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T22:50:40Z",
+              "conclusion": "success",
+              "name": "Check out Quantum-L9/.github at the locked authority revision (read-only)",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T22:50:46Z",
+              "conclusion": "success",
+              "name": "Install the pinned compiler release, verified against the pin's package digest",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T22:50:50Z",
+              "conclusion": "success",
+              "name": "Realize the declared fixture cases (birth-closure)",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-16T22:51:12Z",
+              "conclusion": "success",
+              "name": "Install State and its test tools",
+              "number": 6
+            },
+            {
+              "completed_at": "2026-12-16T22:51:17Z",
+              "conclusion": "success",
+              "name": "Run the generated conformance suite (in memory)",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-16T22:51:36Z",
+              "conclusion": "success",
+              "name": "Start a scratch MongoDB replica set (CI-only, digest-pinned)",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-16T22:52:07Z",
+              "conclusion": "success",
+              "name": "Run the generated conformance suite (MongoDB)",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-16T22:52:24Z",
+              "conclusion": "success",
+              "name": "Run the MongoDB evidence test files against the replica set",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-16T22:52:25Z",
+              "conclusion": "success",
+              "name": "Post Check out Quantum-L9/.github at the locked authority revision (read-only)",
+              "number": 19
+            },
+            {
+              "completed_at": "2026-12-16T22:52:25Z",
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "number": 20
+            },
+            {
+              "completed_at": "2026-12-16T22:52:25Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 21
+            }
+          ]
         }
       ]
     },
@@ -97,7 +227,45 @@
           "name": "Dependabot",
           "started_at": "2026-12-14T22:15:14Z",
           "status": "completed",
-          "steps_ran": 6
+          "steps_ran": 6,
+          "steps": [
+            {
+              "completed_at": "2026-12-14T22:15:16Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-14T22:15:16Z",
+              "conclusion": "success",
+              "name": "Start background runner disk cleanup",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-14T22:15:16Z",
+              "conclusion": "success",
+              "name": "Create job directory",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-14T22:16:00Z",
+              "conclusion": "success",
+              "name": "Run Dependabot",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-14T22:16:00Z",
+              "conclusion": "success",
+              "name": "Post Run Dependabot",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-14T22:16:00Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 9
+            }
+          ]
         }
       ]
     },
@@ -122,7 +290,45 @@
           "name": "update-pip-graph",
           "started_at": "2026-12-16T13:01:51Z",
           "status": "completed",
-          "steps_ran": 6
+          "steps_ran": 6,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T13:01:54Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T13:01:54Z",
+              "conclusion": "success",
+              "name": "Start background runner disk cleanup",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T13:01:54Z",
+              "conclusion": "success",
+              "name": "Create job directory",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T13:03:00Z",
+              "conclusion": "success",
+              "name": "Run Dependabot",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T13:03:00Z",
+              "conclusion": "success",
+              "name": "Post Run Dependabot",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-16T13:03:00Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 9
+            }
+          ]
         }
       ]
     },
@@ -154,7 +360,69 @@
           "name": "Analyze (actions)",
           "started_at": "2026-12-11T08:14:06Z",
           "status": "completed",
-          "steps_ran": 10
+          "steps_ran": 10,
+          "steps": [
+            {
+              "completed_at": "2026-12-11T08:14:08Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-11T08:14:10Z",
+              "conclusion": "success",
+              "name": "Checkout repository",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-11T08:14:10Z",
+              "conclusion": "success",
+              "name": "Setup proxy for registries",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-11T08:14:23Z",
+              "conclusion": "success",
+              "name": "Initialize CodeQL",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-11T08:14:56Z",
+              "conclusion": "success",
+              "name": "Perform CodeQL Analysis",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-11T08:14:56Z",
+              "conclusion": "success",
+              "name": "Post Perform CodeQL Analysis",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-11T08:14:57Z",
+              "conclusion": "success",
+              "name": "Post Initialize CodeQL",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-11T08:14:58Z",
+              "conclusion": "success",
+              "name": "Post Setup proxy for registries",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-11T08:14:58Z",
+              "conclusion": "success",
+              "name": "Post Checkout repository",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-11T08:14:58Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 11
+            }
+          ]
         },
         {
           "completed_at": "2026-12-11T08:15:24Z",
@@ -163,7 +431,69 @@
           "name": "Analyze (python)",
           "started_at": "2026-12-11T08:14:05Z",
           "status": "completed",
-          "steps_ran": 10
+          "steps_ran": 10,
+          "steps": [
+            {
+              "completed_at": "2026-12-11T08:14:07Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-11T08:14:08Z",
+              "conclusion": "success",
+              "name": "Checkout repository",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-11T08:14:09Z",
+              "conclusion": "success",
+              "name": "Setup proxy for registries",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-11T08:14:23Z",
+              "conclusion": "success",
+              "name": "Initialize CodeQL",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-11T08:15:20Z",
+              "conclusion": "success",
+              "name": "Perform CodeQL Analysis",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-11T08:15:21Z",
+              "conclusion": "success",
+              "name": "Post Perform CodeQL Analysis",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-11T08:15:22Z",
+              "conclusion": "success",
+              "name": "Post Initialize CodeQL",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-11T08:15:22Z",
+              "conclusion": "success",
+              "name": "Post Setup proxy for registries",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-11T08:15:22Z",
+              "conclusion": "success",
+              "name": "Post Checkout repository",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-11T08:15:23Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 11
+            }
+          ]
         }
       ]
     }

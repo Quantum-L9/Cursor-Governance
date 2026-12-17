@@ -13,18 +13,28 @@ Assurance figures are **SHADOW, advisory only**. Nothing was posted to any PR.
 
 | Category | Rows | Dispositions |
 |---|---:|---|
-| operational_underutilized | 2 | 1 ROUTED, 1 MEASURED |
-| connected_unexecuted | 4 | 4 ROUTED |
-| exposed_unconsumed | 59 | 34 ROUTED (one cause per producer), 22 MEASURED (producer-internal only), 3 PARKED (campaign exclusion) |
+| operational_underutilized | 1 | 1 MEASURED |
+| connected_unexecuted | 5 | 5 ROUTED |
+| exposed_unconsumed | 62 | 36 ROUTED (one cause per producer), 23 MEASURED (producer-internal only), 3 PARKED (campaign exclusion) |
 | implemented_unreachable | 16 | 4 ROUTED (Founder: operator decisions), 10 MEASURED, 2 PARKED (CEG-KGE-PARK) |
-| UNKNOWN (reason on the row) | 39 | 36 MEASURED, 3 ROUTED (binding drift, CU-D2) |
+| UNKNOWN (reason on the row) | 36 | 33 MEASURED, 3 ROUTED (binding drift, CU-D2) |
+
+**Correction (CTO REMEDIATE CU-R8).** The CLI join used to count a CLI token anywhere in a job that ran as
+an execution. That included an exclusion flag (`uv sync --no-install-package l9-ci` in l9-deploy
+`deploy-preflight.yml:41`), checkout paths (`.l9-topology-consumer`, `.l9-deploy`), job names, comments,
+`test -x` probes and arguments. It also reported line numbers shifted by stripping comments first. EXECUTED
+now needs the CLI to be the command word of a `run:` step and that step's own outcome in the pinned run
+(success or failure). EXECUTED consumption records fall from 23 to **11** (7 excluding self-use). For the CLI
+join alone they fall from 15 to **3**: l9-state's `l9-semantic-compiler birth-closure`, plus two l9-deploy
+self-uses. The `l9-topology` row is no longer operational_underutilized. Its only execution evidence was
+the checkout path.
 
 The main limit is that consumption is **unobservable for 13 of the 19 repositories**. For the unattached
 public repositories (l9-ci-core, l9-ci-sdk, l9-ci-debt-resolver, l9-ci-debt-intelligence, l9-ci-debt-lsp,
 l9-assurance, l9-harness, l9-conformance, l9-graphiti-memory, l9-semantic-compiler-engine,
 Cognitive.Engine.Graphs, Enrichment.Inference.Engine and l9-pr-repair), `add_repo` read gives git only.
 The REST gateway refuses releases, Actions runs and PRs for them ("not enabled for this session").
-Those repositories are the largest consumers of Core, so 177 of the 231 workflow-derived consumption
+Those repositories are the largest consumers of Core, so 189 of the 227 workflow-derived consumption
 records are UNKNOWN (`evidence/consumption.json` `.counts`). Founder decision CU7 (CTO DIRECTIVE CU-D6) keeps them read-only, final; every affected row records "access: read-only by Founder decision CU7". No repository is attached
 with add_repo push, so these repositories stay UNKNOWN. That is the recorded state, not a workaround.
 
@@ -33,7 +43,8 @@ with add_repo push, so these repositories stay UNKNOWN. That is the recorded sta
 | Rank | Capability | Executed by (k) | Eligible, not executing | Existing adoption mechanism | Owner / route |
 |---:|---|---|---|---|---|
 | 1 | SHADOW: Core per-PR test completeness (`l9.tests` evidence, Assurance-derived) | l9-deploy, l9-state (2) | l9-constellation-topology, l9-meta-injector, l9-repo-template: 116 of 287 receipts say "no declared test roots in Core's .l9/pr-classes.json" | `test_roots` in l9-ci-core `.l9/pr-classes.json` | CI Constellation. **MEASURED**: Core main `0005e7d2` (2026-12-17T00:17Z) already declares test_roots for all five. Every window receipt predates it, so re-measure on new receipts |
-| 2 | `l9-topology` CLI (l9-constellation-topology v4.4.0) | l9-meta-injector `topology-conformance.yml` job `conformance`, run in window (1) | l9-repo-template `repo-birth-dispatch.yml` job `activate`, which names `l9-topology` but did not run in the window | invoke `l9-topology` after installing the v4.4.0 wheel | `cto_notice` to Meta-Topology Loop, ref `CU-N-L3` (CU4: the producer is its area; notice sent by the CTO, CU-A19) |
+
+It is the only row in this category after CU-R8.
 
 Three Core bindings were observed **drifted**:
 
@@ -58,7 +69,12 @@ proposed, and no pin is described as needing manual work.
   - `core-binding-engine` and `core-release-engine` report a pin at `478fcc4256ca`, which is not an ancestor of the qualified `1ca132baa2ec`.
   - `core-settings-apply` reports that Core `.l9/release-plane.yaml` does not list the repo-template caller.
   - All three are pin-automation observations, routed per CU-D2.
-- The `l9-meta-injector` CLI is named in repo-template `repo-birth-dispatch.yml`, but no run happened in the window. It is routed `cto_notice` to Meta-Topology Loop (ref `CU-N-L3`), the peer that owns the producer (CU4).
+- The `l9-meta-injector` and `l9-topology` CLIs are referenced by path in repo-template
+  `repo-birth-dispatch.yml` job `activate`, which did not run in the window. Both are routed `cto_notice` to
+  Meta-Topology Loop, the peer that owns the producers (CU4).
+  - `l9-meta-injector` is unchanged since notice `CU-N-L3`.
+  - `l9-topology` was operational_underutilized when `CU-N-L3` was sent. Its ref is `pending:CU-N-L3-r8` until a
+    correction notice is sent. The same applies to the new `release:l9-constellation-topology` row.
 
 ## Calibration (SHADOW, advisory)
 
@@ -66,7 +82,8 @@ Pipeline per merged PR with a Core analyze receipt (`tools/calibrate.py`):
 
 1. Released SDK 2.4.0 `observation project-tests --mode shadow`.
 2. Released Harness 2.0.4 `l9-harness assurance --executable <l9-assurance 2.2.0> admit|evaluate -- …`, with profile `l9.pull-request` and policy `l9.organization-default`.
-3. Join with the merge outcome and any fix or revert commit that references the PR on main within 72 h.
+3. Join with the merge outcome and any fix or revert commit that references the PR on main between the merge and min(T0, merge + 72 h). The commit query is bounded by `until=T0`, so a re-run reads the same pinned sample (CU-R8).
+   The sample is pinned: the committed PR and receipt lists, and only receipts that existed at T0. `summary.json` is recomputed from `results.jsonl` by `calibrate.py` itself. After the CU-R8 bounds the figures are unchanged, because no follow-up commit fell after T0.
 
 This is the same invocation shape as Core `tools/nightly_shadow.py`.
 
@@ -82,7 +99,7 @@ This is the same invocation shape as Core `tools/nightly_shadow.py`.
   - Abstention: 205/252 = **0.813**.
 - **Limitations**:
   1. The control never says "fail", so agreement only measures the precision of "pass".
-  2. 159 of 252 follow-up windows had not closed by T0.
+  2. 159 of 252 follow-up windows had not closed by T0; those are scored only up to T0, never past it.
   3. "Fix or revert" is a commit-message match (`revert` or a leading `fix` plus `#<n>`). It can miss unreferenced fixes and can count a fix that only mentions the PR.
   4. The configuration digest is sha256 of Core `org-ci.yml` at `0005e7d2`, not at each receipt's own `core_sha`.
   5. The subject is the revision Core tested: the PR merge-preview commit, never the PR head.
@@ -111,7 +128,7 @@ unexpired main-branch artifact, and compiling one is a non-goal.
   - `cd1.js` itself is fixed to its Core `2a461f9a` fixture, so the same join is driven per consumer.
   - Two labelled L3 joins extend it:
     - `l3-uses-join`: a `uses:` of a Quantum-L9 workflow or action inside a job that ran counts as EXECUTED.
-    - `l3-cli-join`: a released CLI named in a job that ran counts as EXECUTED. This is a text heuristic.
+    - `l3-cli-join`: a released CLI is EXECUTED only when it is the command word of a `run:` step (wrappers `uv run`, `npx`, `exec` and the like unwrapped) and that step concluded success or failure in the pinned run. A skipped step, or a job that did not run, is DECLARED_ONLY. An unmatched step is UNKNOWN. A path to the CLI handed to another program (`--assurance "${BIN}/l9-assurance"`) is an indirect reference, UNKNOWN. A `--help`/`--version` probe or a bare-word argument (`--no-install-package l9-ci`) is not an invocation. Lines are raw source lines. Step outcomes come from the same pinned run ids, re-read with their steps (`collect_runs.sh` pinned mode), and a step finished after T0 counts as not final.
   - A checkout alone is never EXECUTED.
   - Meta PR #233 is not in local history, so its contribution is UNKNOWN.
   - Resolver-derived rows read l9-ci-debt-resolver main `9a45cb6`, not tag v0.7.0 `afea28b`, and are source_bound.
@@ -123,9 +140,9 @@ unexpired main-branch artifact, and compiling one is a non-goal.
 |---|---:|
 | CI Constellation integration (this CTO, per CU5) | 21 |
 | cg-drain-12-16 (relay to Meta-Topology Loop), `cto_notice`: every pin/binding finding (CU-D2) | 6 |
-| Meta-Topology Loop (peer), `cto_notice`, ref `CU-N-L3` (notice sent by the CTO, CU-A19) | 6 |
+| Meta-Topology Loop (peer), `cto_notice`: ref `CU-N-L3` for 5 rows unchanged since that notice, `pending:CU-N-L3-r8` for 2 rows a correction notice must carry | 7 |
 | Founder (strategic: CEG l9-harness / l9-assurance adoption, GDPR erasure, match-intelligence activation) | 4 |
-| issue: l9-deploy (3), l9-graphiti-memory (3), Enrichment.Inference.Engine (2), Cognitive.Engine.Graphs (1) | 9 |
+| issue: l9-deploy (4), l9-graphiti-memory (3), Enrichment.Inference.Engine (2), Cognitive.Engine.Graphs (1) | 10 |
 
 Grouping rows by `disposition.ROUTED.cause` gives one issue per upstream cause. The CU4 ownership map is
 L3's reading of the brief's peer list (`tools/build_findings.py` `OWNER`); the CTO confirms it.
@@ -136,13 +153,13 @@ Paths below are relative to `tests/campaigns/cu_harvest_12_17/L3/` (CTO DIRECTIV
 
 | File | sha256 |
 |---|---|
-| findings.jsonl (tests/campaigns/cu_harvest_12_17/L3) | `41a2f8b3d6fe712780ef97e706b8ea7cce1570d1acbb8d79721c4b3a655da893` |
-| evidence/details.jsonl | `91e1280ec39febe198ac220eb0617b03f914750bc25e77e566a9239ab96fbf64` |
+| findings.jsonl (tests/campaigns/cu_harvest_12_17/L3) | `dbeb5194fa46bd534118911a7eec89422dc95df671df9cc1909500d5a329f2e3` |
+| evidence/details.jsonl | `2c3bb59e8fee5dae768ba9fcb93e5554191cf61284ab52d3e27e8beba6557706` |
 | evidence/inventory.json | `42f13fd3008d39ba0839405011e11bc96648c66880922139623bf36870fcca4c` |
-| evidence/consumption.json | `430338466736e79c55ec63a55e084709344a149d2523ce417217ca0abf6b3963` |
+| evidence/consumption.json | `f02834bc3d7a9fdbc444d34d6b8025978580944b6816974973d2df407b3a2b1d` |
 | evidence/topology.json | `f008b46e982c600470ef375a64a5cf35310a8f5fa15c07d6c30da9a0a838bc33` |
-| evidence/calibration/results.jsonl | `bc83b87b9501313cc2498c9dcfbea71d970bbe080d5198fda4bcdb9d13c138c1` |
-| evidence/calibration/summary.json | `41975fc80dd23843330d6cca8f07724eb3726cdafc63d1cb259dc5cdb274976c` |
+| evidence/calibration/results.jsonl | `9d78195d946a415212fc5f5bea33334505e18c42ed84bcfdc1e5d1f792b386ce` |
+| evidence/calibration/summary.json | `60bb65972ed36498ab6d95b4c07ceab8d06df2dc00b24974c7620697a2527558` |
 | evidence/calibration/receipt_completeness.json | `3645c6bebf429d2c9916680e09eec8642fdf65f697ad2e9ae5bd212c84765e7f` |
 
 Raw receipt artifacts are not committed. Each is cited by artifact id, run id and receipt sha256 in `results.jsonl`.

@@ -11,12 +11,12 @@
   "counts": {
     "l3-uses-join:EXECUTED": 7,
     "l3-uses-join:DECLARED_ONLY": 5,
-    "l3-cli-join:EXECUTED": 15,
+    "l3-cli-join:UNKNOWN": 42,
     "meta-classifier:CHECKOUT_ONLY": 8,
     "meta-classifier:DECLARED_ONLY": 4,
     "meta-classifier:EXECUTED": 1,
-    "l3-cli-join:DECLARED_ONLY": 14,
-    "l3-cli-join:UNKNOWN": 30,
+    "l3-cli-join:DECLARED_ONLY": 10,
+    "l3-cli-join:EXECUTED": 3,
     "l3-uses-join:UNKNOWN": 123,
     "meta-classifier:UNKNOWN": 24
   },
@@ -1667,30 +1667,6 @@
       "method": "l3-cli-join",
       "consumer": {
         "repository": "Quantum-L9/Cursor-Governance",
-        "revision": "7f4b615c9acebe478190fef42877d80593c28675",
-        "workflow": ".github/workflows/l9-projection-bundle-trusted-replay.yml",
-        "scope": "replay"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-semantic-compiler-engine",
-        "path": "cli:l9-semantic-compiler",
-        "ref": null
-      },
-      "class": "EXECUTED",
-      "self": false,
-      "basis": [
-        "l9-semantic-compiler named at .github/workflows/l9-projection-bundle-trusted-replay.yml:278",
-        "run 49848691352 job replay ran=true (success)"
-      ],
-      "run": {
-        "run_id": "49848691352",
-        "job_id": "153601667473"
-      }
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/Cursor-Governance",
         "revision": "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804",
         "workflow": ".github/workflows/memory-cross-repo.yml",
         "scope": "proof"
@@ -1700,11 +1676,11 @@
         "path": "cli:l9-memory",
         "ref": null
       },
-      "class": "EXECUTED",
+      "class": "UNKNOWN",
       "self": false,
       "basis": [
-        "l9-memory named at .github/workflows/memory-cross-repo.yml:244",
-        "run 49851643458 job proof ran=true (success)"
+        "indirect: a path to l9-memory is an argument at .github/workflows/memory-cross-repo.yml:257 (step \"Install the pinned wheel into a clean environment\")",
+        "run 49851643458 job proof ran=true; step \"Install the pinned wheel into a clean environment\" conclusion=success; indirect: the CLI path is an argument, so whether it executed is not establishable"
       ],
       "run": {
         "run_id": "49851643458",
@@ -1895,50 +1871,8 @@
       "class": "DECLARED_ONLY",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/backup-verify.yml:70",
+        "l9-deploy is the command word at .github/workflows/backup-verify.yml:71 (step \"Verify the target's backup\")",
         "no run of .github/workflows/backup-verify.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
-      ],
-      "run": null
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-deploy",
-        "revision": "04cf3d8caac6a108c909078d6625bacecf939a7f",
-        "workflow": ".github/workflows/backup.yml",
-        "scope": "authorize"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-ci-sdk",
-        "path": "cli:l9-ci",
-        "ref": null
-      },
-      "class": "DECLARED_ONLY",
-      "self": false,
-      "basis": [
-        "l9-ci named at .github/workflows/backup.yml:111",
-        "no run of .github/workflows/backup.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
-      ],
-      "run": null
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-deploy",
-        "revision": "04cf3d8caac6a108c909078d6625bacecf939a7f",
-        "workflow": ".github/workflows/backup.yml",
-        "scope": "backup"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-ci-sdk",
-        "path": "cli:l9-ci",
-        "ref": null
-      },
-      "class": "DECLARED_ONLY",
-      "self": false,
-      "basis": [
-        "l9-ci named at .github/workflows/backup.yml:142",
-        "no run of .github/workflows/backup.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
       ],
       "run": null
     },
@@ -1958,8 +1892,8 @@
       "class": "EXECUTED",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/deploy-dispatch.yml:197",
-        "run 49943733742 job authorize-auto ran=true (success)"
+        "l9-deploy is the command word at .github/workflows/deploy-dispatch.yml:197 (step \"Issue or refuse the qualified approval\")",
+        "run 49943733742 job authorize-auto ran=true; step \"Issue or refuse the qualified approval\" conclusion=success"
       ],
       "run": {
         "run_id": "49943733742",
@@ -1979,11 +1913,11 @@
         "path": "cli:l9-deploy",
         "ref": null
       },
-      "class": "EXECUTED",
+      "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/deploy-dispatch.yml:326",
-        "run 49943733742 job deploy ran=true"
+        "l9-deploy is the command word at .github/workflows/deploy-dispatch.yml:373 (step \"Execute exact approved plan\")",
+        "run 49943733742 job deploy ran=true; step \"Execute exact approved plan\" conclusion=null"
       ],
       "run": {
         "run_id": "49943733742",
@@ -2006,59 +1940,11 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/deploy-dispatch.yml:439",
-        "run 49943733742 job promote-next ran=null; job-scope join unresolved: no API job of that run matched this job"
+        "l9-deploy is the command word at .github/workflows/deploy-dispatch.yml:439 (step \"Decide whether this deploy starts a promotion\")",
+        "run 49943733742 job promote-next: job-scope join unresolved: no API job of that run matched this job"
       ],
       "run": {
         "run_id": "49943733742"
-      }
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-deploy",
-        "revision": "fcaf97f08f619a5e09f66d11b3ecebf68717d0f7",
-        "workflow": ".github/workflows/deploy-preflight.yml",
-        "scope": "preflight"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-ci-sdk",
-        "path": "cli:l9-ci",
-        "ref": null
-      },
-      "class": "EXECUTED",
-      "self": false,
-      "basis": [
-        "l9-ci named at .github/workflows/deploy-preflight.yml:39",
-        "run 49483474917 job preflight ran=true (failure)"
-      ],
-      "run": {
-        "run_id": "49483474917",
-        "job_id": "152332486037"
-      }
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-deploy",
-        "revision": "5735362b63ed761b06a3f2a3a9cc2c8a4682f823",
-        "workflow": ".github/workflows/drift-detect.yml",
-        "scope": "plan"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-deploy",
-        "path": "cli:l9-deploy",
-        "ref": null
-      },
-      "class": "EXECUTED",
-      "self": true,
-      "basis": [
-        "l9-deploy named at .github/workflows/drift-detect.yml:52",
-        "run 49717468090 job plan ran=true (failure)"
-      ],
-      "run": {
-        "run_id": "49717468090",
-        "job_id": "153152607491"
       }
     },
     {
@@ -2077,7 +1963,7 @@
       "class": "DECLARED_ONLY",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/first-deploy-recovery.yml:116",
+        "l9-deploy is the command word at .github/workflows/first-deploy-recovery.yml:119 (step \"Dry run\")",
         "no run of .github/workflows/first-deploy-recovery.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
       ],
       "run": null
@@ -2098,7 +1984,7 @@
       "class": "DECLARED_ONLY",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/first-deploy-recovery.yml:214",
+        "l9-deploy is the command word at .github/workflows/first-deploy-recovery.yml:215 (step \"Execute the approved recovery action\")",
         "no run of .github/workflows/first-deploy-recovery.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
       ],
       "run": null
@@ -2167,7 +2053,28 @@
       "class": "DECLARED_ONLY",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/promote.yml:91",
+        "l9-deploy is the command word at .github/workflows/promote.yml:94 (step \"Resolve the source receipt from its ledger\")",
+        "no run of .github/workflows/promote.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-deploy",
+        "revision": "04cf3d8caac6a108c909078d6625bacecf939a7f",
+        "workflow": ".github/workflows/promote.yml",
+        "scope": "qualify-promotion"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-deploy",
+        "path": "cli:l9-deploy",
+        "ref": null
+      },
+      "class": "DECLARED_ONLY",
+      "self": true,
+      "basis": [
+        "l9-deploy is the command word at .github/workflows/promote.yml:122 (step \"Run set -euo pipefail\")",
         "no run of .github/workflows/promote.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
       ],
       "run": null
@@ -2188,7 +2095,7 @@
       "class": "DECLARED_ONLY",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/promote.yml:168",
+        "l9-deploy is the command word at .github/workflows/promote.yml:174 (step \"Resolve the source receipt from its ledger\")",
         "no run of .github/workflows/promote.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
       ],
       "run": null
@@ -2209,106 +2116,10 @@
       "class": "DECLARED_ONLY",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/promote.yml:229",
+        "l9-deploy is the command word at .github/workflows/promote.yml:233 (step \"Resolve the source receipt from its ledger\")",
         "no run of .github/workflows/promote.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
       ],
       "run": null
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-deploy",
-        "revision": "e499ba74f949b347f2bc7f257986eb940bc4b526",
-        "workflow": ".github/workflows/provision-apply.yml",
-        "scope": "qualify"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-deploy",
-        "path": "cli:l9-deploy",
-        "ref": null
-      },
-      "class": "EXECUTED",
-      "self": true,
-      "basis": [
-        "l9-deploy named at .github/workflows/provision-apply.yml:98",
-        "run 49848612510 job qualify ran=true (success)"
-      ],
-      "run": {
-        "run_id": "49848612510",
-        "job_id": "153601394567"
-      }
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-deploy",
-        "revision": "e499ba74f949b347f2bc7f257986eb940bc4b526",
-        "workflow": ".github/workflows/provision-apply.yml",
-        "scope": "apply"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-deploy",
-        "path": "cli:l9-deploy",
-        "ref": null
-      },
-      "class": "EXECUTED",
-      "self": true,
-      "basis": [
-        "l9-deploy named at .github/workflows/provision-apply.yml:244",
-        "run 49848612510 job apply ran=true (failure)"
-      ],
-      "run": {
-        "run_id": "49848612510",
-        "job_id": "153601848389"
-      }
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-deploy",
-        "revision": "e499ba74f949b347f2bc7f257986eb940bc4b526",
-        "workflow": ".github/workflows/provision-plan.yml",
-        "scope": "plan"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-deploy",
-        "path": "cli:l9-deploy",
-        "ref": null
-      },
-      "class": "DECLARED_ONLY",
-      "self": true,
-      "basis": [
-        "l9-deploy named at .github/workflows/provision-plan.yml:60",
-        "run 49848452766 job plan ran=false (skipped)"
-      ],
-      "run": {
-        "run_id": "49848452766",
-        "job_id": "153600802044"
-      }
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-deploy",
-        "revision": "e499ba74f949b347f2bc7f257986eb940bc4b526",
-        "workflow": ".github/workflows/provision-plan.yml",
-        "scope": "auto-plan"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-deploy",
-        "path": "cli:l9-deploy",
-        "ref": null
-      },
-      "class": "EXECUTED",
-      "self": true,
-      "basis": [
-        "l9-deploy named at .github/workflows/provision-plan.yml:113",
-        "run 49848452766 job auto-plan ran=true (failure)"
-      ],
-      "run": {
-        "run_id": "49848452766",
-        "job_id": "153600797915"
-      }
     },
     {
       "method": "l3-cli-join",
@@ -2326,7 +2137,7 @@
       "class": "DECLARED_ONLY",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/rollback.yml:101",
+        "l9-deploy is the command word at .github/workflows/rollback.yml:104 (step \"Roll back to the previous sealed release\")",
         "no run of .github/workflows/rollback.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
       ],
       "run": null
@@ -2347,8 +2158,8 @@
       "class": "EXECUTED",
       "self": true,
       "basis": [
-        "l9-deploy named at .github/workflows/source-ancestry-dry-run.yml:69",
-        "run 49861453221 job dry-run ran=true (success)"
+        "l9-deploy is the command word at .github/workflows/source-ancestry-dry-run.yml:72 (step \"Judge the source_ancestry condition\")",
+        "run 49861453221 job dry-run ran=true; step \"Judge the source_ancestry condition\" conclusion=success"
       ],
       "run": {
         "run_id": "49861453221",
@@ -2368,11 +2179,11 @@
         "path": "cli:l9-meta-injector",
         "ref": null
       },
-      "class": "EXECUTED",
+      "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-meta-injector named at .github/workflows/ci.yml:139",
-        "run 49943932706 job consumer-action ran=true (success)"
+        "indirect: a path to l9-meta-injector is an argument at .github/workflows/ci.yml:139 (step \"Generate the consumer target repository\")",
+        "run 49943932706 job consumer-action ran=true; step \"Generate the consumer target repository\" conclusion=success; indirect: the CLI path is an argument, so whether it executed is not establishable"
       ],
       "run": {
         "run_id": "49943932706",
@@ -2384,27 +2195,6 @@
       "consumer": {
         "repository": "Quantum-L9/l9-meta-injector",
         "revision": "83190ea98b5357d871e2b8e5a7b60cebc5f5daa5",
-        "workflow": ".github/workflows/l9-llm-selftest.yml",
-        "scope": "llm-selftest"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-meta-injector",
-        "path": "cli:l9-meta-injector",
-        "ref": null
-      },
-      "class": "DECLARED_ONLY",
-      "self": true,
-      "basis": [
-        "l9-meta-injector named at .github/workflows/l9-llm-selftest.yml:27",
-        "no run of .github/workflows/l9-llm-selftest.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
-      ],
-      "run": null
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-meta-injector",
-        "revision": "83190ea98b5357d871e2b8e5a7b60cebc5f5daa5",
         "workflow": ".github/workflows/topology-conformance.yml",
         "scope": "conformance"
       },
@@ -2413,35 +2203,11 @@
         "path": "cli:l9-meta-injector",
         "ref": null
       },
-      "class": "EXECUTED",
+      "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-meta-injector named at .github/workflows/topology-conformance.yml:48",
-        "run 49943932775 job conformance ran=true (success)"
-      ],
-      "run": {
-        "run_id": "49943932775",
-        "job_id": "153938741766"
-      }
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-meta-injector",
-        "revision": "83190ea98b5357d871e2b8e5a7b60cebc5f5daa5",
-        "workflow": ".github/workflows/topology-conformance.yml",
-        "scope": "conformance"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-constellation-topology",
-        "path": "cli:l9-topology",
-        "ref": null
-      },
-      "class": "EXECUTED",
-      "self": false,
-      "basis": [
-        "l9-topology named at .github/workflows/topology-conformance.yml:108",
-        "run 49943932775 job conformance ran=true (success)"
+        "indirect: a path to l9-meta-injector is an argument at .github/workflows/topology-conformance.yml:58 (step \"Require the cross-repository read token\")",
+        "run 49943932775 job conformance ran=true; step \"Require the cross-repository read token\" conclusion=success; indirect: the CLI path is an argument, so whether it executed is not establishable"
       ],
       "run": {
         "run_id": "49943932775",
@@ -2472,27 +2238,6 @@
         "run_id": "49943932775",
         "job_id": "153938741766"
       }
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-constellation-topology",
-        "revision": "cf7b32686ee9d7ff7456cd6e2c92434b7df9b49d",
-        "workflow": ".github/workflows/l9-pr-validate.yml",
-        "scope": "validate"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-constellation-topology",
-        "path": "cli:l9-topology",
-        "ref": null
-      },
-      "class": "DECLARED_ONLY",
-      "self": true,
-      "basis": [
-        "l9-topology named at .github/workflows/l9-pr-validate.yml:101",
-        "no run of .github/workflows/l9-pr-validate.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
-      ],
-      "run": null
     },
     {
       "method": "meta-classifier",
@@ -2556,30 +2301,6 @@
         "workflow.checkout_executed publish: Quantum-L9/l9-constellation-topology via working-directory @.github/workflows/compile.yml:307"
       ],
       "run": null
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-state",
-        "revision": "fdc4537159b93295fa10ea44b6269e4bba9e83f4",
-        "workflow": ".github/workflows/deploy-profile.yml",
-        "scope": "validate"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-deploy",
-        "path": "cli:l9-deploy",
-        "ref": null
-      },
-      "class": "EXECUTED",
-      "self": false,
-      "basis": [
-        "l9-deploy named at .github/workflows/deploy-profile.yml:35",
-        "run 49925104534 job validate ran=true (success)"
-      ],
-      "run": {
-        "run_id": "49925104534",
-        "job_id": "153873741504"
-      }
     },
     {
       "method": "l3-uses-join",
@@ -2660,8 +2381,8 @@
       "class": "EXECUTED",
       "self": false,
       "basis": [
-        "l9-semantic-compiler named at .github/workflows/state-conformance.yml:94",
-        "run 49925104492 job conformance ran=true (success)"
+        "l9-semantic-compiler is the command word at .github/workflows/state-conformance.yml:105 (step \"Realize the declared fixture cases (birth-closure)\")",
+        "run 49925104492 job conformance ran=true; step \"Realize the declared fixture cases (birth-closure)\" conclusion=success"
       ],
       "run": {
         "run_id": "49925104492",
@@ -2782,7 +2503,7 @@
       "class": "DECLARED_ONLY",
       "self": false,
       "basis": [
-        "l9-meta-injector named at .github/workflows/repo-birth-dispatch.yml:1142",
+        "indirect: a path to l9-meta-injector is an argument at .github/workflows/repo-birth-dispatch.yml:1155 (step \"Build the pinned meta-injector and topology compiler\")",
         "no run of .github/workflows/repo-birth-dispatch.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
       ],
       "run": null
@@ -2803,7 +2524,7 @@
       "class": "DECLARED_ONLY",
       "self": false,
       "basis": [
-        "l9-topology named at .github/workflows/repo-birth-dispatch.yml:1154",
+        "indirect: a path to l9-topology is an argument at .github/workflows/repo-birth-dispatch.yml:1168 (step \"Build the pinned meta-injector and topology compiler\")",
         "no run of .github/workflows/repo-birth-dispatch.yml on main in window 2026-12-03..2026-12-17T00:45:26Z"
       ],
       "run": null
@@ -3387,14 +3108,14 @@
         "scope": "shadow"
       },
       "consumed": {
-        "repository": "Quantum-L9/l9-ci-sdk",
-        "path": "cli:l9-ci",
+        "repository": "Quantum-L9/l9-assurance",
+        "path": "cli:l9-assurance",
         "ref": null
       },
       "class": "UNKNOWN",
       "self": false,
       "basis": [
-        "l9-ci named at .github/workflows/nightly-full-suite.yml:431",
+        "indirect: a path to l9-assurance is an argument at .github/workflows/nightly-full-suite.yml:425 (step \"Install the pinned evaluator and Harness\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -3415,7 +3136,7 @@
       "class": "UNKNOWN",
       "self": false,
       "basis": [
-        "l9-assurance named at .github/workflows/nightly-full-suite.yml:394",
+        "indirect: a path to l9-assurance is an argument at .github/workflows/nightly-full-suite.yml:464 (step \"Evaluate in shadow (never the suite verdict)\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -3436,7 +3157,28 @@
       "class": "UNKNOWN",
       "self": false,
       "basis": [
-        "l9-harness named at .github/workflows/nightly-full-suite.yml:401",
+        "indirect: a path to l9-harness is an argument at .github/workflows/nightly-full-suite.yml:427 (step \"Install the pinned evaluator and Harness\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-core",
+        "revision": "0005e7d2f361622bc84fbe29370d6ebf63751c89",
+        "workflow": ".github/workflows/nightly-full-suite.yml",
+        "scope": "shadow"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-harness",
+        "path": "cli:l9-harness",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": false,
+      "basis": [
+        "indirect: a path to l9-harness is an argument at .github/workflows/nightly-full-suite.yml:464 (step \"Evaluate in shadow (never the suite verdict)\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -3457,7 +3199,28 @@
       "class": "UNKNOWN",
       "self": false,
       "basis": [
-        "l9-assurance named at .github/workflows/nightly-sink.yml:2522",
+        "indirect: a path to l9-assurance is an argument at .github/workflows/nightly-sink.yml:2555 (step \"Install the pinned evaluator and Harness\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-core",
+        "revision": "0005e7d2f361622bc84fbe29370d6ebf63751c89",
+        "workflow": ".github/workflows/nightly-sink.yml",
+        "scope": "shadow"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-assurance",
+        "path": "cli:l9-assurance",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": false,
+      "basis": [
+        "indirect: a path to l9-assurance is an argument at .github/workflows/nightly-sink.yml:2575 (step \"Evaluate in shadow (never the sink verdict)\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -3478,7 +3241,28 @@
       "class": "UNKNOWN",
       "self": false,
       "basis": [
-        "l9-harness named at .github/workflows/nightly-sink.yml:2529",
+        "indirect: a path to l9-harness is an argument at .github/workflows/nightly-sink.yml:2557 (step \"Install the pinned evaluator and Harness\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-core",
+        "revision": "0005e7d2f361622bc84fbe29370d6ebf63751c89",
+        "workflow": ".github/workflows/nightly-sink.yml",
+        "scope": "shadow"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-harness",
+        "path": "cli:l9-harness",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": false,
+      "basis": [
+        "indirect: a path to l9-harness is an argument at .github/workflows/nightly-sink.yml:2575 (step \"Evaluate in shadow (never the sink verdict)\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5038,27 +4822,6 @@
       "run": null
     },
     {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-ci-core",
-        "revision": "0005e7d2f361622bc84fbe29370d6ebf63751c89",
-        "workflow": ".github/workflows/sdk-contract-check.yml",
-        "scope": "sdk-contract"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-ci-sdk",
-        "path": "cli:l9-ci",
-        "ref": null
-      },
-      "class": "UNKNOWN",
-      "self": false,
-      "basis": [
-        "l9-ci named at .github/workflows/sdk-contract-check.yml:65",
-        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
-      ],
-      "run": null
-    },
-    {
       "method": "meta-classifier",
       "consumer": {
         "repository": "Quantum-L9/l9-ci-core",
@@ -5258,27 +5021,6 @@
     {
       "method": "l3-cli-join",
       "consumer": {
-        "repository": "Quantum-L9/l9-ci-sdk",
-        "revision": "8d866bc06cb70da23cb52f30c1da92cafdda0216",
-        "workflow": ".github/workflows/l9-manifest-reconcile.yml",
-        "scope": "reconcile"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-ci-sdk",
-        "path": "cli:l9-ci",
-        "ref": null
-      },
-      "class": "UNKNOWN",
-      "self": true,
-      "basis": [
-        "l9-ci named at .github/workflows/l9-manifest-reconcile.yml:76",
-        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
-      ],
-      "run": null
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
         "repository": "Quantum-L9/l9-ci-debt-resolver",
         "revision": "9a45cb6672b28034db46c21006995b523b52f660",
         "workflow": ".github/workflows/phase-0-foundation.yml",
@@ -5292,7 +5034,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-resolver named at .github/workflows/phase-0-foundation.yml:50",
+        "l9-debt-resolver is the command word at .github/workflows/phase-0-foundation.yml:50 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5313,7 +5055,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-resolver named at .github/workflows/phase-1-live-acquisition.yml:61",
+        "l9-debt-resolver is the command word at .github/workflows/phase-1-live-acquisition.yml:64 (step \"Acquire log evidence\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5334,7 +5076,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-resolver named at .github/workflows/phase-1-log-acquisition.yml:50",
+        "l9-debt-resolver is the command word at .github/workflows/phase-1-log-acquisition.yml:50 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5355,7 +5097,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-resolver named at .github/workflows/phase-2-repository-correlation.yml:50",
+        "l9-debt-resolver is the command word at .github/workflows/phase-2-repository-correlation.yml:50 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5376,7 +5118,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-resolver named at .github/workflows/phase-3-bounded-remediation.yml:50",
+        "l9-debt-resolver is the command word at .github/workflows/phase-3-bounded-remediation.yml:50 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5397,7 +5139,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-resolver named at .github/workflows/phase-4-remote-resolution.yml:50",
+        "l9-debt-resolver is the command word at .github/workflows/phase-4-remote-resolution.yml:50 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5418,7 +5160,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-resolver named at .github/workflows/phase-5-intelligence-feedback.yml:50",
+        "l9-debt-resolver is the command word at .github/workflows/phase-5-intelligence-feedback.yml:50 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5439,7 +5181,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-resolver named at .github/workflows/phase-6-pr-repair-delegation.yml:50",
+        "l9-debt-resolver is the command word at .github/workflows/phase-6-pr-repair-delegation.yml:50 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5460,7 +5202,49 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-resolver named at .github/workflows/resolver-feedback.yml:80",
+        "l9-debt-resolver is the command word at .github/workflows/resolver-feedback.yml:92 (step \"Acquire failed run\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-debt-resolver",
+        "revision": "9a45cb6672b28034db46c21006995b523b52f660",
+        "workflow": ".github/workflows/resolver-feedback.yml",
+        "scope": "feedback"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-ci-debt-resolver",
+        "path": "cli:l9-debt-resolver",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": true,
+      "basis": [
+        "l9-debt-resolver is the command word at .github/workflows/resolver-feedback.yml:469 (step \"Locate SDK finding bundle\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-debt-resolver",
+        "revision": "9a45cb6672b28034db46c21006995b523b52f660",
+        "workflow": ".github/workflows/resolver-feedback.yml",
+        "scope": "feedback"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-ci-debt-resolver",
+        "path": "cli:l9-debt-resolver",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": true,
+      "basis": [
+        "l9-debt-resolver is the command word at .github/workflows/resolver-feedback.yml:580 (step \"Build feedback event\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5546,7 +5330,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-intelligence named at .github/workflows/phase-2-ingestion.yml:74",
+        "l9-intelligence is the command word at .github/workflows/phase-2-ingestion.yml:74 (step \"Exercise deterministic ingestion\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5567,7 +5351,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-intelligence named at .github/workflows/phase-3-snapshots.yml:76",
+        "l9-intelligence is the command word at .github/workflows/phase-3-snapshots.yml:76 (step \"Exercise snapshot lifecycle\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5588,7 +5372,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-intelligence named at .github/workflows/phase-4-analytics.yml:75",
+        "l9-intelligence is the command word at .github/workflows/phase-4-analytics.yml:75 (step \"Exercise analytical lifecycle\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5609,7 +5393,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-intelligence named at .github/workflows/phase-7-effectiveness.yml:68",
+        "l9-intelligence is the command word at .github/workflows/phase-7-effectiveness.yml:68 (step \"Exercise outcome ingestion\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5630,7 +5414,112 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-intelligence named at .github/workflows/publish-defense-pack.yml:115",
+        "l9-intelligence is the command word at .github/workflows/publish-defense-pack.yml:130 (step \"Locate and verify snapshot\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-debt-intelligence",
+        "revision": "22ddfc57aa4712c94d43c853a581ffb64258b60f",
+        "workflow": ".github/workflows/publish-defense-pack.yml",
+        "scope": "publish"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-ci-debt-intelligence",
+        "path": "cli:l9-intelligence",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": true,
+      "basis": [
+        "l9-intelligence is the command word at .github/workflows/publish-defense-pack.yml:140 (step \"Build and verify analytics\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-debt-intelligence",
+        "revision": "22ddfc57aa4712c94d43c853a581ffb64258b60f",
+        "workflow": ".github/workflows/publish-defense-pack.yml",
+        "scope": "publish"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-ci-debt-intelligence",
+        "path": "cli:l9-intelligence",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": true,
+      "basis": [
+        "l9-intelligence is the command word at .github/workflows/publish-defense-pack.yml:157 (step \"Compile and verify candidates\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-debt-intelligence",
+        "revision": "22ddfc57aa4712c94d43c853a581ffb64258b60f",
+        "workflow": ".github/workflows/publish-defense-pack.yml",
+        "scope": "publish"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-ci-debt-intelligence",
+        "path": "cli:l9-intelligence",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": true,
+      "basis": [
+        "l9-intelligence is the command word at .github/workflows/publish-defense-pack.yml:187 (step \"Assemble defense pack\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-debt-intelligence",
+        "revision": "22ddfc57aa4712c94d43c853a581ffb64258b60f",
+        "workflow": ".github/workflows/publish-defense-pack.yml",
+        "scope": "publish"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-ci-debt-intelligence",
+        "path": "cli:l9-intelligence",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": true,
+      "basis": [
+        "l9-intelligence is the command word at .github/workflows/publish-defense-pack.yml:223 (step \"Sign defense pack\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-debt-intelligence",
+        "revision": "22ddfc57aa4712c94d43c853a581ffb64258b60f",
+        "workflow": ".github/workflows/publish-defense-pack.yml",
+        "scope": "publish"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-ci-debt-intelligence",
+        "path": "cli:l9-intelligence",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": true,
+      "basis": [
+        "l9-intelligence is the command word at .github/workflows/publish-defense-pack.yml:245 (step \"Verify signed pack\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5672,7 +5561,28 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-lsp-contracts named at .github/workflows/phase-1-boundary.yml:38",
+        "l9-debt-lsp-contracts is the command word at .github/workflows/phase-1-boundary.yml:38 (step \"Capabilities\")",
+        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
+      ],
+      "run": null
+    },
+    {
+      "method": "l3-cli-join",
+      "consumer": {
+        "repository": "Quantum-L9/l9-ci-debt-lsp",
+        "revision": "e997d6ca1f7d4655f8ad7f6a0ee79feef92cb1ac",
+        "workflow": ".github/workflows/phase-1-boundary.yml",
+        "scope": "python"
+      },
+      "consumed": {
+        "repository": "Quantum-L9/l9-ci-debt-lsp",
+        "path": "cli:l9-debt-lsp-contracts",
+        "ref": null
+      },
+      "class": "UNKNOWN",
+      "self": true,
+      "basis": [
+        "l9-debt-lsp-contracts is the command word at .github/workflows/phase-1-boundary.yml:41 (step \"Compatibility smoke test\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5693,7 +5603,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-lsp-contracts named at .github/workflows/phase-2-pack-protocol.yml:54",
+        "l9-debt-lsp-contracts is the command word at .github/workflows/phase-2-pack-protocol.yml:54 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5714,7 +5624,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-lsp-contracts named at .github/workflows/phase-3-incremental-analysis.yml:63",
+        "l9-debt-lsp-contracts is the command word at .github/workflows/phase-3-incremental-analysis.yml:63 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5735,7 +5645,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-lsp-contracts named at .github/workflows/phase-4-diagnostics.yml:63",
+        "l9-debt-lsp-contracts is the command word at .github/workflows/phase-4-diagnostics.yml:63 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5756,7 +5666,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-lsp-contracts named at .github/workflows/phase-5-code-actions.yml:63",
+        "l9-debt-lsp-contracts is the command word at .github/workflows/phase-5-code-actions.yml:63 (step \"Capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5777,7 +5687,7 @@
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-debt-lsp-contracts named at .github/workflows/phase-6-final-telemetry.yml:74",
+        "l9-debt-lsp-contracts is the command word at .github/workflows/phase-6-final-telemetry.yml:74 (step \"Final capabilities\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5785,20 +5695,20 @@
     {
       "method": "l3-cli-join",
       "consumer": {
-        "repository": "Quantum-L9/l9-assurance",
-        "revision": "58d78b658f348e5d4b0850e499a822efdd87da62",
-        "workflow": ".github/workflows/cross-repo-sdk.yml",
-        "scope": "seam"
+        "repository": "Quantum-L9/l9-ci-debt-lsp",
+        "revision": "e997d6ca1f7d4655f8ad7f6a0ee79feef92cb1ac",
+        "workflow": ".github/workflows/phase-6-final-telemetry.yml",
+        "scope": "final-telemetry"
       },
       "consumed": {
-        "repository": "Quantum-L9/l9-assurance",
-        "path": "cli:l9-assurance",
+        "repository": "Quantum-L9/l9-ci-debt-lsp",
+        "path": "cli:l9-debt-lsp-contracts",
         "ref": null
       },
       "class": "UNKNOWN",
       "self": true,
       "basis": [
-        "l9-assurance named at .github/workflows/cross-repo-sdk.yml:108",
+        "l9-debt-lsp-contracts is the command word at .github/workflows/phase-6-final-telemetry.yml:78 (step \"Telemetry health\")",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null
@@ -5885,27 +5795,6 @@
       "self": false,
       "basis": [
         "workflow.uses_reusable_workflow Quantum-L9/.github/.github/workflows/governance-issue.yml@02ea092a098563b27970d21416fabc47dd005fb0 @.github/workflows/governance.yml:50",
-        "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
-      ],
-      "run": null
-    },
-    {
-      "method": "l3-cli-join",
-      "consumer": {
-        "repository": "Quantum-L9/l9-graphiti-memory",
-        "revision": "07eb7460880659c40cd37a3885ba9648022a3e40",
-        "workflow": ".github/workflows/nightly-maintenance.yml",
-        "scope": "maintain"
-      },
-      "consumed": {
-        "repository": "Quantum-L9/l9-graphiti-memory",
-        "path": "cli:l9-memory",
-        "ref": null
-      },
-      "class": "UNKNOWN",
-      "self": true,
-      "basis": [
-        "l9-memory named at .github/workflows/nightly-maintenance.yml:134",
         "run evidence unavailable for this consumer (REST GET refused for an unattached repository)"
       ],
       "run": null

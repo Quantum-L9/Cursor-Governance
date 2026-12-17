@@ -45,6 +45,6 @@
       "agree": 24
     },
     "abstention_rate": 0.813,
-    "definition": "agree = L9.CI.TESTS pass and no fix/revert commit referencing the PR within 72 h of merge, or fail and such a follow-up; indeterminate is an abstention, not scored"
+    "definition": "agree = L9.CI.TESTS pass and no fix/revert commit referencing the PR within min(T0, merge + 72 h), or fail and such a follow-up; indeterminate is an abstention, not scored"
   }
 }

@@ -3,7 +3,7 @@
   "repository": "Quantum-L9/l9-constellation-topology",
   "branch": "main",
   "window": "2026-12-03..2026-12-17T00:45:26Z",
-  "source": "GitHub REST GET actions/workflows, workflows/{id}/runs, runs/{id}/jobs",
+  "source": "GitHub REST GET actions/workflows, workflows/{id}/runs, runs/{id}/jobs; jobs and steps re-read for the pinned run ids",
   "workflows": [
     {
       "workflow_id": 456532997,
@@ -82,7 +82,45 @@
           "name": "Dependabot",
           "started_at": "2026-12-14T18:14:55Z",
           "status": "completed",
-          "steps_ran": 6
+          "steps_ran": 6,
+          "steps": [
+            {
+              "completed_at": "2026-12-14T18:14:56Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-14T18:14:56Z",
+              "conclusion": "success",
+              "name": "Start background runner disk cleanup",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-14T18:14:56Z",
+              "conclusion": "success",
+              "name": "Create job directory",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-14T18:15:45Z",
+              "conclusion": "success",
+              "name": "Run Dependabot",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-14T18:15:45Z",
+              "conclusion": "success",
+              "name": "Post Run Dependabot",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-14T18:15:45Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 9
+            }
+          ]
         }
       ]
     },
@@ -107,7 +145,45 @@
           "name": "update-uv-graph",
           "started_at": "2026-12-16T02:36:13Z",
           "status": "completed",
-          "steps_ran": 6
+          "steps_ran": 6,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T02:36:15Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T02:36:15Z",
+              "conclusion": "success",
+              "name": "Start background runner disk cleanup",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T02:36:15Z",
+              "conclusion": "success",
+              "name": "Create job directory",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T02:37:09Z",
+              "conclusion": "success",
+              "name": "Run Dependabot",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T02:37:09Z",
+              "conclusion": "success",
+              "name": "Post Run Dependabot",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-16T02:37:09Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 9
+            }
+          ]
         }
       ]
     },
@@ -132,7 +208,69 @@
           "name": "Analyze (python)",
           "started_at": "2026-12-16T19:50:13Z",
           "status": "completed",
-          "steps_ran": 10
+          "steps_ran": 10,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T19:50:15Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T19:50:16Z",
+              "conclusion": "success",
+              "name": "Checkout repository",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T19:50:17Z",
+              "conclusion": "success",
+              "name": "Setup proxy for registries",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T19:50:33Z",
+              "conclusion": "success",
+              "name": "Initialize CodeQL",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T19:51:54Z",
+              "conclusion": "success",
+              "name": "Perform CodeQL Analysis",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-16T19:51:55Z",
+              "conclusion": "success",
+              "name": "Post Perform CodeQL Analysis",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-16T19:51:56Z",
+              "conclusion": "success",
+              "name": "Post Initialize CodeQL",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-16T19:51:56Z",
+              "conclusion": "success",
+              "name": "Post Setup proxy for registries",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-16T19:51:56Z",
+              "conclusion": "success",
+              "name": "Post Checkout repository",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-16T19:51:56Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 11
+            }
+          ]
         }
       ]
     },
@@ -157,7 +295,69 @@
           "name": "Analyze (python)",
           "started_at": "2026-12-11T20:06:43Z",
           "status": "completed",
-          "steps_ran": 10
+          "steps_ran": 10,
+          "steps": [
+            {
+              "completed_at": "2026-12-11T20:06:45Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-11T20:06:46Z",
+              "conclusion": "success",
+              "name": "Checkout repository",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-11T20:06:46Z",
+              "conclusion": "success",
+              "name": "Setup proxy for registries",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-11T20:06:57Z",
+              "conclusion": "success",
+              "name": "Initialize CodeQL",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-11T20:08:10Z",
+              "conclusion": "success",
+              "name": "Perform CodeQL Analysis",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-11T20:08:11Z",
+              "conclusion": "success",
+              "name": "Post Perform CodeQL Analysis",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-11T20:08:12Z",
+              "conclusion": "success",
+              "name": "Post Initialize CodeQL",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-11T20:08:12Z",
+              "conclusion": "success",
+              "name": "Post Setup proxy for registries",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-11T20:08:13Z",
+              "conclusion": "success",
+              "name": "Post Checkout repository",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-11T20:08:13Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 11
+            }
+          ]
         },
         {
           "completed_at": "2026-12-11T20:07:31Z",
@@ -166,7 +366,69 @@
           "name": "Analyze (actions)",
           "started_at": "2026-12-11T20:06:43Z",
           "status": "completed",
-          "steps_ran": 10
+          "steps_ran": 10,
+          "steps": [
+            {
+              "completed_at": "2026-12-11T20:06:45Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-11T20:06:47Z",
+              "conclusion": "success",
+              "name": "Checkout repository",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-11T20:06:48Z",
+              "conclusion": "success",
+              "name": "Setup proxy for registries",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-11T20:06:58Z",
+              "conclusion": "success",
+              "name": "Initialize CodeQL",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-11T20:07:27Z",
+              "conclusion": "success",
+              "name": "Perform CodeQL Analysis",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-11T20:07:27Z",
+              "conclusion": "success",
+              "name": "Post Perform CodeQL Analysis",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-11T20:07:28Z",
+              "conclusion": "success",
+              "name": "Post Initialize CodeQL",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-11T20:07:28Z",
+              "conclusion": "success",
+              "name": "Post Setup proxy for registries",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-11T20:07:28Z",
+              "conclusion": "success",
+              "name": "Post Checkout repository",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-11T20:07:28Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 11
+            }
+          ]
         }
       ]
     }

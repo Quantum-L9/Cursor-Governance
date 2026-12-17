@@ -48,6 +48,10 @@ jobs:
         if: false
         run: l9-ci check
       - run: l9-ci gate --strict
+      - name: Probe
+        run: '"$VENV/bin/l9-ci" --help >/dev/null'
+      - name: Wrapper
+        run: python3 tools/shadow.py --sdk "${BIN}/l9-ci" --out x
 """
 
 
@@ -76,6 +80,18 @@ def _invocations() -> list[dict]:
 def test_an_exclusion_flag_is_not_an_invocation() -> None:
     names = [i["step_name"] for i in _invocations()]
     assert "Install" not in names
+
+
+def test_a_help_probe_is_not_an_invocation() -> None:
+    names = [i["step_name"] for i in _invocations()]
+    assert "Probe" not in names
+
+
+def test_a_cli_path_handed_to_a_wrapper_is_indirect_and_never_executed() -> None:
+    wrapper = [i for i in _invocations() if i["step_name"] == "Wrapper"]
+    assert len(wrapper) == 1 and wrapper[0]["indirect"] is True
+    others = [i for i in _invocations() if i["step_name"] != "Wrapper"]
+    assert all(i["indirect"] is False for i in others)
 
 
 def test_invocations_keep_raw_source_lines() -> None:

@@ -1,3 +1,5 @@
+# ruff: noqa: E501
+# Long lines here are tool-provenance and definition strings copied verbatim into summary.json.
 """CU-HARVEST-12-17 L3: Assurance calibration in SHADOW (advisory only; posts nothing).
 
 For each pull request merged in the window whose head has a Core analyze receipt
@@ -47,12 +49,15 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def commits(repo: str, since: str) -> list[dict]:
+def commits(repo: str, since: str, until: str) -> list[dict]:
+    """Default-branch commits in [since, until]. ``until`` is T0, so a re-run reads the
+    same pinned sample however far main has moved since (CTO REMEDIATE CU-R8)."""
     out: list[dict] = []
     for page in range(1, 31):
         batch = json.loads(
             gh_get(
-                f"repos/Quantum-L9/{repo}/commits?sha=main&since={since}&per_page=100&page={page}"
+                f"repos/Quantum-L9/{repo}/commits?sha=main&since={since}&until={until}"
+                f"&per_page=100&page={page}"
             )
         )
         out.extend(
@@ -70,7 +75,9 @@ def commits(repo: str, since: str) -> list[dict]:
 
 def follow_ups(pr: dict, prs: list[dict], log: list[dict], t0: dt.datetime) -> dict:
     merged = iso(pr["merged_at"])
-    horizon = merged + dt.timedelta(hours=72)
+    full = merged + dt.timedelta(hours=72)
+    # A follow-up counts only up to min(T0, merge + 72 h): nothing after T0 is evidence.
+    horizon = min(t0, full)
     ref = re.compile(rf"(?:#|pull/){pr['number']}\b")
     hits = []
     for c in log:
@@ -92,7 +99,7 @@ def follow_ups(pr: dict, prs: list[dict], log: list[dict], t0: dt.datetime) -> d
                     "subject": first[:160],
                 }
             )
-    return {"window_complete": horizon <= t0, "horizon": horizon.isoformat(), "follow_ups": hits}
+    return {"window_complete": full <= t0, "horizon": horizon.isoformat(), "follow_ups": hits}
 
 
 def run(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess:
@@ -271,11 +278,19 @@ def main() -> int:
             for line in (args.evidence / f"{repo}.receipts.jsonl").read_text().splitlines()
             if line
         ]
-        log = commits(repo, WINDOW_START)
+        log = commits(repo, WINDOW_START, args.t0)
         (args.cache / repo).mkdir(parents=True, exist_ok=True)
         for pr in sorted(prs, key=lambda p: p["number"]):
+            # Pinned sample: the committed PR and receipt lists, and only receipts that
+            # existed at T0 (CTO REMEDIATE CU-R8).
             mine = sorted(
-                (r for r in receipts if r["head_sha"] == pr["head_sha"] and not r["expired"]),
+                (
+                    r
+                    for r in receipts
+                    if r["head_sha"] == pr["head_sha"]
+                    and not r["expired"]
+                    and iso(r["created_at"]) <= t0
+                ),
                 key=lambda r: r["created_at"],
             )
             if not mine:
@@ -284,8 +299,77 @@ def main() -> int:
             rec.update(follow_ups(pr, prs, log, t0))
             results.append(rec)
     args.out.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in results))
-    print(len(results), "records; configuration digest", digest)
+    summary = summarize(results, digest)
+    (args.out.parent / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print(len(results), "records; configuration digest", digest, ";", summary["agreement"])
     return 0
+
+
+TOOLS = {
+    "assurance": "l9-assurance 2.2.0 (tag v2.2.0 @58d78b658f348e5d4b0850e499a822efdd87da62, installed from tag source; release asset digest not read: REST refused)",
+    "harness": "l9-harness 2.0.4 (tag v2.0.4 @2849072d14ab772d9cdf7f02a2360d537994f6ed, same)",
+    "sdk": "l9-ci-sdk 2.4.0 (tag v2.4.0 @8d866bc06cb70da23cb52f30c1da92cafdda0216, same) observation project-tests --mode shadow",
+    "profile": PROFILE,
+    "policy": POLICY,
+}
+
+
+def summarize(results: list[dict], digest: str) -> dict:
+    """The SHADOW calibration figures, recomputed from the result records alone."""
+    ev = [r for r in results if r.get("status") == "evaluated"]
+
+    def counts(key) -> dict:
+        out: dict[str, int] = {}
+        for r in ev:
+            out[key(r)] = out.get(key(r), 0) + 1
+        return dict(sorted(out.items()))
+
+    scored = [r for r in ev if r["tests_status"] != "indeterminate"]
+    agree = [r for r in scored if r["tests_status"] == "pass" and not r["follow_ups"]]
+    complete = [r for r in scored if r["window_complete"]]
+    complete_agree = [r for r in complete if r["tests_status"] == "pass" and not r["follow_ups"]]
+    rate = round(len(agree) / len(scored), 3) if scored else "UNKNOWN"
+    abstention = round(sum(1 for r in ev if r["tests_status"] == "indeterminate") / len(ev), 3)
+    detail = {
+        "verdict_level": {
+            "n_determinate": sum(1 for r in ev if r["verdict"] != "indeterminate"),
+            "rate": "UNKNOWN (every decision verdict is indeterminate: only l9.tests evidence exists, the other six controls have no observation)",
+        },
+        "tests_control_all_windows": {"n": len(scored), "agree": len(agree), "rate": rate},
+        "tests_control_complete_windows": {"n": len(complete), "agree": len(complete_agree)},
+        "abstention_rate": abstention,
+        "definition": "agree = L9.CI.TESTS pass and no fix/revert commit referencing the PR within min(T0, merge + 72 h), or fail and such a follow-up; indeterminate is an abstention, not scored",
+    }
+    return {
+        "schema": "cu-harvest-12-17/L3-calibration-summary/v1",
+        "shadow": True,
+        "advisory": True,
+        "tools": {
+            **TOOLS,
+            "configuration_digest": f"sha256 of l9-ci-core .github/workflows/org-ci.yml at 0005e7d2f361 = {digest}",
+        },
+        "population": {
+            "merged_prs_in_window_with_receipt": len(results),
+            "evaluated": len(ev),
+            "projection_refused": sum(
+                1 for r in results if r.get("status") == "projection-refused"
+            ),
+            "subject": "the revision Core tested (PR merge-preview commit); never the PR head",
+        },
+        "verdict_codes": counts(lambda r: r["verdict"]),
+        "tests_control_codes": counts(lambda r: "+".join(r["tests_codes"])),
+        "outcome_join": {
+            "merged": len(ev),
+            "follow_up_fix_or_revert_72h": sum(1 for r in ev if r["follow_ups"]),
+            "window_complete": sum(1 for r in ev if r["window_complete"]),
+        },
+        "agreement": (
+            f"tests-control {len(agree)}/{len(scored)} ({rate}); complete-window "
+            f"{len(complete_agree)}/{len(complete)}; verdict-level UNKNOWN; abstention {abstention}"
+        ),
+        "n_evaluated": len(ev),
+        "agreement_detail": detail,
+    }
 
 
 if __name__ == "__main__":

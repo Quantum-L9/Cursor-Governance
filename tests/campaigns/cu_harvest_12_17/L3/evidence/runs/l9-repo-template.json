@@ -3,7 +3,7 @@
   "repository": "Quantum-L9/l9-repo-template",
   "branch": "main",
   "window": "2026-12-03..2026-12-17T00:45:26Z",
-  "source": "GitHub REST GET actions/workflows, workflows/{id}/runs, runs/{id}/jobs",
+  "source": "GitHub REST GET actions/workflows, workflows/{id}/runs, runs/{id}/jobs; jobs and steps re-read for the pinned run ids",
   "workflows": [
     {
       "workflow_id": 429871203,
@@ -26,7 +26,27 @@
           "name": "consumer",
           "started_at": "2026-12-16T23:47:56Z",
           "status": "completed",
-          "steps_ran": 3
+          "steps_ran": 3,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T23:47:57Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T23:47:57Z",
+              "conclusion": "success",
+              "name": "Run set -euo pipefail",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T23:47:57Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 3
+            }
+          ]
         },
         {
           "completed_at": "2026-12-16T23:48:08Z",
@@ -35,7 +55,57 @@
           "name": "converge / plan",
           "started_at": "2026-12-16T23:48:01Z",
           "status": "completed",
-          "steps_ran": 8
+          "steps_ran": 8,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T23:48:03Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T23:48:05Z",
+              "conclusion": "success",
+              "name": "Run actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T23:48:05Z",
+              "conclusion": "success",
+              "name": "Prove the checkout is the requested Core commit",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T23:48:05Z",
+              "conclusion": "success",
+              "name": "Mint an organization read token",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T23:48:05Z",
+              "conclusion": "success",
+              "name": "Resolve the consumer list",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-16T23:48:06Z",
+              "conclusion": "success",
+              "name": "Post Mint an organization read token",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-16T23:48:06Z",
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-16T23:48:06Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 11
+            }
+          ]
         },
         {
           "completed_at": "2026-12-16T23:48:43Z",
@@ -44,7 +114,105 @@
           "name": "converge / converge (Quantum-L9/Cursor-Governance)",
           "started_at": "2026-12-16T23:48:11Z",
           "status": "completed",
-          "steps_ran": 16
+          "steps_ran": 16,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T23:48:14Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T23:48:14Z",
+              "conclusion": "success",
+              "name": "Name the consumer repository",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T23:48:15Z",
+              "conclusion": "success",
+              "name": "Mint a write token for this consumer only",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T23:48:19Z",
+              "conclusion": "success",
+              "name": "Check out the consumer",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T23:48:20Z",
+              "conclusion": "success",
+              "name": "Check out Core at the requested commit",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-16T23:48:20Z",
+              "conclusion": "success",
+              "name": "Prove the Core checkout is the requested Core commit",
+              "number": 6
+            },
+            {
+              "completed_at": "2026-12-16T23:48:28Z",
+              "conclusion": "success",
+              "name": "Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-16T23:48:29Z",
+              "conclusion": "success",
+              "name": "Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-16T23:48:31Z",
+              "conclusion": "success",
+              "name": "Install Core-pinned binding engine dependencies",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-16T23:48:39Z",
+              "conclusion": "success",
+              "name": "Converge",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-16T23:48:39Z",
+              "conclusion": "success",
+              "name": "Post Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+              "number": 16
+            },
+            {
+              "completed_at": "2026-12-16T23:48:39Z",
+              "conclusion": "success",
+              "name": "Post Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+              "number": 17
+            },
+            {
+              "completed_at": "2026-12-16T23:48:40Z",
+              "conclusion": "success",
+              "name": "Post Check out Core at the requested commit",
+              "number": 18
+            },
+            {
+              "completed_at": "2026-12-16T23:48:40Z",
+              "conclusion": "success",
+              "name": "Post Check out the consumer",
+              "number": 19
+            },
+            {
+              "completed_at": "2026-12-16T23:48:40Z",
+              "conclusion": "success",
+              "name": "Post Mint a write token for this consumer only",
+              "number": 20
+            },
+            {
+              "completed_at": "2026-12-16T23:48:41Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 21
+            }
+          ]
         }
       ]
     },
@@ -90,7 +258,75 @@
           "name": "pins",
           "started_at": "2026-12-14T06:48:15Z",
           "status": "completed",
-          "steps_ran": 11
+          "steps_ran": 11,
+          "steps": [
+            {
+              "completed_at": "2026-12-14T06:48:17Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-14T06:48:19Z",
+              "conclusion": "success",
+              "name": "Checkout factory",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-14T06:48:19Z",
+              "conclusion": "success",
+              "name": "Resolve the pinned upstreams",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-14T06:48:20Z",
+              "conclusion": "success",
+              "name": "Mint read-only upstream token from the existing birth App",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-14T06:48:24Z",
+              "conclusion": "success",
+              "name": "Update pins to the latest releases",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-14T06:48:24Z",
+              "conclusion": "success",
+              "name": "Mint factory pull-request token from the existing birth App",
+              "number": 6
+            },
+            {
+              "completed_at": "2026-12-14T06:48:30Z",
+              "conclusion": "success",
+              "name": "Open the pins pull request",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-14T06:48:30Z",
+              "conclusion": "success",
+              "name": "Post Mint factory pull-request token from the existing birth App",
+              "number": 12
+            },
+            {
+              "completed_at": "2026-12-14T06:48:31Z",
+              "conclusion": "success",
+              "name": "Post Mint read-only upstream token from the existing birth App",
+              "number": 13
+            },
+            {
+              "completed_at": "2026-12-14T06:48:31Z",
+              "conclusion": "success",
+              "name": "Post Checkout factory",
+              "number": 14
+            },
+            {
+              "completed_at": "2026-12-14T06:48:31Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 15
+            }
+          ]
         }
       ]
     },
@@ -150,7 +386,93 @@
           "name": "release / Discover release targets",
           "started_at": "2026-12-16T15:32:50Z",
           "status": "completed",
-          "steps_ran": 12
+          "steps_ran": 12,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T15:32:52Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T15:32:54Z",
+              "conclusion": "success",
+              "name": "Run actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T15:32:54Z",
+              "conclusion": "success",
+              "name": "Refuse a Core checkout that is not the pinned commit",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T15:32:54Z",
+              "conclusion": "success",
+              "name": "Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T15:32:54Z",
+              "conclusion": "success",
+              "name": "Refuse an unknown discovery mode",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-16T15:32:54Z",
+              "conclusion": "skipped",
+              "name": "Read candidate repositories from the L9 repository registry",
+              "number": 6
+            },
+            {
+              "completed_at": "2026-12-16T15:32:54Z",
+              "conclusion": "skipped",
+              "name": "Mint a read-only token for exactly those repositories",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-16T15:32:54Z",
+              "conclusion": "success",
+              "name": "Mint a read-only token across the release App installation",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-16T15:32:57Z",
+              "conclusion": "success",
+              "name": "List eligible repositories of the release App installation",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-16T15:32:58Z",
+              "conclusion": "success",
+              "name": "Discover repositories that declare .l9/release.json",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-16T15:32:58Z",
+              "conclusion": "success",
+              "name": "Post Mint a read-only token across the release App installation",
+              "number": 18
+            },
+            {
+              "completed_at": "2026-12-16T15:32:59Z",
+              "conclusion": "success",
+              "name": "Post Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+              "number": 19
+            },
+            {
+              "completed_at": "2026-12-16T15:32:59Z",
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
+              "number": 20
+            },
+            {
+              "completed_at": "2026-12-16T15:32:59Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 21
+            }
+          ]
         },
         {
           "completed_at": "2026-12-16T15:35:49Z",
@@ -159,7 +481,99 @@
           "name": "release / Release Quantum-L9/Constellation.Gate",
           "started_at": "2026-12-16T15:33:07Z",
           "status": "completed",
-          "steps_ran": 15
+          "steps_ran": 15,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T15:33:10Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T15:33:11Z",
+              "conclusion": "success",
+              "name": "Run actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T15:33:11Z",
+              "conclusion": "success",
+              "name": "Refuse a Core checkout that is not the pinned commit",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T15:33:21Z",
+              "conclusion": "success",
+              "name": "Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T15:33:22Z",
+              "conclusion": "success",
+              "name": "Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-16T15:33:23Z",
+              "conclusion": "success",
+              "name": "Mint a contents:write token for this one repository",
+              "number": 6
+            },
+            {
+              "completed_at": "2026-12-16T15:33:24Z",
+              "conclusion": "success",
+              "name": "Check out the target default branch head",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-16T15:33:24Z",
+              "conclusion": "success",
+              "name": "Plan",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-16T15:35:36Z",
+              "conclusion": "success",
+              "name": "Build (make-v1 phases, then two clean rounds)",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-16T15:35:45Z",
+              "conclusion": "success",
+              "name": "Publish and verify",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-16T15:35:45Z",
+              "conclusion": "success",
+              "name": "Post Mint a contents:write token for this one repository",
+              "number": 17
+            },
+            {
+              "completed_at": "2026-12-16T15:35:46Z",
+              "conclusion": "success",
+              "name": "Post Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+              "number": 18
+            },
+            {
+              "completed_at": "2026-12-16T15:35:46Z",
+              "conclusion": "success",
+              "name": "Post Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+              "number": 19
+            },
+            {
+              "completed_at": "2026-12-16T15:35:46Z",
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
+              "number": 20
+            },
+            {
+              "completed_at": "2026-12-16T15:35:46Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 21
+            }
+          ]
         },
         {
           "completed_at": "2026-12-16T15:35:54Z",
@@ -168,7 +582,27 @@
           "name": "release / Release runner result",
           "started_at": "2026-12-16T15:35:51Z",
           "status": "completed",
-          "steps_ran": 3
+          "steps_ran": 3,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T15:35:52Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T15:35:52Z",
+              "conclusion": "success",
+              "name": "Fail on any discovery error or failed release",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T15:35:52Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 3
+            }
+          ]
         }
       ]
     },
@@ -200,7 +634,105 @@
           "name": "settings / Settings plan",
           "started_at": "2026-12-16T06:45:52Z",
           "status": "completed",
-          "steps_ran": 15
+          "steps_ran": 15,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T06:45:53Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T06:45:55Z",
+              "conclusion": "success",
+              "name": "Run actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T06:45:55Z",
+              "conclusion": "success",
+              "name": "Refuse a Core checkout that is not the pinned commit",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T06:46:02Z",
+              "conclusion": "success",
+              "name": "Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T06:46:03Z",
+              "conclusion": "success",
+              "name": "Install Core-pinned declaration reader",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-16T06:46:04Z",
+              "conclusion": "success",
+              "name": "Mint a contents:read token for Quantum-L9/.github alone",
+              "number": 6
+            },
+            {
+              "completed_at": "2026-12-16T06:46:05Z",
+              "conclusion": "success",
+              "name": "Check out the declaration (Quantum-L9/.github main)",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-16T06:46:05Z",
+              "conclusion": "success",
+              "name": "Read the declared repositories",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-16T06:46:06Z",
+              "conclusion": "success",
+              "name": "Mint the settings token for exactly the declared repositories",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-16T06:46:12Z",
+              "conclusion": "failure",
+              "name": "Plan (dry run) or apply",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-16T06:46:13Z",
+              "conclusion": "success",
+              "name": "Post Mint the settings token for exactly the declared repositories",
+              "number": 16
+            },
+            {
+              "completed_at": "2026-12-16T06:46:13Z",
+              "conclusion": "success",
+              "name": "Post Check out the declaration (Quantum-L9/.github main)",
+              "number": 17
+            },
+            {
+              "completed_at": "2026-12-16T06:46:13Z",
+              "conclusion": "success",
+              "name": "Post Mint a contents:read token for Quantum-L9/.github alone",
+              "number": 18
+            },
+            {
+              "completed_at": "2026-12-16T06:46:13Z",
+              "conclusion": "skipped",
+              "name": "Post Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+              "number": 19
+            },
+            {
+              "completed_at": "2026-12-16T06:46:13Z",
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
+              "number": 20
+            },
+            {
+              "completed_at": "2026-12-16T06:46:14Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 21
+            }
+          ]
         }
       ]
     },
@@ -232,7 +764,45 @@
           "name": "Dependabot",
           "started_at": "2026-12-14T03:45:44Z",
           "status": "completed",
-          "steps_ran": 6
+          "steps_ran": 6,
+          "steps": [
+            {
+              "completed_at": "2026-12-14T03:45:46Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-14T03:45:46Z",
+              "conclusion": "success",
+              "name": "Start background runner disk cleanup",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-14T03:45:46Z",
+              "conclusion": "success",
+              "name": "Create job directory",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-14T03:46:34Z",
+              "conclusion": "success",
+              "name": "Run Dependabot",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-14T03:46:34Z",
+              "conclusion": "success",
+              "name": "Post Run Dependabot",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-14T03:46:34Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 9
+            }
+          ]
         }
       ]
     },
@@ -257,7 +827,45 @@
           "name": "update-uv-graph",
           "started_at": "2026-12-15T16:20:44Z",
           "status": "completed",
-          "steps_ran": 6
+          "steps_ran": 6,
+          "steps": [
+            {
+              "completed_at": "2026-12-15T16:20:46Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-15T16:20:46Z",
+              "conclusion": "success",
+              "name": "Start background runner disk cleanup",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-15T16:20:46Z",
+              "conclusion": "success",
+              "name": "Create job directory",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-15T16:21:45Z",
+              "conclusion": "success",
+              "name": "Run Dependabot",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-15T16:21:45Z",
+              "conclusion": "success",
+              "name": "Post Run Dependabot",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-15T16:21:45Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 9
+            }
+          ]
         }
       ]
     },
@@ -282,7 +890,69 @@
           "name": "Analyze (python)",
           "started_at": "2026-12-16T21:34:24Z",
           "status": "completed",
-          "steps_ran": 10
+          "steps_ran": 10,
+          "steps": [
+            {
+              "completed_at": "2026-12-16T21:34:26Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-16T21:34:27Z",
+              "conclusion": "success",
+              "name": "Checkout repository",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-16T21:34:27Z",
+              "conclusion": "success",
+              "name": "Setup proxy for registries",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-16T21:34:41Z",
+              "conclusion": "success",
+              "name": "Initialize CodeQL",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-16T21:35:29Z",
+              "conclusion": "success",
+              "name": "Perform CodeQL Analysis",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-16T21:35:29Z",
+              "conclusion": "success",
+              "name": "Post Perform CodeQL Analysis",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-16T21:35:30Z",
+              "conclusion": "success",
+              "name": "Post Initialize CodeQL",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-16T21:35:30Z",
+              "conclusion": "success",
+              "name": "Post Setup proxy for registries",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-16T21:35:31Z",
+              "conclusion": "success",
+              "name": "Post Checkout repository",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-16T21:35:31Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 11
+            }
+          ]
         }
       ]
     },
@@ -307,7 +977,69 @@
           "name": "Analyze (python)",
           "started_at": "2026-12-12T02:41:51Z",
           "status": "completed",
-          "steps_ran": 10
+          "steps_ran": 10,
+          "steps": [
+            {
+              "completed_at": "2026-12-12T02:41:52Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-12T02:41:53Z",
+              "conclusion": "success",
+              "name": "Checkout repository",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-12T02:41:54Z",
+              "conclusion": "success",
+              "name": "Setup proxy for registries",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-12T02:42:03Z",
+              "conclusion": "success",
+              "name": "Initialize CodeQL",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-12T02:42:45Z",
+              "conclusion": "success",
+              "name": "Perform CodeQL Analysis",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-12T02:42:45Z",
+              "conclusion": "success",
+              "name": "Post Perform CodeQL Analysis",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-12T02:42:46Z",
+              "conclusion": "success",
+              "name": "Post Initialize CodeQL",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-12T02:42:46Z",
+              "conclusion": "success",
+              "name": "Post Setup proxy for registries",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-12T02:42:46Z",
+              "conclusion": "success",
+              "name": "Post Checkout repository",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-12T02:42:46Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 11
+            }
+          ]
         },
         {
           "completed_at": "2026-12-12T02:42:41Z",
@@ -316,7 +1048,69 @@
           "name": "Analyze (actions)",
           "started_at": "2026-12-12T02:41:51Z",
           "status": "completed",
-          "steps_ran": 10
+          "steps_ran": 10,
+          "steps": [
+            {
+              "completed_at": "2026-12-12T02:41:53Z",
+              "conclusion": "success",
+              "name": "Set up job",
+              "number": 1
+            },
+            {
+              "completed_at": "2026-12-12T02:41:54Z",
+              "conclusion": "success",
+              "name": "Checkout repository",
+              "number": 2
+            },
+            {
+              "completed_at": "2026-12-12T02:41:54Z",
+              "conclusion": "success",
+              "name": "Setup proxy for registries",
+              "number": 3
+            },
+            {
+              "completed_at": "2026-12-12T02:42:04Z",
+              "conclusion": "success",
+              "name": "Initialize CodeQL",
+              "number": 4
+            },
+            {
+              "completed_at": "2026-12-12T02:42:37Z",
+              "conclusion": "success",
+              "name": "Perform CodeQL Analysis",
+              "number": 5
+            },
+            {
+              "completed_at": "2026-12-12T02:42:37Z",
+              "conclusion": "success",
+              "name": "Post Perform CodeQL Analysis",
+              "number": 7
+            },
+            {
+              "completed_at": "2026-12-12T02:42:38Z",
+              "conclusion": "success",
+              "name": "Post Initialize CodeQL",
+              "number": 8
+            },
+            {
+              "completed_at": "2026-12-12T02:42:38Z",
+              "conclusion": "success",
+              "name": "Post Setup proxy for registries",
+              "number": 9
+            },
+            {
+              "completed_at": "2026-12-12T02:42:39Z",
+              "conclusion": "success",
+              "name": "Post Checkout repository",
+              "number": 10
+            },
+            {
+              "completed_at": "2026-12-12T02:42:39Z",
+              "conclusion": "success",
+              "name": "Complete job",
+              "number": 11
+            }
+          ]
         }
       ]
     }

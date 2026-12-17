@@ -64,6 +64,16 @@ def sha(path: Path) -> str:
 # CTO DIRECTIVE CU-D2 (Founder ruling DR18): pin updating is fully automatic and Meta-Topology
 # Loop is the single owner of every pin-automation gap. Binding drift is observe-only; no pin
 # bump or binding edit is proposed and no pin is described as needing manual work.
+# Notice CU-N-L3 (CTO ANSWER CU-A19): the capabilities it carried and the category each
+# had when it was sent.
+NOTICED_CU_N_L3 = {
+    "cli:l9-constellation-topology:l9-topology": "operational_underutilized",
+    "npm-bin:l9-meta-injector:l9-meta-injector": "connected_unexecuted",
+    "action:l9-meta-injector:action.yml": "exposed_unconsumed",
+    "cli:l9-constellation-topology:l9-gate": "exposed_unconsumed",
+    "release:l9-meta-injector": "exposed_unconsumed",
+    "workflow_call:l9-constellation-topology:.github/workflows/compile.yml": "exposed_unconsumed",
+}
 PIN_ROUTE = {
     "to": "cg-drain-12-16 (relay to Meta-Topology Loop)",
     "via": "cto_notice",
@@ -180,8 +190,11 @@ def main() -> int:
                 if "CHECKOUT_ONLY" in classes
                 else "DECLARED_ONLY"
             )
+        extra_causes = {}
         for e in extra_eligible or []:
-            state.setdefault(e["consumer"], "NOT_ADOPTED")
+            state.setdefault(e["consumer"], e.get("state", "NOT_ADOPTED"))
+            if e.get("cause"):
+                extra_causes[e["consumer"]] = e["cause"]
         executed = sorted(c for c, s in state.items() if s == "EXECUTED")
         determinate_gap = sorted(
             c for c, s in state.items() if s in {"DECLARED_ONLY", "CHECKOUT_ONLY", "NOT_ADOPTED"}
@@ -197,10 +210,18 @@ def main() -> int:
                 and r["class"] in {"UNKNOWN", "DISPATCHED"}
                 for b in r.get("basis", [])
             )
+            if consumer in extra_causes and not text:
+                return f"{consumer} ({extra_causes[consumer]})"
             if "job-scope join unresolved" in text:
                 return f"{consumer} (job-scope join unresolved: its run exists but no API job matched the job)"
             if "run evidence unavailable" in text or "REST GET refused" in text:
                 return f"{consumer} (access: read-only by Founder decision CU7)"
+            if "indirect:" in text:
+                return f"{consumer} (indirect: the CLI path is an argument to another program; execution not establishable)"
+            if "step-scope join unresolved" in text:
+                return f"{consumer} (step-scope join unresolved: the job ran but no API step matched the step)"
+            if "conclusion=null" in text:
+                return f"{consumer} (step outcome not final at T0)"
             if "DISPATCHED" == state.get(consumer):
                 return f"{consumer} (dispatched; downstream run UNKNOWN)"
             return f"{consumer} (classifier UNKNOWN: conflicting or unattested revision, see consumption.json)"
@@ -301,6 +322,18 @@ def main() -> int:
             "evidence": "Cognitive.Engine.Graphs .claude/rules/system-state.md:54,57 and docs/CI_CONSTELLATION_BOUNDARY.md:84-127 (not adopted; adoption = explicit human decision, layer above audit.yml)",
         }
     ]
+    # Core runs the SDK's CLI through its own provision-sdk / invoke-sdk actions as
+    # "${L9_CI}", which no command-word scan sees; its declared need is the CLI-path
+    # contract in .l9/sdk-compatibility.yaml. Core's runs are unreadable (CU7), so it is an
+    # eligible consumer whose execution is UNKNOWN, never a missing one.
+    sdk_extra = [
+        {
+            "consumer": "Quantum-L9/l9-ci-core",
+            "state": "UNKNOWN",
+            "cause": "access: read-only by Founder decision CU7; declared via .l9/sdk-compatibility.yaml required_cli_paths",
+            "evidence": f"l9-ci-core@{CORE_HEAD} .l9/sdk-compatibility.yaml",
+        }
+    ]
     for rec in inv:
         repo = rec["repo"]
         rel = releases.get(repo.split("/")[1].lower())
@@ -378,6 +411,8 @@ def main() -> int:
             extra = (
                 ceg_extra
                 if repo in {"Quantum-L9/l9-harness", "Quantum-L9/l9-assurance"} and kind == "cli"
+                else sdk_extra
+                if repo == "Quantum-L9/l9-ci-sdk" and kind == "cli" and name == "l9-ci"
                 else None
             )
             if kind == "npm-exports":
@@ -470,9 +505,25 @@ def main() -> int:
                 "no release or tag: nothing a consumer can bind to",
             )
         elif not b and not ex:
+            # Source checkouts of the producer at a pinned revision are named, not counted:
+            # they consume source, not a release.
+            checkouts = sorted(
+                {
+                    f"{r['consumer']['repository']} ({r['class']})"
+                    for r in recs
+                    if r["method"] == "meta-classifier"
+                    and r["consumed"]["repository"].lower() == repo.lower()
+                    and r["consumer"]["repository"].lower() != repo.lower()
+                }
+            )
             cat, reason = (
                 "exposed_unconsumed",
-                f"{rel['count']} release(s)/tag(s), latest {rel['latest']}; no consumer's binding plan names this producer and no capability of it is EXECUTED by another repository",
+                f"{rel['count']} release(s)/tag(s), latest {rel['latest']}; no consumer's binding plan names this producer and no capability of it is EXECUTED by another repository"
+                + (
+                    f"; its source is checked out at a pinned revision by {', '.join(checkouts)}, which is not release consumption"
+                    if checkouts
+                    else ""
+                ),
             )
         elif not b:
             cat, reason = (
@@ -763,6 +814,12 @@ def main() -> int:
     for i, r in enumerate(rows, 1):
         r["id"] = f"{CAMPAIGN}-{LANE}-{i:03d}"
         r["rank"] = i
+        # A Meta-Topology route cites the notice that carried it only while the row still
+        # says what that notice said; a changed or new row waits for a correction notice.
+        routed = r["disposition"].get("ROUTED")
+        if routed and routed.get("to") == "Meta-Topology Loop":
+            noticed = NOTICED_CU_N_L3.get(r["capability"])
+            routed["ref"] = "CU-N-L3" if noticed == r["category"] else "pending:CU-N-L3-r8"
     # Full detail (consumers, eligible set, adoption mechanism, route cause) lives in
     # details.jsonl; findings.jsonl carries the l9.cu-harvest.finding/v1 projection of each
     # row (lane L1's schema: additionalProperties false) and cites details.jsonl by sha256.
@@ -809,7 +866,7 @@ def _evidence(item: str, l3: Path) -> list[dict]:
         repo, rest = m.group(1), m.group(2)
         head, clone = EXTERNAL[repo]
         out = []
-        for path in re.findall(r"([\w./-]+\.(?:md|py|json))(?::[\d,-]+)?", rest):
+        for path in re.findall(r"([\w./-]+\.(?:md|py|json|yaml|yml))(?::[\d,-]+)?", rest):
             local = Path(clone) / path
             if local.is_file():
                 out.append(
@@ -909,8 +966,10 @@ def project(rows: list[dict], l3: Path) -> list[dict]:
         # Acceptance 3: every Assurance-derived figure is labelled shadow.
         if r.get("shadow") and "metric" in row and not row["metric"]["name"].startswith("SHADOW"):
             row["metric"]["name"] = f"SHADOW {row['metric']['name']}"
-        cause = disp.get("cause") if kind == "ROUTED" else None
-        if cause:
+        # One upstream cause per route AND notice: a row awaiting a different notice is not a
+        # repeat of a row already carried by a sent one.
+        cause = (disp.get("cause"), d["to"], d["via"], d["ref"]) if kind == "ROUTED" else None
+        if cause and cause[0]:
             if cause in first_by_cause:
                 row["repeat_of"] = first_by_cause[cause]
             else:
