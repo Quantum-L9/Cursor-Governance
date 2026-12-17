@@ -6,7 +6,7 @@
       "cap_rule": "Organization CI (Core) runs, then pull_request runs, newest first",
       "covered_created_from": "2026-12-08T10:49:38Z",
       "covered_created_to": "2026-12-17T00:09:37Z",
-      "execution_table": "not committed; cite raw jobs sha256 and waste.json run ids",
+      "execution_table": "executions-Cursor-Governance.00.jsonl (committed, CU-R7 item 4)",
       "org_ci_runs_listed": 1972,
       "org_ci_runs_with_jobs": 1199,
       "runs_listed": 22008,

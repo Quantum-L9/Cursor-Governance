@@ -45,6 +45,7 @@ UNREACHED = [
     "Enrichment.Inference.Engine",
     "l9-pr-repair",
 ]
+COVERAGE: dict | None = None  # Cursor-Governance capped-fetch coverage, set from raw-manifest.json
 # Owner of each repository's work for routing (CU4). Peer ownership as named in the lane brief.
 PEER = {
     "Cursor-Governance": "peer CTO 12-16 (cg-drain-12-16)",
@@ -184,6 +185,8 @@ def main() -> int:
         }
 
     cov = manifest.get("coverage", {}).get("Cursor-Governance")
+    global COVERAGE
+    COVERAGE = cov
 
     def add(**kw) -> None:
         kw.setdefault("campaign", CAMPAIGN)
@@ -590,6 +593,17 @@ def main() -> int:
     return 0
 
 
+def coverage_sentence(cov: dict, cg_min: float, unit: str) -> str:
+    """State what the capped Cursor-Governance fetch measured; never extrapolate the rest."""
+    return (
+        f"Cursor-Governance contributes {cg_min} {unit} of it, measured on jobs for "
+        f"{cov['org_ci_runs_with_jobs']} of {cov['org_ci_runs_listed']} org-ci runs in the window "
+        f"(newest first, CU-A4 cap); {cov['trees_resolved']} of {cov['runs_with_jobs']} sampled "
+        "head trees resolved (`raw-manifest.json` coverage). The figure is not extrapolated: "
+        "waste in the unmeasured runs is UNKNOWN and could be zero.\n"
+    )
+
+
 def write_report(
     lane: Path, rows: list[dict], waste: dict, phases: dict, triage: list, census: dict, tc: dict
 ) -> None:
@@ -611,22 +625,17 @@ def write_report(
         "`L2-W-ITR-ORGCI-BASELINE`.\n"
     )
     cg = waste["repos"].get("Cursor-Governance")
-    if cg:
-        L.append(
-            f"Cursor-Governance contributes {cg['identical_tree_repeat']['org_ci_min']} {W} of it, "
-            "measured on jobs for the newest 1199 of 1972 org-ci runs (CU-A4 cap, "
-            "`raw-manifest.json` coverage). The remaining runs are UNKNOWN, so the window's true "
-            "baseline is higher by an unknown amount; it stays an upper bound for the runs "
-            "measured.\n"
-        )
+    if cg and COVERAGE:
+        L.append(coverage_sentence(COVERAGE, cg["identical_tree_repeat"]["org_ci_min"], W))
     L.append(
         "Method: for every org-ci execution (workflow `Organization CI (Core)` or a workflow file "
         "that calls "
         "`Quantum-L9/l9-ci-core`), first attempt only, group by (repository, workflow id, "
         "`git/commits/{head_sha}` tree sha). "
-        "An execution is a repeat when its first job started at or after the earliest completion "
-        "of a conclusive "
-        "(success or failure) execution in its group. The baseline is the sum of the repeats' job "
+        "An execution is a repeat when its first eligible job started at or after the completion "
+        "of a different run's conclusive "
+        "(success or failure) first attempt in its group; an execution never counts against "
+        "itself. The baseline is the sum of the repeats' job "
         "wall-clock seconds "
         "÷ 60. It is an upper bound because a `pull_request` run tests the merge ref, whose tree "
         "also depends on the "
@@ -719,7 +728,8 @@ def write_report(
     L.append(
         "- superseded: on branches other than `main`, a head sha's move time is the creation time "
         "of the first run on the "
-        "branch's next head sha. Minutes counted are each job's seconds after that time, plus a "
+        "branch's next head sha. Minutes counted are each eligible job's (a job that started a "
+        "step) seconds after that time, plus a "
         "cancelled execution's "
         "seconds before it (or all of them when the head never moved)."
     )

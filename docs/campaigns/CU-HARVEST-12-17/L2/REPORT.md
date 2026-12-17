@@ -4,11 +4,11 @@ Window 2026-12-03T00:00:00Z to T0 2026-12-17T00:50:00Z. Repositories reached ove
 
 ## Core #655 identical-tree baseline
 
-**802.9 wall-clock min** (upper bound), row `L2-W-ITR-ORGCI-BASELINE`.
+**802.8 wall-clock min** (upper bound), row `L2-W-ITR-ORGCI-BASELINE`.
 
-Cursor-Governance contributes 792.9 wall-clock min of it, measured on jobs for the newest 1199 of 1972 org-ci runs (CU-A4 cap, `raw-manifest.json` coverage). The remaining runs are UNKNOWN, so the window's true baseline is higher by an unknown amount; it stays an upper bound for the runs measured.
+Cursor-Governance contributes 792.9 wall-clock min of it, measured on jobs for 1199 of 1972 org-ci runs in the window (newest first, CU-A4 cap); 1184 of 1199 sampled head trees resolved (`raw-manifest.json` coverage). The figure is not extrapolated: waste in the unmeasured runs is UNKNOWN and could be zero.
 
-Method: for every org-ci execution (workflow `Organization CI (Core)` or a workflow file that calls `Quantum-L9/l9-ci-core`), first attempt only, group by (repository, workflow id, `git/commits/{head_sha}` tree sha). An execution is a repeat when its first job started at or after the earliest completion of a conclusive (success or failure) execution in its group. The baseline is the sum of the repeats' job wall-clock seconds ÷ 60. It is an upper bound because a `pull_request` run tests the merge ref, whose tree also depends on the base, so an identical head tree is not always an identical tested tree. Reruns (attempt > 1) are counted under `rerun_attempts`, not here. Repositories without REST access are UNKNOWN and add nothing.
+Method: for every org-ci execution (workflow `Organization CI (Core)` or a workflow file that calls `Quantum-L9/l9-ci-core`), first attempt only, group by (repository, workflow id, `git/commits/{head_sha}` tree sha). An execution is a repeat when its first eligible job started at or after the completion of a different run's conclusive (success or failure) first attempt in its group; an execution never counts against itself. The baseline is the sum of the repeats' job wall-clock seconds ÷ 60. It is an upper bound because a `pull_request` run tests the merge ref, whose tree also depends on the base, so an identical head tree is not always an identical tested tree. Reruns (attempt > 1) are counted under `rerun_attempts`, not here. Repositories without REST access are UNKNOWN and add nothing.
 
 ## Totals over reached repositories
 
@@ -16,14 +16,14 @@ Method: for every org-ci execution (workflow `Organization CI (Core)` or a workf
 |---|---|
 | total_wallclock | 22581.4 |
 | identical_tree_repeat | 2046.7 |
-| identical_tree_repeat_org_ci | 802.9 |
-| superseded | 2010.4 |
-| rerun_attempts | 202.4 |
-| org_ci_failed_jobs | 2526.6 |
+| identical_tree_repeat_org_ci | 802.8 |
+| superseded | 2005.0 |
+| rerun_attempts | 202.3 |
+| org_ci_failed_jobs | 2526.7 |
 | install | 1373.3 |
-| low_decision_value | 2436.1 |
+| low_decision_value | 2435.8 |
 | identical_tree_non_tree_event | 192.3 |
-| stepless_wait_excluded | 3292.3 |
+| stepless_wait_excluded | 3292.4 |
 
 Classes overlap (a superseded execution can also be an identical-tree repeat); do not add the rows. `identical_tree_non_tree_event` is repeats on an identical tree by events whose input is more than the tree (schedule, repository_dispatch, workflow_dispatch, workflow_run, issues, Dependabot): reported, not counted avoidable. `stepless_wait_excluded` is the started→completed span of jobs that never started a step (an environment-approval or queue wait, no runner held): excluded from every total above.
 
@@ -31,8 +31,8 @@ Classes overlap (a superseded execution can also be an identical-tree repeat); d
 
 | rank | row | class | repo | avoidable wall-clock min | measured wall-clock min | disposition |
 |---|---|---|---|---|---|---|
-| 1 | `L2-W-SUP-Cursor-Governance` | superseded | Quantum-L9/Cursor-Governance | 1889.4 | 1889.4 | ROUTED → peer CTO 12-16 (cg-drain-12-16) (CTO NOTICE) |
-| 2 | `L2-W-ITR-ORGCI-BASELINE` | identical_tree_repeat | Quantum-L9/l9-ci-core | 802.9 | 802.9 | ROUTED → peer CI Constellation integration (CTO NOTICE (baseline for existing issue Quantum-L9/l9-ci-core#655)) |
+| 1 | `L2-W-SUP-Cursor-Governance` | superseded | Quantum-L9/Cursor-Governance | 1889.3 | 1889.3 | ROUTED → peer CTO 12-16 (cg-drain-12-16) (CTO NOTICE) |
+| 2 | `L2-W-ITR-ORGCI-BASELINE` | identical_tree_repeat | Quantum-L9/l9-ci-core | 802.8 | 802.8 | ROUTED → peer CI Constellation integration (CTO NOTICE (baseline for existing issue Quantum-L9/l9-ci-core#655)) |
 | 3 | `L2-W-ITR-l9-meta-injector` | identical_tree_repeat | Quantum-L9/l9-meta-injector | 691.8 | 691.8 | ROUTED → peer Meta-Topology Loop (CTO NOTICE) |
 | 4 | `L2-W-ITR-l9-constellation-topology` | identical_tree_repeat | Quantum-L9/l9-constellation-topology | 217.6 | 217.6 | ROUTED → peer Meta-Topology Loop (CTO NOTICE) |
 | 5 | `L2-W-RR-Cursor-Governance` | rerun_attempts | Quantum-L9/Cursor-Governance | 136.0 | 136.0 | MEASURED |
@@ -43,7 +43,7 @@ Classes overlap (a superseded execution can also be an identical-tree repeat); d
 | 10 | `L2-W-RR-l9-constellation-topology` | rerun_attempts | Quantum-L9/l9-constellation-topology | 27.2 | 27.2 | MEASURED |
 | 11 | `L2-W-RR-l9-meta-injector` | rerun_attempts | Quantum-L9/l9-meta-injector | 23.0 | 23.0 | MEASURED |
 | 12 | `L2-W-SUP-l9-constellation-topology` | superseded | Quantum-L9/l9-constellation-topology | 20.6 | 20.6 | ROUTED → peer Meta-Topology Loop (CTO NOTICE) |
-| 13 | `L2-W-SUP-l9-deploy` | superseded | Quantum-L9/l9-deploy | 18.0 | 18.0 | ROUTED → Quantum-L9/l9-deploy (issue (one per upstream cause)) |
+| 13 | `L2-W-SUP-l9-deploy` | superseded | Quantum-L9/l9-deploy | 12.8 | 12.8 | ROUTED → Quantum-L9/l9-deploy (issue (one per upstream cause)) |
 | 14 | `L2-W-RR-l9-deploy` | rerun_attempts | Quantum-L9/l9-deploy | 7.2 | 7.2 | MEASURED |
 | 15 | `L2-W-SUP-l9-repo-template` | superseded | Quantum-L9/l9-repo-template | 7.1 | 7.1 | ROUTED → Quantum-L9/l9-repo-template (issue (one per upstream cause)) |
 | 16 | `L2-W-RR-l9-repo-template` | rerun_attempts | Quantum-L9/l9-repo-template | 5.2 | 5.2 | MEASURED |
@@ -74,9 +74,9 @@ Classes overlap (a superseded execution can also be an identical-tree repeat); d
 
 | repo | runs | executions | total wall-clock min | identical-tree | org-ci identical-tree | superseded | reruns | install share (steps) | setup share (phase artifacts) |
 |---|---|---|---|---|---|---|---|---|---|
-| Cursor-Governance | 22008 | 1208 | 14474.7 | 792.9 | 792.9 | 1889.4 | 136.0 | 0.0164 | None (0 artifacts) |
+| Cursor-Governance | 22008 | 1208 | 14474.7 | 792.9 | 792.9 | 1889.3 | 136.0 | 0.0164 | None (0 artifacts) |
 | l9-constellation-topology | 900 | 926 | 1570.5 | 217.6 | 0.0 | 20.6 | 27.2 | 0.066 | 0.1094 (21 artifacts) |
-| l9-deploy | 721 | 728 | 870.5 | 122.8 | 3.1 | 18.0 | 7.2 | 0.083 | 0.0993 (34 artifacts) |
+| l9-deploy | 721 | 728 | 870.5 | 122.8 | 3.1 | 12.8 | 7.2 | 0.083 | 0.0993 (34 artifacts) |
 | l9-meta-injector | 1089 | 1092 | 3898.5 | 691.8 | 0.0 | 70.6 | 23.0 | 0.175 | 0.0246 (23 artifacts) |
 | l9-repo-template | 415 | 416 | 951.5 | 98.3 | 2.2 | 7.1 | 5.2 | 0.1157 | 0.1741 (17 artifacts) |
 | l9-state | 596 | 598 | 815.7 | 123.3 | 4.7 | 4.7 | 3.8 | 0.2064 | 0.5241 (35 artifacts) |
@@ -86,7 +86,7 @@ Classes overlap (a superseded execution can also be an identical-tree repeat); d
 - Runs: `GET repos/Quantum-L9/{r}/actions/runs?created=<range>&per_page=100&page=N`, the window split by day and halved again while a range reports more than 1000 results (the API returns at most 1000 per filtered query).
 - Jobs: `GET repos/Quantum-L9/{r}/actions/runs/{id}/jobs?filter=all&per_page=100&page=N`, every attempt. An execution is one (run id, attempt). Minutes = Σ(job completed_at − started_at) ÷ 60 over jobs that started at least one step; a job with no started step held no runner and is reported as stepless wait.
 - identical_tree_repeat and superseded count only tree-determined executions: events pull_request, pull_request_target, push, merge_group, and GitHub code-scanning / code-quality analyses.
-- superseded: on branches other than `main`, a head sha's move time is the creation time of the first run on the branch's next head sha. Minutes counted are each job's seconds after that time, plus a cancelled execution's seconds before it (or all of them when the head never moved).
+- superseded: on branches other than `main`, a head sha's move time is the creation time of the first run on the branch's next head sha. Minutes counted are each eligible job's (a job that started a step) seconds after that time, plus a cancelled execution's seconds before it (or all of them when the head never moved).
 - rerun_attempts: executions with attempt > 1, split by the previous attempt's conclusion.
 - repeated_central_failure: every failed job of an org-ci execution, classified with the shipped `ops/autonomy/ci_triage.py` `classify_run` and `core_owned` (Cursor-Governance main), through a lane-local fetch adapter that adds `--allow-escape-sequences` to log reads (see `L2-D-TRIAGE-LOGS`). Central = `upstream:core`, or `gate_config` that `core_owned` attributes to Quantum-L9/l9-ci-core (REPO_TEST_FULL). Joined to L1 cause ids at #2184@b702166f: none names the REPO_TEST_FULL refusal.
 - dependency_install: job steps named like setup/install/cache/dependency (regex in `waste.json`'s producer, excluding GitHub's `Set up job`) ÷ job seconds; and, where present, `l9-core-phase-durations-*` artifacts (`l9.core-phase-durations/v1`) phase `setup` ÷ all phase seconds.

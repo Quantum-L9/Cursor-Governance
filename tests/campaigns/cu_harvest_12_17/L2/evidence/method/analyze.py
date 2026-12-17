@@ -68,6 +68,48 @@ def tree_determined(e: dict) -> bool:
     return e["event"] in TREE_EVENTS or str(e["workflow"]).startswith(DYNAMIC_TREE_PREFIXES)
 
 
+def superseded_seconds(jobs: list[dict], moved_at: float | None, conclusion: str) -> tuple:
+    """(seconds after the head moved, cancelled seconds before it) over eligible jobs only.
+
+    Eligible is the runner-seconds predicate: a job that started at least one step (``ran``).
+    A stepless job held no runner, so it contributes to neither measure (CU-R7 item 1).
+    """
+    after = cancelled = 0.0
+    for j in jobs:
+        if not j.get("ran"):
+            continue
+        ja, jb = ts(j["a"]), ts(j["b"])
+        if ja is None or jb is None or jb < ja:
+            continue
+        if moved_at is not None and jb > moved_at:
+            after += jb - max(ja, moved_at)
+        if conclusion == "cancelled":
+            end = min(jb, moved_at) if moved_at is not None else jb
+            cancelled += max(0.0, end - ja)
+    return after, cancelled
+
+
+def identical_tree_flags(group: list[dict]) -> list[dict]:
+    """Executions in one (workflow, tree) group that repeat a different run's conclusive result.
+
+    A repeat needs another run id whose completed, conclusive first attempt ended at or before
+    the execution started; an execution never qualifies against itself (CU-R7 item 2). The
+    caller passes first attempts only.
+    """
+    done = sorted(
+        (e["end"], e["run_id"])
+        for e in group
+        if e["conclusion"] in ("success", "failure") and e["end"] is not None
+    )
+    flags = []
+    for e in group:
+        if e["start"] is None:
+            continue
+        if any(end <= e["start"] and rid != e["run_id"] for end, rid in done):
+            flags.append(e)
+    return flags
+
+
 def step_seconds(s: dict) -> float:
     a, b = ts(s.get("started_at")), ts(s.get("completed_at"))
     return max(0.0, b - a) if a is not None and b is not None and b >= a else 0.0
@@ -102,7 +144,8 @@ def main() -> int:
                     "bytes": p.stat().st_size,
                     "rows": len(json.loads(p.read_text())),
                 }
-    waste: dict = {"repos": {}, "totals": defaultdict(float)}
+    waste: dict = {"repos": {}, "totals": {}}
+    tot_s: dict[str, float] = defaultdict(float)
     all_exec: list[dict] = []
     for repo in repos:
         d = raw / repo
@@ -127,8 +170,10 @@ def main() -> int:
             for j in js:
                 by_att[int(j.get("run_attempt") or 1)].append(j)
             for att, jl in sorted(by_att.items()):
-                starts = [ts(j["started_at"]) for j in jl if j.get("started_at")]
-                ends = [ts(j["completed_at"]) for j in jl if j.get("completed_at")]
+                # one job predicate for every measure: a job that started a step (CU-R7)
+                elig = [j for j in jl if ran_steps(j)]
+                starts = [ts(j["started_at"]) for j in elig if j.get("started_at")]
+                ends = [ts(j["completed_at"]) for j in elig if j.get("completed_at")]
                 inst = sum(
                     step_seconds(s)
                     for j in jl
@@ -175,6 +220,7 @@ def main() -> int:
                                 "s": round(job_seconds(j), 1),
                                 "a": j.get("started_at"),
                                 "b": j.get("completed_at"),
+                                "ran": ran_steps(j),
                             }
                             for j in jl
                         ],
@@ -210,27 +256,16 @@ def main() -> int:
         itr_ids: list[int] = []
         itr_org_ids: list[int] = []
         for _, g in groups.items():
-            conc_ends = [
-                e["end"] for e in g if e["conclusion"] in ("success", "failure") and e["end"]
-            ]
-            if not conc_ends:
-                continue
-            first_end = min(conc_ends)
-            for e in g:
-                if e["start"] is not None and e["start"] >= first_end:
-                    e["identical_tree_repeat"] = True
-                    itr_s += e["job_s"]
-                    itr_ids.append(e["run_id"])
-                    if e["org_ci"]:
-                        itr_org_s += e["job_s"]
-                        itr_org_ids.append(e["run_id"])
+            for e in identical_tree_flags(g):
+                e["identical_tree_repeat"] = True
+                itr_s += e["job_s"]
+                itr_ids.append(e["run_id"])
+                if e["org_ci"]:
+                    itr_org_s += e["job_s"]
+                    itr_org_ids.append(e["run_id"])
         nt_s = 0.0
         for g in non_tree.values():
-            ends = [e["end"] for e in g if e["conclusion"] in ("success", "failure") and e["end"]]
-            if ends:
-                nt_s += sum(
-                    e["job_s"] for e in g if e["start"] is not None and e["start"] >= min(ends)
-                )
+            nt_s += sum(e["job_s"] for e in identical_tree_flags(g))
         rw["identical_tree_non_tree_event_min"] = round(nt_s / 60, 1)
         rw["identical_tree_repeat"] = {
             "min": round(itr_s / 60, 1),
@@ -268,19 +303,9 @@ def main() -> int:
             if not tree_determined(e) or e["head_branch"] in ("main", "master"):
                 continue
             tm = moved_at.get((e["head_branch"], e["head_sha"]))
-            a_s = 0.0
-            for j in e["jobs"]:
-                ja, jb = ts(j["a"]), ts(j["b"])
-                if tm is not None and ja is not None and jb is not None and jb > tm:
-                    a_s += jb - max(ja, tm)
-            c_s = 0.0
-            if e["conclusion"] == "cancelled":
-                for j in e["jobs"]:
-                    ja, jb = ts(j["a"]), ts(j["b"])
-                    if ja is None or jb is None or jb < ja:
-                        continue
-                    end = min(jb, tm) if tm is not None else jb
-                    c_s += max(0.0, end - ja)
+            a_s, c_s = superseded_seconds(e["jobs"], tm, e["conclusion"])
+            if not 0 <= a_s + c_s <= sum(j["s"] for j in e["jobs"]) + 0.5:
+                raise AssertionError(f"superseded seconds exceed runner seconds: run {e['run_id']}")
             if a_s or c_s:
                 sup_ids.add(e["run_id"])
                 e["superseded_s"] = round(a_s + c_s, 1)
@@ -365,24 +390,24 @@ def main() -> int:
         rw["low_decision_value_run_ids"] = sorted({i for x in low for i in x["run_ids"]})
         rw["low_decision_value_min"] = round(sum(x["min"] for x in low), 1)
         waste["repos"][repo] = rw
-        for k in ("total_wallclock_min",):
-            waste["totals"][k] += rw[k]
-        waste["totals"]["identical_tree_repeat_min"] += rw["identical_tree_repeat"]["min"]
-        waste["totals"]["identical_tree_repeat_org_ci_min"] += rw["identical_tree_repeat"][
-            "org_ci_min"
-        ]
-        waste["totals"]["superseded_min"] += rw["superseded"]["min"]
-        waste["totals"]["rerun_attempts_min"] += rw["rerun_attempts"]["min"]
-        waste["totals"]["org_ci_failed_jobs_min"] += rw["org_ci_failed_jobs"]["min"]
-        waste["totals"]["install_min"] += rw["dependency_install"]["install_min"]
-        waste["totals"]["low_decision_value_min"] += rw["low_decision_value_min"]
-        waste["totals"]["stepless_wait_excluded_min"] += rw["stepless_wait_excluded_min"]
-        waste["totals"]["identical_tree_non_tree_event_min"] += rw[
-            "identical_tree_non_tree_event_min"
-        ]
+        # Totals sum unrounded seconds across repos and round once (CU-R7: summing per-repo
+        # rounded minutes drifted the baseline by 0.1).
+        ldv_s = sum(v[2] for v in chk.values() if v[1] == 0 and v[0] >= 20)
+        for key, secs in (
+            ("total_wallclock_min", total_s),
+            ("identical_tree_repeat_min", itr_s),
+            ("identical_tree_repeat_org_ci_min", itr_org_s),
+            ("superseded_min", after_s + cancel_s),
+            ("rerun_attempts_min", sum(rr.values())),
+            ("org_ci_failed_jobs_min", sum(s for *_, s in cf_jobs)),
+            ("install_min", inst_s),
+            ("low_decision_value_min", ldv_s),
+            ("stepless_wait_excluded_min", sum(e["stepless_wait_s"] for e in execs)),
+            ("identical_tree_non_tree_event_min", nt_s),
+        ):
+            tot_s[key] += secs
         # A capped fetch (raw/<repo>/coverage.json, CU-A4) records its coverage in the manifest;
-        # its execution table is not committed (the lane PR's file footprint is fixed,
-        # ADR-0052), so its numbers are cited by the raw jobs sha256 and the run ids in waste.json.
+        # its execution table is committed like every other repo's (CU-R7 item 4).
         cov_path = d / "coverage.json"
         if cov_path.exists():
             got = [r for r in runs if isinstance(jobs.get(str(r["id"])), list)]
@@ -399,18 +424,8 @@ def main() -> int:
                 "trees_source": "local git clone (no REST call)",
                 "calls_total": int(os.environ.get("L2_CALLS_TOTAL", "0")) or "UNKNOWN",
                 "calls_note": os.environ.get("L2_CALLS_NOTE", ""),
-                "execution_table": "not committed; cite raw jobs sha256 and waste.json run ids",
+                "execution_table": f"executions-{repo}.00.jsonl (committed, CU-R7 item 4)",
             }
-            all_exec.extend(execs)
-            manifest["repos"][repo] = {
-                "workflows": {
-                    str(r["workflow_id"]): (
-                        r["name"] if not str(r["path"]).startswith("dynamic/") else r["path"]
-                    )
-                    for r in runs
-                }
-            }
-            continue
         # compact evidence table (no per-job rows), sharded so each file stays under 1 MB
         shard_rows = 2500
         for old in out.glob(f"executions-{repo}.*.jsonl"):
@@ -447,7 +462,7 @@ def main() -> int:
             }
         }
         all_exec.extend(execs)
-    waste["totals"] = {k: round(v, 1) for k, v in waste["totals"].items()}
+    waste["totals"] = {k: round(v / 60, 1) for k, v in tot_s.items()}
     (out / "waste.json").write_text(json.dumps(waste, indent=1, sort_keys=True) + "\n")
     (out / "raw-manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print(json.dumps(waste["totals"], indent=1))
