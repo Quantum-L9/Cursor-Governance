@@ -1,0 +1,1052 @@
+{
+  "schema": "cu-harvest-12-17/L3-run-collection/v1",
+  "repository": "Quantum-L9/Cursor-Governance",
+  "branch": "main",
+  "window": "2026-12-03..2026-12-17T00:45:26Z",
+  "source": "GitHub REST GET actions/workflows, workflows/{id}/runs, runs/{id}/jobs",
+  "workflows": [
+    {
+      "workflow_id": 339123184,
+      "path": ".github/workflows/baseline-ratchet-caller.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 334451899,
+      "path": ".github/workflows/branch-hygiene.yml",
+      "runs_in_window": 2,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-14T13:07:46Z",
+        "event": "schedule",
+        "head_sha": "6067eef5147649605b66a5136b0318c84c37e1d2",
+        "path": ".github/workflows/branch-hygiene.yml",
+        "run_id": "49293383261",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-14T13:09:18Z",
+          "conclusion": "success",
+          "job_id": "151666338054",
+          "name": "branch-hygiene",
+          "started_at": "2026-12-14T13:07:49Z",
+          "status": "completed",
+          "steps_ran": 7
+        }
+      ]
+    },
+    {
+      "workflow_id": 425550661,
+      "path": ".github/workflows/canary-core-308.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 337111698,
+      "path": ".github/workflows/ci.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 351948240,
+      "path": ".github/workflows/claude-preservation.yml",
+      "runs_in_window": 388,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T16:52:14Z",
+        "event": "push",
+        "head_sha": "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804",
+        "path": ".github/workflows/claude-preservation.yml",
+        "run_id": "49851643441",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T16:52:37Z",
+          "conclusion": "success",
+          "job_id": "153612217389",
+          "name": "claude-preservation",
+          "started_at": "2026-12-16T16:52:17Z",
+          "status": "completed",
+          "steps_ran": 9
+        }
+      ]
+    },
+    {
+      "workflow_id": 446341024,
+      "path": ".github/workflows/code-scanning-read.yml",
+      "runs_in_window": 4,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-10T18:39:59Z",
+        "event": "workflow_dispatch",
+        "head_sha": "e40d943ca4b30abd871a7c714b0b5c7e2794c4d7",
+        "path": ".github/workflows/code-scanning-read.yml",
+        "run_id": "48618875567",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-10T18:40:12Z",
+          "conclusion": "success",
+          "job_id": "149411361727",
+          "name": "Read code-scanning alerts",
+          "started_at": "2026-12-10T18:40:03Z",
+          "status": "completed",
+          "steps_ran": 6
+        }
+      ]
+    },
+    {
+      "workflow_id": 424553327,
+      "path": ".github/workflows/codeql-nightly.yml",
+      "runs_in_window": 14,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T03:28:08Z",
+        "event": "schedule",
+        "head_sha": "6067eef5147649605b66a5136b0318c84c37e1d2",
+        "path": ".github/workflows/codeql-nightly.yml",
+        "run_id": "49710236996",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T03:28:13Z",
+          "conclusion": "success",
+          "job_id": "153128741518",
+          "name": "codeql / Detect CodeQL languages",
+          "started_at": "2026-12-16T03:28:10Z",
+          "status": "completed",
+          "steps_ran": 3
+        },
+        {
+          "completed_at": "2026-12-16T03:31:15Z",
+          "conclusion": "success",
+          "job_id": "153128773746",
+          "name": "codeql / Analyze (python)",
+          "started_at": "2026-12-16T03:28:14Z",
+          "status": "completed",
+          "steps_ran": 8
+        }
+      ]
+    },
+    {
+      "workflow_id": 316424929,
+      "path": ".github/workflows/codeql-reusable.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 307328746,
+      "path": ".github/workflows/codeql.yml",
+      "runs_in_window": 388,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T16:52:14Z",
+        "event": "push",
+        "head_sha": "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804",
+        "path": ".github/workflows/codeql.yml",
+        "run_id": "49851643536",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T16:52:20Z",
+          "conclusion": "success",
+          "job_id": "153612218522",
+          "name": "codeql / Detect CodeQL languages",
+          "started_at": "2026-12-16T16:52:17Z",
+          "status": "completed",
+          "steps_ran": 3
+        },
+        {
+          "completed_at": "2026-12-16T16:55:21Z",
+          "conclusion": "success",
+          "job_id": "153612283336",
+          "name": "codeql / Analyze (python)",
+          "started_at": "2026-12-16T16:52:22Z",
+          "status": "completed",
+          "steps_ran": 8
+        }
+      ]
+    },
+    {
+      "workflow_id": 334410092,
+      "path": ".github/workflows/governance-self-check.yml",
+      "runs_in_window": 388,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T16:52:14Z",
+        "event": "push",
+        "head_sha": "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804",
+        "path": ".github/workflows/governance-self-check.yml",
+        "run_id": "49851643442",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T16:53:47Z",
+          "conclusion": "success",
+          "job_id": "153612217315",
+          "name": "governance-self-check",
+          "started_at": "2026-12-16T16:52:20Z",
+          "status": "completed",
+          "steps_ran": 21
+        }
+      ]
+    },
+    {
+      "workflow_id": 333872918,
+      "path": ".github/workflows/governance.yml",
+      "runs_in_window": 253,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T09:01:16Z",
+        "event": "issues",
+        "head_sha": "6067eef5147649605b66a5136b0318c84c37e1d2",
+        "path": ".github/workflows/governance.yml",
+        "run_id": "49759219517",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T09:01:22Z",
+          "conclusion": "success",
+          "job_id": "153289630089",
+          "name": "issue / triage",
+          "started_at": "2026-12-16T09:01:19Z",
+          "status": "completed",
+          "steps_ran": 3
+        },
+        {
+          "completed_at": "2026-12-16T09:01:17Z",
+          "conclusion": "skipped",
+          "job_id": "153289632883",
+          "name": "pr",
+          "started_at": "2026-12-16T09:01:17Z",
+          "status": "completed",
+          "steps_ran": 0
+        }
+      ]
+    },
+    {
+      "workflow_id": 373898305,
+      "path": ".github/workflows/l9-canonical-identity-projection.yml",
+      "runs_in_window": 62,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-17T00:42:59Z",
+        "event": "schedule",
+        "head_sha": "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804",
+        "path": ".github/workflows/l9-canonical-identity-projection.yml",
+        "run_id": "49943924655",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-17T00:43:16Z",
+          "conclusion": "success",
+          "job_id": "153938714289",
+          "name": "refresh",
+          "started_at": "2026-12-17T00:43:02Z",
+          "status": "completed",
+          "steps_ran": 12
+        },
+        {
+          "completed_at": "2026-12-17T00:42:59Z",
+          "conclusion": "skipped",
+          "job_id": "153938716428",
+          "name": "verify",
+          "started_at": "2026-12-17T00:43:00Z",
+          "status": "completed",
+          "steps_ran": 0
+        }
+      ]
+    },
+    {
+      "workflow_id": 316473902,
+      "path": ".github/workflows/l9-lint-test.yml",
+      "runs_in_window": 402,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T16:52:14Z",
+        "event": "push",
+        "head_sha": "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804",
+        "path": ".github/workflows/l9-lint-test.yml",
+        "run_id": "49851643440",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T17:06:24Z",
+          "conclusion": "success",
+          "job_id": "153612416207",
+          "name": "Test Suite",
+          "started_at": "2026-12-16T16:52:32Z",
+          "status": "completed",
+          "steps_ran": 7
+        },
+        {
+          "completed_at": "2026-12-16T16:52:42Z",
+          "conclusion": "success",
+          "job_id": "153612417025",
+          "name": "Lint and Type Check",
+          "started_at": "2026-12-16T16:52:33Z",
+          "status": "completed",
+          "steps_ran": 12
+        }
+      ]
+    },
+    {
+      "workflow_id": 391735409,
+      "path": ".github/workflows/l9-projection-bundle-trusted-replay.yml",
+      "runs_in_window": 11,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T16:38:42Z",
+        "event": "push",
+        "head_sha": "7f4b615c9acebe478190fef42877d80593c28675",
+        "path": ".github/workflows/l9-projection-bundle-trusted-replay.yml",
+        "run_id": "49848691352",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T16:39:10Z",
+          "conclusion": "success",
+          "job_id": "153601667473",
+          "name": "replay (domain_governance, l9.projection/governance@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:04Z",
+          "conclusion": "success",
+          "job_id": "153601667907",
+          "name": "replay (domain_identity_attribution, l9.projection/identity-attribution@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:16Z",
+          "conclusion": "success",
+          "job_id": "153601667925",
+          "name": "replay (coding_agent_execution, l9.projection/coding-agent-execution@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:12Z",
+          "conclusion": "success",
+          "job_id": "153601667931",
+          "name": "replay (pr_audit, l9.projection/pr-audit@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:04Z",
+          "conclusion": "success",
+          "job_id": "153601667950",
+          "name": "replay (autonomy, l9.projection/autonomy@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:06Z",
+          "conclusion": "success",
+          "job_id": "153601668024",
+          "name": "replay (auditor_execution, l9.projection/auditor-execution@2)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:11Z",
+          "conclusion": "success",
+          "job_id": "153601668039",
+          "name": "replay (domain_architecture, l9.projection/architecture@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:08Z",
+          "conclusion": "success",
+          "job_id": "153601668041",
+          "name": "replay (domain_capabilities_dependencies, l9.projection/capabilities-dependencies@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:06Z",
+          "conclusion": "success",
+          "job_id": "153601668063",
+          "name": "replay (domain_contracts_conformance, l9.projection/contracts-conformance@2)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:12Z",
+          "conclusion": "success",
+          "job_id": "153601668115",
+          "name": "replay (architecture_intelligence, l9.projection/architecture-intelligence@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:10Z",
+          "conclusion": "success",
+          "job_id": "153601668116",
+          "name": "replay (domain_strategic_value, l9.projection/strategic-value@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:15Z",
+          "conclusion": "success",
+          "job_id": "153601668166",
+          "name": "replay (technical_coordination, l9.projection/technical-coordination@3)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:13Z",
+          "conclusion": "success",
+          "job_id": "153601668174",
+          "name": "replay (domain_signals, l9.projection/signals@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:08Z",
+          "conclusion": "success",
+          "job_id": "153601668240",
+          "name": "replay (domain_evidence_provenance, l9.projection/evidence-provenance@1)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:03Z",
+          "conclusion": "success",
+          "job_id": "153601668259",
+          "name": "replay (operating_plane_v2, l9.projection/cursor-governance-operating-plane@3)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:28Z",
+          "conclusion": "success",
+          "job_id": "153601668364",
+          "name": "replay (strategic_metacognition, l9.projection/strategic-metacognition@2)",
+          "started_at": "2026-12-16T16:38:49Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:09Z",
+          "conclusion": "success",
+          "job_id": "153601668377",
+          "name": "replay (strategic_planning_context, l9.projection/strategic-planning-context@2)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 19
+        },
+        {
+          "completed_at": "2026-12-16T16:39:36Z",
+          "conclusion": "success",
+          "job_id": "153602264398",
+          "name": "status (domain_signals)",
+          "started_at": "2026-12-16T16:39:31Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:35Z",
+          "conclusion": "success",
+          "job_id": "153602264462",
+          "name": "status (domain_evidence_provenance)",
+          "started_at": "2026-12-16T16:39:30Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:34Z",
+          "conclusion": "success",
+          "job_id": "153602264464",
+          "name": "status (domain_strategic_value)",
+          "started_at": "2026-12-16T16:39:30Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:33Z",
+          "conclusion": "success",
+          "job_id": "153602264467",
+          "name": "status (domain_governance)",
+          "started_at": "2026-12-16T16:39:30Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:34Z",
+          "conclusion": "success",
+          "job_id": "153602264489",
+          "name": "status (pr_audit)",
+          "started_at": "2026-12-16T16:39:30Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:36Z",
+          "conclusion": "success",
+          "job_id": "153602264490",
+          "name": "status (architecture_intelligence)",
+          "started_at": "2026-12-16T16:39:31Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:36Z",
+          "conclusion": "success",
+          "job_id": "153602264498",
+          "name": "status (domain_architecture)",
+          "started_at": "2026-12-16T16:39:31Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:36Z",
+          "conclusion": "success",
+          "job_id": "153602264530",
+          "name": "status (operating_plane_v2)",
+          "started_at": "2026-12-16T16:39:31Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:35Z",
+          "conclusion": "success",
+          "job_id": "153602264541",
+          "name": "status (strategic_metacognition)",
+          "started_at": "2026-12-16T16:39:30Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:36Z",
+          "conclusion": "success",
+          "job_id": "153602264566",
+          "name": "status (auditor_execution)",
+          "started_at": "2026-12-16T16:39:31Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:37Z",
+          "conclusion": "success",
+          "job_id": "153602264619",
+          "name": "status (domain_capabilities_dependencies)",
+          "started_at": "2026-12-16T16:39:30Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:34Z",
+          "conclusion": "success",
+          "job_id": "153602264632",
+          "name": "status (autonomy)",
+          "started_at": "2026-12-16T16:39:30Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:35Z",
+          "conclusion": "success",
+          "job_id": "153602264633",
+          "name": "status (technical_coordination)",
+          "started_at": "2026-12-16T16:39:30Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:35Z",
+          "conclusion": "success",
+          "job_id": "153602264660",
+          "name": "status (coding_agent_execution)",
+          "started_at": "2026-12-16T16:39:30Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:35Z",
+          "conclusion": "success",
+          "job_id": "153602264696",
+          "name": "status (strategic_planning_context)",
+          "started_at": "2026-12-16T16:39:30Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:36Z",
+          "conclusion": "success",
+          "job_id": "153602264763",
+          "name": "status (domain_identity_attribution)",
+          "started_at": "2026-12-16T16:39:31Z",
+          "status": "completed",
+          "steps_ran": 4
+        },
+        {
+          "completed_at": "2026-12-16T16:39:37Z",
+          "conclusion": "success",
+          "job_id": "153602265042",
+          "name": "status (domain_contracts_conformance)",
+          "started_at": "2026-12-16T16:39:31Z",
+          "status": "completed",
+          "steps_ran": 4
+        }
+      ]
+    },
+    {
+      "workflow_id": 391718055,
+      "path": ".github/workflows/l9-projection-bundle-verify.yml",
+      "runs_in_window": 32,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T16:38:42Z",
+        "event": "push",
+        "head_sha": "7f4b615c9acebe478190fef42877d80593c28675",
+        "path": ".github/workflows/l9-projection-bundle-verify.yml",
+        "run_id": "49848691121",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T16:40:01Z",
+          "conclusion": "success",
+          "job_id": "153601667468",
+          "name": "verify (domain_architecture)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:39Z",
+          "conclusion": "success",
+          "job_id": "153601668084",
+          "name": "verify (domain_signals)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:37Z",
+          "conclusion": "success",
+          "job_id": "153601668169",
+          "name": "verify (autonomy)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:40Z",
+          "conclusion": "success",
+          "job_id": "153601668179",
+          "name": "verify (domain_governance)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:42Z",
+          "conclusion": "success",
+          "job_id": "153601668190",
+          "name": "verify (domain_identity_attribution)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:59Z",
+          "conclusion": "success",
+          "job_id": "153601668198",
+          "name": "verify (domain_contracts_conformance)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:40:10Z",
+          "conclusion": "success",
+          "job_id": "153601668261",
+          "name": "verify (coding_agent_execution)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 12
+        },
+        {
+          "completed_at": "2026-12-16T16:39:57Z",
+          "conclusion": "success",
+          "job_id": "153601668285",
+          "name": "verify (strategic_planning_context)",
+          "started_at": "2026-12-16T16:38:46Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:54Z",
+          "conclusion": "success",
+          "job_id": "153601668349",
+          "name": "verify (domain_strategic_value)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:41Z",
+          "conclusion": "success",
+          "job_id": "153601668361",
+          "name": "verify (operating_plane_v2)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:57Z",
+          "conclusion": "success",
+          "job_id": "153601668380",
+          "name": "verify (technical_coordination)",
+          "started_at": "2026-12-16T16:38:46Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:59Z",
+          "conclusion": "success",
+          "job_id": "153601668417",
+          "name": "verify (pr_audit)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:53Z",
+          "conclusion": "success",
+          "job_id": "153601668439",
+          "name": "verify (architecture_intelligence)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:50Z",
+          "conclusion": "success",
+          "job_id": "153601668447",
+          "name": "verify (domain_evidence_provenance)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:39:38Z",
+          "conclusion": "success",
+          "job_id": "153601668570",
+          "name": "verify (strategic_metacognition)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        },
+        {
+          "completed_at": "2026-12-16T16:40:06Z",
+          "conclusion": "success",
+          "job_id": "153601668603",
+          "name": "verify (domain_capabilities_dependencies)",
+          "started_at": "2026-12-16T16:38:45Z",
+          "status": "completed",
+          "steps_ran": 14
+        }
+      ]
+    },
+    {
+      "workflow_id": 351745802,
+      "path": ".github/workflows/memory-cross-repo.yml",
+      "runs_in_window": 388,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T16:52:14Z",
+        "event": "push",
+        "head_sha": "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804",
+        "path": ".github/workflows/memory-cross-repo.yml",
+        "run_id": "49851643458",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T16:53:48Z",
+          "conclusion": "success",
+          "job_id": "153612217697",
+          "name": "Exact-head memory lifecycle proof",
+          "started_at": "2026-12-16T16:52:17Z",
+          "status": "completed",
+          "steps_ran": 17
+        }
+      ]
+    },
+    {
+      "workflow_id": 340536877,
+      "path": ".github/workflows/pe-pr-pack.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 340343962,
+      "path": ".github/workflows/pe-remediation-executor.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 334410091,
+      "path": ".github/workflows/repo-hygiene.yml",
+      "runs_in_window": 388,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T16:52:14Z",
+        "event": "push",
+        "head_sha": "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804",
+        "path": ".github/workflows/repo-hygiene.yml",
+        "run_id": "49851643464",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T16:52:34Z",
+          "conclusion": "success",
+          "job_id": "153612217704",
+          "name": "repo-hygiene",
+          "started_at": "2026-12-16T16:52:22Z",
+          "status": "completed",
+          "steps_ran": 11
+        }
+      ]
+    },
+    {
+      "workflow_id": 326513238,
+      "path": ".github/workflows/root-file-protection.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 343368413,
+      "path": ".github/workflows/skill-compiler-lint-bridge.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 343365830,
+      "path": ".github/workflows/skill-compiler-wire-bridge.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 450637164,
+      "path": ".github/workflows/state-client-install.yml",
+      "runs_in_window": 44,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T16:52:14Z",
+        "event": "push",
+        "head_sha": "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804",
+        "path": ".github/workflows/state-client-install.yml",
+        "run_id": "49851643422",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T16:52:33Z",
+          "conclusion": "success",
+          "job_id": "153612217572",
+          "name": "State client and Gate SDK install",
+          "started_at": "2026-12-16T16:52:17Z",
+          "status": "completed",
+          "steps_ran": 17
+        }
+      ]
+    },
+    {
+      "workflow_id": 339123181,
+      "path": ".github/workflows/supply-chain.yml",
+      "runs_in_window": 390,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T16:52:14Z",
+        "event": "push",
+        "head_sha": "79e3f9d6b18d4ddd03dff5ad7d8f905e2bcbe804",
+        "path": ".github/workflows/supply-chain.yml",
+        "run_id": "49851643469",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T16:52:38Z",
+          "conclusion": "success",
+          "job_id": "153612218097",
+          "name": "CycloneDX SBOM (SOC 2 CC9.2)",
+          "started_at": "2026-12-16T16:52:17Z",
+          "status": "completed",
+          "steps_ran": 10
+        },
+        {
+          "completed_at": "2026-12-16T16:52:28Z",
+          "conclusion": "success",
+          "job_id": "153612218806",
+          "name": "License Compliance",
+          "started_at": "2026-12-16T16:52:17Z",
+          "status": "completed",
+          "steps_ran": 10
+        },
+        {
+          "completed_at": "2026-12-16T16:52:15Z",
+          "conclusion": "skipped",
+          "job_id": "153612222382",
+          "name": "Dependency Review",
+          "started_at": "2026-12-16T16:52:15Z",
+          "status": "completed",
+          "steps_ran": 0
+        }
+      ]
+    },
+    {
+      "workflow_id": 356297472,
+      "path": ".github/workflows/temp-idea-execute-registry-probe.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 326238746,
+      "path": ".github/workflows/validate-org-policy.yml",
+      "runs_in_window": 2,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T15:30:47Z",
+        "event": "push",
+        "head_sha": "e305fcf9407fef247937e0067afcd40986cc893c",
+        "path": ".github/workflows/validate-org-policy.yml",
+        "run_id": "49833595104",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T15:31:01Z",
+          "conclusion": "success",
+          "job_id": "153547903702",
+          "name": "validate-org-policy",
+          "started_at": "2026-12-16T15:30:50Z",
+          "status": "completed",
+          "steps_ran": 11
+        }
+      ]
+    },
+    {
+      "workflow_id": 304981046,
+      "path": "dynamic/agents/copilot-pull-request-reviewer",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 305019542,
+      "path": "dynamic/copilot-swe-agent/copilot",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 333891508,
+      "path": "dynamic/dependabot/dependabot-updates",
+      "runs_in_window": 7,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-14T21:06:05Z",
+        "event": "dynamic",
+        "head_sha": "6067eef5147649605b66a5136b0318c84c37e1d2",
+        "path": "dynamic/dependabot/dependabot-updates",
+        "run_id": "49392734317",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-14T21:06:52Z",
+          "conclusion": "success",
+          "job_id": "152021033746",
+          "name": "Dependabot",
+          "started_at": "2026-12-14T21:06:09Z",
+          "status": "completed",
+          "steps_ran": 6
+        }
+      ]
+    },
+    {
+      "workflow_id": 334424871,
+      "path": "dynamic/dependabot/update-graph",
+      "runs_in_window": 12,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-11T23:01:34Z",
+        "event": "dynamic",
+        "head_sha": "8694b932e4117b318c45923af4ffb8deb657c9a5",
+        "path": "dynamic/dependabot/update-graph",
+        "run_id": "48894256182",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-11T23:02:16Z",
+          "conclusion": "success",
+          "job_id": "150368531514",
+          "name": "update-uv-graph",
+          "started_at": "2026-12-11T23:01:37Z",
+          "status": "completed",
+          "steps_ran": 6
+        }
+      ]
+    },
+    {
+      "workflow_id": 343193803,
+      "path": "dynamic/github-code-quality/codeql",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 305030739,
+      "path": "dynamic/github-code-scanning/codeql",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    }
+  ]
+}

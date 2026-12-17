@@ -1,0 +1,366 @@
+{
+  "schema": "cu-harvest-12-17/L3-run-collection/v1",
+  "repository": "Quantum-L9/l9-meta-injector",
+  "branch": "main",
+  "window": "2026-12-03..2026-12-17T00:45:26Z",
+  "source": "GitHub REST GET actions/workflows, workflows/{id}/runs, runs/{id}/jobs",
+  "workflows": [
+    {
+      "workflow_id": 307210516,
+      "path": ".github/workflows/ci.yml",
+      "runs_in_window": 73,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-17T00:43:02Z",
+        "event": "push",
+        "head_sha": "83190ea98b5357d871e2b8e5a7b60cebc5f5daa5",
+        "path": ".github/workflows/ci.yml",
+        "run_id": "49943932706",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-17T00:43:14Z",
+          "conclusion": "success",
+          "job_id": "153938741723",
+          "name": "consumer-action",
+          "started_at": "2026-12-17T00:43:04Z",
+          "status": "completed",
+          "steps_ran": 12
+        },
+        {
+          "completed_at": "2026-12-17T00:43:24Z",
+          "conclusion": "success",
+          "job_id": "153938742171",
+          "name": "consumer-node-floor (22)",
+          "started_at": "2026-12-17T00:43:04Z",
+          "status": "completed",
+          "steps_ran": 11
+        },
+        {
+          "completed_at": "2026-12-17T00:47:39Z",
+          "conclusion": "success",
+          "job_id": "153938742233",
+          "name": "smoke",
+          "started_at": "2026-12-17T00:43:10Z",
+          "status": "completed",
+          "steps_ran": 10
+        },
+        {
+          "completed_at": "2026-12-17T00:43:33Z",
+          "conclusion": "success",
+          "job_id": "153938742364",
+          "name": "consumer-node-floor (20)",
+          "started_at": "2026-12-17T00:43:04Z",
+          "status": "completed",
+          "steps_ran": 11
+        },
+        {
+          "completed_at": "2026-12-17T00:43:33Z",
+          "conclusion": "success",
+          "job_id": "153938742365",
+          "name": "consumer-node-floor (18)",
+          "started_at": "2026-12-17T00:43:05Z",
+          "status": "completed",
+          "steps_ran": 11
+        },
+        {
+          "completed_at": "2026-12-17T00:43:02Z",
+          "conclusion": "skipped",
+          "job_id": "153938744430",
+          "name": "full",
+          "started_at": "2026-12-17T00:43:03Z",
+          "status": "completed",
+          "steps_ran": 0
+        }
+      ]
+    },
+    {
+      "workflow_id": 339520568,
+      "path": ".github/workflows/governance.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 319117557,
+      "path": ".github/workflows/l9-lint-test-node.yml",
+      "runs_in_window": 60,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-17T00:43:02Z",
+        "event": "push",
+        "head_sha": "83190ea98b5357d871e2b8e5a7b60cebc5f5daa5",
+        "path": ".github/workflows/l9-lint-test-node.yml",
+        "run_id": "49943932789",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-17T00:43:27Z",
+          "conclusion": "success",
+          "job_id": "153938742078",
+          "name": "ESLint",
+          "started_at": "2026-12-17T00:43:05Z",
+          "status": "completed",
+          "steps_ran": 7
+        },
+        {
+          "completed_at": "2026-12-17T00:43:23Z",
+          "conclusion": "success",
+          "job_id": "153938742368",
+          "name": "tsc --noEmit",
+          "started_at": "2026-12-17T00:43:04Z",
+          "status": "completed",
+          "steps_ran": 7
+        },
+        {
+          "completed_at": "2026-12-17T00:45:27Z",
+          "conclusion": "success",
+          "job_id": "153938742424",
+          "name": "Vitest",
+          "started_at": "2026-12-17T00:43:05Z",
+          "status": "completed",
+          "steps_ran": 7
+        }
+      ]
+    },
+    {
+      "workflow_id": 339520558,
+      "path": ".github/workflows/l9-lint-test.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 322576021,
+      "path": ".github/workflows/l9-llm-selftest.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 312452099,
+      "path": ".github/workflows/pr-pipeline.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 455961412,
+      "path": ".github/workflows/publish-packets.yml",
+      "runs_in_window": 4,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T03:13:19Z",
+        "event": "workflow_dispatch",
+        "head_sha": "774bb55f308df194129878bb934c1b4c71edec6f",
+        "path": ".github/workflows/publish-packets.yml",
+        "run_id": "49708144143",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T03:13:47Z",
+          "conclusion": "success",
+          "job_id": "153121772217",
+          "name": "build",
+          "started_at": "2026-12-16T03:13:23Z",
+          "status": "completed",
+          "steps_ran": 13
+        },
+        {
+          "completed_at": "2026-12-16T03:14:45Z",
+          "conclusion": "success",
+          "job_id": "153121976845",
+          "name": "publish-packets",
+          "started_at": "2026-12-16T03:14:08Z",
+          "status": "completed",
+          "steps_ran": 13
+        }
+      ]
+    },
+    {
+      "workflow_id": 360727457,
+      "path": ".github/workflows/release-prep.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 362128976,
+      "path": ".github/workflows/release.yml",
+      "runs_in_window": 8,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T02:25:49Z",
+        "event": "push",
+        "head_sha": "fce3c280806ca3990dcf22ea8c720a49e672bdd0",
+        "path": ".github/workflows/release.yml",
+        "run_id": "49701435207",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T02:30:02Z",
+          "conclusion": "success",
+          "job_id": "153099484708",
+          "name": "candidate",
+          "started_at": "2026-12-16T02:25:51Z",
+          "status": "completed",
+          "steps_ran": 11
+        },
+        {
+          "completed_at": "2026-12-16T02:30:03Z",
+          "conclusion": "skipped",
+          "job_id": "153101530967",
+          "name": "accept",
+          "started_at": "2026-12-16T02:30:03Z",
+          "status": "completed",
+          "steps_ran": 0
+        },
+        {
+          "completed_at": "2026-12-16T02:30:03Z",
+          "conclusion": "skipped",
+          "job_id": "153101531719",
+          "name": "publish",
+          "started_at": "2026-12-16T02:30:03Z",
+          "status": "completed",
+          "steps_ran": 0
+        }
+      ]
+    },
+    {
+      "workflow_id": 393088490,
+      "path": ".github/workflows/topology-conformance.yml",
+      "runs_in_window": 62,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-17T00:43:02Z",
+        "event": "push",
+        "head_sha": "83190ea98b5357d871e2b8e5a7b60cebc5f5daa5",
+        "path": ".github/workflows/topology-conformance.yml",
+        "run_id": "49943932775",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-17T00:44:23Z",
+          "conclusion": "success",
+          "job_id": "153938741766",
+          "name": "conformance",
+          "started_at": "2026-12-17T00:43:05Z",
+          "status": "completed",
+          "steps_ran": 15
+        }
+      ]
+    },
+    {
+      "workflow_id": 307201504,
+      "path": "dynamic/agents/copilot-pull-request-reviewer",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 383584167,
+      "path": "dynamic/dependabot/dependabot-updates",
+      "runs_in_window": 7,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-14T13:10:15Z",
+        "event": "dynamic",
+        "head_sha": "3d12f3550528e0aff1013dbc16b8f1db0fc555d9",
+        "path": "dynamic/dependabot/dependabot-updates",
+        "run_id": "49293856289",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-14T13:11:04Z",
+          "conclusion": "success",
+          "job_id": "151667988666",
+          "name": "Dependabot",
+          "started_at": "2026-12-14T13:10:19Z",
+          "status": "completed",
+          "steps_ran": 6
+        }
+      ]
+    },
+    {
+      "workflow_id": 408660118,
+      "path": "dynamic/dependabot/update-graph",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 345644928,
+      "path": "dynamic/github-code-quality/codeql",
+      "runs_in_window": 62,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-17T00:43:02Z",
+        "event": "dynamic",
+        "head_sha": "83190ea98b5357d871e2b8e5a7b60cebc5f5daa5",
+        "path": "dynamic/github-code-quality/codeql",
+        "run_id": "49943931951",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-17T00:45:23Z",
+          "conclusion": "success",
+          "job_id": "153938749266",
+          "name": "Analyze (javascript-typescript)",
+          "started_at": "2026-12-17T00:43:11Z",
+          "status": "completed",
+          "steps_ran": 10
+        }
+      ]
+    },
+    {
+      "workflow_id": 383458254,
+      "path": "dynamic/github-code-scanning/codeql",
+      "runs_in_window": 42,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-11T08:15:07Z",
+        "event": "dynamic",
+        "head_sha": "67fccdbd9542962e4b5eff50dd1a6ca8955e53dc",
+        "path": "dynamic/github-code-scanning/codeql",
+        "run_id": "48743155295",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-11T08:16:15Z",
+          "conclusion": "success",
+          "job_id": "149840135225",
+          "name": "Analyze (actions)",
+          "started_at": "2026-12-11T08:15:11Z",
+          "status": "completed",
+          "steps_ran": 10
+        },
+        {
+          "completed_at": "2026-12-11T08:17:23Z",
+          "conclusion": "success",
+          "job_id": "149840135610",
+          "name": "Analyze (javascript-typescript)",
+          "started_at": "2026-12-11T08:15:11Z",
+          "status": "completed",
+          "steps_ran": 10
+        },
+        {
+          "completed_at": "2026-12-11T08:16:06Z",
+          "conclusion": "success",
+          "job_id": "149840135796",
+          "name": "Analyze (python)",
+          "started_at": "2026-12-11T08:15:11Z",
+          "status": "completed",
+          "steps_ran": 10
+        }
+      ]
+    }
+  ]
+}
