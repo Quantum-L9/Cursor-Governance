@@ -1,0 +1,441 @@
+"""l9-pr-audit remediation regressions.
+
+Each test replays a failure met in the 2026-12-17 Quantum-L9/.github 14-PR deep audit and
+names its defect id (D1..D10) from that run's remediation plan. The fix tests fail on skill
+revision 433293b; the refusal and golden-id tests guard behaviour that must not change. D4
+(evidence by ``proves``) and D7 (judgment unknown shape) are fixed by PRs #2172 and #2173, which
+this work stacks on; their tests here confirm the stack still holds them. The synthetic run directory, helpers and
+constants are those of ``test_audit_pipeline.py``, loaded rather than copied.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import subprocess
+from pathlib import Path
+
+_PIPELINE_PATH = Path(__file__).with_name("test_audit_pipeline.py")
+_spec = importlib.util.spec_from_file_location("_l9_pr_audit_pipeline", _PIPELINE_PATH)
+assert _spec is not None and _spec.loader is not None
+pipeline = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(pipeline)
+
+run_dir = pipeline.run_dir  # the shared synthetic two-PR run directory fixture
+run = pipeline.run
+evidence = pipeline.evidence
+refused = pipeline.refused
+SCRIPTS = pipeline.SCRIPTS
+HEAD = pipeline.HEAD
+REPO = pipeline.REPO
+
+
+def edit_finding(run_dir: Path, **changes: object) -> None:
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    lane["findings"][0].update(changes)
+    path.write_text(json.dumps(lane))
+
+
+def finalized(run_dir: Path, *extra: object) -> subprocess.CompletedProcess[str]:
+    return run(SCRIPTS / "run_audit.py", "finalize", "--run-dir", run_dir, *extra)
+
+
+def output(done: subprocess.CompletedProcess[str]) -> str:
+    return done.stdout + done.stderr
+
+
+def measurement() -> dict:
+    return evidence(
+        "hosted job 101 vs 102",
+        "1316.5s on the head vs 1008.6s on the base, same 763 tests",
+        evidence_type="MEASUREMENT",
+        result="FAIL",
+    )
+
+
+# ---- D3: the lane contract carries every evidence kind the bundle validator requires
+
+
+def test_d3_performance_finding_with_lane_measurement_validates(run_dir: Path) -> None:
+    edit_finding(
+        run_dir,
+        finding_class="PERFORMANCE",
+        confidence="Probable",
+        evidence=[evidence(f"src/b.py:1@{HEAD[2]}", "slow path added"), measurement()],
+    )
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-4000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    assert "MEASUREMENT" in {e["evidence_type"] for e in audit["shared_evidence_index"]}
+
+
+def test_d3_performance_finding_without_measurement_is_still_refused(run_dir: Path) -> None:
+    edit_finding(run_dir, finding_class="PERFORMANCE", confidence="Probable")
+    done = finalized(run_dir)
+    assert done.returncode != 0
+    assert "requires MEASUREMENT evidence" in output(done)
+
+
+def test_d3_pre_existing_blocking_finding_with_relevance_proof_validates(run_dir: Path) -> None:
+    proof = evidence(
+        "main:src/b.py:1",
+        "present on base; this PR is the first caller to reach it",
+        proves=["merge_blocking_basis", "pre_existing_blocking_relevance", "finding_origin"],
+    )
+    edit_finding(
+        run_dir,
+        origin="PRE_EXISTING",
+        evidence=[evidence(f"src/b.py:1@{HEAD[2]}", "signature changed"), proof],
+    )
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-4000:]
+
+
+def test_d3_pre_existing_blocking_finding_without_relevance_is_still_refused(
+    run_dir: Path,
+) -> None:
+    edit_finding(run_dir, origin="PRE_EXISTING")
+    done = finalized(run_dir)
+    assert done.returncode != 0
+    # The lane schema refuses it: no record proves pre_existing_blocking_relevance.
+    assert "findings/0/evidence" in output(done)
+
+
+# ---- D4: each projected property cites the records whose `proves` claims it
+
+
+def test_d4_property_evidence_is_selected_by_proves_not_position(run_dir: Path) -> None:
+    edit_finding(
+        run_dir,
+        evidence=[
+            evidence("review note", "callers break", proves=["behavior_mismatch"]),
+            evidence("src/b.py:1", "line to change", proves=["implementation_surface"]),
+            evidence(
+                "main:src/b.py:1",
+                "absent on base",
+                proves=["finding_origin", "merge_blocking_basis"],
+            ),
+        ],
+    )
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-4000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    finding = next(f for f in audit["findings"] if f["finding_id"] == "F-2-1")
+    assert finding["origin_evidence_ids"] == ["E-F-2-1-3"]
+    assert "E-F-2-1-3" in finding["merge_blocking_basis"]["evidence_ids"]
+    surface = next(s for s in audit["remediation_surface_index"] if s["finding_id"] == "F-2-1")
+    assert surface["surface_evidence"][0]["evidence_ids"] == ["E-F-2-1-2"]
+
+
+def test_d4_finding_with_no_origin_proof_is_refused_with_the_origin_message(
+    run_dir: Path,
+) -> None:
+    edit_finding(
+        run_dir,
+        evidence=[
+            evidence(
+                "src/b.py:1",
+                "line to change",
+                proves=["implementation_surface", "merge_blocking_basis"],
+            )
+        ],
+    )
+    done = finalized(run_dir)
+    assert done.returncode != 0
+    assert "finding_origin" in output(done)
+
+
+# ---- D6, D7: judgment contract failures are schema errors with a path
+
+
+def _judgment(run_dir: Path) -> dict:
+    return json.loads((run_dir / "judgment.json").read_text())
+
+
+def test_d6_judgment_without_a_mutation_guard_fails_the_schema(run_dir: Path) -> None:
+    doc = _judgment(run_dir)
+    doc["authorities"] = [a for a in doc["authorities"] if a["kind"] != "MUTATION_GUARD"]
+    doc.pop("mutation_guard")
+    (run_dir / "judgment.json").write_text(json.dumps(doc))
+    out = refused(run_dir)
+    assert "judgment.json violates judgment.schema.json" in out
+    assert "authorities" in out
+
+
+def test_d7_judgment_unknown_missing_what_is_a_schema_error_not_a_crash(run_dir: Path) -> None:
+    doc = _judgment(run_dir)
+    doc["unknowns"] = [{"blocks": "x", "evidence_needed": "y"}]
+    (run_dir / "judgment.json").write_text(json.dumps(doc))
+    out = refused(run_dir)
+    assert "judgment.json violates judgment.schema.json" in out
+    assert "unknowns/0" in out
+
+
+def _ledger_for(tmp_path: Path, failures: list[dict]) -> dict:
+    snap = pipeline.snapshot(2, [pipeline.pyfile("src/b.py", "x = 1\n", "x = 2\n")])
+    snap["ci_failures"] = failures
+    src = tmp_path / "pr-2.json"
+    src.write_text(json.dumps(snap))
+    out = tmp_path / "pr-2-ledger.json"
+    done = run(SCRIPTS / "build_change_ledger.py", "--snapshot", src, "--output", out)
+    assert done.returncode == 0, output(done)
+    return json.loads(out.read_text())
+
+
+def _ci_ids(ledger: dict) -> tuple[list[str], list[str]]:
+    obligations = [o["obligation_id"] for o in ledger["obligations"] if o["kind"] == "CI_FAILURE"]
+    closures = [
+        c["closure_id"] for c in ledger["closure_seeds"] if c["closure_kind"] == "CI_CAUSALITY"
+    ]
+    return obligations, closures
+
+
+def test_d2_same_name_check_runs_get_distinct_ids(tmp_path: Path) -> None:
+    # Quantum-L9/.github #418: two cancelled `body / body` runs from separate check suites.
+    ledger = _ledger_for(
+        tmp_path,
+        [
+            {"name": "body / body", "conclusion": "cancelled", "check_run_id": 152965232367},
+            {"name": "body / body", "conclusion": "cancelled", "check_run_id": 152965213779},
+        ],
+    )
+    obligations, closures = _ci_ids(ledger)
+    assert len(obligations) == 2 and len(set(obligations)) == 2
+    assert len(closures) == 2 and len(set(closures)) == 2
+
+
+def test_d2_a_unique_check_name_keeps_its_name_only_id(tmp_path: Path) -> None:
+    closure = pipeline.load_script("deterministic_closure")
+    ledger = _ledger_for(tmp_path, [{"name": "ci", "conclusion": "failure", "check_run_id": 7}])
+    obligations, closures = _ci_ids(ledger)
+    # The pre-fix, name-only ids (433293b) are unchanged for a name that does not repeat.
+    payload = "\x1f".join(["2", "ci"])  # build_change_ledger.oid("CI", 2, "ci")
+    assert obligations == [f"CI-{hashlib.sha256(payload.encode()).hexdigest()[:12]}"]
+    assert closures == [closure.stable_id("CLOSE", 2, "CI_CAUSALITY", "ci")]
+
+
+# ---- D1: an unbound canonical authority is announced, with its repair, before any lane runs
+
+
+def test_d1_shallow_authority_warning_names_reason_consequence_and_repair() -> None:
+    audit_run = pipeline.load_script("run_audit")
+    record = {"status": "UNAVAILABLE", "refusal_reason": "AUTHORITY_CHECKOUT_SHALLOW"}
+    text = audit_run.canonical_warning(record, Path("/work/.github"))
+    assert text.startswith("WARNING: canonical authority UNAVAILABLE (AUTHORITY_CHECKOUT_SHALLOW)")
+    assert "cannot reach CONVERGED" in text
+    assert "git -C /work/.github fetch --unshallow" in text
+
+
+def test_d1_single_branch_authority_clone_names_the_main_fetch() -> None:
+    audit_run = pipeline.load_script("run_audit")
+    record = {"status": "UNAVAILABLE", "refusal_reason": "AUTHORITY_MAIN_UNRESOLVED"}
+    assert "git -C /g fetch origin main" in audit_run.canonical_warning(record, Path("/g"))
+
+
+def test_d1_unmapped_refusal_still_names_reason_and_points_at_the_law() -> None:
+    audit_run = pipeline.load_script("run_audit")
+    text = audit_run.canonical_warning({"status": "STALE", "refusal_reason": "X"}, None)
+    assert "STALE (X)" in text and "law 28" in text
+
+
+# ---- D8: a verifier binds exactly the finding's PRs; the refusal says so
+
+
+def test_d8_verification_bound_to_a_stack_base_is_refused_with_the_rule(run_dir: Path) -> None:
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["verifications"][0]["pr_heads"].append({"pr": 1, "head_sha": HEAD[1]})
+    path.write_text(json.dumps(doc))
+    out = refused(run_dir)
+    assert "pr_heads must name exactly the finding's prs [2]" in out
+    assert "stack base" in out
+
+
+def test_d8_verification_bound_to_exactly_the_finding_prs_is_accepted(run_dir: Path) -> None:
+    done = run(SCRIPTS / "assemble_audit.py", "--run-dir", run_dir)
+    assert done.returncode == 0, output(done)
+
+
+# ---- D5: a lane can check its own file; refusals name the file that must change
+
+
+def _tree_digest(root: Path) -> dict[str, str]:
+    return {
+        str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_d5_check_attributes_refusals_and_leaves_the_run_untouched(run_dir: Path) -> None:
+    edit_finding(
+        run_dir,
+        evidence=[evidence("src/b.py:1", "x", proves=["implementation_surface"])],
+    )
+    before = _tree_digest(run_dir)
+    done = finalized(run_dir, "--check")
+    assert done.returncode == 1, output(done)
+    assert "CHECK FAIL at validate" in done.stdout
+    assert "-- lanes/all.json" in done.stdout and "F-2-1" in done.stdout
+    assert _tree_digest(run_dir) == before
+
+
+def test_d5_check_passes_a_valid_run_without_writing_it(run_dir: Path) -> None:
+    before = _tree_digest(run_dir)
+    done = finalized(run_dir, "--check")
+    assert done.returncode == 0, output(done)
+    assert "CHECK PASS" in done.stdout
+    assert _tree_digest(run_dir) == before
+    assert not (run_dir / "audit.json").exists()
+
+
+# ---- D9: run_audit.py verify produces the verification-run receipt
+
+
+def verify(run_dir: Path, *extra: object) -> subprocess.CompletedProcess[str]:
+    return run(SCRIPTS / "run_audit.py", "verify", "--run-dir", run_dir, *extra)
+
+
+def verifier_commands(run_dir: Path, drop: str | None = None, **override: object) -> None:
+    """Re-observe every worklist row in the checker lane's file (it judged no PR)."""
+    work = json.loads((run_dir / "runs" / "verification" / "worklist.json").read_text())
+    commands = []
+    for n, rows in work["prs"].items():
+        ids = [f["surface_obligation"] for f in rows["files"].values()]
+        ids += rows["judgment_ids"] + rows["probes"]
+        ids = [i for i in ids if i != drop]
+        commands.append(
+            {
+                "command": f"re-read PR #{n} on its head",
+                "head_sha": HEAD[int(n)],
+                "exit_code": 0,
+                "measured_result": "every worklist row re-observed",
+                "covers": ids,
+                **override,
+            }
+        )
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["commands"] = commands
+    path.write_text(json.dumps(doc))
+
+
+def produced(run_dir: Path, drop: str | None = None, **override: object) -> dict:
+    (run_dir / "runs" / "verification" / "receipt.json").unlink()
+    done = verify(run_dir, "--plan")
+    assert done.returncode == 0, output(done)
+    verifier_commands(run_dir, drop, **override)
+    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    assert done.returncode == 0, output(done)
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    return json.loads((run_dir / "audit.json").read_text())
+
+
+def receipt_unknown(audit: dict) -> dict | None:
+    return next((u for u in audit["residual_unknowns"] if u["unknown_id"] == "U-RECEIPT"), None)
+
+
+def test_d9_verify_produces_a_receipt_that_needs_no_hand_edit(run_dir: Path) -> None:
+    audit = produced(run_dir)
+    assert receipt_unknown(audit) is None
+    verdicts = {v["pr_number"]: v for v in audit["per_pr_verdicts"]}
+    assert verdicts[1]["merge_readiness"] == "READY"
+    receipt = json.loads((run_dir / "runs" / "verification" / "receipt.json").read_text())
+    assert receipt["produced_by"] == "run_audit.py verify"
+    # The mechanical census rebuild covered the symbol rows through their file.
+    machine = json.loads((run_dir / "machine-rows.json").read_text())
+    symbols = {
+        str(o["obligation_id"])
+        for o in machine["audit_obligation_ledger"]
+        if o["kind"] == "CHANGED_SYMBOL"
+    }
+    assert symbols and symbols <= set(receipt["obligation_ids"])
+
+
+def test_d9_an_id_no_command_covers_is_named_in_u_receipt(run_dir: Path) -> None:
+    audit = produced(run_dir, drop="OB-TD-1")
+    unknown = receipt_unknown(audit)
+    assert unknown is not None and "OB-TD-1" in unknown["description"]
+    assert "obligation ids uncovered: 1" in unknown["description"]
+    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
+    assert uncovered["obligation_ids"] == ["OB-TD-1"]
+    verdict = next(v for v in audit["per_pr_verdicts"] if v["pr_number"] == 1)
+    assert verdict["merge_readiness"] == "UNKNOWN"
+
+
+def test_d9_a_produced_receipt_lists_only_covered_ids(run_dir: Path) -> None:
+    # Hand-adding an id to a produced receipt's list does not verify it.
+    produced(run_dir, drop="OB-TD-1")
+    path = run_dir / "runs" / "verification" / "receipt.json"
+    receipt = json.loads(path.read_text())
+    receipt["obligation_ids"].append("OB-TD-1")
+    path.write_text(json.dumps(receipt))
+    assert finalized(run_dir).returncode == 0
+    audit = json.loads((run_dir / "audit.json").read_text())
+    unknown = receipt_unknown(audit)
+    assert unknown is not None and "OB-TD-1" in unknown["description"]
+
+
+def test_d9_finalize_refuses_a_receipt_older_than_the_judgment(run_dir: Path) -> None:
+    produced(run_dir)
+    path = run_dir / "judgment.json"
+    judgment = json.loads(path.read_text())
+    judgment["merge_order"] = [2, 1]
+    path.write_text(json.dumps(judgment))
+    done = finalized(run_dir)
+    assert done.returncode != 0
+    assert "re-run run_audit.py verify" in output(done)
+
+
+def test_d9_a_lane_cannot_verify_a_pr_it_judged(run_dir: Path) -> None:
+    (run_dir / "runs" / "verification" / "receipt.json").unlink()
+    assert verify(run_dir, "--plan").returncode == 0
+    verifier_commands(run_dir)
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["verifier_lane"] = "all"  # the semantic lane that judged both PRs
+    path.write_text(json.dumps(doc))
+    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    assert done.returncode == 0, output(done)
+    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
+    assert uncovered["rejected"] and all("judged PR" in r["reason"] for r in uncovered["rejected"])
+    assert "OB-TD-1" in uncovered["obligation_ids"]
+
+
+# ---- D10: a command that read another revision covers nothing
+
+
+def test_d10_a_command_observed_on_another_head_is_stale(run_dir: Path) -> None:
+    audit = produced(run_dir, observed_head_sha="3" * 40)
+    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
+    assert len(uncovered["stale"]) == 2
+    assert all("not the frozen head" in s["reason"] for s in uncovered["stale"])
+    assert "OB-TD-1" in uncovered["obligation_ids"]
+    assert receipt_unknown(audit) is not None
+
+
+def test_d10_a_moved_head_does_not_cover_the_census_rows(run_dir: Path) -> None:
+    fresh = run_dir / "fresh"
+    fresh.mkdir()
+    for n in (1, 2):
+        snap = json.loads((run_dir / "snapshots" / f"pr-{n}.json").read_text())
+        if n == 2:
+            snap["head_sha"] = "4" * 40
+        (fresh / f"pr-{n}.json").write_text(json.dumps(snap))
+    (run_dir / "runs" / "verification" / "receipt.json").unlink()
+    assert verify(run_dir, "--plan").returncode == 0
+    verifier_commands(run_dir)
+    done = verify(run_dir, "--fresh-snapshots", fresh, "--offline")
+    assert done.returncode == 0, output(done)
+    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
+    assert [s.get("pr") for s in uncovered["stale"]] == [2]
+    machine = json.loads((run_dir / "machine-rows.json").read_text())
+    pr2_symbols = {
+        str(o["obligation_id"])
+        for o in machine["audit_obligation_ledger"]
+        if o["kind"] == "CHANGED_SYMBOL" and o["pr_number"] == 2
+    }
+    assert pr2_symbols and pr2_symbols <= set(uncovered["obligation_ids"])

@@ -31,7 +31,9 @@ from jsonschema import Draft202012Validator
 SKILL = Path(__file__).resolve().parent.parent
 DOMAINS = sorted(bab.AUDIT_DOMAINS)
 ANTI_BYPASS = sorted(bab.ANTI_BYPASS_KINDS)
-EXECUTION_TYPES = {"TEST", "CI", "RUNTIME"}
+# Evidence that records an execution: it must carry the revision it ran on and its result.
+# MEASUREMENT (a timing or size sample) is the one the PERFORMANCE validator requires.
+EXECUTION_TYPES = {"TEST", "CI", "RUNTIME", "MEASUREMENT"}
 CONTROL_KINDS = {"SECURITY", "POLICY_ENFORCEMENT", "VALIDATION", "SOURCE_OF_TRUTH"}
 CHANGE_DISCIPLINE_CLASSES = {"SCOPE", "PROPORTIONALITY", "SUPERSESSION"}
 PROBES = (
