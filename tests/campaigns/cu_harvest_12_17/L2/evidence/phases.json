@@ -1,5 +1,11 @@
 {
   "repos": {
+    "Cursor-Governance": {
+      "artifact_index": [],
+      "artifacts": 0,
+      "phase_seconds": {},
+      "setup_share_of_phase_seconds": null
+    },
     "l9-constellation-topology": {
       "artifact_index": [
         {

@@ -23,6 +23,7 @@ UNIT = "wall-clock runner minutes (billable unavailable: timing billable_ms=0)"
 T0 = "2026-12-17T00:50:00Z"
 WINDOW = {"start": "2026-12-03T00:00:00Z", "end": T0}
 REACHED = [
+    "Cursor-Governance (jobs for capped subset only, CU-A4)",
     "l9-deploy",
     "l9-meta-injector",
     "l9-constellation-topology",
@@ -182,10 +183,23 @@ def main() -> int:
             "sha256": m["sha256"],
         }
 
+    cov = (
+        json.loads((evd / "cg-coverage.json").read_text())
+        if (evd / "cg-coverage.json").exists()
+        else None
+    )
+
     def add(**kw) -> None:
         kw.setdefault("campaign", CAMPAIGN)
         kw.setdefault("lane", LANE)
         kw.setdefault("window", WINDOW)
+        cg_row = kw.get("repo") == "Quantum-L9/Cursor-Governance" and kw.get("kind") == "waste"
+        if cov and (cg_row or kw.get("id") == "L2-W-ITR-ORGCI-BASELINE"):
+            kw.setdefault("unknowns", []).append(
+                f"coverage: jobs for {cov['runs_with_jobs']} of {cov['runs_listed']} runs (CU-A4 "
+                "cap: "
+                f"{cov['cap_rule']}); remaining runs UNKNOWN"
+            )
         rows.append(kw)
 
     # ---------- waste rows
@@ -375,6 +389,27 @@ def main() -> int:
                 else {}
             ),
         )
+    for repo, rw in waste["repos"].items():
+        if repo in by_repo or not rw["org_ci_failed_jobs"]["n"]:
+            continue
+        add(
+            id=f"L2-W-RCF-{repo}",
+            kind="waste",
+            cls="repeated_central_failure",
+            repo=f"Quantum-L9/{repo}",
+            summary=f"{rw['org_ci_failed_jobs']['n']} failed org-ci jobs "
+            f"({rw['org_ci_failed_jobs']['min']} {UNIT}) were not classified: ci_triage needs "
+            "about "
+            "three REST calls per job, beyond the CU-A4 1500-call cap.",
+            measure={
+                "value": "UNKNOWN",
+                "unit": UNIT,
+                "failed_jobs": rw["org_ci_failed_jobs"]["n"],
+            },
+            evidence=[ev(lane, "waste.json", f"/repos/{repo}/org_ci_failed_jobs"), raw(repo)],
+            disposition="PARKED",
+            parked_reason="CU-A4 1500-call cap: failed org-ci jobs not classified",
+        )
     # ci_triage tool defects observed while measuring
     unk = sum(
         1
@@ -459,14 +494,18 @@ def main() -> int:
         kind="access",
         cls="UNKNOWN",
         repo="Quantum-L9/Cursor-Governance",
-        summary="22008 runs listed in the window (runs list sha256 in raw-manifest.json); per-run "
-        "jobs NOT fetched: ~22k REST calls exceed the shared 5000/hour account limit (HTTP 403 "
-        "rate limit at 2026-12-17T01:32Z). Minutes UNKNOWN pending a CTO ruling on the quota "
-        "spend.",
-        measure={"value": "UNKNOWN", "unit": UNIT, "runs_listed": 22008},
-        evidence=[ev(lane, "raw-manifest.json", "/files/Cursor-Governance~1runs.json")],
+        summary=(
+            f"{cov['runs_listed']} runs listed in the window; jobs fetched for "
+            f"{cov['runs_with_jobs']} ({cov['cap_rule']}, {cov['calls_total']} REST calls of the "
+            "CU-A4 1500-call cap). Minutes for the remaining runs are UNKNOWN."
+            if cov
+            else "Cursor-Governance jobs not fetched."
+        ),
+        measure={"value": "UNKNOWN", "unit": UNIT, **(cov or {})},
+        evidence=[ev(lane, "cg-coverage.json")] if cov else [ev(lane, "raw-manifest.json")],
         disposition="PARKED",
-        parked_reason="CTO-QUESTION: shared API quota for the Cursor-Governance jobs fetch",
+        parked_reason="CU-A4: 1500-call cap; option (a), a full fetch, refused (starves the org)",
+        unknowns=[f"coverage: {cov['runs_with_jobs']} of {cov['runs_listed']} runs"] if cov else [],
     )
     add(
         id="L2-U-command-center",
@@ -574,6 +613,15 @@ def write_report(
         f"**{tot['identical_tree_repeat_org_ci_min']} {W}** (upper bound), row "
         "`L2-W-ITR-ORGCI-BASELINE`.\n"
     )
+    cg = waste["repos"].get("Cursor-Governance")
+    if cg:
+        L.append(
+            f"Cursor-Governance contributes {cg['identical_tree_repeat']['org_ci_min']} {W} of it, "
+            "measured on jobs for the newest 1199 of 1972 org-ci runs (CU-A4 cap, "
+            "`evidence/cg-coverage.json`). The remaining runs are UNKNOWN, so the window's true "
+            "baseline is higher by an unknown amount; it stays an upper bound for the runs "
+            "measured.\n"
+        )
     L.append(
         "Method: for every org-ci execution (workflow `Organization CI (Core)` or a workflow file "
         "that calls "

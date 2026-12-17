@@ -238,6 +238,7 @@ def main() -> int:
                 break
             res = run_jobs(repo, rid)
             if isinstance(res, dict):
+                print(repo, "stopped at run", rid, str(res)[:300], flush=True)
                 break
             jobs[str(rid)] = res
             fetched += 1
