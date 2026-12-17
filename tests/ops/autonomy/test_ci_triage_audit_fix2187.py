@@ -127,3 +127,49 @@ def test_escaped_log_keeps_failing_path_and_owner_hint(seq: str) -> None:
 )
 def test_ordinary_log_text_is_never_eaten(text: str) -> None:
     assert ci_triage.strip_terminal_escapes(text) == text
+
+
+# --- Audit of #2199 at 686b7efa (CU-HARVEST-12-17 pool audit; CTO ANSWER CU-A-FMT2) ---
+#
+# Brief obligation: escapes are stripped "without eating ordinary text". A job log
+# is a sequence of independent, timestamped records, one per line, so a string
+# command that starts on one record cannot consume the records after it, and a
+# stray ESC that survives the strip glues itself to the next token (the CU-R5
+# failure mode).
+
+ERROR_LINE = f"2026-11-22T10:00:01Z {PATH}:3:1: E401 Multiple imports on one line"
+
+
+@pytest.mark.parametrize(
+    "introducer",
+    ["\x1b]0;build title", "\x1bPq#0;2;0;0;0", "\x1b_apc payload", "\x9d0;title"],
+    ids=["OSC-7bit", "DCS-7bit", "APC-7bit", "OSC-8bit"],
+)
+def test_unterminated_string_command_does_not_eat_later_log_records(introducer: str) -> None:
+    # Record 1 starts a string command and never terminates it on that record
+    # (a progress tool killed mid-write). Record 3 later carries a BEL from an
+    # unrelated tool. The error record between them is ordinary text.
+    log = f"2026-11-22T10:00:00Z {introducer}\n{ERROR_LINE}\n2026-11-22T10:00:02Z bell\x07 done\n"
+    out = ci_triage.strip_terminal_escapes(log)
+    assert ERROR_LINE in out.splitlines(), out
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    ["\x1b\x1b[31m", "\x1b\x7f", "\x1b\x00"],
+    ids=["ESC-before-CSI", "ESC-DEL", "ESC-NUL"],
+)
+def test_stray_esc_is_stripped_not_glued_to_the_path(prefix: str) -> None:
+    out = ci_triage.strip_terminal_escapes(f"{prefix}{PATH}:3:1: E401\n")
+    assert "\x1b" not in out, repr(out)
+    assert out.lstrip("\x7f\x00").startswith(PATH), repr(out)
+
+
+def test_trailing_lone_esc_is_stripped() -> None:
+    out = ci_triage.strip_terminal_escapes(f"{ERROR_LINE}\x1b")
+    assert out == ERROR_LINE, repr(out)
+
+
+def test_ordinary_text_with_literal_escape_words_is_kept() -> None:
+    text = "café — naïve ✓ [31m literal brackets ESC ] not an escape\n"
+    assert ci_triage.strip_terminal_escapes(text) == text
