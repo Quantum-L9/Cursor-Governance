@@ -1,0 +1,30 @@
+[
+  {
+    "id": "shadow-assurance",
+    "producer": "Quantum-L9/l9-assurance",
+    "channel": "v2",
+    "class": "workflow-env",
+    "state": "blocked",
+    "current": null,
+    "target": null,
+    "tag": null,
+    "commit": null,
+    "environment": null,
+    "request_id": null,
+    "detail": "GET https://api.github.com/repos/Quantum-L9/l9-assurance/releases/tags/v2.2.0 failed with HTTP 403"
+  },
+  {
+    "id": "shadow-harness",
+    "producer": "Quantum-L9/l9-harness",
+    "channel": "v2",
+    "class": "workflow-env",
+    "state": "blocked",
+    "current": null,
+    "target": null,
+    "tag": null,
+    "commit": null,
+    "environment": null,
+    "request_id": null,
+    "detail": "GET https://api.github.com/repos/Quantum-L9/l9-harness/releases/tags/v2.0.4 failed with HTTP 403"
+  }
+]

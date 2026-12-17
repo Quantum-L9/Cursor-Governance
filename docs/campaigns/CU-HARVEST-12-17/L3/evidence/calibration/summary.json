@@ -1,0 +1,50 @@
+{
+  "schema": "cu-harvest-12-17/L3-calibration-summary/v1",
+  "shadow": true,
+  "advisory": true,
+  "tools": {
+    "assurance": "l9-assurance 2.2.0 (tag v2.2.0 @58d78b658f348e5d4b0850e499a822efdd87da62, installed from tag source; release asset digest not read: REST refused)",
+    "harness": "l9-harness 2.0.4 (tag v2.0.4 @2849072d14ab772d9cdf7f02a2360d537994f6ed, same)",
+    "sdk": "l9-ci-sdk 2.4.0 (tag v2.4.0 @8d866bc06cb70da23cb52f30c1da92cafdda0216, same) observation project-tests --mode shadow",
+    "profile": "l9.pull-request",
+    "policy": "l9.organization-default",
+    "configuration_digest": "sha256 of l9-ci-core .github/workflows/org-ci.yml at 0005e7d2f361 = 33f55fff38747b39ce6dc44da882bb1d92b508fef2982c75a85f88757785b308"
+  },
+  "population": {
+    "merged_prs_in_window_with_receipt": 287,
+    "evaluated": 252,
+    "projection_refused": 35,
+    "subject": "the revision Core tested (PR merge-preview commit); never the PR head"
+  },
+  "verdict_codes": {
+    "indeterminate": 252
+  },
+  "tests_control_codes": {
+    "CONTROL_EVIDENCE_ERROR": 205,
+    "CONTROL_REQUIREMENT_SATISFIED": 47
+  },
+  "outcome_join": {
+    "merged": 252,
+    "follow_up_fix_or_revert_72h": 12,
+    "window_complete": 93
+  },
+  "agreement": "tests-control 42/47 (0.894); complete-window 24/24; verdict-level UNKNOWN; abstention 0.813",
+  "n_evaluated": 252,
+  "agreement_detail": {
+    "verdict_level": {
+      "n_determinate": 0,
+      "rate": "UNKNOWN (every decision verdict is indeterminate: only l9.tests evidence exists, the other six controls have no observation)"
+    },
+    "tests_control_all_windows": {
+      "n": 47,
+      "agree": 42,
+      "rate": 0.894
+    },
+    "tests_control_complete_windows": {
+      "n": 24,
+      "agree": 24
+    },
+    "abstention_rate": 0.813,
+    "definition": "agree = L9.CI.TESTS pass and no fix/revert commit referencing the PR within 72 h of merge, or fail and such a follow-up; indeterminate is an abstention, not scored"
+  }
+}

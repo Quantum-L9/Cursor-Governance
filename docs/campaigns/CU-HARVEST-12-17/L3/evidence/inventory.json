@@ -1,0 +1,1017 @@
+[
+ {
+  "actions": [
+   {
+    "file": ".github/actions/install-biome/action.yml",
+    "name": "Install Biome (digest-locked)",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/run-biome-check/action.yml",
+    "name": "Run Biome check (Core)",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/plan-required-instances/action.yml",
+    "name": "Plan required instances",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/validate-governance/action.yml",
+    "name": "Validate Core governance",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/invoke-sdk/action.yml",
+    "name": "Invoke l9-ci-sdk",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/install-semgrep/action.yml",
+    "name": "Install Semgrep (hash-locked)",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/validate-bundle/action.yml",
+    "name": "Validate canonical finding bundle",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/resolve-consumer-metadata/action.yml",
+    "name": "Resolve L9 consumer metadata",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/container-release/action.yml",
+    "name": "Publish container release",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/create-artifact-handoff/action.yml",
+    "name": "Create artifact handoff descriptor",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/validate-release/action.yml",
+    "name": "Validate l9-ci-core release",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/render-publication/action.yml",
+    "name": "Render SDK publication projection",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/detect-language/action.yml",
+    "name": "Detect repository language",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/check-toolchain-alignment/action.yml",
+    "name": "Check toolchain alignment (Core, advisory)",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/aggregate-required-instances/action.yml",
+    "name": "Aggregate required instances",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/resolve-governance/action.yml",
+    "name": "Resolve Core governance",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/publish-check/action.yml",
+    "name": "Publish L9 GitHub check",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/route-artifacts/action.yml",
+    "name": "Route Phase 2 artifacts",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/checkout-external/action.yml",
+    "name": "Checkout external repository",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/retrieve-artifacts/action.yml",
+    "name": "Retrieve verified artifact set",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/build-artifact-manifest/action.yml",
+    "name": "Build artifact integrity index",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/run-sonar/action.yml",
+    "name": "Run SonarQube Cloud scan (Core)",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/resolve-service-tier/action.yml",
+    "name": "Resolve the service tier",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/install-consumer-ci/action.yml",
+    "name": "Install consumer CI toolchain",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/provision-sdk/action.yml",
+    "name": "Provision immutable l9-ci-sdk",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/run-supply-chain/action.yml",
+    "name": "Run supply chain (Core)",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/run-repository-verification/action.yml",
+    "name": "Run repository verification",
+    "using": "composite"
+   }
+  ],
+  "head": "0005e7d2f361622bc84fbe29370d6ebf63751c89",
+  "npm": [],
+  "python_scripts": [],
+  "repo": "Quantum-L9/l9-ci-core",
+  "workflow_call": [
+   {
+    "file": ".github/workflows/analyze-semgrep.yml",
+    "inputs": [
+     "artifact-retention-days",
+     "event",
+     "language",
+     "matrix-id",
+     "profile",
+     "sdk-revision",
+     "semgrep-version"
+    ],
+    "name": "Analyze (semgrep)"
+   },
+   {
+    "file": ".github/workflows/binding-converge.yml",
+    "inputs": [
+     "consumer",
+     "core-ref",
+     "deploy-repository",
+     "dispatch",
+     "dry-run",
+     "environment",
+     "event",
+     "settle-wait"
+    ],
+    "name": "Binding converge (Core)"
+   },
+   {
+    "file": ".github/workflows/central-semgrep.yml",
+    "inputs": [
+     "artifact-retention-days",
+     "event",
+     "matrix-id",
+     "profile",
+     "sdk-revision",
+     "semgrep-version"
+    ],
+    "name": "Central Semgrep (Core)"
+   },
+   {
+    "file": ".github/workflows/normalize-semgrep-report.yml",
+    "inputs": [
+     "dirty",
+     "identity-map",
+     "matrix-id",
+     "minimum-sdk-version",
+     "policy",
+     "provider-version",
+     "report-path",
+     "repository-root",
+     "required-provider",
+     "retention-days",
+     "snapshot-id",
+     "strict"
+    ],
+    "name": "Normalize Semgrep report"
+   },
+   {
+    "file": ".github/workflows/org-ci.yml",
+    "inputs": [
+     "artifact-retention-days",
+     "event",
+     "matrix-id",
+     "profile",
+     "sdk-revision",
+     "semgrep-version"
+    ],
+    "name": "Organization CI (Core)"
+   },
+   {
+    "file": ".github/workflows/profile-normalize-semgrep.yml",
+    "inputs": [
+     "evaluation-date",
+     "identity-map",
+     "matrix-id",
+     "minimum-sdk-version",
+     "profile",
+     "provider-version",
+     "report-path",
+     "repository-root",
+     "retention-days",
+     "snapshot-id"
+    ],
+    "name": "Governed Semgrep normalization"
+   },
+   {
+    "file": ".github/workflows/publish-analysis.yml",
+    "inputs": [
+     "artifact-handoff",
+     "artifact-name",
+     "artifact-url",
+     "governance-digest",
+     "matrix-id",
+     "mode",
+     "profile",
+     "provider",
+     "publish-check",
+     "repository-revision",
+     "sdk-revision",
+     "workflow-result"
+    ],
+    "name": "Publish L9 analysis check"
+   },
+   {
+    "file": ".github/workflows/publish-sarif.yml",
+    "inputs": [
+     "artifact-handoff",
+     "artifact-name",
+     "matrix-id",
+     "mode",
+     "provider",
+     "publish-sarif",
+     "repository-revision",
+     "sdk-revision"
+    ],
+    "name": "Publish L9 analysis SARIF"
+   },
+   {
+    "file": ".github/workflows/release-runner.yml",
+    "inputs": [
+     "core-ref",
+     "discovery",
+     "environment",
+     "repository"
+    ],
+    "name": "Release runner (Core)"
+   },
+   {
+    "file": ".github/workflows/security.yml",
+    "inputs": [
+     "gitleaks-log-opts",
+     "gitleaks-scope",
+     "l9-ci-install-command",
+     "pip-audit-report",
+     "python-version",
+     "run-npm-audit",
+     "source-dir",
+     "working-directory"
+    ],
+    "name": "L9 Security"
+   },
+   {
+    "file": ".github/workflows/self-sonar.yml",
+    "inputs": [],
+    "name": "Core Sonar analysis"
+   },
+   {
+    "file": ".github/workflows/settings-runner.yml",
+    "inputs": [
+     "core-ref",
+     "dry-run",
+     "environment",
+     "repository"
+    ],
+    "name": "Settings runner (Core)"
+   }
+  ]
+ },
+ {
+  "actions": [],
+  "head": "8d866bc06cb70da23cb52f30c1da92cafdda0216",
+  "npm": [],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-ci",
+    "script": "l9-ci",
+    "subcommands": [
+     "baseline",
+     "build",
+     "bundle",
+     "check",
+     "compare-scan",
+     "compare-tests",
+     "compatibility",
+     "compose",
+     "consumer-run",
+     "detect",
+     "evaluate",
+     "gate",
+     "generate",
+     "inventory",
+     "list",
+     "manifest",
+     "normalize",
+     "observation",
+     "project-agent-payload",
+     "project-mandatory-findings",
+     "project-repository-metadata",
+     "project-sarif",
+     "project-sdk-validation",
+     "project-tests",
+     "providers",
+     "run",
+     "scan-packet-envelope",
+     "semgrep",
+     "validate",
+     "validate-ledger",
+     "verify"
+    ],
+    "target": "l9_ci.__main__:main",
+    "version": "2.4.0"
+   }
+  ],
+  "repo": "Quantum-L9/l9-ci-sdk",
+  "workflow_call": [
+   {
+    "file": ".github/workflows/l9-yaml-governance.yml",
+    "inputs": [
+     "config-root",
+     "data-paths",
+     "enforce-actionlint",
+     "enforce-governance",
+     "enforce-yamllint",
+     "enforce-zizmor",
+     "infra-paths",
+     "python-version",
+     "tools-root"
+    ],
+    "name": "L9 YAML Governance"
+   }
+  ]
+ },
+ {
+  "actions": [],
+  "head": "9a45cb6672b28034db46c21006995b523b52f660",
+  "npm": [],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-ci-debt-resolver",
+    "script": "l9-debt-resolver",
+    "subcommands": [
+     "acquire-github-run",
+     "attribute-core-receipt",
+     "build-feedback-event",
+     "build-sdk-knowledge",
+     "capabilities",
+     "correlate-classify",
+     "remediate-offline",
+     "validate"
+    ],
+    "target": "l9_debt_resolver.cli:main",
+    "version": "0.7.0"
+   }
+  ],
+  "repo": "Quantum-L9/l9-ci-debt-resolver",
+  "workflow_call": [
+   {
+    "file": ".github/workflows/resolver-feedback.yml",
+    "inputs": [
+     "attempt-number",
+     "repository",
+     "run-id"
+    ],
+    "name": "RESOLVER Feedback"
+   }
+  ]
+ },
+ {
+  "actions": [],
+  "head": "22ddfc57aa4712c94d43c853a581ffb64258b60f",
+  "npm": [],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-ci-debt-intelligence",
+    "script": "l9-intelligence",
+    "subcommands": [
+     "assemble-defense-pack",
+     "build-analytics",
+     "build-effectiveness-report",
+     "build-snapshot",
+     "check-pseudonym-join",
+     "compare-effectiveness",
+     "compile-candidates",
+     "create-duckdb-projection",
+     "generate-publication-key",
+     "ingest-effectiveness-outcome",
+     "ingest-event",
+     "ingest-resolver-feedback",
+     "ingest-sdk-finding-bundle",
+     "materialize-outcomes",
+     "retire-defense-pack",
+     "serve-feedback-ingress",
+     "sign-defense-pack",
+     "update-defense-channel",
+     "validate-event",
+     "verify-analytics",
+     "verify-compilation",
+     "verify-defense-pack",
+     "verify-effectiveness-report",
+     "verify-snapshot",
+     "verify-store"
+    ],
+    "target": "l9_debt_intelligence.cli:main",
+    "version": "0.2.0"
+   }
+  ],
+  "repo": "Quantum-L9/l9-ci-debt-intelligence",
+  "workflow_call": []
+ },
+ {
+  "actions": [],
+  "head": "e997d6ca1f7d4655f8ad7f6a0ee79feef92cb1ac",
+  "npm": [],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-ci-debt-lsp",
+    "script": "l9-debt-lsp",
+    "subcommands": [
+     "activate-pack",
+     "active-pack",
+     "capabilities",
+     "evaluate-compatibility",
+     "install-pack",
+     "l9.showServerCapabilities",
+     "recover-state",
+     "rollback-pack",
+     "telemetry-delete-all",
+     "telemetry-deliver",
+     "telemetry-health",
+     "telemetry-policy-apply",
+     "telemetry-policy-show",
+     "verify-installed-pack"
+    ],
+    "target": "l9_debt_lsp.server:main",
+    "version": "1.1.0"
+   },
+   {
+    "file": "pyproject.toml",
+    "package": "l9-ci-debt-lsp",
+    "script": "l9-debt-lsp-contracts",
+    "subcommands": [
+     "activate-pack",
+     "active-pack",
+     "capabilities",
+     "evaluate-compatibility",
+     "install-pack",
+     "l9.showServerCapabilities",
+     "recover-state",
+     "rollback-pack",
+     "telemetry-delete-all",
+     "telemetry-deliver",
+     "telemetry-health",
+     "telemetry-policy-apply",
+     "telemetry-policy-show",
+     "verify-installed-pack"
+    ],
+    "target": "l9_debt_lsp.cli:main",
+    "version": "1.1.0"
+   }
+  ],
+  "repo": "Quantum-L9/l9-ci-debt-lsp",
+  "workflow_call": []
+ },
+ {
+  "actions": [],
+  "head": "58d78b658f348e5d4b0850e499a822efdd87da62",
+  "npm": [],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-assurance",
+    "script": "l9-assurance",
+    "subcommands": [],
+    "target": "l9_assurance.cli.app:main",
+    "version": "2.2.0"
+   }
+  ],
+  "repo": "Quantum-L9/l9-assurance",
+  "workflow_call": []
+ },
+ {
+  "actions": [],
+  "head": "2849072d14ab772d9cdf7f02a2360d537994f6ed",
+  "npm": [],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-harness",
+    "script": "l9-harness",
+    "subcommands": [
+     "assurance",
+     "bundle",
+     "clean",
+     "collect",
+     "conformance",
+     "consumer",
+     "corpus",
+     "doctor",
+     "guidance",
+     "init",
+     "package",
+     "plan",
+     "producer",
+     "replay",
+     "run",
+     "verify"
+    ],
+    "target": "l9_harness.cli.app:main",
+    "version": "2.0.4"
+   }
+  ],
+  "repo": "Quantum-L9/l9-harness",
+  "workflow_call": []
+ },
+ {
+  "actions": [],
+  "head": "c3f0b12d4f89fec913371d0b52d15b43841676b0",
+  "npm": [],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-conformance",
+    "script": "l9-conformance-run",
+    "subcommands": [],
+    "target": "l9_conformance.runner:main",
+    "version": "0.3.1"
+   }
+  ],
+  "repo": "Quantum-L9/l9-conformance",
+  "workflow_call": []
+ },
+ {
+  "actions": [],
+  "head": "07eb7460880659c40cd37a3885ba9648022a3e40",
+  "npm": [
+   {
+    "bin": {},
+    "exports": [
+     "."
+    ],
+    "file": "clients/typescript/package.json",
+    "package": "@quantum-l9/graphiti-memory-client",
+    "private": false,
+    "version": "3.0.1"
+   }
+  ],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-graphite-memory",
+    "script": "l9-memory",
+    "subcommands": [
+     "autoseed-check",
+     "bootstrap",
+     "capabilities",
+     "client",
+     "close",
+     "conflicts",
+     "cursor",
+     "delete",
+     "distill",
+     "drain-legacy-write-queue",
+     "export",
+     "generated-data-capabilities",
+     "get",
+     "graph-cutover-status",
+     "health",
+     "hydrate",
+     "hydrate-context",
+     "import",
+     "ingest-governed-candidate",
+     "ingest-topology-plan",
+     "inject",
+     "inspect",
+     "install",
+     "invalidate-source",
+     "lineage",
+     "list",
+     "maintain",
+     "outbox-run",
+     "phase-lock",
+     "promote",
+     "prune",
+     "readiness",
+     "rebuild-projection",
+     "record-graph-cutover",
+     "record-reuse",
+     "release-legacy-projection",
+     "resolve",
+     "search",
+     "search-context",
+     "stats",
+     "status",
+     "synthesize-procedures",
+     "uninstall",
+     "verify",
+     "verify-phase-lock",
+     "write"
+    ],
+    "target": "l9_graphite_memory.cli:main",
+    "version": "3.4.10"
+   },
+   {
+    "file": "pyproject.toml",
+    "package": "l9-graphite-memory",
+    "script": "l9-memory-server",
+    "subcommands": [
+     "autoseed-check",
+     "bootstrap",
+     "capabilities",
+     "client",
+     "close",
+     "conflicts",
+     "cursor",
+     "delete",
+     "distill",
+     "drain-legacy-write-queue",
+     "export",
+     "generated-data-capabilities",
+     "get",
+     "graph-cutover-status",
+     "health",
+     "hydrate",
+     "hydrate-context",
+     "import",
+     "ingest-governed-candidate",
+     "ingest-topology-plan",
+     "inject",
+     "inspect",
+     "install",
+     "invalidate-source",
+     "lineage",
+     "list",
+     "maintain",
+     "outbox-run",
+     "phase-lock",
+     "promote",
+     "prune",
+     "readiness",
+     "rebuild-projection",
+     "record-graph-cutover",
+     "record-reuse",
+     "release-legacy-projection",
+     "resolve",
+     "search",
+     "search-context",
+     "stats",
+     "status",
+     "synthesize-procedures",
+     "uninstall",
+     "verify",
+     "verify-phase-lock",
+     "write"
+    ],
+    "target": "l9_graphite_memory.server:main",
+    "version": "3.4.10"
+   },
+   {
+    "file": "pyproject.toml",
+    "package": "l9-graphite-memory",
+    "script": "l9-memory-worker",
+    "subcommands": [
+     "autoseed-check",
+     "bootstrap",
+     "capabilities",
+     "client",
+     "close",
+     "conflicts",
+     "cursor",
+     "delete",
+     "distill",
+     "drain-legacy-write-queue",
+     "export",
+     "generated-data-capabilities",
+     "get",
+     "graph-cutover-status",
+     "health",
+     "hydrate",
+     "hydrate-context",
+     "import",
+     "ingest-governed-candidate",
+     "ingest-topology-plan",
+     "inject",
+     "inspect",
+     "install",
+     "invalidate-source",
+     "lineage",
+     "list",
+     "maintain",
+     "outbox-run",
+     "phase-lock",
+     "promote",
+     "prune",
+     "readiness",
+     "rebuild-projection",
+     "record-graph-cutover",
+     "record-reuse",
+     "release-legacy-projection",
+     "resolve",
+     "search",
+     "search-context",
+     "stats",
+     "status",
+     "synthesize-procedures",
+     "uninstall",
+     "verify",
+     "verify-phase-lock",
+     "write"
+    ],
+    "target": "l9_graphite_memory.services.outbox_worker:main",
+    "version": "3.4.10"
+   }
+  ],
+  "repo": "Quantum-L9/l9-graphiti-memory",
+  "workflow_call": [
+   {
+    "file": ".github/workflows/release-dispatch.yml",
+    "inputs": [
+     "environment",
+     "tag"
+    ],
+    "name": "Release dispatch"
+   }
+  ]
+ },
+ {
+  "actions": [],
+  "head": "a275c188982fd9a2ce0a693ef879fd9bf88da668",
+  "npm": [],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-semantic-compiler",
+    "script": "l9-semantic-compiler",
+    "subcommands": [
+     "birth-closure",
+     "compile",
+     "compose",
+     "implementation-build",
+     "node-build",
+     "pattern-port-obligations",
+     "product-build",
+     "product-lock",
+     "project",
+     "repo-contracts",
+     "schema-candidate-check",
+     "schema-derive",
+     "schema-synthesis-diagnose",
+     "schema-synthesize",
+     "self-host",
+     "validate-seeds"
+    ],
+    "target": "l9_semantic_compiler.cli:main",
+    "version": "0.23.0"
+   }
+  ],
+  "repo": "Quantum-L9/l9-semantic-compiler-engine",
+  "workflow_call": []
+ },
+ {
+  "actions": [],
+  "head": "5355a589d0c7b493dff4e7d88b9dd6dafd3b698f",
+  "npm": [],
+  "python_scripts": [],
+  "repo": "Quantum-L9/Cognitive.Engine.Graphs",
+  "workflow_call": []
+ },
+ {
+  "actions": [],
+  "head": "bf904a5a840f2cf6eb3963a9ad7e84796b35b1ff",
+  "npm": [],
+  "python_scripts": [],
+  "repo": "Quantum-L9/Enrichment.Inference.Engine",
+  "workflow_call": [
+   {
+    "file": ".github/workflows/sonarcloud.yml",
+    "inputs": [
+     "coverage-artifact"
+    ],
+    "name": "SonarCloud"
+   }
+  ]
+ },
+ {
+  "actions": [],
+  "head": "8ab83673137bf7b0ce8124020398220cdd555c45",
+  "npm": [
+   {
+    "bin": {
+     "l9-router-shim": "./shim.mjs"
+    },
+    "exports": [],
+    "file": "router-shim/package.json",
+    "package": "l9-implementer-router-shim",
+    "private": true,
+    "version": "0.1.0"
+   }
+  ],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "pr-repair",
+    "script": "pr-repair",
+    "subcommands": [
+     "ingest-review",
+     "learn",
+     "run",
+     "verify"
+    ],
+    "target": "pr_repair.cli:main",
+    "version": "0.4.0"
+   }
+  ],
+  "repo": "Quantum-L9/l9-pr-repair",
+  "workflow_call": []
+ },
+ {
+  "actions": [
+   {
+    "file": ".github/actions/runner-tools/action.yml",
+    "name": "Install job-scoped runner tools",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/require-private-repository/action.yml",
+    "name": "Require private control repository",
+    "using": "composite"
+   },
+   {
+    "file": ".github/actions/collect-approval/action.yml",
+    "name": "Collect protected-environment approval",
+    "using": "composite"
+   }
+  ],
+  "head": "04cf3d8caac6a108c909078d6625bacecf939a7f",
+  "npm": [],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-deploy",
+    "script": "l9-deploy",
+    "subcommands": [
+     "adoption",
+     "approval",
+     "backup",
+     "config",
+     "contract",
+     "host",
+     "infra",
+     "receipt",
+     "recovery",
+     "request",
+     "restore"
+    ],
+    "target": "l9_deploy.cli:main",
+    "version": "2.1.0"
+   }
+  ],
+  "repo": "Quantum-L9/l9-deploy",
+  "workflow_call": []
+ },
+ {
+  "actions": [
+   {
+    "file": "action.yml",
+    "name": "L9 Meta Injector",
+    "using": "composite"
+   }
+  ],
+  "head": "83190ea98b5357d871e2b8e5a7b60cebc5f5daa5",
+  "npm": [
+   {
+    "bin": {
+     "l9-meta-injector": "scripts/operation-cli.js"
+    },
+    "exports": [
+     ".",
+     "./advanced",
+     "./advanced/llm",
+     "./inventory",
+     "./package.json",
+     "./repository-model",
+     "./schema"
+    ],
+    "file": "package.json",
+    "package": "l9-meta-injector",
+    "private": false,
+    "version": "4.7.0"
+   }
+  ],
+  "python_scripts": [],
+  "repo": "Quantum-L9/l9-meta-injector",
+  "workflow_call": [
+   {
+    "file": ".github/workflows/publish-packets.yml",
+    "inputs": [
+     "artifact-name",
+     "index-sha256"
+    ],
+    "name": "Publish Repository Model Packets"
+   }
+  ]
+ },
+ {
+  "actions": [],
+  "head": "cf7b32686ee9d7ff7456cd6e2c92434b7df9b49d",
+  "npm": [],
+  "python_scripts": [
+   {
+    "file": "pyproject.toml",
+    "package": "l9-constellation-topology",
+    "script": "l9-topology",
+    "subcommands": [
+     "adapt-meta-corpus",
+     "change-impact",
+     "compile-packet",
+     "export-neo4j",
+     "impact",
+     "inspect-packet",
+     "plan-publication",
+     "query-claims",
+     "scan",
+     "scan-many",
+     "verify-determinism"
+    ],
+    "target": "l9_constellation_topology.cli:main",
+    "version": "4.4.0"
+   },
+   {
+    "file": "tests/fixtures/sample_constellation/l9-gate-sdk/pyproject.toml",
+    "package": "l9-gate-sdk",
+    "script": "l9-gate",
+    "subcommands": [],
+    "target": "l9_gate_sdk.cli:main",
+    "version": "0.1.0"
+   }
+  ],
+  "repo": "Quantum-L9/l9-constellation-topology",
+  "workflow_call": [
+   {
+    "file": ".github/workflows/accept-fed-packets.yml",
+    "inputs": [
+     "subjects",
+     "topology_revision",
+     "unit_subject"
+    ],
+    "name": "accept-fed-packets"
+   },
+   {
+    "file": ".github/workflows/compile.yml",
+    "inputs": [
+     "packet_registry",
+     "publish",
+     "repository_model_digest",
+     "source_repository",
+     "source_revision",
+     "topology_revision"
+    ],
+    "name": "topology-compile"
+   }
+  ]
+ },
+ {
+  "actions": [],
+  "head": "fdc4537159b93295fa10ea44b6269e4bba9e83f4",
+  "npm": [],
+  "python_scripts": [],
+  "repo": "Quantum-L9/l9-state",
+  "workflow_call": []
+ },
+ {
+  "actions": [],
+  "head": "1a4a65b9f324934afaa2809947098e5f4c8e6162",
+  "npm": [],
+  "python_scripts": [],
+  "repo": "Quantum-L9/l9-repo-template",
+  "workflow_call": []
+ }
+]

@@ -1,0 +1,324 @@
+{
+  "schema": "cu-harvest-12-17/L3-run-collection/v1",
+  "repository": "Quantum-L9/l9-repo-template",
+  "branch": "main",
+  "window": "2026-12-03..2026-12-17T00:45:26Z",
+  "source": "GitHub REST GET actions/workflows, workflows/{id}/runs, runs/{id}/jobs",
+  "workflows": [
+    {
+      "workflow_id": 429871203,
+      "path": ".github/workflows/binding-schedule.yml",
+      "runs_in_window": 51,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T23:47:52Z",
+        "event": "workflow_dispatch",
+        "head_sha": "1a4a65b9f324934afaa2809947098e5f4c8e6162",
+        "path": ".github/workflows/binding-schedule.yml",
+        "run_id": "49935079146",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T23:47:58Z",
+          "conclusion": "success",
+          "job_id": "153908357091",
+          "name": "consumer",
+          "started_at": "2026-12-16T23:47:56Z",
+          "status": "completed",
+          "steps_ran": 3
+        },
+        {
+          "completed_at": "2026-12-16T23:48:08Z",
+          "conclusion": "success",
+          "job_id": "153908405273",
+          "name": "converge / plan",
+          "started_at": "2026-12-16T23:48:01Z",
+          "status": "completed",
+          "steps_ran": 8
+        },
+        {
+          "completed_at": "2026-12-16T23:48:43Z",
+          "conclusion": "success",
+          "job_id": "153908494347",
+          "name": "converge / converge (Quantum-L9/Cursor-Governance)",
+          "started_at": "2026-12-16T23:48:11Z",
+          "status": "completed",
+          "steps_ran": 16
+        }
+      ]
+    },
+    {
+      "workflow_id": 419356068,
+      "path": ".github/workflows/birth-status.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 305054163,
+      "path": ".github/workflows/ci.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 339593088,
+      "path": ".github/workflows/codeql.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 418816594,
+      "path": ".github/workflows/factory-pins.yml",
+      "runs_in_window": 2,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-14T06:48:12Z",
+        "event": "schedule",
+        "head_sha": "13ad0e40e240367a238e824fca743bbd13c5fde8",
+        "path": ".github/workflows/factory-pins.yml",
+        "run_id": "49229930793",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-14T06:48:34Z",
+          "conclusion": "success",
+          "job_id": "151451221478",
+          "name": "pins",
+          "started_at": "2026-12-14T06:48:15Z",
+          "status": "completed",
+          "steps_ran": 11
+        }
+      ]
+    },
+    {
+      "workflow_id": 332453374,
+      "path": ".github/workflows/governance.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 328991821,
+      "path": ".github/workflows/l9-analysis.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 339519553,
+      "path": ".github/workflows/l9-lint-test-node.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 328991823,
+      "path": ".github/workflows/l9-lint-test.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 305054162,
+      "path": ".github/workflows/pr-checks.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 419356071,
+      "path": ".github/workflows/release-schedule.yml",
+      "runs_in_window": 46,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T15:32:44Z",
+        "event": "workflow_dispatch",
+        "head_sha": "71949a642231c02e84ca5dda7be0d63e0bb833cc",
+        "path": ".github/workflows/release-schedule.yml",
+        "run_id": "49834037505",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T15:33:01Z",
+          "conclusion": "success",
+          "job_id": "153549490575",
+          "name": "release / Discover release targets",
+          "started_at": "2026-12-16T15:32:50Z",
+          "status": "completed",
+          "steps_ran": 12
+        },
+        {
+          "completed_at": "2026-12-16T15:35:49Z",
+          "conclusion": "success",
+          "job_id": "153549723076",
+          "name": "release / Release Quantum-L9/Constellation.Gate",
+          "started_at": "2026-12-16T15:33:07Z",
+          "status": "completed",
+          "steps_ran": 15
+        },
+        {
+          "completed_at": "2026-12-16T15:35:54Z",
+          "conclusion": "success",
+          "job_id": "153551934204",
+          "name": "release / Release runner result",
+          "started_at": "2026-12-16T15:35:51Z",
+          "status": "completed",
+          "steps_ran": 3
+        }
+      ]
+    },
+    {
+      "workflow_id": 350398431,
+      "path": ".github/workflows/repo-birth-dispatch.yml",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 425343175,
+      "path": ".github/workflows/settings-apply.yml",
+      "runs_in_window": 18,
+      "latest": {
+        "conclusion": "failure",
+        "created_at": "2026-12-16T06:45:49Z",
+        "event": "schedule",
+        "head_sha": "9ac259f9d387e7b88bcfe30022af0b5918ed5c3d",
+        "path": ".github/workflows/settings-apply.yml",
+        "run_id": "49737692589",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T06:46:16Z",
+          "conclusion": "failure",
+          "job_id": "153218643138",
+          "name": "settings / Settings plan",
+          "started_at": "2026-12-16T06:45:52Z",
+          "status": "completed",
+          "steps_ran": 15
+        }
+      ]
+    },
+    {
+      "workflow_id": 305465178,
+      "path": "dynamic/agents/copilot-pull-request-reviewer",
+      "runs_in_window": 0,
+      "latest": null,
+      "jobs": []
+    },
+    {
+      "workflow_id": 328991841,
+      "path": "dynamic/dependabot/dependabot-updates",
+      "runs_in_window": 11,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-14T03:45:40Z",
+        "event": "dynamic",
+        "head_sha": "13ad0e40e240367a238e824fca743bbd13c5fde8",
+        "path": "dynamic/dependabot/dependabot-updates",
+        "run_id": "49207551962",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-14T03:46:36Z",
+          "conclusion": "success",
+          "job_id": "151379373179",
+          "name": "Dependabot",
+          "started_at": "2026-12-14T03:45:44Z",
+          "status": "completed",
+          "steps_ran": 6
+        }
+      ]
+    },
+    {
+      "workflow_id": 383458311,
+      "path": "dynamic/dependabot/update-graph",
+      "runs_in_window": 3,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-15T16:20:40Z",
+        "event": "dynamic",
+        "head_sha": "4e58a424fd79d76947003b63e1411304f52a26c0",
+        "path": "dynamic/dependabot/update-graph",
+        "run_id": "49587943712",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-15T16:21:47Z",
+          "conclusion": "success",
+          "job_id": "152696996688",
+          "name": "update-uv-graph",
+          "started_at": "2026-12-15T16:20:44Z",
+          "status": "completed",
+          "steps_ran": 6
+        }
+      ]
+    },
+    {
+      "workflow_id": 343234103,
+      "path": "dynamic/github-code-quality/codeql",
+      "runs_in_window": 56,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-16T21:34:20Z",
+        "event": "dynamic",
+        "head_sha": "1a4a65b9f324934afaa2809947098e5f4c8e6162",
+        "path": "dynamic/github-code-quality/codeql",
+        "run_id": "49910450036",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-16T21:35:33Z",
+          "conclusion": "success",
+          "job_id": "153821916707",
+          "name": "Analyze (python)",
+          "started_at": "2026-12-16T21:34:24Z",
+          "status": "completed",
+          "steps_ran": 10
+        }
+      ]
+    },
+    {
+      "workflow_id": 328991937,
+      "path": "dynamic/github-code-scanning/codeql",
+      "runs_in_window": 26,
+      "latest": {
+        "conclusion": "success",
+        "created_at": "2026-12-12T02:41:47Z",
+        "event": "dynamic",
+        "head_sha": "13ad0e40e240367a238e824fca743bbd13c5fde8",
+        "path": "dynamic/github-code-scanning/codeql",
+        "run_id": "48920728330",
+        "status": "completed"
+      },
+      "jobs": [
+        {
+          "completed_at": "2026-12-12T02:42:48Z",
+          "conclusion": "success",
+          "job_id": "150458996773",
+          "name": "Analyze (python)",
+          "started_at": "2026-12-12T02:41:51Z",
+          "status": "completed",
+          "steps_ran": 10
+        },
+        {
+          "completed_at": "2026-12-12T02:42:41Z",
+          "conclusion": "success",
+          "job_id": "150458997049",
+          "name": "Analyze (actions)",
+          "started_at": "2026-12-12T02:41:51Z",
+          "status": "completed",
+          "steps_ran": 10
+        }
+      ]
+    }
+  ]
+}
