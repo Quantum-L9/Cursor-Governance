@@ -2,7 +2,8 @@
 """Founder-intervention census rows from sources (b) decisions files and (c) operator-account
 comments.
 
-Usage: interventions.py <cg_root> <raw_dir> <operator_login> <out.jsonl> <comments_summary.json>
+Usage: interventions.py <cg_root> <raw_dir> <operator_login> <out.jsonl> <comments.json>
+    [<session_census.json>]
 The operator login is used only to filter locally; it is never written to any output.
 """
 
@@ -136,6 +137,27 @@ def main() -> int:
             else:
                 stats[(repo, "unmarked")] += 1
                 stats[("unmarked_urls", c["url"])] += 1
+    # Source (a): the CTO-provided session dump (CU-A4), one row per classified session.
+    if len(sys.argv) > 6:
+        census_a = json.loads(Path(sys.argv[6]).read_text())
+        for s in census_a["rows"]:
+            rows.append(
+                {
+                    "source": "a",
+                    "ref": f"session {s['session']}",
+                    "sha256": None,
+                    "at": s["created"],
+                    "class": s["class"],
+                    "avoidable": s["avoidable"],
+                    "capability_or_ruling": s["capability_or_ruling"],
+                    "reason": s["reason"],
+                    "summary": f"{s['title']} ({s['bucket']}): {s['needs_action']}",
+                    "session": s["session"],
+                    "coverage": census_a["coverage"],
+                    "census_source": census_a["source"],
+                    "not_interventions": census_a["not_interventions"],
+                }
+            )
     with out.open("w") as fh:
         for r in rows:
             fh.write(json.dumps(r, sort_keys=True) + "\n")

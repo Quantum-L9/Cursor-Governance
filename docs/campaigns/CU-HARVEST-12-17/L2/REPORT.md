@@ -6,7 +6,7 @@ Window 2026-12-03T00:00:00Z to T0 2026-12-17T00:50:00Z. Repositories reached ove
 
 **802.9 wall-clock min** (upper bound), row `L2-W-ITR-ORGCI-BASELINE`.
 
-Cursor-Governance contributes 792.9 wall-clock min of it, measured on jobs for the newest 1199 of 1972 org-ci runs (CU-A4 cap, `evidence/cg-coverage.json`). The remaining runs are UNKNOWN, so the window's true baseline is higher by an unknown amount; it stays an upper bound for the runs measured.
+Cursor-Governance contributes 792.9 wall-clock min of it, measured on jobs for the newest 1199 of 1972 org-ci runs (CU-A4 cap, `raw-manifest.json` coverage). The remaining runs are UNKNOWN, so the window's true baseline is higher by an unknown amount; it stays an upper bound for the runs measured.
 
 Method: for every org-ci execution (workflow `Organization CI (Core)` or a workflow file that calls `Quantum-L9/l9-ci-core`), first attempt only, group by (repository, workflow id, `git/commits/{head_sha}` tree sha). An execution is a repeat when its first job started at or after the earliest completion of a conclusive (success or failure) execution in its group. The baseline is the sum of the repeats' job wall-clock seconds ÷ 60. It is an upper bound because a `pull_request` run tests the merge ref, whose tree also depends on the base, so an identical head tree is not always an identical tested tree. Reruns (attempt > 1) are counted under `rerun_attempts`, not here. Repositories without REST access are UNKNOWN and add nothing.
 

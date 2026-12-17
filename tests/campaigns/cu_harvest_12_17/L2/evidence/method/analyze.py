@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sys
 from collections import defaultdict
@@ -375,6 +376,37 @@ def main() -> int:
         waste["totals"]["identical_tree_non_tree_event_min"] += rw[
             "identical_tree_non_tree_event_min"
         ]
+        # A capped fetch (raw/<repo>/coverage.json, CU-A4) records its coverage in the manifest;
+        # its execution table is not committed (the lane PR's file footprint is fixed,
+        # ADR-0052), so its numbers are cited by the raw jobs sha256 and the run ids in waste.json.
+        cov_path = d / "coverage.json"
+        if cov_path.exists():
+            got = [r for r in runs if isinstance(jobs.get(str(r["id"])), list)]
+            org_all = [r for r in runs if r["name"] == ORG_CI_NAME]
+            manifest.setdefault("coverage", {})[repo] = {
+                "cap_rule": "Organization CI (Core) runs, then pull_request runs, newest first",
+                "runs_listed": len(runs),
+                "runs_with_jobs": len(got),
+                "org_ci_runs_listed": len(org_all),
+                "org_ci_runs_with_jobs": sum(1 for r in got if r["name"] == ORG_CI_NAME),
+                "covered_created_from": min(r["created_at"] for r in got),
+                "covered_created_to": max(r["created_at"] for r in got),
+                "trees_resolved": sum(1 for r in got if trees.get(r["head_sha"])),
+                "trees_source": "local git clone (no REST call)",
+                "calls_total": int(os.environ.get("L2_CALLS_TOTAL", "0")) or "UNKNOWN",
+                "calls_note": os.environ.get("L2_CALLS_NOTE", ""),
+                "execution_table": "not committed; cite raw jobs sha256 and waste.json run ids",
+            }
+            all_exec.extend(execs)
+            manifest["repos"][repo] = {
+                "workflows": {
+                    str(r["workflow_id"]): (
+                        r["name"] if not str(r["path"]).startswith("dynamic/") else r["path"]
+                    )
+                    for r in runs
+                }
+            }
+            continue
         # compact evidence table (no per-job rows), sharded so each file stays under 1 MB
         shard_rows = 2500
         for old in out.glob(f"executions-{repo}.*.jsonl"):

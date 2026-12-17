@@ -183,11 +183,7 @@ def main() -> int:
             "sha256": m["sha256"],
         }
 
-    cov = (
-        json.loads((evd / "cg-coverage.json").read_text())
-        if (evd / "cg-coverage.json").exists()
-        else None
-    )
+    cov = manifest.get("coverage", {}).get("Cursor-Governance")
 
     def add(**kw) -> None:
         kw.setdefault("campaign", CAMPAIGN)
@@ -502,7 +498,7 @@ def main() -> int:
             else "Cursor-Governance jobs not fetched."
         ),
         measure={"value": "UNKNOWN", "unit": UNIT, **(cov or {})},
-        evidence=[ev(lane, "cg-coverage.json")] if cov else [ev(lane, "raw-manifest.json")],
+        evidence=[ev(lane, "raw-manifest.json", "/coverage/Cursor-Governance")],
         disposition="PARKED",
         parked_reason="CU-A4: 1500-call cap; option (a), a full fetch, refused (starves the org)",
         unknowns=[f"coverage: {cov['runs_with_jobs']} of {cov['runs_listed']} runs"] if cov else [],
@@ -520,7 +516,7 @@ def main() -> int:
         parked_reason="repository not identifiable",
     )
     # ---------- founder interventions
-    for i, it in enumerate(interventions, 1):
+    for i, it in enumerate([x for x in interventions if x["source"] != "a"], 1):
         add(
             id=f"L2-F-{i:03d}",
             kind="founder_intervention",
@@ -566,21 +562,20 @@ def main() -> int:
         evidence=[ev(lane, "comment-census.json")],
         disposition="MEASURED",
     )
-    sessions = json.loads((evd / "session-census.json").read_text())
-    for s in sessions["rows"]:
+    for s in (x for x in interventions if x["source"] == "a"):
         add(
             id=f"L2-F-S-{s['session']}",
             kind="founder_intervention",
             cls=s["class"],
             repo="Quantum-L9/UNKNOWN",
-            summary=f"{s['title']} ({s['bucket']}): {s['needs_action']}",
+            summary=s["summary"],
             source="a",
-            ref=f"session {s['session']}",
-            at=s["created"],
+            ref=s["ref"],
+            at=s["at"],
             avoidable=s["avoidable"],
             capability_or_ruling=s["capability_or_ruling"],
             reason=s["reason"],
-            evidence=[ev(lane, "session-census.json", f"/rows/{s['session']}")],
+            evidence=[ev(lane, "interventions.jsonl", f"source a, session {s['session']}")],
             disposition="MEASURED",
             unknowns=["partial: first 100 sessions", "operator time"],
         )
@@ -618,7 +613,7 @@ def write_report(
         L.append(
             f"Cursor-Governance contributes {cg['identical_tree_repeat']['org_ci_min']} {W} of it, "
             "measured on jobs for the newest 1199 of 1972 org-ci runs (CU-A4 cap, "
-            "`evidence/cg-coverage.json`). The remaining runs are UNKNOWN, so the window's true "
+            "`raw-manifest.json` coverage). The remaining runs are UNKNOWN, so the window's true "
             "baseline is higher by an unknown amount; it stays an upper bound for the runs "
             "measured.\n"
         )
