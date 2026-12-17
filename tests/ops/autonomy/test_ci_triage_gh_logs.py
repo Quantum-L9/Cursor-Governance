@@ -185,15 +185,68 @@ def test_escape_before_path_keeps_path_and_owner(fake_gh: Any, seq: str) -> None
         assert escaped[key] == plain[key], key
 
 
+# String commands (DCS, SOS, PM, APC) carry a payload up to ST; 8-bit C1 forms
+# are the single code points U+0080-U+009F (CSI U+009B, DCS U+0090, OSC U+009D,
+# ST U+009C) as they arrive in decoded UTF-8 text.
+_STRING_AND_C1_ESCAPES = {
+    "DCS 7-bit, ST": "\x1bP1$r0m\x1b\\",
+    "DCS sixel payload": "\x1bPq#0;2;0;0;0#0~~@@vv\x1b\\",
+    "APC 7-bit": "\x1b_Gf=24,a=T;AAAA\x1b\\",
+    "PM 7-bit": "\x1b^private\x1b\\",
+    "SOS 7-bit": "\x1bXstring\x1b\\",
+    "CSI 8-bit": "\x9b1;31m",
+    "CSI 8-bit private": "\x9b?25l",
+    "DCS 8-bit, C1 ST": "\x90q#0~~\x9c",
+    "DCS 8-bit, 7-bit ST": "\x901$r0m\x1b\\",
+    "OSC 8-bit hyperlink, C1 ST": "\x9d8;;file:///w/x.py\x9c",
+    "OSC 7-bit, C1 ST": "\x1b]0;title\x9c",
+    "C1 IND 8-bit": "\x84",
+}
+
+
+@pytest.mark.parametrize(
+    "seq", list(_STRING_AND_C1_ESCAPES.values()), ids=list(_STRING_AND_C1_ESCAPES)
+)
+def test_strip_removes_string_commands_and_c1_forms(seq: str) -> None:
+    assert ci_triage.strip_terminal_escapes(f"{seq}E401{seq} on {seq}x.py\n") == "E401 on x.py\n"
+
+
+@pytest.mark.parametrize(
+    "seq", list(_STRING_AND_C1_ESCAPES.values()), ids=list(_STRING_AND_C1_ESCAPES)
+)
+def test_string_or_c1_escape_before_path_keeps_owner(fake_gh: Any, seq: str) -> None:
+    path = "addons/sale_x/models/order.py"
+    fake_gh(_PLAIN_RUFF_LOG.replace(path, seq + path).replace("Found", seq + "Found"))
+    log_path = f"repos/{REPO}/actions/jobs/{JOB}/logs"
+    plain_fixture = _fixture(_PLAIN_RUFF_LOG)
+    plain = _only_check(plain_fixture)
+
+    def fetch(p: str) -> Any:
+        if p == log_path:
+            return ci_triage.live_fetch(p)
+        return ci_triage.fixture_fetch(plain_fixture)(p)
+
+    escaped = _only_check(plain_fixture, fetch)
+    for key in ("verdict", "evidence", "failing_paths", "owner_hint"):
+        assert escaped[key] == plain[key], key
+
+
 @pytest.mark.parametrize(
     "text",
     [
         "[ERROR] a[0] ]x[ [[ ]] (B) #8 =>\n",
+        "Latin-1 \u00a0nbsp \u00a9 \u00ff and P_X^ letters\n",
         "2026-12-17T06:00:00.1234567Z ##[group]Run pytest -q\n",
         "✓ ünïcødé — 日本語 ✗ e\u0301\n",
         "C:\\path\\to and ~ ^ @ _ ` { | }\n",
     ],
-    ids=["brackets-and-final-bytes", "timestamp-group", "unicode", "punctuation"],
+    ids=[
+        "brackets-and-final-bytes",
+        "latin1-above-c1",
+        "timestamp-group",
+        "unicode",
+        "punctuation",
+    ],
 )
 def test_text_without_escape_is_unchanged(text: str) -> None:
     assert ci_triage.strip_terminal_escapes(text) == text

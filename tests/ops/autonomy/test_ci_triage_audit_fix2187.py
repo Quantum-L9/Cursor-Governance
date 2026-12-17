@@ -1,14 +1,19 @@
 """Auditor findings for FIX-2187 (#2187, lane PR #2195).
 
-``strip_terminal_escapes`` documents that it removes "every terminal escape
-sequence a job log can carry: CSI, OSC and the two-byte escapes". Its two-byte
-alternative only covers the Fe range (ESC 0x40-0x5F), so the other two-byte
-escapes (Fp: ``ESC 7`` / ``ESC 8`` cursor save/restore, ``ESC =`` / ``ESC >``
-keypad; Fs: ``ESC c`` reset) and the nF charset designation ``ESC ( B`` that
-``tput sgr0`` emits on xterm survive the strip. The surviving bytes are glued
-to the next token, so a failing path such as ``addons/x.py`` is reported as
-``\\x1b(Baddons/x.py``: it no longer matches the PR's files and the owner hint
-drops from ``this_pr`` to ``unknown``.
+Regression cases from the audit of #2195 (CU-R5). At 12021c7a the strip's
+two-byte alternative covered only the Fe range (ESC 0x40-0x5F), so the other
+two-byte escapes (Fp: ``ESC 7`` / ``ESC 8`` cursor save/restore, ``ESC =`` /
+``ESC >`` keypad; Fs: ``ESC c`` reset) and the nF charset designation
+``ESC ( B`` that ``tput sgr0`` emits on xterm survived. A surviving escape is
+glued to the next token, so a failing path such as ``addons/x.py`` came back as
+``\\x1b(Baddons/x.py``: it no longer matched the PR's files and the owner hint
+dropped from ``this_pr`` to ``unknown``. The fix (7cf2be7f) covers these forms.
+These cases pin it.
+
+The parity cases below call ``strip_terminal_escapes`` on the fixture
+themselves, so they test the pattern, not the wiring. That the strip runs on the
+live log read is pinned by ``test_ci_triage_gh_logs.py``, which goes through
+``live_fetch`` with a fake gh.
 
 The guards at the end pin that ordinary log text is never eaten.
 """

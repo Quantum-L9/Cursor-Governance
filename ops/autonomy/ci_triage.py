@@ -258,15 +258,28 @@ class TriageError(RuntimeError):
 Fetch = Callable[[str], Any]
 
 
-#: Every terminal escape sequence a job log can carry (ECMA-35 / ECMA-48):
-#: CSI (colour, cursor), OSC (titles, hyperlinks; BEL- or ST-terminated),
-#: nF escapes (one or more intermediate bytes 0x20-0x2F, then a final byte,
-#: e.g. the charset designation ``ESC ( B`` that ``tput sgr0`` emits) and the
-#: two-byte Fp / Fe / Fs escapes (ESC + 0x30-0x7E, e.g. ``ESC 7``, ``ESC =``,
-#: ``ESC c``). CSI and OSC are tried first, so ``ESC [`` / ``ESC ]`` fall to
-#: the two-byte form only when the longer sequence is malformed.
+#: The terminal escape forms of ECMA-35 / ECMA-48 that a job log can carry, in
+#: 7-bit (ESC-introduced) and 8-bit (C1 code point U+0080-U+009F) spelling:
+#:
+#: - CSI (colour, cursor): ``ESC [`` or U+009B, parameters, intermediates, final;
+#: - string commands with a payload, OSC (``ESC ]`` / U+009D), DCS (``ESC P`` /
+#:   U+0090), SOS (``ESC X`` / U+0098), PM (``ESC ^`` / U+009E) and APC
+#:   (``ESC _`` / U+009F), terminated by ST (``ESC \`` or U+009C) or BEL;
+#: - nF escapes: intermediates 0x20-0x2F, then a final byte, e.g. the charset
+#:   designation ``ESC ( B`` that ``tput sgr0`` emits;
+#: - two-byte Fp / Fe / Fs escapes, ESC + 0x30-0x7E (``ESC 7``, ``ESC =``,
+#:   ``ESC c``), and any other single C1 control code point.
+#:
+#: Longer forms are tried first. An unterminated string command, or a malformed
+#: CSI, loses only its introducer and keeps its payload text, since without a
+#: terminator the payload's end cannot be known. Text without an ESC or a C1
+#: control is never changed.
 _TERMINAL_ESCAPE = re.compile(
-    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]+[0-~]|[0-~])"
+    r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
+    r"|(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]*(?:\x07|\x9c|\x1b\\)"
+    r"|\x1b[ -/]+[0-~]"
+    r"|\x1b[0-~]"
+    r"|[\x80-\x9f]"
 )
 
 
