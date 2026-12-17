@@ -1,3 +1,4 @@
+# Local classification only. This file does not define organization policy.
 # Canonical rule identity for Semgrep findings in this repository.
 #
 # Read by the l9-ci-sdk (`semgrep normalize --identity-map`). It was wired from

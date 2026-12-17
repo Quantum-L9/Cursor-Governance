@@ -1,0 +1,47 @@
+files:
+- <scratch>/build/product-topology.ir.yaml
+- <scratch>/build/repository-spec.ir.yaml
+- <scratch>/build/workflow-spec.ir.yaml
+- <scratch>/build/product-manifest.yaml
+resolved: false
+unresolved:
+- 'product-topology: Node capability request/result schema and domain evaluator extension
+  contract are not yet admitted.'
+- 'product-topology: Outbound ports inference, evaluation and simulation declare no
+  port contract: contracts lists none for them, and port_binding_list requires contract_refs.
+  Owner: Quantum-L9/l9-learning-foundry. Do not borrow a provider API as the contract.'
+- 'product-topology: No admitted health, readiness or Gate transport contract: none
+  of the 32 contracts in Quantum-L9/.github semantics/contracts.yaml (a30491ef) covers
+  them, so runtime.health_contract_refs, runtime.readiness_contract_refs and communication.transport_contract_refs
+  cannot be bound, and the node patterns'' preconditions health_contract_exists (l9.pattern/runnable-node@1)
+  and gate_sdk_contract_is_available (l9.pattern/semantic-core-gate-adapter@1) are
+  unmet. Owner: Quantum-L9/.github.'
+- 'product-topology: Precondition capability_identity_is_registered (l9.pattern/semantic-core-gate-adapter@1)
+  is unmet: the global capability catalog admits no capability (capabilities.yaml
+  catalog_status.admitted_capability_count: 0). Registration follows capabilities.yaml
+  catalog_registration_contract. Owner: Quantum-L9/.github.'
+- 'product-topology: Durable job claim/state binding: no admitted State capability
+  (capabilities.yaml admitted_capability_count: 0) and the product declares the dependency
+  only as prose (capabilities.requires). Owner: Quantum-L9/l9-learning-foundry with
+  Quantum-L9/.github.'
+- 'product-topology: capabilities.provides[] lacks effect_class, requires and authorization_requirements,
+  required by Quantum-L9/.github capabilities.yaml capability_entry_contract. Owner:
+  Quantum-L9/l9-learning-foundry.'
+- 'workflow-spec: Independent validator mapping from L9 schema-definition/v1 to concrete
+  instance checker must be proven.'
+- resolved_manifest_gate:capability_closure_resolved
+- resolved_manifest_gate:product_topology_exact_binding_current
+- resolved_manifest_gate:product_topology_schema_valid
+- resolved_manifest_gate:repository_structure_realized
+- resolved_manifest_gate:required_adapters_resolved
+- resolved_manifest_gate:required_ports_resolved
+- resolved_manifest_gate:self_host_current_root_revisions_resolved
+- resolved_manifest_gate:source_product_topology_valid
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty
+unresolved_detail:
+  repository_structure_realized:
+  - not_a_directory:product-topology.yaml
+  - not_a_directory:repository-spec.yaml
+  - not_a_directory:workflow-spec.yaml
+  - missing_root:src/l9_learning_foundry/
+  - missing_root:tests/

@@ -48,7 +48,7 @@ AND `L9_AUTONOMY_ENABLED=true`:
    any authored repair that changes the tree requires fresh authorization.
    Do not run `make precommit-repo` then `make pr`. L4 remote gate still
    blocks mid-execution push.
-5. Source of truth: `ops/autonomy/surface_profile.yaml` — do not fork this text.
+5. Local operating binding: `ops/autonomy/surface_profile.yaml` — do not fork this text.
 
 ## L4 Local Autonomy (all surfaces; default ON)
 

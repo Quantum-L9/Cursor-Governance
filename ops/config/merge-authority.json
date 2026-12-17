@@ -65,7 +65,11 @@
     },
     {
       "class": "exemption_policy",
-      "paths": [".github/governance/waivers.yaml", "ops/autonomy/*_exemption.py"]
+      "paths": [
+        ".github/governance/waivers.yaml",
+        ".github/governance/PROJECTION.json",
+        "ops/autonomy/*_exemption.py"
+      ]
     },
     {
       "class": "ruleset_bindings",

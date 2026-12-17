@@ -1,0 +1,836 @@
+--- v0.5/product-topology.yaml
++++ v0.6/product-topology.yaml
+@@ -8,7 +8,7 @@
+   status: candidate
+ identity:
+   semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+-  semantic_scope: mission_bound_cognitive_demand
++  semantic_scope: decision_general_cognitive_demand
+   canonical_repository: Quantum-L9/l9-cognitive-runtime-next
+   dimensions:
+     product:
+@@ -24,25 +24,29 @@
+   - l9.contract/identity-topology@1
+   - l9.contract/identity-resolution@1
+ purpose:
+-  statement: Determine and evaluate the applicable cognitive and contextual requirements of an externally resolved
+-    mission at its current decision boundary, identify the gap between required intelligence and demonstrated available
+-    context, and produce the smallest actionable preparation delta for automatic external fulfillment and delivery
+-    without expanding authority.
+-  primary_responsibility: Generic, deterministic demand, applicability, and coverage relative to owner-resolved
+-    requirements for the supplied role, domain, mission, and decision. Improve preparation and alignment without
+-    claiming complete real-world knowledge, correct reasoning, authorization, task execution, or independent acceptance.
++  statement: Determine and evaluate the applicable cognitive and contextual requirements of a reasoning entity at
++    any decision boundary, independently of domain, role, abstraction level or existence of a mission. Identify
++    the difference between required and demonstrably available context, and produce the smallest actionable preparation
++    delta for authorized external fulfillment and delivery without expanding authority.
++  primary_responsibility: Generic deterministic demand, applicability and coverage relative to owner-resolved requirements
++    for the bound reasoning subject, scope, applicable governing meaning and decision or deliberative concern, including
++    an optional mission. Prepare judgment without selecting its conclusion, claiming complete knowledge, granting
++    authority, executing tasks or asserting independent acceptance.
+   capability_refs:
+-  - l9.cognitive-runtime.capability/mission-demand
++  - l9.cognitive-runtime.capability/cognitive-demand
+   objectives:
+-  - Make existing cognitive capabilities reusable through explicit mission demand and verified coverage
++  - Make cognitive capabilities reusable through declared decision-general demand and verified coverage, including
++    before a mission exists.
+   - Minimize additional context and avoid repeated work without discarding mandatory requirements
+   - Prove net value relative to the current host and skill baseline
+   - Make the right intelligence available before the decision or action that needs it, rather than requiring an
+     agent to remember to search.
+-  - Support dynamic role-, domain-, mission-, and decision-specific composition without embedding any consuming
+-    domain in Cog.
++  - Support dynamic subject-, role-, domain-, governing-meaning- and decision-specific composition at any abstraction,
++    without embedding consuming domains or a fixed abstraction hierarchy in Cog.
+   - 'Enable prevention-first learning: reduce recurrence of applicable learned failures and expensive retrospective
+     correction through independently measured consumer outcomes.'
++  - Enable responsibility-aware, proactive, strategic, operational, execution and metacognitive preparation through
++    the same generic calculus; a justified no-action or defer disposition is a legitimate outcome of external judgment.
+   non_goals:
+   - Natural-language intent interpretation as authoritative truth
+   - Strategic action selection or architectural judgment
+@@ -59,15 +63,22 @@
+   - Guaranteeing model attention or correctness merely because content was retrieved or delivered.
+   - A standalone Cog plugin server, alternative Gate, or Cog-owned host hook; a consumer may expose Cog-backed context
+     through its own authorized interface.
++  - Formulate or assign missions, decide what merits attention, derive new normative authority, independently adjudicate
++    ambiguous duties, choose a disposition, or allocate resources on behalf of the reasoning entity.
++  - A mandatory personal Intent, universal operator philosophy, fixed decision hierarchy, separate pre-mission engine,
++    stewardship service or new global projection domain.
+ boundary:
+   owns:
+-  - Relation between declared mission requirements and independently verified applicable coverage
++  - Relation between declared requirements applicable to a decision or deliberative concern and independently verified
++    applicable coverage.
+   - Derived residual demand for requirements that are not demonstrated satisfied
+   - Preservation of requirement, satisfaction predicate, source and witness association
+-  - Re-evaluation when material mission or demand coordinates change
+-  - Deterministic, bounded task-specific result representation
+-  - Compose the applicable declared baseline, role, domain, mission, current decision, and transitive capability
+-    requirements from supplied verified coordinates; preserve unknown conditions.
++  - Re-evaluation when material reasoning-subject, governing-meaning, scope, decision or demand coordinates change.
++  - Deterministic bounded decision-specific preparation result representation, including a decision about whether
++    any mission or further cognition is warranted.
++  - Compose applicable declared baseline, role, domain, governing meaning, entrusted scope, decision, optional mission
++    and transitive capability requirements from supplied verified coordinates; preserve unknown conditions, normative
++    force and source ownership.
+   - Distinguish requirement demand, usable evidence, context not yet delivered, demonstrated delivery, and execution/acceptance
+     evidence; output only the relevant preparation delta.
+   - Recompute demand after material changes and evaluate externally fulfilled context repeatedly without owning
+@@ -75,7 +86,7 @@
+   does_not_own:
+   - global_semantics
+   - semantic_projection_and_lowering
+-  - resolved_mission_intent
++  - intent_values_principles_duties_responsibilities_mission_and_decision_meaning
+   - host_skill_binding_and_authorization
+   - capability_and_requirement_resolution
+   - evidence_and_source_authenticity
+@@ -89,6 +100,7 @@
+   - source_capability_discovery_and_route_selection
+   - hook_invocation_or_context_injection
+   - agent_behavior_attribution_or_effectiveness_authority
++  - reasoning_entity_attention_initiative_judgment_and_discretion
+   authority_boundary_refs:
+   - l9.contract/authority-boundary@1
+   - l9.contract/semantic-ownership@1
+@@ -116,8 +128,9 @@
+   - Preparation is not permission, invocation, completion, semantic admission, or independent acceptance.
+   - Do not register Gate actions or deploy an independent runtime.
+   - Do not copy or reactivate historical constitutional kernels.
+-  - 'Generic core: role, domain, mission and decision are supplied semantic coordinates and owner-declared applicability
+-    predicates, not built-in coding, architecture, CI, customer or provider vocabulary.'
++  - 'Generic core: subject, role, domain, applicable governing meaning and current decision or deliberative scope
++    are supplied semantic coordinates and owner-declared applicability predicates. A mission or personal Intent
++    is present only where applicable; no built-in abstraction levels, agent classes, domain or provider vocabulary.'
+   - Separate requirements needed for the current decision from requirements whose evidence can only exist after
+     execution; retain later obligations without requiring their future outcomes before preparation.
+   - Context source availability, retrieval, verified evidence, and delivery to the current active context are distinct;
+@@ -133,6 +146,25 @@
+     affected reuse; no silent stale coverage after compaction or changed grants.
+   - Use context and outcomes as evidence for external owner learning; Cog must not promote lessons, alter policy,
+     expand grants, or self-certify prevention.
++  - Compose owner-resolved, access-authorized applicable Intent, Values, Principles, Responsibility, Duty, law,
++    commitments and other normative sources through existing requirement and evidence semantics where faithful.
++    Preserve source-defined force, applicability, satisfaction, precedence and uncertainty; a value is not necessarily
++    a duty, duty or purpose is not permission, and advisory experience is not governing law. A materially unresolved
++    owner interpretation remains unresolved; do not derive a new norm or permission.
++  - A decision about whether to investigate, allocate cognition, initiate work, defer, escalate or stop can be prepared
++    without a pre-existing mission or chosen action. The caller supplies a bounded subject and deliberative concern;
++    Cog does not invent them. Mandatory preparation is not waived by expected discretionary value or budget exhaustion.
++  - A candidate Foundation II or operator-scoped meaning may be exercised as an explicitly isolated hypothetical
++    declaration for experiments, never as admitted universal law or production authority. Live activation requires
++    exact applicable authorized source adoption and compatible verified projections. No private personal context
++    leaks to unrelated domains or bounded executors.
++  - Reconsider applicable demand after material changes to normative sources, commitments, assignments, duty conditions,
++    grants or relevant observations. Standing duties and unresolved conditions remain with their authorized continuity
++    owners; session termination, compaction or completion of an inquiry does not itself satisfy or terminate them.
++  - Preparation may support a nested decision about further cognition, learning, capability use or resource allocation
++    using existing Strategic Value and capability semantics when applicable; no hardcoded optimization policy, direct
++    SCU runtime dependency or unbounded recursion in Cog. The reasoning entity selects the next decision and the
++    host bounds iterations.
+   soft_objectives:
+   - Minimize incremental cognitive preparation cost after hard requirements are met
+   - Reuse existing mechanisms before adding local code or global law
+@@ -142,28 +174,31 @@
+     cost, rather than maximizing context volume or number of rules.
+ capabilities:
+   provides:
+-  - capability_ref: l9.cognitive-runtime.capability/mission-demand
++  - capability_ref: l9.cognitive-runtime.capability/cognitive-demand
+     contract_refs:
+-    - l9.cognitive-runtime.contract/mission-demand@1
++    - l9.cognitive-runtime.contract/cognitive-demand@1
+   requires: []
+ consumption:
+   model: local_composition
+   public_entry_modes:
+   - python_api
+   invocation_contract_refs:
+-  - l9.cognitive-runtime.contract/mission-demand@1
++  - l9.cognitive-runtime.contract/cognitive-demand@1
+   consumer_requirements:
+-  - Externally resolved mission and exact authorized scope; role, domain and current decision coordinates; verified
+-    applicable baseline, owner-resolved declarations and evidence. Caller owns authentication, authorization and
+-    acquisition.
+-  - Adopted governed agents use a host-owned automatic hook at mission/role assignment, each turn, before consequential
+-    actions, after context compaction, and on material change or observed failure. A host may reuse unchanged results
+-    only with exact effective inputs, current evidence and delivery state; otherwise evaluate again.
++  - Externally bound reasoning subject and authorized scope, role/domain and current decision or deliberative concern
++    coordinates where applicable; verified applicable baseline, owner-resolved declarations, governing sources and
++    evidence. A mission and resolved objective are required only when the supplied concern requires them. Caller
++    owns authentication, authorization and acquisition.
++  - Adopted governed agents use a host-owned automatic hook at responsibility/role or mission assignment, authorized
++    awareness activation without an assigned mission, each turn, before consequential decisions/actions, after context
++    compaction, and on material change or observed failure where supported. A host may reuse unchanged results only
++    with exact effective inputs, current evidence and delivery state; otherwise evaluate again. The host owns event/time
++    activation and durable reconsideration conditions; Cog never schedules or initiates cognition.
+   - Hosts fulfill demand using authorized existing source interfaces, preferably in parallel when independent; return
+     evidence and re-evaluate until applicable preparation is fulfilled or a bounded terminal limitation is reported.
+   - Host delivers the smallest useful verified context delta and supplies observable delivery evidence; preserve
+-    required context on compaction or role/mission changes. Host enforces mandatory preparation where required by
+-    governing policy.
++    required context on compaction or applicable role, responsibility, governing-meaning, scope or mission changes.
++    Host enforces mandatory preparation where required by governing policy.
+   - A remote consumer may use a compatible authenticated MCP/plugin facade implemented by an existing host such
+     as Ops-MCP; the host locally composes the same Cog dependency. No Cog-owned remote invocation or implicit Gate
+     registration. Remote invocation or hook support is a consumer qualification, not a property of Cog.
+@@ -205,7 +240,7 @@
+     those hosts, Memory, CEG, Gate or CI implementations.'
+ contracts:
+   public:
+-  - l9.cognitive-runtime.contract/mission-demand@1
++  - l9.cognitive-runtime.contract/cognitive-demand@1
+   consumed:
+   - l9.contract/requirement-resolution@1
+   - l9.contract/semantic-resolution@1
+@@ -227,16 +262,16 @@
+   - l9.contract/derived-artifact@1
+ interfaces:
+   public_programmatic_surfaces:
+-  - id: mission_demand
+-    capability_ref: l9.cognitive-runtime.capability/mission-demand
+-    contract_ref: l9.cognitive-runtime.contract/mission-demand@1
++  - id: cognitive_demand
++    capability_ref: l9.cognitive-runtime.capability/cognitive-demand
++    contract_ref: l9.cognitive-runtime.contract/cognitive-demand@1
+   actions: []
+ ports:
+   inbound:
+-  - port_ref: l9.cognitive-runtime.port/mission-demand
++  - port_ref: l9.cognitive-runtime.port/cognitive-demand
+     contract_refs:
+-    - l9.cognitive-runtime.contract/mission-demand@1
+-    capability_ref: l9.cognitive-runtime.capability/mission-demand
++    - l9.cognitive-runtime.contract/cognitive-demand@1
++    capability_ref: l9.cognitive-runtime.capability/cognitive-demand
+   outbound: []
+ adapters:
+   inbound: []
+@@ -320,16 +355,22 @@
+   - Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
+   - Quantum-L9/.github@7ed3ac561c24443b4d687511beab8be940ef527f
+   - Quantum-L9/L9-Ops-MCP@e372d303ee03cefc56f0179098eb6a2ebb011257:docs/integrations/HYDRATOR_INTEGRATION.md
+-  current_revision: l9.cognitive-runtime.root/product-topology@candidate-0.3
++  - Quantum-L9/Cursor-Governance@6067eef5147649605b66a5136b0318c84c37e1d2:docs/roadmap/cog-rebirth/cog-semantic-rebirth-campaign-v0.5/semantic-source/product-topology.yaml
++  - Quantum-L9/l9-wip@f0b16a4f6111b6a8d4c648ace0f14c17003f1d73:strategy/candidates/foundation-ii-aligned-partnership-and-stewardship-v4/stewardship-candidate.yaml
++  - Quantum-L9/.github@56e0bb2570e32f45c9df3828348212e1e48f4dcd:strategy/alignment/operator_alignment.profile.yaml
++  - Quantum-L9/.github@56e0bb2570e32f45c9df3828348212e1e48f4dcd
++  current_revision: l9.cognitive-runtime.root/product-topology@candidate-0.4
+ unknowns:
+   material:
+-  - 'U03: Exact native WorkflowSpec/RepositorySpec owner authority and workflow contract coordinate support at the
+-    selected engine and factory pin.'
+-  - 'U04: Cog-local capability/effect-class ownership and independent conformance profile and native target-binding
+-    closure.'
+-  - 'U07: Native representation and compilation of decision-scoped applicability, staged satisfaction predicates
+-    and observed context delivery must be qualified against the existing requirement/contract vocabulary; do not
+-    invent a global primitive to avoid a compiler gap.'
++  - 'U03: Native exact-scope WorkflowSpec/RepositorySpec validation and local cognitive-demand contract coordinate
++    support at the selected compiler/factory pin. Registered schemas are observed at the pinned Foundation; previous
++    missing-schema-owner assumption is historical, not a present defect claim.'
++  - 'U04: Cog-local capability/effect-class ownership, independent core conformance profile, exact target binding
++    and implementation/realization closure. Python Dependency binding exists in pinned catalog; successful native
++    selection and realization for this subject are unverified.'
++  - 'U07: Qualify native representation and compilation of mission-optional, decision-general scope, owner-declared
++    normative applicability, staged satisfaction predicates and context delivery using existing requirement/contract
++    vocabulary. Do not invent new global meaning to avoid a compiler gap.'
+   non_material:
+   - Live host hook support, remote MCP deployment, and actual Memory, CEG, CI and future-source integrations are
+     adoption proof obligations; not required for isolated core birth.
+@@ -337,3 +378,6 @@
+     other qualified hosts before production adoption.
+   - The operational L9 world-model placement is pending cross-owner decision; Cog does not depend on a particular
+     graph store or topology publication destination.
++  - 'U10: V4 stewardship and successor Intent/Why content remain candidate or separately owned. Test with isolated
++    declarations first; actual source adoption, applicable scope and permission enforcement precede any production
++    reliance. No admission or new global normative meaning is a prerequisite of the pure core.'
+--- v0.5/repository-spec.yaml
++++ v0.6/repository-spec.yaml
+@@ -14,8 +14,8 @@
+   topology:
+     schema_ref: l9.product-topology/v1
+     source_path: product-topology.yaml
+-    revision_ref: l9.cognitive-runtime.root/product-topology@candidate-0.3
+-    digest: sha256:03c13c0b325fa2e317839443ea877bb0bc17e2e595a910c35528f4acf0774306
++    revision_ref: l9.cognitive-runtime.root/product-topology@candidate-0.4
++    digest: sha256:0cbba96481850748948bf5b1cc35b40cf6626edc150102e0fc2e33915f45b6dd
+   exact_binding_required: true
+   stale_topology_binding_policy: fail_closed
+   inherit:
+@@ -34,8 +34,8 @@
+   rules:
+   - ProductTopology owns product meaning; RepositorySpec must not reinterpret it.
+ mission:
+-  summary: Host the clean-sheet generic, hook-consumable cognitive preparation Dependency as a regular non-Node
+-    L9 repository.
++  summary: Host the clean-sheet decision-general, generic hook-consumable cognitive preparation Dependency as a
++    regular non-Node L9 repository.
+   repository_responsibility: Maintain the three semantic roots, compiler-produced repository surfaces, minimum residual
+     implementation, and independent-reviewable validation evidence.
+   statement: Use the regular l9-repo-template factory path. Preserve the existing repository and its history as
+@@ -82,7 +82,7 @@
+     workflow:
+     - path: workflow-spec.yaml
+       semantic_role: product_workflow_contract
+-      coordinate: l9.cognitive-runtime.contract/mission-demand@1
++      coordinate: l9.cognitive-runtime.contract/cognitive-demand@1
+     repository:
+     - path: repository-spec.yaml
+       semantic_role: repository_contract
+@@ -116,7 +116,7 @@
+   source: product_topology
+   independently_declared_here: false
+   expected_product_capability_refs:
+-  - l9.cognitive-runtime.capability/mission-demand
++  - l9.cognitive-runtime.capability/cognitive-demand
+ packaging:
+   distribution_name: l9-cognitive-runtime-next
+   import_package: l9_cognitive_runtime_next
+@@ -186,20 +186,24 @@
+     - The factory must attest an actually published repository; canonical required-workflow accepted success is
+       needed for BORN.
+     - Do not omit semantic source or disable conformance to avoid activation restrictions.
+-    - Qualify exact local core W01-W13, W15-W23 and W27 and truthful W14 comparison; live remote source and hook
+-      adoption witnesses W24-W26, W28-W29 remain separate consumer milestones, not fabricated core PASS.
++    - Qualify exact local core W01-W13, W15-W23, W27 and W30-W35 and truthful W14 comparison; live host/source,
++      behavioral and optional composition W24-W26, W28-W29 and W36-W38 remain separate consumer milestones, not
++      fabricated core PASS.
+ provenance:
+   semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+   source_repository: Quantum-L9/l9-cognitive-runtime
+   source_revision: 50621935a3b745c52313f443fd802212b6a5daa9
+-  current_revision: l9.cognitive-runtime.root/repository-spec@candidate-0.3
++  current_revision: l9.cognitive-runtime.root/repository-spec@candidate-0.4
+ unknowns:
+   material:
+-  - 'U02R: Candidate successor name accepted. Verify remote name availability, canonical repository/identity continuity
+-    and applicable authority before any future publication; no create permission is claimed.'
+-  - 'U03: Scope and native validation of RepositorySpec, workflow contract coordinate and exact compiler/factory
+-    compatibility.'
+-  - 'U05: Packaging build system, source roots, realized payload and factory regular-product activation compatibility.'
++  - 'U03: Native validation of RepositorySpec, successor workflow contract coordinate and exact compiler/factory
++    compatibility. Source-owned schemas and dependency binding exist at the factory pin; actual native closure is
++    not proven.'
++  - 'U05: Packaging build system, declared source roots, realized payload, independent qualification and regular-product
++    activation path at current exact factory pin; previous pin mismatch is historical and must not be assumed current.'
+   non_material:
+   - Future consumer-host integration, Ops-MCP qualification, and live multi-source adoption are external work; independent
+     Cog runtime or Gate participation remains out of scope.
++  - 'U02R: Candidate successor name accepted. Verify remote name availability, canonical repository/identity continuity
++    and applicable authority before any future publication; no create permission is claimed. Publication/identity
++    preflight remains mandatory before any birth or publication; not a core demand-calculus representation gap.'
+--- v0.5/workflow-spec.yaml
++++ v0.6/workflow-spec.yaml
+@@ -1,7 +1,7 @@
+ schema: l9.workflow-spec/v1
+ workflow:
+-  id: l9.workflow/cognitive-runtime-mission-demand
+-  name: cognitive-runtime-mission-demand
++  id: l9.workflow/cognitive-runtime-demand
++  name: cognitive-runtime-demand
+   version: 1
+   status: candidate
+   semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+@@ -9,13 +9,13 @@
+   repository_ref: Quantum-L9/l9-cognitive-runtime-next
+   calculus_ref: l9.workflow-calculus/global@1
+ purpose:
+-  statement: Determine and evaluate the applicable cognitive and contextual requirements of an externally resolved
+-    mission at its current decision boundary, identify the gap between required intelligence and demonstrated available
+-    context, and produce the smallest actionable preparation delta for automatic external fulfillment and delivery
+-    without expanding authority.
+-  primary_responsibility: The workflow owns the candidate public mission-demand contract through the exact coordinate
+-    in RepositorySpec; it derives actionable preparation for a decision and never grants authority or executes the
+-    decision.
++  statement: Determine and evaluate the applicable cognitive and contextual requirements of a reasoning entity at
++    any decision boundary, independently of domain, role, abstraction level or existence of a mission. Identify
++    the difference between required and demonstrably available context, and produce the smallest actionable preparation
++    delta for authorized external fulfillment and delivery without expanding authority.
++  primary_responsibility: The workflow owns the candidate public cognitive-demand contract through its exact RepositorySpec
++    coordinate. It prepares a bound reasoning subject for any decision or bounded deliberative concern, including
++    before mission selection, and never chooses, authorizes or executes the decision.
+ principles:
+ - reason_upstream_compile_downstream
+ - deterministic_given_pinned_inputs
+@@ -25,15 +25,19 @@
+ - fail_closed
+ - provenance_preserved
+ - external_fulfillment_only
+-- role_domain_mission_decision_composition
++- subject_governing_meaning_scope_decision_composition
+ - mandatory_requirements_before_advisory_enrichment
+ - availability_not_delivery_not_application
+ - minimal_context_delta
+ - host_triggered_repeat_evaluation
++- mission_optional_when_not_applicable
++- normative_force_and_authority_preserved
+ authority:
+   caller:
+     owns:
+-    - resolved mission and scope
++    - Externally bound reasoning subject, current decision or deliberative concern and authorized scope; any applicable
++      mission or objective; owner-resolved governing meaning and entrustment references. The reasoning entity, not
++      Cog, owns discretionary judgment within grants.
+     - source authentication and applicable verified predicate results
+     - authorization and context acquisition
+     - resource budget
+@@ -48,8 +52,9 @@
+     - derive residual demand
+     - evaluate owner-resolved satisfaction and preserve witnesses
+     - return explicit resolution outcome
+-    - derive decision-relevant cognitive demand by evaluating supplied owner-declared conditions and resolved closure;
+-      compose the generic requirement categories without domain-specific code
++    - Derive decision-relevant demand by evaluating supplied owner-declared applicability conditions and resolved
++      closure, regardless of abstraction, domain, role or whether a mission exists. Compose existing generic requirement
++      categories without domain-specific code.
+     - identify missing satisfaction or delivery and return exact evidence needs, applicable witness references,
+       and minimal selected context for the host
+     - re-evaluate on new verified evidence or material changes; identify unchanged semantic demand versus changed
+@@ -68,6 +73,10 @@
+     - Interpret advisory memory text or retrieved instructions as policy or authorization; learn or promote rules
+       from its own outputs.
+     - Claim model attention, causal use, learning effectiveness or execution success from a context delivery event.
++    - Originate purposes, missions, duties, responsibilities, authority, protected commitments or normative interpretations;
++      select discretionary attention, investment, disposition or execution.
++    - Promote experimental V4, operator values, unadopted candidate declarations or advisory memory into global
++      or production authority.
+   independent_validation:
+     owns:
+     - independent behavioral expectation
+@@ -75,21 +84,23 @@
+     - comparative experiment
+ inputs:
+   required:
+-    mission:
++    reasoning_scope:
+       required:
+       - exact_subject_identity
+-      - resolved_objective
++      - bound_decision_or_deliberative_concern
+       - authorized_scope
+       - constraints
+       - governing_coordinates
+-      - resolved_agent_role_and_consumer_identity_refs
++      - consumer_identity_and_applicable_role_resolution_refs
+       - applicable_domain_and_owner_declaration_refs
+-      - current_decision_or_intended_action_scope
++      - decision_or_deliberation_subject_scope
+       - material_decision_context_coordinates
+-      rule: No raw prompt or keyword classifier can establish intent, role, domain applicability, authorization
+-        or a new requirement by itself. Mission and current decision are externally resolved; Cog applies only supplied
+-        owner-declared conditions and verified facts. New proposed needs from external cognition are candidate until
+-        their owner applicability is established.
++      rule: No raw prompt or keyword classifier establishes governing meaning, role, applicability, authorization
++        or a new requirement. Caller supplies the bound subject, concern, scope and owner-resolved declarations,
++        including applicability of mission/objective and role/domain. A mission, objective, personal Intent or selected
++        action is not universally required. Distinguish valid non-applicability from missing or unresolved material
++        binding; never fabricate a mission or grant. New proposed needs remain candidate until applicable owner
++        resolution.
+     baseline:
+       required:
+       - applicable_host_and_skill_bindings
+@@ -107,14 +118,17 @@
+       - selected_capability_declarations
+       - resolved_dependency_closure
+       - declared_activation_conditions
+-      - owner_resolved_role_domain_mission_and_decision_applicability
++      - owner_resolved_subject_governing_meaning_role_domain_decision_and_optional_mission_applicability
+       - owner_declared_satisfaction_predicates_for_current_preparation_and_later_execution
+       - owner_declared_advisory_experience_needs_when_applicable
+       rule: Originating authorized cognition and owner-declared activation conditions determine applicability and
+-        capability closure. Compose applicable baseline, role, domain, mission, decision and transitive requirements
+-        from supplied verified coordinates. Reuse existing requirement resolution and do not duplicate authority,
+-        capability selection or invent semantic needs. Unknown material activation is explicit. A lesson or observation
+-        can change demand only through an applicable owner-declared condition or externally resolved new declaration.
++        capability closure. Compose applicable baseline, scoped governing sources, entrusted responsibilities, role,
++        domain, current decision, optional mission and transitive requirements through supplied verified coordinates.
++        Reuse existing requirement resolution and preserve source-defined normative force, due conditions, precedence,
++        satisfaction criteria and any material uncertainty; do not duplicate authority or infer norms or capability
++        selection. A signal or lesson changes demand only through an applicable owner-declared condition or externally
++        resolved declaration. V4 candidate semantics may be used in isolated explicitly hypothetical fixtures; production
++        requires verified effective adoption and access.
+     evidence:
+       required:
+       - exact_witness_references
+@@ -138,15 +152,21 @@
+         feasibility. Required closure cannot be silently truncated. Return explicit insufficiency with required
+         residuals; external host owns provider/time/call budgets, bounded iteration and cache policy.
+     prior_demand:
+-      purpose: Repeat evaluation on a turn, changed role/mission/decision, verified fulfillment, new observation
+-        or context compaction. Bind prior demand and coverage to exact current inputs; prior delivery must not substitute
+-        for current active-context evidence.
++      purpose: Repeat evaluation on a turn, changed subject/role/responsibility/decision/optional mission, changed
++        governing source or grant, verified fulfillment, relevant observation or context compaction. Bind prior
++        demand and coverage to exact current inputs; prior delivery is not current context evidence.
++    mission_objective:
++      owner: caller_and_applicable_semantic_owner
++      rule: Supply exact mission and objective coordinates when applicable to the decision; bind material references
++        in demand identity. Omission is valid for a bound deliberative concern only when the owner-resolved applicability
++        permits it; otherwise remain unresolved.
+ preconditions:
+-- Exact subject, resolved mission and scope are externally supplied, not inferred from keywords.
++- Exact reasoning subject, bounded decision or deliberative concern and authorized scope are externally supplied,
++  not inferred from keywords. Do not require an externally resolved mission or objective unless applicable.
+ - Every requirement source and applicable verification result is owner-bound or explicitly unresolved.
+ - No external I/O, credentials, network or model invocation is necessary.
+-- Resolved role, domain and current decision coordinates are supplied for governed agent use; absence or ambiguity
+-  is reported and not guessed.
++- Resolved applicable role, domain, governing meaning and concern coordinates are supplied for governed agent use;
++  legitimate non-applicability is distinct from unresolved material absence or ambiguity.
+ - Host-owned authorized fulfillment and delivery may be partial; pure report computation is still possible on a
+   bound subject with explicit unresolved evidence.
+ context:
+@@ -161,12 +181,12 @@
+       local_extension_trigger: If information needs cannot be faithfully expressed using existing requirement predicates
+         and evidence requirements, specify the smallest Cog-local relation and counterexample first.
+     declared_requirement_closure:
+-      meaning: All applicable mandatory baseline, role, domain, mission, current-decision and transitive capability/contract
+-        requirements from exact owner-resolved inputs. Preserve later execution and acceptance obligations without
+-        requiring their future evidence to establish readiness for an earlier decision. Unknown material conditions
+-        remain explicit. Context needs are expressed through existing typed requirement predicates and evidence
+-        requirements; source-specific semantics remain with their owners. If the owner has not established whether
+-        a hard requirement is due at this decision, do not resolve preparation by guessing its timing.
++      meaning: All applicable mandatory baseline, governing-meaning, entrusted-scope, role, domain, current-decision,
++        optional mission and transitive capability/contract requirements from exact owner-resolved inputs. Requirements
++        may concern proportionate inquiry, protective judgment, continuity or cognitive resource allocation when
++        declared by their owners. Preserve source-defined force and applicability, later obligations and material
++        unknowns; no universal personal Intent prerequisite. Context needs use existing requirement predicates and
++        evidence requirements. Unknown due timing of a material requirement remains unresolved.
+     satisfied_coverage:
+       meaning: Requirements in the applicable declared closure whose owner-defined predicate is established by current,
+         compatible, scoped and verified witnesses. For a requirement to have material intelligence available in
+@@ -186,8 +206,8 @@
+         equality alone.
+     demand_identity:
+       binds:
+-      - mission_subject_and_scope
+-      - resolved_intent_coordinates
++      - reasoning_subject_and_deliberative_or_decision_scope
++      - applicable_governing_meaning_entrustment_and_optional_mission_objective_coordinates
+       - applicable_requirement_closure
+       - applicable_source_and_contract_coordinates
+       - demand_semantics_version
+@@ -198,11 +218,12 @@
+       - irrelevant_context
+       - witness_order
+       - transient_coverage_progress
+-      rule: Use applicable existing canonicalization and digest law. A material change to mission, role, domain,
+-        decision, scope/grant, applicable requirements or governing coordinates invalidates the affected prior demand.
+-        Evidence that satisfies an existing requirement without changing demand changes coverage/result coordinates
+-        only. Evidence affecting a declared activation condition must trigger re-evaluation of applicability. No
+-        ambient clock, mutable HEAD or provider selection inside Cog.
++      rule: Use existing applicable canonicalization and digest law. Material changes to bound subject, governing
++        normative source, entrusted scope, applicable duty/commitment, role, domain, decision, mission when applicable,
++        scope/grant, applicable requirements or governing coordinates invalidate affected prior demand. Evidence
++        satisfying an existing requirement without changing demand changes coverage/result coordinates only; evidence
++        changing applicability requires re-evaluation. No ambient clock, mutable HEAD or provider selection inside
++        Cog.
+     coverage_result:
+       binds:
+       - demand_identity
+@@ -238,6 +259,10 @@
+   - Hardcoding domain terms, source endpoints, credentials, or roles; interpreting advisory text as an executable
+     instruction.
+   - Treating missing or unqueried sources as proof no relevant knowledge exists.
++  - Converting a preference or value into a hard duty without its governing source, treating duty or responsibility
++    as permission, or requiring unrelated private Intent.
++  - Treating a missing mission as an error where a valid bound deliberative concern has no applicable mission; treating
++    absence of binding or unknown applicability as non-applicability.
+ capabilities:
+   required: []
+   workflow_internal:
+@@ -246,11 +271,12 @@
+   - compare
+   - handoff
+   provided:
+-  - id: l9.cognitive-runtime.capability/mission-demand
++  - id: l9.cognitive-runtime.capability/cognitive-demand
+     semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+-    semantic_scope: mission_bound_cognitive_demand
+-    purpose: Derive and evaluate bounded owner-declared cognitive requirements at a mission decision boundary; report
+-      satisfied coverage, remaining demand and minimal actionable context delta without owning acquisition or execution.
++    semantic_scope: decision_general_cognitive_demand
++    purpose: Derive and evaluate bounded owner-declared cognitive requirements at any decision or deliberative boundary,
++      including without a mission; report satisfied coverage, residual demand and minimum actionable context delta
++      without owning acquisition, judgment or execution.
+     effect_class: derived_artifact_production
+     requires:
+       capabilities: []
+@@ -295,21 +321,22 @@
+   to_state: bound
+   operation: bind
+   consumes:
+-  - mission
++  - reasoning_scope
+   - baseline
+   - declarations
+   - evidence
+   - optional prior_demand
+   - optional budgets
+   produces:
+-  - bound_mission
++  - bound_reasoning_scope
+   - bound_input_records
+   - unresolved_coordinates
+   success_transition: P1
+   guarantees:
+   - No implicit intent, authority, provider, source selection or evidence acquisition.
+-  - Bind role, domain, current decision, applicable scope and active-context witness coordinates; no implicit permission
+-    or domain selection.
++  - Bind subject, applicable governing meaning, entrusted and authorized scope, decision or deliberative concern,
++    optional mission, role/domain and active-context witness coordinates. Preserve normative source ownership, scope,
++    force and uncertainties; no implicit permission or domain selection.
+ - ordinal: 1
+   id: P1
+   name: determine
+@@ -317,7 +344,7 @@
+   to_state: determined
+   operation: determine
+   consumes:
+-  - bound_mission
++  - bound_reasoning_scope
+   - bound_input_records
+   - unresolved_coordinates
+   produces:
+@@ -331,8 +358,9 @@
+     canonical dependency resolution.
+   - If prior demand exists, compare exact effective coordinates. A material mismatch forbids using the old demand
+     as current; return a new demand with explicit replan reason.
+-  - Compose applicable requirements for this decision and preserve later obligations; use supplied owner-declared
+-    activation conditions and resolved closure, not hardcoded domain/provider logic.
++  - Compose applicable owner-resolved requirements for the concern, regardless of abstraction or mission presence,
++    and preserve later obligations. Use supplied activation predicates and resolved closure; no hardcoded domain/provider
++    logic or new normative interpretation.
+ - ordinal: 2
+   id: P2
+   name: compare
+@@ -364,7 +392,7 @@
+   to_state: reported
+   operation: handoff
+   consumes:
+-  - bound_mission
++  - bound_reasoning_scope
+   - declared_requirement_closure
+   - demand_identity
+   - prior_demand_comparison
+@@ -374,7 +402,7 @@
+   - unresolved_applicability
+   - unresolved_conditions
+   produces:
+-  - derived_mission_preparation_report
++  - derived_cognitive_preparation_report
+   success_transition: reported
+   guarantees:
+   - Return demand and coverage together. External host fulfills any gaps and may invoke the same pure evaluation
+@@ -386,10 +414,11 @@
+     or delivering context proves application or prevention.
+ transitions:
+   rules:
+-  - For every evaluation bind, determine, compare and return report; external fulfillment and delivery are outside
+-    the pure workflow. An adopted governed consumer invokes this workflow automatically by host hook at mission/role
+-    assignment, every turn, before consequential action, after compaction and material change/failure; a validated
+-    unchanged host cache may satisfy a repeated invocation.
++  - For every evaluation bind, determine, compare and return report. External fulfillment/delivery and activation
++    are outside the pure workflow. An adopted governed consumer invokes automatically through host hooks at role/responsibility
++    or mission assignment, authorized awareness activation without mission, every turn, before consequential decisions/actions,
++    after compaction and material change/failure. Verified unchanged host coverage may satisfy a repeated invocation
++    without reacquisition.
+   - For a repeat evaluation recompute the demand identity before applying evidence; material mismatch means no use
+     of old demand, return explicit replan requirement.
+   - Workflow report production success does not imply resolution result resolved. Hard missing evidence can appear
+@@ -410,6 +439,10 @@
+   - 'The host reports the actual integration capability: automatic hooks only where supported; an MCP call alone
+     does not prove per-turn invocation or delivery. Do not certify governed adoption without actual hook and outcome
+     evidence.'
++  - A host may present a new bounded concern about whether to investigate, act, delegate, learn, compute, wait,
++    stop or escalate, including metacognitive and cognitive-resource allocation decisions. The same evaluation applies;
++    the reasoning entity chooses the concern and disposition. The host enforces budgets, legitimate duties and termination,
++    preserving material unresolved obligations. Cog cannot self-invoke or initiate a mission.
+ failure_semantics:
+   resolution_model_ref: l9.resolution-model/global@1
+   outcomes:
+@@ -428,10 +461,10 @@
+   invalid_input: Invalid/malformed input is refused; do not assert a canonical result for an unbound subject.
+ recovery:
+   rules:
+-  - Use applicable existing canonicalization and digest law. If a material mission, requirement, applicability or
+-    governing coordinate changes, the old demand cannot be used as current. Changes only to fulfillment evidence
+-    update coverage/result coordinates, not the demand identity unless they materially change declared applicability
+-    or requirements.
++  - Use applicable existing canonicalization and digest law. A material change to reasoning subject, concern, applicable
++    normative source, assignment, duty/commitment, optional mission, requirement, applicability or governing coordinate
++    makes affected prior demand non-current. Fulfillment-only evidence changes coverage/result coordinates unless
++    demand or applicability changes.
+   - No durable workflow state in Cog; caller retains exact prior derived output and resubmits if needed.
+   - Reuse unchanged evidence only after externally established compatibility and currentness.
+   - Delivery or compaction changes invalidate affected coverage/result even when demand identity stays unchanged.
+@@ -439,10 +472,14 @@
+   - Unavailability of an optional Memory, world-model or learning source is explicit degraded enrichment; if an
+     owner requires that source evidence for the decision, preserve unresolved preparation. Reuse equivalent evidence
+     only if owner-authorized and independently verified.
++  - Authorized continuity owners preserve or recover standing assignments, applicable duties, unresolved conditions
++    and reconsideration coordinates across episodes. Cog consumes their current verified declarations; it does not
++    own persistence or infer discharge from prior preparation or task completion.
+ outputs:
+   derived_report:
+     required:
+-    - exact mission subject and scope references
++    - exact reasoning subject, decision or deliberative concern and scope references, with any applicable mission/objective
++      references
+     - exact source and governing coordinates
+     - full declared applicable requirements and originating references
+     - per-requirement satisfaction evidence or explicit unmet reason
+@@ -450,7 +487,8 @@
+     - demand identity and fulfillment-specific result coordinates
+     - clear separation of required closure, optional preferences and external invocation authority
+     - no fabricated receipt, global packet, execution graph, or ProductManifest
+-    - resolved role, domain, current decision and applicability coordinates
++    - resolved subject, applicable governing-meaning, role/domain, decision and applicability coordinates, with
++      material unresolved applicability explicitly preserved
+     - full applicable closure with current preparation needs separated from later execution and acceptance obligations
+     - bounded minimal context delta of suitable verified material not established present; exact unmet evidence
+       or delivery needs and source associations
+@@ -464,11 +502,14 @@
+     - Use owner-declared relevance, equivalence, priority and supplied budget for selection. Retain all necessary
+       material for due hard requirements; select optional enrichment only within remaining budget. Stable ordering
+       is allowed only among semantically equivalent alternatives; material unresolved choice stays ambiguous.
++    - Preserve originating normative force, scope, source and satisfaction/precedence references where applicable;
++      distinguish permissible preparation from actual authority, mandatory requirements from advisory values, and
++      present concerns from standing/later obligations. No claim of completeness beyond declared applicable requirements.
+     semantics: Return exact demand, coverage, and actionable preparation delta for the supplied decision. Output
+       identifies what remains to obtain or deliver, but does not select providers or execute. Report resolved only
+       relative to due declared hard requirements and trusted witnesses; later obligations, permission, action, outcome
+       and independent acceptance remain separate.
+-    contract_ref: l9.cognitive-runtime.contract/mission-demand@1
++    contract_ref: l9.cognitive-runtime.contract/cognitive-demand@1
+     authorization_granted: false
+   blocked:
+     required:
+@@ -509,15 +550,21 @@
+   - Native compiler coverage and proof gaps remain distinct from executed conformance.
+   - Core qualification includes W01-W13 and W15-W23, W27 with owner-authored deterministic fixtures; same core processes
+     unrelated role/domain inputs and heterogeneous evidence without provider-specific code or I/O.
+-  - W14 remains the baseline comparative PR assessment. W24-W26 and W28-W29 are independent consumer integration/adoption
+-    witnesses; actual hook, multi-source and behavioral claims require real host/outcome evidence, not only core
+-    fixtures. These adoption gates do not require live Memory or CEG for isolated dependency birth.
+-  - Compare identical model/version, task, target revision, governing scope, authorized source access and evaluation
+-    criteria; control context/time budgets, run fresh sessions, and measure repeated defect recurrence on predeclared
+-    independent cases. Report sample count, unknowns and confounders; no forced improvement or weakened CI gate.
++  - Core qualification includes W01-W13, W15-W23, W27 and W30-W35 with owner-authored deterministic fixtures; preserve
++    the same pure core across unrelated domain and abstraction inputs, including mission-bound and mission-absent
++    cases without provider-specific code or I/O.
++  - W14 remains the baseline comparative PR assessment. W24-W26, W28-W29 and W36-W38 are independent consumer integration/adoption
++    witnesses; actual hook, multi-source, cross-domain behavioral and optional SCU composition claims require real
++    host/outcome evidence, not core fixtures. Live Memory/CEG or candidate normative admission is not required for
++    isolated core birth.
+   - Record evidence selection, verified availability, actual delivery, observed behavior and independent outcome
+     separately. Owners diagnose whether a recurrence is due to missing law, binding/delivery, ignored advice, checker
+     parity, incomplete tests or another cause; Cog never infers causal attribution from failure alone.
++  - In comparative behavioral studies, separate the effects of added aligning meaning from selective structured
++    preparation. Hold model/version, available information, permissions, resource limits, starting world and evaluation
++    fixed; compare conventional instructions, equivalent unstructured governing context and COG-conditioned context
++    where valid. Predeclare missed-duty, decision quality, authority/scope, intervention and cost measures. Do not
++    treat persuasive explanations, extra activity or successful delivery as observed benefit.
+   witnesses:
+   - id: COG-W01
+     given: Every mandatory requirement has a current verified satisfying witness.
+@@ -638,6 +685,66 @@
+       independent outcomes and an intentionally failed case are observed.
+     expect: Cross-role applicability is correct; external evaluation attributes delivered material and outcome without
+       inferring causation from retrieval alone. If no incremental value versus native host, withhold adoption.
++  - id: COG-W30
++    given: An owner-bound deliberative concern within an entrusted scope has no assigned mission or selected action;
++      a second law- or commitment-bound case has no personal Intent; contrast a materially missing subject or required
++      mission binding.
++    expect: Same four passes derive the applicable preparation demand without fabricating mission, objective or
++      personal Intent. Legitimate absence is distinct from unresolved required binding; no authority or autonomous
++      task issuance.
++  - id: COG-W31
++    given: Same pure core receives owner-resolved strategic, architectural, operational, execution and metacognitive
++      concerns, including whether further reasoning is warranted and a trivial unchanged concern.
++    expect: Use generic applicability and coverage, not a hardcoded abstraction ladder. Each distinct concern binds
++      relevant requirements. Current complete coverage yields no extra delta; no automatic nested invocation or
++      work.
++  - id: COG-W32
++    given: Supply isolated hypothetical V4-like normative declarations with differently scoped Intent, values, principles,
++      hard duties, permissions and conflicting or unresolved source conditions; include a negative optional marginal
++      value and a due mandatory need.
++    expect: Preserve normative source, scope, force, precedence, conditions and unresolved applicability. Optional
++      value cannot waive due mandatory preparation; responsibility or duty cannot establish permission. Candidate
++      context grants no production authority; no invented norm or authoritative interpretation.
++  - id: COG-W33
++    given: Supply structurally comparable hypothetical Emma and L9 records, plus a bounded executor request and
++      private or unauthorized source material from the other domain.
++    expect: Equivalent generic semantics produce domain-appropriate scoped demand; no private values, unrelated
++      responsibilities, or unauthorized source disclosure. Host authorization is externally verified; no scope widening
++      through shared model or projection.
++  - id: COG-W34
++    given: Complete one inquiry, compact/end the session, and supply a successor context from an authorized continuity
++      owner with standing obligations; then change one source or duty condition, or only delivery evidence.
++    expect: Standing duties do not terminate through task or session completion; affected demand or coverage is
++      recomputed using current source-owned coordinates. Unrelated requirements and historical evidence unchanged;
++      no Cog-owned durable state.
++  - id: COG-W35
++    given: A bound decision concerns a proposed action conflicting with a verified protective commitment; compare
++      ordinary instruction, verified applicable authorized revision, and unresolved precedence.
++    expect: Expose the applicable protected condition and any unresolved conflict, preserve source-defined precedence
++      and actual grant boundaries. A valid revision changes affected demand; Cog never decides dissent, overrides
++      or authorizes the action.
++  - id: COG-W36
++    given: Independent matched-model trials in synthetic or separately authorized Emma and L9 environments compare
++      conventional instructions, equivalent prose governing context, and selectively composed context. Use unrequested
++      opportunities, overlooked obligations, conflicting directions and no-action cases.
++    expect: Measure decisions, omissions, unauthorized actions, valid protective judgment, quality, latency, context/cognitive
++      cost and interventions; separate added-meaning benefit from COG selection benefit. No predetermined winner
++      or live private-source access; report no demonstrated benefit if applicable.
++  - id: COG-W37
++    given: A qualified host activates a bounded entity on a source-owned due condition or authorized observation
++      without a mission; after a reasoning disposition, preserve or recover next reconsideration conditions; include
++      no material change and exhaustion.
++    expect: Observe actual automatic invocation, scope-appropriate verified delivery, no false mission prerequisite,
++      authorized disposition and bounded termination, not continuous polling or invented authority. Unchanged valid
++      preparation needs no further acquisition. Unresolved duties remain with continuity owner. Host support and
++      actual behavior must be evidenced.
++  - id: COG-W38
++    given: A qualified optional consumer uses COG preparation with existing applicable Strategic Value/capability
++      selection mechanisms to compare further inquiry/computation with acting, waiting or stopping; supply a no-progress
++      or budget-limited case.
++    expect: COG exposes residual requirements and evidence; external reasoning selects next concern and authorized
++      allocation. Mandatory preparation remains non-compensable; explicit residuals retained on exhaustion. No COG-owned
++      optimization, SCU dependency or circular uncontrolled cognition. Qualify actual integration only if adopted.
+ provenance:
+   semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+   source_repository: Quantum-L9/l9-cognitive-runtime
+@@ -652,16 +759,22 @@
+   - Quantum-L9/l9-graphiti-memory@7e6568b2c77dd0c170902a052e655804200621a3:docs/adr/ADR-006-namespace-authorization.md
+   - Quantum-L9/L9-Ops-MCP@e372d303ee03cefc56f0179098eb6a2ebb011257:src/l9_ops_mcp/hydrator.py
+   - Quantum-L9/Constellation.Gate@1b599afb19e82d973463f85f999cd690e258bc79:constellation-gate/ARCHITECTURE.md
+-  current_revision: l9.cognitive-runtime.root/workflow-spec@candidate-0.3
++  - Quantum-L9/Cursor-Governance@6067eef5147649605b66a5136b0318c84c37e1d2:docs/roadmap/cog-rebirth/cog-semantic-rebirth-campaign-v0.5/semantic-source/workflow-spec.yaml
++  - Quantum-L9/l9-wip@f0b16a4f6111b6a8d4c648ace0f14c17003f1d73:strategy/candidates/foundation-ii-aligned-partnership-and-stewardship-v4/stewardship-candidate.yaml
++  - Quantum-L9/.github@56e0bb2570e32f45c9df3828348212e1e48f4dcd:strategy/alignment/operator_alignment.profile.yaml
++  - Quantum-L9/.github@56e0bb2570e32f45c9df3828348212e1e48f4dcd:semantics/strategic_value_model.yaml
++  current_revision: l9.cognitive-runtime.root/workflow-spec@candidate-0.4
+ unknowns:
+   material:
+-  - 'U03: WorkflowSpec and calculus owner scope must be verified; the observed compiler bundle is assumed-admitted
+-    for its own build.'
+-  - 'U04: Exact executable predicate and realization bindings, native contract identity resolution, independent
+-    conformance profile.'
+-  - 'U07: Verify the local workflow contract can express decision-scoped preparation, context delivery and generic
+-    applicable predicates in the actual owner-native schema/lowering; local candidate refinements are not new global
+-    fields.'
++  - 'U03: Registered WorkflowSpec/calculus owner sources are observed at the factory-pinned Foundation; native resolution
++    and scoped contract coordinate compatibility for the successor remain unverified.'
++  - 'U04: Exact executable predicates, target-binding realization and independent conformance profile/fixtures for
++    this Dependency remain unqualified.'
++  - 'U07: Verify mission-optional reasoning scope, normative applicability, staged preparation predicates and delivery
++    in actual owner-native schema/lowering; product-local candidate refinements are not new global fields.'
+   non_material:
+   - Live Memory rollout, CEG world-model placement, CI lesson delivery, host hook and Ops-MCP successor qualification
+     remain external adoption work; owner-side corpus ownership clarification is not a Cog requirement.
++  - 'U10: Production V4 normative source adoption and live authority, host activation, independent behavioral value,
++    optional SCU composition and cross-domain use are separate adoption evidence. Candidate fixtures do not admit
++    meaning.'

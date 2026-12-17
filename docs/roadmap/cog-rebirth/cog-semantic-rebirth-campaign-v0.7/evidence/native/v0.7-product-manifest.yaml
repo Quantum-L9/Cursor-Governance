@@ -1,0 +1,356 @@
+adapters:
+  inbound: []
+  outbound: []
+admission:
+  authority_ref: l9.authority/product-admission
+  decision_ref: null
+  requirements:
+  - Explicit operator acceptance of identity and local-composition ProductKind; exact
+    owner semantics; resolved ProductManifest; compatible local package; independently
+    verified conformance; explicit admission by applicable authority.
+  subject: exact_product_topology
+architecture:
+  optional_pattern_refs:
+  - l9.pattern/reference-model-conformance@1
+  required_pattern_refs:
+  - l9.pattern/dependency-package@1
+  structural_constraints:
+  - Pure semantic core; public local API; caller supplies verified records and fulfills
+    demand externally.
+  - No new capability resolver, projection compiler, registry, control plane, scheduler,
+    agent framework or context acquisition service.
+  - Do not choose a deployment topology to justify retaining the donor.
+  - Host-facing requirements specify the automatic plan/fulfill/re-evaluate/deliver
+    loop; they do not introduce a Cog service or a new workflow engine. External consumer
+    resolves all capabilities and owns session lifecycle.
+  - Same pure local contract supports arbitrary consuming domains and future sources
+    through verified owner-declared requirement/evidence semantics; no source-specific
+    core branches.
+  - 'Preserve one-way composition: local hosts and any qualified Ops-MCP successor
+    may import Cog; Cog never imports those hosts, Memory, CEG, Gate or CI implementations.'
+authority:
+  authority_lock_schema: l9.semantic-compiler-authority-lock/v3
+  authority_revision: Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b
+  global_baseline_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+bindings: {}
+capabilities:
+  provides:
+  - capability_ref: l9.cognitive-runtime.capability/cognitive-demand
+    contract_refs:
+    - l9.cognitive-runtime.contract/cognitive-demand@1
+  requires: []
+compiler:
+  compiler_version: 0.22.1
+  profile_digest: sha256:db188892fdc7d36ae7a9053cb90829582fc4445f85089b698b919d05e0c2387c
+  profile_ref: l9.compilation/product-build@1
+compiler_contracts:
+  catalog_digest: null
+  catalog_ref: contracts/compiler-core.yaml
+  declared_refs: []
+  resolved_refs: []
+conformance:
+  compilation:
+    conformance:
+      cases:
+        required: 0
+        unresolved: 0
+      conformance_ir_digest: null
+      status: stage_12_not_compiled
+      unknowns: []
+    fixtures:
+      case_count: 0
+      fixture_ir_digest: null
+      refusals: []
+      status: schema_unbound
+  final_conformance_required: true
+  profile_refs: []
+  required_classes:
+  - core
+  resolved_profile_binding: null
+distribution_plan:
+  applies_because:
+    kind_requires: installable_artifact
+  artifacts:
+  - classification: unresolved
+    path: pyproject.toml
+  binding: l9.binding/repository-operations-pyproject@1
+  ecosystem:
+    detail: no admitted or opted-in pending-admission binding resolved the Python
+      ecosystem
+    owner:
+      candidate: Quantum-L9/.github#316
+      repository: Quantum-L9/.github
+    reason: python_ecosystem_unresolved
+    status: unresolved
+  fields:
+    build_system:
+      source: /packaging/build_system
+      status: declared_unknown
+    cli_entrypoints:
+      source: null
+      status: not_declared
+    dependency_intent:
+      source: /packaging/runtime_dependencies
+      status: not_declared
+    description:
+      source: null
+      status: not_declared
+    package_identity:
+      source: /packaging/distribution_name
+      status: resolved
+      value: l9-cognitive-runtime-next
+    package_layout:
+      source: /packaging/build_system
+      status: declared_unknown
+    python_runtime_constraint:
+      source: /packaging/requires_python
+      status: resolved
+      value: '>=3.12'
+    version_declaration:
+      source: /packaging/version
+      status: not_declared
+  schema: l9.semantic-compiler.python-distribution-plan/v1
+  status: unresolved
+  unresolved:
+  - binding_field: null
+    field: ecosystem
+    owner:
+      candidate: Quantum-L9/.github#316
+      repository: Quantum-L9/.github
+    reason: python_ecosystem_unresolved
+  - binding_field: version_declaration
+    field: /packaging/version
+    reason: not_declared
+  - binding_field: dependency_intent
+    field: /packaging/runtime_dependencies
+    reason: not_declared
+  - binding_field: build_system
+    field: /packaging/build_system
+    reason: declared_unknown
+  - binding_field: package_layout
+    field: /packaging/build_system
+    reason: declared_unknown
+effects:
+  consequential_operations: []
+  effect_classes:
+  - derived_artifact_production
+identity:
+  canonical_repository: Quantum-L9/l9-cognitive-runtime-next
+  dimensions:
+    product:
+      identity_ref: l9.product/l9-cognitive-runtime
+    release:
+      identity_ref: l9.release/l9-cognitive-runtime
+  identity_contract_refs:
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+  resolution:
+    assertion_schema_ref: l9.schema/identity-assertion@1
+    contract_ref: l9.contract/identity-resolution@1
+    evidence_source_refs: []
+    unknown_policy: fail_closed
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  semantic_scope: decision_general_cognitive_demand
+interfaces:
+  actions: []
+  public_programmatic_surfaces:
+  - capability_ref: l9.cognitive-runtime.capability/cognitive-demand
+    contract_ref: l9.cognitive-runtime.contract/cognitive-demand@1
+    id: cognitive_demand
+lifecycle:
+  applicable_state_refs:
+  - candidate
+  - admission_evaluated
+  - awaiting_authority
+  - admitted
+  - published
+  - current
+  - superseded
+  - retired
+  family_ref: product_topology
+manifest_digest: sha256:442d6f4ad82ee87212478192e8bae05c9bd0e5fad63e9feb792334c8a58417f8
+ports:
+  inbound:
+  - capability_ref: l9.cognitive-runtime.capability/cognitive-demand
+    contract_refs:
+    - l9.cognitive-runtime.contract/cognitive-demand@1
+    port_ref: l9.cognitive-runtime.port/cognitive-demand
+  outbound: []
+product:
+  archetype_ref: l9.dependency-archetype/semantic-subsystem@1
+  id: l9.cognitive-runtime
+  kind: dependency
+provenance:
+  authority_lock_path: semantics.lock.yaml
+  authority_revision: Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b
+  conformance_profile_path: null
+  contract_catalog_digest: null
+  contract_catalog_path: contracts/compiler-core.yaml
+  product_topology_digest: sha256:188870d53c804ea85f0c663c5a25e57b459ab2f6b6a2951d33feb1412e78e2da
+  repository_spec_digest: sha256:5016e06206e32b7fa26238b24f57559eea5b2a3f27e1fabd35ffefed0da6aed6
+  target_contract_closure_digest: sha256:9b5a6e6ac9498507f25974218aa4d26c76fc2367df8cad93f3e9e827ad9fa5b7
+  workflow_spec_digest: sha256:34a24cb9bd4cb16ba384961cfbd13a84d49614cf178cb12072ca7a274df480d3
+providers:
+  allowed: []
+  prohibited:
+  - llm_in_deterministic_core
+  - provider_as_semantic_owner
+  - external_context_acquisition_inside_core
+  provider_independence_required: true
+relationships:
+  products: []
+  relationship_constraints:
+  - Existing semantic and evidence sources are supplied externally; no new runtime
+    dependency on their providers is asserted.
+  - Build-time Semantic Compiler consumption is not runtime ownership or a mandatory
+    Cog-to-compiler network call.
+  - 'Potential integrations are consumer-owned and conditional: no new hard runtime
+    dependency on Ops-MCP, Memory, CEG, Topology, CI providers or a specific agent
+    host.'
+  - Ops-MCP is a candidate external fulfillment and MCP delivery host, not an authority
+    owner, mandatory Cog dependency, or replacement for Gate. Its modernization, retirement
+    assessment, and legacy-consumer migration are separate owner work.
+  - Independent providers may fulfill the same declared need only through compatible,
+    scoped, verified evidence; do not infer interchangeable semantics from a shared
+    label.
+repository_runtime:
+  compiler_domain_ledgers: {}
+requirements:
+  contract_refs:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/requirement-resolution@1
+  - l9.contract/semantic-resolution@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/unknown-and-degradation@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/hard-constraint@1
+  - l9.contract/derived-artifact@1
+  hard_constraints:
+  - Cog consumes existing verified records and applicable resolution results; it does
+    not treat untrusted labels, raw memory, a provider name, or its own deterministic
+    output as proof of authority or permission.
+  - Use existing requirement, capability and resolution semantics; do not create global
+    meaning.
+  - Mandatory baseline and hard requirements are non-compensable; explicit missing
+    applicability cannot be ignored.
+  - No side effects or network, LLM, ambient mutable state, provider SDK, scheduler,
+    or persistent store in the deterministic core.
+  - Same exact effective semantic inputs produce equivalent canonical outputs; preserve
+    requirement provenance.
+  - Preparation is not permission, invocation, completion, semantic admission, or
+    independent acceptance.
+  - Do not register Gate actions or deploy an independent runtime.
+  - Do not copy or reactivate historical constitutional kernels.
+  - 'Generic core: subject, role, domain, applicable governing meaning and current
+    decision or deliberative scope are supplied semantic coordinates and owner-declared
+    applicability predicates. A mission or personal Intent is present only where applicable;
+    no built-in abstraction levels, agent classes, domain or provider vocabulary.'
+  - Separate requirements needed for the current decision from requirements whose
+    evidence can only exist after execution; retain later obligations without requiring
+    their future outcomes before preparation.
+  - Context source availability, retrieval, verified evidence, and delivery to the
+    current active context are distinct; none proves actual application or correct
+    behavior.
+  - For adopted governed agent use, the consuming host must invoke Cog automatically
+    at defined decision boundaries; agent memory or a discretionary prompt cannot
+    be the sole trigger.
+  - External fulfillment is read-only for context acquisition and scoped to the authenticated
+    consumer; only owner-verified inputs can satisfy hard demand. Unavailable, denied,
+    stale, incompatible, conflicting, incomplete or undelivered material remains explicit.
+  - Unknown or unsupported mandatory preparation blocks only the affected decision
+    under the governing host policy; optional advisory enrichment must not grant or
+    relax permission.
+  - A change in relevant scope, authorization, governing coordinates, applicability
+    or active context invalidates affected reuse; no silent stale coverage after compaction
+    or changed grants.
+  - Use context and outcomes as evidence for external owner learning; Cog must not
+    promote lessons, alter policy, expand grants, or self-certify prevention.
+  - Compose owner-resolved, access-authorized applicable Intent, Values, Principles,
+    Responsibility, Duty, law, commitments and other normative sources through existing
+    requirement and evidence semantics where faithful. Preserve source-defined force,
+    applicability, satisfaction, precedence and uncertainty; a value is not necessarily
+    a duty, duty or purpose is not permission, and advisory experience is not governing
+    law. A materially unresolved owner interpretation remains unresolved; do not derive
+    a new norm or permission.
+  - A decision about whether to investigate, allocate cognition, initiate work, defer,
+    escalate or stop can be prepared without a pre-existing mission or chosen action.
+    The caller supplies a bounded subject and deliberative concern; Cog does not invent
+    them. Mandatory preparation is not waived by expected discretionary value or budget
+    exhaustion.
+  - A candidate Foundation II or operator-scoped meaning may be exercised as an explicitly
+    isolated hypothetical declaration for experiments, never as admitted universal
+    law or production authority. Live activation requires exact applicable authorized
+    source adoption and compatible verified projections. No private personal context
+    leaks to unrelated domains or bounded executors.
+  - Reconsider applicable demand after material changes to normative sources, commitments,
+    assignments, duty conditions, grants or relevant observations. Standing duties
+    and unresolved conditions remain with their authorized continuity owners; session
+    termination, compaction or completion of an inquiry does not itself satisfy or
+    terminate them.
+  - Preparation may support a nested decision about further cognition, learning, capability
+    use or resource allocation using existing Strategic Value and capability semantics
+    when applicable; no hardcoded optimization policy, direct SCU runtime dependency
+    or unbounded recursion in Cog. The reasoning entity selects the next decision
+    and the host bounds iterations.
+  soft_objectives:
+  - Minimize incremental cognitive preparation cost after hard requirements are met
+  - Reuse existing mechanisms before adding local code or global law
+  - Reduce repeated retrieval, context tokens, latency and unnecessary inference through
+    exact-coordinate reuse and delta delivery.
+  - Maximize independently observed first-attempt correctness and prevention of learned
+    errors per unit of consumer cost, rather than maximizing context volume or number
+    of rules.
+resolved_manifest_gate:
+  admission_authority_resolved: true
+  admission_requirements_resolved: true
+  architecture_obligations_resolved: true
+  authority_boundaries_valid: true
+  capability_closure_resolved: true
+  conformance_requirements_resolved: true
+  dependency_identity_dimensions_resolved: true
+  derived_authority_lock_verified: true
+  governance_profile_separate_from_identity: true
+  hard_requirements_resolved: true
+  identity_resolution_contract_resolved: true
+  identity_topology_resolved: true
+  product_archetype_resolved: true
+  product_kind_resolved: true
+  product_relationships_resolved: true
+  product_topology_exact_binding_current: true
+  product_topology_schema_valid: true
+  provider_bindings_admissible: true
+  repository_source_surfaces_resolved: true
+  repository_structure_realized: false
+  required_adapters_resolved: true
+  required_ports_resolved: true
+  self_host_current_root_revisions_resolved: true
+  source_product_topology_valid: true
+  unresolved_hard_semantic_gaps_empty: false
+schema: l9.product-manifest/v1
+source_topology:
+  digest: sha256:188870d53c804ea85f0c663c5a25e57b459ab2f6b6a2951d33feb1412e78e2da
+  ref: product-topology.yaml
+state:
+  cache_authority: none
+  owns_authoritative_state: false
+  persistence_ports: []
+technology: {}
+unresolved:
+- 'workflow-spec: U04P: Executable typing of owner-supplied satisfaction predicates.
+  Quantum-L9/.github semantics/requirement_model.yaml requirement_entry_contract lists
+  satisfaction_semantics untyped at 88f6f96c (engine pin) and 56e0bb25 (main), so
+  staged satisfaction cannot be given an executable representation. Owner: Quantum-L9/.github.
+  Cog must not author the typing.'
+- resolved_manifest_gate:repository_structure_realized
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty
+unresolved_unknowns:
+- entry: 'workflow-spec: U04P: Executable typing of owner-supplied satisfaction predicates.
+    Quantum-L9/.github semantics/requirement_model.yaml requirement_entry_contract
+    lists satisfaction_semantics untyped at 88f6f96c (engine pin) and 56e0bb25 (main),
+    so staged satisfaction cannot be given an executable representation. Owner: Quantum-L9/.github.
+    Cog must not author the typing.'
+  id: null
+  source: workflow-spec

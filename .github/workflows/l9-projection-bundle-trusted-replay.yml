@@ -51,6 +51,7 @@ on:
       - "generated/governance/technical_coordination/**"
       - "generated/governance/autonomy/**"
       - "generated/governance/strategic_planning_context/**"
+      - "generated/governance/strategic_metacognition/**"
       # Under pull_request this definition comes from the pull request, so a change to it
       # replays every bundle on that pull request.
       - ".github/workflows/l9-projection-bundle-trusted-replay.yml"
@@ -67,6 +68,7 @@ on:
       - "generated/governance/technical_coordination/**"
       - "generated/governance/autonomy/**"
       - "generated/governance/strategic_planning_context/**"
+      - "generated/governance/strategic_metacognition/**"
       - "tools/authority/produce_projection_bundle.py"
       - ".github/workflows/l9-projection-bundle-trusted-replay.yml"
   workflow_dispatch:
@@ -125,6 +127,8 @@ jobs:
             profile: l9.projection/autonomy@1
           - bundle: strategic_planning_context
             profile: l9.projection/strategic-planning-context@2
+          - bundle: strategic_metacognition
+            profile: l9.projection/strategic-metacognition@2
     steps:
       - name: Resolve the subject commit
         id: subject
@@ -373,7 +377,8 @@ jobs:
                  auditor_execution,
                  domain_architecture, domain_governance, domain_evidence_provenance, domain_contracts_conformance, domain_capabilities_dependencies, domain_strategic_value, domain_signals,
                  domain_identity_attribution,
-                 technical_coordination, autonomy, strategic_planning_context]
+                 technical_coordination, autonomy, strategic_planning_context,
+                 strategic_metacognition]
     steps:
       - name: Read this bundle's attestation (the uploaded JSON, fetched over the API)
         shell: bash
