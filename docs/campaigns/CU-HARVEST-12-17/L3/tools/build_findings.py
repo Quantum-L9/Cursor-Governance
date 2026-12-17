@@ -367,7 +367,11 @@ def main() -> int:
     for i, r in enumerate(rows, 1):
         r["id"] = f"{CAMPAIGN}-{LANE}-{i:03d}"
         r["rank"] = i
-    (l3 / "findings.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
+    # Full detail (consumers, eligible set, adoption mechanism, route cause) lives in
+    # details.jsonl; findings.jsonl carries the l9.cu-harvest.finding/v1 projection of each
+    # row (lane L1's schema: additionalProperties false) and cites details.jsonl by sha256.
+    (l3 / "details.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
+    (l3 / "findings.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in project(rows, l3)))
     counts = defaultdict(int)
     for r in rows:
         counts[(r["category"], next(iter(r["disposition"])))] += 1
@@ -379,6 +383,85 @@ def main() -> int:
 
 EIE_HEAD = "bf904a5a840f2cf6eb3963a9ad7e84796b35b1ff"
 CEG_HEAD = "5355a589d0c7b493dff4e7d88b9dd6dafd3b698f"
+CORE_HEAD = "0005e7d2f361622bc84fbe29370d6ebf63751c89"
+REPO_PREFIX = "docs/campaigns/CU-HARVEST-12-17/L3"
+# External files cited by URL at a pinned commit; sha256 is taken from the local clone at that commit.
+EXTERNAL = {
+    "Enrichment.Inference.Engine": (EIE_HEAD, "/home/user/quantum-l9/enrichment.inference.engine"),
+    "Cognitive.Engine.Graphs": (CEG_HEAD, "/home/user/quantum-l9/cognitive.engine.graphs"),
+    "l9-ci-core": (CORE_HEAD, "/home/user/quantum-l9/l9-ci-core"),
+}
+CLASS = {"operational_underutilized": "operational_underutilized", "connected_unexecuted": "connected_unexecuted",
+         "exposed_unconsumed": "exposed_unconsumed", "implemented_unreachable": "implemented_unreachable", "UNKNOWN": "unknown"}
+
+
+def _evidence(item: str, l3: Path) -> list[dict]:
+    m = re.match(r"^(Enrichment\.Inference\.Engine|Cognitive\.Engine\.Graphs|l9-ci-core)@[0-9a-f]+ (.+)$", item)
+    if m:
+        repo, rest = m.group(1), m.group(2)
+        head, clone = EXTERNAL[repo]
+        out = []
+        for path in re.findall(r"([\w./-]+\.(?:md|py|json))(?::[\d,-]+)?", rest):
+            local = Path(clone) / path
+            if local.is_file():
+                out.append({"kind": "file-at-commit", "path_or_url": f"https://github.com/Quantum-L9/{repo}/blob/{head}/{path}", "sha256": sha(local)})
+        return out
+    if item.startswith("Cognitive.Engine.Graphs .claude"):
+        return _evidence(f"Cognitive.Engine.Graphs@{CEG_HEAD} .claude/rules/system-state.md docs/CI_CONSTELLATION_BOUNDARY.md", l3)
+    local = l3 / item.split("#")[0]
+    if local.is_file():
+        return [{"kind": "file", "path_or_url": f"{REPO_PREFIX}/{item.split('#')[0]}", "sha256": sha(local)}]
+    raise SystemExit(f"unresolvable evidence reference: {item}")
+
+
+def project(rows: list[dict], l3: Path) -> list[dict]:
+    """Each detail row as an l9.cu-harvest.finding/v1 row."""
+    details = {"kind": "row-detail", "path_or_url": f"{REPO_PREFIX}/details.jsonl", "sha256": sha(l3 / "details.jsonl")}
+    first_by_cause: dict[str, str] = {}
+    out = []
+    for r in rows:
+        kind, disp = next(iter(r["disposition"].items()))
+        if kind == "ROUTED":
+            d = {"type": "ROUTED", "to": disp["to"], "via": disp["via"], "ref": disp["ref"]}
+        elif kind == "PARKED":
+            d = {"type": "PARKED", "reason": disp["reason"]}
+        else:
+            d = {"type": "MEASURED", "value": disp["basis"], "unit": "observation"}
+        ev = []
+        for item in r["evidence"]:
+            for e in _evidence(item, l3):
+                if e not in ev:
+                    ev.append(e)
+        ev.append(details)
+        unknowns = []
+        if r.get("unknown_reason"):
+            unknowns.append(r["unknown_reason"])
+        unknowns.append(f"topology impact UNKNOWN: {r['topology_impact']['reason']}")
+        row = {
+            "schema": "l9.cu-harvest.finding/v1", "id": r["id"], "lane": LANE,
+            "subject": {"repo": r["repo"], "kind": "capability", "ref": r["capability"],
+                        "sha": r.get("producer_head") or "UNKNOWN"},
+            "class": "shadow_calibration" if r["kind"] == "calibration" else CLASS[r["category"]],
+            "evidence": ev, "source_bound": bool(r["source_bound"]), "owner": r["owner"],
+            "disposition": d, "unknowns": unknowns,
+        }
+        if r["kind"] == "calibration":
+            a = r["detail"]["agreement_detail"]["tests_control_all_windows"]
+            row["metric"] = {"name": "SHADOW l9-assurance L9.CI.TESTS agreement with 72h merge outcome", "value": a["rate"],
+                             "unit": "ratio", "basis": f"SHADOW advisory; {r['reason']}"}
+        elif r["kind"] in {"cli", "workflow_call", "action", "npm-bin"} and r["category"] != "UNKNOWN":
+            row["metric"] = {"name": "executed_by_consumers", "value": r["k"], "unit": "repositories",
+                             "basis": f"eligible {len(r['eligible'])}: {r['reason']}"}
+        elif r["kind"] in {"binding-drift", "evidence-completeness", "cli"}:
+            row["metric"] = {"name": "executed_by_consumers", "value": r["k"], "unit": "repositories", "basis": r["reason"]}
+        cause = disp.get("cause") if kind == "ROUTED" else None
+        if cause:
+            if cause in first_by_cause:
+                row["repeat_of"] = first_by_cause[cause]
+            else:
+                first_by_cause[cause] = r["id"]
+        out.append(row)
+    return out
 
 if __name__ == "__main__":
     raise SystemExit(main())
