@@ -68,7 +68,7 @@ probes, and judging the PR against what the requester asked for, are the lane's 
 | `scope_fidelity` | **Every** changed file, one disposition each. `SCOPE_EXTENSION` must be named by a finding's `implementation_surfaces`. The assembler refuses a missing file. |
 | `ci` | Every failing check with causality from its job log. Set `finding_id` when a finding explains it; only linked failures enter `failed_check_evidence`. |
 | `review_threads` | Every thread, resolved or not, with a semantic disposition proven on the head. UI state is evidence, not closure. |
-| `validation_runs` | Exact `tested_revision` (40-hex) or `UPSTREAM` for out-of-repo checks. A claimed `PASS` is prose until the verification-run receipt proves a separate run executed it on the head; the assembler records it `NOT_EXECUTED` without the receipt. |
+| `validation_runs` | Exact `tested_revision` (40-hex) or `UPSTREAM` for out-of-repo checks. A claimed `PASS` is prose until the complete verification-run receipt binds the head; the assembler records it `NOT_EXECUTED` without the receipt. |
 | `objective_source` | Where the requester's ask came from: `ISSUE` (linked by "Closes #N"; required when the snapshot lists linked issues, unless an `ORIGINAL_PROMPT` or `USER` ask outranks it), `ORIGINAL_PROMPT`, `USER`, or `PR_BODY` when only the author's own description exists (recorded as a gap). |
 | `requirements` | The requester's ask broken into checkable requirements, each `MET`, `PARTIAL`, `NOT_MET` or `UNKNOWN` with evidence on the head. `PARTIAL`/`NOT_MET` must name a `COMPLETENESS` or `SCOPE` finding. This is the completeness verdict; there is no separate one. See "Linking a requirement gap to its root cause" below. |
 | `probes` | All five probes below, each `DONE` (with the command, input or locator and what it showed), `NOT_APPLICABLE` (with why), or `NOT_DONE` (with why). A `NOT_DONE` probe withholds READY and is recorded as a gap. A `DONE` sentence is prose: it never projects SURVIVED or PASS by itself — only the verification-run receipt does. |
@@ -164,71 +164,60 @@ reproduce. Reply to the parent in at most 15 lines: readiness per PR, blocking f
 ## Verification-run receipt
 
 `SURVIVED`, `validation_result PASS`, the `VERIFICATION` audit pass and `CONVERGED` are never
-projected from a READY lane or from a prose `DONE`. They require a separate run-directory receipt:
-a verification run (not the semantic lane) that actually executed the probes and validations
-writes `[RUN]/runs/verification/receipt.json`. `run_audit.py verify` produces it; do not write it
-by hand:
+projected from a READY lane or from a prose `DONE`. They require the run-directory receipt
+`[RUN]/runs/verification/receipt.json`, which `run_audit.py verify` writes; never write it by
+hand. Verification re-checks only what can change a merge decision:
 
-1. `verify --plan` writes `runs/verification/worklist.json`: per PR, each changed file's
-   `surface_obligation` (covering it also covers the file's symbol rows in `also_covers`), the
-   judgment rows (failure paths, test discrimination, architecture, OB-O/OB-TD/OB-CA, domain,
-   readiness and convergence claims) and the five probe ids. CI failures and review threads are
-   re-observed mechanically.
-2. The verifier lane re-observes rows on the exact head and adds `commands[]` to its
-   `verify-<verifier>.json`: `command`, `head_sha`, `exit_code`, `measured_result`, `covers`,
-   and `observed_head_sha` when the evidence came from hosted CI (name the job
-   `actions/jobs/<id>`; verify checks the head that job ran on). List an id in `covers` only if
-   you re-observed it.
-3. `verify` re-collects the heads, rebuilds each census ledger byte-identically, and writes the
-   receipt with only covered ids, plus `uncovered.json` listing the rest, stale commands (observed
-   on another head, or a moved PR head) and rejected ones (from a lane that judged that PR).
+1. `verify --plan` writes `runs/verification/assignments.json`: every finding that blocks a merge
+   after `judgment.reconcile`, the exact heads of its PRs, its author, and the lanes that judged
+   each PR (`ineligible`: a lane never verifies a PR it judged).
+2. An independent verifier reproduces each listed finding and writes one verdict per finding to
+   `lanes/verify-<verifier>.json`. Set `observed_head_sha` when the evidence came from hosted CI,
+   or name the job `actions/jobs/<id>` in `evidence`; verify checks the head that job ran on.
+3. `verify` re-collects the heads and rebuilds each census ledger. A byte-identical rebuild
+   re-observes every mechanical row the census seeded (changed files, CI failures, review
+   threads). It then checks the verdicts and writes the receipt and `uncovered.json`.
 
 The receipt it writes has this shape:
 
 ```json
 {
-  "schema": "l9.pr-audit.verification-run-receipt/v1",
+  "schema": "l9.pr-audit.verification-run-receipt/v2",
+  "produced_by": "run_audit.py verify",
+  "judgment_sha256": "<sha256 of judgment.json>",
+  "verify_sha256": {"verify-<verifier>.json": "<sha256>"},
   "head_by_pr": {"1": "<40-hex frozen head>", "2": "<40-hex frozen head>"},
-  "commands": [
-    {
-      "command": "the command that ran",
-      "head_sha": "<one frozen head>",
-      "exit_code": 0,
-      "measured_result": "what the command showed",
-      "provenance": "independent-verifier"
-    }
-  ],
-  "claim_ids": ["<every claim_id of the audit>"],
-  "obligation_ids": ["<every obligation_id, incl. OB-O-<n>, OB-TD-<n>, OB-<cid>>"],
-  "probe_ids": {"1": ["adversarial_input", "base_discrimination", "merged_tree", "ci_causality", "ingress_reachability"], "2": ["..."]},
-  "observed_finding_ids": ["<finding ids re-observed>"]
+  "census": {"1": "REBUILT_IDENTICAL", "2": "STALE"},
+  "verdicts": {"F-2-1": {"verdict": "REPRODUCED", "verifier_lane": "checker", "head_sha": "<40-hex>"}},
+  "missing_verdicts": ["<blocking finding ids without a REPRODUCED or NOT_REPRODUCED verdict>"],
+  "stale": [{"pr": 2, "reason": "re-collected head ... is not the frozen head ..."}],
+  "rejected": [{"where": "verify-x.json verifications[0]", "finding_id": "F-1-1", "reason": "lane x judged PR [1]; it cannot verify it"}]
 }
 ```
 
-The assembler reads only `runs/verification/receipt.json`. Another `runs/*/receipt.json` is not
-this verification. Each command must name a frozen head, an integer exit code, a measured
-result, and a provenance that is not the lane or the author. The id lists must cover every
-claim, obligation, and probe before any PASS, SURVIVED, or READY is projected. Missing, unbound,
-empty, or incomplete: probes and validation runs record `NOT_EXECUTED`, the VERIFICATION pass
-says `verification not executed`, nothing is stamped `SURVIVED`, READY is withheld, and
-`U-RECEIPT` blocks readiness and convergence.
+The assembler reads only `runs/verification/receipt.json` (another `runs/*/receipt.json` is not
+this verification) and only schema v2; a v1 receipt is refused with the repair `re-run
+run_audit.py verify`. The receipt is complete when it binds the frozen heads, every census is
+`REBUILT_IDENTICAL`, and nothing is missing or stale. Otherwise probes and validation runs
+record `NOT_EXECUTED`, the VERIFICATION pass says `verification not executed`, nothing is
+stamped `SURVIVED`, READY is withheld, and `U-RECEIPT` names the gap and blocks readiness and
+convergence. Rows a lane decided (surface dispositions, probes, requirements, domains) are lane
+evidence, validated structurally; they are not re-observed by a second agent.
 
-## Independent verifier lane
+## Independent verification
 
-After the semantic lanes, launch one verifier that authored none of the findings. Brief:
+After `verify --plan`, launch a verifier that judged none of the assigned findings' PRs. Brief:
 
-> Reproduce each merge-blocking finding in `[RUN]/lanes/*.json` on the exact head from its
-> evidence alone: re-run the probe or test, re-read the cited lines. Write
+> Reproduce each finding in `[RUN]/runs/verification/assignments.json` on its exact heads from
+> its evidence alone: re-run the probe or test, re-read the cited lines. Write
 > `[RUN]/lanes/verify-[verifier].json` (`schemas/finding-verification.schema.json`), binding each
 > verdict to the exact head of exactly the finding's own `prs` (`pr_heads`; cite a stack base in
-> `evidence`, never in `pr_heads`): `REPRODUCED`,
-> `NOT_REPRODUCED` (the defect does not occur as described) or `INCONCLUSIVE`, each with what you
-> ran and saw. Then re-observe the rows of `[RUN]/runs/verification/worklist.json` and record
-> each re-observation in `commands[]` with the ids it `covers`. Do not add findings; report new
+> `evidence`, never in `pr_heads`): `REPRODUCED`, `NOT_REPRODUCED` (the defect does not occur as
+> described) or `INCONCLUSIVE`, each with what you ran and saw. Do not add findings; report new
 > defects to the parent in your reply.
 
 A blocking finding that is `NOT_REPRODUCED` stops blocking; one with no `REPRODUCED` verdict stays
-blocking but leaves a convergence gap. A lane may not verify its own findings.
+blocking and is named in `U-RECEIPT` and `U-VERIFY-<id>`. A lane may not verify a PR it judged.
 
 ## Parent reconciliation (`judgment.json`)
 
@@ -239,4 +228,5 @@ the cross-lane evidence that justifies them, `parent_findings` for defects that 
 rule applied unevenly, duplicated changes), and the merge order. `authorities` must include one
 `MUTATION_GUARD` authority, and each `unknowns` entry has the shape under Lane-level fields
 (with `blocks_readiness` required). Then run `run_audit.py verify --plan`, the verifier, `run_audit.py
-verify`, and `run_audit.py finalize`.
+verify`, and `run_audit.py finalize`. Editing `judgment.json` afterwards changes which findings
+block, so `finalize` refuses until `verify` runs again.

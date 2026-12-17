@@ -146,32 +146,10 @@ def single_run(tmp_path: Path) -> Path:
         tmp_path / "ledgers" / "pr-1-ledger.json",
     )
     assert done.returncode == 0, done.stdout + done.stderr
-    machine = json.loads((tmp_path / "machine-rows.json").read_text())
     receipt_dir = tmp_path / "runs" / "verification"
     receipt_dir.mkdir(parents=True)
     (receipt_dir / "receipt.json").write_text(
-        json.dumps(
-            {
-                "schema": pipeline.RECEIPT_SCHEMA,
-                "head_by_pr": {"1": HEAD[1]},
-                "commands": [
-                    {
-                        "command": "pytest -q",
-                        "head_sha": HEAD[1],
-                        "exit_code": 0,
-                        "measured_result": "passed",
-                        "provenance": "independent-verifier",
-                    }
-                ],
-                "claim_ids": [str(c["claim_id"]) for c in machine["claim_validation_matrix"]],
-                "obligation_ids": sorted(
-                    {str(o["obligation_id"]) for o in machine["audit_obligation_ledger"]}
-                    | {"OB-O-1", "OB-TD-1"}
-                ),
-                "probe_ids": {"1": list(pipeline.PROBES)},
-                "observed_finding_ids": [],
-            }
-        )
+        json.dumps(pipeline.complete_receipt([1], verdicts={}))
     )
     (tmp_path / "lanes" / "all.json").write_text(
         json.dumps(

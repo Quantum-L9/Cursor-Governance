@@ -75,7 +75,7 @@ Higher authority wins. An index or pointer is navigation evidence, not a replace
 23. **Underbuilt controls are audited explicitly.** `change_discipline.control_adequacy` records whether required contract, boundary, security, reliability, observability, validation, ownership, and source-of-truth controls are adequate, underbuilt, not applicable, or unknown. Underbuilt controls require findings.
 24. **Red-team surfaces are machine-owned.** Bind one deterministic change ledger per audited PR. `changed_symbol_ledger`, machine-seeded `claim_validation_matrix` rows, and machine-seeded `falsification_ledger` rows must preserve that census exactly; the model may add semantic rows but may not delete, rename, or rewrite machine seeds.
 25. **Positive claims must survive attack.** Every material `SUPPORTED` claim requires claim-specific validation and all applicable falsification probes to `SURVIVE`. A `FALSIFIED` probe refutes the claim; an `INCONCLUSIVE` probe prevents positive closure. Use LLM judgment only when the probe declares why deterministic closure is insufficient.
-26. **Recursive verification proves saturation.** Run at least one discovery pass and one final verification pass. A `CONVERGED` audit requires the final verification pass to re-observe every retained finding, audit obligation, material claim, and falsification probe and discover zero new material information; if verification finds something new or any applicable attack remains inconclusive, perform another bounded reconciliation/verification pass instead of stopping.
+26. **Recursive verification proves saturation.** Run at least one discovery pass and one final verification pass. A `CONVERGED` audit requires the final verification pass to re-observe every retained finding and decided row (lane evidence for surfaces, probes, requirements and domains; the census rebuilt byte-identically for the mechanical rows; an independent verdict on the exact head for every merge-blocking finding) and discover zero new material information; if verification finds something new or any applicable attack remains inconclusive, perform another bounded reconciliation/verification pass instead of stopping.
 27. **Deterministic closure owns enumerable audit completeness.** Load [references/deterministic-closure.md](references/deterministic-closure.md). Public-contract deltas, SSOT candidates, bypass paths, supersession liveness, changed failure edges, config precedence, dependency causality/pairing, diff hunks, root-cause dominance, severity bounds, reverse validation coverage, CI causality, generated provenance, and architecture-economy proof must use their canonical machine/semantic closure rows. Do not substitute reviewer prose for a required disposition.
 28. **Canonical global law is bound, not recalled.** The global L9 layer (invariants, contracts, admission and escalation rules, conformance and receipt semantics) enters the audit only through [integrations/CANONICAL_AUTHORITY_BINDING.yaml](integrations/CANONICAL_AUTHORITY_BINDING.yaml): run `scripts/verify_canonical_authority.py` (mode `admitted`, with a `Quantum-L9/.github` checkout) before workflow step 2 and record its `canonical_authority_binding` object verbatim in `audit.json` before any finding or authority source cites global law. An `authority_resolution.sources` entry of kind `CANONICAL_LAW` requires status `ADMITTED_AND_CURRENT` and a `canonical_ref` naming the bound source class and digests, whose `record_id` equals the `authority_id` and names a record that exists in that namespace of the bound bundle's composed view (the builder resolves it on disk; a canonical-looking id with matching digests is not bound law). `BUNDLE_VERIFIED` (mode `candidate`) is non-authoritative inspection: its citations are `INFERENCE`, never `CONFIRMED`. `UNAVAILABLE`, `REJECTED` and `STALE` leave `authority_resolution` short of `RESOLVED`, so readiness and convergence cannot close on recalled law. Repository-local law is unaffected and stays discovered per run.
 
@@ -99,16 +99,16 @@ python $S/run_audit.py prepare --repo OWNER/NAME --clone PATH --run-dir RUN [--p
 #   -> snapshots, change ledgers, canonical binding, machine rows, lanes.plan.json
 # Launch one read-only semantic lane per planned group in one batch (references/semantic-lane.md);
 # each runs the five beyond-CI probes, judges the requester's requirements, and writes
-# RUN/lanes/<lane>.json (schemas/lane-findings.schema.json). Then one independent verifier lane
-# reproduces every merge-blocking finding into RUN/lanes/verify-<verifier>.json
-# (schemas/finding-verification.schema.json). Then write RUN/judgment.json
+# RUN/lanes/<lane>.json (schemas/lane-findings.schema.json). Then write RUN/judgment.json
 # (schemas/judgment.schema.json): authorities (one MUTATION_GUARD), boundary model, reconciliation.
 python $S/run_audit.py verify --run-dir RUN --plan
-#   -> RUN/runs/verification/worklist.json: every claim, obligation and probe id to re-observe
-# The verifier lane re-observes each worklist row on its head and records commands[] (with
-# covers) in its verify-<verifier>.json (references/semantic-lane.md § Verification-run receipt).
+#   -> RUN/runs/verification/assignments.json: every merge-blocking finding, its exact heads
+# A verifier that judged none of a finding's PRs reproduces it on those heads into
+# RUN/lanes/verify-<verifier>.json (schemas/finding-verification.schema.json;
+# references/semantic-lane.md § Independent verification).
 python $S/run_audit.py verify --run-dir RUN --clone PATH
-#   -> re-collects the heads, rebuilds the census, writes receipt.json and uncovered.json
+#   -> re-collects the heads, rebuilds each census byte for byte, writes receipt.json and
+#      uncovered.json (missing verdicts, stale heads, rejected verdicts)
 python $S/run_audit.py finalize --run-dir RUN --check   # optional: refusals grouped by lane, run untouched
 python $S/run_audit.py finalize --run-dir RUN
 #   -> assemble -> derive -> validate -> bundle -> verify; prints per-PR readiness, the
@@ -121,8 +121,8 @@ applicable. Evidence is projected by the property each record declares in `prove
 
 `prepare` prints a `WARNING` with the refusal reason and its repair when the canonical authority
 is not `ADMITTED_AND_CURRENT` (for example a shallow `--authority-root`): repair it before the
-lanes run, or the run cannot reach CONVERGED. Editing `judgment.json` after `verify` makes the
-receipt stale, and `finalize` refuses until `verify` runs again.
+lanes run, or the run cannot reach CONVERGED. Editing `judgment.json` or a `verify-*.json` after
+`verify` makes the receipt stale, and `finalize` refuses until `verify` runs again.
 
 Unadjudicated machine rows and an unadmitted canonical binding become residual Unknowns, so a
 first run is honestly `NOT_CONVERGED`; readiness is still projected per PR from that PR's own
@@ -306,7 +306,7 @@ Load only what the current stage needs:
 19. **Assess preservation and bypass.** Require explicit proof when public/data/release behavior or validation surfaces move. Every selected PR must cover every anti-bypass class exactly once.
 20. **Close the obligation ledger.** The audit cannot converge while any deterministic or semantic obligation lacks a disposition. Known defects may remain as `FINDING`; uncertainty remains explicit as `UNKNOWN` and must flow to `residual_unknowns`.
 21. **Assess readiness and convergence separately.** Merge readiness concerns the proposed code state. Audit convergence concerns whether the audit itself has complete scope/authority/evidence/change-discipline/obligation reconciliation. A NotReady PR may still have a Converged audit. Domain assessments are audit-wide; in a multi-PR audit a FAIL domain blocks a PR's readiness only when it is unattributed or one of its findings affects that PR.
-22. **Run recursive audit verification.** Record `audit_passes`. The first pass is `DISCOVERY`; the final pass is `VERIFICATION`. Recheck every retained finding, every obligation, every material claim, and every falsification probe against exact current evidence. If verification discovers any new material finding, obligation, contradiction, or Unknown, do not declare convergence: reconcile it and run another verification pass.
+22. **Run recursive audit verification.** Record `audit_passes`. The first pass is `DISCOVERY`; the final pass is `VERIFICATION`. Recheck every retained finding against exact current evidence: `run_audit.py verify` rebuilds each PR's census at its unmoved head and requires an independent verdict on every merge-blocking finding. If verification discovers any new material finding, obligation, contradiction, or Unknown, do not declare convergence: reconcile it and run another verification pass.
 23. **Write canonical audit.** `scripts/assemble_audit.py` projects the lanes and `judgment.json` into `audit.json`; it decides nothing a lane or the judgment did not state. Create `audit.json` exactly to [schemas/audit-output.schema.json](schemas/audit-output.schema.json). Do not add ad hoc fields.
 24. **Derive, validate and build.** `run_audit.py finalize` runs all of the following. Run `python scripts/build_audit_bundle.py --audit <audit.json> --derive <audit.json>` to fill the fields that are pure functions of the judged audit (mirrored claim statuses, per-PR blocking IDs, complexity file counts, evidence/finding reciprocity, severity bounds, root-cause candidate pairs, validation-run coverage rows); it also records, on one probe, the refutation every mirrored REFUTED domain/readiness/convergence claim already carries; it prints each field it changed and decides nothing — new rows start `UNKNOWN`, and an out-of-bounds severity becomes `UNKNOWN`, never `CONSISTENT`. Then run `python scripts/build_audit_bundle.py --audit <audit.json> --change-ledger <pr-ledger.json> [--change-ledger <next-pr-ledger.json> ...] --validate-only`, then build the ZIP with the same bound ledgers. Derived handoff and manifest must pass their own schemas.
 
@@ -359,7 +359,7 @@ The audit is handoff-complete only when:
 - complexity delta, architectural economy, supersession closure, failure-path coverage, and test discrimination are explicitly disposed;
 - every deterministic-closure seed is preserved from the bound ledger and semantically closed: public-contract preservation, per-candidate SSOT uniqueness, graph-backed bypass paths, per-reference supersession liveness, changed failure edges, config precedence, dependency causal/pair closure, every material diff hunk, generated provenance, CI causality, root-cause dominance, severity consistency, reverse validation-to-claim coverage, and architecture-economy proof;
 - the audit obligation ledger covers every bound canonical invariant per PR (exactly the invariants of the bound composed view, only under `ADMITTED_AND_CURRENT`), every changed surface, every machine changed symbol, active objective, detected architecture-growth candidate, material supersession/failure/test obligation, producer/consumer candidate, executable mutation candidate, every current review thread, orphan-artifact reachability candidate, in-scope CI failure, and unresolved review thread;
-- the recursive pass ledger contains a discovery pass and final verification pass; final verification re-observes every retained finding, obligation, material claim, and falsification probe and discovers zero new material information before `CONVERGED`;
+- the recursive pass ledger contains a discovery pass and final verification pass; final verification re-observes every retained finding, rebuilds every census identically and holds an independent verdict for every merge-blocking finding, discovering zero new material information before `CONVERGED`;
 - required-check identity, mandatory validation, review-thread coverage, and unresolved-thread count carry claim-specific evidence and fail readiness closed when unresolved;
 - every remediation-relevant finding has authority, evidence, owner axes, a resolved mutation guard, root-cause state, exact closure target, provenance-bound validation, and evidence-backed surfaces;
 - executed validation identifies the revision actually tested and the property discriminated;

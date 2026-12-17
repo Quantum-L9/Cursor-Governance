@@ -80,47 +80,37 @@ def load(path: Path) -> Any:
 
 
 VERIFY_PRODUCER = "run_audit.py verify"
-RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v1"
+RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v2"
 RECEIPT_REL = Path("runs") / "verification" / "receipt.json"
-_SELF_PROVENANCE = {"self", "author", "lane", "semantic-lane", "l9-pr-audit"}
+CENSUS_IDENTICAL = "REBUILT_IDENTICAL"
 
 
-def _string_list(value: Any) -> bool:
-    return isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value)
+def blocking_findings(
+    lanes: list[dict[str, Any]], judgment: dict[str, Any]
+) -> dict[str, list[int]]:
+    """Every finding that blocks a merge after judgment.reconcile, with its PRs.
 
-
-def _command_rejection(item: Any, frozen_head_set: set[str]) -> str | None:
-    """Why this command record is not executed evidence, or None when it is."""
-    if not isinstance(item, dict):
-        return "is not an execution record"
-    command = item.get("command")
-    head = item.get("head_sha")
-    exit_code = item.get("exit_code")
-    measured = item.get("measured_result")
-    provenance = item.get("provenance")
-    if not isinstance(command, str) or not command.strip():
-        return "has no command"
-    if not isinstance(head, str) or head not in frozen_head_set:
-        return "is not bound to a frozen head"
-    if type(exit_code) is not int:
-        return "has no integer exit_code"
-    if not isinstance(measured, str) or not measured.strip():
-        return "has no measured_result"
-    if not isinstance(provenance, str) or not provenance.strip():
-        return "has no independent provenance"
-    if provenance.strip().lower() in _SELF_PROVENANCE:
-        return "provenance is not independent"
-    return None
+    These, and only these, need an independent verdict on their exact heads. The
+    verification run and the assembler both read this one definition.
+    """
+    raw = {f["id"]: f for lane in lanes for f in lane["findings"]}
+    for pf in judgment.get("parent_findings") or []:
+        raw[pf["id"]] = pf
+    reconcile = judgment.get("reconcile") or {}
+    out: dict[str, list[int]] = {}
+    for fid, f in sorted(raw.items()):
+        override = reconcile.get(fid)
+        if override["merge_blocking"] if override else f["merge_blocking"]:
+            out[fid] = sorted(int(n) for n in f["prs"])
+    return out
 
 
 def load_verification_receipt(run: Path, frozen_heads: dict[str, str]) -> tuple[dict | None, str]:
     """The verification-run receipt at its exact path, or why it cannot attest.
 
-    Only ``runs/verification/receipt.json`` is read. A receipt in another run
-    folder is not this verification. The document must bind the frozen heads
-    and carry a non-empty list of executed commands, each with the command,
-    a frozen head, an integer exit code, a measured result, and independent
-    provenance. Lane prose and a schema string are not execution evidence.
+    Only ``runs/verification/receipt.json`` is read, and only as ``run_audit.py verify``
+    writes it: bound to the frozen heads, with a census result per PR and the verdict
+    gaps it found. A receipt in another run folder is not this verification.
     """
     path = run / RECEIPT_REL
     if not path.is_file():
@@ -130,7 +120,13 @@ def load_verification_receipt(run: Path, frozen_heads: dict[str, str]) -> tuple[
     except (OSError, json.JSONDecodeError) as exc:
         return None, f"{RECEIPT_REL.as_posix()} is not JSON: {exc}"
     if not isinstance(doc, dict) or doc.get("schema") != RECEIPT_SCHEMA:
-        return None, f"{RECEIPT_REL.as_posix()} schema is not {RECEIPT_SCHEMA}"
+        found = doc.get("schema") if isinstance(doc, dict) else None
+        return None, (
+            f"{RECEIPT_REL.as_posix()} schema is {found!r}, not {RECEIPT_SCHEMA}: "
+            "re-run run_audit.py verify"
+        )
+    if doc.get("produced_by") != VERIFY_PRODUCER:
+        return None, f"receipt was not produced by {VERIFY_PRODUCER}"
     head_by_pr = doc.get("head_by_pr")
     if (
         not isinstance(head_by_pr, dict)
@@ -141,57 +137,41 @@ def load_verification_receipt(run: Path, frozen_heads: dict[str, str]) -> tuple[
             f"receipt head_by_pr {shown} does not bind the frozen heads "
             f"{sorted(frozen_heads.items())}"
         )
-    for field in ("claim_ids", "obligation_ids"):
-        if not _string_list(doc.get(field)):
-            return None, f"receipt {field} is not a list of ids"
-    probe_ids = doc.get("probe_ids")
-    if not isinstance(probe_ids, dict) or not all(
-        _string_list(value) for value in probe_ids.values()
-    ):
-        return None, "receipt probe_ids is not a per-PR map of probe ids"
-    commands = doc.get("commands")
-    if not isinstance(commands, list) or not commands:
-        return None, "receipt commands missing"
-    frozen_head_set = set(frozen_heads.values())
-    for index, item in enumerate(commands):
-        reason = _command_rejection(item, frozen_head_set)
-        if reason:
-            return None, f"receipt commands[{index}] {reason}"
-    if doc.get("produced_by") == VERIFY_PRODUCER:
-        # A produced receipt lists an id only because a command covered it. Hold it to that:
-        # an id no command covers is not verified, whatever the list says.
-        covered = {str(i) for c in commands for i in (c.get("covers") or [])}
-        doc = dict(doc)
-        doc["claim_ids"] = [i for i in doc["claim_ids"] if i in covered]
-        doc["obligation_ids"] = [i for i in doc["obligation_ids"] if i in covered]
-        doc["probe_ids"] = {
-            n: [k for k in ks if f"PROBE:{n}:{k}" in covered] for n, ks in probe_ids.items()
-        }
-    return doc, "present, head-bound, and executed"
+    census = doc.get("census")
+    if not isinstance(census, dict) or set(map(str, census)) != set(frozen_heads):
+        return None, "receipt census does not name every frozen PR"
+    for field in ("missing_verdicts", "stale", "rejected"):
+        if not isinstance(doc.get(field), list):
+            return None, f"receipt {field} is not a list"
+    if not isinstance(doc.get("verdicts"), dict):
+        return None, "receipt verdicts is not a map"
+    return doc, "present and head-bound"
 
 
-def _probe_coverage(receipt: dict | None, n: int) -> bool:
+def receipt_gaps(receipt: dict | None, receipt_state: str) -> list[str]:
+    """What keeps the receipt from attesting the run; empty when it is complete."""
     if receipt is None:
-        return False
-    listed = (receipt.get("probe_ids") or {}).get(str(n)) or []
-    return set(PROBES) <= {str(k) for k in listed}
-
-
-def _id_coverage(receipt: dict | None, field: str, ids: set[str]) -> bool:
-    return not _uncovered(receipt, field, ids)
-
-
-def _uncovered(receipt: dict | None, field: str, ids: set[str]) -> set[str]:
-    if receipt is None:
-        return set(ids)
-    return ids - {str(k) for k in receipt.get(field) or []}
-
-
-def _gap_detail(label: str, missing: set[str]) -> str:
-    """'<label> ids uncovered: n (first ids...)' so the operator sees what to re-observe."""
-    shown = ", ".join(sorted(missing)[:5])
-    more = f", +{len(missing) - 5} more" if len(missing) > 5 else ""
-    return f"{label} ids uncovered: {len(missing)} ({shown}{more})"
+        return [receipt_state]
+    gaps = []
+    drift = sorted(
+        f"#{n} {state}" for n, state in receipt["census"].items() if state != CENSUS_IDENTICAL
+    )
+    if drift:
+        gaps.append("census not rebuilt identically: " + ", ".join(drift))
+    missing = sorted(receipt["missing_verdicts"])
+    if missing:
+        shown = ", ".join(missing[:8]) + (f", +{len(missing) - 8} more" if len(missing) > 8 else "")
+        gaps.append(f"merge-blocking findings without an independent verdict: {shown}")
+    if receipt["stale"]:
+        gaps.append(
+            "stale: "
+            + "; ".join(
+                str(item.get("pr") or item.get("finding_id") or item.get("where"))
+                + f" ({item.get('reason')})"
+                for item in receipt["stale"][:5]
+            )
+        )
+    return gaps
 
 
 def _projected_obligation_ids(
@@ -359,27 +339,12 @@ def assemble(run: Path) -> dict[str, Any]:
     frozen_heads = {str(p): snaps[p]["head_sha"] for p in sorted(snaps)}
     receipt, receipt_state = load_verification_receipt(run, frozen_heads)
     receipt_bound = receipt is not None
-    claims_missing = _uncovered(
-        receipt,
-        "claim_ids",
-        {str(c["claim_id"]) for c in machine["claim_validation_matrix"]},
-    )
-    claims_covered = not claims_missing
     projected_obligations = _projected_obligation_ids(machine, prs, judgment)
-    obligations_missing = _uncovered(receipt, "obligation_ids", projected_obligations)
-    obligations_covered = not obligations_missing
-    probes_missing = {
-        f"PROBE:{n}:{k}"
-        for n in prs
-        for k in PROBES
-        if receipt is None or k not in ((receipt.get("probe_ids") or {}).get(str(n)) or [])
-    }
-    probes_covered_all = all(_probe_coverage(receipt, n) for n in prs)
-    # Complete means bound, executed, and covering claims, obligations, and probes.
-    # PASS, SURVIVED, and READY below all read this flag; they do not re-derive it later.
-    receipt_complete = (
-        receipt_bound and claims_covered and obligations_covered and probes_covered_all
-    )
+    # Complete means bound, every census rebuilt byte-identically at an unmoved head, and
+    # every merge-blocking finding independently verdicted on its exact head. PASS,
+    # SURVIVED, and READY below all read this flag; they do not re-derive it later.
+    receipt_gap_list = receipt_gaps(receipt, receipt_state)
+    receipt_complete = receipt_bound and not receipt_gap_list
 
     # Lane PR records: several lanes may judge one PR; lists merge, the most severe readiness wins.
     lane_pr: dict[int, dict[str, Any]] = {}
@@ -632,9 +597,7 @@ def assemble(run: Path) -> dict[str, Any]:
             "beyond-CI probes complete ("
             + ", ".join(probe_gaps[n] or ["all done"])
             + ")": not probe_gaps[n],
-            "complete verification receipt (heads, commands, claims, obligations, probes)": (
-                receipt_complete
-            ),
+            "complete verification receipt (heads, census, blocker verdicts)": (receipt_complete),
             "classic branch protection resolved (or proven absent)": classic_status != "UNKNOWN",
             "merge rules readable for the base branch": rules_known,
             "required checks green on head": required_green,
@@ -1496,23 +1459,16 @@ def assemble(run: Path) -> dict[str, Any]:
             f"extra={sorted(projected_obligations - built_obligations)}"
         )
     if not receipt_complete:
-        gaps = []
-        if not receipt_bound:
-            gaps.append(receipt_state)
-        if receipt_bound and not claims_covered:
-            gaps.append(_gap_detail("claim", claims_missing))
-        if receipt_bound and not obligations_covered:
-            gaps.append(_gap_detail("obligation", obligations_missing))
-        if receipt_bound and not probes_covered_all:
-            gaps.append(_gap_detail("probe", probes_missing))
         unknown(
             "U-RECEIPT",
-            "The verification-run receipt is missing or incomplete: " + "; ".join(gaps) + ".",
+            "The verification-run receipt is missing or incomplete: "
+            + "; ".join(receipt_gap_list)
+            + ".",
             prs,
-            "claim, obligation and probe verification",
+            "independent verification of merge-blocking findings",
             True,
-            "Run run_audit.py verify --plan, have the verifier lane re-observe the worklist rows, "
-            "then run_audit.py verify; runs/verification/uncovered.json names what is left.",
+            "Run run_audit.py verify --plan, have independent lanes reproduce the assigned "
+            "findings, then run_audit.py verify; runs/verification/uncovered.json names what is left.",
             "VALIDATION_ONLY",
         )
 
@@ -2073,7 +2029,8 @@ def assemble(run: Path) -> dict[str, Any]:
             "measurable_result": (
                 f"{len(judgment['reconcile'])} lane verdicts reconciled; "
                 f"{len(judgment.get('parent_findings', []))} cross-lane findings added; "
-                f"verification executed: {len(receipt['commands'])} commands on the frozen heads."
+                f"verification executed: census rebuilt for {len(receipt['census'])} PRs, "
+                f"{len(receipt['verdicts'])} blocking findings independently verdicted."
                 if receipt_complete and receipt is not None
                 else f"verification not executed: {receipt_state}."
             ),

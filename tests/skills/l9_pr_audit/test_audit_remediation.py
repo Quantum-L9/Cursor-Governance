@@ -292,43 +292,39 @@ def test_d5_check_passes_a_valid_run_without_writing_it(run_dir: Path) -> None:
     assert not (run_dir / "audit.json").exists()
 
 
-# ---- D9: run_audit.py verify produces the verification-run receipt
+# ---- D9: run_audit.py verify produces the verification-run receipt (v2: blockers only)
 
 
 def verify(run_dir: Path, *extra: object) -> subprocess.CompletedProcess[str]:
     return run(SCRIPTS / "run_audit.py", "verify", "--run-dir", run_dir, *extra)
 
 
-def verifier_commands(run_dir: Path, drop: str | None = None, **override: object) -> None:
-    """Re-observe every worklist row in the checker lane's file (it judged no PR)."""
-    work = json.loads((run_dir / "runs" / "verification" / "worklist.json").read_text())
-    commands = []
-    for n, rows in work["prs"].items():
-        ids = [f["surface_obligation"] for f in rows["files"].values()]
-        ids += rows["judgment_ids"] + rows["probes"]
-        ids = [i for i in ids if i != drop]
-        commands.append(
+def verifier_verdicts(run_dir: Path, verdict: str = "REPRODUCED", **override: object) -> None:
+    """The checker lane (it judged no PR) gives one verdict per planned blocking finding."""
+    plan = json.loads((run_dir / "runs" / "verification" / "assignments.json").read_text())
+    doc = {
+        "verifier_lane": "checker",
+        "verifications": [
             {
-                "command": f"re-read PR #{n} on its head",
-                "head_sha": HEAD[int(n)],
-                "exit_code": 0,
-                "measured_result": "every worklist row re-observed",
-                "covers": ids,
+                "finding_id": item["finding_id"],
+                "pr_heads": [{"pr": int(n), "head_sha": h} for n, h in item["heads"].items()],
+                "verdict": verdict,
+                "evidence": ["re-ran the caller on the head"],
+                "rationale": "independent re-run",
                 **override,
             }
-        )
-    path = run_dir / "lanes" / "verify-checker.json"
-    doc = json.loads(path.read_text())
-    doc["commands"] = commands
-    path.write_text(json.dumps(doc))
+            for item in plan["findings"]
+        ],
+    }
+    (run_dir / "lanes" / "verify-checker.json").write_text(json.dumps(doc))
 
 
-def produced(run_dir: Path, drop: str | None = None, **override: object) -> dict:
+def produced(run_dir: Path, snapshots: Path | None = None, **override: object) -> dict:
     (run_dir / "runs" / "verification" / "receipt.json").unlink()
     done = verify(run_dir, "--plan")
     assert done.returncode == 0, output(done)
-    verifier_commands(run_dir, drop, **override)
-    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    verifier_verdicts(run_dir, **override)
+    done = verify(run_dir, "--fresh-snapshots", snapshots or run_dir / "snapshots", "--offline")
     assert done.returncode == 0, output(done)
     done = finalized(run_dir)
     assert done.returncode == 0, output(done)[-3000:]
@@ -339,6 +335,20 @@ def receipt_unknown(audit: dict) -> dict | None:
     return next((u for u in audit["residual_unknowns"] if u["unknown_id"] == "U-RECEIPT"), None)
 
 
+def uncovered(run_dir: Path) -> dict:
+    return json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
+
+
+def test_d9_plan_lists_only_merge_blocking_findings(run_dir: Path) -> None:
+    (run_dir / "runs" / "verification" / "receipt.json").unlink()
+    assert verify(run_dir, "--plan").returncode == 0
+    plan = json.loads((run_dir / "runs" / "verification" / "assignments.json").read_text())
+    assert [f["finding_id"] for f in plan["findings"]] == ["F-2-1"]
+    assert plan["findings"][0]["heads"] == {"2": HEAD[2]}
+    assert plan["ineligible"] == {"all": [1, 2]}
+    assert not (run_dir / "runs" / "verification" / "worklist.json").exists()
+
+
 def test_d9_verify_produces_a_receipt_that_needs_no_hand_edit(run_dir: Path) -> None:
     audit = produced(run_dir)
     assert receipt_unknown(audit) is None
@@ -346,38 +356,38 @@ def test_d9_verify_produces_a_receipt_that_needs_no_hand_edit(run_dir: Path) -> 
     assert verdicts[1]["merge_readiness"] == "READY"
     receipt = json.loads((run_dir / "runs" / "verification" / "receipt.json").read_text())
     assert receipt["produced_by"] == "run_audit.py verify"
-    # The mechanical census rebuild covered the symbol rows through their file.
-    machine = json.loads((run_dir / "machine-rows.json").read_text())
-    symbols = {
-        str(o["obligation_id"])
-        for o in machine["audit_obligation_ledger"]
-        if o["kind"] == "CHANGED_SYMBOL"
-    }
-    assert symbols and symbols <= set(receipt["obligation_ids"])
+    assert receipt["census"] == {"1": "REBUILT_IDENTICAL", "2": "REBUILT_IDENTICAL"}
+    assert receipt["verdicts"]["F-2-1"]["verdict"] == "REPRODUCED"
+    assert receipt["missing_verdicts"] == []
 
 
-def test_d9_an_id_no_command_covers_is_named_in_u_receipt(run_dir: Path) -> None:
-    audit = produced(run_dir, drop="OB-TD-1")
+def test_d9_ready_is_reachable_with_blockers_verified_and_no_row_coverage(run_dir: Path) -> None:
+    # The receipt lists no claim, obligation or probe id at all, yet the clean PR is READY:
+    # a decided row is lane evidence, and only the blocking findings are re-verified.
+    audit = produced(run_dir)
+    receipt = json.loads((run_dir / "runs" / "verification" / "receipt.json").read_text())
+    assert not {"claim_ids", "obligation_ids", "probe_ids", "commands"} & set(receipt)
+    verdict = next(v for v in audit["per_pr_verdicts"] if v["pr_number"] == 1)
+    assert verdict["merge_readiness"] == "READY"
+    blocked = next(v for v in audit["per_pr_verdicts"] if v["pr_number"] == 2)
+    assert blocked["blocking_finding_ids"] == ["F-2-1"]
+
+
+def test_d9_a_missing_verdict_is_named_in_u_receipt(run_dir: Path) -> None:
+    audit = produced(run_dir, verdict="INCONCLUSIVE")
     unknown = receipt_unknown(audit)
-    assert unknown is not None and "OB-TD-1" in unknown["description"]
-    assert "obligation ids uncovered: 1" in unknown["description"]
-    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
-    assert uncovered["obligation_ids"] == ["OB-TD-1"]
+    assert unknown is not None and "F-2-1" in unknown["description"]
+    assert uncovered(run_dir)["missing_verdicts"] == ["F-2-1"]
     verdict = next(v for v in audit["per_pr_verdicts"] if v["pr_number"] == 1)
     assert verdict["merge_readiness"] == "UNKNOWN"
 
 
-def test_d9_a_produced_receipt_lists_only_covered_ids(run_dir: Path) -> None:
-    # Hand-adding an id to a produced receipt's list does not verify it.
-    produced(run_dir, drop="OB-TD-1")
-    path = run_dir / "runs" / "verification" / "receipt.json"
-    receipt = json.loads(path.read_text())
-    receipt["obligation_ids"].append("OB-TD-1")
-    path.write_text(json.dumps(receipt))
-    assert finalized(run_dir).returncode == 0
-    audit = json.loads((run_dir / "audit.json").read_text())
-    unknown = receipt_unknown(audit)
-    assert unknown is not None and "OB-TD-1" in unknown["description"]
+def test_d9_not_reproduced_is_a_decided_verdict(run_dir: Path) -> None:
+    # The one verifier outcome that changes a result: the finding stops blocking.
+    audit = produced(run_dir, verdict="NOT_REPRODUCED")
+    assert receipt_unknown(audit) is None
+    finding = next(f for f in audit["findings"] if f["finding_id"] == "F-2-1")
+    assert not finding["merge_blocking"]
 
 
 def test_d9_finalize_refuses_a_receipt_older_than_the_judgment(run_dir: Path) -> None:
@@ -391,34 +401,45 @@ def test_d9_finalize_refuses_a_receipt_older_than_the_judgment(run_dir: Path) ->
     assert "re-run run_audit.py verify" in output(done)
 
 
+def test_d9_finalize_refuses_a_receipt_older_than_a_verdict_file(run_dir: Path) -> None:
+    produced(run_dir)
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["verifications"][0]["rationale"] = "edited after verify"
+    path.write_text(json.dumps(doc))
+    done = finalized(run_dir)
+    assert done.returncode != 0
+    assert "verify-*.json changed after verify" in output(done)
+
+
 def test_d9_a_lane_cannot_verify_a_pr_it_judged(run_dir: Path) -> None:
     (run_dir / "runs" / "verification" / "receipt.json").unlink()
     assert verify(run_dir, "--plan").returncode == 0
-    verifier_commands(run_dir)
+    verifier_verdicts(run_dir)
     path = run_dir / "lanes" / "verify-checker.json"
     doc = json.loads(path.read_text())
     doc["verifier_lane"] = "all"  # the semantic lane that judged both PRs
     path.write_text(json.dumps(doc))
     done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
     assert done.returncode == 0, output(done)
-    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
-    assert uncovered["rejected"] and all("judged PR" in r["reason"] for r in uncovered["rejected"])
-    assert "OB-TD-1" in uncovered["obligation_ids"]
+    gaps = uncovered(run_dir)
+    assert gaps["rejected"] and all("judged PR" in r["reason"] for r in gaps["rejected"])
+    assert gaps["missing_verdicts"] == ["F-2-1"]
 
 
-# ---- D10: a command that read another revision covers nothing
+# ---- D10: a verdict that read another revision, or a moved head, verifies nothing
 
 
-def test_d10_a_command_observed_on_another_head_is_stale(run_dir: Path) -> None:
+def test_d10_a_verdict_observed_on_another_head_is_stale(run_dir: Path) -> None:
     audit = produced(run_dir, observed_head_sha="3" * 40)
-    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
-    assert len(uncovered["stale"]) == 2
-    assert all("not the frozen head" in s["reason"] for s in uncovered["stale"])
-    assert "OB-TD-1" in uncovered["obligation_ids"]
+    gaps = uncovered(run_dir)
+    assert len(gaps["stale"]) == 1
+    assert "not a frozen head" in gaps["stale"][0]["reason"]
+    assert gaps["missing_verdicts"] == ["F-2-1"]
     assert receipt_unknown(audit) is not None
 
 
-def test_d10_a_moved_head_does_not_cover_the_census_rows(run_dir: Path) -> None:
+def test_d10_a_moved_head_marks_the_pr_stale_and_blocks_the_receipt(run_dir: Path) -> None:
     fresh = run_dir / "fresh"
     fresh.mkdir()
     for n in (1, 2):
@@ -426,20 +447,12 @@ def test_d10_a_moved_head_does_not_cover_the_census_rows(run_dir: Path) -> None:
         if n == 2:
             snap["head_sha"] = "4" * 40
         (fresh / f"pr-{n}.json").write_text(json.dumps(snap))
-    (run_dir / "runs" / "verification" / "receipt.json").unlink()
-    assert verify(run_dir, "--plan").returncode == 0
-    verifier_commands(run_dir)
-    done = verify(run_dir, "--fresh-snapshots", fresh, "--offline")
-    assert done.returncode == 0, output(done)
-    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
-    assert [s.get("pr") for s in uncovered["stale"]] == [2]
-    machine = json.loads((run_dir / "machine-rows.json").read_text())
-    pr2_symbols = {
-        str(o["obligation_id"])
-        for o in machine["audit_obligation_ledger"]
-        if o["kind"] == "CHANGED_SYMBOL" and o["pr_number"] == 2
-    }
-    assert pr2_symbols and pr2_symbols <= set(uncovered["obligation_ids"])
+    audit = produced(run_dir, snapshots=fresh)
+    assert [s.get("pr") for s in uncovered(run_dir)["stale"]] == [2]
+    receipt = json.loads((run_dir / "runs" / "verification" / "receipt.json").read_text())
+    assert receipt["census"]["2"] == "STALE"
+    unknown = receipt_unknown(audit)
+    assert unknown is not None and "#2 STALE" in unknown["description"]
 
 
 def test_prepare_next_steps_put_both_verify_steps_before_finalize() -> None:
