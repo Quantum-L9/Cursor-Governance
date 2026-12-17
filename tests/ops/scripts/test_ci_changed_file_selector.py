@@ -240,6 +240,11 @@ def test_markdown_only_file_list_is_empty_mapped_set() -> None:
 def test_profile_ci_and_full_suite_override_are_refused_on_pull_request(monkeypatch) -> None:
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.delenv("L9_CI_FULL_SUITE", raising=False)
+    # Core's escalated `make test` exports L9_CORE_TEST_SCOPE=full, and with it
+    # `--profile ci` is allowed on a pull_request (#2202): left set, this call
+    # would start the whole suite inside this test. The allowed case is covered
+    # by tests/ops/scripts/test_run_pytest_suites_profile.py.
+    monkeypatch.delenv("L9_CORE_TEST_SCOPE", raising=False)
     assert suite_runner.main(["--profile", "ci"]) == 2
     monkeypatch.setenv("L9_CI_FULL_SUITE", "1")
     assert suite_runner.main(["--profile", "local"]) == 2
@@ -248,6 +253,7 @@ def test_profile_ci_and_full_suite_override_are_refused_on_pull_request(monkeypa
 def test_empty_pull_request_scope_exits_nonzero(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.delenv("L9_CI_FULL_SUITE", raising=False)
+    monkeypatch.delenv("L9_CORE_TEST_SCOPE", raising=False)
     changed = tmp_path / "changed.txt"
     changed.write_text("", encoding="utf-8")
     assert suite_runner.main(["--profile", "local", "--changed-file", str(changed)]) == 2
