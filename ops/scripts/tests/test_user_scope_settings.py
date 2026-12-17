@@ -117,11 +117,15 @@ class UserScopeSettingsTests(unittest.TestCase):
         # coding_agent_scope_backstop_wrap.py (Stop) is the GATE-FX D5 backstop for the CTO
         # no-code rule, an observer that never blocks a stop on its own fault — 2026-12-08
         # (GATE-FX-2).
-        self.assertEqual(len(commands), 26, "every L9 hook registration must reach user scope")
+        # plan_memory_prefetch_wrap.py (UserPromptSubmit) is an observer: the shared
+        # planning-prompt memory prefetch, default ON on Claude as on Cursor —
+        # 2026-12-11 (MEM-ON, CANONICAL_LAW MEMORY_ON_V1 item 1).
+        self.assertEqual(len(commands), 27, "every L9 hook registration must reach user scope")
         self.assertEqual(sum("--class gate" in c for c in commands), 6)
-        self.assertEqual(sum("--class observer" in c for c in commands), 20)
+        self.assertEqual(sum("--class observer" in c for c in commands), 21)
         names = {c.rsplit(" ", 1)[-1].rstrip("'") for c in commands}
-        self.assertEqual(len(names), 24, "twenty-four distinct hook scripts")
+        self.assertEqual(len(names), 25, "twenty-five distinct hook scripts")
+        self.assertIn("plan_memory_prefetch_wrap.py", names)
         self.assertIn("coding_agent_scope_backstop_wrap.py", names)
         self.assertIn("hook_timeout_posttool.py", names)
         self.assertIn("swarm_role_gate_wrap.py", names)
