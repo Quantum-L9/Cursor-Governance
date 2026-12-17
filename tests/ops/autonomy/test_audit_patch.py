@@ -197,10 +197,10 @@ def test_git_am_preserves_the_auditors_authorship_and_trailers(pair: Pair) -> No
     pair.host_read(pair.export())
     got = pair.receive()
     _git(pair.builder, "am", "-q", str(got.mbox))
-    assert (
-        _git(pair.builder, "log", "-1", "--format=%an <%ae>|%aI")
-        == f"{AUTHOR}|2026-12-17T03:00:00+00:00"
-    )
+    # %at (epoch) is git-version independent; %aI prints Z or +00:00 depending on git.
+    applied = _git(pair.builder, "log", "-1", "--format=%an <%ae>|%at")
+    assert applied == _git(pair.auditor, "log", "-1", "--format=%an <%ae>|%at")
+    assert applied.startswith(f"{AUTHOR}|")
     message = _git(pair.builder, "log", "-1", "--format=%B")
     assert TRAILERS in message
     assert (pair.builder / TEST_FILE).read_bytes() == (pair.auditor / TEST_FILE).read_bytes()
