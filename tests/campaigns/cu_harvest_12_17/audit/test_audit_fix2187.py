@@ -34,11 +34,7 @@ def test_unterminated_string_command_does_not_eat_later_log_records(introducer: 
     # Record 1 starts a string command and never terminates it on that record
     # (a progress tool killed mid-write). Record 3 later carries a BEL from an
     # unrelated tool. The error record between them is ordinary text.
-    log = (
-        f"2026-11-22T10:00:00Z {introducer}\n"
-        f"{ERROR_LINE}\n"
-        "2026-11-22T10:00:02Z bell\x07 done\n"
-    )
+    log = f"2026-11-22T10:00:00Z {introducer}\n{ERROR_LINE}\n2026-11-22T10:00:02Z bell\x07 done\n"
     out = ci_triage.strip_terminal_escapes(log)
     assert ERROR_LINE in out.splitlines(), out
 
