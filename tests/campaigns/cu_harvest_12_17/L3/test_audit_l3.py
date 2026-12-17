@@ -146,8 +146,13 @@ def test_calibration_figures_recompute_from_results() -> None:
         == detail["tests_control_complete_windows"]["agree"]
     )
     assert len(complete) == detail["tests_control_complete_windows"]["n"]
-    [row] = [r for r in _rows() if (r.get("metric") or {}).get("unit") == "ratio"]
-    assert row["metric"]["value"] == round(len(agree) / len(scored), 3)
+    assert detail["tests_control_all_windows"]["rate"] == round(len(agree) / len(scored), 3)
+    assert detail["abstention_rate"] == round(
+        sum(1 for r in evaluated if r["tests_status"] == "indeterminate") / len(evaluated), 3
+    )
+    # CU-D4 / CU-R4: the calibration measures a tool, not a capability, so it is
+    # never a ledger row under a fifth class.
+    assert [r["id"] for r in _rows() if "calibration" in r["subject"]["ref"]] == []
 
 
 # --- 3. disposition, 4. source_bound / SHADOW, 5. no cost text ---------------
@@ -278,7 +283,8 @@ def test_peer_owned_rows_route_to_that_peer_by_cto_notice() -> None:
         if r["owner"] in PEER_CAMPAIGNS
         and r["disposition"]["type"] == "ROUTED"
         and not (
-            r["disposition"]["to"] == r["owner"] and "notice" in r["disposition"]["via"].lower()
+            r["disposition"]["to"] == r["owner"].removesuffix(" (peer campaign)")
+            and "notice" in r["disposition"]["via"].lower()
         )
     ]
     assert bad == []
