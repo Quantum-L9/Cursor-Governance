@@ -610,14 +610,27 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["prs", "relationship", "evidence", "consequence"],
-        "if": {
-          "not": { "required": ["external_prs"] }
-        },
-        "then": {
-          "properties": {
-            "prs": { "minItems": 2 }
+        "allOf": [
+          {
+            "if": {
+              "not": {
+                "anyOf": [{ "required": ["external_prs"] }, { "required": ["external_pr"] }]
+              }
+            },
+            "then": {
+              "properties": {
+                "prs": { "minItems": 2 }
+              }
+            }
+          },
+          {
+            "if": { "required": ["external_pr"] },
+            "then": {
+              "required": ["blocks_readiness"],
+              "not": { "required": ["external_prs"] }
+            }
           }
-        },
+        ],
         "properties": {
           "prs": {
             "type": "array",
@@ -626,10 +639,33 @@
             "items": {
               "type": "integer"
             },
-            "description": "audited PRs in the relationship; at least two unless external_prs names the other side"
+            "description": "audited PRs in the relationship; at least two unless external_prs or external_pr names the other side"
           },
           "external_prs": {
             "$ref": "#/$defs/external_prs"
+          },
+          "external_pr": {
+            "type": "object",
+            "description": "a PR in any repository, outside the frozen set and not bound by the collector, that the audited PR(s) depend on, named by owner/repo#n plus head. It is reported as a dependency and a residual Unknown (U-XPR-EXT-*), never as an audited subject or a cross_pr_evidence_pack relationship.",
+            "additionalProperties": false,
+            "required": ["repository", "number", "head_sha"],
+            "properties": {
+              "repository": {
+                "type": "string",
+                "pattern": "^[^/\\s]+/[^/\\s]+$"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "head_sha": {
+                "$ref": "#/$defs/sha"
+              }
+            }
+          },
+          "blocks_readiness": {
+            "type": "boolean",
+            "description": "with external_pr: true when the audited PR cannot be merge-ready until the external PR's state is known"
           },
           "relationship": {
             "enum": [

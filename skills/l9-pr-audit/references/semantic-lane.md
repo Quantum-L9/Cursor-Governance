@@ -129,6 +129,7 @@ link.
 | Field | Rule |
 |---|---|
 | `domain_dispositions` | Your adjudication of each audit domain over all of your PRs: `PASS`, `FAIL`, `NOT_APPLICABLE` or `UNKNOWN`, with a `basis` and evidence (required unless `UNKNOWN`; a `PASS` needs a CONFIRMED record). A domain no finding touches takes its status from these. It is `PASS`/`NOT_APPLICABLE` only when every frozen PR is covered by such a disposition; any `UNKNOWN`, or a PR no disposition covers, keeps it `UNKNOWN`, and `UNKNOWN` is never promoted. A finding in a domain always makes it `FAIL`; a `FAIL` disposition without one is refused. Omitting a domain leaves it `UNKNOWN` (`CHANGE_DISCIPLINE` excepted: the per-file scope dispositions assess it). |
+| `cross_pr` with `external_pr` | A dependency of your PR(s) on a PR in any repository that is neither audited nor bound in `frozen-pr-set.json` `external_prs`: `external_pr` (`repository`, `number`, `head_sha`) plus a stated `blocks_readiness`. It is reported as a dependency and a residual Unknown (`U-XPR-EXT-*`); it never becomes an audited subject or a `cross_pr_evidence_pack` relationship, and with `blocks_readiness: true` it withholds READY. A same-repository PR the collector bound goes in `external_prs` instead; an item may not carry both. |
 | `unknowns` | `what`, `blocks` (the conclusion it leaves open), `evidence_needed`, optional `prs`, `external_prs` and `blocks_readiness`. |
 
 The parent's `judgment.json` `unknowns` items have the same shape, with `blocks_readiness`

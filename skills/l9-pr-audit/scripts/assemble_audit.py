@@ -1002,6 +1002,40 @@ def assemble(run: Path) -> dict[str, Any]:
             u["evidence_needed"],
             external=bind_external(f"judgment unknown {i}", affected, u.get("external_prs") or []),
         )
+    # Lane cross_pr items naming external_pr: a dependency on a PR in any repository that is
+    # neither audited nor bound by the collector (owner/repo#n plus head). It is reported as a
+    # dependency and a residual Unknown on the audited PR(s): never a second audited subject,
+    # never a cross_pr_evidence_pack relationship. Whether it blocks readiness is the lane's
+    # stated judgment; it does not block convergence, because the audit of the frozen set is
+    # complete while the external PR's state stays an Unknown.
+    ext_blocked: dict[int, list[str]] = defaultdict(list)
+    for lane in lanes:
+        for i, r in enumerate(lane["cross_pr"], 1):
+            ext = r.get("external_pr")
+            if not ext:
+                continue
+            stray = sorted(set(r["prs"]) - set(snaps))
+            if stray:
+                raise InputError(
+                    f"lane {lane['lane']} cross_pr item {i} names PRs {stray} outside the frozen set; "
+                    "the PR that is not audited goes in external_pr"
+                )
+            ref = f"{ext['repository']}#{ext['number']}@{ext['head_sha'][:12]}"
+            uid = unknown(
+                f"U-XPR-EXT-{lane['lane']}-{i}",
+                f"Dependency ({r['relationship']}) of PR(s) {sorted(r['prs'])} on external PR {ref}, "
+                f"outside the audited set: {r['evidence']} Consequence: {r['consequence']}",
+                sorted(r["prs"]),
+                f"state of external dependency {ext['repository']}#{ext['number']}",
+                r["blocks_readiness"],
+                f"Observe {ext['repository']}#{ext['number']} at head {ext['head_sha']} and record "
+                "its merge state, or audit it in its own run.",
+                "HUMAN",
+                convergence=False,
+            )
+            if r["blocks_readiness"]:
+                for n in r["prs"]:
+                    ext_blocked[n].append(f"external dependency {ref} unresolved ({uid})")
 
     # ---- verdicts
     verdicts, ready_prs = [], []
@@ -1009,7 +1043,7 @@ def assemble(run: Path) -> dict[str, Any]:
         lp = lane_pr[n]
         mine = [f for f in findings if n in f["affected_prs"]]
         blockers = sorted(f["finding_id"] for f in mine if f["merge_blocking"])
-        unmet = [k for k, ok in ready_pre[n].items() if not ok]
+        unmet = [k for k, ok in ready_pre[n].items() if not ok] + ext_blocked[n]
         vids = val_ids_by_pr[n]
         mandatory = [v for v in vids if "mandatory_validation" in ev[v]["properties_discriminated"]]
         mandatory += [
@@ -1164,6 +1198,8 @@ def assemble(run: Path) -> dict[str, Any]:
             )
     for lane in lanes:
         for i, r in enumerate(lane["cross_pr"], 1):
+            if r.get("external_pr"):  # a residual Unknown (U-XPR-EXT-*), never a relationship
+                continue
             eid = add(
                 evidence(
                     f"E-XPR-{lane['lane']}-{i}",

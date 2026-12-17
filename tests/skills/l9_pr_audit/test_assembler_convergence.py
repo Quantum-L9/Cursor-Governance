@@ -3,8 +3,8 @@
 Before this lane a lane had no way to state a domain disposition, so every domain no finding
 touched stayed UNKNOWN and no audit could be COMPLETE or CONVERGED (defect 1). Defects 4 and 5:
 an undeclared judgment `unknowns` item shape, and an unstated empty `merge_order` for one PR.
-Defects 2 and 3 (evidence projection, out-of-set PRs) are delivered by PR #2172, which this
-work is stacked on, and are tested there.
+Defect 3 (a dependency on a PR in another repository, owner/repo#n plus head) is tested here;
+defect 2 and same-repository out-of-set PRs are delivered and tested by #2172 (stacked on).
 
 Offline and synthetic. The run-directory helpers come from the sibling pipeline suite, which
 is loaded by path (the repository runs pytest with --import-mode=importlib).
@@ -49,6 +49,7 @@ DOMAINS = [
     "TESTING_VALIDATION",
 ]
 NOT_APPLICABLE_DOMAINS = {"CROSS_PR", "ROUTING_INTEGRATION", "SCHEMA_CONFIGURATION"}
+EXTERNAL = {"repository": "Quantum-L9/other", "number": 7, "head_sha": "d" * 40}
 
 
 def disposition(domain: str, status: str | None = None) -> dict:
@@ -324,6 +325,70 @@ def test_domain_needs_a_disposition_for_every_frozen_pr(run_dir: Path) -> None:
     (run_dir / "lanes" / "one.json").write_text(json.dumps(first))
     (run_dir / "lanes" / "two.json").write_text(json.dumps(second))
     assert domain_rows(assembled(run_dir))["SECURITY"] == "UNKNOWN"
+
+
+# ---- (3) external cross-PR dependency of a single-PR audit ------------------------------
+
+
+def external_item(**extra: object) -> dict:
+    return {
+        "prs": [1],
+        "external_pr": dict(EXTERNAL),
+        "relationship": "ORDERED_DEPENDENCY",
+        "evidence": "a() calls an API Quantum-L9/other#7 adds.",
+        "consequence": "Quantum-L9/other#7 merges first.",
+        **extra,
+    }
+
+
+def test_single_pr_records_an_external_cross_pr_dependency(single_run: Path) -> None:
+    edit_lane(single_run, cross_pr=[external_item(blocks_readiness=True)])
+    audit = finalize(single_run)
+    assert [b["pr_number"] for b in audit["pr_bindings"]] == [1]
+    cross = audit["cross_pr_evidence_pack"]
+    assert cross["status"] == "NOT_APPLICABLE"
+    assert cross["relationships"] == [] and cross["merge_order"] == []
+    dep = next(u for u in audit["residual_unknowns"] if u["unknown_id"].startswith("U-XPR-EXT-"))
+    assert "Quantum-L9/other#7" in dep["description"] and dep["affected_prs"] == [1]
+    assert dep["blocks_readiness"] is True
+    verdict = audit["per_pr_verdicts"][0]
+    assert verdict["merge_readiness"] != "READY"
+    assert dep["unknown_id"] in verdict["blocking_unknown_ids"]
+    assert audit["combined_merge_readiness"] != "READY"
+
+
+def test_non_blocking_external_dependency_keeps_readiness(single_run: Path) -> None:
+    edit_lane(single_run, cross_pr=[external_item(blocks_readiness=False)])
+    audit = finalize(single_run)
+    assert any(u["unknown_id"].startswith("U-XPR-EXT-") for u in audit["residual_unknowns"])
+    assert audit["per_pr_verdicts"][0]["merge_readiness"] in {
+        "READY",
+        "READY_WITH_NON_BLOCKING_NOTES",
+    }
+
+
+def test_external_cross_pr_requires_blocks_readiness(single_run: Path) -> None:
+    edit_lane(single_run, cross_pr=[external_item()])
+    msg = refused(single_run)
+    assert "lane-findings.schema.json" in msg and "blocks_readiness" in msg
+
+
+def test_single_pr_cross_pr_without_external_pr_fails_the_schema(single_run: Path) -> None:
+    item = external_item(blocks_readiness=True)
+    del item["external_pr"]
+    edit_lane(single_run, cross_pr=[item])
+    assert "lane-findings.schema.json" in refused(single_run)
+
+
+def test_cross_pr_naming_an_unaudited_pr_is_refused(single_run: Path) -> None:
+    item = {
+        "prs": [1, 9],
+        "relationship": "ORDERED_DEPENDENCY",
+        "evidence": "depends on #9",
+        "consequence": "#9 first",
+    }
+    edit_lane(single_run, cross_pr=[item])
+    assert "not in the frozen set" in refused(single_run)
 
 
 # ---- (4) judgment unknowns item shape ---------------------------------------------------
