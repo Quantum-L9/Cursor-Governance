@@ -395,13 +395,11 @@ def main() -> int:
         summary=f"ops/autonomy/ci_triage.py _gh_text calls `gh api <logs>` without "
         f"--allow-escape-sequences; gh 2.106.1 refuses log text with escape sequences, so {unk} of "
         f"{len(triage)} failed-job classifications fell to unknown until a lane-local fetch "
-        "adapter added the flag.",
+        "adapter added the flag. Same cause as L1's row L1-C08-ci-triage-log-unreadable "
+        "(CTO answer CU-A4 item 5); routed there, measured here.",
         measure={"count": unk, "of": len(triage)},
         evidence=[ev(lane, "triage-shipped-fetch.json"), ev(lane, "triage.json")],
-        disposition="ROUTED",
-        route=route(
-            "Cursor-Governance", "ci_triage log fetch fails under gh 2.106 escape-sequence refusal"
-        ),
+        disposition="MEASURED",
     )
     add(
         id="L2-D-TRIAGE-NODE20",
@@ -520,29 +518,33 @@ def main() -> int:
         cls="attribution",
         repo="Quantum-L9/multiple-repos",
         summary=f"Of {tc['total']} issue/PR comments by the operator account, {tc['agent_marked']} "
-        f"carry agent markers, {tc['unmarked']} carry none, {tc['merge_line']} are "
-        "merge-authorization lines: agents post as the operator, so the account does not measure "
-        "Founder interventions.",
+        f"({100 * tc['agent_marked'] / tc['total']:.1f}%) carry agent markers, {tc['unmarked']} "
+        f"carry none, {tc['merge_line']} are merge-authorization lines: agents post as the "
+        "operator, so the account does not measure Founder interventions.",
         measure={"count": tc["total"], **tc},
         avoidable=None,
         capability_or_ruling=None,
         evidence=[ev(lane, "comment-census.json")],
         disposition="MEASURED",
     )
-    add(
-        id="L2-F-SESSIONS",
-        kind="founder_intervention",
-        cls="UNKNOWN",
-        repo="Quantum-L9/UNKNOWN",
-        summary="Source (a), the CTO's session dump, not yet received; session-level interventions "
-        "(tool-prompt approvals, L-1 re-pastes, cto-grants, credential setup) are UNKNOWN.",
-        measure={"count": "UNKNOWN"},
-        avoidable=None,
-        capability_or_ruling=None,
-        evidence=[ev(lane, "brief.json")],
-        disposition="PARKED",
-        parked_reason="awaiting CTO ASSIGN with session dump (brief TASK 4a)",
-    )
+    sessions = json.loads((evd / "session-census.json").read_text())
+    for s in sessions["rows"]:
+        add(
+            id=f"L2-F-S-{s['session']}",
+            kind="founder_intervention",
+            cls=s["class"],
+            repo="Quantum-L9/UNKNOWN",
+            summary=f"{s['title']} ({s['bucket']}): {s['needs_action']}",
+            source="a",
+            ref=f"session {s['session']}",
+            at=s["created"],
+            avoidable=s["avoidable"],
+            capability_or_ruling=s["capability_or_ruling"],
+            reason=s["reason"],
+            evidence=[ev(lane, "session-census.json", f"/rows/{s['session']}")],
+            disposition="MEASURED",
+            unknowns=["partial: first 100 sessions", "operator time"],
+        )
     with (lane / "findings.jsonl").open("w") as fh:
         for r in rows:
             r = to_schema(r)
@@ -716,7 +718,7 @@ def write_report(
     L.append(
         "Ranked by count × avoidability. Sources: (b) committed decisions files, (c) "
         "operator-account comments; "
-        "(a) session dump PARKED (`L2-F-SESSIONS`).\n"
+        "(a) the CTO's session dump (CU-A4; partial: first 100 sessions; rows `L2-F-S-*`).\n"
     )
     L.append("| row | class | avoidable | capability or ruling | ref |\n|---|---|---|---|---|")
     for r in sorted(fi, key=lambda r: (not r["avoidable"], r["id"])):
@@ -748,7 +750,10 @@ def write_report(
         "`L2-U-Cursor-Governance` PARKED."
     )
     L.append("- Command-center repository: not identifiable.")
-    L.append("- Session-level Founder interventions: awaiting the CTO's session dump.")
+    L.append(
+        "- Session-level Founder interventions: partial, first 100 sessions only; operator "
+        "time per intervention UNKNOWN."
+    )
     L.append("\n## Validation\n")
     L.append(
         "Ledger: `tests/campaigns/cu_harvest_12_17/L2/findings.jsonl`; evidence under "

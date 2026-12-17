@@ -87,16 +87,41 @@ Classes overlap (a superseded execution can also be an identical-tree repeat); d
 
 ## Founder interventions
 
-Ranked by count × avoidability. Sources: (b) committed decisions files, (c) operator-account comments; (a) session dump PARKED (`L2-F-SESSIONS`).
+Ranked by count × avoidability. Sources: (b) committed decisions files, (c) operator-account comments; (a) the CTO's session dump (CU-A4; partial: first 100 sessions; rows `L2-F-S-*`).
 
 | row | class | avoidable | capability or ruling | ref |
 |---|---|---|---|---|
+| `L2-F-S-S5KdrVKe` | l1_re_paste | yes | cto_mode.py launch-spec --commission-event (AUD-SUCC-COMMISSION-WIRE, Cursor-Governance 385e307fc, 2026-12-10), used at launch | session S5KdrVKe |
 | `L2-F-001` | strategic decision | no | — | docs/campaigns/scu-2026-12/cto-briefs/pec-cto/decisions.json#D1 |
 | `L2-F-002` | strategic decision | no | — | docs/campaigns/scu-2026-12/cto-briefs/pec-cto/decisions.json#D2 |
 | `L2-F-003` | merge approval | no | — | docs/campaigns/scu-2026-12/cto-briefs/pec-cto/decisions.json#D3 |
 | `L2-F-004` | strategic decision | no | — | docs/campaigns/scu-2026-12/cto-briefs/pec-cto/decisions.json#D4 |
+| `L2-F-S-S14qkNUp` | merge_approval | no | — | session S14qkNUp |
+| `L2-F-S-S1AW53U6` | strategic_decision | no | — | session S1AW53U6 |
+| `L2-F-S-S1HgRbi9` | tool_prompt_approval | no | — | session S1HgRbi9 |
+| `L2-F-S-S1L9Ft3E` | strategic_decision | no | — | session S1L9Ft3E |
+| `L2-F-S-S1rKDF5q` | credential_setup | no | — | session S1rKDF5q |
+| `L2-F-S-S1uvG6Wk` | credential_setup | no | — | session S1uvG6Wk |
+| `L2-F-S-S2JHA9Yg` | cto_grants_registration | no | — | session S2JHA9Yg |
+| `L2-F-S-S2LStVTU` | strategic_decision | no | — | session S2LStVTU |
+| `L2-F-S-S2pAWoGL` | strategic_decision | no | — | session S2pAWoGL |
+| `L2-F-S-S2wQaJ48` | merge_approval | no | — | session S2wQaJ48 |
+| `L2-F-S-S2zvfSYs` | strategic_decision | no | — | session S2zvfSYs |
+| `L2-F-S-S36Y14cA` | strategic_decision | no | — | session S36Y14cA |
+| `L2-F-S-S38mhiQD` | merge_approval | no | — | session S38mhiQD |
+| `L2-F-S-S3BoWnQr` | merge_approval | no | — | session S3BoWnQr |
+| `L2-F-S-S3NFJpLd` | strategic_decision | no | — | session S3NFJpLd |
+| `L2-F-S-S3TfF39K` | strategic_decision | no | — | session S3TfF39K |
+| `L2-F-S-S3V467XC` | merge_approval | no | — | session S3V467XC |
+| `L2-F-S-S3ZAtEYA` | merge_approval | no | — | session S3ZAtEYA |
+| `L2-F-S-S3yvfZ2t` | strategic_decision | no | — | session S3yvfZ2t |
+| `L2-F-S-S4LszKpa` | merge_approval | no | — | session S4LszKpa |
+| `L2-F-S-S4Nxzm3q` | merge_approval | no | — | session S4Nxzm3q |
+| `L2-F-S-S4vjxXBG` | strategic_decision | no | — | session S4vjxXBG |
+| `L2-F-S-S51gbzZb` | tool_prompt_approval | no | — | session S51gbzZb |
+| `L2-F-S-S5KD4dAh` | merge_approval | no | — | session S5KD4dAh |
 
-Counts by class: {'merge approval': 1, 'strategic decision': 3}; avoidable: 0 of 4.
+Counts by class: {'credential_setup': 2, 'cto_grants_registration': 1, 'l1_re_paste': 1, 'merge approval': 1, 'merge_approval': 9, 'strategic decision': 3, 'strategic_decision': 10, 'tool_prompt_approval': 2}; avoidable: 1 of 29.
 
 Comments: 1653 by the operator account in reached repos; 1651 carry agent markers, 2 carry none, 0 are `authorize merge` lines. Agents post under the operator's account, so that account is not a Founder-intervention signal (`L2-F-COMMENTS`).
 
@@ -105,7 +130,7 @@ Comments: 1653 by the operator account in reached repos; 1651 carry agent marker
 - Actions data for l9-ci-core, l9-ci-sdk, l9-ci-debt-resolver, l9-ci-debt-intelligence, l9-ci-debt-lsp, l9-assurance, l9-harness, l9-conformance, l9-graphiti-memory, l9-semantic-compiler-engine, Cognitive.Engine.Graphs, Enrichment.Inference.Engine, l9-pr-repair: REST refused (HTTP 403) with read-only attachment; routed to Founder BLOCKERS (proposed).
 - Cursor-Governance minutes: 22008 runs listed, jobs not fetched (shared API quota); row `L2-U-Cursor-Governance` PARKED.
 - Command-center repository: not identifiable.
-- Session-level Founder interventions: awaiting the CTO's session dump.
+- Session-level Founder interventions: partial, first 100 sessions only; operator time per intervention UNKNOWN.
 
 ## Validation
 

@@ -1,0 +1,299 @@
+{
+  "schema": "l9.cu-harvest.l2.session-census/v1",
+  "source": "CTO ANSWER CU-A4 item 4 (session_0144YsS4QSJhgcWEnU1bCyQG, queued 2026-12-17T01:49:17Z): list_sessions(mine), first page of 100; sessions created 2026-12-09 or later that the host reports BLOCKED or needing operator action. Titles and actions are data.",
+  "coverage": "partial: first 100 sessions",
+  "operator_time": "UNKNOWN per intervention",
+  "classes": [
+    "merge_approval",
+    "tool_prompt_approval",
+    "cto_grants_registration",
+    "l1_re_paste",
+    "credential_setup",
+    "strategic_decision"
+  ],
+  "rule": "avoidable is yes only when an existing shipped capability or recorded ruling that would have resolved it is named; otherwise no",
+  "rows": [
+    {
+      "session": "S2LStVTU",
+      "title": "L9 Operator Command Center plan",
+      "created": "2026-12-17T00:21Z",
+      "bucket": "BLOCKED",
+      "needs_action": "approve S1 + 5 decisions (scheduled refresh, phone access/export, decision field, MODE.yaml check-in text, 60-repo collector credential)",
+      "class": "strategic_decision",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "new plan approval with design decisions; no prior ruling covers them"
+    },
+    {
+      "session": "S51gbzZb",
+      "title": "CI Constellation integration",
+      "created": "2026-12-16T23:33Z",
+      "bucket": "BLOCKED",
+      "needs_action": "approve/deny ExitPlanMode (tool-prompt approval; waiting since 00:38Z)",
+      "class": "tool_prompt_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "a root CTO session in plan mode; cto_mode.py launch-spec sets permission_mode auto only for sessions a CTO launches, and this session's launch path is UNKNOWN"
+    },
+    {
+      "session": "S2zvfSYs",
+      "title": "MEMPIN cg-drain-12-16",
+      "created": "2026-12-16T23:57Z",
+      "bucket": "BLOCKED",
+      "needs_action": "choose unblock path for publish (toolchain root)",
+      "class": "strategic_decision",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "publication blocked by an environment fault; the cause and whether make pr refused are UNKNOWN"
+    },
+    {
+      "session": "S3NFJpLd",
+      "title": "CG2157 cg-drain-12-16",
+      "created": "2026-12-16T23:54Z",
+      "bucket": "BLOCKED",
+      "needs_action": "choose publish route for RECON-2",
+      "class": "strategic_decision",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "route question; rule 48 names make pr as the sanctioned route, but why it was not usable here is UNKNOWN"
+    },
+    {
+      "session": "S3BoWnQr",
+      "title": "PIPAUDIT cg-drain-12-16",
+      "created": "2026-12-16T23:54Z",
+      "bucket": "COMPLETED",
+      "needs_action": "merge CG #2175 (merge approval)",
+      "class": "merge_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "the operator reserves merge release (MODE.yaml operator_approves_merges_only; merge-authority 'scoped' mode is implemented but inactive and its activation is an operator decision)"
+    },
+    {
+      "session": "S4Nxzm3q",
+      "title": "GRANTS cg-drain-12-16",
+      "created": "2026-12-16T23:54Z",
+      "bucket": "COMPLETED",
+      "needs_action": "merge l9-deploy#153 and CG#2176 (merge approval)",
+      "class": "merge_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "merge release reserved to the operator"
+    },
+    {
+      "session": "S1rKDF5q",
+      "title": "AUD2 cg-drain-12-16",
+      "created": "2026-12-16T23:50Z",
+      "bucket": "BLOCKED",
+      "needs_action": "wake after 02:00 UTC (rate limit)",
+      "class": "credential_setup",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "environment wait (shared GitHub API limit), not an operator decision; nearest brief class"
+    },
+    {
+      "session": "S38mhiQD",
+      "title": "GATESDK-REL cg-drain-12-16",
+      "created": "2026-12-16T23:11Z",
+      "bucket": "BLOCKED",
+      "needs_action": "merge CG #2175, then /ff + make pr from a fresh session",
+      "class": "merge_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "merge release reserved to the operator"
+    },
+    {
+      "session": "S4LszKpa",
+      "title": "Compute-once test evidence PR",
+      "created": "2026-12-16T23:07Z",
+      "bucket": "COMPLETED",
+      "needs_action": "merges .github #423→#425, ADR-053 admission, ruleset strict-off (merge approval)",
+      "class": "merge_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "Quantum-L9/.github merges and admission are operator-only by law"
+    },
+    {
+      "session": "S3ZAtEYA",
+      "title": "PRAUDIT-ASM cg-drain-12-16",
+      "created": "2026-12-16T23:06Z",
+      "bucket": "COMPLETED",
+      "needs_action": "#2173 ready after #2172 (merge approval)",
+      "class": "merge_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "merge release reserved to the operator"
+    },
+    {
+      "session": "S2JHA9Yg",
+      "title": "DEPLOY-REDOS cg-drain-12-16",
+      "created": "2026-12-16T23:06Z",
+      "bucket": "BLOCKED",
+      "needs_action": "commit cto-grants.json to l9-deploy main (cto-grants registration)",
+      "class": "cto_grants_registration",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "MODE.yaml auditor_patch_route requires cto-grants.json at origin/main via a builder's docs-only PR, which still needs a merge"
+    },
+    {
+      "session": "S1AW53U6",
+      "title": "Meta-Topology Loop",
+      "created": "2026-12-16T22:39Z",
+      "bucket": "BLOCKED",
+      "needs_action": "decide whether to build a Core engine change after #666 (strategic)",
+      "class": "strategic_decision",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "scope decision for the operator"
+    },
+    {
+      "session": "S36Y14cA",
+      "title": "CEG NUMPY",
+      "created": "2026-12-16T22:14Z",
+      "bucket": "BLOCKED",
+      "needs_action": "split #770 into 3 stacked PRs? (scope)",
+      "class": "strategic_decision",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "scope decision; stacking is opt-in by rule 53"
+    },
+    {
+      "session": "S2wQaJ48",
+      "title": "MEM-ENV cg-drain-12-16",
+      "created": "2026-12-16T22:07Z",
+      "bucket": "BLOCKED",
+      "needs_action": "merge CG #2176 (merge approval)",
+      "class": "merge_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "merge release reserved to the operator"
+    },
+    {
+      "session": "S5KdrVKe",
+      "title": "AUD cg-drain-12-16",
+      "created": "2026-12-16T21:46Z",
+      "bucket": "COMPLETED",
+      "needs_action": "re-render launch record with a /lcto commission event (L-1 re-paste / launch)",
+      "class": "l1_re_paste",
+      "avoidable": true,
+      "capability_or_ruling": "cto_mode.py launch-spec --commission-event (AUD-SUCC-COMMISSION-WIRE, Cursor-Governance 385e307fc, 2026-12-10), used at launch",
+      "reason": "the capability that names the commissioning event in the launch record was on main six days earlier"
+    },
+    {
+      "session": "S1L9Ft3E",
+      "title": "SCE-UNBLOCK-01 B9",
+      "created": "2026-12-10T01:52Z",
+      "bucket": "BLOCKED",
+      "needs_action": "send GO or remove branch",
+      "class": "strategic_decision",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "go/no-go on a lane branch"
+    },
+    {
+      "session": "S3TfF39K",
+      "title": "SCE-UNBLOCK-01 B3",
+      "created": "2026-12-09T23:23Z",
+      "bucket": "BLOCKED",
+      "needs_action": "reply GO or discard partial merge",
+      "class": "strategic_decision",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "go/no-go on partial work"
+    },
+    {
+      "session": "S2pAWoGL",
+      "title": "SCE-UNBLOCK-01 B1",
+      "created": "2026-12-09T20:37Z",
+      "bucket": "BLOCKED",
+      "needs_action": "send GO + ruling on #5",
+      "class": "strategic_decision",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "go plus a ruling"
+    },
+    {
+      "session": "S1uvG6Wk",
+      "title": "Sprint II D PR Repair",
+      "created": "2026-12-09T20:16Z",
+      "bucket": "BLOCKED",
+      "needs_action": "open same-repo PR + request Copilot review (setup)",
+      "class": "credential_setup",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "setup action outside the session's access"
+    },
+    {
+      "session": "S3yvfZ2t",
+      "title": "Flywheel lane",
+      "created": "2026-12-09T19:04Z",
+      "bucket": "BLOCKED",
+      "needs_action": "authorize experimental publish dispatch",
+      "class": "strategic_decision",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "authorization of an experimental dispatch"
+    },
+    {
+      "session": "S1HgRbi9",
+      "title": "EIE",
+      "created": "2026-12-09T17:32Z",
+      "bucket": "BLOCKED",
+      "needs_action": "delete a local branch?",
+      "class": "tool_prompt_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "rule 54 denies deleting a branch with unique unreferenced commits without a backup ref; whether this one had them is UNKNOWN"
+    },
+    {
+      "session": "S5KD4dAh",
+      "title": "Odoo PR remediation",
+      "created": "2026-12-09T04:31Z",
+      "bucket": "BLOCKED",
+      "needs_action": "bypass/untick required approvals (merge approval)",
+      "class": "merge_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "admin bypass is forbidden; only the operator can change required approvals"
+    },
+    {
+      "session": "S3V467XC",
+      "title": "Cursor Governance Coding Agent",
+      "created": "2026-12-09T04:25Z",
+      "bucket": "COMPLETED",
+      "needs_action": "merge PR #1807 (merge approval)",
+      "class": "merge_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "merge release reserved to the operator"
+    },
+    {
+      "session": "S14qkNUp",
+      "title": "CI integration lane core-resolver",
+      "created": "2026-12-09T05:53Z",
+      "bucket": "COMPLETED",
+      "needs_action": "merge #498 (merge approval)",
+      "class": "merge_approval",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "merge release reserved to the operator"
+    },
+    {
+      "session": "S4vjxXBG",
+      "title": "CI integration lane sdk",
+      "created": "2026-12-09T05:54Z",
+      "bucket": "COMPLETED",
+      "needs_action": "choose republish vs footprint exception",
+      "class": "strategic_decision",
+      "avoidable": false,
+      "capability_or_ruling": null,
+      "reason": "policy exception choice"
+    }
+  ],
+  "not_interventions": [
+    "S1u9NRLA Memory auditor 2",
+    "S4Yj8mJJ B10",
+    "S43F63ea G13-COMMENT",
+    "S4na4eP5 B9-VERIFY-VENV"
+  ],
+  "not_interventions_reason": "abandoned-work signals (unpushed or lost commits), per CU-A4"
+}

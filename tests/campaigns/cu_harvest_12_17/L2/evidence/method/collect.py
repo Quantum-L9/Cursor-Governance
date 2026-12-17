@@ -8,6 +8,7 @@ Usage: collect.py <out_dir> <T0 iso> <repo> [<repo> ...]
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -21,6 +22,13 @@ WINDOW_START = datetime(2026, 12, 3, tzinfo=UTC)
 
 _LAST_CALL = [0.0]
 RATE_LIMITED = [False]
+# CTO answer CU-A4: a total REST-call budget (L2_CALL_BUDGET); 0 means unlimited.
+BUDGET = [int(os.environ.get("L2_CALL_BUDGET", "0"))]
+CALLS = [0]
+
+
+def budget_left() -> bool:
+    return BUDGET[0] == 0 or CALLS[0] < BUDGET[0]
 
 
 def gh(path: str, retries: int = 1) -> object:
@@ -30,6 +38,9 @@ def gh(path: str, retries: int = 1) -> object:
     """
     if RATE_LIMITED[0]:
         return {"__error__": "rate-limited (stopped)"}
+    if not budget_left():
+        return {"__error__": "call budget exhausted (CU-A4)"}
+    CALLS[0] += 1
     wait = 1.0 - (time.monotonic() - _LAST_CALL[0])
     if wait > 0:
         time.sleep(wait)
@@ -146,6 +157,16 @@ def run_jobs(repo: str, run_id: int) -> list[dict] | dict:
 
 
 def tree_of(repo: str, sha: str) -> str | None:
+    local = os.environ.get("L2_LOCAL_CLONE")
+    if local:
+        proc = subprocess.run(
+            ["git", "-C", local, "rev-parse", "--verify", "--quiet", f"{sha}^{{tree}}"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
     data = gh(f"repos/{OWNER}/{repo}/git/commits/{sha}")
     if isinstance(data, dict) and "tree" in data:
         return data["tree"]["sha"]
@@ -195,21 +216,50 @@ def main() -> int:
         print(repo, "runs", len(runs), flush=True)
         jobs_path = d / "jobs.json"
         jobs: dict[str, object] = json.loads(jobs_path.read_text()) if jobs_path.exists() else {}
-        # CU-D4 cap: "<repo>:orgci" fetches jobs only for Organization CI (Core) runs.
-        scope = [r for r in runs if cap != "orgci" or r["name"] == "Organization CI (Core)"]
+        # CU-A4 cap: "<repo>:capped" fetches jobs only for Organization CI (Core) runs, then
+        # pull_request runs, each newest first, until the call budget less the tree reserve.
+        if cap == "capped":
+            org = [r for r in runs if r["name"] == "Organization CI (Core)"]
+            prs = [r for r in runs if r["event"] == "pull_request" and r not in org]
+            scope = sorted(org, key=lambda r: r["created_at"], reverse=True) + sorted(
+                prs, key=lambda r: r["created_at"], reverse=True
+            )
+        else:
+            scope = runs
+        reserve = int(os.environ.get("L2_TREE_RESERVE", "0"))
         todo = [
             r["id"]
             for r in scope
             if str(r["id"]) not in jobs or isinstance(jobs[str(r["id"])], dict)
         ]
-        with ThreadPoolExecutor(1) as ex:
-            for n, (rid, res) in enumerate(zip(todo, ex.map(lambda i: run_jobs(repo, i), todo)), 1):
-                jobs[str(rid)] = res
-                if n % 200 == 0:
-                    jobs_path.write_text(json.dumps(jobs))
-                    print(repo, "jobs checkpoint", n, "of", len(todo), flush=True)
+        fetched = 0
+        for rid in todo:
+            if BUDGET[0] and CALLS[0] >= BUDGET[0] - reserve:
+                break
+            res = run_jobs(repo, rid)
+            if isinstance(res, dict):
+                break
+            jobs[str(rid)] = res
+            fetched += 1
+            if fetched % 50 == 0:
+                jobs_path.write_text(json.dumps(jobs))
+                print(repo, "jobs checkpoint", fetched, "calls", CALLS[0], flush=True)
         jobs_path.write_text(json.dumps(jobs))
-        print(repo, "jobs fetched", len(todo), flush=True)
+        print(repo, "jobs fetched", fetched, "calls", CALLS[0], flush=True)
+        scope = [r for r in scope if isinstance(jobs.get(str(r["id"])), list)]
+        (d / "coverage.json").write_text(
+            json.dumps(
+                {
+                    "cap": cap or "none",
+                    "runs_listed": len(runs),
+                    "runs_with_jobs": len(scope),
+                    "calls_this_process": CALLS[0],
+                    "budget": BUDGET[0],
+                    "rate_limited": RATE_LIMITED[0],
+                },
+                indent=1,
+            )
+        )
         trees_path = d / "trees.json"
         trees: dict[str, str | None] = (
             json.loads(trees_path.read_text()) if trees_path.exists() else {}
@@ -221,7 +271,10 @@ def main() -> int:
         trees_path.write_text(json.dumps(trees))
         print(repo, "trees", len(trees), flush=True)
         art_path = d / "phase_artifacts.json"
-        if not art_path.exists():
+        if cap == "capped":
+            # CU-A4 budget: phase-duration artifacts not listed (recorded UNKNOWN in the ledger).
+            art_path.write_text("[]")
+        elif not art_path.exists():
             art_path.write_text(json.dumps(phase_artifacts(repo)))
         print(repo, "done", flush=True)
     return 0
