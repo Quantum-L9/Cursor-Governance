@@ -1,0 +1,9 @@
+# excerpt of job log Cursor-Governance-2132-152022388396; full log sha256 48302584d2aede7a2352d2abe8d56a5526e6a865b25b02339c92e5b177e451c1, 12817 bytes
+78:2026-12-14T21:08:04.3033880Z   NOT_RUN_RECORD: /home/runner/work/_temp/memory-cross-repo-not-run.json
+80:2026-12-14T21:08:04.3357442Z ##[error]NOT_RUN: Dependabot run lacks GH_TOKEN. Exact-head memory lifecycle proof did NOT run: Dependabot-triggered pull_request runs read only the Dependabot secret store, and GH_TOKEN is not in it, so the private memory source cannot be cloned. This is not a proof and the job fails. Authority: ruling Q-1333-NEUTRAL (master CTO, 2026-12-02): fail closed; NOT RUN is never PASS. Owner: the repository owner of Quantum-L9/Cursor-Governance. Removal trigger: the repository owner provisions GH_TOKEN with read access to Quantum-L9/l9-graphiti-memory as a Dependabot secret of Quantum-L9/Cursor-Governance.
+81:2026-12-14T21:08:04.3369441Z ##[error]Process completed with exit code 1.
+84:2026-12-14T21:08:04.3539440Z # The declared Dependabot NOT_RUN ran no proof step and has already
+90:2026-12-14T21:08:04.3542395Z if [ "${PROOF_GATE}" = "not_run" ] || [ -f "${NOT_RUN_RECORD}" ]; then
+91:2026-12-14T21:08:04.3543072Z   echo "memory lifecycle proof NOT_RUN for ${CURSOR_SHA}; job failed at the credential gate; no proof record"
+133:2026-12-14T21:08:04.3598816Z   NOT_RUN_RECORD: /home/runner/work/_temp/memory-cross-repo-not-run.json
+135:2026-12-14T21:08:04.3662672Z memory lifecycle proof NOT_RUN for a86e1487aab15896c7f919762c1845c0501a4b3a; job failed at the credential gate; no proof record

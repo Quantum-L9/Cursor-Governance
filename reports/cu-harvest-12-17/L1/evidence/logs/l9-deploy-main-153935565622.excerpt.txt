@@ -1,0 +1,3 @@
+# excerpt of job log l9-deploy-main-153935565622; full log sha256 bf875777471ef62bbe03bf689ca282bc45158d18f4cca9da58c92d5bc56cafd9, 39241 bytes
+408:2026-12-17T00:38:11.8550454Z   "error": "deployment profile declares runtime.user non_root but the image runs as the named user 'gate', whose uid cannot be verified; declare USER <uid>",
+412:2026-12-17T00:38:11.9092629Z ##[error]Process completed with exit code 3.
