@@ -1,0 +1,13 @@
+{
+  "schema": "l9.cto-grants/v1",
+  "campaign": "CU-HARVEST-12-17",
+  "grants": [],
+  "auditors": [
+    {
+      "session": "session_0144YsS2qhHgfw5fumJVxRJ7",
+      "cto_session": "session_0144YsS4QSJhgcWEnU1bCyQG",
+      "author": "Claude <noreply@anthropic.com>",
+      "brief_sha256": "8c537d5bbd85552feb958d63d3a9567da13dec06bfe487969d5e3b02fb25c8fd"
+    }
+  ]
+}
