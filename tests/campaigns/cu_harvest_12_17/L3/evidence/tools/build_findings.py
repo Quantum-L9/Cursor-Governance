@@ -113,7 +113,7 @@ def main() -> int:
                 "source": f"evidence/tags/{p.name}",
                 "count": len(tags),
                 "latest": tags[-1] if tags else None,
-                "latest_assets": "UNKNOWN (REST releases GET refused; tags read over git)",
+                "latest_assets": "UNKNOWN (access: read-only by Founder decision CU7; tags read over git)",
             },
         )
 
@@ -203,7 +203,7 @@ def main() -> int:
         elif executed:
             out.update(
                 category="UNKNOWN",
-                reason=f"EXECUTED by {len(executed)}; remaining eligible consumers' execution is unobservable (REST run GET refused): {', '.join(unknown)}",
+                reason=f"EXECUTED by {len(executed)}; remaining eligible consumers' execution is unobservable (access: read-only by Founder decision CU7): {', '.join(unknown)}",
             )
         elif determinate_gap and not unknown:
             out.update(
@@ -213,7 +213,7 @@ def main() -> int:
         else:
             out.update(
                 category="UNKNOWN",
-                reason=f"declared by {', '.join(sorted(state))}; execution unobservable for {', '.join(unknown)} (REST run GET refused for unattached repositories)",
+                reason=f"declared by {', '.join(sorted(state))}; execution unobservable for {', '.join(unknown)} (access: read-only by Founder decision CU7)",
             )
         return out
 
@@ -451,7 +451,7 @@ def main() -> int:
         elif set(states) <= {"blocked"}:
             cat, reason = (
                 "UNKNOWN",
-                f"bound by {', '.join(sorted({x['consumer'] for x in b}))} but every plan is blocked (producer release unreadable: HTTP 403 or readiness unverifiable)",
+                f"bound by {', '.join(sorted({x['consumer'] for x in b}))} but every plan is blocked (producer release unreadable; access: read-only by Founder decision CU7, or readiness unverifiable)",
             )
         else:
             cat, reason = (
@@ -559,7 +559,12 @@ def main() -> int:
                     "kind": "binding-blocked",
                     "detail": item,
                     "category": "UNKNOWN",
-                    "unknown_reason": f"binding plan blocked: {item['detail']}",
+                    "unknown_reason": (
+                        "access: read-only by Founder decision CU7; "
+                        if "HTTP 403" in (item["detail"] or "")
+                        else ""
+                    )
+                    + f"binding plan blocked: {item['detail']}",
                     "reason": item["detail"],
                     "consumers": {item["consumer"]: "BLOCKED"},
                     "executed_by": [],

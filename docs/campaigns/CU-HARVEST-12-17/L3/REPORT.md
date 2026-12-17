@@ -25,7 +25,7 @@ l9-assurance, l9-harness, l9-conformance, l9-graphiti-memory, l9-semantic-compil
 Cognitive.Engine.Graphs, Enrichment.Inference.Engine and l9-pr-repair), `add_repo` read gives git only.
 The REST gateway refuses releases, Actions runs and PRs for them ("not enabled for this session").
 Those repositories are the largest consumers of Core, so 178 of the 231 workflow-derived consumption
-records are UNKNOWN (`evidence/consumption.json` `.counts`). Per CTO DIRECTIVES CU-D3 and CU-D4, no repository is attached
+records are UNKNOWN (`evidence/consumption.json` `.counts`). Founder decision CU7 (CTO DIRECTIVE CU-D6) keeps them read-only, final; every affected row records "access: read-only by Founder decision CU7". No repository is attached
 with add_repo push, so these repositories stay UNKNOWN. That is the recorded state, not a workaround.
 
 ## Ranked: operational_underutilized
@@ -127,8 +127,8 @@ Paths below are relative to `tests/campaigns/cu_harvest_12_17/L3/` (CTO DIRECTIV
 
 | File | sha256 |
 |---|---|
-| findings.jsonl (tests/campaigns/cu_harvest_12_17/L3) | `cdd3b702861e32ec6d5316ffc6761a49c504a2caafe7b407719b11e5e7bf427f` |
-| evidence/details.jsonl | `2e90d543c5709a53d6fefb1208061af8fc450b5751f54b079d06259bd60bdcd1` |
+| findings.jsonl (tests/campaigns/cu_harvest_12_17/L3) | `7f3275ba405b82c1f78dcfb19ba41c19164c3868a766497fe4280aff3dbe6c15` |
+| evidence/details.jsonl | `31cd393c3f3242952dae504e7f9305cca8e98f1fb09cad3a87c0ee639980be8d` |
 | evidence/inventory.json | `42f13fd3008d39ba0839405011e11bc96648c66880922139623bf36870fcca4c` |
 | evidence/consumption.json | `d9f2ea5823cc70d9091b1249bfcabfcff511d015190b1c33f18171b5ce478cca` |
 | evidence/topology.json | `f008b46e982c600470ef375a64a5cf35310a8f5fa15c07d6c30da9a0a838bc33` |
