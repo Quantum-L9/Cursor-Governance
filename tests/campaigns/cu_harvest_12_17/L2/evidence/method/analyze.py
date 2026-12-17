@@ -363,8 +363,6 @@ def main() -> int:
         rw["low_decision_value_candidates"] = low
         # union of the candidates' run ids: the complete set the LDV row is computed from (CU-R3)
         rw["low_decision_value_run_ids"] = sorted({i for x in low for i in x["run_ids"]})
-        for x in low:  # per-candidate lists stay out of the file (1 MB limit); run_count remains
-            x.pop("run_ids")
         rw["low_decision_value_min"] = round(sum(x["min"] for x in low), 1)
         waste["repos"][repo] = rw
         for k in ("total_wallclock_min",):
