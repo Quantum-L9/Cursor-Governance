@@ -496,3 +496,47 @@ def test_a_domain_disposition_may_cite_a_test_run(run_dir: Path) -> None:
     assert dom["evidence_type"] == "TEST"
     assert dom["tested_revision_sha"] == HEAD[1]
     assert dom["validation_result"] == "PASS"
+
+
+# ---- the census is an index: no claim, obligation or probe per changed symbol
+
+
+def test_no_changed_symbol_claims_or_obligations_are_seeded(run_dir: Path) -> None:
+    machine = json.loads((run_dir / "machine-rows.json").read_text())
+    assert machine["changed_symbol_ledger"]
+    assert not [
+        c for c in machine["claim_validation_matrix"] if c["claim_kind"] == "CHANGED_SYMBOL"
+    ]
+    assert not [o for o in machine["audit_obligation_ledger"] if o["kind"] == "CHANGED_SYMBOL"]
+    for n in (1, 2):
+        ledger = json.loads((run_dir / "ledgers" / f"pr-{n}-ledger.json").read_text())
+        assert not [c for c in ledger["claim_seeds"] if c["claim_kind"] == "CHANGED_SYMBOL"]
+        assert not [o for o in ledger["obligations"] if o["kind"] == "CHANGED_SYMBOL"]
+
+
+def test_symbol_index_survives_and_matches_the_census(run_dir: Path) -> None:
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    census = {
+        s["symbol_id"]: s
+        for n in (1, 2)
+        for s in json.loads((run_dir / "ledgers" / f"pr-{n}-ledger.json").read_text())[
+            "changed_symbols"
+        ]
+    }
+    rows = {s["symbol_id"]: s for s in audit["changed_symbol_ledger"]}
+    assert set(rows) == set(census)
+    for sid, row in rows.items():
+        assert row["scope_disposition"] == "INDEX_ONLY" and row["claim_ids"] == []
+        assert row["materiality"] == census[sid]["materiality"]
+    # An index row never holds convergence back on its own.
+    assert not [u for u in audit["residual_unknowns"] if "CHANGED_SYMBOL" in u["description"]]
+
+
+def test_an_audit_with_no_changed_symbols_fits_the_schema() -> None:
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads((SCRIPTS.parent / "schemas" / "audit-output.schema.json").read_text())
+    ledger_schema = schema["properties"]["changed_symbol_ledger"]
+    assert not list(Draft202012Validator(ledger_schema).iter_errors([]))

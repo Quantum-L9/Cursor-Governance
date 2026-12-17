@@ -41,7 +41,7 @@ from typing import Any
 import deterministic_closure as dc
 
 SCHEMA = "l9.pr-audit.change-ledger.v1.4"
-GENERATOR_VERSION = "1.4.2"
+GENERATOR_VERSION = "1.5.0"
 SHA_RE = re.compile(r"^[0-9a-fA-F]{40,64}$")
 TEST_SUFFIXES = (".py", ".js", ".jsx", ".ts", ".tsx", ".go", ".rs", ".java")
 ARCH_PATTERNS = {
@@ -385,13 +385,9 @@ def _claim_seed(
     subject: str,
     assertion: str,
     materiality: str = "MATERIAL",
-    discriminator: str | None = None,
 ) -> dict[str, Any]:
-    # A subject alone does not identify a CHANGED_SYMBOL claim: one path:name can be
-    # detected as two machine symbols (e.g. PATCH_REGEX and PUBLIC_SURFACE_STATIC).
-    parts = (pr, kind, subject) if discriminator is None else (pr, kind, subject, discriminator)
     return {
-        "claim_id": oid("CLM", *parts),
+        "claim_id": oid("CLM", pr, kind, subject),
         "pr_number": pr,
         "claim_kind": kind,
         "subject": subject,
@@ -585,36 +581,11 @@ def build(doc: dict[str, Any]) -> dict[str, Any]:
         )
         changed_symbols.extend(file_symbols)
         stats["changed_symbols"] += len(file_symbols)
+        # The census is an index: each symbol carries its materiality so a lane knows which
+        # deserve reading. No claim, obligation or probe is seeded per symbol; the file's
+        # CHANGED_SURFACE row is the unit a lane judges.
         for sym in file_symbols:
-            obligations.append(
-                {
-                    "obligation_id": oid("OBLSYM", pr, sym["symbol_id"]),
-                    "pr_number": pr,
-                    "kind": "CHANGED_SYMBOL",
-                    "subject": sym["symbol_id"],
-                    "deterministic_state": "REQUIRES_JUDGMENT",
-                }
-            )
-            subject = f"{path}:{sym['symbol_name']}"
-            claim = _claim_seed(
-                pr,
-                "CHANGED_SYMBOL",
-                subject,
-                f"Changed symbol {subject} is authorized, architecturally aligned, and sufficiently validated.",
-                materiality=symbol_materiality(classification, sym["symbol_name"]),
-                discriminator=sym["symbol_id"],
-            )
-            claim["machine_symbol_id"] = sym["symbol_id"]
-            claim_seeds.append(claim)
-            falsification_seeds.append(
-                _falsification_seed(
-                    claim,
-                    "COUNTEREXAMPLE_SEARCH",
-                    f"The changed symbol {subject} contains an unauthorized behavior change, hidden regression, bypass, untested branch, or unnecessary responsibility expansion.",
-                    "Inspect the symbol delta plus callers/consumers/tests; seek a concrete input, path, owner conflict, or contract condition that makes the positive claim false.",
-                    "HYBRID",
-                )
-            )
+            sym["materiality"] = symbol_materiality(classification, sym["symbol_name"])
 
         if status == "deleted" and is_test(path):
             candidates.append(

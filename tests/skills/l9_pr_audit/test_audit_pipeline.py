@@ -541,14 +541,16 @@ def test_summary_counts_findings_only_the_audit_caught(run_dir: Path) -> None:
 
 
 def test_test_and_private_symbols_are_not_material(run_dir: Path) -> None:
+    # The symbol index carries materiality, so a lane knows which symbols deserve reading.
     ledger = json.loads((run_dir / "ledgers" / "pr-1-ledger.json").read_text())
-    claims = {
-        c["subject"]: c["materiality"]
-        for c in ledger["claim_seeds"]
-        if c["claim_kind"] == "CHANGED_SYMBOL"
+    materiality = {
+        f"{s['path']}:{s['symbol_name']}": s["materiality"] for s in ledger["changed_symbols"]
     }
-    assert claims["tests/test_a.py:test_a"] == "NON_MATERIAL"
-    assert claims["src/a.py:a"] == "MATERIAL"
+    assert materiality["tests/test_a.py:test_a"] == "NON_MATERIAL"
+    assert materiality["src/a.py:a"] == "MATERIAL"
+    machine = json.loads((run_dir / "machine-rows.json").read_text())
+    rows = {f"{s['path']}:{s['symbol_name']}": s for s in machine["changed_symbol_ledger"]}
+    assert rows["tests/test_a.py:test_a"]["materiality"] == "NON_MATERIAL"
 
 
 def test_closing_keywords_find_linked_issues() -> None:

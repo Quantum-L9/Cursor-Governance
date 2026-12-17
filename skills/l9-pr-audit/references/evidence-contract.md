@@ -32,7 +32,7 @@ Make the audit directly consumable by remediation without forcing downstream red
 
 ## Changed-symbol ledger
 
-`changed_symbol_ledger` records every machine-enumerated semantic change plus any auditor-added semantic symbol. Machine rows preserve path/name/kind/change-type/detection method/confidence/source from the deterministic ledger. Every machine symbol has a `CHANGED_SYMBOL` audit obligation and at least one linked `CHANGED_SYMBOL` claim. Heuristic detection remains labeled `HEURISTIC`; file fallback remains `FILE_SCOPE`; only exact static evidence may claim exactness.
+`changed_symbol_ledger` records every machine-enumerated semantic change plus any auditor-added semantic symbol. Machine rows preserve path/name/kind/change-type/detection method/confidence/source from the deterministic ledger. The ledger is an index: each machine symbol carries its census `materiality`, starts `INDEX_ONLY`, and has no claim or obligation of its own (its file's `CHANGED_SURFACE` obligation covers it). Heuristic detection remains labeled `HEURISTIC`; file fallback remains `FILE_SCOPE`; only exact static evidence may claim exactness.
 
 ## Claim-validation matrix
 
