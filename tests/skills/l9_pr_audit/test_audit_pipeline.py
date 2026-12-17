@@ -1058,6 +1058,7 @@ def test_surface_evidence_prefers_the_record_about_that_path(
     # No record about the path: nothing certifies it (PRAUDIT-SURF); records about other
     # paths are never a fallback.
     assert assemble.pick(records, "implementation_surface", path="src/c.py") == []
+    assert assemble.pick(records, "finding_origin") == []
 
 
 def _surface_record(path: str, fact: str) -> dict:
@@ -1088,7 +1089,6 @@ def test_each_surface_is_certified_only_by_its_own_record(run_dir: Path) -> None
     surface = next(s for s in audit["remediation_surface_index"] if s["finding_id"] == "F-2-1")
     cited = {r["path"]: r["evidence_ids"] for r in surface["surface_evidence"]}
     assert cited == {"src/a.py": ["E-F-2-1-2"], "src/b.py": ["E-F-2-1-1"]}
-    assert assemble.pick(records, "finding_origin") == []
 
 
 def test_blocking_pre_existing_finding_needs_relevance_evidence(run_dir: Path) -> None:
