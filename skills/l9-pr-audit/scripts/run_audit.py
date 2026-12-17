@@ -124,8 +124,8 @@ def next_steps(run: Path, authority_id: str) -> str:
         f"write {run}/judgment.json (schemas/judgment.schema.json: declare authority_id {authority_id} "
         "and at least one MUTATION_GUARD authority),\n"
         f"then: run_audit.py verify --run-dir {run} --plan  (the merge-blocking findings to reproduce),\n"
-        f"then an independent verifier writing {run}/lanes/verify-<verifier>.json "
-        "(one verdict per blocking finding, on its exact heads),\n"
+        f"then continue each assigned lane to cross-verify, writing {run}/lanes/verify-<verifier>.json "
+        "(one verdict per blocking finding, on its exact heads; a fresh verifier takes the rest),\n"
         f"then: run_audit.py verify --run-dir {run} --clone <clone>  (writes the receipt),\n"
         f"then: run_audit.py finalize --run-dir {run}"
     )
@@ -379,30 +379,43 @@ def write_verification_plan(run: Path) -> dict:
     """runs/verification/assignments.json: each blocking finding to reproduce, and by whom.
 
     A lane may never verify a PR it judged, so the eligible verifiers of a finding are the
-    lanes whose PRs do not intersect it. verifier_lane null means a fresh verifier.
+    lanes whose PRs do not intersect it. Each finding goes to the eligible lane with the fewest
+    findings so far (ties by name), so the parent can continue that lane, with its context, to
+    reproduce it. verifier_lane null means no lane is eligible: start a fresh verifier.
     """
     semantic, _ = _lanes(run)
     frozen = json.loads((run / "frozen-pr-set.json").read_text())
     heads = {p["pr"]: p["head_sha"] for p in frozen["prs"]}
     judged = {doc["lane"]: sorted({p["pr"] for p in doc["prs"]}) for doc in semantic}
     authors = {f["id"]: doc["lane"] for doc in semantic for f in doc["findings"]}
-    findings = [
-        {
-            "finding_id": fid,
-            "prs": prs,
-            "heads": {str(n): heads[n] for n in prs},
-            "author_lane": authors.get(fid, "parent"),
-            "verifier_lane": None,
-        }
-        for fid, prs in required_verifications(run).items()
-    ]
+    load: dict[str, int] = dict.fromkeys(judged, 0)
+    findings = []
+    for fid, prs in required_verifications(run).items():
+        eligible = sorted(
+            (lane for lane, mine in judged.items() if not set(prs) & set(mine)),
+            key=lambda lane: (load[lane], lane),
+        )
+        verifier = eligible[0] if eligible else None
+        if verifier is not None:
+            load[verifier] += 1
+        findings.append(
+            {
+                "finding_id": fid,
+                "prs": prs,
+                "heads": {str(n): heads[n] for n in prs},
+                "author_lane": authors.get(fid, "parent"),
+                "verifier_lane": verifier,
+            }
+        )
     doc = {
         "schema": PLAN_SCHEMA,
         "judgment_sha256": _sha256(run / "judgment.json"),
         "findings": findings,
         "ineligible": judged,
-        "how": "Reproduce each finding on the exact heads listed and record one verdict per "
-        "finding in lanes/verify-<lane>.json (REPRODUCED, NOT_REPRODUCED or INCONCLUSIVE, with "
+        "how": "Continue each named verifier_lane (it keeps its context) with its findings; "
+        "start one fresh verifier for the findings whose verifier_lane is null. Reproduce each "
+        "finding on the exact heads listed and record one verdict per finding in "
+        "lanes/verify-<lane>.json (REPRODUCED, NOT_REPRODUCED or INCONCLUSIVE, with "
         "pr_heads equal to the finding's prs). A lane never verifies a PR it judged "
         "(ineligible). Name a hosted job as actions/jobs/<id>, or set observed_head_sha, when "
         "the evidence came from hosted CI.",
@@ -451,9 +464,14 @@ def verify(args: argparse.Namespace) -> None:
         raise SystemExit("FAIL: write judgment.json before verify (its reconcile decides blockers)")
     if args.plan:
         doc = write_verification_plan(run)
+        by_lane: dict[str, int] = defaultdict(int)
+        for item in doc["findings"]:
+            by_lane[item["verifier_lane"] or "(fresh verifier)"] += 1
         print(
             f"verification plan: {run / VERIFY_DIR / PLAN_NAME} "
-            f"({len(doc['findings'])} merge-blocking findings to reproduce independently)"
+            f"({len(doc['findings'])} merge-blocking findings to reproduce independently: "
+            + ", ".join(f"{lane} {n}" for lane, n in sorted(by_lane.items()))
+            + ")"
         )
         return
     frozen = json.loads((run / "frozen-pr-set.json").read_text())

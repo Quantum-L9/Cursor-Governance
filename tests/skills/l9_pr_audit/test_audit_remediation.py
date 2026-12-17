@@ -17,6 +17,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 _PIPELINE_PATH = Path(__file__).with_name("test_audit_pipeline.py")
 _spec = importlib.util.spec_from_file_location("_l9_pr_audit_pipeline", _PIPELINE_PATH)
 assert _spec is not None and _spec.loader is not None
@@ -696,3 +698,89 @@ def test_prepare_writes_the_derived_probe_plan() -> None:
     doc = probe_facts().plan(frozen, {1: snap}, {1: ledger})
     assert doc["schema"] == "l9.pr-audit.derived-probes/v1"
     assert "merged_tree" in doc["prs"]["1"]
+
+
+# ---- lanes cross-verify: each blocking finding goes to a lane that judged none of its PRs
+
+
+def split_lanes(run_dir: Path, extra_pr2_lane: bool = False) -> None:
+    """Lane one judges PR 1, lane two judges PR 2 and authors F-2-1."""
+    path = run_dir / "lanes" / "all.json"
+    doc = json.loads(path.read_text())
+    one = {**doc, "lane": "one", "prs": doc["prs"][:1], "findings": []}
+    two = {**doc, "lane": "two", "prs": doc["prs"][1:]}
+    path.unlink()
+    (run_dir / "lanes" / "one.json").write_text(json.dumps(one))
+    (run_dir / "lanes" / "two.json").write_text(json.dumps(two))
+    if extra_pr2_lane:
+        twob = {**doc, "lane": "twob", "prs": doc["prs"][1:], "findings": []}
+        (run_dir / "lanes" / "twob.json").write_text(json.dumps(twob))
+    (run_dir / "lanes" / "verify-checker.json").unlink()
+
+
+def plan(run_dir: Path) -> dict:
+    (run_dir / "runs" / "verification" / "receipt.json").unlink(missing_ok=True)
+    done = verify(run_dir, "--plan")
+    assert done.returncode == 0, output(done)
+    return json.loads((run_dir / "runs" / "verification" / "assignments.json").read_text())
+
+
+def test_plan_gives_a_finding_to_a_lane_that_judged_none_of_its_prs(run_dir: Path) -> None:
+    split_lanes(run_dir)
+    doc = plan(run_dir)
+    (item,) = doc["findings"]
+    assert item["finding_id"] == "F-2-1" and item["author_lane"] == "two"
+    assert item["verifier_lane"] == "one"
+    assert doc["ineligible"] == {"one": [1], "two": [2]}
+
+
+def test_plan_gives_a_fresh_verifier_when_no_lane_is_eligible(run_dir: Path) -> None:
+    doc = plan(run_dir)  # one lane judged both PRs
+    assert [f["verifier_lane"] for f in doc["findings"]] == [None]
+
+
+def test_plan_balances_findings_across_eligible_lanes(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audit_run = pipeline.load_script("run_audit")
+    frozen = json.loads((run_dir / "frozen-pr-set.json").read_text())
+    frozen["prs"] = [
+        {"pr": n, "head_sha": f"{n}" * 40, "base_ref": "main", "stacked_on": None}
+        for n in (1, 2, 3)
+    ]
+    (run_dir / "frozen-pr-set.json").write_text(json.dumps(frozen))
+    lanes = [
+        {"lane": "a", "prs": [{"pr": 1}], "findings": [{"id": f"F-1-{i}"} for i in (1, 2, 3, 4)]},
+        {"lane": "b", "prs": [{"pr": 2}], "findings": []},
+        {"lane": "c", "prs": [{"pr": 3}], "findings": []},
+    ]
+    monkeypatch.setattr(audit_run, "_lanes", lambda run: (lanes, []))
+    monkeypatch.setattr(
+        audit_run, "required_verifications", lambda run: {f"F-1-{i}": [1] for i in (1, 2, 3, 4)}
+    )
+    doc = audit_run.write_verification_plan(run_dir)
+    picks = [f["verifier_lane"] for f in doc["findings"]]
+    assert sorted(picks) == ["b", "b", "c", "c"]
+    assert "a" not in picks
+
+
+def test_a_semantic_lane_may_verify_another_lanes_finding(run_dir: Path) -> None:
+    split_lanes(run_dir)
+    doc = plan(run_dir)
+    lane = doc["findings"][0]["verifier_lane"]
+    pipeline.write_verification(run_dir, "REPRODUCED", verifier=lane)
+    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    assert done.returncode == 0, output(done)
+    assert uncovered(run_dir) == {"missing_verdicts": [], "stale": [], "rejected": []}
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    assert receipt_unknown(audit) is None
+
+
+def test_a_lane_that_judged_the_pr_cannot_verify_it_even_if_it_did_not_author_it(
+    run_dir: Path,
+) -> None:
+    split_lanes(run_dir, extra_pr2_lane=True)
+    pipeline.write_verification(run_dir, "NOT_REPRODUCED", verifier="twob")
+    assert "which judged PR [2]" in refused(run_dir)

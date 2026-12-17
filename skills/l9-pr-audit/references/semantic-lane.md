@@ -208,20 +208,26 @@ stamped `SURVIVED`, READY is withheld, and `U-RECEIPT` names the gap and blocks 
 convergence. Rows a lane decided (surface dispositions, probes, requirements, domains) are lane
 evidence, validated structurally; they are not re-observed by a second agent.
 
-## Independent verification
+## Cross-verification
 
-After `verify --plan`, launch a verifier that judged none of the assigned findings' PRs. Brief:
+`verify --plan` gives each merge-blocking finding a `verifier_lane`: a semantic lane that judged
+none of the finding's PRs, balanced so no lane takes more than its share. The parent then
+**continues** each such lane (SendMessage to the same agent, which keeps the context it built
+reading the run) with its list of findings from `assignments.json`, instead of starting a new
+verifier that would have to read everything again. Findings whose `verifier_lane` is `null`
+(every lane judged one of their PRs) go to one fresh verifier. Brief, either way:
 
-> Reproduce each finding in `[RUN]/runs/verification/assignments.json` on its exact heads from
-> its evidence alone: re-run the probe or test, re-read the cited lines. Write
-> `[RUN]/lanes/verify-[verifier].json` (`schemas/finding-verification.schema.json`), binding each
+> Reproduce each finding assigned to you in `[RUN]/runs/verification/assignments.json` on its
+> exact heads from its evidence alone: re-run the probe or test, re-read the cited lines. Write
+> `[RUN]/lanes/verify-[your lane].json` (`schemas/finding-verification.schema.json`), binding each
 > verdict to the exact head of exactly the finding's own `prs` (`pr_heads`; cite a stack base in
 > `evidence`, never in `pr_heads`): `REPRODUCED`, `NOT_REPRODUCED` (the defect does not occur as
 > described) or `INCONCLUSIVE`, each with what you ran and saw. Do not add findings; report new
 > defects to the parent in your reply.
 
 A blocking finding that is `NOT_REPRODUCED` stops blocking; one with no `REPRODUCED` verdict stays
-blocking and is named in `U-RECEIPT` and `U-VERIFY-<id>`. A lane may not verify a PR it judged.
+blocking and is named in `U-RECEIPT` and `U-VERIFY-<id>`. A lane never verifies a PR it judged,
+whether or not it authored the finding: `verify` rejects the verdict and the assembler refuses it.
 
 ## Parent reconciliation (`judgment.json`)
 
