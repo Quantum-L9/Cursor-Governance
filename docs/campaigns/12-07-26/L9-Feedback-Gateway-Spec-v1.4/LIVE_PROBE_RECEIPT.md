@@ -40,5 +40,5 @@ First failed boundary: hosted chat upload. The production webhook is not registe
 | C1 | FIXED. Pre-create authorization excludes W-03. `publication_enabled` stays the post-create confirmation. |
 | C2 | FIXED. Evidence dates use UTC. |
 | C3 | FIXED. `evidence_ref_safe` is a witness flag. Release requires publication and an empty release-blocker list. |
-| C4 | FIXED. The plans-store copy moved to `docs/plans/built/` with `status: built`. PR #1676 is merged and contains every todo, including the credential inventory. |
+| C4 | FIXED. The plans-store copy moved to `docs/plans/BUILT/` with `status: built`. PR #1676 is merged and contains every todo, including the credential inventory. |
 | C5 | BLOCKED. `ACCEPTANCE.md` and `INTAKE_PROMPT_v1.5.0.md` cite `Issue #764` with no repository. `Quantum-L9/Cursor-Governance#764` is a merged Dependabot pull request, not the attachment test. A search for `Q-01` and `Q-02` returned no issue. The sentences were left unchanged. |

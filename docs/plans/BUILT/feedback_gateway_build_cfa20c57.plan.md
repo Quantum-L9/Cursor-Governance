@@ -24,4 +24,4 @@ todos:
 isProject: false
 ---
 
-Shelved to `built/` after [PR #1676](https://github.com/Quantum-L9/Cursor-Governance/pull/1676) merged on 2026-12-09. Every todo in that pull request is on `main`, including the credential-name inventory and the hosted-hook carrier isolation.
+Shelved to `docs/plans/BUILT/` after [PR #1676](https://github.com/Quantum-L9/Cursor-Governance/pull/1676) merged on 2026-12-09. Every todo in that pull request is on `main`, including the credential-name inventory and the hosted-hook carrier isolation.
