@@ -1,0 +1,3308 @@
+{
+  "before_after": {
+    "corpus": "W6 + 5 lane adversarial + 5 pack-04 cases + 100 random seeds (identical inputs for every method)",
+    "infeasible_instances": 4,
+    "summary": {
+      "naive_top_k": {
+        "class": "measured",
+        "instances": 111,
+        "returned_checker_feasible": 26,
+        "optimal_vs_exhaustive": 7,
+        "mean_regret_when_feasible": 3.33687504618269,
+        "max_regret_when_feasible": 15.87273120074994,
+        "median_seconds": 7.477500003005844e-05
+      },
+      "feasible_greedy": {
+        "class": "measured",
+        "instances": 111,
+        "returned_checker_feasible": 104,
+        "optimal_vs_exhaustive": 66,
+        "mean_regret_when_feasible": 0.953130154285602,
+        "max_regret_when_feasible": 6.943149999999996,
+        "median_seconds": 0.00010984599998664635
+      },
+      "top_k_precut_milp": {
+        "class": "measured",
+        "instances": 111,
+        "returned_checker_feasible": 104,
+        "optimal_vs_exhaustive": 50,
+        "mean_regret_when_feasible": 2.6471136268919784,
+        "max_regret_when_feasible": 23.580742,
+        "median_seconds": 0.006696903999909409
+      },
+      "milp": {
+        "class": "measured",
+        "instances": 111,
+        "returned_checker_feasible": 107,
+        "optimal_vs_exhaustive": 107,
+        "mean_regret_when_feasible": 1.6601465788787386e-17,
+        "max_regret_when_feasible": 7.105427357601002e-15,
+        "median_seconds": 0.007272964000094362
+      },
+      "exhaustive": {
+        "class": "measured",
+        "instances": 111,
+        "returned_checker_feasible": 107,
+        "optimal_vs_exhaustive": 107,
+        "mean_regret_when_feasible": 1.6601465788787386e-17,
+        "max_regret_when_feasible": 7.105427357601002e-15,
+        "median_seconds": 0.00036649399999078014
+      }
+    },
+    "per_instance": [
+      {
+        "instance": "w6",
+        "optimum": 21.70744929334598,
+        "naive_top_k": {
+          "value": 5.8347180925960425,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 21.096951247643368,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 10.810368096580255,
+          "feasible": true
+        },
+        "milp": {
+          "value": 21.70744929334598,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 21.70744929334598,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "complement_precut",
+        "optimum": 25.0,
+        "naive_top_k": {
+          "value": 20.0,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 20.0,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 20.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 25.0,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 25.0,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "negative_interaction",
+        "optimum": 16.0,
+        "naive_top_k": {
+          "value": 11.0,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 16.0,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 11.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 16.0,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 16.0,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "prerequisite",
+        "optimum": 8.0,
+        "naive_top_k": {
+          "value": 19.0,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 8.0,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 8.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 8.0,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 8.0,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "ties",
+        "optimum": 5.0,
+        "naive_top_k": {
+          "value": 5.0,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 5.0,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 5.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 5.0,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 5.0,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "all_negative",
+        "optimum": 0.0,
+        "naive_top_k": {
+          "value": -4.0,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 0.0,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 0.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 0.0,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 0.0,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "pack_complement_precut",
+        "optimum": 25.0,
+        "naive_top_k": {
+          "value": 19.0,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 19.0,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 19.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 25.0,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 25.0,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "pack_negative_interaction",
+        "optimum": 16.0,
+        "naive_top_k": {
+          "value": 7.0,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 16.0,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 10.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 16.0,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 16.0,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "pack_prerequisite",
+        "optimum": 7.0,
+        "naive_top_k": {
+          "value": 18.0,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 7.0,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 7.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 7.0,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 7.0,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "pack_ties",
+        "optimum": 5.0,
+        "naive_top_k": {
+          "value": 5.0,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 5.0,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 5.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 5.0,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 5.0,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "pack_all_negative",
+        "optimum": 0.0,
+        "naive_top_k": {
+          "value": -6.0,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 0.0,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 0.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 0.0,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 0.0,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261221",
+        "optimum": 34.45187,
+        "naive_top_k": {
+          "value": 72.864318,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 34.45187,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 34.45187,
+          "feasible": true
+        },
+        "milp": {
+          "value": 34.45187,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 34.45187,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261222",
+        "optimum": 10.887964,
+        "naive_top_k": {
+          "value": 24.271910000000002,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 10.887964,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 10.887964,
+          "feasible": true
+        },
+        "milp": {
+          "value": 10.887964,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 10.887964,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261223",
+        "optimum": 28.368609,
+        "naive_top_k": {
+          "value": 44.177689,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 28.368609,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 28.368609,
+          "feasible": true
+        },
+        "milp": {
+          "value": 28.368609,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 28.368609,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261224",
+        "optimum": 8.083131999999999,
+        "naive_top_k": {
+          "value": 17.439969,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 8.083132,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 7.482882,
+          "feasible": true
+        },
+        "milp": {
+          "value": 8.083132,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 8.083132,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261225",
+        "optimum": 31.360305,
+        "naive_top_k": {
+          "value": 19.917411,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 31.360305,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 31.360305,
+          "feasible": true
+        },
+        "milp": {
+          "value": 31.360305,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 31.360305,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261226",
+        "optimum": 14.168115,
+        "naive_top_k": {
+          "value": 11.607861,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 14.168114999999998,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 14.168114999999998,
+          "feasible": true
+        },
+        "milp": {
+          "value": 14.168114999999998,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 14.168114999999998,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261227",
+        "optimum": 21.548062,
+        "naive_top_k": {
+          "value": 24.173266,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 21.548062,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 16.166868,
+          "feasible": true
+        },
+        "milp": {
+          "value": 21.548062,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 21.548062,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261228",
+        "optimum": 23.362091,
+        "naive_top_k": {
+          "value": 23.298469,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 17.238427,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 18.095491,
+          "feasible": true
+        },
+        "milp": {
+          "value": 23.362091,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 23.362091,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261229",
+        "optimum": 13.255201,
+        "naive_top_k": {
+          "value": 23.635928,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 13.255201,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 13.255201,
+          "feasible": true
+        },
+        "milp": {
+          "value": 13.255201,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 13.255201,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261230",
+        "optimum": 28.130899,
+        "naive_top_k": {
+          "value": 36.265471,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 28.130899,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 28.130899,
+          "feasible": true
+        },
+        "milp": {
+          "value": 28.130899,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 28.130899,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261231",
+        "optimum": 21.561845,
+        "naive_top_k": {
+          "value": 22.049384,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 20.807049,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 20.807049,
+          "feasible": true
+        },
+        "milp": {
+          "value": 21.561845,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 21.561845,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261232",
+        "optimum": 43.571537,
+        "naive_top_k": {
+          "value": 50.059102,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 42.235897,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 42.235897,
+          "feasible": true
+        },
+        "milp": {
+          "value": 43.571537,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 43.571537,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261233",
+        "optimum": 16.170599,
+        "naive_top_k": {
+          "value": 12.969471,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 15.258294,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 15.258294,
+          "feasible": true
+        },
+        "milp": {
+          "value": 16.170599,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 16.170599,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261234",
+        "optimum": 41.500129,
+        "naive_top_k": {
+          "value": 39.494512,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 41.500129,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 39.494512,
+          "feasible": true
+        },
+        "milp": {
+          "value": 41.500129,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 41.500129,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261235",
+        "optimum": 34.032234,
+        "naive_top_k": {
+          "value": 50.766586,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 34.032233999999995,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 34.032233999999995,
+          "feasible": true
+        },
+        "milp": {
+          "value": 34.032233999999995,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 34.032233999999995,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261236",
+        "optimum": 16.314449,
+        "naive_top_k": {
+          "value": 33.653197999999996,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 16.314449,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 16.314449,
+          "feasible": true
+        },
+        "milp": {
+          "value": 16.314449,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 16.314449,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261237",
+        "optimum": 17.049459,
+        "naive_top_k": {
+          "value": 32.742435,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 17.049459,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 17.049459,
+          "feasible": true
+        },
+        "milp": {
+          "value": 17.049459,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 17.049459,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261238",
+        "optimum": 33.113482999999995,
+        "naive_top_k": {
+          "value": 29.966583999999997,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 33.113483,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 24.991981,
+          "feasible": true
+        },
+        "milp": {
+          "value": 33.113483,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 33.113483,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261239",
+        "optimum": 35.751447000000006,
+        "naive_top_k": {
+          "value": 33.459204,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 33.377354000000004,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 32.87607,
+          "feasible": true
+        },
+        "milp": {
+          "value": 35.751447,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 35.751447,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261240",
+        "optimum": 11.937159,
+        "naive_top_k": {
+          "value": 20.969722,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 11.937159,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 11.937159,
+          "feasible": true
+        },
+        "milp": {
+          "value": 11.937159,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 11.937159,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261241",
+        "optimum": 6.342252,
+        "naive_top_k": {
+          "value": 9.744121,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 6.342252,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 6.342252,
+          "feasible": true
+        },
+        "milp": {
+          "value": 6.342252,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 6.342252,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261242",
+        "optimum": 10.837661,
+        "naive_top_k": {
+          "value": 8.370773,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 8.370773,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 8.370773,
+          "feasible": true
+        },
+        "milp": {
+          "value": 10.837661,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 10.837661,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261243",
+        "optimum": 15.77823,
+        "naive_top_k": {
+          "value": 15.77823,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 15.77823,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 15.77823,
+          "feasible": true
+        },
+        "milp": {
+          "value": 15.77823,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 15.77823,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261244",
+        "optimum": 15.383826000000001,
+        "naive_top_k": {
+          "value": 14.948250000000002,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 14.948250000000002,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 14.948250000000002,
+          "feasible": true
+        },
+        "milp": {
+          "value": 15.383826000000001,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 15.383826000000001,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261245",
+        "optimum": 28.354777000000002,
+        "naive_top_k": {
+          "value": 26.051992000000002,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 28.354777000000002,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 28.354777000000002,
+          "feasible": true
+        },
+        "milp": {
+          "value": 28.354777000000002,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 28.354777000000002,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261246",
+        "optimum": 19.233752,
+        "naive_top_k": {
+          "value": 21.889002,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 14.810352,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 10.408757999999999,
+          "feasible": true
+        },
+        "milp": {
+          "value": 19.233752,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 19.233752,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261247",
+        "optimum": 21.255102,
+        "naive_top_k": {
+          "value": 25.618319,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 21.255102,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 21.255102,
+          "feasible": true
+        },
+        "milp": {
+          "value": 21.255102,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 21.255102,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261248",
+        "optimum": 15.868295000000002,
+        "naive_top_k": {
+          "value": 25.943754000000002,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 14.469808,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 11.75309,
+          "feasible": true
+        },
+        "milp": {
+          "value": 15.868295,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 15.868295,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261249",
+        "optimum": 18.188279,
+        "naive_top_k": {
+          "value": 40.158081,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 18.188279,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 18.188279,
+          "feasible": true
+        },
+        "milp": {
+          "value": 18.188279,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 18.188279,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261250",
+        "optimum": 17.883529,
+        "naive_top_k": {
+          "value": 22.047301,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 17.883529,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 17.883529,
+          "feasible": true
+        },
+        "milp": {
+          "value": 17.883529,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 17.883529,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261251",
+        "optimum": 27.320592,
+        "naive_top_k": {
+          "value": 38.181196,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 27.320591999999998,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 27.320591999999998,
+          "feasible": true
+        },
+        "milp": {
+          "value": 27.320591999999998,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 27.320591999999998,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261252",
+        "optimum": 14.605766000000001,
+        "naive_top_k": {
+          "value": 12.618193999999999,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 14.605766,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 12.618193999999999,
+          "feasible": true
+        },
+        "milp": {
+          "value": 14.605766,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 14.605766,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261253",
+        "optimum": 23.103782000000002,
+        "naive_top_k": {
+          "value": 21.068199,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 19.789665,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 18.225575,
+          "feasible": true
+        },
+        "milp": {
+          "value": 23.103782,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 23.103782,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261254",
+        "optimum": 17.34806,
+        "naive_top_k": {
+          "value": 40.013563,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 17.34806,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 17.34806,
+          "feasible": true
+        },
+        "milp": {
+          "value": 17.34806,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 17.34806,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261255",
+        "optimum": 35.188919,
+        "naive_top_k": {
+          "value": 25.965512,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 35.188919,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 25.965512,
+          "feasible": true
+        },
+        "milp": {
+          "value": 35.188919,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 35.188919,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261256",
+        "optimum": 12.674002999999999,
+        "naive_top_k": {
+          "value": 10.728954,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 10.728954,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 10.728954,
+          "feasible": true
+        },
+        "milp": {
+          "value": 12.674003,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 12.674003,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261257",
+        "optimum": 27.791453000000004,
+        "naive_top_k": {
+          "value": 32.749599,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 24.951355,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 24.167971,
+          "feasible": true
+        },
+        "milp": {
+          "value": 27.791453,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 27.791453,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261258",
+        "optimum": 51.866972000000004,
+        "naive_top_k": {
+          "value": 37.134095,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 51.866972,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 39.733315,
+          "feasible": true
+        },
+        "milp": {
+          "value": 51.866972,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 51.866972,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261259",
+        "optimum": 29.868907,
+        "naive_top_k": {
+          "value": 34.721726000000004,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 26.936480000000003,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 28.810719,
+          "feasible": true
+        },
+        "milp": {
+          "value": 29.868907,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 29.868907,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261260",
+        "optimum": 30.795898,
+        "naive_top_k": {
+          "value": 39.051085,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 30.795897999999998,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 30.795897999999998,
+          "feasible": true
+        },
+        "milp": {
+          "value": 30.795897999999998,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 30.795897999999998,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261261",
+        "optimum": 9.837851,
+        "naive_top_k": {
+          "value": 20.110586,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 9.837851,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 9.837851,
+          "feasible": true
+        },
+        "milp": {
+          "value": 9.837851,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 9.837851,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261262",
+        "optimum": 20.495677,
+        "naive_top_k": {
+          "value": 33.622299,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 17.3277,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 20.495677,
+          "feasible": true
+        },
+        "milp": {
+          "value": 20.495677,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 20.495677,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261263",
+        "optimum": 28.758096,
+        "naive_top_k": {
+          "value": 27.106590999999998,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 28.202869,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 27.106590999999998,
+          "feasible": true
+        },
+        "milp": {
+          "value": 28.758096,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 28.758096,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261264",
+        "optimum": 15.912103999999998,
+        "naive_top_k": {
+          "value": 15.846542,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 12.991291,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 15.912104,
+          "feasible": true
+        },
+        "milp": {
+          "value": 15.912104,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 15.912104,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261265",
+        "optimum": 27.274545999999997,
+        "naive_top_k": {
+          "value": 23.896436,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 27.274546,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 19.942761,
+          "feasible": true
+        },
+        "milp": {
+          "value": 27.274546,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 27.274546,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261266",
+        "optimum": 64.472958,
+        "naive_top_k": {
+          "value": 53.892648,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 62.367923000000005,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 40.892216000000005,
+          "feasible": true
+        },
+        "milp": {
+          "value": 64.472958,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 64.472958,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261267",
+        "optimum": 41.301592,
+        "naive_top_k": {
+          "value": 46.343025,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 41.301592,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 41.079247,
+          "feasible": true
+        },
+        "milp": {
+          "value": 41.301592,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 41.301592,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261268",
+        "optimum": 22.816245999999996,
+        "naive_top_k": {
+          "value": 21.654364,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 17.631993,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 22.816246,
+          "feasible": true
+        },
+        "milp": {
+          "value": 22.816246,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 22.816246,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261269",
+        "optimum": 30.421321999999996,
+        "naive_top_k": {
+          "value": 23.557434999999998,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 30.421322,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 18.699047,
+          "feasible": true
+        },
+        "milp": {
+          "value": 30.421322,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 30.421322,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261270",
+        "optimum": null,
+        "naive_top_k": {
+          "value": 29.763379,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 16.411804,
+          "feasible": false
+        },
+        "top_k_precut_milp": {
+          "value": null,
+          "feasible": false
+        },
+        "milp": {
+          "value": null,
+          "feasible": false
+        },
+        "exhaustive": {
+          "value": null,
+          "feasible": false
+        }
+      },
+      {
+        "instance": "seed20261271",
+        "optimum": 10.027332999999999,
+        "naive_top_k": {
+          "value": 23.943552,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 8.925479,
+          "feasible": false
+        },
+        "top_k_precut_milp": {
+          "value": 10.027332999999999,
+          "feasible": true
+        },
+        "milp": {
+          "value": 10.027332999999999,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 10.027332999999999,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261272",
+        "optimum": 19.006764,
+        "naive_top_k": {
+          "value": 16.512989,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 16.512989,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 16.512989,
+          "feasible": true
+        },
+        "milp": {
+          "value": 19.006764,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 19.006764,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261273",
+        "optimum": 2.016609999999999,
+        "naive_top_k": {
+          "value": 10.829162,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 8.910786,
+          "feasible": false
+        },
+        "top_k_precut_milp": {
+          "value": 2.01661,
+          "feasible": true
+        },
+        "milp": {
+          "value": 2.01661,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 2.01661,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261274",
+        "optimum": 13.953599,
+        "naive_top_k": {
+          "value": 10.045207,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 12.56823,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 10.045207,
+          "feasible": true
+        },
+        "milp": {
+          "value": 13.953599,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 13.953599,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261275",
+        "optimum": 12.603587,
+        "naive_top_k": {
+          "value": 32.104373,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 12.033588,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 12.603587,
+          "feasible": true
+        },
+        "milp": {
+          "value": 12.603587,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 12.603587,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261276",
+        "optimum": 31.819516999999998,
+        "naive_top_k": {
+          "value": 39.936873999999996,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 27.203929,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 27.203929,
+          "feasible": true
+        },
+        "milp": {
+          "value": 31.819516999999998,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 31.819516999999998,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261277",
+        "optimum": 17.190036,
+        "naive_top_k": {
+          "value": 40.542486,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 16.852187999999998,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 17.190036,
+          "feasible": true
+        },
+        "milp": {
+          "value": 17.190036,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 17.190036,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261278",
+        "optimum": 18.231447,
+        "naive_top_k": {
+          "value": 30.283024,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 14.142221,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 18.231447,
+          "feasible": true
+        },
+        "milp": {
+          "value": 18.231447,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 18.231447,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261279",
+        "optimum": 41.852788999999994,
+        "naive_top_k": {
+          "value": 53.872863,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 41.852789,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 35.056703,
+          "feasible": true
+        },
+        "milp": {
+          "value": 41.852789,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 41.852789,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261280",
+        "optimum": 13.556904,
+        "naive_top_k": {
+          "value": 14.929167,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 11.714168,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 10.318511,
+          "feasible": true
+        },
+        "milp": {
+          "value": 13.556904,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 13.556904,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261281",
+        "optimum": 6.984385,
+        "naive_top_k": {
+          "value": 11.015789999999999,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 4.009948,
+          "feasible": false
+        },
+        "top_k_precut_milp": {
+          "value": null,
+          "feasible": false
+        },
+        "milp": {
+          "value": 6.984385,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 6.984385,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261282",
+        "optimum": null,
+        "naive_top_k": {
+          "value": 4.493477,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 2.44684,
+          "feasible": false
+        },
+        "top_k_precut_milp": {
+          "value": null,
+          "feasible": false
+        },
+        "milp": {
+          "value": null,
+          "feasible": false
+        },
+        "exhaustive": {
+          "value": null,
+          "feasible": false
+        }
+      },
+      {
+        "instance": "seed20261283",
+        "optimum": 20.970518,
+        "naive_top_k": {
+          "value": 20.970518,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 20.970518,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 20.970518,
+          "feasible": true
+        },
+        "milp": {
+          "value": 20.970518,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 20.970518,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261284",
+        "optimum": 31.25249,
+        "naive_top_k": {
+          "value": 46.755477,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 30.561196,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 31.252489999999998,
+          "feasible": true
+        },
+        "milp": {
+          "value": 31.252489999999998,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 31.252489999999998,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261285",
+        "optimum": 12.577467,
+        "naive_top_k": {
+          "value": 12.577467,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 12.577467,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 12.577467,
+          "feasible": true
+        },
+        "milp": {
+          "value": 12.577467,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 12.577467,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261286",
+        "optimum": 17.102257,
+        "naive_top_k": {
+          "value": 14.329657,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 17.102257,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 17.086583,
+          "feasible": true
+        },
+        "milp": {
+          "value": 17.102257,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 17.102257,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261287",
+        "optimum": 8.255488,
+        "naive_top_k": {
+          "value": 13.684058,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 8.255488,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 6.975833,
+          "feasible": true
+        },
+        "milp": {
+          "value": 8.255488,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 8.255488,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261288",
+        "optimum": 11.789954999999999,
+        "naive_top_k": {
+          "value": 11.773457,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 11.789954999999999,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 11.789954999999999,
+          "feasible": true
+        },
+        "milp": {
+          "value": 11.789954999999999,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 11.789954999999999,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261289",
+        "optimum": 0.34150100000000005,
+        "naive_top_k": {
+          "value": 8.502673,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 0.34150100000000005,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": null,
+          "feasible": false
+        },
+        "milp": {
+          "value": 0.34150100000000005,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 0.34150100000000005,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261290",
+        "optimum": 22.157941,
+        "naive_top_k": {
+          "value": 24.892801,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 17.243183,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 12.042041000000001,
+          "feasible": true
+        },
+        "milp": {
+          "value": 22.157941,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 22.157941,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261291",
+        "optimum": 27.470577999999996,
+        "naive_top_k": {
+          "value": 24.782555,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 27.470578,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 24.782555,
+          "feasible": true
+        },
+        "milp": {
+          "value": 27.470578,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 27.470578,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261292",
+        "optimum": 13.286439999999999,
+        "naive_top_k": {
+          "value": 26.188794,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 13.28644,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 13.28644,
+          "feasible": true
+        },
+        "milp": {
+          "value": 13.28644,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 13.28644,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261293",
+        "optimum": 31.522575,
+        "naive_top_k": {
+          "value": 32.294606,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 29.119823,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 29.119823,
+          "feasible": true
+        },
+        "milp": {
+          "value": 31.522575,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 31.522575,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261294",
+        "optimum": 13.678067,
+        "naive_top_k": {
+          "value": 26.325418,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 12.921723,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 12.921723,
+          "feasible": true
+        },
+        "milp": {
+          "value": 13.678067,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 13.678067,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261295",
+        "optimum": 24.480079,
+        "naive_top_k": {
+          "value": 36.047404,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 24.480079,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 24.480079,
+          "feasible": true
+        },
+        "milp": {
+          "value": 24.480079,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 24.480079,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261296",
+        "optimum": 25.847381999999996,
+        "naive_top_k": {
+          "value": 15.771576,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 25.847382,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 14.883942,
+          "feasible": true
+        },
+        "milp": {
+          "value": 25.847382,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 25.847382,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261297",
+        "optimum": 16.048090000000002,
+        "naive_top_k": {
+          "value": 16.048090000000002,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 16.048090000000002,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 16.048090000000002,
+          "feasible": true
+        },
+        "milp": {
+          "value": 16.048090000000002,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 16.048090000000002,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261298",
+        "optimum": 21.020495999999998,
+        "naive_top_k": {
+          "value": 28.560516,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 21.020495999999998,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 21.020495999999998,
+          "feasible": true
+        },
+        "milp": {
+          "value": 21.020495999999998,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 21.020495999999998,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261299",
+        "optimum": 1.1850390000000002,
+        "naive_top_k": {
+          "value": 14.89644,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 1.1850390000000002,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 1.1850390000000002,
+          "feasible": true
+        },
+        "milp": {
+          "value": 1.1850390000000002,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 1.1850390000000002,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261300",
+        "optimum": 7.546620000000001,
+        "naive_top_k": {
+          "value": 1.867041,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 7.54662,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 1.867041,
+          "feasible": true
+        },
+        "milp": {
+          "value": 7.54662,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 7.54662,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261301",
+        "optimum": 14.683539,
+        "naive_top_k": {
+          "value": 13.865735,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 11.47884,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 0.0,
+          "feasible": true
+        },
+        "milp": {
+          "value": 14.683539,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 14.683539,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261302",
+        "optimum": 25.759366999999997,
+        "naive_top_k": {
+          "value": 30.484508,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 18.816217,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 21.483529,
+          "feasible": true
+        },
+        "milp": {
+          "value": 25.759367,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 25.759367,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261303",
+        "optimum": 17.709419,
+        "naive_top_k": {
+          "value": 30.216983,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 16.619228,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 14.671989,
+          "feasible": true
+        },
+        "milp": {
+          "value": 17.709419,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 17.709419,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261304",
+        "optimum": null,
+        "naive_top_k": {
+          "value": 14.838995,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 4.827428,
+          "feasible": false
+        },
+        "top_k_precut_milp": {
+          "value": null,
+          "feasible": false
+        },
+        "milp": {
+          "value": null,
+          "feasible": false
+        },
+        "exhaustive": {
+          "value": null,
+          "feasible": false
+        }
+      },
+      {
+        "instance": "seed20261305",
+        "optimum": 26.711353999999996,
+        "naive_top_k": {
+          "value": 23.580192,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 26.711354,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 24.845168,
+          "feasible": true
+        },
+        "milp": {
+          "value": 26.711354,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 26.711354,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261306",
+        "optimum": 20.822786999999998,
+        "naive_top_k": {
+          "value": 18.936435,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 20.822786999999998,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 15.617519,
+          "feasible": true
+        },
+        "milp": {
+          "value": 20.822786999999998,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 20.822786999999998,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261307",
+        "optimum": 3.6176079999999997,
+        "naive_top_k": {
+          "value": 8.077282,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 3.6176079999999997,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 3.6176079999999997,
+          "feasible": true
+        },
+        "milp": {
+          "value": 3.6176079999999997,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 3.6176079999999997,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261308",
+        "optimum": 20.781518000000002,
+        "naive_top_k": {
+          "value": 20.781518,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 20.781518,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 20.781518,
+          "feasible": true
+        },
+        "milp": {
+          "value": 20.781518,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 20.781518,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261309",
+        "optimum": 41.783148999999995,
+        "naive_top_k": {
+          "value": 39.492248,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 38.561772,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 30.806492,
+          "feasible": true
+        },
+        "milp": {
+          "value": 41.783149,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 41.783149,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261310",
+        "optimum": 38.336709000000006,
+        "naive_top_k": {
+          "value": 27.565148999999998,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 36.433035,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 27.31192,
+          "feasible": true
+        },
+        "milp": {
+          "value": 38.336709,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 38.336709,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261311",
+        "optimum": 28.786961,
+        "naive_top_k": {
+          "value": 32.014404,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 28.786961,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 28.786961,
+          "feasible": true
+        },
+        "milp": {
+          "value": 28.786961,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 28.786961,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261312",
+        "optimum": 4.507675,
+        "naive_top_k": {
+          "value": 5.794965,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 4.507675,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 3.232785,
+          "feasible": true
+        },
+        "milp": {
+          "value": 4.507675,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 4.507675,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261313",
+        "optimum": 5.34882,
+        "naive_top_k": {
+          "value": -0.7445830000000007,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 5.34882,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 5.34882,
+          "feasible": true
+        },
+        "milp": {
+          "value": 5.34882,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 5.34882,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261314",
+        "optimum": 7.278423,
+        "naive_top_k": {
+          "value": 11.477386,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 7.278423,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 3.769905,
+          "feasible": true
+        },
+        "milp": {
+          "value": 7.278423,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 7.278423,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261315",
+        "optimum": 12.703377,
+        "naive_top_k": {
+          "value": 17.311775,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 12.703377,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 12.703377,
+          "feasible": true
+        },
+        "milp": {
+          "value": 12.703377,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 12.703377,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261316",
+        "optimum": 8.118555,
+        "naive_top_k": {
+          "value": 22.461483,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 8.118555,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": null,
+          "feasible": false
+        },
+        "milp": {
+          "value": 8.118555,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 8.118555,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261317",
+        "optimum": 12.399818,
+        "naive_top_k": {
+          "value": 13.298938,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 12.399818,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 12.399818,
+          "feasible": true
+        },
+        "milp": {
+          "value": 12.399818,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 12.399818,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261318",
+        "optimum": 30.828170999999998,
+        "naive_top_k": {
+          "value": 27.909646,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 28.965758,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 23.086945999999998,
+          "feasible": true
+        },
+        "milp": {
+          "value": 30.828170999999998,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 30.828170999999998,
+          "feasible": true
+        }
+      },
+      {
+        "instance": "seed20261319",
+        "optimum": null,
+        "naive_top_k": {
+          "value": 18.57295,
+          "feasible": false
+        },
+        "feasible_greedy": {
+          "value": 10.417644,
+          "feasible": false
+        },
+        "top_k_precut_milp": {
+          "value": null,
+          "feasible": false
+        },
+        "milp": {
+          "value": null,
+          "feasible": false
+        },
+        "exhaustive": {
+          "value": null,
+          "feasible": false
+        }
+      },
+      {
+        "instance": "seed20261320",
+        "optimum": 14.665963,
+        "naive_top_k": {
+          "value": 13.265326,
+          "feasible": true
+        },
+        "feasible_greedy": {
+          "value": 14.665963,
+          "feasible": true
+        },
+        "top_k_precut_milp": {
+          "value": 13.265326,
+          "feasible": true
+        },
+        "milp": {
+          "value": 14.665963,
+          "feasible": true
+        },
+        "exhaustive": {
+          "value": 14.665963,
+          "feasible": true
+        }
+      }
+    ]
+  },
+  "fixed_budget_capacity": {
+    "budget_seconds_per_instance": 1.0,
+    "instance_family": "generator.instance(20261221+n, n, pair_density=min(0.3, 4/n)), 2 budgets, cardinality, exclusions, prerequisites, ineligible, optional forced",
+    "largest_proved_optimal_within_budget": {
+      "class": "measured",
+      "milp": {
+        "n": 800,
+        "constraint_rows": 4638
+      },
+      "exhaustive": {
+        "n": 20,
+        "constraint_rows": 113
+      }
+    },
+    "ladder": [
+      {
+        "n": 10,
+        "pairs": 12,
+        "milp_variables": 19,
+        "constraint_rows": 34,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.005684573000053206,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^10",
+            "log10": 3.010299956639812,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "measured",
+            "completed_optimal": true,
+            "seconds": 0.0003093610000632907,
+            "alternatives_evaluated": 1024
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.00021252600004117994,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 60"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 7.920000007288763e-05,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 10
+          }
+        }
+      },
+      {
+        "n": 12,
+        "pairs": 19,
+        "milp_variables": 31,
+        "constraint_rows": 63,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.0164491939999607,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^12",
+            "log10": 3.612359947967774,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "measured",
+            "completed_optimal": true,
+            "seconds": 0.0007271160000072996,
+            "alternatives_evaluated": 4096
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.00020771899994542764,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 72"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 8.588600007897185e-05,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 12
+          }
+        }
+      },
+      {
+        "n": 14,
+        "pairs": 32,
+        "milp_variables": 43,
+        "constraint_rows": 92,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.009289636999938011,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^14",
+            "log10": 4.214419939295737,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "measured",
+            "completed_optimal": true,
+            "seconds": 0.004004743999985294,
+            "alternatives_evaluated": 16384
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.000355673000058232,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 70"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.00012825199996768788,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 14
+          }
+        }
+      },
+      {
+        "n": 16,
+        "pairs": 23,
+        "milp_variables": 36,
+        "constraint_rows": 67,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.007926225000119302,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^16",
+            "log10": 4.816479930623699,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "measured",
+            "completed_optimal": true,
+            "seconds": 0.017842140000084328,
+            "alternatives_evaluated": 65536
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.00041855099993881595,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 176"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.00011541000003489899,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 16
+          }
+        }
+      },
+      {
+        "n": 18,
+        "pairs": 35,
+        "milp_variables": 49,
+        "constraint_rows": 101,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.10035030099993492,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^18",
+            "log10": 5.418539921951662,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "measured",
+            "completed_optimal": true,
+            "seconds": 0.10465908499986654,
+            "alternatives_evaluated": 262144
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.0004029110000374203,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 180"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.00012227999991409888,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 18
+          }
+        }
+      },
+      {
+        "n": 20,
+        "pairs": 36,
+        "milp_variables": 56,
+        "constraint_rows": 113,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.010241497000151867,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^20",
+            "log10": 6.020599913279624,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "measured",
+            "completed_optimal": true,
+            "seconds": 0.4331620909999856,
+            "alternatives_evaluated": 1048576
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.00042645300004551245,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 240"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.00016852100020514627,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 20
+          }
+        }
+      },
+      {
+        "n": 25,
+        "pairs": 39,
+        "milp_variables": 62,
+        "constraint_rows": 116,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.012895885000034468,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^25",
+            "log10": 7.52574989159953,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "modeled",
+            "completed_optimal": false,
+            "alternatives_required": "2^25",
+            "note": "not run: implementation cap n<=20; dense 2^n x n table"
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.0005444720000014058,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 575"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.00017275100003644184,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 25
+          }
+        }
+      },
+      {
+        "n": 50,
+        "pairs": 97,
+        "milp_variables": 146,
+        "constraint_rows": 295,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.04867244399997617,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^50",
+            "log10": 15.05149978319906,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "modeled",
+            "completed_optimal": false,
+            "alternatives_required": "2^50",
+            "note": "not run: implementation cap n<=20; dense 2^n x n table"
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.0024377699999149627,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 1800"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.00029911100000390434,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 50
+          }
+        }
+      },
+      {
+        "n": 100,
+        "pairs": 193,
+        "milp_variables": 293,
+        "constraint_rows": 584,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.008788193000100364,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^100",
+            "log10": 30.10299956639812,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "modeled",
+            "completed_optimal": false,
+            "alternatives_required": "2^100",
+            "note": "not run: implementation cap n<=20; dense 2^n x n table"
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.0012480799998684233,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 600"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.000413355000091542,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 100
+          }
+        }
+      },
+      {
+        "n": 200,
+        "pairs": 377,
+        "milp_variables": 573,
+        "constraint_rows": 1125,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.19229903899986311,
+            "nodes_explored": 5,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^200",
+            "log10": 60.20599913279624,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "modeled",
+            "completed_optimal": false,
+            "alternatives_required": "2^200",
+            "note": "not run: implementation cap n<=20; dense 2^n x n table"
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.03469046700001854,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 27400"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.001109914000153367,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 200
+          }
+        }
+      },
+      {
+        "n": 400,
+        "pairs": 777,
+        "milp_variables": 1177,
+        "constraint_rows": 2335,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.03479773699996258,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^400",
+            "log10": 120.41199826559247,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "modeled",
+            "completed_optimal": false,
+            "alternatives_required": "2^400",
+            "note": "not run: implementation cap n<=20; dense 2^n x n table"
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 0.3536269070000344,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 52000"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.0024250149999716086,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 400
+          }
+        }
+      },
+      {
+        "n": 800,
+        "pairs": 1545,
+        "milp_variables": 2345,
+        "constraint_rows": 4638,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": true,
+            "status": "OPTIMAL",
+            "seconds": 0.08753025400005754,
+            "nodes_explored": 1,
+            "gap": 0.0
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^800",
+            "log10": 240.82399653118495,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "modeled",
+            "completed_optimal": false,
+            "alternatives_required": "2^800",
+            "note": "not run: implementation cap n<=20; dense 2^n x n table"
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 2.175634614000046,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 193600"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.003958394999926895,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 800
+          }
+        }
+      },
+      {
+        "n": 1600,
+        "pairs": 3286,
+        "milp_variables": 4886,
+        "constraint_rows": 9862,
+        "methods": {
+          "milp": {
+            "class": "measured",
+            "completed_optimal": false,
+            "status": "LIMIT_WITH_INCUMBENT",
+            "seconds": 1.075738845999922,
+            "nodes_explored": 0,
+            "gap": 6.682431397457363e-05
+          },
+          "milp_alternatives_covered": {
+            "class": "modeled",
+            "value": "2^1600",
+            "log10": 481.6479930623699,
+            "note": "implicit: branch-and-bound proves optimality over all 2^n selections without listing them"
+          },
+          "exhaustive": {
+            "class": "modeled",
+            "completed_optimal": false,
+            "alternatives_required": "2^1600",
+            "note": "not run: implementation cap n<=20; dense 2^n x n table"
+          },
+          "feasible_greedy": {
+            "class": "measured",
+            "seconds": 31.31142251999995,
+            "returned_checker_feasible": true,
+            "optimality": "not guaranteed"
+          },
+          "feasible_greedy_evaluations": {
+            "class": "modeled",
+            "value": "<= n*(k+1) = 1734400"
+          },
+          "naive_top_k": {
+            "class": "measured",
+            "seconds": 0.008850953999854028,
+            "optimality": "not guaranteed",
+            "alternatives_evaluated": 1600
+          }
+        }
+      }
+    ]
+  }
+}
