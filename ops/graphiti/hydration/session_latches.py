@@ -98,6 +98,15 @@ CLOSE_REQUEST_FIELDS: dict[str, int] = {
     "close_session_id": 200,
 }
 
+#: Why memory refused the close and the continuation, verbatim (MC-A488). A
+#: refused close used to persist only ``failure_class`` / ``last_error_code``
+#: (``REJECTED``), so a repeated /end-session rejection carried no cause at all.
+#: The server's refusal text is no memory content; it is bounded, not dropped.
+REFUSAL_REASON_FIELDS: dict[str, int] = {
+    "last_error_reason": 500,
+    "continuation_error": 500,
+}
+
 
 def _usable_session_id(candidate: str | None) -> str:
     """Return a real session id, or empty when the value is missing/placeholder.
@@ -541,6 +550,9 @@ def write_receipt(project_dir: Path, session_id: str, payload: dict[str, Any]) -
         value = payload.get(key)
         safe[key] = None if value is None else str(value)[:200]
     for key, cap in CLOSE_REQUEST_FIELDS.items():
+        value = payload.get(key)
+        safe[key] = None if value is None else str(value)[:cap]
+    for key, cap in REFUSAL_REASON_FIELDS.items():
         value = payload.get(key)
         safe[key] = None if value is None else str(value)[:cap]
     _write_json(path_r, safe)
