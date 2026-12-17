@@ -258,12 +258,35 @@ class TriageError(RuntimeError):
 Fetch = Callable[[str], Any]
 
 
+#: Every terminal escape sequence a job log can carry: CSI (colour, cursor),
+#: OSC (titles, hyperlinks; BEL- or ST-terminated) and the two-byte escapes.
+_TERMINAL_ESCAPE = re.compile(
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])"
+)
+
+
+def strip_terminal_escapes(text: str) -> str:
+    """Text with terminal escape sequences removed, so classifiers see plain lines."""
+    return _TERMINAL_ESCAPE.sub("", text)
+
+
+def _gh_log_argv(path: str) -> list[str]:
+    """Fixed argv for a job-log read.
+
+    gh >= 2.106 refuses to print a response carrying terminal escape sequences
+    unless ``--allow-escape-sequences`` is passed (#2187); GitHub Actions logs
+    are ANSI-coloured, so without it every log read fails. The escapes are
+    stripped from the returned text instead (``strip_terminal_escapes``).
+    """
+    return ["gh", "api", "--method", "GET", "--allow-escape-sequences", path]
+
+
 def _gh_text(path: str) -> str:
     if not shutil.which("gh"):
         raise RuntimeError("gh not on PATH")
     try:
         proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
-            ["gh", "api", path],
+            _gh_log_argv(path),
             capture_output=True,
             text=True,
             timeout=GH_TIMEOUT_SECONDS,
@@ -273,7 +296,7 @@ def _gh_text(path: str) -> str:
         raise RuntimeError(f"gh failed: {exc}") from exc
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or "gh returned non-zero").strip().splitlines()[-1][:200])
-    return proc.stdout
+    return strip_terminal_escapes(proc.stdout)
 
 
 def live_fetch(path: str) -> Any:
