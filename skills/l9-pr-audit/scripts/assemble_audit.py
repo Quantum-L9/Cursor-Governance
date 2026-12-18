@@ -288,6 +288,7 @@ def validate_lane(
     snaps: dict[int, dict[str, Any]],
     judgment: dict[str, Any] | None,
     standalone: bool,
+    ledgers: dict[int, dict[str, Any]] | None = None,
 ) -> list[str]:
     """Every rule one lane file breaks, collected rather than raised on the first.
 
@@ -318,7 +319,11 @@ def validate_lane(
                 f"{snaps[n]['head_sha'][:12]}: re-run the lane"
             )
         # A probe the facts rule out may be omitted; a NOT_APPLICABLE the facts refute is not.
-        errors.extend(probe_facts.contradictions(n, rec.get("probes") or {}, frozen, snaps[n]))
+        errors.extend(
+            probe_facts.contradictions(
+                n, rec.get("probes") or {}, frozen, snaps[n], (ledgers or {}).get(n)
+            )
+        )
         if snaps[n]["intent"].get("linked_issues") and rec["objective_source"] == "PR_BODY":
             errors.append(
                 f"PR #{n} links issues {[i['number'] for i in snaps[n]['intent']['linked_issues']]}: "
@@ -478,7 +483,7 @@ def assemble(run: Path) -> dict[str, Any]:
     if not lanes:
         raise InputError("no lane outputs in lanes/; run the semantic lanes first")
     # Every per-lane rule, reported together so a lane fixes them in one pass.
-    lane_errors = [e for lane in lanes for e in validate_lane(lane, frozen, snaps, judgment, False)]
+    lane_errors = [e for lane in lanes for e in validate_lane(lane, frozen, snaps, judgment, False, ledgers)]
     if lane_errors:
         raise InputError("\n".join(lane_errors))
     # A probe the lane omitted is NOT_APPLICABLE when the census rules it out, else NOT_DONE.

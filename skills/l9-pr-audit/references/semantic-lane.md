@@ -99,8 +99,14 @@ link.
 | `adversarial_input` | For every value the PR newly reads from outside the process (request payload, provider/LLM output, file, env, queue message), feed wrong types, empty, oversized, traversal (`../`), and injection-shaped values through the real entry point on a disposable copy. Record inputs and outcomes. | the PR adds no new external-input path (every changed file is documentation, test or a dependency manifest) |
 | `base_discrimination` | Run the PR's new or changed tests against the base revision (copy the tests onto a base checkout). They must fail there for the behavior they claim to cover. | the PR changes no production behavior (every changed file is documentation, test or workflow) |
 | `merged_tree` | Merge the PR with every PR it stacks on, is stacked under, or overlaps (`frozen-pr-set.json`), then run the coupled tests and the probes that touch shared code. Use `git merge-tree --write-tree` for conflicts, but only in a scratch clone: it writes the merged tree into the object store of the repository it runs in. Make one with `git clone --quiet --no-checkout --shared CLONE SCRATCH/mt`, bring over the PR heads (a clone copies only branches and tags) with `git -C SCRATCH/mt fetch --quiet origin '+refs/remotes/origin/pr/*:refs/remotes/origin/pr/*'`, and run `git -C SCRATCH/mt merge-tree --write-tree origin/pr/A origin/pr/B`; then test the merged tree. | the collector records no stack or overlap edge, external ones included (derived; a NOT_APPLICABLE against an edge is refused) |
-| `ci_causality` | For every failing check, read the job log and classify it `PR_INTRODUCED`, `PR_EXPOSED`, `PRE_EXISTING` (red on the base too: re-run the check's command on the base tree, do not trust an old green) or `ENVIRONMENT`. | no check is failing on the head (derived; a NOT_APPLICABLE while a check fails is refused) |
+| `ci_causality` | For every failing check, read the job log and classify it `PR_INTRODUCED`, `PR_EXPOSED`, `PRE_EXISTING` (red on the base too: re-run the check's command on the base tree, do not trust an old green) or `ENVIRONMENT`. | no check is failing on the head and the census seeded no CI-causality row (derived; a NOT_APPLICABLE against either is refused) |
 | `ingress_reachability` | Trace the changed behavior from the real ingress (route, SDK action, CLI, job) to the new code and back to the response or persisted state. File existence and unit tests with mocks are not reachability. | the PR changes no runtime path (every changed file is documentation, test, workflow or a dependency manifest) |
+
+The file classes derive `adversarial_input`, `base_discrimination` and `ingress_reachability`
+`NOT_APPLICABLE` for you, but they never refute yours: a source file can be dead code and a
+script can read no input, so only the lane can rule such a probe out on a PR that changes
+code. When you do, the evidence must name why it cannot apply (nothing imports the file, no
+external value is read), not restate the file list. It is carried as your judgment.
 
 ## What every finding must contain
 

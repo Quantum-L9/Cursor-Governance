@@ -773,3 +773,25 @@ def test_f4_the_receipt_verdict_does_not_depend_on_file_order(
     doc = json.loads(receipt_path(run_dir).read_text())
     assert doc["verdicts"]["F-2-1"]["verdict"] == "NOT_REPRODUCED"
     assert doc["missing_verdicts"] == []
+
+
+# ---- dogfood finding F-2206-6: CI facts refute as derivation reads them; classes never do
+
+
+def test_f6_a_ci_causality_seed_refutes_a_lane_na() -> None:
+    frozen, snap, ledger = _facts(["DOCUMENTATION"])
+    ledger["closure_seeds"] = [{"closure_kind": "CI_CAUSALITY"}]
+    probes = {"ci_causality": {"status": "NOT_APPLICABLE", "evidence": "green"}}
+    errors = probe_facts().contradictions(1, probes, frozen, snap, ledger)
+    assert errors and "ci_causality probe cannot be NOT_APPLICABLE" in errors[0]
+    # derived_probes reads the same facts: it does not derive ci_causality here either.
+    assert "ci_causality" not in probe_facts().derived_probes(1, frozen, snap, ledger)
+
+
+@pytest.mark.parametrize("probe", ["adversarial_input", "base_discrimination", "ingress_reachability"])
+def test_f6_a_class_na_on_a_source_pr_stays_the_lanes_judgment(probe: str) -> None:
+    # A source file can be dead code (offline profiler scripts nothing runs), so the classes
+    # cannot prove the probe applies; the lane's NOT_APPLICABLE is carried with its evidence.
+    frozen, snap, ledger = _facts(["SOURCE"])
+    probes = {probe: {"status": "NOT_APPLICABLE", "evidence": "nothing reads these scripts"}}
+    assert probe_facts().contradictions(1, probes, frozen, snap, ledger) == []
