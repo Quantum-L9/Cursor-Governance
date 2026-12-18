@@ -1,82 +1,67 @@
 {
-	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "l9.pr-audit.finding-threads.v1",
-	"title": "l9-pr-audit finding threads: the plan and the post receipt",
-	"description": "runs/threads/plan.json (one P-rated review thread per finding) and runs/threads/posted.json (what posting did), written by scripts/finding_threads.py through run_audit.py finalize. references/finding-threads.md.",
-	"oneOf": [{ "$ref": "#/$defs/plan" }, { "$ref": "#/$defs/posted" }],
-	"$defs": {
-		"p": { "enum": ["P0", "P1", "P2"] },
-		"plan": {
-			"type": "object",
-			"additionalProperties": false,
-			"required": ["schema", "repository", "audit_id", "threads"],
-			"properties": {
-				"schema": { "const": "l9.pr-audit.finding-threads/v1" },
-				"repository": { "type": "string", "minLength": 1 },
-				"audit_id": { "type": "string", "minLength": 1 },
-				"threads": {
-					"type": "array",
-					"items": {
-						"type": "object",
-						"additionalProperties": false,
-						"required": [
-							"finding_id",
-							"p",
-							"pr",
-							"head_sha",
-							"path",
-							"line",
-							"elsewhere",
-							"body"
-						],
-						"properties": {
-							"finding_id": { "type": "string", "minLength": 1 },
-							"p": { "$ref": "#/$defs/p" },
-							"pr": { "type": "integer", "minimum": 1 },
-							"head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
-							"path": { "type": "string" },
-							"line": { "type": ["integer", "null"], "minimum": 1 },
-							"elsewhere": { "type": ["string", "null"] },
-							"body": { "type": "string", "pattern": "^### P[0-2] · " }
-						}
-					}
-				}
-			}
-		},
-		"posted": {
-			"type": "object",
-			"additionalProperties": false,
-			"required": ["schema", "repository", "audit_id", "results"],
-			"properties": {
-				"schema": { "const": "l9.pr-audit.finding-threads-posted/v1" },
-				"repository": { "type": "string", "minLength": 1 },
-				"audit_id": { "type": "string", "minLength": 1 },
-				"results": {
-					"type": "array",
-					"items": {
-						"type": "object",
-						"additionalProperties": false,
-						"required": ["finding_id", "pr", "state"],
-						"properties": {
-							"finding_id": { "type": "string" },
-							"pr": { "type": "integer" },
-							"p": { "$ref": "#/$defs/p" },
-							"state": {
-								"enum": [
-									"POSTED",
-									"RECURRENCE_POSTED",
-									"ALREADY_OPEN",
-									"NOT_POSTED",
-									"ERROR"
-								]
-							},
-							"comment_id": { "type": ["integer", "null"] },
-							"url": { "type": ["string", "null"] },
-							"detail": { "type": "string" }
-						}
-					}
-				}
-			}
-		}
-	}
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.pr-audit.finding-threads.v1",
+  "title": "l9-pr-audit finding threads: the plan and the post receipt",
+  "description": "runs/threads/plan.json (one P-rated review thread per finding) and runs/threads/posted.json (what posting did), written by scripts/finding_threads.py through run_audit.py finalize. references/finding-threads.md.",
+  "oneOf": [{ "$ref": "#/$defs/plan" }, { "$ref": "#/$defs/posted" }],
+  "$defs": {
+    "p": { "enum": ["P0", "P1", "P2"] },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "repository", "audit_id", "threads"],
+      "properties": {
+        "schema": { "const": "l9.pr-audit.finding-threads/v1" },
+        "repository": { "type": "string", "minLength": 1 },
+        "audit_id": { "type": "string", "minLength": 1 },
+        "threads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["finding_id", "p", "pr", "head_sha", "path", "line", "elsewhere", "body"],
+            "properties": {
+              "finding_id": { "type": "string", "minLength": 1 },
+              "p": { "$ref": "#/$defs/p" },
+              "pr": { "type": "integer", "minimum": 1 },
+              "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+              "path": { "type": "string" },
+              "line": { "type": ["integer", "null"], "minimum": 1 },
+              "elsewhere": { "type": ["string", "null"] },
+              "body": { "type": "string", "pattern": "^### P[0-2] · " }
+            }
+          }
+        }
+      }
+    },
+    "posted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "repository", "audit_id", "results"],
+      "properties": {
+        "schema": { "const": "l9.pr-audit.finding-threads-posted/v1" },
+        "repository": { "type": "string", "minLength": 1 },
+        "audit_id": { "type": "string", "minLength": 1 },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["finding_id", "pr", "state"],
+            "properties": {
+              "finding_id": { "type": "string" },
+              "pr": { "type": "integer" },
+              "p": { "$ref": "#/$defs/p" },
+              "state": {
+                "enum": ["POSTED", "RECURRENCE_POSTED", "ALREADY_OPEN", "NOT_POSTED", "ERROR"]
+              },
+              "comment_id": { "type": ["integer", "null"] },
+              "url": { "type": ["string", "null"] },
+              "detail": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
 }
