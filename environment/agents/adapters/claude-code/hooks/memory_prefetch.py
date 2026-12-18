@@ -272,6 +272,27 @@ def _hydrate_enabled() -> bool:
     return (memory or "1").strip() != "0"
 
 
+def _resume_carrier() -> str | None:
+    """A skip status when the hook carrier must not serve the resume; ``None`` otherwise.
+
+    ``relay`` reads container scratch, and an invalid carrier names no store at
+    all, so both skip the hydrate. ``hosted`` and ``local`` proceed.
+    """
+    # nosemgrep: l9.baseline.python.broad-except -- SessionStart fail-open
+    try:
+        mb.ensure_importable()
+        from ops.memory.hook_carrier import RELAY, CarrierError, resolve_carrier
+    except Exception:  # noqa: BLE001 - SessionStart is fail-open
+        return None
+    try:
+        carrier = resolve_carrier()
+    except CarrierError:
+        return "skipped (invalid carrier)"
+    if carrier == RELAY:
+        return "skipped (relay carrier)"
+    return None
+
+
 def _session_resume(
     session_id: str, workspace: Path, group_ids: list[str], client: object | None = None
 ) -> tuple[str, list[str]]:
@@ -283,6 +304,12 @@ def _session_resume(
     """
     if not group_ids or not _hydrate_enabled():
         return "skipped", []
+    # On the relay carrier a hook read would answer from this container's
+    # scratch runtime, not the shared store; MEMORY_ON_V1 forbids injecting
+    # that as resume. Decided before any client is built, so no call is made.
+    carrier = _resume_carrier()
+    if carrier is not None:
+        return carrier, []
     try:
         if client is None:
             client = mb.memory_client(session_id)
