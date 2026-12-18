@@ -321,3 +321,16 @@ repo-test-fast: venv ## Run the bounded pull-request test selection (literal pat
 		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider \
 		--cov=. --cov-report=xml --cov-report=term \
 		--cov-fail-under=$(REPO_TEST_FAST_COV_FAIL_UNDER)
+# ---------------------------------------------------------------------------
+# CI-TEST-SCOPE (2026-12-18, Founder direction; supersedes the comments above
+# that make every collected file a pull-request obligation, from G30 onward).
+# Appended because Repo.mk is additive_only. REPO_TEST_FAST_PATHS is the broad
+# pull-request candidate set, and it stops growing: tests/ops/scripts/
+# test_pr_ci_test_coverage.py freezes it. On a pull request, Core's
+# "Analyze (central Core)" scopes `make test-fast` to the tests the change can
+# affect, and adds a selected file the list does not name (PR-TEST-SCOPE, CCVC
+# L3). Completeness is proven where the whole suite runs: the merge-queue check
+# (Core's `make test` -> repo-test, ci profile) and the nightly. The coverage
+# guards count those runs, so a new test needs a registry suite in
+# ops/config/python-contract.json that collects it, never a line here.
+# ---------------------------------------------------------------------------

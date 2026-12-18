@@ -25,6 +25,12 @@ are a literal allowlist that only shrinks. The guard fails when a new
 directory is uncollected, when a listed directory becomes collected but is
 still listed, and when the list grows beyond the frozen copy.
 
+CI-TEST-SCOPE amendment (2026-12-18, Founder direction): a directory also counts as
+collected when the merge-queue check (Core's ``make test``) or the nightly full suite
+collects its files: the registry suites of ``ops/config/python-contract.json``, read
+through ``ops/scripts/fast_selection_nightly_coverage.py``. New test directories go to a
+registry suite, never to ``REPO_TEST_FAST_PATHS``, which is frozen.
+
 This module runs no suite and imports no test module; it reads files.
 """
 
@@ -34,12 +40,16 @@ import fnmatch
 import json
 import re
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "ops" / "scripts"))
+import fast_selection_nightly_coverage as registry_model  # noqa: E402
+
 BASELINE = Path("ops/config/pr-test-coverage-baseline.json")
 GOVERNANCE_SELF_CHECK = Path(".github/workflows/governance-self-check.yml")
 GOVERNANCE_SELF_CHECK_PATHS = ("environment/agents/adapters/claude-code/tests",)
@@ -165,6 +175,19 @@ def _under(path: str, prefix: str) -> bool:
     return path == prefix or path.startswith(prefix + "/")
 
 
+def merge_queue_or_nightly_files(root: Path, candidates: set[str]) -> set[str]:
+    """The candidates the merge-queue check or the nightly full suite collects (CI-TEST-SCOPE).
+
+    Core's merge-queue check runs ``make test`` and both nightlies run the registry suites
+    of ``ops/config/python-contract.json``; ``fast_selection_nightly_coverage`` is the shared
+    model of what they collect. A tree without that registry (a planted fixture) contributes
+    nothing; an unreadable registry raises, so the guard fails closed.
+    """
+    if not (root / "ops" / "config" / "python-contract.json").is_file():
+        return set()
+    return set(registry_model.registry_coverage(root, candidates).owners)
+
+
 def uncollected_directories(root: Path = REPO) -> set[str]:
     tracked = subprocess.run(
         ["git", "-C", str(root), "ls-files"], check=True, capture_output=True, text=True
@@ -172,7 +195,7 @@ def uncollected_directories(root: Path = REPO) -> set[str]:
     norecurse = _norecurse(root)
     collected = required_collected_paths(root)
     pinned = _baseline_files(root)
-    found: set[str] = set()
+    candidates: set[str] = set()
     for path in tracked:
         parts = path.split("/")
         if not any(fnmatch.fnmatch(parts[-1], pattern) for pattern in TEST_FILE_PATTERNS):
@@ -181,8 +204,9 @@ def uncollected_directories(root: Path = REPO) -> set[str]:
             continue
         if path in pinned or any(_under(path, target) for target in collected):
             continue
-        found.add("/".join(parts[:-1]) or ".")
-    return found
+        candidates.add(path)
+    candidates -= merge_queue_or_nightly_files(root, candidates)
+    return {"/".join(path.split("/")[:-1]) or "." for path in candidates}
 
 
 def violations(uncollected: set[str], allowed: frozenset[str], frozen: frozenset[str]) -> list[str]:
@@ -190,8 +214,9 @@ def violations(uncollected: set[str], allowed: frozenset[str], frozen: frozenset
     new = sorted(uncollected - allowed)
     if new:
         problems.append(
-            "test directories no required check collects (add them to REPO_TEST_FAST_PATHS "
-            f"in Repo.mk, never to the allowlist): {new}"
+            "test directories neither the merge-queue check nor the nightly full suite "
+            "collects (make a registry suite in ops/config/python-contract.json collect them, "
+            f"never add them to the allowlist): {new}"
         )
     stale = sorted(allowed - uncollected)
     if stale:

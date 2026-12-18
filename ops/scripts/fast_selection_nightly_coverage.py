@@ -371,6 +371,62 @@ def tracked_files(root: Path) -> list[str]:
     return [p for p in result.stdout.decode("utf-8").split("\0") if p.endswith(".py")]
 
 
+@dataclass(frozen=True)
+class RegistryCoverage:
+    """Which registry suite collects each file (CI-TEST-SCOPE).
+
+    ``owners`` maps a file to ``repo-root`` or ``suite:<id>``; ``unproven`` are
+    files only an opaque ``command`` / ``command_sequence`` suite owns, so
+    their collection cannot be read; every other file is uncovered.
+    """
+
+    owners: dict[str, str]
+    unproven: frozenset[str]
+
+
+def registry_coverage(root: Path, files: Iterable[str]) -> RegistryCoverage:
+    """Which of ``files`` the registry suites collect, as the merge queue and nightly run them.
+
+    The merge queue (Core's ``make test`` on ``merge_group``) and both nightlies
+    run the registry suites of ``ops/config/python-contract.json``. A file is
+    owned by a pytest suite only when every profile that suite declares collects
+    it. Raises :class:`CoverageUnknown` when an input cannot be read literally.
+    """
+
+    conftest = root / "conftest.py"
+    conftest_ignores = (
+        conftest_collect_ignore(conftest.read_text(encoding="utf-8")) if conftest.is_file() else ()
+    )
+    config = pytest_config((root / "pyproject.toml").read_text(encoding="utf-8"), conftest_ignores)
+    contract = json.loads((root / "ops/config/python-contract.json").read_text(encoding="utf-8"))
+    registry = _registry(contract)
+    candidates = sorted(set(files))
+    tracked = tracked_files(root)
+    universe = sorted(set(tracked) | set(candidates))
+    root_files = collected(universe, ".", config, registry.root_ignores)
+    suite_files: dict[str, set[str]] = {}
+    for suite_id, profiles in registry.pytest_suites.items():
+        per_profile = []
+        for argv in profiles:
+            got: set[str] = set()
+            for path in argv.paths:
+                got |= collected(universe, path, config, argv.ignores)
+            per_profile.append(got)
+        suite_files[suite_id] = set.intersection(*per_profile) if per_profile else set()
+    owners: dict[str, str] = {}
+    unproven: set[str] = set()
+    for path in candidates:
+        if path in root_files:
+            owners[path] = ROOT_SUITE
+            continue
+        suite = next((s for s, got in sorted(suite_files.items()) if path in got), None)
+        if suite is not None:
+            owners[path] = f"suite:{suite}"
+        elif any(_under(path, p) for owned in registry.opaque_suites.values() for p in owned):
+            unproven.add(path)
+    return RegistryCoverage(owners, frozenset(unproven))
+
+
 def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
     try:
         makefile = (root / "Repo.mk").read_text(encoding="utf-8")

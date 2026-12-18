@@ -173,19 +173,35 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      # CI-DEDUP-CG (docs/ci/CI-DEDUP-CG.md): on merge_group the bounded selection
-      # (`make test-fast`) is owned by Core's required check "Analyze (central
-      # Core)" (l9-ci-core org-ci.yml, step "Run repository verification
-      # contract"). On pull_request it runs here as well (MB-12, below), because
-      # Core's scope fail-safe can run a narrower changed-file `make test` instead.
-      # This job keeps its required name and always runs and concludes (never
-      # skipped, never pending: #136); on pull_request and merge_group it also runs
-      # the fail-closed test-topology drift validator, which needs only the stdlib.
-      - name: Test topology contract (pull_request and merge_group)
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+      # CI-TEST-SCOPE (2026-12-18, Founder: "PR runs: only tests mapped to the
+      # changed paths … Full suite with coverage: only in the merge queue and
+      # nightly"; lane spec l9-ci-core docs/campaigns/cg-drain-12-16/lanes/
+      # CI-TEST-SCOPE.md). Supersedes MB-12 and CI-DEDUP-CG's pull_request half.
+      # A pull request into the default branch has one pytest run, Core's:
+      # "Analyze (central Core)" runs the tests the change can affect
+      # (PR-TEST-SCOPE), and its scope fail-safe runs `make test` with
+      # L9_CORE_TEST_SCOPE=full, which ops/scripts/run_pytest_suites.sh answers
+      # with the whole registry suite (l9-ci-core #651), so MB-12's narrower
+      # fail-safe no longer exists. The merge queue runs Core's whole suite
+      # (`make test`, ci profile), and a push to main follows a merge-queue run,
+      # so neither runs pytest here. This job keeps its required name and always
+      # runs and concludes (never skipped, never pending: #136), running the
+      # stdlib-only test-topology drift validator on pull_request, merge_group
+      # and push.
+      - name: Test topology contract (pull_request, merge_group and push)
+        if: >-
+          github.event_name == 'pull_request' || github.event_name == 'merge_group'
+          || github.event_name == 'push'
         run: python3 ops/scripts/validate_python_contract.py
       - name: Install test tools
-        if: github.event_name != 'merge_group'
+        # Only where this job runs pytest: the nightly and on-demand full suite,
+        # and a stacked pull request (the bounded-selection step below). base_ref
+        # is pull_request context, so merge_group is skipped explicitly.
+        if: >-
+          github.event_name != 'merge_group'
+          && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+          || (github.event_name == 'pull_request'
+          && github.base_ref != github.event.repository.default_branch))
         run: |
           set -euo pipefail
           # [tool.uv] package = false — this repo is not an installable package, so
@@ -208,21 +224,27 @@ jobs:
           # unrelated parallel tests failed together. In CI the wrapper keeps the
           # actions/setup-python interpreter (no --managed-python).
           bash ops/scripts/ensure_gov_python.sh "$PWD"
-      # push, and every pull request whatever its base, run the bounded selection:
-      # `make test-fast` -> Repo.mk repo-test-fast, a literal list of test paths
-      # that Core's required expense judge proves BOUNDED (issue #1162).
-      # MB-12 (MC-A324, answered MC-A371: accept the partial duplication): on a
-      # default-branch pull request Core's scope fail-safe can escalate to a
-      # changed-file-scoped `make test` that runs far fewer tests (#2128: 1519
-      # collected against test-fast's 15918, and a stale assertion went green), so
-      # Test Suite runs test-fast there too until Core runs the real bounded
-      # selection. merge_group stays Core's alone. A step-level if only: the
-      # required job itself always runs and concludes.
-      - name: pytest bounded selection (make test-fast)
+      # A stacked pull request (base is not the default branch) gets no "Analyze
+      # (central Core)": the organization ruleset that requires Core's workflow
+      # targets only the default branch (ruleset 21895545, ~DEFAULT_BRANCH; #2207
+      # and #2208's heads before their base change had no org-ci run). Ruling A+C
+      # condition 3 still holds there: only there does this job run the bounded
+      # selection, so every pull request head has exactly one pytest run. Once
+      # GitHub retargets it to the default branch, Core's run takes over.
+      # `make test-fast` -> Repo.mk repo-test-fast, a literal list that Core's
+      # expense judge proves BOUNDED (issue #1162). A step-level if only: the
+      # required job itself always runs and concludes. merge_group is skipped
+      # explicitly because base_ref is pull_request context.
+      - name: pytest bounded selection (stacked pull request only)
         if: >-
-          github.event_name == 'push' || github.event_name == 'pull_request'
+          github.event_name != 'merge_group' && github.event_name == 'pull_request'
+          && github.base_ref != github.event.repository.default_branch
         env:
           TESTING: "true"
+          # CI-TEST-SCOPE (2026-12-18): no bytecode cache for any test run. A
+          # parallel worker found skills/l9-pr-audit/scripts/__pycache__ another
+          # worker wrote (#2208, run 50336184787).
+          PYTHONDONTWRITEBYTECODE: "1"
         run: make --no-print-directory test-fast
       # The whole registry suite runs nightly (schedule) and on demand
       # (workflow_dispatch) only. The registry-driven runner executes every active
@@ -243,4 +265,5 @@ jobs:
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
           TESTING: "true"
+          PYTHONDONTWRITEBYTECODE: "1"
         run: .venv/bin/python ops/scripts/run_python_test_suites.py --profile ci
