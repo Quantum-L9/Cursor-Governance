@@ -123,6 +123,8 @@ def test_frontmatter_and_map() -> None:
         "codeql_fetch.py",
         "semgrep_fetch.py",
         "debt_audit.py",
+        "pr_live.py",
+        "stack_propagate.py",
     )
     for script in scripts:
         if not (ROOT / "scripts" / script).is_file():
@@ -350,8 +352,22 @@ def test_board_and_merge() -> None:
         "scripts/gate_receipt.py",
         "scripts/issue_handoff.py",
         "scripts/protocol.py",
+        "scripts/pr_live.py",
+        "scripts/stack_propagate.py",
+        "before every publish and before any test run of 2 minutes or more",
+        "Exit 3 = stop that PR",
+        "Exit 4 = re-plan",
+        "never hand-merge layers; test layers concurrently",
     ):
         _need(SKILL, needle, "SKILL.md")
+    live = (ROOT / "scripts" / "pr_live.py").read_text(encoding="utf-8")
+    _need(live, "stack_safe_merge.merged_state", "pr_live.py")
+    propagate = (ROOT / "scripts" / "stack_propagate.py").read_text(encoding="utf-8")
+    for needle in ("worktree_add_wired.sh", "pr_fleet.plan(", "pr_live.check(", '"--no-edit"'):
+        _need(propagate, needle, "stack_propagate.py")
+    for needle in ('"push"', '"rebase"', '"--force"', '"reset"'):
+        if f"_git(worktree, {needle}" in propagate or f"_git(repo_root, {needle}" in propagate:
+            _fail(f"stack_propagate.py runs git {needle}; it never pushes, rebases or forces")
     _need(REFS["run-contract.md"], "P_audit", "run-contract.md")
     _need(REFS["merge-advise.md"], "Never merge", "merge-advise.md")
     _need(REFS["merge-advise.md"], "oldest `createdAt` first", "merge-advise.md")
