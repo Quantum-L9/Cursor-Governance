@@ -46,6 +46,16 @@ HTTPS transport; bearer only when a token was already in the environment.
 - `def reviewer_class(login) -> str`
 - `def ledger_source() -> str` — Map an ingest event onto the remediation-plan source vocabulary.
 - `def is_code_review_agent(login) -> bool`
+- `def est(timestamp) -> str` — ``2026-12-18T15:04:05Z`` -> ``2026-12-18 10:04 AM EST``; unknown when unparseable. (`pr_live.py`)
+- `def check(repo, pr, head) -> dict[str, Any]` — One observation of ``repo#pr``. Never raises; ``exit_code`` carries the verdict. (`pr_live.py`: 0 open, 3 merged or closed, 4 head moved, 5 unread)
+- `def render(result) -> str` — One line a person can act on. (`pr_live.py`)
+- `def stack_above(plan, from_pr) -> list[dict[str, Any]]` — PRs stacked on ``from_pr``, bottom to top, each with its parent number. (`stack_propagate.py`)
+- `def load_proves(path) -> dict[int, list[list[str]]]` — ``{"<pr>": ["cmd ...", ["argv", ...]]}`` -> argv lists per PR. Raises ValueError. (`stack_propagate.py`)
+- `def derive_suite(files, worktree) -> list[str]` — Test paths that own this PR's files: the skill's suite, and test files it touches. (`stack_propagate.py`)
+- `def create_wired_worktree(repo_root, path, start) -> None` — Default worktree seam: ``ops/scripts/worktree_add_wired.sh`` from the governance root. (`stack_propagate.py`)
+- `def prepare_layer(repo, pr, parent_sha) -> None` — Worktree, live check, merge, regenerate, File-Scope for one layer. Raises Stop. (`stack_propagate.py`)
+- `def run_tests(layers, files_by_pr, proves) -> None` — Every layer's commands, layers in parallel; proves first, then the scoped suite. (`stack_propagate.py`)
+- `def propagate(repo, from_pr) -> dict[str, Any]` — Run the whole propagation and return the receipt (also written to `.l9/pr/stack-propagate.json`). Never pushes. (`stack_propagate.py`)
 
 ## Exports
 
@@ -53,6 +63,6 @@ HTTPS transport; bearer only when a token was already in the environment.
 
 ## Dependencies
 
-`__future__`, `argparse`, `capability_bind`, `datetime`, `json`, `os`, `pathlib`, `protocol`, `re`, `safe_https`, `shutil`, `subprocess`, `surface_trust`, `sys`, `typing`, `urllib.error`, `urllib.parse`, `urllib.request`
+`__future__`, `argparse`, `capability_bind`, `collections.abc`, `concurrent.futures`, `datetime`, `json`, `os`, `pathlib`, `pr_fleet`, `pr_live`, `protocol`, `re`, `safe_https`, `shlex`, `shutil`, `stack_safe_merge`, `subprocess`, `surface_trust`, `sync_generated_artifacts`, `sys`, `time`, `typing`, `urllib.error`, `urllib.parse`, `urllib.request`
 
 <!-- l9-module-readme: generated-from-ast -->

@@ -157,10 +157,10 @@ skill_intelligence_report:
       evidence: three conditional adapters, each with load_when and decision changes; core default stays domain-agnostic
     evidence_hierarchy:
       status: pass
-      evidence: ordered evidence list bound to concrete receipts and commands; vocabulary Passed/Failed/Skipped/Unknown/NotApplicable enforced in SKILL.md
+      evidence: ordered evidence list bound to concrete receipts and commands; vocabulary Passed/Failed/Skipped/Unknown/NotApplicable enforced in references/converge-laws.md (kernel bind)
     doctrine_extraction:
       status: pass
-      evidence: ten doctrine lines, each mapped to a Law in SKILL.md and enforced by self_test.py or tests/ops/autonomy/test_pr_fleet.py
+      evidence: ten doctrine lines, each mapped to a Law in references/converge-laws.md and enforced by self_test.py or tests/ops/autonomy/test_pr_fleet.py
     expert_heuristics:
       status: pass
       evidence: seven condition -> judgment -> action heuristics; four are executable in pr_fleet.py (overlap, fingerprint, accept, watch) and tested
@@ -172,7 +172,7 @@ skill_intelligence_report:
       evidence: five scored leverage points; two score 23/25 (threshold >=18)
     self_improvement_hook:
       status: pass
-      evidence: after-use capture block in SKILL.md with concrete record targets
+      evidence: after-use capture block in references/intelligence-layer.md with concrete record targets
     compiler_enforcement_gates:
       status: pass
       evidence: validate_skill_pack.py PASS (frontmatter, links, description window); validate_exemplary_skill.py PASS; self_test.py PASS

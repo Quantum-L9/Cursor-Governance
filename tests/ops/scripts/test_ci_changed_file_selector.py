@@ -31,7 +31,9 @@ from select_pr_pytest_paths import tests_naming_path as naming_path  # noqa: E40
 WORKFLOW = ROOT / ".github" / "workflows" / "l9-lint-test.yml"
 RULE_48 = ROOT / "rules" / "48-make-pr-remediation.mdc"
 SURFACE = ROOT / "ops" / "autonomy" / "surface_profile.yaml"
-REMEDIATOR_SKILL = ROOT / "skills" / "l9-pr-remediation" / "SKILL.md"
+# Since pack 6.0.0 SKILL.md is a bootloader; the remediator's publish verbs live in
+# the Converge laws reference its runtime manifest loads.
+REMEDIATOR_PUBLISH = ROOT / "skills" / "l9-pr-remediation" / "references" / "converge-laws.md"
 
 
 # MB-12 (MC-A324, answered MC-A371): every pull request runs the bounded selection here,
@@ -146,15 +148,15 @@ def test_runner_help_names_local_and_pull_request() -> None:
 def test_standing_remediate_zero_string_gone_from_live_surfaces() -> None:
     """Ceremony publish stays ``PR_REMEDIATE=0 make pr``.
 
-    Rule 48 and surface_profile.yaml teach that ceremony. Remediator
-    SKILL.md verifies with ``make precommit-repo``. An in-scope fix
-    publishes with ``git push``. A fix that touches a file outside the
-    PR publishes a stacked child with ``PR_STACK=auto PR_REMEDIATE=0 make pr``
-    (ADR-0052).
+    Rule 48 and surface_profile.yaml teach that ceremony. The remediator's
+    Converge laws (references/converge-laws.md) verify with
+    ``make precommit-repo``. An in-scope fix publishes with ``git push``. A fix
+    that touches a file outside the PR publishes a stacked child with
+    ``PR_STACK=auto PR_REMEDIATE=0 make pr`` (ADR-0052).
     """
     assert "PR_REMEDIATE=0 make pr" in RULE_48.read_text(encoding="utf-8")
     assert "PR_REMEDIATE=0 make pr" in SURFACE.read_text(encoding="utf-8")
-    skill = REMEDIATOR_SKILL.read_text(encoding="utf-8")
+    skill = REMEDIATOR_PUBLISH.read_text(encoding="utf-8")
     assert "make precommit-repo" in skill
     assert "git push" in skill
     assert "PR_STACK=auto PR_REMEDIATE=0 make pr" in skill
