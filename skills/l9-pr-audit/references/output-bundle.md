@@ -65,6 +65,12 @@ Extra bundle files fail verification. The verifier re-derives the handoff and al
 - `PR_REMEDIATION_CONTRACT.md`: cold-start execution contract whose primary mission is closing audit findings, with mandatory current-CI and all-current-review-thread convergence, SSOT `make pr` publication, and `MERGE=False`.
 - `MANIFEST.json`: schema version, builder version/hash, audit ID, `autoremediate`, exact source bindings, canonical audit hash, bound change-ledger-set hash, schema hashes, and packaged-file hashes.
 
+## Delivery
+
+`run_audit.py finalize` always builds the ZIP inside the run directory. It is delivered (copied
+out and announced) only with `--deliver PATH`, which an operator invocation passes; an automatic
+run reports through the finding threads alone ([finding-threads.md](finding-threads.md)).
+
 ## Publication law
 
 The remediation contract publishes with `make pr` from the canonical SSOT Makefile publication surface, not from the audited target repository. Failure to resolve that SSOT surface yields `PUBLICATION_BLOCKED`; the executor must not substitute a target-repo Makefile, raw `gh pr`, or replacement PR. The contract converges the affected PR to audit-closed, CI-resolved, review-resolved merge-ready state and then stops. Merge is explicitly unauthorized.
