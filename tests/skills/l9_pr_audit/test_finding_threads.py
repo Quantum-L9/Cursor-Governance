@@ -17,7 +17,12 @@ _SPEC = importlib.util.spec_from_file_location(
 assert _SPEC is not None and _SPEC.loader is not None
 ft = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = ft
-_SPEC.loader.exec_module(ft)
+# Never write bytecode into the skill tree: the pack self-test refuses __pycache__ residue.
+_previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+try:
+    _SPEC.loader.exec_module(ft)
+finally:
+    sys.dont_write_bytecode = _previous
 
 REPO = "Org/repo"
 H1 = "1" * 40
@@ -253,7 +258,11 @@ _PIPELINE = importlib.util.spec_from_file_location(
 assert _PIPELINE is not None and _PIPELINE.loader is not None
 pipeline = importlib.util.module_from_spec(_PIPELINE)
 sys.modules[_PIPELINE.name] = pipeline
-_PIPELINE.loader.exec_module(pipeline)
+_previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+try:
+    _PIPELINE.loader.exec_module(pipeline)
+finally:
+    sys.dont_write_bytecode = _previous
 run_dir = pipeline.run_dir
 
 
