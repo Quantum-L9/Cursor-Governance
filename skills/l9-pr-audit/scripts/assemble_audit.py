@@ -146,11 +146,25 @@ def load_verification_receipt(run: Path, frozen_heads: dict[str, str]) -> tuple[
             return None, f"receipt {field} is not a list"
     if not isinstance(doc.get("verdicts"), dict):
         return None, "receipt verdicts is not a map"
+    if not isinstance(doc.get("judgment_sha256"), str) or not isinstance(
+        doc.get("verify_sha256"), dict
+    ):
+        return None, (
+            "receipt carries no judgment_sha256 / verify_sha256 digests, so nothing binds it "
+            "to the judgment and verdicts it attests: re-run run_audit.py verify"
+        )
     return doc, "present and head-bound"
 
 
-def receipt_gaps(receipt: dict | None, receipt_state: str) -> list[str]:
-    """What keeps the receipt from attesting the run; empty when it is complete."""
+def receipt_gaps(
+    receipt: dict | None, receipt_state: str, computed_missing: list[str] | None = None
+) -> list[str]:
+    """What keeps the receipt from attesting the run; empty when it is complete.
+
+    ``computed_missing`` is the assembler's own count of merge-blocking findings with no
+    decided verdict in the verify files it loaded. The receipt's self-report is never trusted
+    alone: a blocker the receipt omits is still a gap.
+    """
     if receipt is None:
         return [receipt_state]
     gaps = []
@@ -163,6 +177,12 @@ def receipt_gaps(receipt: dict | None, receipt_state: str) -> list[str]:
     if missing:
         shown = ", ".join(missing[:8]) + (f", +{len(missing) - 8} more" if len(missing) > 8 else "")
         gaps.append(f"merge-blocking findings without an independent verdict: {shown}")
+    omitted = sorted(set(computed_missing or []) - set(missing))
+    if omitted:
+        gaps.append(
+            "receipt omits merge-blocking findings with no decided verdict in "
+            "lanes/verify-*.json: " + ", ".join(omitted[:8])
+        )
     if receipt["stale"]:
         gaps.append(
             "stale: "
@@ -493,7 +513,14 @@ def assemble(run: Path) -> dict[str, Any]:
     # Complete means bound, every census rebuilt byte-identically at an unmoved head, and
     # every merge-blocking finding independently verdicted on its exact head. PASS,
     # SURVIVED, and READY below all read this flag; they do not re-derive it later.
-    receipt_gap_list = receipt_gaps(receipt, receipt_state)
+    decided_in_docs = {
+        v["finding_id"]
+        for doc in verifications
+        for v in doc["verifications"]
+        if v["verdict"] in ("REPRODUCED", "NOT_REPRODUCED")
+    }
+    computed_missing = sorted(set(blocking_findings(lanes, judgment)) - decided_in_docs)
+    receipt_gap_list = receipt_gaps(receipt, receipt_state, computed_missing)
     receipt_complete = receipt_bound and not receipt_gap_list
 
     # Lane PR records: several lanes may judge one PR; lists merge, the most severe readiness wins.

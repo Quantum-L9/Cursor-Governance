@@ -7,6 +7,7 @@ audit-wide FAIL domain owned by another PR's finding is not this PR's defect.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -46,7 +47,35 @@ PROBES = [
 RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v2"
 
 
+def seal_fixture_receipt(run_dir: Path) -> None:
+    """Bind a fixture receipt to the run's current judgment and verdict files.
+
+    ``run_audit.py verify`` writes these digests; a fixture receipt stands in for it, so it is
+    sealed just before each script reads it, as a fresh verify would. A receipt the real
+    ``verify`` wrote carries no ``_fixture`` mark and is never resealed.
+    """
+    path = run_dir / "runs" / "verification" / "receipt.json"
+    if not path.is_file():
+        return
+    doc = json.loads(path.read_text())
+    if not doc.get("_fixture"):
+        return
+    judgment = run_dir / "judgment.json"
+    doc["judgment_sha256"] = (
+        hashlib.sha256(judgment.read_bytes()).hexdigest() if judgment.is_file() else ""
+    )
+    doc["verify_sha256"] = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted((run_dir / "lanes").glob("verify-*.json"))
+    }
+    path.write_text(json.dumps(doc))
+
+
 def run(*args: object) -> subprocess.CompletedProcess[str]:
+    flat = [str(a) for a in args]
+    # finalize --check reads the run without writing it, and compares no digests: leave it be.
+    if "--run-dir" in flat and "--check" not in flat:
+        seal_fixture_receipt(Path(flat[flat.index("--run-dir") + 1]))
     return subprocess.run(
         [sys.executable, *map(str, args)], capture_output=True, text=True, env=ENV
     )
@@ -169,6 +198,9 @@ def complete_receipt(prs: list[int], verdicts: dict[str, dict] | None = None) ->
         "missing_verdicts": [],
         "stale": [],
         "rejected": [],
+        "_fixture": True,
+        "judgment_sha256": "",
+        "verify_sha256": {},
     }
 
 

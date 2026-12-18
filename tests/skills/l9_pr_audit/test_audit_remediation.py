@@ -17,6 +17,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 _PIPELINE_PATH = Path(__file__).with_name("test_audit_pipeline.py")
 _spec = importlib.util.spec_from_file_location("_l9_pr_audit_pipeline", _PIPELINE_PATH)
 assert _spec is not None and _spec.loader is not None
@@ -696,3 +698,78 @@ def test_prepare_writes_the_derived_probe_plan() -> None:
     doc = probe_facts().plan(frozen, {1: snap}, {1: ledger})
     assert doc["schema"] == "l9.pr-audit.derived-probes/v1"
     assert "merged_tree" in doc["prs"]["1"]
+
+
+# ---- dogfood findings F-2206-3 / F-2206-4: the receipt is cross-checked, verdicts rank
+
+
+def receipt_path(run_dir: Path) -> Path:
+    return run_dir / "runs" / "verification" / "receipt.json"
+
+
+def test_f3_a_receipt_that_omits_an_unverified_blocker_still_records_u_receipt(
+    run_dir: Path,
+) -> None:
+    audit = produced(run_dir, verdict="INCONCLUSIVE")
+    assert "F-2-1" in receipt_unknown(audit)["description"]
+    doc = json.loads(receipt_path(run_dir).read_text())
+    doc["missing_verdicts"] = []
+    receipt_path(run_dir).write_text(json.dumps(doc))
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    gap = receipt_unknown(json.loads((run_dir / "audit.json").read_text()))
+    assert gap is not None and "receipt omits" in gap["description"]
+    assert "F-2-1" in gap["description"]
+
+
+@pytest.mark.parametrize("field", ["judgment_sha256", "verify_sha256"])
+def test_f3_a_receipt_without_digests_is_refused(run_dir: Path, field: str) -> None:
+    produced(run_dir)
+    doc = json.loads(receipt_path(run_dir).read_text())
+    del doc[field]
+    receipt_path(run_dir).write_text(json.dumps(doc))
+    done = finalized(run_dir)
+    assert done.returncode != 0
+    assert "re-run run_audit.py verify" in output(done)
+    done = run(SCRIPTS / "assemble_audit.py", "--run-dir", run_dir)
+    assert done.returncode == 0, output(done)
+    gap = receipt_unknown(json.loads((run_dir / "audit.json").read_text()))
+    assert gap is not None and "digests" in gap["description"]
+
+
+def one_verdict(run_dir: Path, lane: str, verdict: str) -> None:
+    (run_dir / "lanes" / f"verify-{lane}.json").write_text(
+        json.dumps(
+            {
+                "verifier_lane": lane,
+                "verifications": [
+                    {
+                        "finding_id": "F-2-1",
+                        "pr_heads": [{"pr": 2, "head_sha": HEAD[2]}],
+                        "verdict": verdict,
+                        "evidence": ["re-ran the caller on the head"],
+                        "rationale": "independent re-run",
+                    }
+                ],
+            }
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "first,second", [("INCONCLUSIVE", "NOT_REPRODUCED"), ("NOT_REPRODUCED", "INCONCLUSIVE")]
+)
+def test_f4_the_receipt_verdict_does_not_depend_on_file_order(
+    run_dir: Path, first: str, second: str
+) -> None:
+    receipt_path(run_dir).unlink()
+    assert verify(run_dir, "--plan").returncode == 0
+    for stale in (run_dir / "lanes").glob("verify-*.json"):
+        stale.unlink()
+    one_verdict(run_dir, "aa", first)
+    one_verdict(run_dir, "zz", second)
+    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    assert done.returncode == 0, output(done)
+    doc = json.loads(receipt_path(run_dir).read_text())
+    assert doc["verdicts"]["F-2-1"]["verdict"] == "NOT_REPRODUCED"
+    assert doc["missing_verdicts"] == []
