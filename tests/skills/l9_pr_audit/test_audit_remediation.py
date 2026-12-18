@@ -421,7 +421,9 @@ def test_d9_a_lane_cannot_verify_a_pr_it_judged(run_dir: Path) -> None:
     path = run_dir / "lanes" / "verify-checker.json"
     doc = json.loads(path.read_text())
     doc["verifier_lane"] = "all"  # the semantic lane that judged both PRs
-    path.write_text(json.dumps(doc))
+    path.unlink()
+    # The file names the verifier (F-2206-9), so the judging lane writes its own file.
+    (run_dir / "lanes" / "verify-all.json").write_text(json.dumps(doc))
     done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
     assert done.returncode == 0, output(done)
     gaps = uncovered(run_dir)
@@ -809,3 +811,60 @@ def test_f2_lane_runs_and_probes_are_labelled_lane_reported(run_dir: Path) -> No
     assert runs, "the fixture lane records validation runs"
     for record in runs + [records["E-PROBES-1"]]:
         assert record["fact_proven"].startswith("lane-reported: "), record["evidence_id"]
+
+
+# ---- dogfood finding F-2206-8: a class NOT_APPLICABLE the facts do not derive needs a reason
+
+
+@pytest.mark.parametrize("evidence", ["", "n/a", "not applicable"])
+def test_f8_a_bare_class_na_on_a_source_pr_is_refused(evidence: str) -> None:
+    frozen, snap, ledger = _facts(["SOURCE"])
+    probes = {"adversarial_input": {"status": "NOT_APPLICABLE", "evidence": evidence}}
+    errors = probe_facts().contradictions(1, probes, frozen, snap, ledger)
+    assert errors and "adversarial_input probe is NOT_APPLICABLE" in errors[0]
+
+
+def test_f8_a_derived_class_na_needs_no_reason() -> None:
+    # Docs only: the census itself rules the probe out, so a terse lane note is not refused.
+    frozen, snap, ledger = _facts(["DOCUMENTATION"])
+    probes = {"adversarial_input": {"status": "NOT_APPLICABLE", "evidence": "n/a"}}
+    assert probe_facts().contradictions(1, probes, frozen, snap, ledger) == []
+
+
+# ---- dogfood finding F-2206-9: the verify file names its verifier; digests bind the assembler
+
+
+def test_f9_verify_rejects_a_file_that_names_another_verifier(run_dir: Path) -> None:
+    receipt_path(run_dir).unlink()
+    assert verify(run_dir, "--plan").returncode == 0
+    verifier_verdicts(run_dir)
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["verifier_lane"] = "outsider"
+    path.write_text(json.dumps(doc))
+    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    assert done.returncode == 0, output(done)
+    gaps = uncovered(run_dir)
+    assert gaps["rejected"]
+    assert all("must be verify-outsider.json" in r["reason"] for r in gaps["rejected"])
+    assert gaps["missing_verdicts"] == ["F-2-1"]
+
+
+def test_f9_the_assembler_refuses_a_file_that_names_another_verifier(run_dir: Path) -> None:
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["verifier_lane"] = "outsider"
+    path.write_text(json.dumps(doc))
+    assert "a verify file is named verify-<verifier_lane>.json" in refused(run_dir)
+
+
+def test_f9_a_direct_assembler_run_checks_the_receipt_digests(run_dir: Path) -> None:
+    produced(run_dir)
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["verifications"][0]["rationale"] = "edited after verify"
+    path.write_text(json.dumps(doc))
+    done = run(SCRIPTS / "assemble_audit.py", "--run-dir", run_dir)
+    assert done.returncode == 0, output(done)
+    gap = receipt_unknown(json.loads((run_dir / "audit.json").read_text()))
+    assert gap is not None and "changed after verify" in gap["description"]

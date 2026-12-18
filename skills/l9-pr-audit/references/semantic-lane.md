@@ -184,6 +184,11 @@ hand. Verification re-checks only what can change a merge decision:
 2. An independent verifier reproduces each listed finding and writes one verdict per finding to
    `lanes/verify-<verifier>.json`. Set `observed_head_sha` when the evidence came from hosted CI,
    or name the job `actions/jobs/<id>` in `evidence`; verify checks the head that job ran on.
+   The file name names the verifier: `verifier_lane` must equal `<verifier>`, or `verify` rejects
+   every verdict in the file and the assembler refuses the run. Beyond that binding, verifier
+   identity is self-declared: the plan assigns no verifier (`verifier_lane` is null there), and the
+   receipt's digests are plain sha256, checked by `finalize` and by the assembler against later
+   edits, not keyed to whoever wrote them. The exclusion holds for an honest verifier.
 3. `verify` re-collects the heads and rebuilds each census ledger. A byte-identical rebuild
    re-observes every mechanical row the census seeded (changed files, CI failures, review
    threads). It then checks the verdicts and writes the receipt and `uncovered.json`.
