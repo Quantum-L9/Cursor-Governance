@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import build_audit_bundle as bab
+import law_seeds
 import probe_facts
 from jsonschema import Draft202012Validator
 
@@ -44,6 +45,7 @@ PROBES = (
     "merged_tree",
     "ci_causality",
     "ingress_reachability",
+    "law_conformance",
 )
 OBJECTIVE_SOURCE_KIND = {
     "ISSUE": "ISSUE",
@@ -341,11 +343,17 @@ def test_run_errors(run: Path, where: str, entry: dict[str, Any]) -> list[str]:
 
 
 def quick_selection(run: Path | None) -> dict[str, list[str]] | None:
-    """PR -> selected test paths when lanes.plan.json chose the quick profile, else None."""
+    """PR -> the test paths a lane must run on its head, else None.
+
+    Set only when lanes.plan.json chose the quick profile AND the audit runs head tests
+    itself (``head_tests: run``; a plan written before that field existed means run).
+    """
     if run is None or not (run / "lanes.plan.json").is_file():
         return None
     plan = json.loads((run / "lanes.plan.json").read_text())
-    if plan.get("profile") != "quick":
+    # head_tests ci: CI owns the head's tests (the required checks are its validation
+    # evidence), so there is no selection for a lane to run and no gap to report.
+    if plan.get("profile") != "quick" or plan.get("head_tests", "run") == "ci":
         return None
     return {str(k): v["files"] for k, v in (plan.get("test_selection") or {}).items()}
 
@@ -382,6 +390,7 @@ def validate_lane(
     errors: list[str] = []
     ext_heads = {e["pr"]: e["head_sha"] for e in frozen.get("external_prs", [])}
     findings = lane["findings"]
+    law = law_seeds.load(run)
     for rec in lane["prs"]:
         n = rec["pr"]
         if n not in snaps:
@@ -416,8 +425,13 @@ def validate_lane(
         # A probe the facts rule out may be omitted; a NOT_APPLICABLE the facts refute is not.
         errors.extend(
             probe_facts.contradictions(
-                n, rec.get("probes") or {}, frozen, snaps[n], (ledgers or {}).get(n)
+                n, rec.get("probes") or {}, frozen, snaps[n], (ledgers or {}).get(n), law
             )
+        )
+        # Every law seed the census drew for this PR is ruled, with a locator; a VIOLATED
+        # one names a finding of this PR (semantic-lane.md § law_conformance).
+        errors.extend(
+            law_seeds.ruling_errors(n, rec, law, {f["id"] for f in findings if n in f["prs"]})
         )
         if snaps[n]["intent"].get("linked_issues") and rec["objective_source"] == "PR_BODY":
             errors.append(
@@ -593,7 +607,16 @@ def assemble(run: Path) -> dict[str, Any]:
     if lane_errors:
         raise InputError("\n".join(lane_errors))
     # A probe the lane omitted is NOT_APPLICABLE when the census rules it out, else NOT_DONE.
-    derived = {n: probe_facts.derived_probes(n, frozen, snaps[n], ledgers[n]) for n in prs}
+    law = law_seeds.load(run)
+    if law is not None:
+        cited = {a["source"].split("#", 1)[0] for a in judgment["authorities"]}
+        uncited = [f for f in law["law_files"] if f not in cited]
+        if uncited:
+            raise InputError(
+                f"judgment.json authorities cite no source for law files {uncited} the census "
+                "seeded from (prepare --law-file): declare each as an authority"
+            )
+    derived = {n: probe_facts.derived_probes(n, frozen, snaps[n], ledgers[n], law) for n in prs}
     for lane in lanes:
         for rec in lane["prs"]:
             rec["probes"] = probe_facts.complete(rec.get("probes") or {}, derived[rec["pr"]])

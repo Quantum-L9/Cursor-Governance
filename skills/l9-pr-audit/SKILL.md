@@ -95,25 +95,27 @@ the only write to it is the fetched `refs/remotes/origin/pr/N` refs.
 ```bash
 S=skills/l9-pr-audit/scripts
 python $S/run_audit.py prepare --repo OWNER/NAME --clone PATH --run-dir RUN [--pr N ...] \
-    [--authority-root <Quantum-L9/.github checkout>] [--profile deep|quick] [--warm]
+    [--authority-root <Quantum-L9/.github checkout>] [--profile quick|deep] [--warm] \
+    [--law-file AGENTS.md --law-file docs/adr/0042.md ...]   # law_conformance seeds; cite each in judgment.json
 #   -> snapshots, change ledgers, canonical binding, machine rows, lanes.plan.json (one lane
-#      per PR with its merged_with partners, the trees each probe tests, the test selection);
-#      --warm runs every head and merged tree's test command once, in parallel, now
-# Launch one read-only semantic lane per planned lane in one batch (references/semantic-lane.md);
+#      per PR with its merged_with partners and stack_group, the trees each probe tests, the
+#      test selection); --warm runs every head's and every stack group's merged tree's test
+#      command once now, at most L9_PR_AUDIT_TEST_SLOTS (default: the CPU count) at a time
+# Launch every planned lane, one read-only semantic lane each, in one batch
+# (references/semantic-lane.md); run_tests.py caps the test processes, so never batch the lanes;
 # each runs its tests through run_tests.py (one execution per tree and command, shared by all
-# lanes and verifiers), runs the five beyond-CI probes, judges the requester's requirements, and writes
-# RUN/lanes/<lane>.json (schemas/lane-findings.schema.json). Then write RUN/judgment.json
+# lanes), runs the five beyond-CI probes, judges the requester's requirements, and writes
+# RUN/lanes/<lane>.json (schemas/lane-findings.schema.json), attaching a `reproduction` (a
+# command or a source pattern a script can check) to every merge-blocking finding. Then write RUN/judgment.json
 # (schemas/judgment.schema.json): authorities (one MUTATION_GUARD), boundary model, reconciliation.
-python $S/run_audit.py verify --run-dir RUN --plan
-#   -> RUN/runs/verification/assignments.json: every merge-blocking finding, its exact heads
-# Continue each assigned verifier_lane (it judged none of the finding's PRs and keeps its
-# context) to reproduce its findings into RUN/lanes/verify-<lane>.json; a fresh verifier takes
-# findings no lane may verify (schemas/finding-verification.schema.json;
-# references/semantic-lane.md § Cross-verification).
-python $S/run_audit.py verify --run-dir RUN --clone PATH
-#   -> re-collects the heads, rebuilds each census byte for byte, writes receipt.json and
-#      uncovered.json (missing verdicts, stale heads, rejected verdicts)
 python $S/run_audit.py finalize --run-dir RUN --check --lane NAME   # each lane, alone, before handing back
+#   -> checks that lane's file and reproduces its merge-blocking findings by script, from the
+#      `reproduction` each one carries (scripts/reproduce_findings.py); no verifier lane
+python $S/run_audit.py close --run-dir RUN [--deliver PATH.zip] [--no-post]
+#   -> the whole close after judgment.json, in one command: reproduces what is left, re-collects
+#      the heads, rebuilds each census byte for byte, writes receipt.json and uncovered.json,
+#      then runs finalize. `verify` and `finalize` remain as its two halves:
+python $S/run_audit.py verify --run-dir RUN [--clone PATH] [--plan]
 python $S/run_audit.py finalize --run-dir RUN --check   # optional: refusals grouped by lane, run untouched
 python $S/run_audit.py finalize --run-dir RUN [--deliver PATH.zip] [--no-post]
 #   -> assemble -> derive -> validate -> bundle -> verify; prints per-PR readiness, the
@@ -122,11 +124,26 @@ python $S/run_audit.py finalize --run-dir RUN [--deliver PATH.zip] [--no-post]
 #      --deliver copies the ZIP out (operator invocations); --no-post only plans the threads.
 ```
 
-Profiles: `deep` (default) runs the directories of the tests the change touches; `quick` runs only
-those test files (changed tests, tests importing a changed module, a changed skill's test
-directory), as the floor a lane may widen and never narrow, and reports itself as selected tests
-only. Test results live in `RUN/runs/tests/` (`scripts/run_tests.py`,
-`schemas/test-run.schema.json`); the receipt pins every record a lane cites.
+The audit does not repeat CI. A PR's own test selection on its own head is CI's work, and so is
+a merged tree equal to a head CI built (`--head-tests ci`, the default; the required checks in
+the snapshot are the evidence). The audit spends compute only where CI cannot see: a merged tree
+no head equals, a PR's new tests on its base, and the probes a lane writes. `--head-tests run`
+restores the local head runs.
+
+A merge-blocking finding is verified by script, not by a second lane: `reproduce_findings.py`
+runs the finding's `reproduction` on the frozen head and records `REPRODUCED`, `NOT_REPRODUCED`
+or `INCONCLUSIVE`. A blocking finding with no `reproduction` stays blocking and is named
+unverified (`U-VERIFY-<id>`).
+
+Profiles: `quick` (default) runs only the test files the change touches (changed tests, tests
+importing a changed module, a changed skill's test directory), as the floor a lane may widen and
+never narrow, and reports itself as selected tests only; `deep` (opt-in, `--profile deep`) runs
+the directories of those tests. A stack or overlap group is merged once, as one tree
+(`merged:<every PR of the group>`), and tested once for all its lanes; pairwise trees are planned
+only for a group that does not merge cleanly (`trees[].merge_conflict`). Tests run in a git
+checkout of the tree under `RUN/work/trees/`, so `git ls-files` works there. Test results live in
+`RUN/runs/tests/` (`scripts/run_tests.py`, `schemas/test-run.schema.json`); the receipt pins
+every record a lane cites.
 
 Open PRs outside the audited set are frozen as `external_prs` beside it: a lane names a stack
 parent or overlap partner there, never in `prs`, and an external stack edge makes `merged_tree`
@@ -145,8 +162,9 @@ findings and the ruleset gates observed on its head.
 
 Correctness and completeness are enforced, not requested: a PR cannot project READY while any
 applicable probe (`adversarial_input`, `base_discrimination`, `merged_tree`, `ci_causality`,
-`ingress_reachability`) is `NOT_DONE`; `merged_tree` cannot be waived for a stacked or
-overlapping PR; a requirement that is not `MET` must be backed by a finding; a lane cannot ignore
+`ingress_reachability`, `law_conformance`) is `NOT_DONE`; `merged_tree` cannot be waived for a
+stacked or overlapping PR; every law seed the census draws from the `--law-file` law is ruled
+`HOLDS` or `VIOLATED` with a locator, and a `VIOLATED` one names a finding; a requirement that is not `MET` must be backed by a finding; a lane cannot ignore
 a linked issue in favor of the PR body; and a merge-blocking finding blocks only after a different
 lane reproduces it.
 
@@ -187,8 +205,10 @@ The skill owns the whole lifecycle. Each step names its owner and the evidence i
      undispositioned items still block. F-AUD-DCB admission is not a prerequisite for engineering
      execution.
 2. **Discover** (AUD:193-195). Run `scripts/swarm_audit.py run` on the frozen head. It produces
-   the census, deterministic closure, the five beyond-CI probes and composition obligations. The
-   auditor then reads the repository-local law the change answers to. The run is read-only
+   the census, deterministic closure, the six beyond-CI probes and composition obligations. With
+   `--head-tree` and `--law-file` (repeat per law file), `law_conformance` seeds every rule of that
+   law that names the diff and owes one `law:<seed>` item per rule. The auditor then reads the
+   rest of the repository-local law the change answers to. The run is read-only
    (AUD:227-229).
 3. **Falsify** (AUD:199-201). The bundle lists every item its machinery could not close in
    `judgment.owed`. The auditor discharges each one in its own session: counterexamples, base

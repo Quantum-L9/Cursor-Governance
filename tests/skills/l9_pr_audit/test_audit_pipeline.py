@@ -44,6 +44,7 @@ PROBES = [
     "merged_tree",
     "ci_causality",
     "ingress_reachability",
+    "law_conformance",
 ]
 RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v2"
 
@@ -175,6 +176,10 @@ def lane_pr(n: int, readiness: str, files: list[str]) -> dict:
             "merged_tree": {"status": "NOT_APPLICABLE", "evidence": "no stack or overlap"},
             "ci_causality": {"status": "NOT_APPLICABLE", "evidence": "no failing checks"},
             "ingress_reachability": {"status": "DONE", "evidence": "traced from the public entry"},
+            "law_conformance": {
+                "status": "DONE",
+                "evidence": "read the repository law; no rule broken",
+            },
         },
         "scope_fidelity": [
             {
@@ -394,6 +399,58 @@ def test_clean_pr_is_ready_beside_a_blocked_pr(run_dir: Path) -> None:
         e.startswith("E-DERIVED-REFUTE-") for f in refuted for e in f["evidence_ids"]
     )
     assert list((run_dir / "bundle").glob("*.zip"))
+
+
+def test_clean_pr_with_a_note_shares_a_domain_with_another_prs_blocker(run_dir: Path) -> None:
+    # PR 1 carries a non-blocking CONTRACT note; PR 2's blocker is CONTRACT too, so both land in
+    # one audit-wide FAIL domain. PR 2's blocker must not hold PR 1's notes-only readiness.
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    note = {
+        "id": "F-1-1",
+        "prs": [1],
+        "title": "a() docstring does not mention the new return value",
+        "finding_class": "CONTRACT",
+        "severity": "Low",
+        "confidence": "Confirmed",
+        "origin": "PR_INTRODUCED",
+        "merge_blocking": False,
+        "authority": "AUTH-LAW",
+        "expected": "a() documents its return value",
+        "observed": "a() returns 2 with no documentation",
+        "evidence": [
+            evidence(
+                f"src/a.py:1@{HEAD[1]}",
+                "return value changed without documentation",
+                path="src/a.py",
+                revision=HEAD[1],
+                proves=["implementation_surface", "behavior_mismatch", "finding_origin"],
+            )
+        ],
+        "root_cause_state": "CONFIRMED",
+        "closure_condition": "a() documents its return value",
+        "implementation_surfaces": ["src/a.py"],
+        "closing_validation": {"kind": "COMMAND", "procedure": "pytest -q"},
+        "detection": {
+            "ci": "MISSED",
+            "bot_review": "MISSED",
+            "evidence": "CI green, no review thread",
+        },
+    }
+    lane["findings"].append(note)
+    path.write_text(json.dumps(lane))
+    done = run(SCRIPTS / "run_audit.py", "finalize", "--run-dir", run_dir)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    verdicts = {v["pr_number"]: v for v in audit["per_pr_verdicts"]}
+    assert verdicts[1]["merge_readiness"] == "READY_WITH_NON_BLOCKING_NOTES"
+    assert verdicts[2]["merge_readiness"] == "NOT_READY"
+    shared = [
+        d
+        for d in audit["audit_coverage"]["domain_assessments"]
+        if {"F-1-1", "F-2-1"} <= set(d["finding_ids"])
+    ]
+    assert shared and all(d["status"] == "FAIL" for d in shared)
 
 
 def test_added_test_file_dict_keys_are_not_symbols(run_dir: Path) -> None:
