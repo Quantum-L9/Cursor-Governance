@@ -14,13 +14,13 @@ updated: 2026-08-30
 
 ## Purpose
 
-After publishing the **single** planned commit (which has ALREADY passed `make precommit-repo`), continue the next independent PR **and** start MERGE_NOW for any PR already in `merge_now` once `hold_merge` is false. Independent non-overlapping remediations stay concurrent. **Own the subscribed PRs until they are merged under human authorization (the operator's direct invocation or recorded chat instruction, transcribed by the parent, or a GitHub record) or reported MERGE_PENDING (CANONICAL_LAW §6.2.13–§6.2.15). Poll remediating PRs.** The human is not watching. Do not stop with a reinvoke YNP because required checks are still running.
+After publishing the **single** planned commit (which has ALREADY passed `make precommit-repo`), continue the next independent PR **and** start MERGE_NOW for any PR already in `merge_now` once `hold_merge` is false. Independent non-overlapping remediations stay concurrent. **Own the subscribed PRs until they are merged through the one merge command or reported MERGE_PENDING (strict mode adds who may cause that merge: [merge-authority-strict.md](merge-authority-strict.md)). Poll remediating PRs.** The human is not watching. Do not stop with a reinvoke YNP because required checks are still running.
 
 A second cycle is **not** the normal path. It is only for signals that did not exist at census time. See [remediation-plan.md](remediation-plan.md).
 
 ## Key Principle: Local-First, Independently Confirmed
 
-`make precommit-repo` is the remediator local gate. Remote CI is an **independent** confirmation, not a discovery loop and not implied by local `Passed`. Pytest and conformance stay on CI.
+`make precommit-repo` is the remediator local gate. Remote CI is an **independent** confirmation, not a discovery loop and not implied by local `Passed`. Pytest and conformance stay on CI. Scoped tests for a fix follow the order in [fix-engine.md](fix-engine.md) § Test Fixes: the finding's **Proves the fix** command first, then the scoped suite once with `-n auto`.
 
 - Do not publish while local verify is `Failed` or `Unknown`.
 - If a later snapshot already shows a red required check that names a source file this PR owns, classify the delta (`CODEBASE` / `ENVIRONMENT` / `CI_PIPELINE`). That is not automatic protocol failure.

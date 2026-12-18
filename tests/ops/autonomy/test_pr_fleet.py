@@ -993,3 +993,24 @@ def test_no_audit_required_admits_ready_merges(tmp_path: Path, monkeypatch) -> N
         hold_all=bind["hold_all"],
     )
     assert plan["merge_now"] == [1, 2, 3]
+
+
+def test_plan_with_boards_shares_one_base_facts_cache(tmp_path: Path, monkeypatch) -> None:
+    """Every board verdict of one plan gets the same pr_board.BaseFactsCache, so the base
+    branch's rules, protection and required-workflow names are fetched once per base."""
+    import pr_board
+
+    _probe(tmp_path, monkeypatch, INDEPENDENT)
+    seen: list[tuple[str, str, object]] = []
+
+    def fake_board_for(repo, pr, *, cache=None, **_kwargs):
+        seen.append((repo, pr, cache))
+        return {"board": "wait", "reason": "scripted", "pr": int(pr)}
+
+    monkeypatch.setattr(pr_board, "board_for", fake_board_for)
+    result = pr_fleet.plan(TARGET, with_boards=True, surface="claude_cloud")
+    assert sorted(pr for _repo, pr, _cache in seen) == ["1", "2", "3"]
+    caches = {id(cache) for _repo, _pr, cache in seen}
+    assert len(caches) == 1
+    assert isinstance(seen[0][2], pr_board.BaseFactsCache)
+    assert set(result["boards"]) == {"1", "2", "3"}

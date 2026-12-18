@@ -930,6 +930,11 @@ def merged_state(repo: str, pr: str) -> dict[str, Any]:
         if "head" in entry:
             probe_head = str(entry.get("head") or "").strip().lower()
             record["head"] = probe_head if _FULL_SHA.match(probe_head) else None
+        # Carried only when the probe states them, so an entry that says nothing
+        # about open/closed never reads as an observed state.
+        for key in ("state", "merged_at", "closed_at"):
+            if key in entry:
+                record[key] = str(entry.get(key) or "") or None
         return record
     view = _gh_rest_json(f"repos/{repo}/pulls/{pr}")
     if not isinstance(view, dict):
@@ -944,6 +949,8 @@ def merged_state(repo: str, pr: str) -> dict[str, Any]:
         "merge_commit_sha": sha if _FULL_SHA.match(sha) else None,
         "merged_by": str((view.get("merged_by") or {}).get("login") or "") or None,
         "state": view.get("state"),
+        "merged_at": str(view.get("merged_at") or "") or None,
+        "closed_at": str(view.get("closed_at") or "") or None,
         # Read from the same response as ``merged`` and ``merge_commit_sha`` so a
         # caller can bind all three to one observation (R01). None when absent.
         "head": observed_head if _FULL_SHA.match(observed_head) else None,
