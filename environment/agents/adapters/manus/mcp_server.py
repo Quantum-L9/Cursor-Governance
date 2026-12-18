@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+import tomllib
 import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,7 +33,31 @@ if str(ADAPTER_ROOT) not in sys.path:  # tools/ and session/ are local packages
 from tools import RuntimeContext, build_registry  # noqa: E402
 
 SERVER_NAME = "l9-governance"
-SERVER_VERSION = "1.0.0"
+#: environment/agents/adapters/manus -> the governance repository root.
+GOVERNANCE_ROOT = ADAPTER_ROOT.parents[3]
+UNKNOWN_VERSION = "unknown"
+
+
+def governance_version(root: Path = GOVERNANCE_ROOT) -> str:
+    """The released version: ``[project].version`` of the governance pyproject.toml.
+
+    The project is not installed as a package (``[tool.uv] package = false``),
+    so the version is read from the file the release engine reads
+    (``.l9/release.json`` ``version_authority``). ``/health`` reports it, and
+    l9-deploy checks it equals the release tag
+    (``.l9/deployment.yaml`` ``health.post_deploy.version_field``). An unreadable
+    or versionless pyproject reports ``unknown``, never a guessed version.
+    """
+    try:
+        document = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return UNKNOWN_VERSION
+    project = document.get("project")
+    version = project.get("version") if isinstance(project, dict) else None
+    return version if isinstance(version, str) and version.strip() else UNKNOWN_VERSION
+
+
+SERVER_VERSION = governance_version()
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_REQUEST_BYTES = 1_000_000
 MAX_TOOL_OUTPUT_CHARS = 16_000
