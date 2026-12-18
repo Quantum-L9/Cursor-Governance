@@ -465,11 +465,15 @@ run_semgrep() {
 }
 
 # ── pip-audit ──────────────────────────────────────────────────────────────
+# The lockfiles run_pip_audit audits, in precedence order; named in its error.
+PIP_AUDIT_LOCK_PATTERNS="uv.lock, requirements.txt, requirements.lock, requirements-ci.txt, requirements/*.lock"
 run_pip_audit() {
   local need=0 f
   for f in "${CHANGED[@]}"; do
     case "$f" in
       uv.lock|pyproject.toml|requirements.txt|requirements.lock|requirements-*.txt|constraints.txt) need=1 ;;
+      # A repository may keep its locks in requirements/ (Quantum-L9/gate_sdk).
+      requirements/*.lock|requirements/*.txt) need=1 ;;
     esac
   done
   if [[ "$need" -ne 1 ]]; then
@@ -504,14 +508,27 @@ run_pip_audit() {
     elif [[ -f requirements-ci.txt ]]; then
       run_uvx_pkg "pip-audit==${PIP_AUDIT_PIN}" pip-audit -r requirements-ci.txt --progress-spinner off
     else
-      echo "pip-audit: no uv.lock, requirements.txt, requirements.lock, or requirements-ci.txt in $WS" >&2
-      exit 2
+      # No root lockfile: audit every requirements/*.lock in ONE invocation,
+      # one -r per file, so each lock is resolved and a finding in any fails.
+      shopt -s nullglob
+      locks=(requirements/*.lock)
+      shopt -u nullglob
+      if [[ ${#locks[@]} -eq 0 ]]; then
+        echo "pip-audit: no supported lockfile in $WS (looked for: $PIP_AUDIT_LOCK_PATTERNS)" >&2
+        exit 2
+      fi
+      lock_args=()
+      for lock in "${locks[@]}"; do
+        lock_args+=(-r "$lock")
+      done
+      echo "pip-audit: auditing ${locks[*]}"
+      run_uvx_pkg "pip-audit==${PIP_AUDIT_PIN}" pip-audit "${lock_args[@]}" --progress-spinner off
     fi
   ) && audit_rc=0 || audit_rc=$?
   if [[ "$audit_rc" -eq 0 ]]; then
     ok "pip-audit==$PIP_AUDIT_PIN"
   elif [[ "$audit_rc" -eq 2 ]]; then
-    fail "pip-audit could not run (no supported lockfile)"
+    fail "pip-audit could not run (no supported lockfile: $PIP_AUDIT_LOCK_PATTERNS)"
   else
     fail "pip-audit found vulnerabilities"
   fi

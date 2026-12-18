@@ -54,8 +54,15 @@ if scope_paths="$(l9_ci_pr_changed_files)"; then
 else
   scope_rc=$?
 fi
+# Core's whole-suite fail-safe (L9_CORE_TEST_SCOPE=full, l9-ci-core
+# docs/core-test-scope.md) is the one pull_request run the helper answers 1
+# for: Core asked for every test, so it is not refused. Any other value is.
+core_full=0
+if [[ "${L9_CORE_TEST_SCOPE:-}" == "full" ]]; then
+  core_full=1
+fi
 if [[ "$scope_rc" -ne 0 ]]; then
-  if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" || "$scope_rc" -ge 2 ]]; then
+  if [[ "$scope_rc" -ge 2 || ("${GITHUB_EVENT_NAME:-}" == "pull_request" && "$core_full" -ne 1) ]]; then
     echo "FAIL: pull-request scope status ${scope_rc}; full suite refused" >&2
     exit "$scope_rc"
   fi
@@ -88,6 +95,11 @@ if [[ "$scope_rc" -eq 1 && "${GITHUB_ACTIONS:-}" == "true" ]]; then
   case "${GITHUB_EVENT_NAME:-}" in
     schedule | workflow_dispatch | merge_group) profile=ci ;;
   esac
+  # Core's whole-suite fail-safe on a pull_request is the same unscoped suite
+  # inside a required check, so it takes the ci profile too.
+  if [[ "$core_full" -eq 1 ]]; then
+    profile=ci
+  fi
 fi
 if [[ -x "$ROOT/.venv/bin/python" ]] && "$ROOT/.venv/bin/python" -c 'import pytest' 2>/dev/null; then
   # The guarded expansion keeps an empty array safe under `set -u` on bash 3.2.

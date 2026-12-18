@@ -73,8 +73,7 @@ Every deterministic or semantically discovered obligation is closed as `PASS`, `
 
 At minimum the ledger covers:
 
-- every changed surface;
-- every machine changed symbol;
+- every changed surface (its symbols are indexed, not separately obligated);
 - every active objective;
 - every architectural-growth candidate;
 - every material supersession;

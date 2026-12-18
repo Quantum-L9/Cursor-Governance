@@ -628,13 +628,19 @@ def _pull_request_event() -> bool:
 
 
 def _refuse_pull_request_deep(profile: str) -> int | None:
-    """Refuse a full-suite override on a pull request before any suite starts."""
+    """Refuse a full-suite override on a pull request before any suite starts.
+
+    The one pull_request ``ci`` run allowed is Core's whole-suite fail-safe,
+    ``L9_CORE_TEST_SCOPE=full`` exactly, which ``run_pytest_suites.sh`` answers
+    with ``--profile ci`` (l9-ci-core docs/core-test-scope.md). Any other value,
+    and ``L9_CI_FULL_SUITE=1`` in every case, is still refused.
+    """
     if not _pull_request_event():
         return None
     if os.environ.get("L9_CI_FULL_SUITE") == "1":
         print("POLICY_PR_DEEP_FORBIDDEN: L9_CI_FULL_SUITE=1", file=sys.stderr)
         return 2
-    if profile == "ci":
+    if profile == "ci" and os.environ.get("L9_CORE_TEST_SCOPE") != "full":
         print("POLICY_PR_DEEP_FORBIDDEN: --profile ci", file=sys.stderr)
         return 2
     return None

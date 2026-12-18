@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import re
 import subprocess
@@ -35,6 +36,38 @@ from protocol import rest_only as _rest_only
 from protocol import validated_output as _validated_output
 
 GH_TIMEOUT_SEC = 30
+_FINDING_THREADS = (
+    Path(__file__).resolve().parents[2] / "l9-pr-audit" / "scripts" / "finding_threads.py"
+)
+
+
+def _load_finding_threads() -> Any:
+    """The audit skill's finding-thread module: the one owner of the marker and body format.
+
+    Loaded by path (the skill directory is not a package) and without bytecode, because the
+    audit pack's self-test refuses ``__pycache__`` residue in its tree.
+    """
+    name = "_l9_pr_audit_finding_threads"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, _FINDING_THREADS)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {_FINDING_THREADS}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+    finally:
+        sys.dont_write_bytecode = previous
+    return module
+
+
+_finding_threads = _load_finding_threads()
+AUDIT_MARKER = _finding_threads.MARKER
 THREADS_QUERY = """
 query($owner: String!, $repo: String!, $pr: Int!, $cursor: String) {
   repository(owner: $owner, name: $repo) {
@@ -151,10 +184,38 @@ def _from_review(item: dict[str, Any], index: int) -> dict[str, Any]:
     }
 
 
+def _with_audit_finding(record: dict[str, Any], body: str) -> dict[str, Any]:
+    """Add ``audit_finding`` when the body carries the l9-pr-audit marker; else leave it out.
+
+    ``stale_head`` starts as None: the PR head is not known here, and a finding is never
+    assumed current. ``_bind_audit_head`` sets it once the head is known.
+    """
+    if not AUDIT_MARKER.search(body):
+        return record
+    parsed = _finding_threads.parse_finding_body(body)
+    if parsed is None:
+        return record
+    parsed["stale_head"] = None
+    record["audit_finding"] = parsed
+    return record
+
+
+def _bind_audit_head(record: dict[str, Any], head_sha: str) -> dict[str, Any]:
+    """Set ``audit_finding.stale_head``: true when the marker's head is not the PR head.
+
+    The marker may carry an abbreviated head, so the PR head is matched by prefix. With no
+    PR head the value stays None.
+    """
+    found = record.get("audit_finding")
+    if isinstance(found, dict) and head_sha:
+        found["stale_head"] = not head_sha.startswith(str(found["head"]))
+    return record
+
+
 def _from_inline(item: dict[str, Any], index: int) -> dict[str, Any]:
     login = _login(item)
     body = str(item.get("body") or "")
-    return {
+    record = {
         "id": _stable_id(
             "inline",
             item.get("id"),
@@ -178,6 +239,7 @@ def _from_inline(item: dict[str, Any], index: int) -> dict[str, Any]:
         "comment_id": item.get("databaseId") or item.get("id"),
         "severity_label": _severity_label(body),
     }
+    return _with_audit_finding(record, body)
 
 
 def _severity_label(body: str) -> str | None:
@@ -230,7 +292,7 @@ def _from_thread(node: dict[str, Any], index: int) -> dict[str, Any] | None:
     first = comments[0] if comments else {}
     login = _login(first) if first else ""
     body = str(first.get("body") or "")
-    return {
+    record = {
         "id": _stable_id(
             "thread",
             node.get("id"),
@@ -254,6 +316,7 @@ def _from_thread(node: dict[str, Any], index: int) -> dict[str, Any] | None:
         "comment_id": node.get("comment_id") or first.get("databaseId"),
         "severity_label": _severity_label(body),
     }
+    return _with_audit_finding(record, body)
 
 
 def _rest_thread_nodes(owner: str, repo: str, pr: int) -> list[dict[str, Any]]:
@@ -582,7 +645,7 @@ def collect(
         if isinstance(node, dict):
             built = _from_thread(node, index)
             if built:
-                findings.append(_annotate(built, required_checks))
+                findings.append(_annotate(_bind_audit_head(built, head_sha), required_checks))
     for index, item in enumerate(reviews or [], start=1):
         if not isinstance(item, dict):
             continue
@@ -605,7 +668,7 @@ def collect(
         parent = item.get("in_reply_to_id")
         if parent not in (None, "") and _already_ingested(findings, {"comment_id": parent}):
             continue
-        built = _annotate(_from_inline(item, index), required_checks)
+        built = _annotate(_bind_audit_head(_from_inline(item, index), head_sha), required_checks)
         if not _already_ingested(findings, built):
             findings.append(built)
     for index, item in enumerate(issue_comments or [], start=1):

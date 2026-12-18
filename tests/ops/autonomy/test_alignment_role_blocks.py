@@ -21,4 +21,7 @@ def test_coding_agent_stays_blocked_when_strategy_is_readable(tmp_path: Path) ->
 
 
 def test_meta_planner_stays_blocked() -> None:
-    assert operator_alignment.meta_planner_status() == operator_alignment.BLOCKED_NO_CONSUMER
+    """Meta-planner mode is the consumer; its operator view is not bound, so it stays blocked."""
+    result = operator_alignment.meta_planner_status()
+    assert result == operator_alignment.BLOCKED_VIEW_NOT_BOUND
+    assert result not in {"ACTIVE", "PASS", operator_alignment.ADMITTED}

@@ -250,6 +250,10 @@ def repair_close(
     receipt = closed.receipt
     repair_conflicted = closed.status is OutcomeStatus.IDEMPOTENCY_CONFLICT
     committed = not repair_conflicted and closed.ok and receipt is not None and receipt.committed
+    # Memory's own words for each refusal (MC-A488). The repair report used to
+    # carry only the status, so a REJECTED /end-session said nothing about why.
+    continuation_error = None if admitted.ok else admitted.error
+    close_error = None if committed else closed.error
     obligation = {
         **existing,
         "canonical_namespace_requested": namespace,
@@ -272,8 +276,15 @@ def repair_close(
         canonical_operation_id=getattr(receipt, "receipt_id", None),
         failure_class=None if committed else closed.status.value,
         last_error_code=None if committed else closed.status.value,
+        last_error_reason=close_error,
+        continuation_error=continuation_error,
     )
-    report["continuation"] = {"status": continuation_status, "record_id": continuation_reference}
+    report["continuation"] = {
+        "status": continuation_status,
+        "record_id": continuation_reference,
+        "error": continuation_error,
+    }
+    report["close"] = {"status": closed.status.value, "error": close_error}
     return report
 
 
