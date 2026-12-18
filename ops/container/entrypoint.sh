@@ -34,18 +34,27 @@ if [ ! -d "$L9_AUTHORITY_ROOT" ]; then
   exit 1
 fi
 
-# 1. Session binding (ops/autonomy/host_binding.py, as l9-session-binding ran it).
-binding="$("$PY" "$GOVERNANCE/ops/autonomy/host_binding.py" --host manus --format line 2>&1)" || true
-first="$(printf '%s\n' "$binding" | head -n 1)"
-case "$first" in
-  *"NOT BOUND"*) status="NOT BOUND" ;;
-  *BOUND*) status="BOUND" ;;
+# 1. Session binding (ops/autonomy/host_binding.py). The json format's exit code is
+# the verdict: 0 BOUND, 3 DEGRADED or NOT_BOUND, 1 REJECTED. A headline is never
+# matched for the word BOUND: the DEGRADED headline contains it too (audit F-2214-3).
+binding_rc=0
+binding="$("$PY" "$GOVERNANCE/ops/autonomy/host_binding.py" --host manus --format json 2>&1)" \
+  || binding_rc=$?
+case "$binding_rc" in
+  0) status="BOUND" ;;
+  3)
+    if printf '%s' "$binding" | grep -q '"status": "DEGRADED"'; then
+      status="DEGRADED"
+    else
+      status="NOT BOUND"
+    fi
+    ;;
+  1) status="REJECTED" ;;
   *) status="UNKNOWN" ;;
 esac
 authority="$(git -C "$L9_AUTHORITY_ROOT" rev-parse --short HEAD 2>/dev/null || printf 'unknown')"
 log "session binding status=$status authority=$authority"
 if [ "$STRICT" = "1" ] && [ "$status" != "BOUND" ]; then
-  printf '%s\n' "$binding" | head -n 3 >&2
   log "refusing to serve: session binding is $status (L9_BINDING_STRICT=1)"
   exit 1
 fi
