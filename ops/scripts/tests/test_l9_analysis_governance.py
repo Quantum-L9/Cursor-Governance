@@ -63,8 +63,10 @@ def _is_sanctioned_release_edge(path: Path, text: str) -> bool:
             sanctioned.append(uses)
     if len(sanctioned) != len(RELEASE_EDGE_SURFACES):
         return False
-    # Every occurrence of a Core path in the file must be one of the sanctioned pins.
-    return text.count(CORE) == sum(text.count(ref) for ref in sanctioned)
+    # Every Core path in the file must be one of those located references: the count of
+    # occurrences equals the count of sanctioned locations, so a sanctioned pin string
+    # reused in another job is still a caller (audit F-2218-3).
+    return text.count(CORE) == len(sanctioned)
 
 
 def core_analysis_callers(workflows: Path) -> list[str]:
@@ -168,6 +170,24 @@ class L9AnalysisGovernanceTests(unittest.TestCase):
                 ["l9-release.yml"],
             ),
             "only one surface": ("l9-release.yml", head + analysis, ["l9-release.yml"]),
+            # F-2218-3: the identical sanctioned pin reused in a third job is a caller.
+            "a sanctioned pin reused in another job": (
+                "l9-release.yml",
+                head + analysis + release + release.replace("  release:", "  second_publish:", 1),
+                ["l9-release.yml"],
+            ),
+            "a second sanctioned step in the release job": (
+                "l9-release.yml",
+                head
+                + analysis
+                + release
+                + "      - uses: "
+                + CORE
+                + ".github/actions/container-release"
+                + pin
+                + "\n",
+                ["l9-release.yml"],
+            ),
             "surfaces in the wrong jobs": ("l9-release.yml", head + swapped, ["l9-release.yml"]),
             "a Core reference in a comment": (
                 "l9-release.yml",
@@ -192,6 +212,8 @@ class L9AnalysisGovernanceTests(unittest.TestCase):
         self.assertEqual(len(core_refs), 1)
         self.assertEqual(core_refs[0]["producer"], "Quantum-L9/l9-ci-core")
         self.assertEqual(core_refs[0]["version_source"], {"kind": "core-qualified"})
+        # F-2218-5: a release workflow's pin move is merged by a person, not the engine.
+        self.assertIs(core_refs[0]["policy"]["auto_merge"], False)
 
 
 if __name__ == "__main__":

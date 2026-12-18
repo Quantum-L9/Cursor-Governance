@@ -82,3 +82,9 @@ bindings:
     file: .github/workflows/l9-release.yml
     version_source:
       kind: core-qualified
+    # Explicit, as the memory binding states its own: the class default for
+    # core-ref is auto_merge true, and a move of a release workflow's pins is
+    # merged by a person (audit F-2218-5).
+    policy:
+      auto_pr: true
+      auto_merge: false
