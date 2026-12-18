@@ -205,8 +205,10 @@ The skill owns the whole lifecycle. Each step names its owner and the evidence i
      undispositioned items still block. F-AUD-DCB admission is not a prerequisite for engineering
      execution.
 2. **Discover** (AUD:193-195). Run `scripts/swarm_audit.py run` on the frozen head. It produces
-   the census, deterministic closure, the five beyond-CI probes and composition obligations. The
-   auditor then reads the repository-local law the change answers to. The run is read-only
+   the census, deterministic closure, the six beyond-CI probes and composition obligations. With
+   `--head-tree` and `--law-file` (repeat per law file), `law_conformance` seeds every rule of that
+   law that names the diff and owes one `law:<seed>` item per rule. The auditor then reads the
+   rest of the repository-local law the change answers to. The run is read-only
    (AUD:227-229).
 3. **Falsify** (AUD:199-201). The bundle lists every item its machinery could not close in
    `judgment.owed`. The auditor discharges each one in its own session: counterexamples, base
