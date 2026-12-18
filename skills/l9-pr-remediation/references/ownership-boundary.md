@@ -12,14 +12,12 @@ updated: 2026-09-07
 
 # Ownership Boundary
 
-Classify before any edit. This skill repairs **codebase** defects only.
+Classify before any edit. This skill repairs **codebase and pipeline** defects on the PR that carries them (CANONICAL_LAW §6.2.24, ADR-0060). It never patches the secret plane or review ownership.
 
-**This file is the edit axis and nothing else.** Path prefixes are `scripts/protocol.py` `edit_axis` (CODEBASE vs CI_PIPELINE only). HUMAN / FALSE_POSITIVE / ENVIRONMENT-from-error stay judgment here. Ownership answers one question:
-may I patch this file? It never decides what happens to the pull request. That
+**This file is the edit axis and nothing else.** Path prefixes are `scripts/protocol.py` `edit_axis` (CODEBASE vs CI_PIPELINE), and `protocol.may_patch` answers the one question ownership asks: may I patch this file? `may_patch` is false only for the secret plane (`ops/secrets/**`, `.env*`, `*.pem`, `*.key`) and `CODEOWNERS`. HUMAN / FALSE_POSITIVE / ENVIRONMENT-from-error stay judgment here. Ownership never decides what happens to the pull request. That
 verdict — `merge` / `fix` / `wait` / `leftover` — comes from
 `ops/autonomy/pr_board.py`, which reads required-check identity and conflicted
-paths. `edit=CI_PIPELINE` is not `board=leftover`: a pipeline you may not patch
-can still be a PR GitHub will merge, and reading these classes as PR outcomes is
+paths. Reading these classes as PR outcomes is
 what parked six mergeable PRs on 2026-08-30.
 
 ## CODEBASE
@@ -30,18 +28,11 @@ Examples: type errors, implementation bugs, stale fixtures, missing imports, lin
 
 ## CI_PIPELINE
 
-Repair would change CI orchestration, infra, or enforcement — not compliant code.
+The defect is in a workflow, an action or other CI code in the repository: `.github/workflows/**`, `.github/actions/**`, reusable workflows, action pins, CI-only scripts, rendered CI files (a canary re-render, a pin mirror). In a repository like l9-ci-core these files are the product.
 
-Read-only surfaces (never edit here):
+**Action:** fix it, on the PR that carries it, like any other file (CANONICAL_LAW §6.2.24). The fix repairs the defect; it never weakens the check: no `continue-on-error`, no skip condition, no disabled job, no lowered threshold, no removed test. Regenerate a rendered file with its own tool (`tools/promotion_canary.py render`, `tools/render_sdk_pins.py`), never by hand.
 
-- `.github/workflows/**`, `.github/actions/**`, reusable workflows
-- action pins, runners, permissions, secrets, OIDC, environments
-- branch protection, required-check names, merge queue, check wiring
-- CI-only scripts, caches, service containers, centralized CI templates
-- contradictory lint/type config when the needed change alters enforcement rather than code
-- missing secrets / provisioning / third-party outages
-
-**Action:** cite evidence in the cycle status. Do not edit. Do not emit issue-file bundles or tarballs. Continue every independent codebase cluster. Then let the board decide the PR: if the failing check is **required** and cannot be fixed without editing CI, declare it (`pr_board.py --unfixable-check "{name}"`) and that PR is `leftover`. Open the GitHub issue and launch `l9-issue-remediation` ([issue-handoff.md](issue-handoff.md)). If the check is not in the required set, it never blocked merge.
+Still out of reach, because they are not files in the repository or are the secret plane: branch protection and rulesets, required-check names in repository settings, secrets and their provisioning, OIDC and environments, third-party outages. A failing **required** check that only such a change can fix is declared (`pr_board.py --unfixable-check "{name}"`), its thread replied `acknowledged` with the evidence and resolved, and the issue handed to `l9-issue-remediation` ([issue-handoff.md](issue-handoff.md)). If the check is not in the required set, it never blocked merge.
 
 ## ENVIRONMENT
 
@@ -53,7 +44,7 @@ Interpreter, arch, ABI, or venv failure (cryptography native-ext import, Rosetta
 
 Needs product, architecture, legal, or security-exception judgment.
 
-**Action:** name the decision in the reply, open the GitHub issue first ([issue-handoff.md](issue-handoff.md)), resolve the thread, finish all independent codebase work, then pass the decision to `pr_board.py --human-decision "{decision}"` so that PR is `leftover` on a named decision rather than on a hunch. An unnamed "feels like a human call" is not a decision and does not park a PR. Do not ask the human to unblock. GitHub conversation resolution is itself a merge blocker — do not leave `isResolved: false`.
+**Action: decide it** (CANONICAL_LAW §6.2.24, operator decision 2026-12-18). Choose the narrowest option consistent with repository law and the PR's stated intent: withdrawing or relabelling what nothing runs beats expanding policy; following an existing law section beats amending it. Implement the decision on the PR in the same cycle, reply `decided` naming the decision and the law or evidence it follows (ledger field `decision`), and resolve the thread. Do not open an issue, do not ask the human, do not leave `isResolved: false`. The decision stays reversible: the reply says what the alternative was, so a reviewer can choose it instead.
 
 ## Code-review agents
 
@@ -67,13 +58,13 @@ Current evidence disproves the signal on the evaluated head.
 
 ## Decision Test
 
-1. Fixable by changing normal source/tests/fixtures/deps without changing how CI is orchestrated?
-2. Would the fix touch a CI_PIPELINE surface or policy?
-3. Does the same source command fail locally for the same code reason?
-4. Is the failure CI-environment / credentials / workflow-expression specific?
+1. Is the root cause in a file of this repository (source, tests, fixtures, deps, workflows, actions, rendered CI files)?
+2. Is that file outside the secret plane and `CODEOWNERS` (`protocol.may_patch`)?
+3. Does the fix repair the defect rather than skip, suppress or weaken the check?
+4. Is the failure instead in credentials, settings, rulesets or a third party?
 
-Edit only when (1) yes and (2) no. Unknown ownership → do not edit that cluster.
+Edit when (1), (2) and (3) are yes. (4) yes → declare it and hand it off (CI_PIPELINE above). Unknown root cause → diagnose further; do not edit on a guess.
 
 ## Mixed Jobs
 
-Split one failed job into multiple root causes. Repair codebase pieces; note pipeline pieces. Never modify CI to expose or bypass a code failure.
+Split one failed job into multiple root causes and repair every one that is a file of this repository, workflow pieces included. Never modify CI to expose or bypass a code failure.

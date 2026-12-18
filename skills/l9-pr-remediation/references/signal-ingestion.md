@@ -6,8 +6,8 @@ role: signal_ingestion
 tags: [pr, ci, review, ingestion, github-api, gate-discovery]
 owner: igor_beylin
 status: active
-version: 3.1.0
-updated: 2026-09-19
+version: 3.2.0
+updated: 2026-12-18
 /L9_META -->
 
 # Signal Ingestion
@@ -81,7 +81,7 @@ Normalize each hit to the unified finding list with `source: semgrep`, its
 ## Gate Discovery (FIRST — before CI log ingestion)
 
 When a Makefile exists, skip reconstructing a local suite from workflow YAML.
-Record remediator verify (`make precommit-repo`) and publish (`git push` in-scope, `PR_STACK=auto PR_REMEDIATE=0 make pr` for scope expansion, ADR-0052). Continue to CI log ingestion only for already-red checks.
+Record the remediator commit (`scripts/publish_cycle.py`) and publish (`make pr`, whose gate is the local verify; `PR_STACK=auto PR_REMEDIATE=0 make pr` for scope expansion, ADR-0052). Continue to CI log ingestion only for already-red checks.
 
 ### Step 0: Parse workflow YAML (fallback only — no Makefile)
 
@@ -129,14 +129,14 @@ Also check `package.json` scripts for additional gates:
 cat package.json | grep -A1 '"scripts"'
 ```
 
-**Remediator verbs (required)** — `make precommit-repo` is the local-verify surface, publish is `git push` when every touched file is already in the PR diff and `PR_STACK=auto PR_REMEDIATE=0 make pr` when the fix touches a file outside it (ADR-0052). See [remediation-plan.md](remediation-plan.md).
+**Remediator verbs (required)** — the commit is `scripts/publish_cycle.py`; publish is `make pr` (its gate is the local-verify surface) when every touched file is already in the PR, and `PR_STACK=auto PR_REMEDIATE=0 make pr` when the fix touches a file outside it (ADR-0052). See [remediation-plan.md](remediation-plan.md).
 
 ```bash
-test -f Makefile && grep -E '^(precommit-repo|improve):' Makefile
+test -f Makefile && grep -E '^(pr|improve):' Makefile
 test -f .pre-commit-config.yaml && grep -E '^[[:space:]]+- id:' .pre-commit-config.yaml
 ```
 
-A census that lists CI failures but omits remediator `make precommit-repo` is incomplete. Workflow `run:` replay is leftover fallback only when no Makefile exists. Ceremony `OPEN_PR=0 make pr` is not the remediator gate.
+A census that lists CI failures but omits the remediator verbs (`publish_cycle.py`, `make pr`) is incomplete. Workflow `run:` replay is leftover fallback only when no Makefile exists. Ceremony `OPEN_PR=0 make pr` is not the remediator gate.
 
 ## CI Signal Ingestion
 
@@ -167,7 +167,7 @@ Same file+line collapses in `ingest_signals.py`. CI message wins; review text st
 ## Ingestion Completeness Check
 
 After ingestion, verify:
-- [ ] Remediator verbs recorded when a Makefile exists (`make precommit-repo` verify, `PR_STACK=auto make pr` publish)
+- [ ] Remediator verbs recorded when a Makefile exists (`publish_cycle.py` commit, `make pr` verify + publish)
 - [ ] Workflow `run:` leftover recorded only when no Makefile exists
 - [ ] Cited/planned-path hook ids recorded (not all-files as the gate)
 - [ ] Semgrep hits ingested when that check is failing (`source: semgrep`)
