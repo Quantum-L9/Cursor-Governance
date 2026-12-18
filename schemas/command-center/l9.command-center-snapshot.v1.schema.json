@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "l9.command-center-snapshot.v1",
   "title": "L9 command center snapshot (derived, noncanonical)",
-  "description": "Local presentation contract of the founder command center read model (ADR-0058). authority: derived. Never cited upstream; changes no upstream schema.",
+  "description": "Local presentation contract of the founder command center read model (ADR-0062). authority: derived. Never cited upstream; changes no upstream schema.",
   "x-l9-authority": "derived",
   "type": "object",
   "required": [

@@ -1,4 +1,4 @@
-"""Snapshot store: validate, publish atomically, keep last-good, keep history (ADR-0058).
+"""Snapshot store: validate, publish atomically, keep last-good, keep history (ADR-0062).
 
 Layout under the state root (default ``<repo>/.l9/command-center``, override with
 ``L9_COMMAND_CENTER_STATE``):

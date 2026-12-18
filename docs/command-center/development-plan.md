@@ -4,13 +4,13 @@
 **Parent:** Quantum-L9/Cursor-Governance#2160, head `d024e853`
 (`claude-code-web/beautiful-pascal-8mwv36`), base `main@6067eef5`. Each
 `path:line` below is at `d024e853` unless stated otherwise.
-**Decision record:** `docs/decisions/ADR-0058-founder-command-center-read-model.md`.
-This plan stays inside ADR-0058. Where it needs a change of authority, it names
+**Decision record:** `docs/decisions/ADR-0062-founder-command-center-read-model.md`.
+This plan stays inside ADR-0062. Where it needs a change of authority, it names
 that change as a separate decision.
 **Architecture evaluated in `/architect` mode** (ACTIVE, 7 bound projections):
 `domain_architecture` composition
 `sha256:4ad2bdb935454cda3175cc6afd16ca2ef61d720af46ed99a9f10c8ab3623979e`. That is
-the digest ADR-0058 cites, so the patterns it selected still resolve. They are:
+the digest ADR-0062 cites, so the patterns it selected still resolve. They are:
 - `l9.pattern/read-model-non-authority@1`
 - `l9.pattern/facts-plus-lineage-compiled-views@1`
 - `l9.pattern/session-projection-cache@1`
@@ -241,7 +241,7 @@ once per hour, as its first step after `tick`, it runs
 `make cc-refresh WINDOW=1h SCOPE=priority`, when the current `1h` pointer
 predates the last closed hour.
 
-**What is not added:** no new scheduler, workflow, cron or dispatch. The ADR-0058
+**What is not added:** no new scheduler, workflow, cron or dispatch. The ADR-0062
 rule "refresh creates no new CI runs" still holds.
 
 **Transport.** A cloud CTO session's `gh` gateway reads that session's attached
@@ -349,7 +349,7 @@ client-side, keeping the CSP `script-src 'self'`:
 
 ### 5.3 Access
 
-- **Today:** `make cc-serve` binds 127.0.0.1 only (ADR-0058 decision 6).
+- **Today:** `make cc-serve` binds 127.0.0.1 only (ADR-0062 decision 6).
   - The dashboard and the brief already share one snapshot: `cc-export` and
     `/api/snapshot` serve the same digest (`test_export_digest_equals_ui_digest`).
   - The CTO export (4.3) is that same snapshot.
@@ -362,7 +362,7 @@ client-side, keeping the CSP `script-src 'self'`:
 | Decision | Owner | Why separate |
 |---|---|---|
 | Scheduled refresh on C1 | Founder (rules 93/94) | C1 infrastructure change |
-| Hosted or device access, or a durable export location | Founder | Deployment; ADR-0058 decision 6 is localhost-only |
+| Hosted or device access, or a durable export location | Founder | Deployment; ADR-0062 decision 6 is localhost-only |
 | `addressee` field on CTO decisions | cto-mode contract owner (Cursor-Governance `governance/cto-mode/`) | Schema change to the decisions ledger |
 | `MODE.yaml` `check_in` refresh step and continuity rule (S5) | cto-mode contract owner | Contract text change |
 | Production collector credential for the 60-repository audit | Founder | Credential scope (acceptance: 18/60 readable on the session transport) |
@@ -383,7 +383,7 @@ Without a qualified output it is an **upstream dependency**, shown as
 | Assurance (`l9-assurance`) | Decisions (`schemas/v1/decision.schema.json`) | Verified verdicts | No hosted decision feed (acceptance record) | Upstream dependency |
 | Harness (`l9-harness`) | Reproducible verification evidence | Evidence grade on verdicts | **UNKNOWN** | Upstream dependency |
 | Memory (`l9-graphiti-memory`) | `/healthz`, `/readyz`; handoffs (`ops/memory/HANDOFF_CONTRACT.md`) | Infrastructure readiness; agent handoffs | Health probe implemented when `L9_MEMORY_HEALTH_URL` is set | Existing; no new slice |
-| Planner | Persisted milestones and critical-path graph | Founder Promotion blockers; strategy | No persisted instance (ADR-0058 residual gaps) | Upstream dependency |
+| Planner | Persisted milestones and critical-path graph | Founder Promotion blockers; strategy | No persisted instance (ADR-0062 residual gaps) | Upstream dependency |
 
 ## 8. Slices
 

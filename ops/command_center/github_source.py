@@ -1,4 +1,4 @@
-"""Read-only GitHub REST reader for the command center (ADR-0058, WP1).
+"""Read-only GitHub REST reader for the command center (ADR-0062, WP1).
 
 GET only. The transport refuses any other method, and the collector never calls
 a dispatch, rerun, cancel or write endpoint. Credentials stay inside ``gh``: this

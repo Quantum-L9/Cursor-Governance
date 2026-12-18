@@ -1,4 +1,4 @@
-"""Observation envelope for the founder command center (ADR-0058).
+"""Observation envelope for the founder command center (ADR-0062).
 
 Every value the dashboard or the brief export shows is an ``Observation``. It
 carries where the value came from, when it was observed, what it is about, how

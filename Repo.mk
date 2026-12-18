@@ -322,9 +322,9 @@ repo-test-fast: venv ## Run the bounded pull-request test selection (literal pat
 		--cov=. --cov-report=xml --cov-report=term \
 		--cov-fail-under=$(REPO_TEST_FAST_COV_FAIL_UNDER)
 # ---------------------------------------------------------------------------
-# Founder command center (ADR-0058, 2026-12-16). Appended because Repo.mk is
+# Founder command center (ADR-0062, 2026-12-16). Appended because Repo.mk is
 # additive_only: MAKE_FRAGMENTS above is not rewritten.
 # ---------------------------------------------------------------------------
 include ops/make/command-center.mk
-# Command center acceptance suite (ADR-0058) joins the pull-request fast path.
+# Command center acceptance suite (ADR-0062) joins the pull-request fast path.
 REPO_TEST_FAST_PATHS += tests/ops/command_center

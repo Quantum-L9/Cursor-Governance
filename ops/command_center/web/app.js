@@ -1,4 +1,4 @@
-// L9 Command Center — read-only renderer (ADR-0058).
+// L9 Command Center — read-only renderer (ADR-0062).
 // Every value comes from the served snapshot. Nothing is inferred, defaulted or
 // colored green here: the state badge is the observation's own state, and text
 // is written with textContent only (no HTML from data).

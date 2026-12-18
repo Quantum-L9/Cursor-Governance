@@ -1,4 +1,4 @@
-# ADR-0058: The founder command center is a non-authoritative read model in Cursor-Governance
+# ADR-0062: The founder command center is a non-authoritative read model in Cursor-Governance
 
 ## Status
 

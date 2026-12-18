@@ -58,7 +58,7 @@ def export_markdown(snapshot: dict[str, Any], fresh: dict[str, Any]) -> str:
         f"- Fleet scope: {snapshot['fleet'].get('state')} — "
         f"{snapshot['fleet'].get('source_locator')}",
         f"- Freshness: {'STALE — ' + '; '.join(fresh['reasons']) if fresh['stale'] else 'current'}",
-        "- Authority: derived read model (ADR-0058). Cite the digest; do not re-collect.",
+        "- Authority: derived read model (ADR-0062). Cite the digest; do not re-collect.",
         "",
     ]
     for view, title in VIEW_TITLES.items():

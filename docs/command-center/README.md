@@ -1,7 +1,7 @@
 # L9 Command Center: operator guide
 
 The founder command center is a **read model**: it shows evidence and owns no
-truth (`docs/decisions/ADR-0058-founder-command-center-read-model.md`). It reads
+truth (`docs/decisions/ADR-0062-founder-command-center-read-model.md`). It reads
 GitHub with GET requests only, publishes validated snapshots under the
 gitignored `.l9/command-center/`, and serves a dashboard on `127.0.0.1` only.
 
