@@ -294,6 +294,17 @@ def test_d5_check_passes_a_valid_run_without_writing_it(run_dir: Path) -> None:
     assert not (run_dir / "audit.json").exists()
 
 
+def test_d5_check_ignores_the_test_tree_cache(run_dir: Path) -> None:
+    # run_tests.py checks trees out under work/trees/; a checked-out repository can hold
+    # dangling symlinks, which once made the check's copy of the run raise before any stage ran.
+    tree = run_dir / "work" / "trees" / "abc"
+    tree.mkdir(parents=True)
+    (tree / "dangling").symlink_to(tree / "missing-target")
+    done = finalized(run_dir, "--check")
+    assert done.returncode == 0, output(done)
+    assert "CHECK PASS" in done.stdout
+
+
 # ---- D9: run_audit.py verify produces the verification-run receipt (v2: blockers only)
 
 

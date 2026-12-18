@@ -3379,9 +3379,12 @@ def validate_semantics(
             if readiness == "READY" and domain_failures:
                 errors.append(f"PR {num} READY requires all audit domains PASS or NOT_APPLICABLE")
             if readiness == "READY_WITH_NON_BLOCKING_NOTES":
+                # Only a merge-blocking finding that affects this PR blocks it; another PR's
+                # blocker in the same audit-wide domain is that PR's defect, not this one's.
                 for domain_item in domain_failures:
                     if any(
                         fmap.get(fid, {}).get("merge_blocking")
+                        and num in fmap.get(fid, {}).get("affected_prs", [])
                         for fid in domain_item["finding_ids"]
                     ):
                         errors.append(

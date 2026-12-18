@@ -639,7 +639,15 @@ def check(run: Path) -> int:
     authors = finding_authors(run)
     with tempfile.TemporaryDirectory(prefix="l9-pr-audit-check-") as tmp:
         copy = Path(tmp) / "run"
-        shutil.copytree(run, copy, ignore=shutil.ignore_patterns("bundle"))
+        # work/ is run_tests.py's cache of checked-out trees: no check stage reads it, and a
+        # tree's dangling symlinks (or its size) must not stop the copy.
+        shutil.copytree(
+            run,
+            copy,
+            ignore=lambda d, names: [
+                n for n in names if n == "bundle" or (Path(d) == Path(run) and n == "work")
+            ],
+        )
         ledgers = ledger_args(copy)
         stages = [
             ("assemble", [SCRIPTS / "assemble_audit.py", "--run-dir", copy]),
