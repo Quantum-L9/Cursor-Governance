@@ -103,9 +103,10 @@ python $S/run_audit.py prepare --repo OWNER/NAME --clone PATH --run-dir RUN [--p
 # (schemas/judgment.schema.json): authorities (one MUTATION_GUARD), boundary model, reconciliation.
 python $S/run_audit.py verify --run-dir RUN --plan
 #   -> RUN/runs/verification/assignments.json: every merge-blocking finding, its exact heads
-# A verifier that judged none of a finding's PRs reproduces it on those heads into
-# RUN/lanes/verify-<verifier>.json (schemas/finding-verification.schema.json;
-# references/semantic-lane.md § Independent verification).
+# Continue each assigned verifier_lane (it judged none of the finding's PRs and keeps its
+# context) to reproduce its findings into RUN/lanes/verify-<lane>.json; a fresh verifier takes
+# findings no lane may verify (schemas/finding-verification.schema.json;
+# references/semantic-lane.md § Cross-verification).
 python $S/run_audit.py verify --run-dir RUN --clone PATH
 #   -> re-collects the heads, rebuilds each census byte for byte, writes receipt.json and
 #      uncovered.json (missing verdicts, stale heads, rejected verdicts)

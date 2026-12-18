@@ -869,6 +869,7 @@ def assemble(run: Path) -> dict[str, Any]:
         fid: bind_external(fid, f["prs"], f.get("external_prs") or []) for fid, f in raw.items()
     }
     verdicts_by_fid: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    judged_by = {lane["lane"]: {p["pr"] for p in lane["prs"]} for lane in lanes}
     for doc in verifications:
         for v in doc["verifications"]:
             if v["finding_id"] not in raw:
@@ -878,6 +879,15 @@ def assemble(run: Path) -> dict[str, Any]:
             if author[v["finding_id"]] == doc["verifier_lane"]:
                 raise InputError(
                     f"{v['finding_id']} was verified by its own author lane {doc['verifier_lane']}; use an independent verifier"
+                )
+            # A semantic lane may cross-verify another lane's finding, never one on a PR it judged.
+            own = sorted(
+                judged_by.get(doc["verifier_lane"], set()) & set(raw[v["finding_id"]]["prs"])
+            )
+            if own:
+                raise InputError(
+                    f"{v['finding_id']} was verified by lane {doc['verifier_lane']}, which judged PR "
+                    f"{own}; a lane never verifies a PR it judged"
                 )
             bound = {h["pr"]: h["head_sha"] for h in v["pr_heads"]}
             expected = {p: snaps[p]["head_sha"] for p in raw[v["finding_id"]]["prs"]}
