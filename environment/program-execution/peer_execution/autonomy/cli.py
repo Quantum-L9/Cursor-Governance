@@ -10,16 +10,20 @@ import sys
 from pathlib import Path
 
 if __package__ in {None, ""}:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from autonomy.merge_coordinator import (  # type: ignore[import-not-found]
+    # Run as a script: bind this package by its unique name, peer_execution.autonomy.
+    # The bare name ``autonomy`` is the repository-root W7 control plane.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from peer_execution.autonomy.merge_coordinator import (  # type: ignore[import-not-found]
         MergeEvidence,
         evaluate_merge,
     )
-    from autonomy.scheduler import plan_ready_set  # type: ignore[import-not-found]
-    from autonomy.state_dir import expand_state_dir  # type: ignore[import-not-found]
-    from autonomy.state_store import StateStore  # type: ignore[import-not-found]
-
-    from autonomy.models import CampaignState, ConcurrencyBudget  # type: ignore[import-not-found]
+    from peer_execution.autonomy.models import (  # type: ignore[import-not-found]
+        CampaignState,
+        ConcurrencyBudget,
+    )
+    from peer_execution.autonomy.scheduler import plan_ready_set  # type: ignore[import-not-found]
+    from peer_execution.autonomy.state_dir import expand_state_dir  # type: ignore[import-not-found]
+    from peer_execution.autonomy.state_store import StateStore  # type: ignore[import-not-found]
 else:
     from .merge_coordinator import MergeEvidence, evaluate_merge
     from .models import CampaignState, ConcurrencyBudget

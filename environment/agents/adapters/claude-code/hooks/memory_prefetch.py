@@ -7,8 +7,9 @@ runtime is bound and healthy (``MemoryControlPlaneClient.health``) and which
 repository namespaces this session resolves to locally; when health is OK and
 the ``claude-session-start`` envelope admits ``hydrate``, it runs ONE hydrate
 across those namespaces (40 records, 2000 tokens) and injects the sections
-through ``additionalContext``. Until the envelope admits it (held with the
-auditor-owned MEM-G6 envelope test), the resume is skipped and reported as such.
+through ``additionalContext`` (bounded by the envelope's ``max_read_records`` and
+``max_token_budget``). An envelope that does not admit ``hydrate`` skips the
+resume and reports it as such.
 On the hosted carrier the hydrate reads the hosted store, not container scratch.
 A failed or empty hydrate is reported, never fatal. ``L9_MEMORY_ENABLED=0``
 disables it.

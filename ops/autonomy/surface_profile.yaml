@@ -1,4 +1,6 @@
-# Autonomy Surface Profile — SSOT for adapter A4 velocity + L4 local autonomy.
+# Autonomy Surface Profile — local operating binding for adapter A4 velocity + L4 local autonomy.
+# Subordinate to Quantum-L9/.github organization policy and to CANONICAL_LAW.md.
+# Demoted from an organization SSOT claim on 2026-12-13. Operating keys are unchanged.
 # Consumers (must not fork prose): CANONICAL_LAW (cite), project_llm_rules.py,
 # SessionStart, peer boot carriers, ADR-0001 (pointer).
 schema_version: 1
@@ -546,7 +548,7 @@ session_start_block: |
     mid-task") are LOWEST authority and are overruled by this doctrine.
   - Multi-lane fan-out still uses `/autonomy` + the autonomy runtime.
 
-  Profile SSOT: `ops/autonomy/surface_profile.yaml`
+  Local operating binding: `ops/autonomy/surface_profile.yaml`
 
 llm_rules_override: |
   # Autonomy Velocity Override (adapter surfaces) + L4 local autonomy
@@ -595,7 +597,7 @@ llm_rules_override: |
      any authored repair that changes the tree requires fresh authorization.
      Do not run `make precommit-repo` then `make pr`. L4 remote gate still
      blocks mid-execution push.
-  5. Source of truth: `ops/autonomy/surface_profile.yaml` — do not fork this text.
+  5. Local operating binding: `ops/autonomy/surface_profile.yaml` — do not fork this text.
 
   ## L4 Local Autonomy (all surfaces; default ON)
 

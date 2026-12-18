@@ -1,0 +1,17 @@
+[
+  {
+    "file": "product-topology.yaml",
+    "block": "lifecycle",
+    "why": "lifecycle.yaml family product_topology governs every ProductTopology revision (Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b)"
+  },
+  {
+    "file": "product-topology.yaml",
+    "block": "admission",
+    "why": "authority_model.yaml product-admission subjects are exact_product_topology|exact_product_release; exact_product_revision is not admitted and propagated into learning-foundry, both planners and both compiler packs (Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b)"
+  },
+  {
+    "file": "workflow-spec.yaml",
+    "block": "workflow",
+    "why": "only admitted workflow calculus is l9.workflow-calculus/global@1 (Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b:semantics/workflow_calculus.yaml)"
+  }
+]

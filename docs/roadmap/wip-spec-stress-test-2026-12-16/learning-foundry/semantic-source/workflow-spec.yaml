@@ -1,0 +1,431 @@
+schema: l9.workflow-spec/v1
+workflow:
+  id: l9.learning-foundry/bounded-learning-experiment@candidate
+  name: Bounded Learning Experiment
+  version: 1
+  status: candidate
+  semantic_owner: Quantum-L9/l9-learning-foundry
+  product_ref: l9.product/learning-foundry@1
+  repository_ref: Quantum-L9/l9-learning-foundry
+  calculus_ref: l9.workflow-calculus/global@1
+purpose:
+  statement: Produce evidence-backed, non-authoritative learning candidates from exact authorized sources under
+    domain-owned evaluation criteria.
+  primary_responsibility: Run source qualification, candidate generation, independent evaluation, curation and
+    replay without automatic training or promotion.
+principles:
+- exact_inputs_only
+- no_hidden_defaults
+- no_hidden_provider_selection
+- fail_closed
+- provenance_preserved_through_every_stage
+- generated_artifacts_remain_derived
+- replay_deterministic_with_pinned_artifacts
+- fresh_model_calls_are_distinct_attempts
+- domain_evaluator_authority_preserved
+- consumer_controls_adoption
+authority:
+  roles:
+    caller: Authorized consumer owns objective, input rights, scope, intent and budget.
+    foundry_worker: Executes bounded experiment steps; emits only evidence and derived candidates.
+    domain_evaluator: Consumer-authorized evaluator owns correctness criteria and any decision to accept labels.
+    source_authority: Source owner grants permitted access/use; consent and retention are enforced.
+    consumer_promoter: Consumer-specific authorized actor owns adoption or rejection of candidate improvements.
+    gate: Owns routing/admission of remotely invoked work; not evaluation or experiment semantics.
+inputs:
+  required:
+    experiment_ref: Stable logical job id and exact experiment config digest
+    requester_assertion: Resolved identity and scoped authorization evidence
+    source_refs: Exact source coordinates/digests and permission to use material for proposed purpose
+    evaluation_profile_ref: Domain-owned independent evaluator and locked correctness criteria
+    governing_semantics_ref: Exact applicable .github semantic revision and domain contract references
+    artifact_store_ref: Authorized immutable artifact store and retention/security scope
+    budget: Explicit calls/tokens/cost/runtime bound with no implicit infinite retries
+  conditional:
+    simulator_profile_ref: Required when claiming simulated outcomes or robustness.
+    model_provider_binding: Required when generating or reviewing with a model; pinned model, prompt and provider
+      identity.
+    prior_run_ref: Required for exact replay or resume.
+    candidate_model_ref: Required for benchmark/optional student comparison.
+    human_review_decision: Required before material disputed records enter a trusted training tier.
+  optional:
+    domain_hint: Non-authoritative context narrowing; never source truth or an admitted evaluator.
+    experience_refs: Additional exact domain-owned observations with explicit cross-use rights.
+preconditions:
+- Authorized sources and training/data reuse rights are resolved for this scope.
+- Evaluation criteria are owned independently of generation path and pinned before seeing held-out outputs.
+- Required identity, provenance, tenant isolation and spend limits resolve; otherwise block.
+- Node invocation requires admitted Gate SDK participation; offline WIP experiment may be invoked locally without
+  claiming Node routability.
+context:
+  required:
+  - exact_authority_revision
+  - source_license_and_checksum
+  - evaluation_criteria_and_evidence
+  - model_and_prompt_digests_when_used
+  - tenant_and_experiment_budget
+  derived:
+  - verified_stage_input_closure
+  - stage_artifact_digest
+  - affected_replay_stage_set
+  forbidden:
+  - ambient_head_as_exact_revision
+  - mutable_live_documentation_as_authority
+  - unresolved_provider_preference
+  - implicit_binding_precedence
+  - conversation_history_as_required_semantic_input
+  - unverified_student_self_labels_as_gold
+  - cross_tenant_data_without_permission
+  - live_model_alias_as_exact_model_version
+  - simulated_outcomes_as_authoritative_real_world_truth
+capabilities:
+  required:
+  - source_integrity_verification
+  - bounded_experiment_execution
+  - independent_evaluation
+  - immutable_evidence_persistence
+  - contract_validation
+  workflow_internal:
+  - source_extraction
+  - scenario_variation
+  - simulation_if_bound
+  - model_candidate_generation_if_bound
+  - adversarial_challenge
+  - training_example_curation
+  - benchmark_on_locked_testset
+  - replay
+  forbidden:
+  - self_admit_training_set
+  - alter_evaluation_profile_to_pass
+  - modify_consumer_policy
+  - auto_train_or_deploy
+  - direct_peer_transport
+  - fabricate_source_rights
+state_machine:
+  initial_state: requested
+  terminal_states:
+    success:
+    - succeeded
+    - no_change
+    non_success:
+    - failed
+    - blocked
+  states:
+    requested:
+      class: pending
+    succeeded:
+      class: terminal_success
+    no_change:
+      class: terminal_success
+    failed:
+      class: terminal_failure
+    blocked:
+      class: terminal_failure
+    qualified:
+      class: nonterminal
+      meaning: Rights, identity, provider and criteria bound.
+    generated:
+      class: nonterminal
+      meaning: Provisional candidate set captured.
+    evaluated:
+      class: nonterminal
+      meaning: Independent evaluation evidence captured.
+    curated:
+      class: nonterminal
+      meaning: Candidate tiers and quarantine completed.
+    benchmarked:
+      class: nonterminal
+      meaning: Locked holdout report captured if requested.
+passes:
+- id: P0_qualify
+  needs:
+  - request
+  calls:
+  - identity/rights/evaluator/contract resolvers
+  emits:
+  - bound_experiment_inputs
+  stop_if:
+  - material_unknown
+  - unauthorized_source
+  - untrusted_evaluator
+- id: P1_acquire
+  needs:
+  - P0_qualify
+  calls:
+  - read_only_source_fetch
+  - Docling_if_document
+  emits:
+  - source_snapshot_with_digests
+- id: P2_construct
+  needs:
+  - P1_acquire
+  calls:
+  - domain_problem_definition
+  - deterministic_scenario_templates
+  - cheap_model_generator_if_configured
+  emits:
+  - captured_provisional_candidates
+- id: P3_experiment
+  needs:
+  - P2_construct
+  calls:
+  - provided_simulator_if_applicable
+  - deterministic_constraint_checks
+  emits:
+  - measured_synthetic_outcomes_or_non_simulated_probe_results
+- id: P4_validate
+  needs:
+  - P3_experiment
+  calls:
+  - domain_owned_independent_evaluator
+  - provenance_and_structural_validators
+  emits:
+  - objective_checks
+  - unresolved_cases
+- id: P5_challenge
+  needs:
+  - P4_validate
+  calls:
+  - strong_reviewer_if_configured
+  - adversarial_checks
+  emits:
+  - review_candidate_findings
+- id: P6_curate
+  needs:
+  - P5_challenge
+  calls:
+  - accept_reject_quarantine_by_declared_policy
+  emits:
+  - versioned_candidate_dataset
+  - exclusion_report
+- id: P7_benchmark
+  needs:
+  - P6_curate
+  calls:
+  - Inspect_AI_or_qualified_evaluation_runner_if_bound
+  emits:
+  - locked_test_report_or_explicitly_not_requested
+- id: P8_seal
+  needs:
+  - P7_benchmark
+  calls:
+  - content_hash
+  - immutable_store
+  - independent_receipt_checks
+  emits:
+  - non_authoritative_result_refs
+  - exact_run_provenance
+transitions:
+  global:
+  - from: any_nonterminal_state
+    when: material_unknown_detected
+    to: blocked
+  - from: any_nonterminal_state
+    when: unresolved_reference_detected
+    to: blocked
+  - from: any_nonterminal_state
+    when: source_digest_invalid
+    to: blocked
+  - from: any_nonterminal_state
+    when: authority_boundary_violation_detected
+    to: blocked
+  - from: any_nonterminal_state
+    when: deterministic_operation_failure
+    to: failed
+  - from: any_nonterminal_state
+    when: budget_exhausted
+    to: blocked
+  - from: any_nonterminal_state
+    when: deadline_exceeded
+    to: blocked
+  - from: requested
+    when: all_preconditions_and_authority_bindings_resolved
+    to: qualified
+  - from: qualified
+    when: source_verification_complete
+    to: generated
+  - from: generated
+    when: candidate_and_simulation_capture_complete
+    to: evaluated
+  - from: evaluated
+    when: independent_validation_recorded
+    to: curated
+  - from: curated
+    when: evaluation_requirement_complete
+    to: benchmarked
+  - from: benchmarked
+    when: artifact_and_receipt_verification_passes
+    to: succeeded
+  - from: requested
+    when: all_exact_stage_outputs_valid_and_unchanged
+    to: no_change
+failure_semantics:
+  fail_closed: true
+  block_on:
+  - unresolved_reference
+  - ambiguous_semantic_meaning
+  - invalid_source_digest
+  - authority_boundary_violation
+  - material_unknown
+  - budget_exhaustion
+  - unauthorized_data_use
+  - unapproved_training_or_promotion
+  - benchmark_train_leakage
+  - evaluation_source_is_candidate_or_own_generator
+  - unbounded_provider_budget
+  never_coerce:
+    unknown:
+    - zero
+    - false
+    - empty
+    - default
+    - pass
+    - best_effort_success
+  rules:
+  - infrastructure_failure_must_not_become_semantic_success
+  - failed_validation_must_not_emit_success_receipt
+  - Model agreement is only advisory; never replace independent criteria.
+  - Only independently verified and authorized examples can be promoted to trusted training tier.
+  - Timeout after external call is Unknown until idempotency and existing artifact state are reconciled.
+  - Unavailable optional simulation prevents simulation claims but need not block non-simulation experiment paths.
+recovery:
+  resumable: true
+  resume_requirements:
+  - exact_stage_input_digest
+  - exact_tool_model_revision
+  - stage_output_digest
+  - valid_artifact_store
+  - authorization_still_current
+  rules:
+  - historical_stage_artifacts_are_immutable
+  - correction_creates_successor_artifact
+  - stale_stage_output_is_not_reused
+  - unchanged_valid_stage_output_may_be_reused
+  - prior_receipt_is_evidence_not_authority
+  - Fresh model call creates a new attempt; deterministic replay uses captured model bytes.
+  - Invalidated permissions require withdrawal/quarantine from future training.
+incremental_compilation:
+  enabled: false
+  affected_rule: Experiment-stage reuse by verified cache is not semantic compilation.
+  requirements:
+  - unchanged_output_not_rewritten
+  - cache_has_zero_semantic_authority
+  - stale_state_is_digest_detectable
+security:
+  requirements:
+  - path_traversal_blocked
+  - absolute_unauthorized_paths_blocked
+  - forbidden_dependency_blocked
+  - untrusted_output_not_executed
+  - pinned_source_and_data_license
+  - tenant_scope_enforced
+  - secret_free_artifact_manifests
+  - no_unlicensed_cross_domain_transfer
+  - artifact_replay_requires_no_llm_credentials
+  - offline_replay_works_when_artifacts_are_local
+outputs:
+  success:
+    required:
+    - exact_experiment_result_ref
+    - validated_coverage
+    - artifact_digests
+    - accepted_candidates_or_empty_with_reason
+    - quarantine_report
+    - non_authoritative_evidence_receipt
+    conditional:
+    - locked_test_report
+    - simulator_outcome_matrix
+    - provider_usage_and_cost_report
+  no_change:
+    required:
+    - exact_prior_run_ref
+    - verified_unchanged_digest_closure
+    must_not:
+    - rewrite_unchanged_artifacts
+  failure:
+    required:
+    - typed_failure
+    - exact_subject_coordinates
+    - last_valid_stage_ref
+    - failed_check_evidence
+    optional: []
+  blocked:
+    required:
+    - typed_block_reason
+    - unresolved_or_invalid_coordinates
+    - required_resolution
+    - safe_resume_or_resolution_boundary
+receipts:
+  workflow_receipt:
+    ref: l9.learning-foundry/experiment-evidence@candidate
+    subject: exact_experiment_ref_and_input_digest_closure
+    required_bindings:
+    - source_revisions_and_rights
+    - domain_evaluator_ref
+    - model_and_prompt_revision_if_used
+    - observed_checks_and_outcomes
+    - accepted_output_digests
+    - actor_tenant_scope
+    - workflow_revision
+    grants_authority: false
+conformance_handoff:
+  emit_when: consumer_requests_independent_review_of_exact_candidate
+  required:
+  - candidate_digest
+  - exact_domain_evaluator_ref
+  - evaluation_evidence_refs
+  - no_admission_assertion
+  rules:
+  - handoff_is_evidence_bearing_not_authoritative
+determinism:
+  invariant: Given identical captured source and model-response bytes, exact tool/model revisions, evaluation
+    profiles and seeds, canonical artifact replay reproduces the same digests. Fresh inference is a new non-deterministic
+    attempt.
+  no_change_invariant: When all stage outputs are verified current against identical exact input closure, no artifact
+    is rewritten and NO_CHANGE is returned; a requested fresh generation is a new run, never NO_CHANGE.
+projection_targets:
+  candidates:
+  - versioned_dataset_manifest
+  - experiment_comparison_report
+  - reviewable_learning_candidate
+  universal_rule: 'No target projection may acquire workflow semantics absent from this WorkflowSpec or silently
+    discard required source semantics.
+
+    '
+validation:
+  required: true
+  acceptance:
+  - each_stage_preserves_exact_coordinates
+  - each_stage_preserves_exact_digests
+  - required_source_use_rights_proven
+  - domain_evaluator_not_self_authored_by_candidate
+  - no_model_may_overrule_deterministic_failure
+  - heldout_test_not_exposed_to_generation_training_or_prompt_optimizer
+  - unknowns_fail_closed
+  - identical_captured_inputs_produce_identical_replay_digests
+  - unchanged_verified_replay_returns_NO_CHANGE
+  - fresh_inference_does_not_claim_byte_determinism
+  - unauthorized_output_path_blocks
+  - model_free_artifact_replay_and_offline_source_available_when_pinned
+  - receipt_binds_exact_inputs_and_outputs
+  - no_consumer_mutation_training_or_model_promotion
+provenance:
+  semantic_owner: Quantum-L9/l9-learning-foundry
+  source_refs:
+  - product-topology.yaml
+  - repository-spec.yaml
+  - supplied:workflow-spec(7).yaml
+  - Quantum-L9/.github/semantics@1f42b33249310d59a270c05f30cbc75d663185e6
+  source_revision: null
+  source_digest: null
+unknowns:
+  material:
+  - Independent validator mapping from L9 schema-definition/v1 to concrete instance checker must be proven.
+  non_material:
+  - First experiment can run source-only and deterministic replay without a model, simulator or GPU.
+  - Actual consumer-authorized evaluation profile and source-use grant absent.
+  - No live Node Gate/State integration, identity assertion or capability admission evidence.
+  - No locked model/benchmark/simulator/source digests for first run yet.
+  policy:
+    material_unknowns_block_admission: true
+    unknowns_must_not_be_inferred: true

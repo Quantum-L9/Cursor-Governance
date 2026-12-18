@@ -286,7 +286,13 @@ def test_session_end_switched_off_close_still_records_skipped_disabled(
     project: Path, tmp_path: Path
 ) -> None:
     latches.write_open_latch(project, "prior")
-    _session_end(project, tmp_path / "home", GRAPHITI_MEMORY_ENABLED="1")
+    # Default ON since CANONICAL_LAW MEMORY_ON_V1: only an explicit 0 switches the close off.
+    _session_end(
+        project,
+        tmp_path / "home",
+        GRAPHITI_MEMORY_ENABLED="1",
+        L9_MEMORY_SESSION_END_WRITES="0",
+    )
     receipt = latches.load_close_receipt(project, "prior")
     assert receipt and receipt["status"] == latches.STATUS_CLOSE_DISABLED
 

@@ -75,8 +75,8 @@ class IngestMemoryCandidateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.module = _load()
         self.client = _Client()
-        # Automatic PE/SGD ingest is default off since MEM16 (§8.18, MEM-G12);
-        # these tests pin main's behaviour with the switch on.
+        # Automatic PE/SGD ingest is default ON (MEMORY_ON_V1, M-DIR-CG-26); these tests
+        # also set it explicitly so they never depend on the ambient environment.
         switch = patch.dict("os.environ", {"L9_MEMORY_PE_INGEST_WRITES": "1"})
         switch.start()
         self.addCleanup(switch.stop)
@@ -87,7 +87,8 @@ class IngestMemoryCandidateTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "accepted")
         self.assertTrue(result["dry_run"])
-        self.assertEqual(result["group_id"], "cursor-governance")
+        # MEMORY_ORG_NAMESPACE_V1 (Memory ADR-111): the workspace resolves to the org namespace.
+        self.assertEqual(result["group_id"], "quantum-l9")
         self.assertEqual(self.client.calls, [])
 
     def test_write_crosses_the_control_plane_with_an_idempotency_key(self) -> None:
@@ -95,7 +96,7 @@ class IngestMemoryCandidateTests(unittest.TestCase):
         self.assertEqual(result["status"], "accepted")
         self.assertEqual(result["memory_id"], "rec-1")
         call = self.client.calls[0]
-        self.assertEqual(call["namespace"], "cursor-governance")
+        self.assertEqual(call["namespace"], "quantum-l9")
         self.assertEqual(call["memory_class"], "insight")
         self.assertEqual(call["idempotency_key"], "sgd:memcand-testdryrun00000001")
         self.assertIn("sgd", call["tags"])
@@ -121,13 +122,49 @@ class IngestMemoryCandidateTests(unittest.TestCase):
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["status"], "accepted")
 
-    def test_recorded_repository_maps_to_registry_namespace(self) -> None:
+    def test_recorded_repository_writes_the_org_namespace_with_its_owner_name(self) -> None:
+        # Memory ADR-111 (MC-A235 F-MEM-1): a recorded repository is provenance,
+        # never an explicit request for its legacy per-repository namespace.
         candidate = _candidate()
         candidate["source"]["repository"] = "Quantum-L9/Cursor-Governance"
         result = self.module.ingest_candidate(
             candidate, dry_run=True, client=self.client, workspace=REPO
         )
-        self.assertEqual(result["group_id"], "cursor-governance")
+        self.assertEqual(result["group_id"], "quantum-l9")
+        self.assertEqual(result["repository"], "Quantum-L9/Cursor-Governance")
+
+    def test_a_legacy_slug_repository_writes_quantum_l9(self) -> None:
+        candidate = _candidate()
+        candidate["source"]["repository"] = "cursor-governance"
+        self.module.ingest_candidate(candidate, client=self.client, workspace=REPO)
+        call = self.client.calls[0]
+        self.assertEqual(call["namespace"], "quantum-l9")
+        self.assertEqual(call["repository"], "Quantum-L9/Cursor-Governance")
+
+    def test_provenance_names_the_source_repository_not_the_drain_workspace(self) -> None:
+        # The drain runs in the Cursor-Governance checkout; the candidate came
+        # from l9-graphiti-memory, and its record must say so.
+        candidate = _candidate()
+        candidate["source"]["repository"] = "Quantum-L9/l9-graphiti-memory"
+        result = self.module.ingest_candidate(candidate, client=self.client, workspace=REPO)
+        call = self.client.calls[0]
+        self.assertEqual(call["namespace"], "quantum-l9")
+        self.assertEqual(call["repository"], "Quantum-L9/l9-graphiti-memory")
+        self.assertEqual(call["workspace"], str(REPO))
+        self.assertEqual(result["repository"], "Quantum-L9/l9-graphiti-memory")
+
+    def test_an_unrecorded_candidate_takes_the_drain_workspaces_repository(self) -> None:
+        self.module.ingest_candidate(_candidate(), client=self.client, workspace=REPO)
+        call = self.client.calls[0]
+        self.assertEqual(call["namespace"], "quantum-l9")
+        self.assertEqual(call["repository"], "Quantum-L9/Cursor-Governance")
+
+    def test_an_unknown_repository_fails_closed_before_any_write(self) -> None:
+        candidate = _candidate()
+        candidate["source"]["repository"] = "Quantum-L9/does-not-exist"
+        with self.assertRaises(RuntimeError):
+            self.module.ingest_candidate(candidate, client=self.client, workspace=REPO)
+        self.assertEqual(self.client.calls, [])
 
     def test_unknown_repository_fails_closed(self) -> None:
         candidate = _candidate()
@@ -151,7 +188,7 @@ if __name__ == "__main__":
 
 
 class IngestSwitchedOffTests(unittest.TestCase):
-    """MEM-G12: automatic PE/SGD ingest is off unless L9_MEMORY_PE_INGEST_WRITES=1."""
+    """MEMORY_ON_V1 (M-DIR-CG-26): automatic PE/SGD ingest is on unless the switch is 0."""
 
     def setUp(self) -> None:
         self.module = _load()
@@ -167,8 +204,17 @@ class IngestSwitchedOffTests(unittest.TestCase):
 
             os.environ.pop("L9_MEMORY_PE_INGEST_WRITES", None)
 
-    def test_default_off_makes_no_memory_call_and_defers(self) -> None:
-        for value in (None, "", "0", "true"):
+    def test_default_on_calls_memory(self) -> None:
+        for value in (None, "", "1", "true"):
+            with self.subTest(switch=value):
+                self._off(value)
+                client = _Client()
+                result = self.module.ingest_candidate(_candidate(), client=client, workspace=REPO)
+                self.assertEqual(len(client.calls), 1)
+                self.assertEqual(result["status"], "accepted")
+
+    def test_explicit_zero_makes_no_memory_call_and_defers(self) -> None:
+        for value in ("0", " 0 "):
             with self.subTest(switch=value):
                 self._off(value)
                 stderr = io.StringIO()
@@ -184,7 +230,7 @@ class IngestSwitchedOffTests(unittest.TestCase):
                 self.assertEqual(len(stderr.getvalue().strip().splitlines()), 1)
 
     def test_main_reports_deferred_with_a_failing_exit_while_off(self) -> None:
-        self._off(None)
+        self._off("0")
         stdin = types.SimpleNamespace(buffer=io.BytesIO(json.dumps(_candidate()).encode("utf-8")))
         stdout = io.StringIO()
         with (
@@ -198,7 +244,7 @@ class IngestSwitchedOffTests(unittest.TestCase):
         self.assertEqual(json.loads(stdout.getvalue())["status"], "deferred")
 
     def test_dry_run_still_works_while_off(self) -> None:
-        self._off(None)
+        self._off("0")
         result = self.module.ingest_candidate(
             _candidate(), dry_run=True, client=self.client, workspace=REPO
         )
@@ -215,7 +261,8 @@ class AuditMemG12PeIngestOffStaysOwedTests(unittest.TestCase):
     attempt toward the dead letter nor dead-letter the job when the adapter
     reports ``deferred``: the delivery worker drains the memory outbox through
     this adapter as its command transport (``delivery_worker.py``
-    ``_drain_transport``), with the switch unset.
+    ``_drain_transport``), with the switch explicitly off (``0``; default ON
+    since CANONICAL_LAW MEMORY_ON_V1).
     """
 
     def test_audit_mem_g12_drain_while_off_never_dead_letters_the_candidate(self) -> None:
@@ -230,7 +277,7 @@ class AuditMemG12PeIngestOffStaysOwedTests(unittest.TestCase):
         harness = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(harness)
 
-        env = {k: v for k, v in os.environ.items() if k != "L9_MEMORY_PE_INGEST_WRITES"}
+        env = {**os.environ, "L9_MEMORY_PE_INGEST_WRITES": "0"}
         with patch.dict("os.environ", env, clear=True), tempfile.TemporaryDirectory() as raw:
             tmp = Path(raw)
             case = harness.MemoryOutboxDrainTests()

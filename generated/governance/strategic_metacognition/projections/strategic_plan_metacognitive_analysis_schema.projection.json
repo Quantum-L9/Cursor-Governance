@@ -1,0 +1,214 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "payload": {
+    "analysis_rules": {
+      "findings_must_trace_to_exact_episode_revision_or_evidence_refs": true,
+      "lesson_is_advisory_input_to_plan_keeper_only": true,
+      "lessons_must_trace_to_findings_patterns_or_exact_source_refs": true,
+      "metacognitive_analysis_cannot_grant_strategic_authority": true,
+      "metacognitive_analysis_cannot_modify_or_supersede_strategic_plan": true,
+      "metacognitive_analysis_cannot_reinterpret_external_evidence_as_owned_truth": true,
+      "metacognitive_analysis_is_not_universal_metacognitive_authority": true,
+      "recurring_pattern_requires_multiple_occurrence_refs": true
+    },
+    "artifact_id": "l9.schema/strategic-plan-metacognitive-analysis@1",
+    "authority": {
+      "authority_class": "canonical",
+      "owner": "Quantum-L9/.github",
+      "scope": "l9_global_strategic_plan_metacognitive_analysis_schema"
+    },
+    "canonical": true,
+    "canonical_source": {
+      "artifact": "strategic_plan_metacognitive_analysis.schema.yaml",
+      "format": "yaml"
+    },
+    "governed_by": {
+      "authority_ref": "authority_model.yaml#strategic_cognition_authority",
+      "role_ref": "strategic_cognition_model.yaml#roles.strategic_plan_metacognitive_reasoner",
+      "semantic_model_ref": "strategic_cognition_model.yaml#reasoning_artifacts.strategic_plan_metacognitive_analysis"
+    },
+    "instance_semantics": {
+      "authoritative": false,
+      "authority_class": "derived",
+      "authority_effect": "none",
+      "output_authority": "advisory",
+      "producer_role": "strategic_plan_metacognitive_reasoner"
+    },
+    "properties": {
+      "analysis_digest": {
+        "type": "semantic_digest"
+      },
+      "analysis_ref": {
+        "type": "semantic_ref"
+      },
+      "findings": {
+        "items": {
+          "fields": {
+            "basis_refs": {
+              "min_items": 1,
+              "type": "semantic_ref_list"
+            },
+            "kind": {
+              "enum": [
+                "reasoning_strength",
+                "reasoning_failure",
+                "expectation_outcome_mismatch",
+                "revision_pattern",
+                "unknown"
+              ]
+            },
+            "ref": {
+              "type": "semantic_ref"
+            },
+            "statement": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ref",
+            "kind",
+            "statement",
+            "basis_refs"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "lessons": {
+        "items": {
+          "fields": {
+            "applicability_scope_refs": {
+              "type": "semantic_ref_list"
+            },
+            "authority_effect": {
+              "const": "none"
+            },
+            "basis_refs": {
+              "min_items": 1,
+              "type": "semantic_ref_list"
+            },
+            "ref": {
+              "type": "semantic_ref"
+            },
+            "statement": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ref",
+            "statement",
+            "basis_refs",
+            "authority_effect"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "outcome_evidence_refs": {
+        "type": "semantic_ref_list"
+      },
+      "patterns": {
+        "items": {
+          "fields": {
+            "kind": {
+              "enum": [
+                "recurring_reasoning_strength",
+                "recurring_reasoning_failure",
+                "recurring_expectation_outcome_pattern",
+                "unknown"
+              ]
+            },
+            "occurrence_refs": {
+              "min_items": 2,
+              "type": "semantic_ref_list"
+            },
+            "ref": {
+              "type": "semantic_ref"
+            },
+            "statement": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ref",
+            "kind",
+            "statement",
+            "occurrence_refs"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "plan_ref": {
+        "type": "semantic_ref"
+      },
+      "plan_revision_refs": {
+        "type": "semantic_ref_list"
+      },
+      "prior_analysis_refs": {
+        "type": "semantic_ref_list"
+      },
+      "provenance": {
+        "type": "object"
+      },
+      "schema": {
+        "const": "l9.strategic-plan-metacognitive-analysis/v1"
+      },
+      "subject_episodes": {
+        "items": {
+          "fields": {
+            "digest": {
+              "type": "semantic_digest"
+            },
+            "ref": {
+              "type": "semantic_ref"
+            }
+          },
+          "required": [
+            "ref",
+            "digest"
+          ],
+          "type": "object"
+        },
+        "min_items": 1,
+        "type": "array"
+      },
+      "unresolved": {
+        "type": "unknown_list"
+      }
+    },
+    "purpose": "Define the minimum advisory artifact through which the Strategic Plan Metacognitive Reasoner analyzes exact Plan Keeper reasoning episodes, Plan revisions, and outcome evidence; identifies findings and recurring reasoning patterns; and emits planning cognition lessons for the Plan Keeper. The artifact has no Strategic Authority and cannot become a strategic decision, Plan revision, truth source, or universal metacognitive authority.\n",
+    "required": [
+      "schema",
+      "analysis_ref",
+      "plan_ref",
+      "subject_episodes",
+      "plan_revision_refs",
+      "outcome_evidence_refs",
+      "findings",
+      "patterns",
+      "lessons",
+      "provenance",
+      "analysis_digest"
+    ],
+    "schema": "l9.schema-definition/v1",
+    "semantic_rules": [
+      "metacognitive_reasoner_learns_about_planning_reasoning_not_world_truth_ownership",
+      "analysis_is_advisory_and_non_mutating",
+      "analysis_does_not_convert_findings_patterns_or_lessons_into_strategic_decisions",
+      "analysis_may_compare_expectations_outcomes_and_revisions",
+      "analysis_preserves_dissent_unknown_and_unresolved_results",
+      "analysis_is_provider_model_prompt_memory_and_storage_neutral"
+    ],
+    "type": "object"
+  },
+  "projection_digest": "sha256:1351a356f05d25d16719b1c4a054b9abf9f1115f356ea1288bfc633247a7afff",
+  "projection_profile_digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+  "projection_profile_ref": "l9.projection/strategic-metacognition@2",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:ae0f69362f82548968dab60b999ddd074c244ad9e6c78520ea9d653cfa1dc349",
+  "source_ref": "l9.source/strategic-plan-metacognitive-analysis-schema@1"
+}
