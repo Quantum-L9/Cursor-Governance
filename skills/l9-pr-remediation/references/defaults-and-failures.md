@@ -37,15 +37,18 @@ subagent_close: ops/hooks/graphiti-session-end.sh
 merge_now_owner: ops/autonomy/pr_fleet.py
 remediator_must_poll: true
 result_acceptance: pr_fleet.py accept   # never narrative
-ci_pipeline_policy: note_and_skip       # edit axis only; never a board verdict
+ci_pipeline_policy: fix_in_place        # workflows/actions are fixed like any file (§6.2.24); never the secret plane
+human_policy: decide_and_resolve        # the remediator decides, implements, replies `decided`, resolves
+threads_policy: resolve_every_thread    # reply_threads.py --converge; `deferred` refused
+new_pr_policy: conflict_only            # a stacked PR only when the gate names a conflicting open PR
 board_authority: ops/autonomy/pr_board.py
 board_values: [merge, fix, wait, leftover]
 board_from_rollup_alone: false
 leftover_requires_declaration: true
-done_predicate: open_prs=0 or all remaining MERGE_PENDING|leftover
+done_predicate: open_prs=0 or every open PR green, conflict-free, zero unresolved threads, held only by MERGE_PENDING
 commit: scripts/publish_cycle.py          # the one commit + .l9/pr/cycle-{pr}.json
 verify: make pr                         # its gate, once, at publish
-publish: make pr (in footprint) | PR_STACK=auto PR_REMEDIATE=0 make pr (scope-expansion)
+publish: make pr (on the PR: in footprint or conflict-free) | PR_STACK=auto PR_REMEDIATE=0 make pr (named conflict only)
 improve: make improve                   # optional kernels; not publish
 own_until_merged: true
 subscribe_open_prs: true
@@ -102,7 +105,7 @@ edit_axis_owner: scripts/protocol.py
 
 - `pr_fleet.py plan` fails (`FAIL:`) → no wave; fix the telemetry (REST route, repo slug) — never plan by hand
 - Native-ext / cryptography import fail → `ENVIRONMENT`; run venv preflight once; do not edit source; do not unpin lock pins; do not use `uv python find --system`
-- `make pr` refuses the update because a file is outside the PR's footprint (ADR-0052) → `publish_cycle.py` already routes such a fix to `{branch}--fix`; the footprint changed after it ran → re-run the cycle, never push by hand
+- `make pr` refuses the update because another open PR conflicts on a file outside the PR's footprint (the reason names it, §6.2.24) → `publish_cycle.py` already routes such a fix to `{branch}--fix`; when the reason is an unreadable probe instead, re-run once after the telemetry recovers rather than opening a stacked PR; the footprint changed after it ran → re-run the cycle, never push by hand
 - `publish_cycle.py` refused (unpublished commit, repeated trailer, unfixed planned path, foreign dirty path) → act on its reason; never commit by hand
 - `make pr` gate red on a real finding → repair, `publish_cycle.py --amend`, `authorize-release`, `make pr`
 - Result document rejected (`pr_fleet.py accept`) → the lane did not complete; re-assign with the reason or take the PR into the main lane
@@ -121,4 +124,4 @@ edit_axis_owner: scripts/protocol.py
 - Max cycles → report remaining items; do not start cycle 4
 - `ingest_signals.py` FAIL → do not classify by hand; fix the fixture/telemetry
 - `validate_plan.py` / `gate_receipt.py` FAIL → STOP; do not edit
-- HUMAN / unfixable required CI / ENVIRONMENT still broken after best-effort → `scripts/issue_handoff.py --create`, launch `l9-issue-remediation`, continue independent PRs
+- HUMAN → decide it, implement it, reply `decided`, resolve (§6.2.24). CI_PIPELINE → fix it on the PR. Only ENVIRONMENT still broken after the one preflight, or a required check only a settings / secrets / third-party change can fix → `scripts/issue_handoff.py --create`, launch `l9-issue-remediation`, reply `acknowledged` with the evidence and resolve, continue independent PRs

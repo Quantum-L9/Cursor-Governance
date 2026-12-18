@@ -84,6 +84,16 @@ FORBIDDEN_PATHS = (
     "*.key",
 )
 
+#: The in-place grant (``assign --in-place``, CANONICAL_LAW §6.2.24, ADR-0060): a
+#: remediation fixes the defect on the PR that carries it, workflows and actions
+#: included (in l9-ci-core they are the product). Only the secret plane and review
+#: ownership stay forbidden; what may land in place is decided at publish by
+#: first_publication_gate.open_pr_update_decision, which refuses a file another
+#: open PR would conflict on.
+IN_PLACE_FORBIDDEN_PATHS = tuple(
+    path for path in FORBIDDEN_PATHS if path not in {".github/workflows/*", ".github/actions/*"}
+)
+
 ROLE_RECON = "recon"
 ROLE_REMEDIATE = "pr_remediation"
 ROLE_WATCH = "recon"  # a watcher observes and never mutates: the read-only role
@@ -155,6 +165,8 @@ def _normalize_pr(item: dict[str, Any]) -> dict[str, Any]:
         "baseRefOid": str(base.get("sha") or item.get("baseRefOid") or item.get("base_sha") or ""),
         "isDraft": bool(item.get("draft", item.get("isDraft", False))),
         "files": [str(f) for f in item.get("files") or []],
+        # Open PRs whose head this PR's head contains (``_annotate_containment``).
+        "contains": sorted({int(n) for n in item.get("contains") or []}),
     }
 
 
@@ -175,6 +187,7 @@ def inventory(repo: str) -> list[dict[str, Any]]:
             files = list(pool.map(lambda pr: _fetch_files(repo, pr["number"]), prs))
         for pr, listing in zip(prs, files, strict=True):
             pr["files"] = listing
+        _annotate_containment(repo, prs)
     for pr in prs:
         if not pr["headRefOid"] or not pr["headRefName"] or not pr["createdAt"]:
             raise FleetError(f"PR #{pr['number']} is missing head SHA, head ref, or createdAt")
@@ -199,14 +212,90 @@ def fingerprint(prs: list[dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def stack_edges(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """child -> parent where the child's base is another open PR's head."""
+def _compare_status(repo: str, base_sha: str, head_sha: str) -> str:
+    """GitHub's compare status of ``base_sha...head_sha`` (``ahead`` means head
+    contains base). Raises FleetError when unreadable: topology is never guessed."""
+    try:
+        body = _gh_json(["api", f"repos/{repo}/compare/{base_sha}...{head_sha}"])
+    except RuntimeError as exc:
+        raise FleetError(f"gh api compare {base_sha[:12]}...{head_sha[:12]} failed: {exc}") from exc
+    status = body.get("status") if isinstance(body, dict) else None
+    if status not in {"ahead", "behind", "identical", "diverged"}:
+        raise FleetError(f"compare {base_sha[:12]}...{head_sha[:12]} returned no status")
+    return str(status)
+
+
+def _annotate_containment(repo: str, prs: list[dict[str, Any]]) -> None:
+    """Record, per PR, the open PRs whose head its own head contains.
+
+    A PR based on main can still carry another open PR's commits (a stacked repair
+    merged in, or a branch cut from another PR's branch). Its base names no parent,
+    so without this the planner sees no stack, and a fix to the parent is never
+    carried up. Only pairs that share a file and a base branch are compared (one
+    REST compare each); a pair already linked by base is skipped."""
     by_head = {pr["headRefName"]: pr["number"] for pr in prs}
+    by_number = {pr["number"]: pr for pr in prs}
+    pairs: list[tuple[int, int]] = []
+    for row in overlap_matrix(prs):
+        left, right = (by_number[n] for n in row["prs"])
+        if left["baseRefName"] != right["baseRefName"]:
+            continue
+        if (
+            by_head.get(right["baseRefName"]) == left["number"]
+            or by_head.get(left["baseRefName"]) == right["number"]
+        ):
+            continue
+        pairs.append((left["number"], right["number"]))
+    if not pairs:
+        return
+
+    def judge(pair: tuple[int, int]) -> tuple[int, int, str]:
+        a, b = pair
+        return a, b, _compare_status(repo, by_number[a]["headRefOid"], by_number[b]["headRefOid"])
+
+    with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
+        verdicts = list(pool.map(judge, pairs))
+    contains: dict[int, set[int]] = {pr["number"]: set(pr.get("contains") or []) for pr in prs}
+    for a, b, status in verdicts:
+        if status == "ahead":
+            contains[b].add(a)
+        elif status == "behind":
+            contains[a].add(b)
+    for pr in prs:
+        pr["contains"] = sorted(contains[pr["number"]])
+
+
+def _nearest_contained(number: int, contained: dict[int, set[int]]) -> int | None:
+    """The contained PR every other contained PR of ``number`` is below; None when
+    there is no single one (independent parents are not one stack)."""
+    ancestors = contained.get(number) or set()
+    nearest = [
+        candidate
+        for candidate in ancestors
+        if ancestors - {candidate} <= (contained.get(candidate) or set())
+    ]
+    return nearest[0] if len(nearest) == 1 else None
+
+
+def stack_edges(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """child -> parent where the child's base is another open PR's head, or, for a
+    child whose base is no open PR, where its head contains another open PR's head
+    (``kind: contains``; the nearest such PR is the parent)."""
+    by_head = {pr["headRefName"]: pr["number"] for pr in prs}
+    numbers = {pr["number"] for pr in prs}
+    contained = {
+        pr["number"]: {int(n) for n in pr.get("contains") or []} & (numbers - {pr["number"]})
+        for pr in prs
+    }
     edges = []
     for pr in prs:
         parent = by_head.get(pr["baseRefName"])
         if parent is not None and parent != pr["number"]:
             edges.append({"child": pr["number"], "parent": parent})
+            continue
+        nearest = _nearest_contained(pr["number"], contained)
+        if nearest is not None:
+            edges.append({"child": pr["number"], "parent": nearest, "kind": "contains"})
     return edges
 
 
@@ -1142,6 +1231,7 @@ def build_assignment(
     run_id: str,
     graph_id: str,
     write_surfaces: Sequence[str] | None = None,
+    in_place: bool = False,
 ) -> dict[str, Any]:
     if kind not in KINDS:
         raise FleetError(f"unknown assignment kind {kind!r}; expected one of {sorted(KINDS)}")
@@ -1152,11 +1242,13 @@ def build_assignment(
     if kind == "remediate":
         # Audit-authorized write surfaces are the reason an audit-bound
         # remediation can reach a path the PR does not already touch. They are
-        # granted only to the kind that mutates.
+        # granted only to the kind that mutates. ``in_place`` grants the whole
+        # tree minus IN_PLACE_FORBIDDEN_PATHS (CANONICAL_LAW §6.2.24).
         allowed = sorted(
             set(allowed)
             | {str(surface) for surface in (write_surfaces or [])}
             | {f"{prefix}*" for prefix in GENERATED_PATH_PREFIXES}
+            | ({"*"} if in_place else set())
         )
     if kind == "merge":
         allowed = []
@@ -1184,7 +1276,9 @@ def build_assignment(
         "objective": _objective(kind, repo, pr),
         "input_artifact_ids": [],
         "allowed_paths": allowed,
-        "forbidden_paths": list(FORBIDDEN_PATHS),
+        "forbidden_paths": list(
+            IN_PLACE_FORBIDDEN_PATHS if in_place and kind == "remediate" else FORBIDDEN_PATHS
+        ),
         "mutation": kind in {"remediate", "merge"},
         "result_kind": "PRRemediationReport" if role == ROLE_REMEDIATE else "ReconReport",
         "result_schema": RESULT_SCHEMA_PATH,
@@ -1468,6 +1562,12 @@ def main(argv: list[str] | None = None) -> int:
     p_assign.add_argument("--record", action="store_true", help="write lifecycle assignment")
     p_assign.add_argument("--prompt", action="store_true", help="print the Task prompt")
     p_assign.add_argument("--json", action="store_true")
+    p_assign.add_argument(
+        "--in-place",
+        action="store_true",
+        help="remediate: grant the whole tree minus the secret plane; the publish gate "
+        "decides what lands on the PR (CANONICAL_LAW §6.2.24, ADR-0060)",
+    )
 
     p_accept = sub.add_parser("accept", help="judge a returned result document")
     p_accept.add_argument("--assignment", required=True, help="assignment id or path")
@@ -1566,6 +1666,7 @@ def main(argv: list[str] | None = None) -> int:
                     run_id=run_id,
                     graph_id=str(fleet["fingerprint"]),
                     write_surfaces=bind_surfaces.get(number),
+                    in_place=bool(getattr(args, "in_place", False)),
                 )
                 written = write_assignment(packet)
                 if not written.is_file():

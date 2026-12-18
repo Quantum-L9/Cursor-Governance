@@ -70,7 +70,14 @@ from validate_cited_commits import scan_texts as _scan_cited_commits  # noqa: E4
 
 GH_TIMEOUT_SEC = 30
 CHUNK_SIZE = 6
-VALID_DISPOSITIONS = frozenset({"fixed", "deferred", "acknowledged", "disagreed"})
+#: Every disposition closes its thread: the reply is posted, then the thread is
+#: resolved. ``decided`` is a decision the remediator took itself (a product or
+#: policy choice), implemented and explained in the reply (CANONICAL_LAW §6.2.24).
+VALID_DISPOSITIONS = frozenset({"fixed", "decided", "acknowledged", "disagreed"})
+#: Leaving a finding for later is not a Converge outcome: under ``--converge`` a thread
+#: that is not fixed is decided, answered, or disagreed with, and closed. Outside
+#: Converge a ``deferred`` reply is still accepted and leaves its thread open.
+DEFERRED = "deferred"
 
 
 def _log(msg: str) -> None:
@@ -152,7 +159,9 @@ def _th_label(th: dict[str, Any]) -> str:
     return str(th.get("thread_id") or th.get("comment_id") or "<unkeyed>")
 
 
-def _require_inspected(prs: list[dict[str, Any]], *, summary_only: bool = False) -> None:
+def _require_inspected(
+    prs: list[dict[str, Any]], *, summary_only: bool = False, converge: bool = False
+) -> None:
     # Key requirement is transport-dependent: GraphQL addresses a thread by its
     # node id, REST by a comment id, and ccr/review_threads cannot supply a node
     # id at all. Demand the key this surface can actually use.
@@ -167,8 +176,23 @@ def _require_inspected(prs: list[dict[str, Any]], *, summary_only: bool = False)
                     "missing inspected=true — read the cited file before reply"
                 )
             disp = str(th.get("disposition") or "").lower()
-            if disp not in VALID_DISPOSITIONS:
+            if disp == DEFERRED and converge:
+                _fail(
+                    f"PR #{pr.get('number')} thread {label} is deferred; Converge closes every "
+                    "thread: fix it, or reply decided / acknowledged / disagreed"
+                )
+            if disp not in VALID_DISPOSITIONS and disp != DEFERRED:
                 _fail(f"PR #{pr.get('number')} thread {label} invalid disposition {disp!r}")
+            if disp == "decided" and not str(th.get("decision") or "").strip():
+                _fail(
+                    f"PR #{pr.get('number')} thread {label} is decided but names no decision "
+                    "(ledger field `decision`)"
+                )
+            if converge and _is_human_decision(th) and disp in {"fixed", "acknowledged"}:
+                _fail(
+                    f"PR #{pr.get('number')} thread {label} needs a decision: reply decided "
+                    "with the decision taken, or disagreed with the evidence"
+                )
             if not summary_only and not str(th.get("body") or "").strip():
                 _fail(f"PR #{pr.get('number')} thread {label} empty body")
             if not str(th.get(key) or "").strip():
@@ -233,6 +257,7 @@ def _summary_markdown(
     threads = list(pr.get("threads") or [])
     buckets: dict[str, list[dict[str, Any]]] = {
         "fixed": [],
+        "decided": [],
         "deferred": [],
         "acknowledged": [],
         "disagreed": [],
@@ -272,6 +297,8 @@ def _summary_markdown(
         f"**CI gates:** {verify}\n\n"
         f"### Fixed ({len(buckets['fixed'])})\n"
         f"{_rows(buckets['fixed'], ('Finding', 'File', 'Change'))}\n\n"
+        f"### Decided ({len(buckets['decided'])})\n"
+        f"{_rows(buckets['decided'], ('Finding', 'Response'))}\n\n"
         f"### Deferred ({len(buckets['deferred'])})\n"
         f"{_rows(buckets['deferred'], ('Finding', 'Reason', 'Issue'))}\n\n"
         f"### Acknowledged ({len(buckets['acknowledged'])})\n"
@@ -474,6 +501,13 @@ def _require_push_landed(repo: str, receipts: dict[int, dict[str, Any]]) -> None
 def _is_human_decision(th: dict[str, Any]) -> bool:
     ownership = str(th.get("ownership") or th.get("owner") or "").upper()
     return bool(th.get("human_decision")) or ownership == "HUMAN"
+
+
+def _resolves(th: dict[str, Any]) -> bool:
+    """Every replied thread is resolved, a decision thread included, since the
+    remediator takes the decision (CANONICAL_LAW §6.2.24). Only a ``deferred`` reply,
+    refused under ``--converge``, leaves its thread open."""
+    return str(th.get("disposition") or "").lower() != DEFERRED
 
 
 def _recheck_live(
@@ -680,7 +714,7 @@ def _assert_live_threads(
     index = _live_thread_index(repo, number)
     for th in pr.get("threads") or []:
         live = _match_live_thread(th, index)
-        if after_write and not _is_human_decision(th):
+        if after_write and _resolves(th):
             if live.get("resolved") is not True:
                 _fail(f"PR #{number} thread {_th_label(th)} is still unresolved after the write")
 
@@ -745,6 +779,12 @@ def main(argv: list[str] | None = None) -> int:
         help=".l9/pr/cycle-{pr}.json from publish_cycle.py; required for `fixed` replies "
         "(repeatable, one per PR)",
     )
+    parser.add_argument(
+        "--converge",
+        action="store_true",
+        help="Converge: refuse `deferred`; every thread is replied to and resolved "
+        "(CANONICAL_LAW §6.2.24)",
+    )
     args = parser.parse_args(argv)
 
     rest = _rest_only()
@@ -752,7 +792,7 @@ def main(argv: list[str] | None = None) -> int:
 
     data = _load_input(args.input)
     prs: list[dict[str, Any]] = data["prs"]
-    _require_inspected(prs, summary_only=args.summary_only)
+    _require_inspected(prs, summary_only=args.summary_only, converge=args.converge)
     cycle = int(data.get("cycle") or 1)
     commit = str(data.get("commit") or "none")
     verify = str(data.get("local_verify") or "Unknown")
@@ -787,7 +827,7 @@ def main(argv: list[str] | None = None) -> int:
             _assert_live_threads(args.repo, pr)
         _log(f"PR #{number}: {len(threads)} thread(s)")
 
-        resolvable = [th for th in threads if not _is_human_decision(th)]
+        resolvable = [th for th in threads if _resolves(th)]
         if not args.summary_only and threads:
             if rest:
                 # No batch form on the REST routes: one call per thread, and
