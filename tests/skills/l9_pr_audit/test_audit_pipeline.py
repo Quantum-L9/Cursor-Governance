@@ -69,6 +69,20 @@ def seal_fixture_receipt(run_dir: Path) -> None:
         p.name: hashlib.sha256(p.read_bytes()).hexdigest()
         for p in sorted((run_dir / "lanes").glob("verify-*.json"))
     }
+    # Every run_tests.py record a lane cites, pinned by its bytes as verify pins them.
+    cited = {
+        entry["test_run"]
+        for lane in (run_dir / "lanes").glob("*.json")
+        if not lane.name.startswith("verify-")
+        for rec in json.loads(lane.read_text()).get("prs", [])
+        for entry in rec.get("validation_runs", [])
+        if entry.get("test_run")
+    }
+    doc["test_runs"] = {
+        rel: hashlib.sha256((run_dir / rel).read_bytes()).hexdigest()
+        for rel in sorted(cited)
+        if (run_dir / rel).is_file()
+    }
     path.write_text(json.dumps(doc))
 
 
@@ -624,7 +638,10 @@ def test_renamed_path_counts_as_touched_for_overlaps() -> None:
     assert collect.touched_paths(renamed) == {"a.py", "b.py"}
 
 
-def test_bot_pr_stays_in_its_overlap_lane() -> None:
+def test_bot_pr_in_an_overlap_keeps_its_own_lane_and_its_merged_tree() -> None:
+    # One lane per PR: an overlapping bot PR is judged on its own (so each partner's lane may
+    # cross-verify it) and still owes the merged tree with its partner; only stand-alone bot
+    # PRs are pooled.
     run_audit = load_script("run_audit")
     frozen = {
         "prs": [
@@ -633,8 +650,10 @@ def test_bot_pr_stays_in_its_overlap_lane() -> None:
             {"pr": 3, "author": "dependabot[bot]", "stacked_on": None, "overlaps_with": []},
         ]
     }
-    lanes = {lane["lane"]: lane["prs"] for lane in run_audit.lane_plan(frozen)}
-    assert lanes == {"pr-1": [1, 2], "deps": [3]}
+    lanes = {
+        lane["lane"]: (lane["prs"], lane["merged_with"]) for lane in run_audit.lane_plan(frozen)
+    }
+    assert lanes == {"pr-1": ([1], [2]), "pr-2": ([2], [1]), "deps": ([3], [])}
 
 
 def test_prose_done_without_receipt_does_not_project_survived_or_converged(run_dir: Path) -> None:
