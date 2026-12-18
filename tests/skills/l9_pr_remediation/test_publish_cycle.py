@@ -198,3 +198,35 @@ def test_refuses_a_pr_that_is_not_open(
     with pytest.raises(publish_cycle.Refused, match="merged"):
         publish_cycle.run(SLUG, PR, _plan(["src/a.py"]), repo)
     assert _count(repo) == 1
+
+
+def test_amend_folds_a_gate_repair_into_the_unpublished_commit(
+    repo: Path, wired: dict[str, Any]
+) -> None:
+    _edit(repo, "a.py")
+    first = publish_cycle.run(SLUG, PR, _plan(["src/a.py"]), repo)
+    _edit(repo, "a.py")
+    amended = publish_cycle.amend(SLUG, PR, repo)
+    assert _count(repo) == 2
+    assert amended["commit_sha"] == _git(repo, "rev-parse", "HEAD") != first["commit_sha"]
+    assert protocol.cycle_trailer(SLUG, PR, 1) in _git(repo, "log", "-1", "--format=%B")
+    on_disk = json.loads((repo / ".l9" / "pr" / f"cycle-{PR}.json").read_text())
+    assert on_disk["commit_sha"] == amended["commit_sha"]
+
+
+def test_amend_refuses_once_the_commit_was_published(repo: Path, wired: dict[str, Any]) -> None:
+    _edit(repo, "a.py")
+    receipt = publish_cycle.run(SLUG, PR, _plan(["src/a.py"]), repo)
+    wired["head"] = receipt["commit_sha"]  # the push landed
+    _edit(repo, "a.py")
+    with pytest.raises(publish_cycle.Refused, match="never amended"):
+        publish_cycle.amend(SLUG, PR, repo)
+    assert _git(repo, "rev-parse", "HEAD") == receipt["commit_sha"]
+
+
+def test_amend_refuses_changes_outside_the_cycle_paths(repo: Path, wired: dict[str, Any]) -> None:
+    _edit(repo, "a.py")
+    publish_cycle.run(SLUG, PR, _plan(["src/a.py"]), repo)
+    _edit(repo, "c.py")
+    with pytest.raises(publish_cycle.Refused, match="outside the cycle's paths"):
+        publish_cycle.amend(SLUG, PR, repo)

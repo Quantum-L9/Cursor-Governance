@@ -26,6 +26,10 @@ with ``PR_STACK=auto PR_REMEDIATE=0 make pr``. The receipt
 ``.l9/pr/cycle-{pr}.json`` (``l9.pr-remediation.cycle.v1``) names the commit and the
 publish command; Gate E and ``reply_threads.py --push-receipt`` read it.
 
+When the ``make pr`` gate then fails on a real finding, repair it in the working tree
+and run ``publish_cycle.py --repo owner/name --pr N --amend``: the repair joins the same,
+still-unpublished commit (refused once the commit was pushed).
+
 Git runs inside this script, as it does inside ``open_pr_after_gate.sh``: the agent types
 no git command. No push, no gate run, no ``--no-verify``. The receipt is evidence of what
 was committed; it grants no publish authority (L9-EVIDENCE-001).
@@ -315,14 +319,78 @@ def run(
     return receipt
 
 
+def amend(repo: str, pr: int, root: Path) -> dict[str, Any]:
+    """Fold a repair of a failed ``make pr`` gate into the cycle's still-unpublished commit.
+
+    The ``make pr`` gate is the local verify, and it runs after the commit. When it fails
+    on a real finding, the repair goes into the same commit, so a cycle still publishes
+    exactly one: allowed only while the receipt's commit is HEAD, its parent is the
+    PR's live head (nothing was pushed), and every change is in the receipt's paths."""
+    path = root / RECEIPT_DIR / f"cycle-{pr}.json"
+    try:
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise Refused(f"no cycle receipt to amend ({path}): {exc}") from exc
+    errors = protocol.validate_cycle_receipt(receipt)
+    if errors:
+        raise Refused("cycle receipt invalid: " + "; ".join(errors))
+    if receipt["repo"] != repo or int(receipt["pr"]) != pr:
+        raise Refused(f"cycle receipt is for {receipt['repo']}#{receipt['pr']}")
+    head = _git(root, "rev-parse", "HEAD").stdout.strip()
+    if head != receipt["commit_sha"]:
+        raise Refused("HEAD is not the receipt's cycle commit")
+    if _git(root, "rev-parse", "HEAD^").stdout.strip() != receipt["head_before"]:
+        raise Refused("the cycle commit does not sit on the head it was made from")
+    live = pr_live.check(repo, pr)
+    if live.get("status") != "open":
+        raise Refused(f"{repo}#{pr} is {live.get('status')}")
+    if str(live.get("head") or "") != receipt["head_before"]:
+        raise Refused(
+            "the PR's live head is no longer the cycle's base: the commit was published "
+            "(or the PR moved); a published commit is never amended"
+        )
+    paths = [str(x) for x in receipt.get("paths") or []]
+    changed = _porcelain(root)
+    tracked = {p for status, p in changed if status != "??"}
+    foreign = sorted(p for p in tracked - set(paths) if not p.startswith(str(RECEIPT_DIR)))
+    if foreign:
+        raise Refused(f"changes outside the cycle's paths: {foreign}")
+    if not ({p for _, p in changed} & set(paths)):
+        raise Refused("nothing to amend: no change in the cycle's paths")
+    _git(root, "add", "--", *paths)
+    _git(root, "commit", "-q", "--amend", "--no-edit")
+    receipt["commit_sha"] = _git(root, "rev-parse", "HEAD").stdout.strip()
+    receipt["amended"] = int(receipt.get("amended") or 0) + 1
+    path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    receipt["receipt_path"] = str(path)
+    return receipt
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--pr", required=True, type=int)
-    parser.add_argument("--plan", required=True, type=Path, help="validated remediation plan")
+    parser.add_argument("--plan", type=Path, help="validated remediation plan (not with --amend)")
     parser.add_argument("--workspace", type=Path, default=Path.cwd())
     parser.add_argument("--cycle", type=int, help="default: the PR's highest cycle + 1")
+    parser.add_argument(
+        "--amend",
+        action="store_true",
+        help="fold a repair of a failed make pr gate into the unpublished cycle commit",
+    )
     args = parser.parse_args(argv)
+    if args.amend:
+        try:
+            receipt = amend(args.repo, args.pr, args.workspace.resolve())
+        except Refused as exc:
+            _fail(str(exc))
+        print(json.dumps(receipt, indent=2))
+        print("NEXT (two separate tool calls):")
+        print("  python3 ops/autonomy/l4_local.py authorize-release")
+        print(f"  {receipt['publish']}")
+        return 0
+    if args.plan is None:
+        _fail("--plan is required")
     try:
         plan = json.loads(args.plan.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
