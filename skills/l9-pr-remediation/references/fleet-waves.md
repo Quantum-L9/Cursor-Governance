@@ -6,8 +6,8 @@ role: fleet_waves
 tags: [pr, fleet, waves, subagents, concurrency, result-contract]
 owner: igor_beylin
 status: active
-version: 1.2.0
-updated: 2026-09-19
+version: 1.3.0
+updated: 2026-12-18
 /L9_META -->
 
 # Fleet waves (parallel remediation without a campaign)
@@ -45,7 +45,7 @@ There is no tighter hidden Cursor cap this skill should wait on.
 
 | Lane | Kind | Role / managed Task | Mutates | When |
 |---|---|---|---|---|
-| merge | `merge` | `pr_remediation` / `l9-pr-remediation` | `stack_safe_merge.py --head-sha {sha} --run` only, against the grant the parent transcribed from the operator's invocation or chat instruction, or a GitHub record; the lane never transcribes (exit 3 = MERGE_PENDING) | every PR in `waves.first_wave.merge` (`merge_now`) |
+| merge | `merge` | `pr_remediation` / `l9-pr-remediation` | `stack_safe_merge.py --head-sha {sha} --run` only (exit 3 = MERGE_PENDING, reported, never retried by another transport) | every PR in `waves.first_wave.merge` (`merge_now`) |
 | remediate | `remediate` | `pr_remediation` / `l9-pr-remediation` | bounded | every PR in `waves.first_wave.remediate` |
 | recon | `recon` | `recon` / `l9-recon` | no | PRs blocked by a claim conflict or the mutation cap: diagnose now, patch next wave |
 | watch | `watch` | `recon` / `l9-recon` | no | `board=wait` and merge-blocked greens: observe required checks |
@@ -111,7 +111,7 @@ across waves until their PR reaches `board=merge` or a red required check.
 ## Merge-queue bases
 
 When `merge_now` PRs target a base whose rules carry `merge_queue`, the merge
-wave is one parent-run `stack_safe_merge.py --queue` over the authorized
+wave is one parent-run `stack_safe_merge.py --queue` over the
 `merge_now` set in `merge_order`, not one `--kind merge` lane per PR. Its single
 watcher replaces per-PR merge lanes; an `EJECTED` PR returns to the remediate
 wave and rejoins the next `--queue` call once green. See

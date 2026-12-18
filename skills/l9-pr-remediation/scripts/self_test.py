@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Contract tests for l9-pr-remediation 5.7.0. Stdlib only.
+"""Contract tests for l9-pr-remediation 6.0.0. Stdlib only.
 
 Structural and wiring checks: every link resolves, every deterministic owner
 the pack names exists, the pre-v5 contradictions stay gone, and the pack never
 re-acquires a campaign, admission-token, or lane-count dependency. Behavioral
 coverage of the fleet planner lives in tests/ops/autonomy/test_pr_fleet.py.
+
+Since 6.0.0 SKILL.md is a bootloader and runtime/MANIFEST.yaml is the load
+contract: the manifest check proves every listed path resolves, every reference
+is listed and the strict merge-authority reference is never always-loaded; the
+merge-only check proves the pack names no merge route but stack_safe_merge.py
+except to forbid it.
 """
 
 from __future__ import annotations
@@ -19,6 +25,11 @@ REPO = Path(__file__).resolve().parents[3]
 SKILL = (ROOT / "SKILL.md").read_text(encoding="utf-8")
 REFS = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "references").glob("*.md")}
 PACK = "\n".join([SKILL, *REFS.values()])
+MANIFEST_PATH = ROOT / "runtime" / "MANIFEST.yaml"
+MANIFEST_TEXT = MANIFEST_PATH.read_text(encoding="utf-8") if MANIFEST_PATH.is_file() else ""
+#: Everything a run can load: the bootloader, every reference, the load contract.
+LOADABLE = "\n".join([PACK, MANIFEST_TEXT])
+STRICT_REF = "references/merge-authority-strict.md"
 
 OWNERS = (
     "ops/autonomy/pr_fleet.py",
@@ -80,7 +91,7 @@ def _forbid(text: str, needle: str, where: str) -> None:
 
 
 def test_frontmatter_and_map() -> None:
-    _need(SKILL, "version: 5.15.0", "SKILL.md")
+    _need(SKILL, "version: 6.0.0", "SKILL.md")
     _need(SKILL, "tier: exemplary", "SKILL.md")
     _need(SKILL, "disable-model-invocation: true", "SKILL.md")
     match = re.search(r"^description: (.+)$", SKILL, re.M)
@@ -111,7 +122,7 @@ def test_frontmatter_and_map() -> None:
     ):
         if name not in REFS:
             _fail(f"references/{name} missing")
-        _need(SKILL, f"references/{name}", "SKILL.md resource map")
+        _need(MANIFEST_TEXT, f"references/{name}", "runtime/MANIFEST.yaml")
     scripts = (
         "self_test.py",
         "reply_threads.py",
@@ -124,6 +135,8 @@ def test_frontmatter_and_map() -> None:
         "codeql_fetch.py",
         "semgrep_fetch.py",
         "debt_audit.py",
+        "pr_live.py",
+        "stack_propagate.py",
     )
     for script in scripts:
         if not (ROOT / "scripts" / script).is_file():
@@ -161,7 +174,7 @@ def test_owners_exist_and_are_named() -> None:
         "environment/agents/cursor-subagents/DELEGATION_CONTRACT.yaml",
         "environment/contracts/autonomy/MANIFEST.yaml",
     ):
-        _need(SKILL, rel, "SKILL.md")
+        _need(LOADABLE, rel, "l9-pr-remediation pack")
     board = (REPO / "ops/autonomy/pr_board.py").read_text(encoding="utf-8")
     _need(board, "rules/branches", "pr_board.py")
     _need(board, "/protection", "pr_board.py")
@@ -228,10 +241,11 @@ def test_no_second_plane() -> None:
         _forbid(text, "pre-commit run --all-files", name)
     for needle in ("max_wait_snapshots", "poll_interval_seconds", "Max 4 total", "max 2 mutation"):
         _forbid(PACK, needle, "l9-pr-remediation pack (lane caps belong to execution_profile.py)")
-    _need(SKILL, "concurrency_caps_owner: ops/autonomy/pr_fleet.py skill_caps", "SKILL.md")
-    _forbid(SKILL, "skill_subagent_cap: 10", "SKILL.md")
-    _need(SKILL, "skill_caps_pass_through: true", "SKILL.md")
-    _need(SKILL, "ops/autonomy/execution_profile.py", "SKILL.md")
+    defaults = REFS["defaults-and-failures.md"]
+    _need(defaults, "concurrency_caps_owner: ops/autonomy/pr_fleet.py skill_caps", "defaults")
+    _forbid(PACK, "skill_subagent_cap: 10", "l9-pr-remediation pack")
+    _need(defaults, "skill_caps_pass_through: true", "defaults-and-failures.md")
+    _need(defaults, "ops/autonomy/execution_profile.py", "defaults-and-failures.md")
     _need(SKILL, "no campaign, no Program Execution", "SKILL.md")
     for word in ("surface_profile.yaml", "lease", "scheduler"):
         if word in SKILL.lower() and "environment/contracts/autonomy" not in SKILL:
@@ -239,31 +253,38 @@ def test_no_second_plane() -> None:
 
 
 def test_verbs_and_publish() -> None:
-    _need(SKILL, "make precommit-repo", "SKILL.md")
-    _need(SKILL, "PR_STACK=auto PR_REMEDIATE=0 make pr", "SKILL.md")
-    _need(SKILL, "git push", "SKILL.md")
-    _need(SKILL, "File-Scope Invariant", "SKILL.md")
+    laws = REFS["converge-laws.md"]
+    _need(laws, "make precommit-repo", "converge-laws.md")
+    _need(laws, "PR_STACK=auto PR_REMEDIATE=0 make pr", "converge-laws.md")
+    _need(laws, "git push", "converge-laws.md")
+    _need(laws, "File-Scope Invariant", "converge-laws.md")
     _need(REFS["run-contract.md"], "make precommit-repo", "run-contract.md")
     _need(REFS["fix-engine.md"], "make precommit-repo", "fix-engine.md")
     _need(REFS["merge-advise.md"], "make pr", "merge-advise.md")
-    _need(SKILL, "require_precommit_all_files: false", "SKILL.md")
-    _need(SKILL, "forbid_no_verify: true", "SKILL.md")
+    defaults = REFS["defaults-and-failures.md"]
+    _need(defaults, "require_precommit_all_files: false", "defaults-and-failures.md")
+    _need(defaults, "forbid_no_verify: true", "defaults-and-failures.md")
 
 
 def test_fleet_and_waves() -> None:
-    _need(SKILL, "pr_fleet.py plan --repo {owner}/{repo} --board --json", "SKILL.md")
-    _need(SKILL, "fleet_receipt: .l9/pr/fleet.json", "SKILL.md")
-    _need(SKILL, "replan_on: fingerprint_change", "SKILL.md")
-    _need(SKILL, "wave_launch: merge_now_plus_remediate", "SKILL.md")
-    _need(SKILL, "result_acceptance: pr_fleet.py accept", "SKILL.md")
-    _need(SKILL, "in **one** message", "SKILL.md")
-    _need(SKILL, "one status read", "SKILL.md")
-    _need(SKILL, "owns the terminal result", "SKILL.md")
-    _need(SKILL, "One census per unchanged cohort", "SKILL.md")
-    _forbid(SKILL, "15s snapshots", "SKILL.md")
-    _forbid(SKILL, "polls every PR", "SKILL.md")
-    _need(SKILL, "Results are documents, not sentences", "SKILL.md")
-    _need(SKILL, "l9.cursor-subagent.result.v1", "SKILL.md")
+    hot, laws, defaults = (
+        REFS["hot-path.md"],
+        REFS["converge-laws.md"],
+        REFS["defaults-and-failures.md"],
+    )
+    _need(hot, "pr_fleet.py plan --repo {owner}/{repo} --board --json", "hot-path.md")
+    _need(defaults, "fleet_receipt: .l9/pr/fleet.json", "defaults-and-failures.md")
+    _need(defaults, "replan_on: fingerprint_change", "defaults-and-failures.md")
+    _need(defaults, "wave_launch: merge_now_plus_remediate", "defaults-and-failures.md")
+    _need(defaults, "result_acceptance: pr_fleet.py accept", "defaults-and-failures.md")
+    _need(laws, "in **one** message", "converge-laws.md")
+    _need(laws, "one status read", "converge-laws.md")
+    _need(laws, "owns the terminal result", "converge-laws.md")
+    _need(laws, "One census per unchanged cohort", "converge-laws.md")
+    _forbid(PACK, "15s snapshots", "l9-pr-remediation pack")
+    _forbid(PACK, "polls every PR", "l9-pr-remediation pack")
+    _need(laws, "Results are documents, not sentences", "converge-laws.md")
+    _need(laws, "l9.cursor-subagent.result.v1", "converge-laws.md")
     _need(REFS["run-contract.md"], "P_fleet", "run-contract.md")
     _need(REFS["run-contract.md"], "pr_fleet.py plan", "run-contract.md")
     waves = REFS["fleet-waves.md"]
@@ -321,7 +342,7 @@ def test_board_and_merge() -> None:
         "Never finish with",
         "forbid_reinvoke_handoff: true",
     ):
-        _need(SKILL, needle, "SKILL.md")
+        _need(PACK, needle, "l9-pr-remediation pack")
     # CANONICAL_LAW §6.2.12/§6.2.15: only the operator's typed invocation (or
     # another human record) authorizes, per PR and head; the skill never
     # self-issues the grant and never asks for a repository-wide one.
@@ -330,7 +351,7 @@ def test_board_and_merge() -> None:
         "merge_on_converge: true",
         "authorize_merge.py --repo {owner}/{repo} --all-open",
     ):
-        _forbid(SKILL, retired, "SKILL.md")
+        _forbid(PACK, retired, "l9-pr-remediation pack")
     _forbid(REFS["merge-advise.md"], "--all-open \\", "merge-advise.md")
     _need(REFS["merge-advise.md"], "MERGE_PENDING", "merge-advise.md")
     _need(SKILL, "**never** commit/push/merge", "SKILL.md")
@@ -342,17 +363,41 @@ def test_board_and_merge() -> None:
     _need(REFS["code-review-agents.md"], "ingest_signals.py", "code-review-agents.md")
     _need(SKILL, "hold_merge", "SKILL.md")
     _need(SKILL, "graphiti-prefetch", "SKILL.md")
-    _need(SKILL, "max_mutation_lanes: 128", "SKILL.md")
+    _need(REFS["defaults-and-failures.md"], "max_mutation_lanes: 128", "defaults-and-failures.md")
     _need(SKILL, "require_audit.py", "SKILL.md")
-    _need(SKILL, "skills/l9-pr-audit", "SKILL.md")
+    _need(LOADABLE, "skills/l9-pr-audit", "l9-pr-remediation pack")
     for needle in (
         "scripts/ingest_signals.py",
         "scripts/validate_plan.py",
         "scripts/gate_receipt.py",
         "scripts/issue_handoff.py",
         "scripts/protocol.py",
+        "scripts/pr_live.py",
+        "scripts/stack_propagate.py",
     ):
         _need(SKILL, needle, "SKILL.md")
+    for needle in (
+        "before every publish and before any test run of 2 minutes or more",
+        "Exit 3 = stop that PR",
+        "Exit 4 = re-plan",
+        "never hand-merge layers; test layers concurrently",
+    ):
+        _need(REFS["converge-laws.md"], needle, "converge-laws.md")
+    for needle in (
+        "before any test run of 2 minutes or more",
+        "Exit 3 = stop that PR",
+        "Exit 4 = re-plan",
+        "never hand-merge layers; test layers concurrently",
+    ):
+        _need(REFS["hot-path.md"], needle, "hot-path.md")
+    live = (ROOT / "scripts" / "pr_live.py").read_text(encoding="utf-8")
+    _need(live, "stack_safe_merge.merged_state", "pr_live.py")
+    propagate = (ROOT / "scripts" / "stack_propagate.py").read_text(encoding="utf-8")
+    for needle in ("worktree_add_wired.sh", "pr_fleet.plan(", "pr_live.check(", '"--no-edit"'):
+        _need(propagate, needle, "stack_propagate.py")
+    for needle in ('"push"', '"rebase"', '"--force"', '"reset"'):
+        if f"_git(worktree, {needle}" in propagate or f"_git(repo_root, {needle}" in propagate:
+            _fail(f"stack_propagate.py runs git {needle}; it never pushes, rebases or forces")
     _need(REFS["run-contract.md"], "P_audit", "run-contract.md")
     _need(REFS["merge-advise.md"], "Never merge", "merge-advise.md")
     _need(REFS["merge-advise.md"], "oldest `createdAt` first", "merge-advise.md")
@@ -362,9 +407,13 @@ def test_board_and_merge() -> None:
 
 
 def test_sonar_directive() -> None:
-    _need(SKILL, "SonarCloud: resolve fully, block never", "SKILL.md")
-    _need(SKILL, "merge_blocking: false", "SKILL.md")
-    _need(SKILL, "Always when `sonar-project.properties` exists", "SKILL.md")
+    _need(REFS["converge-laws.md"], "SonarCloud: resolve fully, block never", "converge-laws.md")
+    _need(REFS["defaults-and-failures.md"], "merge_blocking: false", "defaults-and-failures.md")
+    _need(
+        REFS["converge-laws.md"],
+        "Always when `sonar-project.properties` exists",
+        "converge-laws.md",
+    )
     sonar = REFS["sonarcloud-remediation.md"]
     _need(sonar, "## When (always, never blocking)", "sonarcloud-remediation.md")
     _need(sonar, "never paste a token", "sonarcloud-remediation.md")
@@ -471,11 +520,12 @@ def test_sonar_snapshot_binding() -> None:
 
 
 def test_semgrep_directive() -> None:
-    _need(SKILL, "references/semgrep-remediation.md", "SKILL.md resource map")
-    _need(SKILL, "scripts/semgrep_fetch.py", "SKILL.md")
-    _need(SKILL, "SEMGREP_APP_TOKEN via capability_bind", "SKILL.md")
-    _need(SKILL, "capability_bind", "SKILL.md")
-    _need(SKILL, "ops/scripts/run_pr_security.sh", "SKILL.md")
+    _need(MANIFEST_TEXT, "references/semgrep-remediation.md", "runtime/MANIFEST.yaml")
+    _need(MANIFEST_TEXT, "scripts/semgrep_fetch.py", "runtime/MANIFEST.yaml")
+    defaults = REFS["defaults-and-failures.md"]
+    _need(defaults, "SEMGREP_APP_TOKEN via capability_bind", "defaults-and-failures.md")
+    _need(REFS["converge-laws.md"], "capability_bind", "converge-laws.md")
+    _need(defaults, "ops/scripts/run_pr_security.sh", "defaults-and-failures.md")
     semgrep = REFS["semgrep-remediation.md"]
     _need(semgrep, "## When this signal applies", "semgrep-remediation.md")
     _need(semgrep, "Never paste a token", "semgrep-remediation.md")
@@ -584,9 +634,9 @@ def test_exemplary_artifacts() -> None:
         "skill_intelligence_report",
         "validate_exemplary_skill.py",
         "enforcement-gates",
-        "After-use capture",
     ):
         _need(SKILL, term, "SKILL.md")
+    _need(REFS["intelligence-layer.md"], "After-use capture", "intelligence-layer.md")
     model = (ROOT / "expertise_model.yaml").read_text(encoding="utf-8")
     for owner in ("pr_fleet.py", "pr_board.py", "execution_profile.py", "stack_safe_merge.py"):
         _need(model, owner, "expertise_model.yaml")
@@ -615,12 +665,209 @@ def test_venv_and_counters() -> None:
         "merge_conflict_count",
         "repeated_command_count",
     ):
-        _need(SKILL, key, "SKILL.md")
+        _need(REFS["hot-path.md"], key, "hot-path.md")
         _need(rc, key, "run-contract.md")
+
+
+def parse_manifest(text: str) -> tuple[list[str], dict[str, dict[str, list[str]]]]:
+    """``load_order`` and ``optional_load`` of runtime/MANIFEST.yaml, stdlib only.
+
+    The manifest keeps one shape so this reader needs no YAML library: a
+    top-level ``load_order:`` list, and under ``optional_load:`` one mapping per
+    entry whose values (``when``, ``artifacts``, ``tools``) are lists of plain
+    one-line scalars. tests/skills/l9_pr_remediation/test_runtime_manifest.py
+    proves this reader agrees with a real YAML parse of the shipped file.
+    """
+    load_order: list[str] = []
+    optional: dict[str, dict[str, list[str]]] = {}
+    section = entry = key = ""
+    for raw in text.splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        line = raw.strip()
+        if indent == 0:
+            section, entry, key = line.rstrip(":"), "", ""
+        elif section == "load_order" and line.startswith("- "):
+            load_order.append(line[2:].strip())
+        elif section == "optional_load" and indent == 2 and line.endswith(":"):
+            entry, key = line[:-1], ""
+            optional[entry] = {}
+        elif section == "optional_load" and indent == 4 and line.endswith(":") and entry:
+            key = line[:-1]
+            optional[entry][key] = []
+        elif section == "optional_load" and line.startswith("- ") and entry and key:
+            optional[entry][key].append(line[2:].strip())
+        elif section == "optional_load":
+            _fail(
+                f"runtime/MANIFEST.yaml optional_load has a line this reader cannot place: {raw!r}"
+            )
+    return load_order, optional
+
+
+def _resolves(ref: str) -> bool:
+    """A manifest path names a pack file, or a file of the hosting repository."""
+    return (ROOT / ref).exists() or (REPO / ref).exists()
+
+
+def manifest_errors(text: str, reference_names: set[str]) -> list[str]:
+    """Why a load contract is unsound; empty when it is sound.
+
+    Modelled on skills/l9-global-architect/scripts/validate_runtime_alignment.py:
+    every ``load_order`` and ``optional_load`` path resolves and every entry
+    carries a trigger. Added for this pack: every references/*.md is listed, and
+    the strict merge-authority reference is listed but never always-loaded.
+    """
+    errors: list[str] = []
+    load_order, optional = parse_manifest(text)
+    if not load_order:
+        errors.append("load_order is empty")
+    for ref in load_order:
+        if not _resolves(ref):
+            errors.append(f"load_order path does not resolve: {ref}")
+    listed = set(load_order)
+    for name, spec in optional.items():
+        if not spec.get("when"):
+            errors.append(f"optional_load entry has no `when` trigger: {name}")
+        if not spec.get("artifacts"):
+            errors.append(f"optional_load entry lists no artifacts: {name}")
+        for ref in [*spec.get("artifacts", []), *spec.get("tools", [])]:
+            if not _resolves(ref):
+                errors.append(f"optional_load path does not resolve: {name} -> {ref}")
+        listed.update(spec.get("artifacts", []))
+    for name in sorted(reference_names):
+        if f"references/{name}" not in listed:
+            errors.append(f"references/{name} is not listed in runtime/MANIFEST.yaml")
+    if STRICT_REF in load_order:
+        errors.append(f"{STRICT_REF} is in load_order; strict text is never always-loaded")
+    strict = optional.get("strict_merge_authority", {})
+    if STRICT_REF not in strict.get("artifacts", []):
+        errors.append(f"optional_load.strict_merge_authority does not list {STRICT_REF}")
+    if not any("strict" in when for when in strict.get("when", [])):
+        errors.append("optional_load.strict_merge_authority is not triggered by the strict switch")
+    return errors
+
+
+#: Text that binds only when merge authority is strict. None of it may sit in
+#: what every run loads (the SKILL.md body and the ``load_order`` references).
+STRICT_ONLY = (
+    "authorize_merge.py",
+    "--operator-instruction",
+    "human authorization",
+    "transcrib",
+    "grant_issuer",
+    "merge_on_direct_invocation",
+    "self_issue_merge_grant",
+    "operator_merge_instruction",
+)
+
+
+def test_runtime_manifest() -> None:
+    if not MANIFEST_TEXT:
+        _fail("runtime/MANIFEST.yaml missing")
+    errors = manifest_errors(MANIFEST_TEXT, set(REFS))
+    if errors:
+        _fail("runtime/MANIFEST.yaml: " + "; ".join(errors))
+    _need(MANIFEST_TEXT, "version: 6.0.0", "runtime/MANIFEST.yaml")
+    load_order, optional = parse_manifest(MANIFEST_TEXT)
+    if load_order != ["references/run-contract.md", "references/ownership-boundary.md"]:
+        _fail(f"load_order is not the two always-loaded references: {load_order}")
+    for entry in (
+        "strict_merge_authority",
+        "diagnose",
+        *(f"converge_step_{n}" for n in range(3, 10)),
+        "sonar",
+        "codeql",
+        "semgrep",
+        "debt",
+        "generated_heal",
+    ):
+        if entry not in optional:
+            _fail(f"runtime/MANIFEST.yaml optional_load lacks the {entry} entry")
+    _need(SKILL, "runtime/MANIFEST.yaml", "SKILL.md")
+    _need(SKILL, "`load_order`", "SKILL.md")
+    _need(SKILL, "`optional_load`", "SKILL.md")
+    _need(SKILL, "only when its `when` holds", "SKILL.md")
+    _need(SKILL, "\n## Diagnose\n", "SKILL.md")
+    _need(SKILL, "\n## Converge — Inputs → Actions\n", "SKILL.md")
+    body = SKILL.split("\n---\n", 1)[1]
+    always = {"SKILL.md body": body, **{ref: (ROOT / ref).read_text("utf-8") for ref in load_order}}
+    for where, text in always.items():
+        for marker in STRICT_ONLY:
+            _forbid(text, marker, f"{where} (always loaded; strict text lives in {STRICT_REF})")
+    strict = REFS[STRICT_REF.rpartition("/")[2]]
+    for marker in STRICT_ONLY:
+        _need(strict, marker, STRICT_REF)
+
+
+#: Ways to merge or enqueue a pull request other than stack_safe_merge.py.
+MERGE_ROUTES = (
+    ("`gh pr merge`", re.compile(r"\bgh\s+pr\s+merge\b")),
+    ("the REST merge endpoint", re.compile(r"pulls/[^/\s`]+/merge\b")),
+    ("an auto-merge endpoint", re.compile(r"\bauto_merge\b")),
+    (
+        "an MCP merge tool",
+        re.compile(r"\bmerge_pull_request\b|\benable_pr_auto_merge\b|mcp__\w*merge\w*"),
+    ),
+    (
+        "a GraphQL merge mutation",
+        re.compile(r"\b(?:mergePullRequest|enqueuePullRequest|enablePullRequestAutoMerge)\b"),
+    ),
+    ("`--admin`", re.compile(r"(?<![\w-])--admin\b")),
+)
+#: A line forbids a route only when the line itself carries one of these words.
+#: A heading, a table header or a neighbouring line never lends its prohibition.
+FORBIDDING = re.compile(
+    r"(?i)\b(?:never|forbidden|forbids?|denied|den(?:y|ies)|do(?:es)? not|don't|must not"
+    r"|refus(?:e|es|ed)|prohibit(?:s|ed)?|violation)\b"
+)
+#: The one rule, as SKILL.md and merge-advise.md must state it.
+MERGE_RULE = (
+    '"$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --pr '
+)
+MERGE_RULE_TAIL = "--run`, nothing else, in any mode"
+
+
+def merge_route_violations(texts: dict[str, str]) -> list[str]:
+    """Lines that name a merge route other than stack_safe_merge.py without forbidding it.
+
+    Forbidding context is decided per line: the same line must contain a word
+    matched by ``FORBIDDING``. Nothing else exempts a line.
+    """
+    found: list[str] = []
+    for name, text in texts.items():
+        for number, line in enumerate(text.splitlines(), 1):
+            if FORBIDDING.search(line):
+                continue
+            for label, pattern in MERGE_ROUTES:
+                if pattern.search(line):
+                    found.append(f"{name}:{number} names {label} outside a prohibition")
+    return found
+
+
+def test_merge_only() -> None:
+    texts = {
+        "SKILL.md": SKILL,
+        **{f"references/{name}": text for name, text in REFS.items()},
+        "runtime/MANIFEST.yaml": MANIFEST_TEXT,
+    }
+    violations = merge_route_violations(texts)
+    if violations:
+        _fail("merge only through stack_safe_merge.py: " + "; ".join(violations))
+    if not merge_route_violations({"seed": "then run `gh pr merge 12 --squash`"}):
+        _fail("the merge-only check passes a bare `gh pr merge` line")
+    if merge_route_violations({"seed": "never `gh pr merge`"}):
+        _fail("the merge-only check rejects a line that forbids `gh pr merge`")
+    for name, text in (("SKILL.md", SKILL), ("merge-advise.md", REFS["merge-advise.md"])):
+        rule = next((line for line in text.splitlines() if MERGE_RULE_TAIL in line), "")
+        if MERGE_RULE not in rule or "Every merge or enqueue is" not in rule:
+            _fail(f"{name} does not state the one merge rule")
 
 
 def main() -> None:
     test_frontmatter_and_map()
+    test_runtime_manifest()
+    test_merge_only()
     test_links_resolve()
     test_owners_exist_and_are_named()
     test_no_second_plane()
