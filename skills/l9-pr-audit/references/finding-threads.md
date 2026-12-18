@@ -53,6 +53,9 @@ The table is `p_rating` in `scripts/finding_threads.py`. Change it there and now
 The hidden marker is the stable key. Remediation, and the next audit, match a thread to its
 finding by the marker's `id`. Each body ends with the Claude Code footer.
 
+`parse_finding_body` in `scripts/finding_threads.py` reads a body back into its fields, and is
+the only reader: remediation's `ingest_signals.py` calls it and keeps no copy of the format.
+
 ## Where a thread goes
 
 1. **A line in the diff.** The first evidence location of the finding whose line is inside

@@ -420,7 +420,7 @@ Compiled through the `l9-skill-compiler` pipeline `parse_source → extract_expe
 | `skill_intelligence_report.yaml` | `skill_intelligence_report`: activation model with measured precision, heuristics (condition → judgment → action), adapter map, evidence hierarchy, gate results, tier decision |
 | `scripts/activation_cases.json` | 20 labeled prompts (converge / diagnose / reject) scored by the intent-precedence rule above in `scripts/self_test.py` |
 
-Adapters load only when they change a decision: `cursor_constrained_surface` (caps from the execution profile), `graphql_restricted_surface` (REST-only, board degrades to `wait`), `sonar_configured_repository` (authenticated fetch every Converge, never a board input).
+Adapters load only when they change a decision: `cursor_constrained_surface` (caps from the execution profile), `graphql_restricted_surface` (REST-only: the board is computed over REST, unresolved review threads included via `ccr/review_threads`; it is `wait` on "telemetry unavailable" only when no transport can read them, never `merge`), `sonar_configured_repository` (authenticated fetch every Converge, never a board input).
 
 ### After-use capture (self-improvement hook)
 
