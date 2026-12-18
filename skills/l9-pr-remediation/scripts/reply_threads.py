@@ -34,6 +34,16 @@ ref origin serves is or contains is refused. A local ref name (a branch,
 `--evidence-ref` must itself be served by origin. A check that cannot be
 evaluated (no git repository, origin unreachable) refuses too. Nothing is
 posted in any of these cases (#1473).
+
+`--push-receipt .l9/pr/cycle-{pr}.json` (repeatable, one per PR; written by
+publish_cycle.py) is required whenever the ledger claims a remediation commit
+(`commit` set) and a reply would post on a thread answered `fixed`. After the
+citation check and before anything posts, it refuses unless Gate E holds on the
+PR as GitHub serves it: exactly one commit carries the cycle's trailer, it is the
+receipt's commit, and the live head is that commit or the one gate writer-rewrite
+commit on top of it (the push landed, and no second commit followed). With a
+receipt, every `fixed` thread must name a `finding` in its `fix_ids`, and the
+summary's commit is the receipt's.
 """
 
 from __future__ import annotations
@@ -46,6 +56,8 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from protocol import rest_only as _rest_only
+from protocol import validate_cycle_publish as _validate_cycle_publish
+from protocol import validate_cycle_receipt as _validate_cycle_receipt
 
 _OPS_SCRIPTS = Path(__file__).resolve().parents[3] / "ops" / "scripts"
 if str(_OPS_SCRIPTS) not in sys.path:
@@ -288,6 +300,7 @@ def _outgoing_texts(
     cycle: int,
     commit: str,
     verify: str,
+    commit_by_pr: dict[int, str] | None = None,
 ) -> list[tuple[str, str]]:
     """Every text this run would post, labelled for a finding."""
     texts: list[tuple[str, str]] = []
@@ -301,7 +314,7 @@ def _outgoing_texts(
             summary = _summary_markdown(
                 pr,
                 cycle=cycle,
-                commit=commit,
+                commit=(commit_by_pr or {}).get(int(number or 0), commit),
                 verify=verify,
                 threads_resolved=None if summary_only else len(threads),
             )
@@ -342,6 +355,120 @@ def _live_pr(repo: str, number: int) -> dict[str, Any]:
     if not isinstance(doc, dict):
         _fail(f"live PR {repo}#{number} is not an object")
     return doc
+
+
+def _pr_commits(repo: str, number: int) -> list[dict[str, Any]]:
+    """The PR's commits as GitHub serves them (REST, paged; GitHub caps the list at 250)."""
+    out: list[dict[str, Any]] = []
+    for page in range(1, 4):
+        raw = _run_gh(
+            [
+                "gh",
+                "api",
+                "--method",
+                "GET",
+                f"repos/{repo}/pulls/{number}/commits?per_page=100&page={page}",
+            ]
+        )
+        try:
+            batch = json.loads(raw or "[]")
+        except json.JSONDecodeError:
+            _fail(f"commit list of {repo}#{number} is not JSON")
+        if not isinstance(batch, list):
+            _fail(f"commit list of {repo}#{number} is not a list")
+        out.extend(item for item in batch if isinstance(item, dict))
+        if len(batch) < 100:
+            break
+    return out
+
+
+def _fixed_threads(pr: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        th for th in pr.get("threads") or [] if str(th.get("disposition") or "").lower() == "fixed"
+    ]
+
+
+def _load_push_receipts(
+    repo: str, prs: list[dict[str, Any]], paths: list[Path]
+) -> dict[int, dict[str, Any]]:
+    """Read the push receipts and match them to the ledger. No network."""
+    receipts: dict[int, dict[str, Any]] = {}
+    for path in paths:
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            _fail(f"cannot read push receipt {path}: {exc}")
+        errors = _validate_cycle_receipt(doc)
+        if errors:
+            _fail(f"push receipt {path}: " + "; ".join(errors))
+        if str(doc["repo"]) != repo:
+            _fail(f"push receipt {path} names {doc['repo']}, not --repo {repo}")
+        number = int(doc["pr"])
+        if number in receipts:
+            _fail(f"two push receipts for PR #{number}")
+        receipts[number] = doc
+    ledger = {int(pr["number"]): pr for pr in prs}
+    for number in receipts:
+        if number not in ledger:
+            _fail(f"push receipt for PR #{number}, which is not in the ledger")
+    return receipts
+
+
+def _require_fixed_coverage(
+    prs: list[dict[str, Any]],
+    receipts: dict[int, dict[str, Any]],
+    *,
+    commit: str,
+    summary_only: bool,
+) -> None:
+    """A run that claims a remediation commit posts only on that commit's receipt.
+
+    When the ledger names a commit (`commit` set), every PR answering threads `fixed`
+    needs a receipt whose `commit_sha` is that commit. Whenever a receipt is given,
+    every `fixed` thread must name a finding the receipt's commit fixed. A ledger that
+    claims no commit (`commit: none`) posts no `Fixed in` for this cycle."""
+    if summary_only:
+        return
+    claimed = commit.strip().lower() not in {"", "none"}
+    for pr in prs:
+        number = int(pr["number"])
+        fixed = _fixed_threads(pr)
+        if not fixed:
+            continue
+        doc = receipts.get(number)
+        if doc is None:
+            if claimed:
+                _fail(
+                    f"PR #{number} answers threads `fixed` for commit {commit} but no "
+                    "--push-receipt names it: run publish_cycle.py, authorize-release and "
+                    "its publish command first"
+                )
+            continue
+        if claimed and not str(doc["commit_sha"]).startswith(commit.strip().lower()):
+            _fail(
+                f"ledger commit {commit} is not the published commit "
+                f"{str(doc['commit_sha'])[:12]} of PR #{number}'s receipt"
+            )
+        fix_ids = {str(x) for x in doc.get("fix_ids") or []}
+        for th in fixed:
+            finding = str(th.get("finding") or "")
+            if finding not in fix_ids:
+                _fail(
+                    f"PR #{number} thread {_th_label(th)} is answered `fixed` for finding "
+                    f"{finding or '<none>'!r}, which the published commit did not fix "
+                    f"(receipt fix_ids {sorted(fix_ids)})"
+                )
+
+
+def _require_push_landed(repo: str, receipts: dict[int, dict[str, Any]]) -> None:
+    """Gate E on the live PR: the one push landed and no second commit followed."""
+    for number, doc in receipts.items():
+        live = _live_pr(repo, number)
+        head = str((live.get("head") or {}).get("sha") or "")
+        errors = _validate_cycle_publish(doc, live_head=head, pr_commits=_pr_commits(repo, number))
+        if errors:
+            _fail(f"PR #{number}: nothing posted — " + "; ".join(errors))
+        _log(f"PR #{number}: push receipt holds (commit {str(doc['commit_sha'])[:12]})")
 
 
 def _is_human_decision(th: dict[str, Any]) -> bool:
@@ -609,6 +736,15 @@ def main(argv: list[str] | None = None) -> int:
         dest="evidence_refs",
         help="a ref vouching for citations; it must itself be served by origin (repeatable)",
     )
+    parser.add_argument(
+        "--push-receipt",
+        action="append",
+        default=[],
+        type=Path,
+        dest="push_receipts",
+        help=".l9/pr/cycle-{pr}.json from publish_cycle.py; required for `fixed` replies "
+        "(repeatable, one per PR)",
+    )
     args = parser.parse_args(argv)
 
     rest = _rest_only()
@@ -620,6 +756,8 @@ def main(argv: list[str] | None = None) -> int:
     cycle = int(data.get("cycle") or 1)
     commit = str(data.get("commit") or "none")
     verify = str(data.get("local_verify") or "Unknown")
+    receipts = _load_push_receipts(args.repo, prs, list(args.push_receipts))
+    commit_by_pr = {number: str(doc["commit_sha"]) for number, doc in receipts.items()}
     _require_published_citations(
         _outgoing_texts(
             prs,
@@ -628,10 +766,13 @@ def main(argv: list[str] | None = None) -> int:
             cycle=cycle,
             commit=commit,
             verify=verify,
+            commit_by_pr=commit_by_pr,
         ),
         args.repo_path,
         args.evidence_refs,
     )
+    _require_fixed_coverage(prs, receipts, commit=commit, summary_only=args.summary_only)
+    _require_push_landed(args.repo, receipts)
 
     gh_calls = 0
     replied = 0
@@ -680,7 +821,7 @@ def main(argv: list[str] | None = None) -> int:
                 _summary_markdown(
                     pr,
                     cycle=cycle,
-                    commit=commit,
+                    commit=commit_by_pr.get(number, commit),
                     verify=verify,
                     threads_resolved=resolved_for_summary,
                 ),
