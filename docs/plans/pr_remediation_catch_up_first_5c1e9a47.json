@@ -9,7 +9,8 @@
     "pr_fleet.py lane prompts name publish_cycle.py then l4_local.py begin/authorize-release then make pr, carry no 'Never merge origin/main into this branch' line, and the fleet receipt carries a catch_up wave and merge_disabled under --no-merge; proven by V3",
     "regen_refresh.py owns docs/decisions/README.md through validate_adr_identity.py --write; proven by V4",
     "the pack self_test, runtime manifest test and activation cases pass with the new catch-up step, the no-CI-wait law and the no-merge intent; proven by V5",
-    "the make pr gate passes on the changed files; proven by V6"
+    "the make pr gate passes on the changed files; proven by V6",
+    "reply_threads.py --converge accepts a live head that is the cycle commit plus base-merge commits only; proven by V7"
   ],
   "scope": {
     "in": [
@@ -18,7 +19,8 @@
       "ops/autonomy/pr_fleet.py remediate objective text, catch_up wave, --no-merge",
       "ops/autonomy/regen_refresh.py ADR index regenerator",
       "l9-pr-remediation SKILL.md, runtime/MANIFEST.yaml, references (converge-laws, hot-path, run-contract, fleet-waves, generated-heal, defaults-and-failures), scripts/activation_cases.json",
-      "generated skill registries regenerated as companions"
+      "generated skill registries regenerated as companions",
+      "skills/l9-pr-remediation/scripts/protocol.py published_head_matches"
     ],
     "out": [
       "merge authority, merge_gate.py, stack_safe_merge.py and ops/config/merge-authority.json (unchanged)",
@@ -59,7 +61,9 @@
     {
       "id": "T1",
       "task": "Create catch_up.py: read .l9/pr/fleet.json, order PRs topologically by stack_edges (parents first), select every PR whose base compare shows behind_by>0, skip merge-queue bases (board=wait doctrine) and children of a squash-merged parent, call PUT pulls/{n}/update-branch with expected_head_sha, wait for the head to move before updating its children, classify 422 'merge conflict' as conflicted (lane input) and write .l9/pr/catch-up.json {updated, conflicted, skipped(reason), new_heads}. --dry-run prints the order only. REST only, no force, no merge of any PR.",
-      "files": ["skills/l9-pr-remediation/scripts/catch_up.py"],
+      "files": [
+        "skills/l9-pr-remediation/scripts/catch_up.py"
+      ],
       "effort": "M",
       "risk": "medium",
       "dependencies": [],
@@ -72,10 +76,14 @@
     {
       "id": "T2",
       "task": "Tests for catch_up.py with a fake gh transport: stack order parent-before-child, expected_head_sha pinned, 422 conflict classified, queue base skipped, squash-orphan child skipped, child waits for parent head move, receipt shape.",
-      "files": ["tests/skills/l9_pr_remediation/test_catch_up.py"],
+      "files": [
+        "tests/skills/l9_pr_remediation/test_catch_up.py"
+      ],
       "effort": "M",
       "risk": "low",
-      "dependencies": ["T1"],
+      "dependencies": [
+        "T1"
+      ],
       "operation": "Create",
       "anchor": "new file beside test_pr_live.py",
       "layer": "assurance",
@@ -84,7 +92,10 @@
     {
       "id": "T3",
       "task": "pr_board.py: on non-queue BEHIND keep board=fix but add verdict fields catch_up=true and owner='skills/l9-pr-remediation/scripts/catch_up.py'; rewrite the reason to name the owner. Queue BEHIND stays wait. Extend test_pr_board.py.",
-      "files": ["ops/autonomy/pr_board.py", "tests/ops/autonomy/test_pr_board.py"],
+      "files": [
+        "ops/autonomy/pr_board.py",
+        "tests/ops/autonomy/test_pr_board.py"
+      ],
       "effort": "S",
       "risk": "medium",
       "dependencies": [],
@@ -97,10 +108,15 @@
     {
       "id": "T4",
       "task": "pr_fleet.py: rewrite the remediate objective to skill 6.1.0 (catch-up already done or conflict listed -> merge origin/<base> and resolve as cycle item; publish_cycle.py; l4_local.py begin if not begun, then authorize-release; make pr; reply_threads.py --converge --push-receipt; do not wait for pending CI before fixing); drop 'Never merge origin/main into this branch'; keep 'never merge the PR, never force-push'. Add waves.catch_up (ordered) and a --no-merge flag that empties waves.merge and records merge_disabled=true. Update test_pr_fleet.py:459-461 and :692-699 to the new contract.",
-      "files": ["ops/autonomy/pr_fleet.py", "tests/ops/autonomy/test_pr_fleet.py"],
+      "files": [
+        "ops/autonomy/pr_fleet.py",
+        "tests/ops/autonomy/test_pr_fleet.py"
+      ],
       "effort": "M",
       "risk": "medium",
-      "dependencies": ["T3"],
+      "dependencies": [
+        "T3"
+      ],
       "operation": "Replace",
       "anchor": "pr_fleet.py:1210-1224 remediate objective; waves() and plan argparse",
       "layer": "control_plane",
@@ -110,7 +126,10 @@
     {
       "id": "T5",
       "task": "regen_refresh.py: add Regenerator 'adr-identity' owning docs/decisions/README.md, command ops/scripts/validate_adr_identity.py --write, validator ops/scripts/validate_adr_identity.py; test that a conflict on that path is now owned instead of refused.",
-      "files": ["ops/autonomy/regen_refresh.py", "tests/ops/autonomy/test_regen_refresh.py"],
+      "files": [
+        "ops/autonomy/regen_refresh.py",
+        "tests/ops/autonomy/test_regen_refresh.py"
+      ],
       "effort": "S",
       "risk": "medium",
       "dependencies": [],
@@ -135,7 +154,11 @@
       ],
       "effort": "M",
       "risk": "medium",
-      "dependencies": ["T1", "T3", "T4"],
+      "dependencies": [
+        "T1",
+        "T3",
+        "T4"
+      ],
       "operation": "Replace",
       "anchor": "SKILL.md intent table + owners table; hot-path.md steps 0-2 and 10; converge-laws.md laws 8, 10, 15",
       "layer": "docs",
@@ -144,44 +167,121 @@
     {
       "id": "T7",
       "task": "activation_cases.json: add no-merge intent cases; self_test.py wiring for catch_up.py if the self test enumerates scripts.",
-      "files": ["skills/l9-pr-remediation/scripts/activation_cases.json", "skills/l9-pr-remediation/scripts/self_test.py"],
+      "files": [
+        "skills/l9-pr-remediation/scripts/activation_cases.json",
+        "skills/l9-pr-remediation/scripts/self_test.py"
+      ],
       "effort": "S",
       "risk": "low",
-      "dependencies": ["T6"],
+      "dependencies": [
+        "T6"
+      ],
       "operation": "Insert",
       "anchor": "activation_cases.json case list",
       "layer": "assurance",
       "leverage_rank": 6
     },
     {
+      "id": "T9",
+      "task": "protocol.published_head_matches: also accept a live head that descends from the cycle commit through base-merge commits only (each later commit is a merge whose non-first parent is reachable from origin/<base>, and it brings no change to the PR's own files), so a catch-up after the fix (operator update-branch or make pr push recovery) no longer blocks reply_threads.py --converge. Seen on #2198 (head 3fb16aae over cycle commit 0a85d8be). Add tests in test_reply_threads_push_receipt.py.",
+      "files": [
+        "skills/l9-pr-remediation/scripts/protocol.py",
+        "tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": [],
+      "operation": "Replace",
+      "anchor": "protocol.py:517-528 published_head_matches",
+      "layer": "control_plane",
+      "leverage_rank": 2,
+      "shared_root_cause": "catch-up moves heads after the cycle commit"
+    },
+    {
       "id": "T8",
       "task": "Regenerate companions with ops/scripts/sync_generated_artifacts.py (skill description/version -> skill registries) and commit them in the same change.",
-      "files": ["ops/generated/skill-registry.json", "environment/agents/adapters/claude-code/generated/skill-registry.json"],
+      "files": [
+        "ops/generated/skill-registry.json",
+        "environment/agents/adapters/claude-code/generated/skill-registry.json"
+      ],
       "effort": "S",
       "risk": "low",
-      "dependencies": ["T6"],
+      "dependencies": [
+        "T6"
+      ],
       "operation": "Replace",
       "anchor": "generated output",
       "layer": "ops",
       "leverage_rank": 7
     }
   ],
-  "critical_path": ["T3", "T4", "T1", "T6", "T8"],
+  "critical_path": [
+    "T3",
+    "T4",
+    "T1",
+    "T6",
+    "T8"
+  ],
   "milestones": [
-    {"id": "M1", "outcome": "catch_up.py and the board owner field exist with tests green", "unlocks": "planner wiring"},
-    {"id": "M2", "outcome": "pr_fleet.py prompts and waves match skill 6.2.0; ADR index regenerator owned", "unlocks": "doctrine edit"},
-    {"id": "M3", "outcome": "skill doctrine, activation cases and generated companions committed; make pr gate PASS", "unlocks": "publication"}
+    {
+      "id": "M1",
+      "outcome": "catch_up.py and the board owner field exist with tests green",
+      "unlocks": "planner wiring"
+    },
+    {
+      "id": "M2",
+      "outcome": "pr_fleet.py prompts and waves match skill 6.2.0; ADR index regenerator owned",
+      "unlocks": "doctrine edit"
+    },
+    {
+      "id": "M3",
+      "outcome": "skill doctrine, activation cases and generated companions committed; make pr gate PASS",
+      "unlocks": "publication"
+    }
   ],
   "checkpoints": [
-    {"id": "C1", "after": "M1", "evidence_required": "pytest test_catch_up.py and test_pr_board.py PASS", "no_go_action": "fix catch_up ordering or verdict fields before touching the planner"},
-    {"id": "C2", "after": "M2", "evidence_required": "pytest test_pr_fleet.py and test_regen_refresh.py PASS; grep finds no 'Never merge origin/main into' in pr_fleet.py", "no_go_action": "stop and repair the planner contract"},
-    {"id": "C3", "after": "M3", "evidence_required": "self_test.py, validate_skill_pack.py, test_runtime_manifest.py PASS and make pr gate PASS", "no_go_action": "block publication"}
+    {
+      "id": "C1",
+      "after": "M1",
+      "evidence_required": "pytest test_catch_up.py and test_pr_board.py PASS",
+      "no_go_action": "fix catch_up ordering or verdict fields before touching the planner"
+    },
+    {
+      "id": "C2",
+      "after": "M2",
+      "evidence_required": "pytest test_pr_fleet.py and test_regen_refresh.py PASS; grep finds no 'Never merge origin/main into' in pr_fleet.py",
+      "no_go_action": "stop and repair the planner contract"
+    },
+    {
+      "id": "C3",
+      "after": "M3",
+      "evidence_required": "self_test.py, validate_skill_pack.py, test_runtime_manifest.py PASS and make pr gate PASS",
+      "no_go_action": "block publication"
+    }
   ],
   "doc_root_surface_impact": [
-    {"surface": "skills/l9-pr-remediation SKILL.md and references", "action": "update", "todo_ids": ["T6"]},
-    {"surface": "AGENTS.md", "action": "n_a", "reason": "publication path, merge authority and the root operating contract are unchanged; append-only root file not needed"},
-    {"surface": "CANONICAL_LAW.md", "action": "n_a", "reason": "branch catch-up is an existing reversible push (§6.2.4 advancing an open PR); merge authority §6.2.16 unchanged"},
-    {"surface": "rules/48-make-pr-remediation.mdc", "action": "n_a", "reason": "no change to the make pr finish path"}
+    {
+      "surface": "skills/l9-pr-remediation SKILL.md and references",
+      "action": "update",
+      "todo_ids": [
+        "T6"
+      ]
+    },
+    {
+      "surface": "AGENTS.md",
+      "action": "n_a",
+      "reason": "publication path, merge authority and the root operating contract are unchanged; append-only root file not needed"
+    },
+    {
+      "surface": "CANONICAL_LAW.md",
+      "action": "n_a",
+      "reason": "branch catch-up is an existing reversible push (\u00a76.2.4 advancing an open PR); merge authority \u00a76.2.16 unchanged"
+    },
+    {
+      "surface": "rules/48-make-pr-remediation.mdc",
+      "action": "n_a",
+      "reason": "no change to the make pr finish path"
+    }
   ],
   "stress_test": {
     "disconfirming_questions": [
@@ -199,7 +299,17 @@
     "rollback": "revert the single PR; catch-up commits on PR branches are ordinary merge commits and need no rollback"
   },
   "leverage": {
-    "ranked_todo_ids": ["T1", "T4", "T3", "T5", "T6", "T7", "T8", "T2"],
+    "ranked_todo_ids": [
+      "T1",
+      "T4",
+      "T9",
+      "T3",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T2"
+    ],
     "shared_causes": [
       "board verdict BEHIND has no executing owner",
       "planner prompt drifted from skill 6.1.0",
@@ -211,26 +321,90 @@
     ]
   },
   "risks": [
-    {"risk": "catch-up of a conflicted branch needs a local merge commit that publish_cycle.py may refuse", "mitigation": "U1 probe before T6; if refused, catch-up conflict resolution publishes as its own cycle 0 through make pr"},
-    {"risk": "the make pr footprint check calls base files brought in by a catch-up merge out-of-scope (seen on #2160)", "mitigation": "U2 probe; publish from the governance Makefile (make -C $GOV pr WS=<worktree>) as #2160 did, and record the result"},
-    {"risk": "base retargeted mid-run (#2189) leaves the fleet receipt stale", "mitigation": "catch_up.py reads live base refs and re-plans when the fingerprint changes"}
+    {
+      "risk": "catch-up of a conflicted branch needs a local merge commit that publish_cycle.py may refuse",
+      "mitigation": "U1 probe before T6; if refused, catch-up conflict resolution publishes as its own cycle 0 through make pr"
+    },
+    {
+      "risk": "the make pr footprint check calls base files brought in by a catch-up merge out-of-scope (seen on #2160)",
+      "mitigation": "U2 probe; publish from the governance Makefile (make -C $GOV pr WS=<worktree>) as #2160 did, and record the result"
+    },
+    {
+      "risk": "base retargeted mid-run (#2189) leaves the fleet receipt stale",
+      "mitigation": "catch_up.py reads live base refs and re-plans when the fingerprint changes"
+    }
   ],
   "unknowns": [
-    {"id": "U1", "question": "Does publish_cycle.py accept a pre-existing local merge-from-base commit ahead of the fix commit?", "decision_effect": "whether conflict catch-up rides in the same cycle or as cycle 0", "resolution": "probe"},
-    {"id": "U2", "question": "Does the make pr footprint check treat base-merge files as PR footprint?", "decision_effect": "whether conflicted catch-up can publish with plain make pr", "resolution": "probe"},
-    {"id": "U3", "question": "Can the Claude Code web surface be given an l9-pr-remediation agent type from environment/agents/adapters/claude-code?", "decision_effect": "whether the general-purpose fallback stays permanent", "resolution": "accept_bounded"}
+    {
+      "id": "U1",
+      "question": "Does publish_cycle.py accept a pre-existing local merge-from-base commit ahead of the fix commit?",
+      "decision_effect": "whether conflict catch-up rides in the same cycle or as cycle 0",
+      "resolution": "probe"
+    },
+    {
+      "id": "U2",
+      "question": "Does the make pr footprint check treat base-merge files as PR footprint?",
+      "decision_effect": "whether conflicted catch-up can publish with plain make pr",
+      "resolution": "probe"
+    },
+    {
+      "id": "U3",
+      "question": "Can the Claude Code web surface be given an l9-pr-remediation agent type from environment/agents/adapters/claude-code?",
+      "decision_effect": "whether the general-purpose fallback stays permanent",
+      "resolution": "accept_bounded"
+    }
   ],
   "final_validation": [
-    {"id": "V1", "command": "python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py", "pass_criteria": "PASS", "status": "pending"},
-    {"id": "V2", "command": "python3 -m pytest -q tests/ops/autonomy/test_pr_board.py", "pass_criteria": "PASS", "status": "pending"},
-    {"id": "V3", "command": "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py", "pass_criteria": "PASS", "status": "pending"},
-    {"id": "V4", "command": "python3 -m pytest -q tests/ops/autonomy/test_regen_refresh.py", "pass_criteria": "PASS", "status": "pending"},
-    {"id": "V5", "command": "python3 skills/l9-pr-remediation/scripts/self_test.py && python3 -m pytest -q tests/skills/l9_pr_remediation/test_runtime_manifest.py", "pass_criteria": "PASS", "status": "pending"},
-    {"id": "V6", "command": ".pre-commit-config.yaml via the make pr gate", "pass_criteria": "PASS", "status": "pending"}
+    {
+      "id": "V1",
+      "command": "python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    },
+    {
+      "id": "V2",
+      "command": "python3 -m pytest -q tests/ops/autonomy/test_pr_board.py",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    },
+    {
+      "id": "V3",
+      "command": "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    },
+    {
+      "id": "V4",
+      "command": "python3 -m pytest -q tests/ops/autonomy/test_regen_refresh.py",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    },
+    {
+      "id": "V5",
+      "command": "python3 skills/l9-pr-remediation/scripts/self_test.py && python3 -m pytest -q tests/skills/l9_pr_remediation/test_runtime_manifest.py",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    },
+    {
+      "id": "V6",
+      "command": ".pre-commit-config.yaml via the make pr gate",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    },
+    {
+      "id": "V7",
+      "command": "python3 -m pytest -q tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    }
   ],
   "convergence": {
     "status": "partial",
-    "remaining_unknown_ids": ["U1", "U2", "U3"],
+    "remaining_unknown_ids": [
+      "U1",
+      "U2",
+      "U3"
+    ],
     "next_skill": "l9-plan-simple Build",
     "stop_reason": "plan validated; implementation not started; U1 and U2 are probed in Build before T6"
   },
@@ -261,22 +435,41 @@
       "one commit per cycle via publish_cycle.py, publish via make pr"
     ],
     "validation_commands": [
-      "python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_regen_refresh.py tests/skills/l9_pr_remediation/test_runtime_manifest.py",
+      "python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_regen_refresh.py tests/skills/l9_pr_remediation/test_runtime_manifest.py tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py",
       "python3 skills/l9-pr-remediation/scripts/self_test.py",
       ".pre-commit-config.yaml"
     ]
   },
   "depth": "deep",
-  "checklist": ["catch-up owner", "board field", "planner prompt", "no-merge mode", "no-CI-wait law", "ADR regenerator", "companions"],
+  "checklist": [
+    "catch-up owner",
+    "board field",
+    "planner prompt",
+    "no-merge mode",
+    "no-CI-wait law",
+    "ADR regenerator",
+    "companions"
+  ],
   "estimate": "1 PR, about half a day",
   "owner": "igor_beylin",
   "execution_envelope": {
-    "network": {"mode": "named_services_only", "allowed_services": ["api.github.com"]},
-    "secrets": {"access": "none"}
+    "network": {
+      "mode": "named_services_only",
+      "allowed_services": [
+        "api.github.com"
+      ]
+    },
+    "secrets": {
+      "access": "none"
+    }
   },
   "complexity": {
-    "architectural_boundaries_crossed": ["skill pack <-> ops/autonomy deterministic owners"],
-    "external_systems_touched": ["GitHub REST pulls/{n}/update-branch"],
+    "architectural_boundaries_crossed": [
+      "skill pack <-> ops/autonomy deterministic owners"
+    ],
+    "external_systems_touched": [
+      "GitHub REST pulls/{n}/update-branch"
+    ],
     "migration_required": false
   }
 }

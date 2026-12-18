@@ -37,6 +37,11 @@ todos:
     status: pending
     phase: execute
     depends_on: [T6]
+  - id: T9
+    content: "protocol.published_head_matches: also accept a live head that descends from the cycle commit through base-merge commits only (each later commit is a merge whose non-first parent is reachable from origin/<base>, and it brings no change to the PR's own files), so a catch-up after the fix (operator update-branch or make pr push recovery) no longer blocks reply_threads.py --converge. Seen on #2198 (head 3fb16aae over cycle commit 0a85d8be). Add tests in test_reply_threads_push_receipt.py."
+    status: pending
+    phase: execute
+    depends_on: []
   - id: T8
     content: "Regenerate companions with ops/scripts/sync_generated_artifacts.py (skill description/version -> skill registries) and commit them in the same change."
     status: pending
@@ -57,7 +62,7 @@ status: current
 > **Parameters:** every value is projected from PLAN_DOCUMENT. A value reading `unknown — …` or `unbound — …` is absent from PLAN_DOCUMENT and must be resolved before status becomes `executable`.
 > **Execute:** when status is `executable`, press **Build**, stack on the unique open-PR tip if any open PR exists (`PR_STACK=auto`; never `origin/main`), then `PR_STACK=auto PR_REMEDIATE=0 make pr` and display the PR URL. Do **not** run `make campaign`, admit a Program Lock, or free-form mutate from this markdown alone.
 > **Cursor todos:** frontmatter `todos` project to Build todos. Body is the binding contract.
-> **File name:** `l9_pr_remediation_catch_up_first_fix_without_waiting_on_ci_merge_ready_end_state_9d0bbf49.plan.md`
+> **File name:** `l9_pr_remediation_catch_up_first_fix_without_waiting_on_ci_merge_ready_end_state_90fd2273.plan.md`
 > **Law:** executable only when baseline matches, capability probes pass, invariants match, and envelope is respected. Markdown completeness alone is insufficient.
 
 ## Execute via Cursor Build
@@ -84,8 +89,8 @@ Press **Build**. Plan on the current workspace. Execute on the unique open-PR ch
 | status | `draft` — planning convergence is `partial`; remaining unknowns: U1, U2, U3 |
 | is_project | `false` |
 | owner | igor_beylin |
-| created_at | 2026-12-18T23:50:24+00:00 |
-| updated_at | 2026-12-18T23:50:24+00:00 |
+| created_at | 2026-12-18T23:54:35+00:00 |
+| updated_at | 2026-12-18T23:54:35+00:00 |
 | depth | `deep` |
 | estimate | 1 PR, about half a day |
 
@@ -103,11 +108,11 @@ Press **Build**. Plan on the current workspace. Execute on the unique open-PR ch
 
 | Field | Value |
 |-------|-------|
-| captured_at | `2026-12-18T23:50:24+00:00` |
+| captured_at | `2026-12-18T23:54:35+00:00` |
 | repository | `Quantum-L9/Cursor-Governance` |
 | workspace | `/home/user/Cursor-Governance` |
 | branch | `claude-code-mobile/amazing-ramanujan-k8cocg` |
-| commit_sha | `aec0a665bf195076b24c871317339e4e0bd29673` |
+| commit_sha | `507f387f63a0772f4174e18be94d38254d7e9cff` |
 | dirty | `true` |
 | artifact_hashes | `{}` — none pinned by PLAN_DOCUMENT |
 | allowed_local_dirt | none |
@@ -129,6 +134,7 @@ Make one /l9-pr-remediation run leave every open PR merge-ready as fast as possi
 - ops/autonomy/regen_refresh.py ADR index regenerator
 - l9-pr-remediation SKILL.md, runtime/MANIFEST.yaml, references (converge-laws, hot-path, run-contract, fleet-waves, generated-heal, defaults-and-failures), scripts/activation_cases.json
 - generated skill registries regenerated as companions
+- skills/l9-pr-remediation/scripts/protocol.py published_head_matches
 
 ### Success properties
 
@@ -142,6 +148,7 @@ Each property's proof is the `final_validation` entry it names (by id or by scri
 | SP-04 | regen_refresh.py owns docs/decisions/README.md through validate_adr_identity.py --write; proven by V4 | `quality_gate` | V4: `python3 -m pytest -q tests/ops/autonomy/test_regen_refresh.py` → PASS | `true` |
 | SP-05 | the pack self_test, runtime manifest test and activation cases pass with the new catch-up step, the no-CI-wait law and the no-merge intent; proven by V5 | `quality_gate` | V5: `python3 skills/l9-pr-remediation/scripts/self_test.py && python3 -m pytest -q tests/skills/l9_pr_remediation/test_runtime_manifest.py` → PASS | `true` |
 | SP-06 | the make pr gate passes on the changed files; proven by V6 | `quality_gate` | V6: `.pre-commit-config.yaml via the make pr gate` → PASS | `true` |
+| SP-07 | reply_threads.py --converge accepts a live head that is the cycle commit plus base-merge commits only; proven by V7 | `quality_gate` | V7: `python3 -m pytest -q tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py` → PASS | `true` |
 
 ## Capability preflight
 
@@ -179,7 +186,7 @@ Mutations outside this envelope are forbidden (PLAN-SCHEMA-004).
 
 ### Commands
 
-- **allow:** `python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_regen_refresh.py tests/skills/l9_pr_remediation/test_runtime_manifest.py`, `python3 skills/l9-pr-remediation/scripts/self_test.py`, `.pre-commit-config.yaml`, `python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py`, `python3 -m pytest -q tests/ops/autonomy/test_pr_board.py`, `python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py`, `python3 -m pytest -q tests/ops/autonomy/test_regen_refresh.py`, `python3 skills/l9-pr-remediation/scripts/self_test.py && python3 -m pytest -q tests/skills/l9_pr_remediation/test_runtime_manifest.py`, `.pre-commit-config.yaml via the make pr gate`
+- **allow:** `python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_regen_refresh.py tests/skills/l9_pr_remediation/test_runtime_manifest.py tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py`, `python3 skills/l9-pr-remediation/scripts/self_test.py`, `.pre-commit-config.yaml`, `python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py`, `python3 -m pytest -q tests/ops/autonomy/test_pr_board.py`, `python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py`, `python3 -m pytest -q tests/ops/autonomy/test_regen_refresh.py`, `python3 skills/l9-pr-remediation/scripts/self_test.py && python3 -m pytest -q tests/skills/l9_pr_remediation/test_runtime_manifest.py`, `.pre-commit-config.yaml via the make pr gate`, `python3 -m pytest -q tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py`
 - **deny:** `git push --force`, `git reset --hard`, admin merge, committing secrets
 
 ### Network
@@ -221,6 +228,7 @@ Required for every destructive / external-write TODO (PLAN-SCHEMA-005). One row 
 | T5 | `filesystem_mutation` | `safe_with_dedupe` | `retry_once` | `git restore -- ops/autonomy/regen_refresh.py tests/ops/autonomy/test_regen_refresh.py` | `false` |
 | T6 | `filesystem_mutation` | `safe_with_dedupe` | `retry_once` | `git restore -- skills/l9-pr-remediation/SKILL.md skills/l9-pr-remediation/runtime/MANIFEST.yaml skills/l9-pr-remediation/references/hot-path.md skills/l9-pr-remediation/references/converge-laws.md skills/l9-pr-remediation/references/run-contract.md skills/l9-pr-remediation/references/fleet-waves.md skills/l9-pr-remediation/references/generated-heal.md skills/l9-pr-remediation/references/defaults-and-failures.md` | `false` |
 | T7 | `filesystem_mutation` | `safe_with_dedupe` | `retry_once` | `git restore -- skills/l9-pr-remediation/scripts/activation_cases.json skills/l9-pr-remediation/scripts/self_test.py` | `false` |
+| T9 | `filesystem_mutation` | `safe_with_dedupe` | `retry_once` | `git restore -- skills/l9-pr-remediation/scripts/protocol.py tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py` | `false` |
 | T8 | `filesystem_mutation` | `safe_with_dedupe` | `retry_once` | `git restore -- ops/generated/skill-registry.json environment/agents/adapters/claude-code/generated/skill-registry.json` | `false` |
 
 ## Architecture impact
@@ -234,6 +242,7 @@ Required for every destructive / external-write TODO (PLAN-SCHEMA-005). One row 
 | T5 | `repository root` | `ops` | `one merge executor: stack_safe_merge.py --run`, `no force-push, no history rewrite, never merge a PR in no-merge mode`, `merge-queue BEHIND is wait`, `post-squash child uses rebase --onto, never update-branch`, `one commit per cycle via publish_cycle.py, publish via make pr` | `ops/autonomy/merge_gate.py`, `ops/autonomy/stack_safe_merge.py`, `ops/config/merge-authority.json`, `CANONICAL_LAW.md`, `AGENTS.md`, `.github/workflows/` |
 | T6 | `skills/l9-pr-remediation` | `docs` | `one merge executor: stack_safe_merge.py --run`, `no force-push, no history rewrite, never merge a PR in no-merge mode`, `merge-queue BEHIND is wait`, `post-squash child uses rebase --onto, never update-branch`, `one commit per cycle via publish_cycle.py, publish via make pr` | `ops/autonomy/merge_gate.py`, `ops/autonomy/stack_safe_merge.py`, `ops/config/merge-authority.json`, `CANONICAL_LAW.md`, `AGENTS.md`, `.github/workflows/` |
 | T7 | `skills/l9-pr-remediation/scripts` | `assurance` | `one merge executor: stack_safe_merge.py --run`, `no force-push, no history rewrite, never merge a PR in no-merge mode`, `merge-queue BEHIND is wait`, `post-squash child uses rebase --onto, never update-branch`, `one commit per cycle via publish_cycle.py, publish via make pr` | `ops/autonomy/merge_gate.py`, `ops/autonomy/stack_safe_merge.py`, `ops/config/merge-authority.json`, `CANONICAL_LAW.md`, `AGENTS.md`, `.github/workflows/` |
+| T9 | `repository root` | `control_plane` | `one merge executor: stack_safe_merge.py --run`, `no force-push, no history rewrite, never merge a PR in no-merge mode`, `merge-queue BEHIND is wait`, `post-squash child uses rebase --onto, never update-branch`, `one commit per cycle via publish_cycle.py, publish via make pr` | `ops/autonomy/merge_gate.py`, `ops/autonomy/stack_safe_merge.py`, `ops/config/merge-authority.json`, `CANONICAL_LAW.md`, `AGENTS.md`, `.github/workflows/` |
 | T8 | `repository root` | `ops` | `one merge executor: stack_safe_merge.py --run`, `no force-push, no history rewrite, never merge a PR in no-merge mode`, `merge-queue BEHIND is wait`, `post-squash child uses rebase --onto, never update-branch`, `one commit per cycle via publish_cycle.py, publish via make pr` | `ops/autonomy/merge_gate.py`, `ops/autonomy/stack_safe_merge.py`, `ops/config/merge-authority.json`, `CANONICAL_LAW.md`, `AGENTS.md`, `.github/workflows/` |
 
 ## Rollback
@@ -265,7 +274,7 @@ Required for every destructive / external-write TODO (PLAN-SCHEMA-005). One row 
 
 ### Rollback verification
 
-- re-run `python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_regen_refresh.py tests/skills/l9_pr_remediation/test_runtime_manifest.py`
+- re-run `python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_regen_refresh.py tests/skills/l9_pr_remediation/test_runtime_manifest.py tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py`
 - re-run `python3 skills/l9-pr-remediation/scripts/self_test.py`
 - re-run `.pre-commit-config.yaml`
 - re-run `python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py`
@@ -274,12 +283,13 @@ Required for every destructive / external-write TODO (PLAN-SCHEMA-005). One row 
 - re-run `python3 -m pytest -q tests/ops/autonomy/test_regen_refresh.py`
 - re-run `python3 skills/l9-pr-remediation/scripts/self_test.py && python3 -m pytest -q tests/skills/l9_pr_remediation/test_runtime_manifest.py`
 - re-run `.pre-commit-config.yaml via the make pr gate`
+- re-run `python3 -m pytest -q tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py`
 
 ## Complexity and uncertainty
 
 | Field | Value |
 |-------|-------|
-| complexity | `medium` — highest todo risk across 8 todo(s) |
+| complexity | `medium` — highest todo risk across 9 todo(s) |
 | uncertainty | `medium` — 3 unknown(s), 0 blocking |
 | blast_radius | `medium` — every open PR's head moves once per run and CI re-runs on all of them; a wrong stack order would merge a stale parent into a child |
 | architectural_boundaries_crossed | `skill pack <-> ops/autonomy deterministic owners` |
@@ -322,6 +332,7 @@ Must be acyclic before status may become `executable` (PLAN-SCHEMA-007).
 | T5 | regen_refresh.py: add Regenerator 'adr-identity' owning docs/decisions/README.md, command ops/scripts/validate_adr_identity.py --write, validator ops/scripts/validate_adr_identity.py; test that a conflict on that path is now owned instead of refused. | Cursor Build agent | `medium` | S | `[]` | `ops/autonomy/regen_refresh.py`, `tests/ops/autonomy/test_regen_refresh.py` |
 | T6 | Skill doctrine: SKILL.md intent table gains 'Converge (no merge)' (triggers: do not merge / no merge / --no-merge) that runs catch-up and remediation and skips every merge lane; deterministic-owner row for catch_up.py. hot-path.md: new step 0.5 CATCH_UP (after the plan, before wave 1; conflicts become each lane's first cycle item) and a no-CI-wait rule: fix from current evidence, never hold a fix for a pending check; a PR whose only blocker is pending required checks is MERGE_READY_PENDING_CI with a watcher. converge-laws.md: law 8 limits 'never merge main' to fixing a failing check; new law 22 catch-up first, parent before child, merge base into head (never child into parent, never the PR); law 10 no-merge end state. generated-heal.md:17 and run-contract.md wording; fleet-waves.md catch_up lane, subscription-refusal fallback (watcher lanes own observation) and agent-type fallback (general-purpose with the verbatim --prompt); defaults-and-failures.md keys catch_up_first, ci_wait: never, merge_mode. MANIFEST.yaml converge tools list catch_up.py. Bump pack version 6.2.0. | Cursor Build agent | `medium` | M | `[T1, T3, T4]` | `skills/l9-pr-remediation/SKILL.md`, `skills/l9-pr-remediation/runtime/MANIFEST.yaml`, `skills/l9-pr-remediation/references/hot-path.md`, `skills/l9-pr-remediation/references/converge-laws.md`, `skills/l9-pr-remediation/references/run-contract.md`, `skills/l9-pr-remediation/references/fleet-waves.md`, `skills/l9-pr-remediation/references/generated-heal.md`, `skills/l9-pr-remediation/references/defaults-and-failures.md` |
 | T7 | activation_cases.json: add no-merge intent cases; self_test.py wiring for catch_up.py if the self test enumerates scripts. | Cursor Build agent | `low` | S | `[T6]` | `skills/l9-pr-remediation/scripts/activation_cases.json`, `skills/l9-pr-remediation/scripts/self_test.py` |
+| T9 | protocol.published_head_matches: also accept a live head that descends from the cycle commit through base-merge commits only (each later commit is a merge whose non-first parent is reachable from origin/<base>, and it brings no change to the PR's own files), so a catch-up after the fix (operator update-branch or make pr push recovery) no longer blocks reply_threads.py --converge. Seen on #2198 (head 3fb16aae over cycle commit 0a85d8be). Add tests in test_reply_threads_push_receipt.py. | Cursor Build agent | `medium` | S | `[]` | `skills/l9-pr-remediation/scripts/protocol.py`, `tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py` |
 | T8 | Regenerate companions with ops/scripts/sync_generated_artifacts.py (skill description/version -> skill registries) and commit them in the same change. | Cursor Build agent | `low` | S | `[T6]` | `ops/generated/skill-registry.json`, `environment/agents/adapters/claude-code/generated/skill-registry.json` |
 
 **Critical path:** T3 → T4 → T1 → T6 → T8
@@ -346,7 +357,7 @@ Must be acyclic before status may become `executable` (PLAN-SCHEMA-007).
 
 ### Leverage
 
-- **Ranked todos:** `T1`, `T4`, `T3`, `T5`, `T6`, `T7`, `T8`, `T2`
+- **Ranked todos:** `T1`, `T4`, `T9`, `T3`, `T5`, `T6`, `T7`, `T8`, `T2`
 - **Shared causes:** board verdict BEHIND has no executing owner; planner prompt drifted from skill 6.1.0; operator intent 'do not merge' had no modelled mode
 - **Deletions / consolidations:** remove 'Never merge origin/main into this branch' from lane prompts; remove make precommit-repo and raw git push from the remediate objective
 
@@ -373,6 +384,7 @@ Exit-0 alone is insufficient when property needs structural/runtime proof (PLAN-
 | E-V4 | SP-04 | `quality_gate_evidence` | command | `python3 -m pytest -q tests/ops/autonomy/test_regen_refresh.py` | PASS | `not_run` |
 | E-V5 | SP-05 | `quality_gate_evidence` | command | `python3 skills/l9-pr-remediation/scripts/self_test.py && python3 -m pytest -q tests/skills/l9_pr_remediation/test_runtime_manifest.py` | PASS | `not_run` |
 | E-V6 | SP-06 | `quality_gate_evidence` | command | `.pre-commit-config.yaml via the make pr gate` | PASS | `not_run` |
+| E-V7 | SP-07 | `quality_gate_evidence` | command | `python3 -m pytest -q tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py` | PASS | `not_run` |
 
 ## Stress and disconfirm
 
@@ -454,9 +466,9 @@ Convergence requires all blocking evidence + gates (PLAN-SCHEMA-015).
 
 ### Evidence
 
-- **required_evidence_refs:** E-V1, E-V2, E-V3, E-V4, E-V5, E-V6
+- **required_evidence_refs:** E-V1, E-V2, E-V3, E-V4, E-V5, E-V6, E-V7
 - **observed_evidence_refs:** none
-- **missing_evidence:** E-V1, E-V2, E-V3, E-V4, E-V5, E-V6
+- **missing_evidence:** E-V1, E-V2, E-V3, E-V4, E-V5, E-V6, E-V7
 
 ### Blockers / unknowns
 
@@ -500,7 +512,7 @@ architect_framing:
   follow_on_schema_evolution_separate: true
 immutable_baseline:
   repository: "Quantum-L9/Cursor-Governance"
-  commit_sha: "aec0a665bf195076b24c871317339e4e0bd29673"
+  commit_sha: "507f387f63a0772f4174e18be94d38254d7e9cff"
   dirty: "true"
   overlap_policy: "stop_if_dirty_overlaps_may_modify"
   verification_rule: "reverify_at_execution_start"
@@ -538,13 +550,18 @@ objective:
       evidence_type: "quality_gate"
       proof: ["V6"]
       blocking: true
+    - id: "SP-07"
+      property: "reply_threads.py --converge accepts a live head that is the cycle commit plus base-merge commits only; proven by V7"
+      evidence_type: "quality_gate"
+      proof: ["V7"]
+      blocking: true
 capability_preflight_ref: "preflight.plan.simple.l9_pr_remediation_catch_up_first_fix_without_waiting_on_ci_merge_ready_end_state.v1"
 execution_envelope:
   filesystem:
     write_allow: ["skills/l9-pr-remediation/", "ops/autonomy/pr_board.py", "ops/autonomy/pr_fleet.py", "ops/autonomy/regen_refresh.py", "tests/ops/autonomy/", "tests/skills/l9_pr_remediation/", "ops/generated/skill-registry.json", "environment/agents/adapters/claude-code/generated/skill-registry.json"]
     write_deny: ["ops/autonomy/merge_gate.py", "ops/autonomy/stack_safe_merge.py", "ops/config/merge-authority.json", "CANONICAL_LAW.md", "AGENTS.md", ".github/workflows/"]
   commands:
-    allow: ["python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_regen_refresh.py tests/skills/l9_pr_remediation/test_runtime_manifest.py", "python3 skills/l9-pr-remediation/scripts/self_test.py", ".pre-commit-config.yaml", "python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py", "python3 -m pytest -q tests/ops/autonomy/test_pr_board.py", "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py", "python3 -m pytest -q tests/ops/autonomy/test_regen_refresh.py", "python3 skills/l9-pr-remediation/scripts/self_test.py && python3 -m pytest -q tests/skills/l9_pr_remediation/test_runtime_manifest.py", ".pre-commit-config.yaml via the make pr gate"]
+    allow: ["python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_regen_refresh.py tests/skills/l9_pr_remediation/test_runtime_manifest.py tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py", "python3 skills/l9-pr-remediation/scripts/self_test.py", ".pre-commit-config.yaml", "python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py", "python3 -m pytest -q tests/ops/autonomy/test_pr_board.py", "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py", "python3 -m pytest -q tests/ops/autonomy/test_regen_refresh.py", "python3 skills/l9-pr-remediation/scripts/self_test.py && python3 -m pytest -q tests/skills/l9_pr_remediation/test_runtime_manifest.py", ".pre-commit-config.yaml via the make pr gate", "python3 -m pytest -q tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py"]
   network:
     mode: "named_services_only"
   secrets:
@@ -580,13 +597,17 @@ side_effects_and_idempotency:
     side_effects: "filesystem_mutation"
     idempotency: "safe_with_dedupe"
     retry: "retry_once"
+  - todo_id: "T9"
+    side_effects: "filesystem_mutation"
+    idempotency: "safe_with_dedupe"
+    retry: "retry_once"
   - todo_id: "T8"
     side_effects: "filesystem_mutation"
     idempotency: "safe_with_dedupe"
     retry: "retry_once"
 rollback_contract_ref: "rollback.plan.simple.l9_pr_remediation_catch_up_first_fix_without_waiting_on_ci_merge_ready_end_state.v1"
 dependency_topology_ref: "dag.plan.simple.l9_pr_remediation_catch_up_first_fix_without_waiting_on_ci_merge_ready_end_state.v1"
-validation_evidence_refs: ["E-V1", "E-V2", "E-V3", "E-V4", "E-V5", "E-V6"]
+validation_evidence_refs: ["E-V1", "E-V2", "E-V3", "E-V4", "E-V5", "E-V6", "E-V7"]
 stress_and_disconfirm:
   disconfirming_cases: ["Does update-branch on a child whose parent was squash-merged corrupt the child? (excluded by T1; existing rebase --onto rule kept)", "Can catch-up move a head under a running lane and make its publish fail? (catch-up runs before wave 1; a later move is a re-plan, and lanes fast-forward rather than report blocked)", "Does fixing before CI finishes create a second cycle when CI later fails? (max_cycles 3 kept; the fix uses existing failed-run logs, and a new failure is a new signal)", "Would a merge commit from base trip publish_cycle.py's 'unpublished commit' refusal for a conflicted PR? (unknown U1)", "Does catching up dependabot branches fight dependabot's own rebase? (accepted: dependabot rebases only on demand; update-branch adds a merge commit)"]
   assumption_failure_conditions: ["branch protection on main rejects update-branch merge commits", "the session gateway refuses PUT pulls/{n}/update-branch (observed allowed 2026-12-18)"]
@@ -620,6 +641,9 @@ todos:
     status: "pending"
   - id: "T7"
     content: "activation_cases.json: add no-merge intent cases; self_test.py wiring for catch_up.py if the self test enumerates scripts."
+    status: "pending"
+  - id: "T9"
+    content: "protocol.published_head_matches: also accept a live head that descends from the cycle commit through base-merge commits only (each later commit is a merge whose non-first parent is reachable from origin/<base>, and it brings no change to the PR's own files), so a catch-up after the fix (operator update-branch or make pr push recovery) no longer blocks reply_threads.py --converge. Seen on #2198 (head 3fb16aae over cycle commit 0a85d8be). Add tests in test_reply_threads_push_receipt.py."
     status: "pending"
   - id: "T8"
     content: "Regenerate companions with ops/scripts/sync_generated_artifacts.py (skill description/version -> skill registries) and commit them in the same change."
