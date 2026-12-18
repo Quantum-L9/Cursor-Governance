@@ -784,3 +784,114 @@ def test_a_lane_that_judged_the_pr_cannot_verify_it_even_if_it_did_not_author_it
     split_lanes(run_dir, extra_pr2_lane=True)
     pipeline.write_verification(run_dir, "NOT_REPRODUCED", verifier="twob")
     assert "which judged PR [2]" in refused(run_dir)
+
+
+# ---- dogfood findings F-2206-3 / F-2206-4: the receipt is cross-checked, verdicts rank
+
+
+def receipt_path(run_dir: Path) -> Path:
+    return run_dir / "runs" / "verification" / "receipt.json"
+
+
+def test_f3_a_receipt_that_omits_an_unverified_blocker_still_records_u_receipt(
+    run_dir: Path,
+) -> None:
+    audit = produced(run_dir, verdict="INCONCLUSIVE")
+    assert "F-2-1" in receipt_unknown(audit)["description"]
+    doc = json.loads(receipt_path(run_dir).read_text())
+    doc["missing_verdicts"] = []
+    receipt_path(run_dir).write_text(json.dumps(doc))
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    gap = receipt_unknown(json.loads((run_dir / "audit.json").read_text()))
+    assert gap is not None and "receipt omits" in gap["description"]
+    assert "F-2-1" in gap["description"]
+
+
+@pytest.mark.parametrize("field", ["judgment_sha256", "verify_sha256"])
+def test_f3_a_receipt_without_digests_is_refused(run_dir: Path, field: str) -> None:
+    produced(run_dir)
+    doc = json.loads(receipt_path(run_dir).read_text())
+    del doc[field]
+    receipt_path(run_dir).write_text(json.dumps(doc))
+    done = finalized(run_dir)
+    assert done.returncode != 0
+    assert "re-run run_audit.py verify" in output(done)
+    done = run(SCRIPTS / "assemble_audit.py", "--run-dir", run_dir)
+    assert done.returncode == 0, output(done)
+    gap = receipt_unknown(json.loads((run_dir / "audit.json").read_text()))
+    assert gap is not None and "digests" in gap["description"]
+
+
+def one_verdict(run_dir: Path, lane: str, verdict: str) -> None:
+    (run_dir / "lanes" / f"verify-{lane}.json").write_text(
+        json.dumps(
+            {
+                "verifier_lane": lane,
+                "verifications": [
+                    {
+                        "finding_id": "F-2-1",
+                        "pr_heads": [{"pr": 2, "head_sha": HEAD[2]}],
+                        "verdict": verdict,
+                        "evidence": ["re-ran the caller on the head"],
+                        "rationale": "independent re-run",
+                    }
+                ],
+            }
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "first,second", [("INCONCLUSIVE", "NOT_REPRODUCED"), ("NOT_REPRODUCED", "INCONCLUSIVE")]
+)
+def test_f4_the_receipt_verdict_does_not_depend_on_file_order(
+    run_dir: Path, first: str, second: str
+) -> None:
+    receipt_path(run_dir).unlink()
+    assert verify(run_dir, "--plan").returncode == 0
+    for stale in (run_dir / "lanes").glob("verify-*.json"):
+        stale.unlink()
+    one_verdict(run_dir, "aa", first)
+    one_verdict(run_dir, "zz", second)
+    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    assert done.returncode == 0, output(done)
+    doc = json.loads(receipt_path(run_dir).read_text())
+    assert doc["verdicts"]["F-2-1"]["verdict"] == "NOT_REPRODUCED"
+    assert doc["missing_verdicts"] == []
+
+
+# ---- dogfood finding F-2206-6: CI facts refute as derivation reads them; classes never do
+
+
+def test_f6_a_ci_causality_seed_refutes_a_lane_na() -> None:
+    frozen, snap, ledger = _facts(["DOCUMENTATION"])
+    ledger["closure_seeds"] = [{"closure_kind": "CI_CAUSALITY"}]
+    probes = {"ci_causality": {"status": "NOT_APPLICABLE", "evidence": "green"}}
+    errors = probe_facts().contradictions(1, probes, frozen, snap, ledger)
+    assert errors and "ci_causality probe cannot be NOT_APPLICABLE" in errors[0]
+    # derived_probes reads the same facts: it does not derive ci_causality here either.
+    assert "ci_causality" not in probe_facts().derived_probes(1, frozen, snap, ledger)
+
+
+@pytest.mark.parametrize(
+    "probe", ["adversarial_input", "base_discrimination", "ingress_reachability"]
+)
+def test_f6_a_class_na_on_a_source_pr_stays_the_lanes_judgment(probe: str) -> None:
+    # A source file can be dead code (offline profiler scripts nothing runs), so the classes
+    # cannot prove the probe applies; the lane's NOT_APPLICABLE is carried with its evidence.
+    frozen, snap, ledger = _facts(["SOURCE"])
+    probes = {probe: {"status": "NOT_APPLICABLE", "evidence": "nothing reads these scripts"}}
+    assert probe_facts().contradictions(1, probes, frozen, snap, ledger) == []
+
+
+# ---- dogfood finding F-2206-2: lane runs are labelled lane-reported, never re-run evidence
+
+
+def test_f2_lane_runs_and_probes_are_labelled_lane_reported(run_dir: Path) -> None:
+    audit = produced(run_dir)
+    records = {e["evidence_id"]: e for e in audit["shared_evidence_index"]}
+    runs = [e for i, e in records.items() if i.startswith("E-VAL-")]
+    assert runs, "the fixture lane records validation runs"
+    for record in runs + [records["E-PROBES-1"]]:
+        assert record["fact_proven"].startswith("lane-reported: "), record["evidence_id"]

@@ -262,6 +262,29 @@ def test_undispositioned_domain_without_finding_is_an_evidenced_pass(single_run:
     assert domain_convergence_errors(audit) == []
 
 
+def test_defaulted_domain_is_not_recorded_as_an_attack(single_run: Path) -> None:
+    # F-2206-1: a defaulted PASS rests on the lane's reading of the diff alone. Its
+    # falsification cites the default record and says no disposition attacked the domain; it
+    # never gets an E-DOMPASS record claiming the lane adjudicated it.
+    edit_lane(single_run, domain_dispositions=without(single_run, "SECURITY"))
+    audit = finalize(single_run)
+    ids = {e["evidence_id"] for e in audit["shared_evidence_index"]}
+    assert "E-DOMPASS-SECURITY-1" not in ids
+    assert any(i.startswith("E-DOMPASS-") for i in ids)  # dispositioned domains keep theirs
+    fals = {f["falsification_id"]: f for f in audit["falsification_ledger"]}
+    claim = next(
+        c
+        for c in audit["claim_validation_matrix"]
+        if c["claim_kind"] == "AUDIT_DOMAIN" and c["subject"] == "SECURITY"
+    )
+    for fid in claim["falsification_ids"]:
+        assert fals[fid]["result"] == "SURVIVED"
+        assert fals[fid]["evidence_ids"] == ["E-DOMDEFAULT-SECURITY-1"]
+        assert "no separate disposition attacked" in fals[fid]["judgment_rationale"]
+        assert "attacked the domain and found no defect" not in fals[fid]["judgment_rationale"]
+    assert domain_convergence_errors(audit) == []
+
+
 def test_unknown_disposition_is_never_promoted_to_pass(single_run: Path) -> None:
     edit_lane(
         single_run,
@@ -331,6 +354,12 @@ def test_domain_needs_a_disposition_for_every_frozen_pr(run_dir: Path) -> None:
     assert domain_rows(audit)["SECURITY"] == "PASS"
     ids = {e["evidence_id"] for e in audit["shared_evidence_index"]}
     assert "E-DOMDEFAULT-SECURITY-2" in ids and "E-DOMDEFAULT-SECURITY-1" not in ids
+    # F-2206-1: PR 1's disposition record quotes PR 1's lane only, and PR 2 gets none.
+    by_id = {e["evidence_id"]: e for e in audit["shared_evidence_index"]}
+    if "E-DOMPASS-SECURITY-1" in by_id:
+        assert "two:" not in by_id["E-DOMPASS-SECURITY-1"]["fact_proven"]
+        assert "#2:" not in by_id["E-DOMPASS-SECURITY-1"]["fact_proven"]
+    assert "E-DOMPASS-SECURITY-2" not in by_id
     # An UNKNOWN from the second lane is not overridden by the first lane's PASS.
     second["domain_dispositions"] = [disposition("SECURITY", "UNKNOWN")]
     (run_dir / "lanes" / "two.json").write_text(json.dumps(second))

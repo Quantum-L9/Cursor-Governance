@@ -146,11 +146,25 @@ def load_verification_receipt(run: Path, frozen_heads: dict[str, str]) -> tuple[
             return None, f"receipt {field} is not a list"
     if not isinstance(doc.get("verdicts"), dict):
         return None, "receipt verdicts is not a map"
+    if not isinstance(doc.get("judgment_sha256"), str) or not isinstance(
+        doc.get("verify_sha256"), dict
+    ):
+        return None, (
+            "receipt carries no judgment_sha256 / verify_sha256 digests, so nothing binds it "
+            "to the judgment and verdicts it attests: re-run run_audit.py verify"
+        )
     return doc, "present and head-bound"
 
 
-def receipt_gaps(receipt: dict | None, receipt_state: str) -> list[str]:
-    """What keeps the receipt from attesting the run; empty when it is complete."""
+def receipt_gaps(
+    receipt: dict | None, receipt_state: str, computed_missing: list[str] | None = None
+) -> list[str]:
+    """What keeps the receipt from attesting the run; empty when it is complete.
+
+    ``computed_missing`` is the assembler's own count of merge-blocking findings with no
+    decided verdict in the verify files it loaded. The receipt's self-report is never trusted
+    alone: a blocker the receipt omits is still a gap.
+    """
     if receipt is None:
         return [receipt_state]
     gaps = []
@@ -163,6 +177,12 @@ def receipt_gaps(receipt: dict | None, receipt_state: str) -> list[str]:
     if missing:
         shown = ", ".join(missing[:8]) + (f", +{len(missing) - 8} more" if len(missing) > 8 else "")
         gaps.append(f"merge-blocking findings without an independent verdict: {shown}")
+    omitted = sorted(set(computed_missing or []) - set(missing))
+    if omitted:
+        gaps.append(
+            "receipt omits merge-blocking findings with no decided verdict in "
+            "lanes/verify-*.json: " + ", ".join(omitted[:8])
+        )
     if receipt["stale"]:
         gaps.append(
             "stale: "
@@ -268,6 +288,7 @@ def validate_lane(
     snaps: dict[int, dict[str, Any]],
     judgment: dict[str, Any] | None,
     standalone: bool,
+    ledgers: dict[int, dict[str, Any]] | None = None,
 ) -> list[str]:
     """Every rule one lane file breaks, collected rather than raised on the first.
 
@@ -298,7 +319,11 @@ def validate_lane(
                 f"{snaps[n]['head_sha'][:12]}: re-run the lane"
             )
         # A probe the facts rule out may be omitted; a NOT_APPLICABLE the facts refute is not.
-        errors.extend(probe_facts.contradictions(n, rec.get("probes") or {}, frozen, snaps[n]))
+        errors.extend(
+            probe_facts.contradictions(
+                n, rec.get("probes") or {}, frozen, snaps[n], (ledgers or {}).get(n)
+            )
+        )
         if snaps[n]["intent"].get("linked_issues") and rec["objective_source"] == "PR_BODY":
             errors.append(
                 f"PR #{n} links issues {[i['number'] for i in snaps[n]['intent']['linked_issues']]}: "
@@ -458,7 +483,9 @@ def assemble(run: Path) -> dict[str, Any]:
     if not lanes:
         raise InputError("no lane outputs in lanes/; run the semantic lanes first")
     # Every per-lane rule, reported together so a lane fixes them in one pass.
-    lane_errors = [e for lane in lanes for e in validate_lane(lane, frozen, snaps, judgment, False)]
+    lane_errors = [
+        e for lane in lanes for e in validate_lane(lane, frozen, snaps, judgment, False, ledgers)
+    ]
     if lane_errors:
         raise InputError("\n".join(lane_errors))
     # A probe the lane omitted is NOT_APPLICABLE when the census rules it out, else NOT_DONE.
@@ -493,7 +520,14 @@ def assemble(run: Path) -> dict[str, Any]:
     # Complete means bound, every census rebuilt byte-identically at an unmoved head, and
     # every merge-blocking finding independently verdicted on its exact head. PASS,
     # SURVIVED, and READY below all read this flag; they do not re-derive it later.
-    receipt_gap_list = receipt_gaps(receipt, receipt_state)
+    decided_in_docs = {
+        v["finding_id"]
+        for doc in verifications
+        for v in doc["verifications"]
+        if v["verdict"] in ("REPRODUCED", "NOT_REPRODUCED")
+    }
+    computed_missing = sorted(set(blocking_findings(lanes, judgment)) - decided_in_docs)
+    receipt_gap_list = receipt_gaps(receipt, receipt_state, computed_missing)
     receipt_complete = receipt_bound and not receipt_gap_list
 
     # Lane PR records: several lanes may judge one PR; lists merge, the most severe readiness wins.
@@ -663,8 +697,10 @@ def assemble(run: Path) -> dict[str, Any]:
                 )
                 continue
             on_head = run_["tested_revision"] == head
-            # A lane's claim that a command passed is prose until the head-bound
-            # verification-run receipt proves a separate run executed it on the head.
+            # A lane's validation run is lane-reported: the v2 receipt does not re-run it. A
+            # complete receipt attests the frozen heads, a byte-identical census and an
+            # independent verdict on every blocker; only then does a lane PASS on the head
+            # count as mandatory validation, and its record still says lane-reported.
             proven_pass = on_head and run_["result"] == "PASS" and receipt_complete
             props = ["closure_property"] + (["mandatory_validation"] if proven_pass else [])
             vids.append(
@@ -676,7 +712,8 @@ def assemble(run: Path) -> dict[str, Any]:
                         head,
                         "validation run",
                         run_["command"],
-                        f"{run_['result']} on {run_['tested_revision'][:12]}: {run_['properties_discriminated']}",
+                        f"lane-reported: {run_['result']} on {run_['tested_revision'][:12]}: "
+                        f"{run_['properties_discriminated']}",
                         props,
                         source_head_sha=head,
                         tested_revision_sha=run_["tested_revision"],
@@ -711,9 +748,12 @@ def assemble(run: Path) -> dict[str, Any]:
                 head,
                 f"PR #{n} beyond-CI probes",
                 f"lane probes for #{n}",
-                "; ".join(
-                    f"{k}={lp['probes'][k]['status']}: {lp['probes'][k]['evidence']}"
-                    for k in PROBES
+                (
+                    "lane-reported: "
+                    + "; ".join(
+                        f"{k}={lp['probes'][k]['status']}: {lp['probes'][k]['evidence']}"
+                        for k in PROBES
+                    )
                 )[:2000],
                 ["closure_property"],
                 source_head_sha=head,
@@ -1627,6 +1667,7 @@ def assemble(run: Path) -> dict[str, Any]:
     disp_status: dict[tuple[str, int], list[str]] = defaultdict(list)
     disp_eids: dict[str, list[str]] = defaultdict(list)
     disp_basis: dict[str, list[str]] = defaultdict(list)
+    disp_basis_by_pr: dict[tuple[str, int], list[str]] = defaultdict(list)
     for lane in lanes:
         lane_prs = [p["pr"] for p in lane["prs"]]
         lane_head = snaps[lane_prs[0]]["head_sha"]
@@ -1671,6 +1712,7 @@ def assemble(run: Path) -> dict[str, Any]:
             disp_basis[d].append(f"{lane['lane']}: {st}: {disp['basis']}")
             for n in lane_prs:
                 disp_status[(d, n)].append(st)
+                disp_basis_by_pr[(d, n)].append(f"{lane['lane']}: {st}: {disp['basis']}")
 
     # A lane reads every changed file of its PRs (E-DIFF), so a domain it found nothing in and
     # did not separately disposition defaults to PASS on that reading, with its own evidence
@@ -2127,7 +2169,7 @@ def assemble(run: Path) -> dict[str, Any]:
                     f"PR #{n} {d} disposition",
                     f"lane domain_dispositions {d} for #{n}",
                     f"Lane dispositions adjudicated {d} NOT_APPLICABLE on {snaps[n]['head_sha'][:12]}: "
-                    + "; ".join(disp_basis[d])[:1500],
+                    + "; ".join(disp_basis_by_pr[(d, n)])[:1500],
                     [f"falsification:{c['claim_id']}" for c in cids],
                 )
             )
@@ -2153,6 +2195,30 @@ def assemble(run: Path) -> dict[str, Any]:
                 ]
                 if not cids:
                     continue
+                if n in defaulted[d]:
+                    # No disposition covers this PR: the default PASS rests on the lane's
+                    # reading of the diff alone, and the record says so. It never borrows the
+                    # basis of another PR's disposition or claims an attack that did not run.
+                    default_ev = ev[f"E-DOMDEFAULT-{d}-{n}"]
+                    default_ev["properties_discriminated"] = list(
+                        dict.fromkeys(
+                            default_ev["properties_discriminated"]
+                            + [f"falsification:{c['claim_id']}" for c in cids]
+                        )
+                    )
+                    for c in cids:
+                        for fid in c["falsification_ids"]:
+                            fals[fid].update(
+                                result="SURVIVED",
+                                evidence_ids=[f"E-DOMDEFAULT-{d}-{n}"],
+                                judgment_required=True,
+                                judgment_rationale=(
+                                    f"Defaulted PASS: the lane read every changed file of #{n} and "
+                                    f"retained no finding in {d}; no separate disposition attacked "
+                                    "this domain."
+                                ),
+                            )
+                    continue
                 add(
                     evidence(
                         f"E-DOMPASS-{d}-{n}",
@@ -2162,7 +2228,8 @@ def assemble(run: Path) -> dict[str, Any]:
                         f"PR #{n} {d} disposition",
                         f"lane domain_dispositions {d} for #{n}",
                         f"Lane dispositions adjudicated {d} PASS on {snaps[n]['head_sha'][:12]} and no "
-                        "finding in the domain was retained: " + "; ".join(disp_basis[d])[:1500],
+                        "finding in the domain was retained: "
+                        + "; ".join(disp_basis_by_pr[(d, n)])[:1500],
                         [f"falsification:{c['claim_id']}" for c in cids],
                     )
                 )
