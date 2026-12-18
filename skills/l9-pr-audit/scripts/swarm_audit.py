@@ -9,11 +9,12 @@ own session:
   census     build_change_ledger.build() over the PR snapshot (changed files/symbols,
              obligations, claim and falsification seeds)
   closure    the deterministic_closure seeds the census already carries
-  probes     the five beyond-CI probes of references/semantic-lane.md, each disposed
+  probes     the six beyond-CI probes of references/semantic-lane.md, each disposed
              deterministically where the skill's own NOT_APPLICABLE rule decides it,
              executed where the inputs allow it (base discrimination, mutation probes),
              consumed from the CTO's combined proof (merged tree), and otherwise left
-             NOT_DONE for the auditor's own judgment
+             NOT_DONE for the auditor's own judgment. law_conformance seeds the head's own
+             law (--law-file, read from --head-tree) and owes one law:<seed> item per seed
 
 Its output is labelled ``topology: single-auditor``. It never spawns a lane, never writes
 a verifier document, and ``verify`` rejects a bundle that claims independent-verifier
@@ -42,6 +43,7 @@ Usage:
   swarm_audit.py run --snapshot PR.json --out DIR [--frozen-set frozen-pr-set.json]
       [--combined-proof receipt.json] [--base-tree DIR] [--head-tree DIR]
       [--test-command CMD [--allow-shell]] [--timeout S] [--max-mutations N]
+      [--law-file PATH ...]   (repository paths read from --head-tree)
   swarm_audit.py conclude --bundle DIR --judgment JUDGMENT.json --out DIR2
   swarm_audit.py verify --bundle DIR
 
@@ -68,8 +70,12 @@ SKILL = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 
 import build_change_ledger as bcl  # noqa: E402
+import law_seeds  # noqa: E402
 
-SCHEMA = "l9.pr-audit.swarm-audit/v2"
+SCHEMA = "l9.pr-audit.swarm-audit/v3"
+#: Bundles a published verdict may already cite (ops/autonomy/audit_verdict.py re-verifies
+#: them at their commit). They predate law_conformance and keep verifying with five probes.
+LEGACY_SCHEMAS = frozenset({"l9.pr-audit.swarm-audit/v2"})
 JUDGMENT_SCHEMA = "l9.pr-audit.swarm-judgment/v1"
 DOC_NAME = "swarm-audit.json"
 #: Where ``conclude`` stores the auditor's judgment. It sits under ``evidence/`` so the
@@ -103,7 +109,10 @@ PROBES = (
     "merged_tree",
     "ci_causality",
     "ingress_reachability",
+    "law_conformance",
 )
+PROBES_V2 = PROBES[:-1]
+LAW_DIR = "inputs/law"
 #: Classes that carry no runtime path (semantic-lane.md: docs, CI config, tests only).
 NON_RUNTIME = {"DOCUMENTATION", "TEST", "WORKFLOW"}
 GONE = {"removed", "deleted"}
@@ -142,6 +151,11 @@ def load_json(path: Path, label: str) -> Any:
 
 
 # --------------------------------------------------------------------------- probes
+
+
+def probe_names(doc: dict[str, Any]) -> tuple[str, ...]:
+    """The probe set a bundle's schema carries: five for a legacy v2 bundle, six otherwise."""
+    return PROBES_V2 if doc.get("schema") in LEGACY_SCHEMAS else PROBES
 
 
 def _probe(status: str, reason: str, **extra: Any) -> dict[str, Any]:
@@ -194,6 +208,45 @@ def probe_ci_causality(snapshot: dict[str, Any], ledger: dict[str, Any]) -> dict
         "classify every failing check from its job log and a base re-run",
         owner="auditor",
         seeds=seeds,
+    )
+
+
+def probe_law_conformance(
+    snapshot: dict[str, Any], law: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The head's own law against its diff (semantic-lane.md § law_conformance).
+
+    ``law`` is ``{"texts": {source: text}, "unreadable": [source]}``, read from the head tree,
+    or None when no --law-file was named. Each seed is owed to the auditor as law:<seed_id>.
+    """
+    if law is None:
+        return _probe(
+            "NOT_DONE",
+            "no --law-file was named; read the repository's written law against the diff",
+            owner="auditor",
+        )
+    found = law_seeds.seeds_for(int(snapshot["pr_number"]), snapshot, law["texts"])
+    notes = []
+    if found["truncated"]:
+        notes.append(f"capped at {len(found['seeds'])} of {found['matched_total']} matches")
+    if law["unreadable"]:
+        notes.append(f"absent at the head: {', '.join(law['unreadable'])}")
+    tail = f" ({'; '.join(notes)})" if notes else ""
+    if not found["seeds"]:
+        if law["unreadable"] and not law["texts"]:
+            return _probe(
+                "UNKNOWN", f"no named law file exists at the head{tail}", owner="auditor"
+            )
+        return _probe(
+            "NOT_APPLICABLE",
+            f"no normative rule in the {len(law['texts'])} law files names this diff{tail}",
+        )
+    return _probe(
+        "NOT_DONE",
+        f"{len(found['seeds'])} law rules name this diff; rule each HOLDS (PASS) or VIOLATED "
+        f"(FINDING){tail}",
+        owner="auditor",
+        law_seeds=found["seeds"],
     )
 
 
@@ -622,7 +675,14 @@ def owed_items(
     """
     owed: dict[str, bool] = {}
     for name in PROBES:
+        if name not in probes:  # a legacy v2 bundle carries no law_conformance
+            continue
         probe = probes[name]
+        if probe.get("law_seeds"):
+            # One owed item per seed: PASS = the rule holds, FINDING = the diff violates it.
+            for seed in probe["law_seeds"]:
+                owed[f"law:{seed['seed_id']}"] = False
+            continue
         if probe["status"] in ("NOT_DONE", "UNKNOWN"):
             owed[f"probe:{name}"] = False
         elif probe["status"] == "DONE" and probe["outcome"] in ADVERSE_OUTCOMES:
@@ -769,14 +829,60 @@ def deterministic_probes(
     ledger: dict[str, Any],
     frozen: dict[str, Any] | None,
     receipt: dict[str, Any] | None,
+    law: dict[str, Any] | None = None,
+    *,
+    legacy: bool = False,
 ) -> dict[str, dict[str, Any]]:
-    """Every probe a bundle can re-derive from its own inputs (all but base_discrimination)."""
-    return {
+    """Every probe a bundle can re-derive from its own inputs (all but base_discrimination).
+
+    ``legacy`` re-derives a v2 bundle, which predates law_conformance.
+    """
+    probes = {
         "adversarial_input": probe_adversarial_input(ledger),
         "merged_tree": probe_merged_tree(snapshot, frozen, receipt),
         "ci_causality": probe_ci_causality(snapshot, ledger),
         "ingress_reachability": probe_ingress_reachability(ledger),
     }
+    if not legacy:
+        probes["law_conformance"] = probe_law_conformance(snapshot, law)
+    return probes
+
+
+def _law_source(source: str) -> str:
+    """A --law-file is a repository-relative path; never absolute, never outside the tree."""
+    parts = Path(source).parts
+    if not source or Path(source).is_absolute() or ".." in parts:
+        raise InputError(f"--law-file {source!r} must be a repository-relative path")
+    return Path(source).as_posix()
+
+
+def read_law(head_tree: Path, sources: list[str], out: Path) -> tuple[Any, Any]:
+    """(inputs["law"], law) for ``run``: each named file copied into the bundle from the head
+    tree, or recorded unreadable when the head has no such file."""
+    entries, texts, unreadable = [], {}, []
+    for source in dict.fromkeys(_law_source(s) for s in sources):
+        src = head_tree / source
+        if not src.is_file():
+            entries.append({"source": source, "unreadable": True})
+            unreadable.append(source)
+            continue
+        entry = _copy_input(src, out, f"{LAW_DIR}/{source}")
+        entries.append({"source": source, **entry})  # type: ignore[dict-item]
+        texts[source] = (out / entry["path"]).read_text(encoding="utf-8", errors="replace")  # type: ignore[index]
+    return entries, {"texts": texts, "unreadable": unreadable}
+
+
+def bundled_law(bundle: Path, entries: list[dict[str, Any]] | None) -> dict[str, Any] | None:
+    """The law a bundle's own inputs hold, as ``read_law`` built it."""
+    if entries is None:
+        return None
+    texts, unreadable = {}, []
+    for e in entries:
+        if e.get("unreadable"):
+            unreadable.append(e["source"])
+        else:
+            texts[e["source"]] = (bundle / e["path"]).read_text(encoding="utf-8", errors="replace")
+    return {"texts": texts, "unreadable": unreadable}
 
 
 def census_summary(ledger: dict[str, Any], ledger_bytes: bytes, rel: str) -> dict[str, Any]:
@@ -825,6 +931,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             raise InputError(f"--out may not sit inside {label}")
     if args.max_mutations < 0:
         raise InputError("--max-mutations must be >= 0")
+    if args.law_file and args.head_tree is None:
+        raise InputError("--law-file is read from --head-tree; supply the head checkout")
+    for source in args.law_file:
+        _law_source(source)
 
     out.mkdir(parents=True, exist_ok=True)
     scratch = out / "scratch"
@@ -838,14 +948,18 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 for i, path in enumerate(args.composition_evidence)
             ],
             "judgment": None,
+            "law": None,
         }
+        law = None
+        if args.law_file:
+            inputs["law"], law = read_law(args.head_tree, args.law_file, out)
         ledger = bcl.build(snapshot)
         ledger_bytes = dump(ledger).encode()
         ledger_rel = f"ledgers/pr-{snapshot['pr_number']}-ledger.json"
         (out / ledger_rel).parent.mkdir(parents=True, exist_ok=True)
         (out / ledger_rel).write_bytes(ledger_bytes)
 
-        probes = deterministic_probes(snapshot, ledger, frozen, receipt)
+        probes = deterministic_probes(snapshot, ledger, frozen, receipt, law)
         probes["base_discrimination"] = probe_base_discrimination(
             snapshot,
             ledger,
@@ -970,9 +1084,12 @@ def verify(bundle: Path) -> list[str]:
     if errors or not isinstance(doc, dict):
         return errors
 
+    legacy = doc["schema"] in LEGACY_SCHEMAS
+    if legacy and ("law_conformance" in doc["probes"] or doc["inputs"].get("law") is not None):
+        return [f"a {doc['schema']} bundle predates law_conformance and cannot carry it"]
     for key, value in doc["inputs"].items():
         for entry in value if isinstance(value, list) else [value]:
-            if entry is not None and (
+            if entry is not None and "path" in entry and (
                 not (bundle / entry["path"]).is_file()
                 or sha256_file(bundle / entry["path"]) != entry["sha256"]
             ):
@@ -1001,7 +1118,9 @@ def verify(bundle: Path) -> list[str]:
         errors.append("the bundled change ledger is not the census of the bundled snapshot")
     if census_summary(ledger, ledger_bytes, doc["census"]["ledger"]) != doc["census"]:
         errors.append("census summary does not re-derive from the bundled snapshot")
-    for name, probe in deterministic_probes(snapshot, ledger, frozen, receipt).items():
+    law = None if legacy else bundled_law(bundle, doc["inputs"].get("law"))
+    rederived = deterministic_probes(snapshot, ledger, frozen, receipt, law, legacy=legacy)
+    for name, probe in rederived.items():
         if doc["probes"][name] != probe:
             errors.append(f"probe {name} does not re-derive from the bundled inputs")
     for row in doc["mutation_probes"]:
@@ -1074,6 +1193,13 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--allow-shell", action="store_true")
     r.add_argument("--timeout", type=int, default=300)
     r.add_argument("--max-mutations", type=int, default=20)
+    r.add_argument(
+        "--law-file",
+        action="append",
+        default=[],
+        help="repository path of a law file (AGENTS.md, an ADR, a contract) read from "
+        "--head-tree; its normative rules that name the diff are owed as law:<seed> items",
+    )
     r.add_argument(
         "--admitted-subjects",
         action="store_true",
