@@ -174,6 +174,86 @@ def test_merged_ref_is_the_merge_tree_of_the_heads(audit: dict) -> None:
     assert (tree_dir / "src/b.py").read_text() == "B = 2\n"
 
 
+LS_FILES = [
+    sys.executable,
+    "-c",
+    "import subprocess; print(subprocess.run(['git', 'ls-files'], check=True, "
+    "capture_output=True, text=True).stdout)",
+]
+
+
+@pytest.mark.parametrize("ref", ["pr/1", "merged:1+2", "base:1"])
+def test_git_ls_files_works_inside_the_tree(audit: dict, ref: str) -> None:
+    # The tree is a git checkout, not an archive copy: a test that shells out to git sees
+    # the tree's own files, as it does in CI.
+    _, rec = rt.run_once(audit["run"], audit["clone"], ref, LS_FILES)
+    assert rec["exit_code"] == 0 and rec["git_checkout"] is True
+    listed = (audit["run"] / rec["log_path"]).read_text().split()
+    assert listed == ["src/a.py", "src/b.py"]
+    tree_dir = audit["run"] / "work" / "trees" / rec["tree_sha"]
+    assert git(tree_dir, "rev-parse", "HEAD^{tree}") == rec["tree_sha"]
+    assert git(tree_dir, "status", "--porcelain") == ""  # the stamp is excluded
+
+
+def test_a_bare_tree_sha_is_checked_out_too(audit: dict) -> None:
+    tree = git(audit["clone"], "rev-parse", f"{audit['heads'][2]}^{{tree}}")
+    _, rec = rt.run_once(audit["run"], audit["clone"], tree, LS_FILES)
+    assert rec["exit_code"] == 0 and rec["commits"] == []
+
+
+def test_slots_come_from_the_environment_or_the_cpu_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("L9_PR_AUDIT_TEST_SLOTS", raising=False)
+    assert rt.slots() == (os.cpu_count() or 1)
+    monkeypatch.setenv("L9_PR_AUDIT_TEST_SLOTS", "3")
+    assert rt.slots() == 3
+    monkeypatch.setenv("L9_PR_AUDIT_TEST_SLOTS", "0")
+    assert rt.slots() == 1
+    monkeypatch.setenv("L9_PR_AUDIT_TEST_SLOTS", "many")
+    with pytest.raises(SystemExit, match="not an integer"):
+        rt.slots()
+
+
+def test_one_slot_never_runs_two_commands_at_once(
+    audit: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setenv("L9_PR_AUDIT_TEST_SLOTS", "1")
+    spans = tmp_path / "spans"
+    spans.mkdir()
+    # Different trees, so only the slot (not the per-pair lock) can keep them apart.
+    stamp = [
+        sys.executable,
+        "-c",
+        "import os,pathlib,time; d=pathlib.Path(os.environ['SPANS']); a=time.time(); "
+        "time.sleep(0.8); (d/str(os.getpid())).write_text(f'{a} {time.time()}')",
+    ]
+    monkeypatch.setenv("SPANS", str(spans))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        records = list(
+            pool.map(
+                lambda ref: rt.run_once(audit["run"], audit["clone"], ref, stamp)[1],
+                ["pr/1", "pr/2"],
+            )
+        )
+    assert [r["exit_code"] for r in records] == [0, 0]
+    (a0, a1), (b0, b1) = sorted(tuple(map(float, f.read_text().split())) for f in spans.iterdir())
+    assert a1 <= b0, "two commands overlapped under one slot"
+    assert not any((audit["run"] / "work" / "slots").iterdir())  # every slot was released
+
+
+def test_a_cached_record_takes_no_slot(audit: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("L9_PR_AUDIT_TEST_SLOTS", "1")
+    rt.run_once(audit["run"], audit["clone"], "pr/1", BUMP)
+    held = rt.Lock(audit["run"] / "work" / "slots" / "0.lock")
+    assert held.try_acquire()  # the only slot is busy
+    try:
+        _, rec = rt.run_once(audit["run"], audit["clone"], "pr/1", BUMP)
+    finally:
+        held.__exit__()
+    assert rec["result"] == "PASS" and audit["count"]() == 1
+
+
 def test_the_run_writes_no_object_into_the_audited_clone(audit: dict) -> None:
     before = git(audit["clone"], "count-objects", "-v")
     rt.run_once(audit["run"], audit["clone"], "merged:1+2", BUMP)
@@ -298,8 +378,8 @@ def test_a_stack_of_two_is_two_lanes_that_verify_each_other(tmp_path: Path) -> N
     }
     lanes = run_audit.lane_plan(frozen)
     assert lanes == [
-        {"lane": "pr-1", "prs": [1], "merged_with": [2]},
-        {"lane": "pr-2", "prs": [2], "merged_with": [1, 3]},
+        {"lane": "pr-1", "prs": [1], "merged_with": [2], "stack_group": [1, 2, 3]},
+        {"lane": "pr-2", "prs": [2], "merged_with": [1, 3], "stack_group": [1, 2, 3]},
     ]
     selection = {
         1: {"files": ["tests/t1.py"], "dirs": ["tests"]},
@@ -309,9 +389,105 @@ def test_a_stack_of_two_is_two_lanes_that_verify_each_other(tmp_path: Path) -> N
     merged = {
         e["ref"]: e["argv"][-2:] for e in trees["1"] + trees["2"] if e["ref"].startswith("merged")
     }
-    # Both lanes ask for the same merged tree with the same command: one run_tests.py execution.
-    assert merged["merged:1+2"] == ["tests/t1.py", "tests/t2.py"]
-    assert [e["argv"][-1] for e in trees["1"] if e["ref"] == "merged:1+2"] == ["tests/t2.py"]
+    # Both lanes ask for the one merged tree of the group (external PR 3 included) with the
+    # same command: one run_tests.py execution.
+    assert merged == {"merged:1+2+3": ["tests/t1.py", "tests/t2.py"]}
+    for n in ("1", "2"):
+        assert [e["ref"] for e in trees[n]] == [f"pr/{n}", f"base:{n}", "merged:1+2+3"]
+
+
+def _stack_of_three(run_audit) -> tuple[list[dict], dict[int, dict]]:  # noqa: ANN001
+    frozen = {
+        "prs": [
+            {"pr": 1, "author": "dev", "stacked_on": None, "overlaps_with": []},
+            {"pr": 2, "author": "dev", "stacked_on": 1, "overlaps_with": []},
+            {"pr": 3, "author": "dev", "stacked_on": 2, "overlaps_with": []},
+            {"pr": 9, "author": "dev", "stacked_on": None, "overlaps_with": []},
+        ]
+    }
+    selection = {n: {"files": [f"tests/t{n}.py"], "dirs": ["tests"]} for n in (1, 2, 3, 9)}
+    return run_audit.lane_plan(frozen), selection
+
+
+def test_a_stack_of_three_plans_one_merged_tree_shared_by_every_lane() -> None:
+    run_audit = _load("run_audit", "_l9_run_audit_group", SCRIPTS / "run_audit.py")
+    lanes, selection = _stack_of_three(run_audit)
+    by = {lane["lane"]: lane for lane in lanes}
+    assert [by[f"pr-{n}"]["stack_group"] for n in (1, 2, 3)] == [[1, 2, 3]] * 3
+    assert by["pr-9"]["stack_group"] == [] and by["pr-1"]["merged_with"] == [2]
+    trees = run_audit.tree_plan(lanes, selection, "quick")
+    merged = [e for n in ("1", "2", "3", "9") for e in trees[n] if e["ref"].startswith("merged")]
+    assert len(merged) == 3 and all(e == merged[0] for e in merged)
+    assert merged[0]["ref"] == "merged:1+2+3" and merged[0]["warm"] is True
+    assert merged[0]["argv"][-3:] == ["tests/t1.py", "tests/t2.py", "tests/t3.py"]
+    # One warm job for the whole stack, not one per pair.
+    jobs = {(e["ref"], tuple(e["argv"])) for es in trees.values() for e in es if e["warm"]}
+    assert sum(ref.startswith("merged") for ref, _ in jobs) == 1
+
+
+def test_a_group_that_does_not_merge_falls_back_to_pairwise_trees() -> None:
+    run_audit = _load("run_audit", "_l9_run_audit_fallback", SCRIPTS / "run_audit.py")
+    lanes, selection = _stack_of_three(run_audit)
+    trees = run_audit.tree_plan(lanes, selection, "quick", {"merged:1+2+3": [[2, 3]]})
+    by_ref = {n: {e["ref"]: e for e in trees[n] if e["ref"].startswith("merged")} for n in "123"}
+    for n in "123":
+        group = by_ref[n]["merged:1+2+3"]
+        assert group["warm"] is False
+        assert group["merge_conflict"] == {"conflicting_pairs": [[2, 3]]}
+    assert set(by_ref["1"]) == {"merged:1+2+3", "merged:1+2"}
+    assert set(by_ref["2"]) == {"merged:1+2+3", "merged:1+2", "merged:2+3"}
+    assert set(by_ref["3"]) == {"merged:1+2+3", "merged:2+3"}
+    clean, conflicted = by_ref["2"]["merged:1+2"], by_ref["2"]["merged:2+3"]
+    assert clean["warm"] is True and "merge_conflict" not in clean
+    assert clean["argv"][-2:] == ["tests/t1.py", "tests/t2.py"]
+    assert conflicted["warm"] is False and conflicted["merge_conflict"]
+
+
+def test_group_conflicts_are_read_from_the_scratch_clone(audit: dict) -> None:
+    run_audit = _load("run_audit", "_l9_run_audit_conflicts", SCRIPTS / "run_audit.py")
+    clone, run = audit["clone"], audit["run"]
+    lanes = [
+        {"lane": "pr-1", "prs": [1], "merged_with": [2], "stack_group": [1, 2, 3]},
+        {"lane": "pr-2", "prs": [2], "merged_with": [1, 3], "stack_group": [1, 2, 3]},
+        {"lane": "pr-3", "prs": [3], "merged_with": [2], "stack_group": [1, 2, 3]},
+    ]
+    # PR 3 edits the line PR 2 edits, from the same base: the pair conflicts.
+    git(clone, "checkout", "-q", "-b", "three", audit["base"])
+    head3 = commit(clone, {"src/b.py": "B = 3\n"}, "pr3")
+    git(clone, "update-ref", "refs/remotes/origin/pr/3", head3)
+    frozen = json.loads((run / "frozen-pr-set.json").read_text())
+    frozen["prs"].append({"pr": 3, "head_sha": head3})
+    (run / "frozen-pr-set.json").write_text(json.dumps(frozen))
+    before = git(clone, "count-objects", "-v")
+    assert run_audit.group_conflicts(run, clone, lanes) == {"merged:1+2+3": [[2, 3]]}
+    assert git(clone, "count-objects", "-v") == before
+    # A group that merges is not listed.
+    pair = [{**lane, "stack_group": [1, 2]} for lane in lanes[:1]]
+    assert run_audit.group_conflicts(run, clone, pair) == {}
+
+
+def test_warm_runs_the_stack_tree_once_and_skips_a_conflicted_one(
+    audit: dict, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_audit = _load("run_audit", "_l9_run_audit_warm", SCRIPTS / "run_audit.py")
+    shared = {"ref": "merged:1+2", "argv": BUMP, "warm": True}
+    trees = {
+        "1": [shared, {"ref": "merged:1+2+7", "argv": BUMP, "warm": False, "merge_conflict": {}}],
+        "2": [dict(shared)],
+    }
+    run_audit.warm(audit["run"], audit["clone"], trees)
+    out = capsys.readouterr().out
+    assert audit["count"]() == 1
+    assert "warm merged:1+2: PASS" in out
+    assert "warm merged:1+2+7: not run (does not merge cleanly" in out
+
+
+def test_the_profile_default_is_quick() -> None:
+    run_audit = _load("run_audit", "_l9_run_audit_profile", SCRIPTS / "run_audit.py")
+    base = ["prepare", "--repo", "o/n", "--clone", "c", "--run-dir", "r"]
+    parser = run_audit.build_parser()
+    assert parser.parse_args(base).profile == "quick"
+    assert parser.parse_args([*base, "--profile", "deep"]).profile == "deep"
 
 
 def test_verification_plan_assigns_each_finding_to_the_partner_lane(tmp_path: Path) -> None:
