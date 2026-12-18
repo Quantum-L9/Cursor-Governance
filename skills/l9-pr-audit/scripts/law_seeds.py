@@ -116,7 +116,7 @@ def seeds_for(pr: int, snapshot: dict[str, Any], law_texts: dict[str, str]) -> d
     paths = [f["path"] for f in snapshot.get("files", [])]
     path_keys = _path_keys(paths)
     diff_text = "\n".join(changed_lines(snapshot))
-    matched: list[tuple[int, dict[str, Any]]] = []
+    matched: list[tuple[int, str, int, dict[str, Any]]] = []
     for source, text in sorted(law_texts.items()):
         for first, last, line in rules(text):
             if not normative(line):
@@ -133,6 +133,8 @@ def seeds_for(pr: int, snapshot: dict[str, Any], law_texts: dict[str, str]) -> d
             matched.append(
                 (
                     rank,
+                    source,
+                    first,
                     {
                         "seed_id": oid("LAW", pr, locator, line),
                         "source": locator,
@@ -142,8 +144,9 @@ def seeds_for(pr: int, snapshot: dict[str, Any], law_texts: dict[str, str]) -> d
                     },
                 )
             )
-    matched.sort(key=lambda r: (r[0], r[1]["source"]))
-    seeds = [s for _, s in matched[:MAX_SEEDS]]
+    # Path matches first, then document order: line 272 before line 1551, not as text.
+    matched.sort(key=lambda r: r[:3])
+    seeds = [r[3] for r in matched[:MAX_SEEDS]]
     return {"seeds": seeds, "matched_total": len(matched), "truncated": len(matched) > MAX_SEEDS}
 
 

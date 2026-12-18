@@ -1075,6 +1075,17 @@ def check_dependency_delta_ids_unique() -> None:
     assert deps[0]["dependency_delta_id"] == single[0]["dependency_delta_id"]
 
 
+def check_law_seed_order() -> None:
+    """Seeds keep document order: a rule on line 9 precedes one on line 10, which text sorting
+    reverses ("AGENTS.md:10" < "AGENTS.md:9"); the 40-seed cap keeps the first ones."""
+    import law_seeds  # noqa: PLC0415
+
+    law = "\n".join(["intro"] * 7) + "\n\n- `src/app.py` must stay pure.\n- `src/app.py` must log.\n"
+    snap = {"files": [{"path": "src/app.py", "patch": "+x = 1"}]}
+    sources = [s["source"] for s in law_seeds.seeds_for(1, snap, {"AGENTS.md": law})["seeds"]]
+    assert sources == ["AGENTS.md:9", "AGENTS.md:10"], sources
+
+
 def check_law_conformance_seeds() -> None:
     """A PR adds an `if:` skip to a repository whose AGENTS.md forbids it.
 
@@ -3069,6 +3080,7 @@ def main() -> int:
     check_dependency_delta_ids_unique()
     check_finalize_without_receipt(script_root)
     check_law_conformance_seeds()
+    check_law_seed_order()
 
     bab.CANONICAL_BUNDLE_ROOT = None
     canonical_td.cleanup()
