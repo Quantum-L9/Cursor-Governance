@@ -31,21 +31,18 @@ from select_pr_pytest_paths import tests_naming_path as naming_path  # noqa: E40
 WORKFLOW = ROOT / ".github" / "workflows" / "l9-lint-test.yml"
 RULE_48 = ROOT / "rules" / "48-make-pr-remediation.mdc"
 SURFACE = ROOT / "ops" / "autonomy" / "surface_profile.yaml"
-REMEDIATOR_SKILL = ROOT / "skills" / "l9-pr-remediation" / "SKILL.md"
+# Since pack 6.0.0 SKILL.md is a bootloader; the remediator's publish verbs live in
+# the Converge laws reference its runtime manifest loads.
+REMEDIATOR_PUBLISH = ROOT / "skills" / "l9-pr-remediation" / "references" / "converge-laws.md"
 
 
-STACKED = "github.event.pull_request.base.ref != github.event.repository.default_branch"
-BOUNDED_IF = (
-    "github.event_name != 'merge_group' && (github.event_name == 'push'"
-    f" || (github.event_name == 'pull_request' && {STACKED}))"
-)
+# MB-12 (MC-A324, answered MC-A371): every pull request runs the bounded selection here,
+# whatever its base, because Core's scope fail-safe can run a narrower changed-file
+# `make test` on a default-branch PR. merge_group stays Core's alone (CI-DEDUP-CG).
+BOUNDED_IF = "github.event_name == 'push' || github.event_name == 'pull_request'"
 FULL_IF = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
-# CI-DEDUP-CG: on pull_request and merge_group Core's required "Analyze (central
-# Core)" owns `make test-fast`; Test Suite runs the stdlib contract check there.
 PR_IF = "github.event_name == 'pull_request' || github.event_name == 'merge_group'"
-NOT_PR_IF = (
-    f"github.event_name != 'merge_group' && (github.event_name != 'pull_request' || {STACKED})"
-)
+NOT_PR_IF = "github.event_name != 'merge_group'"
 
 
 def _test_suite_steps() -> dict[str, dict]:
@@ -59,13 +56,12 @@ def _test_suite_steps() -> dict[str, dict]:
 
 def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     """Issue #1162: Core's required expense judge reads every pull_request,
-    merge_group and push step. Push, and a pull request whose base is not the
-    default branch (a stacked PR: Core's ruleset does not run there), run `make
-    test-fast` (a literal, BOUNDED selection); a default-branch pull_request and
-    merge_group run no pytest, because Core's required check owns test-fast there
-    (CI-DEDUP-CG); the runtime-selected
-    registry suite runs only on schedule and workflow_dispatch, so the whole
-    suite still runs nightly."""
+    merge_group and push step. Push and every pull request run `make test-fast` (a
+    literal, BOUNDED selection), whatever the base (MB-12: Core's scope fail-safe can
+    run a narrower changed-file `make test` on a default-branch PR); merge_group runs
+    no pytest here, because Core's required check owns test-fast there (CI-DEDUP-CG);
+    the runtime-selected registry suite runs only on schedule and workflow_dispatch,
+    so the whole suite still runs nightly."""
     import yaml
 
     text = WORKFLOW.read_text(encoding="utf-8")
@@ -152,15 +148,15 @@ def test_runner_help_names_local_and_pull_request() -> None:
 def test_standing_remediate_zero_string_gone_from_live_surfaces() -> None:
     """Ceremony publish stays ``PR_REMEDIATE=0 make pr``.
 
-    Rule 48 and surface_profile.yaml teach that ceremony. Remediator
-    SKILL.md verifies with ``make precommit-repo``. An in-scope fix
-    publishes with ``git push``. A fix that touches a file outside the
-    PR publishes a stacked child with ``PR_STACK=auto PR_REMEDIATE=0 make pr``
-    (ADR-0052).
+    Rule 48 and surface_profile.yaml teach that ceremony. The remediator's
+    Converge laws (references/converge-laws.md) verify with
+    ``make precommit-repo``. An in-scope fix publishes with ``git push``. A fix
+    that touches a file outside the PR publishes a stacked child with
+    ``PR_STACK=auto PR_REMEDIATE=0 make pr`` (ADR-0052).
     """
     assert "PR_REMEDIATE=0 make pr" in RULE_48.read_text(encoding="utf-8")
     assert "PR_REMEDIATE=0 make pr" in SURFACE.read_text(encoding="utf-8")
-    skill = REMEDIATOR_SKILL.read_text(encoding="utf-8")
+    skill = REMEDIATOR_PUBLISH.read_text(encoding="utf-8")
     assert "make precommit-repo" in skill
     assert "git push" in skill
     assert "PR_STACK=auto PR_REMEDIATE=0 make pr" in skill
@@ -246,6 +242,11 @@ def test_markdown_only_file_list_is_empty_mapped_set() -> None:
 def test_profile_ci_and_full_suite_override_are_refused_on_pull_request(monkeypatch) -> None:
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.delenv("L9_CI_FULL_SUITE", raising=False)
+    # Core's escalated `make test` exports L9_CORE_TEST_SCOPE=full, and with it
+    # `--profile ci` is allowed on a pull_request (#2202): left set, this call
+    # would start the whole suite inside this test. The allowed case is covered
+    # by tests/ops/scripts/test_run_pytest_suites_profile.py.
+    monkeypatch.delenv("L9_CORE_TEST_SCOPE", raising=False)
     assert suite_runner.main(["--profile", "ci"]) == 2
     monkeypatch.setenv("L9_CI_FULL_SUITE", "1")
     assert suite_runner.main(["--profile", "local"]) == 2
@@ -254,6 +255,7 @@ def test_profile_ci_and_full_suite_override_are_refused_on_pull_request(monkeypa
 def test_empty_pull_request_scope_exits_nonzero(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.delenv("L9_CI_FULL_SUITE", raising=False)
+    monkeypatch.delenv("L9_CORE_TEST_SCOPE", raising=False)
     changed = tmp_path / "changed.txt"
     changed.write_text("", encoding="utf-8")
     assert suite_runner.main(["--profile", "local", "--changed-file", str(changed)]) == 2
@@ -334,10 +336,13 @@ def test_suite_env_strips_inherited_ceremony_knobs(monkeypatch) -> None:
 # Core's required "Analyze (central Core)" runs only where org ruleset 21895545
 # applies: pull requests into the default branch (and their merge group). A
 # pull request into another base (2 of this repository's last 100 target
-# `agent/lm-7/cg-codex-gemini`) gets no Core run. Ruling A+C: Test Suite keeps
-# `make test-fast` only when the base is not the default branch, so every head
-# runs the bounded selection exactly once on every base: Core on the default
-# base and its merge group, Test Suite everywhere else.
+# `agent/lm-7/cg-codex-gemini`) gets no Core run. Ruling A+C kept `make test-fast`
+# in Test Suite only when the base is not the default branch. MB-12 (MC-A324,
+# answered MC-A371) amends condition 4: Core's scope fail-safe can replace the
+# bounded selection with a narrower changed-file `make test` on a default-branch
+# PR (#2128: 1519 collected against 15918), so Test Suite runs test-fast on every
+# pull request until Core runs the real bounded selection, accepting the partial
+# duplication; merge_group stays Core's alone.
 
 _TOKEN = re.compile(r"\s*(?:(?P<s>'[^']*')|(?P<op>==|!=|&&|\|\||\(|\))|(?P<ctx>[A-Za-z_][\w.\-]*))")
 
@@ -421,9 +426,17 @@ def test_test_suite_runs_test_fast_on_a_pull_request_into_a_non_default_base() -
         assert _bounded_step_runs("pull_request", base), base
 
 
-def test_test_fast_runs_exactly_once_per_head_on_every_base() -> None:
-    """Ruling A+C condition 4: Core alone on the default base, Test Suite elsewhere."""
-    assert not _bounded_step_runs("pull_request", "main")
-    assert not _bounded_step_runs("merge_group", "main")
+def test_test_fast_runs_on_every_pull_request_whatever_its_base() -> None:
+    """MB-12 (amends ruling A+C condition 4): a default-branch PR runs test-fast here too.
+
+    #2128 went green on a stale assertion: Test Suite skipped test-fast on its main
+    base and Core's scope fail-safe ran a changed-file `make test` (1519 tests against
+    test-fast's 15918). merge_group stays Core's alone.
+    """
+    assert _bounded_step_runs("pull_request", "main")
     assert _bounded_step_runs("pull_request", "agent/lm-7/cg-codex-gemini")
     assert _bounded_step_runs("push", "")
+    assert not _bounded_step_runs("merge_group", "main")
+    install = _test_suite_steps()["Install test tools"]
+    assert _evaluate(str(install["if"]), _context("pull_request", "main"))
+    assert not _evaluate(str(install["if"]), _context("merge_group", "main"))

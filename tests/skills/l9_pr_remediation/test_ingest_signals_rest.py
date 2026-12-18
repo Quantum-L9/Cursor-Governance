@@ -527,3 +527,155 @@ def test_graphql_surface_still_uses_graphql(graphql: None, monkeypatch: pytest.M
     monkeypatch.setattr(ingest_signals, "_run_gh", fake_run_gh)
     ingest_signals._paginate_threads("o", "r", 612)
     assert called and "graphql" in called[0]
+
+
+# ---- audit findings: an l9-pr-audit thread body is parsed into `audit_finding`
+
+AUDIT_HEAD = "a" * 40
+OTHER_HEAD = "b" * 40
+_ft = ingest_signals._finding_threads
+
+
+def _audit_body(*, head: str = AUDIT_HEAD, blocking: bool = True, recurrence: int = 0) -> str:
+    """A body as the audit posts it: rendered by `finding_threads.render`, never hand-written."""
+    finding = {
+        "finding_id": "F-2206-1",
+        "finding_class": "CORRECTNESS",
+        "severity": "High",
+        "confidence": "Confirmed",
+        "merge_blocking": blocking,
+        "impact": "the board reads a stale head",
+        "expected_behavior": "the board refuses a moved head\n\nand says which head it saw",
+        "observed_behavior": "the board merges at the old head",
+        "behavioral_closure_condition": "the head is re-read before merge",
+        "closing_validation": [
+            {"property": "closure", "command_or_check": "pytest tests/a.py -q"},
+            {"property": "regression", "command_or_check": "pytest tests/b.py::test_c -q"},
+        ],
+    }
+    evidence = [{"locator": "src/a.py:11", "fact_proven": "reads head once"}]
+    return _ft.render(
+        finding,
+        _ft.p_rating(finding),
+        "o/r",
+        head,
+        "audit.2206",
+        evidence,
+        _ft.Anchor("src/a.py", 11, None),
+        recurrence=recurrence,
+    )
+
+
+def _audit_node(body: str, comment_id: int = 71) -> dict[str, Any]:
+    node = _rest_node(comment_id)
+    node["comments"]["nodes"][0]["body"] = body
+    return node
+
+
+def test_ingest_uses_the_audit_skills_marker_not_a_copy() -> None:
+    assert ingest_signals.AUDIT_MARKER is _ft.MARKER
+    assert Path(_ft.__file__) == REPO / "skills" / "l9-pr-audit" / "scripts" / "finding_threads.py"
+
+
+def test_thread_with_an_audit_marker_gains_audit_finding() -> None:
+    built = ingest_signals._from_thread(_audit_node(_audit_body()), 1)
+    assert built is not None
+    assert ingest_signals._bind_audit_head(built, AUDIT_HEAD)["audit_finding"] == {
+        "id": "F-2206-1",
+        "p": "P0",
+        "head": AUDIT_HEAD,
+        "audit": "audit.2206",
+        "recurrence": 0,
+        "blocking": True,
+        "expected": "the board refuses a moved head\n\nand says which head it saw",
+        "observed": "the board merges at the old head",
+        "fix_when": "the head is re-read before merge",
+        "proves_the_fix": ["pytest tests/a.py -q", "pytest tests/b.py::test_c -q"],
+        "stale_head": False,
+    }
+    assert built["raw"] == _audit_body()
+
+
+def test_inline_comment_with_an_audit_marker_gains_audit_finding() -> None:
+    item = {
+        "id": 72,
+        "user": {"login": "bot"},
+        "path": "src/a.py",
+        "line": 11,
+        "body": _audit_body(blocking=False, recurrence=2),
+    }
+    built = ingest_signals._bind_audit_head(ingest_signals._from_inline(item, 1), AUDIT_HEAD)
+    found = built["audit_finding"]
+    assert found["id"] == "F-2206-1"
+    assert found["p"] == "P1"
+    assert found["blocking"] is False
+    assert found["recurrence"] == 2
+    assert found["stale_head"] is False
+
+
+def test_audit_finding_for_another_head_is_stale() -> None:
+    body = _audit_body(head=OTHER_HEAD)
+    built = ingest_signals._from_thread(_audit_node(body), 1)
+    assert built is not None
+    ingest_signals._bind_audit_head(built, AUDIT_HEAD)
+    assert built["audit_finding"]["head"] == OTHER_HEAD
+    assert built["audit_finding"]["stale_head"] is True
+
+
+def test_an_abbreviated_marker_head_matches_the_pr_head_by_prefix() -> None:
+    body = _audit_body().replace(f"head={AUDIT_HEAD}", f"head={AUDIT_HEAD[:12]}")
+    for pr_head, stale in ((AUDIT_HEAD, False), (OTHER_HEAD, True)):
+        built = ingest_signals._from_thread(_audit_node(body), 1)
+        assert built is not None
+        ingest_signals._bind_audit_head(built, pr_head)
+        assert built["audit_finding"]["head"] == AUDIT_HEAD[:12]
+        assert built["audit_finding"]["stale_head"] is stale
+
+
+def test_audit_finding_with_no_known_pr_head_does_not_claim_freshness() -> None:
+    built = ingest_signals._from_thread(_audit_node(_audit_body()), 1)
+    assert built is not None
+    assert built["audit_finding"]["stale_head"] is None
+    assert ingest_signals._bind_audit_head(built, "")["audit_finding"]["stale_head"] is None
+
+
+def test_a_body_without_the_marker_yields_no_audit_finding() -> None:
+    unmarked = _audit_body().replace("<!-- l9-pr-audit:finding", "<!-- other:finding")
+    built = ingest_signals._from_thread(_audit_node(unmarked), 1)
+    assert built is not None
+    assert "audit_finding" not in ingest_signals._bind_audit_head(built, AUDIT_HEAD)
+    plain = ingest_signals._from_inline({"id": 73, "body": "### P0 · F-1 · merge-blocking"}, 1)
+    assert "audit_finding" not in plain
+
+
+def test_collect_carries_audit_finding_and_staleness_into_the_snapshot(
+    rest: None, tmp_path: Path
+) -> None:
+    fixtures = tmp_path / "fx"
+    fixtures.mkdir()
+    (fixtures / "pr.json").write_text(json.dumps({"head_sha": AUDIT_HEAD}), encoding="utf-8")
+    nodes = [
+        _audit_node(_audit_body(), 71),
+        _audit_node(_audit_body(head=OTHER_HEAD), 74),
+        _rest_node(75),
+    ]
+    (fixtures / "threads.json").write_text(json.dumps({"nodes": nodes}), encoding="utf-8")
+    # The REST comments route returns the same root comments; they must fold into the threads.
+    (fixtures / "comments.json").write_text(
+        json.dumps([n["comments"]["nodes"][0] for n in nodes]), encoding="utf-8"
+    )
+    snap = ingest_signals.collect(
+        owner="o",
+        repo="r",
+        pr=612,
+        required_checks=set(),
+        fixture_dir=fixtures,
+        cwd=tmp_path,
+        scanners={},
+    )
+    by_comment = {item["comment_id"]: item for item in snap["findings"]}
+    assert sorted(by_comment) == [71, 74, 75]
+    assert by_comment[71]["audit_finding"]["stale_head"] is False
+    assert by_comment[74]["audit_finding"]["stale_head"] is True
+    assert "audit_finding" not in by_comment[75]
+    assert snap["completeness"]["unresolved_threads_captured"] is True

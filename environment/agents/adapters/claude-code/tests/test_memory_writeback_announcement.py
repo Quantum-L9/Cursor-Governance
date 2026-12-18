@@ -197,9 +197,11 @@ class PostPublishHandoffTest(unittest.TestCase):
         text = out.getvalue().strip()
         return (json.loads(text) if text else None), receipt
 
-    # -- MEM-G12: automatic publish-path writes default off (MEM3, MEM16) -----
-    def test_post_publish_close_is_off_by_default_and_makes_no_memory_call(self) -> None:
-        for value in ("", "0", "true", "yes"):
+    # -- MEMORY_ON_V1 (M-DIR-CG-26): publish-path writes are on unless the switch is 0 --
+    def test_post_publish_close_is_off_with_an_explicit_zero_and_makes_no_memory_call(
+        self,
+    ) -> None:
+        for value in ("0", " 0 "):
             with self.subTest(switch=value):
                 self.closes.clear()
                 self.switch = value
@@ -225,7 +227,7 @@ class PostPublishHandoffTest(unittest.TestCase):
                     __import__("shutil").rmtree(ledger)
 
     def test_relay_queue_is_neither_drained_nor_deleted_while_off(self) -> None:
-        self.switch = ""
+        self.switch = "0"
         self._prefetch()
         self._publish()
         self._write_both()

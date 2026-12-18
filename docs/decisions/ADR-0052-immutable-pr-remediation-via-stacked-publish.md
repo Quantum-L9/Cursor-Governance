@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Superseded in part by ADR-0060 (2026-12-18): a remediation file outside the PR's footprint lands on the PR when no other open PR conflicts on it; only a real conflict routes to a stacked PR (CANONICAL_LAW §6.2.24).
 
 ## Date
 

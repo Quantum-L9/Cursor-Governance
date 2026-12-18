@@ -32,7 +32,7 @@ Make the audit directly consumable by remediation without forcing downstream red
 
 ## Changed-symbol ledger
 
-`changed_symbol_ledger` records every machine-enumerated semantic change plus any auditor-added semantic symbol. Machine rows preserve path/name/kind/change-type/detection method/confidence/source from the deterministic ledger. Every machine symbol has a `CHANGED_SYMBOL` audit obligation and at least one linked `CHANGED_SYMBOL` claim. Heuristic detection remains labeled `HEURISTIC`; file fallback remains `FILE_SCOPE`; only exact static evidence may claim exactness.
+`changed_symbol_ledger` records every machine-enumerated semantic change plus any auditor-added semantic symbol. Machine rows preserve path/name/kind/change-type/detection method/confidence/source from the deterministic ledger. The ledger is an index: each machine symbol carries its census `materiality`, starts `INDEX_ONLY`, and has no claim or obligation of its own (its file's `CHANGED_SURFACE` obligation covers it). Heuristic detection remains labeled `HEURISTIC`; file fallback remains `FILE_SCOPE`; only exact static evidence may claim exactness.
 
 ## Claim-validation matrix
 
@@ -66,13 +66,13 @@ This closes a model-variance gap: two auditors may reason differently, but neith
 
 ## Finding provenance and blocking basis
 
-Every finding records whether it was `PR_INTRODUCED`, `PR_EXPOSED`, `PRE_EXISTING`, or `UNKNOWN`, plus `origin_evidence_ids`. Any non-Unknown origin requires confirmed evidence that discriminates `finding_origin`. `merge_blocking` is never self-justifying: the paired `merge_blocking_basis` must identify blocking/non-blocking status, governing authority when blocking, rationale, and evidence. Blocking evidence must be confirmed and discriminate `merge_blocking_basis`. This prevents an auditor from turning severity rhetoric or unrelated baseline debt into arbitrary PR blockage. A `PRE_EXISTING` finding additionally requires confirmed `pre_existing_blocking_relevance` evidence before it may block merge, and remains non-mutation-eligible without separately authorized scope.
+Every finding records whether it was `PR_INTRODUCED`, `PR_EXPOSED`, `PRE_EXISTING`, or `UNKNOWN`, plus `origin_evidence_ids`. Any non-Unknown origin requires confirmed evidence that discriminates `finding_origin`. `merge_blocking` is never self-justifying: the paired `merge_blocking_basis` must identify blocking/non-blocking status, governing authority when blocking, rationale, and evidence. Blocking evidence must be confirmed and discriminate `merge_blocking_basis`. This prevents an auditor from turning severity rhetoric or unrelated baseline debt into arbitrary PR blockage. A `PRE_EXISTING` finding additionally requires confirmed `pre_existing_blocking_relevance` evidence before it may block merge, and remains non-mutation-eligible without separately authorized scope. A lane states that property in a record's `proves`; the lane schema refuses a blocking `PRE_EXISTING` finding without it.
 
 ## Recursive audit pass evidence
 
 `audit_passes` records the bounded recursive review sequence. Pass 1 is `DISCOVERY`; the final pass is `VERIFICATION`; intermediate `RECONCILIATION` passes exist only when a concrete evidence-backed objective remains. Each pass records evidence, findings, obligations, claims, and falsification probes re-observed, new-information count, measurable result, and next-pass objective.
 
-A `CONVERGED` audit requires final verification to re-observe every retained finding, every obligation, every material claim, and every falsification probe, discover zero new material information, and have no next-pass objective. It may not retain a material `UNKNOWN` claim or an unresolved applicable `INCONCLUSIVE` falsification probe. This is search-saturation evidence, not proof that the PR itself is defect-free.
+A `CONVERGED` audit requires final verification to re-observe every retained finding and decided row (lane evidence for surfaces, probes, requirements and domains; the census rebuilt byte-identically for the mechanical rows; an independent verdict on the exact head for every merge-blocking finding), with the verification-run receipt complete, since it records only the census and the verdicts and never claim, obligation or probe ids; discover zero new material information, and have no next-pass objective. It may not retain a material `UNKNOWN` claim or an unresolved applicable `INCONCLUSIVE` falsification probe. This is search-saturation evidence, not proof that the PR itself is defect-free.
 
 ## Target coverage
 
