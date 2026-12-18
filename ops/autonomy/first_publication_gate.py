@@ -1189,6 +1189,11 @@ def _rest_open_pr_files(root: Path, slug: str, branch: str) -> set[str] | None:
     number = pulls[0].get("number")
     if not isinstance(number, int):
         return None
+    return _rest_pr_files(root, slug, number)
+
+
+def _rest_pr_files(root: Path, slug: str, number: int) -> set[str] | None:
+    """Every file of PR ``number`` over REST, or None when any page cannot be read."""
     files: set[str] = set()
     for page in range(1, _PR_FILES_MAX_PAGES + 1):
         data = _rest_json(
@@ -1781,6 +1786,179 @@ def _spent_pr_decision(
     }
 
 
+# --------------------------------------------------------------------------
+# Conflict-free in-place remediation (CANONICAL_LAW §6.2.24, ADR-0060)
+#
+# ADR-0052 routed every out-of-footprint file to a stacked child PR to keep a fix
+# from colliding with newer open PRs. That reason holds only where another open PR
+# would actually conflict. A file no other open PR touches, or one every such PR
+# merges cleanly with, is admitted onto the PR being remediated. Anything the probe
+# cannot read admits nothing (E6): the push falls back to the ADR-0052 refusal.
+
+#: Open-PR listing pages read before the set counts as incomplete.
+_OPEN_PRS_MAX_PAGES = 10
+#: A fetch of another PR's head may move more objects than a metadata read.
+_FETCH_TIMEOUT_SECONDS = 120
+
+
+def _other_open_prs(root: Path, slug: str, branch: str) -> list[dict[str, Any]] | None:
+    """Every open PR of ``slug`` except ``branch``'s own, or None when unreadable."""
+    rows: list[dict[str, Any]] = []
+    for page in range(1, _OPEN_PRS_MAX_PAGES + 1):
+        data = _rest_json(
+            [f"repos/{slug}/pulls?state=open&per_page={_PR_FILES_PAGE_SIZE}&page={page}"],
+            cwd=root,
+        )
+        if not isinstance(data, list):
+            return None
+        for item in data:
+            if not isinstance(item, dict):
+                return None
+            head = item.get("head") if isinstance(item.get("head"), dict) else {}
+            number = item.get("number")
+            ref, sha = head.get("ref"), head.get("sha")
+            if not isinstance(number, int) or not ref or not sha:
+                return None
+            if ref == branch:
+                continue
+            rows.append({"number": number, "head": str(ref), "head_sha": str(sha)})
+        if len(data) < _PR_FILES_PAGE_SIZE:
+            return rows
+    return None
+
+
+def _fetch_pr_head(root: Path, remote: str, number: int, sha: str) -> bool:
+    """Bring PR ``number``'s head objects in without writing a ref; True when ``sha`` is
+    then present locally."""
+    if _git_out(root, "cat-file", "-e", f"{sha}^{{commit}}") is not None:
+        return True
+    if _transport_env_set():
+        return False
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            [
+                "git",
+                "-C",
+                str(root),
+                "-c",
+                f"remote.{remote}.uploadpack=git-upload-pack",
+                "-c",
+                "protocol.ext.allow=never",
+                "fetch",
+                "--quiet",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--upload-pack=git-upload-pack",
+                remote,
+                f"refs/pull/{number}/head",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=_FETCH_TIMEOUT_SECONDS,
+            check=False,
+            env=_transport_safe_env(),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode != 0:
+        return False
+    return _git_out(root, "cat-file", "-e", f"{sha}^{{commit}}") is not None
+
+
+def _merge_tree_conflicts(root: Path, ours: str, theirs: str) -> set[str] | None:
+    """Conflicted paths of ``git merge-tree --write-tree ours theirs``; None when the
+    probe cannot run (old git, unrelated histories, a missing object).
+
+    ``merge-tree`` exits 1 both for a conflicted merge and for an argument it cannot
+    resolve, so both objects are checked first and a conflict result must lead with
+    the tree id it wrote: anything else is a probe that did not run, never "clean"."""
+    for rev in (ours, theirs):
+        if _git_out(root, "cat-file", "-e", f"{rev}^{{commit}}") is None:
+            return None
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(root), "merge-tree", "--write-tree", "--name-only", ours, theirs],
+            capture_output=True,
+            text=True,
+            timeout=_FETCH_TIMEOUT_SECONDS,
+            check=False,
+            env=_history_env(),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode == 0:
+        return set()
+    lines = proc.stdout.splitlines()
+    if proc.returncode != 1 or not lines or not re.fullmatch(r"[0-9a-f]{40}", lines[0].strip()):
+        return None
+    conflicts: set[str] = set()
+    for line in lines[1:]:
+        line = line.strip()
+        # --name-only prints the tree id, then bare paths, then informational lines
+        # that carry spaces ("Auto-merging X", "CONFLICT (content): ...").
+        if not line or " " in line or re.fullmatch(r"[0-9a-f]{40}", line):
+            continue
+        conflicts.add(line)
+    return conflicts
+
+
+def _conflict_free_expansion(
+    root: Path | None,
+    branch: str | None,
+    remote: str | None,
+    expanded: list[str],
+    source: str | None = None,
+) -> tuple[list[str], list[str]]:
+    """The out-of-footprint files no other open PR would conflict on.
+
+    Returns ``(admitted, blockers)``. A file is admitted when every other open PR
+    touching it merges cleanly with the pushed revision under ``git merge-tree`` (a PR
+    stacked on this branch is judged the same way: the probe's merge base is this
+    branch, so a clean probe is exactly a clean propagation). Unreadable telemetry
+    admits nothing and names why in ``blockers``."""
+    if root is None or not expanded:
+        return [], []
+    try:
+        from l4_local import current_branch
+        from open_pr_probe import repo_slug
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.l4_local import current_branch
+        from ops.autonomy.open_pr_probe import repo_slug
+    remote_name = remote or "origin"
+    target = branch if branch and branch != "HEAD" else current_branch(root)
+    slug = repo_slug(root, remote_name)
+    tip = _git_out(root, "rev-parse", "--verify", "-q", f"{source or 'HEAD'}^{{commit}}")
+    if not target or target == "HEAD" or slug is None or not tip:
+        return [], ["the branch, repository or pushed revision could not be resolved"]
+    others = _other_open_prs(root, slug, target)
+    if others is None:
+        return [], ["the open pull requests could not be read"]
+    wanted = set(expanded)
+    touching: dict[str, list[int]] = {path: [] for path in expanded}
+    blockers: list[str] = []
+    blocked: set[str] = set()
+    for pr in others:
+        files = _rest_pr_files(root, slug, pr["number"])
+        if files is None:
+            return [], [f"the files of #{pr['number']} could not be read"]
+        shared = wanted & files
+        if not shared:
+            continue
+        for path in shared:
+            touching[path].append(pr["number"])
+        if not _fetch_pr_head(root, remote_name, pr["number"], pr["head_sha"]):
+            return [], [f"#{pr['number']}'s head could not be fetched for the merge probe"]
+        conflicts = _merge_tree_conflicts(root, tip, pr["head_sha"])
+        if conflicts is None:
+            return [], [f"the merge probe against #{pr['number']} could not run"]
+        clash = sorted(shared & conflicts)
+        if clash:
+            blocked.update(clash)
+            blockers.append(f"#{pr['number']} conflicts on {clash}")
+    admitted = [path for path in expanded if path not in blocked]
+    return admitted, blockers
+
+
 def open_pr_update_decision(
     root: Path | None,
     branch: str | None,
@@ -1854,16 +2032,26 @@ def open_pr_update_decision(
             ),
         }
     if expanded:
+        # CANONICAL_LAW §6.2.24 / ADR-0060: a remediation lands on the PR it fixes unless
+        # another open PR would really conflict on the file.
+        free, blockers = _conflict_free_expansion(root, branch, remote, expanded, source)
+        remaining = sorted(path for path in expanded if path not in free)
+        if not remaining:
+            return {
+                "allowed": True,
+                "kind": "conflict_free_expansion",
+                "expanded": sorted(expanded),
+            }
         return {
             "allowed": False,
             "kind": "scope_expansion",
-            "expanded": sorted(expanded),
+            "expanded": remaining,
+            "blockers": blockers,
             "reason": (
-                f"push touches files outside {shown!r}'s existing PR scope: "
-                f"{sorted(expanded)}. Touching files not created or modified by the "
-                "original PR must be published as a new stacked PR via "
-                "`PR_STACK=auto PR_REMEDIATE=0 make pr` to prevent conflicts with "
-                "newer open PRs (ADR-0052)."
+                f"push touches files outside {shown!r}'s existing PR scope that are not "
+                f"admitted in place: {remaining} ({'; '.join(blockers) or 'no probe ran'}). "
+                "A file another open PR would conflict on is published as a stacked PR via "
+                "`PR_STACK=auto PR_REMEDIATE=0 make pr` (CANONICAL_LAW §6.2.24, ADR-0060)."
             ),
         }
     return {"allowed": True, "kind": "in_footprint", "expanded": []}

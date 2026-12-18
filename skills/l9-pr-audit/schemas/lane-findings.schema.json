@@ -587,6 +587,54 @@
               },
               "ingress_reachability": {
                 "$ref": "#/$defs/probe"
+              },
+              "law_conformance": {
+                "$ref": "#/$defs/probe"
+              }
+            }
+          },
+          "law_rulings": {
+            "type": "array",
+            "description": "One ruling per seed law-seeds.json lists for this PR. finalize --check --lane refuses a seed left unruled, a ruling without a locator, and a VIOLATED ruling that names no finding of this PR.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["seed_id", "ruling", "locator"],
+              "properties": {
+                "seed_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ruling": {
+                  "enum": ["HOLDS", "VIOLATED"]
+                },
+                "locator": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "the diff line and rule line the ruling rests on, e.g. .github/workflows/ci.yml:41 against AGENTS.md:2402"
+                },
+                "finding_ids": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "if": {
+                "properties": {
+                  "ruling": {
+                    "const": "VIOLATED"
+                  }
+                }
+              },
+              "then": {
+                "required": ["finding_ids"],
+                "properties": {
+                  "finding_ids": {
+                    "minItems": 1
+                  }
+                }
               }
             }
           }

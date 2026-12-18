@@ -6,23 +6,23 @@ role: convergence_loop
 tags: [pr, convergence, loop, ci, local-verify, board]
 owner: igor_beylin
 status: active
-version: 3.7.0
-updated: 2026-08-30
+version: 3.8.0
+updated: 2026-12-18
 /L9_META -->
 
 # Convergence Loop
 
 ## Purpose
 
-After publishing the **single** planned commit (which has ALREADY passed `make precommit-repo`), continue the next independent PR **and** start MERGE_NOW for any PR already in `merge_now` once `hold_merge` is false. Independent non-overlapping remediations stay concurrent. **Own the subscribed PRs until they are merged through the one merge command or reported MERGE_PENDING (strict mode adds who may cause that merge: [merge-authority-strict.md](merge-authority-strict.md)). Poll remediating PRs.** The human is not watching. Do not stop with a reinvoke YNP because required checks are still running.
+After publishing the **single** planned commit (made by `publish_cycle.py`, verified and pushed by the `make pr` gate), continue the next independent PR **and** start MERGE_NOW for any PR already in `merge_now` once `hold_merge` is false. Independent non-overlapping remediations stay concurrent. **Own the subscribed PRs until they are merged through the one merge command or reported MERGE_PENDING (strict mode adds who may cause that merge: [merge-authority-strict.md](merge-authority-strict.md)). Poll remediating PRs.** The human is not watching. Do not stop with a reinvoke YNP because required checks are still running.
 
 A second cycle is **not** the normal path. It is only for signals that did not exist at census time. See [remediation-plan.md](remediation-plan.md).
 
 ## Key Principle: Local-First, Independently Confirmed
 
-`make precommit-repo` is the remediator local gate. Remote CI is an **independent** confirmation, not a discovery loop and not implied by local `Passed`. Pytest and conformance stay on CI. Scoped tests for a fix follow the order in [fix-engine.md](fix-engine.md) § Test Fixes: the finding's **Proves the fix** command first, then the scoped suite once with `-n auto`.
+The `make pr` gate is the remediator local gate. Remote CI is an **independent** confirmation, not a discovery loop and not implied by local `Passed`. Pytest and conformance stay on CI. Scoped tests for a fix follow the order in [fix-engine.md](fix-engine.md) § Test Fixes: the finding's **Proves the fix** command first, then the scoped suite once with `-n auto`.
 
-- Do not publish while local verify is `Failed` or `Unknown`.
+- `make pr` does not push while its gate is `Failed`; a repair joins the same commit (`publish_cycle.py --amend`).
 - If a later snapshot already shows a red required check that names a source file this PR owns, classify the delta (`CODEBASE` / `ENVIRONMENT` / `CI_PIPELINE`). That is not automatic protocol failure.
 - Document any local/remote delta as a finding for the next cycle.
 - Status vocabulary: `Passed` / `Failed` / `Skipped` / `Unknown` / `NotApplicable`. Do not claim remote `Passed` until `gh run view` (or equivalent) shows it on the exact head SHA.
@@ -33,8 +33,8 @@ A second cycle is **not** the normal path. It is only for signals that did not e
 ┌─────────────────────────────────────────────────────────┐
 │              REMEDIATION CYCLE                            │
 │                                                          │
-│  census → plan (GATE) → fix ALL → make precommit-repo    │
-│  commit (ONE) → make pr (stacked child PR)               │
+│  census → plan (GATE) → fix ALL → publish_cycle.py (ONE) │
+│  authorize-release → make pr (gate = local verify)       │
 │                                                          │
 └──────────────────────┬───────────────────────────────────┘
                        │
@@ -65,7 +65,7 @@ If CI is already red on a source file this PR owns:
 
 1. Fetch the failure logs: `gh run view {RUN_ID} --log-failed`
 2. Identify the **delta** — what's different between local ruff/hooks and CI.
-3. If fixable locally in **source** → fix, re-run `make precommit-repo`, commit, and publish. When every touched file is already in the PR diff, `git push` the PR branch; when the fix touches a file outside it, fix on a child branch and publish a stacked child PR via `PR_STACK=auto PR_REMEDIATE=0 make pr` (ADR-0052).
+3. If fixable locally in **source** → fix, then the next cycle's `publish_cycle.py`, `authorize-release` and the receipt's `make pr` (a file outside the PR routes to a stacked child PR, ADR-0052).
 4. If environment-only → classify `ENVIRONMENT` or `CI_PIPELINE` on the **edit** axis. Note it. **Do not** edit workflows to skip or weaken the failing job. That classification says you may not patch the file; it does not park the PR.
 5. If unfixable → defer with reason "CI environment delta" **and** declare it to the board: `pr_board.py --unfixable-check "{required check name}"`. Only then is that PR `leftover`. An undeclared pipeline note leaves the PR on the train. Required checks **in progress** are `board=wait`, not a finish — keep polling.
 
@@ -75,8 +75,8 @@ This PR is ready for the train when ALL conditions are true:
 
 | Condition | Check Method |
 |-----------|-------------|
-| Local verify Passed | `make precommit-repo` exited 0 for this candidate head, with command, exit code, candidate SHA, and test surface recorded as execution evidence |
-| Head SHA recorded | `git rev-parse HEAD` after push |
+| Local verify Passed | the `make pr` gate receipt (`.l9/pr/gate-receipt.json`, `l9.pr_gate_receipt.v2`) names this head (`gate_receipt.py --gate D`) |
+| Head SHA recorded | the live head (`pr_live.py check`) equals the cycle receipt's commit, or the gate's writer-rewrite commit on it (`gate_receipt.py --gate E`) |
 | No new unresolved review comments already present | Compare comment count/timestamps before and after push |
 | All review threads resolved | GraphQL `isResolved: false` count is 0 (any author) |
 | All code-review agent threads answered | Every `github-code-quality[bot]` / Copilot thread has a canonical reply ([code-review-agents.md](code-review-agents.md)) |
