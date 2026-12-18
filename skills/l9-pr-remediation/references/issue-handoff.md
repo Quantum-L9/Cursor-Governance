@@ -6,8 +6,8 @@ role: issue_handoff
 tags: [pr, issues, handoff, l9-issue-remediation, cursor-subagents, autonomy]
 owner: igor_beylin
 status: active
-version: 1.1.0
-updated: 2026-09-07
+version: 1.1.1
+updated: 2026-12-18
 /L9_META -->
 
 # Above-paygrade issue handoff
@@ -65,7 +65,7 @@ Dry-run omits `--create` and still writes the body. `gh issue create` is the hel
    `{owner}/{repo}`. It returns a result document like any lane. Continue the
    PR train immediately. Do not idle for that subagent.
 4. This skill still does **not** merge from the issue agent, and the issue
-   agent still does **not** `gh pr merge`. The issue pack may invoke this
+   agent still never runs `gh pr merge`. The issue pack may invoke this
    skill for PRs that issue run created. HUMAN, EXTERNAL, and CI_PIPELINE
    leftovers stay open and reported.
 
