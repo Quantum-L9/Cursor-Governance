@@ -2775,6 +2775,31 @@ def _ff_record_loop(words: list[str], loops: dict[str, list[list[str]]]) -> None
     loops[name] = [item.split() for item in items]
 
 
+#: Builtins that assign a name they are given as a word (`read g`, `unset g`, `printf -v g`).
+_FF_ASSIGNING_BUILTINS = (
+    "read|readarray|mapfile|getopts|unset|declare|typeset|local|export|readonly|printf|let"
+)
+
+
+def _ff_loop_reassigned(name: str, command: str) -> bool:
+    """Whether ``command`` assigns ``name`` anywhere other than its `for` header.
+
+    A loop body such as `do g=$(echo git); $g push …` (F-2219-3) is one segment that starts
+    with `do`, so _ff_record_assignments never sees its assignment. Any such assignment, in
+    any position (`do NAME=…`, `then NAME=…`, a newline-led body line, `NAME+=…`, an
+    indexed `NAME[i]=…`, `${NAME:=…}`, or a builtin such as `read NAME`), leaves the loop
+    variable unread instead of the stale literal. A false match only leaves it unread too,
+    which is the ruling the command had before loops were read.
+    """
+    word = re.escape(name)
+    patterns = (
+        rf"(?<![\w$./-]){word}(?:\[[^\]]*\])?\+?=",
+        rf"\$\{{{word}:?=",
+        rf"\b(?:{_FF_ASSIGNING_BUILTINS})\b[^;&|\n]*?(?<![\w$./-]){word}(?!\w)",
+    )
+    return any(re.search(pattern, command) for pattern in patterns)
+
+
 def _ff_record_assignments(
     segment: str,
     variables: dict[str, list[str]],
@@ -2935,7 +2960,10 @@ def _push_ancestry_detail(command: str, root: Path | None = None, *, _depth: int
     previous: str | None = None
     for segment, here in segments_with_directories(command, root, nested=False):
         prior, previous = previous, segment
-        if _ff_record_assignments(segment, variables, loops):
+        recorded = _ff_record_assignments(segment, variables, loops)
+        for name in [name for name in loops if _ff_loop_reassigned(name, command)]:
+            loops.pop(name)
+        if recorded:
             continue
         seg_words = segment_words(segment)
         if seg_words[:1] == ["alias"]:

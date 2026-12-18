@@ -224,6 +224,28 @@ def test_a_loop_variable_over_literal_words_is_read_as_those_words(
             f"g=ls; g=$(echo git); $g push {FF_FORCE} origin HEAD:diverged",
             id="literal-reassigned-by-a-substitution",
         ),
+        # F-2219-3: an assignment inside the loop body drops the loop binding.
+        pytest.param(
+            f"for g in ls; do g=$(echo git); $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="reassigned-by-do-in-the-body",
+        ),
+        pytest.param(
+            f"for g in ls\ndo\n  g=$(echo git)\n  $g push {FF_FORCE} origin HEAD:diverged\ndone",
+            id="reassigned-on-a-newline-led-body-line",
+        ),
+        pytest.param(
+            f"for g in ls; do if true; then g=$(echo git); fi; $g push {FF_FORCE} origin "
+            "HEAD:diverged; done",
+            id="reassigned-by-then",
+        ),
+        pytest.param(
+            f"for g in ls; do read g; $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="reassigned-by-read",
+        ),
+        pytest.param(
+            f"for g in ls; do g+=x; $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="appended-in-the-body",
+        ),
     ],
 )
 def test_a_loop_never_hides_a_push_or_an_unread_command_word(ff_repo: Path, command: str) -> None:

@@ -237,3 +237,67 @@ def test_an_unresolvable_path_is_judged_on_whole_components(
     assert gate.assignment_store_decision(named, "Write", None, env={}) is None
     refused = gate.assignment_store_decision(inside, "Write", None, env={})
     assert refused is not None and not refused.allow
+
+
+# --- a store reached by a chained or relative `cd`, with no path mention (F-2219-1) --------
+
+
+def _cto(home: Path) -> Path:
+    (home / ".l9" / "cto" / "hold-cache").mkdir(parents=True, exist_ok=True)
+    return home / ".l9" / "cto"
+
+
+@pytest.mark.parametrize("role", ROLES)
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd ~/.l9 && cd cto && rm -rf assignments",
+        "cd ~/.l9 && cd cto && rm -rf hold-cache",
+        "cd ~/.l9; cd cto; mv assignments elsewhere",
+        "cd ~/.l9 && cd cto && cd assignments && echo '{}' > forged.json",
+    ],
+)
+def test_a_store_reached_by_a_chained_cd_is_refused(
+    home: Path, work: Path, role: str | None, command: str
+) -> None:
+    _cto(home)
+    decision = gate.assignment_store_bash_decision(command, work, role, env={})
+    assert decision is not None and not decision.allow, command
+    ruling = _eval("Bash", {"command": command}, work, role)
+    # A CTO's own write-scope rule (#1610) may answer first; every role is refused.
+    assert not ruling.allow, ruling.reason
+    if role != "cto":
+        assert "protected CTO store" in ruling.reason, ruling.reason
+
+
+@pytest.mark.parametrize("role", ROLES)
+@pytest.mark.parametrize(
+    "command",
+    [
+        "rm -rf assignments",
+        "mv hold-cache x",
+        "cd assignments && echo '{}' > forged.json",
+        "ln -s /tmp/elsewhere assignments/link",
+    ],
+)
+def test_a_store_reached_relative_to_a_cwd_in_its_parent_is_refused(
+    home: Path, role: str | None, command: str
+) -> None:
+    cwd = _cto(home)
+    decision = gate.assignment_store_bash_decision(command, cwd, role, env={})
+    assert decision is not None and not decision.allow, command
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_a_write_from_a_cwd_inside_the_store_is_refused(home: Path, role: str | None) -> None:
+    decision = gate.assignment_store_bash_decision("echo '{}' > f.json", _store(home), role, env={})
+    assert decision is not None and not decision.allow
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_a_bare_store_name_outside_the_store_is_not_refused(
+    home: Path, work: Path, role: str | None
+) -> None:
+    """Resolution, not the word, refuses: `assignments` under the work tree is not a store."""
+    command = "mkdir -p assignments && echo x > assignments/notes.txt"
+    assert gate.assignment_store_bash_decision(command, work, role, env={}) is None

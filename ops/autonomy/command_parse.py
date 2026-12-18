@@ -1854,6 +1854,35 @@ def _literal_value(value: str) -> str | None:
     return value if _LITERAL_VALUE_RE.match(value) else None
 
 
+#: ``$(command -v TOOL)`` / ``$(type -P TOOL)`` / ``$(which TOOL)``, optionally in double
+#: quotes: a lookup of where TOOL lives. Its value runs TOOL itself.
+_COMMAND_LOOKUP_RE = re.compile(
+    r'^(?P<q>"?)\$\(\s*(?:command\s+-v|type\s+-P|which)\s+'
+    r"(?P<tool>[A-Za-z0-9_][A-Za-z0-9_.+-]*)\s*\)(?P=q)$"
+)
+#: An `alias` anywhere makes `command -v` print a definition rather than a path.
+_ALIAS_WORD_RE = re.compile(r"(?<![\w-])alias(?![\w-])")
+
+
+def _command_lookup(value: str) -> str | None:
+    """TOOL when ``value`` is a lookup of a literal command name, else None.
+
+    ``P=$(command -v python3); $P x.py`` runs ``python3 x.py``, so a gate classifies it
+    as that command. A substitution of any other shape stays unread (F-2219-2).
+    """
+    match = _COMMAND_LOOKUP_RE.match(value)
+    return match.group("tool") if match else None
+
+
+def _assigned_value(value: str, state: _VariableState) -> str | None:
+    """What an assignment of ``value`` provably holds for the gates: a plain literal, or the
+    tool a command lookup names (when the command defines no alias)."""
+    literal = _literal_value(value)
+    if literal is None and state.lookups:
+        literal = _command_lookup(value)
+    return literal
+
+
 def _shell_words(text: str) -> list[str]:
     """Raw words of a segment: split on whitespace outside quotes, ``$( )`` and backticks.
 
@@ -1908,6 +1937,8 @@ class _VariableState:
         self.conditional: dict[str, str] = {}
         #: Assigned by this command, not provably literal now.
         self.dirty: set[str] = set()
+        #: Whether a `$(command -v TOOL)` value may be read as TOOL (_command_lookup).
+        self.lookups = True
 
     def lookup(self, name: str) -> str | None:
         if name in self.conditional:
@@ -2039,14 +2070,16 @@ class _SegmentRewriter:
         if not (chained or self.state.tracked(name)):
             self.out.append(text[index : match.end()])
             return match.end()
+        # Braced in every form (F-2219-2): a name this command assigned a value the gate
+        # cannot read is a word assembled at run time, so in the command position it fails
+        # closed (`_built_at_run_time` rules `${…}`). Only a `$NAME` the command never
+        # assigns is a plain variable outside the ruled set. A `$(command -v TOOL)` lookup
+        # is resolved to TOOL instead (_command_lookup), so `P=$(command -v python3); $P x`
+        # is classified as `python3 x`, not refused.
+        self.out.append("${" + UNRESOLVED_VARIABLE_PREFIX + name)
         if braced:
-            self.out.append("${" + UNRESOLVED_VARIABLE_PREFIX + name)
             return match.end()
-        # An unbraced use keeps its unbraced form. Renaming `$P` to a braced marker made a
-        # plain variable in the command position read as a word assembled at run time
-        # (`_built_at_run_time` rules `${…}`, not `$NAME`). The name ends where the
-        # original did, so the text after it is never drawn into the marker.
-        self.out.append("$" + UNRESOLVED_VARIABLE_PREFIX + name)
+        self.out.append("}")
         return match.end()
 
     def _close_word(self) -> None:
@@ -2083,7 +2116,7 @@ def _apply_segment(
     rest = words[index:]
     if not rest:
         for name, value in assignments:
-            literal = _literal_value(value)
+            literal = _assigned_value(value, state)
             if literal is None or not persists:
                 state.set_dirty(name)
             else:
@@ -2104,7 +2137,7 @@ def _apply_segment(
         for word in rest[1:]:
             if ENV_ASSIGN_RE.match(word):
                 name, _, value = word.partition("=")
-                literal = _literal_value(value)
+                literal = _assigned_value(value, state)
                 if literal is None:
                     state.set_dirty(name)
                 else:
@@ -2158,6 +2191,7 @@ def resolve_literal_variables(command: str) -> str:
         segments.append((record, words))
 
     state = _VariableState()
+    state.lookups = _ALIAS_WORD_RE.search(command) is None
     pieces: list[str] = []
     cursor = 0
     previous_op = ";"

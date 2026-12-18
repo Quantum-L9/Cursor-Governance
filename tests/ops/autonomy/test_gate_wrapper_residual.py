@@ -5,6 +5,9 @@ Builder tests. The auditor adds failing tests for further class-B members to thi
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -74,32 +77,74 @@ def test_a_substitution_body_in_an_argument_is_still_read() -> None:
     assert gate.command_runs_unscoped_pytest("echo $(make test)")
 
 
-# --- a plain `$NAME` command word the command itself assigned (unbraced marker) -------------
+# --- a command word the command itself assigned (F-2219-2, F-2219-5) -------------------------
+#
+# The hook main resolves the command's own assignments (resolve_pwd_workspace ->
+# resolve_literal_variables) before it evaluates, so these tests drive the hook main with the
+# event payload, not evaluate() alone: that is where the verdict changes.
+
+GATE_SCRIPT = ROOT / "ops" / "autonomy" / "local_execution_gate.py"
+
+
+def _hook_denies(command: str, tmp_path: Path) -> str | None:
+    """The hook main's deny reason for ``command`` run in a fresh git repository, else None."""
+    home, repo = tmp_path / "home", tmp_path / "repo"
+    home.mkdir(exist_ok=True)
+    if not repo.exists():
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("L9_", "GIT_", "CLAUDE_", "CURSOR_"))
+    }
+    env.update({"HOME": str(home), "L9_L4_LOCAL_AUTONOMY": "1"})
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
+    proc = subprocess.run(
+        [sys.executable, str(GATE_SCRIPT), "claude"],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        cwd=repo,
+        env=env,
+        timeout=120,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    if not proc.stdout.strip():
+        return None
+    output = json.loads(proc.stdout.strip().splitlines()[-1]).get("hookSpecificOutput", {})
+    if output.get("permissionDecision") != "deny":
+        return None
+    return str(output.get("permissionDecisionReason") or "deny")
 
 
 @pytest.mark.parametrize(
     "command",
     [
-        'P=/a/py; B=/a/s.py; "$P" "$B" --repo x',
-        "P=/a/py; B=/a/s.py; $P $B --repo x",
         'P=$(command -v python3); B=/a/s.py; "$P" "$B" --repo x',
         "P=$(command -v python3); B=/a/s.py; $P $B --repo x",
-        'P=/a/py; P=$OTHER; B=/a/s.py; "$P" "$B" --repo x',
+        'P="$(type -P python3)"; B=/a/s.py; $P $B --repo x',
+        'P=/a/py; B=/a/s.py; "$P" "$B" --repo x',
+        "P=/a/py; B=/a/s.py; $P $B --repo x",
     ],
 )
-def test_a_plain_variable_command_word_the_command_assigned_stays_allowed(
+def test_a_command_word_assigned_a_literal_or_a_command_lookup_is_allowed(
     command: str, tmp_path: Path
 ) -> None:
-    """Clean or dirty, an unbraced `$P` is a plain variable: outside the ruled set, exactly
-    like a `$P` the command never assigned."""
-    assert not gate.command_runs_unscoped_pytest(command), command
-    assert not gate.command_is_remote_mutation(command), command
-    assert gate.evaluate("Bash", {"command": command}, root=tmp_path) is None, command
+    """`P=$(command -v python3); $P x` runs `python3 x` and is classified as that command.
+    On the base the lookup forms read as a word assembled at run time and were refused."""
+    assert _hook_denies(command, tmp_path) is None, command
 
 
 @pytest.mark.parametrize(
     "command",
     [
+        "G=$(command -v gh); $G pr merge 1 --admin",
+        "G=$(echo gh); $G pr merge 1 --admin",
+        "G=$(echo git); $G clean -fdx",
+        "alias gh=ls; G=$(command -v gh); $G pr merge 1 --admin",
+        'P=/a/py; P=$OTHER; B=/a/s.py; "$P" "$B" --repo x',
+        "CMD=$(echo make); $CMD test",
         "CMD=$(echo make); ${CMD} test",
         'CMD=$(echo make); "${CMD}" test',
         "CMD=make; CMD=$OTHER; ${CMD} test",
@@ -107,9 +152,8 @@ def test_a_plain_variable_command_word_the_command_assigned_stays_allowed(
         "CMD=$(echo make); `echo $CMD` test",
     ],
 )
-def test_a_braced_or_substituted_command_word_the_command_assigned_fails_closed(
-    command: str, tmp_path: Path
-) -> None:
-    assert gate.command_runs_unscoped_pytest(command), command
-    reason = gate.evaluate("Bash", {"command": command}, root=tmp_path)
-    assert reason and reason.startswith("GATE_WRAPPER_UNPARSEABLE"), reason
+def test_a_command_word_assigned_an_unread_value_fails_closed(command: str, tmp_path: Path) -> None:
+    """A command word whose variable the command assigned a value the gate cannot read
+    (any substitution but a command lookup, or a non-literal) is refused, never treated
+    as an unassigned plain `$NAME`; a lookup is classified as the tool it names."""
+    assert _hook_denies(command, tmp_path), command
