@@ -29,9 +29,31 @@
     "conclusion",
     "evidence_binding"
   ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema": {
+            "const": "l9.pr-audit.swarm-audit/v3"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "probes": {
+            "required": ["law_conformance"]
+          },
+          "inputs": {
+            "required": ["law"]
+          }
+        }
+      }
+    }
+  ],
   "properties": {
     "schema": {
-      "const": "l9.pr-audit.swarm-audit/v2"
+      "description": "v3 adds law_conformance. v2 bundles predate it and still verify, because a published verdict may cite one (ops/autonomy/audit_verdict.py).",
+      "enum": ["l9.pr-audit.swarm-audit/v2", "l9.pr-audit.swarm-audit/v3"]
     },
     "profile": {
       "const": "swarm-auditor"
@@ -95,6 +117,20 @@
           "items": {
             "$ref": "#/$defs/file"
           }
+        },
+        "law": {
+          "description": "The --law-file files read from --head-tree; null when none was named (v3 only).",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/law_input"
+              }
+            }
+          ]
         },
         "judgment": {
           "description": "The auditor's judgment ($defs/judgment_input), bound by swarm_audit.py conclude; null before conclude.",
@@ -183,6 +219,9 @@
         },
         "ingress_reachability": {
           "$ref": "#/$defs/probe"
+        },
+        "law_conformance": {
+          "$ref": "#/$defs/probe"
         }
       }
     },
@@ -224,7 +263,8 @@
           "base_discrimination",
           "merged_tree",
           "ci_causality",
-          "ingress_reachability"
+          "ingress_reachability",
+          "law_conformance"
         ]
       },
       "uniqueItems": true
@@ -395,7 +435,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^(bind:F-AUD-DCB|(probe|composition|mutation):[^\\s]+)$"
+            "pattern": "^(bind:F-AUD-DCB|(probe|composition|mutation|law):[^\\s]+)$"
           },
           "uniqueItems": true
         }
@@ -445,7 +485,7 @@
   "$defs": {
     "item": {
       "type": "string",
-      "pattern": "^(probe|composition|mutation):[^\\s]+$"
+      "pattern": "^(probe|composition|mutation|law):[^\\s]+$"
     },
     "item_list": {
       "type": "array",
@@ -588,6 +628,35 @@
       "type": "integer",
       "minimum": 0
     },
+    "law_input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^inputs/law/.+$"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "unreadable": {
+          "const": true
+        }
+      },
+      "oneOf": [
+        {
+          "required": ["path", "sha256"]
+        },
+        {
+          "required": ["unreadable"]
+        }
+      ]
+    },
     "file": {
       "type": "object",
       "additionalProperties": false,
@@ -626,6 +695,40 @@
           "items": {
             "type": "string",
             "minLength": 1
+          }
+        },
+        "law_seeds": {
+          "description": "law_conformance only: the head's normative rules that name the diff (scripts/law_seeds.py); each is owed as law:<seed_id>.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["seed_id", "source", "rule", "matched_on", "match_kind"],
+            "properties": {
+              "seed_id": {
+                "type": "string",
+                "pattern": "^LAW-[0-9a-f]{12}$"
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rule": {
+                "type": "string",
+                "minLength": 1
+              },
+              "matched_on": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "match_kind": {
+                "enum": ["PATH", "CODE_SPAN"]
+              }
+            }
           }
         },
         "required_heads": {

@@ -49,6 +49,19 @@ the live head and the status the run would have; `--run` rechecks the live
 head and binds the merge to the SHA. Exit 3 is MERGE_PENDING: the tool did
 not merge and its last line says why.
 
+`--json` read without `--head-sha` under a disabled merge-authority switch reports
+`UNBOUND` (bind a head), never a human step. On a queue-protected base its
+`merge_queue` block names the queue's method, `effective_method` is what will
+merge, and `argv` is the enqueue; the direct merge commands are under
+`direct_argv`, unused. `hidden_stack: true` marks a PR contained in another open
+PR on the same base: that PR merges after this one. `--queue` prints each PR's
+state changes and a heartbeat (`L9_STACK_SAFE_MERGE_HEARTBEAT_SECONDS`, default
+300) to stderr. It notes an earlier removal from the queue, and refuses one
+caused by a conflict or a red check at the same head unless `--requeue N` is
+given. It refuses a set that lists a container before a PR it contains. After a
+stack parent merges, it retargets the parent's children onto the parent's base
+(`children_retargeted`).
+
 ```bash
 # absolute paths: runs from any directory, consumer worktrees included
 "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --pr {number} --json
