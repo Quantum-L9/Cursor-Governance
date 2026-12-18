@@ -54,9 +54,7 @@ class ServerVersionTests(unittest.TestCase):
 
     def test_a_pyproject_without_a_version_is_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "pyproject.toml").write_text(
-                '[project]\nname = "x"\n', encoding="utf-8"
-            )
+            (Path(tmp) / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
             self.assertEqual(mcp_server.governance_version(Path(tmp)), "unknown")
 
     def test_an_explicit_version_is_read(self) -> None:

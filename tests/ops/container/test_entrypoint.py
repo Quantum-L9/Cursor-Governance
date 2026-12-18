@@ -34,7 +34,7 @@ def _governance(tmp_path: Path, binding_line: str) -> Path:
         "#!/bin/sh\n"
         'printf "args=%s\\n" "$*"\n'
         'token_file=""\n'
-        'while [ $# -gt 0 ]; do\n'
+        "while [ $# -gt 0 ]; do\n"
         '  [ "$1" = "--auth-token-file" ] && token_file="$2"\n'
         "  shift\n"
         "done\n"

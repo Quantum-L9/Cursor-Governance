@@ -36,9 +36,9 @@ def test_release_declaration_matches_core_engine_fields() -> None:
 
 
 def test_the_changelog_has_the_dated_section_for_the_pyproject_version() -> None:
-    version = tomllib.loads((REPOSITORY / "pyproject.toml").read_text(encoding="utf-8"))[
-        "project"
-    ]["version"]
+    version = tomllib.loads((REPOSITORY / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
     changelog = (REPOSITORY / "CHANGELOG.md").read_text(encoding="utf-8")
     # l9-ci-core tools/l9_release/identity.py CHANGELOG_HEADING.
     heading = re.compile(
@@ -80,5 +80,5 @@ def test_every_target_takes_only_release_tags_and_binds_no_public_port() -> None
 def test_the_entrypoint_uses_the_profile_paths() -> None:
     environment = _profile()["runtime"]["environment"]
     entrypoint = ENTRYPOINT.read_text(encoding="utf-8")
-    assert f'L9_GOVERNANCE_ROOT:-{environment["L9_GOVERNANCE_ROOT"]}' in entrypoint
-    assert f'L9_AUTHORITY_ROOT:-{environment["L9_AUTHORITY_ROOT"]}' in entrypoint
+    assert f"L9_GOVERNANCE_ROOT:-{environment['L9_GOVERNANCE_ROOT']}" in entrypoint
+    assert f"L9_AUTHORITY_ROOT:-{environment['L9_AUTHORITY_ROOT']}" in entrypoint
