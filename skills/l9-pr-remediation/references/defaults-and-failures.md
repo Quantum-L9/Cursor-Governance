@@ -6,7 +6,7 @@ role: defaults_and_failure_handling
 tags: [pr, converge, defaults, failure-handling]
 owner: igor_beylin
 status: active
-version: 1.0.0
+version: 1.1.0
 updated: 2026-12-18
 /L9_META -->
 
@@ -43,8 +43,9 @@ board_values: [merge, fix, wait, leftover]
 board_from_rollup_alone: false
 leftover_requires_declaration: true
 done_predicate: open_prs=0 or all remaining MERGE_PENDING|leftover
-verify: make precommit-repo
-publish: git push (in-scope) | PR_STACK=auto make pr (scope-expansion)
+commit: scripts/publish_cycle.py          # the one commit + .l9/pr/cycle-{pr}.json
+verify: make pr                         # its gate, once, at publish
+publish: make pr (in footprint) | PR_STACK=auto PR_REMEDIATE=0 make pr (scope-expansion)
 improve: make improve                   # optional kernels; not publish
 own_until_merged: true
 subscribe_open_prs: true
@@ -67,7 +68,7 @@ semgrep:
   resolve: all confirmed findings on the head, same commit
 local_verify:
   prefer_makefile: true
-  makefile_primary: precommit-repo
+  makefile_primary: pr
   cited_paths_required: true
   require_precommit_all_files: false
   require_precommit_all_hooks: false
@@ -101,8 +102,9 @@ edit_axis_owner: scripts/protocol.py
 
 - `pr_fleet.py plan` fails (`FAIL:`) → no wave; fix the telemetry (REST route, repo slug) — never plan by hand
 - Native-ext / cryptography import fail → `ENVIRONMENT`; run venv preflight once; do not edit source; do not unpin lock pins; do not use `uv python find --system`
-- `git push` to the open PR branch denied because the fix touches a file outside the PR diff (ADR-0052) → move that change to a stacked child and publish via `PR_STACK=auto PR_REMEDIATE=0 make pr`; in-scope fixes still publish via `git push`
-- `git add -u` / `reset --hard` denied → stage explicit paths only
+- `make pr` refuses the update because a file is outside the PR's footprint (ADR-0052) → `publish_cycle.py` already routes such a fix to `{branch}--fix`; the footprint changed after it ran → re-run the cycle, never push by hand
+- `publish_cycle.py` refused (unpublished commit, repeated trailer, unfixed planned path, foreign dirty path) → act on its reason; never commit by hand
+- `make pr` gate red on a real finding → repair, `publish_cycle.py --amend`, `authorize-release`, `make pr`
 - Result document rejected (`pr_fleet.py accept`) → the lane did not complete; re-assign with the reason or take the PR into the main lane
 - Head SHA moved under a lane → its document is `blocked`; re-plan the fleet (fingerprint) and re-assign
 - `SONAR_TOKEN` unbound after `capability_bind` (env or the Infisical machine profile `l9-machine.json` over HTTP; the CLI keyring and AWS are not bind paths) → fetch runs unauthenticated and says so; record `authenticated: false`, resolve what is visible, note the gap in status — do not paste a token

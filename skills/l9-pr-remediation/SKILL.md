@@ -9,7 +9,7 @@ metadata:
   tags: [l9, pr, ci, code-review, github-code-quality, copilot, diagnose, sonarcloud, codeql, debt, remediation, concurrent, subagents, github, makefile]
   owner: igor_beylin
   status: active
-  version: 6.0.0
+  version: 6.1.0
   updated: 2026-12-18
   tier: exemplary
 ---
@@ -53,13 +53,14 @@ Prose never recomputes what these helpers compute. Each one is read-only advice 
 | Merge execution and stack safety | `ops/autonomy/stack_safe_merge.py --head-sha {sha} --run` behind `ops/autonomy/merge_gate.py` (rechecks the live head; exit 3 = MERGE_PENDING, not merged; exit 4 = merge call returned but GitHub does not show it merged) | never `--admin`, never a hand-typed `--squash`, never any other merge or enqueue transport |
 | Concurrency caps | `pr_fleet.py` `skill_caps` passes through the execution profile | inventing a remediator clamp |
 | Subagent roles, result schema, acceptance | `environment/agents/cursor-subagents/` + `environment/agents/results/` (called by `pr_fleet.py accept`) | narrative completion |
-| Thread replies | `scripts/reply_threads.py` | per-thread `gh` loops |
+| The one remediation commit per PR and cycle, its message, and the publish receipt | `scripts/publish_cycle.py` (`.l9/pr/cycle-{pr}.json`; publish is that receipt's `make pr` command) | a hand-typed `git add` / `commit` / `push`, a second commit in a cycle |
+| Thread replies, posted only after the one push landed | `scripts/reply_threads.py --push-receipt` | per-thread `gh` loops |
 | Unified PR ingest (CI + reviews + CRA + scanner snapshots) | `scripts/ingest_signals.py` | reconstructing `gh api` loops |
 | Path edit-axis + reviewer class + plan/gate schema | `scripts/protocol.py` | judging HUMAN / FALSE_POSITIVE / disposition from a path |
 | Plan gate (every ingested id has a disposition) | `scripts/validate_plan.py` | editing mid-census |
 | Gate A–F latch | `scripts/gate_receipt.py` | checklist-only progress |
 | Above-paygrade issue body / create | `scripts/issue_handoff.py` | asking the human to unblock |
-| Same-head audit bind / merge hold | `scripts/require_audit.py` + `pr_fleet.py apply-bind` | merge while `hold_merge` |
+| Same-head audit bind / merge hold; one PR bound as its audit lands | `scripts/require_audit.py` + `pr_fleet.py apply-bind [--pr N]` | merge while `hold_merge`; a fleet re-plan to start one PR |
 | Is this PR still open at my head (one REST read) | `scripts/pr_live.py check` | test or publish onto a merged, closed, or moved PR |
 | Carry a parent fix up its stack | `scripts/stack_propagate.py` | hand-merge layers, or test them in series |
 | Subagent hydrate before write | host `subagentStart` → `ops/hooks/graphiti-prefetch.sh` | spawn a mutating Task without prefetch |
@@ -69,7 +70,7 @@ Prose never recomputes what these helpers compute. Each one is read-only advice 
 
 1. Read `runtime/MANIFEST.yaml`.
 2. Load every artifact in `load_order` (`references/run-contract.md`, `references/ownership-boundary.md`).
-3. Load each `optional_load` artifact only when its `when` holds, and not before: `diagnose` for Diagnose; `converge` for Converge, then `converge_step_3` … `converge_step_9` as each hot-path step runs; `merge` when a PR is in `merge_now`; a scanner entry (`sonar`, `codeql`, `semgrep`, `debt`) only on its signal; `strict_merge_authority` only in strict mode.
+3. Load each `optional_load` artifact only when its `when` holds, and not before: `diagnose` for Diagnose; `converge` for Converge, then `converge_step_3` … `converge_step_9` as each hot-path step runs; `merge` when a PR is in `merge_now`; `merge_queue` when that PR's base carries a merge queue; a scanner entry (`sonar`, `codeql`, `semgrep`, `debt`) only on its signal; `strict_merge_authority` only in strict mode.
 4. A reference that is not loaded does not bind the run. Reject an unresolved manifest path rather than inventing the missing text.
 
 ## Diagnose

@@ -6,7 +6,7 @@ role: run_contract
 tags: [pr, preflight, venv, command-surface, topology, cache, makefile, board]
 owner: igor_beylin
 status: active
-version: 1.8.0
+version: 1.9.0
 updated: 2026-12-18
 /L9_META -->
 
@@ -22,16 +22,16 @@ Emit `RUN_CONTRACT` in the first Converge status. Reuse until invalidation.
 
 | Id | Check | Fail |
 |----|-------|------|
-| `P_cmd` | Cache remediator pre-verify=`make precommit-repo`, in-scope publish=`git push`, and scope-expansion publish=`PR_STACK=auto PR_REMEDIATE=0 make pr` (stacked remediation PR, ADR-0052). | An in-place `git push` of a fix that touches a file outside the PR diff is a skill defect. |
+| `P_cmd` | Cache commit=`scripts/publish_cycle.py`, verify+publish=`make pr` (its gate is the local verify), and scope-expansion publish=`PR_STACK=auto PR_REMEDIATE=0 make pr` (stacked remediation PR, ADR-0052). | A hand-typed commit or push, or `make precommit-repo` before `make pr`, is a skill defect. |
 | `P_venv` | `.python-version`, `.venv/pyvenv.cfg` `home`, `file` + `platform.machine()` of `.venv/bin/python`, `cryptography` + `pytest` import | Arch mismatch, miniconda `home`, or import fail → set `UV_PYTHON` to uv-managed **native** CPython matching requires-python. Never `uv python find --system` (conda `base` wins). Do not loop. |
 | `P_fleet` | `"$GOV_PY" ops/autonomy/pr_fleet.py plan --repo {owner}/{repo} --board --json` once per unchanged cohort, then `scripts/require_audit.py --fleet .l9/pr/fleet.json`, then `pr_fleet.py apply-bind --audit-bind` on that receipt without a second `plan --board` while the fingerprint is unchanged — inventory, `hold_merge`, waves, `merge_now`, fingerprint; receipt `.l9/pr/fleet.json` | Non-generated overlap is serialized by the planner, never by hand. When `hold_merge` is true, hold only the affected PR and its dependency closure. Where an audit is required, absent or stale same-head evidence holds merge. An explicit `no_audit_required` declaration does not hold. Absence is never that declaration. Independent remediations still launch together. `FAIL:` from the planner → no wave; fix the telemetry. Re-plan only when the fingerprint changes. |
 | `P_stack` | Read `stack_edges` / `merge_order` from the receipt (parents before children) | Stacked parent: squash/rebase denied. Children first, retarget, or `--merge`. |
-| `P_wire` | `git worktree list` first; reuse the worktree that already holds the branch | `worktree_add_wired.sh` only when none exists. Do not commit wire / `AGENTS.md`. |
+| `P_wire` | Use the `worktree` path the assignment records (`pr_fleet.py assign`) | `worktree_add_wired.sh` only when that path is absent. Do not commit wire / `AGENTS.md`. |
 | `P_board` | Per open PR: `"$GOV_PY" ops/autonomy/pr_board.py --repo {owner}/{repo} --pr {n} --json` (`pr_fleet.py plan --board` runs it for every PR concurrently) | The board verdict (`merge` / `fix` / `wait` / `leftover`) and the required-check set come from here. `statusCheckRollup` in `P_prs` is inventory, not a verdict — it lists optional checks too. Do not author a verdict from `mergeStateStatus`, a bare check conclusion, or an issue body. Re-run per head SHA; a verdict is stale the moment the head moves. |
 | `P_blockers` | Known HUMAN / CI_PIPELINE / ENVIRONMENT — **edit axis only** | Note which files you may not patch; continue independent CODEBASE work. These classes are **not** board verdicts and do not park a PR. A named human decision or an unfixable required check reaches the board only as `pr_board.py --human-decision` / `--unfixable-check`. |
 | `P_audit` | `scripts/require_audit.py --repo {owner}/{repo} --fleet .l9/pr/fleet.json`. Same-head `mutation_eligible` units hold merge and ingest via `ingest_signals.py --audit`. | Where an audit is required, an absent or stale packet holds merge and does not fail Converge. An explicit `no_audit_required` declaration does not hold. Absence is never that declaration. Do not load `_emit*.py` generators. |
 | `P_diag` | For the PR about to be edited: `scripts/ingest_signals.py` (head SHA + failed checks + unresolved threads + CRA). Then cited-file read at that SHA. `gh run view --log-failed` is root-cause judgment, not retrieve. | Missing evidence → `Unknown`; do not edit. `disposition: fix` requires a verified root cause. |
-| `P_verify` | `make precommit-repo` (changed-file hooks plus ruff) | `make precommit-repo` is the remediator gate. Record `Passed` / `Failed` / `Unknown`. Do not run `OPEN_PR=0 make pr`. Do not run pytest or conformance. Do not treat local `Passed` as remote CI `Passed`. |
+| `P_verify` | The `make pr` gate (changed-file hooks plus ruff), once, at publish | Its PASS receipt (`.l9/pr/gate-receipt.json`) is the remediator gate; no `make precommit-repo` first. Record `Passed` / `Failed` / `Unknown`. Do not run `OPEN_PR=0 make pr`. Do not run pytest or conformance. Do not treat local `Passed` as remote CI `Passed`. |
 
 Stop cataloging when `RUN_CONTRACT` is filled and the next PR to edit has a finding list sufficient to patch without predictable rework.
 
@@ -41,9 +41,10 @@ Resume discovery when: unexpected failure, scope change, new dependency, environ
 
 This host (Cursor-Governance / Makefile capability graph):
 
-- verify: `make precommit-repo` (pre-commit local verify before staging)
+- commit: `scripts/publish_cycle.py` (the one commit of the cycle + `.l9/pr/cycle-{pr}.json`)
+- verify: the `make pr` gate (changed-file hooks + ruff, once, at publish)
 - kernels (optional): `make improve`
-- publish: `git push` of the open PR branch when every touched file is already in the PR diff
+- publish: `authorize-release`, then the receipt's `make pr` (updates the open PR when every touched file is already in it)
 - publish_scope_expansion: `PR_STACK=auto PR_REMEDIATE=0 make pr` (stacked child remediation PR) when the fix touches a file outside the PR diff
 - fleet: `ops/autonomy/pr_fleet.py plan --repo {owner}/{repo} --board --json` (read-only; writes `.l9/pr/fleet.json`; never edits or merges) — waves, assignments, acceptance: [fleet-waves.md](fleet-waves.md)
 - board: `ops/autonomy/pr_board.py --repo {owner}/{repo} --pr {n} --json` (read-only advice; writes `.l9/pr/board-{n}.json`; never merges)
@@ -57,14 +58,14 @@ Forbidden during Converge (this skill):
 - Any push to a queued PR's branch (it ejects the queue entry; `make pr` refuses it)
 - Catching up a `BEHIND` PR on a merge-queue base (`board=wait`; the queue rebuilds the merge group)
 
-- In-place `git push` to an open PR branch of a fix that touches a file outside the PR diff (ADR-0052)
+- A hand-typed `git add` / `commit` / `push`, or `make precommit-repo` before `make pr`
 - In-place mutation of an open PR branch beyond the planned in-scope commit
 - `make pr-full` / all-files pre-commit
-- `git add -u` / `git add -A`
+- Broad staging of any kind (only `publish_cycle.py` stages, and only the plan's fix paths)
 - `git reset --hard`
 - `--no-verify`
 
-Every remediation publishes once, by scope (CANONICAL_LAW §6.2.10, ADR-0052): a fix whose touched files are all in the PR diff is one more commit on that PR, published with `git push`; a fix that touches any file outside the PR diff is a new stacked PR via `PR_STACK=auto PR_REMEDIATE=0 make pr`, never another commit on the existing PR.
+Every remediation publishes once, by scope (CANONICAL_LAW §6.2.10, ADR-0052): a fix whose touched files are all in the PR is one more commit on that PR (`publish_cycle.py`), published with `make pr`; a fix that touches any file outside the PR diff is a new stacked PR via `PR_STACK=auto PR_REMEDIATE=0 make pr`, never another commit on the existing PR.
 
 Poll workers never merge. Assigned `--kind merge` lanes merge via `stack_safe_merge.py --head-sha {sha} --run`, which returns MERGE_PENDING (exit 3) with the reason when it does not merge. Ignore `merge_eligible` whose SHA is older than HEAD or older than the last repo merge. The remediator must poll remediating and waiting PRs until `open_prs=0`.
 
@@ -80,7 +81,7 @@ Discovery bias (2026-08-16 / 2026-08-18): `conda init` activates `base`. Then `u
 
 `.cursor-commands/.venv` is not a third authority. In a wired worktree `.cursor-commands` → `$GOV_ROOT`, so `.cursor-commands/.venv` **is** `$GOV_ROOT/.venv`. If `pyvenv.cfg` `home` is miniconda / x86_64 on an arm64 Mac, reject it. The 2026-08-16 failure was Rosetta miniconda 3.12.11 + cryptography 50 (`_BIO_ADDR_free` / `_EVP_DigestSqueeze`).
 
-`ensure_gov_python.sh` only checks `sys.prefix == .venv`. A venv whose `home` is miniconda **passes** that probe. `make pr` / `run_pytest_suites.sh` resync via `uv sync --locked --extra dev` with no `--python`. Export `UV_PYTHON` on **every** subsequent `make precommit-repo` or the SSOT `.venv` rebinds to miniconda. A pip-downgrade of cryptography will not persist.
+`ensure_gov_python.sh` only checks `sys.prefix == .venv`. A venv whose `home` is miniconda **passes** that probe. `make pr` / `run_pytest_suites.sh` resync via `uv sync --locked --extra dev` with no `--python`. Export `UV_PYTHON` on **every** subsequent `make pr` or the SSOT `.venv` rebinds to miniconda. A pip-downgrade of cryptography will not persist.
 
 Fingerprint: `python_path`, `version`, `arch`, `pyvenv_home`, `cryptography_import`, `pytest_import`, `UV_PYTHON`.
 
@@ -93,11 +94,11 @@ A Makefile that **hard-pins** `UV_PYTHON` to a non-native interpreter is a host 
 ## Worktree bootstrap
 
 ```text
-# git worktree list first — reuse the worktree that already holds the branch
-# worktree_add_wired.sh only when none exists
+# use the `worktree` path the assignment records (pr_fleet.py assign)
+# worktree_add_wired.sh only when that path is absent
 # not detached HEAD
 # do not commit AGENTS.md / registry churn from wiring
-# do not run L4 begin/record/authorize as remediator publish
+# publish = authorize-release, then the cycle receipt's make pr (two separate calls)
 # export cached UV_PYTHON for every make invocation
 ```
 
@@ -156,8 +157,9 @@ A companion miss is a plan-gate failure, not a remote-CI discovery.
 ```yaml
 run_contract:
   command_surface:
-    verify: "make precommit-repo"
-    publish: "git push"
+    commit: "skills/l9-pr-remediation/scripts/publish_cycle.py"
+    verify: "make pr"
+    publish: "make pr"
     publish_scope_expansion: "PR_STACK=auto PR_REMEDIATE=0 make pr"
     improve: "make improve"
     board: "ops/autonomy/pr_board.py --repo {owner}/{repo} --pr {n} --json"

@@ -1,4 +1,4 @@
-"""l9-pr-remediation 6.0.0: SKILL.md is a bootloader, runtime/MANIFEST.yaml the load contract.
+"""l9-pr-remediation 6.1.0: SKILL.md is a bootloader, runtime/MANIFEST.yaml the load contract.
 
 What must hold: every manifest path resolves, every reference is listed, the
 strict merge-authority reference is never always-loaded, the pack names no
@@ -223,9 +223,9 @@ def test_skill_is_a_bootloader_that_keeps_its_anchors() -> None:
     converge = SKILL.index("## Converge — Inputs → Actions")
     assert SKILL.find("require_audit.py", diagnose) != -1
     assert SKILL.find("hold_merge", converge) != -1
-    assert "version: 6.0.0" in SKILL
+    assert "version: 6.1.0" in SKILL
     assert "runtime/MANIFEST.yaml" in SKILL
     assert "### Intent precedence (hard)" in SKILL
     assert "## Deterministic owners (this host)" in SKILL
     assert len(SKILL.splitlines()) <= 120
-    assert _manifest()["manifest"]["version"] == "6.0.0"
+    assert _manifest()["manifest"]["version"] == "6.1.0"

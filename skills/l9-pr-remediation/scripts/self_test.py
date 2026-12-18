@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for l9-pr-remediation 6.0.0. Stdlib only.
+"""Contract tests for l9-pr-remediation 6.1.0. Stdlib only.
 
 Structural and wiring checks: every link resolves, every deterministic owner
 the pack names exists, the pre-v5 contradictions stay gone, and the pack never
@@ -91,7 +91,7 @@ def _forbid(text: str, needle: str, where: str) -> None:
 
 
 def test_frontmatter_and_map() -> None:
-    _need(SKILL, "version: 6.0.0", "SKILL.md")
+    _need(SKILL, "version: 6.1.0", "SKILL.md")
     _need(SKILL, "tier: exemplary", "SKILL.md")
     _need(SKILL, "disable-model-invocation: true", "SKILL.md")
     match = re.search(r"^description: (.+)$", SKILL, re.M)
@@ -254,13 +254,22 @@ def test_no_second_plane() -> None:
 
 def test_verbs_and_publish() -> None:
     laws = REFS["converge-laws.md"]
-    _need(laws, "make precommit-repo", "converge-laws.md")
+    _need(laws, "scripts/publish_cycle.py", "converge-laws.md")
     _need(laws, "PR_STACK=auto PR_REMEDIATE=0 make pr", "converge-laws.md")
-    _need(laws, "git push", "converge-laws.md")
     _need(laws, "File-Scope Invariant", "converge-laws.md")
-    _need(REFS["run-contract.md"], "make precommit-repo", "run-contract.md")
-    _need(REFS["fix-engine.md"], "make precommit-repo", "fix-engine.md")
+    _need(REFS["run-contract.md"], "publish_cycle.py", "run-contract.md")
+    _need(REFS["fix-engine.md"], "publish_cycle.py", "fix-engine.md")
     _need(REFS["merge-advise.md"], "make pr", "merge-advise.md")
+    hot = REFS["hot-path.md"]
+    _need(hot, "publish_cycle.py", "hot-path.md")
+    _need(hot, "--push-receipt", "hot-path.md")
+    _need(hot, "apply-bind --repo {owner}/{repo} --pr {n}", "hot-path.md")
+    # The commit is publish_cycle.py and the push is make pr: no reference tells the
+    # agent to stage, commit or push by hand, or to run precommit-repo before make pr.
+    for name, text in REFS.items():
+        for verb in ("git add <", "git commit -m", "`git push` the PR branch"):
+            _forbid(text, verb, name)
+        _forbid(text, "PR_BASE=origin/main make precommit-repo", name)
     defaults = REFS["defaults-and-failures.md"]
     _need(defaults, "require_precommit_all_files: false", "defaults-and-failures.md")
     _need(defaults, "forbid_no_verify: true", "defaults-and-failures.md")
@@ -768,7 +777,7 @@ def test_runtime_manifest() -> None:
     errors = manifest_errors(MANIFEST_TEXT, set(REFS))
     if errors:
         _fail("runtime/MANIFEST.yaml: " + "; ".join(errors))
-    _need(MANIFEST_TEXT, "version: 6.0.0", "runtime/MANIFEST.yaml")
+    _need(MANIFEST_TEXT, "version: 6.1.0", "runtime/MANIFEST.yaml")
     load_order, optional = parse_manifest(MANIFEST_TEXT)
     if load_order != ["references/run-contract.md", "references/ownership-boundary.md"]:
         _fail(f"load_order is not the two always-loaded references: {load_order}")

@@ -6,7 +6,7 @@ role: converge_laws
 tags: [pr, converge, laws, authority, kernel-bind, concurrency, publish, file-scope]
 owner: igor_beylin
 status: active
-version: 1.0.0
+version: 1.1.0
 updated: 2026-12-18
 /L9_META -->
 
@@ -64,7 +64,7 @@ Applies `kernels/Diagnose First Kernel.md`, `kernels/Validate & Repair.md`, and 
 | Kernel | Binding |
 |--------|---------|
 | Diagnose First | Inspect the current PR (head SHA, checks, threads, cited files) before any edit. Verify root cause from trusted evidence. Label missing values `Unknown`. Brace tokens (`{owner}/{repo}`) are templates, not executable. Do not combine opaque diagnose+mutate. |
-| Validate & Repair | Smallest source-aligned fix. No stubs, suppressions, or fabricated checks. Report only validation that ran: `Passed` / `Failed` / `Skipped` / `Unknown` / `NotApplicable`. Local `make precommit-repo` is not remote CI. |
+| Validate & Repair | Smallest source-aligned fix. No stubs, suppressions, or fabricated checks. Report only validation that ran: `Passed` / `Failed` / `Skipped` / `Unknown` / `NotApplicable`. The local `make pr` gate is not remote CI. |
 | Recursive Alignment | One command surface (Makefile PUBLIC verbs). One venv authority (`UV_PYTHON` native). One merge executor (`stack_safe_merge.py` behind `merge_gate.py`; oldest-first stack-safe). One fleet owner (`pr_fleet.py`). Autonomy doctrine is `environment/contracts/autonomy` (`environment/contracts/autonomy/MANIFEST.yaml` — surface doctrine + merge gate); subagent roles and results are `environment/agents/cursor-subagents` (`environment/agents/cursor-subagents/DELEGATION_CONTRACT.yaml` — roles, result schema, handoff). Generated registries are companions, not a second protocol. |
 
 ## Mutation concurrency
@@ -82,19 +82,21 @@ Safety is `claim_scopes_conflict` plus `waves()`. Serializing independent non-ov
 
 Remediation publication is governed by the **File-Scope Invariant** (ADR-0052):
 
-1. **In-scope surgical fixes (files already modified or created by the PR):** When replying to review threads, fixing tests, or making surgical repairs in files already part of the PR diff, push the commit directly to the PR being remediated via `git push` after `make precommit-repo`.
-2. **Scope-expanding fixes (new files touched):** If remediation requires touching or adding any file *outside* the original PR's file scope, direct `git push` to that PR is **strictly forbidden** (to prevent uncoordinated conflicts with newer open PRs). It must be published as a **new stacked PR** via `PR_STACK=auto PR_REMEDIATE=0 make pr`.
+1. **In-footprint fixes (files already modified or created by the PR):** `scripts/publish_cycle.py` commits on the PR branch and its receipt names `make pr`, which updates the open PR after its gate and the ADR-0052 footprint check.
+2. **Scope-expanding fixes (a file outside the PR's footprint):** an update to that PR is **refused** (to prevent uncoordinated conflicts with newer open PRs). `publish_cycle.py` commits on a `{branch}--fix` child and its receipt names `PR_STACK=auto PR_REMEDIATE=0 make pr`, a **new stacked PR**.
+
+No raw git in either route: the commit is `publish_cycle.py`, the push is `make pr`.
 
 **Remediator PUBLIC** (only these as shipping verbs):
 
 | Verb | Meaning | This skill |
 |------|---------|------------|
-| `make precommit-repo` | Changed-file hooks plus locked `ruff check` / `ruff format --check`. | **Local verify.** Blocks commit. |
-| `git push` | Update the already-open PR branch for in-scope surgical fixes only. | **In-scope publish.** Files already in PR. |
+| `scripts/publish_cycle.py` | The one commit of the cycle, with its generated message and trailer, plus `.l9/pr/cycle-{pr}.json`. | **Commit.** Never by hand. |
+| `make pr` | Its gate (changed-file hooks, locked `ruff`) is the local verify; then it updates the open PR. | **Verify + in-footprint publish.** |
 | `PR_STACK=auto PR_REMEDIATE=0 make pr` | Opens/updates a new stacked PR when touching files outside the PR. | **Scope-expansion publish.** New files touched. |
 | `make improve` | Kernel revision. | Optional, when kernels apply. |
 
-Failure loop: diagnose → fix in-scope files → `make precommit-repo` → commit → `git push` **once**. If new files outside the PR are needed: branch child → fix → `PR_STACK=auto PR_REMEDIATE=0 make pr`.
+Failure loop: diagnose → fix → `publish_cycle.py` → `authorize-release` → the receipt's `make pr` **once**. Gate red on a real finding → repair → `publish_cycle.py --amend` → `authorize-release` → `make pr`. Never `make precommit-repo` before `make pr`: that runs the same gate twice.
 
 ## Laws (Converge)
 
@@ -104,8 +106,8 @@ Failure loop: diagnose → fix in-scope files → `make precommit-repo` → comm
 4. **Codebase only.** Repair source, tests, fixtures, package deps. Never edit `.github/workflows/**`, actions, runners, permissions, secrets, OIDC, branch protection, check wiring, or CI-only infra. Never add `continue-on-error` or skip conditions to “heal” CI. Pipeline blockers: record one line in the status and keep remediating everything else. Assignments carry these as `forbidden_paths`; a result that touched one is rejected.
 5. **Ownership before edit — and ownership is not the board.** Load [ownership-boundary.md](ownership-boundary.md). Ownership answers **one** question: may I patch this file? Edit only `CODEBASE`. `ENVIRONMENT` is not a code defect — run the venv preflight once and continue. Ownership never decides what happens to the PR; `edit=CI_PIPELINE` is not `board=leftover`.
 6. **Plan the PR, then patch that PR.** No edits on a PR until its ingested findings have dispositions. A locked `Remediation-Cycle` / plan whose files still match is executed, not rewritten.
-7. **One commit, one remediator publish (scope-invariant).** Zero if nothing codebase-safe remains. Never commit-per-finding, never publish to probe CI, never `--no-verify`. When all touched files are already part of the PR diff (in-scope surgical fixes, review thread replies), remediator publish is `git push` of the open PR branch after `make precommit-repo`. When remediation requires touching a new file outside the PR diff, in-place push is forbidden (ADR-0052) and the change must be published as a new stacked PR via `PR_STACK=auto PR_REMEDIATE=0 make pr`.
-8. **Local verify blocks commit.** Local verify is `make precommit-repo` (hooks plus ruff). Remote CI is independent confirmation — never claim remote `Passed` from local `Passed`. Never `git merge origin/main` to "fix" a failing required check.
+7. **One commit, one remediator publish (scope-invariant), enforced in code.** Zero if nothing codebase-safe remains. `scripts/publish_cycle.py` makes the commit and refuses a second one while the first is unpublished, or a cycle whose trailer is already on the PR; `reply_threads.py --push-receipt` refuses to post until the one push landed (Gate E). Never commit-per-finding, never publish to probe CI, never `--no-verify`. Publish is the receipt's command: `make pr` in footprint, or a new stacked PR via `PR_STACK=auto PR_REMEDIATE=0 make pr` when the fix touches a file outside the PR (ADR-0052).
+8. **The `make pr` gate is the local verify and blocks the push.** It runs the changed-file hooks and ruff once, at publish; no `make precommit-repo` first. Remote CI is independent confirmation — never claim remote `Passed` from local `Passed`. Never `git merge origin/main` to "fix" a failing required check.
 9. **Results are documents, not sentences.** Every delegated assignment returns one `l9.cursor-subagent.result.v1` document; `pr_fleet.py accept` judges it against the assignment (identity, base SHA, role, writable scope, read-only roles report no changes) and preserves `partial` / `blocked` / `failed`. "Done" in chat is not completion. A rejected result is re-assigned or taken over by the main agent — never trusted.
 10. **Own until merged — one status read, then continue independent work.** Subscribe to every in-scope open PR at preflight. After a publish record the head SHA, launch (or keep) a watcher, and take **one status read** of that PR. Continue independent work. Do not occupy the turn with a foreground 15-second poll. The remediator still owns the terminal result until `board=merge` or a red required check. Poll workers and watchers never merge. Assigned `--kind merge` lanes run `stack_safe_merge.py --head-sha {head} --run`; exit 3 is MERGE_PENDING (the tool did not merge and its last line says why) and the lane reports it — it never retries and never tries another transport. Never finish with “re-invoke `/l9-pr-remediation` when CI turns green.” Mission is `open_prs=0` or every remaining PR reported MERGE_PENDING / `board=leftover`.
 11. **Validate suggestions against current code.** Comment snippets are not ground truth.
