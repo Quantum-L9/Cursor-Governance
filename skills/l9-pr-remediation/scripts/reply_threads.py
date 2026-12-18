@@ -34,6 +34,16 @@ ref origin serves is or contains is refused. A local ref name (a branch,
 `--evidence-ref` must itself be served by origin. A check that cannot be
 evaluated (no git repository, origin unreachable) refuses too. Nothing is
 posted in any of these cases (#1473).
+
+`--push-receipt .l9/pr/cycle-{pr}.json` (repeatable, one per PR; written by
+publish_cycle.py) is required whenever the ledger claims a remediation commit
+(`commit` set) and a reply would post on a thread answered `fixed`. After the
+citation check and before anything posts, it refuses unless Gate E holds on the
+PR as GitHub serves it: exactly one commit carries the cycle's trailer, it is the
+receipt's commit, and the live head is that commit or the one gate writer-rewrite
+commit on top of it (the push landed, and no second commit followed). With a
+receipt, every `fixed` thread must name a `finding` in its `fix_ids`, and the
+summary's commit is the receipt's.
 """
 
 from __future__ import annotations
@@ -46,6 +56,8 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from protocol import rest_only as _rest_only
+from protocol import validate_cycle_publish as _validate_cycle_publish
+from protocol import validate_cycle_receipt as _validate_cycle_receipt
 
 _OPS_SCRIPTS = Path(__file__).resolve().parents[3] / "ops" / "scripts"
 if str(_OPS_SCRIPTS) not in sys.path:
@@ -58,7 +70,14 @@ from validate_cited_commits import scan_texts as _scan_cited_commits  # noqa: E4
 
 GH_TIMEOUT_SEC = 30
 CHUNK_SIZE = 6
-VALID_DISPOSITIONS = frozenset({"fixed", "deferred", "acknowledged", "disagreed"})
+#: Every disposition closes its thread: the reply is posted, then the thread is
+#: resolved. ``decided`` is a decision the remediator took itself (a product or
+#: policy choice), implemented and explained in the reply (CANONICAL_LAW §6.2.24).
+VALID_DISPOSITIONS = frozenset({"fixed", "decided", "acknowledged", "disagreed"})
+#: Leaving a finding for later is not a Converge outcome: under ``--converge`` a thread
+#: that is not fixed is decided, answered, or disagreed with, and closed. Outside
+#: Converge a ``deferred`` reply is still accepted and leaves its thread open.
+DEFERRED = "deferred"
 
 
 def _log(msg: str) -> None:
@@ -140,7 +159,9 @@ def _th_label(th: dict[str, Any]) -> str:
     return str(th.get("thread_id") or th.get("comment_id") or "<unkeyed>")
 
 
-def _require_inspected(prs: list[dict[str, Any]], *, summary_only: bool = False) -> None:
+def _require_inspected(
+    prs: list[dict[str, Any]], *, summary_only: bool = False, converge: bool = False
+) -> None:
     # Key requirement is transport-dependent: GraphQL addresses a thread by its
     # node id, REST by a comment id, and ccr/review_threads cannot supply a node
     # id at all. Demand the key this surface can actually use.
@@ -155,8 +176,23 @@ def _require_inspected(prs: list[dict[str, Any]], *, summary_only: bool = False)
                     "missing inspected=true — read the cited file before reply"
                 )
             disp = str(th.get("disposition") or "").lower()
-            if disp not in VALID_DISPOSITIONS:
+            if disp == DEFERRED and converge:
+                _fail(
+                    f"PR #{pr.get('number')} thread {label} is deferred; Converge closes every "
+                    "thread: fix it, or reply decided / acknowledged / disagreed"
+                )
+            if disp not in VALID_DISPOSITIONS and disp != DEFERRED:
                 _fail(f"PR #{pr.get('number')} thread {label} invalid disposition {disp!r}")
+            if disp == "decided" and not str(th.get("decision") or "").strip():
+                _fail(
+                    f"PR #{pr.get('number')} thread {label} is decided but names no decision "
+                    "(ledger field `decision`)"
+                )
+            if converge and _is_human_decision(th) and disp in {"fixed", "acknowledged"}:
+                _fail(
+                    f"PR #{pr.get('number')} thread {label} needs a decision: reply decided "
+                    "with the decision taken, or disagreed with the evidence"
+                )
             if not summary_only and not str(th.get("body") or "").strip():
                 _fail(f"PR #{pr.get('number')} thread {label} empty body")
             if not str(th.get(key) or "").strip():
@@ -221,6 +257,7 @@ def _summary_markdown(
     threads = list(pr.get("threads") or [])
     buckets: dict[str, list[dict[str, Any]]] = {
         "fixed": [],
+        "decided": [],
         "deferred": [],
         "acknowledged": [],
         "disagreed": [],
@@ -260,6 +297,8 @@ def _summary_markdown(
         f"**CI gates:** {verify}\n\n"
         f"### Fixed ({len(buckets['fixed'])})\n"
         f"{_rows(buckets['fixed'], ('Finding', 'File', 'Change'))}\n\n"
+        f"### Decided ({len(buckets['decided'])})\n"
+        f"{_rows(buckets['decided'], ('Finding', 'Response'))}\n\n"
         f"### Deferred ({len(buckets['deferred'])})\n"
         f"{_rows(buckets['deferred'], ('Finding', 'Reason', 'Issue'))}\n\n"
         f"### Acknowledged ({len(buckets['acknowledged'])})\n"
@@ -288,6 +327,7 @@ def _outgoing_texts(
     cycle: int,
     commit: str,
     verify: str,
+    commit_by_pr: dict[int, str] | None = None,
 ) -> list[tuple[str, str]]:
     """Every text this run would post, labelled for a finding."""
     texts: list[tuple[str, str]] = []
@@ -301,7 +341,7 @@ def _outgoing_texts(
             summary = _summary_markdown(
                 pr,
                 cycle=cycle,
-                commit=commit,
+                commit=(commit_by_pr or {}).get(int(number or 0), commit),
                 verify=verify,
                 threads_resolved=None if summary_only else len(threads),
             )
@@ -344,9 +384,130 @@ def _live_pr(repo: str, number: int) -> dict[str, Any]:
     return doc
 
 
+def _pr_commits(repo: str, number: int) -> list[dict[str, Any]]:
+    """The PR's commits as GitHub serves them (REST, paged; GitHub caps the list at 250)."""
+    out: list[dict[str, Any]] = []
+    for page in range(1, 4):
+        raw = _run_gh(
+            [
+                "gh",
+                "api",
+                "--method",
+                "GET",
+                f"repos/{repo}/pulls/{number}/commits?per_page=100&page={page}",
+            ]
+        )
+        try:
+            batch = json.loads(raw or "[]")
+        except json.JSONDecodeError:
+            _fail(f"commit list of {repo}#{number} is not JSON")
+        if not isinstance(batch, list):
+            _fail(f"commit list of {repo}#{number} is not a list")
+        out.extend(item for item in batch if isinstance(item, dict))
+        if len(batch) < 100:
+            break
+    return out
+
+
+def _fixed_threads(pr: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        th for th in pr.get("threads") or [] if str(th.get("disposition") or "").lower() == "fixed"
+    ]
+
+
+def _load_push_receipts(
+    repo: str, prs: list[dict[str, Any]], paths: list[Path]
+) -> dict[int, dict[str, Any]]:
+    """Read the push receipts and match them to the ledger. No network."""
+    receipts: dict[int, dict[str, Any]] = {}
+    for path in paths:
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            _fail(f"cannot read push receipt {path}: {exc}")
+        errors = _validate_cycle_receipt(doc)
+        if errors:
+            _fail(f"push receipt {path}: " + "; ".join(errors))
+        if str(doc["repo"]) != repo:
+            _fail(f"push receipt {path} names {doc['repo']}, not --repo {repo}")
+        number = int(doc["pr"])
+        if number in receipts:
+            _fail(f"two push receipts for PR #{number}")
+        receipts[number] = doc
+    ledger = {int(pr["number"]): pr for pr in prs}
+    for number in receipts:
+        if number not in ledger:
+            _fail(f"push receipt for PR #{number}, which is not in the ledger")
+    return receipts
+
+
+def _require_fixed_coverage(
+    prs: list[dict[str, Any]],
+    receipts: dict[int, dict[str, Any]],
+    *,
+    commit: str,
+    summary_only: bool,
+) -> None:
+    """A run that claims a remediation commit posts only on that commit's receipt.
+
+    When the ledger names a commit (`commit` set), every PR answering threads `fixed`
+    needs a receipt whose `commit_sha` is that commit. Whenever a receipt is given,
+    every `fixed` thread must name a finding the receipt's commit fixed. A ledger that
+    claims no commit (`commit: none`) posts no `Fixed in` for this cycle."""
+    if summary_only:
+        return
+    claimed = commit.strip().lower() not in {"", "none"}
+    for pr in prs:
+        number = int(pr["number"])
+        fixed = _fixed_threads(pr)
+        if not fixed:
+            continue
+        doc = receipts.get(number)
+        if doc is None:
+            if claimed:
+                _fail(
+                    f"PR #{number} answers threads `fixed` for commit {commit} but no "
+                    "--push-receipt names it: run publish_cycle.py, authorize-release and "
+                    "its publish command first"
+                )
+            continue
+        if claimed and not str(doc["commit_sha"]).startswith(commit.strip().lower()):
+            _fail(
+                f"ledger commit {commit} is not the published commit "
+                f"{str(doc['commit_sha'])[:12]} of PR #{number}'s receipt"
+            )
+        fix_ids = {str(x) for x in doc.get("fix_ids") or []}
+        for th in fixed:
+            finding = str(th.get("finding") or "")
+            if finding not in fix_ids:
+                _fail(
+                    f"PR #{number} thread {_th_label(th)} is answered `fixed` for finding "
+                    f"{finding or '<none>'!r}, which the published commit did not fix "
+                    f"(receipt fix_ids {sorted(fix_ids)})"
+                )
+
+
+def _require_push_landed(repo: str, receipts: dict[int, dict[str, Any]]) -> None:
+    """Gate E on the live PR: the one push landed and no second commit followed."""
+    for number, doc in receipts.items():
+        live = _live_pr(repo, number)
+        head = str((live.get("head") or {}).get("sha") or "")
+        errors = _validate_cycle_publish(doc, live_head=head, pr_commits=_pr_commits(repo, number))
+        if errors:
+            _fail(f"PR #{number}: nothing posted — " + "; ".join(errors))
+        _log(f"PR #{number}: push receipt holds (commit {str(doc['commit_sha'])[:12]})")
+
+
 def _is_human_decision(th: dict[str, Any]) -> bool:
     ownership = str(th.get("ownership") or th.get("owner") or "").upper()
     return bool(th.get("human_decision")) or ownership == "HUMAN"
+
+
+def _resolves(th: dict[str, Any]) -> bool:
+    """Every replied thread is resolved, a decision thread included, since the
+    remediator takes the decision (CANONICAL_LAW §6.2.24). Only a ``deferred`` reply,
+    refused under ``--converge``, leaves its thread open."""
+    return str(th.get("disposition") or "").lower() != DEFERRED
 
 
 def _recheck_live(
@@ -553,7 +714,7 @@ def _assert_live_threads(
     index = _live_thread_index(repo, number)
     for th in pr.get("threads") or []:
         live = _match_live_thread(th, index)
-        if after_write and not _is_human_decision(th):
+        if after_write and _resolves(th):
             if live.get("resolved") is not True:
                 _fail(f"PR #{number} thread {_th_label(th)} is still unresolved after the write")
 
@@ -609,6 +770,21 @@ def main(argv: list[str] | None = None) -> int:
         dest="evidence_refs",
         help="a ref vouching for citations; it must itself be served by origin (repeatable)",
     )
+    parser.add_argument(
+        "--push-receipt",
+        action="append",
+        default=[],
+        type=Path,
+        dest="push_receipts",
+        help=".l9/pr/cycle-{pr}.json from publish_cycle.py; required for `fixed` replies "
+        "(repeatable, one per PR)",
+    )
+    parser.add_argument(
+        "--converge",
+        action="store_true",
+        help="Converge: refuse `deferred`; every thread is replied to and resolved "
+        "(CANONICAL_LAW §6.2.24)",
+    )
     args = parser.parse_args(argv)
 
     rest = _rest_only()
@@ -616,10 +792,12 @@ def main(argv: list[str] | None = None) -> int:
 
     data = _load_input(args.input)
     prs: list[dict[str, Any]] = data["prs"]
-    _require_inspected(prs, summary_only=args.summary_only)
+    _require_inspected(prs, summary_only=args.summary_only, converge=args.converge)
     cycle = int(data.get("cycle") or 1)
     commit = str(data.get("commit") or "none")
     verify = str(data.get("local_verify") or "Unknown")
+    receipts = _load_push_receipts(args.repo, prs, list(args.push_receipts))
+    commit_by_pr = {number: str(doc["commit_sha"]) for number, doc in receipts.items()}
     _require_published_citations(
         _outgoing_texts(
             prs,
@@ -628,10 +806,13 @@ def main(argv: list[str] | None = None) -> int:
             cycle=cycle,
             commit=commit,
             verify=verify,
+            commit_by_pr=commit_by_pr,
         ),
         args.repo_path,
         args.evidence_refs,
     )
+    _require_fixed_coverage(prs, receipts, commit=commit, summary_only=args.summary_only)
+    _require_push_landed(args.repo, receipts)
 
     gh_calls = 0
     replied = 0
@@ -646,7 +827,7 @@ def main(argv: list[str] | None = None) -> int:
             _assert_live_threads(args.repo, pr)
         _log(f"PR #{number}: {len(threads)} thread(s)")
 
-        resolvable = [th for th in threads if not _is_human_decision(th)]
+        resolvable = [th for th in threads if _resolves(th)]
         if not args.summary_only and threads:
             if rest:
                 # No batch form on the REST routes: one call per thread, and
@@ -680,7 +861,7 @@ def main(argv: list[str] | None = None) -> int:
                 _summary_markdown(
                     pr,
                     cycle=cycle,
-                    commit=commit,
+                    commit=commit_by_pr.get(number, commit),
                     verify=verify,
                     threads_resolved=resolved_for_summary,
                 ),

@@ -10,13 +10,8 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 from pathlib import Path
 from typing import Any
-
-#: Gate E shells out to `git log`; a hung git (stuck filesystem, wedged
-#: process) must fail the gate fast instead of stalling remediation.
-GIT_TIMEOUT_S = 30
 
 CRA_LOGINS = frozenset(
     {
@@ -115,18 +110,31 @@ FINDING_REQUIRED = (
     "root_cause",
 )
 PLAN_FINDING_REQUIRED = FINDING_REQUIRED
-VERIFY_COMMAND = "make precommit-repo"
-# CANONICAL_LAW §6.2.10 (2026-10-04) / ADR-0052 File-Scope Invariant: two sanctioned routes.
-# Scope (are all touched files already in the PR?) is enforced at push time by
-# ops/autonomy/first_publication_gate.py, which alone knows the PR file list.
-PUBLISH_IN_SCOPE = "git push"
+#: Local verify is the gate `make pr` runs before it pushes (hooks, ruff, the
+#: changed-file checks). There is no separate pre-publish verify run: running
+#: `make precommit-repo` and then `make pr` paid for the same gate twice.
+VERIFY_COMMAND = "make pr"
+VERIFY_TARGET = "pr"
+# CANONICAL_LAW §6.2.10 (2026-10-04) / ADR-0052 File-Scope Invariant: two sanctioned routes,
+# both through `make pr`. An update to an open PR is admitted by the footprint check in
+# ops/scripts/open_pr_after_gate.sh (first_publication_gate.open_pr_update_decision);
+# a fix outside the PR's footprint publishes as a stacked child PR.
+PUBLISH_IN_SCOPE = "make pr"
 PUBLISH_SCOPE_EXPANSION = "PR_STACK=auto PR_REMEDIATE=0 make pr"
 PUBLISH_COMMANDS = (PUBLISH_IN_SCOPE, PUBLISH_SCOPE_EXPANSION)
 IMPROVE_COMMAND = "make improve"
+#: The one remediation commit of a cycle carries this trailer; publish_cycle.py writes it.
+CYCLE_TRAILER_KEY = "Remediation-Cycle"
+#: Receipt publish_cycle.py writes, and Gate E / reply_threads.py read.
+CYCLE_RECEIPT_SCHEMA = "l9.pr-remediation.cycle.v1"
+#: Receipt the `make pr` gate writes on PASS (ops/scripts/run_pr_gate.sh `_gate_write_receipt`).
+GATE_RECEIPT_SCHEMA = "l9.pr_gate_receipt.v2"
+#: Subject of the one commit `make pr` may add after ours: hook/writer rewrites it
+#: commits so the run finishes once (ops/scripts/run_pr_gate.sh `_gate_commit_writer_dirt`).
+GATE_WRITER_SUBJECT = "style: commit gate writer rewrites so make pr finishes once"
 FORBIDDEN_VERIFY = (
-    "make pr",
     "OPEN_PR=0 make pr",
-    "PR_REMEDIATE=0 make pr",
+    "make precommit-repo",
     "make precommit",
     "make pr-full",
     "pre-commit --all-files",
@@ -385,8 +393,8 @@ def validate_plan(plan: dict[str, Any], findings: list[dict[str, Any]] | None = 
 
     verify = body.get("verify") or {}
     targets = verify.get("makefile_targets") or []
-    if "precommit-repo" not in targets:
-        errors.append("verify.makefile_targets must include precommit-repo")
+    if VERIFY_TARGET not in targets:
+        errors.append(f"verify.makefile_targets must include {VERIFY_TARGET}")
     policy = body.get("commit_policy") or {}
     if policy.get("commits") != 1:
         errors.append("commit_policy.commits must be 1")
@@ -436,6 +444,148 @@ def validate_plan(plan: dict[str, Any], findings: list[dict[str, Any]] | None = 
                 stale.add(fid)
         if stale:
             errors.append(f"cycle 2 rejected: finding ids existed at plan time: {sorted(stale)}")
+    return errors
+
+
+#: Commit-message markers that make GitHub run no workflow for a push or for the
+#: pull request whose head carries them. A remediation commit must never carry one:
+#: quoting a direct-delivery subject in a message once left a PR's head with no CI
+#: at all (l9-ci-core #680, 2026-12-18).
+CI_SKIP_MARKERS = re.compile(
+    r"\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|\*\*\*NO_CI\*\*\*",
+    re.IGNORECASE,
+)
+
+
+def defuse_ci_skip(text: str) -> str:
+    """``text`` with every CI skip marker made inert (``[skip ci]`` -> ``(skip ci)``)."""
+    return CI_SKIP_MARKERS.sub(lambda m: "(" + m.group(0).strip("[]*").strip() + ")", text)
+
+
+#: Paths a remediation never patches, whatever their edit axis: the secret plane
+#: and review ownership. ``CI_PIPELINE`` paths (workflows, actions) are remediable
+#: code (CANONICAL_LAW §6.2.24, ADR-0060); ``edit_axis`` still names them, so a
+#: plan can say what kind of file it touches. Keep aligned with
+#: ``pr_fleet.FORBIDDEN_PATHS``.
+NEVER_PATCH_PREFIXES = (".github/codeowners", "ops/secrets/")
+
+
+def may_patch(path: str | None) -> bool:
+    """Whether a remediation may change ``path`` (CANONICAL_LAW §6.2.24)."""
+    rel = _normalize_path(path)
+    if not rel:
+        return False
+    lowered = rel.lower()
+    name = Path(lowered).name
+    if name in CI_PIPELINE_NAMES or CI_PIPELINE_ENV_RE.match(name):
+        return False
+    if lowered.endswith(CI_PIPELINE_SUFFIXES):
+        return False
+    return not any(lowered.startswith(prefix) for prefix in NEVER_PATCH_PREFIXES)
+
+
+def cycle_trailer(repo: str, pr: int | str, cycle: int | str) -> str:
+    """The trailer line the one remediation commit of ``repo#pr`` cycle N carries."""
+    return f"{CYCLE_TRAILER_KEY}: {repo}#{int(pr)}/cycle-{int(cycle)}"
+
+
+def _commit_fields(item: Any) -> tuple[str, str, list[str]]:
+    """(sha, message, parent shas) from a REST pulls/{n}/commits item or a flat record."""
+    if not isinstance(item, dict):
+        return "", "", []
+    sha = str(item.get("sha") or "")
+    commit = item.get("commit") if isinstance(item.get("commit"), dict) else {}
+    message = str(item.get("message") or commit.get("message") or "")
+    parents: list[str] = []
+    for parent in item.get("parents") or []:
+        value = parent.get("sha") if isinstance(parent, dict) else parent
+        if value:
+            parents.append(str(value))
+    return sha, message, parents
+
+
+def cycle_carriers(commits: list[Any], trailer: str) -> list[str]:
+    """Shas of the commits whose message carries ``trailer`` as a whole line."""
+    out: list[str] = []
+    for item in commits:
+        sha, message, _ = _commit_fields(item)
+        if any(line.strip() == trailer for line in message.splitlines()):
+            out.append(sha)
+    return out
+
+
+def published_head_matches(commit_sha: str, live_head: str, commits: list[Any]) -> bool:
+    """True when the live head is the cycle commit, or the one gate writer-rewrite
+    commit `make pr` may add directly on top of it. Nothing else is accepted."""
+    if live_head == commit_sha:
+        return True
+    for item in commits:
+        sha, message, parents = _commit_fields(item)
+        if sha != live_head:
+            continue
+        subject = message.splitlines()[0].strip() if message else ""
+        return subject == GATE_WRITER_SUBJECT and parents == [commit_sha]
+    return False
+
+
+def validate_cycle_receipt(cycle_receipt: Any) -> list[str]:
+    """Shape of the receipt publish_cycle.py writes. Observational."""
+    if not isinstance(cycle_receipt, dict):
+        return ["cycle receipt missing (.l9/pr/cycle-{pr}.json from publish_cycle.py)"]
+    errors: list[str] = []
+    if cycle_receipt.get("schema") != CYCLE_RECEIPT_SCHEMA:
+        errors.append(f"cycle receipt schema must be {CYCLE_RECEIPT_SCHEMA!r}")
+    if not re.fullmatch(r"[^/\s]+/[^/\s]+", str(cycle_receipt.get("repo") or "")):
+        errors.append("cycle receipt repo must be owner/name")
+    for key in ("pr", "cycle"):
+        try:
+            if int(cycle_receipt.get(key)) < 1:
+                raise ValueError
+        except (TypeError, ValueError):
+            errors.append(f"cycle receipt {key} must be a positive integer")
+    for key in ("commit_sha", "head_before"):
+        if not re.fullmatch(r"[0-9a-f]{40}", str(cycle_receipt.get(key) or "")):
+            errors.append(f"cycle receipt {key} must be 40-char hex")
+    if cycle_receipt.get("publish") not in PUBLISH_COMMANDS:
+        errors.append(f"cycle receipt publish must be one of {list(PUBLISH_COMMANDS)!r}")
+    if not isinstance(cycle_receipt.get("fix_ids"), list):
+        errors.append("cycle receipt fix_ids must be a list")
+    return errors
+
+
+def validate_cycle_publish(cycle_receipt: Any, *, live_head: str, pr_commits: Any) -> list[str]:
+    """Gate E: one remediation commit, one publish, judged on the PR as GitHub serves it.
+
+    ``pr_commits`` is the PR's commit list (REST ``pulls/{n}/commits``). Exactly one
+    commit carries this cycle's trailer, it is the receipt's ``commit_sha``, and the live
+    head is that commit or the gate writer-rewrite commit on top of it. Merge and regen
+    commits elsewhere on the branch are not this gate's business. Observational: reads,
+    never repairs (L9-VALIDATION-001).
+    """
+    errors = validate_cycle_receipt(cycle_receipt)
+    if errors:
+        return errors
+    assert isinstance(cycle_receipt, dict)
+    if not re.fullmatch(r"[0-9a-f]{40}", live_head):
+        return ["Gate E requires the live head (40-char hex)"]
+    if not isinstance(pr_commits, list) or not pr_commits:
+        return ["Gate E requires the PR's commit list (REST pulls/{n}/commits)"]
+    commit_sha = str(cycle_receipt["commit_sha"])
+    trailer = cycle_trailer(cycle_receipt["repo"], cycle_receipt["pr"], cycle_receipt["cycle"])
+    carriers = cycle_carriers(pr_commits, trailer)
+    if len(carriers) != 1:
+        errors.append(
+            f"Gate E requires exactly one commit carrying {trailer!r}; got {len(carriers)}"
+        )
+    elif carriers[0] != commit_sha:
+        errors.append(
+            "Gate E: the commit carrying this cycle's trailer is not the receipt's commit_sha"
+        )
+    if not published_head_matches(commit_sha, live_head, pr_commits):
+        errors.append(
+            "Gate E: live head is neither the cycle commit nor the gate writer-rewrite "
+            "commit on top of it (not pushed yet, or another commit followed)"
+        )
     return errors
 
 
@@ -503,63 +653,30 @@ def validate_gate(
         if has_fix and not diff.strip():
             errors.append("Gate C: empty diff while fix items remain")
     elif letter == "D":
-        log = receipt.get("local_verify_log") or {}
-        if log.get("result") != "Passed":
-            errors.append("Gate D result must be Passed")
-        command = str(log.get("command") or "")
-        if VERIFY_COMMAND not in command:
-            errors.append(f"Gate D command must include {VERIFY_COMMAND}")
-        if int(log.get("iteration") or 0) > 5:
-            errors.append("Gate D iteration exceeds 5")
-        if log.get("exit_code") not in {0, "0"}:
-            errors.append("Gate D exit_code must be 0")
-        candidate = str(log.get("candidate_sha") or log.get("head_sha") or "")
-        expected = str(receipt.get("candidate_sha") or receipt.get("head_sha") or "")
-        if log.get("executed") is not True:
-            errors.append("Gate D requires execution binding")
-        if not re.fullmatch(r"[0-9a-f]{40}", candidate):
-            errors.append("Gate D requires candidate_sha bound to the verified head")
-        elif expected and candidate != expected:
-            errors.append("Gate D candidate_sha does not match the receipt candidate")
-        if not str(log.get("surface") or log.get("test_surface") or "").strip():
-            errors.append("Gate D requires the applicable test surface")
-    elif letter == "E":
-        record = receipt.get("push_record") or {}
-        sha = str(record.get("commit_sha") or "")
-        if not re.fullmatch(r"[0-9a-f]{40}", sha):
-            errors.append("push_record.commit_sha must be 40-char hex")
-        if record.get("publish_count_this_cycle") != 1:
-            errors.append("publish_count_this_cycle must be 1")
-        if record.get("publish_command") not in PUBLISH_COMMANDS:
-            errors.append(f"publish_command must be one of {list(PUBLISH_COMMANDS)!r}")
-        base_sha = str(record.get("base_sha") or receipt.get("base_sha") or "")
-        workspace = Path(str(record.get("workspace") or receipt.get("workspace") or Path.cwd()))
-        if not re.fullmatch(r"[0-9a-f]{40}", base_sha):
-            errors.append("Gate E requires base_sha (40-char hex) for git log")
+        # Local verify is the `make pr` gate. Its PASS receipt binds the head it judged;
+        # nothing the agent reports about its own run counts here.
+        gate = receipt.get("gate_receipt")
+        candidate = str(receipt.get("candidate_sha") or receipt.get("head_sha") or "")
+        if not isinstance(gate, dict):
+            errors.append("Gate D requires the make pr gate receipt (.l9/pr/gate-receipt.json)")
         else:
-            try:
-                proc = subprocess.run(
-                    ["git", "-C", str(workspace), "log", "--format=%H", f"{base_sha}..HEAD"],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    timeout=GIT_TIMEOUT_S,
-                )
-            except subprocess.TimeoutExpired:
-                errors.append(f"Gate E git log timed out after {GIT_TIMEOUT_S}s")
-                return errors
-            if proc.returncode != 0:
-                errors.append(
-                    "Gate E git log failed: " + (proc.stderr or proc.stdout or "unknown").strip()
-                )
-            else:
-                commits = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-                if len(commits) != 1:
-                    errors.append(
-                        f"Gate E requires exactly one commit since base_sha; got {len(commits)}"
-                    )
-                elif sha and commits[0] != sha:
-                    errors.append("Gate E commit_sha is not HEAD of base_sha..HEAD")
+            if gate.get("schema") != GATE_RECEIPT_SCHEMA:
+                errors.append(f"Gate D gate receipt schema must be {GATE_RECEIPT_SCHEMA!r}")
+            judged = str(gate.get("head_sha") or "")
+            if not re.fullmatch(r"[0-9a-f]{40}", judged):
+                errors.append("Gate D gate receipt names no head_sha it judged")
+            elif not re.fullmatch(r"[0-9a-f]{40}", candidate):
+                errors.append("Gate D requires candidate_sha bound to the published head")
+            elif judged != candidate:
+                errors.append("Gate D gate receipt head_sha does not match candidate_sha")
+    elif letter == "E":
+        errors.extend(
+            validate_cycle_publish(
+                receipt.get("cycle_receipt"),
+                live_head=str(receipt.get("live_head") or ""),
+                pr_commits=receipt.get("pr_commits"),
+            )
+        )
     elif letter == "F":
         record = receipt.get("reply_record") or {}
 

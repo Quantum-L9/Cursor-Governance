@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from autonomy.state_store import StateStore
+# unittest discovery (validate_autonomy.py) loads no pytest conftest: bind peer_execution here.
+_PROGRAM_EXECUTION = str(Path(__file__).resolve().parents[3])
+if _PROGRAM_EXECUTION not in sys.path:
+    sys.path.append(_PROGRAM_EXECUTION)
 
-from autonomy.models import ActionRuntime, ActionSpec, CampaignState
+from peer_execution.autonomy.models import ActionRuntime, ActionSpec, CampaignState  # noqa: E402
+from peer_execution.autonomy.state_store import StateStore  # noqa: E402
 
 
 class StateStoreTests(unittest.TestCase):

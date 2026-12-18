@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import sys
 import unittest
+from pathlib import Path
 
-from autonomy.join_controller import evaluate_join
-from autonomy.merge_coordinator import MergeEvidence, evaluate_merge
+# unittest discovery (validate_autonomy.py) loads no pytest conftest: bind peer_execution here.
+_PROGRAM_EXECUTION = str(Path(__file__).resolve().parents[3])
+if _PROGRAM_EXECUTION not in sys.path:
+    sys.path.append(_PROGRAM_EXECUTION)
 
-from autonomy.models import (
+from peer_execution.autonomy.join_controller import evaluate_join  # noqa: E402
+from peer_execution.autonomy.merge_coordinator import MergeEvidence, evaluate_merge  # noqa: E402
+from peer_execution.autonomy.models import (  # noqa: E402
     ActionRuntime,
     ActionSpec,
     ActionStatus,

@@ -135,8 +135,8 @@ def test_a_record_queued_in_a_linked_worktree_is_drained(
 def test_with_the_switch_off_nothing_drains(
     hook: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """(b) Unchanged: the canary switch off means no drain, from any root."""
-    monkeypatch.delenv(SWITCH, raising=False)
+    """(b) The switch explicitly off (``0``; default ON since MEMORY_ON_V1) means no drain."""
+    monkeypatch.setenv(SWITCH, "0")
     main, (tree,) = _repo_with_worktrees(tmp_path, 1)
     ident = _owe_due(tree, "worktree publish")
     transport = _bind(hook, monkeypatch, main)

@@ -6,8 +6,8 @@ role: remediation_plan
 tags: [pr, plan, preflight, tracking, one-commit, makefile, board]
 owner: igor_beylin
 status: active
-version: 3.0.0
-updated: 2026-09-07
+version: 3.1.0
+updated: 2026-12-18
 /L9_META -->
 
 # Remediation Plan (this PR → one commit)
@@ -89,14 +89,14 @@ remediation_plan:
       action: "{one-line fix}"
 
   verify:
-    makefile_targets: ["precommit-repo"]
+    makefile_targets: ["pr"]   # the make pr gate is the local verify
     cited_paths: ["path"]
     extra_local_commands: []
     all_green: false
 
   commit_policy:
     commits: 1
-    publish: "git push"   # or "PR_STACK=auto PR_REMEDIATE=0 make pr" when a file outside the PR diff is touched
+    publish: "make pr"   # or "PR_STACK=auto PR_REMEDIATE=0 make pr" when a file outside the PR is touched
     no_verify: false
 ```
 
@@ -115,34 +115,19 @@ remediation_plan:
 
 Companion miss is a plan-gate failure. Cursor-Governance: skill edits → `sync_generated_artifacts.py` → both `skill-registry.json` copies.
 
-## 3. Local verify (blocks commit)
+## 3. Local verify (blocks the push)
 
-Discover, then run. Local verify **is** `make precommit-repo`. Do not run `OPEN_PR=0 make pr`. Do not require `pre-commit --all-files`. Do not invoke INTERNAL `precommit` / `pr-preflight` / `pr-full`.
+Local verify **is** the gate `make pr` runs before it pushes: changed-file hooks and locked ruff, once, at publish. Do not run `make precommit-repo` first (the same gate twice). Do not run `OPEN_PR=0 make pr`. Do not require `pre-commit --all-files`. Do not invoke INTERNAL `precommit` / `pr-preflight` / `pr-full`. `improve` is optional kernels, not verify.
 
-### Discover
-
-```bash
-ls Makefile Makefile.am 2>/dev/null
-# remediator verbs: precommit-repo (verify), git push (in-scope publish), PR_STACK=auto make pr (scope-expansion publish)
-```
-
-Prefer: `precommit-repo` (pre-verify), then `git push` when every touched file is already in the PR diff, or `PR_STACK=auto PR_REMEDIATE=0 make pr` when the fix touches a file outside it (ADR-0052). `improve` is optional kernels, not verify.
-
-### Run (blocking)
-
-```bash
-PR_BASE=origin/main make precommit-repo
-```
+Before publishing, run only what proves each fix: its **Proves the fix** command, then the scoped suite once with `-n auto` ([fix-engine.md](fix-engine.md) § Test Fixes).
 
 Rules:
 
-1. Local verify **is** `make precommit-repo`.
-2. Cited/planned paths get a real check even when `pyproject` / ruff excludes them.
-3. Re-run after any verify-fix. Do not commit on a partial green.
-4. **Never** `git commit --no-verify` / `--no-gpg-sign`.
-5. Native-ext import fail is `ENVIRONMENT`, not a lock-pin or source edit. Do not use `uv python find --system`.
-6. Local verify iterations ≤ 5. Still one commit at the end.
-7. Do not replay every workflow `run:`. Do not run ceremony `OPEN_PR=0 make pr`.
+1. Cited/planned paths get a real check even when `pyproject` / ruff excludes them.
+2. **Never** `--no-verify` / `--no-gpg-sign`.
+3. Native-ext import fail is `ENVIRONMENT`, not a lock-pin or source edit. Do not use `uv python find --system`.
+4. Gate runs ≤ 5. A repair after a red gate goes into the same commit (`publish_cycle.py --amend`); still one commit at the end.
+5. Do not replay every workflow `run:`.
 
 ### No Makefile
 
@@ -150,25 +135,19 @@ Fall back to the workflow `run:` list in [fix-engine.md](fix-engine.md). Record 
 
 ## 4. One commit, one scope-invariant remediation publish
 
-After `verify.all_green: true` and every `fix` cluster is `done`:
+After every `fix` cluster is `done` and its proof ran:
 
-```text
-git add <planned files only>
-git commit -m "fix(pr-remediation): resolve {count} findings"
-# every touched file already in the PR diff — in-scope publish:
-git push
-# any touched file outside the PR diff — stacked child PR from the child branch:
-PR_STACK=auto PR_REMEDIATE=0 make pr
+```bash
+"$GOV_PY" skills/l9-pr-remediation/scripts/publish_cycle.py --repo {owner}/{repo} --pr {n} --plan plan.json
+# → one commit + .l9/pr/cycle-{n}.json; then, as two separate tool calls:
+python3 ops/autonomy/l4_local.py authorize-release
+{the receipt's publish}   # make pr, or PR_STACK=auto PR_REMEDIATE=0 make pr on {branch}--fix
 ```
 
-- Exactly one new commit: on the PR branch (in-scope) or the remediation child branch (scope expansion).
-- Exactly one remediator publish, `commit_policy.publish` set to the route used.
-- In-place `git push` of a fix that touches a file outside the PR diff is forbidden (ADR-0052).
-- Never `git add -u` / `-A`.
-- Commit message lists finding ids; trailer `Remediation-Cycle: {repo}#{pr}/cycle-1`.
-- **Forbidden:** commit-per-finding, publish-to-probe-CI, a scope-expanding in-place `git push`, "wip" then fixup.
-
-If a hook auto-modifies files on commit, amend only when the user-rule amend conditions are met; that amendment is still the same single commit.
+- `publish_cycle.py` stages exactly the plan's fix paths and writes the message (finding ids, deferrals, trailer `Remediation-Cycle: {repo}#{pr}/cycle-{n}`). It refuses an unpublished commit, a repeated cycle trailer, a planned fix with no change and a foreign dirty path.
+- Exactly one remediator publish: the receipt's command. A fix that touches a file outside the PR goes to a `{branch}--fix` child and a stacked PR (ADR-0052).
+- Hook rewrites made by the `make pr` gate are committed by the gate; nothing to amend.
+- **Forbidden:** a hand-typed commit or push, commit-per-finding, publish-to-probe-CI, "wip" then fixup.
 
 ## 5. Tracking during the batch
 

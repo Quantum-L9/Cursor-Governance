@@ -1,0 +1,328 @@
+schema: l9.math-qs.receipt.v1
+lane: MATH-QS
+campaign: cg-drain-12-16
+spec: lane brief SPEC (docs/campaigns/cg-drain-12-16/lanes/MATH-CTO.md absent from Cursor-Governance origin/main)
+created_utc: '2026-12-17T05:25:56+00:00'
+environment:
+  python: 3.12.13
+  implementation: CPython
+  numpy: 2.5.5
+  scipy: 1.18.1
+  platform: Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39
+  machine: x86_64
+  cpu_count: 4
+  affinity_cpus: 4
+  thread_env:
+    OMP_NUM_THREADS: null
+    OPENBLAS_NUM_THREADS: null
+    MKL_NUM_THREADS: null
+    HIGHS_THREADS: null
+  threadpools:
+  - user_api: blas
+    internal_api: openblas
+    num_threads: 4
+    version: 0.3.34.237.2
+  highs_threads_note: milp exposes no thread option; HiGHS ran with its default thread settings (HiGHS thread count not measured)
+  wheels_sha256:
+    iniconfig-2.3.1-py3-none-any.whl: 9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
+    numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl: 704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507
+    packaging-26.4-py3-none-any.whl: 81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+    pluggy-1.7.0-py3-none-any.whl: 7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec
+    pygments-2.21.0-py3-none-any.whl: 2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9
+    pytest-9.2.0-py3-none-any.whl: 07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588
+    pyyaml-6.0.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl: 16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426
+    scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl: f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218
+    threadpoolctl-3.8.0-py3-none-any.whl: f1b49c82704d50f13ffae019c727b0fa4f6791a58f48f06a09c45face1be66da
+  ceg_constraint_source:
+    repository: Quantum-L9/Cognitive.Engine.Graphs
+    commit: 59db96ec35147599635f2a1bfcce88190558b002
+    requires_python: '>=3.12,<3.13'
+    numpy_locked: 2.5.5
+    numpy_cp312_manylinux_x86_64_sha256: 704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507
+solver_settings:
+  presolve: true
+  mip_rel_gap: 0.0
+  objective_abs_tolerance: 1.0e-06
+  tie_rel_tolerance: 1.0e-09
+  random_seeds: 20261221..20261320 (100)
+pytest:
+  exit_code: 0
+  total: 403
+  passed: 403
+  failed: 0
+  skipped: 0
+gates:
+  A02:
+    status: PASS
+    evidence: numpy version == CEG lock and installed numpy wheel sha256 == CEG uv.lock cp312 x86_64 hash
+  A03:
+    status: PASS
+    tests: 3
+    passed: 3
+    failed: []
+    selectors:
+    - tests/test_w6_fixture.py::test_a03
+  A04:
+    status: PASS
+    tests: 119
+    passed: 119
+    failed: []
+    selectors:
+    - tests/test_a04_random_and_cases.py
+    - tests/test_pack04_cases.py::test_a04
+  A05:
+    status: PASS
+    tests: 102
+    passed: 102
+    failed: []
+    selectors:
+    - tests/test_w6_fixture.py::test_a05
+  A06:
+    status: PASS
+    tests: 1
+    passed: 1
+    failed: []
+    selectors:
+    - tests/test_a06_a13_statuses.py::test_a06
+  A07:
+    status: PASS
+    tests: 26
+    passed: 26
+    failed: []
+    selectors:
+    - tests/test_a07_validation.py
+  A08:
+    status: PASS
+    tests: 6
+    passed: 6
+    failed: []
+    selectors:
+    - tests/test_a08_constraints.py
+  A09:
+    status: PASS
+    tests: 3
+    passed: 3
+    failed: []
+    selectors:
+    - tests/test_a09_a10_model_ablations.py::test_a09
+    - tests/test_pack04_cases.py::test_a09
+  A10:
+    status: PASS
+    tests: 3
+    passed: 3
+    failed: []
+    selectors:
+    - tests/test_a09_a10_model_ablations.py::test_a10
+    - tests/test_pack04_cases.py::test_a10
+  A11:
+    status: PASS
+    tests: 3
+    passed: 3
+    failed: []
+    selectors:
+    - tests/test_a11_unknowns.py
+  A12:
+    status: PASS
+    tests: 7
+    passed: 7
+    failed: []
+    selectors:
+    - tests/test_a12_a14_ties_invariance.py::test_a12
+  A13:
+    status: PASS
+    tests: 9
+    passed: 9
+    failed: []
+    selectors:
+    - tests/test_a06_a13_statuses.py::test_a13
+  A14:
+    status: PASS
+    tests: 21
+    passed: 21
+    failed: []
+    selectors:
+    - tests/test_a12_a14_ties_invariance.py::test_a14
+  A19:
+    status: PASS
+    evidence: 'bench.json: separate setup/solve/validation medians, cold import, peak memory at n=12,50,200'
+  baselines:
+    status: PASS
+    tests: 100
+    passed: 100
+    failed: []
+    selectors:
+    - tests/test_baselines.py
+bench:
+  class: measured
+  note: every number below was observed in this run; nothing is modeled
+  cold_import:
+    what: 'fresh interpreter: import numpy, scipy.optimize (OS page cache warm)'
+    runs: 7
+    median_s: 0.30300401999988935
+    min_s: 0.2512366670000574
+    max_s: 0.9312149170000339
+    maxrss_kib_median: 76996
+  sizes:
+  - n: 12
+    reps: 21
+    pairs: 19
+    variables: 31
+    rows: 63
+    model_digest: sha256:354e66d540296edca16fbf6cdc606fdfeae2bb02425f453aaa3a41775188be34
+    time_limit_s: 120.0
+    setup_s_median: 0.002024985999923956
+    solve_s_median: 0.017281856999943557
+    validation_s_median: 8.341400007338962e-05
+    statuses:
+    - OPTIMAL
+    nodes: 1
+    gap: 0.0
+    objective: 19.853518
+    checker_objective: 19.853518
+    checker_feasible: true
+    python_heap_peak_bytes: 88552
+    maxrss_kib_after_imports: 78108
+    maxrss_kib_peak: 84368
+  - n: 50
+    reps: 7
+    pairs: 97
+    variables: 146
+    rows: 295
+    model_digest: sha256:a796fc67aadde38181698ee9559b5383b7b1a6f7843ac824166921e90fee078d
+    time_limit_s: 120.0
+    setup_s_median: 0.006802345999858517
+    solve_s_median: 0.05491611900015414
+    validation_s_median: 0.0001616600000033941
+    statuses:
+    - OPTIMAL
+    nodes: 1
+    gap: 0.0
+    objective: 190.887527
+    checker_objective: 190.887527
+    checker_feasible: true
+    python_heap_peak_bytes: 172287
+    maxrss_kib_after_imports: 78164
+    maxrss_kib_peak: 87200
+  - n: 200
+    reps: 3
+    pairs: 377
+    variables: 573
+    rows: 1125
+    model_digest: sha256:ae3e8507e54891428733e0f1dda4cb01bb1812fd48221036372503d227fbe738
+    time_limit_s: 120.0
+    setup_s_median: 0.026123846000018602
+    solve_s_median: 0.20281317899980422
+    validation_s_median: 0.00029843400011486665
+    statuses:
+    - OPTIMAL
+    nodes: 5
+    gap: 0.0
+    objective: 549.385887
+    checker_objective: 549.385887
+    checker_feasible: true
+    python_heap_peak_bytes: 623077
+    maxrss_kib_after_imports: 78272
+    maxrss_kib_peak: 93444
+harness_sha256:
+  milpqs/__init__.py: 8966a9a2d1a7e7723b59a8849ba4bbc8d0d8bab1feac7a3ef93b5b24a41cfab1
+  milpqs/baselines.py: 8f6df4a0ac3dbd43682aa03c410fae1371366505c939e84acd70bdc5acb6dd63
+  milpqs/cases.py: 2a9365d47b6582b4a9fb6cc3e279977a9dc0dac4dd95a57d55ec0e36b52011b5
+  milpqs/checker.py: 418b36e455064222898cf394df94cafdb09168b79cafde50a389e17306a87bc3
+  milpqs/exhaustive.py: 8336e8801944408f8cc96bdbde786c394e7815ad2e2323a8326220b9005bd72b
+  milpqs/generator.py: 62bfe0dec18a686adcc2d7703fcf942caed7be13ac48ebdbddf0c1e317fe67a7
+  milpqs/solve.py: 95c9818f22380e95d3342ed26f826f141625b455fc3e0075f589c0ef4546f39d
+  milpqs/validate.py: 41b73d9d0e4664be5bfec8f7369edd180814115fa2541c14c69186a1a737c07e
+  milpqs/w6.py: d33a5b1a4b9e3cf847a424bf74441e7f7a9c38c1d7121969d3f13f78895552a3
+  reproduce.sh: c473a7a7e47ba4df130133fda3c1d2458e62a1a4e1bafbc5013db62b7ea2172c
+  requirements.in: 1f9671b64a5e5cad5f177a0bd5b2492dc858599f78564a5d10c15e87e5ad3ab9
+  requirements.lock: 001117767d0d4f54bcf8c202c2884f3f9b324f88430066e36bcfea6d3981481f
+  scripts/bench.py: 326a4c3da3aab5c94a8c642a0bf4962d01fc3e899e2217c7bcb8da32c10cc5a6
+  scripts/bench_one.py: ae420a9c722be9e24b71944fb289059ba49ce6c3d4bba53116fcb5f96f536711
+  scripts/compare.py: 05fd6919af74e5de374582992c5ac9478e5a673828bd084ea1b543958ac7e60a
+  scripts/probe.py: 990add32d9bee57bbae8b5b4f4ea5a7e893ac42ae5d445023e164e725351b54f
+  scripts/probe_limits.py: 055851b0777582c7ff9eb2d4f3a55a8fbb4a2898c21424ea53e883ad598baf5b
+  scripts/probe_numeric.py: 3a0bc57755258977b3891fd096712b0361dd58f50504bf76712299d78071b83c
+  scripts/receipt.py: 2cc8ba5df951f79b68129b4c6093050598a02c090f80d36b73393a2024fce55b
+  tests/conftest.py: 8659c4f6af34a32f61ecc29774fd873cf628e7e0828ce9ff04773418357a6cc6
+  tests/test_a04_random_and_cases.py: 1676d208ff752a856ab6048d749dff4e1c7f6586032266114944447c20796ef7
+  tests/test_a06_a13_statuses.py: 08e9b5f2d7ebddd36146311b02f3c0c1cb6c7d5e74aab9ebb4071ef5a99e897d
+  tests/test_a07_validation.py: 56726dd2dba904f67d931bf0c751f0ef21dfcd454bee149f2fd10fb11d6bcc88
+  tests/test_a08_constraints.py: 508488e713cc90df276872507a7ab3bdae2eb9611562b4a830e830a2948b46ac
+  tests/test_a09_a10_model_ablations.py: c87ffb222eeb168782b350214349e843f8dd4d2f8392b1953de4dfc29f9f1999
+  tests/test_a11_unknowns.py: 03257ae60249370baf4ef432f7ddb2468b88fa5ca99edeb5cb2cbcda87aa0993
+  tests/test_a12_a14_ties_invariance.py: 06d1ca5d9bcf0b3b2232916d944330f761df4591e2845981a43269ff7645c7e3
+  tests/test_baselines.py: eff30ed0c9a06e1837e01ecc648f60665218b68f92379416e773ee96dddd4e94
+  tests/test_pack04_cases.py: 35c35c27d043a1d9edee03971e1bf80c1e21c551138aa35dad8b655a3e8e0ffa
+  tests/test_w6_fixture.py: 1e8bf68273f943c4b2924e2e5fb2aa13f0e935078cf133b8f619211c4e28a412
+compare:
+  class: measured
+  before_after_summary:
+    naive_top_k:
+      class: measured
+      instances: 111
+      returned_checker_feasible: 26
+      optimal_vs_exhaustive: 7
+      mean_regret_when_feasible: 3.33687504618269
+      max_regret_when_feasible: 15.87273120074994
+      median_seconds: 7.477500003005844e-05
+    feasible_greedy:
+      class: measured
+      instances: 111
+      returned_checker_feasible: 104
+      optimal_vs_exhaustive: 66
+      mean_regret_when_feasible: 0.953130154285602
+      max_regret_when_feasible: 6.943149999999996
+      median_seconds: 0.00010984599998664635
+    top_k_precut_milp:
+      class: measured
+      instances: 111
+      returned_checker_feasible: 104
+      optimal_vs_exhaustive: 50
+      mean_regret_when_feasible: 2.6471136268919784
+      max_regret_when_feasible: 23.580742
+      median_seconds: 0.006696903999909409
+    milp:
+      class: measured
+      instances: 111
+      returned_checker_feasible: 107
+      optimal_vs_exhaustive: 107
+      mean_regret_when_feasible: 1.6601465788787386e-17
+      max_regret_when_feasible: 7.105427357601002e-15
+      median_seconds: 0.007272964000094362
+    exhaustive:
+      class: measured
+      instances: 111
+      returned_checker_feasible: 107
+      optimal_vs_exhaustive: 107
+      mean_regret_when_feasible: 1.6601465788787386e-17
+      max_regret_when_feasible: 7.105427357601002e-15
+      median_seconds: 0.00036649399999078014
+  fixed_budget:
+    budget_seconds_per_instance: 1.0
+    instance_family: generator.instance(20261221+n, n, pair_density=min(0.3, 4/n)), 2 budgets, cardinality, exclusions, prerequisites,
+      ineligible, optional forced
+    largest_proved_optimal_within_budget:
+      class: measured
+      milp:
+        n: 800
+        constraint_rows: 4638
+      exhaustive:
+        n: 20
+        constraint_rows: 113
+w6_replay:
+  class: measured
+  log:
+  - './replay/README.md: OK'
+  - './replay/baseline.py: OK'
+  - './replay/bench.py: OK'
+  - './replay/candidate.py: OK'
+  - './replay/portfolio.py: OK'
+  - 3.12.13 2.5.5 1.18.1
+  - top3 5.834718092596049 best (0, 2, 10) 21.70744929334598 known 77 unresolved 34 unknown ID 9 flip 4.64120445108119
+  - PASS 100 fixtures, 400 MILP solves including below, at and above each flip
+outputs_sha256:
+  junit.xml: 01c5464bc207f9d602cd66bc5829421194dfc9f76c28767de1f953bc586bf2c3
+  pytest.log: 89bc071db8be2505e9ce4a6a0ed53fd4cd7ff0f329649fd371c7462a729e44af
+  bench.json: 423e16068cf590c7ea047be64022fc63d4d7a8bae68e3b8c6363c8886231645e
+  compare.json: e7cc388c8ea6748eb75541e8eea2a0308dc4a776e5ba8eb606b7627e5c097b71
+  replay.log: 9de6739e92cc922f331cbae963855ef9ab5471c4eef824ae260b5425dfed1035

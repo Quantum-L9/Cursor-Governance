@@ -1,0 +1,427 @@
+schema: l9.product-topology/v1
+product:
+  id: l9.product/strategic-planner
+  kind: node
+  archetype_ref: l9.node-archetype/semantic-capability@1
+  name: Strategic Planner
+  versioning_family: l9.product/strategic-planner
+  status: candidate
+identity:
+  semantic_owner: l9.product/strategic-planner
+  semantic_scope: product_local_strategic_planning
+  canonical_repository: null
+  dimensions:
+    product:
+      identity_ref: l9.product/strategic-planner
+    release:
+      identity_ref: null
+    runtime:
+      identity_ref: null
+    constellation:
+      identity_ref: null
+    actor:
+      identity_ref: null
+    surface:
+      identity_ref: null
+  resolution:
+    contract_ref: l9.contract/identity-resolution@1
+    assertion_schema_ref: l9.schema/identity-assertion@1
+    unknown_policy: fail_closed
+    evidence_source_refs:
+    - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/identity_model.yaml
+    - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/authority_model.yaml
+  identity_contract_refs:
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+  - l9.contract/authority-boundary@1
+  predecessor_refs: []
+purpose:
+  statement: Provide bounded Plan Keeper reasoning over an exact current Strategic Plan revision, Strategic
+    Intent, Objectives, and Current Meta View; record non-authoritative reasoning episodes and, when justified,
+    propose a digest-bound Strategic Plan revision candidate. Never self-admit or mutate Strategy.
+  primary_responsibility: produce strategic planning episodes and optional revision candidates
+  capability_refs:
+  - l9.capability/strategic-planning-reasoning
+  objectives:
+  - reconsider only materially affected Plan-owned claims
+  - preserve alternatives and material Unknowns
+  - separate candidate reasoning from authorized Plan revision
+  non_goals:
+  - own external truth or Strategic Intent
+  - grant strategic authority
+  - automatically admit or apply a plan candidate
+  - own Meta-Planner analysis
+  - orchestrate arbitrary external work
+  - implement model-provider selection or training
+boundary:
+  owns:
+  - product-local Plan Keeper reasoning capability
+  - production of l9.strategic-planning-episode/v1 records
+  - production of l9.strategic-plan-revision-candidate/v1 candidates
+  - bounded planning invocation validation
+  does_not_own:
+  - global Strategy/Plan semantic definitions
+  - Strategic Authority decisions or grants
+  - external realities/evidence/constraints/capabilities
+  - Current Meta View composition source truth
+  - revision-candidate admission or automatic Plan mutation
+  - routing, deployment, or execution authority
+  authority_boundary_refs:
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/provenance-and-coordinate@1
+  semantic_boundary_refs:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.schema/strategic-plan-graph@1
+  - l9.schema/strategic-planning-episode@1
+requirements:
+  invariant_refs:
+  - L9-STRATEGY-001
+  - L9-AUTH-001
+  - L9-AUTH-002
+  - L9-OWNER-001
+  - L9-PROJECTION-001
+  - L9-PROV-001
+  - L9-UNKNOWN-001
+  contract_refs: &id001
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+  - l9.contract/derived-artifact@1
+  hard_constraints:
+  - exact plan revision and source digests bound before reasoning
+  - semantic roles do not imply actor identity or permission
+  - all cross-node work, if any, is Gate-routed
+  - source ownership and material Unknowns remain intact
+  - outputs conform to upstream canonical instance schemas
+  - no arbitrary provider or model binding is inferred
+  - result validation and normalization are deterministic; cognition itself need not be bitwise deterministic
+  - a planning episode never becomes Plan content by recording
+  - a revision candidate cannot self-admit or directly mutate the Plan
+  - if authorized admission is eventually realized it remains an independently governed boundary
+  operational_requirements:
+  - independent Node health/readiness must be proved at runtime admission
+  - consequential authorship must resolve actor identity and authorization
+  - no blind retry that creates duplicate semantic artifacts
+capabilities:
+  provides:
+  - id: l9.capability/strategic-planning-reasoning
+    semantic_owner: l9.product/strategic-planner
+    semantic_scope: product_local_strategic_planning
+    purpose: produce strategic planning episodes and optional revision candidates
+    effect_class: product_local_derived_analysis_and_candidate_production
+    requires:
+      capabilities: []
+      contracts: *id001
+    authorization_requirements:
+    - valid_identity_assertion
+    - valid_invocation_scope
+    - Gate_routed_when_interproduct
+  requires: []
+  optional:
+  - subject: strategic_planning_cognition_lessons
+    source_schema: l9.schema/strategic-plan-metacognitive-analysis@1
+    authority_effect: advisory
+  degraded_without: []
+  forbidden:
+  - autonomous_authority_grant
+  - cross_domain_truth_ownership
+  - unapproved_plan_mutation
+consumption:
+  model: remote_invocation
+  public_entry_modes:
+  - Gate_routed_programmatic_invocation
+  invocation_contract_refs:
+  - l9.schema/strategic-planning-episode@1
+  consumer_requirements:
+  - verified caller identity
+  - explicit subject scope and exact source coordinates
+  - admitted runtime route when deployed
+  forbidden_consumption_modes:
+  - direct_peer_node_url
+  - ambient_implicit_source_revision
+  - unvalidated_model_output_as_authority
+deployment:
+  model: independent_runtime
+  deployment_unit: one independently admitted Node runtime
+  runtime_boundary: product-owned reasoning implementation behind a Gate adapter
+  scaling_boundary: independent node; concurrency and exact scaling remain unresolved
+  failure_boundary: fail the affected invocation without mutating upstream Plan or evidence
+  upgrade_boundary: release-bound with independently verified compatibility
+  artifact_forms:
+  - candidate ProductTopology
+  - candidate RepositorySpec
+  - candidate WorkflowSpec
+  deployment_constraints:
+  - runtime launch technology, host, and provider binding remain unresolved until realization
+  - production deployment is not admitted by this candidate
+architecture:
+  required_pattern_refs:
+  - l9.pattern/semantic-core-gate-adapter@1
+  - l9.pattern/runnable-node@1
+  - l9.pattern/authority-candidate-admission@1
+  - l9.pattern/read-model-non-authority@1
+  optional_pattern_refs:
+  - l9.pattern/semantic-core-provider-adapter@1
+  - l9.pattern/fixture-backed-conformance@1
+  - l9.pattern/provider-neutral-persistence@1
+  forbidden_pattern_refs: []
+  structural_constraints:
+  - separate semantic core from Gate transport adapter and replaceable reasoning provider
+  - do not create local duplicate global Strategy semantics
+  - do not require storage or model selection as product meaning
+contracts:
+  public:
+  - l9.schema/strategic-planning-episode@1
+  consumed:
+  - l9.schema/strategic-plan-graph@1
+  - l9.schema/composed-projection@1
+  - l9.schema/affected-strategic-closure@1
+  - l9.schema/strategic-plan-metacognitive-analysis@1
+  produced:
+  - l9.schema/strategic-planning-episode@1
+  - l9.schema/strategic-plan-revision-candidate@1
+  required:
+  - l9.contract/authority-boundary@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/semantic-ownership@1
+  schemas: &id002
+  - l9.schema/strategic-plan-graph@1
+  - l9.schema/composed-projection@1
+  - l9.schema/affected-strategic-closure@1
+  - l9.schema/strategic-plan-metacognitive-analysis@1
+  - l9.schema/strategic-planning-episode@1
+  - l9.schema/strategic-plan-revision-candidate@1
+interfaces:
+  actions:
+  - name: reason_over_exact_plan
+    input: exact planning inputs
+    output: strategic_planning_episode
+    authority_effect: none
+  - name: propose_plan_revision_candidate
+    input: strategic_planning_episode + exact predecessor and proposed graph
+    output: strategic_plan_revision_candidate
+    authority_effect: none_until_external_admission
+  forbidden_actions:
+  - admit_plan_candidate
+  - apply_plan_revision_without_authority
+  - modify_external_truth
+ports:
+  inbound:
+  - id: gate_invocation
+    semantics: exact_typed_artifact_refs
+    routing: Gate
+    port_ref: l9.strategic-planner.port/gate_invocation
+    contract_refs:
+    - l9.schema/strategic-plan-graph@1
+    - l9.schema/composed-projection@1
+    - l9.schema/affected-strategic-closure@1
+  outbound:
+  - id: typed_artifact_result
+    semantics: schema_validated_provenance_bound_output
+    routing: Gate
+    port_ref: l9.strategic-planner.port/typed_artifact_result
+    contract_refs:
+    - l9.schema/strategic-planning-episode@1
+    - l9.schema/strategic-plan-revision-candidate@1
+adapters:
+  inbound:
+  - id: gate_adapter
+    purpose: validate invocation identity and canonical transport
+    adapter_ref: l9.strategic-planner.adapter/gate_adapter
+    realizes_port: l9.strategic-planner.port/gate_invocation
+    port_ref: l9.strategic-planner.port/typed_artifact_result
+  outbound:
+  - id: provider_adapter
+    purpose: optional replaceable reasoning implementation; no provider semantics imported
+    adapter_ref: l9.strategic-planner.adapter/provider_adapter
+relationships:
+  products:
+  - product_ref: l9.product/strategic-meta-planner
+    relation: advisory_lessons_can_be_consumed
+    status: candidate_not_auto_bound
+  forbidden_relationships:
+  - relation: direct_peer_invocation_without_gate
+bindings:
+  provider_bindings: []
+providers:
+  allowed: []
+  prohibited:
+  - provider_identity_as_capability_authority
+  - hidden_model_selection
+  - model_output_as_admission_decision
+  provider_independence_required: true
+technology:
+  hard_constraints:
+  - provider-neutral semantic core
+  - no storage technology admitted by ProductTopology
+  preferences: []
+state:
+  owns_authoritative_state: false
+  cache_authority: none
+  state_semantic_refs:
+  - l9.schema/strategic-planning-episode@1
+  - l9.schema/strategic-plan-revision-candidate@1
+  persistence_ports: []
+runtime:
+  participation_model: independently_admitted_node
+  process_model: null
+  concurrency_model: null
+  resource_model: null
+  health_contract_refs: []
+  readiness_contract_refs: []
+communication:
+  constellation_boundary_required: true
+  transport_contract_refs: []
+  routing_authority_ref: Gate
+  forbidden_paths:
+  - direct_node_to_node_dispatch
+  - provider_url_as_semantic_identity
+security:
+  authentication_contract_refs:
+  - l9.contract/identity-resolution@1
+  authorization_contract_refs:
+  - l9.contract/authority-boundary@1
+  trust_source_refs:
+  - authority_model.yaml#strategic_cognition_authority
+  credential_scope: []
+  isolation_requirement_refs: []
+configuration:
+  namespaces: []
+  forbidden:
+  - globally_hardcoded_model_choice
+  - opaque_cross_product_authority
+  - unbound_runtime_identity
+effects:
+  effect_classes:
+  - product_local_derived_analysis_and_candidate_production
+  consequential_operations: []
+  idempotency_contract_refs: []
+receipts:
+  emits:
+  - subject: exact invocation and typed output
+    status: candidate_semantics
+    grants_authority: false
+  consumes: []
+  canonicalization_ref: l9.receipt-canonicalization/v1
+failure:
+  taxonomy_refs: []
+  fail_closed_conditions:
+  - missing_exact_input_digest
+  - unresolved_critical_reference
+  - invalid_actor_identity_when_required
+  - unresolved_authority_scope
+  - output_schema_failure
+  degradable_conditions:
+  - 'no_material_affected_closure: full_reasoning_when_other_inputs_are_valid'
+  unknown_outcome_rules:
+  - never_convert_unknown_to_success_or_evidence_of_correctness
+recovery:
+  restart_semantics:
+  - revalidate_exact_inputs_and_stage_receipts_before_resuming
+  replay_semantics:
+  - no duplicate artifact when exact output digest already validated
+  - new reasoning output obtains new digest
+  compensation_semantics:
+  - no external strategic mutation to compensate
+observability:
+  capability_metrics:
+  - schema_valid_output_count
+  - blocked_unknown_count
+  - invalid_source_count
+  provider_metrics: []
+  correlation_identity_refs:
+  - exact_invocation_correlation_ref
+governance:
+  profile_refs: []
+  profile_selection_contract_refs: []
+  rules:
+  - global_strategy_semantics_are_upstream_authority
+  - Node_product_kind_and_archetype_are_admitted_but_this_product_is_candidate
+  - no_runtime_admission_in_this_contract
+admission:
+  subject: exact_product_topology
+  authority_ref: l9.authority/product-admission
+  requirements:
+  - valid ProductTopology at exact upstream revision
+  - product capability and identity resolution
+  - independent Node release conformance
+  - provider and runtime compatibility independently established
+  kind_specific_requirements:
+  - l9.node-archetype/semantic-capability@1
+  - independent_health_and_readiness
+  - Gate_routed
+  - actor_identity_when_consequential_authorship_exists
+  - independent_runtime_identity
+  - canonical_constellation_communication
+  - gate_routed_inter_product_work
+  - runtime_admission
+  - surface_identity_when_multiple_execution_surfaces_exist
+  evidence_requirement_refs: []
+  decision_ref: null
+lifecycle:
+  family_ref: product_topology
+  applicable_state_refs: []
+conformance:
+  profile_refs: []
+  required_classes:
+  - core
+  - capability
+  - runtime
+  negative_proof_refs: []
+  final_conformance_required: true
+compatibility:
+  semantic_compatibility_refs: *id002
+  provider_compatibility_refs: []
+distribution:
+  artifact_forms: []
+  release_contract_refs:
+  - l9.contract/product-release@1
+build:
+  compilation_profile_ref: l9.compilation/product-build@1
+  source_owned_surfaces:
+  - ProductTopology
+  - RepositorySpec
+  - WorkflowSpec
+provenance:
+  authority_ref: Quantum-L9/.github@1f42b33249310d59a270c05f30cbc75d663185e6
+  source_revision: 1f42b33249310d59a270c05f30cbc75d663185e6
+  source_refs:
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_cognition_model.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_model.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/authority_model.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/product_kinds.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/node_archetypes.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_graph.schema.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/affected_strategic_closure.schema.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_planning_episode.schema.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_revision_candidate.schema.yaml
+  - https://github.com/Quantum-L9/.github/blob/1f42b33249310d59a270c05f30cbc75d663185e6/semantics/strategic_plan_metacognitive_analysis.schema.yaml
+unknowns:
+  material:
+  - 'No admitted health, readiness or Gate transport contract: none of the 32 contracts in Quantum-L9/.github semantics/contracts.yaml
+    (a30491ef) covers them, so runtime.health_contract_refs, runtime.readiness_contract_refs and communication.transport_contract_refs
+    cannot be bound, and the node patterns'' preconditions health_contract_exists (l9.pattern/runnable-node@1) and
+    gate_sdk_contract_is_available (l9.pattern/semantic-core-gate-adapter@1) are unmet. Owner: Quantum-L9/.github.'
+  - 'Precondition capability_identity_is_registered (l9.pattern/semantic-core-gate-adapter@1) is unmet: the global
+    capability catalog admits no capability (capabilities.yaml catalog_status.admitted_capability_count: 0). Registration
+    follows capabilities.yaml catalog_registration_contract. Owner: Quantum-L9/.github.'
+  non_material:
+  - reasoning provider/model implementation
+  - model selection
+  - storage and cache implementation
+  - performance/scaling policy
+  - actual source repository selection and admitted repository revision/digest
+  - release/runtime/constellation/actor identity binding at realization
+  - canonical product capability admission and effect-class resolution
+  - Gate transport and runnable-node conformance at exact release
+  - identity and authority grants for actual invocation; a semantic role is not a grant
+  - Plan revision admission/commit realization external owner and mutation protocol
+  resolution_requirement_refs:
+  - authority_model.yaml#strategic_cognition_authority
+  - semantics/product_kinds.yaml#kinds.node
