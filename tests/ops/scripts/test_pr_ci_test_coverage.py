@@ -1162,6 +1162,10 @@ FROZEN_FAST_PATHS = frozenset(
         "tests/github_workflows/test_lint_test_nightly_concurrency.py",
         "tests/skills/l9_issue_remediation",
         "tests/tools/agent_ui_control/test_notify_fail_soft.py",
+        # Admitted for open pull requests that predate the freeze (audit F-2221-2), so
+        # each merges with this one to a green tree: #2201 and #2160.
+        "tests/campaigns/test_cu_harvest_ledgers.py",
+        "tests/ops/command_center",
     }
 )
 
