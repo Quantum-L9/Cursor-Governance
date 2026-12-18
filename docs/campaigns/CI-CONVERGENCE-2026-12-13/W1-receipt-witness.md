@@ -1,4 +1,9 @@
-# WIP — do not merge: W1 receipt witness (MC-A242)
+# W1 receipt witness (MC-A242)
+
+Status: final record as of 2026-12-15T21:10Z. Hops a–d are proven as stated
+below; hop e stays NOT PROVEN, hop f stays PARTIAL and the learning hops stay
+NOT PROVEN. Those open hops are recorded here as open findings, not as work in
+progress on this document.
 
 Campaign `CI-CONVERGENCE-2026-12-13`, assignment W1-receipt-witness (master
 MC-A242, Founder P2). This is a read-only evaluation. It records what two
@@ -202,7 +207,7 @@ Two further observations, not owner verdicts:
 - The receipt is the only artifact that carries `core_sha`, and none of the
   three consumers carries it forward.
 
-## 4. Corrective pair (PENDING-NEW-RUN)
+## 4. Corrective pair (green row not yet observed)
 
 #621 merged as `a96f998d`. The green row needs a **new** Analyze run on #2136,
 not a re-run of 49619495557 (see hop d). Record:

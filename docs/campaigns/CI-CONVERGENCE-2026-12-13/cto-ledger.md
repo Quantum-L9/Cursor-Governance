@@ -1,5 +1,5 @@
 # CI-CONVERGENCE-2026-12-13 — CI CTO ledger snapshot (2026-12-15T21:10Z)
-CTO session_013kCcgKzHcrWRi98hifBgf6; master session_013kCcgM3ztiQcyRSB7YF8YD. No auditor (MC-A220): merge bar = every check green at the live head, mergeable_state not behind/blocked. CG and .github: auditor PASS plus Founder approval (MC-A303). Ledger of record = this file (CI-B12, Founder: no cross-account adoption).
+CTO session_013kCcgKzHcrWRi98hifBgf6; master session_013kCcgM3ztiQcyRSB7YF8YD. No auditor (MC-A220): merge bar = every check green at the live head, mergeable_state not behind/blocked. CG and .github: auditor PASS plus Founder approval (MC-A303). This file is a dated snapshot, not the ledger of record, and is not updated after its timestamp. The ledger of record is the CTO session's local ledger (CI-B12, Founder: no cross-account adoption).
 ## Pool
 - A-core session_013kCcgPwfyYJkr7WoRL2RCB: sole Core writer (l9-ci-core).
 - B-sdk session_013kCcgMKK9WPHHvwc2MdRPQ: l9-ci-sdk, l9-ci-debt-resolver (CI-B05), CG docs path for W1.
