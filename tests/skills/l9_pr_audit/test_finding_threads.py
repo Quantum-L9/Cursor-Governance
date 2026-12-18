@@ -296,3 +296,180 @@ def test_plan_and_receipt_match_the_schema() -> None:
     doc = planned()
     for instance in (doc, ft.post(doc, Fake()), ft.post(doc, Fake(head=H2))):
         Draft202012Validator(schema).validate(instance)
+
+
+# ---- parse_finding_body: the reader of what render writes
+
+
+def _rendered(f: dict, *, recurrence: int = 0, elsewhere: str | None = None) -> str:
+    return ft.render(
+        f,
+        ft.p_rating(f),
+        REPO,
+        H1,
+        "audit.test",
+        [ev(f["finding_id"], "src/a.py:11@abc")],
+        ft.Anchor("src/a.py", 11, elsewhere),
+        recurrence=recurrence,
+        previous="https://x/old" if recurrence else None,
+    )
+
+
+@pytest.mark.parametrize("blocking", [True, False])
+@pytest.mark.parametrize("recurrence", [0, 3])
+@pytest.mark.parametrize("elsewhere", [None, "src/other.py:9"])
+def test_parse_reads_back_every_field_render_writes(
+    blocking: bool, recurrence: int, elsewhere: str | None
+) -> None:
+    f = finding(
+        "F-9",
+        blocking=blocking,
+        severity="High",
+        expected_behavior="returns x\n\n- for every caller\n- at every head",
+        observed_behavior="returns y\nand logs nothing",
+        behavioral_closure_condition="return x\n\nand log it",
+        closing_validation=[
+            {"property": "closure_property", "command_or_check": "pytest t -q"},
+            "ruff check .",
+        ],
+    )
+    parsed = ft.parse_finding_body(_rendered(f, recurrence=recurrence, elsewhere=elsewhere))
+    assert parsed == {
+        "id": "F-9",
+        "p": "P0" if blocking else "P1",
+        "head": H1,
+        "audit": "audit.test",
+        "recurrence": recurrence,
+        "blocking": blocking,
+        "expected": f["expected_behavior"],
+        "observed": f["observed_behavior"],
+        "fix_when": f["behavioral_closure_condition"],
+        "proves_the_fix": ["pytest t -q", "ruff check ."],
+    }
+
+
+def test_parse_keeps_what_render_left_empty_explicit() -> None:
+    f = finding("F-9")
+    for key in ("expected_behavior", "observed_behavior", "behavioral_closure_condition"):
+        del f[key]
+    f["closing_validation"] = None
+    parsed = ft.parse_finding_body(_rendered(f))
+    assert parsed is not None
+    assert parsed["expected"] is None
+    assert parsed["observed"] is None
+    assert parsed["fix_when"] is None
+    assert parsed["proves_the_fix"] == []
+
+
+def test_parse_of_a_marker_alone_guesses_nothing() -> None:
+    marker = f"<!-- l9-pr-audit:finding id=F-9 p=P2 head={H1[:7]} audit=audit.test -->"
+    assert ft.parse_finding_body(f"some reply\n{marker}") == {
+        "id": "F-9",
+        "p": "P2",
+        "head": H1[:7],
+        "audit": "audit.test",
+        "recurrence": 0,
+        "blocking": None,
+        "expected": None,
+        "observed": None,
+        "fix_when": None,
+        "proves_the_fix": None,
+    }
+
+
+def test_parse_does_not_take_blocking_from_a_heading_for_another_finding() -> None:
+    body = _rendered(finding("F-9", blocking=True)).replace("### P0 · F-9 ·", "### P0 · F-8 ·")
+    parsed = ft.parse_finding_body(body)
+    assert parsed is not None and parsed["id"] == "F-9" and parsed["blocking"] is None
+
+
+def test_parse_of_a_body_without_the_marker_is_none() -> None:
+    body = _rendered(finding("F-9")).replace("l9-pr-audit:finding", "l9-pr-audit:note")
+    assert ft.parse_finding_body(body) is None
+    assert ft.parse_finding_body("") is None
+
+
+def test_parse_reads_the_recurrence_body_post_writes() -> None:
+    body = planned()["threads"][0]["body"]
+    client = Fake(
+        threads=[{"resolved": True, "comment_id": 7, "url": "https://x/old", "bodies": [body]}]
+    )
+    ft.post(planned(), client)
+    parsed = ft.parse_finding_body(client.posts[0]["body"])
+    assert parsed is not None
+    assert (parsed["recurrence"], parsed["blocking"], parsed["expected"]) == (1, True, "returns x")
+    assert parsed["proves_the_fix"] == ["pytest t"]
+
+
+# ---- reproduction line and concurrent posting
+
+
+def verify_ev(fid: str, verdict: str) -> dict:
+    return {
+        "evidence_id": f"E-VERIFY-{fid}-1",
+        "locator": "`pytest t` on pr/1: FAIL, record runs/tests/x/y.json",
+        "fact_proven": f"{verdict}: the finding's own check",
+    }
+
+
+@pytest.mark.parametrize(
+    "verdict,line",
+    [
+        ("REPRODUCED", "**Independently reproduced:** `pytest t` on pr/1: FAIL"),
+        ("INCONCLUSIVE", "**Not independently reproduced.**"),
+        (None, "**Not independently reproduced.**"),
+    ],
+)
+def test_a_blocking_thread_says_whether_it_was_reproduced(verdict: str | None, line: str) -> None:
+    f = finding(blocking=True)
+    evidence = [ev("F-1", "src/a.py:11")]
+    if verdict:
+        f["evidence_ids"].append("E-VERIFY-F-1-1")
+        evidence.append(verify_ev("F-1", verdict))
+    body = ft.plan(audit([f], evidence), {1: snap({"src/a.py": PATCH})}, [])["threads"][0]["body"]
+    assert line in body
+
+
+def test_a_non_blocking_thread_carries_no_reproduction_line() -> None:
+    body = ft.plan(
+        audit([finding()], [ev("F-1", "src/a.py:11")]), {1: snap({"src/a.py": PATCH})}, []
+    )["threads"][0]["body"]
+    assert "ndependently reproduced" not in body
+
+
+class ManyPrs(Fake):
+    def live_head(self, repo: str, pr: int) -> str:
+        return HEADS[pr]
+
+
+HEADS = {n: f"{n:040x}" for n in range(1, 13)}
+
+
+def test_posting_many_prs_at_once_gives_the_serial_receipt(monkeypatch: pytest.MonkeyPatch) -> None:
+    findings = [finding(f"F-{n}", blocking=True, affected_prs=[n]) for n in HEADS]
+    doc = ft.plan(
+        audit(findings, [ev(f"F-{n}", "src/a.py:11") for n in HEADS], HEADS),
+        {n: snap({"src/a.py": PATCH}) for n in HEADS},
+        [],
+    )
+    together = ft.post(doc, ManyPrs())
+    monkeypatch.setattr(ft, "POST_WORKERS", 1)
+    serial = ft.post(doc, ManyPrs())
+    strip = lambda r: [{k: v for k, v in x.items() if k not in ("comment_id", "url")} for x in r]  # noqa: E731
+    assert strip(together["results"]) == strip(serial["results"])
+    assert [r["pr"] for r in together["results"]] == sorted(HEADS)
+    assert ft.complete(together)
+
+
+def test_the_reproduction_line_does_not_change_what_the_body_parses_to() -> None:
+    f = finding(blocking=True)
+    f["evidence_ids"].append("E-VERIFY-F-1-1")
+    snaps = {1: snap({"src/a.py": PATCH})}
+    with_line = ft.plan(
+        audit([f], [ev("F-1", "src/a.py:11"), verify_ev("F-1", "REPRODUCED")]), snaps, []
+    )["threads"][0]["body"]
+    assert "**Independently reproduced:**" in with_line
+    parsed = ft.parse_finding_body(with_line)
+    assert parsed is not None and parsed["blocking"] is True
+    assert (parsed["expected"], parsed["observed"]) == ("returns x", "returns y")
+    assert (parsed["fix_when"], parsed["proves_the_fix"]) == ("return x", ["pytest t"])

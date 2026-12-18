@@ -341,11 +341,17 @@ def test_run_errors(run: Path, where: str, entry: dict[str, Any]) -> list[str]:
 
 
 def quick_selection(run: Path | None) -> dict[str, list[str]] | None:
-    """PR -> selected test paths when lanes.plan.json chose the quick profile, else None."""
+    """PR -> the test paths a lane must run on its head, else None.
+
+    Set only when lanes.plan.json chose the quick profile AND the audit runs head tests
+    itself (``head_tests: run``; a plan written before that field existed means run).
+    """
     if run is None or not (run / "lanes.plan.json").is_file():
         return None
     plan = json.loads((run / "lanes.plan.json").read_text())
-    if plan.get("profile") != "quick":
+    # head_tests ci: CI owns the head's tests (the required checks are its validation
+    # evidence), so there is no selection for a lane to run and no gap to report.
+    if plan.get("profile") != "quick" or plan.get("head_tests", "run") == "ci":
         return None
     return {str(k): v["files"] for k, v in (plan.get("test_selection") or {}).items()}
 
