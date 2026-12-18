@@ -6,8 +6,8 @@ role: diagnose_workflow
 tags: [pr, diagnose, review, blockers, readiness]
 owner: igor_beylin
 status: active
-version: 1.6.0
-updated: 2026-09-19
+version: 1.7.0
+updated: 2026-12-18
 /L9_META -->
 
 # Diagnose Workflow (read-only)
@@ -16,6 +16,12 @@ Read-only PR readiness. **Never** commit, push, or edit the worktree for fixes.
 **Forbidden:** alignment %, gap matrix, deep-eval scores, repo-index theater, babysit loops.
 
 When Converge loads this file it is the **per-PR ingest** half of [remediation-plan.md](remediation-plan.md) after [run-contract.md](run-contract.md). Diagnose-only still presents the slim verdict below, plus an overlap advisory across open PRs, and stops. Never merge.
+
+## Entry (moved from `SKILL.md` at pack 6.0.0)
+
+`/pr` and Diagnose-only invokes bind a same-head `/l9-pr-audit` packet when one exists (`scripts/require_audit.py`; `skills/l9-pr-audit` owns the remediation-handoff contract `l9.pr-audit.remediation-handoff`). Absent or stale is not STOP. Then run `scripts/ingest_signals.py` for that PR (`--audit` when a handoff path is bound; do not reconstruct `gh api` review loops) and follow the steps below. Optional focused lenses: [review-angles.md](review-angles.md). List unanswered **code-review agent** comments (`github-code-quality[bot]`, Copilot) as review blockers — [code-review-agents.md](code-review-agents.md). Report file-overlap across open PRs as advisory (`pr_fleet.py plan --json` is the fastest way to get it). Do not merge. Consume bound audit units; do not re-invent intent the handoff already bound.
+
+**Forbidden in Diagnose:** commit, push, force-push, edit worktree for fixes, alignment %, gap matrix, deep-eval, index theater, babysit loops, `gh pr merge`.
 
 ## Usage
 
@@ -108,6 +114,12 @@ GATE: `findings.json` exists before any verdict. Attribute `github-code-quality[
 | Skip require_audit.py when a fleet receipt exists | HIGH — bind or record no_handoff |
 | Skip review comments | HIGH — block verdict |
 | Commit/push/merge during Diagnose | CRITICAL |
-| Emit `gh pr merge` from Diagnose YNP | CRITICAL |
+| Emit `gh pr merge` from Diagnose YNP (forbidden) | CRITICAL |
 | Alignment/gap/deep-eval theater | HIGH — do not emit |
 | Manual file write from PR diff | CRITICAL — see merge-advise.md |
+
+## Final Status (required)
+
+Verdict · blockers · warnings · key review concerns · overlap advisory · YNP (Diagnose YNP must not emit a merge command)
+
+Failure handling for Diagnose is in [defaults-and-failures.md](defaults-and-failures.md#diagnose).

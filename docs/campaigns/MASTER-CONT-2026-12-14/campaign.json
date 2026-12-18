@@ -1,0 +1,103 @@
+{
+  "campaign": "MASTER-CONT-2026-12-14",
+  "checkin": {
+    "cadence_min": 10,
+    "last_digest": null,
+    "last_tick_at": null
+  },
+  "cto_session": "session_013kCcgM3ztiQcyRSB7YF8YD",
+  "decision_prefix": "MC-A",
+  "grants_permission": false,
+  "pool": [
+    {
+      "agent": "ci-cto",
+      "assignment": {
+        "assigned_at": "2026-12-15T18:16:04Z",
+        "brief_sha256": "9d4419f54ad78c78c5afd5e9f9db94072e48538ba9bf8bbe4aaa438eb3dab5a8",
+        "spec_state": "unpublished"
+      },
+      "decisions": [
+        "MC-A225"
+      ],
+      "lane": "CI-CONVERGENCE-2026-12-13",
+      "prs": [
+        619,
+        588
+      ],
+      "repo": "Quantum-L9/l9-ci-core",
+      "session": "session_013kCcgKzHcrWRi98hifBgf6",
+      "state": "assigned"
+    },
+    {
+      "agent": "ca-cto",
+      "assignment": {
+        "assigned_at": "2026-12-15T18:16:05Z",
+        "brief_sha256": "a4642302bfc191d5f518c2434013d17d23d464b310ed6eea317027cf13d36d68",
+        "spec_state": "unpublished"
+      },
+      "decisions": [
+        "MC-A226"
+      ],
+      "lane": "CONSTELLATION-ADVANCE",
+      "prs": [
+        124
+      ],
+      "repo": "Quantum-L9/l9-repo-template",
+      "session": "session_013kCcgLoNKXHUVdc4N5vDzE",
+      "state": "assigned"
+    },
+    {
+      "agent": "mem-cto",
+      "assignment": {
+        "assigned_at": "2026-12-15T18:16:05Z",
+        "brief_sha256": "c76e1fd3263b62d6701c97c375121ea6fff4f24d8c014d808dd31b95b8cdbcea",
+        "spec_state": "unpublished"
+      },
+      "decisions": [
+        "MC-A227"
+      ],
+      "lane": "meta-topo-mem-act",
+      "prs": [
+        2128
+      ],
+      "repo": "Quantum-L9/Cursor-Governance",
+      "session": "session_013kCcgNL9XYYGMqHLiZe3DR",
+      "state": "assigned"
+    },
+    {
+      "agent": "deploy-agent",
+      "assignment": {
+        "assigned_at": "2026-12-15T18:16:05Z",
+        "brief_sha256": "dbbd22360536d216431343c0c277ccc911fc2587e5328b36cff4fd1a8746a7cc",
+        "spec_state": "unpublished"
+      },
+      "decisions": [
+        "MC-A228"
+      ],
+      "lane": "DEPLOY-STABILIZATION",
+      "prs": [
+        131,
+        130,
+        134
+      ],
+      "repo": "Quantum-L9/l9-deploy",
+      "session": "session_013kCcgLNB1G6PFbkdiBAsY7",
+      "state": "assigned"
+    }
+  ],
+  "repos": [
+    "Quantum-L9/l9-ci-core",
+    "Quantum-L9/l9-ci-sdk",
+    "Quantum-L9/l9-state",
+    "Quantum-L9/l9-repo-template",
+    "Quantum-L9/Constellation.Gate",
+    "Quantum-L9/l9-graphiti-memory",
+    "Quantum-L9/l9-constellation-topology",
+    "Quantum-L9/l9-meta-injector",
+    "Quantum-L9/Cursor-Governance",
+    "Quantum-L9/l9-deploy"
+  ],
+  "schema": "l9.cto-campaign/v1",
+  "train": null,
+  "updated_at": "2026-12-15T18:16:05Z"
+}

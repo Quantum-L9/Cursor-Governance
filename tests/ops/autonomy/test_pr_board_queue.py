@@ -257,6 +257,8 @@ def _install(
         raise AssertionError(f"unexpected gh call: {args}")
 
     monkeypatch.setattr(pr_board, "_gh_json", fake_gh)
+    # This double answers review threads over GraphQL: the GraphQL surface, whatever the host.
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: False)
     monkeypatch.delenv("L9_PR_BOARD_PROBE_FILE", raising=False)
 
 

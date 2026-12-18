@@ -140,7 +140,7 @@ Before packaging the skill itself, `scripts/self_test.py` must prove at minimum:
 
 ## G31 Changed-symbol closure
 
-Pass only when every machine changed symbol from the bound ledger appears exactly in `changed_symbol_ledger`, retains machine-owned identity/detection fields, links a `CHANGED_SYMBOL` obligation, and links at least one `CHANGED_SYMBOL` claim. Semantic auditor-added symbols may extend the ledger but may not replace machine rows.
+Pass only when every machine changed symbol from the bound ledger appears exactly in `changed_symbol_ledger`, and retains machine-owned identity, detection and materiality fields. No claim or obligation is required per symbol. Semantic auditor-added symbols may extend the ledger but may not replace machine rows.
 
 ## G32 Claim-validation closure
 

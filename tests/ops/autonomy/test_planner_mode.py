@@ -147,10 +147,12 @@ def test_every_binding_matches_its_lock_and_admits_exactly_its_pins(
         assert condition["repository_presence_alone_loads"] is False, ref
 
 
-def test_plan_keeper_context_is_planner_only(contract: dict[str, Any]) -> None:
+def test_plan_keeper_context_is_planner_and_meta_planner_only(contract: dict[str, Any]) -> None:
+    """Planner mode reads it as Plan Keeper context; meta-planner mode reads it, read-only, for
+    the planning-episode schemas it analyses. No other mode selects it."""
     context = bindings(contract)[CONTEXT]
     assert context["input"]["authority"]["projection_profile_consumer"] == "plan_keeper"
-    assert context["load_condition"]["when"] == ["planner_mode_active"]
+    assert context["load_condition"]["when"] == ["planner_mode_active", "meta_planner_mode_active"]
     for sibling in (architect_mode, cto_mode):
         sibling_refs = {e["ref"] for e in sibling.load_contract()["selection"]["projections"]}
         assert CONTEXT not in sibling_refs
