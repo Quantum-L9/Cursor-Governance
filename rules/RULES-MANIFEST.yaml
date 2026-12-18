@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-17T03:53:16Z'
+generated_utc: '2026-12-18T23:09:05Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:664d553e4e4a94f1502b528b5f9c3bc14fd41d12443fd2bc8d3ae4e9795f19cc
+source_tree_digest: sha256:ac7783c077fe1c91c94940586d5ed4cad2e0929ce4f0d3061c82fdb7000f5b16
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -553,8 +553,8 @@ rules:
   globs: null
   first_heading: make pr → green merge-ready; /l9-pr-remediation → merge under human authorization, else MERGE_PENDING
   has_yaml_frontmatter: true
-  line_count: 258
-  content_digest: sha256:0f33b33047c6ce001f1f63f765741a36ec7b7f1b569fb050a9babf7c9fdcd84e
+  line_count: 275
+  content_digest: sha256:d57b5d87ad7c5a5930421e2dddd2b4c6b75aef082ddf5da39e2bb5e9603dd98e
   authority: canonical_global
   context_cost: moderate
   deprecated: false

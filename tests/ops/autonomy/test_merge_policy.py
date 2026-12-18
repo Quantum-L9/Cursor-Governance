@@ -797,9 +797,9 @@ def test_the_single_merge_reason_is_unchanged_when_one_merge_suffices() -> None:
 
 
 # --- verified skill evidence (lane AUD-SUCC-VERDICT, AUD:390-406) -----------------------------
-# Bundles come from the l9-pr-audit skill itself (#1911). A docs-only snapshot leaves one owed
-# item (probe:merged_tree); judging it PASS still concludes UNRESOLVED, because the Bind step is
-# pending F-AUD-DCB.
+# Bundles come from the l9-pr-audit skill itself (#1911). A docs-only snapshot leaves two owed
+# items (probe:merged_tree, and probe:law_conformance since no --law-file is named); judging both
+# PASS still concludes UNRESOLVED, because the Bind step is pending F-AUD-DCB.
 
 SWARM = REPO_ROOT / "skills" / "l9-pr-audit" / "scripts" / "swarm_audit.py"
 EVIDENCE_SHA = "e" * 40
@@ -867,7 +867,13 @@ def _skill_bundle(tmp: Path, *, pr: int = PR, judge: bool = True) -> Path:
                         "disposition": "PASS",
                         "rationale": "no related PR",
                         "evidence": ["frozen PR set"],
-                    }
+                    },
+                    {
+                        "item": "probe:law_conformance",
+                        "disposition": "PASS",
+                        "rationale": "the repository law governs nothing docs/guide.md changes",
+                        "evidence": ["AGENTS.md read against docs/guide.md"],
+                    },
                 ],
             }
         )

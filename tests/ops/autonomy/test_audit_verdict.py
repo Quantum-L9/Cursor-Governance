@@ -533,8 +533,10 @@ def test_a_lower_case_audit_prefix_carrying_the_head_is_never_dropped() -> None:
 
 # --- skill evidence (lane AUD-SUCC-VERDICT, AUD:379-386) --------------------------------------
 # Bundles are produced by the l9-pr-audit skill itself (#1911): swarm_audit.py run, then conclude.
-# A docs-only snapshot leaves one owed item, probe:merged_tree (no frozen PR set), so a judgment
-# makes the outcome FINDINGS on demand; an unjudged bundle is UNRESOLVED. The Bind step is pending
+# A docs-only snapshot leaves two owed items: probe:merged_tree (no frozen PR set) and
+# probe:law_conformance (no --law-file; a docs change can still break written law). The judgment
+# of merged_tree makes the outcome FINDINGS on demand, law_conformance is always judged PASS, and
+# an unjudged bundle is UNRESOLVED. The Bind step is pending
 # F-AUD-DCB, so no genuine bundle is NO_FINDINGS.
 
 SWARM = REPO / "skills" / "l9-pr-audit" / "scripts" / "swarm_audit.py"
@@ -556,6 +558,14 @@ def _swarm(*args: object) -> None:
         check=False,
     )
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+LAW_PASS = {
+    "item": "probe:law_conformance",
+    "disposition": "PASS",
+    "rationale": "the auditor read the repository law; no rule governs docs/guide.md",
+    "evidence": ["AGENTS.md read against docs/guide.md"],
+}
 
 
 def _bundle(tmp: Path, *, judgment: str | None, pr: int = PR, head: str = HEAD) -> Path:
@@ -603,7 +613,7 @@ def _bundle(tmp: Path, *, judgment: str | None, pr: int = PR, head: str = HEAD) 
                 "repository": GH,
                 "pr_number": pr,
                 "head_sha": head,
-                "dispositions": [entry],
+                "dispositions": [entry, LAW_PASS],
             }
         )
     )
