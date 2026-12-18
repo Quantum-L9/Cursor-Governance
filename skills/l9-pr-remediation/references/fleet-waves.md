@@ -6,7 +6,7 @@ role: fleet_waves
 tags: [pr, fleet, waves, subagents, concurrency, result-contract]
 owner: igor_beylin
 status: active
-version: 1.3.0
+version: 1.4.0
 updated: 2026-12-18
 /L9_META -->
 
@@ -71,11 +71,24 @@ using its `cursor.managed_task_type` and `prompt` (profile caps). `--record`
 must write `.l9/pr/assignments/` before launch. Serializing independent ready
 lanes is a protocol violation. Main agent afterwards: one status read of
 each PR in `first_wave.poll`, continue independent work, and launch `--kind merge` the moment
-`hold_merge` is false for that PR and `merge_now` grows. Never `AwaitShell` on a lane. A watcher report does not
+`hold_merge` is false for that PR and `merge_now` grows. On every poll, a PR whose
+same-head `remediation-handoff.json` appeared since its last bind is bound alone and
+launched at once, without a fleet re-plan:
+
+```bash
+"$GOV_PY" skills/l9-pr-remediation/scripts/require_audit.py --repo {owner}/{repo} \
+  --heads '{"{n}": "{head}"}' --handoff {path} --output .l9/pr/audit-bind-{n}.json
+"$GOV_PY" ops/autonomy/pr_fleet.py apply-bind --repo {owner}/{repo} --pr {n} --json \
+  --audit-bind .l9/pr/audit-bind-{n}.json
+# → launch_remediate: assign --kind remediate --pr {n} --record --prompt, launch now
+```
+
+Other PRs' bind entries are kept; the merge hold never relaxes on a per-PR bind. Never `AwaitShell` on a lane. A watcher report does not
 waive ownership of the terminal result. One observation owner per wait condition.
 
-Each lane works on its own worktree for its own branch (`git worktree list`
-first; `worktree_add_wired.sh` only when none holds the branch). Two lanes
+Each lane works in the `worktree` path its assignment records, one per branch;
+`ops/scripts/worktree_add_wired.sh -b {head_ref} {worktree} origin/{head_ref}` only
+when that path is absent. Two lanes
 never share a branch — the `branch:<head>` claim guarantees the planner never
 admits that.
 
@@ -85,7 +98,8 @@ A lane's last act is writing its result document (schema:
 `environment/agents/cursor-subagents/schemas/cursor-subagent-result.schema.json`,
 `result_kind` `PRRemediationReport` for remediation, `ReconReport` for recon and
 watch). Identity fields are copied verbatim from the assignment. `files_changed`
-is truthful. `validations` names `make precommit-repo` with `PASS` / `FAIL`.
+is truthful. `validations` names the `make pr` gate with `PASS` / `FAIL`, and the
+lane's `.l9/pr/cycle-{pr}.json` receipt.
 `status` is `completed` only when the plan was executed, verified, published,
 and every thread replied to; otherwise `partial`, `blocked` (head moved, lease
 of the branch lost), or `failed`.

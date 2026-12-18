@@ -20,6 +20,7 @@ PR head refs fetched into the given clone.
 
 Usage:
   run_audit.py prepare  --repo OWNER/NAME --clone PATH --run-dir DIR [--pr N ...] [--authority-root PATH]
+                        [--law-file PATH ...]
   run_audit.py verify   --run-dir DIR (--clone PATH | --fresh-snapshots DIR) [--plan]
   run_audit.py finalize --run-dir DIR [--autoremediate 0|1] [--check [--lane NAME]]
 """
@@ -406,10 +407,11 @@ def next_steps(run: Path, authority_id: str) -> str:
     """The order prepare prints: lanes (each checks itself), judgment, close."""
     return (
         f"\nNext: run one semantic lane per planned lane, in parallel (references/semantic-lane.md) writing {run}/lanes/<lane>.json; "
-        "each attaches a reproduction to every merge-blocking finding and hands back with "
+        f"each rules every law seed {run}/law-seeds.json lists for its PRs (law_rulings), attaches a reproduction to every merge-blocking finding and hands back with "
         f"run_audit.py finalize --run-dir {run} --check --lane <lane>, which also reproduces that lane's blockers by script,\n"
         f"write {run}/judgment.json (schemas/judgment.schema.json: declare authority_id {authority_id} "
-        "and at least one MUTATION_GUARD authority),\n"
+        "and at least one MUTATION_GUARD authority; "
+        "cite every --law-file as an authority source),\n"
         f"then: run_audit.py close --run-dir {run}  (reproduce what is left, verify, finalize and post, in one command)"
     )
 
@@ -472,6 +474,20 @@ def prepare(args: argparse.Namespace) -> None:
         *seed,
         *ledger_args(run),
     )
+    # Law seeds before derived probes: a PR the census seeded nothing for is derived
+    # law_conformance NOT_APPLICABLE only when a manifest exists (law_seeds.py).
+    step(
+        "law seeds",
+        PY,
+        SCRIPTS / "law_seeds.py",
+        "--clone",
+        args.clone,
+        "--run-dir",
+        run,
+        *[x for f in args.law_file for x in ("--law-file", f)],
+    )
+    law_path = run / "law-seeds.json"
+    law = json.loads(law_path.read_text()) if law_path.is_file() else None
     derived = probe_facts().plan(
         frozen,
         {
@@ -482,6 +498,7 @@ def prepare(args: argparse.Namespace) -> None:
             p["pr"]: json.loads((run / "ledgers" / f"pr-{p['pr']}-ledger.json").read_text())
             for p in frozen["prs"]
         },
+        law,
     )
     (run / "derived-probes.json").write_text(json.dumps(derived, indent=1))
     lanes = lane_plan(frozen)
@@ -1138,6 +1155,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--run-dir", required=True, type=Path)
     p.add_argument("--pr", type=int, action="append", default=[])
     p.add_argument("--authority-root", type=Path)
+    p.add_argument(
+        "--law-file",
+        action="append",
+        default=[],
+        help="repository path of a law file (AGENTS.md, an ADR, CODEOWNERS, a contract) whose "
+        "normative lines seed law_conformance; repeat per file and cite each in judgment.json",
+    )
     p.add_argument(
         "--profile",
         choices=("deep", "quick"),

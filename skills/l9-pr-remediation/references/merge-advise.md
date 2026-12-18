@@ -6,7 +6,7 @@ role: merge_advise
 tags: [pr, merge, diagnose, git, stack-safe]
 owner: igor_beylin
 status: active
-version: 3.0.0
+version: 3.1.0
 updated: 2026-12-18
 /L9_META -->
 
@@ -49,6 +49,19 @@ the live head and the status the run would have; `--run` rechecks the live
 head and binds the merge to the SHA. Exit 3 is MERGE_PENDING: the tool did
 not merge and its last line says why.
 
+`--json` read without `--head-sha` under a disabled merge-authority switch reports
+`UNBOUND` (bind a head), never a human step. On a queue-protected base its
+`merge_queue` block names the queue's method, `effective_method` is what will
+merge, and `argv` is the enqueue; the direct merge commands are under
+`direct_argv`, unused. `hidden_stack: true` marks a PR contained in another open
+PR on the same base: that PR merges after this one. `--queue` prints each PR's
+state changes and a heartbeat (`L9_STACK_SAFE_MERGE_HEARTBEAT_SECONDS`, default
+300) to stderr. It notes an earlier removal from the queue, and refuses one
+caused by a conflict or a red check at the same head unless `--requeue N` is
+given. It refuses a set that lists a container before a PR it contains. After a
+stack parent merges, it retargets the parent's children onto the parent's base
+(`children_retargeted`).
+
 ```bash
 # absolute paths: runs from any directory, consumer worktrees included
 "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --pr {number} --json
@@ -78,7 +91,7 @@ Never land a PR by merging it into the default branch locally, and do **not**
 check out `main` in the remediation worktree and `make pr` from there —
 `make pr` refuses `main`/`master`.
 
-Remediation publish is `git push` (in-scope) or `PR_STACK=auto PR_REMEDIATE=0 make pr` (scope expansion), never from `main`.
+Remediation publish is the `publish_cycle.py` receipt's `make pr` (in footprint) or `PR_STACK=auto PR_REMEDIATE=0 make pr` (scope expansion), never from `main`.
 
 ## Merge queue (base rules carry `merge_queue`)
 
@@ -134,5 +147,5 @@ the enqueue to its head. A base without the rule keeps `--run`.
 - Merge before FIRST_MERGE_GATE
 - Squash/rebase a head that is the base of another open PR
 - `gh pr update-branch` after squash-merging a parent
-- In-place `git push` to an existing PR branch of a fix that touches a file outside its PR diff (publish that as a stacked PR via `make pr` — ADR-0052)
+- An update to an existing PR of a fix that touches a file outside its footprint (`publish_cycle.py` routes it to a stacked PR via `make pr` — ADR-0052)
 - Publish from the default branch (`make pr` refuses `main`/`master`)
