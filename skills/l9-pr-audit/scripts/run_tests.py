@@ -15,14 +15,20 @@ sha from its snapshot), or ``merged:A+B[+C]`` (the merge-tree of those PR heads)
 Layout under RUN:
   work/mt/                      shared, no-checkout scratch clone of CLONE (merge-tree writes here,
                                 never into CLONE's object store)
-  work/trees/<tree>/            the tree extracted once (git archive), stamped .l9-tree
+  work/trees/<tree>/            the tree checked out once, as a git checkout sharing work/mt's
+                                objects (so ``git ls-files`` works inside it), stamped .l9-tree
+  work/slots/<i>.lock           one per running test command (see below)
   runs/tests/<tree>/<key>.json  the record (schemas/test-run.schema.json); <key>.log the output
 
-The command runs inside the extracted tree with PYTHONDONTWRITEBYTECODE=1 and pytest's cache
-provider off, so the shared tree stays as extracted. A record is written only after the
+The command runs inside the checked-out tree with PYTHONDONTWRITEBYTECODE=1 and pytest's cache
+provider off, so the shared tree stays as checked out. A record is written only after the
 command exits: an interrupted run leaves none and is re-run. ``--fresh`` re-runs a cached
 pair and keeps the earlier record beside the new one. Two callers of one pair never run it
 twice: the second waits on the first's lock and reads its record.
+
+At most SLOTS test commands of one run directory execute at a time, however many lanes ask:
+SLOTS is ``L9_PR_AUDIT_TEST_SLOTS``, else the CPU count. A caller waits for a free slot; a
+cached record never takes one.
 
 Prints the record path then the record; exits with the command's exit code (cached or not).
 """
@@ -31,7 +37,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 import os
 import re
@@ -39,7 +44,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 from datetime import UTC, datetime
@@ -49,6 +53,7 @@ SCHEMA = "l9.pr-audit.test-run/v1"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 LOCK_POLL_S = 0.5
 LOCK_STALE_S = 6 * 3600
+IDENT = ("-c", "user.name=l9-pr-audit", "-c", "user.email=l9-pr-audit@invalid")
 COUNTS = {
     "passed": re.compile(r"(\d+) passed"),
     "failed": re.compile(r"(\d+) failed"),
@@ -69,18 +74,24 @@ class Lock:
     def __init__(self, path: Path) -> None:
         self.path = path
 
-    def __enter__(self) -> Lock:
+    def try_acquire(self) -> bool:
+        """Take the lock if it is free (or its holder is stale); never wait."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        while True:
+        for _ in range(2):
             try:
                 self.path.mkdir()
                 (self.path / "pid").write_text(str(os.getpid()))
-                return self
+                return True
             except FileExistsError:
-                if self._stale():
-                    shutil.rmtree(self.path, ignore_errors=True)
-                    continue
-                time.sleep(LOCK_POLL_S)
+                if not self._stale():
+                    return False
+                shutil.rmtree(self.path, ignore_errors=True)
+        return False
+
+    def __enter__(self) -> Lock:
+        while not self.try_acquire():
+            time.sleep(LOCK_POLL_S)
+        return self
 
     def _stale(self) -> bool:
         try:
@@ -100,6 +111,38 @@ class Lock:
 
     def __exit__(self, *_: object) -> None:
         shutil.rmtree(self.path, ignore_errors=True)
+
+
+def slots() -> int:
+    """How many test commands of one run directory may execute at once (at least 1)."""
+    raw = os.environ.get("L9_PR_AUDIT_TEST_SLOTS", "").strip()
+    try:
+        wanted = int(raw) if raw else (os.cpu_count() or 1)
+    except ValueError:
+        raise SystemExit(f"FAIL: L9_PR_AUDIT_TEST_SLOTS={raw!r} is not an integer") from None
+    return max(1, wanted)
+
+
+class Slot:
+    """One of the run's SLOTS execution slots: RUN/work/slots/<i>.lock, held while a command runs."""
+
+    def __init__(self, run: Path) -> None:
+        self.dir = run / "work" / "slots"
+        self.held: Lock | None = None
+
+    def __enter__(self) -> Slot:
+        while True:
+            for i in range(slots()):
+                lock = Lock(self.dir / f"{i}.lock")
+                if lock.try_acquire():
+                    self.held = lock
+                    return self
+            time.sleep(LOCK_POLL_S)
+
+    def __exit__(self, *exc: object) -> None:
+        if self.held is not None:
+            self.held.__exit__(*exc)
+            self.held = None
 
 
 def scratch_clone(run: Path, clone: Path) -> Path:
@@ -150,10 +193,7 @@ def resolve(run: Path, mt: Path, ref: str) -> dict:
                 # Fold the next PR in on top of the merge so far (scratch clone only).
                 base = git(
                     mt,
-                    "-c",
-                    "user.name=l9-pr-audit",
-                    "-c",
-                    "user.email=l9-pr-audit@invalid",
+                    *IDENT,
                     "commit-tree",
                     tree,
                     "-p",
@@ -179,23 +219,42 @@ def resolve(run: Path, mt: Path, ref: str) -> dict:
     }
 
 
-def extract(run: Path, mt: Path, tree: str) -> Path:
-    """RUN/work/trees/<tree>, extracted once and stamped with its sha."""
+def extract(run: Path, mt: Path, tree: str, commit: str | None = None) -> Path:
+    """RUN/work/trees/<tree>: a git checkout of the tree, made once and stamped with its sha.
+
+    It is a repository of its own that borrows the scratch clone's objects (an alternate, as
+    ``git clone --shared`` sets up), detached at COMMIT, so commands that ask git about the
+    tree (``git ls-files``) work as they do in CI. It is not made with ``git clone``: git
+    ignores ``--shared`` when the source is shallow and then copies only what the source's
+    branches reach, which leaves out the PR heads. A tree with no commit of its own (a merged
+    tree, a bare tree sha) gets a parentless one in the scratch clone.
+    """
     dest = run / "work" / "trees" / tree
     stamp = dest / ".l9-tree"
     with Lock(run / "work" / "trees" / f"{tree}.lock"):
         if stamp.is_file() and stamp.read_text().strip() == tree:
             return dest
+        if commit is None:
+            commit = git(mt, *IDENT, "commit-tree", tree, "-m", f"l9-pr-audit tree {tree}")
         tmp = Path(tempfile.mkdtemp(prefix=f".{tree[:12]}-", dir=dest.parent))
-        archive = subprocess.run(
-            ["git", "-C", str(mt), "archive", "--format=tar", tree], capture_output=True, check=True
-        )
-        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-            tar.extractall(tmp, filter="data")
-        (tmp / ".l9-tree").write_text(tree + "\n")
-        if dest.exists():
-            shutil.rmtree(dest)
-        tmp.rename(dest)
+        try:
+            git(tmp, "init", "--quiet")
+            objects = Path(git(mt, "rev-parse", "--path-format=absolute", "--git-path", "objects"))
+            (tmp / ".git" / "objects" / "info" / "alternates").write_text(f"{objects}\n")
+            shallow = Path(git(mt, "rev-parse", "--path-format=absolute", "--git-path", "shallow"))
+            if shallow.is_file():  # the same history boundary as the clone it borrows from
+                shutil.copyfile(shallow, tmp / ".git" / "shallow")
+            git(tmp, "checkout", "--quiet", "--detach", commit)
+            # The stamp is the audit's, not the tree's: keep `git status` in the checkout clean.
+            with (tmp / ".git" / "info" / "exclude").open("a") as fh:
+                fh.write("/.l9-tree\n")
+            (tmp / ".l9-tree").write_text(tree + "\n")
+            if dest.exists():
+                shutil.rmtree(dest)
+            tmp.rename(dest)
+        finally:
+            if tmp.exists():  # a failed checkout leaves nothing behind
+                shutil.rmtree(tmp, ignore_errors=True)
     return dest
 
 
@@ -237,10 +296,8 @@ def run_once(
             previous = json.loads(record_path.read_text())
             stamp = previous["started_at"].replace(":", "").replace("-", "")
             record_path.rename(out_dir / f"{key}.{stamp}.json")
-        tree_dir = extract(run, mt, tree)
+        tree_dir = extract(run, mt, tree, target["commit_sha"])
         log = out_dir / f"{key}.log"
-        started = datetime.now(UTC)
-        t0 = time.monotonic()
         child_env = {
             **os.environ,
             "PYTHONDONTWRITEBYTECODE": "1",
@@ -249,10 +306,14 @@ def run_once(
             ),
             **env,
         }
-        with log.open("w") as fh:
-            done = subprocess.run(
-                argv, cwd=tree_dir, env=child_env, stdout=fh, stderr=subprocess.STDOUT
-            )
+        with Slot(run):
+            started = datetime.now(UTC)
+            t0 = time.monotonic()
+            with log.open("w") as fh:
+                done = subprocess.run(
+                    argv, cwd=tree_dir, env=child_env, stdout=fh, stderr=subprocess.STDOUT
+                )
+            duration = round(time.monotonic() - t0, 3)
         text = log.read_text(errors="replace")
         record = {
             "schema": SCHEMA,
@@ -266,9 +327,10 @@ def run_once(
             "exit_code": done.returncode,
             "result": "PASS" if done.returncode == 0 else "FAIL",
             **parse_counts(text),
-            "duration_s": round(time.monotonic() - t0, 3),
+            "duration_s": duration,
             "started_at": started.isoformat(timespec="seconds"),
             "log_path": log.relative_to(run).as_posix(),
+            "git_checkout": True,
         }
         tmp = record_path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(record, indent=1))

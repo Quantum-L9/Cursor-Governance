@@ -47,6 +47,7 @@ OWNERS = (
     "skills/l9-issue-remediation/SKILL.md",
     "skills/l9-pr-audit/SKILL.md",
     "skills/l9-pr-audit/schemas/remediation-handoff.schema.json",
+    "skills/l9-pr-audit/scripts/finding_threads.py",
     "skills/l9-pr-remediation/scripts/require_audit.py",
     "ops/hooks/graphiti-prefetch.sh",
     "ops/hooks/graphiti-session-end.sh",

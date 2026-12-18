@@ -20,6 +20,8 @@ Fetch all actionable signals from an open PR: CI gate failures, code review comm
 
 When `scripts/require_audit.py` binds a packet, pass `--audit <handoff.json>`. Only `mutation_eligible` units for this PR become findings (`source: audit`). Absent/stale is not a retrieve failure.
 
+A review thread or inline comment whose body carries the `l9-pr-audit:finding` marker gains an `audit_finding` object on its record: `id`, `p`, `head`, `audit`, `recurrence` (from the marker), `blocking` (from the heading), `expected`, `observed`, `fix_when`, `proves_the_fix` (a list, split on `; `) and `stale_head` (true when the marker's head is not the PR head; null when the PR head is unknown). A value the body does not state is null, never guessed; a body without the marker has no `audit_finding`. The format has one owner, `parse_finding_body` in `skills/l9-pr-audit/scripts/finding_threads.py`; do not re-parse the body.
+
 ## SonarCloud finding ingestion
 
 When `sonar-project.properties` exists or the SonarCloud check is failing, SonarCloud is a

@@ -20,7 +20,7 @@ A second cycle is **not** the normal path. It is only for signals that did not e
 
 ## Key Principle: Local-First, Independently Confirmed
 
-`make precommit-repo` is the remediator local gate. Remote CI is an **independent** confirmation, not a discovery loop and not implied by local `Passed`. Pytest and conformance stay on CI.
+`make precommit-repo` is the remediator local gate. Remote CI is an **independent** confirmation, not a discovery loop and not implied by local `Passed`. Pytest and conformance stay on CI. Scoped tests for a fix follow the order in [fix-engine.md](fix-engine.md) § Test Fixes: the finding's **Proves the fix** command first, then the scoped suite once with `-n auto`.
 
 - Do not publish while local verify is `Failed` or `Unknown`.
 - If a later snapshot already shows a red required check that names a source file this PR owns, classify the delta (`CODEBASE` / `ENVIRONMENT` / `CI_PIPELINE`). That is not automatic protocol failure.
