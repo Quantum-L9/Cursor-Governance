@@ -48,6 +48,24 @@ def _rows(path: Path) -> list[dict]:
     return rows
 
 
+def _contained_evidence_path(where: str, root: Path) -> tuple[Path, str | None]:
+    """Resolve a local evidence path; return an error when it leaves ``root``.
+
+    The schema requires repository-relative paths: an absolute path, or one whose
+    ``..`` segments (or symlinks) resolve outside ``root``, is a contract error.
+    """
+    if not where or Path(where).is_absolute() or where.startswith(("/", "\\")):
+        return root, f"evidence path is not repository-relative: {where[:200]}"
+    try:
+        base = root.resolve()
+        local = (base / where).resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        return root, f"evidence path unresolvable: {where[:200]} ({exc})"
+    if not local.is_relative_to(base):
+        return root, f"evidence path escapes the repository: {where[:200]}"
+    return local, None
+
+
 def row_errors(row: dict, validator: Draft202012Validator, root: Path = REPO_ROOT) -> list[str]:
     """Return every contract violation for one ledger row (empty means valid)."""
     errors = [f"schema: {e.message} at {list(e.absolute_path)}" for e in validator.iter_errors(row)]
@@ -60,11 +78,18 @@ def row_errors(row: dict, validator: Draft202012Validator, root: Path = REPO_ROO
         where = str(item.get("path_or_url", ""))
         if re.match(r"^https?://", where):
             continue
-        local = root / where
-        if not local.is_file():
-            errors.append(f"evidence path missing: {where}")
+        local, problem = _contained_evidence_path(where, root)
+        if problem:
+            errors.append(problem)
             continue
-        actual = hashlib.sha256(local.read_bytes()).hexdigest()
+        try:
+            if not local.is_file():
+                errors.append(f"evidence path missing: {where}")
+                continue
+            actual = hashlib.sha256(local.read_bytes()).hexdigest()
+        except OSError as exc:
+            errors.append(f"evidence path unreadable: {where[:200]} ({exc.strerror or exc})")
+            continue
         if actual != item.get("sha256"):
             errors.append(f"evidence sha256 differs: {where} is {actual}")
     text = json.dumps(row, ensure_ascii=False)
@@ -82,11 +107,14 @@ def ledger_errors(path: Path) -> list[str]:
     ids = [r.get("id") for r in rows]
     for dup in sorted({i for i in ids if ids.count(i) > 1}):
         errors.append(f"duplicate id {dup}")
-    known = set(ids)
+    known = {i for i in ids if isinstance(i, str)}
     for row in rows:
         rid = row.get("id")
         errors += [f"{rid}: {e}" for e in row_errors(row, validator)]
         parent = row.get("repeat_of")
+        if parent is not None and not isinstance(parent, str):
+            errors.append(f"{rid}: repeat_of must be a row id string, not {type(parent).__name__}")
+            continue
         if parent is not None and parent not in known:
             errors.append(f"{rid}: repeat_of {parent} names no row in this ledger")
     errors += repeat_of_cycle_errors(rows)
@@ -99,7 +127,11 @@ def repeat_of_cycle_errors(rows: list[dict]) -> list[str]:
     A symptom points at its upstream cause, and a cause carries no repeat_of, so
     every chain must end at a row without repeat_of.
     """
-    parent_of = {r.get("id"): r.get("repeat_of") for r in rows if r.get("repeat_of") is not None}
+    parent_of = {
+        r.get("id"): r.get("repeat_of")
+        for r in rows
+        if isinstance(r.get("id"), str) and isinstance(r.get("repeat_of"), str)
+    }
     errors: list[str] = []
     for start in sorted(parent_of):
         seen = [start]
@@ -157,6 +189,55 @@ def test_evidence_sha_mismatch_and_cost_text_fail(tmp_path: Path) -> None:
     assert any("billed" in e for e in errors)
     row["evidence"][0]["path_or_url"] = "absent.json"
     assert any("missing" in e for e in row_errors(row, validator, root=tmp_path))
+
+
+@pytest.mark.parametrize(
+    ("where", "fragment"),
+    [
+        ("/etc/hostname", "not repository-relative"),
+        ("../../../../../../etc/hostname", "escapes the repository"),
+        ("sub/../../outside.json", "escapes the repository"),
+        ("", "not repository-relative"),
+    ],
+)
+def test_evidence_path_outside_the_repository_fails(
+    tmp_path: Path, where: str, fragment: str
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    outside = tmp_path / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    row = _cause_row("L1-escape")
+    digest = hashlib.sha256(outside.read_bytes()).hexdigest()
+    row["evidence"] = [{"kind": "file", "path_or_url": where, "sha256": digest}]
+    errors = row_errors(row, _validator(), root=root)
+    assert any(fragment in e for e in errors), errors
+
+
+def test_evidence_symlink_escaping_the_repository_fails(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    outside = tmp_path / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    (root / "link.json").symlink_to(outside)
+    row = _cause_row("L1-link")
+    digest = hashlib.sha256(outside.read_bytes()).hexdigest()
+    row["evidence"] = [{"kind": "file", "path_or_url": "link.json", "sha256": digest}]
+    assert any("escapes the repository" in e for e in row_errors(row, _validator(), root=root))
+
+
+def test_oversized_evidence_path_is_a_contract_error_not_an_exception(tmp_path: Path) -> None:
+    row = _cause_row("L1-long")
+    row["evidence"] = [{"kind": "file", "path_or_url": "x" * 100_000, "sha256": "0" * 64}]
+    errors = row_errors(row, _validator(), root=tmp_path)
+    assert any("evidence path" in e for e in errors), errors
+
+
+def test_non_string_repeat_of_is_a_contract_error_not_an_exception(tmp_path: Path) -> None:
+    rows = [_cause_row("L1-C"), _cause_row("L1-S")]
+    rows[1]["repeat_of"] = ["L1-C"]
+    errors = ledger_errors(_write_ledger(tmp_path, rows))
+    assert any("repeat_of must be a row id string" in e for e in errors), errors
 
 
 def _cause_row(rid: str, repeat_of: str | None = None) -> dict:
