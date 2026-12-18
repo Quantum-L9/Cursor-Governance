@@ -22,10 +22,10 @@ topology, in what they may claim, and in whether they contribute a verification 
 | Entry point | `scripts/run_audit.py prepare` / `finalize` | `scripts/swarm_audit.py run` / `conclude` / `verify` |
 | Topology | semantic lanes + independent verifier lane | one auditor, one session, no subagents |
 | Census + closure | `build_change_ledger.py` (+ `deterministic_closure.py`) | the same functions, in-process |
-| Probes | lanes run all five | disposed, executed or consumed (below); the rest owed by the auditor |
+| Probes | lanes run all six | disposed, executed or consumed (below); the rest owed by the auditor |
 | Merged tree | lanes build and test it | consumed from the CTO combined proof, else `UNKNOWN` |
 | Judgment | lanes + `judgment.json` | the auditor's own judgment, bound by `conclude` |
-| Output | validated `audit.json` + ZIP bundle | `swarm-audit.json` (v2) + ledger, verification PR, verdict |
+| Output | validated `audit.json` + ZIP bundle | `swarm-audit.json` (v3; v2 bundles still verify) + ledger, verification PR, verdict |
 | Activation | explicit skill run | an auditor session started by the `/auditor` launch |
 
 The deep-audit workflow is unchanged by this profile.
@@ -53,7 +53,8 @@ python $S/swarm_audit.py run --snapshot RUN/snapshots/pr-N.json --out OUT \
     [--frozen-set RUN/frozen-pr-set.json] [--combined-proof <cto_integrate receipt>] \
     [--base-tree <base checkout>] [--head-tree <head checkout>] \
     [--test-command "<authorized test command>"] [--max-mutations 20] \
-    [--admitted-subjects] [--composition-evidence <existing verifier output> ...]
+    [--admitted-subjects] [--composition-evidence <existing verifier output> ...] \
+    [--law-file AGENTS.md --law-file docs/adr/0042.md ...]   # read from --head-tree
 python $S/swarm_audit.py conclude --bundle OUT --judgment JUDGMENT.json --out OUT2
 python $S/swarm_audit.py verify --bundle OUT2
 ```
@@ -84,12 +85,18 @@ outcome, the blockers, `evidence_digest` and `document_sha256`.
 | `merged_tree` | No frozen set: `UNKNOWN`. No stack or overlap edge: `NOT_APPLICABLE`. Edges: a CTO receipt (`cto_integrate.py`, schema `l9.cto-integration-receipt/v1`, validated by `cto_integrate.validate_receipt`) for the same repository, not a diagnosis, naming this PR and every related PR at its frozen head is `DONE` with outcome `PASS` or `FAIL`. Anything else is `UNKNOWN` |
 | `ci_causality` | `NOT_APPLICABLE` when no check is failing; otherwise `NOT_DONE`, owner `auditor`, with the CI-causality seeds |
 | `ingress_reachability` | `NOT_APPLICABLE` by the docs/test/workflow rule; otherwise `NOT_DONE`, owner `auditor`, with the orphan-artifact, producer/consumer and bypass seeds |
+| `law_conformance` | No `--law-file`: `NOT_DONE`, owner `auditor` (read the law yourself). With `--law-file` (repository paths, read from `--head-tree` and copied into `inputs/law/`): the rules `scripts/law_seeds.py` seeds (normative, naming a changed path or quoting a distinctive span the diff contains) are `law_seeds`, and the probe is `NOT_DONE`, owner `auditor`. No rule names the diff: `NOT_APPLICABLE`. No named file exists at the head: `UNKNOWN`. No file class rules it out |
 
 With `--head-tree` and `--test-command`, each `MUTATION_EXECUTION` closure seed (up to
 `--max-mutations`) runs through `execute_mutation_probe.py`; its schema-valid result lands in
 `probes/mutations/`.
 
 `auditor_judgment_required` lists every probe that is `NOT_DONE` or `UNKNOWN`.
+
+Bundles are `l9.pr-audit.swarm-audit/v3`. A v2 bundle, written before `law_conformance`, still
+verifies with its five probes, because a published verdict may cite one
+(`ops/autonomy/audit_verdict.py` re-verifies it at its commit). A v2 bundle that carries a law
+probe or law input is refused.
 
 ## Judgment dispositions
 
@@ -102,6 +109,7 @@ carries deterministic evidence against the change.
 | `composition:<name>` | the obligation is `UNKNOWN` or `FAIL` | it is `FAIL` |
 | `mutation:<id>` | the mutation result is not `KILLED` | it `SURVIVED` |
 | `mutation:unexecuted` | some mutation candidates were not executed | never |
+| `law:<seed_id>` | `law_conformance` carries that seed (it replaces `probe:law_conformance`). `PASS` = the rule holds; `FINDING` = the diff violates it, with `requirement.statement` the rule and `requirement.authority` the seed's `source` | never |
 
 Items that are not owed are closed by the deterministic machinery itself, for example a
 `NOT_APPLICABLE` probe or a `PASS` composition obligation.
