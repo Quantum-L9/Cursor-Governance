@@ -38,7 +38,7 @@ Classes overlap (a superseded execution can also be an identical-tree repeat); d
 | 5 | `L2-W-RR-Cursor-Governance` | rerun_attempts | Quantum-L9/Cursor-Governance | 136.0 | 136.0 | MEASURED |
 | 6 | `L2-W-ITR-l9-deploy` | identical_tree_repeat | Quantum-L9/l9-deploy | 119.7 | 119.7 | ROUTED → Quantum-L9/l9-deploy (issue (one per upstream cause)) |
 | 7 | `L2-W-ITR-l9-state` | identical_tree_repeat | Quantum-L9/l9-state | 118.6 | 118.6 | ROUTED → Quantum-L9/l9-state (issue (one per upstream cause)) |
-| 8 | `L2-W-ITR-l9-repo-template` | identical_tree_repeat | Quantum-L9/l9-repo-template | 96.1 | 96.1 | ROUTED → Quantum-L9/l9-repo-template (issue (one per upstream cause)) |
+| 8 | `L2-W-ITR-l9-repo-template` | identical_tree_repeat | Quantum-L9/l9-repo-template | 96.2 | 96.2 | ROUTED → Quantum-L9/l9-repo-template (issue (one per upstream cause)) |
 | 9 | `L2-W-SUP-l9-meta-injector` | superseded | Quantum-L9/l9-meta-injector | 70.6 | 70.6 | ROUTED → peer Meta-Topology Loop (CTO NOTICE) |
 | 10 | `L2-W-RR-l9-constellation-topology` | rerun_attempts | Quantum-L9/l9-constellation-topology | 27.2 | 27.2 | MEASURED |
 | 11 | `L2-W-RR-l9-meta-injector` | rerun_attempts | Quantum-L9/l9-meta-injector | 23.0 | 23.0 | MEASURED |
@@ -136,7 +136,7 @@ Comments: 1653 by the operator account in reached repos; 1651 carry agent marker
 ## UNKNOWN
 
 - Actions data for l9-ci-core, l9-ci-sdk, l9-ci-debt-resolver, l9-ci-debt-intelligence, l9-ci-debt-lsp, l9-assurance, l9-harness, l9-conformance, l9-graphiti-memory, l9-semantic-compiler-engine, Cognitive.Engine.Graphs, Enrichment.Inference.Engine, l9-pr-repair: REST refused (HTTP 403) with read-only attachment; access: read-only by Founder decision CU7 (final; rows PARKED).
-- Cursor-Governance minutes: 22008 runs listed, jobs not fetched (shared API quota); row `L2-U-Cursor-Governance` PARKED.
+- Cursor-Governance minutes outside the measured runs: 22008 runs listed, jobs fetched for 1199 (CU-A4 cap: Organization CI (Core) runs, then pull_request runs, newest first); the rest are UNKNOWN. Row `L2-U-Cursor-Governance` PARKED.
 - Command-center repository: not identifiable.
 - Session-level Founder interventions: partial, first 100 sessions only; operator time per intervention UNKNOWN.
 

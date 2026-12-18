@@ -184,6 +184,12 @@ def main() -> int:
             "sha256": m["sha256"],
         }
 
+    tables: dict[str, list[dict]] = {}
+    for path in sorted(evd.glob("executions-*.jsonl")):
+        name = path.name.removeprefix("executions-").rsplit(".", 2)[0]
+        tables.setdefault(name, []).extend(
+            json.loads(x) for x in path.read_text().splitlines() if x.strip()
+        )
     cov = manifest.get("coverage", {}).get("Cursor-Governance")
     global COVERAGE
     COVERAGE = cov
@@ -237,7 +243,12 @@ def main() -> int:
     for repo, rw in waste["repos"].items():
         full = f"Quantum-L9/{repo}"
         itr = rw["identical_tree_repeat"]
-        other = round(itr["min"] - itr["org_ci_min"], 1)
+        # CU-R7: sum the unrounded seconds of the flagged non-org-ci executions in the committed
+        # execution table and round once; subtracting two rounded minute figures drifts by 0.1.
+        other = round(
+            sum(e["job_s"] for e in tables.get(repo, []) if e.get("itr") and not e["org_ci"]) / 60,
+            1,
+        )
         if other > 0:
             add(
                 id=f"L2-W-ITR-{repo}",
@@ -800,10 +811,18 @@ def write_report(
         + ": REST refused (HTTP 403) with read-only attachment; access: read-only by Founder "
         "decision CU7 (final; rows PARKED)."
     )
-    L.append(
-        "- Cursor-Governance minutes: 22008 runs listed, jobs not fetched (shared API quota); row "
-        "`L2-U-Cursor-Governance` PARKED."
-    )
+    if COVERAGE:
+        L.append(
+            "- Cursor-Governance minutes outside the measured runs: "
+            f"{COVERAGE['runs_listed']} runs listed, jobs fetched for "
+            f"{COVERAGE['runs_with_jobs']} (CU-A4 cap: "
+            f"{COVERAGE['cap_rule']}); the rest are UNKNOWN. Row `L2-U-Cursor-Governance` PARKED."
+        )
+    else:
+        L.append(
+            "- Cursor-Governance minutes: jobs not fetched (shared API quota); row "
+            "`L2-U-Cursor-Governance` PARKED."
+        )
     L.append("- Command-center repository: not identifiable.")
     L.append(
         "- Session-level Founder interventions: partial, first 100 sessions only; operator "
