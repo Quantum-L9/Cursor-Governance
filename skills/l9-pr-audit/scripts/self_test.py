@@ -1080,7 +1080,9 @@ def check_law_seed_order() -> None:
     reverses ("AGENTS.md:10" < "AGENTS.md:9"); the 40-seed cap keeps the first ones."""
     import law_seeds  # noqa: PLC0415
 
-    law = "\n".join(["intro"] * 7) + "\n\n- `src/app.py` must stay pure.\n- `src/app.py` must log.\n"
+    law = (
+        "\n".join(["intro"] * 7) + "\n\n- `src/app.py` must stay pure.\n- `src/app.py` must log.\n"
+    )
     snap = {"files": [{"path": "src/app.py", "patch": "+x = 1"}]}
     sources = [s["source"] for s in law_seeds.seeds_for(1, snap, {"AGENTS.md": law})["seeds"]]
     assert sources == ["AGENTS.md:9", "AGENTS.md:10"], sources
