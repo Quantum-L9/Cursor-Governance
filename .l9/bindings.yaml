@@ -73,7 +73,7 @@ bindings:
   # (analyze-semgrep.yml and the container-release action), the same edge as
   # Constellation.Gate's `core` binding. The engine moves these pins to the
   # revision Core qualified; they are never hand-pinned (CTO ANSWER,
-  # CG-RELEASE-C2, option 1; ADR-0060).
+  # CG-RELEASE-C2, option 1; ADR-0061).
   - id: core
     description: Core release surfaces pinned in the release workflow.
     producer: Quantum-L9/l9-ci-core

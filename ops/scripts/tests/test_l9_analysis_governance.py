@@ -23,7 +23,7 @@ CORE = "Quantum-L9/l9-ci-core/"
 # workflow reaching into Core is a repo-local caller. Analysis runs only as the
 # org-required central check (#732 option B; l9-ci-sdk ADR 0016).
 #
-# One release edge is sanctioned (CTO ANSWER, CG-RELEASE-C2, option 1; ADR-0060): the
+# One release edge is sanctioned (CTO ANSWER, CG-RELEASE-C2, option 1; ADR-0061): the
 # governance MCP release workflow calls Core's release surfaces exactly as
 # Constellation.Gate's l9-release.yml does, through the `core` core-ref binding in
 # .l9/bindings.yaml, which the binding engine moves to the revision Core qualified (never

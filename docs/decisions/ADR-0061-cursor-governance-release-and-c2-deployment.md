@@ -1,4 +1,4 @@
-# ADR-0060: Cursor-Governance is a tagged release deployed as a container to C2
+# ADR-0061: Cursor-Governance is a tagged release deployed as a container to C2
 
 ## Status
 

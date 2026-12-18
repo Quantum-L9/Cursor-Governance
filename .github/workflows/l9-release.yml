@@ -23,7 +23,7 @@
 # v<MAJOR.MINOR.PATCH> tag on main; that tag push starts this workflow.
 #
 # The two Core pins below are the sanctioned release edge (CTO ANSWER,
-# CG-RELEASE-C2, option 1; ADR-0060; the exception in
+# CG-RELEASE-C2, option 1; ADR-0061; the exception in
 # ops/scripts/tests/test_l9_analysis_governance.py). They are never hand-moved:
 # the `core` core-ref binding in .l9/bindings.yaml lets the binding engine move
 # both to the revision Core main qualified, together, in one commit.

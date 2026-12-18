@@ -1,6 +1,6 @@
 # Versioned systemd units for the L9 host
 
-> **Superseded for the governance MCP (2026-12-18, ADR-0060).** The
+> **Superseded for the governance MCP (2026-12-18, ADR-0061).** The
 > `l9-governance` unit moves to a container image that l9-deploy deploys to C2
 > (`.l9/deployment.yaml`, `ops/container/entrypoint.sh`). These files stay as
 > the record of the current host until the C2 deploy is verified. Removing them
