@@ -788,10 +788,24 @@ def test_f6_a_ci_causality_seed_refutes_a_lane_na() -> None:
     assert "ci_causality" not in probe_facts().derived_probes(1, frozen, snap, ledger)
 
 
-@pytest.mark.parametrize("probe", ["adversarial_input", "base_discrimination", "ingress_reachability"])
+@pytest.mark.parametrize(
+    "probe", ["adversarial_input", "base_discrimination", "ingress_reachability"]
+)
 def test_f6_a_class_na_on_a_source_pr_stays_the_lanes_judgment(probe: str) -> None:
     # A source file can be dead code (offline profiler scripts nothing runs), so the classes
     # cannot prove the probe applies; the lane's NOT_APPLICABLE is carried with its evidence.
     frozen, snap, ledger = _facts(["SOURCE"])
     probes = {probe: {"status": "NOT_APPLICABLE", "evidence": "nothing reads these scripts"}}
     assert probe_facts().contradictions(1, probes, frozen, snap, ledger) == []
+
+
+# ---- dogfood finding F-2206-2: lane runs are labelled lane-reported, never re-run evidence
+
+
+def test_f2_lane_runs_and_probes_are_labelled_lane_reported(run_dir: Path) -> None:
+    audit = produced(run_dir)
+    records = {e["evidence_id"]: e for e in audit["shared_evidence_index"]}
+    runs = [e for i, e in records.items() if i.startswith("E-VAL-")]
+    assert runs, "the fixture lane records validation runs"
+    for record in runs + [records["E-PROBES-1"]]:
+        assert record["fact_proven"].startswith("lane-reported: "), record["evidence_id"]

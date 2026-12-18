@@ -123,7 +123,9 @@ applicable. Evidence is projected by the property each record declares in `prove
 `prepare` prints a `WARNING` with the refusal reason and its repair when the canonical authority
 is not `ADMITTED_AND_CURRENT` (for example a shallow `--authority-root`): repair it before the
 lanes run, or the run cannot reach CONVERGED. Editing `judgment.json` or a `verify-*.json` after
-`verify` makes the receipt stale, and `finalize` refuses until `verify` runs again.
+`verify` makes the receipt stale, and `finalize` refuses until `verify` runs again. A complete receipt attests the
+heads, the census and an independent verdict on every blocker; it re-runs no lane probe or
+validation command, so those project as `lane-reported`.
 
 Unadjudicated machine rows and an unadmitted canonical binding become residual Unknowns, so a
 first run is honestly `NOT_CONVERGED`; readiness is still projected per PR from that PR's own

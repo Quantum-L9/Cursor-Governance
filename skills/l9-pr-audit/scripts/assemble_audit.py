@@ -483,7 +483,9 @@ def assemble(run: Path) -> dict[str, Any]:
     if not lanes:
         raise InputError("no lane outputs in lanes/; run the semantic lanes first")
     # Every per-lane rule, reported together so a lane fixes them in one pass.
-    lane_errors = [e for lane in lanes for e in validate_lane(lane, frozen, snaps, judgment, False, ledgers)]
+    lane_errors = [
+        e for lane in lanes for e in validate_lane(lane, frozen, snaps, judgment, False, ledgers)
+    ]
     if lane_errors:
         raise InputError("\n".join(lane_errors))
     # A probe the lane omitted is NOT_APPLICABLE when the census rules it out, else NOT_DONE.
@@ -695,8 +697,10 @@ def assemble(run: Path) -> dict[str, Any]:
                 )
                 continue
             on_head = run_["tested_revision"] == head
-            # A lane's claim that a command passed is prose until the head-bound
-            # verification-run receipt proves a separate run executed it on the head.
+            # A lane's validation run is lane-reported: the v2 receipt does not re-run it. A
+            # complete receipt attests the frozen heads, a byte-identical census and an
+            # independent verdict on every blocker; only then does a lane PASS on the head
+            # count as mandatory validation, and its record still says lane-reported.
             proven_pass = on_head and run_["result"] == "PASS" and receipt_complete
             props = ["closure_property"] + (["mandatory_validation"] if proven_pass else [])
             vids.append(
@@ -708,7 +712,8 @@ def assemble(run: Path) -> dict[str, Any]:
                         head,
                         "validation run",
                         run_["command"],
-                        f"{run_['result']} on {run_['tested_revision'][:12]}: {run_['properties_discriminated']}",
+                        f"lane-reported: {run_['result']} on {run_['tested_revision'][:12]}: "
+                        f"{run_['properties_discriminated']}",
                         props,
                         source_head_sha=head,
                         tested_revision_sha=run_["tested_revision"],
@@ -743,9 +748,12 @@ def assemble(run: Path) -> dict[str, Any]:
                 head,
                 f"PR #{n} beyond-CI probes",
                 f"lane probes for #{n}",
-                "; ".join(
-                    f"{k}={lp['probes'][k]['status']}: {lp['probes'][k]['evidence']}"
-                    for k in PROBES
+                (
+                    "lane-reported: "
+                    + "; ".join(
+                        f"{k}={lp['probes'][k]['status']}: {lp['probes'][k]['evidence']}"
+                        for k in PROBES
+                    )
                 )[:2000],
                 ["closure_property"],
                 source_head_sha=head,

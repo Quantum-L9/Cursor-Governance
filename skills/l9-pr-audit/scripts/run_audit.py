@@ -275,9 +275,7 @@ def check_lane(run: Path, name: str) -> int:
         for n in snaps
         if (p := run / "ledgers" / f"pr-{n}-ledger.json").is_file()
     }
-    errors = aa.validate_lane(
-        json.loads(path.read_text()), frozen, snaps, judgment, True, ledgers
-    )
+    errors = aa.validate_lane(json.loads(path.read_text()), frozen, snaps, judgment, True, ledgers)
     if errors:
         print(f"CHECK FAIL (lane {name}): {len(errors)} refusals in lanes/{name}.json")
         for line in errors:
