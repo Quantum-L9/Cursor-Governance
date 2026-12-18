@@ -759,10 +759,18 @@ def waves(
 # ---------------------------------------------------------------------------
 
 
-def _board_for(repo: str, number: int) -> dict[str, Any]:
+def _board_for(repo: str, number: int, cache: Any = None) -> dict[str, Any]:
+    """One board verdict; ``cache`` is the batch's ``pr_board.BaseFactsCache``."""
     import pr_board  # noqa: PLC0415
 
-    return pr_board.board_for(repo, str(number))
+    return pr_board.board_for(repo, str(number), cache=cache)
+
+
+def _base_facts_cache() -> Any:
+    """One ``pr_board.BaseFactsCache``: base-branch facts fetched once per base."""
+    import pr_board  # noqa: PLC0415
+
+    return pr_board.BaseFactsCache()
 
 
 def plan(
@@ -780,8 +788,9 @@ def plan(
     boards: dict[int, str] = {}
     verdicts: dict[str, Any] = {}
     if with_boards and prs:
+        cache = _base_facts_cache()
         with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
-            results = list(pool.map(lambda pr: _board_for(repo, pr["number"]), prs))
+            results = list(pool.map(lambda pr: _board_for(repo, pr["number"], cache), prs))
         for pr, verdict in zip(prs, results, strict=True):
             boards[pr["number"]] = str(verdict.get("board") or "wait")
             verdicts[str(pr["number"])] = verdict

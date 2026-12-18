@@ -6,8 +6,8 @@ role: merge_advise
 tags: [pr, merge, diagnose, git, stack-safe]
 owner: igor_beylin
 status: active
-version: 2.5.0
-updated: 2026-10-16
+version: 3.0.0
+updated: 2026-12-18
 /L9_META -->
 
 # Merge (Diagnose advise vs Converge action)
@@ -21,75 +21,33 @@ Git handles file transfer. NEVER unpack / copy / rewrite files from `gh pr diff`
 
 Violation: Manual file write from PR diff = CRITICAL — revert and re-merge via git.
 
+## The one merge rule
+
+Every merge or enqueue is `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --pr {number} --head-sha {live} --run`, nothing else, in any mode. "Any mode" means every value of `ops/config/merge-authority.json` (`disabled`, `strict`, `scoped`) and every base (a base whose rules carry a merge queue is enqueued by that same command). No other merge transport is ever typed, built or called by this skill: the tool chooses the method and the transport in code. Its batch forms on a merge-queue base (`--queue`, `--train`, below) are the same executor, not a second route.
+
 ## When
 
 - **Diagnose (`/pr`):** advise only. **Never merge.** If the user wants merge, tell them to invoke `/l9-pr-remediation` (Converge). Do not run `gh pr merge` from Diagnose even after a verbal “looks good.”
 - **Converge (`/l9-pr-remediation`):** remediates to merge readiness and
-  merges each ready PR under human authorization, else stops at
-  **MERGE_PENDING**. The operator typing `/l9-pr-remediation` is that
-  authorization for the repository's open PRs (CANONICAL_LAW §6.2.15); an
-  agent's own Skill call is not. A PR merges only when FIRST_MERGE_GATE holds
+  merges each ready PR. A PR merges only when FIRST_MERGE_GATE holds
   (full open-PR inventory, overlap matrix, stack probe, remediations
-  published) **and** human authorization covers that PR at its current
-  head. Then MERGE_TRAIN **oldest `createdAt` first (bottom-up)**. Do not merge
+  published). Then MERGE_TRAIN **oldest `createdAt` first (bottom-up)**. Do not merge
   the first green PR. Zero unresolved `reviewThreads` (any author, paginated)
   immediately before each merge.
 
-The authorization is the human's act, never the agent's. No terminal
-transcription. Three records count (CANONICAL_LAW §6.2.13–§6.2.15):
+When `ops/config/merge-authority.json` says `strict`, a merge also needs human
+authorization for the PR's current head: the records that count, who
+transcribes them and the MERGE_PENDING end state are in
+[merge-authority-strict.md](merge-authority-strict.md), loaded only in that mode.
 
-0. **Direct invocation.** The operator typed `/l9-pr-remediation [repo]`.
-   The host's `UserPromptExpansion` hook — fired only for a typed command,
-   never for a model Skill call — recorded the repository's open-PR snapshot,
-   each member merging once `pr_board.py` says `merge` at its live head. No PR
-   numbers and no further approval are asked for. A stacked successor this
-   remediation opened on a member's branch is covered once
-   `authorize_merge.py` proves its lineage on GitHub (opened after the
-   invocation, by the authorizing operator's account, on a member's branch);
-   any other later PR is not. Transcribe it exactly like item 2.
-
-1. **GitHub.** The human submits an APPROVED review on the current head or
-   posts this exact line on the pull request:
-
-   ```text
-   authorize merge {owner}/{repo}#{number}@{sha}
-   ```
-
-2. **Operator prompt.** The operator asked for the merge in their own words
-   in chat — "merge these PRs", "fix and merge #{number} when green", "merge
-   all open PR’s in https://github.com/{owner}/{repo}", "finish and land the
-   open PRs", "get them into main" — and the host prompt hook recorded it at
-   submission (CANONICAL_LAW §6.2.14). Once the PR is green, mergeable and
-   thread-clean, **the invoking (parent) agent** transcribes it — a merge
-   worker never does (`merge_gate.py` denies a subagent) and runs only
-   `stack_safe_merge.py --run` against the parent's grant:
-
-   ```bash
-   "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/authorize_merge.py" --operator-instruction --repo {owner}/{repo} --pr {number} --head-sha {sha}
-   ```
-
-   It refuses a moved head (re-run for the live head after readiness), a
-   closed PR, a PR the instruction does not cover (a cohort covers only PRs
-   open when it was spoken), and an operator without admin, maintain or write
-   authority over the repository. The refusal names the
-   prerequisite; it is MERGE_PENDING, not a reason to try another transport.
-
-The operator may be the PR author and the PR may touch L9-ORG-007 paths: an
-authorized owner's own instruction is the authorization (CANONICAL_LAW §6.2.14,
-policy 4.0.0). Never ask them to repeat a recorded instruction, to use special
-wording, or to post a GitHub comment. A head that moves after the record returns the PR to
-MERGE_PENDING; a still-live instruction re-grants the verified final head
-without asking the operator again. The agent does not post the line, does
-not approve, and never writes the grant file or the instruction receipt.
-
-## Preferred — GitHub merge (stack-safe)
+## The merge command (stack-safe)
 
 Do **not** choose `--squash` or `--merge` by hand. The helper probes whether
 this head is the `baseRefName` of another open PR and emits the only safe
 flags (`--merge` for a parent, `--squash` for a leaf). `--json` also reports
-the live head and whether human authorization (a grant or a GitHub record) covers it (`AUTHORIZED` /
-`MERGE_PENDING`); `--run` rechecks the live head, merges only under that
-grant, and binds the merge to the SHA:
+the live head and the status the run would have; `--run` rechecks the live
+head and binds the merge to the SHA. Exit 3 is MERGE_PENDING: the tool did
+not merge and its last line says why.
 
 ```bash
 # absolute paths: runs from any directory, consumer worktrees included
@@ -112,23 +70,21 @@ git rebase --onto origin/main <old-parent-tip> <child-branch>
 
 Then publish the child with `PR_STACK=auto PR_REMEDIATE=0 make pr`. Do not `git push` the rebased branch in place: that needs a force push, which stays forbidden.
 
-## Local merge when GitHub merge is infra-blocked
+## No local merge route
 
-Do **not** check out `main` in the remediation worktree and `make pr` from
-there — `make pr` refuses `main`/`master`.
-
-```bash
-# only when GitHub merge is blocked by infra AND the user asked to land locally
-# stay on a feature branch; do not publish from main
-```
+There is no local landing path. When GitHub refuses the merge for an
+infrastructure reason, report the tool's line and continue independent PRs.
+Never land a PR by merging it into the default branch locally, and do **not**
+check out `main` in the remediation worktree and `make pr` from there —
+`make pr` refuses `main`/`master`.
 
 Remediation publish is `git push` (in-scope) or `PR_STACK=auto PR_REMEDIATE=0 make pr` (scope expansion), never from `main`.
 
 ## Merge queue (base rules carry `merge_queue`)
 
-A queue-protected base refuses a direct merge, so the authorized set goes to
+A queue-protected base refuses a direct merge, so the set goes to
 GitHub's merge queue in one step. `stack_safe_merge.py --run` detects the rule
-itself and enqueues that one PR; for a whole set use `--queue`.
+itself and enqueues that one PR; for a whole set use its batch form `--queue`.
 
 **One command, every repository (2026-12-03).** Run the same
 `stack_safe_merge.py ... --run` everywhere; never pick a transport by hand.
@@ -138,11 +94,11 @@ other repository's base it is the direct merge it always was, judged exactly
 as before. On a queue base a head behind its base is not refused (the queue
 builds each merge group on the latest base); a failed or absent required check
 and an unresolved thread still are. Do not run `pr_board.py` or the tool from
-anywhere but the governance clone, and do not hand-build `ccr/auto_merge`,
-`gh pr merge` or a GraphQL enqueue:
+anywhere but the governance clone, and never hand-build an enqueue or a merge
+call of any kind:
 
 ```bash
-# every merge_now PR at board=merge with a grant for its live head, in merge_order
+# every merge_now PR at board=merge at its live head, in merge_order
 "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" \
   --repo {owner}/{repo} --queue {n1}@{head1} {n2}@{head2} ...
 # exit 0 every PR MERGED; 3 one or more MERGE_PENDING / EJECTED; 5 UNBOUND_QUEUE_ENTRY
@@ -150,30 +106,29 @@ anywhere but the governance clone, and do not hand-build `ccr/auto_merge`,
 
 Per item it re-checks the queue rule, authorization for that exact head (switch
 disabled or strict alike), `board=merge` and the live head, then enqueues
-(GraphQL `enqueuePullRequest` with `expectedHeadOid`; on the REST-only gateway
-`PUT pulls/{n}/ccr/auto_merge`). The enqueue counts only when the PR is then
+through the transport it selects itself. The enqueue counts only when the PR is then
 observed in the queue at the granted head; otherwise it is disarmed and reported
 MERGE_PENDING, so auto-merge is never left armed. One watcher then polls the set:
 
 | Outcome | Next |
 |---|---|
 | `MERGED` | done |
-| `EJECTED` | remediate; once green the parent re-grants the new head from the same instruction and re-enqueues |
+| `EJECTED` | remediate; once green re-enqueue at the new head |
 | `MERGE_PENDING` (head moved, dequeued) | same as ejected |
 | `UNBOUND_QUEUE_ENTRY` | the dequeue failed: report it loudly; no further enqueue for the repository until that entry has left the queue |
 
-Whether GitHub itself drops a queued PR on a push, and whether `DELETE
-ccr/auto_merge` dequeues, are UNKNOWN; the watcher's head check is what binds
-the grant. A base without the rule keeps `--run`.
+Whether GitHub itself drops a queued PR on a push, and whether the tool's
+dequeue call takes effect, are UNKNOWN; the watcher's head check is what binds
+the enqueue to its head. A base without the rule keeps `--run`.
 
 ## Forbidden
 
+- Any merge or enqueue that is not `stack_safe_merge.py` (never `gh pr merge`, never the REST or GraphQL merge and auto-merge calls, never an MCP merge tool)
 - `git apply` / hand-copy from `gh pr diff` to adopt the PR
 - Force-push to main
-- `--admin` / bypass rules
+- Never `--admin` and never any other rule bypass
 - Merge during Diagnose (including “after user confirm” from Diagnose)
-- Merge without human authorization for the PR's current head (CANONICAL_LAW §6.2.13)
-- An agent running the terminal mode of `authorize_merge.py`, writing `merge-authorization.json` or `operator-merge-instructions.json`, inventing an operator instruction, posting `authorize merge`, submitting an approving review, or enabling auto-merge (the only enqueue is `stack_safe_merge.py --queue` / `--run` on a queue-protected base)
+- Enabling auto-merge by hand (the only enqueue is `stack_safe_merge.py --run`, or its batch form `--queue`, on a queue-protected base)
 - Reporting a merge before `stack_safe_merge.py` prints `MERGED` with GitHub's merge commit
 - Merge a red or conflicted PR
 - Merge before FIRST_MERGE_GATE
