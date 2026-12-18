@@ -1075,6 +1075,140 @@ def check_dependency_delta_ids_unique() -> None:
     assert deps[0]["dependency_delta_id"] == single[0]["dependency_delta_id"]
 
 
+def check_law_conformance_seeds() -> None:
+    """A PR adds an `if:` skip to a repository whose AGENTS.md forbids it.
+
+    The census must seed that law line, finalize --check --lane (validate_lane) must refuse
+    the lane while the seed is unruled or ruled without a finding, and accept it once the seed
+    is ruled VIOLATED with a finding of the PR.
+    """
+    import assemble_audit as aa  # noqa: PLC0415 - imported where used, like the CLI
+    import law_seeds  # noqa: PLC0415
+    import probe_facts  # noqa: PLC0415
+
+    with tempfile.TemporaryDirectory(prefix="l9-pr-audit-law-") as tmp:
+        root = Path(tmp)
+        clone = root / "clone"
+        clone.mkdir()
+
+        def git(*args: str) -> str:
+            done = subprocess.run(
+                ["git", "-C", str(clone), *args], capture_output=True, text=True, check=True
+            )
+            return done.stdout.strip()
+
+        git("init", "-q")
+        git("config", "user.email", "self-test@example.invalid")
+        git("config", "user.name", "self-test")
+        (clone / "AGENTS.md").write_text(
+            "# Law\n\nWorkflows run every job on every event.\n\n"
+            "- No job is skipped by `if:`; gate inside the\n  step instead.\n"
+            "- Agents must keep `CHANGELOG.md` current.\n",
+            encoding="utf-8",
+        )
+        wf = clone / ".github" / "workflows"
+        wf.mkdir(parents=True)
+        (wf / "ci.yml").write_text(
+            "jobs:\n  binding:\n    if: github.event_name == 'push'\n    runs-on: x\n",
+            encoding="utf-8",
+        )
+        git("add", "-A")
+        git("commit", "-q", "-m", "head")
+        head = git("rev-parse", "HEAD")
+        patch = (
+            "@@ -1,3 +1,4 @@\n jobs:\n   binding:\n"
+            "+    if: github.event_name == 'push'\n     runs-on: x"
+        )
+        snap = {
+            "pr_number": 7,
+            "head_sha": head,
+            "intent": {},
+            "files": [{"path": ".github/workflows/ci.yml", "patch": patch}],
+        }
+        frozen = {"prs": [{"pr": 7, "head_sha": head}]}
+        run = root / "run"
+        run.mkdir()
+        law = law_seeds.plan(["AGENTS.md", "docs/missing.md"], {7: snap}, clone)
+        (run / law_seeds.SEEDS_NAME).write_text(json.dumps(law))
+        row = law["prs"]["7"]
+        assert row["unreadable"] == ["docs/missing.md"], row
+        rules = [s["rule"] for s in row["seeds"]]
+        # The rule wraps across two lines: the seed is the whole list item, not one line.
+        assert rules == ["- No job is skipped by `if:`; gate inside the step instead."], rules
+        seed = row["seeds"][0]
+        assert seed["source"] == "AGENTS.md:5-6" and seed["match_kind"] == "CODE_SPAN", seed
+
+        # No manifest: law_conformance is never derived, so an omitted one is NOT_DONE.
+        ledger = {"artifact_inventory": [{"classification": "WORKFLOW"}], "closure_seeds": []}
+        assert "law_conformance" not in probe_facts.derived_probes(7, frozen, snap, ledger)
+        # A manifest with nothing seeded derives it NOT_APPLICABLE; a seeded PR does not.
+        empty = {"law_files": ["AGENTS.md"], "prs": {"7": {"seeds": []}}}
+        assert "law_conformance" in probe_facts.derived_probes(7, frozen, snap, ledger, empty)
+        assert "law_conformance" not in probe_facts.derived_probes(7, frozen, snap, ledger, law)
+
+        record = {
+            "pr": 7,
+            "head_sha": head,
+            "objective": "gate the binding job",
+            "objective_source": "USER",
+            "requirements": [
+                {"id": "R1", "text": "gate the binding job", "status": "MET", "evidence": "diff"}
+            ],
+            "probes": {"law_conformance": {"status": "DONE", "evidence": "ruled every seed"}},
+            "scope_fidelity": [
+                {"path": ".github/workflows/ci.yml", "disposition": "REQUIRED", "basis": "asked"}
+            ],
+            "ci": [],
+            "review_threads": [],
+            "validation_runs": [],
+            "merge_conflict_with_main": False,
+            "readiness": "NOT_READY",
+            "readiness_basis": "law violation",
+        }
+        finding = {"id": "F-7-1", "prs": [7]}
+
+        def refusals(rec: dict[str, Any], findings: list[dict[str, Any]]) -> list[str]:
+            return law_seeds.ruling_errors(7, rec, law, {f["id"] for f in findings})
+
+        unruled = refusals(record, [finding])
+        assert any("is not ruled" in e for e in unruled), unruled
+        # The same refusal reaches the lane check through validate_lane.
+        lane = {"lane": "all", "prs": [record], "findings": [], "cross_pr": [], "unknowns": []}
+        lane_errors = aa.validate_lane(lane, frozen, {7: snap}, None, False, {7: ledger}, run)
+        assert any("is not ruled" in e for e in lane_errors), lane_errors
+        na = {**record, "probes": {"law_conformance": {"status": "NOT_APPLICABLE", "evidence": "docs"}}}
+        na_errors = probe_facts.contradictions(7, na["probes"], frozen, snap, ledger, law)
+        assert any("law_conformance probe cannot be NOT_APPLICABLE" in e for e in na_errors)
+
+        sid = seed["seed_id"]
+        blank = {**record, "law_rulings": [{"seed_id": sid, "ruling": "HOLDS", "locator": " "}]}
+        assert any("no locator" in e for e in refusals(blank, [finding]))
+        bare = {
+            **record,
+            "law_rulings": [
+                {"seed_id": sid, "ruling": "VIOLATED", "locator": "ci.yml:3", "finding_ids": ["X"]}
+            ],
+        }
+        assert any("names no finding" in e for e in refusals(bare, [finding]))
+        ghost = {
+            **record,
+            "law_rulings": [{"seed_id": "LAW-000000000000", "ruling": "HOLDS", "locator": "x"}],
+        }
+        assert any("unknown seed" in e for e in refusals(ghost, [finding]))
+        ruled = {
+            **record,
+            "law_rulings": [
+                {
+                    "seed_id": sid,
+                    "ruling": "VIOLATED",
+                    "locator": ".github/workflows/ci.yml:3 against AGENTS.md:4",
+                    "finding_ids": ["F-7-1"],
+                }
+            ],
+        }
+        assert refusals(ruled, [finding]) == [], refusals(ruled, [finding])
+
+
 def check_finalize_without_receipt(script_root: Path) -> None:
     """PRA-1 D2: no verification-run receipt and zero change-discipline findings.
 
@@ -2931,6 +3065,7 @@ def main() -> int:
         )
     check_dependency_delta_ids_unique()
     check_finalize_without_receipt(script_root)
+    check_law_conformance_seeds()
 
     bab.CANONICAL_BUNDLE_ROOT = None
     canonical_td.cleanup()

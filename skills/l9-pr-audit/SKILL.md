@@ -95,7 +95,8 @@ the only write to it is the fetched `refs/remotes/origin/pr/N` refs.
 ```bash
 S=skills/l9-pr-audit/scripts
 python $S/run_audit.py prepare --repo OWNER/NAME --clone PATH --run-dir RUN [--pr N ...] \
-    [--authority-root <Quantum-L9/.github checkout>] [--profile quick|deep] [--warm]
+    [--authority-root <Quantum-L9/.github checkout>] [--profile quick|deep] [--warm] \
+    [--law-file AGENTS.md --law-file docs/adr/0042.md ...]   # law_conformance seeds; cite each in judgment.json
 #   -> snapshots, change ledgers, canonical binding, machine rows, lanes.plan.json (one lane
 #      per PR with its merged_with partners and stack_group, the trees each probe tests, the
 #      test selection); --warm runs every head's and every stack group's merged tree's test
@@ -161,8 +162,9 @@ findings and the ruleset gates observed on its head.
 
 Correctness and completeness are enforced, not requested: a PR cannot project READY while any
 applicable probe (`adversarial_input`, `base_discrimination`, `merged_tree`, `ci_causality`,
-`ingress_reachability`) is `NOT_DONE`; `merged_tree` cannot be waived for a stacked or
-overlapping PR; a requirement that is not `MET` must be backed by a finding; a lane cannot ignore
+`ingress_reachability`, `law_conformance`) is `NOT_DONE`; `merged_tree` cannot be waived for a
+stacked or overlapping PR; every law seed the census draws from the `--law-file` law is ruled
+`HOLDS` or `VIOLATED` with a locator, and a `VIOLATED` one names a finding; a requirement that is not `MET` must be backed by a finding; a lane cannot ignore
 a linked issue in favor of the PR body; and a merge-blocking finding blocks only after a different
 lane reproduces it.
 
