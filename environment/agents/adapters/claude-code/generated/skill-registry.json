@@ -1,5 +1,5 @@
 {
-  "generation_id": "58bc79800068607f62c7d3ed81fb9c53a1b5a7725e9e575080578e08be089c46",
+  "generation_id": "bbb17a699cdec1265eb988bf8cf7146c8712804927af38dcf6643418acdf9f9a",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1616,5 +1616,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "feef95e92c96a867709640cb0dfc193b5b21ef579a90c433f4366a3a6946976c",
-  "source_skill_corpus_sha256": "b499fc65776535b3bc2ad9d0947dd3c6a8f4fb1cf54efcc5048e2cad3b9cfee8"
+  "source_skill_corpus_sha256": "36e09f1fe72b5cf78c63349067de81d0f94db41ebe1bf63888786d7534b8e2c9"
 }
