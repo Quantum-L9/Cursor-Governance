@@ -299,6 +299,62 @@ def pick(records: list[dict[str, Any]], prop: str, path: str | None = None) -> l
     return [r["eid"] for r in proving]
 
 
+TEST_RUN_SCHEMA = "l9.pr-audit.test-run/v1"
+
+
+def load_test_run(run: Path, rel: str) -> tuple[dict | None, str | None]:
+    """The run_tests.py record a validation run cites, or why it cannot back the claim."""
+    path = run / rel
+    if not path.is_file():
+        return None, f"{rel} does not exist (run the command with scripts/run_tests.py)"
+    try:
+        record = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        return None, f"{rel} is not JSON: {exc}"
+    schema = load(SKILL / "schemas" / "test-run.schema.json")
+    problems = sorted(e.message for e in Draft202012Validator(schema).iter_errors(record))
+    if problems:
+        return None, f"{rel} violates test-run.schema.json: {problems[0]}"
+    return record, None
+
+
+def test_run_errors(run: Path, where: str, entry: dict[str, Any]) -> list[str]:
+    """A cited record must be the very run the lane claims: same commit, command and result."""
+    record, why = load_test_run(run, entry["test_run"])
+    if record is None:
+        return [f"{where}: {why}"]
+    errors = []
+    if entry["tested_revision"] not in record["commits"]:
+        errors.append(
+            f"{where}: tested_revision {entry['tested_revision'][:12]} is not a commit of "
+            f"{entry['test_run']} (it ran {record['ref']}, tree {record['tree_sha'][:12]})"
+        )
+    if entry["command"] != record["command"]:
+        errors.append(
+            f"{where}: command {entry['command']!r} is not the recorded {record['command']!r}"
+        )
+    if entry["result"] != record["result"]:
+        errors.append(
+            f"{where}: claims {entry['result']}, {entry['test_run']} recorded {record['result']}"
+        )
+    return errors
+
+
+def quick_selection(run: Path | None) -> dict[str, list[str]] | None:
+    """PR -> selected test paths when lanes.plan.json chose the quick profile, else None."""
+    if run is None or not (run / "lanes.plan.json").is_file():
+        return None
+    plan = json.loads((run / "lanes.plan.json").read_text())
+    if plan.get("profile") != "quick":
+        return None
+    return {str(k): v["files"] for k, v in (plan.get("test_selection") or {}).items()}
+
+
+def covers(tokens: set[str], path: str) -> bool:
+    """A command covers a test path when it names it, or a directory above it."""
+    return any(path == t or path.startswith(t.rstrip("/") + "/") for t in tokens)
+
+
 def validate_lane(
     lane: dict[str, Any],
     frozen: dict[str, Any],
@@ -306,6 +362,7 @@ def validate_lane(
     judgment: dict[str, Any] | None,
     standalone: bool,
     ledgers: dict[int, dict[str, Any]] | None = None,
+    run: Path | None = None,
 ) -> list[str]:
     """Every rule one lane file breaks, collected rather than raised on the first.
 
@@ -335,6 +392,27 @@ def validate_lane(
                 f"lane {name} judged PR #{n} at {rec['head_sha'][:12]}, frozen head is "
                 f"{snaps[n]['head_sha'][:12]}: re-run the lane"
             )
+        if run is not None:
+            for i, entry in enumerate(rec["validation_runs"]):
+                if entry.get("test_run"):
+                    errors.extend(
+                        test_run_errors(run, f"lane {name} PR #{n} validation_runs[{i}]", entry)
+                    )
+        selection = quick_selection(run)
+        if selection is not None:
+            ran: set[str] = set()
+            for entry in rec["validation_runs"]:
+                if entry.get("test_run") and entry["tested_revision"] == rec["head_sha"]:
+                    record, _ = load_test_run(run, entry["test_run"])  # type: ignore[arg-type]
+                    if record:
+                        ran |= set(record["argv"])
+            missed = [f for f in selection.get(str(n), []) if not covers(ran, f)]
+            if missed:
+                errors.append(
+                    f"lane {name} PR #{n}: the quick profile selected {len(missed)} test path(s) "
+                    f"no recorded run on the head covers ({', '.join(missed[:5])}): run them "
+                    "with run_tests.py; a lane may widen the selection, never narrow it"
+                )
         # A probe the facts rule out may be omitted; a NOT_APPLICABLE the facts refute is not.
         errors.extend(
             probe_facts.contradictions(
@@ -508,7 +586,9 @@ def assemble(run: Path) -> dict[str, Any]:
         raise InputError("no lane outputs in lanes/; run the semantic lanes first")
     # Every per-lane rule, reported together so a lane fixes them in one pass.
     lane_errors = [
-        e for lane in lanes for e in validate_lane(lane, frozen, snaps, judgment, False, ledgers)
+        e
+        for lane in lanes
+        for e in validate_lane(lane, frozen, snaps, judgment, False, ledgers, run)
     ]
     if lane_errors:
         raise InputError("\n".join(lane_errors))
@@ -721,6 +801,48 @@ def assemble(run: Path) -> dict[str, Any]:
                 )
                 continue
             on_head = run_["tested_revision"] == head
+            rel = run_.get("test_run")
+            pinned = (
+                rel is not None
+                and receipt is not None
+                and (receipt.get("test_runs") or {}).get(rel)
+                == hashlib.sha256((run / rel).read_bytes()).hexdigest()
+            )
+            if pinned:
+                # Executed evidence: run_tests.py ran this command on this tree and the
+                # receipt pins the record's bytes, so the result is the record's, not the
+                # lane's word. Mandatory validation still needs the complete receipt.
+                record, _ = load_test_run(run, rel)
+                assert record is not None  # validate_lane refused an unreadable record
+                counts = ", ".join(
+                    f"{record[k]} {k}" for k in ("passed", "failed", "errors") if record[k]
+                )
+                props = ["closure_property"] + (
+                    ["mandatory_validation"]
+                    if on_head and record["result"] == "PASS" and receipt_complete
+                    else []
+                )
+                vids.append(
+                    add(
+                        evidence(
+                            f"E-VAL-{n}-{i}",
+                            "TEST",
+                            repo,
+                            head,
+                            "validation run",
+                            run_["command"],
+                            f"executed ({rel}): {record['result']} on "
+                            f"{run_['tested_revision'][:12]} (tree {record['tree_sha'][:12]})"
+                            + (f"; {counts}" if counts else "")
+                            + f": {run_['properties_discriminated']}",
+                            props,
+                            source_head_sha=head,
+                            tested_revision_sha=run_["tested_revision"],
+                            validation_result=record["result"],
+                        )
+                    )
+                )
+                continue
             # A lane's validation run is lane-reported: the v2 receipt does not re-run it. A
             # complete receipt attests the frozen heads, a byte-identical census and an
             # independent verdict on every blocker; only then does a lane PASS on the head
@@ -1178,6 +1300,18 @@ def assemble(run: Path) -> dict[str, Any]:
                 "Link the originating issue or record the requester's ask, then re-judge the requirements.",
                 "HUMAN",
             )
+    if quick_selection(run) is not None:
+        unknown(
+            "U-PROFILE-QUICK",
+            "Quick profile: each PR's tests were the selected tests only (changed tests, tests "
+            "importing a changed module, a changed skill's test directory), not the suites "
+            "around them; coverage beyond that selection is not claimed.",
+            prs,
+            "validation coverage",
+            False,
+            "Re-run prepare with --profile deep for full-breadth test evidence.",
+            "VALIDATION_ONLY",
+        )
     for fid, affected in unverified_blockers:
         unknown(
             f"U-VERIFY-{fid}",

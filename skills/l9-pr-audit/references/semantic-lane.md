@@ -9,10 +9,12 @@ status: active
 
 # Semantic lane contract
 
-A lane is one read-only subagent that judges the PRs of one group from `lanes.plan.json`
-(a stack or overlapping set, the dependency-bot PRs, or a single PR). The parent agent launches
-every lane in one batch, then one independent verifier lane, then reconciles them in
-`judgment.json`. Lanes never write `audit.json`.
+A lane is one read-only subagent that judges one PR from `lanes.plan.json` (or the pooled
+stand-alone dependency-bot PRs). A stacked or overlapping PR's lane names its partners in
+`merged_with` and owes the merged tree with each; the partners' lanes run in parallel and test
+that tree once between them (see "Running tests" below). The parent agent launches every lane in
+one batch, continues partner lanes to cross-verify each other's blocking findings, and reconciles
+them in `judgment.json`. Lanes never write `audit.json`.
 
 The audit exists to catch what CI and bot review miss. CI proves the tests that exist pass; bot
 review reads the diff. Neither feeds hostile input, tests the PR against its base, tests related
@@ -68,7 +70,7 @@ probes, and judging the PR against what the requester asked for, are the lane's 
 | `scope_fidelity` | **Every** changed file, one disposition each. `SCOPE_EXTENSION` must be named by a finding's `implementation_surfaces`. The assembler refuses a missing file. |
 | `ci` | Every failing check with causality from its job log. Set `finding_id` when a finding explains it; only linked failures enter `failed_check_evidence`. |
 | `review_threads` | Every thread, resolved or not, with a semantic disposition proven on the head. UI state is evidence, not closure. |
-| `validation_runs` | Exact `tested_revision` (40-hex) or `UPSTREAM` for out-of-repo checks. A claimed `PASS` is prose until the complete verification-run receipt binds the head; the assembler records it `NOT_EXECUTED` without the receipt. |
+| `validation_runs` | Exact `tested_revision` (40-hex) or `UPSTREAM` for out-of-repo checks. Run the command with `scripts/run_tests.py` and cite the record it prints in `test_run`, with `command` equal to the record's `command` and `result` its `result`; the assembler refuses a mismatch and, once the receipt pins the record, projects it as executed evidence. An entry without `test_run` is lane-reported: a claimed `PASS` stays prose until the complete verification-run receipt binds the head, and is recorded `NOT_EXECUTED` without it. |
 | `objective_source` | Where the requester's ask came from: `ISSUE` (linked by "Closes #N"; required when the snapshot lists linked issues, unless an `ORIGINAL_PROMPT` or `USER` ask outranks it), `ORIGINAL_PROMPT`, `USER`, or `PR_BODY` when only the author's own description exists (recorded as a gap). |
 | `requirements` | The requester's ask broken into checkable requirements, each `MET`, `PARTIAL`, `NOT_MET` or `UNKNOWN` with evidence on the head. `PARTIAL`/`NOT_MET` must name a `COMPLETENESS` or `SCOPE` finding. This is the completeness verdict; there is no separate one. See "Linking a requirement gap to its root cause" below. |
 | `probes` | The five probes below, each `DONE` (with the command, input or locator and what it showed), `NOT_APPLICABLE` (with why), or `NOT_DONE` (with why). Omit a probe `[RUN]/derived-probes.json` lists for the PR: the census already rules it out and the assembler records it `NOT_APPLICABLE` with that fact. Any other omitted probe is recorded `NOT_DONE`. A `NOT_DONE` probe withholds READY and is recorded as a gap. A `DONE` sentence is prose: it projects PASS only once the verification-run receipt is complete, and then as `lane-reported` — the receipt does not re-run it. |
@@ -92,13 +94,36 @@ deliberate. Record both findings:
 A finding has no separate "caused by" field; the id in `observed` and the shared evidence are the
 link.
 
+## Running tests
+
+Every test command a probe or validation run needs goes through `scripts/run_tests.py`:
+
+```bash
+python $S/run_tests.py --run-dir RUN --clone CLONE --ref <pr/N | base:N | merged:A+B> -- <argv...>
+```
+
+It resolves the ref to a git tree, extracts it once under `RUN/work/trees/`, runs the command
+there and caches the result by (tree, command) in `RUN/runs/tests/`. A second caller of the same
+pair, another lane or a verifier, reads the record and runs nothing. Use the `argv` that
+`lanes.plan.json` `trees` lists for the ref so lanes asking for the same tree share one run;
+`prepare --warm` may already have run them. Cite the printed path in `validation_runs[].test_run`.
+`--fresh` re-runs a pair you suspect is flaky and keeps both records. Never run the suite on a
+`git archive` copy of your own when run_tests.py can run it: that is the repeated work this
+removes.
+
+Under the `quick` profile (`lanes.plan.json` `profile`), `test_selection.<pr>.files` is the
+floor: the head's recorded runs must cover every selected path (naming it or a directory above
+it), or `finalize --check --lane` refuses the lane. Widen it when the change reaches further,
+and say why in `properties_discriminated`; never narrow it. The `deep` profile runs the
+selection's directories.
+
 ## The five probes
 
 | Probe | Do this | `NOT_APPLICABLE` only when (derived automatically when) |
 |---|---|---|
 | `adversarial_input` | For every value the PR newly reads from outside the process (request payload, provider/LLM output, file, env, queue message), feed wrong types, empty, oversized, traversal (`../`), and injection-shaped values through the real entry point on a disposable copy. Record inputs and outcomes. | the PR adds no new external-input path (every changed file is documentation, test or a dependency manifest) |
-| `base_discrimination` | Run the PR's new or changed tests against the base revision (copy the tests onto a base checkout). They must fail there for the behavior they claim to cover. | the PR changes no production behavior (every changed file is documentation, test or workflow) |
-| `merged_tree` | Merge the PR with every PR it stacks on, is stacked under, or overlaps (`frozen-pr-set.json`), then run the coupled tests and the probes that touch shared code. Use `git merge-tree --write-tree` for conflicts, but only in a scratch clone: it writes the merged tree into the object store of the repository it runs in. Make one with `git clone --quiet --no-checkout --shared CLONE SCRATCH/mt`, bring over the PR heads (a clone copies only branches and tags) with `git -C SCRATCH/mt fetch --quiet origin '+refs/remotes/origin/pr/*:refs/remotes/origin/pr/*'`, and run `git -C SCRATCH/mt merge-tree --write-tree origin/pr/A origin/pr/B`; then test the merged tree. | the collector records no stack or overlap edge, external ones included (derived; a NOT_APPLICABLE against an edge is refused) |
+| `base_discrimination` | Run the PR's new or changed tests against the base revision (copy the tests onto a base checkout; the base tree itself is `run_tests.py --ref base:N`). They must fail there for the behavior they claim to cover. | the PR changes no production behavior (every changed file is documentation, test or workflow) |
+| `merged_tree` | Merge the PR with every PR it stacks on, is stacked under, or overlaps (`frozen-pr-set.json`), then run the coupled tests and the probes that touch shared code. Use `git merge-tree --write-tree` for conflicts, but only in a scratch clone: it writes the merged tree into the object store of the repository it runs in. Make one with `git clone --quiet --no-checkout --shared CLONE SCRATCH/mt`, bring over the PR heads (a clone copies only branches and tags) with `git -C SCRATCH/mt fetch --quiet origin '+refs/remotes/origin/pr/*:refs/remotes/origin/pr/*'`, and run `git -C SCRATCH/mt merge-tree --write-tree origin/pr/A origin/pr/B`; then test the merged tree with `run_tests.py --ref merged:A+B`, which builds it the same way in `RUN/work/mt` and runs it once for every lane of the stack. | the collector records no stack or overlap edge, external ones included (derived; a NOT_APPLICABLE against an edge is refused) |
 | `ci_causality` | For every failing check, read the job log and classify it `PR_INTRODUCED`, `PR_EXPOSED`, `PRE_EXISTING` (red on the base too: re-run the check's command on the base tree, do not trust an old green) or `ENVIRONMENT`. | no check is failing on the head and the census seeded no CI-causality row (derived; a NOT_APPLICABLE against either is refused) |
 | `ingress_reachability` | Trace the changed behavior from the real ingress (route, SDK action, CLI, job) to the new code and back to the response or persisted state. File existence and unit tests with mocks are not reachability. | the PR changes no runtime path (every changed file is documentation, test, workflow or a dependency manifest) |
 
@@ -227,7 +252,9 @@ evidence, validated structurally; they are not re-observed by a second agent.
 ## Cross-verification
 
 `verify --plan` gives each merge-blocking finding a `verifier_lane`: a semantic lane that judged
-none of the finding's PRs, balanced so no lane takes more than its share. The parent then
+none of the finding's PRs, balanced so no lane takes more than its share. With one lane per PR,
+a stack partner's lane is usually that verifier, and its test runs are already cached: reproduce
+from the records and re-run only with `--fresh`. The parent then
 **continues** each such lane (SendMessage to the same agent, which keeps the context it built
 reading the run) with its list of findings from `assignments.json`, instead of starting a new
 verifier that would have to read everything again. Findings whose `verifier_lane` is `null`

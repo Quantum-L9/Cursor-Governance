@@ -456,6 +456,11 @@
                 },
                 "properties_discriminated": {
                   "type": "string"
+                },
+                "test_run": {
+                  "description": "The run_tests.py record that executed this command on tested_revision (RUN-relative). With it the run is executed evidence; without it, lane-reported.",
+                  "type": "string",
+                  "pattern": "^runs/tests/[0-9a-f]{40}/[0-9a-f]{32}\\.json$"
                 }
               }
             }

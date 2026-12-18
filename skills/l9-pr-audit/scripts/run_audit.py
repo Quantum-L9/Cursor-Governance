@@ -3,7 +3,7 @@
 
   prepare   collect snapshots -> build change ledgers -> bind canonical authority
             -> materialize machine rows -> write lanes.plan.json
-  (lanes)   run one semantic lane per planned group (references/semantic-lane.md);
+  (lanes)   run one semantic lane per PR (references/semantic-lane.md), tests through run_tests.py;
             each writes lanes/<lane>.json; the parent drafts judgment.json
   verify --plan
             write runs/verification/assignments.json: every merge-blocking finding,
@@ -94,37 +94,168 @@ def ledger_args(run: Path) -> list[str]:
 
 
 def lane_plan(frozen: dict) -> list[dict]:
-    """Group PRs into lanes: a stack or a set of overlapping PRs is one lane (its merged tree must
-    be tested together); dependency-bot PRs share one lane; the rest run alone."""
-    parent = {p["pr"]: p["pr"] for p in frozen["prs"]}
+    """One lane per PR; stand-alone dependency-bot PRs share one lane.
 
-    def root(n: int) -> int:
-        while parent[n] != n:
-            n = parent[n]
-        return n
-
+    A stacked or overlapping PR still owes the merged_tree probe with its partners, named in
+    ``merged_with``; the lanes of a stack test the same merged tree, and run_tests.py runs it
+    once for both. A lane judges one PR, so the lane of each partner may cross-verify it.
+    """
+    audited = {p["pr"] for p in frozen["prs"]}
+    partners: dict[int, set[int]] = defaultdict(set)
+    external: dict[int, set[int]] = defaultdict(set)
     for p in frozen["prs"]:
         for other in [p.get("stacked_on"), *(p.get("overlaps_with") or [])]:
-            if other in parent and root(other) != root(p["pr"]):
-                parent[root(p["pr"])] = root(other)
-    components: dict[int, list[dict]] = defaultdict(list)
-    for p in frozen["prs"]:
-        components[root(p["pr"])].append(p)
-    groups: dict[str, list[int]] = defaultdict(list)
-    for top, members in components.items():
-        # A stacked or overlapping component stays one lane even when it contains bot PRs;
-        # only stand-alone bot PRs are pooled into the shared dependency lane.
-        alone_bot = len(members) == 1 and members[0].get("author", "").endswith("[bot]")
-        groups["deps" if alone_bot else f"pr-{min(m['pr'] for m in members)}"] += [
-            m["pr"] for m in members
-        ]
-    return [{"lane": k, "prs": sorted(v)} for k, v in sorted(groups.items())]
+            if other in audited and other != p["pr"]:
+                partners[p["pr"]].add(other)
+                partners[other].add(p["pr"])
+        for other in [p.get("stacked_on_external"), *(p.get("stacked_under_external") or [])]:
+            if other is not None:
+                external[p["pr"]].add(other)
+    lanes: list[dict] = []
+    deps: list[int] = []
+    for p in sorted(frozen["prs"], key=lambda x: x["pr"]):
+        n = p["pr"]
+        if not partners[n] and p.get("author", "").endswith("[bot]"):
+            deps.append(n)
+            continue
+        lanes.append(
+            {"lane": f"pr-{n}", "prs": [n], "merged_with": sorted(partners[n] | external[n])}
+        )
+    if deps:
+        lanes.append({"lane": "deps", "prs": deps, "merged_with": []})
+    return sorted(lanes, key=lambda lane: lane["lane"])
+
+
+TEST_ROOT = "tests"
+
+
+def _changed_paths(snapshot: dict) -> list[str]:
+    return sorted({f["path"] for f in snapshot["files"] if f.get("status") != "removed"})
+
+
+def select_tests(clone: Path, commit: str, changed: list[str]) -> dict:
+    """The tests a change touches, at COMMIT: what the quick profile runs.
+
+    - every changed test file;
+    - every test file under tests/ whose import lines name a changed module (its dotted path,
+      or its file stem for script-style imports);
+    - for a changed skill, its test directory tests/skills/<skill with - as _>/.
+    Returns {"files": [...], "dirs": [...]}: dirs are the selection's parent directories, the
+    breadth the deep profile runs by default.
+    """
+    listing = subprocess.run(
+        ["git", "-C", str(clone), "ls-tree", "-r", "--name-only", commit, "--", TEST_ROOT],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    tests = [t for t in listing if t.endswith(".py") and Path(t).name.startswith("test_")]
+    test_set = set(tests)
+    selected = {p for p in changed if p in test_set}
+    modules: set[str] = set()
+    for path in changed:
+        if not path.endswith(".py") or path in test_set:
+            continue
+        dotted = path[:-3].replace("/", ".")
+        stem = Path(path).stem
+        if stem == "__init__":
+            modules.add(dotted.rsplit(".", 1)[0])
+        else:
+            modules |= {dotted, stem}
+    for path in changed:
+        parts = Path(path).parts
+        if len(parts) > 1 and parts[0] == "skills":
+            prefix = f"{TEST_ROOT}/skills/{parts[1].replace('-', '_')}/"
+            selected |= {t for t in tests if t.startswith(prefix)}
+    if modules:
+        names = "|".join(re.escape(m) for m in sorted(modules))
+        hits = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(clone),
+                "grep",
+                "-l",
+                "-E",
+                "-e",
+                rf"^\s*(from|import)\s+({names})(\.|\s|$)",
+                commit,
+                "--",
+                TEST_ROOT,
+            ],
+            capture_output=True,
+            text=True,
+        ).stdout.split()
+        selected |= {h.split(":", 1)[1] for h in hits} & test_set
+    files = sorted(selected)
+    return {"files": files, "dirs": sorted({str(Path(f).parent) for f in files})}
+
+
+def test_argv(paths: list[str]) -> list[str] | None:
+    """The plan's test command over PATHS, run inside the extracted tree; None when empty."""
+    return [PY, "-m", "pytest", "-q", *paths] if paths else None
+
+
+def tree_plan(lanes: list[dict], selection: dict[int, dict], profile: str) -> dict[str, list[dict]]:
+    """PR -> the trees its probes test and the command for each, as run_tests.py refs.
+
+    The head and base run the PR's own selection (files under quick, their directories under
+    deep); a merged tree runs the union over its audited PRs, so the lanes of a stack ask for
+    the same (tree, command) and run_tests.py executes it once. ``warm`` marks what
+    ``prepare --warm`` runs before any lane starts.
+    """
+    pick = "files" if profile == "quick" else "dirs"
+    out: dict[str, list[dict]] = {}
+    for lane in lanes:
+        for n in lane["prs"]:
+            own = selection[n][pick]
+            entries = [
+                {"ref": f"pr/{n}", "argv": test_argv(own), "warm": True},
+                {"ref": f"base:{n}", "argv": test_argv(own), "warm": False},
+            ]
+            for m in lane["merged_with"]:
+                a, b = sorted((n, m))
+                union = sorted(set(own) | set(selection.get(m, {}).get(pick, [])))
+                entries.append({"ref": f"merged:{a}+{b}", "argv": test_argv(union), "warm": True})
+            out[str(n)] = entries
+    return out
+
+
+def warm(run: Path, clone: Path, trees: dict[str, list[dict]]) -> None:
+    """Run every warm (tree, command) pair once, in parallel across trees."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    tests = _run_tests()
+    jobs = {
+        (e["ref"], tuple(e["argv"]))
+        for entries in trees.values()
+        for e in entries
+        if e["warm"] and e["argv"]
+    }
+
+    def one(job: tuple[str, tuple[str, ...]]) -> str:
+        ref, argv = job
+        try:
+            path, record = tests.run_once(run, clone, ref, list(argv))
+        except SystemExit as exc:  # a merged tree that does not merge cleanly, say
+            return f"   warm {ref}: not run ({exc})"
+        return f"   warm {ref}: {record['result']} in {record['duration_s']}s ({path.relative_to(run)})"
+
+    with ThreadPoolExecutor(max_workers=max(1, min(len(jobs), os.cpu_count() or 2))) as pool:
+        for line in pool.map(one, sorted(jobs)):
+            print(line)
+
+
+def _run_tests():  # noqa: ANN202 - the module object
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    return importlib.import_module("run_tests")
 
 
 def next_steps(run: Path, authority_id: str) -> str:
     """The order prepare prints: lanes, judgment, verify --plan, verifier lane, verify, finalize."""
     return (
-        f"\nNext: run one semantic lane per group (references/semantic-lane.md) writing {run}/lanes/<lane>.json,\n"
+        f"\nNext: run one semantic lane per planned lane, in parallel (references/semantic-lane.md; tests through run_tests.py) writing {run}/lanes/<lane>.json,\n"
         f"write {run}/judgment.json (schemas/judgment.schema.json: declare authority_id {authority_id} "
         "and at least one MUTATION_GUARD authority),\n"
         f"then: run_audit.py verify --run-dir {run} --plan  (the merge-blocking findings to reproduce),\n"
@@ -205,11 +336,30 @@ def prepare(args: argparse.Namespace) -> None:
         },
     )
     (run / "derived-probes.json").write_text(json.dumps(derived, indent=1))
+    lanes = lane_plan(frozen)
+    selection = {
+        p["pr"]: select_tests(
+            args.clone,
+            p["head_sha"],
+            _changed_paths(json.loads((run / "snapshots" / f"pr-{p['pr']}.json").read_text())),
+        )
+        for p in frozen["prs"]
+    }
+    trees = tree_plan(lanes, selection, args.profile)
     plan = {
         "canonical_status": status,
         "derived_not_applicable_probes": derived["prs"],
         "canonical_refusal_reason": record.get("refusal_reason"),
-        "lanes": lane_plan(frozen),
+        "lanes": lanes,
+        "profile": args.profile,
+        "test_selection": {str(n): sel for n, sel in selection.items()},
+        "trees": trees,
+        "tests": "Execute every test command with scripts/run_tests.py --run-dir RUN --clone "
+        "CLONE --ref <ref> -- <argv>, using the argv listed under trees for that ref, and cite "
+        "the record it prints in validation_runs[].test_run. Each (tree, command) runs once per "
+        "run; another lane or the verifier asking for it reads the record. Under the quick "
+        "profile a lane runs at least test_selection.files on its head (it may widen, never "
+        "narrow).",
         "verify": "After the lanes and a judgment draft: run_audit.py verify --plan writes "
         "runs/verification/assignments.json. A verifier that judged none of a finding's PRs "
         "reproduces each merge_blocking finding on its exact heads and writes "
@@ -218,6 +368,9 @@ def prepare(args: argparse.Namespace) -> None:
     }
     (run / "lanes.plan.json").write_text(json.dumps(plan, indent=1))
     print(json.dumps(plan, indent=1))
+    if args.warm:
+        print("== warm the test-run cache")
+        warm(run, args.clone, trees)
     print(next_steps(run, args.authority_id))
 
 
@@ -279,7 +432,9 @@ def check_lane(run: Path, name: str) -> int:
         for n in snaps
         if (p := run / "ledgers" / f"pr-{n}-ledger.json").is_file()
     }
-    errors = aa.validate_lane(json.loads(path.read_text()), frozen, snaps, judgment, True, ledgers)
+    errors = aa.validate_lane(
+        json.loads(path.read_text()), frozen, snaps, judgment, True, ledgers, run
+    )
     if errors:
         print(f"CHECK FAIL (lane {name}): {len(errors)} refusals in lanes/{name}.json")
         for line in errors:
@@ -376,6 +531,19 @@ def _lanes(run: Path) -> tuple[list[dict], list[tuple[Path, dict]]]:
 
 def _verify_digests(run: Path) -> dict[str, str]:
     return {p.name: _sha256(p) for p in sorted((run / "lanes").glob("verify-*.json"))}
+
+
+def _test_run_digests(run: Path) -> dict[str, str]:
+    """Every run_tests.py record a lane cites -> its sha256 (None-safe: a missing one is "")."""
+    semantic, _ = _lanes(run)
+    cited = {
+        entry["test_run"]
+        for doc in semantic
+        for rec in doc["prs"]
+        for entry in rec.get("validation_runs", [])
+        if entry.get("test_run")
+    }
+    return {rel: _sha256(run / rel) if (run / rel).is_file() else "" for rel in sorted(cited)}
 
 
 def required_verifications(run: Path) -> dict[str, list[int]]:
@@ -590,6 +758,7 @@ def verify(args: argparse.Namespace) -> None:
         "produced_by": PRODUCER,
         "judgment_sha256": _sha256(run / "judgment.json"),
         "verify_sha256": _verify_digests(run),
+        "test_runs": _test_run_digests(run),
         "head_by_pr": {str(n): heads[n] for n in prs},
         "census": census,
         "verdicts": {fid: verdicts[fid] for fid in sorted(verdicts) if fid in required},
@@ -626,6 +795,11 @@ def receipt_is_current(run: Path) -> str | None:
         return "judgment.json changed after verify wrote the receipt: re-run run_audit.py verify"
     if digests != _verify_digests(run):
         return "a lanes/verify-*.json changed after verify wrote the receipt: re-run run_audit.py verify"
+    if doc.get("test_runs", {}) != _test_run_digests(run):
+        return (
+            "a cited runs/tests record changed (or a lane cites a new one) after verify wrote "
+            "the receipt: re-run run_audit.py verify"
+        )
     return None
 
 
@@ -755,6 +929,13 @@ def main() -> int:
     p.add_argument("--run-dir", required=True, type=Path)
     p.add_argument("--pr", type=int, action="append", default=[])
     p.add_argument("--authority-root", type=Path)
+    p.add_argument(
+        "--profile",
+        choices=("deep", "quick"),
+        default="deep",
+        help="deep: test the selection's directories; quick: only the tests the change touches",
+    )
+    p.add_argument("--warm", action="store_true", help="run the plan's head and merged trees now")
     p.add_argument(
         "--authority-id",
         default="AUTH-REPO-LAW",

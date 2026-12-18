@@ -95,10 +95,13 @@ the only write to it is the fetched `refs/remotes/origin/pr/N` refs.
 ```bash
 S=skills/l9-pr-audit/scripts
 python $S/run_audit.py prepare --repo OWNER/NAME --clone PATH --run-dir RUN [--pr N ...] \
-    [--authority-root <Quantum-L9/.github checkout>]
-#   -> snapshots, change ledgers, canonical binding, machine rows, lanes.plan.json
-# Launch one read-only semantic lane per planned group in one batch (references/semantic-lane.md);
-# each runs the five beyond-CI probes, judges the requester's requirements, and writes
+    [--authority-root <Quantum-L9/.github checkout>] [--profile deep|quick] [--warm]
+#   -> snapshots, change ledgers, canonical binding, machine rows, lanes.plan.json (one lane
+#      per PR with its merged_with partners, the trees each probe tests, the test selection);
+#      --warm runs every head and merged tree's test command once, in parallel, now
+# Launch one read-only semantic lane per planned lane in one batch (references/semantic-lane.md);
+# each runs its tests through run_tests.py (one execution per tree and command, shared by all
+# lanes and verifiers), runs the five beyond-CI probes, judges the requester's requirements, and writes
 # RUN/lanes/<lane>.json (schemas/lane-findings.schema.json). Then write RUN/judgment.json
 # (schemas/judgment.schema.json): authorities (one MUTATION_GUARD), boundary model, reconciliation.
 python $S/run_audit.py verify --run-dir RUN --plan
@@ -118,6 +121,12 @@ python $S/run_audit.py finalize --run-dir RUN [--deliver PATH.zip] [--no-post]
 #      then posts one P-rated review thread per finding (runs/threads/posted.json).
 #      --deliver copies the ZIP out (operator invocations); --no-post only plans the threads.
 ```
+
+Profiles: `deep` (default) runs the directories of the tests the change touches; `quick` runs only
+those test files (changed tests, tests importing a changed module, a changed skill's test
+directory), as the floor a lane may widen and never narrow, and reports itself as selected tests
+only. Test results live in `RUN/runs/tests/` (`scripts/run_tests.py`,
+`schemas/test-run.schema.json`); the receipt pins every record a lane cites.
 
 Open PRs outside the audited set are frozen as `external_prs` beside it: a lane names a stack
 parent or overlap partner there, never in `prs`, and an external stack edge makes `merged_tree`
