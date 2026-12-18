@@ -20,7 +20,8 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 SCRIPTS = REPO / "skills/l9-pr-audit/scripts"
-ENV = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+# Fixture runs never post finding threads to GitHub (scripts/finding_threads.py).
+ENV = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "L9_PR_AUDIT_NO_POST": "1"}
 MAIN = "a" * 40
 HEAD = {1: "b" * 40, 2: "c" * 40}
 REPO_NAME = "Quantum-L9/example"

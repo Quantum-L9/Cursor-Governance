@@ -30,6 +30,7 @@ import argparse
 import hashlib
 import importlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -40,6 +41,9 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 PY = sys.executable
+# The sibling modules this imports (assemble_audit, probe_facts, finding_threads) must not leave
+# __pycache__ in the skill tree: the pack self-test refuses bytecode residue.
+sys.dont_write_bytecode = True
 
 
 def step(label: str, *cmd: str | Path, out: Path | None = None) -> str:
@@ -699,6 +703,47 @@ def finalize(args: argparse.Namespace) -> None:
     ]
     if gaps:
         print(f"method gaps: {', '.join(gaps)}")
+    publish_findings(args, run, audit, zip_path)
+
+
+def publish_findings(args: argparse.Namespace, run: Path, audit: dict, zip_path: str) -> None:
+    """Post every finding as one P-rated review thread; deliver the ZIP only when asked.
+
+    The audit's only GitHub write (references/finding-threads.md). ``--no-post``, or
+    ``L9_PR_AUDIT_NO_POST=1`` for test harnesses, writes the plan and posts nothing. A finding
+    that could not be posted leaves the audit valid and exits 3.
+    """
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    threads = importlib.import_module("finding_threads")
+    frozen = json.loads((run / "frozen-pr-set.json").read_text())
+    snaps = {
+        p["pr"]: json.loads((run / "snapshots" / f"pr-{p['pr']}.json").read_text())
+        for p in frozen["prs"]
+    }
+    judgment = json.loads((run / "judgment.json").read_text())
+    doc = threads.plan(audit, snaps, judgment.get("merge_order") or [])
+    out = run / threads.THREADS_DIR
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "plan.json").write_text(json.dumps(doc, indent=1))
+    if args.deliver:
+        args.deliver.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(zip_path, args.deliver)
+        print(f"delivered: {args.deliver}")
+    if args.no_post or os.environ.get("L9_PR_AUDIT_NO_POST") == "1":
+        print(f"findings: {len(doc['threads'])} threads planned, not posted ({out / 'plan.json'})")
+        return
+    receipt = threads.post(doc, threads.GhRestClient())
+    (out / "posted.json").write_text(json.dumps(receipt, indent=1))
+    states: dict[str, int] = defaultdict(int)
+    for r in receipt["results"]:
+        states[r["state"]] += 1
+    print("findings posted: " + ", ".join(f"{k} {v}" for k, v in sorted(states.items())))
+    for r in receipt["results"]:
+        if r["state"] in {"NOT_POSTED", "ERROR"}:
+            print(f"  {r['finding_id']} on #{r['pr']}: {r['state']}: {r.get('detail')}")
+    if not threads.complete(receipt):
+        raise SystemExit(3)
 
 
 def main() -> int:
@@ -732,6 +777,16 @@ def main() -> int:
     f.add_argument(
         "--lane",
         help="with --check: check only lanes/<LANE>.json, needing no other lane; write nothing",
+    )
+    f.add_argument(
+        "--no-post",
+        action="store_true",
+        help="plan the finding threads (runs/threads/plan.json) without posting them",
+    )
+    f.add_argument(
+        "--deliver",
+        type=Path,
+        help="copy the audit ZIP here; an operator invocation passes it, an automatic run does not",
     )
     args = ap.parse_args()
     {"prepare": prepare, "verify": verify, "finalize": finalize}[args.phase](args)

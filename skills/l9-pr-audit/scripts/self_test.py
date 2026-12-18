@@ -1082,7 +1082,8 @@ def check_finalize_without_receipt(script_root: Path) -> None:
     its material claim's probes all SURVIVED; without the receipt they do not, so it mirrors
     UNKNOWN, and no SUPPORTED domain claim carries an unsurvived probe.
     """
-    env = {**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    # A fixture run never posts finding threads to GitHub.
+    env = {**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1", "L9_PR_AUDIT_NO_POST": "1"}
     main_sha, head_sha = "a" * 40, "b" * 40
 
     def run(*args: object) -> subprocess.CompletedProcess[str]:

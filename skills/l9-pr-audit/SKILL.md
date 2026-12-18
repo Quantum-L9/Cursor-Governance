@@ -13,7 +13,7 @@ metadata:
 
 Deep-audit the exact current heads of one or more pull requests against the target repository's actual architecture and operational law. Use a deterministic adversarial census plus bounded LLM judgment to actively falsify material positive conclusions. Produce an evidence-complete, revision-bound audit that a downstream remediation agent can act on without repeating basic discovery.
 
-The audited repository is read-only. This skill may create local audit artifacts and the requested ZIP, but it never edits, pushes, comments on, closes, or merges audited PRs. The one contribution it makes is the `swarm-auditor` profile's own verification PR (lifecycle steps Realize and Publish below). That PR sits on the auditor's own branch, is published only through the sanctioned publication path within the commission, and never alters the audited PR.
+The audited repository is read-only. This skill may create local audit artifacts and the requested ZIP, and its one write to an audited PR is one review thread per finding, P-rated, at the exact failing location ([references/finding-threads.md](references/finding-threads.md)). It never edits, pushes, approves, closes, merges, or opens a PR on the audited repository, and it never writes the PR body. The one contribution it makes is the `swarm-auditor` profile's own verification PR (lifecycle steps Realize and Publish below). That PR sits on the auditor's own branch, is published only through the sanctioned publication path within the commission, and never alters the audited PR.
 
 ## Ownership boundary
 
@@ -112,9 +112,11 @@ python $S/run_audit.py verify --run-dir RUN --clone PATH
 #      uncovered.json (missing verdicts, stale heads, rejected verdicts)
 python $S/run_audit.py finalize --run-dir RUN --check --lane NAME   # each lane, alone, before handing back
 python $S/run_audit.py finalize --run-dir RUN --check   # optional: refusals grouped by lane, run untouched
-python $S/run_audit.py finalize --run-dir RUN
+python $S/run_audit.py finalize --run-dir RUN [--deliver PATH.zip] [--no-post]
 #   -> assemble -> derive -> validate -> bundle -> verify; prints per-PR readiness, the
-#      findings only the audit caught, and any probe / objective / verification gaps
+#      findings only the audit caught, and any probe / objective / verification gaps;
+#      then posts one P-rated review thread per finding (runs/threads/posted.json).
+#      --deliver copies the ZIP out (operator invocations); --no-post only plans the threads.
 ```
 
 Open PRs outside the audited set are frozen as `external_prs` beside it: a lane names a stack
@@ -314,6 +316,14 @@ Load only what the current stage needs:
 23. **Write canonical audit.** `scripts/assemble_audit.py` projects the lanes and `judgment.json` into `audit.json`; it decides nothing a lane or the judgment did not state. Create `audit.json` exactly to [schemas/audit-output.schema.json](schemas/audit-output.schema.json). Do not add ad hoc fields.
 24. **Derive, validate and build.** `run_audit.py finalize` runs all of the following. Run `python scripts/build_audit_bundle.py --audit <audit.json> --derive <audit.json>` to fill the fields that are pure functions of the judged audit (mirrored claim statuses, per-PR blocking IDs, complexity file counts, evidence/finding reciprocity, severity bounds, root-cause candidate pairs, validation-run coverage rows); it also records, on one probe, the refutation every mirrored REFUTED domain/readiness/convergence claim already carries; it prints each field it changed and decides nothing — new rows start `UNKNOWN`, and an out-of-bounds severity becomes `UNKNOWN`, never `CONSISTENT`. Then run `python scripts/build_audit_bundle.py --audit <audit.json> --change-ledger <pr-ledger.json> [--change-ledger <next-pr-ledger.json> ...] --validate-only`, then build the ZIP with the same bound ledgers. Derived handoff and manifest must pass their own schemas.
 
+25. **Post the findings.** `finalize` then plans one review thread per finding
+    (`runs/threads/plan.json`) and posts it through REST (`runs/threads/posted.json`): the P
+    rating first (`P0` merge-blocking, `P1` other Critical/High, `P2` Medium/Low), anchored at the
+    failing line in the PR's diff, else at the file. A finding with an open thread is not posted
+    again; one whose thread was resolved but which reproduces gets a recurrence thread. Nothing
+    is posted on a PR whose head moved. A finding left unposted exits 3. The ZIP is delivered
+    only with `--deliver`, which an operator invocation passes and an automatic run does not.
+
 ## Finding doctrine
 
 Every retained finding must answer with evidence:
@@ -380,6 +390,7 @@ If a PR head moves before completion, that PR audit is stale. Rebind and re-audi
 
 ## Hard prohibitions
 
+- Never write to an audited PR except the finding threads of `scripts/finding_threads.py` (REST review comments with the audit marker); never its body, labels, reviews or state.
 - Never modify the audited repository or PRs during the audit phase. `autoremediate=0` is the default and stops after bundle generation.
 - Never fabricate repository, CI, test, measurement, review, runtime, or mergeability evidence.
 - Never claim whole-target coverage without explicit `audit_coverage` proof.
