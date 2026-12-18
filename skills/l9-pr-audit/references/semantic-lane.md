@@ -14,7 +14,7 @@ stand-alone dependency-bot PRs). A stacked or overlapping PR's lane names its pa
 `merged_with` and owes the merged tree of its `stack_group` (every PR connected to it); the
 group's lanes run in parallel and test that one tree once between them (see "Running tests"
 below). The parent agent launches every planned lane in one batch, with no lane batching
-(`run_tests.py` caps how many test commands execute at once), continues partner lanes to cross-verify each other's blocking findings, and reconciles
+(`run_tests.py` caps how many test commands execute at once), has each blocking finding reproduced by script (Cross-verification), and reconciles
 them in `judgment.json`. Lanes never write `audit.json`.
 
 The audit exists to catch what CI and bot review miss. CI proves the tests that exist pass; bot
@@ -106,7 +106,7 @@ python $S/run_tests.py --run-dir RUN --clone CLONE --ref <pr/N | base:N | merged
 It resolves the ref to a git tree, checks it out once under `RUN/work/trees/` as a git checkout
 (so a test that runs `git ls-files` works as it does in CI; the record says `git_checkout: true`),
 runs the command there and caches the result by (tree, command) in `RUN/runs/tests/`. A second caller of the same
-pair, another lane or a verifier, reads the record and runs nothing. Use the `argv` that
+pair, another lane or the reproduction script, reads the record and runs nothing. Use the `argv` that
 `lanes.plan.json` `trees` lists for the ref so lanes asking for the same tree share one run;
 `prepare --warm` may already have run them. Cite the printed path in `validation_runs[].test_run`.
 `--fresh` re-runs a pair you suspect is flaky and keeps both records. At most
@@ -139,6 +139,7 @@ external value is read), not restate the file list. It is carried as your judgme
 
 ## What every finding must contain
 
+- `reproduction`, on every merge-blocking finding: the scripted check under Cross-verification.
 - `authority`: a declared authority id; `merge_blocking_basis` must name the rule that gates merge.
 - `evidence[]`: exact locators. `proves` lists only what that record discriminates. At least one
   CONFIRMED record proves `finding_origin`; blocking findings need `merge_blocking_basis`; a
@@ -210,8 +211,9 @@ hand. Verification re-checks only what can change a merge decision:
 1. `verify --plan` writes `runs/verification/assignments.json`: every finding that blocks a merge
    after `judgment.reconcile`, the exact heads of its PRs, its author, and the lanes that judged
    each PR (`ineligible`: a lane never verifies a PR it judged).
-2. An independent verifier reproduces each listed finding and writes one verdict per finding to
-   `lanes/verify-<verifier>.json`. Set `observed_head_sha` when the evidence came from hosted CI,
+2. `reproduce_findings.py` (run by `verify`) reproduces each listed finding that carries a
+   `reproduction` and writes its verdict to `lanes/verify-machine.json`; a hand-written verifier
+   file is `lanes/verify-<verifier>.json`. Set `observed_head_sha` when the evidence came from hosted CI,
    or name the job `actions/jobs/<id>` in `evidence`; verify checks the head that job ran on.
    The file name names the verifier: `verifier_lane` must equal `<verifier>`, or `verify` rejects
    every verdict in the file and the assembler refuses the run. Beyond that binding, verifier
@@ -255,26 +257,29 @@ evidence, validated structurally; they are not re-observed by a second agent.
 
 ## Cross-verification
 
-`verify --plan` gives each merge-blocking finding a `verifier_lane`: a semantic lane that judged
-none of the finding's PRs, balanced so no lane takes more than its share. With one lane per PR,
-a stack partner's lane is usually that verifier, and its test runs are already cached: reproduce
-from the records and re-run only with `--fresh`. The parent then
-**continues** each such lane (SendMessage to the same agent, which keeps the context it built
-reading the run) with its list of findings from `assignments.json`, instead of starting a new
-verifier that would have to read everything again. Findings whose `verifier_lane` is `null`
-(every lane judged one of their PRs) go to one fresh verifier. Brief, either way:
+No lane verifies another's findings. Attach a `reproduction` to every merge-blocking finding: a
+check a script can run with no judgment (`schemas/lane-findings.schema.json` `$defs/reproduction`).
 
-> Reproduce each finding assigned to you in `[RUN]/runs/verification/assignments.json` on its
-> exact heads from its evidence alone: re-run the probe or test, re-read the cited lines. Write
-> `[RUN]/lanes/verify-[your lane].json` (`schemas/finding-verification.schema.json`), binding each
-> verdict to the exact head of exactly the finding's own `prs` (`pr_heads`; cite a stack base in
-> `evidence`, never in `pr_heads`): `REPRODUCED`, `NOT_REPRODUCED` (the defect does not occur as
-> described) or `INCONCLUSIVE`, each with what you ran and saw. Do not add findings; report new
-> defects to the parent in your reply.
+| `kind` | Fields | Reproduced when |
+|---|---|---|
+| `command` | `ref`, `argv`, `expect_result` (`PASS` or `FAIL`), optional `env`, `expect_output` (regex) | `run_tests.py` gives that result on that ref and, if given, the log matches |
+| `source` | `ref`, `path`, `pattern` (regex), `expect` (`PRESENT` or `ABSENT`) | the pattern is, or is not, in that file at that ref |
 
-A blocking finding that is `NOT_REPRODUCED` stops blocking; one with no `REPRODUCED` verdict stays
-blocking and is named in `U-RECEIPT` and `U-VERIFY-<id>`. A lane never verifies a PR it judged,
-whether or not it authored the finding: `verify` rejects the verdict and the assembler refuses it.
+`ref` is a `run_tests.py` ref (`pr/N`, `base:N`, `merged:A+B`). Prefer the command you already
+ran for the finding (your `validation_runs[].test_run` argv): the result is then a cache hit.
+Do not attach a command that only repeats a required CI check on the PR's own head; CI's result
+is already the evidence for that.
+
+`run_audit.py finalize --check --lane <lane>` runs `scripts/reproduce_findings.py` for your lane
+as you hand back, so each lane's blockers are reproduced while other lanes still run. `verify`
+(or `close`) reproduces what is left, parent findings included, and writes
+`lanes/verify-machine.json`. The verdict is the check's outcome: observed equals expected is
+`REPRODUCED`, differs is `NOT_REPRODUCED`, and a tree that will not build, a missing file or an
+invalid pattern is `INCONCLUSIVE`.
+
+A blocking finding that is `NOT_REPRODUCED` stops blocking. One with no `reproduction`, or no
+`REPRODUCED` verdict, stays blocking and is named in `U-RECEIPT` and `U-VERIFY-<id>`. A
+hand-written `lanes/verify-<lane>.json` is still accepted; a lane never verifies a PR it judged.
 
 ## Parent reconciliation (`judgment.json`)
 
@@ -284,6 +289,5 @@ VALIDATION or SOURCE_OF_TRUTH boundary), `reconcile` overrides of a lane's block
 the cross-lane evidence that justifies them, `parent_findings` for defects that span lanes (one
 rule applied unevenly, duplicated changes), and the merge order. `authorities` must include one
 `MUTATION_GUARD` authority, and each `unknowns` entry has the shape under Lane-level fields
-(with `blocks_readiness` required). Then run `run_audit.py verify --plan`, the verifier, `run_audit.py
-verify`, and `run_audit.py finalize`. Editing `judgment.json` afterwards changes which findings
+(with `blocks_readiness` required). Then run `run_audit.py close` (verify, then finalize). Editing `judgment.json` afterwards changes which findings
 block, so `finalize` refuses until `verify` runs again.

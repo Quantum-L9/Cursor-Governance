@@ -103,19 +103,18 @@ python $S/run_audit.py prepare --repo OWNER/NAME --clone PATH --run-dir RUN [--p
 # Launch every planned lane, one read-only semantic lane each, in one batch
 # (references/semantic-lane.md); run_tests.py caps the test processes, so never batch the lanes;
 # each runs its tests through run_tests.py (one execution per tree and command, shared by all
-# lanes and verifiers), runs the five beyond-CI probes, judges the requester's requirements, and writes
-# RUN/lanes/<lane>.json (schemas/lane-findings.schema.json). Then write RUN/judgment.json
+# lanes), runs the five beyond-CI probes, judges the requester's requirements, and writes
+# RUN/lanes/<lane>.json (schemas/lane-findings.schema.json), attaching a `reproduction` (a
+# command or a source pattern a script can check) to every merge-blocking finding. Then write RUN/judgment.json
 # (schemas/judgment.schema.json): authorities (one MUTATION_GUARD), boundary model, reconciliation.
-python $S/run_audit.py verify --run-dir RUN --plan
-#   -> RUN/runs/verification/assignments.json: every merge-blocking finding, its exact heads
-# Continue each assigned verifier_lane (it judged none of the finding's PRs and keeps its
-# context) to reproduce its findings into RUN/lanes/verify-<lane>.json; a fresh verifier takes
-# findings no lane may verify (schemas/finding-verification.schema.json;
-# references/semantic-lane.md § Cross-verification).
-python $S/run_audit.py verify --run-dir RUN --clone PATH
-#   -> re-collects the heads, rebuilds each census byte for byte, writes receipt.json and
-#      uncovered.json (missing verdicts, stale heads, rejected verdicts)
 python $S/run_audit.py finalize --run-dir RUN --check --lane NAME   # each lane, alone, before handing back
+#   -> checks that lane's file and reproduces its merge-blocking findings by script, from the
+#      `reproduction` each one carries (scripts/reproduce_findings.py); no verifier lane
+python $S/run_audit.py close --run-dir RUN [--deliver PATH.zip] [--no-post]
+#   -> the whole close after judgment.json, in one command: reproduces what is left, re-collects
+#      the heads, rebuilds each census byte for byte, writes receipt.json and uncovered.json,
+#      then runs finalize. `verify` and `finalize` remain as its two halves:
+python $S/run_audit.py verify --run-dir RUN [--clone PATH] [--plan]
 python $S/run_audit.py finalize --run-dir RUN --check   # optional: refusals grouped by lane, run untouched
 python $S/run_audit.py finalize --run-dir RUN [--deliver PATH.zip] [--no-post]
 #   -> assemble -> derive -> validate -> bundle -> verify; prints per-PR readiness, the
@@ -123,6 +122,17 @@ python $S/run_audit.py finalize --run-dir RUN [--deliver PATH.zip] [--no-post]
 #      then posts one P-rated review thread per finding (runs/threads/posted.json).
 #      --deliver copies the ZIP out (operator invocations); --no-post only plans the threads.
 ```
+
+The audit does not repeat CI. A PR's own test selection on its own head is CI's work, and so is
+a merged tree equal to a head CI built (`--head-tests ci`, the default; the required checks in
+the snapshot are the evidence). The audit spends compute only where CI cannot see: a merged tree
+no head equals, a PR's new tests on its base, and the probes a lane writes. `--head-tests run`
+restores the local head runs.
+
+A merge-blocking finding is verified by script, not by a second lane: `reproduce_findings.py`
+runs the finding's `reproduction` on the frozen head and records `REPRODUCED`, `NOT_REPRODUCED`
+or `INCONCLUSIVE`. A blocking finding with no `reproduction` stays blocking and is named
+unverified (`U-VERIFY-<id>`).
 
 Profiles: `quick` (default) runs only the test files the change touches (changed tests, tests
 importing a changed module, a changed skill's test directory), as the floor a lane may widen and

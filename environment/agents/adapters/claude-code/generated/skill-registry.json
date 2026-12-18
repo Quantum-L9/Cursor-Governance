@@ -1336,7 +1336,7 @@
       "path": "skills/l9-pr-audit",
       "reason": "deep revision-bound PR audit that emits evidence bundles and Fable handoffs; never mutates audited PRs; slash or explicit invoke only; disable-model-invocation",
       "skill_md": "skills/l9-pr-audit/SKILL.md",
-      "skill_sha256": "f41c5d317177c5ddf24824801cb4b4901cde526690b66c2fc396998ffbc34e77",
+      "skill_sha256": "8d9ba69f1a0fe7a7059a450d3f022d6aa449af0cd13128115790c7a5ff62a84c",
       "user_invocable": true,
       "when_to_use": ""
     },
