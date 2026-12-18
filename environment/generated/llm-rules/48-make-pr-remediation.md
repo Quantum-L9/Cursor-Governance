@@ -250,4 +250,21 @@ Everything else in this rule stands: the child still owns its PR to green and
 merge-ready and never merges. Sessions that are not swarm children keep the
 finish path stated above.
 
+## In-place, conflict-free remediation (2026-12-18) — amends the File-Scope bullets above for remediation
+
+CANONICAL_LAW §6.2.24, ADR-0060 (operator ruling: leave every open PR green, open
+no new PRs, close every thread):
+
+- A remediation fix lands on the PR it repairs. A file outside the PR's
+  footprint is admitted in place when every other open PR touching it merges
+  cleanly (`first_publication_gate.open_pr_update_decision`, kind
+  `conflict_free_expansion`); only a named conflicting open PR routes it to a
+  stacked PR via `PR_STACK=auto PR_REMEDIATE=0 make pr`.
+- `.github/workflows/**` and `.github/actions/**` are remediable code; the secret
+  plane, `CODEOWNERS`, branch protection, rulesets and settings are not.
+- Decision threads are decided by the remediator and resolved; Converge resolves
+  every thread (`reply_threads.py --converge`).
+- Converge is done when every open PR is green, conflict-free and thread-clean.
+  Merge authority is unchanged.
+
 <!-- generated-from: rules/48-make-pr-remediation.mdc; do-not-edit -->

@@ -24,18 +24,18 @@
       "alias": null,
       "class": "always",
       "output": "02-slash-commands.md",
-      "output_sha256": "33f1c8bd7660670b2fa2575d563f4c63a7cbe97931dd35f035cf7aee06c970e2",
+      "output_sha256": "c24b204a968e6aacaa8a089b67c4c339a2a5cc34101df25a3a03d3dbc50d96e1",
       "source": "rules/02-slash-commands.mdc",
-      "source_sha256": "67c358660bce0434d2a9bcf8a0139c52ddf7430a7e2a8b938c801b2a1a900e4d",
+      "source_sha256": "708c169c20beaf6cd4926fff4eb7ee5f356ae7623e42e83979f06dbba20e0234",
       "stem": "02-slash-commands"
     },
     {
       "alias": null,
       "class": "always",
       "output": "03-graphiti-memory.md",
-      "output_sha256": "a4052494977caea660d3c297a8dc8fad873b583886c73989565ca7eeae26cf2d",
+      "output_sha256": "f0e32b4d5cadfe504e0e8036c99663f4037c210aa633b99fef8ec0c8c6532580",
       "source": "rules/03-graphiti-memory.mdc",
-      "source_sha256": "4e6c5980c814b4c959bf89db8304e0021b80a3856214f2aeeb1dfa83140b9ad3",
+      "source_sha256": "a84387af61e30b20727e704ec214b2149f35d49fadb24e2a60ce9dc36076e7e3",
       "stem": "03-graphiti-memory"
     },
     {
@@ -213,9 +213,9 @@
       "alias": null,
       "class": "always",
       "output": "48-make-pr-remediation.md",
-      "output_sha256": "6ae11ecaeb583470672de318aa393b53523c01ff535ce45446e66a6b235f4655",
+      "output_sha256": "e2a6a8784e09218329e309a41e00d09f535c78ea658b77fe96c8bf568a007375",
       "source": "rules/48-make-pr-remediation.mdc",
-      "source_sha256": "0f33b33047c6ce001f1f63f765741a36ec7b7f1b569fb050a9babf7c9fdcd84e",
+      "source_sha256": "d57b5d87ad7c5a5930421e2dddd2b4c6b75aef082ddf5da39e2bb5e9603dd98e",
       "stem": "48-make-pr-remediation"
     },
     {
@@ -501,9 +501,9 @@
       "alias": null,
       "class": "always",
       "output": "87-cursor-memory-kernel.md",
-      "output_sha256": "ff2197febcc49f6bd4b6a00a13e0a15ac69bcc528d08bbe0148874c06f71310b",
+      "output_sha256": "51a08b351bef46b50719b3252951a7ac108a61531d6200191c9f43d835fa6999",
       "source": "rules/87-cursor-memory-kernel.mdc",
-      "source_sha256": "dbbc80deb41819aa955ccafdb22276fa4c24e987905062b0f130f16b9c390783",
+      "source_sha256": "95787c450c775ba320fa86146f8817e294db03e367979a51810b22217cede3fe",
       "stem": "87-cursor-memory-kernel"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "9e5e6b02c032443918d0cea7b0f9754279c2c8647d5ee284bf10a6f67cf0af00"
+  "tree_sha256": "64968b44e605c2c31f2c92aeb49c7546831fbc83f3cd01852fdbd12615c24d25"
 }

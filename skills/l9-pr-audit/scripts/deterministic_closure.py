@@ -670,10 +670,32 @@ def is_test_path(path: str) -> bool:
     )
 
 
-def make_seed(pr: int, kind: str, subject: str, payload: dict[str, Any]) -> dict[str, Any]:
+def ci_failure_identity(failures: Iterable[Any], failure: dict[str, Any]) -> tuple[Any, ...]:
+    """The id parts of one CI failure: its name, plus its check_run_id when the name repeats.
+
+    Two check suites on one head can each report a failing run under the same name (two
+    cancelled ``body / body`` runs on Quantum-L9/.github #418). Keyed on the name alone they
+    collapse into one obligation id and one closure id, and the audit carries duplicate ids.
+    A unique name keeps its name-only id, so every existing id stays byte-stable.
+    """
+    name = str(failure.get("name") or "UNKNOWN")
+    same = sum(
+        1 for f in failures if isinstance(f, dict) and str(f.get("name") or "UNKNOWN") == name
+    )
+    return (name, failure.get("check_run_id")) if same > 1 else (name,)
+
+
+def make_seed(
+    pr: int,
+    kind: str,
+    subject: str,
+    payload: dict[str, Any],
+    identity: tuple[Any, ...] | None = None,
+) -> dict[str, Any]:
+    """One closure seed; ``identity`` replaces ``subject`` in the id when the subject repeats."""
     immutable = {"pr_number": pr, "closure_kind": kind, "subject": subject, "payload": payload}
     return {
-        "closure_id": stable_id("CLOSE", pr, kind, subject),
+        "closure_id": stable_id("CLOSE", pr, kind, *(identity or (subject,))),
         "pr_number": pr,
         "closure_kind": kind,
         "subject": subject,
@@ -910,7 +932,8 @@ def build_closure_seeds(
                 make_seed(pr, "ARCHITECTURE_ECONOMY", candidate["candidate_id"], candidate)
             )
 
-    for failure in doc.get("ci_failures") or []:
+    ci_failures = doc.get("ci_failures") or []
+    for failure in ci_failures:
         if isinstance(failure, dict):
             name = str(failure.get("name") or "UNKNOWN")
             seeds.append(
@@ -923,6 +946,7 @@ def build_closure_seeds(
                         "required": bool(failure.get("required") is True),
                         "conclusion": str(failure.get("conclusion") or "UNKNOWN"),
                     },
+                    identity=ci_failure_identity(ci_failures, failure),
                 )
             )
 

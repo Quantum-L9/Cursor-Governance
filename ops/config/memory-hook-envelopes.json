@@ -38,12 +38,14 @@
     },
     "claude-session-start": {
       "callers": [
-        "environment/agents/adapters/claude-code/hooks/memory_prefetch.py -> memory_bridge.memory_client (health only; SessionStart reads no records)"
+        "environment/agents/adapters/claude-code/hooks/memory_prefetch.py -> memory_bridge.memory_client (health, then one bounded hydrate of the session's namespaces injected as additionalContext; CANONICAL_LAW MEMORY_ON_V1 item 2)"
       ],
-      "allowed_operations": ["resolve", "health", "capabilities"],
+      "allowed_operations": ["resolve", "health", "capabilities", "hydrate", "search"],
       "record_classes": [],
       "max_records": 0,
       "max_bytes": 0,
+      "max_read_records": 40,
+      "max_token_budget": 2000,
       "provenance_required": true
     },
     "manus-session-start": {
