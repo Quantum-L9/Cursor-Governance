@@ -49,18 +49,15 @@ Detection order:
 
 Machine rows use `source: MACHINE`. Auditor-added semantic rows use `source: AUDITOR` and may not masquerade as machine output.
 
-Every machine symbol must:
+The symbol ledger is an index, not a set of things to adjudicate. Every machine symbol must:
 
-- appear exactly once;
+- appear exactly once, with the census `materiality` that says whether it deserves reading;
 - remain bound to the PR head that produced it;
-- receive scope disposition;
 - link active objectives where applicable;
 - link canonical evidence;
-- link at least one `CHANGED_SYMBOL` claim;
-- receive a `CHANGED_SYMBOL` audit obligation;
 - link findings when the change is defective or unauthorized.
 
-`SCOPE_EXTENSION` requires a finding. `UNKNOWN` blocks convergence. Machine symbols may not be omitted because the reviewer considers them unimportant.
+No claim, obligation or falsification probe is seeded per symbol: the file's `CHANGED_SURFACE` row is what a lane judges. A symbol starts `INDEX_ONLY`; a lane that judges it may set another scope disposition. `SCOPE_EXTENSION` requires a finding, and an explicit `UNKNOWN` blocks convergence. Machine symbols may not be omitted because the reviewer considers them unimportant.
 
 ## Claim-validation matrix
 
@@ -70,7 +67,6 @@ Machine seeds cover at minimum:
 
 - each active objective;
 - each canonical audit domain for each PR;
-- each machine-detected changed symbol;
 - each PR readiness conclusion;
 - audit convergence for each PR.
 
@@ -94,7 +90,7 @@ The matrix does not become a competing verdict store. Objective claims mirror `o
 Machine-seeded attacks include:
 
 - negative requirement search for objectives;
-- counterexample search for audit domains and changed symbols;
+- counterexample search for audit domains and changed surfaces;
 - stale-evidence/blocker search for readiness;
 - omission search for audit convergence.
 
@@ -133,7 +129,7 @@ The model never receives authority to erase a machine seed, weaken a failed atta
 
 ## Convergence
 
-The final `VERIFICATION` pass must re-observe every retained finding, every audit obligation, every claim, and every falsification probe. `CONVERGED` additionally requires:
+The final `VERIFICATION` pass must re-observe every retained finding and decided row: lane evidence for surfaces, probes, requirements and domains; the census rebuilt byte-identically for the mechanical rows; and an independent verdict on the exact head for every merge-blocking finding. The verification-run receipt records only the census and the verdicts, never claim, obligation or probe ids, so the pass's id lists are attested only when that receipt is complete. `CONVERGED` additionally requires:
 
 - zero new material information in final verification;
 - no material `UNKNOWN` claim;

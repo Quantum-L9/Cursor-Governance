@@ -17,6 +17,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 _PIPELINE_PATH = Path(__file__).with_name("test_audit_pipeline.py")
 _spec = importlib.util.spec_from_file_location("_l9_pr_audit_pipeline", _PIPELINE_PATH)
 assert _spec is not None and _spec.loader is not None
@@ -292,43 +294,39 @@ def test_d5_check_passes_a_valid_run_without_writing_it(run_dir: Path) -> None:
     assert not (run_dir / "audit.json").exists()
 
 
-# ---- D9: run_audit.py verify produces the verification-run receipt
+# ---- D9: run_audit.py verify produces the verification-run receipt (v2: blockers only)
 
 
 def verify(run_dir: Path, *extra: object) -> subprocess.CompletedProcess[str]:
     return run(SCRIPTS / "run_audit.py", "verify", "--run-dir", run_dir, *extra)
 
 
-def verifier_commands(run_dir: Path, drop: str | None = None, **override: object) -> None:
-    """Re-observe every worklist row in the checker lane's file (it judged no PR)."""
-    work = json.loads((run_dir / "runs" / "verification" / "worklist.json").read_text())
-    commands = []
-    for n, rows in work["prs"].items():
-        ids = [f["surface_obligation"] for f in rows["files"].values()]
-        ids += rows["judgment_ids"] + rows["probes"]
-        ids = [i for i in ids if i != drop]
-        commands.append(
+def verifier_verdicts(run_dir: Path, verdict: str = "REPRODUCED", **override: object) -> None:
+    """The checker lane (it judged no PR) gives one verdict per planned blocking finding."""
+    plan = json.loads((run_dir / "runs" / "verification" / "assignments.json").read_text())
+    doc = {
+        "verifier_lane": "checker",
+        "verifications": [
             {
-                "command": f"re-read PR #{n} on its head",
-                "head_sha": HEAD[int(n)],
-                "exit_code": 0,
-                "measured_result": "every worklist row re-observed",
-                "covers": ids,
+                "finding_id": item["finding_id"],
+                "pr_heads": [{"pr": int(n), "head_sha": h} for n, h in item["heads"].items()],
+                "verdict": verdict,
+                "evidence": ["re-ran the caller on the head"],
+                "rationale": "independent re-run",
                 **override,
             }
-        )
-    path = run_dir / "lanes" / "verify-checker.json"
-    doc = json.loads(path.read_text())
-    doc["commands"] = commands
-    path.write_text(json.dumps(doc))
+            for item in plan["findings"]
+        ],
+    }
+    (run_dir / "lanes" / "verify-checker.json").write_text(json.dumps(doc))
 
 
-def produced(run_dir: Path, drop: str | None = None, **override: object) -> dict:
+def produced(run_dir: Path, snapshots: Path | None = None, **override: object) -> dict:
     (run_dir / "runs" / "verification" / "receipt.json").unlink()
     done = verify(run_dir, "--plan")
     assert done.returncode == 0, output(done)
-    verifier_commands(run_dir, drop, **override)
-    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    verifier_verdicts(run_dir, **override)
+    done = verify(run_dir, "--fresh-snapshots", snapshots or run_dir / "snapshots", "--offline")
     assert done.returncode == 0, output(done)
     done = finalized(run_dir)
     assert done.returncode == 0, output(done)[-3000:]
@@ -339,6 +337,20 @@ def receipt_unknown(audit: dict) -> dict | None:
     return next((u for u in audit["residual_unknowns"] if u["unknown_id"] == "U-RECEIPT"), None)
 
 
+def uncovered(run_dir: Path) -> dict:
+    return json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
+
+
+def test_d9_plan_lists_only_merge_blocking_findings(run_dir: Path) -> None:
+    (run_dir / "runs" / "verification" / "receipt.json").unlink()
+    assert verify(run_dir, "--plan").returncode == 0
+    plan = json.loads((run_dir / "runs" / "verification" / "assignments.json").read_text())
+    assert [f["finding_id"] for f in plan["findings"]] == ["F-2-1"]
+    assert plan["findings"][0]["heads"] == {"2": HEAD[2]}
+    assert plan["ineligible"] == {"all": [1, 2]}
+    assert not (run_dir / "runs" / "verification" / "worklist.json").exists()
+
+
 def test_d9_verify_produces_a_receipt_that_needs_no_hand_edit(run_dir: Path) -> None:
     audit = produced(run_dir)
     assert receipt_unknown(audit) is None
@@ -346,38 +358,38 @@ def test_d9_verify_produces_a_receipt_that_needs_no_hand_edit(run_dir: Path) -> 
     assert verdicts[1]["merge_readiness"] == "READY"
     receipt = json.loads((run_dir / "runs" / "verification" / "receipt.json").read_text())
     assert receipt["produced_by"] == "run_audit.py verify"
-    # The mechanical census rebuild covered the symbol rows through their file.
-    machine = json.loads((run_dir / "machine-rows.json").read_text())
-    symbols = {
-        str(o["obligation_id"])
-        for o in machine["audit_obligation_ledger"]
-        if o["kind"] == "CHANGED_SYMBOL"
-    }
-    assert symbols and symbols <= set(receipt["obligation_ids"])
+    assert receipt["census"] == {"1": "REBUILT_IDENTICAL", "2": "REBUILT_IDENTICAL"}
+    assert receipt["verdicts"]["F-2-1"]["verdict"] == "REPRODUCED"
+    assert receipt["missing_verdicts"] == []
 
 
-def test_d9_an_id_no_command_covers_is_named_in_u_receipt(run_dir: Path) -> None:
-    audit = produced(run_dir, drop="OB-TD-1")
+def test_d9_ready_is_reachable_with_blockers_verified_and_no_row_coverage(run_dir: Path) -> None:
+    # The receipt lists no claim, obligation or probe id at all, yet the clean PR is READY:
+    # a decided row is lane evidence, and only the blocking findings are re-verified.
+    audit = produced(run_dir)
+    receipt = json.loads((run_dir / "runs" / "verification" / "receipt.json").read_text())
+    assert not {"claim_ids", "obligation_ids", "probe_ids", "commands"} & set(receipt)
+    verdict = next(v for v in audit["per_pr_verdicts"] if v["pr_number"] == 1)
+    assert verdict["merge_readiness"] == "READY"
+    blocked = next(v for v in audit["per_pr_verdicts"] if v["pr_number"] == 2)
+    assert blocked["blocking_finding_ids"] == ["F-2-1"]
+
+
+def test_d9_a_missing_verdict_is_named_in_u_receipt(run_dir: Path) -> None:
+    audit = produced(run_dir, verdict="INCONCLUSIVE")
     unknown = receipt_unknown(audit)
-    assert unknown is not None and "OB-TD-1" in unknown["description"]
-    assert "obligation ids uncovered: 1" in unknown["description"]
-    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
-    assert uncovered["obligation_ids"] == ["OB-TD-1"]
+    assert unknown is not None and "F-2-1" in unknown["description"]
+    assert uncovered(run_dir)["missing_verdicts"] == ["F-2-1"]
     verdict = next(v for v in audit["per_pr_verdicts"] if v["pr_number"] == 1)
     assert verdict["merge_readiness"] == "UNKNOWN"
 
 
-def test_d9_a_produced_receipt_lists_only_covered_ids(run_dir: Path) -> None:
-    # Hand-adding an id to a produced receipt's list does not verify it.
-    produced(run_dir, drop="OB-TD-1")
-    path = run_dir / "runs" / "verification" / "receipt.json"
-    receipt = json.loads(path.read_text())
-    receipt["obligation_ids"].append("OB-TD-1")
-    path.write_text(json.dumps(receipt))
-    assert finalized(run_dir).returncode == 0
-    audit = json.loads((run_dir / "audit.json").read_text())
-    unknown = receipt_unknown(audit)
-    assert unknown is not None and "OB-TD-1" in unknown["description"]
+def test_d9_not_reproduced_is_a_decided_verdict(run_dir: Path) -> None:
+    # The one verifier outcome that changes a result: the finding stops blocking.
+    audit = produced(run_dir, verdict="NOT_REPRODUCED")
+    assert receipt_unknown(audit) is None
+    finding = next(f for f in audit["findings"] if f["finding_id"] == "F-2-1")
+    assert not finding["merge_blocking"]
 
 
 def test_d9_finalize_refuses_a_receipt_older_than_the_judgment(run_dir: Path) -> None:
@@ -391,34 +403,47 @@ def test_d9_finalize_refuses_a_receipt_older_than_the_judgment(run_dir: Path) ->
     assert "re-run run_audit.py verify" in output(done)
 
 
+def test_d9_finalize_refuses_a_receipt_older_than_a_verdict_file(run_dir: Path) -> None:
+    produced(run_dir)
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["verifications"][0]["rationale"] = "edited after verify"
+    path.write_text(json.dumps(doc))
+    done = finalized(run_dir)
+    assert done.returncode != 0
+    assert "verify-*.json changed after verify" in output(done)
+
+
 def test_d9_a_lane_cannot_verify_a_pr_it_judged(run_dir: Path) -> None:
     (run_dir / "runs" / "verification" / "receipt.json").unlink()
     assert verify(run_dir, "--plan").returncode == 0
-    verifier_commands(run_dir)
+    verifier_verdicts(run_dir)
     path = run_dir / "lanes" / "verify-checker.json"
     doc = json.loads(path.read_text())
     doc["verifier_lane"] = "all"  # the semantic lane that judged both PRs
-    path.write_text(json.dumps(doc))
+    path.unlink()
+    # The file names the verifier (F-2206-9), so the judging lane writes its own file.
+    (run_dir / "lanes" / "verify-all.json").write_text(json.dumps(doc))
     done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
     assert done.returncode == 0, output(done)
-    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
-    assert uncovered["rejected"] and all("judged PR" in r["reason"] for r in uncovered["rejected"])
-    assert "OB-TD-1" in uncovered["obligation_ids"]
+    gaps = uncovered(run_dir)
+    assert gaps["rejected"] and all("judged PR" in r["reason"] for r in gaps["rejected"])
+    assert gaps["missing_verdicts"] == ["F-2-1"]
 
 
-# ---- D10: a command that read another revision covers nothing
+# ---- D10: a verdict that read another revision, or a moved head, verifies nothing
 
 
-def test_d10_a_command_observed_on_another_head_is_stale(run_dir: Path) -> None:
+def test_d10_a_verdict_observed_on_another_head_is_stale(run_dir: Path) -> None:
     audit = produced(run_dir, observed_head_sha="3" * 40)
-    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
-    assert len(uncovered["stale"]) == 2
-    assert all("not the frozen head" in s["reason"] for s in uncovered["stale"])
-    assert "OB-TD-1" in uncovered["obligation_ids"]
+    gaps = uncovered(run_dir)
+    assert len(gaps["stale"]) == 1
+    assert "not a frozen head" in gaps["stale"][0]["reason"]
+    assert gaps["missing_verdicts"] == ["F-2-1"]
     assert receipt_unknown(audit) is not None
 
 
-def test_d10_a_moved_head_does_not_cover_the_census_rows(run_dir: Path) -> None:
+def test_d10_a_moved_head_marks_the_pr_stale_and_blocks_the_receipt(run_dir: Path) -> None:
     fresh = run_dir / "fresh"
     fresh.mkdir()
     for n in (1, 2):
@@ -426,20 +451,12 @@ def test_d10_a_moved_head_does_not_cover_the_census_rows(run_dir: Path) -> None:
         if n == 2:
             snap["head_sha"] = "4" * 40
         (fresh / f"pr-{n}.json").write_text(json.dumps(snap))
-    (run_dir / "runs" / "verification" / "receipt.json").unlink()
-    assert verify(run_dir, "--plan").returncode == 0
-    verifier_commands(run_dir)
-    done = verify(run_dir, "--fresh-snapshots", fresh, "--offline")
-    assert done.returncode == 0, output(done)
-    uncovered = json.loads((run_dir / "runs" / "verification" / "uncovered.json").read_text())
-    assert [s.get("pr") for s in uncovered["stale"]] == [2]
-    machine = json.loads((run_dir / "machine-rows.json").read_text())
-    pr2_symbols = {
-        str(o["obligation_id"])
-        for o in machine["audit_obligation_ledger"]
-        if o["kind"] == "CHANGED_SYMBOL" and o["pr_number"] == 2
-    }
-    assert pr2_symbols and pr2_symbols <= set(uncovered["obligation_ids"])
+    audit = produced(run_dir, snapshots=fresh)
+    assert [s.get("pr") for s in uncovered(run_dir)["stale"]] == [2]
+    receipt = json.loads((run_dir / "runs" / "verification" / "receipt.json").read_text())
+    assert receipt["census"]["2"] == "STALE"
+    unknown = receipt_unknown(audit)
+    assert unknown is not None and "#2 STALE" in unknown["description"]
 
 
 def test_prepare_next_steps_put_both_verify_steps_before_finalize() -> None:
@@ -483,3 +500,371 @@ def test_a_domain_disposition_may_cite_a_test_run(run_dir: Path) -> None:
     assert dom["evidence_type"] == "TEST"
     assert dom["tested_revision_sha"] == HEAD[1]
     assert dom["validation_result"] == "PASS"
+
+
+# ---- the census is an index: no claim, obligation or probe per changed symbol
+
+
+def test_no_changed_symbol_claims_or_obligations_are_seeded(run_dir: Path) -> None:
+    machine = json.loads((run_dir / "machine-rows.json").read_text())
+    assert machine["changed_symbol_ledger"]
+    assert not [
+        c for c in machine["claim_validation_matrix"] if c["claim_kind"] == "CHANGED_SYMBOL"
+    ]
+    assert not [o for o in machine["audit_obligation_ledger"] if o["kind"] == "CHANGED_SYMBOL"]
+    for n in (1, 2):
+        ledger = json.loads((run_dir / "ledgers" / f"pr-{n}-ledger.json").read_text())
+        assert not [c for c in ledger["claim_seeds"] if c["claim_kind"] == "CHANGED_SYMBOL"]
+        assert not [o for o in ledger["obligations"] if o["kind"] == "CHANGED_SYMBOL"]
+
+
+def test_symbol_index_survives_and_matches_the_census(run_dir: Path) -> None:
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    census = {
+        s["symbol_id"]: s
+        for n in (1, 2)
+        for s in json.loads((run_dir / "ledgers" / f"pr-{n}-ledger.json").read_text())[
+            "changed_symbols"
+        ]
+    }
+    rows = {s["symbol_id"]: s for s in audit["changed_symbol_ledger"]}
+    assert set(rows) == set(census)
+    for sid, row in rows.items():
+        assert row["scope_disposition"] == "INDEX_ONLY" and row["claim_ids"] == []
+        assert row["materiality"] == census[sid]["materiality"]
+    # An index row never holds convergence back on its own.
+    assert not [u for u in audit["residual_unknowns"] if "CHANGED_SYMBOL" in u["description"]]
+
+
+def test_an_audit_with_no_changed_symbols_fits_the_schema() -> None:
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads((SCRIPTS.parent / "schemas" / "audit-output.schema.json").read_text())
+    ledger_schema = schema["properties"]["changed_symbol_ledger"]
+    assert not list(Draft202012Validator(ledger_schema).iter_errors([]))
+
+
+# ---- finalize --check --lane: a lane checks itself before any other lane exists
+
+
+def lane_check(run_dir: Path, name: str = "all") -> subprocess.CompletedProcess[str]:
+    return finalized(run_dir, "--check", "--lane", name)
+
+
+def test_lane_check_passes_alone_without_other_lanes_or_judgment(run_dir: Path) -> None:
+    (run_dir / "lanes" / "verify-checker.json").unlink()
+    (run_dir / "judgment.json").unlink()
+    before = _tree_digest(run_dir)
+    done = lane_check(run_dir)
+    assert done.returncode == 0, output(done)
+    assert "CHECK PASS (lane all)" in done.stdout and "authority ids not checked" in done.stdout
+    assert _tree_digest(run_dir) == before
+
+
+def test_lane_check_reports_every_refusal_not_just_the_first(run_dir: Path) -> None:
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    lane["prs"][0]["head_sha"] = "e" * 40
+    lane["prs"][0]["scope_fidelity"] = lane["prs"][0]["scope_fidelity"][:-1]
+    lane["findings"][0]["authority"] = "AUTH-UNDECLARED"
+    path.write_text(json.dumps(lane))
+    before = _tree_digest(run_dir)
+    done = lane_check(run_dir)
+    assert done.returncode == 1, output(done)
+    assert "frozen head is" in done.stdout
+    assert "must disposition every changed file" in done.stdout
+    assert "AUTH-UNDECLARED is not declared" in done.stdout
+    assert _tree_digest(run_dir) == before
+
+
+def test_lane_check_refuses_a_missing_lane_file(run_dir: Path) -> None:
+    done = lane_check(run_dir, "nope")
+    assert done.returncode == 1 and "no " in done.stdout
+
+
+def test_whole_run_check_still_refuses_missing_lane_coverage(run_dir: Path) -> None:
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    lane["prs"] = lane["prs"][:1]
+    lane["findings"] = [f for f in lane["findings"] if 2 not in f["prs"]]
+    path.write_text(json.dumps(lane))
+    done = finalized(run_dir, "--check")
+    assert done.returncode == 1
+    assert "lanes must cover the frozen PR set exactly" in done.stdout
+
+
+# ---- probes the census rules out are derived NOT_APPLICABLE
+
+
+def probe_facts():  # noqa: ANN201 - the module object
+    return pipeline.load_script("probe_facts")
+
+
+def _facts(classes: list[str], **pr: object) -> tuple[dict, dict, dict]:
+    frozen = {"prs": [{"pr": 1, "stacked_on": None, "overlaps_with": [], **pr}]}
+    ledger = {
+        "artifact_inventory": [{"classification": c} for c in classes],
+        "closure_seeds": [],
+    }
+    return frozen, {"ci_failures": []}, ledger
+
+
+def test_docs_only_pr_derives_runtime_probes_not_applicable() -> None:
+    frozen, snap, ledger = _facts(["DOCUMENTATION"])
+    derived = probe_facts().derived_probes(1, frozen, snap, ledger)
+    assert set(derived) == {
+        "adversarial_input",
+        "base_discrimination",
+        "merged_tree",
+        "ci_causality",
+        "ingress_reachability",
+    }
+
+
+def test_source_change_keeps_runtime_probes_required() -> None:
+    frozen, snap, ledger = _facts(["SOURCE", "DOCUMENTATION"])
+    derived = probe_facts().derived_probes(1, frozen, snap, ledger)
+    assert set(derived) == {"merged_tree", "ci_causality"}
+
+
+def test_workflow_change_keeps_adversarial_input_required() -> None:
+    # A workflow reads event payloads: it can add an external-input path.
+    frozen, snap, ledger = _facts(["WORKFLOW"])
+    derived = probe_facts().derived_probes(1, frozen, snap, ledger)
+    assert "adversarial_input" not in derived
+    assert {"base_discrimination", "ingress_reachability"} <= set(derived)
+
+
+def test_lock_only_change_keeps_base_discrimination_required() -> None:
+    frozen, snap, ledger = _facts(["DEPENDENCY_MANIFEST"])
+    derived = probe_facts().derived_probes(1, frozen, snap, ledger)
+    assert "base_discrimination" not in derived
+    assert {"adversarial_input", "ingress_reachability"} <= set(derived)
+
+
+def test_external_stack_edge_keeps_merged_tree_required() -> None:
+    frozen, snap, ledger = _facts(["DOCUMENTATION"], stacked_on_external=9)
+    assert "merged_tree" not in probe_facts().derived_probes(1, frozen, snap, ledger)
+    frozen, snap, ledger = _facts(["DOCUMENTATION"], stacked_under_external=[9])
+    assert "merged_tree" not in probe_facts().derived_probes(1, frozen, snap, ledger)
+
+
+def test_failing_check_keeps_ci_causality_required() -> None:
+    frozen, _, ledger = _facts(["DOCUMENTATION"])
+    snap = {"ci_failures": [{"name": "lint"}]}
+    assert "ci_causality" not in probe_facts().derived_probes(1, frozen, snap, ledger)
+
+
+def test_lane_na_contradicting_the_facts_is_refused(run_dir: Path) -> None:
+    path = run_dir / "snapshots" / "pr-1.json"
+    snap = json.loads(path.read_text())
+    snap["ci_failures"] = [{"name": "lint", "conclusion": "failure"}]
+    path.write_text(json.dumps(snap))
+    lane_path = run_dir / "lanes" / "all.json"
+    lane = json.loads(lane_path.read_text())
+    lane["prs"][0]["probes"]["ci_causality"] = {"status": "NOT_APPLICABLE", "evidence": "green"}
+    lane_path.write_text(json.dumps(lane))
+    assert "ci_causality probe cannot be NOT_APPLICABLE" in refused(run_dir)
+
+
+def test_omitted_derivable_probe_is_recorded_not_applicable(run_dir: Path) -> None:
+    lane_path = run_dir / "lanes" / "all.json"
+    lane = json.loads(lane_path.read_text())
+    del lane["prs"][0]["probes"]["merged_tree"]
+    lane_path.write_text(json.dumps(lane))
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    probes = next(e for e in audit["shared_evidence_index"] if e["evidence_id"] == "E-PROBES-1")
+    assert "merged_tree=NOT_APPLICABLE: derived:" in probes["fact_proven"]
+    assert "U-PROBE-1-merged_tree" not in {u["unknown_id"] for u in audit["residual_unknowns"]}
+
+
+def test_omitted_nonderivable_probe_withholds_ready(run_dir: Path) -> None:
+    lane_path = run_dir / "lanes" / "all.json"
+    lane = json.loads(lane_path.read_text())
+    del lane["prs"][0]["probes"]["adversarial_input"]  # PR 1 changes source
+    lane_path.write_text(json.dumps(lane))
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    verdict = next(v for v in audit["per_pr_verdicts"] if v["pr_number"] == 1)
+    assert verdict["merge_readiness"] not in {"READY", "READY_WITH_NON_BLOCKING_NOTES"}
+    assert any(u["unknown_id"].startswith("U-PROBE-1") for u in audit["residual_unknowns"])
+
+
+def test_prepare_writes_the_derived_probe_plan() -> None:
+    frozen, snap, ledger = _facts(["DOCUMENTATION"])
+    doc = probe_facts().plan(frozen, {1: snap}, {1: ledger})
+    assert doc["schema"] == "l9.pr-audit.derived-probes/v1"
+    assert "merged_tree" in doc["prs"]["1"]
+
+
+# ---- dogfood findings F-2206-3 / F-2206-4: the receipt is cross-checked, verdicts rank
+
+
+def receipt_path(run_dir: Path) -> Path:
+    return run_dir / "runs" / "verification" / "receipt.json"
+
+
+def test_f3_a_receipt_that_omits_an_unverified_blocker_still_records_u_receipt(
+    run_dir: Path,
+) -> None:
+    audit = produced(run_dir, verdict="INCONCLUSIVE")
+    assert "F-2-1" in receipt_unknown(audit)["description"]
+    doc = json.loads(receipt_path(run_dir).read_text())
+    doc["missing_verdicts"] = []
+    receipt_path(run_dir).write_text(json.dumps(doc))
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    gap = receipt_unknown(json.loads((run_dir / "audit.json").read_text()))
+    assert gap is not None and "receipt omits" in gap["description"]
+    assert "F-2-1" in gap["description"]
+
+
+@pytest.mark.parametrize("field", ["judgment_sha256", "verify_sha256"])
+def test_f3_a_receipt_without_digests_is_refused(run_dir: Path, field: str) -> None:
+    produced(run_dir)
+    doc = json.loads(receipt_path(run_dir).read_text())
+    del doc[field]
+    receipt_path(run_dir).write_text(json.dumps(doc))
+    done = finalized(run_dir)
+    assert done.returncode != 0
+    assert "re-run run_audit.py verify" in output(done)
+    done = run(SCRIPTS / "assemble_audit.py", "--run-dir", run_dir)
+    assert done.returncode == 0, output(done)
+    gap = receipt_unknown(json.loads((run_dir / "audit.json").read_text()))
+    assert gap is not None and "digests" in gap["description"]
+
+
+def one_verdict(run_dir: Path, lane: str, verdict: str) -> None:
+    (run_dir / "lanes" / f"verify-{lane}.json").write_text(
+        json.dumps(
+            {
+                "verifier_lane": lane,
+                "verifications": [
+                    {
+                        "finding_id": "F-2-1",
+                        "pr_heads": [{"pr": 2, "head_sha": HEAD[2]}],
+                        "verdict": verdict,
+                        "evidence": ["re-ran the caller on the head"],
+                        "rationale": "independent re-run",
+                    }
+                ],
+            }
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "first,second", [("INCONCLUSIVE", "NOT_REPRODUCED"), ("NOT_REPRODUCED", "INCONCLUSIVE")]
+)
+def test_f4_the_receipt_verdict_does_not_depend_on_file_order(
+    run_dir: Path, first: str, second: str
+) -> None:
+    receipt_path(run_dir).unlink()
+    assert verify(run_dir, "--plan").returncode == 0
+    for stale in (run_dir / "lanes").glob("verify-*.json"):
+        stale.unlink()
+    one_verdict(run_dir, "aa", first)
+    one_verdict(run_dir, "zz", second)
+    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    assert done.returncode == 0, output(done)
+    doc = json.loads(receipt_path(run_dir).read_text())
+    assert doc["verdicts"]["F-2-1"]["verdict"] == "NOT_REPRODUCED"
+    assert doc["missing_verdicts"] == []
+
+
+# ---- dogfood finding F-2206-6: CI facts refute as derivation reads them; classes never do
+
+
+def test_f6_a_ci_causality_seed_refutes_a_lane_na() -> None:
+    frozen, snap, ledger = _facts(["DOCUMENTATION"])
+    ledger["closure_seeds"] = [{"closure_kind": "CI_CAUSALITY"}]
+    probes = {"ci_causality": {"status": "NOT_APPLICABLE", "evidence": "green"}}
+    errors = probe_facts().contradictions(1, probes, frozen, snap, ledger)
+    assert errors and "ci_causality probe cannot be NOT_APPLICABLE" in errors[0]
+    # derived_probes reads the same facts: it does not derive ci_causality here either.
+    assert "ci_causality" not in probe_facts().derived_probes(1, frozen, snap, ledger)
+
+
+@pytest.mark.parametrize(
+    "probe", ["adversarial_input", "base_discrimination", "ingress_reachability"]
+)
+def test_f6_a_class_na_on_a_source_pr_stays_the_lanes_judgment(probe: str) -> None:
+    # A source file can be dead code (offline profiler scripts nothing runs), so the classes
+    # cannot prove the probe applies; the lane's NOT_APPLICABLE is carried with its evidence.
+    frozen, snap, ledger = _facts(["SOURCE"])
+    probes = {probe: {"status": "NOT_APPLICABLE", "evidence": "nothing reads these scripts"}}
+    assert probe_facts().contradictions(1, probes, frozen, snap, ledger) == []
+
+
+# ---- dogfood finding F-2206-2: lane runs are labelled lane-reported, never re-run evidence
+
+
+def test_f2_lane_runs_and_probes_are_labelled_lane_reported(run_dir: Path) -> None:
+    audit = produced(run_dir)
+    records = {e["evidence_id"]: e for e in audit["shared_evidence_index"]}
+    runs = [e for i, e in records.items() if i.startswith("E-VAL-")]
+    assert runs, "the fixture lane records validation runs"
+    for record in runs + [records["E-PROBES-1"]]:
+        assert record["fact_proven"].startswith("lane-reported: "), record["evidence_id"]
+
+
+# ---- dogfood finding F-2206-8: a class NOT_APPLICABLE the facts do not derive needs a reason
+
+
+@pytest.mark.parametrize("evidence", ["", "n/a", "not applicable"])
+def test_f8_a_bare_class_na_on_a_source_pr_is_refused(evidence: str) -> None:
+    frozen, snap, ledger = _facts(["SOURCE"])
+    probes = {"adversarial_input": {"status": "NOT_APPLICABLE", "evidence": evidence}}
+    errors = probe_facts().contradictions(1, probes, frozen, snap, ledger)
+    assert errors and "adversarial_input probe is NOT_APPLICABLE" in errors[0]
+
+
+def test_f8_a_derived_class_na_needs_no_reason() -> None:
+    # Docs only: the census itself rules the probe out, so a terse lane note is not refused.
+    frozen, snap, ledger = _facts(["DOCUMENTATION"])
+    probes = {"adversarial_input": {"status": "NOT_APPLICABLE", "evidence": "n/a"}}
+    assert probe_facts().contradictions(1, probes, frozen, snap, ledger) == []
+
+
+# ---- dogfood finding F-2206-9: the verify file names its verifier; digests bind the assembler
+
+
+def test_f9_verify_rejects_a_file_that_names_another_verifier(run_dir: Path) -> None:
+    receipt_path(run_dir).unlink()
+    assert verify(run_dir, "--plan").returncode == 0
+    verifier_verdicts(run_dir)
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["verifier_lane"] = "outsider"
+    path.write_text(json.dumps(doc))
+    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    assert done.returncode == 0, output(done)
+    gaps = uncovered(run_dir)
+    assert gaps["rejected"]
+    assert all("must be verify-outsider.json" in r["reason"] for r in gaps["rejected"])
+    assert gaps["missing_verdicts"] == ["F-2-1"]
+
+
+def test_f9_the_assembler_refuses_a_file_that_names_another_verifier(run_dir: Path) -> None:
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["verifier_lane"] = "outsider"
+    path.write_text(json.dumps(doc))
+    assert "a verify file is named verify-<verifier_lane>.json" in refused(run_dir)
+
+
+def test_f9_a_direct_assembler_run_checks_the_receipt_digests(run_dir: Path) -> None:
+    produced(run_dir)
+    path = run_dir / "lanes" / "verify-checker.json"
+    doc = json.loads(path.read_text())
+    doc["verifications"][0]["rationale"] = "edited after verify"
+    path.write_text(json.dumps(doc))
+    done = run(SCRIPTS / "assemble_audit.py", "--run-dir", run_dir)
+    assert done.returncode == 0, output(done)
+    gap = receipt_unknown(json.loads((run_dir / "audit.json").read_text()))
+    assert gap is not None and "changed after verify" in gap["description"]

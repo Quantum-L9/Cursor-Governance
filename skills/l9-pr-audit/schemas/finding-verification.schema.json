@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "l9.pr-audit.finding-verification.v1",
   "title": "l9-pr-audit independent finding verification",
-  "description": "Written by a verifier lane that did not author the findings it checks. Every merge-blocking finding needs a REPRODUCED verdict here before it can block a merge in the assembled audit. It may also carry commands[]: each re-observation of a worklist row on the exact head, which run_audit.py verify merges into the verification-run receipt.",
+  "description": "Written by a verifier that judged none of the PRs of the findings it checks. Every merge-blocking finding needs a REPRODUCED verdict here before it can block a merge in the assembled audit; NOT_REPRODUCED with no REPRODUCED stops it blocking. run_audit.py verify reads these verdicts into the verification-run receipt.",
   "type": "object",
   "additionalProperties": false,
   "required": ["verifier_lane", "verifications"],
@@ -57,66 +57,15 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "commands": {
-      "type": "array",
-      "description": "re-observations of runs/verification/worklist.json rows; covering a file's surface_obligation also covers its also_covers ids",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["command", "head_sha", "exit_code", "measured_result", "covers"],
-        "properties": {
-          "command": {
-            "type": "string",
-            "minLength": 1,
-            "description": "what was run or read; name a hosted job as actions/jobs/<id> so verify can check the head it ran on"
-          },
-          "head_sha": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{40}$"
           },
           "observed_head_sha": {
             "type": "string",
             "pattern": "^[0-9a-f]{40}$",
-            "description": "the revision the evidence actually came from, when it differs or was read from hosted CI"
-          },
-          "exit_code": {
-            "type": "integer"
-          },
-          "measured_result": {
-            "type": "string",
-            "minLength": 1
-          },
-          "covers": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
+            "description": "the revision the evidence actually came from, when it was read from hosted CI; verify marks the verdict stale when it is not a frozen head. Name a hosted job as actions/jobs/<id> in evidence and verify checks its head itself."
           }
         }
-      }
+      },
+      "minItems": 1
     }
-  },
-  "anyOf": [
-    {
-      "properties": {
-        "verifications": {
-          "minItems": 1
-        }
-      }
-    },
-    {
-      "required": ["commands"],
-      "properties": {
-        "commands": {
-          "minItems": 1
-        }
-      }
-    }
-  ]
+  }
 }

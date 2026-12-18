@@ -7,6 +7,7 @@ audit-wide FAIL domain owned by another PR's finding is not this PR's defect.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -43,10 +44,38 @@ PROBES = [
     "ci_causality",
     "ingress_reachability",
 ]
-RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v1"
+RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v2"
+
+
+def seal_fixture_receipt(run_dir: Path) -> None:
+    """Bind a fixture receipt to the run's current judgment and verdict files.
+
+    ``run_audit.py verify`` writes these digests; a fixture receipt stands in for it, so it is
+    sealed just before each script reads it, as a fresh verify would. A receipt the real
+    ``verify`` wrote carries no ``_fixture`` mark and is never resealed.
+    """
+    path = run_dir / "runs" / "verification" / "receipt.json"
+    if not path.is_file():
+        return
+    doc = json.loads(path.read_text())
+    if not doc.get("_fixture"):
+        return
+    judgment = run_dir / "judgment.json"
+    doc["judgment_sha256"] = (
+        hashlib.sha256(judgment.read_bytes()).hexdigest() if judgment.is_file() else ""
+    )
+    doc["verify_sha256"] = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted((run_dir / "lanes").glob("verify-*.json"))
+    }
+    path.write_text(json.dumps(doc))
 
 
 def run(*args: object) -> subprocess.CompletedProcess[str]:
+    flat = [str(a) for a in args]
+    # finalize --check reads the run without writing it, and compares no digests: leave it be.
+    if "--run-dir" in flat and "--check" not in flat:
+        seal_fixture_receipt(Path(flat[flat.index("--run-dir") + 1]))
     return subprocess.run(
         [sys.executable, *map(str, args)], capture_output=True, text=True, env=ENV
     )
@@ -156,6 +185,25 @@ def lane_pr(n: int, readiness: str, files: list[str]) -> dict:
     }
 
 
+def complete_receipt(prs: list[int], verdicts: dict[str, dict] | None = None) -> dict:
+    """A v2 verification-run receipt with nothing missing, stale or drifted."""
+    return {
+        "schema": RECEIPT_SCHEMA,
+        "produced_by": "run_audit.py verify",
+        "head_by_pr": {str(n): HEAD[n] for n in prs},
+        "census": {str(n): "REBUILT_IDENTICAL" for n in prs},
+        "verdicts": verdicts
+        if verdicts is not None
+        else {"F-2-1": {"verdict": "REPRODUCED", "verifier_lane": "checker", "head_sha": HEAD[2]}},
+        "missing_verdicts": [],
+        "stale": [],
+        "rejected": [],
+        "_fixture": True,
+        "judgment_sha256": "",
+        "verify_sha256": {},
+    }
+
+
 def write_verification(
     run_dir: Path, verdict: str, verifier: str = "checker", head: str = HEAD[2]
 ) -> None:
@@ -230,40 +278,12 @@ def run_dir(tmp_path: Path) -> Path:
         *ledgers,
     )
     assert done.returncode == 0, done.stdout + done.stderr
-    # The verification-run receipt: a separate run directory, bound to the frozen heads,
-    # covering the audit's claim, obligation and probe ids. Lane prose alone never
-    # projects SURVIVED / validation_result PASS / VERIFICATION / CONVERGED.
-    machine_rows = json.loads((tmp_path / "machine-rows.json").read_text())
-    claim_ids = [str(c["claim_id"]) for c in machine_rows.get("claim_validation_matrix", [])]
-    obligation_ids = [
-        str(o["obligation_id"]) for o in machine_rows.get("audit_obligation_ledger", [])
-    ]
-    for n in files:
-        obligation_ids += [f"OB-O-{n}", f"OB-TD-{n}"]
+    # The verification-run receipt, as run_audit.py verify writes it: bound to the frozen
+    # heads, every census rebuilt byte-identically, every merge-blocking finding verdicted.
+    # Lane prose alone never projects SURVIVED / validation_result PASS / CONVERGED.
     receipt_dir = tmp_path / "runs" / "verification"
     receipt_dir.mkdir(parents=True)
-    (receipt_dir / "receipt.json").write_text(
-        json.dumps(
-            {
-                "schema": RECEIPT_SCHEMA,
-                "head_by_pr": {str(n): HEAD[n] for n in files},
-                "commands": [
-                    {
-                        "command": "pytest -q",
-                        "head_sha": HEAD[n],
-                        "exit_code": 0,
-                        "measured_result": "passed",
-                        "provenance": "independent-verifier",
-                    }
-                    for n in files
-                ],
-                "claim_ids": claim_ids,
-                "obligation_ids": sorted(set(obligation_ids)),
-                "probe_ids": {str(n): list(PROBES) for n in files},
-                "observed_finding_ids": [],
-            }
-        )
-    )
+    (receipt_dir / "receipt.json").write_text(json.dumps(complete_receipt(sorted(files))))
     finding = {
         "id": "F-2-1",
         "prs": [2],
@@ -553,14 +573,16 @@ def test_summary_counts_findings_only_the_audit_caught(run_dir: Path) -> None:
 
 
 def test_test_and_private_symbols_are_not_material(run_dir: Path) -> None:
+    # The symbol index carries materiality, so a lane knows which symbols deserve reading.
     ledger = json.loads((run_dir / "ledgers" / "pr-1-ledger.json").read_text())
-    claims = {
-        c["subject"]: c["materiality"]
-        for c in ledger["claim_seeds"]
-        if c["claim_kind"] == "CHANGED_SYMBOL"
+    materiality = {
+        f"{s['path']}:{s['symbol_name']}": s["materiality"] for s in ledger["changed_symbols"]
     }
-    assert claims["tests/test_a.py:test_a"] == "NON_MATERIAL"
-    assert claims["src/a.py:a"] == "MATERIAL"
+    assert materiality["tests/test_a.py:test_a"] == "NON_MATERIAL"
+    assert materiality["src/a.py:a"] == "MATERIAL"
+    machine = json.loads((run_dir / "machine-rows.json").read_text())
+    rows = {f"{s['path']}:{s['symbol_name']}": s for s in machine["changed_symbol_ledger"]}
+    assert rows["tests/test_a.py:test_a"]["materiality"] == "NON_MATERIAL"
 
 
 def test_closing_keywords_find_linked_issues() -> None:
@@ -802,77 +824,59 @@ def test_receipt_in_the_wrong_run_folder_is_not_verification(run_dir: Path) -> N
     _assert_receipt_withholds_ready(assembled(run_dir))
 
 
+def _mutated(doc: dict, change: str) -> dict:
+    doc = json.loads(json.dumps(doc))
+    if change == "v1 schema":
+        doc["schema"] = "l9.pr-audit.verification-run-receipt/v1"
+    elif change == "hand-written producer":
+        doc["produced_by"] = "lane"
+    elif change == "unbound head":
+        doc["head_by_pr"]["1"] = "f" * 40
+    elif change == "census differs":
+        doc["census"]["1"] = "DIFFERS"
+    elif change == "census stale":
+        doc["census"]["1"] = "STALE"
+    elif change == "census missing a PR":
+        del doc["census"]["1"]
+    elif change == "missing verdict":
+        doc["missing_verdicts"] = ["F-2-1"]
+    elif change == "stale verdict":
+        doc["stale"] = [{"finding_id": "F-2-1", "reason": "observed another head"}]
+    return doc
+
+
 @pytest.mark.parametrize(
-    "commands",
+    "change",
     [
-        [],
-        ["pytest -q"],
-        [
-            {
-                "command": "pytest -q",
-                "head_sha": "f" * 40,
-                "exit_code": 0,
-                "measured_result": "passed",
-                "provenance": "independent-verifier",
-            }
-        ],
-        [
-            {
-                "command": "pytest -q",
-                "head_sha": HEAD[1],
-                "exit_code": True,
-                "measured_result": "passed",
-                "provenance": "independent-verifier",
-            }
-        ],
-        [
-            {
-                "command": "pytest -q",
-                "head_sha": HEAD[1],
-                "exit_code": 0,
-                "measured_result": "",
-                "provenance": "independent-verifier",
-            }
-        ],
-        [
-            {
-                "command": "pytest -q",
-                "head_sha": HEAD[1],
-                "exit_code": 0,
-                "measured_result": "passed",
-                "provenance": "lane",
-            }
-        ],
+        "v1 schema",
+        "hand-written producer",
+        "unbound head",
+        "census differs",
+        "census stale",
+        "census missing a PR",
+        "missing verdict",
+        "stale verdict",
     ],
 )
-def test_missing_or_fake_commands_do_not_attest_execution(run_dir: Path, commands: object) -> None:
-    doc = _receipt(run_dir)
-    doc["commands"] = commands
-    _write_receipt(run_dir, doc)
+def test_incomplete_or_fake_receipt_does_not_attest_execution(run_dir: Path, change: str) -> None:
+    _write_receipt(run_dir, _mutated(_receipt(run_dir), change))
     _assert_receipt_withholds_ready(assembled(run_dir))
 
 
-def test_omitted_claim_obligation_or_probe_blocks_ready(run_dir: Path) -> None:
-    original = _receipt(run_dir)
-    assert original["claim_ids"] and original["obligation_ids"]
-    cases = []
-    missing_claim = json.loads(json.dumps(original))
-    missing_claim["claim_ids"] = missing_claim["claim_ids"][1:]
-    cases.append(missing_claim)
-    missing_obligation = json.loads(json.dumps(original))
-    missing_obligation["obligation_ids"] = [
-        item for item in missing_obligation["obligation_ids"] if item != "OB-O-1"
-    ]
-    cases.append(missing_obligation)
-    missing_probe = json.loads(json.dumps(original))
-    missing_probe["probe_ids"]["1"] = [
-        item for item in missing_probe["probe_ids"]["1"] if item != "adversarial_input"
-    ]
-    cases.append(missing_probe)
-    for doc in cases:
-        _write_receipt(run_dir, doc)
-        _assert_receipt_withholds_ready(assembled(run_dir))
-        _write_receipt(run_dir, original)
+def test_a_v1_receipt_is_refused_with_a_repair_hint(run_dir: Path) -> None:
+    _write_receipt(run_dir, _mutated(_receipt(run_dir), "v1 schema"))
+    audit = assembled(run_dir)
+    unknown = next(u for u in audit["residual_unknowns"] if u["unknown_id"] == "U-RECEIPT")
+    assert "re-run run_audit.py verify" in unknown["description"]
+
+
+def test_receipt_gap_names_the_missing_verdict_and_drifted_census(run_dir: Path) -> None:
+    doc = _mutated(_mutated(_receipt(run_dir), "missing verdict"), "census differs")
+    _write_receipt(run_dir, doc)
+    audit = assembled(run_dir)
+    unknown = next(u for u in audit["residual_unknowns"] if u["unknown_id"] == "U-RECEIPT")
+    assert "F-2-1" in unknown["description"]
+    assert "#1 DIFFERS" in unknown["description"]
 
 
 def test_graphql_database_id_retrieves_the_rest_body(monkeypatch: pytest.MonkeyPatch) -> None:

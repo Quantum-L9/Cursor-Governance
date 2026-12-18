@@ -334,8 +334,7 @@
           "readiness",
           "readiness_basis",
           "objective_source",
-          "requirements",
-          "probes"
+          "requirements"
         ],
         "properties": {
           "pr": {
@@ -511,13 +510,7 @@
           "probes": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "adversarial_input",
-              "base_discrimination",
-              "merged_tree",
-              "ci_causality",
-              "ingress_reachability"
-            ],
+            "description": "Omit a probe the census rules out (derived-probes.json): the assembler records it NOT_APPLICABLE. Any other omitted probe is recorded NOT_DONE and withholds READY.",
             "properties": {
               "adversarial_input": {
                 "$ref": "#/$defs/probe"
@@ -547,7 +540,7 @@
     },
     "domain_dispositions": {
       "type": "array",
-      "description": "The lane's explicit adjudication of audit domains over all of its PRs. scripts/assemble_audit.py uses it for a domain no finding touches; a finding in a domain always makes it FAIL. A domain is PASS or NOT_APPLICABLE only when every frozen PR is covered by such a disposition; any UNKNOWN disposition, or a PR no disposition covers, leaves it UNKNOWN. UNKNOWN is never promoted to PASS.",
+      "description": "The lane's explicit adjudication of audit domains over all of its PRs. scripts/assemble_audit.py uses it for a domain no finding touches; a finding in a domain always makes it FAIL. A PR no disposition covers defaults to PASS for the domain on the lane's reading of its diff, recorded as E-DOMDEFAULT-<domain>-<pr> (not separately dispositioned). An explicit UNKNOWN disposition, or a FAIL with no retained finding, keeps the domain UNKNOWN and raises U-DOMAIN-<domain>, which blocks convergence. UNKNOWN is never promoted to PASS.",
       "items": {
         "type": "object",
         "additionalProperties": false,
