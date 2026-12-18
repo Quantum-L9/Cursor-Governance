@@ -31,8 +31,9 @@ and run ``publish_cycle.py --repo owner/name --pr N --amend``: the repair joins 
 still-unpublished commit (refused once the commit was pushed).
 
 Git runs inside this script, as it does inside ``open_pr_after_gate.sh``: the agent types
-no git command. No push, no gate run, no ``--no-verify``. The receipt is evidence of what
-was committed; it grants no publish authority (L9-EVIDENCE-001).
+no git command. No push, no gate run, and commit verification is never bypassed.
+The receipt is evidence of what was committed; it grants no publish authority
+(L9-EVIDENCE-001).
 """
 
 from __future__ import annotations
