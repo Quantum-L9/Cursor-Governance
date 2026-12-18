@@ -129,7 +129,7 @@ The model never receives authority to erase a machine seed, weaken a failed atta
 
 ## Convergence
 
-The final `VERIFICATION` pass must re-observe every retained finding, every audit obligation, every claim, and every falsification probe. `CONVERGED` additionally requires:
+The final `VERIFICATION` pass must re-observe every retained finding and decided row: lane evidence for surfaces, probes, requirements and domains; the census rebuilt byte-identically for the mechanical rows; and an independent verdict on the exact head for every merge-blocking finding. The verification-run receipt records only the census and the verdicts, never claim, obligation or probe ids, so the pass's id lists are attested only when that receipt is complete. `CONVERGED` additionally requires:
 
 - zero new material information in final verification;
 - no material `UNKNOWN` claim;

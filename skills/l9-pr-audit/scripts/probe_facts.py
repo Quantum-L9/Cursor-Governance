@@ -34,6 +34,11 @@ NOT_APPLICABLE_CLASSES = {
 }
 
 
+# A class-based NOT_APPLICABLE the facts do not derive is the lane's judgment; its evidence
+# must at least be a sentence, not a bare "n/a" (dogfood finding F-2206-8).
+MIN_NA_REASON_WORDS = 3
+
+
 def related_prs(pr: int, frozen: dict[str, Any]) -> list[int]:
     """Every PR, audited or external, that ``pr`` stacks on, is stacked under, or overlaps."""
     rows = {p["pr"]: p for p in frozen["prs"]}
@@ -81,7 +86,8 @@ def contradictions(
     prove the probe applies. Changed-file classes never refute a lane: they can show that a
     probe cannot apply (a docs-only PR) but not that it does, since a source file can be dead
     code and a script can read no input. A class-based NOT_APPLICABLE stays the lane's
-    judgment, carried with its stated evidence.
+    judgment, carried with its stated evidence; that evidence must be a reason, so one the facts
+    do not derive is refused when it is shorter than three words ("n/a", "not applicable").
     """
     errors = []
 
@@ -102,6 +108,16 @@ def contradictions(
             f"PR #{pr} ci_causality probe cannot be NOT_APPLICABLE: {len(failing)} checks fail "
             f"on the head and {len(seeds)} CI-causality rows were seeded"
         )
+    derived = derived_probes(pr, frozen, snapshot, ledger) if ledger is not None else {}
+    for probe in NOT_APPLICABLE_CLASSES:
+        if lane_na(probe) and probe not in derived:
+            reason = str((probes.get(probe) or {}).get("evidence") or "")
+            if len(reason.split()) < MIN_NA_REASON_WORDS:
+                errors.append(
+                    f"PR #{pr} {probe} probe is NOT_APPLICABLE on a PR whose changed-file "
+                    f"classes do not rule it out, with no reason ({reason!r}): name why it "
+                    "cannot apply"
+                )
     return errors
 
 
