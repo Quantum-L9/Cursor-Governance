@@ -172,7 +172,9 @@ def commit_message(plan: dict[str, Any], repo: str, pr: int, cycle: int) -> str:
             for f in deferred
         ]
     lines += ["", protocol.cycle_trailer(repo, pr, cycle), ""]
-    return "\n".join(lines)
+    # Finding text is quoted into the message; a quoted `[skip ci]` would stop every
+    # workflow on the PR's new head, so markers are made inert.
+    return protocol.defuse_ci_skip("\n".join(lines))
 
 
 def _porcelain(root: Path) -> list[tuple[str, str]]:

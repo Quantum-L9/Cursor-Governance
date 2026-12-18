@@ -447,6 +447,43 @@ def validate_plan(plan: dict[str, Any], findings: list[dict[str, Any]] | None = 
     return errors
 
 
+#: Commit-message markers that make GitHub run no workflow for a push or for the
+#: pull request whose head carries them. A remediation commit must never carry one:
+#: quoting a direct-delivery subject in a message once left a PR's head with no CI
+#: at all (l9-ci-core #680, 2026-12-18).
+CI_SKIP_MARKERS = re.compile(
+    r"\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|\*\*\*NO_CI\*\*\*",
+    re.IGNORECASE,
+)
+
+
+def defuse_ci_skip(text: str) -> str:
+    """``text`` with every CI skip marker made inert (``[skip ci]`` -> ``(skip ci)``)."""
+    return CI_SKIP_MARKERS.sub(lambda m: "(" + m.group(0).strip("[]*").strip() + ")", text)
+
+
+#: Paths a remediation never patches, whatever their edit axis: the secret plane
+#: and review ownership. ``CI_PIPELINE`` paths (workflows, actions) are remediable
+#: code (CANONICAL_LAW §6.2.24, ADR-0060); ``edit_axis`` still names them, so a
+#: plan can say what kind of file it touches. Keep aligned with
+#: ``pr_fleet.FORBIDDEN_PATHS``.
+NEVER_PATCH_PREFIXES = (".github/codeowners", "ops/secrets/")
+
+
+def may_patch(path: str | None) -> bool:
+    """Whether a remediation may change ``path`` (CANONICAL_LAW §6.2.24)."""
+    rel = _normalize_path(path)
+    if not rel:
+        return False
+    lowered = rel.lower()
+    name = Path(lowered).name
+    if name in CI_PIPELINE_NAMES or CI_PIPELINE_ENV_RE.match(name):
+        return False
+    if lowered.endswith(CI_PIPELINE_SUFFIXES):
+        return False
+    return not any(lowered.startswith(prefix) for prefix in NEVER_PATCH_PREFIXES)
+
+
 def cycle_trailer(repo: str, pr: int | str, cycle: int | str) -> str:
     """The trailer line the one remediation commit of ``repo#pr`` cycle N carries."""
     return f"{CYCLE_TRAILER_KEY}: {repo}#{int(pr)}/cycle-{int(cycle)}"

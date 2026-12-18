@@ -321,7 +321,12 @@ def test_board_and_merge() -> None:
         "board_authority: ops/autonomy/pr_board.py",
         "board_values: [merge, fix, wait, leftover]",
         "leftover_requires_declaration: true",
-        "done_predicate: open_prs=0 or all remaining MERGE_PENDING|leftover",
+        # CANONICAL_LAW §6.2.24: done means every open PR green, conflict-free and
+        # thread-clean, held only by merge authorization.
+        "done_predicate: open_prs=0 or every open PR green, conflict-free, zero unresolved threads",
+        "human_policy: decide_and_resolve",
+        "threads_policy: resolve_every_thread",
+        "new_pr_policy: conflict_only",
         "The board is computed, not judged",
         "ownership is not the board",
         "--human-decision",
