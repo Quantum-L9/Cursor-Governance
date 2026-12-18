@@ -176,7 +176,10 @@ def lane_pr(n: int, readiness: str, files: list[str]) -> dict:
             "merged_tree": {"status": "NOT_APPLICABLE", "evidence": "no stack or overlap"},
             "ci_causality": {"status": "NOT_APPLICABLE", "evidence": "no failing checks"},
             "ingress_reachability": {"status": "DONE", "evidence": "traced from the public entry"},
-            "law_conformance": {"status": "DONE", "evidence": "read the repository law; no rule broken"},
+            "law_conformance": {
+                "status": "DONE",
+                "evidence": "read the repository law; no rule broken",
+            },
         },
         "scope_fidelity": [
             {

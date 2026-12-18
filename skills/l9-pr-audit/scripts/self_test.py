@@ -1176,7 +1176,10 @@ def check_law_conformance_seeds() -> None:
         lane = {"lane": "all", "prs": [record], "findings": [], "cross_pr": [], "unknowns": []}
         lane_errors = aa.validate_lane(lane, frozen, {7: snap}, None, False, {7: ledger}, run)
         assert any("is not ruled" in e for e in lane_errors), lane_errors
-        na = {**record, "probes": {"law_conformance": {"status": "NOT_APPLICABLE", "evidence": "docs"}}}
+        na = {
+            **record,
+            "probes": {"law_conformance": {"status": "NOT_APPLICABLE", "evidence": "docs"}},
+        }
         na_errors = probe_facts.contradictions(7, na["probes"], frozen, snap, ledger, law)
         assert any("law_conformance probe cannot be NOT_APPLICABLE" in e for e in na_errors)
 

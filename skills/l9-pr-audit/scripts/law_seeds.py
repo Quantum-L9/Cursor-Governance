@@ -154,9 +154,7 @@ def read_at(clone: Path, sha: str, path: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def plan(
-    law_files: list[str], snaps: dict[int, dict[str, Any]], clone: Path
-) -> dict[str, Any]:
+def plan(law_files: list[str], snaps: dict[int, dict[str, Any]], clone: Path) -> dict[str, Any]:
     """law-seeds.json for every PR of the run, law read at each PR's own head."""
     prs: dict[str, Any] = {}
     for n, snap in sorted(snaps.items()):
