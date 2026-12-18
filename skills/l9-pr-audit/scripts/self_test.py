@@ -138,7 +138,6 @@ def sync_red_team(audit: dict[str, object]) -> None:
     }
     domain_status = {item["domain"]: item for item in audit["audit_coverage"]["domain_assessments"]}
     pr_verdict = {item["pr_number"]: item for item in audit["per_pr_verdicts"]}
-    symbols = {item["symbol_id"]: item for item in audit["changed_symbol_ledger"]}
     for claim in claims.values():
         finding_ids: list[str] = []
         if claim["claim_kind"] == "OBJECTIVE":
@@ -159,24 +158,6 @@ def sync_red_team(audit: dict[str, object]) -> None:
                 "UNKNOWN": "UNKNOWN",
             }[row["status"]]
             finding_ids = list(row["finding_ids"])
-        elif claim["claim_kind"] == "CHANGED_SYMBOL":
-            sid = next(
-                (
-                    item.get("machine_symbol_id")
-                    for item in synthetic_change_ledger()["claim_seeds"]
-                    if item["claim_id"] == claim["claim_id"]
-                ),
-                None,
-            )
-            row = symbols[sid]
-            finding_ids = list(row["finding_ids"])
-            claim["status"] = (
-                "REFUTED"
-                if finding_ids
-                else "UNKNOWN"
-                if row["scope_disposition"] == "UNKNOWN"
-                else "SUPPORTED"
-            )
         elif claim["claim_kind"] == "READINESS":
             num = claim["pr_numbers"][0]
             state = pr_verdict[num]["merge_readiness"]
@@ -811,11 +792,6 @@ def base_audit() -> dict[str, object]:
             {"pr_number": 1, "head_sha": B, "ledger_sha256": bab.sha256_bytes(ledger_bytes)}
         ],
     }
-    symbol_claim_by_machine_id = {
-        item.get("machine_symbol_id"): item["claim_id"]
-        for item in ledger["claim_seeds"]
-        if item.get("machine_symbol_id")
-    }
     audit["changed_symbol_ledger"] = []
     for item in ledger["changed_symbols"]:
         is_source = item["path"] == "src/core.py"
@@ -833,7 +809,8 @@ def base_audit() -> dict[str, object]:
                 "scope_disposition": "REQUIRED" if is_source else "VALIDATION_REQUIRED",
                 "objective_ids": ["O1"],
                 "evidence_ids": ["E-FIND"] if is_source else ["E-TEST"],
-                "claim_ids": [symbol_claim_by_machine_id[item["symbol_id"]]],
+                "materiality": item["materiality"],
+                "claim_ids": [],
                 "finding_ids": ["F1"] if is_source else [],
             }
         )
@@ -1018,18 +995,6 @@ def base_audit() -> dict[str, object]:
             for invariant_id in CANONICAL_INVARIANTS
         ),
     ]
-    for symbol in audit["changed_symbol_ledger"]:
-        audit["audit_obligation_ledger"].append(
-            {
-                "obligation_id": f"OB-{symbol['symbol_id']}",
-                "pr_number": 1,
-                "kind": "CHANGED_SYMBOL",
-                "subject": symbol["symbol_id"],
-                "status": "FINDING" if symbol["finding_ids"] else "PASS",
-                "evidence_ids": symbol["evidence_ids"],
-                "finding_ids": symbol["finding_ids"],
-            }
-        )
     sync_red_team(audit)
     populate_v18_closures(audit, ledger)
     all_obligations = [item["obligation_id"] for item in audit["audit_obligation_ledger"]]
@@ -1117,7 +1082,8 @@ def check_finalize_without_receipt(script_root: Path) -> None:
     its material claim's probes all SURVIVED; without the receipt they do not, so it mirrors
     UNKNOWN, and no SUPPORTED domain claim carries an unsurvived probe.
     """
-    env = {**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    # A fixture run never posts finding threads to GitHub.
+    env = {**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1", "L9_PR_AUDIT_NO_POST": "1"}
     main_sha, head_sha = "a" * 40, "b" * 40
 
     def run(*args: object) -> subprocess.CompletedProcess[str]:
@@ -1945,7 +1911,16 @@ def main() -> int:
     kinds = {x["symbol_kind"] for x in rich["changed_symbols"]}
     if not {"CONSTANT", "API_ROUTE", "CONFIG_KEY"}.issubset(kinds):
         raise AssertionError(f"enhanced changed-symbol census missing expected kinds: {kinds}")
-    # One path:name detected by two methods is two machine symbols, so it needs two claims.
+    # The census is an index: no claim, obligation or probe is seeded per symbol, and each
+    # symbol carries the materiality a lane triages by.
+    if any(x["claim_kind"] == "CHANGED_SYMBOL" for x in rich["claim_seeds"]):
+        raise AssertionError("census seeded a CHANGED_SYMBOL claim")
+    if any(x["kind"] == "CHANGED_SYMBOL" for x in rich["obligations"]):
+        raise AssertionError("census seeded a CHANGED_SYMBOL obligation")
+    if any(
+        x.get("materiality") not in {"MATERIAL", "NON_MATERIAL"} for x in rich["changed_symbols"]
+    ):
+        raise AssertionError("census symbol lacks materiality")
     for key, rows in (
         ("claim_id", rich["claim_seeds"]),
         ("falsification_id", rich["falsification_seeds"]),
@@ -1956,6 +1931,11 @@ def main() -> int:
     # The materialized machine rows are the census, unadjudicated, and fit the audit schema.
     rich_wrapper = {rich["pr_number"]: {"ledger": rich, "sha256": "0" * 64}}
     rows = bab.materialize_machine_rows(rich_wrapper, "A-RED")
+    if any(
+        row["scope_disposition"] != "INDEX_ONLY" or row["claim_ids"]
+        for row in rows["changed_symbol_ledger"]
+    ):
+        raise AssertionError("materialized symbol rows must be INDEX_ONLY with no claim_ids")
     schema_props = bab.load_json(bab.schema_path())["properties"]
     for key in (
         "changed_symbol_ledger",
@@ -1982,6 +1962,7 @@ def main() -> int:
                 "change_type",
                 "detection_method",
                 "detection_confidence",
+                "materiality",
             ),
         ),
         (

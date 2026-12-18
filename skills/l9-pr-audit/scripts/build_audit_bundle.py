@@ -215,7 +215,7 @@ AUDIT_DOMAINS = {
     "CHANGE_DISCIPLINE",
 }
 CHANGE_LEDGER_SCHEMA = "l9.pr-audit.change-ledger.v1.4"
-CHANGE_LEDGER_GENERATOR_VERSION = "1.4.2"
+CHANGE_LEDGER_GENERATOR_VERSION = "1.5.0"
 CHANGE_LEDGER_SET_SCHEMA = "l9.pr-audit.change-ledger-set.v1.0"
 
 # High-confidence packaging tripwire, not a substitute for repository secret scanning.
@@ -610,17 +610,6 @@ def mirrored_claim_status(audit: dict[str, Any], claim: dict[str, Any]) -> str |
     return None
 
 
-def mirrored_symbol_claim_status(symbol: dict[str, Any]) -> str:
-    """Status every CHANGED_SYMBOL claim linked to this symbol must carry."""
-    if symbol["finding_ids"]:
-        return "REFUTED"
-    if symbol["scope_disposition"] == "UNKNOWN":
-        return "UNKNOWN"
-    if symbol["scope_disposition"] == "NOT_APPLICABLE":
-        return "NOT_APPLICABLE"
-    return "SUPPORTED"
-
-
 def materialize_machine_rows(
     change_ledgers: dict[int, dict[str, Any]],
     authority_id: str,
@@ -665,11 +654,6 @@ def materialize_machine_rows(
         objective_ids = [
             c["subject"] for c in ledger.get("claim_seeds", []) if c["claim_kind"] == "OBJECTIVE"
         ]
-        claim_by_symbol = {
-            c["machine_symbol_id"]: c["claim_id"]
-            for c in ledger.get("claim_seeds", [])
-            if c.get("machine_symbol_id")
-        }
         probes_by_claim: dict[str, list[str]] = defaultdict(list)
         for seed in ledger.get("falsification_seeds", []):
             probes_by_claim[seed["claim_id"]].append(seed["falsification_id"])
@@ -712,12 +696,13 @@ def materialize_machine_rows(
                     "detection_method": item["detection_method"],
                     "detection_confidence": item["detection_confidence"],
                     "source": "MACHINE",
-                    "scope_disposition": "UNKNOWN",
+                    # An index row: no claim or obligation decides it. A lane that judges
+                    # the symbol may set its scope_disposition.
+                    "scope_disposition": "INDEX_ONLY",
+                    "materiality": item.get("materiality", "MATERIAL"),
                     "objective_ids": list(objective_ids),
                     "evidence_ids": [eid],
-                    "claim_ids": [claim_by_symbol[item["symbol_id"]]]
-                    if item["symbol_id"] in claim_by_symbol
-                    else [],
+                    "claim_ids": [],
                     "finding_ids": [],
                 }
             )
@@ -1035,18 +1020,8 @@ def derive_post_judgment(audit: dict[str, Any]) -> list[str]:
             verdict["blocking_unknown_ids"] = unknown
             notes.append(f"PR {verdict['pr_number']}: blocking_unknown_ids derived")
 
-    symbols = audit["changed_symbol_ledger"]
-    symbol_status = {
-        cid: mirrored_symbol_claim_status(symbol)
-        for symbol in symbols
-        for cid in symbol["claim_ids"]
-    }
     for claim in audit["claim_validation_matrix"]:
-        expected = (
-            symbol_status.get(claim["claim_id"])
-            if claim["claim_kind"] == "CHANGED_SYMBOL"
-            else mirrored_claim_status(audit, claim)
-        )
+        expected = mirrored_claim_status(audit, claim)
         if expected is not None and claim["status"] != expected:
             notes.append(
                 f"claim {claim['claim_id']}: status {claim['status']} -> {expected} (mirrors canonical state)"
@@ -1343,31 +1318,6 @@ def red_team_semantic_errors(
                 f"{mirror_label[claim['claim_kind']]} claim {claim['claim_id']} status {claim['status']} must mirror {expected}"
             )
 
-    # Every machine symbol has a matching CHANGED_SYMBOL claim and every changed-symbol claim references its machine symbol through the seed assertion.
-    symbol_claims = [c for c in claims if c["claim_kind"] == "CHANGED_SYMBOL"]
-    for symbol in symbols:
-        linked = [c for c in symbol_claims if c["claim_id"] in symbol["claim_ids"]]
-        if not linked:
-            errors.append(f"changed symbol {symbol['symbol_id']} lacks CHANGED_SYMBOL claim")
-            continue
-        expected = mirrored_symbol_claim_status(symbol)
-        for claim in linked:
-            if claim["status"] != expected:
-                errors.append(
-                    f"changed-symbol claim {claim['claim_id']} status {claim['status']} must mirror {expected}"
-                )
-
-    machine_symbol_ids = {item["symbol_id"] for item in symbols if item["source"] == "MACHINE"}
-    symbol_obligation_subjects = {
-        item["subject"]
-        for item in audit["audit_obligation_ledger"]
-        if item["kind"] == "CHANGED_SYMBOL"
-    }
-    if symbol_obligation_subjects != machine_symbol_ids:
-        errors.append(
-            f"CHANGED_SYMBOL obligations must exactly match machine changed symbols: missing={sorted(machine_symbol_ids - symbol_obligation_subjects)}, extra={sorted(symbol_obligation_subjects - machine_symbol_ids)}"
-        )
-
     if change_ledgers is not None:
         pr_numbers = {p["pr_number"] for p in audit["pr_bindings"]}
         if set(change_ledgers) != pr_numbers:
@@ -1432,6 +1382,7 @@ def red_team_semantic_errors(
                 "change_type",
                 "detection_method",
                 "detection_confidence",
+                "materiality",
             ):
                 if actual.get(key) != expected.get(key):
                     errors.append(
@@ -2153,6 +2104,30 @@ def validate_semantics(
     errors.extend(deterministic_closure_errors(audit, emap, fmap, change_ledgers))
 
     pr_by_num = pr_map(audit)
+    # Open PRs outside the audit set, each frozen to one head. A finding, relationship or
+    # unknown may name one only through external_prs, at exactly that head.
+    external_heads = {
+        e["pr_number"]: e["head_sha"].lower()
+        for e in audit["cross_pr_evidence_pack"].get("external_prs", [])
+    }
+    if set(external_heads) & set(pr_by_num):
+        errors.append(
+            "cross_pr_evidence_pack.external_prs names audited PRs: "
+            f"{sorted(set(external_heads) & set(pr_by_num))}"
+        )
+
+    def external_errors(where: str, record: dict[str, Any]) -> list[str]:
+        out = []
+        for e in record.get("external_prs", []):
+            n = e["pr_number"]
+            if n in pr_by_num:
+                out.append(f"{where} lists audited PR {n} in external_prs")
+            elif n not in external_heads:
+                out.append(f"{where} references unbound external PR {n}")
+            elif e["head_sha"].lower() != external_heads[n]:
+                out.append(f"{where} binds external PR {n} to a head other than the frozen one")
+        return out
+
     heads = {num: item["head_sha"].lower() for num, item in pr_by_num.items()}
 
     # Evidence integrity, execution revision identity, and secret-safe repository binding.
@@ -2893,6 +2868,7 @@ def validate_semantics(
             errors.append(
                 f"finding {fid} references unbound PRs: {sorted(affected - set(pr_by_num))}"
             )
+        errors.extend(external_errors(f"finding {fid}", finding))
         bindings = {b["pr_number"]: b["head_sha"].lower() for b in finding["pr_head_bindings"]}
         if len(bindings) != len(finding["pr_head_bindings"]):
             errors.append(f"finding {fid} pr_head_bindings contains duplicate PR bindings")
@@ -3211,10 +3187,17 @@ def validate_semantics(
     if len(pr_by_num) == 1:
         if cross["status"] != "NOT_APPLICABLE":
             errors.append("single-PR audit requires cross_pr_evidence_pack.status NOT_APPLICABLE")
-        if cross["relationships"] or cross["merge_order"]:
+        # The one audited PR may still relate to open PRs outside the set (its stack parent).
+        internal = [r for r in cross["relationships"] if not r.get("external_prs")]
+        if internal or cross["merge_order"]:
             errors.append(
                 "single-PR audit cross_pr_evidence_pack must have empty relationships and merge_order"
             )
+        for relation in cross["relationships"]:
+            rid = relation["relationship_id"]
+            if not set(relation["prs"]).issubset(pr_by_num):
+                errors.append(f"cross-PR relationship {rid} references unbound PR")
+            errors.extend(external_errors(f"cross-PR relationship {rid}", relation))
     else:
         relation_ids: set[str] = set()
         covered_prs: set[int] = set()
@@ -3227,6 +3210,7 @@ def validate_semantics(
             covered_prs.update(relation_prs)
             if not relation_prs.issubset(pr_by_num):
                 errors.append(f"cross-PR relationship {rid} references unbound PR")
+            errors.extend(external_errors(f"cross-PR relationship {rid}", relation))
             for eid in relation["evidence_ids"]:
                 if eid not in emap:
                     errors.append(f"cross-PR relationship {rid} references missing evidence {eid}")
@@ -3253,6 +3237,7 @@ def validate_semantics(
     for uid, item in unknown_by_id.items():
         if not set(item["affected_prs"]).issubset(pr_by_num):
             errors.append(f"residual unknown {uid} references unbound PR")
+        errors.extend(external_errors(f"residual unknown {uid}", item))
 
     # Dependency/order analysis feeds both validation and handoff mutation eligibility.
     order, dependency_blocked = dependency_order(audit)
