@@ -6,7 +6,7 @@ acceptance criteria, authority ceiling)" (``governance/planner-mode/MODE.yaml``
 ``plan_access.coding_agents``). Strategy flows down through scoped projections; authority does
 not flow up (founder-promotion 07:83-91).
 
-``build_handoff`` assembles that handoff for one node of a Strategic Plan revision:
+``_assemble_handoff`` assembles that handoff for one node of a Strategic Plan revision:
 
 - from the Plan: ``goal`` (the node's statement), ``scope`` (the revision's scope) and
   ``causal_context`` (every relation touching the node, with the statement of each local end so
@@ -16,10 +16,12 @@ not flow up (founder-promotion 07:83-91).
   they are never inferred from the Plan and the handoff refuses without them.
 
 The revision must be ``STRUCTURE_VALID`` under ``strategic_plan.check_graph`` (a revision
-candidate is refused there). ``handoff`` (the CLI) always refuses today: a handoff may only be
-cut from an admitted revision, and no admission can be verified while the first Plan revision
-and the Strategic Authority grant are Founder-reserved slots left empty (MC-A359 (b)). It names
-every reason and writes nothing.
+candidate is refused there). Every public entry point -- ``build_handoff`` and ``handoff`` (the
+CLI) -- always refuses today: a handoff may only be cut from an admitted revision, and no
+admission can be verified while the first Plan revision and the Strategic Authority grant are
+Founder-reserved slots left empty (MC-A359 (b)). Each names every reason and writes nothing; an
+unreadable input (including JSON nested too deeply to decode) is an ``UNREADABLE`` reason inside
+the same REFUSED envelope.
 
 Usage: strategic_handoff.py handoff --revision R.json --node REF \
            --acceptance-criteria AC.json --authority-ceiling TEXT
@@ -46,7 +48,11 @@ REVISION_ADMISSION_UNVERIFIABLE = (
 
 
 class HandoffRefused(Exception):
-    """The handoff cannot be built; the message names why."""
+    """The handoff cannot be built; ``reasons`` names every reason, the message joins them."""
+
+    def __init__(self, *reasons: str) -> None:
+        super().__init__("; ".join(reasons))
+        self.reasons = list(reasons)
 
 
 def _acceptance(value: Any) -> list[str]:
@@ -59,7 +65,7 @@ def _acceptance(value: Any) -> list[str]:
     return list(value)
 
 
-def build_handoff(
+def _assemble_handoff(
     revision: Any,
     node_ref: str,
     acceptance_criteria: Any,
@@ -68,7 +74,10 @@ def build_handoff(
     graph: dict[str, Any] | None = None,
     candidate: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The bounded handoff for *node_ref*. Raises HandoffRefused; never writes."""
+    """The bounded handoff for *node_ref*, without the admission check. Never writes.
+
+    Private: it does not verify that *revision* is admitted. Use ``build_handoff``.
+    """
     graph = graph or strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
     candidate = candidate or strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
     verdict = strategic_plan.check_graph(revision, graph, candidate)
@@ -122,6 +131,36 @@ def build_handoff(
     }
 
 
+def build_handoff(
+    revision: Any,
+    node_ref: str,
+    acceptance_criteria: Any,
+    authority_ceiling: Any,
+    *,
+    graph: dict[str, Any] | None = None,
+    candidate: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The bounded handoff for *node_ref* from an admitted revision. Never writes.
+
+    Always raises HandoffRefused today: no revision admission can be verified, so
+    REVISION_ADMISSION_UNVERIFIABLE is the first reason, followed by any structural reason the
+    inputs would also be refused for.
+    """
+    reasons = [REVISION_ADMISSION_UNVERIFIABLE]
+    try:
+        _assemble_handoff(
+            revision,
+            node_ref,
+            acceptance_criteria,
+            authority_ceiling,
+            graph=graph,
+            candidate=candidate,
+        )
+    except HandoffRefused as exc:
+        reasons.extend(exc.reasons)
+    raise HandoffRefused(*reasons)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="strategic_handoff.py")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -137,8 +176,9 @@ def main(argv: list[str] | None = None) -> int:
         criteria = json.loads(args.acceptance_criteria.read_text(encoding="utf-8"))
         build_handoff(revision, args.node, criteria, args.authority_ceiling)
     except HandoffRefused as exc:
-        reasons.append(str(exc))
-    except (OSError, ValueError) as exc:
+        reasons = exc.reasons
+    except (OSError, ValueError, RecursionError) as exc:
+        # RecursionError: JSON nested too deeply to decode is unreadable, not a crash.
         reasons.append(f"UNREADABLE: {exc.__class__.__name__}")
     except strategic_plan.ProjectionUnreadable as exc:
         reasons.append(f"PROJECTION_UNRESOLVED: {exc}")

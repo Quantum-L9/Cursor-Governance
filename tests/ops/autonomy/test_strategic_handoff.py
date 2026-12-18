@@ -69,7 +69,7 @@ def build(**overrides: Any) -> dict[str, Any]:
         "authority_ceiling": CEILING,
     }
     args.update(overrides)
-    return strategic_handoff.build_handoff(**args)
+    return strategic_handoff._assemble_handoff(**args)
 
 
 def test_handoff_carries_exactly_the_bounded_fields() -> None:
@@ -143,6 +143,51 @@ def test_invalid_revision_or_candidate_is_refused() -> None:
         build(revision=cand)
 
 
+def test_public_build_handoff_refuses_an_unadmitted_revision() -> None:
+    args: dict[str, Any] = {
+        "revision": revision(),
+        "node_ref": "n:commit",
+        "acceptance_criteria": CRITERIA,
+        "authority_ceiling": CEILING,
+    }
+    with pytest.raises(strategic_handoff.HandoffRefused) as refused:
+        strategic_handoff.build_handoff(**args)
+    assert refused.value.reasons == [strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE]
+    args["acceptance_criteria"] = []
+    with pytest.raises(strategic_handoff.HandoffRefused) as refused:
+        strategic_handoff.build_handoff(**args)
+    assert refused.value.reasons[0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
+    assert refused.value.reasons[1].startswith("ACCEPTANCE_CRITERIA_MISSING")
+    assert len(refused.value.reasons) == 2
+
+
+def test_cli_names_deeply_nested_json_unreadable_inside_the_envelope(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rev = tmp_path / "r.json"
+    rev.write_text("[" * 200000, "utf-8")
+    ac = tmp_path / "ac.json"
+    ac.write_text(json.dumps(CRITERIA), "utf-8")
+    argv = [
+        "handoff",
+        "--revision",
+        str(rev),
+        "--node",
+        "n:commit",
+        "--acceptance-criteria",
+        str(ac),
+        "--authority-ceiling",
+        CEILING,
+    ]
+    assert strategic_handoff.main(argv) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "REFUSED"
+    assert out["reasons"] == [
+        strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE,
+        "UNREADABLE: RecursionError",
+    ]
+
+
 def test_cli_always_refuses_today_and_names_admission(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -170,3 +215,4 @@ def test_cli_always_refuses_today_and_names_admission(
     reasons = json.loads(capsys.readouterr().out)["reasons"]
     assert reasons[0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
     assert reasons[1].startswith("ACCEPTANCE_CRITERIA_MISSING")
+    assert len(reasons) == 2
