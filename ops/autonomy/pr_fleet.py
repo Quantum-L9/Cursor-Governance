@@ -903,6 +903,111 @@ def apply_audit_bind(
     return updated
 
 
+def _int_set(values: Any) -> set[int]:
+    out: set[int] = set()
+    for raw in values or []:
+        try:
+            out.add(int(raw))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def merge_pr_bind(
+    prior: dict[str, Any] | None, fresh: dict[str, Any], numbers: Sequence[int]
+) -> dict[str, Any]:
+    """Fold ``fresh`` evidence for ``numbers`` into the fleet's ``prior`` bind.
+
+    Only the named PRs' entries change: every other PR keeps its eligibility, hold,
+    bound head, write surfaces and units exactly as ``prior`` recorded them. The merge
+    hold never relaxes here (prior OR fresh); releasing it takes a full ``apply-bind``
+    over fresh evidence for the whole fleet.
+    """
+    named = {int(n) for n in numbers}
+    base = dict(prior or {})
+    merged = dict(base)
+    for key in ("eligible_prs", "held_prs", "stale_prs", "cleared_prs"):
+        kept = _int_set(base.get(key)) - named
+        merged[key] = sorted(kept | (_int_set(fresh.get(key)) & named))
+    heads = {str(k): v for k, v in (base.get("bound_heads") or {}).items()}
+    for key, value in (fresh.get("bound_heads") or {}).items():
+        try:
+            if int(key) in named:
+                heads[str(int(key))] = value
+        except (TypeError, ValueError):
+            continue
+    for number in named:
+        if str(number) not in {str(k) for k, v in (fresh.get("bound_heads") or {}).items()}:
+            heads.pop(str(number), None)
+    merged["bound_heads"] = heads
+    surfaces = {
+        str(n): paths
+        for n, paths in surfaces_by_pr(base.get("write_surfaces")).items()
+        if n not in named
+    }
+    surfaces.update(
+        {
+            str(n): paths
+            for n, paths in surfaces_by_pr(fresh.get("write_surfaces")).items()
+            if n in named
+        }
+    )
+    merged["write_surfaces"] = surfaces
+
+    def _unit_pr(unit: Any) -> int | None:
+        try:
+            return int(unit.get("pr"))
+        except (AttributeError, TypeError, ValueError):
+            return None
+
+    merged["eligible_units"] = [
+        unit for unit in base.get("eligible_units") or [] if _unit_pr(unit) not in named
+    ] + [unit for unit in fresh.get("eligible_units") or [] if _unit_pr(unit) in named]
+    merged["hold_merge"] = bool(base.get("hold_merge")) or bool(fresh.get("hold_merge"))
+    merged["hold_all"] = base.get("hold_all") is True
+    merged["applied_prs"] = sorted(named)
+    merged["reason"] = "per_pr_bind"
+    return merged
+
+
+def apply_pr_bind(
+    receipt: dict[str, Any],
+    fresh: dict[str, Any],
+    numbers: Sequence[int],
+    live: list[dict[str, Any]],
+    *,
+    surface: str | None = None,
+) -> dict[str, Any]:
+    """``apply-bind --pr``: fold one PR's same-head audit into the existing fleet plan.
+
+    Each named PR must be in the census and still open; its census head is refreshed to
+    the live head its audit was judged against. Every other PR's bind entry is kept
+    (``merge_pr_bind``). ``launch_remediate`` names the PRs that are now mutation-eligible
+    and placed in a remediate wave: launch their ``--kind remediate`` lane at once.
+    """
+    named = sorted({int(n) for n in numbers})
+    live_heads = {int(pr["number"]): str(pr.get("headRefOid") or "") for pr in live}
+    prs = [dict(pr) for pr in receipt.get("prs") or [] if isinstance(pr, dict)]
+    census = {int(pr["number"]): pr for pr in prs}
+    for number in named:
+        if number not in census:
+            raise FleetError(f"apply-bind --pr {number}: not in the fleet census; run plan again")
+        if number not in live_heads:
+            raise FleetError(f"apply-bind --pr {number}: no longer open")
+        census[number]["headRefOid"] = live_heads[number]
+    updated = apply_audit_bind(
+        {**receipt, "prs": prs},
+        merge_pr_bind(receipt.get("audit_bind"), fresh, named),
+        surface=surface,
+    )
+    eligible = _int_set((updated.get("audit_bind") or {}).get("eligible_prs"))
+    in_waves: set[int] = set()
+    for wave in (updated.get("waves") or {}).get("mutation_waves") or []:
+        in_waves |= _int_set(wave.get("remediate"))
+    updated["launch_remediate"] = [n for n in named if n in eligible and n in in_waves]
+    return updated
+
+
 def write_receipt(payload: dict[str, Any], root: Path | None = None) -> Path:
     base = root or Path.cwd()
     path = base / RECEIPT_DIR / FLEET_RECEIPT
@@ -1062,6 +1167,7 @@ def build_assignment(
         "repo": repo,
         "pr": number,
         "head_ref": pr["headRefName"],
+        "worktree": str(lane_worktree(repo, str(pr["headRefName"]))),
         "campaign_id": _campaign_id(repo, run_id),
         "graph_id": graph_id,
         "action_id": assignment_id,
@@ -1085,6 +1191,18 @@ def build_assignment(
     }
     packet["cursor"] = _cursor_binding(role)
     return packet
+
+
+def lane_worktree(repo: str, head_ref: str) -> Path:
+    """Where a lane works on ``head_ref``: one fixed path per repository and branch.
+
+    Recorded in the assignment so a lane needs no worktree listing: it uses this path,
+    creating it with ``ops/scripts/worktree_add_wired.sh`` only when it is absent.
+    ``L9_PR_WORKTREE_ROOT`` overrides the root (default ``~/.l9/pr-worktrees``)."""
+    override = os.environ.get("L9_PR_WORKTREE_ROOT", "").strip()
+    root = Path(override) if override else Path.home() / ".l9" / "pr-worktrees"
+    safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in head_ref)
+    return root / repo.replace("/", "__") / safe
 
 
 def _cursor_binding(role: str) -> dict[str, Any]:
@@ -1331,6 +1449,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_apply.add_argument("--repo", required=True, help="owner/name")
     p_apply.add_argument("--audit-bind", type=Path, required=True)
+    p_apply.add_argument(
+        "--pr",
+        type=int,
+        action="append",
+        default=[],
+        help="repeatable: fold only these PRs' evidence into the fleet bind, keep the rest",
+    )
     p_apply.add_argument("--surface", choices=["cursor", "claude_local", "claude_cloud"])
     p_apply.add_argument("--json", action="store_true")
     p_apply.add_argument("--no-receipt", action="store_true")
@@ -1375,14 +1500,23 @@ def main(argv: list[str] | None = None) -> int:
             fleet = load_receipt()
             if fleet is None or fleet.get("repo") != args.repo:
                 raise FleetError("apply-bind requires the existing fleet receipt for this repo")
-            current = fingerprint(inventory(args.repo))
-            if fleet.get("fingerprint") != current:
-                raise FleetError("apply-bind refused: fleet fingerprint changed; run plan again")
-            payload = apply_audit_bind(
-                fleet,
-                load_audit_bind(args.audit_bind),
-                surface=args.surface,
-            )
+            live = inventory(args.repo)
+            if args.pr:
+                # One PR's audit landed: judge only its head. Other PRs' heads move as
+                # their own lanes publish, and that must not force a fleet re-plan.
+                payload = apply_pr_bind(
+                    fleet, load_audit_bind(args.audit_bind), args.pr, live, surface=args.surface
+                )
+            else:
+                if fleet.get("fingerprint") != fingerprint(live):
+                    raise FleetError(
+                        "apply-bind refused: fleet fingerprint changed; run plan again"
+                    )
+                payload = apply_audit_bind(
+                    fleet,
+                    load_audit_bind(args.audit_bind),
+                    surface=args.surface,
+                )
             if not args.no_receipt:
                 payload["receipt"] = str(write_receipt(payload))
             _print(payload, args.json)
