@@ -119,6 +119,12 @@ Priority order:
 
 NEVER delete a failing test unless the feature it tests was intentionally removed in the PR.
 
+Test order for a fix (fastest proof first, each command scoped):
+1. Run the finding's **Proves the fix** command ([finding-threads.md](../../l9-pr-audit/references/finding-threads.md)) first. It is the closing validation for that finding.
+2. Then run the scoped suite that owns the changed files **once**, in parallel: `python -m pytest <scoped test dir> -q -n auto` (`pytest-xdist` is locked in `pyproject.toml`).
+
+Never run the whole catalog; that stays on CI. A test that passes serially and fails under `-n auto` shares state: diagnose and fix it, never mark it serial or skip it.
+
 ### Build Fixes
 
 1. Missing module → add import or install dependency.

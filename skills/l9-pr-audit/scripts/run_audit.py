@@ -97,8 +97,10 @@ def lane_plan(frozen: dict) -> list[dict]:
     """One lane per PR; stand-alone dependency-bot PRs share one lane.
 
     A stacked or overlapping PR still owes the merged_tree probe with its partners, named in
-    ``merged_with``; the lanes of a stack test the same merged tree, and run_tests.py runs it
-    once for both. A lane judges one PR, so the lane of each partner may cross-verify it.
+    ``merged_with``. ``stack_group`` is every PR connected to it through those edges (itself
+    included, external partners too): the lanes of a group test ONE merged tree of the whole
+    group, and run_tests.py runs it once for all of them. A lane judges one PR, so the lane
+    of each partner may cross-verify it.
     """
     audited = {p["pr"] for p in frozen["prs"]}
     partners: dict[int, set[int]] = defaultdict(set)
@@ -111,6 +113,21 @@ def lane_plan(frozen: dict) -> list[dict]:
         for other in [p.get("stacked_on_external"), *(p.get("stacked_under_external") or [])]:
             if other is not None:
                 external[p["pr"]].add(other)
+    edges = {n: partners[n] | external[n] for n in audited}
+    for n in audited:
+        for other in edges[n]:
+            edges.setdefault(other, set()).add(n)
+    group: dict[int, list[int]] = {}
+    for n in sorted(edges):
+        if n in group:
+            continue
+        seen, todo = {n}, [n]
+        while todo:
+            for other in edges[todo.pop()] - seen:
+                seen.add(other)
+                todo.append(other)
+        for member in seen:
+            group[member] = sorted(seen)
     lanes: list[dict] = []
     deps: list[int] = []
     for p in sorted(frozen["prs"], key=lambda x: x["pr"]):
@@ -119,10 +136,15 @@ def lane_plan(frozen: dict) -> list[dict]:
             deps.append(n)
             continue
         lanes.append(
-            {"lane": f"pr-{n}", "prs": [n], "merged_with": sorted(partners[n] | external[n])}
+            {
+                "lane": f"pr-{n}",
+                "prs": [n],
+                "merged_with": sorted(edges[n]),
+                "stack_group": group[n] if len(group[n]) > 1 else [],
+            }
         )
     if deps:
-        lanes.append({"lane": "deps", "prs": deps, "merged_with": []})
+        lanes.append({"lane": "deps", "prs": deps, "merged_with": [], "stack_group": []})
     return sorted(lanes, key=lambda lane: lane["lane"])
 
 
@@ -196,15 +218,35 @@ def test_argv(paths: list[str]) -> list[str] | None:
     return [PY, "-m", "pytest", "-q", *paths] if paths else None
 
 
-def tree_plan(lanes: list[dict], selection: dict[int, dict], profile: str) -> dict[str, list[dict]]:
+def group_ref(group: list[int]) -> str:
+    return "merged:" + "+".join(str(n) for n in sorted(group))
+
+
+def tree_plan(
+    lanes: list[dict],
+    selection: dict[int, dict],
+    profile: str,
+    conflicts: dict[str, list[list[int]]] | None = None,
+) -> dict[str, list[dict]]:
     """PR -> the trees its probes test and the command for each, as run_tests.py refs.
 
     The head and base run the PR's own selection (files under quick, their directories under
-    deep); a merged tree runs the union over its audited PRs, so the lanes of a stack ask for
-    the same (tree, command) and run_tests.py executes it once. ``warm`` marks what
+    deep). A stacked or overlapping PR gets ONE merged entry, the merge of its whole
+    ``stack_group``, running the union of the group's selections: every lane of the group asks
+    for the same (tree, command) and run_tests.py executes it once. ``warm`` marks what
     ``prepare --warm`` runs before any lane starts.
+
+    CONFLICTS (``group_conflicts``) names the groups whose whole-group merge does not merge
+    cleanly, each with the PR pairs that conflict. Such a group's entry is kept, unrunnable,
+    with ``merge_conflict``, and its lanes fall back to one pairwise ``merged:A+B`` per
+    partner; a pair that itself conflicts carries ``merge_conflict`` too and is not warmed.
     """
     pick = "files" if profile == "quick" else "dirs"
+    conflicts = conflicts or {}
+
+    def union(prs: list[int]) -> list[str]:
+        return sorted({path for m in prs for path in selection.get(m, {}).get(pick, [])})
+
     out: dict[str, list[dict]] = {}
     for lane in lanes:
         for n in lane["prs"]:
@@ -213,16 +255,75 @@ def tree_plan(lanes: list[dict], selection: dict[int, dict], profile: str) -> di
                 {"ref": f"pr/{n}", "argv": test_argv(own), "warm": True},
                 {"ref": f"base:{n}", "argv": test_argv(own), "warm": False},
             ]
-            for m in lane["merged_with"]:
-                a, b = sorted((n, m))
-                union = sorted(set(own) | set(selection.get(m, {}).get(pick, [])))
-                entries.append({"ref": f"merged:{a}+{b}", "argv": test_argv(union), "warm": True})
+            group = lane.get("stack_group") or []
+            ref = group_ref(group) if group else None
+            if ref and ref not in conflicts:
+                entries.append({"ref": ref, "argv": test_argv(union(group)), "warm": True})
+            elif ref:
+                pairs = [sorted(pair) for pair in conflicts[ref]]
+                entries.append(
+                    {
+                        "ref": ref,
+                        "argv": test_argv(union(group)),
+                        "warm": False,
+                        "merge_conflict": {"conflicting_pairs": pairs},
+                    }
+                )
+                for m in lane["merged_with"]:
+                    pair = sorted((n, m))
+                    entry = {
+                        "ref": group_ref(pair),
+                        "argv": test_argv(union(pair)),
+                        "warm": pair not in pairs,
+                    }
+                    if pair in pairs:
+                        entry["merge_conflict"] = {"conflicting_pairs": [pair]}
+                    if entry["ref"] != ref:
+                        entries.append(entry)
             out[str(n)] = entries
     return out
 
 
+def group_conflicts(run: Path, clone: Path, lanes: list[dict]) -> dict[str, list[list[int]]]:
+    """Group ref -> the PR pairs that conflict, for every stack group that does not merge cleanly.
+
+    Read with ``git merge-tree`` in the run's scratch clone (RUN/work/mt), never in CLONE. A
+    group whose fold conflicts while no single pair does is listed with no pairs.
+    """
+    tests = _run_tests()
+    groups = {tuple(lane["stack_group"]) for lane in lanes if lane.get("stack_group")}
+    if not groups:
+        return {}
+    mt = tests.scratch_clone(run, clone)
+
+    def merges(prs: list[int]) -> bool:
+        try:
+            tests.resolve(run, mt, group_ref(prs))
+        except SystemExit as exc:
+            if "does not merge cleanly" in str(exc):
+                return False
+            raise
+        return True
+
+    out: dict[str, list[list[int]]] = {}
+    for group in sorted(groups):
+        if merges(list(group)):
+            continue
+        edges = {
+            tuple(sorted((n, m)))
+            for lane in lanes
+            if tuple(lane.get("stack_group") or ()) == group
+            for n in lane["prs"]
+            for m in lane["merged_with"]
+        }
+        out[group_ref(list(group))] = [
+            list(pair) for pair in sorted(edges) if not merges(list(pair))
+        ]
+    return out
+
+
 def warm(run: Path, clone: Path, trees: dict[str, list[dict]]) -> None:
-    """Run every warm (tree, command) pair once, in parallel across trees."""
+    """Run every warm (tree, command) pair once, at most run_tests.slots() at a time."""
     from concurrent.futures import ThreadPoolExecutor
 
     tests = _run_tests()
@@ -232,16 +333,22 @@ def warm(run: Path, clone: Path, trees: dict[str, list[dict]]) -> None:
         for e in entries
         if e["warm"] and e["argv"]
     }
+    for ref in sorted(
+        {e["ref"] for entries in trees.values() for e in entries if "merge_conflict" in e}
+    ):
+        print(f"   warm {ref}: not run (does not merge cleanly; see trees[].merge_conflict)")
 
     def one(job: tuple[str, tuple[str, ...]]) -> str:
         ref, argv = job
         try:
             path, record = tests.run_once(run, clone, ref, list(argv))
-        except SystemExit as exc:  # a merged tree that does not merge cleanly, say
+        except SystemExit as exc:  # a tree that cannot be built, say
             return f"   warm {ref}: not run ({exc})"
         return f"   warm {ref}: {record['result']} in {record['duration_s']}s ({path.relative_to(run)})"
 
-    with ThreadPoolExecutor(max_workers=max(1, min(len(jobs), os.cpu_count() or 2))) as pool:
+    if not jobs:
+        return
+    with ThreadPoolExecutor(max_workers=min(len(jobs), tests.slots())) as pool:
         for line in pool.map(one, sorted(jobs)):
             print(line)
 
@@ -345,7 +452,7 @@ def prepare(args: argparse.Namespace) -> None:
         )
         for p in frozen["prs"]
     }
-    trees = tree_plan(lanes, selection, args.profile)
+    trees = tree_plan(lanes, selection, args.profile, group_conflicts(run, args.clone, lanes))
     plan = {
         "canonical_status": status,
         "derived_not_applicable_probes": derived["prs"],
@@ -357,9 +464,12 @@ def prepare(args: argparse.Namespace) -> None:
         "tests": "Execute every test command with scripts/run_tests.py --run-dir RUN --clone "
         "CLONE --ref <ref> -- <argv>, using the argv listed under trees for that ref, and cite "
         "the record it prints in validation_runs[].test_run. Each (tree, command) runs once per "
-        "run; another lane or the verifier asking for it reads the record. Under the quick "
-        "profile a lane runs at least test_selection.files on its head (it may widen, never "
-        "narrow).",
+        "run; another lane or the verifier asking for it reads the record, and run_tests.py "
+        "caps how many commands execute at once, so launch every lane together. A stack group "
+        "has one merged tree (merged:<every PR of the group>); an entry with merge_conflict "
+        "does not merge and cannot be tested: report the conflict and use the pairwise entries "
+        "listed beside it. Under the quick profile a lane runs at least test_selection.files "
+        "on its head (it may widen, never narrow).",
         "verify": "After the lanes and a judgment draft: run_audit.py verify --plan writes "
         "runs/verification/assignments.json. A verifier that judged none of a finding's PRs "
         "reproduces each merge_blocking finding on its exact heads and writes "
@@ -920,7 +1030,7 @@ def publish_findings(args: argparse.Namespace, run: Path, audit: dict, zip_path:
         raise SystemExit(3)
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="phase", required=True)
     p = sub.add_parser("prepare")
@@ -932,8 +1042,8 @@ def main() -> int:
     p.add_argument(
         "--profile",
         choices=("deep", "quick"),
-        default="deep",
-        help="deep: test the selection's directories; quick: only the tests the change touches",
+        default="quick",
+        help="quick (default): only the tests the change touches; deep: their directories",
     )
     p.add_argument("--warm", action="store_true", help="run the plan's head and merged trees now")
     p.add_argument(
@@ -969,7 +1079,11 @@ def main() -> int:
         type=Path,
         help="copy the audit ZIP here; an operator invocation passes it, an automatic run does not",
     )
-    args = ap.parse_args()
+    return ap
+
+
+def main() -> int:
+    args = build_parser().parse_args()
     {"prepare": prepare, "verify": verify, "finalize": finalize}[args.phase](args)
     return 0
 
