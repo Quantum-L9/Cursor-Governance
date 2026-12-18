@@ -270,7 +270,12 @@ def check_lane(run: Path, name: str) -> int:
     }
     judgment_path = run / "judgment.json"
     judgment = json.loads(judgment_path.read_text()) if judgment_path.is_file() else None
-    errors = aa.validate_lane(json.loads(path.read_text()), frozen, snaps, judgment, True)
+    ledgers = {
+        n: json.loads(p.read_text())
+        for n in snaps
+        if (p := run / "ledgers" / f"pr-{n}-ledger.json").is_file()
+    }
+    errors = aa.validate_lane(json.loads(path.read_text()), frozen, snaps, judgment, True, ledgers)
     if errors:
         print(f"CHECK FAIL (lane {name}): {len(errors)} refusals in lanes/{name}.json")
         for line in errors:
@@ -331,6 +336,7 @@ RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v2"
 PLAN_SCHEMA = "l9.pr-audit.verification-assignments/v1"
 PLAN_NAME = "assignments.json"
 PRODUCER = "run_audit.py verify"
+VERDICT_RANK = {"REPRODUCED": 2, "NOT_REPRODUCED": 1, "INCONCLUSIVE": 0}
 JOB_ID = re.compile(r"actions/jobs/(\d+)")
 
 
@@ -551,8 +557,11 @@ def verify(args: argparse.Namespace) -> None:
                     }
                 )
                 continue
-            # A REPRODUCED verdict is never overwritten by a weaker one from another lane.
-            if fid not in verdicts or v["verdict"] == "REPRODUCED":
+            # The strongest verdict wins whatever the file order: REPRODUCED over
+            # NOT_REPRODUCED over INCONCLUSIVE, the order the assembler's set rule implies.
+            if fid not in verdicts or (
+                VERDICT_RANK[v["verdict"]] > VERDICT_RANK[verdicts[fid]["verdict"]]
+            ):
                 verdicts[fid] = {
                     "verdict": v["verdict"],
                     "verifier_lane": lane,
@@ -594,10 +603,12 @@ def receipt_is_current(run: Path) -> str | None:
         return None
     doc = json.loads(path.read_text())
     recorded = doc.get("judgment_sha256")
-    if recorded is not None and recorded != _sha256(run / "judgment.json"):
-        return "judgment.json changed after verify wrote the receipt: re-run run_audit.py verify"
     digests = doc.get("verify_sha256")
-    if digests is not None and digests != _verify_digests(run):
+    if not isinstance(recorded, str) or not isinstance(digests, dict):
+        return "the receipt carries no judgment_sha256 / verify_sha256: re-run run_audit.py verify"
+    if recorded != _sha256(run / "judgment.json"):
+        return "judgment.json changed after verify wrote the receipt: re-run run_audit.py verify"
+    if digests != _verify_digests(run):
         return "a lanes/verify-*.json changed after verify wrote the receipt: re-run run_audit.py verify"
     return None
 

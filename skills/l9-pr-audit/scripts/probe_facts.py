@@ -68,19 +68,39 @@ def derived_probes(
 
 
 def contradictions(
-    pr: int, probes: dict[str, Any], frozen: dict[str, Any], snapshot: dict[str, Any]
+    pr: int,
+    probes: dict[str, Any],
+    frozen: dict[str, Any],
+    snapshot: dict[str, Any],
+    ledger: dict[str, Any] | None = None,
 ) -> list[str]:
-    """A lane's NOT_APPLICABLE that the facts refute."""
+    """A lane's NOT_APPLICABLE that the facts refute.
+
+    The same facts ``derived_probes`` reads decide it: a stack or overlap edge refutes
+    merged_tree, and a failing check or a CI-causality seed refutes ci_causality: those facts
+    prove the probe applies. Changed-file classes never refute a lane: they can show that a
+    probe cannot apply (a docs-only PR) but not that it does, since a source file can be dead
+    code and a script can read no input. A class-based NOT_APPLICABLE stays the lane's
+    judgment, carried with its stated evidence.
+    """
     errors = []
+
+    def lane_na(probe: str) -> bool:
+        return (probes.get(probe) or {}).get("status") == "NOT_APPLICABLE"
+
     related = related_prs(pr, frozen)
-    if related and (probes.get("merged_tree") or {}).get("status") == "NOT_APPLICABLE":
+    if related and lane_na("merged_tree"):
         errors.append(
             f"PR #{pr} merged_tree probe cannot be NOT_APPLICABLE: it is stacked on or overlaps {related}"
         )
     failing = snapshot.get("ci_failures") or []
-    if failing and (probes.get("ci_causality") or {}).get("status") == "NOT_APPLICABLE":
+    seeds = [
+        s for s in (ledger or {}).get("closure_seeds", []) if s["closure_kind"] == "CI_CAUSALITY"
+    ]
+    if (failing or seeds) and lane_na("ci_causality"):
         errors.append(
-            f"PR #{pr} ci_causality probe cannot be NOT_APPLICABLE: {len(failing)} checks fail on the head"
+            f"PR #{pr} ci_causality probe cannot be NOT_APPLICABLE: {len(failing)} checks fail "
+            f"on the head and {len(seeds)} CI-causality rows were seeded"
         )
     return errors
 
