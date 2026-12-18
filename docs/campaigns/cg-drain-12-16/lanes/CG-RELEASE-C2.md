@@ -45,6 +45,7 @@ it will need to go to c2 once released again."
 | `/health` version = the release version | [`mcp_server.py`](../../../../environment/agents/adapters/manus/mcp_server.py) `governance_version()`, [`test_server_version.py`](../../../../environment/agents/adapters/manus/tests/test_server_version.py) |
 | Container entrypoint | [`ops/container/entrypoint.sh`](../../../../ops/container/entrypoint.sh), [`test_entrypoint.py`](../../../../tests/ops/container/test_entrypoint.py) |
 | Deployment profile, without `targets` | [`.l9/deployment.yaml`](../../../../.l9/deployment.yaml), [`test_release_declarations.py`](../../../../tests/ops/container/test_release_declarations.py) |
+| Release workflow, the one sanctioned Core edge (CTO ANSWER, option 1) | [`l9-release.yml`](../../../../.github/workflows/l9-release.yml), the `core` core-ref binding in [`.l9/bindings.yaml`](../../../../.l9/bindings.yaml), the scoped exception in [`test_l9_analysis_governance.py`](../../../../ops/scripts/tests/test_l9_analysis_governance.py), [`test_release_workflow.py`](../../../../tests/ops/container/test_release_workflow.py) |
 | Decision | [ADR-0060](../../../decisions/ADR-0060-cursor-governance-release-and-c2-deployment.md) |
 
 ## Held out of this PR (separable commits)
@@ -61,12 +62,15 @@ it will need to go to c2 once released again."
 - **`targets` in `.l9/deployment.yaml`.** This waits for the Founder's ingress
   ruling (Q2), and for C2's public address and SSH host key, which exist only
   after the C2 apply (l9-deploy #157).
-- **`.github/workflows/l9-release.yml`.** It is held on branch
-  `agent/mem-env-child/CG-RELEASE-C2-workflow`.
-  [`test_no_repo_local_core_analysis_caller`](../../../../ops/scripts/tests/test_l9_analysis_governance.py)
-  forbids any workflow that calls into `Quantum-L9/l9-ci-core` (#732 option B),
-  and the Gate caller calls Core's `analyze-semgrep` and `container-release`.
-  It lands only on a CTO ruling on that contract.
+- **Core's release-plane entry (an l9-ci-core change, not this repository).** The
+  binding engine moves a `core-ref` pin only for a consumer listed in l9-ci-core
+  `.l9/release-plane.yaml` `core_release.optional_integration_channel.consumers`.
+  The entry Cursor-Governance needs mirrors Constellation.Gate's:
+  `{repository: Quantum-L9/Cursor-Governance, workflow:
+  .github/workflows/l9-release.yml, permitted_surfaces:
+  [.github/workflows/analyze-semgrep.yml, .github/actions/container-release]}`.
+  Until it lands, the pins stay at `705ce837`, the revision Core main qualifies
+  today, and the engine proposes no move.
 
 ## Go-live, in order
 
@@ -83,7 +87,8 @@ Each step is a human or CTO action. None is an agent dispatch.
 3. **The Infisical project `cursor-governance-runtime` is created**, with
    `L9_GOVERNANCE_TOKEN` in `prod`. If the slug differs, the profile changes to
    match.
-4. **The CTO rules on the Core caller.** The release workflow then lands.
+4. **l9-ci-core lists Cursor-Governance** as a release-plane consumer, so the
+   binding engine keeps the Core pins current.
 5. **The Founder sets `L9_CG_C2_TARGET_CONFIRMED=true`.** Core's release engine
    tags `v3.2.0`, the workflow builds and requests the deploy, and l9-deploy's
    protected environment approves it.

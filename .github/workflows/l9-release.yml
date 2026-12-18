@@ -1,0 +1,157 @@
+# --- L9_META ---
+# l9_schema: 1
+# origin: l9-deployment-platform
+# layer:
+# - repository
+# tags:
+# - L9_META
+# - deployment-platform
+# owner: platform
+# status: candidate
+# --- /L9_META ---
+#
+# Thin l9-deploy release caller for the governance MCP image (CG-RELEASE-C2),
+# following Quantum-L9/Constellation.Gate .github/workflows/l9-release.yml and
+# pinning the same Core revision. It runs Core's canonical analysis; then Core's
+# container-release action builds one immutable image, binds it to that
+# analysis and sends l9.deployment-request/v2 to Quantum-L9/l9-deploy, which
+# validates it against .l9/deployment.yaml and still requires its
+# protected-environment approval (`autonomy: human`). Nothing here deploys,
+# approves or reaches a server.
+#
+# Core's release engine (l9-ci-core tools/l9_release, .l9/release.json) cuts the
+# v<MAJOR.MINOR.PATCH> tag on main; that tag push starts this workflow.
+#
+# The two Core pins below are the sanctioned release edge (CTO ANSWER,
+# CG-RELEASE-C2, option 1; ADR-0060; the exception in
+# ops/scripts/tests/test_l9_analysis_governance.py). They are never hand-moved:
+# the `core` core-ref binding in .l9/bindings.yaml lets the binding engine move
+# both to the revision Core main qualified, together, in one commit.
+name: L9 Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  # The proof run for this workflow's own Core pin: a pull request that changes
+  # this file runs the canonical release analysis at the pin. `source` and
+  # `release` are skipped, so nothing is published.
+  pull_request:
+    paths:
+      - .github/workflows/l9-release.yml
+  # Manual fallback: re-run a tag into production, the only target.
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Deployment target named in .l9/deployment.yaml
+        required: true
+        type: choice
+        options:
+          - production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: l9-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    name: Require a released tag on main
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.target.outputs.environment }}
+    steps:
+      # Mirrors the profile's allowed_source_refs (refs/tags/v*) so a wrong ref
+      # fails here, before an image is published, rather than at l9-deploy.
+      - id: target
+        name: Releases only from a v<MAJOR.MINOR.PATCH> tag
+        shell: bash
+        env:
+          TARGET: ${{ inputs.environment || 'production' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release $TARGET from a v<MAJOR.MINOR.PATCH> tag, not $GITHUB_REF" >&2
+            exit 1
+          fi
+          echo "environment=$TARGET" >> "$GITHUB_OUTPUT"
+      # Only a commit already on main is a proven ref: Core's release engine
+      # tags main, and a tag pointed anywhere else is refused before any build.
+      - name: The tagged commit is on main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          status="$(gh api "repos/${REPOSITORY}/compare/main...${SHA}" --jq .status)"
+          if [[ "$status" != "behind" && "$status" != "identical" ]]; then
+            echo "refusing: ${SHA} is not on main (compare status ${status})" >&2
+            exit 1
+          fi
+      # HOLD: .l9/deployment.yaml carries no `targets` until the Founder rules on
+      # ingress and C2 exists (its address and SSH host key come from the C2
+      # apply). No run publishes or requests a deployment until the Founder sets
+      # the repository variable L9_CG_C2_TARGET_CONFIRMED to `true`.
+      - name: Hold until the C2 target is operator-confirmed
+        shell: bash
+        env:
+          C2_CONFIRMED: ${{ vars.L9_CG_C2_TARGET_CONFIRMED }}
+        run: |
+          set -euo pipefail
+          if [[ "$C2_CONFIRMED" != "true" ]]; then
+            echo "HELD: the C2 target is not operator-confirmed; set L9_CG_C2_TARGET_CONFIRMED=true once the Founder confirms it" >&2
+            exit 1
+          fi
+
+  analysis:
+    name: Canonical release analysis
+    needs: source
+    # On a pull request `source` is skipped by design; the analysis still runs.
+    if: ${{ !cancelled() && (needs.source.result == 'success' || github.event_name == 'pull_request') }}
+    uses: Quantum-L9/l9-ci-core/.github/workflows/analyze-semgrep.yml@705ce8371a7e47af6ed5fed0a583149bd161ed68
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      security-events: write
+    with:
+      # Explicit class: Core maps workflow_dispatch to `nightly` otherwise,
+      # which the `release` profile does not admit.
+      event: release
+      profile: release
+      matrix-id: release-semgrep
+      language: python
+
+  release:
+    name: Publish immutable image and request deployment
+    needs: [source, analysis]
+    if: github.event_name != 'pull_request' && vars.L9_CG_C2_TARGET_CONFIRMED == 'true' && needs.source.result == 'success' && needs.analysis.outputs.gate-status == 'pass'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      actions: read
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish and request deployment
+        uses: Quantum-L9/l9-ci-core/.github/actions/container-release@705ce8371a7e47af6ed5fed0a583149bd161ed68
+        with:
+          deployment-profile: .l9/deployment.yaml
+          image-repository: ghcr.io/quantum-l9/cursor-governance
+          environment: ${{ needs.source.outputs.environment }}
+          analysis-artifact: ${{ needs.analysis.outputs.artifact-name }}
+          matrix-id: release-semgrep
+          github-token: ${{ github.token }}
+          # Organization secret; it must be able to POST repository_dispatch to
+          # Quantum-L9/l9-deploy.
+          deployment-broker-token: ${{ secrets.GH_TOKEN }}

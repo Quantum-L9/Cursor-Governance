@@ -69,3 +69,16 @@ bindings:
       auto_pr: true
       auto_merge: false
       requires_proof: true
+  # The Core release surfaces the governance MCP release workflow calls
+  # (analyze-semgrep.yml and the container-release action), the same edge as
+  # Constellation.Gate's `core` binding. The engine moves these pins to the
+  # revision Core qualified; they are never hand-pinned (CTO ANSWER,
+  # CG-RELEASE-C2, option 1; ADR-0060).
+  - id: core
+    description: Core release surfaces pinned in the release workflow.
+    producer: Quantum-L9/l9-ci-core
+    channel: v2
+    class: core-ref
+    file: .github/workflows/l9-release.yml
+    version_source:
+      kind: core-qualified

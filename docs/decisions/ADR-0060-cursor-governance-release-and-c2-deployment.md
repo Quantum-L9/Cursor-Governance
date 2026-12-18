@@ -67,21 +67,30 @@ after the C2 deploy is verified. It goes through l9-deploy, never by hand.
 
 ## Consequences
 
-**Still to land.** Three pieces must land before any deploy:
+**The release edge into Core.** `.github/workflows/l9-release.yml` calls Core's
+`analyze-semgrep.yml` (job `analysis`) and the `container-release` action (job
+`release`), as Constellation.Gate's caller does. That is the one Core edge
+sanctioned in this repository (CTO ANSWER, CG-RELEASE-C2, option 1):
+
+- `ops/scripts/tests/test_l9_analysis_governance.py` exempts exactly that file
+  and those two jobs. Any other Core reference is still a repo-local caller
+  (#732 option B).
+- The pins are moved only by the binding engine, through the `core` core-ref
+  binding in `.l9/bindings.yaml`, to the revision Core main qualified.
+- The engine acts only for a consumer that Core's `.l9/release-plane.yaml`
+  (`core_release.optional_integration_channel.consumers`) lists. Adding
+  Cursor-Governance there is an l9-ci-core change.
+
+**Still to land.** Two pieces must land before any deploy:
 
 1. The `Dockerfile` and `.dockerignore`. These are protected and need the
    Founder's approval.
 2. The `targets` block of `.l9/deployment.yaml`. It waits on the Founder's
    ingress ruling, and on C2's address and SSH host key, which exist only after
    the C2 apply.
-3. The release workflow. It is the Gate-pattern Core caller, held on a separate
-   branch. `ops/scripts/tests/test_l9_analysis_governance.py`
-   `test_no_repo_local_core_analysis_caller` forbids any workflow that calls
-   into `Quantum-L9/l9-ci-core` (#732 option B), so the workflow needs a ruling
-   on that contract first.
 
-Until all three exist, l9-deploy refuses any request, and no workflow requests
-one.
+Until both exist, l9-deploy refuses any request. The release workflow also
+holds every run until the Founder sets `L9_CG_C2_TARGET_CONFIRMED=true`.
 
 **Removal follow-ups.** After the C2 deploy is verified, each of these is
 removed through l9-deploy:
