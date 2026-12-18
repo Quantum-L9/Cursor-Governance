@@ -428,16 +428,59 @@ def assigned_lane_pr(session_id: str | None = None) -> str | None:
 _LANE_PR_ID = re.compile(r"[\w.-]+/[\w.-]+#\d+")
 
 
+#: CG#2192: the host returns another session's record inside one untrusted envelope:
+#:
+#:     <other-session nonce="<hex>" untrusted="true">
+#:     <host preamble, ending in a colon>
+#:         <JSON>
+#:     </other-session nonce="<hex>">
+#:
+#: The envelope is the host's; everything inside it stays untrusted data and is judged only
+#: on its shape, as an unwrapped response is.
+_UNTRUSTED_OPEN = re.compile(
+    r'\A\s*<other-session nonce="(?P<nonce>[0-9a-f]{16,})" untrusted="true">\n'
+)
+_UNTRUSTED_TAG = "<other-session"
+
+
+def unwrap_untrusted(text: str) -> str | None:
+    """The JSON text inside the host's one untrusted envelope; ``text`` itself when it is not
+    enveloped; None when the envelope is malformed, unclosed, repeated, closed early, carries
+    text outside it, or its preamble is not the host's colon-terminated prose (CG#2192)."""
+    opening = _UNTRUSTED_OPEN.match(text)
+    if opening is None:
+        return None if text.lstrip().startswith(_UNTRUSTED_TAG) else text
+    nonce = opening.group("nonce")
+    close = f'</other-session nonce="{nonce}">'
+    body = text[opening.end() :].rstrip()
+    if not body.endswith(close):
+        return None
+    inner = body[: -len(close)]
+    if close in inner or f'<other-session nonce="{nonce}"' in inner:
+        return None  # a second envelope, or one closed inside the payload: ambiguous
+    starts = [i for i in (inner.find("{"), inner.find("[")) if i >= 0]
+    if not starts:
+        return None
+    preamble, payload = inner[: min(starts)], inner[min(starts) :]
+    if "<" in preamble or not preamble.strip().endswith(":"):
+        return None
+    return payload
+
+
 def _as_json(response: Any) -> Any:
-    """A tool response as JSON: MCP text blocks and JSON strings are unwrapped."""
+    """A tool response as JSON: MCP text blocks, the host's untrusted envelope (CG#2192) and
+    JSON strings are unwrapped."""
     if isinstance(response, dict) and isinstance(response.get("content"), list):
         response = response["content"]
     if isinstance(response, list):
         texts = [b.get("text") for b in response if isinstance(b, dict) and b.get("type") == "text"]
         response = texts[0] if len(texts) == 1 else None
     if isinstance(response, str):
+        unwrapped = unwrap_untrusted(response)
+        if unwrapped is None:
+            return None
         try:
-            return json.loads(response)
+            return json.loads(unwrapped)
         except ValueError:
             return None
     return response

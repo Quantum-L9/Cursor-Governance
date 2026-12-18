@@ -747,12 +747,15 @@ def close_session(
         )
     report["phase_a"] = admitted.ok
     report["pickup"] = {k: v for k, v in pickup.items() if k != "context_slice"}
+    # Memory's own words for a refused continuation, kept on the receipt (MC-A488).
+    continuation_error = None if admitted.ok else admitted.error
     report["continuation"] = {
         "status": continuation_status,
         "record_id": continuation_reference,
         "capsule_digest": capsule.digest(),
         "session_id": session_id,
         "task_signature": capsule.task_signature,
+        "error": continuation_error,
     }
 
     key = close_idempotency_key(namespace, session_id, head_hash, context.repository)
@@ -770,6 +773,7 @@ def close_session(
         payload_digest=capsule.digest(),
         continuation_status=continuation_status,
         continuation_reference=continuation_reference,
+        continuation_error=continuation_error,
         failure_class="pending_close",
     )
 
@@ -802,6 +806,7 @@ def close_session(
         payload_digest=capsule.digest(),
         continuation_status=continuation_status,
         continuation_reference=continuation_reference,
+        continuation_error=continuation_error,
         failure_class="pending_close",
         **close_request,
     )
@@ -867,8 +872,10 @@ def close_session(
         continuation_status=continuation_status,
         continuation_reference=continuation_reference,
         canonical_operation_id=getattr(close_receipt, "receipt_id", None),
+        continuation_error=continuation_error,
         failure_class=failure_class,
         last_error_code=None if final_status == STATUS_CLOSED_CANONICALLY else closed.status.value,
+        last_error_reason=None if final_status == STATUS_CLOSED_CANONICALLY else closed.error,
         **close_request,
     )
     # --- canonical distill: supplementary lifecycle capture, after the close ---

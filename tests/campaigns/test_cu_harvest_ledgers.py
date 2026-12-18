@@ -89,6 +89,28 @@ def ledger_errors(path: Path) -> list[str]:
         parent = row.get("repeat_of")
         if parent is not None and parent not in known:
             errors.append(f"{rid}: repeat_of {parent} names no row in this ledger")
+    errors += repeat_of_cycle_errors(rows)
+    return errors
+
+
+def repeat_of_cycle_errors(rows: list[dict]) -> list[str]:
+    """Return an error for every row whose repeat_of chain is a self-link or a cycle.
+
+    A symptom points at its upstream cause, and a cause carries no repeat_of, so
+    every chain must end at a row without repeat_of.
+    """
+    parent_of = {r.get("id"): r.get("repeat_of") for r in rows if r.get("repeat_of") is not None}
+    errors: list[str] = []
+    for start in sorted(parent_of):
+        seen = [start]
+        node = parent_of[start]
+        while node is not None:
+            if node in seen:
+                kind = "self-link" if node == start and len(seen) == 1 else "cycle"
+                errors.append(f"{start}: repeat_of {kind} {' -> '.join([*seen, node])}")
+                break
+            seen.append(node)
+            node = parent_of.get(node)
     return errors
 
 
@@ -135,3 +157,74 @@ def test_evidence_sha_mismatch_and_cost_text_fail(tmp_path: Path) -> None:
     assert any("billed" in e for e in errors)
     row["evidence"][0]["path_or_url"] = "absent.json"
     assert any("missing" in e for e in row_errors(row, validator, root=tmp_path))
+
+
+def _cause_row(rid: str, repeat_of: str | None = None) -> dict:
+    row = {
+        "id": rid,
+        "lane": "L1",
+        "subject": {"repo": "o/r", "kind": "run", "ref": "1", "sha": "UNKNOWN"},
+        "class": "unknown",
+        "evidence": [
+            {"kind": "url", "path_or_url": "https://example.invalid/x", "sha256": "0" * 64}
+        ],
+        "source_bound": False,
+        "owner": "o/r",
+        "disposition": {"type": "PARKED", "reason": "fixture"},
+        "unknowns": [],
+    }
+    if repeat_of is not None:
+        row["repeat_of"] = repeat_of
+    return row
+
+
+def _write_ledger(tmp_path: Path, rows: list[dict]) -> Path:
+    path = tmp_path / "findings.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    return path
+
+
+def test_repeat_of_self_link_fails(tmp_path: Path) -> None:
+    ledger = _write_ledger(tmp_path, [_cause_row("L1-A", repeat_of="L1-A")])
+    assert any("repeat_of self-link L1-A -> L1-A" in e for e in ledger_errors(ledger))
+
+
+def test_repeat_of_two_row_cycle_fails(tmp_path: Path) -> None:
+    rows = [_cause_row("L1-A", repeat_of="L1-B"), _cause_row("L1-B", repeat_of="L1-A")]
+    errors = ledger_errors(_write_ledger(tmp_path, rows))
+    assert any("repeat_of cycle L1-A -> L1-B -> L1-A" in e for e in errors)
+    assert any("repeat_of cycle L1-B -> L1-A -> L1-B" in e for e in errors)
+
+
+def test_repeat_of_chain_ending_at_a_cause_passes(tmp_path: Path) -> None:
+    rows = [_cause_row("L1-C"), _cause_row("L1-S", repeat_of="L1-C")]
+    assert repeat_of_cycle_errors(rows) == []
+
+
+@pytest.mark.parametrize("ledger", _ledgers(), ids=lambda p: p.parent.name)
+def test_committed_ledger_has_no_repeat_of_cycle(ledger: Path) -> None:
+    assert repeat_of_cycle_errors(_rows(ledger)) == []
+
+
+# The L1 T0 counts cover only the six repositories this session could read over
+# REST at T0. The 13 others are read-only by Founder decision CU7 and are
+# recorded as UNKNOWN rows, so nothing here describes the whole organization.
+L1_REACHABLE_REPOS = {
+    "Cursor-Governance",
+    "l9-constellation-topology",
+    "l9-deploy",
+    "l9-meta-injector",
+    "l9-repo-template",
+    "l9-state",
+}
+L1_SNAPSHOT = CAMPAIGN / "L1" / "evidence" / "snapshot-t0.json"
+
+
+def test_l1_t0_counts_are_scoped_to_the_six_reachable_repos() -> None:
+    snapshot = json.loads(L1_SNAPSHOT.read_text(encoding="utf-8"))
+    reachable = {name for name, repo in snapshot["repos"].items() if repo["status"] == "OK"}
+    assert reachable == L1_REACHABLE_REPOS
+    repos = [snapshot["repos"][name] for name in sorted(reachable)]
+    assert sum(len(r["open_prs"]) for r in repos) == 31
+    assert sum(len(pr.get("red", [])) for r in repos for pr in r["open_prs"]) == 10
+    assert sum(len(r["failed_default_runs"]) for r in repos) == 170

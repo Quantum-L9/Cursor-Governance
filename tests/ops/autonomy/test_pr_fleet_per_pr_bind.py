@@ -1,0 +1,134 @@
+"""apply-bind --pr: one PR's audit starts its lane without re-planning the fleet."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+
+import pr_fleet  # noqa: E402
+
+TARGET = "o/n"
+
+
+def _census() -> dict:
+    return {
+        "repo": TARGET,
+        "fingerprint": "planned",
+        "prs": [
+            {
+                "number": 1,
+                "headRefOid": "a" * 40,
+                "headRefName": "feat/one",
+                "files": ["ops/a.py"],
+                "board": "fix",
+            },
+            {
+                "number": 2,
+                "headRefOid": "b" * 40,
+                "headRefName": "feat/two",
+                "files": ["ops/b.py"],
+                "board": "fix",
+            },
+        ],
+        "stack_edges": [],
+        "overlap": [],
+        "merge_order": [1, 2],
+        "audit_bind": {
+            "hold_merge": True,
+            "eligible_prs": [2],
+            "held_prs": [],
+            "bound_heads": {"2": "b" * 40},
+            "write_surfaces": {"2": ["ops/b.py"]},
+            "eligible_units": [{"finding_id": "F-2", "pr": 2, "head_sha": "b" * 40}],
+        },
+    }
+
+
+def _fresh_for_one(head: str) -> dict:
+    """require_audit.py output for PR 1 alone (--heads '{"1": head}')."""
+    return {
+        "hold_merge": True,
+        "eligible_prs": [1],
+        "held_prs": [],
+        "bound_heads": {"1": head},
+        "write_surfaces": {"1": ["ops/a.py"]},
+        "eligible_units": [{"finding_id": "F-1", "pr": 1, "head_sha": head}],
+    }
+
+
+def _entries(bind: dict, number: int) -> str:
+    key = str(number)
+    return json.dumps(
+        {
+            "eligible": number in bind["eligible_prs"],
+            "held": number in bind.get("held_prs", []),
+            "head": bind["bound_heads"].get(key),
+            "surfaces": bind["write_surfaces"].get(key),
+            "units": [u for u in bind["eligible_units"] if u.get("pr") == number],
+        },
+        sort_keys=True,
+    )
+
+
+def test_merge_keeps_every_other_pr_entry_identical() -> None:
+    prior = _census()["audit_bind"]
+    merged = pr_fleet.merge_pr_bind(prior, _fresh_for_one("c" * 40), [1])
+    assert _entries(merged, 2) == _entries(prior, 2)
+    assert merged["eligible_prs"] == [1, 2]
+    assert merged["bound_heads"]["1"] == "c" * 40
+    assert merged["applied_prs"] == [1]
+
+
+def test_merge_never_relaxes_the_hold() -> None:
+    fresh = dict(_fresh_for_one("c" * 40), hold_merge=False, eligible_prs=[])
+    merged = pr_fleet.merge_pr_bind(_census()["audit_bind"], fresh, [1])
+    assert merged["hold_merge"] is True
+
+
+def test_apply_pr_bind_launches_the_audited_pr_when_other_heads_moved() -> None:
+    live = [
+        {"number": 1, "headRefOid": "c" * 40},  # audited at its new head
+        {"number": 2, "headRefOid": "d" * 40},  # its own lane already published
+    ]
+    updated = pr_fleet.apply_pr_bind(_census(), _fresh_for_one("c" * 40), [1], live)
+    assert updated["launch_remediate"] == [1]
+    assert 1 in updated["audit_bind"]["eligible_prs"]
+    assert 2 in updated["audit_bind"]["eligible_prs"]
+    census = {pr["number"]: pr["headRefOid"] for pr in updated["prs"]}
+    assert census == {1: "c" * 40, 2: "b" * 40}
+
+
+def test_apply_pr_bind_drops_an_audit_of_a_superseded_head() -> None:
+    live = [{"number": 1, "headRefOid": "e" * 40}, {"number": 2, "headRefOid": "b" * 40}]
+    updated = pr_fleet.apply_pr_bind(_census(), _fresh_for_one("c" * 40), [1], live)
+    assert updated["launch_remediate"] == []
+    assert 1 not in updated["audit_bind"]["eligible_prs"]
+    assert updated["hold_merge"] is True
+
+
+@pytest.mark.parametrize(
+    ("live", "reason"),
+    [
+        ([{"number": 2, "headRefOid": "b" * 40}], "no longer open"),
+        ([{"number": 9, "headRefOid": "f" * 40}], "not in the fleet census"),
+    ],
+)
+def test_apply_pr_bind_refuses_an_unknown_or_closed_pr(live: list[dict], reason: str) -> None:
+    number = 9 if "census" in reason else 1
+    with pytest.raises(pr_fleet.FleetError, match=reason):
+        pr_fleet.apply_pr_bind(_census(), _fresh_for_one("c" * 40), [number], live)
+
+
+def test_lane_worktree_is_fixed_per_repository_and_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("L9_PR_WORKTREE_ROOT", str(tmp_path))
+    path = pr_fleet.lane_worktree("Quantum-L9/Cursor-Governance", "agent/x/y z")
+    assert path == tmp_path / "Quantum-L9__Cursor-Governance" / "agent_x_y_z"
+    assert pr_fleet.lane_worktree("Quantum-L9/Cursor-Governance", "agent/x/y z") == path

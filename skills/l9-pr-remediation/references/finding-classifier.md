@@ -6,8 +6,8 @@ role: finding_classifier
 tags: [pr, classification, triage, severity, board]
 owner: igor_beylin
 status: active
-version: 3.6.0
-updated: 2026-09-07
+version: 3.7.0
+updated: 2026-12-18
 /L9_META -->
 
 # Finding Classifier
@@ -121,7 +121,7 @@ classified_findings:
 execution_plan:
   cycle_scope: [list of finding IDs to fix this cycle]
   estimated_files: [list of files to modify]
-  local_verify_commands: [make precommit-repo]
+  local_verify_commands: [make pr]   # its gate, once, at publish
 ```
 
 Promote this object into the full ledger in [remediation-plan.md](remediation-plan.md) (`disposition` + `status` on every finding) before any edit.
@@ -131,5 +131,5 @@ Promote this object into the full ledger in [remediation-plan.md](remediation-pl
 The plan MUST include ALL findings from the census. Do NOT plan to fix one finding at a time, and do not edit until every finding has a disposition.
 1. Fix all blocking findings.
 2. Fix all actionable findings (including validated code-review agent items).
-3. Run `make precommit-repo`. Do not run `OPEN_PR=0 make pr`. Do not run every pre-commit hook or every workflow `run:`.
-4. Commit once. Remediator publish once: `git push` when every touched file is already in the PR diff, otherwise a stacked remediation child PR via `PR_STACK=auto PR_REMEDIATE=0 make pr` (ADR-0052). Remote CI is confirmation, not a second planning loop.
+3. Run each fix's **Proves the fix** command and the scoped suite once. Do not run `make precommit-repo` or `OPEN_PR=0 make pr`; the `make pr` gate is the local verify.
+4. Commit once with `publish_cycle.py`; publish once with its receipt's `make pr` command (a stacked child PR when a file is outside the PR, ADR-0052). Remote CI is confirmation, not a second planning loop.

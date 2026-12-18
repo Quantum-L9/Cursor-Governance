@@ -174,6 +174,17 @@ Owner classes: **CG-local** (this lane implements, Cursor-Governance PR), **Foun
 - **Acceptance evidence.** Tests: one merged-PR fixture yields one episode and at most one
   candidate; no write path bypasses outcome 4; the episode cites the PR, head and evidence.
 - **Dependency.** Outcomes 3 and 4.
+- **Narrowing (MC-A359, recorded under CTO ASSIGN CG2157-B, 2026-12-17).** Until then only the
+  intake half ships (FP1-S6, #2150), as with outcome 4. `strategic_reconcile.py trigger`
+  turns one merged PR into a digest-bound `trigger_sources` item, and `episode` counts only
+  valid trigger outputs. `episode` refuses, naming each missing input, and writes nothing:
+  - `PLAN_REVISION_ABSENT`: MC-A359 (b). The first Plan revision is Founder-reserved, so its
+    slot stays empty.
+  - `META_VIEW_SOURCE_UNDECLARED` and `EPISODE_DIGEST_RULE_UNDECLARED`: the projection does not
+    declare these.
+
+  The acceptance evidence above (one episode per merged-PR fixture) is met once outcomes 3 and 4
+  land and Foundation declares those two sources.
 
 ## Order and classes
 
