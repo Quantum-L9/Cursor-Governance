@@ -1617,6 +1617,7 @@ def assemble(run: Path) -> dict[str, Any]:
     disp_status: dict[tuple[str, int], list[str]] = defaultdict(list)
     disp_eids: dict[str, list[str]] = defaultdict(list)
     disp_basis: dict[str, list[str]] = defaultdict(list)
+    disp_basis_by_pr: dict[tuple[str, int], list[str]] = defaultdict(list)
     for lane in lanes:
         lane_prs = [p["pr"] for p in lane["prs"]]
         lane_head = snaps[lane_prs[0]]["head_sha"]
@@ -1661,6 +1662,7 @@ def assemble(run: Path) -> dict[str, Any]:
             disp_basis[d].append(f"{lane['lane']}: {st}: {disp['basis']}")
             for n in lane_prs:
                 disp_status[(d, n)].append(st)
+                disp_basis_by_pr[(d, n)].append(f"{lane['lane']}: {st}: {disp['basis']}")
 
     # A lane reads every changed file of its PRs (E-DIFF), so a domain it found nothing in and
     # did not separately disposition defaults to PASS on that reading, with its own evidence
@@ -2117,7 +2119,7 @@ def assemble(run: Path) -> dict[str, Any]:
                     f"PR #{n} {d} disposition",
                     f"lane domain_dispositions {d} for #{n}",
                     f"Lane dispositions adjudicated {d} NOT_APPLICABLE on {snaps[n]['head_sha'][:12]}: "
-                    + "; ".join(disp_basis[d])[:1500],
+                    + "; ".join(disp_basis_by_pr[(d, n)])[:1500],
                     [f"falsification:{c['claim_id']}" for c in cids],
                 )
             )
@@ -2143,6 +2145,30 @@ def assemble(run: Path) -> dict[str, Any]:
                 ]
                 if not cids:
                     continue
+                if n in defaulted[d]:
+                    # No disposition covers this PR: the default PASS rests on the lane's
+                    # reading of the diff alone, and the record says so. It never borrows the
+                    # basis of another PR's disposition or claims an attack that did not run.
+                    default_ev = ev[f"E-DOMDEFAULT-{d}-{n}"]
+                    default_ev["properties_discriminated"] = list(
+                        dict.fromkeys(
+                            default_ev["properties_discriminated"]
+                            + [f"falsification:{c['claim_id']}" for c in cids]
+                        )
+                    )
+                    for c in cids:
+                        for fid in c["falsification_ids"]:
+                            fals[fid].update(
+                                result="SURVIVED",
+                                evidence_ids=[f"E-DOMDEFAULT-{d}-{n}"],
+                                judgment_required=True,
+                                judgment_rationale=(
+                                    f"Defaulted PASS: the lane read every changed file of #{n} and "
+                                    f"retained no finding in {d}; no separate disposition attacked "
+                                    "this domain."
+                                ),
+                            )
+                    continue
                 add(
                     evidence(
                         f"E-DOMPASS-{d}-{n}",
@@ -2152,7 +2178,8 @@ def assemble(run: Path) -> dict[str, Any]:
                         f"PR #{n} {d} disposition",
                         f"lane domain_dispositions {d} for #{n}",
                         f"Lane dispositions adjudicated {d} PASS on {snaps[n]['head_sha'][:12]} and no "
-                        "finding in the domain was retained: " + "; ".join(disp_basis[d])[:1500],
+                        "finding in the domain was retained: "
+                        + "; ".join(disp_basis_by_pr[(d, n)])[:1500],
                         [f"falsification:{c['claim_id']}" for c in cids],
                     )
                 )
