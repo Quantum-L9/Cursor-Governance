@@ -41,6 +41,9 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 PY = sys.executable
+# The sibling modules this imports (assemble_audit, probe_facts, finding_threads) must not leave
+# __pycache__ in the skill tree: the pack self-test refuses bytecode residue.
+sys.dont_write_bytecode = True
 
 
 def step(label: str, *cmd: str | Path, out: Path | None = None) -> str:
