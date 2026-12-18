@@ -145,3 +145,95 @@ def test_the_roles_directory_is_untouched_by_the_store_rule(home: Path, work: Pa
 
 def test_a_command_that_never_names_the_store_gets_no_ruling(home: Path, work: Path) -> None:
     assert gate.assignment_store_bash_decision("echo x > out.txt", work, None) is None
+
+
+# --- a store is named by path, not by a word that contains its name ------------------------
+
+
+def _heredoc_program(mention: str) -> str:
+    """A program whose write target the gate cannot determine, with ``mention`` in its text."""
+    return (
+        "python3 - <<'PY'\n"
+        "from pathlib import Path\n"
+        f"# {mention}\n"
+        f"print('{mention}')\n"
+        "p = Path('ops') / 'x.py'\n"
+        "p.write_text(p.read_text())\n"
+        "PY"
+    )
+
+
+@pytest.mark.parametrize("role", ROLES)
+@pytest.mark.parametrize(
+    "mention",
+    [
+        "reads assignments.json and reports it",
+        "the assignments table and the hold-cache-ttl setting",
+        "new_assignments = load(assignments_file)",
+    ],
+)
+def test_a_program_that_only_mentions_a_store_name_in_prose_is_allowed(
+    home: Path, work: Path, role: str | None, mention: str
+) -> None:
+    command = _heredoc_program(mention)
+    assert gate.assignment_store_bash_decision(command, work, role, env={}) is None, mention
+    ruling = _eval("Bash", {"command": command}, work, role)
+    assert "protected CTO store" not in ruling.reason, ruling.reason
+
+
+@pytest.mark.parametrize("role", ROLES)
+@pytest.mark.parametrize(
+    "mention",
+    [
+        "~/.l9/cto/assignments/x.json",
+        "$HOME/.l9/cto",
+        "${HOME}/.l9/cto/hold-cache",
+        "the .l9/cto tree",
+        "some/assignments/x.json",
+        "$UNSET_DIR/assignments",
+        "hold-cache/state.json",
+        "$UNSET_DIR/hold-cache/",
+    ],
+)
+def test_an_undeterminable_program_that_names_a_store_path_is_still_refused(
+    home: Path, work: Path, role: str | None, mention: str
+) -> None:
+    decision = gate.assignment_store_bash_decision(_heredoc_program(mention), work, role, env={})
+    assert decision is not None and not decision.allow, mention
+
+
+def test_an_undeterminable_program_naming_a_store_root_is_still_refused(
+    home: Path, work: Path
+) -> None:
+    for root in gate.assignment_store_roots({}):
+        decision = gate.assignment_store_bash_decision(
+            _heredoc_program(str(root)), work, None, env={}
+        )
+        assert decision is not None and not decision.allow, root
+
+
+def test_a_configured_store_named_only_by_its_own_path_is_still_refused(
+    home: Path, work: Path, tmp_path: Path
+) -> None:
+    custom = tmp_path / "elsewhere" / "records"
+    custom.mkdir(parents=True)
+    env = {gate.ASSIGNMENT_STORE_ENV: str(custom)}
+    decision = gate.assignment_store_bash_decision(
+        _heredoc_program(str(custom)), work, None, env=env
+    )
+    assert decision is not None and not decision.allow
+
+
+def test_an_unresolvable_path_is_judged_on_whole_components(
+    home: Path, work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    named = work / "assignments.json"
+    inside = work / "assignments" / "x.json"
+
+    def refuse(self: Path, *args: object, **kwargs: object) -> Path:
+        raise OSError("unresolvable")
+
+    monkeypatch.setattr(Path, "resolve", refuse)
+    assert gate.assignment_store_decision(named, "Write", None, env={}) is None
+    refused = gate.assignment_store_decision(inside, "Write", None, env={})
+    assert refused is not None and not refused.allow

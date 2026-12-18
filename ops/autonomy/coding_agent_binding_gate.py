@@ -6036,7 +6036,7 @@ def assignment_store_decision(
     try:
         resolved = normal.resolve()
     except (OSError, RuntimeError):
-        if any(part in normal.as_posix() for part in ("assignments", "hold-cache")) or any(
+        if any(part in _STORE_DIR_NAMES for part in normal.parts) or any(
             str(root) in normal.as_posix() for root in roots
         ):
             return denial
@@ -6044,7 +6044,26 @@ def assignment_store_decision(
     return denial if _within(resolved, roots) else None
 
 
+#: The store directories' own names. They name a store only as a path component.
+_STORE_DIR_NAMES = ("assignments", "hold-cache")
+#: A path mention of a protected store: ``.l9/cto`` as a whole path component (which covers
+#: ``~/.l9/cto``, ``$HOME/.l9/cto`` and ``${HOME}/.l9/cto``), or ``assignments`` /
+#: ``hold-cache`` as a path component, that is a whole name with a ``/`` on at least one
+#: side. ``assignments.json`` in prose or in a string literal is a file name, not the store.
+_STORE_PATH_MENTION = re.compile(
+    r"(?<![\w.-])\.l9/cto(?![\w.-])"
+    r"|/(?:assignments|hold-cache)(?![\w.-])"
+    r"|(?<![\w.-])(?:assignments|hold-cache)/"
+)
+
+
 def _names_store(command: str, env: dict[str, str] | None = None) -> bool:
+    """Whether ``command`` mentions a protected store by path.
+
+    A mention is one of the strings assignment_store_roots() returns, a configured store
+    directory as written, or a match of _STORE_PATH_MENTION. A bare word that merely
+    contains a store directory's name does not count.
+    """
     env = os.environ if env is None else env
     configured = [
         value
@@ -6054,9 +6073,8 @@ def _names_store(command: str, env: dict[str, str] | None = None) -> bool:
         if value
     ]
     return (
-        "assignments" in command
-        or "hold-cache" in command
-        or ".l9/cto" in command
+        _STORE_PATH_MENTION.search(command) is not None
+        or any(str(root) in command for root in assignment_store_roots(env))
         or any(value in command for value in configured)
     )
 
