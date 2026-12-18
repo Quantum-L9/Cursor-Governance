@@ -72,3 +72,44 @@ def test_argument_position_substitutions_and_static_command_words_stay_allowed(
 
 def test_a_substitution_body_in_an_argument_is_still_read() -> None:
     assert gate.command_runs_unscoped_pytest("echo $(make test)")
+
+
+# --- a plain `$NAME` command word the command itself assigned (unbraced marker) -------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'P=/a/py; B=/a/s.py; "$P" "$B" --repo x',
+        "P=/a/py; B=/a/s.py; $P $B --repo x",
+        'P=$(command -v python3); B=/a/s.py; "$P" "$B" --repo x',
+        "P=$(command -v python3); B=/a/s.py; $P $B --repo x",
+        'P=/a/py; P=$OTHER; B=/a/s.py; "$P" "$B" --repo x',
+    ],
+)
+def test_a_plain_variable_command_word_the_command_assigned_stays_allowed(
+    command: str, tmp_path: Path
+) -> None:
+    """Clean or dirty, an unbraced `$P` is a plain variable: outside the ruled set, exactly
+    like a `$P` the command never assigned."""
+    assert not gate.command_runs_unscoped_pytest(command), command
+    assert not gate.command_is_remote_mutation(command), command
+    assert gate.evaluate("Bash", {"command": command}, root=tmp_path) is None, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "CMD=$(echo make); ${CMD} test",
+        'CMD=$(echo make); "${CMD}" test',
+        "CMD=make; CMD=$OTHER; ${CMD} test",
+        "CMD=$(echo make); $(echo $CMD) test",
+        "CMD=$(echo make); `echo $CMD` test",
+    ],
+)
+def test_a_braced_or_substituted_command_word_the_command_assigned_fails_closed(
+    command: str, tmp_path: Path
+) -> None:
+    assert gate.command_runs_unscoped_pytest(command), command
+    reason = gate.evaluate("Bash", {"command": command}, root=tmp_path)
+    assert reason and reason.startswith("GATE_WRAPPER_UNPARSEABLE"), reason

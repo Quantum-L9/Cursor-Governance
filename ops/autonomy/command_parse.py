@@ -2039,10 +2039,14 @@ class _SegmentRewriter:
         if not (chained or self.state.tracked(name)):
             self.out.append(text[index : match.end()])
             return match.end()
-        self.out.append("${" + UNRESOLVED_VARIABLE_PREFIX + name)
         if braced:
+            self.out.append("${" + UNRESOLVED_VARIABLE_PREFIX + name)
             return match.end()
-        self.out.append("}")
+        # An unbraced use keeps its unbraced form. Renaming `$P` to a braced marker made a
+        # plain variable in the command position read as a word assembled at run time
+        # (`_built_at_run_time` rules `${…}`, not `$NAME`). The name ends where the
+        # original did, so the text after it is never drawn into the marker.
+        self.out.append("$" + UNRESOLVED_VARIABLE_PREFIX + name)
         return match.end()
 
     def _close_word(self) -> None:

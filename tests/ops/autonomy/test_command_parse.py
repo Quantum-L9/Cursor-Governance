@@ -268,12 +268,34 @@ def test_non_literal_or_uncertain_assignment_is_never_resolved(command: str) -> 
     assert UNRESOLVED_VARIABLE_PREFIX + "S" in tail, resolved
 
 
+_RENAMED = UNRESOLVED_VARIABLE_PREFIX + "S"
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("S=$(cmd); rm -rf $S/x", "S=$(cmd); rm -rf $" + _RENAMED + "/x"),
+        ('S=$(cmd); "$S" x.py', 'S=$(cmd); "$' + _RENAMED + '" x.py'),
+        ("S=$(cmd); echo $S.y $Sx", "S=$(cmd); echo $" + _RENAMED + ".y $Sx"),
+        ("S=$(cmd); rm -rf ${S}/x", "S=$(cmd); rm -rf " + _GONE + "/x"),
+        ('S=$(cmd); "${S}" x.py', 'S=$(cmd); "' + _GONE + '" x.py'),
+        ("S=$(cmd); echo ${S:-d}", "S=$(cmd); echo ${" + _RENAMED + ":-d}"),
+    ],
+)
+def test_an_unresolved_use_is_renamed_in_the_form_it_was_written(
+    command: str, expected: str
+) -> None:
+    """`$S` stays unbraced and `${S}` stays braced: a plain variable is not turned into
+    the `${…}` form that reads as a word assembled at run time."""
+    assert resolve_literal_variables(command) == expected
+
+
 def test_prefix_assignment_does_not_reach_the_commands_own_arguments() -> None:
     """bash expands `rm`'s words before `A=/x` applies: `$A` is the old value."""
     assert resolve_literal_variables("A=/x rm -rf $A/y") == "A=/x rm -rf $A/y"
     assert resolve_literal_variables("A=/x make pr WS=$A") == "A=/x make pr WS=$A"
     assert resolve_literal_variables("A=/x rm -rf $A/y; rm -rf $A/z").endswith(
-        "rm -rf " + "${" + UNRESOLVED_VARIABLE_PREFIX + "A}/z"
+        "rm -rf " + "$" + UNRESOLVED_VARIABLE_PREFIX + "A/z"
     )
 
 
@@ -300,6 +322,9 @@ def test_unprovable_structure_leaves_the_command_unchanged(command: str) -> None
 
 def test_shell_managed_names_are_never_literal() -> None:
     assert resolve_literal_variables("PWD=/x; rm -rf $PWD/y").endswith(
+        "$" + UNRESOLVED_VARIABLE_PREFIX + "PWD/y"
+    )
+    assert resolve_literal_variables("PWD=/x; rm -rf ${PWD}/y").endswith(
         "${" + UNRESOLVED_VARIABLE_PREFIX + "PWD}/y"
     )
     command = 'cd "/c" && make -C "/m" pr WS="$PWD"'
