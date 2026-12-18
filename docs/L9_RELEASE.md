@@ -58,3 +58,31 @@ Publication is Core's release runner, under the authority Core configures for it
 run; it does not grant or carry any publication authority itself. A repository
 releases only once it carries a `.l9/release.json` that conforms to Core's
 `l9.release/v1` (`tools/l9_release/release.schema.json` in Core).
+
+## Release on merge (MC-A544)
+
+`ops/autonomy/stack_safe_merge.py --run` dispatches the release of the
+repository it just merged, through the same `dispatch` as `DISPATCH=1`
+(`ops/autonomy/merge_release_dispatch.py`). After the merge is read back from
+GitHub, it runs Core's `plan` (the pinned engine above) on the merge commit
+and dispatches that one repository only when the plan says it is declared
+(`.l9/release.json`) and the merge commit is an untagged version bump
+(`create_tag` true). An undeclared repository, an already-tagged head, a version
+that is not ahead of the latest release, or a plan that fails is not
+dispatched. No other repository is planned or dispatched, no credential is
+added beyond the caller's own `gh`, and nothing is scheduled.
+
+A dispatch never fails or reverts the merge. Every outcome is one stderr line,
+`RELEASE-DISPATCH slug=<owner/name> head=<merge commit> result=<dispatched|skipped|failed> run=<url>|reason=<why>`,
+and the same record (`release_dispatch`) is part of the MERGED receipt.
+
+**Gap: merges this tool does not make are not seen.** A merge through the
+GitHub UI, through `stack_safe_merge.py --queue` (every repository in
+`ops/config/merge-queue.json`, Cursor-Governance and `.github` among them), or
+through GitHub auto-merge is not planned or dispatched. That includes the
+binding engine's auto-merged proposals (MC-A543, Core `tools/l9_bindings`
+`_auto_merge`, which enables GitHub's own auto-merge). Those are Gate core
+bumps: they move Core pins in a workflow, not a version, so they are never
+release preparation and a missed dispatch there loses nothing. Recovery for any
+missed release-prep merge is `l9 release DISPATCH=1` from a checkout of that
+repository.

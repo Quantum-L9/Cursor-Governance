@@ -2,8 +2,10 @@
 
 The admitted set holds the exact receipt bytes emitted for operator_doctrine.
 This module does not parse that receipt, select a source, or project a view.
-Coding Agent confidentiality stays BLOCKED_PRIVACY. Meta Planner stays
-BLOCKED_NO_CONSUMER.
+Coding Agent confidentiality stays BLOCKED_PRIVACY. Meta Planner is
+BLOCKED_NO_CONSUMER until meta-planner mode exists, then
+BLOCKED_VIEW_NOT_BOUND until a producer can prove its role view; it is never
+ACTIVE here.
 """
 
 from __future__ import annotations
@@ -17,13 +19,18 @@ FORGED_VIEW = "FORGED_VIEW"
 ADMITTED = "ADMITTED"
 BLOCKED_PRIVACY = "BLOCKED_PRIVACY"
 BLOCKED_NO_CONSUMER = "BLOCKED_NO_CONSUMER"
+BLOCKED_VIEW_NOT_BOUND = "BLOCKED_VIEW_NOT_BOUND"
 
-_RECEIPT_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "governance"
-    / "operator-alignment"
-    / "operator-doctrine.receipt.json"
+_REPO = Path(__file__).resolve().parents[2]
+# The meta-planner consumer entrypoint: its command, its control script and its contract
+# directory. Presence is checked, nothing is read: this module parses no source.
+_META_PLANNER_ENTRYPOINT = (
+    Path("commands/meta-planner.md"),
+    Path("ops/autonomy/meta_planner_mode.py"),
+    Path("governance/meta-planner-mode"),
 )
+
+_RECEIPT_PATH = _REPO / "governance" / "operator-alignment" / "operator-doctrine.receipt.json"
 
 # Exact producer bytes. The module does not parse them.
 ADMITTED_PRODUCER_RECEIPTS: frozenset[bytes] = frozenset({_RECEIPT_PATH.read_bytes()})
@@ -102,13 +109,19 @@ def coding_agent_confidentiality(github_root: Path, *, claimed: str | None = Non
     return BLOCKED_PRIVACY
 
 
-def meta_planner_status(*, consumer_path: Path | None = None) -> str:
-    """Complete Meta Planner result: no admissible consumer exists.
+def meta_planner_status(*, consumer_path: Path | None = None, repo_root: Path | None = None) -> str:
+    """Complete Meta Planner result; never admitted, never ACTIVE.
 
-    A file on disk, including a view stub, is not a consumer. The producer
-    contract is not frozen, so nothing in this lane is admissible.
+    The consumer entrypoint is meta-planner mode: its command, its control
+    script and its contract directory, all present in ``repo_root``. With all
+    three present the consumer exists but its operator view is not bound,
+    because no producer can yet prove a role view (Operator Alignment v2 is a
+    candidate): BLOCKED_VIEW_NOT_BOUND. Otherwise: BLOCKED_NO_CONSUMER.
+
+    Any other file on disk, including a view stub at ``consumer_path``, is
+    not a consumer and changes nothing.
     """
-    # A present file, including a view stub, is still not an admissible consumer.
-    if consumer_path is not None and consumer_path.is_file():
-        return BLOCKED_NO_CONSUMER
-    return BLOCKED_NO_CONSUMER
+    del consumer_path  # a view stub is never a consumer
+    root = repo_root if repo_root is not None else _REPO
+    entrypoint = all((root / part).exists() for part in _META_PLANNER_ENTRYPOINT)
+    return BLOCKED_VIEW_NOT_BOUND if entrypoint else BLOCKED_NO_CONSUMER

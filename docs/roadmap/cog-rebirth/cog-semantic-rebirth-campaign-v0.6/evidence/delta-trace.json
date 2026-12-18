@@ -1,0 +1,705 @@
+{
+  "changed_or_new_scalar_pointers": [
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/identity/semantic_scope",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/purpose/statement",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/purpose/primary_responsibility",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/purpose/capability_refs/0",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/purpose/objectives/0",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/purpose/objectives/4",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/purpose/objectives/6",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/purpose/non_goals/13",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/purpose/non_goals/14",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/boundary/owns/0",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/boundary/owns/3",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/boundary/owns/4",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/boundary/owns/5",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/boundary/does_not_own/2",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/boundary/does_not_own/16",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/requirements/hard_constraints/8",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/requirements/hard_constraints/16",
+      "claim": "C29"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/requirements/hard_constraints/17",
+      "claim": "C30"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/requirements/hard_constraints/18",
+      "claim": "C29"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/requirements/hard_constraints/19",
+      "claim": "C30"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/requirements/hard_constraints/20",
+      "claim": "C31"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/capabilities/provides/0/capability_ref",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/capabilities/provides/0/contract_refs/0",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/consumption/invocation_contract_refs/0",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/consumption/consumer_requirements/0",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/consumption/consumer_requirements/1",
+      "claim": "C30"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/consumption/consumer_requirements/3",
+      "claim": "C30"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/contracts/public/0",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/interfaces/public_programmatic_surfaces/0/id",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/interfaces/public_programmatic_surfaces/0/capability_ref",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/interfaces/public_programmatic_surfaces/0/contract_ref",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/ports/inbound/0/port_ref",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/ports/inbound/0/contract_refs/0",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/ports/inbound/0/capability_ref",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/provenance/source_refs/4",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/provenance/source_refs/5",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/provenance/source_refs/6",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/provenance/source_refs/7",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/provenance/current_revision",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/unknowns/material/0",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/unknowns/material/1",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/unknowns/material/2",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/product-topology.yaml",
+      "pointer": "/unknowns/non_material/3",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/repository-spec.yaml",
+      "pointer": "/product_binding/topology/revision_ref",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/repository-spec.yaml",
+      "pointer": "/product_binding/topology/digest",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/repository-spec.yaml",
+      "pointer": "/mission/summary",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/repository-spec.yaml",
+      "pointer": "/source_surfaces/authoritative/workflow/0/coordinate",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/repository-spec.yaml",
+      "pointer": "/capabilities/expected_product_capability_refs/0",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/repository-spec.yaml",
+      "pointer": "/validation/birth/acceptance/3",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/repository-spec.yaml",
+      "pointer": "/provenance/current_revision",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/repository-spec.yaml",
+      "pointer": "/unknowns/material/0",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/repository-spec.yaml",
+      "pointer": "/unknowns/material/1",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/repository-spec.yaml",
+      "pointer": "/unknowns/non_material/1",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/workflow/id",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/workflow/name",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/purpose/statement",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/purpose/primary_responsibility",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/principles/8",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/principles/13",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/principles/14",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/authority/caller/owns/0",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/authority/cog/may/4",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/authority/cog/may_not/11",
+      "claim": "C29"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/authority/cog/may_not/12",
+      "claim": "C29"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/inputs/required/reasoning_scope/required/1",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/inputs/required/reasoning_scope/required/5",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/inputs/required/reasoning_scope/required/7",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/inputs/required/reasoning_scope/rule",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/inputs/required/declarations/required/4",
+      "claim": "C29"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/inputs/required/declarations/rule",
+      "claim": "C29"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/inputs/optional/prior_demand/purpose",
+      "claim": "C30"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/inputs/optional/mission_objective/owner",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/inputs/optional/mission_objective/rule",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/preconditions/0",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/preconditions/3",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/context/required/declared_requirement_closure/meaning",
+      "claim": "C29"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/context/required/demand_identity/binds/0",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/context/required/demand_identity/binds/1",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/context/required/demand_identity/rule",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/context/forbidden/6",
+      "claim": "C29"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/context/forbidden/7",
+      "claim": "C29"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/capabilities/provided/0/id",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/capabilities/provided/0/semantic_scope",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/capabilities/provided/0/purpose",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/passes/0/consumes/0",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/passes/0/produces/0",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/passes/0/guarantees/1",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/passes/1/consumes/0",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/passes/1/guarantees/2",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/passes/3/consumes/0",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/passes/3/produces/0",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/transitions/rules/0",
+      "claim": "C30"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/transitions/rules/9",
+      "claim": "C30"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/recovery/rules/0",
+      "claim": "C30"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/recovery/rules/5",
+      "claim": "C30"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/outputs/derived_report/required/0",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/outputs/derived_report/required/8",
+      "claim": "C28"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/outputs/derived_report/required/15",
+      "claim": "C29"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/outputs/derived_report/contract_ref",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/acceptance/4",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/acceptance/5",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/acceptance/7",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/29/id",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/29/given",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/29/expect",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/30/id",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/30/given",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/30/expect",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/31/id",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/31/given",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/31/expect",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/32/id",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/32/given",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/32/expect",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/33/id",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/33/given",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/33/expect",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/34/id",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/34/given",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/34/expect",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/35/id",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/35/given",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/35/expect",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/36/id",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/36/given",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/36/expect",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/37/id",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/37/given",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/validation/witnesses/37/expect",
+      "claim": "C32"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/provenance/source_refs/9",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/provenance/source_refs/10",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/provenance/source_refs/11",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/provenance/source_refs/12",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/provenance/current_revision",
+      "claim": "C33"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/unknowns/material/0",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/unknowns/material/1",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/unknowns/material/2",
+      "claim": "C34"
+    },
+    {
+      "path": "semantic-source/workflow-spec.yaml",
+      "pointer": "/unknowns/non_material/1",
+      "claim": "C34"
+    }
+  ],
+  "predecessor_root_sha256": {
+    "product-topology.yaml": "03c13c0b325fa2e317839443ea877bb0bc17e2e595a910c35528f4acf0774306",
+    "repository-spec.yaml": "1628f46e12efc544b77ce79cd5766fdae9fec7b64b6462c28117110a139f36a3",
+    "workflow-spec.yaml": "96e6c09b564f0f7baea340f3b7128817d5749c0dff7336c3eaa0970c12859aaa"
+  },
+  "successor_root_sha256": {
+    "product-topology.yaml": "0cbba96481850748948bf5b1cc35b40cf6626edc150102e0fc2e33915f45b6dd",
+    "repository-spec.yaml": "54ac33ed784033447fcdbd3ced28941f3bf08fc9d4a29de5d947c0fa395daf71",
+    "workflow-spec.yaml": "9b013efd510055c119862e27a104e989769691c02beda5041ad54af0f042913d"
+  },
+  "status": "candidate; structural trace only"
+}

@@ -1,0 +1,17 @@
+schema: l9.campaign-handoff/local-v1
+campaign_id: L9-ORG-AUTHORITY-CLOSURE-2026-12-13-v1
+predecessor: L9-ORG-AUTHORITY-CUTOVER-2026-11-18-v1
+status: successor_prepared_admission_blocked
+execution_surface: Cursor-Governance
+created_at: '2026-12-13'
+objective: >-
+  Resume the November organization-authority cutover from current evidence.
+  Prepare owner admission, keep the unsigned release blocked, and close the
+  consumer projection gaps that do not require a signature.
+claims_predecessor_ran_to_closure: false
+admission: false
+release_status: BLOCKED
+owner_action: >-
+  Place the raw Ed25519 public key, sign source commit
+  ec3f5c6734530a3a90438a80827ebd8edd876734, and authorize payload digest
+  fdb3a6d45af46f237470671b57873557301f1261679d67c352cda5a81661b59c.

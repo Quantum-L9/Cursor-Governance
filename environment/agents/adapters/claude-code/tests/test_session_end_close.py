@@ -214,29 +214,43 @@ def _forbid_memory(monkeypatch: pytest.MonkeyPatch, hook: types.ModuleType) -> l
     return touched
 
 
-@pytest.mark.parametrize("value", [None, "", "0", "true", "yes", " 2 "])
-def test_session_end_writes_default_off_make_no_memory_call(
-    value: str | None, repo: Path, monkeypatch: pytest.MonkeyPatch, capsys
+@pytest.mark.parametrize("value", ["0", " 0 "])
+def test_session_end_explicit_zero_makes_no_memory_call(
+    value: str, repo: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
+    """CANONICAL_LAW MEMORY_ON_V1: only an explicit ``0`` turns the automatic close off."""
     hook = _load()
-    if value is None:
-        monkeypatch.delenv("L9_MEMORY_SESSION_END_WRITES", raising=False)
-    else:
-        monkeypatch.setenv("L9_MEMORY_SESSION_END_WRITES", value)
+    monkeypatch.setenv("L9_MEMORY_SESSION_END_WRITES", value)
     touched = _forbid_memory(monkeypatch, hook)
     statuses = hook.close({"session_id": "s", "cwd": str(repo)}, "s")
-    assert statuses == ["writes_off (L9_MEMORY_SESSION_END_WRITES unset)"]
+    assert statuses == ["writes_off (L9_MEMORY_SESSION_END_WRITES=0)"]
     assert touched == []
     err = capsys.readouterr().err
     assert "L9_MEMORY_SESSION_END_WRITES" in err
     assert len([line for line in err.splitlines() if "Memory close off" in line]) == 1
 
 
+@pytest.mark.parametrize("value", [None, "", "1", "true", "yes", " 2 "])
+def test_session_end_writes_default_on_reach_memory(
+    value: str | None, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unset, empty or any value but ``0`` is ON (M-DIR-CG-26, MEMORY_ON_V1 item 1)."""
+    hook = _load()
+    if value is None:
+        monkeypatch.delenv("L9_MEMORY_SESSION_END_WRITES", raising=False)
+    else:
+        monkeypatch.setenv("L9_MEMORY_SESSION_END_WRITES", value)
+    touched = _forbid_memory(monkeypatch, hook)
+    with pytest.raises(AssertionError, match="Memory touched"):
+        hook.close({"session_id": "s", "cwd": str(repo)}, "s")
+    assert touched == ["memory"]
+
+
 def test_session_end_off_still_preserves_and_leaves_the_relay_queue_untouched(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = _load()
-    monkeypatch.delenv("L9_MEMORY_SESSION_END_WRITES", raising=False)
+    monkeypatch.setenv("L9_MEMORY_SESSION_END_WRITES", "0")
     touched = _forbid_memory(monkeypatch, hook)
     relay = repo / ".l9" / "memory" / "relay"
     relay.mkdir(parents=True)
@@ -315,9 +329,9 @@ def _run_cursor_session_end(tmp_path: Path, switch: str | None) -> list[str]:
     return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
-@pytest.mark.parametrize("switch", [None, "", "0", "yes"])
-def test_cursor_session_end_default_off_invokes_no_memory_operation(
-    tmp_path: Path, switch: str | None
+@pytest.mark.parametrize("switch", ["0", " 0"])
+def test_cursor_session_end_explicit_zero_invokes_no_memory_operation(
+    tmp_path: Path, switch: str
 ) -> None:
     calls = _run_cursor_session_end(tmp_path, switch)
     operations = [line.split()[0] for line in calls]
@@ -329,8 +343,10 @@ def test_cursor_session_end_default_off_invokes_no_memory_operation(
     assert "--status skipped_disabled" in calls[0]
 
 
-def test_cursor_session_end_switch_on_closes_as_main_did(tmp_path: Path) -> None:
-    calls = _run_cursor_session_end(tmp_path, "1")
+@pytest.mark.parametrize("switch", [None, "", "1", "yes"])
+def test_cursor_session_end_default_on_closes(tmp_path: Path, switch: str | None) -> None:
+    """Cursor sessionEnd closes unless the switch is exactly ``0`` (MEMORY_ON_V1 item 1)."""
+    calls = _run_cursor_session_end(tmp_path, switch)
     operations = [line.split()[0] for line in calls]
     assert operations == ["close"]
     assert "--project-dir" in calls[0] and "--session-id conv-1" in calls[0]

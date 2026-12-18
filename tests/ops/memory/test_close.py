@@ -289,10 +289,86 @@ def test_rejected_continuation_still_closes_with_visible_status(
         "capsule_digest": report["continuation"]["capsule_digest"],
         "session_id": "sess",
         "task_signature": report["continuation"]["task_signature"],
+        "error": "admission rejected",
     }
     receipt = load_close_receipt(workspace, "sess")
     assert receipt["continuation_status"] == "rejected"
     assert receipt["continuation_reference"] is None
+    assert receipt["continuation_error"] == "admission rejected"
+
+
+# --- MC-A488: a refused close keeps memory's reason ---------------------------
+
+UNGRANTED = (
+    "namespace did not match any write grant "
+    "(auth_method=client_credentials, granted=@l9-repositories)"
+)
+
+
+def _ungranted_close() -> dict:
+    """The CloseReceipt memory 3.4.10 returns when the namespace is not granted:
+    status ``failed``, no ``reason`` field, the denial only in ``authorization``."""
+    payload = close_payload(status="failed", record_id=None)
+    payload["authorization"] = {"allowed": False, "reasons": [UNGRANTED]}
+    return payload
+
+
+def test_an_ungranted_close_persists_memorys_reason(workspace, scripted, fake_cli) -> None:
+    fake_cli.reply("close", 1, _ungranted_close())
+    report = _close(workspace)
+    assert report["status"] == STATUS_CLOSE_INCOMPLETE
+    assert report["close"]["error"] == f"authorization: {UNGRANTED}"
+    receipt = load_close_receipt(workspace, "sess")
+    assert receipt["failure_class"] == "REJECTED"
+    assert receipt["last_error_reason"] == f"authorization: {UNGRANTED}"
+    assert receipt["continuation_error"] is None
+
+
+def test_a_granted_close_persists_no_reason(workspace, scripted) -> None:
+    report = _close(workspace)
+    assert report["status"] == STATUS_CLOSED_CANONICALLY
+    receipt = load_close_receipt(workspace, "sess")
+    assert receipt["last_error_reason"] is None
+    assert receipt["continuation_error"] is None
+
+
+def test_repair_reports_and_persists_why_memory_refused(workspace, scripted, fake_cli) -> None:
+    fake_cli.reply(
+        "ingest-governed-candidate",
+        7,
+        candidate_payload(status="rejected", record_id=None, reason="write rejected"),
+    )
+    fake_cli.reply("close", 1, _ungranted_close())
+    report = pw.repair_close(
+        project_dir=workspace,
+        session_id="forced",
+        objective="o",
+        next_action="n",
+        agent_id="cursor",
+        client=scripted,
+    )
+    assert report["status"] == STATUS_CLOSE_INCOMPLETE
+    assert report["written"] is False
+    assert report["close"] == {"status": "REJECTED", "error": f"authorization: {UNGRANTED}"}
+    assert report["continuation"]["error"] == "write rejected"
+    receipt = load_close_receipt(workspace, "forced")
+    assert receipt["last_error_reason"] == f"authorization: {UNGRANTED}"
+    assert receipt["continuation_error"] == "write rejected"
+
+
+def test_a_granted_repair_carries_no_reason(workspace, scripted) -> None:
+    report = pw.repair_close(
+        project_dir=workspace,
+        session_id="forced",
+        objective="o",
+        next_action="n",
+        agent_id="cursor",
+        client=scripted,
+    )
+    assert report["status"] == STATUS_CLOSED_CANONICALLY
+    assert report["close"] == {"status": "OK", "error": None}
+    assert report["continuation"]["error"] is None
+    assert load_close_receipt(workspace, "forced")["last_error_reason"] is None
 
 
 def test_quarantined_continuation_is_visible(workspace, scripted, fake_cli) -> None:

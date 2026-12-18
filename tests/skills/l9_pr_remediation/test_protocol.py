@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -81,8 +80,8 @@ def test_plan_rejects_fix_without_cause_and_finding_board() -> None:
             }
         ],
         "clusters": [{"id": "ruff", "finding_ids": ["ci-1"], "files": ["x.py"], "action": "fix"}],
-        "verify": {"makefile_targets": ["precommit-repo"]},
-        "commit_policy": {"commits": 1, "publish": "git push", "no_verify": False},
+        "verify": {"makefile_targets": ["pr"]},
+        "commit_policy": {"commits": 1, "publish": "make pr", "no_verify": False},
     }
     errors = protocol.validate_plan(plan)
     assert any("board field" in item for item in errors)
@@ -106,8 +105,8 @@ def test_plan_requires_every_ingested_id() -> None:
             }
         ],
         "clusters": [],
-        "verify": {"makefile_targets": ["precommit-repo"]},
-        "commit_policy": {"commits": 1, "publish": "git push", "no_verify": False},
+        "verify": {"makefile_targets": ["pr"]},
+        "commit_policy": {"commits": 1, "publish": "make pr", "no_verify": False},
         "head_sha": sha,
     }
     errors = protocol.validate_plan(plan, [{"id": "ci-1"}, {"id": "cq-1"}])
@@ -161,8 +160,8 @@ def test_gate_b_requires_clean_worktree() -> None:
             }
         ],
         "clusters": [],
-        "verify": {"makefile_targets": ["precommit-repo"]},
-        "commit_policy": {"commits": 1, "publish": "git push", "no_verify": False},
+        "verify": {"makefile_targets": ["pr"]},
+        "commit_policy": {"commits": 1, "publish": "make pr", "no_verify": False},
     }
     dirty = protocol.validate_gate("B", {"execution_plan": {"cycle_scope": []}}, plan=plan)
     assert any("worktree_dirty" in item for item in dirty)
@@ -190,8 +189,8 @@ def test_leftover_needs_declaration() -> None:
             "board": "leftover",
             "board_reason": "human",
             "findings": [],
-            "verify": {"makefile_targets": ["precommit-repo"]},
-            "commit_policy": {"commits": 1, "publish": "git push", "no_verify": False},
+            "verify": {"makefile_targets": ["pr"]},
+            "commit_policy": {"commits": 1, "publish": "make pr", "no_verify": False},
         }
     )
     assert any("board_declaration" in item for item in errors)
@@ -214,37 +213,44 @@ def test_gate_a_rejects_ceremony_verbs() -> None:
 def test_gate_d_and_f() -> None:
     bound = {
         "candidate_sha": "a" * 40,
-        "local_verify_log": {
-            "iteration": 1,
-            "command": "PR_BASE=origin/main make precommit-repo",
-            "exit_code": 0,
-            "result": "Passed",
-            "executed": True,
-            "candidate_sha": "a" * 40,
-            "surface": "precommit-repo",
-        },
+        "gate_receipt": {"schema": "l9.pr_gate_receipt.v2", "head_sha": "a" * 40},
     }
     assert not protocol.validate_gate("D", bound)
-    assert protocol.validate_gate("D", {"local_verify_log": {"result": "Failed"}})
+    moved = {**bound, "candidate_sha": "b" * 40}
+    assert any("does not match" in item for item in protocol.validate_gate("D", moved))
     assert protocol.validate_gate(
         "F",
         {"reply_record": {"threads_total": 2, "threads_replied": 1, "threads_resolved": 2}},
     )
 
 
-def test_p08_declared_verify_without_execution_binding_is_rejected() -> None:
+def test_gate_d_refuses_a_self_reported_verify_log() -> None:
+    """A verify log the agent writes about itself is not the make pr gate receipt."""
     errors = protocol.validate_gate(
         "D",
         {
+            "candidate_sha": "a" * 40,
             "local_verify_log": {
-                "iteration": 1,
-                "command": "PR_BASE=origin/main make precommit-repo",
+                "command": "make precommit-repo",
                 "exit_code": 0,
                 "result": "Passed",
-            }
+                "executed": True,
+                "candidate_sha": "a" * 40,
+            },
         },
     )
-    assert any("execution binding" in item for item in errors)
+    assert any("gate receipt" in item for item in errors)
+
+
+def test_gate_a_rejects_precommit_repo_before_make_pr() -> None:
+    errors = protocol.validate_gate(
+        "A",
+        {
+            "gate_registry": protocol.discover_gate_registry(REPO),
+            "cached_verbs": "make precommit-repo",
+        },
+    )
+    assert any("precommit-repo" in item for item in errors)
 
 
 def test_p09_zero_review_threads_is_valid() -> None:
@@ -396,8 +402,8 @@ def test_validate_plan_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
                 "action": "drop import",
             }
         ],
-        "verify": {"makefile_targets": ["precommit-repo"], "cited_paths": ["src/a.py"]},
-        "commit_policy": {"commits": 1, "publish": "git push", "no_verify": False},
+        "verify": {"makefile_targets": ["pr"], "cited_paths": ["src/a.py"]},
+        "commit_policy": {"commits": 1, "publish": "make pr", "no_verify": False},
     }
     (tmp_path / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
     (tmp_path / "findings.json").write_text(
@@ -414,7 +420,7 @@ def test_gate_receipt_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             {
                 "gate_registry": {
                     "makefile": True,
-                    "public": {"verify": "make precommit-repo", "publish": "git push"},
+                    "public": {"verify": "make pr", "publish": "make pr"},
                     "leftover_workflow_run": [],
                 }
             }
@@ -682,8 +688,8 @@ def test_cycle_two_rejects_plan_time_ids() -> None:
             }
         ],
         "clusters": [{"id": "c", "finding_ids": ["ci-1"], "files": ["a.py"], "action": "drop"}],
-        "verify": {"makefile_targets": ["precommit-repo"]},
-        "commit_policy": {"commits": 1, "publish": "git push", "no_verify": False},
+        "verify": {"makefile_targets": ["pr"]},
+        "commit_policy": {"commits": 1, "publish": "make pr", "no_verify": False},
     }
     errors = protocol.validate_plan(plan, [{"id": "ci-1"}])
     assert any("cycle 2 rejected" in item for item in errors)
@@ -709,8 +715,8 @@ def _cycle_two_plan(finding_ids: list[str]) -> dict:
             for fid in finding_ids
         ],
         "clusters": [{"id": "c", "finding_ids": finding_ids, "files": ["a.py"], "action": "drop"}],
-        "verify": {"makefile_targets": ["precommit-repo"]},
-        "commit_policy": {"commits": 1, "publish": "git push", "no_verify": False},
+        "verify": {"makefile_targets": ["pr"]},
+        "commit_policy": {"commits": 1, "publish": "make pr", "no_verify": False},
     }
 
 
@@ -756,7 +762,7 @@ def test_p11_blind_duplicate_against_unchanged_evidence_is_rejected() -> None:
 
 @pytest.mark.parametrize("publish", list(protocol.PUBLISH_COMMANDS))
 def test_plan_accepts_both_sanctioned_publish_routes(publish: str) -> None:
-    """CANONICAL_LAW §6.2.10: in-scope fixes push; scope expansion opens a stacked PR."""
+    """CANONICAL_LAW §6.2.10: both routes are make pr; scope expansion stacks."""
     plan = _cycle_two_plan(["ci-2"])
     plan["cycle"] = 1
     plan["commit_policy"]["publish"] = publish
@@ -764,7 +770,7 @@ def test_plan_accepts_both_sanctioned_publish_routes(publish: str) -> None:
     assert not any("commit_policy.publish" in item for item in errors), errors
 
 
-@pytest.mark.parametrize("publish", ["make push", "gh pr create", "make pr", ""])
+@pytest.mark.parametrize("publish", ["make push", "gh pr create", "git push", ""])
 def test_plan_rejects_unsanctioned_publish_routes(publish: str) -> None:
     plan = _cycle_two_plan(["ci-2"])
     plan["cycle"] = 1
@@ -787,96 +793,84 @@ def test_registry_rejects_a_rewritten_scope_expansion_route() -> None:
     assert any("publish_scope_expansion" in item for item in errors), errors
 
 
-def test_gate_e_measures_git_log(tmp_path: Path) -> None:
-    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, check=True)
-    (tmp_path / "a.txt").write_text("one\n", encoding="utf-8")
-    subprocess.run(["git", "add", "a.txt"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-m", "base"], cwd=tmp_path, check=True)
-    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
-    (tmp_path / "a.txt").write_text("two\n", encoding="utf-8")
-    subprocess.run(["git", "add", "a.txt"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-m", "fix"], cwd=tmp_path, check=True)
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
-    ok = protocol.validate_gate(
-        "E",
-        {
-            "base_sha": base,
-            "workspace": str(tmp_path),
-            "push_record": {
-                "commit_sha": head,
-                "publish_count_this_cycle": 1,
-                "publish_command": "git push",
-                "base_sha": base,
-                "workspace": str(tmp_path),
-            },
-        },
-    )
-    assert ok == []
-    twice = protocol.validate_gate(
-        "E",
-        {
-            "base_sha": base,
-            "workspace": str(tmp_path),
-            "push_record": {
-                "commit_sha": head,
-                "publish_count_this_cycle": 1,
-                "publish_command": "git push",
-                "base_sha": base,
-                "workspace": str(tmp_path),
-            },
-        },
-    )
-    (tmp_path / "a.txt").write_text("three\n", encoding="utf-8")
-    subprocess.run(["git", "add", "a.txt"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-m", "second"], cwd=tmp_path, check=True)
-    two = protocol.validate_gate(
-        "E",
-        {
-            "base_sha": base,
-            "workspace": str(tmp_path),
-            "push_record": {
-                "commit_sha": subprocess.check_output(
-                    ["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True
-                ).strip(),
-                "publish_count_this_cycle": 1,
-                "publish_command": "git push",
-                "base_sha": base,
-                "workspace": str(tmp_path),
-            },
-        },
-    )
-    assert any("exactly one commit" in item for item in two)
-    assert twice == []
+REPO_SLUG = "o/n"
+CYCLE_SHA = "c" * 40
 
 
-def test_gate_e_git_log_timeout_fails_fast(monkeypatch, tmp_path: Path) -> None:
-    """A hung `git log` must fail Gate E with a timeout error, never stall."""
-    base = "a" * 40
-    calls: list[dict[str, object]] = []
+def _cycle_receipt(**over: object) -> dict:
+    doc = {
+        "schema": "l9.pr-remediation.cycle.v1",
+        "repo": REPO_SLUG,
+        "pr": 7,
+        "cycle": 1,
+        "branch": "feat",
+        "head_before": "b" * 40,
+        "commit_sha": CYCLE_SHA,
+        "fix_ids": ["f1"],
+        "paths": ["src/a.py"],
+        "publish": "make pr",
+    }
+    doc.update(over)
+    return doc
 
-    def hung_run(*args, **kwargs):  # noqa: ANN001, ANN002, ANN003
-        calls.append(dict(kwargs))
-        raise subprocess.TimeoutExpired(cmd=args[0], timeout=kwargs.get("timeout"))
 
-    monkeypatch.setattr(protocol.subprocess, "run", hung_run)
+def _commit(sha: str, message: str, parents: list[str]) -> dict:
+    """Shaped like a REST pulls/{n}/commits item."""
+    return {"sha": sha, "commit": {"message": message}, "parents": [{"sha": p} for p in parents]}
+
+
+def _trailer_commit() -> dict:
+    trailer = protocol.cycle_trailer(REPO_SLUG, 7, 1)
+    return _commit(CYCLE_SHA, f"fix(pr-remediation): f1\n\n{trailer}\n", ["9" * 40])
+
+
+def test_gate_e_passes_with_merge_and_regen_commits_around_the_one_trailer_commit() -> None:
+    commits = [
+        _commit("1" * 40, "feat: original work", ["0" * 40]),
+        _commit("2" * 40, "Merge branch 'main' into feat", ["1" * 40, "8" * 40]),
+        _commit("9" * 40, "chore: regenerate artifacts", ["2" * 40]),
+        _trailer_commit(),
+    ]
+    receipt = {"cycle_receipt": _cycle_receipt(), "live_head": CYCLE_SHA, "pr_commits": commits}
+    assert protocol.validate_gate("E", receipt) == []
+
+
+def test_gate_e_accepts_only_the_gate_writer_rewrite_on_top() -> None:
+    writer = _commit("d" * 40, protocol.GATE_WRITER_SUBJECT, [CYCLE_SHA])
+    receipt = {
+        "cycle_receipt": _cycle_receipt(),
+        "live_head": "d" * 40,
+        "pr_commits": [_trailer_commit(), writer],
+    }
+    assert protocol.validate_gate("E", receipt) == []
+    other = _commit("e" * 40, "fix: a second finding", [CYCLE_SHA])
+    receipt = {
+        "cycle_receipt": _cycle_receipt(),
+        "live_head": "e" * 40,
+        "pr_commits": [_trailer_commit(), other],
+    }
+    assert any("live head" in item for item in protocol.validate_gate("E", receipt))
+
+
+@pytest.mark.parametrize("copies", [0, 2])
+def test_gate_e_fails_with_zero_or_two_trailer_commits(copies: int) -> None:
+    trailer = protocol.cycle_trailer(REPO_SLUG, 7, 1)
+    commits = [_commit("1" * 40, "feat: original work", ["0" * 40])]
+    if copies == 2:
+        commits.append(_commit("a" * 40, f"fix: first\n\n{trailer}", ["1" * 40]))
+        commits.append(_commit(CYCLE_SHA, f"fix: second\n\n{trailer}", ["a" * 40]))
+    else:
+        commits.append(_commit(CYCLE_SHA, "fix: no trailer", ["1" * 40]))
+    receipt = {"cycle_receipt": _cycle_receipt(), "live_head": CYCLE_SHA, "pr_commits": commits}
+    assert any("exactly one commit" in item for item in protocol.validate_gate("E", receipt))
+
+
+def test_gate_e_refuses_a_missing_receipt_and_self_reported_counts() -> None:
     errors = protocol.validate_gate(
         "E",
-        {
-            "base_sha": base,
-            "workspace": str(tmp_path),
-            "push_record": {
-                "commit_sha": "b" * 40,
-                "publish_count_this_cycle": 1,
-                "publish_command": "git push",
-                "base_sha": base,
-                "workspace": str(tmp_path),
-            },
-        },
+        {"push_record": {"commit_sha": CYCLE_SHA, "publish_count_this_cycle": 1}},
     )
-    assert calls and calls[0].get("timeout") == protocol.GIT_TIMEOUT_S
-    assert any("timed out" in item for item in errors), errors
+    assert any("cycle receipt missing" in item for item in errors)
 
 
 def _audit_handoff(head: str) -> dict:

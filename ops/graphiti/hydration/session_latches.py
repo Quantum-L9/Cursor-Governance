@@ -27,7 +27,7 @@ STATUS_CLOSE_INCOMPLETE = "close_incomplete"
 #: stays a close gap on purpose — a human or a new key has to settle it.
 STATUS_CLOSE_CONFLICTED = "close_conflicted"
 #: The automatic close did not run because it is switched off on purpose
-#: (``L9_MEMORY_SESSION_END_WRITES`` is not ``1``, CANONICAL_LAW §8.18). Nothing failed
+#: (``L9_MEMORY_SESSION_END_WRITES=0``, CANONICAL_LAW MEMORY_ON_V1). Nothing failed
 #: and nothing is owed to repair: it is reported with its own status
 #: (``CLOSE_DISABLED``) at the next SessionStart, never as a CLOSE_GAP with a repair
 #: prompt.
@@ -96,6 +96,15 @@ CLOSE_REQUEST_FIELDS: dict[str, int] = {
     "close_summary": 2000,
     "close_capsule_digest": 200,
     "close_session_id": 200,
+}
+
+#: Why memory refused the close and the continuation, verbatim (MC-A488). A
+#: refused close used to persist only ``failure_class`` / ``last_error_code``
+#: (``REJECTED``), so a repeated /end-session rejection carried no cause at all.
+#: The server's refusal text is no memory content; it is bounded, not dropped.
+REFUSAL_REASON_FIELDS: dict[str, int] = {
+    "last_error_reason": 500,
+    "continuation_error": 500,
 }
 
 
@@ -487,7 +496,7 @@ def close_disabled_reason(project_dir: Path, current_session_id: str) -> str:
         return ""
     return (
         f"prior session {prior} close was switched off ({STATUS_CLOSE_DISABLED}: "
-        "L9_MEMORY_SESSION_END_WRITES is not 1, CANONICAL_LAW §8.18); nothing to repair"
+        "L9_MEMORY_SESSION_END_WRITES=0, CANONICAL_LAW MEMORY_ON_V1); nothing to repair"
     )
 
 
@@ -541,6 +550,9 @@ def write_receipt(project_dir: Path, session_id: str, payload: dict[str, Any]) -
         value = payload.get(key)
         safe[key] = None if value is None else str(value)[:200]
     for key, cap in CLOSE_REQUEST_FIELDS.items():
+        value = payload.get(key)
+        safe[key] = None if value is None else str(value)[:cap]
+    for key, cap in REFUSAL_REASON_FIELDS.items():
         value = payload.get(key)
         safe[key] = None if value is None else str(value)[:cap]
     _write_json(path_r, safe)

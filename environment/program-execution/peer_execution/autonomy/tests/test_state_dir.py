@@ -19,15 +19,20 @@ drift away from the other again without failing here.
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from autonomy.bootstrap import _state_root
-from autonomy.state_dir import expand_state_dir
+# unittest discovery (validate_autonomy.py) loads no pytest conftest: bind peer_execution here.
+_PROGRAM_EXECUTION = str(Path(__file__).resolve().parents[3])
+if _PROGRAM_EXECUTION not in sys.path:
+    sys.path.append(_PROGRAM_EXECUTION)
 
-from autonomy.cli import _root
+from peer_execution.autonomy.bootstrap import _state_root  # noqa: E402
+from peer_execution.autonomy.cli import _root  # noqa: E402
+from peer_execution.autonomy.state_dir import expand_state_dir  # noqa: E402
 
 SPELLINGS = ("~/.l9/autonomy", "$HOME/.l9/autonomy", "${HOME}/.l9/autonomy")
 

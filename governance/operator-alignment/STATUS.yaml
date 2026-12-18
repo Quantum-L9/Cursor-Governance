@@ -4,5 +4,5 @@ source_class: operator_doctrine
 authority_class: operator_scoped
 not_global_semantic_law: true
 coding_agent: BLOCKED_PRIVACY
-meta_planner: BLOCKED_NO_CONSUMER
+meta_planner: BLOCKED_VIEW_NOT_BOUND
 activation_defaults_unchanged: true

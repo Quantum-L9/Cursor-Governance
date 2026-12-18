@@ -1,0 +1,17 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "<scratch>/src/l9_semantic_compiler/__main__.py", line 3, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "<scratch>/src/l9_semantic_compiler/cli.py", line 1114, in main
+    lock = generate_product_lock(
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "<scratch>/src/l9_semantic_compiler/product/compiler.py", line 2202, in generate_product_lock
+    _normalized(workflow_path, "workflow_spec")
+  File "<scratch>/src/l9_semantic_compiler/product/compiler.py", line 1302, in _normalized
+    validate_seed(loaded.document)
+  File "<scratch>/src/l9_semantic_compiler/passes/validate.py", line 466, in validate_seed
+    ordinals = [p["ordinal"] for p in document["passes"]]
+                ~^^^^^^^^^^^
+KeyError: 'ordinal'
