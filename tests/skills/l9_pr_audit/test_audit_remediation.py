@@ -294,6 +294,17 @@ def test_d5_check_passes_a_valid_run_without_writing_it(run_dir: Path) -> None:
     assert not (run_dir / "audit.json").exists()
 
 
+def test_d5_check_ignores_the_test_tree_cache(run_dir: Path) -> None:
+    # run_tests.py checks trees out under work/trees/; a checked-out repository can hold
+    # dangling symlinks, which once made the check's copy of the run raise before any stage ran.
+    tree = run_dir / "work" / "trees" / "abc"
+    tree.mkdir(parents=True)
+    (tree / "dangling").symlink_to(tree / "missing-target")
+    done = finalized(run_dir, "--check")
+    assert done.returncode == 0, output(done)
+    assert "CHECK PASS" in done.stdout
+
+
 # ---- D9: run_audit.py verify produces the verification-run receipt (v2: blockers only)
 
 
@@ -459,14 +470,14 @@ def test_d10_a_moved_head_marks_the_pr_stale_and_blocks_the_receipt(run_dir: Pat
     assert unknown is not None and "#2 STALE" in unknown["description"]
 
 
-def test_prepare_next_steps_put_both_verify_steps_before_finalize() -> None:
+def test_prepare_next_steps_reproduce_per_lane_then_close_in_one_command() -> None:
     audit_run = pipeline.load_script("run_audit")
     text = audit_run.next_steps(Path("RUN"), "AUTH-X")
-    plan = text.index("run_audit.py verify --run-dir RUN --plan")
-    lane = text.index("RUN/lanes/verify-<verifier>.json")
-    receipt = text.index("run_audit.py verify --run-dir RUN --clone <clone>")
-    final = text.index("run_audit.py finalize --run-dir RUN")
-    assert plan < lane < receipt < final
+    lane = text.index("run_audit.py finalize --run-dir RUN --check --lane <lane>")
+    judgment = text.index("RUN/judgment.json")
+    close = text.index("run_audit.py close --run-dir RUN")
+    assert lane < judgment < close
+    assert "reproduction" in text and "verify-<verifier>" not in text
     assert "authority_id AUTH-X" in text and "MUTATION_GUARD" in text
 
 
@@ -954,3 +965,91 @@ def test_f9_a_direct_assembler_run_checks_the_receipt_digests(run_dir: Path) -> 
     assert done.returncode == 0, output(done)
     gap = receipt_unknown(json.loads((run_dir / "audit.json").read_text()))
     assert gap is not None and "changed after verify" in gap["description"]
+
+
+# ---- the scripted close: machine verdicts in place of a verifier lane, and `close`
+
+
+def machine_verdict(run_dir: Path, verdict: str = "REPRODUCED") -> None:
+    """Give F-2-1 a check and the verdict a per-lane hand-back check would have kept for it."""
+    repro = pipeline.load_script("reproduce_findings")
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    target = next(f for f in lane["findings"] if f["id"] == "F-2-1")
+    target["reproduction"] = {
+        "kind": "source",
+        "ref": "pr/2",
+        "path": "src/b.py",
+        "pattern": r"def b\(x\)",
+        "expect": "PRESENT",
+    }
+    path.write_text(json.dumps(lane))
+    frozen = json.loads((run_dir / "frozen-pr-set.json").read_text())
+    heads = {p["pr"]: p["head_sha"] for p in frozen["prs"]}
+    kept = run_dir / repro.MACHINE_DIR
+    kept.mkdir(parents=True, exist_ok=True)
+    (kept / "F-2-1.json").write_text(
+        json.dumps(
+            {
+                "schema": repro.SCHEMA,
+                "digest": repro.digest(target, heads),
+                "verification": {
+                    "finding_id": "F-2-1",
+                    "verdict": verdict,
+                    "evidence": [f"/def b\\(x\\)/ is PRESENT in src/b.py@{heads[2][:12]} (pr/2)"],
+                    "rationale": "The finding's own check, run by script on the frozen head.",
+                    "pr_heads": [{"pr": 2, "head_sha": heads[2]}],
+                },
+            }
+        )
+    )
+
+
+def test_verify_reads_machine_verdicts_with_no_verifier_lane(run_dir: Path) -> None:
+    (run_dir / "runs" / "verification" / "receipt.json").unlink()
+    (run_dir / "lanes" / "verify-checker.json").unlink()
+    machine_verdict(run_dir)
+    done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
+    assert done.returncode == 0, output(done)
+    assert "reproduce merge-blocking findings by script: REPRODUCED 1" in done.stdout
+    assert json.loads((run_dir / "lanes" / "verify-machine.json").read_text())["verifier_lane"] == (
+        "machine"
+    )
+    done = finalized(run_dir)
+    assert done.returncode == 0, output(done)[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    assert not any(u["unknown_id"] == "U-VERIFY-F-2-1" for u in audit["residual_unknowns"])
+    assert next(f for f in audit["findings"] if f["finding_id"] == "F-2-1")["merge_blocking"]
+
+
+def test_the_plan_assigns_a_checked_finding_to_the_machine(run_dir: Path) -> None:
+    machine_verdict(run_dir)
+    assert verify(run_dir, "--plan").returncode == 0
+    plan = json.loads((run_dir / "runs" / "verification" / "assignments.json").read_text())
+    assert [i["verifier_lane"] for i in plan["findings"] if i["finding_id"] == "F-2-1"] == [
+        "machine"
+    ]
+
+
+def test_close_is_verify_then_finalize(run_dir: Path, tmp_path: Path) -> None:
+    import shutil
+
+    (run_dir / "runs" / "verification" / "receipt.json").unlink()
+    (run_dir / "lanes" / "verify-checker.json").unlink()
+    machine_verdict(run_dir)
+    twin = tmp_path / "twin"
+    shutil.copytree(run_dir, twin)
+    done = run(
+        SCRIPTS / "run_audit.py", "close", "--run-dir", run_dir,
+        "--fresh-snapshots", run_dir / "snapshots", "--offline",
+    )  # fmt: skip
+    assert done.returncode == 0, output(done)[-3000:]
+    assert verify(twin, "--fresh-snapshots", twin / "snapshots", "--offline").returncode == 0
+    assert finalized(twin).returncode == 0
+
+    def verdicts(d: Path) -> list:
+        audit = json.loads((d / "audit.json").read_text())
+        return [audit["per_pr_verdicts"], [f["finding_id"] for f in audit["findings"]]]
+
+    assert verdicts(run_dir) == verdicts(twin)
+    assert (run_dir / "runs" / "verification" / "receipt.json").is_file()

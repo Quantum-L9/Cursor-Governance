@@ -22,6 +22,7 @@ PROBES = (
     "merged_tree",
     "ci_causality",
     "ingress_reachability",
+    "law_conformance",
 )
 
 # Changed-file classes under which a probe cannot apply (semantic-lane.md § The five probes).
@@ -33,6 +34,11 @@ NOT_APPLICABLE_CLASSES = {
     "ingress_reachability": frozenset({"DOCUMENTATION", "TEST", "WORKFLOW", "DEPENDENCY_MANIFEST"}),
 }
 
+
+# law_conformance has no class that rules it out: workflow and docs PRs change policy, so they
+# need it most. It is derived NOT_APPLICABLE only when the run has a law manifest
+# (law-seeds.json, from prepare --law-file) and the census seeded nothing for the PR; with no
+# manifest it stays the lane's, and an omitted one is NOT_DONE.
 
 # A class-based NOT_APPLICABLE the facts do not derive is the lane's judgment; its evidence
 # must at least be a sentence, not a bare "n/a" (dogfood finding F-2206-8).
@@ -53,7 +59,11 @@ def related_prs(pr: int, frozen: dict[str, Any]) -> list[int]:
 
 
 def derived_probes(
-    pr: int, frozen: dict[str, Any], snapshot: dict[str, Any], ledger: dict[str, Any]
+    pr: int,
+    frozen: dict[str, Any],
+    snapshot: dict[str, Any],
+    ledger: dict[str, Any],
+    law: dict[str, Any] | None = None,
 ) -> dict[str, str]:
     """probe -> why it is NOT_APPLICABLE, for the probes the facts rule out."""
     out: dict[str, str] = {}
@@ -69,6 +79,10 @@ def derived_probes(
                 out[probe] = "every changed file is " + " or ".join(
                     sorted(c.lower().replace("_", " ") for c in classes)
                 )
+    if law is not None and not (law["prs"].get(str(pr)) or {}).get("seeds"):
+        out["law_conformance"] = (
+            f"no normative line in the {len(law['law_files'])} law files names this diff"
+        )
     return {k: out[k] for k in PROBES if k in out}
 
 
@@ -78,6 +92,7 @@ def contradictions(
     frozen: dict[str, Any],
     snapshot: dict[str, Any],
     ledger: dict[str, Any] | None = None,
+    law: dict[str, Any] | None = None,
 ) -> list[str]:
     """A lane's NOT_APPLICABLE that the facts refute.
 
@@ -108,7 +123,13 @@ def contradictions(
             f"PR #{pr} ci_causality probe cannot be NOT_APPLICABLE: {len(failing)} checks fail "
             f"on the head and {len(seeds)} CI-causality rows were seeded"
         )
-    derived = derived_probes(pr, frozen, snapshot, ledger) if ledger is not None else {}
+    seeded = (law["prs"].get(str(pr)) or {}).get("seeds") if law is not None else None
+    if seeded and lane_na("law_conformance"):
+        errors.append(
+            f"PR #{pr} law_conformance probe cannot be NOT_APPLICABLE: the census seeded "
+            f"{len(seeded)} law lines for it; rule each in law_rulings"
+        )
+    derived = derived_probes(pr, frozen, snapshot, ledger, law) if ledger is not None else {}
     for probe in NOT_APPLICABLE_CLASSES:
         if lane_na(probe) and probe not in derived:
             reason = str((probes.get(probe) or {}).get("evidence") or "")
@@ -137,10 +158,15 @@ def complete(probes: dict[str, Any], derived: dict[str, str]) -> dict[str, Any]:
     return out
 
 
-def plan(frozen: dict[str, Any], snaps: dict[int, Any], ledgers: dict[int, Any]) -> dict[str, Any]:
+def plan(
+    frozen: dict[str, Any],
+    snaps: dict[int, Any],
+    ledgers: dict[int, Any],
+    law: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """derived-probes.json: per PR, the probes a lane may omit and why."""
     by_pr: dict[str, dict[str, str]] = defaultdict(dict)
     for p in frozen["prs"]:
         n = p["pr"]
-        by_pr[str(n)] = derived_probes(n, frozen, snaps[n], ledgers[n])
+        by_pr[str(n)] = derived_probes(n, frozen, snaps[n], ledgers[n], law)
     return {"schema": "l9.pr-audit.derived-probes/v1", "prs": dict(by_pr)}

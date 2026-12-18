@@ -37,6 +37,25 @@ MARKER = re.compile(
     r"<!-- l9-pr-audit:finding id=(?P<id>\S+) p=(?P<p>P\d) head=(?P<head>[0-9a-f]{7,40})"
     r" audit=(?P<audit>\S+)(?: recurrence=(?P<rec>\d+))? -->"
 )
+# The body format, owned here: ``render`` writes these, ``parse_finding_body`` reads them.
+HEADING = re.compile(
+    r"^### (?P<p>P\d) · (?P<id>\S+) · (?P<blocking>merge-blocking|non-blocking)[ \t]*$"
+)
+BLOCKING, NON_BLOCKING = "merge-blocking", "non-blocking"
+EXPECTED = "**Expected:**"
+OBSERVED = "**Observed:**"
+EVIDENCE = "**Evidence:**"
+FIX_WHEN = "**Fix when:**"
+PROVES = "**Proves the fix:**"
+PROVES_SEPARATOR = "; "
+# In the order ``render`` writes them. Evidence is a delimiter only: its links are not parsed.
+_SECTIONS = (
+    ("expected", EXPECTED),
+    ("observed", OBSERVED),
+    ("evidence", EVIDENCE),
+    ("fix_when", FIX_WHEN),
+    ("proves_the_fix", PROVES),
+)
 LOCATOR = re.compile(r"^(?P<path>[^:@\s]+?)(?::L?(?P<line>\d+)(?:-L?\d+)?)?(?:@\S+)?$")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,(?P<count>\d+))? @@")
 
@@ -139,9 +158,10 @@ def render(
     anchor: Anchor,
     recurrence: int = 0,
     previous: str | None = None,
+    verified: list[dict[str, Any]] | None = None,
 ) -> str:
     fid = finding["finding_id"]
-    blocking = "merge-blocking" if finding.get("merge_blocking") else "non-blocking"
+    blocking = BLOCKING if finding.get("merge_blocking") else NON_BLOCKING
     lines = [
         f"### {p} · {fid} · {blocking}",
         f"**{finding.get('impact') or finding.get('title') or fid}**  "
@@ -159,27 +179,38 @@ def render(
     if anchor.elsewhere:
         lines += [f"Location outside this diff: `{anchor.elsewhere}`", ""]
     lines += [
-        f"**Expected:** {finding.get('expected_behavior', '').strip()}",
+        f"{EXPECTED} {finding.get('expected_behavior', '').strip()}",
         "",
-        f"**Observed:** {finding.get('observed_behavior', '').strip()}",
+        f"{OBSERVED} {finding.get('observed_behavior', '').strip()}",
         "",
-        "**Evidence:**",
+        EVIDENCE,
     ]
     for e in evidence:
         fact = (e.get("fact_proven") or "").strip().replace("\n", " ")
         lines.append(f"- {_link(repo, head, e.get('locator'))}: {fact[:600]}")
+    if finding.get("merge_blocking") and verified is not None:
+        # One fixed line: whether an independent check reproduced this blocker, and which.
+        hit = next(
+            (v for v in verified if (v.get("fact_proven") or "").startswith("REPRODUCED")), None
+        )
+        lines += [
+            "",
+            f"**Independently reproduced:** {(hit.get('locator') or '').strip()[:400]}"
+            if hit
+            else "**Not independently reproduced.**",
+        ]
     validation = finding.get("closing_validation")
     if isinstance(validation, list):
-        checks = "; ".join(
+        checks = PROVES_SEPARATOR.join(
             str(v.get("command_or_check", v)) if isinstance(v, dict) else str(v) for v in validation
         )
     else:
         checks = str(validation or "")
     lines += [
         "",
-        f"**Fix when:** {finding.get('behavioral_closure_condition', '').strip()}",
+        f"{FIX_WHEN} {finding.get('behavioral_closure_condition', '').strip()}",
         "",
-        f"**Proves the fix:** {checks.strip()}",
+        f"{PROVES} {checks.strip()}",
         "",
         f"<!-- l9-pr-audit:finding id={fid} p={p} head={head} audit={audit_id}"
         + (f" recurrence={recurrence}" if recurrence else "")
@@ -230,7 +261,20 @@ def plan(
                     "path": anchor.path,
                     "line": anchor.line,
                     "elsewhere": anchor.elsewhere,
-                    "body": render(f, p, repo, heads[n], audit["audit_id"], records, anchor),
+                    "body": render(
+                        f,
+                        p,
+                        repo,
+                        heads[n],
+                        audit["audit_id"],
+                        records,
+                        anchor,
+                        verified=[
+                            ev[i]
+                            for i in f.get("evidence_ids", [])
+                            if i in ev and i.startswith("E-VERIFY-")
+                        ],
+                    ),
                 }
             )
     return {
@@ -325,77 +369,146 @@ def _existing(threads: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     return found
 
 
+def parse_finding_body(body: str) -> dict[str, Any] | None:
+    """The finding a thread body carries, read back from what ``render`` wrote; else None.
+
+    A body without the marker is not an audit finding. ``id``, ``p``, ``head``, ``audit`` and
+    ``recurrence`` come from the marker (no ``recurrence=`` is 0, as ``render`` omits it then).
+    ``blocking`` comes from the heading and is None unless the heading is present and names the
+    marker's P and id. ``expected``, ``observed`` and ``fix_when`` are the text under their
+    labels, None when the label is missing or its text empty. ``proves_the_fix`` is the checks
+    split on ``; ``: None when the label is missing, an empty list when it names no check.
+    Nothing is guessed.
+    """
+    marker = MARKER.search(body)
+    if not marker:
+        return None
+    text = body[: marker.start()]
+    heading = HEADING.match(text.split("\n", 1)[0])
+    blocking: bool | None = None
+    if (
+        heading
+        and heading.group("id") == marker.group("id")
+        and heading.group("p") == marker.group("p")
+    ):
+        blocking = heading.group("blocking") == BLOCKING
+    found: list[tuple[str, int, int]] = []
+    cursor = 0
+    for key, label in _SECTIONS:
+        m = re.compile(rf"^{re.escape(label)}[ \t]?", re.MULTILINE).search(text, cursor)
+        if m:
+            found.append((key, m.start(), m.end()))
+            cursor = m.end()
+    values: dict[str, str] = {}
+    for i, (key, _, end) in enumerate(found):
+        stop = found[i + 1][1] if i + 1 < len(found) else len(text)
+        values[key] = text[end:stop].strip()
+    proves = values.get("proves_the_fix")
+    return {
+        "id": marker.group("id"),
+        "p": marker.group("p"),
+        "head": marker.group("head"),
+        "audit": marker.group("audit"),
+        "recurrence": int(marker.group("rec") or 0),
+        "blocking": blocking,
+        "expected": values.get("expected") or None,
+        "observed": values.get("observed") or None,
+        "fix_when": values.get("fix_when") or None,
+        "proves_the_fix": None
+        if proves is None
+        else [c.strip() for c in proves.split(PROVES_SEPARATOR) if c.strip()],
+    }
+
+
+POST_WORKERS = 8
+
+
 def post(doc: dict[str, Any], client: ThreadClient) -> dict[str, Any]:
-    """Write the plan. Returns the posted receipt; never raises for one finding's failure."""
-    repo = doc["repository"]
-    results: list[dict[str, Any]] = []
+    """Write the plan. Returns the posted receipt; never raises for one finding's failure.
+
+    PRs are posted concurrently, the threads of one PR in plan order; the receipt lists
+    results by PR number then plan order, the same whatever finished first.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
     by_pr: dict[int, list[dict[str, Any]]] = {}
     for t in doc["threads"]:
         by_pr.setdefault(t["pr"], []).append(t)
-    for pr, planned in sorted(by_pr.items()):
-        try:
-            live = client.live_head(repo, pr)
-            existing = _existing(client.threads(repo, pr))
-        except (RuntimeError, KeyError, ValueError) as exc:
-            results += [
-                {"finding_id": t["finding_id"], "pr": pr, "state": "ERROR", "detail": str(exc)}
-                for t in planned
-            ]
-            continue
-        for t in planned:
-            row = {"finding_id": t["finding_id"], "pr": pr, "p": t["p"]}
-            if live != t["head_sha"]:
-                results.append(
-                    {
-                        **row,
-                        "state": "NOT_POSTED",
-                        "detail": f"head moved: live {live[:12]}, audited {t['head_sha'][:12]}",
-                    }
-                )
-                continue
-            prior = existing.get(t["finding_id"], [])
-            open_ = [x for x in prior if not x["resolved"]]
-            if open_:
-                results.append(
-                    {**row, "state": "ALREADY_OPEN", "comment_id": open_[0]["comment_id"]}
-                )
-                continue
-            body = t["body"]
-            if prior:
-                rec = max(x["recurrence"] for x in prior) + 1
-                previous = prior[-1].get("url") or f"comment {prior[-1].get('comment_id')}"
-                body = body.replace(
-                    f"audit={doc['audit_id']} -->", f"audit={doc['audit_id']} recurrence={rec} -->"
-                )
-                head_line, rest = body.split("\n", 1)
-                body = (
-                    f"{head_line}\n_Recurrence {rec}: found again after {previous} was "
-                    f"resolved._\n{rest}"
-                )
-            payload: dict[str, Any] = {"body": body, "commit_id": t["head_sha"], "path": t["path"]}
-            if t["line"] is not None:
-                payload.update(line=t["line"], side="RIGHT")
-            else:
-                payload["subject_type"] = "file"
-            try:
-                made = client.post(repo, pr, payload)
-            except (RuntimeError, ValueError) as exc:
-                results.append({**row, "state": "ERROR", "detail": str(exc)})
-                continue
-            results.append(
-                {
-                    **row,
-                    "state": "RECURRENCE_POSTED" if prior else "POSTED",
-                    "comment_id": made.get("id"),
-                    "url": made.get("html_url"),
-                }
-            )
+    ordered = sorted(by_pr.items())
+    results: list[dict[str, Any]] = []
+    if ordered:
+        with ThreadPoolExecutor(max_workers=min(len(ordered), POST_WORKERS)) as pool:
+            for rows in pool.map(lambda item: _post_pr(doc, client, *item), ordered):
+                results += rows
     return {
         "schema": POSTED_SCHEMA,
-        "repository": repo,
+        "repository": doc["repository"],
         "audit_id": doc["audit_id"],
         "results": results,
     }
+
+
+def _post_pr(
+    doc: dict[str, Any], client: ThreadClient, pr: int, planned: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Post one PR's planned threads, in plan order; one result per thread."""
+    repo = doc["repository"]
+    results: list[dict[str, Any]] = []
+    try:
+        live = client.live_head(repo, pr)
+        existing = _existing(client.threads(repo, pr))
+    except (RuntimeError, KeyError, ValueError) as exc:
+        return [
+            {"finding_id": t["finding_id"], "pr": pr, "state": "ERROR", "detail": str(exc)}
+            for t in planned
+        ]
+    for t in planned:
+        row = {"finding_id": t["finding_id"], "pr": pr, "p": t["p"]}
+        if live != t["head_sha"]:
+            results.append(
+                {
+                    **row,
+                    "state": "NOT_POSTED",
+                    "detail": f"head moved: live {live[:12]}, audited {t['head_sha'][:12]}",
+                }
+            )
+            continue
+        prior = existing.get(t["finding_id"], [])
+        open_ = [x for x in prior if not x["resolved"]]
+        if open_:
+            results.append({**row, "state": "ALREADY_OPEN", "comment_id": open_[0]["comment_id"]})
+            continue
+        body = t["body"]
+        if prior:
+            rec = max(x["recurrence"] for x in prior) + 1
+            previous = prior[-1].get("url") or f"comment {prior[-1].get('comment_id')}"
+            body = body.replace(
+                f"audit={doc['audit_id']} -->", f"audit={doc['audit_id']} recurrence={rec} -->"
+            )
+            head_line, rest = body.split("\n", 1)
+            body = (
+                f"{head_line}\n_Recurrence {rec}: found again after {previous} was "
+                f"resolved._\n{rest}"
+            )
+        payload: dict[str, Any] = {"body": body, "commit_id": t["head_sha"], "path": t["path"]}
+        if t["line"] is not None:
+            payload.update(line=t["line"], side="RIGHT")
+        else:
+            payload["subject_type"] = "file"
+        try:
+            made = client.post(repo, pr, payload)
+        except (RuntimeError, ValueError) as exc:
+            results.append({**row, "state": "ERROR", "detail": str(exc)})
+            continue
+        results.append(
+            {
+                **row,
+                "state": "RECURRENCE_POSTED" if prior else "POSTED",
+                "comment_id": made.get("id"),
+                "url": made.get("html_url"),
+            }
+        )
+    return results
 
 
 def complete(receipt: dict[str, Any]) -> bool:

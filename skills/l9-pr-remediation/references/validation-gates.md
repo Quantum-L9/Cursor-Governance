@@ -6,8 +6,8 @@ role: validation_gates
 tags: [pr, validation, enforcement, checkpoints, artifacts, makefile]
 owner: igor_beylin
 status: active
-version: 4.0.0
-updated: 2026-09-07
+version: 4.1.0
+updated: 2026-12-18
 /L9_META -->
 
 # Validation Gates (Enforcement Layer)
@@ -19,9 +19,9 @@ Prevent protocol violations with lightweight **inline** proofs at each step (log
 ## Gate Architecture
 
 ```text
-P_cmd ──→ [GATE A] ──→ ingest/classify ──→ [GATE B] ──→ fix ──→ [GATE C]
-  ──→ make precommit-repo ──→ [GATE D] ──→ commit + make pr ──→ [GATE E]
-  ──→ replies ──→ [GATE F] ──→ next PR + MERGE_NOW (remediator polls)
+P_cmd ──→ [GATE A] ──→ ingest/classify ──→ [GATE B] ──→ fix ──→ publish_cycle.py [GATE C]
+  ──→ authorize-release ──→ make pr (gate = local verify) [GATE D] ──→ [GATE E]
+  ──→ reply_threads.py --push-receipt [GATE F] ──→ next PR + MERGE_NOW (remediator polls)
 ```
 
 Each gate requires a specific artifact. If the artifact is missing or invalid, the agent MUST NOT proceed.
@@ -37,20 +37,20 @@ Required artifact:
 gate_registry:
   makefile: true
   public:
-    verify: "make precommit-repo"
-    publish: "git push"
+    verify: "make pr"          # the gate make pr runs before it pushes
+    publish: "make pr"
     publish_scope_expansion: "PR_STACK=auto PR_REMEDIATE=0 make pr"
     improve: "make improve"   # optional
-  leftover_workflow_run: []   # only when makefile precommit-repo is absent
+  leftover_workflow_run: []   # only when no Makefile exists
 ```
 
 Validation:
-- [ ] `verify` is `make precommit-repo`; remediator `publish` is `git push` (in-scope) and `publish_scope_expansion` is `PR_STACK=auto PR_REMEDIATE=0 make pr`
-- [ ] In-place `git push` of a fix that touches a file outside the PR diff is forbidden (ADR-0052)
+- [ ] `verify` and `publish` are `make pr`; `publish_scope_expansion` is `PR_STACK=auto PR_REMEDIATE=0 make pr`
+- [ ] No raw `git push`: `make pr` admits an open-PR update only through the ADR-0052 footprint check
 - [ ] INTERNAL targets (`pr-preflight`, `precommit`, `pr-full`) are not the cached shipping verbs
-- [ ] Workflow `run:` leftover is empty when `precommit-repo` exists
+- [ ] Workflow `run:` leftover is empty when a Makefile exists
 
-**STOP if:** the agent cached ceremony `make pr` / `OPEN_PR=0 make pr` as this skill's verbs.
+**STOP if:** the agent cached `make precommit-repo` (a second run of the gate `make pr` already runs) or `OPEN_PR=0 make pr` as this skill's verbs.
 
 Repos with no Makefile and no workflows: read the head commit's check runs (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`); if none establish CI, record `Unknown`.
 
@@ -70,8 +70,8 @@ classified_findings:
 execution_plan:
   cycle_scope: ["{finding-id}", ...]
   estimated_files: ["{file_path}", ...]
-  local_verify_commands: ["PR_BASE=origin/main make precommit-repo"]
-  makefile_targets: ["precommit-repo"]
+  local_verify_commands: ["make pr"]   # its gate, run once at publish
+  makefile_targets: ["pr"]
   cited_paths: ["{file_path}", ...]
 ```
 
@@ -82,85 +82,54 @@ Validation:
 - [ ] If `total == 0` and CI is green: conversation-only path — skip to replies / MERGE_TRAIN, **do not** treat as “already merged”
 - [ ] `cycle_scope` is non-empty **or** all dispositions are reply/defer/note
 - [ ] `cited_paths` lists every finding path (verified even if the default toolchain excludes it)
-- [ ] `makefile_targets` is `precommit-repo` when a Makefile exists
+- [ ] `makefile_targets` is `pr` when a Makefile exists
 - [ ] No file edits have been made yet (`worktree_dirty: false` on the Gate B receipt; `gate_receipt.py` FAILs without it)
 
 **STOP if:** Plan is incomplete — do not patch.
 
-## Gate C: All Fixes Applied (Pre-Verify)
+## Gate C: All Fixes Applied, One Commit Made
 
-**After applying planned `disposition: fix` clusters**
+**`scripts/publish_cycle.py` is the gate.** It refuses, changing nothing, when a planned `fix` path has no change in the working tree, when a tracked path outside the plan's fix paths is dirty, when an unpublished commit already exists, or when this cycle's trailer is already on the PR. Otherwise it makes the one commit and writes `.l9/pr/cycle-{pr}.json`.
 
-Required artifact:
-```bash
-git diff --stat
-```
+- [ ] If `cycle_scope` is reply-only: no commit — skip to Gate F (replies claim no commit)
+- [ ] The commit holds exactly the plan's fix paths, with the generated message and `Remediation-Cycle:` trailer
 
-Validation:
-- [ ] If `cycle_scope` has `fix` items: `git diff --stat` is non-empty
-- [ ] If `cycle_scope` is reply-only: empty diff is OK — skip to Gate F
-- [ ] Number of files changed is reasonable (≤ `estimated_files` count + companions + hook autofix tolerance)
-- [ ] No unrelated files modified (compare against `estimated_files`)
-- [ ] ALL findings in `cycle_scope` have been addressed (internal tracking)
+**STOP if:** `publish_cycle.py` refused. Do the missing fix or defer it in the plan; never commit by hand.
 
-**STOP if:** Diff is empty **and** `fix` items remain.
+## Gate D: The `make pr` Gate Passed (CRITICAL GATE)
 
-## Gate D: Local Verify Passed (CRITICAL GATE)
+**After `authorize-release` and the receipt's `publish` command, run as two tool calls**
 
-**After `make precommit-repo`**
-
-Required artifact:
+Required artifact: the gate's own PASS receipt, never a log the agent writes.
 ```yaml
-local_verify_log:
-  iteration: {integer}  # which attempt (1-5)
-  timestamp: "{ISO}"
-  command: "PR_BASE=origin/main make precommit-repo"
-  exit_code: 0
-  cited_paths_checked: true
-  executed: true
-  candidate_sha: "{candidate head}"
-  surface: "precommit-repo"
-  result: Passed | Failed | Unknown
+candidate_sha: "{published head}"
+gate_receipt: {contents of .l9/pr/gate-receipt.json}   # schema l9.pr_gate_receipt.v2, head_sha
 ```
 
-Validation:
-- [ ] `result: Passed` before commit on a code-changing PR
-- [ ] `executed: true`, `candidate_sha` matches the candidate head, and `surface` names the applicable test surface
+Validation (`gate_receipt.py --gate D`):
+- [ ] `gate_receipt.schema` is `l9.pr_gate_receipt.v2` and its `head_sha` is the published head
+- [ ] No `make precommit-repo` before `make pr`, no `--no-verify`, no `pre-commit --all-files`
 - [ ] Remote CI is not recorded here (independent later)
-- [ ] `make precommit-repo` ran (hooks plus ruff). Did **not** run `OPEN_PR=0 make pr`
-- [ ] cited/planned paths were checked even if the default toolchain excludes them
-- [ ] `iteration <= 5`
-- [ ] Commit will not use `--no-verify`
-- [ ] Did **not** require `pre-commit --all-files` or replay every workflow `run:`
 
-**STOP if:** `result` is not `Passed` after iteration 5 → defer problematic findings, re-run verify on remaining.
-
-**This gate blocks commit and sanctioned publish.** Conversation-only PRs skip D when there is no diff.
+**STOP if:** the gate failed on a real finding → repair it in the working tree, `publish_cycle.py --amend` (the repair joins the same unpublished commit), then `authorize-release` and `make pr` again. Hook rewrites need nothing: the gate commits them itself. After 5 gate runs, defer the problematic findings.
 
 ## Gate E: Single Commit, Single Publish
 
-**After commit + scope-invariant publish**
+**After the push landed.** `reply_threads.py --push-receipt` runs this gate itself before posting.
 
 Required artifact:
 ```yaml
-push_record:
-  commit_sha: "{full_sha}"
-  commit_message: "fix(pr-remediation): resolve {count} findings"
-  files_in_commit: {integer}
-  publish_count_this_cycle: 1
-  publish_command: "git push"  # or "PR_STACK=auto PR_REMEDIATE=0 make pr" for scope expansion
-  branch: "{branch_name}"
-  published_at: "{ISO timestamp}"
+cycle_receipt: {contents of .l9/pr/cycle-{pr}.json}   # from publish_cycle.py
+live_head: "{the PR's head as GitHub serves it}"
+pr_commits: [...]                                   # GET repos/{o}/{r}/pulls/{n}/commits
 ```
 
-Validation:
-- [ ] `publish_count_this_cycle == 1`
-- [ ] `commit_sha` is a valid 40-char hex string
-- [ ] Commit message follows `fix(pr-remediation): resolve {count} findings` plus `Remediation-Cycle:` trailer
-- [ ] `git log --oneline HEAD~1..HEAD` returns exactly 1 line
-- [ ] Publish was `git push` with every touched file already in the PR diff, or a stacked remediation `PR_STACK=auto PR_REMEDIATE=0 make pr`
+Validation (`gate_receipt.py --gate E`; observational, reads only):
+- [ ] Exactly one commit on the PR carries `Remediation-Cycle: {repo}#{pr}/cycle-{n}`, and it is the receipt's `commit_sha`
+- [ ] The live head is that commit, or the one `make pr` writer-rewrite commit directly on it
+- [ ] Merge and regen commits elsewhere on the branch do not count against the cycle
 
-**STOP if:** Publish failed → check auth, remote, branch protection. Unfixable → issue handoff (SKILL.md law 18); continue independent PRs.
+**STOP if:** the head moved past the receipt (a second commit, or not pushed yet) → do not reply; re-plan that PR. Unfixable publish → issue handoff (SKILL.md law 18); continue independent PRs.
 
 ## Gate F: Review Replies Complete
 
@@ -195,12 +164,12 @@ Validation:
 ## Protocol Violation Detection
 
 If at ANY point the agent:
-- Publishes without Gate D `result: Passed` on a code-changing PR → **VIOLATION: publish-before-verify**
+- Commits or pushes by hand instead of `publish_cycle.py` + `make pr` → **VIOLATION: hand-publish**
 - Makes more than 1 publish per cycle → **VIOLATION: multi-push**
 - Commits per-finding or publishes to probe CI → **VIOLATION: not-one-and-done**
 - Edits before the plan gate → **VIOLATION: patch-before-plan**
-- Skips `make precommit-repo` or uses `--no-verify` → **VIOLATION: skipped-local-verify**
-- Uses `OPEN_PR=0 make pr` / `make pr` / `make precommit` / `--all-files` as the remediator gate → **VIOLATION: wrong-makefile-verb**
+- Uses `--no-verify`, or replies `fixed` without `--push-receipt` → **VIOLATION: skipped-verify**
+- Runs `make precommit-repo` before `make pr`, or `OPEN_PR=0 make pr` / `make precommit` / `--all-files` as the remediator gate → **VIOLATION: wrong-makefile-verb**
 - Merges from Diagnose or emits `gh pr merge` in Diagnose YNP → **VIOLATION: diagnose-merge**
 - Squash-merges a stack parent or `update-branch` after parent squash → **VIOLATION: stack-unsafe**
 - Leaves threads unresolved after Step 7.5 → **VIOLATION: silent-fix**
