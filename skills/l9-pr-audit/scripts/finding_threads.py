@@ -37,6 +37,25 @@ MARKER = re.compile(
     r"<!-- l9-pr-audit:finding id=(?P<id>\S+) p=(?P<p>P\d) head=(?P<head>[0-9a-f]{7,40})"
     r" audit=(?P<audit>\S+)(?: recurrence=(?P<rec>\d+))? -->"
 )
+# The body format, owned here: ``render`` writes these, ``parse_finding_body`` reads them.
+HEADING = re.compile(
+    r"^### (?P<p>P\d) · (?P<id>\S+) · (?P<blocking>merge-blocking|non-blocking)[ \t]*$"
+)
+BLOCKING, NON_BLOCKING = "merge-blocking", "non-blocking"
+EXPECTED = "**Expected:**"
+OBSERVED = "**Observed:**"
+EVIDENCE = "**Evidence:**"
+FIX_WHEN = "**Fix when:**"
+PROVES = "**Proves the fix:**"
+PROVES_SEPARATOR = "; "
+# In the order ``render`` writes them. Evidence is a delimiter only: its links are not parsed.
+_SECTIONS = (
+    ("expected", EXPECTED),
+    ("observed", OBSERVED),
+    ("evidence", EVIDENCE),
+    ("fix_when", FIX_WHEN),
+    ("proves_the_fix", PROVES),
+)
 LOCATOR = re.compile(r"^(?P<path>[^:@\s]+?)(?::L?(?P<line>\d+)(?:-L?\d+)?)?(?:@\S+)?$")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,(?P<count>\d+))? @@")
 
@@ -141,7 +160,7 @@ def render(
     previous: str | None = None,
 ) -> str:
     fid = finding["finding_id"]
-    blocking = "merge-blocking" if finding.get("merge_blocking") else "non-blocking"
+    blocking = BLOCKING if finding.get("merge_blocking") else NON_BLOCKING
     lines = [
         f"### {p} · {fid} · {blocking}",
         f"**{finding.get('impact') or finding.get('title') or fid}**  "
@@ -159,27 +178,27 @@ def render(
     if anchor.elsewhere:
         lines += [f"Location outside this diff: `{anchor.elsewhere}`", ""]
     lines += [
-        f"**Expected:** {finding.get('expected_behavior', '').strip()}",
+        f"{EXPECTED} {finding.get('expected_behavior', '').strip()}",
         "",
-        f"**Observed:** {finding.get('observed_behavior', '').strip()}",
+        f"{OBSERVED} {finding.get('observed_behavior', '').strip()}",
         "",
-        "**Evidence:**",
+        EVIDENCE,
     ]
     for e in evidence:
         fact = (e.get("fact_proven") or "").strip().replace("\n", " ")
         lines.append(f"- {_link(repo, head, e.get('locator'))}: {fact[:600]}")
     validation = finding.get("closing_validation")
     if isinstance(validation, list):
-        checks = "; ".join(
+        checks = PROVES_SEPARATOR.join(
             str(v.get("command_or_check", v)) if isinstance(v, dict) else str(v) for v in validation
         )
     else:
         checks = str(validation or "")
     lines += [
         "",
-        f"**Fix when:** {finding.get('behavioral_closure_condition', '').strip()}",
+        f"{FIX_WHEN} {finding.get('behavioral_closure_condition', '').strip()}",
         "",
-        f"**Proves the fix:** {checks.strip()}",
+        f"{PROVES} {checks.strip()}",
         "",
         f"<!-- l9-pr-audit:finding id={fid} p={p} head={head} audit={audit_id}"
         + (f" recurrence={recurrence}" if recurrence else "")
@@ -323,6 +342,57 @@ def _existing(threads: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
                     {**t, "recurrence": int(m.group("rec") or 0)}
                 )
     return found
+
+
+def parse_finding_body(body: str) -> dict[str, Any] | None:
+    """The finding a thread body carries, read back from what ``render`` wrote; else None.
+
+    A body without the marker is not an audit finding. ``id``, ``p``, ``head``, ``audit`` and
+    ``recurrence`` come from the marker (no ``recurrence=`` is 0, as ``render`` omits it then).
+    ``blocking`` comes from the heading and is None unless the heading is present and names the
+    marker's P and id. ``expected``, ``observed`` and ``fix_when`` are the text under their
+    labels, None when the label is missing or its text empty. ``proves_the_fix`` is the checks
+    split on ``; ``: None when the label is missing, an empty list when it names no check.
+    Nothing is guessed.
+    """
+    marker = MARKER.search(body)
+    if not marker:
+        return None
+    text = body[: marker.start()]
+    heading = HEADING.match(text.split("\n", 1)[0])
+    blocking: bool | None = None
+    if (
+        heading
+        and heading.group("id") == marker.group("id")
+        and heading.group("p") == marker.group("p")
+    ):
+        blocking = heading.group("blocking") == BLOCKING
+    found: list[tuple[str, int, int]] = []
+    cursor = 0
+    for key, label in _SECTIONS:
+        m = re.compile(rf"^{re.escape(label)}[ \t]?", re.MULTILINE).search(text, cursor)
+        if m:
+            found.append((key, m.start(), m.end()))
+            cursor = m.end()
+    values: dict[str, str] = {}
+    for i, (key, _, end) in enumerate(found):
+        stop = found[i + 1][1] if i + 1 < len(found) else len(text)
+        values[key] = text[end:stop].strip()
+    proves = values.get("proves_the_fix")
+    return {
+        "id": marker.group("id"),
+        "p": marker.group("p"),
+        "head": marker.group("head"),
+        "audit": marker.group("audit"),
+        "recurrence": int(marker.group("rec") or 0),
+        "blocking": blocking,
+        "expected": values.get("expected") or None,
+        "observed": values.get("observed") or None,
+        "fix_when": values.get("fix_when") or None,
+        "proves_the_fix": None
+        if proves is None
+        else [c.strip() for c in proves.split(PROVES_SEPARATOR) if c.strip()],
+    }
 
 
 def post(doc: dict[str, Any], client: ThreadClient) -> dict[str, Any]:
