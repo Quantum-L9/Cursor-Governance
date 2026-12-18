@@ -30,6 +30,17 @@ Owner queue. Nothing below is done.
 - Review `fix/ordinary-native-task-admission` (`443c7bf6`, `eba7aaad`) before publish. Ordinary Tasks with no campaign runtime are allowed. Campaign Tasks stay fail-closed. Not pushed.
 - Run the ChatGPT test runbooks on the Meta-Injector, Topology, and Graphiti-Memory repos.
 
+## Meta-Planner and Operator Alignment v2
+
+Roadmap: `docs/roadmap/planner/02-meta-planner-and-operator-alignment-v2.md`. Each PR merges only after the master-pool auditor's PASS at its head and the Founder's approval.
+
+- Audit and merge CG #2154 (strategic-metacognition@2 binding and bundle), then the stacked `/meta-planner` mode PR.
+- Prepare the Operator Alignment v2 formal admission candidate in `.github` (`docs/candidates/L9_Operator_Alignment_v2_Admission_v2.0.0/`); finalize its Cursor-Governance host SHA after the mode PR merges.
+- Founder: decide the v2 candidate's exact `subject_digest`; then a `.github` follow-up points `meta_planner` at `/meta-planner`.
+- Producer: extend `l9-semantic-compiler-engine` `passes/operator_source.py` for adopted Intent and role views, after MI Lane A clears that file.
+- One operator-view consumer for every strategic mode (`operator_alignment.py`, `projection_mode.py`); planner, architect and CTO declare the slot.
+- Qualify the Meta-Planner: one Planner → Meta-Planner → Planner loop with a measurably improved later decision.
+
 ## Still in the tree
 
 - [ ] Promote `ops/ui-operator/cartridges/vercel-project-settings-stub.yaml` to a filled v1 cartridge after approval.

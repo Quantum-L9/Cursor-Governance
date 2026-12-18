@@ -6,8 +6,8 @@ role: semgrep_signal
 tags: [semgrep, static-analysis, secrets, fail-closed, local-ce]
 owner: igor_beylin
 status: active
-version: 1.1.0
-updated: 2026-09-05
+version: 1.2.0
+updated: 2026-12-18
 /L9_META -->
 
 # Semgrep remediation (App findings + local CE)
@@ -146,8 +146,7 @@ bare `# nosemgrep`.
 
 ## Validate — local CE vs remote CI are different truths
 
-Remediator local verify **remains** `L9_REMEDIATOR=1 PR_BASE=origin/main make
-precommit-repo`. A Semgrep re-run is confirmation of this signal, not a second
+Remediator local verify **remains** the `make pr` gate, run once at publish. A Semgrep re-run is confirmation of this signal, not a second
 publish gate and not `make pr-security` as a shipping verb.
 
 - `skipped` / missing binary is not `PASS`.

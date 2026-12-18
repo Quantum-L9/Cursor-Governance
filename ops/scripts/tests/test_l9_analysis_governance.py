@@ -33,8 +33,13 @@ def core_analysis_callers(workflows: Path) -> list[str]:
 
 class L9AnalysisGovernanceTests(unittest.TestCase):
     def test_sdk_policy_names_are_bare_and_resolvable(self) -> None:
-        """Match Core's resolver contract for bundled SDK policy selection."""
+        """Projection contract: local classification file remains resolvable."""
         document = json.loads(QUALITY_THRESHOLDS.read_text(encoding="utf-8"))
+        self.assertTrue(document.get("projection"))
+        self.assertEqual(
+            document.get("source_path"),
+            ".github/actions/resolve-governance/defaults/quality-thresholds.yaml",
+        )
         profiles = document["profiles"]
         self.assertIsInstance(profiles, dict)
         self.assertTrue(profiles)
@@ -50,6 +55,8 @@ class L9AnalysisGovernanceTests(unittest.TestCase):
                     (GOVERNANCE_ROOT / policy).is_file(),
                     f"sdk policy for {profile_name} must exist under .github/governance",
                 )
+                classification = (GOVERNANCE_ROOT / policy).read_text(encoding="utf-8")
+                self.assertIn("does not define organization policy", classification)
 
     def test_no_repo_local_core_analysis_caller(self) -> None:
         """#732 option B: analysis runs only as the org-required central check.

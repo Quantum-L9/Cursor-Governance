@@ -831,7 +831,7 @@ def _judge_all(bundle: Path, disposition: str = "PASS") -> dict:
 
 def test_run_records_the_bind_step_as_pending_f_aud_dcb(bundle: Path) -> None:
     doc = _doc(bundle)
-    assert doc["schema"] == "l9.pr-audit.swarm-audit/v2"
+    assert doc["schema"] == "l9.pr-audit.swarm-audit/v3"
     assert doc["bind"]["canonical_authority"]["status"] == "PENDING"
     assert doc["bind"]["canonical_authority"]["coordinate"] == "F-AUD-DCB"
     assert doc["bind"]["commission"]["status"] == "NOT_EVALUATED"
@@ -1174,3 +1174,164 @@ def test_verify_rejects_independent_verifier_provenance_in_the_judgment(
     path.write_text(json.dumps(doc))
     errors = swarm.verify(out)
     assert any("independent-verifier" in e for e in errors), errors
+
+
+# --------------------------------------------------------------------- law_conformance
+
+LAW = (
+    "# Law\n\n- No job is skipped by `if:`; gate inside the\n  step instead.\n"
+    "- Keep `CHANGELOG.md` current; you must.\n"
+)
+WF_BASE = "jobs:\n  binding:\n    runs-on: x\n"
+WF_HEAD = "jobs:\n  binding:\n    if: github.event_name == 'push'\n    runs-on: x\n"
+
+
+def _law_run(tmp_path: Path, *extra: object, law: str | None = LAW) -> tuple[Path, dict]:
+    """A PR adding an `if:` skip, audited against a head whose AGENTS.md forbids it."""
+    files = {".github/workflows/ci.yml": WF_HEAD}
+    if law is not None:
+        files["AGENTS.md"] = law
+    head = _write_tree(tmp_path / "head", files)
+    snap = tmp_path / "pr.json"
+    snap.write_text(json.dumps(_snapshot([_file(".github/workflows/ci.yml", WF_BASE, WF_HEAD)])))
+    out = tmp_path / "out"
+    done = _run_cli("run", "--snapshot", snap, "--out", out, "--head-tree", head, *extra)
+    assert done.returncode == 0, done.stderr
+    return out, _doc(out)
+
+
+def test_law_rule_the_diff_breaks_is_owed_per_seed(tmp_path: Path) -> None:
+    out, doc = _law_run(tmp_path, "--law-file", "AGENTS.md")
+    probe = doc["probes"]["law_conformance"]
+    assert probe["status"] == "NOT_DONE" and probe["owner"] == "auditor"
+    [seed] = probe["law_seeds"]
+    assert seed["source"] == "AGENTS.md:3-4" and seed["matched_on"] == ["if:"]
+    assert f"law:{seed['seed_id']}" in doc["judgment"]["owed"]
+    assert "probe:law_conformance" not in doc["judgment"]["owed"]
+    assert doc["inputs"]["law"][0]["path"] == "inputs/law/AGENTS.md"
+    assert swarm.verify(out) == []
+
+
+def test_a_violated_law_seed_concludes_as_a_finding(tmp_path: Path) -> None:
+    out, doc = _law_run(tmp_path, "--law-file", "AGENTS.md")
+    seed = doc["probes"]["law_conformance"]["law_seeds"][0]
+    item = f"law:{seed['seed_id']}"
+    entries = [
+        _entry(
+            i,
+            "FINDING" if i == item else "PASS",
+            **(
+                {
+                    "evidence": [".github/workflows/ci.yml:3 against AGENTS.md:3-4"],
+                    "requirement": {"statement": seed["rule"], "authority": seed["source"]},
+                }
+                if i == item
+                else {}
+            ),
+        )
+        for i in doc["judgment"]["owed"]
+    ]
+    judged = tmp_path / "judged"
+    done = _conclude(out, judged, _judgment(doc, entries))
+    assert done.returncode == 0, done.stderr
+    concluded = _doc(judged)
+    assert item in concluded["judgment"]["findings"]
+    assert concluded["conclusion"]["outcome"] == "FINDINGS"
+    assert swarm.verify(judged) == []
+
+
+def test_an_undisposed_law_seed_keeps_the_audit_unresolved(tmp_path: Path) -> None:
+    out, doc = _law_run(tmp_path, "--law-file", "AGENTS.md")
+    item = f"law:{doc['probes']['law_conformance']['law_seeds'][0]['seed_id']}"
+    entries = [_entry(i, "PASS") for i in doc["judgment"]["owed"] if i != item]
+    judged = tmp_path / "judged"
+    assert _conclude(out, judged, _judgment(doc, entries)).returncode == 0
+    concluded = _doc(judged)
+    assert concluded["judgment"]["undispositioned"] == [item]
+    assert concluded["conclusion"]["outcome"] == "UNRESOLVED"
+
+
+def test_an_altered_bundled_law_file_fails_verify(tmp_path: Path) -> None:
+    out, _ = _law_run(tmp_path, "--law-file", "AGENTS.md")
+    (out / "inputs" / "law" / "AGENTS.md").write_text("# Law\n\nAnything goes.\n")
+    assert any("input law" in e for e in swarm.verify(out))
+
+
+def test_no_law_file_leaves_law_conformance_to_the_auditor(tmp_path: Path) -> None:
+    _, doc = _law_run(tmp_path)
+    assert doc["probes"]["law_conformance"]["status"] == "NOT_DONE"
+    assert doc["inputs"]["law"] is None
+    assert "probe:law_conformance" in doc["judgment"]["owed"]
+
+
+def test_law_that_names_nothing_in_the_diff_is_not_applicable(tmp_path: Path) -> None:
+    _, doc = _law_run(tmp_path, "--law-file", "AGENTS.md", law="# Law\n\nYou must log.\n")
+    assert doc["probes"]["law_conformance"]["status"] == "NOT_APPLICABLE"
+    assert not any(i.startswith(("law:", "probe:law")) for i in doc["judgment"]["owed"])
+
+
+def test_a_law_file_absent_at_the_head_is_unknown(tmp_path: Path) -> None:
+    _, doc = _law_run(tmp_path, "--law-file", "docs/LAW.md", law=None)
+    probe = doc["probes"]["law_conformance"]
+    assert probe["status"] == "UNKNOWN" and "docs/LAW.md" in probe["reason"]
+    assert doc["inputs"]["law"] == [{"source": "docs/LAW.md", "unreadable": True}]
+
+
+@pytest.mark.parametrize("bad", ["../AGENTS.md", "/etc/passwd"])
+def test_law_file_outside_the_head_tree_is_refused(tmp_path: Path, bad: str) -> None:
+    head = _write_tree(tmp_path / "head", {"AGENTS.md": LAW})
+    snap = tmp_path / "pr.json"
+    snap.write_text(json.dumps(_snapshot([_file("docs/a.md", "a\n", "b\n")])))
+    done = _run_cli(
+        "run", "--snapshot", snap, "--out", tmp_path / "o", "--head-tree", head, "--law-file", bad
+    )
+    assert done.returncode == 2 and "repository-relative" in done.stderr
+
+
+def test_law_file_needs_the_head_tree(tmp_path: Path) -> None:
+    snap = tmp_path / "pr.json"
+    snap.write_text(json.dumps(_snapshot([_file("docs/a.md", "a\n", "b\n")])))
+    done = _run_cli("run", "--snapshot", snap, "--out", tmp_path / "o", "--law-file", "AGENTS.md")
+    assert done.returncode == 2 and "--head-tree" in done.stderr
+
+
+def _as_v2(bundle: Path) -> None:
+    """Rewrite a v3 bundle into what the v2 swarm_audit.py wrote: no law probe, no law input."""
+
+    def mutate(doc: dict) -> None:
+        doc["schema"] = "l9.pr-audit.swarm-audit/v2"
+        doc["probes"].pop("law_conformance")
+        doc["inputs"].pop("law")
+        doc["auditor_judgment_required"] = [
+            n for n in doc["auditor_judgment_required"] if n != "law_conformance"
+        ]
+        owed = swarm.owed_items(
+            doc["probes"],
+            doc["composition"],
+            doc["mutation_probes"],
+            doc["mutation_candidates_unexecuted"],
+        )
+        doc["judgment"] = swarm.judge(owed, None, doc)
+        doc["conclusion"] = swarm.conclusion(doc["judgment"])
+        doc["evidence_binding"] = swarm.bind_evidence(bundle, doc)
+
+    _edit(bundle, mutate)
+
+
+def test_a_published_v2_bundle_still_verifies(bundle: Path) -> None:
+    """audit_verdict.py re-verifies bundles verdicts already cite; v3 must not void them."""
+    _as_v2(bundle)
+    assert swarm.verify(bundle) == []
+    assert "probe:law_conformance" not in _doc(bundle)["judgment"]["owed"]
+
+
+def test_a_v2_bundle_cannot_carry_a_law_probe(bundle: Path) -> None:
+    law = _doc(bundle)["probes"]["law_conformance"]
+    _as_v2(bundle)
+    _edit(bundle, lambda d: d["probes"].__setitem__("law_conformance", law))
+    assert any("predates law_conformance" in e for e in swarm.verify(bundle))
+
+
+def test_a_v3_bundle_without_the_law_probe_fails_its_schema(bundle: Path) -> None:
+    _edit(bundle, lambda d: d["probes"].pop("law_conformance"))
+    assert any("law_conformance" in e for e in swarm.verify(bundle))

@@ -10,9 +10,11 @@
 # The memory control plane Cursor depends on. The pin is the release identity:
 # the version, the peeled commit, and the wheel digest the cross-repo proof
 # reproduces. It is a contract binding, so Core's converge engine rewrites the
-# machine fields and stops — memory-cross-repo.yml is the merge gate, and the
-# prose in source.ref_note stays a human statement because it carries the
-# publish run id and the build recipe, which no release document can derive.
+# machine fields and stops — memory-cross-repo.yml is the merge gate. Since
+# l9-ci-core #668 (gap m) the engine also derives release_evidence (file names,
+# sdist digest, tag object, publish run, build) from the release under
+# `evidence`; the prose (description, source.ref_note, build_backend_note,
+# rebound_at) stays a human statement.
 #
 # MEM-FOLLOW-DEPLOYED (2026-12-11; operator: "that which is on c1 is that which
 # should be used (newest)"): the target is the release DEPLOYED on C1, read from
@@ -46,6 +48,14 @@ bindings:
       revision_note:
         path: release_evidence.memory_tag
         template: "{tag}"
+    evidence:
+      release_evidence.artifact: {source: file.name}
+      release_evidence.sdist: {source: file.name, match: "*.tar.gz"}
+      release_evidence.sdist_sha256: {source: file.digest, match: "*.tar.gz"}
+      release_evidence.memory_tag_object_sha: {source: tag.object}
+      release_evidence.publish_run: {source: run.id, workflow: .github/workflows/publish.yml}
+      release_evidence.build:
+        template: "SOURCE_DATE_EPOCH=1784592000 bash scripts/build_release_artifacts.sh <out-dir> at {commit} (python -m build, then tools/assurance/reproducible_artifacts.py canonicalize). [build-system] requires setuptools==84.2.1."
     lock: uv.lock
     package: l9-graphite-memory
     refresh: python3 ops/scripts/memory_pin_refresh.py --package {package} --version {version} --lock {lock}

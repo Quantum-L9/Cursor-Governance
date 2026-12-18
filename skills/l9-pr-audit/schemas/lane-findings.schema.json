@@ -43,6 +43,7 @@
             "TEST",
             "CI",
             "RUNTIME",
+            "MEASUREMENT",
             "CONFIGURATION",
             "CONTRACT",
             "REVIEW_THREAD",
@@ -66,10 +67,11 @@
               "behavior_mismatch",
               "finding_origin",
               "merge_blocking_basis",
+              "pre_existing_blocking_relevance",
               "closure_property"
             ]
           },
-          "description": "only the properties this record actually discriminates; default behavior_mismatch"
+          "description": "only the properties this record actually discriminates; default behavior_mismatch. pre_existing_blocking_relevance: this PR makes a PRE_EXISTING defect newly merge-relevant (it claims to close it, relies on it, or widens its reach)"
         },
         "fact": {
           "type": "string",
@@ -111,7 +113,11 @@
           "items": {
             "type": "integer",
             "minimum": 1
-          }
+          },
+          "description": "audited PRs (frozen set) the finding affects"
+        },
+        "external_prs": {
+          "$ref": "#/$defs/external_prs"
         },
         "title": {
           "type": "string",
@@ -211,8 +217,41 @@
         },
         "detection": {
           "$ref": "#/$defs/detection"
+        },
+        "reproduction": {
+          "$ref": "#/$defs/reproduction"
+        }
+      },
+      "if": {
+        "required": ["origin", "merge_blocking"],
+        "properties": {
+          "origin": { "const": "PRE_EXISTING" },
+          "merge_blocking": { "const": true }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "contains": {
+              "required": ["proves", "status"],
+              "properties": {
+                "status": { "const": "CONFIRMED" },
+                "proves": { "contains": { "const": "pre_existing_blocking_relevance" } }
+              }
+            }
+          }
         }
       }
+    },
+    "external_prs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "description": "open PRs outside the frozen set that this record is about (stack parents, stacked children, overlap partners); each must be bound in frozen-pr-set.json external_prs"
     },
     "probe": {
       "type": "object",
@@ -256,6 +295,59 @@
         }
       }
     },
+    "reproduction": {
+      "description": "A check a script can run with no judgment, attached to a merge-blocking finding. scripts/reproduce_findings.py runs it on the frozen heads and writes the independent verdict: REPRODUCED when the observed result is the expected one, NOT_REPRODUCED when it is not, INCONCLUSIVE when it cannot be decided. A merge-blocking finding without one stays blocking and unverified (U-VERIFY-<id>). Check what CI cannot see; a defect a failing check already shows needs no audit finding.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "ref", "argv", "expect_result"],
+          "properties": {
+            "kind": { "const": "command" },
+            "ref": { "$ref": "#/$defs/test_ref" },
+            "argv": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "env": { "type": "object", "additionalProperties": { "type": "string" } },
+            "expect_result": {
+              "enum": ["PASS", "FAIL"],
+              "description": "the run_tests.py result that shows the defect"
+            },
+            "expect_output": {
+              "type": "string",
+              "minLength": 1,
+              "description": "a regular expression the command's output must match"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "ref", "path", "pattern", "expect"],
+          "properties": {
+            "kind": { "const": "source" },
+            "ref": { "$ref": "#/$defs/test_ref" },
+            "path": {
+              "type": "string",
+              "pattern": "^[^\\s@:#]+$",
+              "description": "repository-relative file"
+            },
+            "pattern": {
+              "type": "string",
+              "minLength": 1,
+              "description": "a regular expression (multiline) over the file's text"
+            },
+            "expect": {
+              "enum": ["PRESENT", "ABSENT"],
+              "description": "which of the two shows the defect"
+            }
+          }
+        }
+      ]
+    },
+    "test_ref": {
+      "description": "a run_tests.py ref: pr/N, base:N, merged:A+B[+C...], or a commit or tree sha",
+      "type": "string",
+      "pattern": "^(pr/[0-9]+|base:[0-9]+|merged:[0-9]+(\\+[0-9]+)+|[0-9a-f]{40})$"
+    },
     "detection": {
       "type": "object",
       "additionalProperties": false,
@@ -298,8 +390,7 @@
           "readiness",
           "readiness_basis",
           "objective_source",
-          "requirements",
-          "probes"
+          "requirements"
         ],
         "properties": {
           "pr": {
@@ -421,6 +512,11 @@
                 },
                 "properties_discriminated": {
                   "type": "string"
+                },
+                "test_run": {
+                  "description": "The run_tests.py record that executed this command on tested_revision (RUN-relative). With it the run is executed evidence; without it, lane-reported.",
+                  "type": "string",
+                  "pattern": "^runs/tests/[0-9a-f]{40}/[0-9a-f]{32}\\.json$"
                 }
               }
             }
@@ -475,13 +571,7 @@
           "probes": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "adversarial_input",
-              "base_discrimination",
-              "merged_tree",
-              "ci_causality",
-              "ingress_reachability"
-            ],
+            "description": "Omit a probe the census rules out (derived-probes.json): the assembler records it NOT_APPLICABLE. Any other omitted probe is recorded NOT_DONE and withholds READY.",
             "properties": {
               "adversarial_input": {
                 "$ref": "#/$defs/probe"
@@ -497,6 +587,54 @@
               },
               "ingress_reachability": {
                 "$ref": "#/$defs/probe"
+              },
+              "law_conformance": {
+                "$ref": "#/$defs/probe"
+              }
+            }
+          },
+          "law_rulings": {
+            "type": "array",
+            "description": "One ruling per seed law-seeds.json lists for this PR. finalize --check --lane refuses a seed left unruled, a ruling without a locator, and a VIOLATED ruling that names no finding of this PR.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["seed_id", "ruling", "locator"],
+              "properties": {
+                "seed_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ruling": {
+                  "enum": ["HOLDS", "VIOLATED"]
+                },
+                "locator": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "the diff line and rule line the ruling rests on, e.g. .github/workflows/ci.yml:41 against AGENTS.md:2402"
+                },
+                "finding_ids": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "if": {
+                "properties": {
+                  "ruling": {
+                    "const": "VIOLATED"
+                  }
+                }
+              },
+              "then": {
+                "required": ["finding_ids"],
+                "properties": {
+                  "finding_ids": {
+                    "minItems": 1
+                  }
+                }
               }
             }
           }
@@ -509,20 +647,128 @@
         "$ref": "#/$defs/finding"
       }
     },
+    "domain_dispositions": {
+      "type": "array",
+      "description": "The lane's explicit adjudication of audit domains over all of its PRs. scripts/assemble_audit.py uses it for a domain no finding touches; a finding in a domain always makes it FAIL. A PR no disposition covers defaults to PASS for the domain on the lane's reading of its diff, recorded as E-DOMDEFAULT-<domain>-<pr> (not separately dispositioned). An explicit UNKNOWN disposition, or a FAIL with no retained finding, keeps the domain UNKNOWN and raises U-DOMAIN-<domain>, which blocks convergence. UNKNOWN is never promoted to PASS.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["domain", "status", "basis", "evidence"],
+        "properties": {
+          "domain": {
+            "enum": [
+              "INTENT_SCOPE",
+              "COMMUNICATION_CONTRACTS",
+              "ROUTING_INTEGRATION",
+              "OWNERSHIP_AUTHORITY",
+              "STRUCTURE_SOURCE_OF_TRUTH",
+              "SCHEMA_CONFIGURATION",
+              "SECURITY",
+              "RELIABILITY_OBSERVABILITY",
+              "TESTING_VALIDATION",
+              "LEVERAGE_SIMPLICITY",
+              "CROSS_PR",
+              "CHANGE_DISCIPLINE"
+            ]
+          },
+          "status": {
+            "enum": ["PASS", "FAIL", "NOT_APPLICABLE", "UNKNOWN"],
+            "description": "FAIL requires a finding of this lane in the domain; PASS requires CONFIRMED evidence"
+          },
+          "basis": {
+            "type": "string",
+            "minLength": 1,
+            "description": "why the domain has this status on the lane's PR heads"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence"
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": ["PASS", "FAIL", "NOT_APPLICABLE"]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "evidence": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
     "cross_pr": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["prs", "relationship", "evidence", "consequence"],
+        "allOf": [
+          {
+            "if": {
+              "not": {
+                "anyOf": [{ "required": ["external_prs"] }, { "required": ["external_pr"] }]
+              }
+            },
+            "then": {
+              "properties": {
+                "prs": { "minItems": 2 }
+              }
+            }
+          },
+          {
+            "if": { "required": ["external_pr"] },
+            "then": {
+              "required": ["blocks_readiness"],
+              "not": { "required": ["external_prs"] }
+            }
+          }
+        ],
         "properties": {
           "prs": {
             "type": "array",
-            "minItems": 2,
+            "minItems": 1,
             "uniqueItems": true,
             "items": {
               "type": "integer"
+            },
+            "description": "audited PRs in the relationship; at least two unless external_prs or external_pr names the other side"
+          },
+          "external_prs": {
+            "$ref": "#/$defs/external_prs"
+          },
+          "external_pr": {
+            "type": "object",
+            "description": "a PR in any repository, outside the frozen set and not bound by the collector, that the audited PR(s) depend on, named by owner/repo#n plus head. It is reported as a dependency and a residual Unknown (U-XPR-EXT-*), never as an audited subject or a cross_pr_evidence_pack relationship.",
+            "additionalProperties": false,
+            "required": ["repository", "number", "head_sha"],
+            "properties": {
+              "repository": {
+                "type": "string",
+                "pattern": "^[^/\\s]+/[^/\\s]+$"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "head_sha": {
+                "$ref": "#/$defs/sha"
+              }
             }
+          },
+          "blocks_readiness": {
+            "type": "boolean",
+            "description": "with external_pr: true when the audited PR cannot be merge-ready until the external PR's state is known"
           },
           "relationship": {
             "enum": [
@@ -563,6 +809,9 @@
             "items": {
               "type": "integer"
             }
+          },
+          "external_prs": {
+            "$ref": "#/$defs/external_prs"
           },
           "blocks": {
             "type": "string"

@@ -319,13 +319,32 @@ def test_campaign_schema_rejects_unknown_pool_state() -> None:
 
 
 def test_multi_repo_pool_prs_need_a_repo(ws: Path, gh: FakeGitHub) -> None:
+    """A bare PR number in a multi-repo campaign is never observed against a guessed repo.
+
+    FP-2 item 1 (MC-A344): the tick no longer aborts. It names the unplaceable PR every
+    tick, observes nothing for it, and observes it once its repository is recorded.
+    """
     _init(ws, repos=(GH, "Quantum-L9/other"))
     assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--pr", "5") == 0
     with pytest.raises(cto_campaign.CampaignError, match="several"):
-        cto_campaign.tick(ws)
+        cto_campaign.campaign_prs(cto_campaign.load_campaign(ws), None)
+    first = cto_campaign.tick(ws)
+    assert first["observations"] == {}
+    assert "UNPLACED a: #5: no repository; record it as owner/name#n" in first["lines"]
     assert _cli(ws, "pool", "set", "--agent", "a", "--repo", GH) == 0
     gh.open(5)
     assert cto_campaign.tick(ws)["observations"].keys() == {f"{GH}#5"}
+
+
+def test_one_agent_holds_prs_in_several_repositories(ws: Path, gh: FakeGitHub) -> None:
+    """FP-2 item 1: owner/name#n places each PR in its own repository."""
+    _init(ws, repos=(GH, "Quantum-L9/other"))
+    argv = ["pool", "set", "--agent", "a", "--session", "s", "--repo", GH]
+    assert _cli(ws, *argv, "--pr", "5", "--pr", "Quantum-L9/other#9") == 0
+    assert cto_campaign.load_campaign(ws)["pool"][0]["prs"] == [5, "Quantum-L9/other#9"]
+    targets = cto_campaign.campaign_prs(cto_campaign.load_campaign(ws), None)
+    assert targets == [(GH, 5), ("Quantum-L9/other", 9)]
+    assert _cli(ws, "pool", "set", "--agent", "a", "--pr", "not-a-pr") == 1
 
 
 # ---------------------------------------------------------------- tick delta
@@ -527,15 +546,34 @@ def test_tick_json_output_grants_no_permission(
 def test_checkin_text_is_fixed_and_offline(ws: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert _cli(ws, "tick", "--checkin-text") == 0
     text = capsys.readouterr().out.strip()
-    assert text.startswith("CTO check-in: run ")
+    assert text.startswith(cto_campaign.CHECKIN_PREFIX)
     assert f'cto_campaign.py" --workspace {ws.resolve()} tick and act' in text
     assert text.endswith("and act on its delta.")
     assert text == cto_campaign.checkin_text(ws.resolve())
 
 
+def _checkin_intel_argv(text: str) -> list[str]:
+    """The argv of the shared-intelligence read step, after the interpreter and script."""
+    step = text.removeprefix(cto_campaign.CHECKIN_PREFIX).split(cto_campaign.CHECKIN_TICK)[0]
+    tokens = shlex.split(step)
+    assert tokens[0].endswith("/.venv/bin/python"), tokens
+    assert tokens[1].endswith("/ops/scripts/intelligence_index.py"), tokens
+    return tokens[2:]
+
+
+def test_checkin_reads_shared_intelligence_before_the_tick(ws: Path) -> None:
+    """FP-4: the read step comes first and names the index reader the repository ships."""
+    text = cto_campaign.checkin_text(ws.resolve())
+    assert text.index("intelligence_index.py") < text.index("cto_campaign.py")
+    assert _checkin_intel_argv(text) == ["latest"]
+    script = Path(cto_campaign.__file__).resolve().parents[2] / "ops/scripts/intelligence_index.py"
+    assert script.is_file()
+    assert cto_campaign.INTEL_SCRIPT.endswith("/ops/scripts/intelligence_index.py")
+
+
 def _checkin_argv(text: str) -> list[str]:
     """The argv the check-in line tells the CTO to run, after the interpreter and script."""
-    command = text.removeprefix("CTO check-in: run ").removesuffix(" and act on its delta.")
+    command = text.split(cto_campaign.CHECKIN_TICK, 1)[1].removesuffix(" and act on its delta.")
     tokens = shlex.split(command)
     assert tokens[0].endswith("/.venv/bin/python"), tokens
     assert tokens[1].endswith("/ops/autonomy/cto_campaign.py"), tokens
@@ -1226,3 +1264,15 @@ def test_decide_brief_trailer_names_the_lane_decisions(
     capsys.readouterr()
     assert _cli(ws, "decide", "brief", "--lane", "G04a", "--trailer") == 0
     assert capsys.readouterr().out.strip() == "Decisions: D1, D6"
+
+
+def test_tick_binds_its_snapshot_to_the_campaign_tick(ws: Path, gh: FakeGitHub) -> None:
+    """F-fpintel-03: the snapshot `tick` writes names campaign.json's last_tick_at."""
+    _init(ws)
+    assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--pr", "5") == 0
+    gh.open(5)
+    cto_campaign.tick(ws)
+    snapshot = json.loads(cto_campaign.snapshot_path(ws).read_text(encoding="utf-8"))
+    last = cto_campaign.load_campaign(ws)["checkin"]["last_tick_at"]
+    assert last is not None
+    assert snapshot["campaign_tick_at"] == last

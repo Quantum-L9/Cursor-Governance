@@ -38,7 +38,7 @@ For every selected PR, collect the normalized read-only snapshot and run `script
 
 The census must enumerate changed files, changed symbols, CI failures, unresolved review threads, architectural-growth candidates, material failure-path candidates, test-discrimination obligations, machine claim seeds, and machine falsification seeds. Exact Python AST deltas are preferred when before/after source is available; heuristic or file-scope symbols remain explicitly labeled rather than promoted to exact facts.
 
-Seed the audit obligation ledger from deterministic output, including one `CHANGED_SYMBOL` obligation per machine symbol. The model may add semantic obligations, claims, symbols, or falsification probes discovered from deeper analysis, but may not remove or rewrite machine-seeded rows.
+Seed the audit obligation ledger from deterministic output. Changed symbols are an index with materiality, not obligations: the changed file's `CHANGED_SURFACE` obligation covers them. The model may add semantic obligations, claims, symbols, or falsification probes discovered from deeper analysis, but may not remove or rewrite machine-seeded rows.
 
 Materialize `audit_coverage.artifact_inventory` for every changed file and every authority, implementation, validation, or directly coupled artifact actually inspected. Bind exact revision and evidence. This is the explicit inspection universe, not a decorative file list.
 
@@ -125,7 +125,7 @@ For multiple PRs, classify material relationships and produce evidence-backed ex
 
 ## 15. Close the audit obligation ledger
 
-Every obligation ends as `PASS`, `FINDING`, `NOT_APPLICABLE`, or `UNKNOWN`, with evidence. At minimum cover every changed file, every machine changed symbol, active objective, architecture-growth candidate, material supersession, material failure path, test-discrimination obligation, in-scope CI failure, and unresolved review thread.
+Every obligation ends as `PASS`, `FINDING`, `NOT_APPLICABLE`, or `UNKNOWN`, with evidence. At minimum cover every changed file, active objective, architecture-growth candidate, material supersession, material failure path, test-discrimination obligation, in-scope CI failure, and unresolved review thread.
 
 A known defect may remain as a `FINDING` while the audit itself converges. An undisposed or unrepresented `UNKNOWN` may not.
 
@@ -139,7 +139,7 @@ READY requires open non-draft state, `MERGEABLE`, zero unresolved review threads
 
 Record `audit_passes`. Run at least one `DISCOVERY` pass and one final `VERIFICATION` pass. Additional `RECONCILIATION` passes are warranted only when new evidence, findings, obligations, contradictions, or Unknowns create a concrete high-value objective.
 
-The final verification pass must re-observe every retained finding, every audit obligation, every material claim, and every falsification probe. `CONVERGED` requires `new_information_count == 0`, no next-pass objective, no material `UNKNOWN` claim, and no unresolved applicable `INCONCLUSIVE` falsification probe. If verification discovers new material information, reconcile it and verify again rather than stopping on pass count or narrative confidence.
+The final verification pass must re-observe every retained finding and decided row: lane evidence for surfaces, probes, requirements and domains; the census rebuilt byte-identically for the mechanical rows (receipt `census`); and an independent verdict on the exact head for every merge-blocking finding (receipt `verdicts`). The verification-run receipt records only the census and the verdicts, never claim, obligation or probe ids: the pass's id lists name the rows that re-observation covers, and they are attested only when the receipt is complete. `CONVERGED` requires `new_information_count == 0`, no next-pass objective, no material `UNKNOWN` claim, and no unresolved applicable `INCONCLUSIVE` falsification probe. If verification discovers new material information, reconcile it and verify again rather than stopping on pass count or narrative confidence.
 
 ## 18. Emit one canonical audit and one next action
 

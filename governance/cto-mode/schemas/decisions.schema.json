@@ -9,6 +9,11 @@
   "properties": {
     "schema": { "const": "l9.cto-decisions/v1" },
     "grants_permission": { "const": false },
+    "campaign": {
+      "description": "F-fpintel-02: the campaign this ledger belongs to, stamped by every cto_campaign.py write. A TRANSFER-PACKET built from a ledger stamped for another campaign fails `transfer-packet --check`. Absent on a ledger written before the stamp; the campaign's decision_prefix then binds it.",
+      "type": "string",
+      "minLength": 1
+    },
     "decisions": {
       "type": "array",
       "items": { "$ref": "#/$defs/decision" }
@@ -47,11 +52,30 @@
           }
         },
         "recommended": { "type": ["string", "null"] },
-        "state": { "enum": ["pending", "answered", "superseded", "retracted"] },
+        "state": {
+          "description": "routed (FP-2 item 5): the question is open and reserved for the named authority (the Founder); it is not answered and nothing may act on it as settled.",
+          "enum": ["pending", "routed", "answered", "superseded", "retracted"]
+        },
         "answer": { "type": ["string", "null"] },
         "answered_at": { "type": ["string", "null"] },
         "supersedes": { "type": ["string", "null"] },
         "note": { "type": ["string", "null"] },
+        "routed_to": {
+          "description": "FP-2 item 5: who holds a routed decision (e.g. founder).",
+          "type": "string",
+          "minLength": 1
+        },
+        "routed_at": { "type": "string", "minLength": 1 },
+        "conditions": {
+          "description": "FP-2 item 5: conditions the answer carries (e.g. 'subject to exact qualification').",
+          "type": "string",
+          "minLength": 1
+        },
+        "precedent": {
+          "description": "FP-2 item 5: the earlier ruling or rule this answer follows or overrides.",
+          "type": "string",
+          "minLength": 1
+        },
         "superseded_by": { "type": ["string", "null"] },
         "retracted_at": {
           "description": "Set by `decide retract` (item 11): the decision is withdrawn and kept as a tombstone, so its id is never reused.",
@@ -76,6 +100,16 @@
         {
           "if": { "properties": { "state": { "const": "pending" } } },
           "then": {
+            "properties": {
+              "answer": { "type": "null" },
+              "answered_at": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "state": { "const": "routed" } } },
+          "then": {
+            "required": ["routed_to", "routed_at"],
             "properties": {
               "answer": { "type": "null" },
               "answered_at": { "type": "null" }

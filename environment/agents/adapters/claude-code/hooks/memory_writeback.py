@@ -96,8 +96,8 @@ DEFAULT_TOTAL_BUDGET = 75.0
 MIN_ROOT_BUDGET = 9.0
 
 #: Automatic publish-path Memory I/O (the post-publish close and the hosted
-#: relay drain) runs only under the PR-publish switch (operator decisions MEM3
-#: and MEM16, CANONICAL_LAW §8.18). Off: no Memory call, the relay queue stays
+#: relay drain) runs under the PR-publish switch, default ON (operator decision
+#: M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1). Off (``0``): no Memory call, the relay queue stays
 #: owed; local ledgers, announcements and PR comments run.
 WRITES_OFF_STATUS = "writes_off"
 
@@ -138,7 +138,7 @@ def writes_enabled() -> bool:
 
 def _writes_off_note(what: str) -> None:
     print(
-        f"memory-writeback: {what} off ({WRITES_SWITCH} is not 1; CANONICAL_LAW §8.18)",
+        f"memory-writeback: {what} off ({WRITES_SWITCH}=0; CANONICAL_LAW MEMORY_ON_V1)",
         file=sys.stderr,
     )
 
@@ -247,7 +247,7 @@ def compose_handoff_announcement(
     closed = str(report.get("status")) == "closed_canonically"
     if str(report.get("status")) == WRITES_OFF_STATUS:
         # Not a failure: automatic Memory writes are off by operator decision.
-        title = f"OFF ({WRITES_SWITCH} unset; CANONICAL_LAW §8.18)"
+        title = f"OFF ({WRITES_SWITCH}=0; CANONICAL_LAW MEMORY_ON_V1)"
     elif closed and brief is not None:
         title = "WRITTEN"
     elif wrote:
@@ -493,7 +493,7 @@ def _drain_hosted(root: Path, transport: object) -> str | None:
     """
     if not writes_enabled():
         # Defence in depth: every caller already checks; owed entries stay owed.
-        return f"{WRITES_SWITCH} unset"
+        return f"{WRITES_SWITCH}=0"
     try:
         from ops.memory.hosted_hook_transport import drain
 
