@@ -1,0 +1,39 @@
+files:
+- <scratch>/v06-build/product-topology.ir.yaml
+- <scratch>/v06-build/repository-spec.ir.yaml
+- <scratch>/v06-build/workflow-spec.ir.yaml
+- <scratch>/v06-build/product-manifest.yaml
+resolved: false
+unresolved:
+- 'product-topology: U03: Native exact-scope WorkflowSpec/RepositorySpec validation
+  and local cognitive-demand contract coordinate support at the selected compiler/factory
+  pin. Registered schemas are observed at the pinned Foundation; previous missing-schema-owner
+  assumption is historical, not a present defect claim.'
+- 'product-topology: U04: Cog-local capability/effect-class ownership, independent
+  core conformance profile, exact target binding and implementation/realization closure.
+  Python Dependency binding exists in pinned catalog; successful native selection
+  and realization for this subject are unverified.'
+- 'product-topology: U07: Qualify native representation and compilation of mission-optional,
+  decision-general scope, owner-declared normative applicability, staged satisfaction
+  predicates and context delivery using existing requirement/contract vocabulary.
+  Do not invent new global meaning to avoid a compiler gap.'
+- 'repository-spec: U03: Native validation of RepositorySpec, successor workflow contract
+  coordinate and exact compiler/factory compatibility. Source-owned schemas and dependency
+  binding exist at the factory pin; actual native closure is not proven.'
+- 'repository-spec: U05: Packaging build system, declared source roots, realized payload,
+  independent qualification and regular-product activation path at current exact factory
+  pin; previous pin mismatch is historical and must not be assumed current.'
+- 'workflow-spec: U03: Registered WorkflowSpec/calculus owner sources are observed
+  at the factory-pinned Foundation; native resolution and scoped contract coordinate
+  compatibility for the successor remain unverified.'
+- 'workflow-spec: U04: Exact executable predicates, target-binding realization and
+  independent conformance profile/fixtures for this Dependency remain unqualified.'
+- 'workflow-spec: U07: Verify mission-optional reasoning scope, normative applicability,
+  staged preparation predicates and delivery in actual owner-native schema/lowering;
+  product-local candidate refinements are not new global fields.'
+- resolved_manifest_gate:repository_structure_realized
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty
+unresolved_detail:
+  repository_structure_realized:
+  - missing_root:src/
+  - missing_root:tests/

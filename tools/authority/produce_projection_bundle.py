@@ -127,6 +127,12 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "composition_profile": "l9.compose/strategic-planning-context@2",
         "output": Path("generated/governance/strategic_planning_context"),
     },
+    # Strategic Plan Metacognitive Reasoner role projection (Quantum-L9/.github v3.35.0,
+    # ADR-032) bound by meta-planner mode (governance/meta-planner-mode/MODE.yaml).
+    "l9.projection/strategic-metacognition@2": {
+        "composition_profile": "l9.compose/strategic-metacognition@2",
+        "output": Path("generated/governance/strategic_metacognition"),
+    },
 }
 
 # Canonical domain consumer bindings (Quantum-L9/.github ADR-033) this repository materializes,

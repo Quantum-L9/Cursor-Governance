@@ -672,3 +672,15 @@ Schedule it as written. After seven daily runs, evaluate the briefings collectiv
 Am I making better decisions, discovering more leverage and spending less time reconstructing organizational state?
 
 If so, the briefing itself has become part of the Quantum-L9 flywheel. 🚀
+
+---
+
+Delivery contract (appended 2026-12-15, FP-4 / MC-A332; everything above is unchanged)
+
+Each run lands in one fixed, committed place so the Master, the Planner and every CTO read it the same way:
+
+* The brief: `docs/progress-reports/YYYY-MM-DD/executive-brief.md` (the date the window ends, in ET).
+* The delta: `docs/progress-reports/YYYY-MM-DD/cto-delta.yaml`, in the shape of the 2026-12-07 and 2026-12-09 Master CTO Intelligence Deltas. Every finding is one `signals[]` entry with a stable `id` (`<repository>:<topic>:<slug>`), a `classification` and `observed_facts`. Carry a finding forward under the same `id` and state its status; never renumber.
+* Then rebuild the index: `python3 ops/scripts/intelligence_index.py build`, which rewrites `docs/progress-reports/intelligence-index.json` (`l9.intelligence-index/v1`: date, path, git blob sha, sections and findings per entry). `check` fails when the index is stale.
+
+Readers run `intelligence_index.py latest`. The brief and its index remain advisory evidence: they grant no permission and admit nothing. Contract: `docs/progress-reports/INTELLIGENCE_INDEX.md`.

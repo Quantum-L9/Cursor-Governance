@@ -1,0 +1,13 @@
+{
+  "schema": "l9.cto-grants/v1",
+  "campaign": "cg-drain-12-16",
+  "grants": [],
+  "auditors": [
+    {
+      "session": "session_0144YsS1rKDF5qZaaU76qtjx",
+      "cto_session": "session_0144YsS2LFjbsxeV43XGghwv",
+      "author": "Claude <noreply@anthropic.com>",
+      "brief_sha256": "8903235add2a9ee6e8378a3682765b29554f277deeae1cbb2fdf493da4ccc9d1"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "status": "PASS_NATIVE_LOCK_AND_MANIFEST_GATES_23_OF_25",
+  "predecessor": "Quantum-L9/Cursor-Governance@ab3e05977c99cad5ee059a3e4b28c6c1db798799:docs/roadmap/cog-rebirth/cog-semantic-rebirth-campaign-v0.6",
+  "predecessor_unknown_entries": 16,
+  "predecessor_unknown_entries_missing_verbatim": 0,
+  "material_unknowns_v0_6": 8,
+  "material_unknowns_v0_7": 1,
+  "non_unknowns_bytes_changed": ["provenance.current_revision (3 roots)", "repository-spec product_binding.topology.revision_ref and digest", "provenance.source_refs predecessor entry (product-topology, workflow-spec)"],
+  "exact_topology_digest_binding": "sha256:188870d53c804ea85f0c663c5a25e57b459ab2f6b6a2951d33feb1412e78e2da",
+  "native_compilation": {"engine": "2b50c3192256eceb3f5a3a8b67383f38a268e6c2", "authority": "88f6f96c2c1d7b61d7be3ede05df603f2174110b", "product_lock_exit": 0, "product_build_exit": 2, "replay_identical": true},
+  "independent_conformance": "NOT_RUN",
+  "losslessness_condition": "U07 relocation is lossless only once W30-W35 are cases of the core conformance profile named in conformance.profile_refs"
+}

@@ -1,0 +1,334 @@
+{
+  "contract": {
+    "brief_path": "docs/progress-reports/YYYY-MM-DD/executive-brief.md",
+    "build": "python3 ops/scripts/intelligence_index.py build",
+    "delta_path": "docs/progress-reports/YYYY-MM-DD/cto-delta.yaml",
+    "finding_id_source": "cto-delta.yaml signals[].id"
+  },
+  "entries": [
+    {
+      "blob_sha": "2539d1aad5a093633d3c873814454172984fb2e0",
+      "date": "2026-12-07",
+      "finding_ids": "none_in_source",
+      "findings": [],
+      "kind": "brief",
+      "path": "docs/progress-reports/12-06-26/04-daily-executive-intelligence-brief-2026-12-07.md",
+      "sections": [
+        "Quantum-L9 | Daily Executive Intelligence Brief",
+        "A. Executive dashboard",
+        "B. The genuinely new development",
+        "C. What became possible",
+        "D. Executive decision desk",
+        "E. Strategic opportunity and warning",
+        "F. Capability frontier",
+        "G. Strategic capability maturity matrix",
+        "H. Campaign trajectory",
+        "I. Ecosystem convergence and activation",
+        "J. Flywheel effectiveness",
+        "K. Strategic value and commercial implications",
+        "L. Blue Sky findings",
+        "M. Operational reliability",
+        "N. Security intelligence",
+        "O. Release and deployment intelligence",
+        "P. Repository status",
+        "Q. Prioritized constraint register",
+        "R. Investigation coverage"
+      ]
+    },
+    {
+      "blob_sha": "a40660b215ffc30fef6e4a3d852a1b7b0cefd752",
+      "date": "2026-12-07",
+      "finding_ids": "stable",
+      "findings": [
+        {
+          "classification": "changed_dependency_state",
+          "id": "cursor-governance:scu-2026-12:consolidated-cto-handoff",
+          "summary": "Five of six newly opened handoff PRs merged after cutoff into #1591's branch, not main. #1595 remained open and changed head; #1591 remained open."
+        },
+        {
+          "classification": "newly_satisfied_factual_dependency",
+          "id": "foundation:320:repository-spec-upstream-witness",
+          "summary": "#320 auditor has NO VERDICT: upstream specimen inaccessible in its session. Independent retrieval in this investigation found identical 17,436-character contents and blob 2f39d9e703ff3426719e28d161a1c"
+        },
+        {
+          "classification": "contradictory_acceptance_evidence",
+          "id": "foundation:admission:subject-integrity-324",
+          "summary": "#322 audit PASS; #325 audit PASS with required Central Core not run on its stacked base."
+        },
+        {
+          "classification": "confirmed_persistent_shared_failure",
+          "id": "cursor-governance:pec:decision-receipt-and-reason-taxonomy",
+          "summary": "CG nightly failed DecisionUnknownTest and ReasonCodeTests. Central full suite reproduced both on newer consumer c61f6ee; completion after cutoff."
+        },
+        {
+          "classification": "newly_actionable_handoff_cohort",
+          "id": "pec-hardening-2026-12:exact-head-authorization-cohort",
+          "summary": "PEC handoff lists five open candidates held for exact-head authorization; retrieved audit PASS at each head. Required CI green is handoff-reported, not freshly verified for all five."
+        },
+        {
+          "classification": "actionable_security_and_integration_hold",
+          "id": "cursor-governance:1503:history-security-and-merge-hold",
+          "summary": "#1503 has two exact-head audit PASS records but is currently not mergeable. History scanner hit at 023587f; validity unknown."
+        },
+        {
+          "classification": "actionable_existing_correction",
+          "id": "memory:282:graphiti-reference-time-acceptance",
+          "summary": "#282 forwards temporal.valid_from to Graphiti reference_time. Earlier head failed V-001 over three undeclared test replacements."
+        },
+        {
+          "classification": "fresh_confirmation_of_existing_governance_blocker",
+          "id": "foundation:policy:label-sync-environment",
+          "summary": "09:36:12Z label-sync run failed after previous cutoff: client ID unavailable. #294 binds governance-distribution and client-id; #293 supplies tests. #295/#296 address truthful vulnerability-alert sett"
+        },
+        {
+          "classification": "actionable_negative_outcome",
+          "id": "ceg:domain-neutral-dogfood:D19-disposition",
+          "summary": "Historical S4-R token ratio 0.98 vs required <=0.70; hypothesis refuted. S5 unadmitted and #703 parked."
+        },
+        {
+          "classification": "cross_lane_repeated_failure_mechanism",
+          "id": "cursor-governance:pec:unbound-campaign-constraints",
+          "summary": "Memory handoff reports recurring audit FAILs on unbound objective constraints (#1566/#1582/#1584/#1586/#1589) and pinned-output equivalence as a successful correction class."
+        }
+      ],
+      "kind": "delta",
+      "path": "docs/progress-reports/12-06-26/Quantum-L9_Master-CTO_Daily-Intelligence-Delta_2026-12-07.yaml",
+      "sections": [
+        "title",
+        "recipient",
+        "status",
+        "intent",
+        "grants_permission",
+        "execution_performed",
+        "reporting",
+        "baseline",
+        "recipient_reconciliation",
+        "hard_constraints",
+        "signals",
+        "retained_dependencies_not_new_dispatches",
+        "priority_basis",
+        "coverage_and_unknowns"
+      ]
+    },
+    {
+      "blob_sha": "5caf09e7212ca3e51fff7b624a5aadad2612ffed",
+      "date": "2026-12-09",
+      "finding_ids": "none_in_source",
+      "findings": [],
+      "kind": "brief",
+      "path": "docs/progress-reports/12-09-26/01-first-light-ii-executive-report.md",
+      "sections": [
+        "First Light II — Executive Intelligence Report (2026-12-09)",
+        "1. What the corrected pair changed (same frozen revisions as First Light)",
+        "2. Current active ecosystem (snapshot frozen 2026-12-09T21:45:22Z, registry-scoped)",
+        "Outdated dependency pins (verified against producer history)",
+        "Actionable integration opportunity (verified by hand)",
+        "3. Change impact (First Light II → current, governance partition)",
+        "4. Decision informed by this intelligence",
+        "5. Memory publication (step 7) — blocked; exact prerequisites",
+        "6. Delivery and recipients",
+        "7. Daily observation process",
+        "Coverage gaps (explicit)"
+      ]
+    },
+    {
+      "blob_sha": "a9ea73295ce711e4e709375a7ff073121ed7b0cb",
+      "date": "2026-12-09",
+      "finding_ids": "stable",
+      "findings": [
+        {
+          "classification": "intelligence_quality_change",
+          "id": "topology:pair-correction-effect",
+          "summary": "Same 61 frozen revisions; validation and determinism passed on 4/4 partitions."
+        },
+        {
+          "classification": "intelligence_quality_change",
+          "id": "constellation:active-ecosystem-capabilities",
+          "summary": "Registry-scoped recompilation of P1 (36 -> 35 repositories) and P3 (16 -> 15); P2 and P4 unchanged; validation and determinism passed on 4/4 partitions."
+        },
+        {
+          "classification": "actionable_dependency_drift",
+          "id": "constellation:stale-meta-writer-pins",
+          "summary": "L9-Ops-MCP .l9/meta-authority.yaml writer ref 983654d (2026-11-03) is 206 commits behind Meta v4.6.0."
+        },
+        {
+          "classification": "actionable_dependency_drift",
+          "id": "constellation:stale-gate-sdk-pins",
+          "summary": "IdeaOS pins Gate_SDK e20f6c4 (38 behind HEAD 160c7a5)."
+        },
+        {
+          "classification": "integration_opportunity",
+          "id": "constellation:vendored-unreleased-llm-router",
+          "summary": "SEO-Bot and Website-Bot vendor identical built @quantum-l9/llm-router 1.3.1 under packages/llm-router."
+        },
+        {
+          "classification": "change_impact",
+          "id": "constellation:change-impact-fl2-to-current",
+          "summary": "Governance partition claims added 3234, removed 1581, value-changed 7."
+        },
+        {
+          "classification": "blocked_prerequisite",
+          "id": "memory:topology-publication",
+          "summary": "plan-publication works on a bounded packet (4848 candidates, 4276 memory.ingest intents) and dispatches nothing."
+        }
+      ],
+      "kind": "delta",
+      "path": "docs/progress-reports/12-09-26/Quantum-L9_Master-CTO_Daily-Intelligence-Delta_2026-12-09.yaml",
+      "sections": [
+        "title",
+        "recipient",
+        "also_addressed_to",
+        "status",
+        "intent",
+        "grants_permission",
+        "execution_performed",
+        "assurance",
+        "reporting",
+        "observation_scope",
+        "producer_pair",
+        "artifacts",
+        "signals",
+        "decision_demonstrated",
+        "coverage_and_unknowns"
+      ]
+    },
+    {
+      "blob_sha": "ec43659422018d9584a09d97f197eb77028de0ae",
+      "date": "2026-12-10",
+      "finding_ids": "none_in_source",
+      "findings": [],
+      "kind": "brief",
+      "path": "docs/campaigns/convergence-qualification-activation/02-executive-intelligence-brief.md",
+      "sections": [
+        "Quantum-L9 | Executive Intelligence Brief",
+        "C. What became possible",
+        "D. Executive decision desk",
+        "E. Strategic opportunity and warning",
+        "F. Capability frontier",
+        "G. Strategic capability maturity matrix",
+        "H. Campaign trajectory",
+        "I. Ecosystem convergence and activation",
+        "J. Flywheel effectiveness",
+        "K. Strategic value and commercial implications",
+        "L. Daily Blue Sky findings",
+        "M. Operational reliability",
+        "N. Security intelligence",
+        "O. Release and deployment intelligence",
+        "P. Organization-wide repository status",
+        "Q. Prioritized constraint register",
+        "R. Investigation coverage and limitations"
+      ]
+    },
+    {
+      "blob_sha": "7bf9e1a9d51315e74fbfd3fa8644f4ba3ad53a73",
+      "date": "2026-12-12",
+      "finding_ids": "none_in_source",
+      "findings": [],
+      "kind": "brief",
+      "path": "docs/12-12-26/02-daily-executive-intelligence-brief.md",
+      "sections": [
+        "A. Executive dashboard",
+        "B. What became possible",
+        "C. Executive decision desk",
+        "D. Strategic opportunity and warning",
+        "E. Capability frontier",
+        "F. Strategic capability maturity matrix",
+        "G. Campaign trajectory",
+        "H. Ecosystem convergence and activation",
+        "I. Flywheel effectiveness",
+        "J. Strategic value and commercial implications",
+        "K. Daily Blue Sky findings",
+        "L. Operational reliability",
+        "M. Security intelligence",
+        "N. Release and deployment intelligence",
+        "O. Organization-wide repository status",
+        "P. Prioritized constraint register",
+        "Q. Longitudinal comparison",
+        "R. Coverage and limitations"
+      ]
+    },
+    {
+      "blob_sha": "a81a8e349f20cbf83cc0b5fd14969b0a2b4cfe4f",
+      "date": "2026-12-12",
+      "finding_ids": "none_in_source",
+      "findings": [],
+      "kind": "brief",
+      "path": "docs/12-12-26/05-executive-intelligence-brief-autonomous-engineering-factory.md",
+      "sections": [
+        "Quantum-L9 | Executive Intelligence Brief",
+        "1. Executive dashboard",
+        "61 / 61",
+        "17",
+        "157",
+        "5",
+        "192",
+        "292",
+        "16",
+        "21",
+        "Engineering activity",
+        "Four-day trajectory",
+        "Operational health",
+        "48",
+        "5,165",
+        "2. Today's biggest developments",
+        "3. Engineering productivity: the upstream CI rework correction",
+        "Pre-publication parity has landed",
+        "What changed at the authoritative execution boundary",
+        "Cost and trade-off",
+        "4. Central release and deployment automation",
+        "Registry-free releases are operational",
+        "13 / 13",
+        "14 / 14",
+        "Published releases",
+        "Automatic dependency convergence is working",
+        "Deployment-driven consumer version convergence",
+        "Qualified unattended production deployment",
+        "5. Foundation: yesterday's blocker corrected, admission queue remains",
+        "Current admission frontier",
+        "Two new founder decisions",
+        "6. Shared CI: yesterday's catastrophic failure is contained",
+        "Actual nightly recovery",
+        "Control-plane policy: all four checks passed",
+        "7. Nightly defects: what actually needs repair",
+        "Cursor-Governance: Memory hydration regression",
+        "16,052",
+        "2",
+        "37",
+        "State: dependency environment regression",
+        "Node Template: missing execution contract",
+        "Cursor-Governance: security ratchet",
+        "8. CI constellation: genuine cross-component qualification",
+        "SDK → Harness → Assurance",
+        "SDK → Debt-LSP",
+        "Intelligence and the learning loop",
+        "Core receipt adoption remains uneven",
+        "9. Memory: the biggest operational priority after Foundation",
+        "Hosted v3.4.8 is demonstrated",
+        "Organization-wide namespace",
+        "Reliability corrections",
+        "Graph qualification recovered",
+        "Governance integration",
+        "10. State: the first real Node is approaching activation",
+        "11. Cursor-Governance: autonomous operation and safety",
+        "12. Meta × Topology: activation uncovered real semantic gaps",
+        "Two newly established publication problems",
+        "13. Deployment infrastructure: blocker changed, not eliminated",
+        "14. Organization-wide repository status",
+        "Quiet repositories with successful observed workflows",
+        "Quiet repositories without fresh operational evidence",
+        "15. Consolidated operational failure register",
+        "Settings protection is working",
+        "Gate's release-analysis problem has a known candidate fix",
+        "Persistent deferred failures",
+        "16. Yesterday versus today",
+        "17. Prioritized attention queue",
+        "18. Your actual operator decision queue",
+        "Evidence coverage and limitations",
+        "Next Highest Leverage Move"
+      ]
+    }
+  ],
+  "grants_permission": false,
+  "schema": "l9.intelligence-index/v1",
+  "status": "advisory_non_admitted"
+}

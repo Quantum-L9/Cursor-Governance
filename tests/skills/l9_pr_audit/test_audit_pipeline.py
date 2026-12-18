@@ -7,6 +7,7 @@ audit-wide FAIL domain owned by another PR's finding is not this PR's defect.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -19,7 +20,8 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 SCRIPTS = REPO / "skills/l9-pr-audit/scripts"
-ENV = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+# Fixture runs never post finding threads to GitHub (scripts/finding_threads.py).
+ENV = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "L9_PR_AUDIT_NO_POST": "1"}
 MAIN = "a" * 40
 HEAD = {1: "b" * 40, 2: "c" * 40}
 REPO_NAME = "Quantum-L9/example"
@@ -42,11 +44,54 @@ PROBES = [
     "merged_tree",
     "ci_causality",
     "ingress_reachability",
+    "law_conformance",
 ]
-RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v1"
+RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v2"
+
+
+def seal_fixture_receipt(run_dir: Path) -> None:
+    """Bind a fixture receipt to the run's current judgment and verdict files.
+
+    ``run_audit.py verify`` writes these digests; a fixture receipt stands in for it, so it is
+    sealed just before each script reads it, as a fresh verify would. A receipt the real
+    ``verify`` wrote carries no ``_fixture`` mark and is never resealed.
+    """
+    path = run_dir / "runs" / "verification" / "receipt.json"
+    if not path.is_file():
+        return
+    doc = json.loads(path.read_text())
+    if not doc.get("_fixture"):
+        return
+    judgment = run_dir / "judgment.json"
+    doc["judgment_sha256"] = (
+        hashlib.sha256(judgment.read_bytes()).hexdigest() if judgment.is_file() else ""
+    )
+    doc["verify_sha256"] = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted((run_dir / "lanes").glob("verify-*.json"))
+    }
+    # Every run_tests.py record a lane cites, pinned by its bytes as verify pins them.
+    cited = {
+        entry["test_run"]
+        for lane in (run_dir / "lanes").glob("*.json")
+        if not lane.name.startswith("verify-")
+        for rec in json.loads(lane.read_text()).get("prs", [])
+        for entry in rec.get("validation_runs", [])
+        if entry.get("test_run")
+    }
+    doc["test_runs"] = {
+        rel: hashlib.sha256((run_dir / rel).read_bytes()).hexdigest()
+        for rel in sorted(cited)
+        if (run_dir / rel).is_file()
+    }
+    path.write_text(json.dumps(doc))
 
 
 def run(*args: object) -> subprocess.CompletedProcess[str]:
+    flat = [str(a) for a in args]
+    # finalize --check reads the run without writing it, and compares no digests: leave it be.
+    if "--run-dir" in flat and "--check" not in flat:
+        seal_fixture_receipt(Path(flat[flat.index("--run-dir") + 1]))
     return subprocess.run(
         [sys.executable, *map(str, args)], capture_output=True, text=True, env=ENV
     )
@@ -131,6 +176,10 @@ def lane_pr(n: int, readiness: str, files: list[str]) -> dict:
             "merged_tree": {"status": "NOT_APPLICABLE", "evidence": "no stack or overlap"},
             "ci_causality": {"status": "NOT_APPLICABLE", "evidence": "no failing checks"},
             "ingress_reachability": {"status": "DONE", "evidence": "traced from the public entry"},
+            "law_conformance": {
+                "status": "DONE",
+                "evidence": "read the repository law; no rule broken",
+            },
         },
         "scope_fidelity": [
             {
@@ -153,6 +202,25 @@ def lane_pr(n: int, readiness: str, files: list[str]) -> dict:
         "merge_conflict_with_main": False,
         "readiness": readiness,
         "readiness_basis": "lane verdict",
+    }
+
+
+def complete_receipt(prs: list[int], verdicts: dict[str, dict] | None = None) -> dict:
+    """A v2 verification-run receipt with nothing missing, stale or drifted."""
+    return {
+        "schema": RECEIPT_SCHEMA,
+        "produced_by": "run_audit.py verify",
+        "head_by_pr": {str(n): HEAD[n] for n in prs},
+        "census": {str(n): "REBUILT_IDENTICAL" for n in prs},
+        "verdicts": verdicts
+        if verdicts is not None
+        else {"F-2-1": {"verdict": "REPRODUCED", "verifier_lane": "checker", "head_sha": HEAD[2]}},
+        "missing_verdicts": [],
+        "stale": [],
+        "rejected": [],
+        "_fixture": True,
+        "judgment_sha256": "",
+        "verify_sha256": {},
     }
 
 
@@ -230,40 +298,12 @@ def run_dir(tmp_path: Path) -> Path:
         *ledgers,
     )
     assert done.returncode == 0, done.stdout + done.stderr
-    # The verification-run receipt: a separate run directory, bound to the frozen heads,
-    # covering the audit's claim, obligation and probe ids. Lane prose alone never
-    # projects SURVIVED / validation_result PASS / VERIFICATION / CONVERGED.
-    machine_rows = json.loads((tmp_path / "machine-rows.json").read_text())
-    claim_ids = [str(c["claim_id"]) for c in machine_rows.get("claim_validation_matrix", [])]
-    obligation_ids = [
-        str(o["obligation_id"]) for o in machine_rows.get("audit_obligation_ledger", [])
-    ]
-    for n in files:
-        obligation_ids += [f"OB-O-{n}", f"OB-TD-{n}"]
+    # The verification-run receipt, as run_audit.py verify writes it: bound to the frozen
+    # heads, every census rebuilt byte-identically, every merge-blocking finding verdicted.
+    # Lane prose alone never projects SURVIVED / validation_result PASS / CONVERGED.
     receipt_dir = tmp_path / "runs" / "verification"
     receipt_dir.mkdir(parents=True)
-    (receipt_dir / "receipt.json").write_text(
-        json.dumps(
-            {
-                "schema": RECEIPT_SCHEMA,
-                "head_by_pr": {str(n): HEAD[n] for n in files},
-                "commands": [
-                    {
-                        "command": "pytest -q",
-                        "head_sha": HEAD[n],
-                        "exit_code": 0,
-                        "measured_result": "passed",
-                        "provenance": "independent-verifier",
-                    }
-                    for n in files
-                ],
-                "claim_ids": claim_ids,
-                "obligation_ids": sorted(set(obligation_ids)),
-                "probe_ids": {str(n): list(PROBES) for n in files},
-                "observed_finding_ids": [],
-            }
-        )
-    )
+    (receipt_dir / "receipt.json").write_text(json.dumps(complete_receipt(sorted(files))))
     finding = {
         "id": "F-2-1",
         "prs": [2],
@@ -359,6 +399,58 @@ def test_clean_pr_is_ready_beside_a_blocked_pr(run_dir: Path) -> None:
         e.startswith("E-DERIVED-REFUTE-") for f in refuted for e in f["evidence_ids"]
     )
     assert list((run_dir / "bundle").glob("*.zip"))
+
+
+def test_clean_pr_with_a_note_shares_a_domain_with_another_prs_blocker(run_dir: Path) -> None:
+    # PR 1 carries a non-blocking CONTRACT note; PR 2's blocker is CONTRACT too, so both land in
+    # one audit-wide FAIL domain. PR 2's blocker must not hold PR 1's notes-only readiness.
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    note = {
+        "id": "F-1-1",
+        "prs": [1],
+        "title": "a() docstring does not mention the new return value",
+        "finding_class": "CONTRACT",
+        "severity": "Low",
+        "confidence": "Confirmed",
+        "origin": "PR_INTRODUCED",
+        "merge_blocking": False,
+        "authority": "AUTH-LAW",
+        "expected": "a() documents its return value",
+        "observed": "a() returns 2 with no documentation",
+        "evidence": [
+            evidence(
+                f"src/a.py:1@{HEAD[1]}",
+                "return value changed without documentation",
+                path="src/a.py",
+                revision=HEAD[1],
+                proves=["implementation_surface", "behavior_mismatch", "finding_origin"],
+            )
+        ],
+        "root_cause_state": "CONFIRMED",
+        "closure_condition": "a() documents its return value",
+        "implementation_surfaces": ["src/a.py"],
+        "closing_validation": {"kind": "COMMAND", "procedure": "pytest -q"},
+        "detection": {
+            "ci": "MISSED",
+            "bot_review": "MISSED",
+            "evidence": "CI green, no review thread",
+        },
+    }
+    lane["findings"].append(note)
+    path.write_text(json.dumps(lane))
+    done = run(SCRIPTS / "run_audit.py", "finalize", "--run-dir", run_dir)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    verdicts = {v["pr_number"]: v for v in audit["per_pr_verdicts"]}
+    assert verdicts[1]["merge_readiness"] == "READY_WITH_NON_BLOCKING_NOTES"
+    assert verdicts[2]["merge_readiness"] == "NOT_READY"
+    shared = [
+        d
+        for d in audit["audit_coverage"]["domain_assessments"]
+        if {"F-1-1", "F-2-1"} <= set(d["finding_ids"])
+    ]
+    assert shared and all(d["status"] == "FAIL" for d in shared)
 
 
 def test_added_test_file_dict_keys_are_not_symbols(run_dir: Path) -> None:
@@ -553,14 +645,16 @@ def test_summary_counts_findings_only_the_audit_caught(run_dir: Path) -> None:
 
 
 def test_test_and_private_symbols_are_not_material(run_dir: Path) -> None:
+    # The symbol index carries materiality, so a lane knows which symbols deserve reading.
     ledger = json.loads((run_dir / "ledgers" / "pr-1-ledger.json").read_text())
-    claims = {
-        c["subject"]: c["materiality"]
-        for c in ledger["claim_seeds"]
-        if c["claim_kind"] == "CHANGED_SYMBOL"
+    materiality = {
+        f"{s['path']}:{s['symbol_name']}": s["materiality"] for s in ledger["changed_symbols"]
     }
-    assert claims["tests/test_a.py:test_a"] == "NON_MATERIAL"
-    assert claims["src/a.py:a"] == "MATERIAL"
+    assert materiality["tests/test_a.py:test_a"] == "NON_MATERIAL"
+    assert materiality["src/a.py:a"] == "MATERIAL"
+    machine = json.loads((run_dir / "machine-rows.json").read_text())
+    rows = {f"{s['path']}:{s['symbol_name']}": s for s in machine["changed_symbol_ledger"]}
+    assert rows["tests/test_a.py:test_a"]["materiality"] == "NON_MATERIAL"
 
 
 def test_closing_keywords_find_linked_issues() -> None:
@@ -601,7 +695,10 @@ def test_renamed_path_counts_as_touched_for_overlaps() -> None:
     assert collect.touched_paths(renamed) == {"a.py", "b.py"}
 
 
-def test_bot_pr_stays_in_its_overlap_lane() -> None:
+def test_bot_pr_in_an_overlap_keeps_its_own_lane_and_its_merged_tree() -> None:
+    # One lane per PR: an overlapping bot PR is judged on its own (so each partner's lane may
+    # cross-verify it) and still owes the merged tree with its partner; only stand-alone bot
+    # PRs are pooled.
     run_audit = load_script("run_audit")
     frozen = {
         "prs": [
@@ -610,8 +707,10 @@ def test_bot_pr_stays_in_its_overlap_lane() -> None:
             {"pr": 3, "author": "dependabot[bot]", "stacked_on": None, "overlaps_with": []},
         ]
     }
-    lanes = {lane["lane"]: lane["prs"] for lane in run_audit.lane_plan(frozen)}
-    assert lanes == {"pr-1": [1, 2], "deps": [3]}
+    lanes = {
+        lane["lane"]: (lane["prs"], lane["merged_with"]) for lane in run_audit.lane_plan(frozen)
+    }
+    assert lanes == {"pr-1": ([1], [2]), "pr-2": ([2], [1]), "deps": ([3], [])}
 
 
 def test_prose_done_without_receipt_does_not_project_survived_or_converged(run_dir: Path) -> None:
@@ -802,77 +901,59 @@ def test_receipt_in_the_wrong_run_folder_is_not_verification(run_dir: Path) -> N
     _assert_receipt_withholds_ready(assembled(run_dir))
 
 
+def _mutated(doc: dict, change: str) -> dict:
+    doc = json.loads(json.dumps(doc))
+    if change == "v1 schema":
+        doc["schema"] = "l9.pr-audit.verification-run-receipt/v1"
+    elif change == "hand-written producer":
+        doc["produced_by"] = "lane"
+    elif change == "unbound head":
+        doc["head_by_pr"]["1"] = "f" * 40
+    elif change == "census differs":
+        doc["census"]["1"] = "DIFFERS"
+    elif change == "census stale":
+        doc["census"]["1"] = "STALE"
+    elif change == "census missing a PR":
+        del doc["census"]["1"]
+    elif change == "missing verdict":
+        doc["missing_verdicts"] = ["F-2-1"]
+    elif change == "stale verdict":
+        doc["stale"] = [{"finding_id": "F-2-1", "reason": "observed another head"}]
+    return doc
+
+
 @pytest.mark.parametrize(
-    "commands",
+    "change",
     [
-        [],
-        ["pytest -q"],
-        [
-            {
-                "command": "pytest -q",
-                "head_sha": "f" * 40,
-                "exit_code": 0,
-                "measured_result": "passed",
-                "provenance": "independent-verifier",
-            }
-        ],
-        [
-            {
-                "command": "pytest -q",
-                "head_sha": HEAD[1],
-                "exit_code": True,
-                "measured_result": "passed",
-                "provenance": "independent-verifier",
-            }
-        ],
-        [
-            {
-                "command": "pytest -q",
-                "head_sha": HEAD[1],
-                "exit_code": 0,
-                "measured_result": "",
-                "provenance": "independent-verifier",
-            }
-        ],
-        [
-            {
-                "command": "pytest -q",
-                "head_sha": HEAD[1],
-                "exit_code": 0,
-                "measured_result": "passed",
-                "provenance": "lane",
-            }
-        ],
+        "v1 schema",
+        "hand-written producer",
+        "unbound head",
+        "census differs",
+        "census stale",
+        "census missing a PR",
+        "missing verdict",
+        "stale verdict",
     ],
 )
-def test_missing_or_fake_commands_do_not_attest_execution(run_dir: Path, commands: object) -> None:
-    doc = _receipt(run_dir)
-    doc["commands"] = commands
-    _write_receipt(run_dir, doc)
+def test_incomplete_or_fake_receipt_does_not_attest_execution(run_dir: Path, change: str) -> None:
+    _write_receipt(run_dir, _mutated(_receipt(run_dir), change))
     _assert_receipt_withholds_ready(assembled(run_dir))
 
 
-def test_omitted_claim_obligation_or_probe_blocks_ready(run_dir: Path) -> None:
-    original = _receipt(run_dir)
-    assert original["claim_ids"] and original["obligation_ids"]
-    cases = []
-    missing_claim = json.loads(json.dumps(original))
-    missing_claim["claim_ids"] = missing_claim["claim_ids"][1:]
-    cases.append(missing_claim)
-    missing_obligation = json.loads(json.dumps(original))
-    missing_obligation["obligation_ids"] = [
-        item for item in missing_obligation["obligation_ids"] if item != "OB-O-1"
-    ]
-    cases.append(missing_obligation)
-    missing_probe = json.loads(json.dumps(original))
-    missing_probe["probe_ids"]["1"] = [
-        item for item in missing_probe["probe_ids"]["1"] if item != "adversarial_input"
-    ]
-    cases.append(missing_probe)
-    for doc in cases:
-        _write_receipt(run_dir, doc)
-        _assert_receipt_withholds_ready(assembled(run_dir))
-        _write_receipt(run_dir, original)
+def test_a_v1_receipt_is_refused_with_a_repair_hint(run_dir: Path) -> None:
+    _write_receipt(run_dir, _mutated(_receipt(run_dir), "v1 schema"))
+    audit = assembled(run_dir)
+    unknown = next(u for u in audit["residual_unknowns"] if u["unknown_id"] == "U-RECEIPT")
+    assert "re-run run_audit.py verify" in unknown["description"]
+
+
+def test_receipt_gap_names_the_missing_verdict_and_drifted_census(run_dir: Path) -> None:
+    doc = _mutated(_mutated(_receipt(run_dir), "missing verdict"), "census differs")
+    _write_receipt(run_dir, doc)
+    audit = assembled(run_dir)
+    unknown = next(u for u in audit["residual_unknowns"] if u["unknown_id"] == "U-RECEIPT")
+    assert "F-2-1" in unknown["description"]
+    assert "#1 DIFFERS" in unknown["description"]
 
 
 def test_graphql_database_id_retrieves_the_rest_body(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -985,3 +1066,222 @@ def test_genuine_empty_graphql_thread_list_does_not_fall_back(
         raise AssertionError(f"empty success must not fall back ({repo}#{n})")
 
     assert collect.review_threads("o/r", 5, rest=rest, selector=lambda: False) == []
+
+
+# ---- evidence projection follows each record's declared property, not its position
+
+
+def edit_finding(run_dir: Path, **changes: object) -> None:
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    lane["findings"][0].update(changes)
+    path.write_text(json.dumps(lane))
+
+
+def finalize(run_dir: Path) -> subprocess.CompletedProcess[str]:
+    return run(SCRIPTS / "run_audit.py", "finalize", "--run-dir", run_dir)
+
+
+def test_origin_and_surface_proof_in_a_later_record_assembles(run_dir: Path) -> None:
+    edit_finding(
+        run_dir,
+        evidence=[
+            evidence(
+                f"src/b.py:1@{HEAD[2]}",
+                "callers pass no argument",
+                proves=["behavior_mismatch", "merge_blocking_basis"],
+            ),
+            evidence(
+                f"src/b.py:1@{HEAD[2]}",
+                "the PR adds the parameter",
+                proves=["finding_origin", "implementation_surface"],
+            ),
+        ],
+    )
+    done = finalize(run_dir)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    finding = next(f for f in audit["findings"] if f["finding_id"] == "F-2-1")
+    assert finding["origin_evidence_ids"] == ["E-F-2-1-2"]
+    assert "E-F-2-1-1" in finding["merge_blocking_basis"]["evidence_ids"]
+    surface = next(s for s in audit["remediation_surface_index"] if s["finding_id"] == "F-2-1")
+    assert surface["surface_evidence"][0]["evidence_ids"] == ["E-F-2-1-2"]
+
+
+def test_origin_never_proved_by_the_lane_is_still_refused(run_dir: Path) -> None:
+    # The verifier's REPRODUCED record proves the defect is on the head, not its origin.
+    edit_finding(
+        run_dir,
+        evidence=[
+            evidence(
+                f"src/b.py:1@{HEAD[2]}",
+                "signature changed",
+                proves=["behavior_mismatch", "merge_blocking_basis", "implementation_surface"],
+            )
+        ],
+    )
+    done = finalize(run_dir)
+    assert done.returncode != 0
+    assert "lacks finding_origin discriminating evidence" in done.stdout + done.stderr
+
+
+def test_surface_evidence_prefers_the_record_about_that_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))  # assemble_audit imports build_audit_bundle
+    assemble = load_script("assemble_audit")
+    records = [
+        {"eid": "E-1", "proves": {"implementation_surface"}, "path": "src/a.py"},
+        {"eid": "E-2", "proves": {"implementation_surface"}, "path": "src/b.py"},
+        {"eid": "E-3", "proves": {"behavior_mismatch"}, "path": "src/c.py"},
+    ]
+    assert assemble.pick(records, "implementation_surface", path="src/b.py") == ["E-2"]
+    # No record about the path: nothing certifies it (PRAUDIT-SURF); records about other
+    # paths are never a fallback.
+    assert assemble.pick(records, "implementation_surface", path="src/c.py") == []
+    assert assemble.pick(records, "finding_origin") == []
+
+
+def _surface_record(path: str, fact: str) -> dict:
+    return {**evidence(f"{path}:1@{HEAD[2]}", fact), "path": path}
+
+
+def test_surface_without_a_record_about_its_path_is_refused(run_dir: Path) -> None:
+    # PRAUDIT-SURF (AUD2 at dfe5daf5): src/a.py was certified by a record about src/b.py.
+    edit_finding(
+        run_dir,
+        implementation_surfaces=["src/a.py", "src/b.py"],
+        evidence=[_surface_record("src/b.py", "signature changed")],
+    )
+    msg = refused(run_dir)
+    assert "['src/a.py']" in msg and "proving implementation_surface" in msg
+
+
+def test_each_surface_is_certified_only_by_its_own_record(run_dir: Path) -> None:
+    edit_finding(
+        run_dir,
+        implementation_surfaces=["src/a.py", "src/b.py"],
+        evidence=[
+            _surface_record("src/b.py", "signature changed"),
+            _surface_record("src/a.py", "caller of b() still passes no argument"),
+        ],
+    )
+    audit = assembled(run_dir)
+    surface = next(s for s in audit["remediation_surface_index"] if s["finding_id"] == "F-2-1")
+    cited = {r["path"]: r["evidence_ids"] for r in surface["surface_evidence"]}
+    assert cited == {"src/a.py": ["E-F-2-1-2"], "src/b.py": ["E-F-2-1-1"]}
+
+
+def test_blocking_pre_existing_finding_needs_relevance_evidence(run_dir: Path) -> None:
+    edit_finding(run_dir, origin="PRE_EXISTING")
+    assert "does not contain items matching" in refused(run_dir)
+    edit_finding(
+        run_dir,
+        evidence=[
+            evidence(f"src/b.py:1@{HEAD[2]}", "signature changed"),
+            evidence(
+                f"LAW.md:3@{HEAD[2]}",
+                "the PR claims to close this defect",
+                proves=["pre_existing_blocking_relevance"],
+            ),
+        ],
+    )
+    done = finalize(run_dir)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    finding = next(f for f in audit["findings"] if f["finding_id"] == "F-2-1")
+    assert finding["merge_blocking"] is True
+    assert "E-F-2-1-2" in finding["merge_blocking_basis"]["evidence_ids"]
+
+
+# ---- open PRs outside the audit set are bound, never silently dropped or refused
+
+
+def test_collector_binds_unselected_open_prs_and_their_stack_edges() -> None:
+    collect = load_script("collect_snapshot")
+
+    def pr(n: int, head: str, base: str) -> dict:
+        return {"number": n, "head": {"ref": head, "sha": f"{n:040x}"}, "base": {"ref": base}}
+
+    open_prs = {
+        411: pr(411, "seeder", "main"),
+        420: pr(420, "seeder-fix", "seeder"),
+        424: pr(424, "dependabot", "seeder-fix"),
+        423: pr(423, "release", "main"),
+    }
+    external, on, under = collect.external_bindings(open_prs, [420, 423])
+    assert [e["pr"] for e in external] == [411, 424]
+    assert external[0]["head_sha"] == f"{411:040x}"
+    assert on == {420: 411}
+    assert under == {420: [424], 423: []}
+
+
+def bind_external(run_dir: Path, pr_index: int = 1, **edges: object) -> None:
+    frozen_path = run_dir / "frozen-pr-set.json"
+    frozen = json.loads(frozen_path.read_text())
+    frozen["prs"][pr_index].update(edges)
+    frozen["external_prs"] = [
+        {"pr": 7, "head_sha": "d" * 40, "head_ref": "parent", "base_ref": "main"}
+    ]
+    frozen_path.write_text(json.dumps(frozen))
+
+
+def test_merged_tree_probe_required_for_pr_stacked_on_an_external_pr(run_dir: Path) -> None:
+    bind_external(run_dir, stacked_on_external=7, stacked_under_external=[])
+    assert "merged_tree probe cannot be NOT_APPLICABLE" in refused(run_dir)
+    lane = json.loads((run_dir / "lanes" / "all.json").read_text())
+    probes = lane["prs"][1]["probes"]
+    probes["merged_tree"] = {"status": "DONE", "evidence": "merge-tree with #7 clean"}
+    edit_lane(run_dir, 1, probes=probes)
+    done = finalize(run_dir)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    rel = next(
+        r
+        for r in audit["cross_pr_evidence_pack"]["relationships"]
+        if r["relationship_id"] == "XPR-STACK-2-ON-7"
+    )
+    assert rel["prs"] == [2]
+    assert rel["external_prs"] == [{"pr_number": 7, "head_sha": "d" * 40}]
+
+
+def test_record_naming_an_external_pr_binds_it_to_the_frozen_head(run_dir: Path) -> None:
+    bind_external(run_dir)
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    lane["findings"][0]["external_prs"] = [7]
+    lane["cross_pr"] = [
+        {
+            "prs": [2],
+            "external_prs": [7],
+            "relationship": "ORDERED_DEPENDENCY",
+            "evidence": "#2 calls code #7 adds",
+            "consequence": "#7 merges first",
+        }
+    ]
+    lane["unknowns"] = [
+        {"what": "#7 CI", "prs": [2], "external_prs": [7], "blocks": "x", "evidence_needed": "y"}
+    ]
+    path.write_text(json.dumps(lane))
+    done = finalize(run_dir)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    audit = json.loads((run_dir / "audit.json").read_text())
+    finding = next(f for f in audit["findings"] if f["finding_id"] == "F-2-1")
+    assert finding["external_prs"] == [{"pr_number": 7, "head_sha": "d" * 40}]
+
+    # The builder refuses an external PR bound to any head but the frozen one.
+    bab = load_script("build_audit_bundle")
+    finding["external_prs"][0]["head_sha"] = "e" * 40
+    assert any("other than the frozen one" in e for e in bab.validate_audit(audit))
+
+
+def test_external_pr_must_be_bound_and_never_audited(run_dir: Path) -> None:
+    edit_finding(run_dir, prs=[2, 7])
+    assert "not in the frozen set" in refused(run_dir)
+    edit_finding(run_dir, prs=[2], external_prs=[7])
+    assert "not bound in frozen-pr-set.json external_prs" in refused(run_dir)
+    bind_external(run_dir)
+    edit_finding(run_dir, prs=[2, 7])
+    assert "name an open PR outside the audit set in external_prs" in refused(run_dir)
+    edit_finding(run_dir, prs=[2], external_prs=[1])
+    assert "are audited PRs" in refused(run_dir)
