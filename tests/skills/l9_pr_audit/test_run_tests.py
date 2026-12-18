@@ -201,6 +201,31 @@ def test_a_bare_tree_sha_is_checked_out_too(audit: dict) -> None:
     assert rec["exit_code"] == 0 and rec["commits"] == []
 
 
+def test_a_shallow_audited_clone_is_checked_out_too(audit: dict, tmp_path: Path) -> None:
+    # git ignores `clone --shared` from a shallow repository and copies only its branches,
+    # which would leave the PR heads out of the tree checkout.
+    shallow = tmp_path / "shallow"
+    git(tmp_path, "clone", "-q", "--depth", "1", f"file://{audit['clone']}", str(shallow))
+    for n, head in audit["heads"].items():
+        # Depth 2 keeps the shared base, which the merged tree needs as its merge base.
+        git(shallow, "fetch", "-q", "--depth", "2", "origin", head)
+        git(shallow, "update-ref", f"refs/remotes/origin/pr/{n}", head)
+    assert (shallow / ".git" / "shallow").is_file()
+    for ref in ("pr/1", "merged:1+2"):
+        _, rec = rt.run_once(audit["run"], shallow, ref, LS_FILES)
+        assert rec["exit_code"] == 0, (audit["run"] / rec["log_path"]).read_text()
+        tree_dir = audit["run"] / "work" / "trees" / rec["tree_sha"]
+        assert git(tree_dir, "rev-parse", "HEAD^{tree}") == rec["tree_sha"]
+        assert git(tree_dir, "status", "--porcelain") == ""
+
+
+def test_a_tree_that_cannot_be_checked_out_leaves_nothing_behind(audit: dict) -> None:
+    mt = rt.scratch_clone(audit["run"], audit["clone"])
+    with pytest.raises(SystemExit, match="checkout"):
+        rt.extract(audit["run"], mt, "a" * 40, "b" * 40)
+    assert [p.name for p in (audit["run"] / "work" / "trees").iterdir()] == []
+
+
 def test_slots_come_from_the_environment_or_the_cpu_count(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("L9_PR_AUDIT_TEST_SLOTS", raising=False)
     assert rt.slots() == (os.cpu_count() or 1)

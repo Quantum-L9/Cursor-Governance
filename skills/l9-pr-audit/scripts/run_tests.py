@@ -222,9 +222,12 @@ def resolve(run: Path, mt: Path, ref: str) -> dict:
 def extract(run: Path, mt: Path, tree: str, commit: str | None = None) -> Path:
     """RUN/work/trees/<tree>: a git checkout of the tree, made once and stamped with its sha.
 
-    It is a ``--shared`` clone of the scratch clone, detached at COMMIT, so commands that ask
-    git about the tree (``git ls-files``) work as they do in CI. A tree with no commit of its
-    own (a merged tree, a bare tree sha) gets a parentless one in the scratch clone.
+    It is a repository of its own that borrows the scratch clone's objects (an alternate, as
+    ``git clone --shared`` sets up), detached at COMMIT, so commands that ask git about the
+    tree (``git ls-files``) work as they do in CI. It is not made with ``git clone``: git
+    ignores ``--shared`` when the source is shallow and then copies only what the source's
+    branches reach, which leaves out the PR heads. A tree with no commit of its own (a merged
+    tree, a bare tree sha) gets a parentless one in the scratch clone.
     """
     dest = run / "work" / "trees" / tree
     stamp = dest / ".l9-tree"
@@ -234,19 +237,24 @@ def extract(run: Path, mt: Path, tree: str, commit: str | None = None) -> Path:
         if commit is None:
             commit = git(mt, *IDENT, "commit-tree", tree, "-m", f"l9-pr-audit tree {tree}")
         tmp = Path(tempfile.mkdtemp(prefix=f".{tree[:12]}-", dir=dest.parent))
-        subprocess.run(
-            ["git", "clone", "--quiet", "--shared", "--no-checkout", str(mt), str(tmp)],
-            check=True,
-            capture_output=True,
-        )
-        git(tmp, "checkout", "--quiet", "--detach", commit)
-        # The stamp is the audit's, not the tree's: keep `git status` in the checkout clean.
-        with (tmp / ".git" / "info" / "exclude").open("a") as fh:
-            fh.write("/.l9-tree\n")
-        (tmp / ".l9-tree").write_text(tree + "\n")
-        if dest.exists():
-            shutil.rmtree(dest)
-        tmp.rename(dest)
+        try:
+            git(tmp, "init", "--quiet")
+            objects = Path(git(mt, "rev-parse", "--path-format=absolute", "--git-path", "objects"))
+            (tmp / ".git" / "objects" / "info" / "alternates").write_text(f"{objects}\n")
+            shallow = Path(git(mt, "rev-parse", "--path-format=absolute", "--git-path", "shallow"))
+            if shallow.is_file():  # the same history boundary as the clone it borrows from
+                shutil.copyfile(shallow, tmp / ".git" / "shallow")
+            git(tmp, "checkout", "--quiet", "--detach", commit)
+            # The stamp is the audit's, not the tree's: keep `git status` in the checkout clean.
+            with (tmp / ".git" / "info" / "exclude").open("a") as fh:
+                fh.write("/.l9-tree\n")
+            (tmp / ".l9-tree").write_text(tree + "\n")
+            if dest.exists():
+                shutil.rmtree(dest)
+            tmp.rename(dest)
+        finally:
+            if tmp.exists():  # a failed checkout leaves nothing behind
+                shutil.rmtree(tmp, ignore_errors=True)
     return dest
 
 
