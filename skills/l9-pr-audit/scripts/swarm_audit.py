@@ -211,9 +211,7 @@ def probe_ci_causality(snapshot: dict[str, Any], ledger: dict[str, Any]) -> dict
     )
 
 
-def probe_law_conformance(
-    snapshot: dict[str, Any], law: dict[str, Any] | None
-) -> dict[str, Any]:
+def probe_law_conformance(snapshot: dict[str, Any], law: dict[str, Any] | None) -> dict[str, Any]:
     """The head's own law against its diff (semantic-lane.md § law_conformance).
 
     ``law`` is ``{"texts": {source: text}, "unreadable": [source]}``, read from the head tree,
@@ -234,9 +232,7 @@ def probe_law_conformance(
     tail = f" ({'; '.join(notes)})" if notes else ""
     if not found["seeds"]:
         if law["unreadable"] and not law["texts"]:
-            return _probe(
-                "UNKNOWN", f"no named law file exists at the head{tail}", owner="auditor"
-            )
+            return _probe("UNKNOWN", f"no named law file exists at the head{tail}", owner="auditor")
         return _probe(
             "NOT_APPLICABLE",
             f"no normative rule in the {len(law['texts'])} law files names this diff{tail}",
@@ -1089,9 +1085,13 @@ def verify(bundle: Path) -> list[str]:
         return [f"a {doc['schema']} bundle predates law_conformance and cannot carry it"]
     for key, value in doc["inputs"].items():
         for entry in value if isinstance(value, list) else [value]:
-            if entry is not None and "path" in entry and (
-                not (bundle / entry["path"]).is_file()
-                or sha256_file(bundle / entry["path"]) != entry["sha256"]
+            if (
+                entry is not None
+                and "path" in entry
+                and (
+                    not (bundle / entry["path"]).is_file()
+                    or sha256_file(bundle / entry["path"]) != entry["sha256"]
+                )
             ):
                 errors.append(f"input {key} is missing or does not match its hash")
     if errors:
