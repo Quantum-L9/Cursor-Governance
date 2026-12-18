@@ -10,6 +10,7 @@ and the fixture repository has none (the default seam's argv is tested on its ow
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -221,7 +222,7 @@ def test_three_layers_merge_bottom_to_top_and_nothing_is_pushed(stack: Stack) ->
 def test_printed_push_commands_are_plain_pushes_that_land_in_order(stack: Stack) -> None:
     receipt = stack.run()
     for command in receipt["push_commands"]:
-        proc = subprocess.run(command, shell=True, capture_output=True, text=True, check=False)  # noqa: S602
+        proc = subprocess.run(shlex.split(command), capture_output=True, text=True, check=False)
         assert proc.returncode == 0, proc.stderr
         assert " --force" not in command
     for layer in receipt["layers"]:
