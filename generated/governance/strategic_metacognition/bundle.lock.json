@@ -1,0 +1,85 @@
+{
+  "authority": {
+    "repository": "Quantum-L9/.github",
+    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+  },
+  "components": [
+    {
+      "path": "projections/invariants.projection.json",
+      "projection_digest": "sha256:5e1b8524ba9f5c8d7c102a0aaa1c085d8607a0e48e26eb84b18ac92ed18d5482",
+      "receipt": "receipts/invariants.receipt.json",
+      "sha256": "sha256:65e0dd006f34c4edd6385b2c96e53f27f3bc1df6b25b7728582fa5f5ecbbb268",
+      "source_class": "invariants",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "source_ref": "l9.source/invariants@1"
+    },
+    {
+      "path": "projections/contracts.projection.json",
+      "projection_digest": "sha256:efe5afc9a17726141f5ff049f933448e1391af2642283bd2c23950cc8ab734f8",
+      "receipt": "receipts/contracts.receipt.json",
+      "sha256": "sha256:1907ed1d79e709478bb13e4b85095f33ec37bcab19459425a7d590308bd9704d",
+      "source_class": "contracts",
+      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_ref": "l9.source/contracts@1"
+    },
+    {
+      "path": "projections/authority_model.projection.json",
+      "projection_digest": "sha256:f6fb80096a994602be876747e651dec8e46a85a20b11d1baf72b6a1737eb876f",
+      "receipt": "receipts/authority_model.receipt.json",
+      "sha256": "sha256:70d630f354244bcb8bdbb5504c45f4a3078a894286beba8a09cb4730c19e9335",
+      "source_class": "authority_model",
+      "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+      "source_ref": "l9.source/authority-model@1"
+    },
+    {
+      "path": "projections/strategic_cognition_model.projection.json",
+      "projection_digest": "sha256:5bb56fd40509ee7fc323120ea4957c790db3a0c9ad0c4201ba1b43e91ff91d83",
+      "receipt": "receipts/strategic_cognition_model.receipt.json",
+      "sha256": "sha256:979b1a9c771e35a6d51eb472f25a94078e22bece0e5bbcc59a45ea78c4f260c7",
+      "source_class": "strategic_cognition_model",
+      "source_digest": "sha256:af540e9607915878b66cb7632fd3ca63f57f80707b1c605fc21536d06ec81a7d",
+      "source_ref": "l9.source/strategic-cognition-model@1"
+    },
+    {
+      "path": "projections/strategic_plan_model.projection.json",
+      "projection_digest": "sha256:8f3f7cf522029b41137a5f8d19d0e73d21e6007d31928659c1d920f54a8f3c6e",
+      "receipt": "receipts/strategic_plan_model.receipt.json",
+      "sha256": "sha256:b4c17229dbd331dbcf2582900f72644f9a06e16cc26b0c3f20aa6a3e71191f94",
+      "source_class": "strategic_plan_model",
+      "source_digest": "sha256:4fffeb59d95fa05158c718b3637288c20bad41243b58b9ed3be50121acae840a",
+      "source_ref": "l9.source/strategic-plan-model@1"
+    },
+    {
+      "path": "projections/strategic_plan_metacognitive_analysis_schema.projection.json",
+      "projection_digest": "sha256:1351a356f05d25d16719b1c4a054b9abf9f1115f356ea1288bfc633247a7afff",
+      "receipt": "receipts/strategic_plan_metacognitive_analysis_schema.receipt.json",
+      "sha256": "sha256:1a8c825774aa73438372eaab45dec050184a8a1d15219e977e74f56ecde97f40",
+      "source_class": "strategic_plan_metacognitive_analysis_schema",
+      "source_digest": "sha256:ae0f69362f82548968dab60b999ddd074c244ad9e6c78520ea9d653cfa1dc349",
+      "source_ref": "l9.source/strategic-plan-metacognitive-analysis-schema@1"
+    }
+  ],
+  "composed": {
+    "composition_digest": "sha256:5237a4e4bc48e1a1e05e01e344ef32c85527e96b09b4232df7173f997b0a9fd6",
+    "path": "composed.json",
+    "receipt": "receipts/composed.receipt.json",
+    "sha256": "sha256:305da6d600e53628f7e132a0541c51711db908abf31d28d618b1a31c9d6f0b9d"
+  },
+  "composition_profile": {
+    "digest": "sha256:cd46f3cae3c87dfd5f3d15072c957268de3fa6ecc324dc61000da7ccd653e09f",
+    "ref": "l9.compose/strategic-metacognition@2"
+  },
+  "generated_by": "tools/authority/produce_projection_bundle.py",
+  "producer": {
+    "compiler": "l9-semantic-compiler",
+    "repository": "Quantum-L9/l9-semantic-compiler-engine",
+    "revision": "5226b027546ae3b4693d594421e7fb53ed506583",
+    "revision_basis": "caller_asserted",
+    "version": "0.20.0"
+  },
+  "projection_profile": {
+    "digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+    "ref": "l9.projection/strategic-metacognition@2"
+  },
+  "schema": "l9.projection-bundle/v1"
+}

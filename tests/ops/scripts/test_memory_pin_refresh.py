@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -162,3 +163,48 @@ def test_every_declared_field_exists_in_the_manifest() -> None:
     assert _dotted(manifest, "release_evidence.memory_tag") == (
         "v" + manifest["expected_package_version"]
     )
+
+
+# Core l9.bindings/v1 `evidence` (l9-ci-core 15df2ac, docs/CONVERGENCE.md
+# "Release evidence: `evidence`"; tools/l9_bindings/model.py EVIDENCE_SOURCES).
+_EVIDENCE_SOURCES = {"file.name", "file.digest", "tag.object", "run.id"}
+_TEMPLATE_TOKENS = {"tag", "commit", "object", "version", "channel"}
+
+
+def _field_paths(binding: dict[str, Any]) -> set[str]:
+    paths: set[str] = set()
+    for destination in binding["fields"].values():
+        value = destination["path"] if isinstance(destination, dict) else destination
+        paths.update([value] if isinstance(value, str) else value)
+    return paths
+
+
+def test_release_evidence_is_derived_by_the_engine_not_written_by_hand() -> None:
+    """Every release_evidence value the engine can derive is declared under `evidence`.
+
+    Before gap (m), these went stale on every bump (#2174: `artifact` still named the
+    3.4.8 wheel on a 3.4.10 pin) and agents corrected them by hand (#2182).
+    """
+    binding = _memory_binding()
+    evidence = binding["evidence"]
+    assert set(evidence) == {
+        "release_evidence.artifact",
+        "release_evidence.sdist",
+        "release_evidence.sdist_sha256",
+        "release_evidence.memory_tag_object_sha",
+        "release_evidence.publish_run",
+        "release_evidence.build",
+    }
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    fields = _field_paths(binding)
+    for path, item in evidence.items():
+        # Core writes only a destination that already exists, and a path has one source.
+        assert _dotted(manifest, path) is not None, f"{path} missing from the manifest"
+        assert path not in fields, f"{path} is also a field destination"
+        if "template" in item:
+            tokens = set(re.findall(r"{(\w+)}", item["template"]))
+            assert tokens and tokens <= _TEMPLATE_TOKENS, f"{path}: {tokens}"
+        else:
+            assert item["source"] in _EVIDENCE_SOURCES, f"{path}: {item['source']}"
+    assert evidence["release_evidence.publish_run"]["workflow"] == ".github/workflows/publish.yml"
+    assert isinstance(manifest["release_evidence"]["publish_run"], int)

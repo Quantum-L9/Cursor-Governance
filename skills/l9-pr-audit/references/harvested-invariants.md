@@ -94,7 +94,7 @@ Acceptance: exact changed-file inventory must match scope-fidelity records and c
 
 Transfer: machine code should enumerate changed semantic surfaces, canonical claim obligations, and counterexample attacks before LLM judgment. The model may adjudicate ambiguous machine candidates but may not erase them. A material positive claim requires claim-specific validation and must survive every applicable falsification probe; deterministic/static/check/command evidence is preferred over LLM judgment whenever sufficient.
 
-Acceptance: `build_change_ledger.py` seeds changed symbols, claims, falsification probes, and `CHANGED_SYMBOL` obligations; `audit.json` preserves those rows in `changed_symbol_ledger`, `claim_validation_matrix`, and `falsification_ledger`; final verification re-observes all three; bundle verification binds the exact packaged ledger bytes.
+Acceptance: `build_change_ledger.py` seeds changed symbols (an index with materiality; 2026-12-17: no per-symbol claim, probe or obligation), claims, and falsification probes; `audit.json` preserves those rows in `changed_symbol_ledger`, `claim_validation_matrix`, and `falsification_ledger`; bundle verification binds the exact packaged ledger bytes.
 
 ## Rejected or bounded donor concepts
 

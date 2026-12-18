@@ -65,6 +65,9 @@ commands:
 - slash: /lcto-pec
   file: commands/lcto-pec.md
   enabled: true
+- slash: /meta-planner
+  file: commands/meta-planner.md
+  enabled: true
 - slash: /migrate
   file: commands/migrate.md
   enabled: true

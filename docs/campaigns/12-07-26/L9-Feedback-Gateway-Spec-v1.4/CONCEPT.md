@@ -99,3 +99,7 @@ Infisical `GITHUB_TOKEN` authenticates as GitHub login `cryptoxdog` and can read
 ## v1.5 candidate (2026-12-08)
 
 Frozen v1.4 in this file is unchanged. `INTAKE_PROMPT_v1.5.0.md` sits beside `INTAKE_PROMPT.md`. It is revised and unfrozen. It is not deployed and it is not behaviorally qualified. The runtime instruction is the text after that file's first horizontal divider. `ops/feedback_gateway/gate.py` opens publication only when W-01, W-02, W-03, W-04, and W-05 all pass. Employee release stays NOT READY. The private improvement register and the trial evidence are not in this repository. `workflow.json` stays inactive for a manual import.
+
+## Realignment v1.6 (2026-12-18)
+
+Founder rulings move the gateway to its own private repository, `Quantum-L9/l9-feedback-gateway`, with no n8n and no constellation node. Issues land in that repository, screenshots in a private Google Cloud bucket, and employees reach it at `https://www.quantumaipartners.com/feedback-gateway` with Sign in with Google. `REALIGNMENT_v1.6.md` records the rulings, what each supersedes, and what is still open. It wins over the frozen text above where they conflict.

@@ -452,6 +452,39 @@ def _merge_rules(repo: str, branch: str) -> dict[str, Any]:
     return rules
 
 
+def external_bindings(
+    open_prs: dict[int, dict[str, Any]], selected: list[int]
+) -> tuple[list[dict[str, Any]], dict[int, int], dict[int, list[int]]]:
+    """Bind every open PR outside the audit set, and the stack edges that cross it.
+
+    A selected PR stacked on an unselected one still has a parent to merge-test against,
+    and a lane may name an unselected overlap partner. Both need that PR's exact head frozen
+    beside the audited ones, so evidence about it is bound rather than refused.
+    Returns (external_prs, stacked_on_external, stacked_under_external).
+    """
+    chosen = set(selected)
+    external = [
+        {
+            "pr": n,
+            "head_sha": p["head"]["sha"],
+            "head_ref": p["head"]["ref"],
+            "base_ref": p["base"]["ref"],
+        }
+        for n, p in sorted(open_prs.items())
+        if n not in chosen
+    ]
+    by_head_ref = {e["head_ref"]: e["pr"] for e in external}
+    on: dict[int, int] = {}
+    under: dict[int, list[int]] = {n: [] for n in selected}
+    for n in selected:
+        parent = by_head_ref.get(open_prs[n]["base"]["ref"])
+        if parent is not None:
+            on[n] = parent
+        head_ref = open_prs[n]["head"]["ref"]
+        under[n] = sorted(e["pr"] for e in external if e["base_ref"] == head_ref)
+    return external, on, under
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--repo", required=True)
@@ -486,6 +519,7 @@ def main() -> int:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 2
     paths = {n: touched_paths(snaps[n]) for n in selected}
+    external, on_external, under_external = external_bindings(open_prs, selected)
     for n in selected:
         snap = snaps[n]
         frozen.append(
@@ -494,6 +528,10 @@ def main() -> int:
                 "head_sha": snap["head_sha"],
                 "base_ref": snap["base_ref"],
                 "stacked_on": heads_by_ref.get(snap["base_ref"]),
+                # Open PRs outside the audit set: the parent this head is based on and the
+                # children based on it. Both make the merged_tree probe applicable.
+                "stacked_on_external": on_external.get(n),
+                "stacked_under_external": under_external[n],
                 # PRs changing at least one of the same paths: their combined tree must be tested.
                 "overlaps_with": sorted(m for m in selected if m != n and paths[m] & paths[n]),
                 "linked_issues": [i["number"] for i in snap["intent"]["linked_issues"]],
@@ -511,6 +549,7 @@ def main() -> int:
                 "default_branch": default,
                 "default_branch_sha": default_sha,
                 "prs": frozen,
+                "external_prs": external,
             },
             indent=1,
         )
