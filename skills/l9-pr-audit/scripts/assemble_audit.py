@@ -154,6 +154,22 @@ def load_verification_receipt(run: Path, frozen_heads: dict[str, str]) -> tuple[
             "receipt carries no judgment_sha256 / verify_sha256 digests, so nothing binds it "
             "to the judgment and verdicts it attests: re-run run_audit.py verify"
         )
+    # The digests are compared here as well as in run_audit.py finalize, so a direct assembler
+    # run cannot attest a judgment or verdicts the receipt was not written for. They are plain
+    # sha256: integrity against later edits, not authentication of who wrote them.
+    if doc["judgment_sha256"] != hashlib.sha256((run / "judgment.json").read_bytes()).hexdigest():
+        return (
+            None,
+            "judgment.json changed after verify wrote the receipt: re-run run_audit.py verify",
+        )
+    current = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted((run / "lanes").glob("verify-*.json"))
+    }
+    if doc["verify_sha256"] != current:
+        return None, (
+            "a lanes/verify-*.json changed after verify wrote the receipt: re-run run_audit.py verify"
+        )
     return doc, "present and head-bound"
 
 
@@ -555,6 +571,13 @@ def assemble(run: Path) -> dict[str, Any]:
         doc = load(path)
         if path.name.startswith("verify-"):
             schema_check(doc, "finding-verification.schema.json", f"lanes/{path.name}")
+            # The verifier is named by its file: lanes/verify-<verifier_lane>.json. A file that
+            # names another lane inside would let the exclusion check the wrong lane's PRs.
+            if path.name != f"verify-{doc['verifier_lane']}.json":
+                raise InputError(
+                    f"lanes/{path.name} declares verifier_lane {doc['verifier_lane']!r}; "
+                    f"a verify file is named verify-<verifier_lane>.json"
+                )
             verifications.append(doc)
         else:
             schema_check(doc, "lane-findings.schema.json", f"lanes/{path.name}")
@@ -2209,7 +2232,8 @@ def assemble(run: Path) -> dict[str, Any]:
 
     # Readiness claims of READY PRs: every probe was attacked by the lane's readiness checks
     # and the observed head preconditions above; record that survival on the probes. Survival
-    # is attested only when the verification-run receipt covers the claim ids.
+    # is attested only when the verification-run receipt is complete (census rebuilt
+    # identically, every blocker independently verdicted); the receipt names no claim ids.
     fals = {f["falsification_id"]: f for f in audit["falsification_ledger"]}
     for n in ready_prs:
         cids = [
@@ -2247,7 +2271,7 @@ def assemble(run: Path) -> dict[str, Any]:
                 )
     # A PASSing CHANGE_DISCIPLINE domain mirrors SUPPORTED claims: their probes were attacked by
     # the per-file scope dispositions every lane must give, and survived. Attested only when the
-    # verification-run receipt covers the claim ids.
+    # verification-run receipt is complete; the receipt names no claim ids.
     if not by_domain["CHANGE_DISCIPLINE"] and receipt_complete:
         for n in prs:
             cids = [

@@ -72,7 +72,7 @@ Every finding records whether it was `PR_INTRODUCED`, `PR_EXPOSED`, `PRE_EXISTIN
 
 `audit_passes` records the bounded recursive review sequence. Pass 1 is `DISCOVERY`; the final pass is `VERIFICATION`; intermediate `RECONCILIATION` passes exist only when a concrete evidence-backed objective remains. Each pass records evidence, findings, obligations, claims, and falsification probes re-observed, new-information count, measurable result, and next-pass objective.
 
-A `CONVERGED` audit requires final verification to re-observe every retained finding, every obligation, every material claim, and every falsification probe, discover zero new material information, and have no next-pass objective. It may not retain a material `UNKNOWN` claim or an unresolved applicable `INCONCLUSIVE` falsification probe. This is search-saturation evidence, not proof that the PR itself is defect-free.
+A `CONVERGED` audit requires final verification to re-observe every retained finding and decided row (lane evidence for surfaces, probes, requirements and domains; the census rebuilt byte-identically for the mechanical rows; an independent verdict on the exact head for every merge-blocking finding), with the verification-run receipt complete, since it records only the census and the verdicts and never claim, obligation or probe ids; discover zero new material information, and have no next-pass objective. It may not retain a material `UNKNOWN` claim or an unresolved applicable `INCONCLUSIVE` falsification probe. This is search-saturation evidence, not proof that the PR itself is defect-free.
 
 ## Target coverage
 

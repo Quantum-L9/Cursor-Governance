@@ -697,6 +697,18 @@ def verify(args: argparse.Namespace) -> None:
     verdicts: dict[str, dict] = {}
     for path, doc in verify_docs:
         lane = doc["verifier_lane"]
+        if path.name != f"verify-{lane}.json":
+            # The file names the verifier; a different name inside would point the exclusion
+            # at another lane's PRs. Every verdict in it is refused.
+            for i, v in enumerate(doc.get("verifications", [])):
+                rejected.append(
+                    {
+                        "where": f"{path.name} verifications[{i}]",
+                        "finding_id": v.get("finding_id"),
+                        "reason": f"declares verifier_lane {lane!r}; the file must be verify-{lane}.json",
+                    }
+                )
+            continue
         for i, v in enumerate(doc.get("verifications", [])):
             where = f"{path.name} verifications[{i}]"
             fid = v["finding_id"]
