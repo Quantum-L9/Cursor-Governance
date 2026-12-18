@@ -1721,6 +1721,66 @@ def _lane_remediation(
     return admitted
 
 
+def _spent_pr_decision(
+    root: Path | None, branch: str | None, remote: str, shown: str
+) -> dict[str, Any] | None:
+    """The refusal for a branch whose pull request has merged or closed, else None.
+
+    Asked only when the open PR's footprint could not be read: a PR that merged while the
+    session worked leaves no remote branch tip, which reads exactly like an unreadable
+    scope. One REST read (``open_pr_probe.pr_state_for_branch``) tells the two apart. It
+    only ever names why the push stays refused; None (PR still open, no PR, or the read
+    failed) leaves the caller's ``undeterminable`` ruling in place.
+    """
+    if root is None:
+        return None
+    try:
+        from l4_local import current_branch
+        from open_pr_probe import pr_state_for_branch
+    except ImportError:  # pragma: no cover - package import
+        try:
+            from ops.autonomy.l4_local import current_branch
+            from ops.autonomy.open_pr_probe import pr_state_for_branch
+        except ImportError:
+            return None
+    target = branch if branch and branch != "HEAD" else current_branch(root)
+    if not target or target == "HEAD":
+        return None
+    # nosemgrep: l9.baseline.python.broad-except -- a probe fault keeps `undeterminable`
+    try:
+        state = pr_state_for_branch(root, target, remote=remote or "origin")
+    except Exception:  # noqa: BLE001 - a probe fault is never a ruling
+        return None
+    if not state or state.get("state") not in {"merged", "closed"}:
+        return None
+    number = state.get("number")
+    if state["state"] == "merged":
+        when = state.get("merged_at") or "an unrecorded time"
+        who = f" by {state['merged_by']}" if state.get("merged_by") else ""
+        reason = (
+            f"stop: PR #{number} merged at {when}{who}; its branch is gone. Nothing more "
+            f"can be pushed to {shown!r}: a branch name is never reused after its PR merges "
+            "(reused_after_merge). New commits publish from a fresh branch through "
+            "`PR_REMEDIATE=0 make pr`"
+        )
+    else:
+        when = state.get("closed_at") or "an unrecorded time"
+        reason = (
+            f"stop: PR #{number} was closed at {when} without merging; {shown!r} has no open "
+            "PR to update. Reopen the PR, or publish the commits as a new PR through "
+            "`PR_REMEDIATE=0 make pr`"
+        )
+    return {
+        "allowed": False,
+        "kind": state["state"],
+        "pr": number,
+        "merged_at": state.get("merged_at") or "",
+        "merged_by": state.get("merged_by") or "",
+        "closed_at": state.get("closed_at") or "",
+        "reason": reason,
+    }
+
+
 def open_pr_update_decision(
     root: Path | None,
     branch: str | None,
@@ -1728,6 +1788,7 @@ def open_pr_update_decision(
     *,
     label: str | None = None,
     source: str | None = None,
+    recheck_state: bool = False,
 ) -> dict[str, Any]:
     """CANONICAL_LAW §6.2.10 item 2 / ADR-0052 for one update to an open PR's branch.
 
@@ -1736,18 +1797,29 @@ def open_pr_update_decision(
     so ``make pr`` can no longer add files a raw ``git push`` would be refused. Outgoing
     non-generated files outside the PR's footprint refuse and route to a stacked child PR;
     a session holding an auditor assignment receipt is judged by the A3b contribution
-    decision instead (CA-Q3). An undeterminable footprint refuses (E6). It never decides
+    decision instead (CA-Q3). An undeterminable footprint refuses (E6): as ``merged`` or
+    ``closed`` when the branch's PR is shown to have landed or closed, else as
+    ``undeterminable``. With ``recheck_state`` (the publisher, before every push attempt)
+    the PR's state is read first, so a PR that merged or closed since the caller looked is
+    refused even when its branch and files still read cleanly. It never decides
     a first publication: callers reach it only for a branch whose PR is open.
 
     Returns ``{"allowed": bool, "kind": str, ...}`` with a ``reason`` when refused.
     """
     shown = label or branch or "the current branch"
+    if recheck_state:
+        spent = _spent_pr_decision(root, branch, remote, shown)
+        if spent is not None:
+            return spent
     expanded = (
         _scope_expanding_files(root, branch, remote, source=source)
         if source is not None
         else _scope_expanding_files(root, branch, remote)
     )
     if expanded is None:
+        spent = None if recheck_state else _spent_pr_decision(root, branch, remote, shown)
+        if spent is not None:
+            return spent
         return {
             "allowed": False,
             "kind": "undeterminable",
@@ -2173,7 +2245,11 @@ def _main(argv: list[str] | None = None) -> int:
         # §6.2.10 item 2 for make pr (#1616): 0 = the update stays in the PR's
         # footprint (or is an admitted auditor contribution); anything else refuses.
         try:
-            update = open_pr_update_decision(Path(args.root), args.branch, args.remote)
+            # The publisher asks before every push attempt, so the PR's state is re-read
+            # each time: a PR that merged or closed since the last look refuses.
+            update = open_pr_update_decision(
+                Path(args.root), args.branch, args.remote, recheck_state=True
+            )
         except Exception as exc:  # noqa: BLE001 - a fault is never an allow
             update = {"allowed": False, "kind": "error", "reason": f"decision failed: {exc}"}
         print(json.dumps(update, sort_keys=True))
