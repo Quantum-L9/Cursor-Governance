@@ -37,10 +37,13 @@ no longer collected is stale and fails until it is removed.
 
 CI-TEST-SCOPE amendment (2026-12-18, Founder direction; supersedes the obligation above):
 a pull request runs only the tests Core maps to its change, so the guard's covered set is
-what the merge-queue check (Core's ``make test``, the whole registry suite with the ci
-profile) and the nightly full suite run, derived from ``ops/config/python-contract.json``
-through the shared model ``ops/scripts/fast_selection_nightly_coverage.py``. The chain is
-proven, never assumed (``merge_queue_runs_the_registry``, ``nightly_runs_the_registry``).
+what the nightly full suite runs (the registry suites with the ci profile), derived from
+``ops/config/python-contract.json`` through the shared model
+``ops/scripts/fast_selection_nightly_coverage.py``. The chain is proven, never assumed
+(``nightly_runs_the_registry``). The merge queue is not credited: nothing in this repository
+can show which make phase Core's required check runs on merge_group (audit F-2221-1; live
+merge_group run 50379339373 ran a scoped ``make test-fast``). That is Core's to prove
+(l9-ci-core#690).
 The baseline keeps only the files that model cannot prove (an opaque command suite owns
 them), and ``REPO_TEST_FAST_PATHS`` is frozen (``test_the_fast_candidate_set_stops_growing``).
 The pull-request derivation above still runs: it proves what Core's pull-request phase is.
@@ -970,69 +973,27 @@ def _pinned() -> list[str]:
     return list(_baseline()["files"])
 
 
-# --------------------------------------------------------------------------- merge queue, nightly
+# --------------------------------------------------------------------------- nightly
 #
-# CI-TEST-SCOPE (2026-12-18, Founder: "every test runs in the merge-queue check"; lane spec
-# l9-ci-core docs/campaigns/cg-drain-12-16/lanes/CI-TEST-SCOPE.md). A pull request runs only
-# the tests Core maps to its change, so "every collected file runs on some pull request" is
-# no longer the obligation. The obligation is: every collected file runs in the merge-queue
-# check (Core's "Analyze (central Core)" on merge_group runs the facade's whole suite, `make
-# test`) or in the nightly full suite. Both run the registry suites of
-# ops/config/python-contract.json with the ci profile; which suite collects which file is
+# CI-TEST-SCOPE (2026-12-18, Founder direction; lane spec l9-ci-core
+# docs/campaigns/cg-drain-12-16/lanes/CI-TEST-SCOPE.md). A pull request runs only the tests
+# Core maps to its change, so "every collected file runs on some pull request" is no longer
+# the obligation. The obligation the guard proves here: every collected file runs in the
+# nightly full suite, the registry suites of ops/config/python-contract.json with the ci
+# profile. Which suite collects which file is
 # ops/scripts/fast_selection_nightly_coverage.py's model, shared, not re-derived here.
+#
+# The merge queue is deliberately not credited (audit F-2221-1). This repository cannot show
+# which make phase Core's required check runs on merge_group: the vendored Core contract
+# names no per-event phase, and live merge_group run 50379339373 (job 155427277293) ran a
+# scoped `make test-fast` (289 of 800 files). Whole-suite merge groups are l9-ci-core#690's,
+# proven by Core's own tests and its merge_group logs, not by text in this repository.
 
 sys.path.insert(0, str(REPO / "ops" / "scripts"))
 import fast_selection_nightly_coverage as registry_model  # noqa: E402
 
 LINT_TEST_WORKFLOW = PurePosixPath(".github") / "workflows" / "l9-lint-test.yml"
-REGISTRY_WRAPPER = PurePosixPath("ops") / "scripts" / "run_pytest_suites.sh"
 REGISTRY_RUNNER = "run_python_test_suites.py"
-_MERGE_GROUP_CI = re.compile(r"^[^#\n]*\bmerge_group\b[^#\n]*\)\s*profile=ci\b", re.MULTILINE)
-
-
-def _make_recipes(root: Path, target: str) -> list[str]:
-    """Every recipe line ``make <target>`` reaches through prerequisites and $(MAKE)."""
-    graph = load_make_graph(root / "Makefile")
-    lines: list[str] = []
-    pending, seen = [target], set()
-    while pending:
-        name = pending.pop()
-        if name in seen or name not in graph.rules:
-            continue
-        seen.add(name)
-        prereqs, recipe = graph.rules[name]
-        pending += [p for prereq in prereqs for p in graph.expand(prereq).split()]
-        for line in recipe:
-            text = graph.expand(line)
-            lines.append(text)
-            call = None
-            try:
-                call = _make_call(shlex.split(text, comments=True))
-            except ValueError:
-                pass
-            if call and call[0] in (".", ""):
-                pending += call[1]
-    return lines
-
-
-def merge_queue_runs_the_registry(root: Path = REPO) -> None:
-    """Prove the merge-queue check runs the whole registry suite with the ci profile.
-
-    Fails closed (raises :class:`CoreOwnerError`) unless every link holds: Core's required
-    check runs on merge_group (:func:`core_phases`), the repository declares the facade's
-    ``test`` phase, ``make test`` reaches the registry wrapper, and the wrapper selects
-    ``--profile ci`` on merge_group.
-    """
-    core_phases(root)
-    document = json.loads((root / REPO_WORKFLOW).read_text(encoding="utf-8"))
-    if "test" not in [str(p) for p in document.get("required_phases", [])]:
-        raise CoreOwnerError(f"{REPO_WORKFLOW} does not declare the whole-suite phase test")
-    if not any(str(REGISTRY_WRAPPER) in line for line in _make_recipes(root, "test")):
-        raise CoreOwnerError(f"`make test` does not reach {REGISTRY_WRAPPER}")
-    wrapper = root / REGISTRY_WRAPPER
-    text = wrapper.read_text(encoding="utf-8") if wrapper.is_file() else ""
-    if not _MERGE_GROUP_CI.search(text):
-        raise CoreOwnerError(f"{REGISTRY_WRAPPER} does not select --profile ci on merge_group")
 
 
 def nightly_runs_the_registry(root: Path = REPO) -> None:
@@ -1051,10 +1012,8 @@ def nightly_runs_the_registry(root: Path = REPO) -> None:
     raise CoreOwnerError(f"{LINT_TEST_WORKFLOW} has no scheduled `{REGISTRY_RUNNER} --profile ci`")
 
 
-def merge_queue_or_nightly_coverage(
-    universe: set[str], root: Path = REPO
-) -> registry_model.RegistryCoverage:
-    merge_queue_runs_the_registry(root)
+def nightly_coverage(universe: set[str], root: Path = REPO) -> registry_model.RegistryCoverage:
+    """Which of ``universe`` the proven nightly full suite collects; fails closed."""
     nightly_runs_the_registry(root)
     return registry_model.registry_coverage(root, universe)
 
@@ -1062,16 +1021,16 @@ def merge_queue_or_nightly_coverage(
 # --------------------------------------------------------------------------- the guard
 
 
-def test_every_collected_test_file_runs_in_the_merge_queue_or_nightly_or_is_pinned() -> None:
+def test_every_collected_test_file_runs_in_the_nightly_or_is_pinned() -> None:
     universe = collected_test_files()
-    coverage = merge_queue_or_nightly_coverage(universe)
+    coverage = nightly_coverage(universe)
     uncovered = universe - set(coverage.owners)
     unpinned = sorted(uncovered - set(_pinned()))
     assert not unpinned, (
-        f"{len(unpinned)} collected test files run in neither the merge-queue check (Core's "
-        "`make test`) nor the nightly full suite, and are not on the pinned baseline; make a "
-        "registry suite in ops/config/python-contract.json collect them, never add them to "
-        "the baseline:\n" + "\n".join(unpinned)
+        f"{len(unpinned)} collected test files run in no suite of the nightly full suite "
+        "and are not on the pinned baseline; make a registry suite in "
+        "ops/config/python-contract.json collect them, never add them to the baseline:\n"
+        + "\n".join(unpinned)
     )
 
 
@@ -1109,52 +1068,36 @@ def test_baseline_names_every_file_explicitly() -> None:
 
 def test_baseline_has_no_stale_entry() -> None:
     universe = collected_test_files()
-    covered = set(merge_queue_or_nightly_coverage(universe).owners)
+    covered = set(nightly_coverage(universe).owners)
     gone = sorted(p for p in _pinned() if p not in universe)
     now_run = sorted(p for p in _pinned() if p in covered)
     assert not gone, f"pinned files no longer collected (remove them): {gone}"
-    assert not now_run, (
-        f"pinned files now run in the merge queue or nightly (remove them): {now_run}"
-    )
+    assert not now_run, f"pinned files now run in the nightly (remove them): {now_run}"
 
 
 def test_every_pinned_file_is_one_only_an_opaque_suite_claims_or_none_does() -> None:
     # What stays pinned is exactly what the shared model cannot prove: a file only a
     # `command` / `command_sequence` suite owns (its collection is unreadable), or none.
     universe = collected_test_files()
-    coverage = merge_queue_or_nightly_coverage(universe)
+    coverage = nightly_coverage(universe)
     assert not set(_pinned()) & set(coverage.owners)
 
 
-def test_merge_queue_check_is_proven_to_run_the_registry() -> None:
-    merge_queue_runs_the_registry()
+def test_the_nightly_is_proven_to_run_the_registry() -> None:
     nightly_runs_the_registry()
 
 
-def test_merge_queue_proof_fails_closed_when_a_link_breaks(tmp_path: Path) -> None:
-    _core_fixture(tmp_path, ["pull_request", "merge_group"])
-    (tmp_path / ".l9").mkdir()
-    (tmp_path / ".l9" / "repo-workflow.json").write_text(
-        json.dumps({"facade": "make-v2", "required_phases": ["test-fast", "test"]})
+def test_the_merge_queue_is_not_credited() -> None:
+    # F-2221-1: the vendored Core contract names no per-event phase, so no file here can
+    # prove what Core runs on merge_group. The guard credits only the proven nightly.
+    contract = core_contract.load(REPO)
+    entry = contract.get("entrypoint") or {}
+    assert not any("phase" in str(key) for key in entry), (
+        "the vendored Core contract now declares a phase: re-derive the merge-queue proof "
+        "from it before crediting the merge queue"
     )
-    (tmp_path / "Makefile").write_text("test: repo-test\nrepo-test:\n\tbash other.sh\n")
-    with pytest.raises(CoreOwnerError, match="does not reach"):
-        merge_queue_runs_the_registry(tmp_path)
-    (tmp_path / "Makefile").write_text(
-        f"test: repo-test\nrepo-test: suites\nsuites:\n\tbash {REGISTRY_WRAPPER} -q\n"
-    )
-    wrapper = tmp_path / REGISTRY_WRAPPER
-    wrapper.parent.mkdir(parents=True)
-    wrapper.write_text("case x in\n  schedule) profile=ci ;;\nesac\n")
-    with pytest.raises(CoreOwnerError, match="merge_group"):
-        merge_queue_runs_the_registry(tmp_path)
-    wrapper.write_text("case x in\n  schedule | merge_group) profile=ci ;;\nesac\n")
-    merge_queue_runs_the_registry(tmp_path)
-    (tmp_path / ".l9" / "repo-workflow.json").write_text(
-        json.dumps({"facade": "make-v2", "required_phases": ["test-fast"]})
-    )
-    with pytest.raises(CoreOwnerError, match="whole-suite phase"):
-        merge_queue_runs_the_registry(tmp_path)
+    names = set(globals())
+    assert not {n for n in names if n.startswith("merge_queue")}, "no merge-queue credit"
 
 
 def test_nightly_proof_fails_closed_without_the_scheduled_registry_step(tmp_path: Path) -> None:
@@ -1174,7 +1117,7 @@ def test_nightly_proof_fails_closed_without_the_scheduled_registry_step(tmp_path
 
 FAST_PATHS_FROZEN_AT = "2026-12-18"
 #: REPO_TEST_FAST_PATHS is the broad pull-request candidate set Core scopes per pull request
-#: (CI-TEST-SCOPE). It stops growing: completeness is the merge queue's and the nightly's.
+#: (CI-TEST-SCOPE). It stops growing: completeness is proven by the nightly full suite.
 FROZEN_FAST_PATHS = frozenset(
     {
         "tests/ops/autonomy",
@@ -1228,7 +1171,7 @@ def test_the_fast_candidate_set_stops_growing() -> None:
     added = sorted(fast - FROZEN_FAST_PATHS)
     assert not added, (
         f"REPO_TEST_FAST_PATHS grew past its {FAST_PATHS_FROZEN_AT} freeze: {added}. A new "
-        "test needs a registry suite that collects it (merge queue and nightly), not a "
+        "test needs a registry suite that collects it (the nightly full suite), not a "
         "test-fast entry; Core already runs it on the pull requests that affect it."
     )
 

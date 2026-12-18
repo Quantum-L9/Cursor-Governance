@@ -1,6 +1,6 @@
 {
   "schema": "l9.pr-test-coverage-baseline/v1",
-  "description": "Collected test files the guard cannot prove run in the merge-queue check (Core's make test) or the nightly full suite (CI-TEST-SCOPE, 2026-12-18; was: ran in no pull-request CI job). Each remaining entry is owned only by an opaque command suite of ops/config/python-contract.json, whose collection the shared model (ops/scripts/fast_selection_nightly_coverage.py) cannot read. Shrink-only (tests/ops/scripts/test_pr_ci_test_coverage.py): remove an entry when a registry pytest suite collects it or it is no longer collected; never add one.",
+  "description": "Collected test files the guard cannot prove run in the nightly full suite (CI-TEST-SCOPE, 2026-12-18; was: ran in no pull-request CI job). Each remaining entry is owned only by an opaque command suite of ops/config/python-contract.json, whose collection the shared model (ops/scripts/fast_selection_nightly_coverage.py) cannot read. Shrink-only (tests/ops/scripts/test_pr_ci_test_coverage.py): remove an entry when a registry pytest suite collects it or it is no longer collected; never add one.",
   "taken_at": "2026-12-01",
   "main_sha": "92d7ed71a8a77ea16eff7689b0aace32c00d3631",
   "files": [

@@ -385,10 +385,10 @@ class RegistryCoverage:
 
 
 def registry_coverage(root: Path, files: Iterable[str]) -> RegistryCoverage:
-    """Which of ``files`` the registry suites collect, as the merge queue and nightly run them.
+    """Which of ``files`` the registry suites collect, as the nightly runs them.
 
-    The merge queue (Core's ``make test`` on ``merge_group``) and both nightlies
-    run the registry suites of ``ops/config/python-contract.json``. A file is
+    Both nightlies run the registry suites of ``ops/config/python-contract.json``,
+    as does any ``make test`` (repo-test) run with the ci profile. A file is
     owned by a pytest suite only when every profile that suite declares collects
     it. Raises :class:`CoverageUnknown` when an input cannot be read literally.
     """

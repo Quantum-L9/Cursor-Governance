@@ -26,10 +26,11 @@ directory is uncollected, when a listed directory becomes collected but is
 still listed, and when the list grows beyond the frozen copy.
 
 CI-TEST-SCOPE amendment (2026-12-18, Founder direction): a directory also counts as
-collected when the merge-queue check (Core's ``make test``) or the nightly full suite
-collects its files: the registry suites of ``ops/config/python-contract.json``, read
-through ``ops/scripts/fast_selection_nightly_coverage.py``. New test directories go to a
-registry suite, never to ``REPO_TEST_FAST_PATHS``, which is frozen.
+collected when the nightly full suite collects its files: the registry suites of
+``ops/config/python-contract.json``, read through
+``ops/scripts/fast_selection_nightly_coverage.py``. The merge queue is not credited
+(audit F-2221-1: nothing here proves what Core runs on merge_group). New test directories
+go to a registry suite, never to ``REPO_TEST_FAST_PATHS``, which is frozen.
 
 This module runs no suite and imports no test module; it reads files.
 """
@@ -175,13 +176,13 @@ def _under(path: str, prefix: str) -> bool:
     return path == prefix or path.startswith(prefix + "/")
 
 
-def merge_queue_or_nightly_files(root: Path, candidates: set[str]) -> set[str]:
-    """The candidates the merge-queue check or the nightly full suite collects (CI-TEST-SCOPE).
+def nightly_files(root: Path, candidates: set[str]) -> set[str]:
+    """The candidates the nightly full suite collects (CI-TEST-SCOPE).
 
-    Core's merge-queue check runs ``make test`` and both nightlies run the registry suites
-    of ``ops/config/python-contract.json``; ``fast_selection_nightly_coverage`` is the shared
-    model of what they collect. A tree without that registry (a planted fixture) contributes
-    nothing; an unreadable registry raises, so the guard fails closed.
+    Both nightlies run the registry suites of ``ops/config/python-contract.json``;
+    ``fast_selection_nightly_coverage`` is the shared model of what they collect. A tree
+    without that registry (a planted fixture) contributes nothing; an unreadable registry
+    raises, so the guard fails closed.
     """
     if not (root / "ops" / "config" / "python-contract.json").is_file():
         return set()
@@ -205,7 +206,7 @@ def uncollected_directories(root: Path = REPO) -> set[str]:
         if path in pinned or any(_under(path, target) for target in collected):
             continue
         candidates.add(path)
-    candidates -= merge_queue_or_nightly_files(root, candidates)
+    candidates -= nightly_files(root, candidates)
     return {"/".join(path.split("/")[:-1]) or "." for path in candidates}
 
 
@@ -214,8 +215,8 @@ def violations(uncollected: set[str], allowed: frozenset[str], frozen: frozenset
     new = sorted(uncollected - allowed)
     if new:
         problems.append(
-            "test directories neither the merge-queue check nor the nightly full suite "
-            "collects (make a registry suite in ops/config/python-contract.json collect them, "
+            "test directories no suite of the nightly full suite collects (make a registry "
+            "suite in ops/config/python-contract.json collect them, "
             f"never add them to the allowlist): {new}"
         )
     stale = sorted(allowed - uncollected)

@@ -217,9 +217,10 @@ L9_CONSUMER_SAFE_TARGETS += release
 # Core's "Analyze (central Core)" scopes `make test-fast` to the tests the
 # change can affect, and adds a selected file the list does not name
 # (PR-TEST-SCOPE, CCVC L3). Completeness is proven where the whole suite runs:
-# the merge-queue check (Core's `make test` -> repo-test, ci profile) and the
-# nightly. The coverage guards count those runs, so a new test needs a registry
-# suite in ops/config/python-contract.json that collects it, never a line here.
+# the nightly registry suite, which the coverage guards count. The merge queue
+# runs the whole suite only once l9-ci-core#690 is pinned, and is not counted
+# until Core can show it. A new test needs a registry suite in
+# ops/config/python-contract.json that collects it, never a line here.
 # ---------------------------------------------------------------------------
 REPO_TEST_FAST_PATHS := \
 	tests/ops/autonomy \

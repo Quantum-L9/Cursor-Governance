@@ -182,9 +182,11 @@ jobs:
       # (PR-TEST-SCOPE), and its scope fail-safe runs `make test` with
       # L9_CORE_TEST_SCOPE=full, which ops/scripts/run_pytest_suites.sh answers
       # with the whole registry suite (l9-ci-core #651), so MB-12's narrower
-      # fail-safe no longer exists. The merge queue runs Core's whole suite
-      # (`make test`, ci profile), and a push to main follows a merge-queue run,
-      # so neither runs pytest here. This job keeps its required name and always
+      # fail-safe no longer exists. merge_group pytest is Core's alone, as before
+      # (CI-DEDUP-CG); it becomes the whole suite once l9-ci-core#690 is pinned.
+      # A push to main follows the merge queue's Core run, so push runs no
+      # pytest here, and the nightly full suite below is the completeness
+      # proof the coverage guards count. This job keeps its required name and always
       # runs and concludes (never skipped, never pending: #136), running the
       # stdlib-only test-topology drift validator on pull_request, merge_group
       # and push.
