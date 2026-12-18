@@ -54,7 +54,11 @@
     "errors": { "type": ["integer", "null"], "minimum": 0 },
     "duration_s": { "type": "number", "minimum": 0 },
     "started_at": { "type": "string" },
-    "log_path": { "type": "string", "pattern": "^runs/tests/" }
+    "log_path": { "type": "string", "pattern": "^runs/tests/" },
+    "git_checkout": {
+      "description": "True when the command ran in a git checkout of the tree, so git commands inside it (git ls-files) worked. Absent on records written before the checkout replaced the git archive copy.",
+      "type": "boolean"
+    }
   },
   "$defs": {
     "sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
