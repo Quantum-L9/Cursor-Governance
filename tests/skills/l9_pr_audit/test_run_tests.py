@@ -507,6 +507,73 @@ def test_warm_runs_the_stack_tree_once_and_skips_a_conflicted_one(
     assert "warm merged:1+2+7: not run (does not merge cleanly" in out
 
 
+# --- the audit does not repeat CI ---
+
+
+def test_by_default_ci_owns_the_head_and_the_audit_does_not_rerun_it() -> None:
+    run_audit = _load("run_audit", "_l9_run_audit_ci_default", SCRIPTS / "run_audit.py")
+    base = ["prepare", "--repo", "o/n", "--clone", "c", "--run-dir", "r"]
+    parser = run_audit.build_parser()
+    assert parser.parse_args(base).head_tests == "ci"
+    assert parser.parse_args([*base, "--head-tests", "run"]).head_tests == "run"
+    lanes, selection = _stack_of_three(run_audit)
+    trees = run_audit.tree_plan(lanes, selection, "quick", None, "ci")
+    heads = [e for es in trees.values() for e in es if e["ref"].startswith("pr/")]
+    assert heads and all(e["warm"] is False and e["ci_owned"] is True for e in heads)
+    # The opt-out, for a repository with no CI on the head, warms them as before.
+    ran = run_audit.tree_plan(lanes, selection, "quick", None, "run")
+    heads = [e for es in ran.values() for e in es if e["ref"].startswith("pr/")]
+    assert all(e["warm"] is True and "ci_owned" not in e for e in heads)
+
+
+def test_a_merged_tree_equal_to_a_head_is_ci_owned_and_not_warmed(audit: dict) -> None:
+    run_audit = _load("run_audit", "_l9_run_audit_ci_built", SCRIPTS / "run_audit.py")
+    clone, run = audit["clone"], audit["run"]
+    # PR 3 is stacked linearly on PR 1: merging them gives PR 3's own head, which CI tested.
+    git(clone, "checkout", "-q", "-b", "three", audit["heads"][1])
+    head3 = commit(clone, {"src/c.py": "C = 1\n"}, "pr3")
+    git(clone, "update-ref", "refs/remotes/origin/pr/3", head3)
+    frozen = json.loads((run / "frozen-pr-set.json").read_text())
+    frozen["prs"].append({"pr": 3, "head_sha": head3})
+    (run / "frozen-pr-set.json").write_text(json.dumps(frozen))
+    trees = {
+        "1": [
+            {"ref": "merged:1+3", "argv": BUMP, "warm": True},
+            {"ref": "merged:1+2", "argv": BUMP, "warm": True},
+        ]
+    }
+    run_audit.mark_ci_built(run, clone, trees)
+    linear, diverged = trees["1"]
+    assert linear == {
+        "ref": "merged:1+3",
+        "argv": BUMP,
+        "warm": False,
+        "ci_owned": True,
+        "same_tree_as_pr": 3,
+    }
+    # PRs 1 and 2 are siblings: no head has their merged tree, so it is the audit's to test.
+    assert diverged == {"ref": "merged:1+2", "argv": BUMP, "warm": True}
+    run_audit.warm(run, clone, trees)
+    assert audit["count"]() == 1
+
+
+def test_a_ci_owned_head_needs_no_run_and_reports_no_gap(run_dir: Path) -> None:
+    # head_tests ci: no head selection to cover, so a lane with no run on the head is accepted
+    # and the audit claims no "selected tests only" gap: the head's tests are CI's.
+    plan = {
+        "profile": "quick",
+        "head_tests": "ci",
+        "test_selection": {"1": {"files": ["tests/test_missing.py"], "dirs": []}},
+    }
+    (run_dir / "lanes.plan.json").write_text(json.dumps(plan))
+    audit_doc = pipeline.assembled(run_dir)
+    assert not [u for u in audit_doc["residual_unknowns"] if u["unknown_id"] == "U-PROFILE-QUICK"]
+    # The same plan with the audit running head tests refuses the uncovered selection.
+    (run_dir / "lanes.plan.json").write_text(json.dumps({**plan, "head_tests": "run"}))
+    cite_record(run_dir)
+    assert "never narrow" in pipeline.refused(run_dir)
+
+
 def test_the_profile_default_is_quick() -> None:
     run_audit = _load("run_audit", "_l9_run_audit_profile", SCRIPTS / "run_audit.py")
     base = ["prepare", "--repo", "o/n", "--clone", "c", "--run-dir", "r"]

@@ -227,8 +227,13 @@ def tree_plan(
     selection: dict[int, dict],
     profile: str,
     conflicts: dict[str, list[list[int]]] | None = None,
+    head_tests: str = "run",
 ) -> dict[str, list[dict]]:
     """PR -> the trees its probes test and the command for each, as run_tests.py refs.
+
+    HEAD_TESTS ``ci`` (the default of ``prepare``): CI already ran the PR's tests on its head,
+    so the head entry is ``ci_owned`` and never warmed; the audit does not repeat CI. ``run``
+    warms it, for a repository with no CI on the head.
 
     The head and base run the PR's own selection (files under quick, their directories under
     deep). A stacked or overlapping PR gets ONE merged entry, the merge of its whole
@@ -252,7 +257,12 @@ def tree_plan(
         for n in lane["prs"]:
             own = selection[n][pick]
             entries = [
-                {"ref": f"pr/{n}", "argv": test_argv(own), "warm": True},
+                {
+                    "ref": f"pr/{n}",
+                    "argv": test_argv(own),
+                    "warm": head_tests == "run",
+                    **({"ci_owned": True} if head_tests == "ci" else {}),
+                },
                 {"ref": f"base:{n}", "argv": test_argv(own), "warm": False},
             ]
             group = lane.get("stack_group") or []
@@ -322,6 +332,39 @@ def group_conflicts(run: Path, clone: Path, lanes: list[dict]) -> dict[str, list
     return out
 
 
+def mark_ci_built(run: Path, clone: Path, trees: dict[str, list[dict]]) -> None:
+    """Mark every merged entry whose tree IS a frozen head's tree ``ci_owned`` and unwarmed.
+
+    A linear stack's merged tree is its top PR's head, which CI already built and tested:
+    running it again would repeat CI. Only a merged tree no single head equals is the audit's
+    to test. Read in the run's scratch clone, never in CLONE.
+    """
+    refs = sorted(
+        {
+            e["ref"]
+            for entries in trees.values()
+            for e in entries
+            if e["ref"].startswith("merged:") and "merge_conflict" not in e
+        }
+    )
+    if not refs:
+        return
+    tests = _run_tests()
+    mt = tests.scratch_clone(run, clone)
+    frozen = json.loads((run / "frozen-pr-set.json").read_text())
+    head_tree = {
+        tests.resolve(run, mt, f"pr/{p['pr']}")["tree_sha"]: p["pr"]
+        for p in frozen["prs"] + frozen.get("external_prs", [])
+    }
+    same = {ref: head_tree.get(tests.resolve(run, mt, ref)["tree_sha"]) for ref in refs}
+    for entries in trees.values():
+        for e in entries:
+            if same.get(e["ref"]) is not None:
+                e["ci_owned"] = True
+                e["same_tree_as_pr"] = same[e["ref"]]
+                e["warm"] = False
+
+
 def warm(run: Path, clone: Path, trees: dict[str, list[dict]]) -> None:
     """Run every warm (tree, command) pair once, at most run_tests.slots() at a time."""
     from concurrent.futures import ThreadPoolExecutor
@@ -360,16 +403,14 @@ def _run_tests():  # noqa: ANN202 - the module object
 
 
 def next_steps(run: Path, authority_id: str) -> str:
-    """The order prepare prints: lanes, judgment, verify --plan, verifier lane, verify, finalize."""
+    """The order prepare prints: lanes (each checks itself), judgment, close."""
     return (
-        f"\nNext: run one semantic lane per planned lane, in parallel (references/semantic-lane.md; tests through run_tests.py) writing {run}/lanes/<lane>.json,\n"
+        f"\nNext: run one semantic lane per planned lane, in parallel (references/semantic-lane.md) writing {run}/lanes/<lane>.json; "
+        "each attaches a reproduction to every merge-blocking finding and hands back with "
+        f"run_audit.py finalize --run-dir {run} --check --lane <lane>, which also reproduces that lane's blockers by script,\n"
         f"write {run}/judgment.json (schemas/judgment.schema.json: declare authority_id {authority_id} "
         "and at least one MUTATION_GUARD authority),\n"
-        f"then: run_audit.py verify --run-dir {run} --plan  (the merge-blocking findings to reproduce),\n"
-        f"then continue each assigned lane to cross-verify, writing {run}/lanes/verify-<verifier>.json "
-        "(one verdict per blocking finding, on its exact heads; a fresh verifier takes the rest),\n"
-        f"then: run_audit.py verify --run-dir {run} --clone <clone>  (writes the receipt),\n"
-        f"then: run_audit.py finalize --run-dir {run}"
+        f"then: run_audit.py close --run-dir {run}  (reproduce what is left, verify, finalize and post, in one command)"
     )
 
 
@@ -452,13 +493,18 @@ def prepare(args: argparse.Namespace) -> None:
         )
         for p in frozen["prs"]
     }
-    trees = tree_plan(lanes, selection, args.profile, group_conflicts(run, args.clone, lanes))
+    trees = tree_plan(
+        lanes, selection, args.profile, group_conflicts(run, args.clone, lanes), args.head_tests
+    )
+    if args.head_tests == "ci":
+        mark_ci_built(run, args.clone, trees)
     plan = {
         "canonical_status": status,
         "derived_not_applicable_probes": derived["prs"],
         "canonical_refusal_reason": record.get("refusal_reason"),
         "lanes": lanes,
         "profile": args.profile,
+        "head_tests": args.head_tests,
         "test_selection": {str(n): sel for n, sel in selection.items()},
         "trees": trees,
         "tests": "Execute every test command with scripts/run_tests.py --run-dir RUN --clone "
@@ -468,13 +514,20 @@ def prepare(args: argparse.Namespace) -> None:
         "caps how many commands execute at once, so launch every lane together. A stack group "
         "has one merged tree (merged:<every PR of the group>); an entry with merge_conflict "
         "does not merge and cannot be tested: report the conflict and use the pairwise entries "
-        "listed beside it. Under the quick profile a lane runs at least test_selection.files "
-        "on its head (it may widen, never narrow).",
-        "verify": "After the lanes and a judgment draft: run_audit.py verify --plan writes "
-        "runs/verification/assignments.json. A verifier that judged none of a finding's PRs "
-        "reproduces each merge_blocking finding on its exact heads and writes "
-        "lanes/verify-<verifier>.json "
-        "(schemas/finding-verification.schema.json). Then run_audit.py verify writes the receipt.",
+        "listed beside it. head_tests ci: the audit does not repeat CI. An entry marked "
+        "ci_owned is a tree CI already tested (a PR head, or a merged tree equal to one): do "
+        "not run its suite again; its status is the PR's check runs in the snapshot. Spend "
+        "test runs only on what CI cannot see: a merged tree no head equals, the PR's new tests "
+        "on its base, and the probes you write. head_tests run: under the quick profile a lane "
+        "runs at least test_selection.files on its head (it may widen, never narrow).",
+        "verify": "Attach a reproduction (schemas/lane-findings.schema.json) to every "
+        "merge_blocking finding: a command with its expected result, or a pattern in a file at "
+        "an exact ref. scripts/reproduce_findings.py runs it on the frozen heads and writes the "
+        "independent verdict (lanes/verify-machine.json); no verifier lane is started. "
+        "finalize --check --lane reproduces a lane's own blockers as soon as it hands back; "
+        "run_audit.py close reproduces the rest, writes the receipt and finalizes. A blocking "
+        "finding with no reproduction stays blocking and is named unverified (U-VERIFY-<id>).",
+        "clone": str(Path(args.clone).resolve()),
     }
     (run / "lanes.plan.json").write_text(json.dumps(plan, indent=1))
     print(json.dumps(plan, indent=1))
@@ -519,11 +572,19 @@ def attribute(text: str, authors: dict[str, str]) -> str:
     )
 
 
-def check_lane(run: Path, name: str) -> int:
+def _reproduce():  # noqa: ANN202 - the module object
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    return importlib.import_module("reproduce_findings")
+
+
+def check_lane(run: Path, name: str, clone: Path | None = None) -> int:
     """finalize --check --lane NAME: every rule one lane file breaks, with no other lane.
 
     Reads lanes/NAME.json, the frozen set, the snapshots and judgment.json when it exists
-    (without it, authority checks are skipped and said so). Writes nothing.
+    (without it, authority checks are skipped and said so). A lane that passes has its
+    merge-blocking findings reproduced by script at once (reproduce_findings.py), one verdict
+    file per finding under runs/verification/machine/; nothing else is written.
     """
     aa = _assembler()
     path = run / "lanes" / f"{name}.json"
@@ -552,6 +613,20 @@ def check_lane(run: Path, name: str) -> int:
         return 1
     skipped = "" if judgment is not None else " (no judgment.json yet: authority ids not checked)"
     print(f"CHECK PASS (lane {name}){skipped}; the parent runs finalize --check for the whole run")
+    # The lane's blockers are reproduced now, by script, while the other lanes still run.
+    repro = _reproduce()
+    where = repro.clone_of(run, clone)
+    if where is None:
+        print("   reproduction: not run (no clone recorded; pass --clone, or run close)")
+        return 0
+    try:
+        states = repro.run_all(run, where, name)
+    except SystemExit as exc:
+        print(f"   reproduction: not run ({exc})")
+        return 0
+    for fid, verdict in states.items():
+        print(f"   {fid}: {verdict}")
+    print(f"   reproduction (lane {name}): {repro.summary(states)}")
     return 0
 
 
@@ -677,6 +752,9 @@ def write_verification_plan(run: Path) -> dict:
     judged = {doc["lane"]: sorted({p["pr"] for p in doc["prs"]}) for doc in semantic}
     authors = {f["id"]: doc["lane"] for doc in semantic for f in doc["findings"]}
     load: dict[str, int] = dict.fromkeys(judged, 0)
+    # A finding that carries a reproduction goes to ``machine`` (reproduce_findings.py): a
+    # script that judged no PR and needs no lane.
+    scripted = {f["id"] for f in _reproduce().blocking_findings(run) if f.get("reproduction")}
     findings = []
     for fid, prs in required_verifications(run).items():
         eligible = sorted(
@@ -684,7 +762,9 @@ def write_verification_plan(run: Path) -> dict:
             key=lambda lane: (load[lane], lane),
         )
         verifier = eligible[0] if eligible else None
-        if verifier is not None:
+        if fid in scripted:
+            verifier = "machine"
+        elif verifier is not None:
             load[verifier] += 1
         findings.append(
             {
@@ -700,7 +780,10 @@ def write_verification_plan(run: Path) -> dict:
         "judgment_sha256": _sha256(run / "judgment.json"),
         "findings": findings,
         "ineligible": judged,
-        "how": "Continue each named verifier_lane (it keeps its context) with its findings; "
+        "how": "verifier_lane machine: reproduced by scripts/reproduce_findings.py from the "
+        "finding's own reproduction; run_audit.py verify (or close) does it, no lane is needed. "
+        "A finding listed with another verifier carries no reproduction: it stays blocking and "
+        "unverified (U-VERIFY-<id>) unless that verifier is used. Continue each named verifier_lane (it keeps its context) with its findings; "
         "start one fresh verifier for the findings whose verifier_lane is null. Reproduce each "
         "finding on the exact heads listed and record one verdict per finding in "
         "lanes/verify-<lane>.json (REPRODUCED, NOT_REPRODUCED or INCONCLUSIVE, with "
@@ -762,6 +845,12 @@ def verify(args: argparse.Namespace) -> None:
             + ")"
         )
         return
+    # Reproduce by script every blocking finding that carries a check and has no current
+    # verdict (lanes that checked themselves already have theirs), then read them as a verifier.
+    repro = _reproduce()
+    states = repro.run_all(run, repro.clone_of(run, args.clone))
+    repro.merge(run)
+    print(f"== reproduce merge-blocking findings by script: {repro.summary(states)}")
     frozen = json.loads((run / "frozen-pr-set.json").read_text())
     heads = {p["pr"]: p["head_sha"] for p in frozen["prs"]}
     prs = sorted(heads)
@@ -918,7 +1007,9 @@ def finalize(args: argparse.Namespace) -> None:
     if args.lane and not args.check:
         raise SystemExit("FAIL: --lane goes with --check")
     if args.check:
-        raise SystemExit(check_lane(run, args.lane) if args.lane else check(run))
+        raise SystemExit(
+            check_lane(run, args.lane, getattr(args, "clone", None)) if args.lane else check(run)
+        )
     stale = receipt_is_current(run)
     if stale:
         raise SystemExit(f"FAIL: {stale}")
@@ -1045,7 +1136,18 @@ def build_parser() -> argparse.ArgumentParser:
         default="quick",
         help="quick (default): only the tests the change touches; deep: their directories",
     )
-    p.add_argument("--warm", action="store_true", help="run the plan's head and merged trees now")
+    p.add_argument(
+        "--head-tests",
+        choices=("ci", "run"),
+        default="ci",
+        help="ci (default): CI owns the tests of each PR head, the audit never re-runs them; "
+        "run: the audit runs the selection on each head (a repository with no CI on the head)",
+    )
+    p.add_argument(
+        "--warm",
+        action="store_true",
+        help="run now every planned tree CI did not already test (merged trees no head equals)",
+    )
     p.add_argument(
         "--authority-id",
         default="AUTH-REPO-LAW",
@@ -1079,12 +1181,33 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="copy the audit ZIP here; an operator invocation passes it, an automatic run does not",
     )
+    f.add_argument("--clone", type=Path, help="with --check --lane: the clone to reproduce on")
+    c = sub.add_parser(
+        "close", help="verify then finalize: reproduce by script, write the receipt, post"
+    )
+    c.add_argument("--run-dir", required=True, type=Path)
+    c.add_argument("--clone", type=Path, help="default: the clone prepare recorded in the plan")
+    c.add_argument("--fresh-snapshots", type=Path, help="already re-collected snapshots/ folder")
+    c.add_argument("--offline", action="store_true", help="do not query hosted CI job heads")
+    c.add_argument("--autoremediate", type=int, choices=(0, 1), default=0)
+    c.add_argument("--no-post", action="store_true", help="plan the finding threads, post none")
+    c.add_argument("--deliver", type=Path, help="copy the audit ZIP here")
     return ap
+
+
+def close(args: argparse.Namespace) -> None:
+    """verify then finalize, as one command: the whole close of an audit after judgment.json."""
+    args.plan, args.check, args.lane = False, False, None
+    if args.clone is None and not args.fresh_snapshots:
+        args.clone = _reproduce().clone_of(args.run_dir, None)
+    verify(args)
+    finalize(args)
 
 
 def main() -> int:
     args = build_parser().parse_args()
-    {"prepare": prepare, "verify": verify, "finalize": finalize}[args.phase](args)
+    phases = {"prepare": prepare, "verify": verify, "finalize": finalize, "close": close}
+    phases[args.phase](args)
     return 0
 
 
