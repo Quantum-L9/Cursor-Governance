@@ -271,6 +271,7 @@ def _probe(monkeypatch: pytest.MonkeyPatch, answers: dict[str, str | None]) -> l
 
 
 LIST_URL = "repos/o/r/pulls?head=o:feat&state=all&per_page=1"
+OPEN_URL = "repos/o/r/pulls?head=o:feat&state=open&per_page=1"
 
 
 def test_the_lookup_reads_a_merged_pr_and_its_merger(
@@ -291,7 +292,7 @@ def test_the_lookup_reads_a_merged_pr_and_its_merger(
         "merged_by": "founder",
         "closed_at": "T1",
     }
-    assert asked == [LIST_URL, "repos/o/r/pulls/7"]
+    assert asked == [LIST_URL, OPEN_URL, "repos/o/r/pulls/7"]
 
 
 def test_the_lookup_reports_merged_when_the_merger_cannot_be_read(
@@ -304,21 +305,40 @@ def test_the_lookup_reports_merged_when_the_merger_cannot_be_read(
     assert state["state"] == "merged" and state["merged_by"] == ""
 
 
-@pytest.mark.parametrize(
-    ("row", "expected"),
-    [
-        ({"number": 7, "state": "closed", "merged_at": None, "closed_at": "T2"}, "closed"),
-        ({"number": 7, "state": "open", "merged_at": None, "closed_at": None}, "open"),
-    ],
-)
-def test_the_lookup_reads_closed_and_open_in_one_call(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, row: dict, expected: str
+def test_the_lookup_reads_an_open_pr_in_one_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    row = {"number": 7, "state": "open", "merged_at": None, "closed_at": None}
     asked = _probe(monkeypatch, {LIST_URL: json.dumps([row])})
     state = open_pr_probe.pr_state_for_branch(tmp_path, "feat")
-    assert state is not None and state["state"] == expected
+    assert state is not None and state["state"] == "open"
     assert state["merged_at"] == "" and state["merged_by"] == ""
     assert asked == [LIST_URL]
+
+
+def test_the_lookup_reads_a_closed_pr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    row = {"number": 7, "state": "closed", "merged_at": None, "closed_at": "T2"}
+    asked = _probe(monkeypatch, {LIST_URL: json.dumps([row]), OPEN_URL: "[]"})
+    state = open_pr_probe.pr_state_for_branch(tmp_path, "feat")
+    assert state is not None and state["state"] == "closed"
+    assert state["closed_at"] == "T2" and state["merged_at"] == ""
+    assert asked == [LIST_URL, OPEN_URL]
+
+
+@pytest.mark.parametrize("merged_at", ["T1", None])
+def test_a_spent_newest_pr_beside_a_still_open_one_is_not_reported_spent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, merged_at: str | None
+) -> None:
+    """Two PRs from one branch: the newest landed, an older one is open. Not spent."""
+    row = {"number": 9, "state": "closed", "merged_at": merged_at, "closed_at": "T1"}
+    _probe(
+        monkeypatch,
+        {
+            LIST_URL: json.dumps([row]),
+            OPEN_URL: json.dumps([{"number": 7, "state": "open"}]),
+        },
+    )
+    assert open_pr_probe.pr_state_for_branch(tmp_path, "feat") is None
 
 
 @pytest.mark.parametrize(

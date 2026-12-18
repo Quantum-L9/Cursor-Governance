@@ -129,14 +129,15 @@ def pr_state_for_branch(
     """The newest pull request whose head is ``branch``, whatever its state; None when unread.
 
     One REST read (``pulls?head=…&state=all&per_page=1``; GitHub lists newest first), so a
-    caller holding an unreadable open-PR footprint can tell a PR that has merged or closed
-    (its branch is spent) from a state nobody could read. Returns ``{"number", "state",
+    caller can tell a PR that has merged or closed (its branch is spent) from a state
+    nobody could read. An open PR is answered by that one read. Returns ``{"number", "state",
     "merged_at", "merged_by", "closed_at"}`` with ``state`` one of ``open`` / ``merged`` /
     ``closed``. The list response carries no ``merged_by``, so for a merged PR one more
     read of the PR itself fills it, best effort: an empty ``merged_by`` is not a failure.
 
-    None means GitHub did not answer, the answer was malformed, or no PR has that head;
-    every caller keeps its own fail-closed ruling then.
+    None means GitHub did not answer, the answer was malformed, no PR has that head, or
+    the newest PR is spent while another PR for the same head is still open; every caller
+    keeps its own ruling then.
     """
     if not branch or branch == "HEAD":
         return None
@@ -171,6 +172,10 @@ def pr_state_for_branch(
         return None
     merged_at = str(item.get("merged_at") or "")
     state = "merged" if raw_state == "closed" and merged_at else raw_state
+    if state != "open" and _rest_open_pr(root, slug, branch) is True:
+        # The newest PR for this head is spent, but an older one is still open (a second
+        # PR from the same branch to another base): the branch is not shown to be spent.
+        return None
     merged_by = _login(item.get("merged_by"))
     if state == "merged" and not merged_by:
         detail = _gh(["api", f"repos/{slug}/pulls/{number}"], cwd=root)

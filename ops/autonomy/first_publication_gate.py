@@ -1726,11 +1726,11 @@ def _spent_pr_decision(
 ) -> dict[str, Any] | None:
     """The refusal for a branch whose pull request has merged or closed, else None.
 
-    Asked only when the open PR's footprint could not be read: a PR that merged while the
-    session worked leaves no remote branch tip, which reads exactly like an unreadable
-    scope. One REST read (``open_pr_probe.pr_state_for_branch``) tells the two apart. It
-    only ever names why the push stays refused; None (PR still open, no PR, or the read
-    failed) leaves the caller's ``undeterminable`` ruling in place.
+    A PR that merged while the session worked leaves no remote branch tip, which reads
+    exactly like an unreadable scope; ``open_pr_probe.pr_state_for_branch`` tells the two
+    apart. The raw-push plane asks only for an unreadable footprint, the publisher before
+    every push attempt. It only ever refuses; None (PR still open, no PR, or the read
+    failed) leaves the caller's own ruling in place.
     """
     if root is None:
         return None
