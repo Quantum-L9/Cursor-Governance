@@ -1,5 +1,5 @@
 {
-  "generation_id": "58bc79800068607f62c7d3ed81fb9c53a1b5a7725e9e575080578e08be089c46",
+  "generation_id": "2d13153602fdaa2b6bc13abc8d76d04c74399ab9d6848407a00b5916b702826b",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1336,7 +1336,7 @@
       "path": "skills/l9-pr-audit",
       "reason": "deep revision-bound PR audit that emits evidence bundles and Fable handoffs; never mutates audited PRs; slash or explicit invoke only; disable-model-invocation",
       "skill_md": "skills/l9-pr-audit/SKILL.md",
-      "skill_sha256": "8d9ba69f1a0fe7a7059a450d3f022d6aa449af0cd13128115790c7a5ff62a84c",
+      "skill_sha256": "a753eb684e5abdd921cf56a8c57ee91d4061339c70a45472f6b29129c98508a3",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1616,5 +1616,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "feef95e92c96a867709640cb0dfc193b5b21ef579a90c433f4366a3a6946976c",
-  "source_skill_corpus_sha256": "b499fc65776535b3bc2ad9d0947dd3c6a8f4fb1cf54efcc5048e2cad3b9cfee8"
+  "source_skill_corpus_sha256": "8bb89b0aa610bd83c56a2a219ec9b3312acabb4aee7f05c3c2523178cc2cb182"
 }
