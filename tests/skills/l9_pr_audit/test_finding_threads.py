@@ -399,3 +399,77 @@ def test_parse_reads_the_recurrence_body_post_writes() -> None:
     assert parsed is not None
     assert (parsed["recurrence"], parsed["blocking"], parsed["expected"]) == (1, True, "returns x")
     assert parsed["proves_the_fix"] == ["pytest t"]
+
+
+# ---- reproduction line and concurrent posting
+
+
+def verify_ev(fid: str, verdict: str) -> dict:
+    return {
+        "evidence_id": f"E-VERIFY-{fid}-1",
+        "locator": "`pytest t` on pr/1: FAIL, record runs/tests/x/y.json",
+        "fact_proven": f"{verdict}: the finding's own check",
+    }
+
+
+@pytest.mark.parametrize(
+    "verdict,line",
+    [
+        ("REPRODUCED", "**Independently reproduced:** `pytest t` on pr/1: FAIL"),
+        ("INCONCLUSIVE", "**Not independently reproduced.**"),
+        (None, "**Not independently reproduced.**"),
+    ],
+)
+def test_a_blocking_thread_says_whether_it_was_reproduced(verdict: str | None, line: str) -> None:
+    f = finding(blocking=True)
+    evidence = [ev("F-1", "src/a.py:11")]
+    if verdict:
+        f["evidence_ids"].append("E-VERIFY-F-1-1")
+        evidence.append(verify_ev("F-1", verdict))
+    body = ft.plan(audit([f], evidence), {1: snap({"src/a.py": PATCH})}, [])["threads"][0]["body"]
+    assert line in body
+
+
+def test_a_non_blocking_thread_carries_no_reproduction_line() -> None:
+    body = ft.plan(
+        audit([finding()], [ev("F-1", "src/a.py:11")]), {1: snap({"src/a.py": PATCH})}, []
+    )["threads"][0]["body"]
+    assert "ndependently reproduced" not in body
+
+
+class ManyPrs(Fake):
+    def live_head(self, repo: str, pr: int) -> str:
+        return HEADS[pr]
+
+
+HEADS = {n: f"{n:040x}" for n in range(1, 13)}
+
+
+def test_posting_many_prs_at_once_gives_the_serial_receipt(monkeypatch: pytest.MonkeyPatch) -> None:
+    findings = [finding(f"F-{n}", blocking=True, affected_prs=[n]) for n in HEADS]
+    doc = ft.plan(
+        audit(findings, [ev(f"F-{n}", "src/a.py:11") for n in HEADS], HEADS),
+        {n: snap({"src/a.py": PATCH}) for n in HEADS},
+        [],
+    )
+    together = ft.post(doc, ManyPrs())
+    monkeypatch.setattr(ft, "POST_WORKERS", 1)
+    serial = ft.post(doc, ManyPrs())
+    strip = lambda r: [{k: v for k, v in x.items() if k not in ("comment_id", "url")} for x in r]  # noqa: E731
+    assert strip(together["results"]) == strip(serial["results"])
+    assert [r["pr"] for r in together["results"]] == sorted(HEADS)
+    assert ft.complete(together)
+
+
+def test_the_reproduction_line_does_not_change_what_the_body_parses_to() -> None:
+    f = finding(blocking=True)
+    f["evidence_ids"].append("E-VERIFY-F-1-1")
+    snaps = {1: snap({"src/a.py": PATCH})}
+    with_line = ft.plan(
+        audit([f], [ev("F-1", "src/a.py:11"), verify_ev("F-1", "REPRODUCED")]), snaps, []
+    )["threads"][0]["body"]
+    assert "**Independently reproduced:**" in with_line
+    parsed = ft.parse_finding_body(with_line)
+    assert parsed is not None and parsed["blocking"] is True
+    assert (parsed["expected"], parsed["observed"]) == ("returns x", "returns y")
+    assert (parsed["fix_when"], parsed["proves_the_fix"]) == ("return x", ["pytest t"])

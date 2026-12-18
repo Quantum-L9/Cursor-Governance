@@ -158,6 +158,7 @@ def render(
     anchor: Anchor,
     recurrence: int = 0,
     previous: str | None = None,
+    verified: list[dict[str, Any]] | None = None,
 ) -> str:
     fid = finding["finding_id"]
     blocking = BLOCKING if finding.get("merge_blocking") else NON_BLOCKING
@@ -187,6 +188,17 @@ def render(
     for e in evidence:
         fact = (e.get("fact_proven") or "").strip().replace("\n", " ")
         lines.append(f"- {_link(repo, head, e.get('locator'))}: {fact[:600]}")
+    if finding.get("merge_blocking") and verified is not None:
+        # One fixed line: whether an independent check reproduced this blocker, and which.
+        hit = next(
+            (v for v in verified if (v.get("fact_proven") or "").startswith("REPRODUCED")), None
+        )
+        lines += [
+            "",
+            f"**Independently reproduced:** {(hit.get('locator') or '').strip()[:400]}"
+            if hit
+            else "**Not independently reproduced.**",
+        ]
     validation = finding.get("closing_validation")
     if isinstance(validation, list):
         checks = PROVES_SEPARATOR.join(
@@ -249,7 +261,20 @@ def plan(
                     "path": anchor.path,
                     "line": anchor.line,
                     "elsewhere": anchor.elsewhere,
-                    "body": render(f, p, repo, heads[n], audit["audit_id"], records, anchor),
+                    "body": render(
+                        f,
+                        p,
+                        repo,
+                        heads[n],
+                        audit["audit_id"],
+                        records,
+                        anchor,
+                        verified=[
+                            ev[i]
+                            for i in f.get("evidence_ids", [])
+                            if i in ev and i.startswith("E-VERIFY-")
+                        ],
+                    ),
                 }
             )
     return {
@@ -395,77 +420,95 @@ def parse_finding_body(body: str) -> dict[str, Any] | None:
     }
 
 
+POST_WORKERS = 8
+
+
 def post(doc: dict[str, Any], client: ThreadClient) -> dict[str, Any]:
-    """Write the plan. Returns the posted receipt; never raises for one finding's failure."""
-    repo = doc["repository"]
-    results: list[dict[str, Any]] = []
+    """Write the plan. Returns the posted receipt; never raises for one finding's failure.
+
+    PRs are posted concurrently, the threads of one PR in plan order; the receipt lists
+    results by PR number then plan order, the same whatever finished first.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
     by_pr: dict[int, list[dict[str, Any]]] = {}
     for t in doc["threads"]:
         by_pr.setdefault(t["pr"], []).append(t)
-    for pr, planned in sorted(by_pr.items()):
-        try:
-            live = client.live_head(repo, pr)
-            existing = _existing(client.threads(repo, pr))
-        except (RuntimeError, KeyError, ValueError) as exc:
-            results += [
-                {"finding_id": t["finding_id"], "pr": pr, "state": "ERROR", "detail": str(exc)}
-                for t in planned
-            ]
-            continue
-        for t in planned:
-            row = {"finding_id": t["finding_id"], "pr": pr, "p": t["p"]}
-            if live != t["head_sha"]:
-                results.append(
-                    {
-                        **row,
-                        "state": "NOT_POSTED",
-                        "detail": f"head moved: live {live[:12]}, audited {t['head_sha'][:12]}",
-                    }
-                )
-                continue
-            prior = existing.get(t["finding_id"], [])
-            open_ = [x for x in prior if not x["resolved"]]
-            if open_:
-                results.append(
-                    {**row, "state": "ALREADY_OPEN", "comment_id": open_[0]["comment_id"]}
-                )
-                continue
-            body = t["body"]
-            if prior:
-                rec = max(x["recurrence"] for x in prior) + 1
-                previous = prior[-1].get("url") or f"comment {prior[-1].get('comment_id')}"
-                body = body.replace(
-                    f"audit={doc['audit_id']} -->", f"audit={doc['audit_id']} recurrence={rec} -->"
-                )
-                head_line, rest = body.split("\n", 1)
-                body = (
-                    f"{head_line}\n_Recurrence {rec}: found again after {previous} was "
-                    f"resolved._\n{rest}"
-                )
-            payload: dict[str, Any] = {"body": body, "commit_id": t["head_sha"], "path": t["path"]}
-            if t["line"] is not None:
-                payload.update(line=t["line"], side="RIGHT")
-            else:
-                payload["subject_type"] = "file"
-            try:
-                made = client.post(repo, pr, payload)
-            except (RuntimeError, ValueError) as exc:
-                results.append({**row, "state": "ERROR", "detail": str(exc)})
-                continue
-            results.append(
-                {
-                    **row,
-                    "state": "RECURRENCE_POSTED" if prior else "POSTED",
-                    "comment_id": made.get("id"),
-                    "url": made.get("html_url"),
-                }
-            )
+    ordered = sorted(by_pr.items())
+    results: list[dict[str, Any]] = []
+    if ordered:
+        with ThreadPoolExecutor(max_workers=min(len(ordered), POST_WORKERS)) as pool:
+            for rows in pool.map(lambda item: _post_pr(doc, client, *item), ordered):
+                results += rows
     return {
         "schema": POSTED_SCHEMA,
-        "repository": repo,
+        "repository": doc["repository"],
         "audit_id": doc["audit_id"],
         "results": results,
     }
+
+
+def _post_pr(
+    doc: dict[str, Any], client: ThreadClient, pr: int, planned: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Post one PR's planned threads, in plan order; one result per thread."""
+    repo = doc["repository"]
+    results: list[dict[str, Any]] = []
+    try:
+        live = client.live_head(repo, pr)
+        existing = _existing(client.threads(repo, pr))
+    except (RuntimeError, KeyError, ValueError) as exc:
+        return [
+            {"finding_id": t["finding_id"], "pr": pr, "state": "ERROR", "detail": str(exc)}
+            for t in planned
+        ]
+    for t in planned:
+        row = {"finding_id": t["finding_id"], "pr": pr, "p": t["p"]}
+        if live != t["head_sha"]:
+            results.append(
+                {
+                    **row,
+                    "state": "NOT_POSTED",
+                    "detail": f"head moved: live {live[:12]}, audited {t['head_sha'][:12]}",
+                }
+            )
+            continue
+        prior = existing.get(t["finding_id"], [])
+        open_ = [x for x in prior if not x["resolved"]]
+        if open_:
+            results.append({**row, "state": "ALREADY_OPEN", "comment_id": open_[0]["comment_id"]})
+            continue
+        body = t["body"]
+        if prior:
+            rec = max(x["recurrence"] for x in prior) + 1
+            previous = prior[-1].get("url") or f"comment {prior[-1].get('comment_id')}"
+            body = body.replace(
+                f"audit={doc['audit_id']} -->", f"audit={doc['audit_id']} recurrence={rec} -->"
+            )
+            head_line, rest = body.split("\n", 1)
+            body = (
+                f"{head_line}\n_Recurrence {rec}: found again after {previous} was "
+                f"resolved._\n{rest}"
+            )
+        payload: dict[str, Any] = {"body": body, "commit_id": t["head_sha"], "path": t["path"]}
+        if t["line"] is not None:
+            payload.update(line=t["line"], side="RIGHT")
+        else:
+            payload["subject_type"] = "file"
+        try:
+            made = client.post(repo, pr, payload)
+        except (RuntimeError, ValueError) as exc:
+            results.append({**row, "state": "ERROR", "detail": str(exc)})
+            continue
+        results.append(
+            {
+                **row,
+                "state": "RECURRENCE_POSTED" if prior else "POSTED",
+                "comment_id": made.get("id"),
+                "url": made.get("html_url"),
+            }
+        )
+    return results
 
 
 def complete(receipt: dict[str, Any]) -> bool:
