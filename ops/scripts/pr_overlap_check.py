@@ -514,12 +514,17 @@ def probe_ref_conflicts(repo: Path, ref: str) -> list[str] | None:
     result = git(repo, "merge-tree", "--write-tree", "--name-only", "HEAD", ref)
     if result.returncode == 0:
         return []
-    if result.returncode == 1:
+    lines = result.stdout.splitlines()
+    first = lines[0].strip() if lines else ""
+    # merge-tree also exits 1 for a ref it cannot resolve ("not something we can
+    # merge"), printing no tree id. Only a result that leads with the tree it wrote
+    # is a conflicted merge; anything else is a probe that did not run, never clean.
+    if result.returncode == 1 and len(first) == 40 and all(c in "0123456789abcdef" for c in first):
         # --name-only emits conflicted paths as bare lines; informational lines
         # ("Auto-merging X", "CONFLICT (content): ...") and content hashes carry
         # spaces or are 40-hex/digit tokens — paths in this repo never do.
         conflicts: list[str] = []
-        for line in result.stdout.splitlines():
+        for line in lines[1:]:
             line = line.strip()
             if not line or " " in line or line.isdigit():
                 continue

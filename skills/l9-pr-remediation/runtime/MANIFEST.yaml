@@ -6,7 +6,7 @@
 # load_order.
 manifest:
   name: l9-pr-remediation
-  version: 6.0.0
+  version: 6.1.0
   human_bootloader: ../SKILL.md
   composition_owner: runtime/MANIFEST.yaml
   merge_rule: >-
@@ -83,19 +83,22 @@ optional_load:
       - references/fix-engine.md
   converge_step_6:
     when:
-      - hot-path step 6 runs (local verify)
+      - hot-path step 6 runs (publish_cycle.py makes the one commit)
     artifacts:
-      - references/validation-gates.md
+      - references/fix-engine.md
     tools:
-      - scripts/gate_receipt.py
+      - scripts/publish_cycle.py
+      - scripts/pr_live.py
   converge_step_7:
     when:
-      - hot-path step 7 runs (one commit, one scope-invariant publish)
+      - hot-path step 7 runs (authorize-release, then the receipt's make pr publish)
     artifacts:
+      - references/validation-gates.md
       - references/remediation-plan.md
     tools:
-      - scripts/pr_live.py
+      - scripts/gate_receipt.py
       - scripts/stack_propagate.py
+      - ops/autonomy/l4_local.py
   converge_step_8:
     when:
       - hot-path step 8 runs (reply to and resolve every thread)
@@ -109,6 +112,15 @@ optional_load:
     artifacts:
       - references/convergence-loop.md
       - references/fleet-waves.md
+  merge_queue:
+    when:
+      - hot-path step 10 runs and the base branch's rules carry merge_queue
+    artifacts:
+      - references/merge-queue.md
+    tools:
+      - ops/autonomy/stack_safe_merge.py
+      - ops/autonomy/github_merge_probe.py
+      - ops/autonomy/regen_refresh.py
   merge:
     when:
       - hot-path step 10 runs (a PR is in merge_now)

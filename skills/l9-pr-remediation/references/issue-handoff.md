@@ -30,8 +30,8 @@ Authority for this edge:
 
 | Class | Best-effort first | Then |
 |-------|-------------------|------|
-| `HUMAN` | Reply + resolve the thread; name the decision | `gh issue create`; `pr_board.py --human-decision`; continue |
-| `CI_PIPELINE` required and unfixable | Do not edit workflows; attempt merge if the check is not required | `gh issue create`; `pr_board.py --unfixable-check`; continue |
+| `HUMAN` | Not handed off in Converge: decided, implemented, replied `decided` and resolved (CANONICAL_LAW §6.2.24) | — |
+| Required check only a settings / secrets / ruleset / third-party change can fix | Fix every repository file first (workflows included); attempt merge if the check is not required | `gh issue create`; `pr_board.py --unfixable-check`; reply `acknowledged` and resolve; continue |
 | `ENVIRONMENT` still broken after one venv preflight | Export `UV_PYTHON`; do not unpin locks | `gh issue create`; continue other PRs |
 
 Do not open an issue for a required check that is still **in progress**

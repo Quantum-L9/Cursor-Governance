@@ -6,15 +6,15 @@ role: fix_engine
 tags: [pr, fix, code, methodology, local-verify, batch]
 owner: igor_beylin
 status: active
-version: 3.5.0
-updated: 2026-08-18
+version: 3.6.0
+updated: 2026-12-18
 /L9_META -->
 
 # Fix Engine
 
 ## Purpose
 
-Apply fixes for classified **codebase** findings. Independent clusters run concurrently (parallel agents/Tasks), then merge into one worktree batch, verify locally, and commit as ONE unit.
+Apply fixes for classified **codebase** findings. Independent clusters run concurrently (parallel agents/Tasks), then merge into one worktree batch; `scripts/publish_cycle.py` commits it as ONE unit and `make pr` verifies and publishes it.
 
 ## Hard Rules
 
@@ -25,7 +25,7 @@ Apply fixes for classified **codebase** findings. Independent clusters run concu
 - MUST NOT invent a fix when `root_cause` is `Unknown` or confidence is `low`.
 - MUST NOT introduce new warnings or errors.
 - MUST NOT edit until the [remediation plan](remediation-plan.md) has a disposition for every census finding.
-- MUST NOT commit or push until ALL planned codebase fixes are applied AND `make precommit-repo` passed.
+- MUST NOT commit until ALL planned codebase fixes are applied; the commit is `scripts/publish_cycle.py`, never a hand-typed `git commit`, and the publish is the `make pr` command its receipt names.
 - MUST use the smallest diff that resolves the finding.
 - MUST parallelize independent PRs by default: the wave comes from
   `ops/autonomy/pr_fleet.py plan`, each lane from `pr_fleet.py assign`
@@ -54,19 +54,16 @@ rg -i "<error class or key phrase>" \
 
 ## Gate Discovery (MANDATORY FIRST STEP)
 
-When a Makefile exists, the remediator local gate **is** `make precommit-repo`. Do not build a second suite from every workflow `run:`. Do not run `OPEN_PR=0 make pr` or `make pr` from this skill.
-
-```bash
-# remediator verbs
-test -f Makefile && { grep -E '^(precommit-repo|improve):' Makefile || true; }
-```
+When a Makefile exists, the remediator local gate **is** the gate `make pr` runs before it pushes (changed-file hooks, ruff, scoped checks). It runs once, at publish. Do not run `make precommit-repo` first (that pays for the same gate twice), and do not build a second suite from every workflow `run:`.
 
 ```yaml
 local_verify_commands:
-  - name: "precommit-repo"
-    command: "L9_REMEDIATOR=1 PR_STACK= PR_BASE=origin/main make precommit-repo"
-    source: "Makefile:precommit-repo"
+  - name: "pr"
+    command: "make pr"          # the receipt's publish command; its gate is the verify
+    source: "Makefile:pr"
 ```
+
+Before publishing, run only what proves each fix: the finding's **Proves the fix** command, then the scoped suite once with `-n auto` (§ Test Fixes).
 
 Also record (do not all-run):
 - `.pre-commit-config.yaml` hook ids that cover **cited/planned** paths; all-files pre-commit is not the gate
@@ -120,7 +117,7 @@ Priority order:
 NEVER delete a failing test unless the feature it tests was intentionally removed in the PR.
 
 Test order for a fix (fastest proof first, each command scoped):
-1. Run the finding's **Proves the fix** command ([finding-threads.md](../../l9-pr-audit/references/finding-threads.md)) first. It is the closing validation for that finding.
+1. Run the finding's **Proves the fix** command (`skills/l9-pr-audit/references/finding-threads.md`) first. It is the closing validation for that finding.
 2. Then run the scoped suite that owns the changed files **once**, in parallel: `python -m pytest <scoped test dir> -q -n auto` (`pytest-xdist` is locked in `pyproject.toml`).
 
 Never run the whole catalog; that stays on CI. A test that passes serially and fails under `-n auto` shares state: diagnose and fix it, never mark it serial or skip it.
@@ -149,28 +146,20 @@ Never run the whole catalog; that stays on CI. A test that passes serially and f
 
 ## Local Verification Protocol (BLOCKING GATE)
 
-After applying ALL planned fixes, run the verify stack in [remediation-plan.md](remediation-plan.md). Do not commit on a subset.
-
-```bash
-# 1) Makefile public gate with cached UV_PYTHON (required when Makefile exists)
-PR_BASE=origin/main make precommit-repo
-
-# 2) Cited/planned paths (even if the default toolchain excludes them)
-# 3) Workflow run: leftover ONLY when no Makefile exists
-```
+After applying ALL planned fixes, run each fix's **Proves the fix** command and the scoped suite once. Then `publish_cycle.py`, `authorize-release`, and the receipt's `make pr`: its gate is the blocking local verify, and it refuses to push a red tree. Do not commit on a subset.
 
 ### Verification Rules
 
-1. **Run ALL gates**, not just the one that was failing. A fix for one gate can break another.
-2. **If ANY gate fails** → fix it immediately, then re-run ALL gates from scratch.
-3. **Repeat until ALL gates pass.** Only then proceed to commit.
-4. **If a fix for gate A breaks gate B** → the fix is wrong. Revert and find a better fix.
+1. **The `make pr` gate runs every changed-file check**, not just the one that was failing. A fix for one gate can break another.
+2. **If the gate fails on a real finding** → repair it in the working tree, then `publish_cycle.py --amend` (the repair joins the same, still-unpublished commit), `authorize-release`, `make pr`.
+3. **Hook rewrites need nothing**: the gate commits them itself and finishes in one run.
+4. **If a fix for gate A breaks gate B** → the fix is wrong. Undo it and find a better fix.
 5. **If stuck in a loop** (fix A breaks B, fix B breaks A) → mark both as deferred with reason "circular regression".
-6. **Maximum local verify iterations**: 5. If not green after 5 attempts, defer the problematic findings.
+6. **Maximum gate runs per cycle**: 5. If not green after 5, defer the problematic findings.
 
 ### What "locally" means
 
-- Run `make precommit-repo` — not a reconstructed list of CI `run:` lines. Do not run `OPEN_PR=0 make pr`.
+- The `make pr` gate — not a reconstructed list of CI `run:` lines, and not `make precommit-repo` before it.
 - Use the locked `.venv` interpreter / cached native `UV_PYTHON`.
 - If a command requires env vars that are secrets (API keys), check if it has a `--ci` or `--skip-secrets` flag.
 - If a command requires external services (database, API), check if it has a dry-run or mock mode.
@@ -183,48 +172,43 @@ PR_BASE=origin/main make precommit-repo
 │                                                          │
 │  0. RUN_CONTRACT + this PR's plan (no edits)             │
 │  1. Apply fix for every planned cluster + companions     │
-│  2. make precommit-repo (hooks plus ruff)                │
-│  3. Verify cited/planned paths                           │
-│  4. Fix any new failures from 2-3                        │
-│  5. Re-run 2-3 until green                               │
-│  6. git add <planned files only>; git commit (hooks ON)  │
-│  7. publish — git push in-scope, else stacked make pr    │
+│  2. Run each fix's "Proves the fix" + scoped suite once  │
+│  3. publish_cycle.py — the ONE commit + cycle receipt    │
+│  4. authorize-release, then the receipt's make pr        │
+│     (its gate is the local verify)                       │
+│  5. gate red → repair, publish_cycle.py --amend, step 4  │
+│  6. reply_threads.py --push-receipt after the push lands │
 │                                                          │
 │  ❌ NEVER: edit before the plan is complete              │
 │  ❌ NEVER: commit after each fix                         │
 │  ❌ NEVER: publish to see what CI says                   │
-│  ❌ NEVER: git commit --no-verify                        │
-│  ❌ NEVER: in-place push of a scope-expanding fix        │
-│  ❌ NEVER: git add -u / -A or git reset --hard           │
+│  ❌ NEVER: commit or push by hand; never --no-verify     │
+│  ❌ NEVER: make precommit-repo before make pr            │
 │  ❌ NEVER: merge this PR because it is now green         │
 └─────────────────────────────────────────────────────────┘
 ```
 
 ## Commit Convention
 
-The success path produces exactly ONE commit for the PR:
+`scripts/publish_cycle.py` writes the message from the plan; the model never writes it. The success path produces exactly ONE commit for the PR:
 
 ```
 fix(pr-remediation): resolve {count} findings
 
 Fixes:
-- {finding-id}: {one-line description}
-- {finding-id}: {one-line description}
+- {finding-id}: {summary from the plan}
 
-Local verify: make precommit-repo passed
 Deferred:
-- {finding-id}: {reason}
+- {finding-id}: {defer_reason from the plan}
 
-Remediation-Cycle: {repo}#{pr}/cycle-1
+Remediation-Cycle: {repo}#{pr}/cycle-{n}
 ```
 
 ## Rollback Protocol
 
-If a fix introduces a NEW local-verify failure that didn't exist before (still uncommitted):
+Nothing is committed until `publish_cycle.py` runs, so a fix that introduces a NEW failure is still only a working-tree change:
 
-1. `git diff` (working tree vs HEAD) — identify the problematic hunk. Do not use `HEAD~1` unless that commit was this cycle's single remediation commit.
-2. Revert only that specific change.
-3. Mark the original finding as `deferred` with reason: "fix causes regression".
-4. Re-run `make precommit-repo` to confirm revert is clean.
-5. Continue with remaining planned fixes.
-6. Report the regression in the convergence block. Never `--no-verify`. Never invent a passing result.
+1. Undo the bad hunk in the working tree with the edit tool.
+2. Mark that finding `defer` in the plan with reason "fix causes regression", and drop its cluster from the fix set.
+3. Keep the rest of the batch; continue with the remaining planned fixes.
+4. Report the regression in the convergence block. Never `--no-verify`. Never invent a passing result.
