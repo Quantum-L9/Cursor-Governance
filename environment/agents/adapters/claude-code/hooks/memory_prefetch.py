@@ -38,6 +38,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 MEM = Path(__file__).resolve().parent.parent / "memory"
 
@@ -272,29 +273,56 @@ def _hydrate_enabled() -> bool:
     return (memory or "1").strip() != "0"
 
 
-def _resume_carrier() -> str | None:
+class _HookCarrier(NamedTuple):
+    """One SessionStart resolution of the hook carrier.
+
+    ``relay`` / ``hosted`` classify the resolved carrier against
+    ``ops.memory.hook_carrier``'s own constants; ``error`` is the
+    ``CarrierError`` text of an invalid one. All falsy means a local carrier,
+    or a resolver that could not be imported (fail-open: a local surface).
+    """
+
+    relay: bool = False
+    hosted: bool = False
+    error: str | None = None
+
+
+def _resolve_hook_carrier() -> _HookCarrier:
+    """Resolve the hook carrier once; the resume skip and carrier lines both read it."""
+    # nosemgrep: l9.baseline.python.broad-except -- SessionStart fail-open
+    try:
+        mb.ensure_importable()
+        from ops.memory.hook_carrier import HOSTED, RELAY, CarrierError, resolve_carrier
+    except Exception:  # noqa: BLE001 - SessionStart is fail-open
+        return _HookCarrier()
+    try:
+        name = resolve_carrier()
+    except CarrierError as exc:
+        return _HookCarrier(error=str(exc))
+    return _HookCarrier(relay=name == RELAY, hosted=name == HOSTED)
+
+
+def _resume_carrier(carrier: _HookCarrier | None = None) -> str | None:
     """A skip status when the hook carrier must not serve the resume; ``None`` otherwise.
 
     ``relay`` reads container scratch, and an invalid carrier names no store at
     all, so both skip the hydrate. ``hosted`` and ``local`` proceed.
     """
-    # nosemgrep: l9.baseline.python.broad-except -- SessionStart fail-open
-    try:
-        mb.ensure_importable()
-        from ops.memory.hook_carrier import RELAY, CarrierError, resolve_carrier
-    except Exception:  # noqa: BLE001 - SessionStart is fail-open
-        return None
-    try:
-        carrier = resolve_carrier()
-    except CarrierError:
+    if carrier is None:
+        carrier = _resolve_hook_carrier()
+    if carrier.error is not None:
         return "skipped (invalid carrier)"
-    if carrier == RELAY:
+    if carrier.relay:
         return "skipped (relay carrier)"
     return None
 
 
 def _session_resume(
-    session_id: str, workspace: Path, group_ids: list[str], client: object | None = None
+    session_id: str,
+    workspace: Path,
+    group_ids: list[str],
+    client: object | None = None,
+    carrier: _HookCarrier | None = None,
 ) -> tuple[str, list[str]]:
     """One bounded hydrate across this session's namespaces (MEMORY_ON_V1 item 2).
 
@@ -307,9 +335,9 @@ def _session_resume(
     # On the relay carrier a hook read would answer from this container's
     # scratch runtime, not the shared store; MEMORY_ON_V1 forbids injecting
     # that as resume. Decided before any client is built, so no call is made.
-    carrier = _resume_carrier()
-    if carrier is not None:
-        return carrier, []
+    skip = _resume_carrier(carrier)
+    if skip is not None:
+        return skip, []
     try:
         if client is None:
             client = mb.memory_client(session_id)
@@ -421,27 +449,20 @@ def close_lines(
     return lines
 
 
-def _carrier_lines(namespaces: list[str]) -> list[str]:
+def _carrier_lines(namespaces: list[str], carrier: _HookCarrier | None = None) -> list[str]:
     """SessionStart lines for the relay / hosted carrier; empty on a local surface."""
-
-    # nosemgrep: l9.baseline.python.broad-except -- SessionStart fail-open
-    try:
-        mb.ensure_importable()
-        from ops.memory.hook_carrier import HOSTED, RELAY, CarrierError, resolve_carrier
-    except Exception:  # noqa: BLE001 - SessionStart is fail-open
-        return []
-    try:
-        carrier = resolve_carrier()
-    except CarrierError as exc:
-        return [f"hook_carrier=INVALID ({exc}); hook-lane writes are refused"]
-    if carrier not in {RELAY, HOSTED}:
+    if carrier is None:
+        carrier = _resolve_hook_carrier()
+    if carrier.error is not None:
+        return [f"hook_carrier=INVALID ({carrier.error}); hook-lane writes are refused"]
+    if not (carrier.relay or carrier.hosted):
         return []
     targets = json.dumps(namespaces or ["<namespace>"])
     hydrate_line = (
         f'hydrate_shared=call memory_hydrate {{"task": "<task>", "namespaces": {targets}}} '
         + "on the account connector (not the operator CLI)"
     )
-    if carrier == HOSTED:
+    if carrier.hosted:
         return [
             "hook_carrier=hosted — hook records go straight to the shared Memory 3.0 store as "
             + "the hook principal (ADR-0055); the local runtime health above is container "
@@ -540,8 +561,11 @@ def main() -> int:
         group_ids = _local_namespaces(roots)
         health = _memory_health(session_id)
         degraded = health["status"] != "OK" or not group_ids
+        # One carrier resolution per SessionStart: the resume skip and the
+        # carrier lines below both read it, so the two can never disagree.
+        hook_carrier = _resolve_hook_carrier()
         resume_status, resume_lines = (
-            _session_resume(session_id, workspace, group_ids)
+            _session_resume(session_id, workspace, group_ids, carrier=hook_carrier)
             if health["status"] == "OK"
             else ("skipped", [])
         )
@@ -596,7 +620,7 @@ def main() -> int:
             "isolation=dedicated worktree + branch off origin/main + publication gate",
             "phase_lock=not required",
         ]
-        carrier_lines = _carrier_lines(group_ids)
+        carrier_lines = _carrier_lines(group_ids, hook_carrier)
         if carrier_lines:
             # Relay carrier (CANONICAL_LAW §8.11): health above is the LOCAL
             # runtime's, which is container scratch here, not the shared store.

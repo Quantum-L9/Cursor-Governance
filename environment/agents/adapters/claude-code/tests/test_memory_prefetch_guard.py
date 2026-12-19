@@ -367,6 +367,28 @@ class HealthOnlySessionStartTests(unittest.TestCase):
         self.assertEqual(receipt["session_hydrate"], "skipped (relay carrier)")
         self.assertEqual(receipt["status"], "health_only")
 
+    def test_session_start_resolves_the_carrier_once(self) -> None:
+        """The resume skip and the carrier lines read one resolution (F-2216-1)."""
+        from unittest import mock
+
+        sys.path.insert(0, str(PREFETCH.parent))
+        import memory_prefetch as prefetch
+
+        real = prefetch._resolve_hook_carrier
+        resolutions: list[object] = []
+
+        def _counting():
+            resolutions.append(real())
+            return resolutions[-1]
+
+        with mock.patch.object(prefetch, "_resolve_hook_carrier", _counting):
+            _calls, payload, receipt = self._run_main(
+                healthy=True, namespaces=["repo-ns"], env={"L9_MEMORY_HOOK_CARRIER": "relay"}
+            )
+        self.assertEqual(len(resolutions), 1)
+        self.assertEqual(receipt["session_hydrate"], "skipped (relay carrier)")
+        self.assertIn("hook_carrier=relay", payload["hookSpecificOutput"]["additionalContext"])
+
     def test_an_invalid_carrier_skips_the_hydrate_without_a_call(self) -> None:
         calls, payload, receipt = self._run_main(
             healthy=True, namespaces=["repo-ns"], env={"L9_MEMORY_HOOK_CARRIER": "bogus"}
