@@ -113,6 +113,20 @@ given -- the caller passes ``merge_order``, bottom-up -- and then ONE watcher
 polls the set until each PR is merged, ejected or stopped. A base without the
 rule is refused here; ``--run`` keeps today's direct merge unchanged.
 
+The watcher writes a stderr line on each PR state change and a heartbeat every
+``QUEUE_HEARTBEAT_SECONDS`` (300; override with
+``L9_STACK_SAFE_MERGE_HEARTBEAT_SECONDS``) naming the merge-group ref and
+pending/failed check counts. A failed progress read prints ``progress unreadable``
+and never changes an outcome. Before enqueue, an earlier
+``removed_from_merge_queue`` event is noted (``NOTE #<n> was removed from the
+queue...``); a same-head ``conflict`` or ``check_failed`` removal refuses unless
+``--requeue N`` is given. Admit-time outcomes carry ``earlier_queue_removal`` and
+the campaign alias ``previous_eject``. After a confirmed MERGED, stacked children
+are retargeted onto the merged PR's base and recorded as ``children_retargeted``
+(not ``retargeted``, which ``--run`` already uses for the merge-commit plan).
+``--queue`` refuses a set that lists a container before a PR it contains, and
+notes a container that is outside the set so it can follow.
+
 Enqueue transport (CIR-L11): GraphQL ``enqueuePullRequest`` where GraphQL is served; on
 a REST-only gateway REST ``PUT pulls/{n}/merge-async`` with ``sha=<granted head>``,
 ``merge_action=merge_queue`` and ``bypass_rules=false``. A 202 or a 409 (a request already
@@ -228,8 +242,8 @@ MODE_RUN = "run"
 #: enforcement is disabled. There is no human step to name, only a head to bind.
 UNBOUND_STATUS = "UNBOUND"
 UNBOUND_DISABLED_REASON = (
-    "merge-authority enforcement disabled (CANONICAL_LAW §6.2.16): no human step is needed; "
-    "--run and --queue authorize the live head named by --head-sha (pass it to bind)"
+    "enforcement disabled: --run/--queue authorize the live head; pass --head-sha to bind "
+    "(CANONICAL_LAW §6.2.16: no human step is needed)"
 )
 #: SSM-FRICTION 3: seconds between watcher heartbeat lines (stderr); override with the env var.
 QUEUE_HEARTBEAT_SECONDS = 300.0
@@ -1548,14 +1562,11 @@ def merge_precondition(repo: str, pr: str, head: str) -> dict[str, Any] | None:
     )
     if mode == "report" and not result.met:
         # SSM-FRICTION 3: one line per PR in report mode, not one per finding plus a footer.
-        findings = "; ".join(f"{f.code}: {f.detail}" for f in result.findings) or "unmet"
+        codes = ", ".join(f.code for f in result.findings) or "unmet"
+        line = f"precondition report: would refuse ({codes}); report mode, merging"
         if note:
-            print(f"MERGE-PRECONDITION (report): {note}", file=sys.stderr)
-        print(
-            f"MERGE-PRECONDITION (report): would refuse {repo}#{pr}@{head}: {findings}"
-            " — merges as before (report mode)",
-            file=sys.stderr,
-        )
+            line = f"{line} ({note})"
+        print(line, file=sys.stderr)
     else:
         for line in merge_policy.report_lines(result, mode, note):
             print(line, file=sys.stderr)
@@ -2949,9 +2960,9 @@ def containers_outside(repo: str, items: list[tuple[str, str]]) -> None:
             continue
         if outside:
             _say(
-                f"NOTE {repo}#{pr} is contained in open PR(s) "
+                f"NOTE #{pr} is contained in open PR(s) "
                 + ", ".join(f"#{c}" for c in outside)
-                + "; enqueue them after it"
+                + "; that container must follow"
             )
 
 
@@ -3001,9 +3012,7 @@ def json_queue_view(repo: str, pr: str, selection: dict[str, Any]) -> dict[str, 
     }
     view["direct_argv"] = selection.get("argv")
     view["direct_rest_argv"] = selection.get("rest_argv")
-    view["direct_note"] = (
-        "not used: the base is queue-protected; --run hands the PR to the merge queue"
-    )
+    view["direct_note"] = "not used: base is queue-protected; --run hands the PR to the merge queue"
     view["argv"] = enqueue
     view["rest_argv"] = enqueue
     view["effective_method"] = effective
@@ -3075,7 +3084,7 @@ def run_queue(
         prior = prior_eject(repo, pr, head) if check_prior else None
         if prior is not None:
             _say(
-                f"NOTE {repo}#{pr} was removed from the queue at {prior.get('at') or '?'} by "
+                f"NOTE #{pr} was removed from the queue at {prior.get('at') or '?'} by "
                 f"{prior.get('actor') or '?'}: {prior.get('eject_cause')}: "
                 f"{prior.get('eject_detail') or ''}".rstrip()
             )
@@ -3088,10 +3097,11 @@ def run_queue(
                     f"({prior.get('eject_cause')}: {prior.get('eject_detail')}); remediate, "
                     "or pass --requeue N to enqueue it unchanged",
                     earlier_queue_removal=prior,
+                    previous_eject=prior,
                 )
         outcome = enqueue_one(repo, pr, head)
         if prior is not None:
-            outcome = {**outcome, "earlier_queue_removal": prior}
+            outcome = {**outcome, "earlier_queue_removal": prior, "previous_eject": prior}
         return outcome
 
     def _report(outcome: dict[str, Any]) -> None:
@@ -3284,7 +3294,10 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=0,
         metavar="N",
-        help="with --queue: re-enqueue an entry ejected with no visible cause up to N times",
+        help=(
+            "with --queue: unblock a same-head conflict/check_failed removal, and "
+            "re-enqueue an entry ejected with no visible cause up to N times"
+        ),
     )
     parser.add_argument(
         "--long-lived-base",
