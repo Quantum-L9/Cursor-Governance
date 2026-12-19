@@ -2748,36 +2748,149 @@ def _ff_shell_code_detail(text: str, cwd: Path | None, depth: int) -> str | None
     return detail
 
 
-def _ff_record_assignments(segment: str, variables: dict[str, list[str]]) -> bool:
+#: A `for NAME in …` header's variable name.
+_FF_LOOP_NAME = re.compile(r"^[A-Za-z_]\w*$")
+#: Characters that make a `for` list word something the shell expands (a parameter, a
+#: substitution, a glob, a brace list, a tilde) instead of the literal the line shows.
+_FF_LOOP_DYNAMIC = frozenset("$`*?[{~")
+#: Most combinations of loop values one command is classified under; past it the loop
+#: variables are left unread, which is the ruling the command had before loops were read.
+_FF_LOOP_BINDINGS = 64
+
+
+def _ff_record_loop(words: list[str], loops: dict[str, list[list[str]]]) -> None:
+    """Record the literal values a `for NAME in w1 w2 …` header gives ``NAME``.
+
+    Every word of the list must be a literal the line shows; one expansion, substitution
+    or glob among them, an empty list, or a header with no `in` (the positional
+    parameters) leaves ``NAME`` unknown. Each value is kept as the words an unquoted
+    `$NAME` splits into, like a literal assignment.
+    """
+    if len(words) < 2 or words[0] != "for" or not _FF_LOOP_NAME.match(words[1]):
+        return
+    name, items = words[1], words[3:]
+    if words[2:3] != ["in"] or not items or any(_FF_LOOP_DYNAMIC & set(item) for item in items):
+        loops.pop(name, None)
+        return
+    loops[name] = [item.split() for item in items]
+
+
+#: Builtins that assign a name they are given as a word (`read g`, `unset g`, `printf -v g`).
+_FF_ASSIGNING_BUILTINS = (
+    "read|readarray|mapfile|getopts|unset|declare|typeset|local|export|readonly|printf|let"
+)
+
+
+def _ff_loop_reassigned(name: str, command: str) -> bool:
+    """Whether ``command`` assigns ``name`` anywhere other than its `for` header.
+
+    A loop body such as `do g=$(echo git); $g push …` (F-2219-3) is one segment that starts
+    with `do`, so _ff_record_assignments never sees its assignment. Any such assignment, in
+    any position (`do NAME=…`, `then NAME=…`, a newline-led body line, `NAME+=…`, an
+    indexed `NAME[i]=…`, `${NAME:=…}`, or a builtin such as `read NAME`), leaves the loop
+    variable unread instead of the stale literal. A false match only leaves it unread too,
+    which is the ruling the command had before loops were read.
+
+    Constructs the gate does not model rebind a loop variable unseen too (F-2219-6): a
+    second `for NAME` header or any `select NAME` header (a nested loop's header sits in a
+    segment that starts with `do`), a sourced file (`source f`, `. f`), `eval` (whose
+    quoted text can assign `NAME`), and a shell function (whose body runs at the call).
+    Any of them leaves the loop variable unread (fail closed).
+    """
+    word = re.escape(name)
+    patterns = (
+        rf"(?<![\w$./-]){word}(?:\[[^\]]*\])?\+?=",
+        rf"\$\{{{word}:?=",
+        rf"\b(?:{_FF_ASSIGNING_BUILTINS})\b[^;&|\n]*?(?<![\w$./-]){word}(?!\w)",
+        rf"(?<![\w$./-])select\s+{word}(?!\w)",
+        r"(?<![\w$./-])(?:source|eval)(?![\w.-])",
+        r"(?:^|[\s;&|(`])\.\s",
+        r"(?<![\w$./-])function\s+[\w.:-]+",
+        r"(?<![\w$./-])[A-Za-z_][\w.:-]*\s*\(\s*\)",
+    )
+    headers = re.findall(rf"(?<![\w$./-])for\s+{word}(?!\w)", command)
+    return len(headers) > 1 or any(re.search(pattern, command) for pattern in patterns)
+
+
+def _ff_record_assignments(
+    segment: str,
+    variables: dict[str, list[str]],
+    loops: dict[str, list[list[str]]] | None = None,
+) -> bool:
     """Record what an assignment-only statement sets; True when ``segment`` is one.
 
     Only literal values are recorded. A value that holds an expansion or a substitution
     is unknown here, so the variable is dropped and later reads of it stay unresolved.
+
+    A `for NAME in <all literal words>` header is recorded too, in ``loops``: ``NAME``
+    holds each listed literal in turn, so a later `--pr $NAME` reads as those literals.
+    The header is not an assignment-only statement (False): it is still classified as
+    the command line it is. A name is in ``variables`` or in ``loops``, never both.
     """
+    loops = {} if loops is None else loops
     array = _FF_ARRAY_ASSIGN.match(segment)
     if array:
         try:
             items = shlex.split(array.group(2))
         except ValueError:
             items = None
+        loops.pop(array.group(1), None)
         if items is None or any("$" in item or "`" in item for item in items):
             variables.pop(array.group(1), None)
         else:
             variables[array.group(1)] = items
         return True
     words = segment_words(segment)
+    if words[:1] == ["for"]:
+        if len(words) > 1:
+            variables.pop(words[1], None)
+        _ff_record_loop(words, loops)
+        return False
     if words[:1] == ["export"]:
         words = words[1:]
     if not words or not all(ENV_ASSIGN_RE.match(word) for word in words):
+        # `g=$(echo git push)` splits into words that are not all assignments, yet it
+        # still sets `g` to a value the line does not show: an earlier literal is stale.
+        if words and ENV_ASSIGN_RE.match(words[0]):
+            name, _, value = words[0].partition("=")
+            if "$" in value or "`" in value:
+                variables.pop(name, None)
+                loops.pop(name, None)
         return False
     for word in words:
         name, _, value = word.partition("=")
+        loops.pop(name, None)
         if "$" in value or "`" in value:
             variables.pop(name, None)
         else:
             # An unquoted expansion splits on whitespace and does not re-read quotes.
             variables[name] = value.split()
     return True
+
+
+def _ff_loop_bindings(
+    text: str, variables: dict[str, list[str]], loops: dict[str, list[list[str]]]
+) -> list[dict[str, list[str]]]:
+    """Every set of variable values ``text`` can run under, one per combination of the
+    values of the loop variables it reads.
+
+    A command that reads a loop variable is classified once per value, so a value that
+    is a push is judged as that push and no value hides behind another. A command that
+    reads none gets ``variables`` unchanged. Past _FF_LOOP_BINDINGS combinations the loop
+    variables are left out, so the command is judged as if they could not be read.
+    """
+    names = [name for name in loops if re.search(r"\$\{?" + re.escape(name) + r"(?!\w)", text)]
+    if not names:
+        return [variables]
+    total = 1
+    for name in names:
+        total *= len(loops[name])
+    if total > _FF_LOOP_BINDINGS:
+        return [variables]
+    bindings: list[dict[str, list[str]]] = [dict(variables)]
+    for name in names:
+        bindings = [{**bound, name: value} for bound in bindings for value in loops[name]]
+    return bindings
 
 
 def _ff_expand(words: list[str], variables: dict[str, list[str]]) -> tuple[list[str], str | None]:
@@ -2853,12 +2966,16 @@ def _push_ancestry_detail(command: str, root: Path | None = None, *, _depth: int
     if _depth > _FF_ALIAS_DEPTH:
         return "shell code nested deeper than can be followed"
     variables: dict[str, list[str]] = {}
+    loops: dict[str, list[list[str]]] = {}
     aliases: dict[str, str] = {}
     bodies = heredoc_bodies(command)
     previous: str | None = None
     for segment, here in segments_with_directories(command, root, nested=False):
         prior, previous = previous, segment
-        if _ff_record_assignments(segment, variables):
+        recorded = _ff_record_assignments(segment, variables, loops)
+        for name in [name for name in loops if _ff_loop_reassigned(name, command)]:
+            loops.pop(name)
+        if recorded:
             continue
         seg_words = segment_words(segment)
         if seg_words[:1] == ["alias"]:
@@ -2896,28 +3013,31 @@ def _push_ancestry_detail(command: str, root: Path | None = None, *, _depth: int
             for inner in commands
         )
         for inner in commands:
-            # A redirection is not a push argument: `git push o HEAD:x 2>&1` read `2>&1` as
-            # a refspec source and refused it as a force-push (#1688, #1769, #1777, #1784,
-            # #1820).
-            words, why = _ff_expand(argv_words(inner), variables)
-            if why:
-                return why
-            cwd = None if moved else here
-            if cwd is not None and inner != segment:
-                start = 0
-                while start < len(words) and ENV_ASSIGN_RE.match(words[start]):
-                    start += 1
-                cwd = _ff_dash_c(words[start:], cwd)
-            args, why = _ff_push_invocation(words, cwd, _depth)
-            if why:
-                return why
-            if args is None:
-                continue
-            if _push_args_force(args):
-                return "a forcing flag or +refspec"
-            detail = _ff_push_detail(args, cwd)
-            if detail:
-                return detail
+            # A command inside a `for NAME in <literals>` loop is classified once per value
+            # of each loop variable it reads.
+            for bound in _ff_loop_bindings(inner, variables, loops):
+                # A redirection is not a push argument: `git push o HEAD:x 2>&1` read `2>&1`
+                # as a refspec source and refused it as a force-push (#1688, #1769, #1777,
+                # #1784, #1820).
+                words, why = _ff_expand(argv_words(inner), bound)
+                if why:
+                    return why
+                cwd = None if moved else here
+                if cwd is not None and inner != segment:
+                    start = 0
+                    while start < len(words) and ENV_ASSIGN_RE.match(words[start]):
+                        start += 1
+                    cwd = _ff_dash_c(words[start:], cwd)
+                args, why = _ff_push_invocation(words, cwd, _depth)
+                if why:
+                    return why
+                if args is None:
+                    continue
+                if _push_args_force(args):
+                    return "a forcing flag or +refspec"
+                detail = _ff_push_detail(args, cwd)
+                if detail:
+                    return detail
     return None
 
 
