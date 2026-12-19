@@ -1,0 +1,44 @@
+[
+  {
+    "id": "core-binding-engine",
+    "producer": "Quantum-L9/l9-ci-core",
+    "channel": "v2",
+    "class": "core-ref",
+    "state": "blocked",
+    "current": null,
+    "target": null,
+    "tag": null,
+    "commit": null,
+    "environment": null,
+    "request_id": null,
+    "detail": "the consumer pins Core at 478fcc4256ca, which is not an ancestor of the qualified 1ca132baa2ec; moving it there would go backward (or the pin is unknown), so nothing is proposed until Core qualifies a revision at or past it"
+  },
+  {
+    "id": "core-release-engine",
+    "producer": "Quantum-L9/l9-ci-core",
+    "channel": "v2",
+    "class": "core-ref",
+    "state": "blocked",
+    "current": null,
+    "target": null,
+    "tag": null,
+    "commit": null,
+    "environment": null,
+    "request_id": null,
+    "detail": "the consumer pins Core at 478fcc4256ca, which is not an ancestor of the qualified 1ca132baa2ec; moving it there would go backward (or the pin is unknown), so nothing is proposed until Core qualifies a revision at or past it"
+  },
+  {
+    "id": "core-settings-apply",
+    "producer": "Quantum-L9/l9-ci-core",
+    "channel": "v2",
+    "class": "core-ref",
+    "state": "blocked",
+    "current": null,
+    "target": null,
+    "tag": null,
+    "commit": null,
+    "environment": null,
+    "request_id": null,
+    "detail": "engine-caller capability missing: Core 1ca132baa2ec .l9/release-plane.yaml does not list Quantum-L9/l9-repo-template .github/workflows/settings-apply.yml in consumer_release_engine.engine_callers, so pinning the caller there would downgrade it below the engine that enrolled it; nothing is proposed until Core qualifies a revision that carries the enrollment"
+  }
+]

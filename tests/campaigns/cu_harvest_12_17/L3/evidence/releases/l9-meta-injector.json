@@ -1,0 +1,83 @@
+[
+  {
+    "asset_names": [],
+    "assets": 0,
+    "draft": false,
+    "name": "v4.7.0",
+    "prerelease": false,
+    "published_at": "2026-12-14T19:03:15Z",
+    "tag": "v4.7.0"
+  },
+  {
+    "asset_names": [],
+    "assets": 0,
+    "draft": false,
+    "name": "v4.6.1",
+    "prerelease": false,
+    "published_at": "2026-12-11T08:16:00Z",
+    "tag": "v4.6.1"
+  },
+  {
+    "asset_names": [],
+    "assets": 0,
+    "draft": false,
+    "name": "v4.6.0",
+    "prerelease": false,
+    "published_at": "2026-12-09T21:30:02Z",
+    "tag": "v4.6.0"
+  },
+  {
+    "asset_names": [],
+    "assets": 0,
+    "draft": false,
+    "name": "v4.5.0",
+    "prerelease": false,
+    "published_at": "2026-12-09T18:16:59Z",
+    "tag": "v4.5.0"
+  },
+  {
+    "asset_names": ["l9-meta-injector-4.4.0.tgz", "SHA256SUMS"],
+    "assets": 2,
+    "draft": false,
+    "name": "v4.4.0",
+    "prerelease": false,
+    "published_at": "2026-11-14T17:28:10Z",
+    "tag": "v4.4.0"
+  },
+  {
+    "asset_names": [],
+    "assets": 0,
+    "draft": false,
+    "name": "v4.3.0",
+    "prerelease": false,
+    "published_at": "2026-11-03T21:01:06Z",
+    "tag": "v4.3.0"
+  },
+  {
+    "asset_names": [],
+    "assets": 0,
+    "draft": false,
+    "name": "v4.2.0",
+    "prerelease": false,
+    "published_at": "2026-10-22T16:15:35Z",
+    "tag": "v4.2.0"
+  },
+  {
+    "asset_names": [],
+    "assets": 0,
+    "draft": false,
+    "name": "v4.1.0",
+    "prerelease": false,
+    "published_at": "2026-09-19T15:11:05Z",
+    "tag": "v4.1.0"
+  },
+  {
+    "asset_names": [],
+    "assets": 0,
+    "draft": false,
+    "name": "v4.0.0",
+    "prerelease": false,
+    "published_at": "2026-08-30T19:17:32Z",
+    "tag": "v4.0.0"
+  }
+]
