@@ -246,6 +246,38 @@ def test_a_loop_variable_over_literal_words_is_read_as_those_words(
             f"for g in ls; do g+=x; $g push {FF_FORCE} origin HEAD:diverged; done",
             id="appended-in-the-body",
         ),
+        # F-2219-6: a construct the gate does not model drops the loop binding.
+        pytest.param(
+            f"for g in ls; do for g in git; do $g push {FF_FORCE} origin HEAD:diverged; done; done",
+            id="nested-loop-rebinds",
+        ),
+        pytest.param(
+            f"for g in ls; do for g in $(echo git); do $g push {FF_FORCE} origin "
+            "HEAD:diverged; done; done",
+            id="nested-loop-rebinds-subst",
+        ),
+        pytest.param(
+            f"for g in ls; do . ./setg.sh; $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="source-sets-var",
+        ),
+        pytest.param(
+            f"for g in ls; do source ./setg.sh; $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="source-builtin-sets-var",
+        ),
+        pytest.param(
+            f"for g in ls; do select g in git; do $g push {FF_FORCE} origin HEAD:diverged; "
+            "done; done",
+            id="select-rebinds",
+        ),
+        pytest.param(
+            f"for g in ls; do eval 'g''=git'; $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="eval-quoted",
+        ),
+        pytest.param(
+            f"setg() {{ g=git; }}; for g in ls; do setg; $g push {FF_FORCE} origin "
+            "HEAD:diverged; done",
+            id="function-call-rebinds",
+        ),
     ],
 )
 def test_a_loop_never_hides_a_push_or_an_unread_command_word(ff_repo: Path, command: str) -> None:

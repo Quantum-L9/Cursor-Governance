@@ -2790,14 +2790,26 @@ def _ff_loop_reassigned(name: str, command: str) -> bool:
     indexed `NAME[i]=…`, `${NAME:=…}`, or a builtin such as `read NAME`), leaves the loop
     variable unread instead of the stale literal. A false match only leaves it unread too,
     which is the ruling the command had before loops were read.
+
+    Constructs the gate does not model rebind a loop variable unseen too (F-2219-6): a
+    second `for NAME` header or any `select NAME` header (a nested loop's header sits in a
+    segment that starts with `do`), a sourced file (`source f`, `. f`), `eval` (whose
+    quoted text can assign `NAME`), and a shell function (whose body runs at the call).
+    Any of them leaves the loop variable unread (fail closed).
     """
     word = re.escape(name)
     patterns = (
         rf"(?<![\w$./-]){word}(?:\[[^\]]*\])?\+?=",
         rf"\$\{{{word}:?=",
         rf"\b(?:{_FF_ASSIGNING_BUILTINS})\b[^;&|\n]*?(?<![\w$./-]){word}(?!\w)",
+        rf"(?<![\w$./-])select\s+{word}(?!\w)",
+        r"(?<![\w$./-])(?:source|eval)(?![\w.-])",
+        r"(?:^|[\s;&|(`])\.\s",
+        r"(?<![\w$./-])function\s+[\w.:-]+",
+        r"(?<![\w$./-])[A-Za-z_][\w.:-]*\s*\(\s*\)",
     )
-    return any(re.search(pattern, command) for pattern in patterns)
+    headers = re.findall(rf"(?<![\w$./-])for\s+{word}(?!\w)", command)
+    return len(headers) > 1 or any(re.search(pattern, command) for pattern in patterns)
 
 
 def _ff_record_assignments(

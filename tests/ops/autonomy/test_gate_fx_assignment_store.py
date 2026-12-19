@@ -193,6 +193,10 @@ def test_a_program_that_only_mentions_a_store_name_in_prose_is_allowed(
         "$UNSET_DIR/assignments",
         "hold-cache/state.json",
         "$UNSET_DIR/hold-cache/",
+        # F-2219-7: a store path built from joined components.
+        "shutil.rmtree(Path.home() / '.l9' / 'cto' / 'assignments')",
+        "shutil.rmtree(os.path.join(os.path.expanduser('~'), '.l9', 'cto', 'assignments'))",
+        "shutil.rmtree(Path.home().joinpath('.l9', 'cto', 'hold-cache'))",
     ],
 )
 def test_an_undeterminable_program_that_names_a_store_path_is_still_refused(

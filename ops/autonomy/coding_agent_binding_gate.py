@@ -6076,7 +6076,25 @@ def _names_store(command: str, env: dict[str, str] | None = None) -> bool:
         _STORE_PATH_MENTION.search(command) is not None
         or any(str(root) in command for root in assignment_store_roots(env))
         or any(value in command for value in configured)
+        or _joins_store_components(command, env)
     )
+
+
+def _joins_store_components(command: str, env: dict[str, str] | None = None) -> bool:
+    """Whether ``command`` builds a store path from separate components (F-2219-7).
+
+    ``Path.home() / '.l9' / 'cto' / 'assignments'`` or
+    ``os.path.join(home, '.l9', 'cto', 'assignments')`` never writes the path with a ``/``,
+    yet reaches the store. A mention is every one of a store root's last three path
+    components as a whole word (quoted or not); ``assignments.json`` alone stays prose.
+    """
+    for root in assignment_store_roots(env):
+        parts = [part for part in root.parts[-3:] if part not in ("", "/")]
+        if parts and all(
+            re.search(rf"(?<![\w.-]){re.escape(part)}(?![\w.-])", command) for part in parts
+        ):
+            return True
+    return False
 
 
 def _may_reach_store(command: str, cwd: Path, env: dict[str, str] | None = None) -> bool:
