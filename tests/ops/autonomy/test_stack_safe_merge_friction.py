@@ -59,7 +59,9 @@ def test_disabled_switch_without_head_names_no_human_step(
     assert record["head_sha"] == A
     assert "grant_command" not in record
     assert "missing_prerequisite" not in record
-    assert "--head-sha" in record["reason"]
+    assert record["reason"].startswith(
+        "enforcement disabled: --run/--queue authorize the live head; pass --head-sha to bind"
+    )
 
 
 def test_disabled_switch_with_head_still_authorizes(
@@ -112,7 +114,7 @@ def test_json_view_on_a_queue_base_shows_the_enqueue_that_runs(
     assert view["effective_method"] == "merge"
     assert view["argv"][-2:] == ["--queue", f"7@{A}"]
     assert view["direct_argv"] == ["gh", "pr", "merge", "7", "--squash"]
-    assert "not used" in view["direct_note"]
+    assert "not used: base is queue-protected" in view["direct_note"]
     assert "applies only to a direct merge" in view["note"]
 
 
@@ -258,8 +260,12 @@ def test_earlier_check_failure_at_the_same_head_blocks_without_requeue(
     assert enqueued == []
     assert outcomes[0]["status"] == "MERGE_PENDING"
     assert outcomes[0]["earlier_queue_removal"] == prior
+    assert outcomes[0]["previous_eject"] == prior
     err = capsys.readouterr().err
-    assert "was removed from the queue at 2026-12-18T20:08:22Z by github-merge-queue[bot]" in err
+    assert (
+        "NOTE #7 was removed from the queue at 2026-12-18T20:08:22Z by github-merge-queue[bot]:"
+        in err
+    )
 
 
 def test_earlier_check_failure_is_enqueued_with_requeue(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -277,9 +283,12 @@ def test_earlier_removal_without_visible_cause_is_noted_and_enqueued(
     prior = {"eject_cause": "no_visible_cause", "eject_detail": "group rebuilt", "blocks": False}
     enqueued = _queue_env(monkeypatch, prior=prior)
     clock = Clock()
-    ssm.run_queue(REPO, [("7", A)], sleep=clock.sleep, clock=clock)
+    outcomes = ssm.run_queue(REPO, [("7", A)], sleep=clock.sleep, clock=clock)
     assert enqueued == ["7"]
-    assert "no_visible_cause: group rebuilt" in capsys.readouterr().err
+    assert outcomes[0]["status"] == "MERGED"
+    err = capsys.readouterr().err
+    assert "NOTE #7 was removed from the queue" in err
+    assert "no_visible_cause: group rebuilt" in err
 
 
 def _timeline(monkeypatch: pytest.MonkeyPatch, events: list[dict[str, Any]]) -> None:
@@ -428,9 +437,52 @@ def test_report_mode_precondition_prints_one_line(
     assert ssm.merge_precondition(REPO, "7", A) is None
     lines = [line for line in capsys.readouterr().err.splitlines() if line]
     assert lines == [
-        f"MERGE-PRECONDITION (report): would refuse {REPO}#7@{A}: VERDICT_MISSING: no verdict"
-        " — merges as before (report mode)"
+        "precondition report: would refuse (VERDICT_MISSING); report mode, merging"
+        f" — {REPO}#7@{A}: VERDICT_MISSING: no verdict; merges as before"
     ]
+
+
+def test_run_without_head_under_disabled_switch_is_unbound_and_never_merges(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    probe = tmp_path / "probe.json"
+    probe.write_text(
+        json.dumps(
+            {
+                f"{REPO}#7": {
+                    "head": "feat/leaf",
+                    "children": [],
+                    "sha": A,
+                    "base": "main",
+                    "merge_queue": True,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("L9_STACK_PROBE_FILE", str(probe))
+    monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", "disabled")
+    monkeypatch.setenv(ssm.EXTRAS_OFFLINE_ENV, "1")
+    monkeypatch.setattr(ssm, "live_head_sha", lambda repo, pr: A)
+    ran: list[object] = []
+    monkeypatch.setattr(ssm, "_execute", lambda *a, **k: ran.append(a) or 0)
+    code = ssm.main(["--repo", REPO, "--pr", "7", "--run"])
+    assert code == ssm.MERGE_PENDING_EXIT
+    assert ran == []
+    record = json.loads(capsys.readouterr().out)
+    assert record["status"] == ssm.UNBOUND_STATUS
+    assert "grant_command" not in record
+    assert "missing_prerequisite" not in record
+
+
+def test_containers_outside_prints_follow_note(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(ssm, "containing_prs", lambda repo, pr: [9])
+    ssm.containers_outside(REPO, [("7", A)])
+    err = capsys.readouterr().err
+    assert "NOTE #7 is contained in open PR(s) #9" in err
+    assert "must follow" in err
 
 
 def test_json_output_is_still_one_document(tmp_path: Path) -> None:
