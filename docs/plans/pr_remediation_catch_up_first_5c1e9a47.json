@@ -10,7 +10,9 @@
     "regen_refresh.py owns docs/decisions/README.md through validate_adr_identity.py --write; proven by V4",
     "the pack self_test, runtime manifest test and activation cases pass with the new catch-up step, the no-CI-wait law and the no-merge intent; proven by V5",
     "the make pr gate passes on the changed files; proven by V6",
-    "reply_threads.py --converge accepts a live head that is the cycle commit plus base-merge commits only; proven by V7"
+    "reply_threads.py --converge accepts a live head that is the cycle commit plus base-merge commits only; proven by V7",
+    "reply_threads.py --converge posts thread replies and resolutions only, no summary or issue comment, and the doctrine says replies are each lane's only GitHub output; proven by V8",
+    "each lane replies the moment its own push lands, and pr_fleet.py plan --no-merge against the live repository reports merge_disabled: true with a catch_up wave; proven by V9"
   ],
   "scope": {
     "in": [
@@ -20,7 +22,8 @@
       "ops/autonomy/regen_refresh.py ADR index regenerator",
       "l9-pr-remediation SKILL.md, runtime/MANIFEST.yaml, references (converge-laws, hot-path, run-contract, fleet-waves, generated-heal, defaults-and-failures), scripts/activation_cases.json",
       "generated skill registries regenerated as companions",
-      "skills/l9-pr-remediation/scripts/protocol.py published_head_matches"
+      "skills/l9-pr-remediation/scripts/protocol.py published_head_matches",
+      "skills/l9-pr-remediation/scripts/reply_threads.py summary default and references review-replies.md, convergence-loop.md (replies-only, per-lane)"
     ],
     "out": [
       "merge authority, merge_gate.py, stack_safe_merge.py and ops/config/merge-authority.json (unchanged)",
@@ -186,6 +189,7 @@
       "task": "protocol.published_head_matches: also accept a live head that descends from the cycle commit through base-merge commits only (each later commit is a merge whose non-first parent is reachable from origin/<base>, and it brings no change to the PR's own files), so a catch-up after the fix (operator update-branch or make pr push recovery) no longer blocks reply_threads.py --converge. Seen on #2198 (head 3fb16aae over cycle commit 0a85d8be). Add tests in test_reply_threads_push_receipt.py.",
       "files": [
         "skills/l9-pr-remediation/scripts/protocol.py",
+        "skills/l9-pr-remediation/scripts/reply_threads.py",
         "tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py"
       ],
       "effort": "S",
@@ -213,6 +217,46 @@
       "anchor": "generated output",
       "layer": "ops",
       "leverage_rank": 7
+    },
+    {
+      "id": "T10",
+      "task": "Replies-only GitHub output: reply_threads.py posts no batch summary by default (_outgoing_texts / _post_summary reached only with an explicit operator --with-summary or --summary-only, both refused under --converge); review-replies.md drops rule 5 and the Batch Summary Comment section and its checklist item; converge-laws law 14 and hot-path step 8 say a lane's only GitHub writes are thread replies and resolutions (plus the code push and make pr's own title/body refresh), no issue or ad-hoc PR comment. Tests in test_reply_threads_converge.py prove a Converge run posts no issue comment.",
+      "files": [
+        "skills/l9-pr-remediation/scripts/reply_threads.py",
+        "skills/l9-pr-remediation/references/review-replies.md",
+        "skills/l9-pr-remediation/references/converge-laws.md",
+        "skills/l9-pr-remediation/references/hot-path.md",
+        "tests/skills/l9_pr_remediation/test_reply_threads_converge.py"
+      ],
+      "effort": "S",
+      "risk": "low",
+      "dependencies": [
+        "T9"
+      ],
+      "operation": "Replace",
+      "anchor": "reply_threads.py main() summary branch; review-replies.md rule 5",
+      "layer": "control_plane",
+      "leverage_rank": 4,
+      "shared_root_cause": "lanes posted batch summary and ad-hoc PR comments"
+    },
+    {
+      "id": "T11",
+      "task": "Reply per lane at once: hot-path step 8 and fleet-waves say each lane replies to and resolves its PR's threads immediately after its own make pr push lands, never waiting for other lanes, CI or result acceptance, and the parent never batches replies across lanes; convergence-loop.md states result acceptance comes after the lane replied and never gates it.",
+      "files": [
+        "skills/l9-pr-remediation/references/hot-path.md",
+        "skills/l9-pr-remediation/references/fleet-waves.md",
+        "skills/l9-pr-remediation/references/convergence-loop.md"
+      ],
+      "effort": "S",
+      "risk": "low",
+      "dependencies": [
+        "T10"
+      ],
+      "operation": "Insert",
+      "anchor": "hot-path step 8; fleet-waves Launch; convergence-loop Purpose",
+      "layer": "control_plane",
+      "leverage_rank": 5,
+      "shared_root_cause": "replies were held until all lanes finished"
     }
   ],
   "critical_path": [
@@ -264,7 +308,9 @@
       "surface": "skills/l9-pr-remediation SKILL.md and references",
       "action": "update",
       "todo_ids": [
-        "T6"
+        "T6",
+        "T10",
+        "T11"
       ]
     },
     {
@@ -275,7 +321,7 @@
     {
       "surface": "CANONICAL_LAW.md",
       "action": "n_a",
-      "reason": "branch catch-up is an existing reversible push (\u00a76.2.4 advancing an open PR); merge authority \u00a76.2.16 unchanged"
+      "reason": "branch catch-up is an existing reversible push (§6.2.4 advancing an open PR); merge authority §6.2.16 unchanged"
     },
     {
       "surface": "rules/48-make-pr-remediation.mdc",
@@ -303,6 +349,8 @@
       "T1",
       "T4",
       "T9",
+      "T10",
+      "T11",
       "T3",
       "T5",
       "T6",
@@ -313,11 +361,13 @@
     "shared_causes": [
       "board verdict BEHIND has no executing owner",
       "planner prompt drifted from skill 6.1.0",
-      "operator intent 'do not merge' had no modelled mode"
+      "operator intent 'do not merge' had no modelled mode",
+      "lanes produced GitHub output beyond thread replies, and held replies until other lanes finished"
     ],
     "deletions_or_consolidations": [
       "remove 'Never merge origin/main into this branch' from lane prompts",
-      "remove make precommit-repo and raw git push from the remediate objective"
+      "remove make precommit-repo and raw git push from the remediate objective",
+      "remove the batch summary comment from the default reply path and from review-replies.md"
     ]
   },
   "risks": [
@@ -338,13 +388,13 @@
     {
       "id": "U1",
       "question": "Does publish_cycle.py accept a pre-existing local merge-from-base commit ahead of the fix commit?",
-      "decision_effect": "whether conflict catch-up rides in the same cycle or as cycle 0",
+      "decision_effect": "whether conflict catch-up rides in the same cycle or as cycle 0. Probe result: probed 2026-12-19 by reading publish_cycle.py run(): it refuses when local HEAD is not the PR's live head, so a local merge-from-base commit ahead of the fix is refused as an unpublished commit; a conflicted catch-up publishes alone as cycle 0, then the fix cycle runs, and replies follow T9",
       "resolution": "probe"
     },
     {
       "id": "U2",
       "question": "Does the make pr footprint check treat base-merge files as PR footprint?",
-      "decision_effect": "whether conflicted catch-up can publish with plain make pr",
+      "decision_effect": "whether conflicted catch-up can publish with plain make pr. Probe result: probed 2026-12-19 by reading first_publication_gate._scope_expanding_files/_authored_files: current main filters files integrated from origin/main and counts only a merge's --cc conflict-resolution hunks as authored, so a catch-up merge is not scope expansion under the current gate; an old branch's own copy lacked this, so cycle 0 publishes through make -C $HOME/.cursor-governance pr WS=<worktree>",
       "resolution": "probe"
     },
     {
@@ -359,31 +409,31 @@
       "id": "V1",
       "command": "python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py",
       "pass_criteria": "PASS",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "V2",
       "command": "python3 -m pytest -q tests/ops/autonomy/test_pr_board.py",
       "pass_criteria": "PASS",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "V3",
       "command": "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py",
       "pass_criteria": "PASS",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "V4",
       "command": "python3 -m pytest -q tests/ops/autonomy/test_regen_refresh.py",
       "pass_criteria": "PASS",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "V5",
       "command": "python3 skills/l9-pr-remediation/scripts/self_test.py && python3 -m pytest -q tests/skills/l9_pr_remediation/test_runtime_manifest.py",
       "pass_criteria": "PASS",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "V6",
@@ -395,18 +445,28 @@
       "id": "V7",
       "command": "python3 -m pytest -q tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py",
       "pass_criteria": "PASS",
-      "status": "pending"
+      "status": "passed"
+    },
+    {
+      "id": "V8",
+      "command": "python3 -m pytest -q tests/skills/l9_pr_remediation/test_reply_threads_converge.py",
+      "pass_criteria": "PASS",
+      "status": "passed"
+    },
+    {
+      "id": "V9",
+      "command": "python3 ops/autonomy/pr_fleet.py plan --repo Quantum-L9/Cursor-Governance --board --no-merge --json --no-receipt",
+      "pass_criteria": "output carries merge_disabled: true and a waves.catch_up list; no merge lane",
+      "status": "passed"
     }
   ],
   "convergence": {
     "status": "partial",
     "remaining_unknown_ids": [
-      "U1",
-      "U2",
       "U3"
     ],
     "next_skill": "l9-plan-simple Build",
-    "stop_reason": "plan validated; implementation not started; U1 and U2 are probed in Build before T6"
+    "stop_reason": "implemented T1-T11 on the branch; U1 and U2 probed and recorded; U3 is a follow-up"
   },
   "gmp_handoff": {
     "may_modify": [
@@ -435,7 +495,7 @@
       "one commit per cycle via publish_cycle.py, publish via make pr"
     ],
     "validation_commands": [
-      "python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_regen_refresh.py tests/skills/l9_pr_remediation/test_runtime_manifest.py tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py",
+      "python3 -m pytest -q tests/skills/l9_pr_remediation/test_catch_up.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_regen_refresh.py tests/skills/l9_pr_remediation/test_runtime_manifest.py tests/skills/l9_pr_remediation/test_reply_threads_push_receipt.py tests/skills/l9_pr_remediation/test_reply_threads_converge.py",
       "python3 skills/l9-pr-remediation/scripts/self_test.py",
       ".pre-commit-config.yaml"
     ]
@@ -448,7 +508,9 @@
     "no-merge mode",
     "no-CI-wait law",
     "ADR regenerator",
-    "companions"
+    "companions",
+    "replies-only output",
+    "per-lane replies at push"
   ],
   "estimate": "1 PR, about half a day",
   "owner": "igor_beylin",
