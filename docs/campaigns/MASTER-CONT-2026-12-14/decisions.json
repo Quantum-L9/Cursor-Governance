@@ -1,0 +1,132 @@
+{
+  "decisions": [
+    {
+      "answer": "A",
+      "answered_at": "2026-12-15T18:08:15Z",
+      "asked_at": "2026-12-15T18:07:57Z",
+      "id": "MC-A219",
+      "note": "Founder 2026-12-15 ~13:08 EST verbatim: 'AUTHORIZE RELAUNCH.' Merge authority for qualified in-scope PRs via governed merge mechanism; Cursor-Governance and Foundation merges reserved; no mandatory audit/qualification/publication/production requirement bypassed.",
+      "options": [
+        {
+          "key": "A",
+          "text": "authorize"
+        },
+        {
+          "key": "B",
+          "text": "hold"
+        }
+      ],
+      "question": "Relaunch the four campaigns on the nine-session hierarchy?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-15T18:09:02Z",
+      "asked_at": "2026-12-15T18:08:44Z",
+      "id": "MC-A220",
+      "note": "Founder verbatim 2026-12-15 ~13:10 EST: 'No auditor'. Supersedes the operator's own 2026-12-08 one_auditor_per_cto for these four campaigns. Merge readiness = every check green at live head (fix-first), mergeable_state not behind/blocked, GitHub required reviews satisfied; AUDIT PASS leg operator-waived, not silently skipped.",
+      "options": [
+        {
+          "key": "A",
+          "text": "no auditor"
+        },
+        {
+          "key": "B",
+          "text": "launch one auditor per CTO"
+        }
+      ],
+      "question": "CTO protocol one_auditor_per_cto and ready-check AUDIT PASS: launch auditors?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-15T18:09:52Z",
+      "asked_at": "2026-12-15T18:09:33Z",
+      "id": "MC-A221",
+      "note": "Founder verbatim: 'I support Core #588s bounded empty-selection correction for L9.CI.TESTS, subject to exact qualification.'",
+      "options": [
+        {
+          "key": "A",
+          "text": "approve bounded to L9.CI.TESTS subject to exact qualification"
+        },
+        {
+          "key": "B",
+          "text": "hold"
+        }
+      ],
+      "question": "Core #588 empty-selection receipt?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-15T18:10:42Z",
+      "asked_at": "2026-12-15T18:10:23Z",
+      "id": "MC-A222",
+      "note": "Founder verbatim: 'The proposed SDK tests/ scan-policy narrowing is NOT implicitly approved... Do not weaken security controls to facilitate release qualification.'",
+      "options": [
+        {
+          "key": "A",
+          "text": "not approved; CI CTO demonstrates scope incorrectness, retained coverage, and whether a narrower rule fix suffices"
+        },
+        {
+          "key": "B",
+          "text": "approve narrowing"
+        }
+      ],
+      "question": "SDK 2.1+ tests/ scan-scope narrowing?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-15T18:11:31Z",
+      "asked_at": "2026-12-15T18:11:12Z",
+      "id": "MC-A223",
+      "note": "Founder verbatim: 'The .github merge-queue settings correction remains deferred unless separately authorized.' C3 ambiguity resolved by content: deferred; CC-4 deferred with it.",
+      "options": [
+        {
+          "key": "A",
+          "text": "defer"
+        },
+        {
+          "key": "B",
+          "text": "publish"
+        }
+      ],
+      "question": ".github merge-queue settings correction (M123/C3/D9)?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-15T18:12:20Z",
+      "asked_at": "2026-12-15T18:12:01Z",
+      "id": "MC-A224",
+      "note": "Founder verbatim: 'The Factory canonical_ci repair is in scope; previously parked D3 architectural initiatives are not.'",
+      "options": [
+        {
+          "key": "A",
+          "text": "in scope; D3 architecture parked"
+        },
+        {
+          "key": "B",
+          "text": "parked"
+        }
+      ],
+      "question": "Factory canonical_ci repair scope?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    }
+  ],
+  "grants_permission": false,
+  "schema": "l9.cto-decisions/v1"
+}

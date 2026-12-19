@@ -84,6 +84,13 @@ DISTILL_CLI_OPTIONS = frozenset({"--group-id", "--repository", "--dry-run"})
 RECORDED_AFTER_OPTION = "--recorded-after"
 _RECORDED_AFTER_REFUSED: set[str] = set()
 
+#: ``write --repository`` (ADR-111 ``provenance.repository``) exists from memory 3.4.10;
+#: 3.4.8's ``write`` parser has none and refuses it with exit 2. The local carrier sends
+#: it, so a 3.4.10 store records the candidate's repository (MC-A273), and learns once per
+#: process and CLI when the bound parser refuses it, the same way ``search`` does above.
+WRITE_REPOSITORY_OPTION = "--repository"
+_WRITE_REPOSITORY_REFUSED: set[str] = set()
+
 # Provider transport variables a stale machine environment may still carry.
 # Assembled from parts on purpose: the boundary never spells the provider
 # vocabulary, and the secret-isolation suite asserts exactly that.
@@ -1296,7 +1303,14 @@ class MemoryControlPlaneClient:
             argv += ["--source-id", source_id]
         if dry_run:
             argv.append("--dry-run")
-        raw = self._invoke(argv, cwd=workspace)
+        cli = str(self.binding.memory_cli)
+        selector: list[str] = []
+        if resolved_repository and cli not in _WRITE_REPOSITORY_REFUSED:
+            selector = [WRITE_REPOSITORY_OPTION, resolved_repository]
+        raw = self._invoke(argv + selector, cwd=workspace)
+        if selector and _refused_option(raw, WRITE_REPOSITORY_OPTION):
+            _WRITE_REPOSITORY_REFUSED.add(cli)
+            raw = self._invoke(argv, cwd=workspace)
         namespaces = (namespace,)
         if raw.payload is None:
             return self._outcome("write", self._classify_failure(raw), raw, namespaces=namespaces)
@@ -2028,6 +2042,13 @@ def _receipt_reason(payload: dict[str, Any] | None) -> str | None:
             return "; ".join(str(item) for item in value)[:500]
         if isinstance(value, str) and value:
             return value[:500]
+    # A close refused by namespace authorization names its cause only here: the
+    # CloseReceipt has no ``reason`` field (MC-A488; l9-graphite-memory 3.4.10).
+    authorization = payload.get("authorization")
+    if isinstance(authorization, dict):
+        denials = [str(item) for item in authorization.get("reasons") or () if str(item).strip()]
+        if denials:
+            return ("authorization: " + "; ".join(denials))[:500]
     status = payload.get("status")
     return f"status={status}" if status else None
 

@@ -31,7 +31,8 @@ def _base_env() -> dict[str, str]:
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith(("GITHUB_", "GIT_")) and k != "L9_CI_FULL_SUITE"
+        if not k.startswith(("GITHUB_", "GIT_"))
+        and k not in ("L9_CI_FULL_SUITE", "L9_CORE_TEST_SCOPE")
     }
     env.update(_GIT_ENV)
     return env
@@ -153,6 +154,24 @@ def test_full_suite_override_off_pull_request_keeps_the_non_pr_profile(merged: P
     assert result.returncode == 1
     assert result.stdout == ""
     assert "L9_CI_FULL_SUITE=1" in result.stderr
+
+
+def test_cores_full_scope_signal_is_not_narrowed_on_pull_request(merged: Path) -> None:
+    """l9-ci-core #651 (docs/core-test-scope.md): Core's whole-suite fail-safe
+    sets L9_CORE_TEST_SCOPE=full on the one `make test` it escalates to; that
+    run is the whole suite, not the PR's changed files."""
+    result = _run(merged, **PR, L9_CORE_TEST_SCOPE="full")
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "[ci-scope] full suite: L9_CORE_TEST_SCOPE=full" in result.stderr
+
+
+@pytest.mark.parametrize("value", ["", "FULL", "changed", "1", " full"])
+def test_any_other_core_scope_value_keeps_the_pull_request_scope(merged: Path, value: str) -> None:
+    result = _run(merged, **PR, L9_CORE_TEST_SCOPE=value)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["a.txt", "b.txt", "c.txt"]
+    assert "L9_CORE_TEST_SCOPE" not in result.stderr
 
 
 def test_local_shell_uses_full_suite_silently(merged: Path) -> None:

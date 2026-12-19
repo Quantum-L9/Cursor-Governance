@@ -118,6 +118,18 @@ def _launch_spec_suites_run_without_a_host_caller(
 
 
 @pytest.fixture(autouse=True)
+def _stack_safe_merge_extras_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SSM-FRICTION: the queue-progress, earlier-ejection, child-retarget and containment
+    reads in stack_safe_merge.py read nothing while ``L9_STACK_SAFE_MERGE_EXTRAS_OFFLINE`` is set.
+
+    The merge-path suites model GitHub with fakes and probe files that know nothing about those
+    reads, and their CLI subprocesses inherit this environment, so without it a test could reach
+    the real API. test_stack_safe_merge_friction.py unsets it and fakes each read itself.
+    """
+    monkeypatch.setenv("L9_STACK_SAFE_MERGE_EXTRAS_OFFLINE", "1")
+
+
+@pytest.fixture(autouse=True)
 def _no_hosted_memory_writes_from_tests(monkeypatch: pytest.MonkeyPatch) -> None:
     """MEM-CTO-SNAPSHOT: ledger commands write cto-state records to hosted memory.
 

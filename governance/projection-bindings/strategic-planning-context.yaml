@@ -18,8 +18,9 @@ integration:
 purpose:
   assertion: >-
     Bind the Plan Keeper strategic-planning context role projection from Quantum-L9/.github into
-    planner mode as a separate, explicitly loaded, read-only input: a bundle the canonical
-    compiler produced and this repository only verifies. Its declared consumer is plan_keeper;
+    planner mode, and read-only into meta-planner mode for its planning-episode and
+    revision-candidate schemas, as a separate, explicitly loaded, read-only input: a bundle the
+    canonical compiler produced and this repository only verifies. Its declared consumer is plan_keeper;
     reading it confers no Strategic Authority and no Plan mutation right. It executes no
     selector, composes no payload, authors no schema, and never substitutes another input when
     this one is unavailable.
@@ -87,6 +88,7 @@ admission:
 load_condition:
   when:
     - planner_mode_active
+    - meta_planner_mode_active
   requires_all:
     - verifier.status == ADMITTED_AND_CURRENT (mode admitted)
   repository_presence_alone_loads: false
