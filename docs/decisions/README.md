@@ -70,6 +70,7 @@ may share a number only when the filename slug is the same decision.
 | ADR-0058 | Proposed | Meta-planner mode, and one operator-view slot for every strategic mode | `docs/decisions/ADR-0058-meta-planner-mode-and-mode-generic-operator-view.md` |
 | ADR-0059 | Accepted | The memory pin merges itself once its cross-repo proof passes | `docs/decisions/ADR-0059-memory-pin-auto-merges-on-proof.md` |
 | ADR-0060 | Accepted (operator ruling, 2026-12-18). Supersedes ADR-0052 in part. | In-place, conflict-free PR remediation | `docs/decisions/ADR-0060-in-place-conflict-free-pr-remediation.md` |
+| ADR-0062 | Proposed | The founder command center is a non-authoritative read model in Cursor-Governance | `docs/decisions/ADR-0062-founder-command-center-read-model.md` |
 
 <!-- END L9 ADR INDEX -->
 
