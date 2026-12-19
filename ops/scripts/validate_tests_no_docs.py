@@ -127,7 +127,7 @@ def _file_defects(root: Path, path: Path) -> list[str]:
     rel = path.relative_to(root).as_posix()
     try:
         source = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         return [f"{rel}: unreadable ({exc})"]
     try:
         tree = ast.parse(source)
@@ -152,6 +152,10 @@ def _is_test_path(root: Path, path: Path) -> bool:
     try:
         rel = path.relative_to(root)
     except ValueError:
+        return False
+    # Same file set as the full scan (_test_files globs *.py): a non-Python
+    # fixture or script under tests/ is not a test and is never parsed as one.
+    if path.suffix != ".py":
         return False
     name = path.name
     return (

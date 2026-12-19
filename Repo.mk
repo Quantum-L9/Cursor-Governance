@@ -313,6 +313,11 @@ REPO_TEST_FAST_PATHS += tests/ops/secrets
 # workflow test under tests/github_workflows, which no required pull-request check
 # collected; collect it here, never on the baseline.
 REPO_TEST_FAST_PATHS += tests/github_workflows/test_lint_test_nightly_concurrency.py
+# CU-HARVEST-12-17 lane L3 (#2200, F-2200-1/F-2200-4): the lane regressions and the
+# auditor's L3 criteria run on a required pull-request check. Literal files, so
+# another lane's tests are not swept in; never on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/L3/test_l3_regressions.py
+REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/L3/test_audit_l3.py
 # Issue remediation behavior tests ran in no required pull-request check.
 # Literal directory; never add the new file to the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/skills/l9_issue_remediation
