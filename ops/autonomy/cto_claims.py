@@ -659,7 +659,7 @@ CLAIM_TTL_SECONDS = 3600
 
 
 def claims_backend(env: Mapping[str, str] | None = None) -> Any:
-    """State when the switch is on and State is reachable, else the registry comment."""
+    """Switch on: State, or ``unavailable`` (stop and report). Off: the registry comment."""
     return cto_state_backend.resolve_claims_backend(env, STATE_PORT_FACTORY)
 
 
@@ -2059,8 +2059,22 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
         if not cto_state_backend.switch_on():
             choice = None
     try:
+        if choice is not None and choice.unavailable:
+            # Switch on, State unreachable: no claim is taken, renewed or released anywhere
+            # else. The registry comment is State's derived index, never a second authority.
+            raise ClaimsError(
+                f"STATE_REQUIRED {args.command}: State is the only claim authority while "
+                f"{cto_state_backend.SWITCH_ENV} is on; {choice.line}. Stopped; no registry "
+                "comment and no local claim was written."
+            )
         if choice is not None and choice.store is not None:
-            result = _state_command(args, choice.store)
+            try:
+                result = _state_command(args, choice.store)
+            except cto_state_backend.StateUnavailable as exc:
+                raise ClaimsError(
+                    f"STATE_REQUIRED {args.command}: {exc}. Stopped; the registry comment was "
+                    "not written."
+                ) from exc
             _mirror_registry(client, args, result)
         elif args.command == "renew":
             raise ClaimsError(

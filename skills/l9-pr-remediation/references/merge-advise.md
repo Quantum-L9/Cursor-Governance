@@ -6,8 +6,8 @@ role: merge_advise
 tags: [pr, merge, diagnose, git, stack-safe]
 owner: igor_beylin
 status: active
-version: 3.1.0
-updated: 2026-12-18
+version: 3.2.0
+updated: 2026-12-19
 /L9_META -->
 
 # Merge (Diagnose advise vs Converge action)
@@ -53,14 +53,17 @@ not merge and its last line says why.
 `UNBOUND` (bind a head), never a human step. On a queue-protected base its
 `merge_queue` block names the queue's method, `effective_method` is what will
 merge, and `argv` is the enqueue; the direct merge commands are under
-`direct_argv`, unused. `hidden_stack: true` marks a PR contained in another open
-PR on the same base: that PR merges after this one. `--queue` prints each PR's
-state changes and a heartbeat (`L9_STACK_SAFE_MERGE_HEARTBEAT_SECONDS`, default
-300) to stderr. It notes an earlier removal from the queue, and refuses one
-caused by a conflict or a red check at the same head unless `--requeue N` is
-given. It refuses a set that lists a container before a PR it contains. After a
-stack parent merges, it retargets the parent's children onto the parent's base
-(`children_retargeted`).
+`direct_argv`, labelled `not used: base is queue-protected`. `hidden_stack: true`
+marks a PR contained in another open PR on the same base: that PR merges after
+this one. `--queue` prints each PR's state changes and a heartbeat
+(`L9_STACK_SAFE_MERGE_HEARTBEAT_SECONDS`, default 300) to stderr. It notes an
+earlier removal from the queue (`previous_eject`, also `earlier_queue_removal`),
+and refuses one caused by a conflict or a red check at the same head unless
+`--requeue N` is given. `--requeue N` also retries a watcher ejection with
+`no_visible_cause`. It refuses a set that lists a container before a PR it
+contains. After a stack parent merges, it retargets the parent's children onto
+the parent's base (`children_retargeted`; `--run` MERGED `retargeted` remains
+the merge-commit plan list).
 
 ```bash
 # absolute paths: runs from any directory, consumer worktrees included
