@@ -373,3 +373,15 @@ def test_every_view_fits_the_transport_cap_as_the_transport_serialises_it(
         text = json.dumps(read, indent=2, sort_keys=True)
         assert len(text) <= 16_000, view
         json.loads(text)
+
+
+def test_a_crafted_session_header_is_never_reflected(mcp: tuple[int, Any]) -> None:
+    """A response carries only an id this server issued, never the bytes a client sent."""
+    port, server = mcp
+    for crafted in ("abc\tX-Injected: 1", "not-an-issued-id", "x" * 5000):
+        status, _body, echoed = _post(port, _rpc("tools/list"), session=crafted)
+        assert status == 404 and echoed is None
+    session = _initialize(port)
+    assert server.issued_session(session) == session
+    assert server.issued_session(session + " ") is None
+    assert server.issued_session("\u00e9") is None

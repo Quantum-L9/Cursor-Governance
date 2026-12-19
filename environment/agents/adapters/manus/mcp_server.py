@@ -807,16 +807,21 @@ class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
         # Session binding (MCP Streamable HTTP, session management): ``initialize``
         # issues a session id; every later request must carry one this server
         # issued. Missing is 400, unknown or expired is 404 (the client re-initializes).
+        # The id echoed back is always the server's own stored value, never the
+        # bytes the client sent, so a request header cannot shape a response header.
         initializing = isinstance(payload, dict) and payload.get("method") == "initialize"
-        session = self.headers.get("MCP-Session-Id", "")
+        supplied = self.headers.get("MCP-Session-Id", "")
         if initializing:
             session = self.server.open_session()
-        elif not session:
+        elif not supplied:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "MCP-Session-Id header is required"})
             return
-        elif not self.server.known_session(session):
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown or expired MCP session"})
-            return
+        else:
+            issued = self.server.issued_session(supplied)
+            if issued is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown or expired MCP session"})
+                return
+            session = issued
         response = self.server.service.handle_rpc(payload)
         if response is None:
             self.send_response(HTTPStatus.ACCEPTED)
@@ -868,9 +873,16 @@ class GovernanceMcpHttpServer(ThreadingHTTPServer):
                 self._sessions.pop(next(iter(self._sessions)))
         return session
 
-    def known_session(self, session: str) -> bool:
+    def issued_session(self, supplied: str) -> str | None:
+        """The stored id equal to ``supplied``, or None. Callers echo the stored value."""
         with self._sessions_lock:
-            return any(hmac.compare_digest(session, known) for known in self._sessions)
+            for known in self._sessions:
+                if hmac.compare_digest(supplied.encode("utf-8"), known.encode("utf-8")):
+                    return known
+        return None
+
+    def known_session(self, session: str) -> bool:
+        return self.issued_session(session) is not None
 
 
 def _load_token(path: Path | None) -> str:
