@@ -1133,6 +1133,22 @@ def test_nightly_proof_fails_closed_without_the_scheduled_registry_step(tmp_path
         nightly_runs_the_registry(tmp_path)
 
 
+@pytest.mark.parametrize("broken", ["malformed_contract", "missing_pyproject"])
+def test_registry_coverage_fails_closed_as_coverage_unknown(tmp_path: Path, broken: str) -> None:
+    # F-2221-9: an unreadable or malformed input is CoverageUnknown, as documented.
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "ops/config").mkdir(parents=True)
+    contract = tmp_path / "ops/config/python-contract.json"
+    if broken == "malformed_contract":
+        (tmp_path / "pyproject.toml").write_text("[tool.pytest.ini_options]\n")
+        contract.write_text("{not json")
+    else:
+        contract.write_text("{}")
+    with pytest.raises(registry_model.CoverageUnknown):
+        registry_model.registry_coverage(tmp_path, ["tests/test_x.py"])
+    assert registry_model.evaluate(tmp_path, ["tests/test_x.py"]).status == "UNKNOWN"
+
+
 FAST_PATHS_FROZEN_AT = "2026-12-18"
 #: REPO_TEST_FAST_PATHS is the broad pull-request candidate set Core scopes per pull request
 #: (CI-TEST-SCOPE). It stops growing: completeness is proven by the nightly full suite.
@@ -1180,10 +1196,14 @@ FROZEN_FAST_PATHS = frozenset(
         "tests/github_workflows/test_lint_test_nightly_concurrency.py",
         "tests/skills/l9_issue_remediation",
         "tests/tools/agent_ui_control/test_notify_fail_soft.py",
-        # Admitted for open pull requests that predate the freeze (audit F-2221-2), so
-        # each merges with this one to a green tree: #2201 and #2160.
+        # Admitted for open pull requests that predate the freeze (audit F-2221-2,
+        # F-2221-4, F-2221-5, F-2198-1), so each merges with this one to a green tree:
+        # #2201, #2160, #2198 and #2214.
         "tests/campaigns/test_cu_harvest_ledgers.py",
         "tests/ops/command_center",
+        "tests/campaigns/cu_harvest_12_17/L2/test_l2_ledger.py",
+        "tests/campaigns/cu_harvest_12_17/audit/test_audit_L2.py",
+        "tests/ops/container",
     }
 )
 
