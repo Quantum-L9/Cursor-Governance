@@ -6,8 +6,8 @@ role: defaults_and_failure_handling
 tags: [pr, converge, defaults, failure-handling]
 owner: igor_beylin
 status: active
-version: 1.1.0
-updated: 2026-12-18
+version: 1.2.0
+updated: 2026-12-19
 /L9_META -->
 
 # Defaults and failure handling
@@ -22,6 +22,12 @@ one_and_done: true
 max_local_verify_iterations: 5
 fleet_owner: ops/autonomy/pr_fleet.py
 fleet_receipt: .l9/pr/fleet.json
+catch_up_first: true                    # scripts/catch_up.py after the plan, before wave 1; parent before child, base into head
+catch_up_owner: scripts/catch_up.py     # receipt .l9/pr/catch-up.json
+ci_wait: never                          # fix from the evidence now; a running check blocks nothing
+merge_mode: merge                       # merge | no_merge ("do not merge", "no merge", --no-merge → pr_fleet.py plan --no-merge)
+github_output: thread_replies_only      # plus the code push and make pr's own title/body refresh; no summary or ad-hoc comment
+replies_when: own_push_landed           # per lane, never batched across lanes, never after acceptance
 replan_on: fingerprint_change          # a head moved, a PR opened or merged
 wave_launch: merge_now_plus_remediate   # one message; execution-profile caps
 concurrency_caps_owner: ops/autonomy/pr_fleet.py skill_caps
@@ -45,7 +51,7 @@ board_authority: ops/autonomy/pr_board.py
 board_values: [merge, fix, wait, leftover]
 board_from_rollup_alone: false
 leftover_requires_declaration: true
-done_predicate: open_prs=0 or every open PR green, conflict-free, zero unresolved threads, held only by MERGE_PENDING
+done_predicate: open_prs=0 or every open PR green, conflict-free, zero unresolved threads, held only by MERGE_PENDING (no_merge: every open PR merge-ready, or MERGE_READY_PENDING_CI)
 commit: scripts/publish_cycle.py          # the one commit + .l9/pr/cycle-{pr}.json
 verify: make pr                         # its gate, once, at publish
 publish: make pr (on the PR: in footprint or conflict-free) | PR_STACK=auto PR_REMEDIATE=0 make pr (named conflict only)
@@ -119,6 +125,12 @@ edit_axis_owner: scripts/protocol.py
 - Poll worker / watcher `merge_eligible` on a stale SHA → ignore; never merge from it
 - `stack_safe_merge.py` exit 3 / `merge_gate` MERGE_PENDING → the tool did not merge; record its MERGE_PENDING reason line and continue independent PRs; never retry with another transport
 - `stack_safe_merge.py` exit 4 (UNVERIFIED) → the merge call returned but GitHub does not show the PR merged; read the PR state before claiming anything
+- `catch_up.py` records a PR `conflicted` (update-branch 422) → that lane's first cycle item is `git merge origin/<base>` with the conflicts resolved properly (generated paths via `ops/autonomy/regen_refresh.py`), published alone as cycle 0, then the fix cycle
+- `catch_up.py` skipped a PR "head moved" → re-plan (fingerprint), then run catch-up again for that PR
+- `catch_up.py` FAIL (census or live state unreadable) → no catch-up; fix the telemetry, never update a branch by hand
+- PR subscription refused (GraphQL blocked) → watcher lanes and scheduled checks own observation; never wait for events
+- No `l9-pr-remediation` agent type on the host → a general-purpose agent with the `--prompt` output verbatim
+- `reply_threads.py` Gate E refusal after a catch-up → the head carries something other than base merges above the cycle commit; read the PR's commits, never post by hand
 - Squash denied because head is a stack parent → merge children first, retarget, or `--merge`; do not `update-branch`
 - Unpredicted `CONFLICTING` after a merge → re-plan; do not continue the train blindly
 - Max cycles → report remaining items; do not start cycle 4
