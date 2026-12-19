@@ -6,7 +6,7 @@
 # load_order.
 manifest:
   name: l9-pr-remediation
-  version: 6.1.0
+  version: 6.2.0
   human_bootloader: ../SKILL.md
   composition_owner: runtime/MANIFEST.yaml
   merge_rule: >-
@@ -54,6 +54,8 @@ optional_load:
       - ops/autonomy/pr_board.py
       - ops/autonomy/execution_profile.py
       - scripts/require_audit.py
+      - scripts/catch_up.py
+      - ops/autonomy/regen_refresh.py
       - ops/hooks/graphiti-prefetch.sh
       - ops/hooks/graphiti-session-end.sh
       - environment/contracts/autonomy/MANIFEST.yaml

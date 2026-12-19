@@ -1,0 +1,27 @@
+{
+  "attribution_id": "attribution_1535995622a8abc84bc4a2079749775c7720422d7e5b92006913230818cf72ee",
+  "category": "core_tool_defect",
+  "limitations": [
+    "the receipt records that selected tests were not collected but not why; a consumer-side import or collection error in a selected test file would present the same receipt facts"
+  ],
+  "missing_count": 1,
+  "missing_sample": [
+    "environment/program-execution/peer_execution/autonomy/tests/test_cli.py::CliTests::test_init_and_plan"
+  ],
+  "owner": {
+    "repository": "Quantum-L9/l9-ci-core",
+    "revision": "26eefb366afb5391f254a967f65c99c68ade215f"
+  },
+  "rule": "core_receipt_authoritative_omission",
+  "schema_version": "l9.owner-attribution/v1",
+  "source": {
+    "run_attempt": 1,
+    "run_id": "49619495557",
+    "schema": "l9.core-analyze-receipt/v4",
+    "sha256": "080489db98bd5a0fe256886c8a323750355fdeb7ce9b779eac167c30ad66b1eb"
+  },
+  "subject": {
+    "repository": "Quantum-L9/Cursor-Governance",
+    "revision": "36bce1ab200442ce9302a196e6e05eed3bf94a61"
+  }
+}

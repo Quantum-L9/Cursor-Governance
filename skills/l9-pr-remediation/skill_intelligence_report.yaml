@@ -26,7 +26,7 @@ skill_intelligence_report:
     specificity_score: 5.0
     false_positive_risk_score: 0
     measurement: >-
-      scripts/activation_cases.json — 22 labeled prompts (converge, diagnose, reject)
+      scripts/activation_cases.json — 27 labeled prompts (converge, converge_no_merge, diagnose, reject)
       classified by the pack's own intent-precedence rule in scripts/self_test.py;
       specificity_score = 5 x accuracy, false_positive_risk_score = wrong activations.
       Plus the 2 shared router fixtures in ops/skill_routing/tests/skill_routing_cases.json.
@@ -151,7 +151,7 @@ skill_intelligence_report:
   exemplary_gate_results:
     activation_precision:
       status: pass
-      evidence: scripts/self_test.py test_activation_precision over scripts/activation_cases.json (22 labeled prompts, 0 wrong activations)
+      evidence: scripts/self_test.py test_activation_precision over scripts/activation_cases.json (27 labeled prompts, 0 wrong activations)
     adapter_architecture:
       status: pass
       evidence: three conditional adapters, each with load_when and decision changes; core default stays domain-agnostic
