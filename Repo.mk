@@ -262,6 +262,9 @@ REPO_TEST_FAST_PATHS += \
 # another campaign's tests are not swept in; a later lane test file adds its own
 # literal entry. Never on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/campaigns/test_cu_harvest_ledgers.py
+# AUD-L1 (#2189): the auditor's L1 criteria run on a required pull-request check.
+# Literal file, never on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/L1/test_audit_l1.py
 # Manifest contract tests are collect_ignored under tests/environment, so a
 # change that selects them is otherwise reported as not collected. Naming the
 # directory collects it; Core's pull-request scope still deselects the rest.
