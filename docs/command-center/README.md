@@ -130,6 +130,53 @@ They are never re-labeled as a pass.
    - Otherwise the reasons are listed and no improvement or deterioration is
      implied.
 
+## Hourly operational snapshot
+
+`make cc-refresh WINDOW=1h SCOPE=priority` publishes the hourly snapshot.
+
+- **Window.** `1h` is the last closed UTC hour. `today`, `7d` and `30d` keep the
+  05:00 America/New_York brief cutoff; the daily and weekly reports are unchanged.
+- **Scope.** `ops/command_center/scopes/priority.yaml` names registry ids. They are
+  resolved to exact repositories through the repository registry; an id the
+  registry does not know is listed as unresolved. The scope is labelled
+  operator-selected, never the fleet.
+- **Freshness.** An hourly snapshot is stale after 130 minutes, when its window is
+  more than one hour behind, or when a later refresh failed.
+- **Change since the last snapshot.** `comparison.previous_hour` compares interval
+  metrics with the preceding verified hourly snapshot, under the existing
+  comparable rule.
+- **Retention.** Hourly snapshots are kept 48 hours, the others 35 days. A snapshot
+  a pointer references is never pruned.
+- **One writer.** A refresh that finds another one running exits with status 3 and
+  records no failure.
+
+## Producers
+
+Each source is read through its owner's interface. A source that is not
+configured, not authorized or not verifiable is shown as that, with the reason.
+
+| Producer | Read through | Configuration |
+|---|---|---|
+| State | `ops/autonomy/cto_state_backend.py` (`state.get` through Gate) | `L9_CTO_STATE_BACKEND=1` plus the State client and Gate configuration |
+| Memory | public `/healthz` and `/readyz` | `L9_MEMORY_HEALTH_URL` |
+| CI Core | Analyze receipt artifacts, `.l9/bindings.yaml` | GitHub read access |
+| CI Debt Intelligence | defense-pack channel index | `L9_INTELLIGENCE_ROOT` |
+| Conformance | receipts, checked with `l9_conformance.receipt.verify_receipt` | `L9_CONFORMANCE_ROOT` |
+| l9-deploy | deployment receipts | `L9_DEPLOY_RECEIPTS_ROOT` |
+| Foundation | release records, and the revision each projection bundle is bound to | `L9_AUTHORITY_ROOT` |
+
+## Agent access (MCP)
+
+The existing governance MCP server (`environment/agents/adapters/manus/mcp_server.py`)
+serves the same verified snapshot through two read-only tools:
+
+- `command_center_status`: identity, digest, freshness, coverage and collection status.
+- `command_center_read`: one view, optionally narrowed to one metric or one
+  in-scope repository. Responses are bounded and name what they dropped.
+
+Neither tool collects. Both return the digest the dashboard and the brief export
+return for the same snapshot.
+
 ## Brief export seam
 
 `make cc-export FORMAT=md` produces the hand-off for the daily and weekly brief
