@@ -152,3 +152,136 @@ def test_shell_code_handed_to_a_shell_is_classified(ff_repo: Path, command: str)
 def test_an_unrelated_unresolved_command_word_stays_allowed(ff_repo: Path) -> None:
     """The other direction (the builder's narrowness): `$EDITOR notes.md` is no push."""
     assert not _denied("$EDITOR notes.md", ff_repo)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param("for n in 1 2; do python x.py --pr $n; done", id="literal-command-word"),
+        pytest.param('for n in 1 2; do "$PY" x.py --pr $n; done', id="unset-command-word"),
+        pytest.param(
+            'PY=/a/py; for n in 1 2; do "$PY" /a/s.py --repo o/r --pr $n; done',
+            id="assigned-command-word",
+        ),
+        pytest.param(
+            "for n in 2206 2207\ndo\n  python x.py --pr ${n}\ndone", id="multi-line-braced"
+        ),
+        pytest.param(
+            "for b in agent/x/P1-F; do git push origin HEAD:$b; done", id="loop-fast-forward"
+        ),
+    ],
+)
+def test_a_loop_variable_over_literal_words_is_read_as_those_words(
+    ff_repo: Path, command: str
+) -> None:
+    """`for NAME in <literal words>` gives NAME each listed literal, so `--pr $n` is an
+    argument the line shows and no command word is unreadable because of it."""
+    assert not _denied(command, ff_repo), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(
+            f"for cmd in 'git push {FF_FORCE} origin HEAD:diverged'; do $cmd; done",
+            id="loop-value-is-the-forced-push",
+        ),
+        pytest.param(
+            f"for cmd in ls 'git push {FF_FORCE} origin HEAD:diverged'; do $cmd; done",
+            id="forced-push-behind-a-harmless-value",
+        ),
+        pytest.param(
+            f"for g in true git; do $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="loop-command-word-before-a-push",
+        ),
+        pytest.param(
+            f"for p in status push; do git $p {FF_FORCE} origin HEAD:diverged; done",
+            id="loop-subcommand",
+        ),
+        pytest.param(
+            f"for b in main diverged; do git push {FF_FORCE} origin HEAD:$b; done",
+            id="loop-argument-of-a-forced-push",
+        ),
+        pytest.param(
+            f"for cmd in $(cat cmds); do $cmd {FF_FORCE} origin HEAD:diverged; done",
+            id="substituted-list",
+        ),
+        pytest.param(
+            f"for cmd in ./*.sh; do $cmd push {FF_FORCE} origin HEAD:diverged; done",
+            id="globbed-list",
+        ),
+        pytest.param("for cmd in $LIST; do $cmd; done", id="expanded-list-bare-command"),
+        pytest.param("for cmd; do $cmd; done", id="positional-parameters"),
+        pytest.param(
+            f"for n in 1 2; do $cmd push {FF_FORCE} origin HEAD:diverged; done",
+            id="real-unread-command-word-in-a-loop",
+        ),
+        pytest.param(
+            f"for g in ls; do :; done; g=`echo git`; $g push {FF_FORCE} origin HEAD:diverged",
+            id="reassigned-after-the-loop",
+        ),
+        pytest.param(
+            f"g=ls; g=$(echo git); $g push {FF_FORCE} origin HEAD:diverged",
+            id="literal-reassigned-by-a-substitution",
+        ),
+        # F-2219-3: an assignment inside the loop body drops the loop binding.
+        pytest.param(
+            f"for g in ls; do g=$(echo git); $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="reassigned-by-do-in-the-body",
+        ),
+        pytest.param(
+            f"for g in ls\ndo\n  g=$(echo git)\n  $g push {FF_FORCE} origin HEAD:diverged\ndone",
+            id="reassigned-on-a-newline-led-body-line",
+        ),
+        pytest.param(
+            f"for g in ls; do if true; then g=$(echo git); fi; $g push {FF_FORCE} origin "
+            "HEAD:diverged; done",
+            id="reassigned-by-then",
+        ),
+        pytest.param(
+            f"for g in ls; do read g; $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="reassigned-by-read",
+        ),
+        pytest.param(
+            f"for g in ls; do g+=x; $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="appended-in-the-body",
+        ),
+        # F-2219-6: a construct the gate does not model drops the loop binding.
+        pytest.param(
+            f"for g in ls; do for g in git; do $g push {FF_FORCE} origin HEAD:diverged; done; done",
+            id="nested-loop-rebinds",
+        ),
+        pytest.param(
+            f"for g in ls; do for g in $(echo git); do $g push {FF_FORCE} origin "
+            "HEAD:diverged; done; done",
+            id="nested-loop-rebinds-subst",
+        ),
+        pytest.param(
+            f"for g in ls; do . ./setg.sh; $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="source-sets-var",
+        ),
+        pytest.param(
+            f"for g in ls; do source ./setg.sh; $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="source-builtin-sets-var",
+        ),
+        pytest.param(
+            f"for g in ls; do select g in git; do $g push {FF_FORCE} origin HEAD:diverged; "
+            "done; done",
+            id="select-rebinds",
+        ),
+        pytest.param(
+            f"for g in ls; do eval 'g''=git'; $g push {FF_FORCE} origin HEAD:diverged; done",
+            id="eval-quoted",
+        ),
+        pytest.param(
+            f"setg() {{ g=git; }}; for g in ls; do setg; $g push {FF_FORCE} origin "
+            "HEAD:diverged; done",
+            id="function-call-rebinds",
+        ),
+    ],
+)
+def test_a_loop_never_hides_a_push_or_an_unread_command_word(ff_repo: Path, command: str) -> None:
+    """A loop value that is a push is classified as that push, once per value; a list the
+    line does not show literally leaves the variable unread, and a real `$cmd` head stays
+    refused."""
+    assert _denied(command, ff_repo), command

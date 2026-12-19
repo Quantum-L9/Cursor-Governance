@@ -163,6 +163,33 @@ def test_candidate_accepted_sends_payload_on_stdin(bound, fake_cli) -> None:
     assert outcome.integration_receipt["requested_namespaces"] == ["cursor-governance"]
 
 
+def test_candidate_carries_its_namespace_request_to_the_local_runtime(bound, fake_cli) -> None:
+    """The bound ``ingest-governed-candidate`` has no ``--group-id``.
+
+    Without a request the local runtime grants only the working directory's registry
+    namespace and refuses a candidate for the organization namespace (ADR-111). The
+    candidate's own namespace reaches the runtime as its explicit-request variable, and
+    no other command's environment carries it.
+    """
+    seen: list[tuple[str, str | None]] = []
+
+    def run(argv, *, cwd=None, input_text=None, timeout=30.0, env=None):
+        seen.append((argv[1], (env or {}).get("L9_MEMORY_NAMESPACE")))
+        return fake_cli.run(argv, cwd=cwd, input_text=input_text, timeout=timeout, env=env)
+
+    fake_cli.reply("ingest-governed-candidate", 0, candidate_receipt("admitted"))
+    fake_cli.reply("close", 0, close_payload())
+    scoped = MemoryControlPlaneClient(bound, runner=run, env={})
+    org = candidate()
+    org["source"] = {**org["source"], "namespace": "quantum-l9"}
+    assert scoped.ingest_candidate(org, workspace=WS).status is OutcomeStatus.OK
+    scoped.close(workspace=WS, namespace="quantum-l9", summary="done")
+    assert ("ingest-governed-candidate", "quantum-l9") in seen
+    assert [ns for command, ns in seen if command != "ingest-governed-candidate"] == [None] * (
+        len(seen) - 1
+    )
+
+
 def test_candidate_duplicate_retry_is_ok_with_same_record(bound, fake_cli) -> None:
     fake_cli.reply("ingest-governed-candidate", 0, candidate_receipt("duplicate"))
     outcome = client(bound, fake_cli).ingest_candidate(candidate(), workspace=WS)
