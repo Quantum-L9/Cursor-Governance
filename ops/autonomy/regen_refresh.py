@@ -121,6 +121,14 @@ REGENERATORS: tuple[Regenerator, ...] = (
         commands=(("ops/scripts/sync_generated_artifacts.py", "--force"),),
         validators=(("ops/scripts/sync_generated_artifacts.py", "--check"),),
     ),
+    # The ADR index is generated elsewhere (GENERATED_ELSEWHERE), by its own owner: two
+    # PRs that each add an ADR both rewrite it, so a catch-up conflicts there (#2160).
+    Regenerator(
+        name="adr-identity",
+        owns=lambda path: path == "docs/decisions/README.md",
+        commands=(("ops/scripts/validate_adr_identity.py", "--write"),),
+        validators=(("ops/scripts/validate_adr_identity.py",),),
+    ),
 )
 
 

@@ -514,18 +514,145 @@ def cycle_carriers(commits: list[Any], trailer: str) -> list[str]:
     return out
 
 
-def published_head_matches(commit_sha: str, live_head: str, commits: list[Any]) -> bool:
-    """True when the live head is the cycle commit, or the one gate writer-rewrite
-    commit `make pr` may add directly on top of it. Nothing else is accepted."""
-    if live_head == commit_sha:
-        return True
+def _writer_on(item: tuple[str, list[str]] | None, commit_sha: str) -> bool:
+    if item is None:
+        return False
+    message, parents = item
+    subject = message.splitlines()[0].strip() if message else ""
+    return subject == GATE_WRITER_SUBJECT and parents == [commit_sha]
+
+
+def _commit_index(commits: list[Any]) -> dict[str, tuple[str, list[str]]]:
+    index: dict[str, tuple[str, list[str]]] = {}
     for item in commits:
         sha, message, parents = _commit_fields(item)
-        if sha != live_head:
-            continue
-        subject = message.splitlines()[0].strip() if message else ""
-        return subject == GATE_WRITER_SUBJECT and parents == [commit_sha]
-    return False
+        if sha:
+            index[sha] = (message, parents)
+    return index
+
+
+def _base_line(
+    sha: str, head_before: str, index: dict[str, tuple[str, list[str]]]
+) -> list[str] | None:
+    """Merges from the base stacked on ``head_before`` that end at ``sha``, newest first.
+
+    ``[]`` when ``sha`` is ``head_before`` itself; ``None`` when any commit on the way
+    is not a two-parent merge whose second parent is outside the PR (the shape GitHub's
+    update-branch writes onto the pre-cycle head)."""
+    merges: list[str] = []
+    current = sha
+    for _ in range(len(index) + 1):
+        if current == head_before:
+            return merges
+        item = index.get(current)
+        if item is None:
+            return None
+        _, parents = item
+        if len(parents) != 2 or parents[1] in index:
+            return None
+        merges.append(current)
+        current = parents[0]
+    return None
+
+
+def base_merge_plan(
+    commit_sha: str, live_head: str, commits: list[Any], head_before: str = ""
+) -> list[dict[str, Any]] | None:
+    """The merges that sit between the cycle commit and the live head, as a plan.
+
+    Walks first parents from ``live_head`` down to the cycle commit (or the one gate
+    writer-rewrite commit on top of it). ``commits`` is GitHub's ``pulls/{n}/commits``
+    list, which holds exactly the commits reachable from the head and not from the
+    base, so a parent absent from it is reachable from the base. Each commit passed
+    must be a two-parent merge of one of two kinds:
+
+    - ``base``: its second parent is outside the PR, so it brought the base in
+      (update-branch, or ``git merge origin/<base>``);
+    - ``join``: its second parent is a line of ``base`` merges stacked on the
+      receipt's ``head_before`` (an update-branch pushed while the lane worked, joined
+      by ``make pr``'s push recovery). That line's merges are listed too, as ``base``.
+
+    Returns one entry per merge, ``{"sha", "kind", "side"}`` (``side`` lists a join's
+    line merges), or ``None`` for any other shape. ``[]`` when the head is the cycle
+    commit or the writer commit. Structural only: :func:`published_head_matches` also
+    requires each merge's file evidence."""
+    index = _commit_index(commits)
+    plan: list[dict[str, Any]] = []
+    current = live_head
+    for _ in range(len(index) + 1):
+        if current == commit_sha or _writer_on(index.get(current), commit_sha):
+            return plan
+        item = index.get(current)
+        if item is None:
+            return None
+        _, parents = item
+        if len(parents) != 2:
+            return None
+        if parents[1] not in index:
+            plan.append({"sha": current, "kind": "base", "side": []})
+        else:
+            side = _base_line(parents[1], head_before, index) if head_before else None
+            if side is None:
+                return None
+            plan.append({"sha": current, "kind": "join", "side": side})
+            plan.extend({"sha": sha, "kind": "base", "side": []} for sha in side)
+        current = parents[0]
+    return None
+
+
+def base_merge_chain(
+    commit_sha: str, live_head: str, commits: list[Any], head_before: str = ""
+) -> list[str] | None:
+    """The shas of :func:`base_merge_plan`, or ``None`` for any other shape."""
+    plan = base_merge_plan(commit_sha, live_head, commits, head_before)
+    return None if plan is None else [entry["sha"] for entry in plan]
+
+
+def _paths(evidence: Any, key: str) -> set[str] | None:
+    value = evidence.get(key) if isinstance(evidence, dict) else None
+    return {str(p) for p in value} if isinstance(value, list) else None
+
+
+def published_head_matches(
+    commit_sha: str,
+    live_head: str,
+    commits: list[Any],
+    merge_files: dict[str, dict[str, Any]] | None = None,
+    head_before: str = "",
+) -> bool:
+    """True when the live head is the cycle commit, the one gate writer-rewrite commit
+    `make pr` may add directly on top of it, or either of those followed only by the
+    merges :func:`base_merge_plan` admits (a catch-up after the push).
+
+    Each merge needs file evidence in ``merge_files``: ``{sha: {"changed": [...],
+    "base_changed": [...]}}``. ``changed`` is what the merge changed against its first
+    parent. For a ``base`` merge, ``base_changed`` is what the base changed since the
+    merge base (``compare/{first}...{second}``) and ``changed`` must sit inside it. A
+    ``join`` merge may change only files its side line's ``base`` merges brought in
+    (the union of their ``base_changed``). So no merge carries the PR's own edits.
+    Without that evidence a merge is refused, as before. Nothing else is accepted."""
+    plan = base_merge_plan(commit_sha, live_head, commits, head_before)
+    if plan is None:
+        return False
+    files = merge_files or {}
+    for entry in plan:
+        changed = _paths(files.get(entry["sha"]), "changed")
+        if changed is None:
+            return False
+        if entry["kind"] == "base":
+            allowed = _paths(files.get(entry["sha"]), "base_changed")
+            if allowed is None:
+                return False
+        else:
+            allowed = set()
+            for sha in entry["side"]:
+                side = _paths(files.get(sha), "base_changed")
+                if side is None:
+                    return False
+                allowed |= side
+        if not changed <= allowed:
+            return False
+    return True
 
 
 def validate_cycle_receipt(cycle_receipt: Any) -> list[str]:
@@ -553,12 +680,20 @@ def validate_cycle_receipt(cycle_receipt: Any) -> list[str]:
     return errors
 
 
-def validate_cycle_publish(cycle_receipt: Any, *, live_head: str, pr_commits: Any) -> list[str]:
+def validate_cycle_publish(
+    cycle_receipt: Any,
+    *,
+    live_head: str,
+    pr_commits: Any,
+    merge_files: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
     """Gate E: one remediation commit, one publish, judged on the PR as GitHub serves it.
 
     ``pr_commits`` is the PR's commit list (REST ``pulls/{n}/commits``). Exactly one
     commit carries this cycle's trailer, it is the receipt's ``commit_sha``, and the live
-    head is that commit or the gate writer-rewrite commit on top of it. Merge and regen
+    head is that commit or the gate writer-rewrite commit on top of it, optionally
+    followed by merges from the base proven by ``merge_files`` (see
+    :func:`published_head_matches`). Merge and regen
     commits elsewhere on the branch are not this gate's business. Observational: reads,
     never repairs (L9-VALIDATION-001).
     """
@@ -581,10 +716,13 @@ def validate_cycle_publish(cycle_receipt: Any, *, live_head: str, pr_commits: An
         errors.append(
             "Gate E: the commit carrying this cycle's trailer is not the receipt's commit_sha"
         )
-    if not published_head_matches(commit_sha, live_head, pr_commits):
+    head_before = str(cycle_receipt["head_before"])
+    if not published_head_matches(commit_sha, live_head, pr_commits, merge_files, head_before):
         errors.append(
             "Gate E: live head is neither the cycle commit nor the gate writer-rewrite "
-            "commit on top of it (not pushed yet, or another commit followed)"
+            "commit on top of it, nor either followed only by merges from the base "
+            "(directly, or joined from update-branch merges on head_before) "
+            "(not pushed yet, or another commit followed)"
         )
     return errors
 
