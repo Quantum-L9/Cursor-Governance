@@ -490,9 +490,11 @@ def test_switch_on_reports_a_refusal_with_its_backend(
     assert result["backend"] == "STATE_BACKEND state"
 
 
-def test_switch_on_without_state_falls_back_to_the_registry_and_says_why(
+def test_switch_on_without_state_stops_and_writes_no_registry_claim(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Switch on, State unreachable: no claim is taken on the registry comment instead."""
+
     def unavailable(_tenant: str) -> Any:
         raise backend.StateUnavailable("l9-state client not installed (l9_state)")
 
@@ -502,12 +504,14 @@ def test_switch_on_without_state_falls_back_to_the_registry_and_says_why(
 
     rest = FakeRest()
     code, result = _main(REGISTER, rest, capsys)
-    assert code == 0
+    assert code == 2
+    assert result["error"].startswith("STATE_REQUIRED register")
     assert result["backend"] == (
-        "STATE_BACKEND github (skipped state: unavailable: l9-state client not installed "
+        "STATE_BACKEND unavailable (skipped state: unavailable: l9-state client not installed "
         "(l9_state))"
     )
-    assert len(rest.docs()) == 1  # today's registry comment carries the claim
+    assert rest.docs() == []  # no competing claim on the registry comment
+    assert backend.load_held_claims(tmp_path) == {}  # and none cached locally
 
 
 def test_the_claims_order_is_state_then_the_registry() -> None:
@@ -516,3 +520,9 @@ def test_the_claims_order_is_state_then_the_registry() -> None:
     assert off.line == "STATE_BACKEND github (skipped state: off (L9_CTO_STATE_BACKEND not set))"
     on = backend.resolve_claims_backend({backend.SWITCH_ENV: "yes"}, PublishedContractState)
     assert on.name == "state" and on.store is not None
+
+    def unreachable(_tenant: str) -> Any:
+        raise backend.StateUnavailable("Gate client not configured")
+
+    down = backend.resolve_claims_backend({backend.SWITCH_ENV: "yes"}, unreachable)
+    assert down.name == "unavailable" and down.store is None

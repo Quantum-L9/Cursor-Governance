@@ -129,7 +129,7 @@ jobs:
           import re
           d = json.load(open("ops/config/memory-binding.json"))
           ev = d.get("release_evidence") or {}
-          missing = [k for k in ("memory_sha", "artifact_sha256", "source_date_epoch", "artifact", "build_backend_constraint") if k not in ev]
+          missing = [k for k in ("memory_sha", "artifact_sha256", "source_date_epoch", "build_backend_constraint") if k not in ev]
           if missing:
               raise SystemExit(f"memory-binding.json release_evidence is missing {missing}")
           sha_re = re.compile(r"^[0-9a-f]{40}$")
@@ -143,8 +143,16 @@ jobs:
           print(f"repository={d['source']['repository']}")
           print(f"ref={ref}")
           print(f"memory_sha={ev['memory_sha']}")
-          print(f"version={d['expected_package_version']}")
-          print(f"artifact={ev['artifact']}")
+          version = d["expected_package_version"]
+          if ev.get("package_version") != version:
+              raise SystemExit("release_evidence.package_version does not equal expected_package_version — rebind before proving")
+          # The wheel name is derived from the bound distribution and version, never
+          # stored: a stored name went stale when the engine moved the version (#2134).
+          # The independent check is still the rebuilt wheel's digest against
+          # release_evidence.artifact_sha256 below.
+          artifact = f"{d['distribution'].replace('-', '_')}-{version}-py3-none-any.whl"
+          print(f"version={version}")
+          print(f"artifact={artifact}")
           print(f"sha256={ev['artifact_sha256']}")
           print(f"epoch={ev['source_date_epoch']}")
           if not re.match(r"^setuptools==\d+(\.\d+)*$", ev["build_backend_constraint"]):
