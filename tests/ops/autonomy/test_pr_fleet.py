@@ -240,9 +240,9 @@ def test_audit_write_surfaces_reach_claims_and_assignment(tmp_path: Path, monkey
         write_surfaces=[surface],
     )
     assert surface in packet["allowed_paths"]
-    # A granted surface outside the PR diff cannot ship by in-place push
-    # (ADR-0052), so the lane objective must name the stacked-child route too.
-    assert "`git push` of this already-open PR branch" in packet["objective"]
+    # A granted surface outside the PR diff may route to a stacked child (ADR-0052):
+    # the lane objective names both publish commands publish_cycle.py can choose.
+    assert "the receipt's publish command (`make pr`" in packet["objective"]
     assert "PR_STACK=auto PR_REMEDIATE=0 make pr" in packet["objective"]
     recon = pr_fleet.build_assignment(
         TARGET, pr1, kind="recon", run_id="run1", graph_id="abcd", write_surfaces=[surface]
@@ -445,9 +445,12 @@ def test_skill_caps_pass_through_profile_for_twelve_independent_prs(
     assert first["blocked_cap"] == []
 
 
-def test_remediate_objective_isolates_verify_and_forbids_merge_main(
+def test_remediate_objective_catches_up_first_and_publishes_through_make_pr(
     tmp_path: Path, monkeypatch
 ) -> None:
+    """6.2.0 lane order: catch-up -> fix without CI wait -> publish_cycle -> L4 -> make pr
+    -> replies at once. The stale precommit-repo / git push / never-merge-main wording is
+    gone (it forbade the catch-up the board asks for)."""
     packet = pr_fleet.build_assignment(
         TARGET,
         pr_fleet._normalize_pr(INDEPENDENT[0]),
@@ -455,10 +458,24 @@ def test_remediate_objective_isolates_verify_and_forbids_merge_main(
         run_id="run1",
         graph_id="abcd",
     )
-    assert (
-        "L9_REMEDIATOR=1 PR_STACK= PR_BASE=origin/main make precommit-repo" in packet["objective"]
-    )
-    assert "Never merge origin/main" in packet["objective"]
+    objective = packet["objective"]
+    assert "make precommit-repo" not in objective
+    assert "`git push`" not in objective
+    assert "Never merge origin/main into" not in objective
+    order = [
+        "catch_up.py",
+        "Never wait for pending CI",
+        "publish_cycle.py",
+        "l4_local.py begin",
+        "l4_local.py authorize-release",
+        "`make pr`",
+        "reply_threads.py --converge --push-receipt",
+    ]
+    positions = [objective.index(token) for token in order]
+    assert positions == sorted(positions)
+    assert "Thread replies are your only GitHub output" in objective
+    assert "Never merge origin/main to 'fix' a failing required check" in objective
+    assert "Never merge the PR" in objective and "never force-push" in objective
     watch = pr_fleet.build_assignment(
         TARGET,
         pr_fleet._normalize_pr(INDEPENDENT[0]),
@@ -689,14 +706,14 @@ def _document(packet: dict[str, Any], **overrides: Any) -> dict[str, Any]:
             "evidence": [],
             "commands_executed": [
                 {
-                    "command": "L9_REMEDIATOR=1 PR_BASE=origin/main make precommit-repo",
+                    "command": "PR_REMEDIATE=0 make pr",
                     "exit_code": 0,
                 }
             ],
             "validations": [
                 {
-                    "validation_id": "precommit-repo",
-                    "method": "make precommit-repo",
+                    "validation_id": "make-pr-gate",
+                    "method": "make pr",
                     "result": "PASS",
                 }
             ],
@@ -1014,3 +1031,72 @@ def test_plan_with_boards_shares_one_base_facts_cache(tmp_path: Path, monkeypatc
     assert len(caches) == 1
     assert isinstance(seen[0][2], pr_board.BaseFactsCache)
     assert set(result["boards"]) == {"1", "2", "3"}
+
+
+def test_catch_up_wave_is_parent_before_child(tmp_path: Path, monkeypatch) -> None:
+    prs_raw = [
+        _pr(1, ["ops/a.py"]),
+        _pr(2, ["ops/b.py"], base="feat/pr-1"),
+        _pr(3, ["ops/c.py"]),
+    ]
+    _probe(tmp_path, monkeypatch, prs_raw)
+    prs = pr_fleet.inventory(TARGET)
+    edges = pr_fleet.stack_edges(prs)
+    order = pr_fleet.merge_order(prs, edges)
+    plan = pr_fleet.waves(
+        prs,
+        caps=CLAUDE,
+        order=order,
+        boards={1: "fix", 2: "fix", 3: "merge"},
+        edges=edges,
+        catch_up=[2, 1],
+    )
+    assert plan["catch_up"] == [1, 2]
+    assert plan["merge_disabled"] is False
+
+
+def test_catch_up_prs_reads_board_verdicts() -> None:
+    verdicts = {"5": {"board": "fix", "catch_up": True}, "6": {"board": "fix"}, "7": None}
+    assert pr_fleet.catch_up_prs(verdicts) == [5]
+
+
+def test_no_merge_empties_every_merge_lane(tmp_path: Path, monkeypatch) -> None:
+    _probe(tmp_path, monkeypatch, INDEPENDENT)
+    prs = pr_fleet.inventory(TARGET)
+    plan = pr_fleet.waves(
+        prs,
+        caps=CLAUDE,
+        order=[1, 2, 3],
+        boards={1: "merge", 2: "wait", 3: "fix"},
+        no_merge=True,
+    )
+    assert plan["merge_disabled"] is True
+    assert plan["merge_now"] == []
+    assert plan["first_wave"]["merge"] == []
+    assert plan["merge_ready_held"] == [1]
+    assert 1 not in plan["first_wave"]["recon"]
+    assert plan["first_wave"]["remediate"] == [3]
+    assert plan["first_wave"]["watch"] == [2]
+
+
+def test_plan_no_merge_records_merge_disabled(tmp_path: Path, monkeypatch) -> None:
+    _probe(tmp_path, monkeypatch, INDEPENDENT)
+    verdicts = {
+        1: {"board": "merge"},
+        2: {"board": "fix", "catch_up": True, "owner": "x"},
+        3: {"board": "wait"},
+    }
+    monkeypatch.setattr(pr_fleet, "_base_facts_cache", lambda: None)
+    monkeypatch.setattr(pr_fleet, "_board_for", lambda repo, n, cache=None: verdicts[n])
+    result = pr_fleet.plan(TARGET, with_boards=True, surface="claude_cloud", no_merge=True)
+    assert result["merge_disabled"] is True
+    assert result["waves"]["merge_disabled"] is True
+    assert result["waves"]["first_wave"]["merge"] == []
+    assert result["waves"]["catch_up"] == [2]
+    assert result["merge_train"] is None
+
+
+def test_assign_refuses_a_merge_lane_when_merge_disabled(tmp_path: Path, monkeypatch) -> None:
+    fleet = {"repo": TARGET, "merge_disabled": True, "prs": [], "fingerprint": "x"}
+    monkeypatch.setattr(pr_fleet, "load_receipt", lambda root=None: fleet)
+    assert pr_fleet.main(["assign", "--repo", TARGET, "--kind", "merge", "--pr", "1"]) == 2

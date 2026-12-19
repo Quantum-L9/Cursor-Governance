@@ -707,8 +707,16 @@ def waves(
     write_surfaces: dict[int, list[str]] | None = None,
     held_prs: list[int] | None = None,
     hold_all: bool = False,
+    catch_up: Sequence[int] | None = None,
+    no_merge: bool = False,
 ) -> dict[str, Any]:
     """Assign every PR to the earliest wave in which it may safely run.
+
+    ``catch_up`` names the PRs whose board verdict carries ``catch_up: true``; they come
+    back as ``catch_up`` in ``sequence`` order (parents before children), the ordered
+    lane catch_up.py runs before wave 1. ``no_merge`` (Converge without merging) empties
+    every merge lane and records ``merge_disabled: true``; merge-ready PRs are reported
+    in ``merge_ready_held`` and get no lane.
 
     Merge-train lanes take the oldest ``merge_now`` PRs first unless
     ``hold_merge`` (same-head audit-eligible units). Remaining mutation slots
@@ -734,6 +742,11 @@ def waves(
         else {"merge_now": [], "merge_blocked": []}
     )
     merge_ready = list(merge_plan["merge_now"])
+    merge_ready_held: list[int] = []
+    if no_merge:
+        merge_ready_held = [n for n in sequence if board_map.get(n) == "merge"]
+        merge_ready = []
+        merge_plan = {"merge_now": [], "merge_blocked": []}
     merge_blocked_nums = [int(item["pr"]) for item in merge_plan["merge_blocked"]]
     # The hold exists to let same-head audit-eligible units remediate before
     # anything merges. Once every one of them is leftover, there is nothing
@@ -815,6 +828,7 @@ def waves(
         if n not in first["remediate"]
         and n not in merge_admitted
         and n not in watch
+        and n not in merge_ready_held
         and board_map.get(n) != "leftover"
     ]
     watch_now = watch[:read_budget]
@@ -840,12 +854,24 @@ def waves(
         "wave_count": len(mutation_waves),
         "hold_merge": hold_merge,
         "force_remediate": sorted(forced),
+        "catch_up": [n for n in sequence if n in {int(c) for c in (catch_up or [])}],
+        "merge_disabled": bool(no_merge),
+        "merge_ready_held": merge_ready_held,
     }
 
 
 # ---------------------------------------------------------------------------
 # plan
 # ---------------------------------------------------------------------------
+
+
+def catch_up_prs(verdicts: dict[str, Any] | None) -> list[int]:
+    """PRs whose board verdict names catch_up.py as owner (``catch_up: true``)."""
+    out = []
+    for key, verdict in (verdicts or {}).items():
+        if isinstance(verdict, dict) and verdict.get("catch_up") is True:
+            out.append(int(key))
+    return sorted(out)
 
 
 def _board_for(repo: str, number: int, cache: Any = None) -> dict[str, Any]:
@@ -869,6 +895,7 @@ def plan(
     surface: str | None = None,
     prior: dict[str, Any] | None = None,
     audit_bind: dict[str, Any] | None = None,
+    no_merge: bool = False,
 ) -> dict[str, Any]:
     prs = inventory(repo)
     edges = stack_edges(prs)
@@ -903,6 +930,8 @@ def plan(
             write_surfaces=bind_surfaces,
             held_prs=_held_numbers(bind),
             hold_all=bind.get("hold_all") is True,
+            catch_up=catch_up_prs(verdicts),
+            no_merge=no_merge,
         )
         if prs
         else None
@@ -929,13 +958,16 @@ def plan(
         "stack_edges": edges,
         "overlap": overlap,
         "merge_order": order,
-        "merge_train": [n for n in order if boards.get(n) == "merge"] if with_boards else None,
+        "merge_train": (
+            [n for n in order if boards.get(n) == "merge"] if with_boards and not no_merge else None
+        ),
         "merge_now": (wave_plan or {}).get("merge_now") if with_boards else None,
         "merge_blocked": (wave_plan or {}).get("merge_blocked") if with_boards else None,
         "boards": verdicts if with_boards else None,
         "waves": wave_plan,
         "velocity": velocity_model(prs, wave_plan) if wave_plan else None,
         "hold_merge": hold,
+        "merge_disabled": bool(no_merge),
         "audit_bind": bind,
     }
 
@@ -975,6 +1007,8 @@ def apply_audit_bind(
             write_surfaces=bind_surfaces,
             held_prs=_held_numbers(bind),
             hold_all=bind.get("hold_all") is True,
+            catch_up=catch_up_prs(receipt.get("boards")),
+            no_merge=receipt.get("merge_disabled") is True,
         )
         if prs
         else None
@@ -987,7 +1021,11 @@ def apply_audit_bind(
     if boards:
         updated["merge_now"] = (wave_plan or {}).get("merge_now")
         updated["merge_blocked"] = (wave_plan or {}).get("merge_blocked")
-        updated["merge_train"] = [n for n in order if boards.get(n) == "merge"]
+        updated["merge_train"] = (
+            None
+            if receipt.get("merge_disabled") is True
+            else [n for n in order if boards.get(n) == "merge"]
+        )
     updated["velocity"] = velocity_model(prs, wave_plan) if wave_plan else None
     return updated
 
@@ -1210,16 +1248,27 @@ def _objective(kind: str, repo: str, pr: dict[str, Any]) -> str:
             "kind is the only subagent that may merge."
         )
     return (
-        f"Remediate {repo}#{number} on branch {pr['headRefName']} from head {head}: plan every "
-        "ingested finding, fix only CODEBASE clusters inside the allowed paths, run "
-        "`L9_REMEDIATOR=1 PR_STACK= PR_BASE=origin/main make precommit-repo`, one commit, "
-        "one publish: `git push` of this already-open PR branch when every touched file "
-        "is already in the PR diff; when the fix touches an allowed path outside the PR "
-        "diff, commit on a child branch and publish it with `PR_STACK=auto PR_REMEDIATE=0 "
-        "make pr` (ADR-0052). Reply to every thread with "
-        "skills/l9-pr-remediation/scripts/reply_threads.py. Never merge origin/main into "
-        "this branch to 'fix' CI. Never merge the PR, never force-push, never edit CI "
-        "surfaces, never ask the human to unblock."
+        f"Remediate {repo}#{number} on branch {pr['headRefName']} from head {head}. "
+        "1. Catch-up first: the parent ran skills/l9-pr-remediation/scripts/catch_up.py "
+        "(base into head via update-branch, parent before child) and its receipt "
+        ".l9/pr/catch-up.json names this PR updated, skipped or conflicted. When conflicted, "
+        "your first cycle item is `git merge origin/<base>` with every conflict resolved "
+        "properly (generated paths through ops/autonomy/regen_refresh.py), published on its "
+        "own as cycle 0 before the fix cycle. "
+        "2. Fix every visible finding now: plan every ingested finding and fix only CODEBASE "
+        "clusters inside the allowed paths. Never wait for pending CI before fixing; a check "
+        "still running is not a finding and blocks nothing. "
+        "3. One commit, one publish: skills/l9-pr-remediation/scripts/publish_cycle.py, then "
+        "`python3 ops/autonomy/l4_local.py begin` if not begun, then "
+        "`python3 ops/autonomy/l4_local.py authorize-release`, then the receipt's publish "
+        "command (`make pr`, or `PR_STACK=auto PR_REMEDIATE=0 make pr` for a scope-expanding "
+        "child, ADR-0052), each a separate call. "
+        "4. The moment your push lands, reply to and resolve every thread with "
+        "`skills/l9-pr-remediation/scripts/reply_threads.py --converge --push-receipt "
+        f".l9/pr/cycle-{number}.json`; do not wait for other lanes, CI or result acceptance. "
+        "Thread replies are your only GitHub output: no summary or other PR comments. "
+        "Never merge origin/main to 'fix' a failing required check. Never merge the PR, "
+        "never force-push, never edit CI surfaces, never ask the human to unblock."
     )
 
 
@@ -1536,6 +1585,11 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="require_audit.py receipt; same-head eligible units hold merge",
     )
+    p_plan.add_argument(
+        "--no-merge",
+        action="store_true",
+        help="Converge without merging: empty every merge lane, record merge_disabled",
+    )
 
     p_apply = sub.add_parser(
         "apply-bind",
@@ -1591,6 +1645,7 @@ def main(argv: list[str] | None = None) -> int:
                 surface=args.surface,
                 prior=prior,
                 audit_bind=load_audit_bind(args.audit_bind),
+                no_merge=args.no_merge,
             )
             if not args.no_receipt:
                 payload["receipt"] = str(write_receipt(payload))
@@ -1641,6 +1696,10 @@ def main(argv: list[str] | None = None) -> int:
                     [],
                 )
             ]
+            if args.kind == "merge" and fleet.get("merge_disabled") is True:
+                raise FleetError(
+                    "the fleet plan is Converge without merging (merge_disabled); no merge lane"
+                )
             if args.kind == "merge" and args.pr:
                 allowed = {
                     int(n)
