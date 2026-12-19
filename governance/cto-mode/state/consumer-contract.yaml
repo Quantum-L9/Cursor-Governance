@@ -120,8 +120,12 @@ backend_authority:
     purpose: derived cross-campaign index, written only after State committed the claim
   reporting: every tick names the backend in use and why State was skipped; never silent
 retention:
-  ref: "governance/cto-mode/state/consumer-contract.yaml#retention"
-  digest: sha256 of this file (ops/autonomy/cto_state_backend.py retention_digest)
+  ref: "governance/cto-mode/state/retention-policy.json"
+  digest: sha256 of that file's bytes (ops/autonomy/cto_state_backend.py retention_digest)
+  document: >-
+    a JSON object that declares the same ref, because that is the only form State's contract
+    catalog admits a retention policy in (l9-state src/l9_state/admission.py). State verifies its
+    identity and defines no retention semantics.
   policy: >-
     CTO campaign aggregates are coordination state with no personal data; State's own
     retention lifecycle applies unchanged. Cursor-Governance requests no hard erase.
