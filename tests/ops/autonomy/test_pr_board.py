@@ -122,6 +122,32 @@ def test_strict_policy_behind_base_is_fix_not_leftover() -> None:
     assert "catch up" in verdict["reason"]
 
 
+def test_behind_base_names_the_catch_up_owner() -> None:
+    """A BEHIND branch without a queue is owned by catch_up.py (l9-pr-remediation 6.2.0)."""
+    owner = pr_board.CATCH_UP_OWNER
+    for strict in (True, False):
+        verdict = decide(_facts(rollup=_green(), strict=strict, merge_state="BEHIND"))
+        assert verdict["board"] == FIX
+        assert verdict["catch_up"] is True
+        assert verdict["owner"] == owner == "skills/l9-pr-remediation/scripts/catch_up.py"
+        assert owner in verdict["reason"]
+
+
+def test_behind_under_a_merge_queue_waits_without_catch_up() -> None:
+    """The queue rebuilds the merge group: catch_up.py never owns a queue base."""
+    facts = _facts(rollup=_green(), strict=True, merge_state="BEHIND")
+    facts["merge_queue"] = True
+    verdict = decide(facts)
+    assert verdict["board"] == WAIT
+    assert "catch_up" not in verdict
+
+
+def test_failing_check_verdict_carries_no_catch_up_owner() -> None:
+    rollup = [{"name": "Lint and Type Check", "conclusion": "FAILURE"}]
+    verdict = decide(_facts(rollup=rollup, merge_state="BEHIND", strict=True))
+    assert "catch_up" not in verdict and "owner" not in verdict
+
+
 def test_pending_required_waits() -> None:
     rollup = [
         {"name": "Lint and Type Check", "conclusion": "SUCCESS"},
