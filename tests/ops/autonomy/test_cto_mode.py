@@ -72,13 +72,11 @@ def test_contract_is_opt_in_and_selects_technical_coordination() -> None:
 CTO_SELECTION = [
     TC,
     AUTONOMY,
-    "l9.projection/architecture@1",
     "l9.projection/governance@1",
     "l9.projection/evidence-provenance@1",
     "l9.projection/contracts-conformance@2",
     "l9.projection/capabilities-dependencies@1",
     "l9.projection/identity-attribution@1",
-    "l9.projection/strategic-value@1",
 ]
 
 

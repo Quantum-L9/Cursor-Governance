@@ -55,6 +55,10 @@ selection:
     to l9.projection/technical-coordination@3 with autonomy split out. Both were admitted in
     Quantum-L9/.github v3.59.0 (ADR-051, main bf6016cb) and their bundles are produced there.
     See docs/campaigns/cg-consolidation-12-11/lanes/AUTONOMY-PROJECTION-REBIND.md.
+    Operator decision D-3, 2026-12-18, quoted: "a and also drop strategic value"
+    (a = drop architecture@1). Integration stays in technical-coordination@3.
+    Bindings and bundles for architecture@1 and strategic-value@1 stay for architect
+    and planner modes.
   projections:
     - ref: l9.projection/technical-coordination@3
       binding: governance/projection-bindings/technical-coordination.yaml
@@ -64,10 +68,6 @@ selection:
       binding: governance/projection-bindings/autonomy.yaml
       required: true
       purpose: Bounded decision autonomy, bounded replanning and escalation limits
-    - ref: l9.projection/architecture@1
-      binding: governance/projection-bindings/architecture.yaml
-      required: true
-      purpose: Architectural integrity, ownership boundaries, integration
     - ref: l9.projection/governance@1
       binding: governance/projection-bindings/governance.yaml
       required: true
@@ -88,10 +88,6 @@ selection:
       binding: governance/projection-bindings/identity-attribution.yaml
       required: true
       purpose: Actor identity, responsibility, accountability
-    - ref: l9.projection/strategic-value@1
-      binding: governance/projection-bindings/strategic-value.yaml
-      required: true
-      purpose: Portfolio prioritization, value tradeoffs
 role_activation:
   activate_only_when:
     - mode_requested_in_this_session
