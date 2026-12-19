@@ -6,10 +6,11 @@ NOT PROVEN. Those open hops are recorded here as open findings, not as work in
 progress on this document.
 
 Campaign `CI-CONVERGENCE-2026-12-13`, assignment W1-receipt-witness (master
-MC-A242, Founder P2). This is a read-only evaluation. It records what two
-downstream consumers do with one failing Core Analyze receipt, and whether
-either names Core as the owner of the failure. No failure was manufactured, no
-threshold was changed, and the Resolver adapter follow-on was not started.
+MC-A242, Founder P2). This is a read-only evaluation. It records what three
+downstream consumers (SDK, Assurance, Resolver) do with one failing Core Analyze
+receipt, and whether any of them names Core as the owner of the failure. No
+failure was manufactured, no threshold was changed, and the Resolver adapter
+follow-on was not started.
 
 ## Outcome
 
