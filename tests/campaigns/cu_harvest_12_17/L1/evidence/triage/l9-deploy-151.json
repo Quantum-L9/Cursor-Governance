@@ -1,0 +1,89 @@
+{
+  "schema": "l9.ci-triage/v1",
+  "repo": "Quantum-L9/l9-deploy",
+  "pr": 151,
+  "head": "86c93912f1fa09d9b7726e2d4ba7397dc1418c94",
+  "grants_permission": false,
+  "checks": [
+    {
+      "name": "Analyze (central Core)",
+      "conclusion": "failure",
+      "verdict": "unknown",
+      "evidence": "job log unavailable: the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "Analyze (python)",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "GitGuardian Security Checks",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "Scanners (central Core)",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "issue",
+      "conclusion": "skipped",
+      "verdict": "pass",
+      "evidence": "conclusion skipped",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "pr / body",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "pr / gates",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "repository",
+      "conclusion": "failure",
+      "verdict": "unknown",
+      "evidence": "job log unavailable: the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "semgrep-cloud-platform/scan",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    }
+  ]
+}
