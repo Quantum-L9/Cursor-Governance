@@ -47,7 +47,11 @@ from ops.memory.control_plane_client import (
 )
 from ops.memory.hook_envelope import REJECTED_PREFIX
 from ops.memory.hydration import canonical_hydrate
-from ops.memory.namespace_context import repository_state_digest, resolve_namespace_context
+from ops.memory.namespace_context import (
+    ORG_NAMESPACE,
+    repository_state_digest,
+    resolve_namespace_context,
+)
 from ops.memory.receipts import DistillationReceipt
 from ops.memory.runtime_binding import (
     ENV_DEV_CHECKOUT,
@@ -178,13 +182,12 @@ def _record_evidence(binding, *, test: str) -> None:
 def runtime(
     tmp_path: Path, request, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[MemoryControlPlaneClient, dict[str, str]]:
-    # Written against 3.4.8, which predates Memory ADR-111 (its runtime held only
-    # per-repository namespaces and refused `quantum-l9` for governed candidates). The proof
-    # asks for the per-repository namespace explicitly, the way an operator would; the resolver
-    # itself returns the organization namespace (tests/ops/memory/test_org_namespace.py). The
-    # pin is now the ADR-111 release 3.4.10; dropping this request is a separate change that
-    # the exact-head lifecycle proof must show green.
-    monkeypatch.setenv("L9_MEMORY_NAMESPACE_REQUEST", "cursor-governance")
+    # The proof runs in the namespace the resolver returns by default: the organization
+    # namespace of Memory ADR-111. A namespace request inherited from the caller's shell
+    # would move the proof off that default, so it is removed here. The legacy per-repository
+    # namespace is proved separately (test_legacy_repository_namespace_stays_usable).
+    monkeypatch.delenv("L9_MEMORY_NAMESPACE_REQUEST", raising=False)
+    monkeypatch.delenv("GRAPHITI_GROUP_ID", raising=False)
     env = {
         **os.environ,
         "L9_MEMORY_DATA_DIR": str(tmp_path / "data"),
@@ -274,7 +277,7 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
     client, _env = runtime
     context = resolve_namespace_context(ROOT)
     namespace = context.write_namespace_hint
-    assert namespace == "cursor-governance"
+    assert namespace == ORG_NAMESPACE
     workspace = str(ROOT)
     head = repository_state_digest(ROOT)
     assert head
@@ -871,6 +874,64 @@ def test_recency_search_holds_against_the_exact_bound_cli(
     assert future.status is OutcomeStatus.NO_HITS, future.error
 
 
+#: The per-repository namespace Cursor-Governance wrote before Memory ADR-111.
+LEGACY_REPOSITORY_NAMESPACE = "cursor-governance"
+
+
+def test_legacy_repository_namespace_stays_usable(
+    runtime, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR-111 compatibility: the per-repository namespace still answers.
+
+    The default is the organization namespace, and the rest of this proof runs there. An
+    operator who explicitly requests the former per-repository namespace still gets it from
+    the resolver, and the bound runtime still admits and returns records in it, both for a
+    plain write and for a governed candidate. Records already held there stay reachable.
+    """
+    client, _env = runtime
+    assert resolve_namespace_context(ROOT).write_namespace_hint == ORG_NAMESPACE
+    monkeypatch.setenv("L9_MEMORY_NAMESPACE_REQUEST", LEGACY_REPOSITORY_NAMESPACE)
+    context = resolve_namespace_context(ROOT)
+    namespace = context.write_namespace_hint
+    assert namespace == LEGACY_REPOSITORY_NAMESPACE
+
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
+    content = f"legacy namespace proof {stamp} stays readable after ADR-111"
+    written = client.write(
+        content,
+        workspace=str(ROOT),
+        namespace=namespace,
+        memory_class="observation",
+        tags=("agent:cursor", "legacy-namespace-proof"),
+    )
+    assert written.ok, written.error
+    found = client.search(
+        f"legacy namespace proof {stamp}",
+        workspace=str(ROOT),
+        write_namespace_hint=namespace,
+        read_namespace_hints=(namespace,),
+    )
+    assert found.status is OutcomeStatus.OK, found.error
+    assert any(hit.record.content == content for hit in found.receipt.hits)
+    assert namespace in found.receipt.namespaces_authorized
+
+    head = _cursor_head()
+    capsule = ContinuationCapsuleV2(
+        session_id=f"legacy-namespace-proof-{stamp}",
+        repository_identity=repository_identity_for(context),
+        objective="Prove the legacy per-repository namespace",
+        next_action="none",
+        repository_state_digest=head,
+        producer_version="2.0.0",
+    )
+    admitted = client.ingest_candidate(
+        capsule.to_governed_candidate(namespace=namespace, source_sha=head, agent_id="cursor"),
+        workspace=str(ROOT),
+    )
+    assert admitted.ok, admitted.error
+    assert _record_state(client, admitted.receipt.record_id, namespace) == "active"
+
+
 def repository_identity_for(context) -> str:
     return context.repository_identity or PROOF_REPOSITORY
 
@@ -896,7 +957,7 @@ def test_task_isolation_and_refinement_supersession_against_the_real_runtime(
     client, _env = runtime
     context = resolve_namespace_context(ROOT)
     namespace = context.write_namespace_hint
-    assert namespace == "cursor-governance"
+    assert namespace == ORG_NAMESPACE
     workspace = str(ROOT)
     head = repository_state_digest(ROOT)
     repository = context.repository_identity or "Quantum-L9/Cursor-Governance"
