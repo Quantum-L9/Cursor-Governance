@@ -127,7 +127,7 @@ def _file_defects(root: Path, path: Path) -> list[str]:
     rel = path.relative_to(root).as_posix()
     try:
         source = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         return [f"{rel}: unreadable ({exc})"]
     try:
         tree = ast.parse(source)

@@ -84,6 +84,19 @@ def test_publication_path_parses_only_python_like_the_full_scan(
     assert v.main(["--root", str(tmp_path)]) == 1
 
 
+def test_an_undecodable_test_is_reported_not_raised(tmp_path: Path) -> None:
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "bin.py").write_bytes(b"\xff\xfe\x00bad")
+    for defects in (
+        v.collect_defects(tmp_path),
+        v.collect_changed_defects(tmp_path, ["tests/bin.py"]),
+    ):
+        assert len(defects) == 1
+        assert defects[0].startswith("tests/bin.py: unreadable (")
+    assert v.main(["--root", str(tmp_path)]) == 1
+
+
 def test_publication_path_fails_closed_on_an_empty_changed_list(
     tmp_path: Path, monkeypatch
 ) -> None:

@@ -26,6 +26,7 @@ TOOLS = LANE / "evidence" / "tools"
 CONSUMPTION_JS = TOOLS / "consumption.js"
 
 sys.path.insert(0, str(TOOLS))
+import build_findings  # noqa: E402
 import calibrate  # noqa: E402
 
 NODE = shutil.which("node")
@@ -168,3 +169,46 @@ def test_calibration_commit_query_is_bounded_by_t0(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(calibrate, "gh_get", fake_get)
     calibrate.commits("l9-state", "2026-12-03T00:00:00Z", "2026-12-17T00:45:26Z")
     assert seen and all("until=2026-12-17T00:45:26Z" in p for p in seen)
+
+
+# F-2200-3: external clone locations are arguments, and a missing clone or cited
+# file fails closed instead of silently dropping the evidence record.
+def test_build_findings_names_no_machine_path() -> None:
+    assert "/home/" not in (TOOLS / "build_findings.py").read_text(encoding="utf-8")
+
+
+def _clones(tmp_path: Path) -> dict[str, Path]:
+    out = {}
+    for repo in build_findings.EXTERNAL:
+        clone = tmp_path / repo
+        (clone / ".git").mkdir(parents=True)
+        out[repo] = clone
+    return out
+
+
+def test_build_findings_refuses_a_clone_that_is_not_a_checkout(tmp_path: Path) -> None:
+    clones = _clones(tmp_path)
+    (clones["l9-ci-core"] / ".git").rmdir()
+    with pytest.raises(SystemExit, match="not a git checkout"):
+        build_findings.bind_clones(clones)
+
+
+def test_build_findings_refuses_a_missing_clone_argument(tmp_path: Path) -> None:
+    clones = _clones(tmp_path)
+    del clones["Cognitive.Engine.Graphs"]
+    with pytest.raises(SystemExit, match="no clone given"):
+        build_findings.bind_clones(clones)
+
+
+def test_build_findings_refuses_a_cited_file_absent_from_the_clone(tmp_path: Path) -> None:
+    clones = _clones(tmp_path)
+    build_findings.bind_clones(clones)
+    head = build_findings.EIE_HEAD
+    item = f"Enrichment.Inference.Engine@{head} docs/PRESENT.md docs/ABSENT.md"
+    (clones["Enrichment.Inference.Engine"] / "docs").mkdir()
+    (clones["Enrichment.Inference.Engine"] / "docs" / "PRESENT.md").write_text("x\n")
+    with pytest.raises(SystemExit, match="cited file absent"):
+        build_findings._evidence(item, tmp_path)
+    (clones["Enrichment.Inference.Engine"] / "docs" / "ABSENT.md").write_text("y\n")
+    ev = build_findings._evidence(item, tmp_path)
+    assert [e["kind"] for e in ev] == ["file-at-commit", "file-at-commit"]

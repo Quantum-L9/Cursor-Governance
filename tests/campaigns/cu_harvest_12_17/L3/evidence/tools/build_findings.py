@@ -3,10 +3,12 @@
 # rationale as the per-file E501 ignores in pyproject.toml for skill evidence scripts.
 """CU-HARVEST-12-17 L3: join the committed evidence into findings.jsonl.
 
-  build_findings.py <L3 dir> <EIE clone> <CEG clone>
+  build_findings.py <L3 dir> <EIE clone> <CEG clone> <l9-ci-core clone>
 
-Reads only files under <L3 dir>/evidence plus the two clones' staged / dormant
-lists, and writes <L3 dir>/findings.jsonl. Every row carries exactly one
+Reads only files under <L3 dir>/evidence plus the clones' staged / dormant
+lists and cited files, and writes <L3 dir>/findings.jsonl. Each clone must be a
+git checkout, and every file a row cites from one must exist in it: a missing
+clone or cited file exits non-zero instead of silently dropping the evidence. Every row carries exactly one
 category (or UNKNOWN with a reason) and exactly one disposition.
 """
 
@@ -100,7 +102,14 @@ def route(repo: str, cause: str) -> dict:
 
 
 def main() -> int:
-    l3, eie, ceg = (Path(p) for p in sys.argv[1:4])
+    if len(sys.argv) != 5:
+        raise SystemExit(
+            "usage: build_findings.py <L3 dir> <EIE clone> <CEG clone> <l9-ci-core clone>"
+        )
+    l3, eie, ceg, core = (Path(p) for p in sys.argv[1:5])
+    bind_clones(
+        {"Enrichment.Inference.Engine": eie, "Cognitive.Engine.Graphs": ceg, "l9-ci-core": core}
+    )
     ev = l3 / "evidence"
     inv = json.loads((ev / "inventory.json").read_text())
     cons = json.loads((ev / "consumption.json").read_text())
@@ -842,12 +851,30 @@ EIE_HEAD = "bf904a5a840f2cf6eb3963a9ad7e84796b35b1ff"
 CEG_HEAD = "5355a589d0c7b493dff4e7d88b9dd6dafd3b698f"
 CORE_HEAD = "0005e7d2f361622bc84fbe29370d6ebf63751c89"
 REPO_PREFIX = "tests/campaigns/cu_harvest_12_17/L3"
-# External files cited by URL at a pinned commit; sha256 is taken from the local clone at that commit.
+# External files cited by URL at a pinned commit; sha256 is taken from the local clone at that
+# commit. Clone locations are arguments (bind_clones), never machine paths in this file.
 EXTERNAL = {
-    "Enrichment.Inference.Engine": (EIE_HEAD, "/home/user/quantum-l9/enrichment.inference.engine"),
-    "Cognitive.Engine.Graphs": (CEG_HEAD, "/home/user/quantum-l9/cognitive.engine.graphs"),
-    "l9-ci-core": (CORE_HEAD, "/home/user/quantum-l9/l9-ci-core"),
+    "Enrichment.Inference.Engine": EIE_HEAD,
+    "Cognitive.Engine.Graphs": CEG_HEAD,
+    "l9-ci-core": CORE_HEAD,
 }
+CLONES: dict[str, Path] = {}
+
+
+def bind_clones(clones: dict[str, Path]) -> None:
+    """Bind each external repository to its local clone; refuse one that is not a git checkout."""
+    missing = sorted(set(EXTERNAL) - set(clones))
+    if missing:
+        raise SystemExit(f"no clone given for: {', '.join(missing)}")
+    for repo, clone in clones.items():
+        if repo not in EXTERNAL:
+            raise SystemExit(f"unknown external repository: {repo}")
+        if not (clone / ".git").exists():
+            raise SystemExit(f"{repo} clone is not a git checkout: {clone}")
+    CLONES.clear()
+    CLONES.update(clones)
+
+
 CLASS = {
     "operational_underutilized": "operational_underutilized",
     "connected_unexecuted": "connected_unexecuted",
@@ -864,18 +891,22 @@ def _evidence(item: str, l3: Path) -> list[dict]:
     )
     if m:
         repo, rest = m.group(1), m.group(2)
-        head, clone = EXTERNAL[repo]
+        head = EXTERNAL[repo]
+        clone = CLONES.get(repo)
+        if clone is None:
+            raise SystemExit(f"{repo} clone not bound; cannot resolve: {item}")
         out = []
         for path in re.findall(r"([\w./-]+\.(?:md|py|json|yaml|yml))(?::[\d,-]+)?", rest):
-            local = Path(clone) / path
-            if local.is_file():
-                out.append(
-                    {
-                        "kind": "file-at-commit",
-                        "path_or_url": f"https://github.com/Quantum-L9/{repo}/blob/{head}/{path}",
-                        "sha256": sha(local),
-                    }
-                )
+            local = clone / path
+            if not local.is_file():
+                raise SystemExit(f"cited file absent from {repo} clone {clone}: {path}")
+            out.append(
+                {
+                    "kind": "file-at-commit",
+                    "path_or_url": f"https://github.com/Quantum-L9/{repo}/blob/{head}/{path}",
+                    "sha256": sha(local),
+                }
+            )
         return out
     if item.startswith("Cognitive.Engine.Graphs .claude"):
         return _evidence(
