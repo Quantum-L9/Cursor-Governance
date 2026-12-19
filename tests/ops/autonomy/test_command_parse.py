@@ -268,6 +268,55 @@ def test_non_literal_or_uncertain_assignment_is_never_resolved(command: str) -> 
     assert UNRESOLVED_VARIABLE_PREFIX + "S" in tail, resolved
 
 
+_RENAMED = UNRESOLVED_VARIABLE_PREFIX + "S"
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("S=$(cmd); rm -rf $S/x", "S=$(cmd); rm -rf " + _GONE + "/x"),
+        ('S=$(cmd); "$S" x.py', 'S=$(cmd); "' + _GONE + '" x.py'),
+        ("S=$(cmd); echo $S.y $Sx", "S=$(cmd); echo " + _GONE + ".y $Sx"),
+        ("S=$(cmd); rm -rf ${S}/x", "S=$(cmd); rm -rf " + _GONE + "/x"),
+        ('S=$(cmd); "${S}" x.py', 'S=$(cmd); "' + _GONE + '" x.py'),
+        ("S=$(cmd); echo ${S:-d}", "S=$(cmd); echo ${" + _RENAMED + ":-d}"),
+    ],
+)
+def test_an_unresolved_use_is_renamed_to_the_braced_marker(command: str, expected: str) -> None:
+    """`$S` and `${S}` alike become `${…}` (F-2219-2): a name the command assigned a value
+    the gate cannot read is a word assembled at run time, never a plain `$NAME`. The name
+    ends where the original did, so `$Sx` (another variable) is untouched."""
+    assert resolve_literal_variables(command) == expected
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("G=$(command -v gh); $G pr merge 1", "G=$(command -v gh); gh pr merge 1"),
+        ('P="$(command -v python3)"; "$P" x.py', 'P="$(command -v python3)"; "python3" x.py'),
+        ("P=$(type -P python3); $P x.py", "P=$(type -P python3); python3 x.py"),
+        ("P=$(which python3); $P x.py", "P=$(which python3); python3 x.py"),
+    ],
+)
+def test_a_command_lookup_is_read_as_the_tool_it_names(command: str, expected: str) -> None:
+    """`P=$(command -v TOOL); $P …` runs TOOL, so the gates classify it as TOOL."""
+    assert resolve_literal_variables(command) == expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "G=$(command -v $T); $G pr merge 1",
+        "G=$(command -v gh | head -1); $G pr merge 1",
+        'G="$(command -v gh); $G pr merge 1',
+        "alias gh=ls; G=$(command -v gh); $G pr merge 1",
+    ],
+)
+def test_any_other_substitution_stays_unread(command: str) -> None:
+    resolved = resolve_literal_variables(command)
+    assert "gh pr merge" not in resolved.rsplit(";", 1)[-1], resolved
+
+
 def test_prefix_assignment_does_not_reach_the_commands_own_arguments() -> None:
     """bash expands `rm`'s words before `A=/x` applies: `$A` is the old value."""
     assert resolve_literal_variables("A=/x rm -rf $A/y") == "A=/x rm -rf $A/y"
@@ -300,6 +349,9 @@ def test_unprovable_structure_leaves_the_command_unchanged(command: str) -> None
 
 def test_shell_managed_names_are_never_literal() -> None:
     assert resolve_literal_variables("PWD=/x; rm -rf $PWD/y").endswith(
+        "${" + UNRESOLVED_VARIABLE_PREFIX + "PWD}/y"
+    )
+    assert resolve_literal_variables("PWD=/x; rm -rf ${PWD}/y").endswith(
         "${" + UNRESOLVED_VARIABLE_PREFIX + "PWD}/y"
     )
     command = 'cd "/c" && make -C "/m" pr WS="$PWD"'
