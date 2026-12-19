@@ -18,11 +18,11 @@ import json
 import os
 import subprocess
 import sys
-import threading
 import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from typing import Any
 from urllib.parse import urlparse
 
@@ -857,7 +857,7 @@ class GovernanceMcpHttpServer(ThreadingHTTPServer):
         self.service = service
         self.bearer_token = bearer_token
         self._sessions: dict[str, None] = {}
-        self._sessions_lock = threading.Lock()
+        self._sessions_lock = Lock()
 
     def open_session(self) -> str:
         """Issue a session id for one ``initialize``; the oldest is dropped past the bound."""
