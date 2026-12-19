@@ -56,6 +56,11 @@ HTTPS transport; bearer only when a token was already in the environment.
 - `def prepare_layer(repo, pr, parent_sha) -> None` — Worktree, live check, merge, regenerate, File-Scope for one layer. Raises Stop. (`stack_propagate.py`)
 - `def run_tests(layers, files_by_pr, proves) -> None` — Every layer's commands, layers in parallel; proves first, then the scoped suite. (`stack_propagate.py`)
 - `def propagate(repo, from_pr) -> dict[str, Any]` — Run the whole propagation and return the receipt (also written to `.l9/pr/stack-propagate.json`). Never pushes. (`stack_propagate.py`)
+- `def live_pr(repo, number) -> dict[str, Any]` — One REST read of a PR: state, head, live base ref. (`catch_up.py`)
+- `def behind_by(repo, base, head) -> int` — Commits the base has that the head lacks (REST compare). (`catch_up.py`)
+- `def update_branch(repo, number, head) -> tuple[str, str]` — update-branch pinned to ``head``; ``updated`` / ``conflicted`` / ``head_moved``. (`catch_up.py`)
+- `def run(repo, fleet, dry_run, parent_wait) -> dict[str, Any]` — Catch every behind PR up, parents before children; the receipt (also written to `.l9/pr/catch-up.json`). Never merges a PR. (`catch_up.py`)
+- `def base_merge_plan(commit_sha, live_head, commits, head_before) -> list[dict[str, Any]] | None` — The base / join merges above a cycle commit that Gate E may accept. (`protocol.py`)
 
 ## Exports
 

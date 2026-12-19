@@ -6,15 +6,15 @@ role: generated_heal
 tags: [pr, generated, merge, manifest]
 owner: igor_beylin
 status: active
-version: 1.2.0
-updated: 2026-12-18
+version: 1.3.0
+updated: 2026-12-19
 /L9_META -->
 
 # Generated-artifact heal
 
 Same remediator publish path as source fixes: `publish_cycle.py` commits the heal, then `authorize-release` and the receipt's `make pr` (a stacked child PR when the heal touches a file outside the PR, ADR-0052). Not a second protocol.
 
-Never `git merge origin/main` to "fix" a failing required check. After the oldest ready PR merges, remaining heads may catch up only to heal generated companions, then regen. Do not file-audit generated paths.
+Never `git merge origin/main` to "fix" a failing required check: that rule is about a failing check only. A branch that is merely behind its base is caught up by `scripts/catch_up.py` (base into head via update-branch, parent before child; converge-laws law 22); a catch-up that conflicts is merged by its lane and its generated paths are healed here or through `ops/autonomy/regen_refresh.py` (which also owns the ADR index `docs/decisions/README.md`). Do not file-audit generated paths.
 
 ## Trigger (moved from `SKILL.md` at pack 6.0.0)
 

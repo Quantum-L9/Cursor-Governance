@@ -25,8 +25,12 @@ instead — see `_require_inspected`.
 Run with `python3 -u` (or this file's prints flush). Inspect cited files
 before setting inspected=true — this script refuses unverified dispositions.
 
-Before any GitHub write, every text it would post (each reply body and each
-batch summary) is checked by ops/scripts/validate_cited_commits.py against the
+Thread replies and resolutions are the run's only GitHub output. The per-PR batch
+summary comment is off by default (6.2.0); an operator outside Converge may ask for it
+with `--with-summary` (or `--summary-only`), and `--converge` refuses both.
+
+Before any GitHub write, every text it would post (each reply body and, when asked for,
+each batch summary) is checked by ops/scripts/validate_cited_commits.py against the
 checkout named by `--repo-path` (default: the current directory), against
 what origin advertises now (`git ls-remote origin`): a cited commit that no
 ref origin serves is or contains is refused. A local ref name (a branch,
@@ -802,14 +806,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--input", required=True, type=Path, help="JSON thread ledger")
     parser.add_argument(
+        "--with-summary",
+        action="store_true",
+        help="operator only, outside Converge: also post the per-PR batch summary comment "
+        "(off by default: thread replies are the run's only GitHub output)",
+    )
+    parser.add_argument(
         "--summary-only",
         action="store_true",
-        help="post batch summaries only (threads already replied)",
+        help="operator only, outside Converge: post batch summaries only (threads already replied)",
     )
     parser.add_argument(
         "--no-summary",
         action="store_true",
-        help="reply + resolve without the per-PR batch summary",
+        help="the default since 6.2.0 (kept so older invocations still run): no summary",
     )
     parser.add_argument(
         "--repo-path",
@@ -840,6 +850,13 @@ def main(argv: list[str] | None = None) -> int:
         "(CANONICAL_LAW §6.2.24)",
     )
     args = parser.parse_args(argv)
+    if args.converge and (args.with_summary or args.summary_only):
+        _fail(
+            "--converge posts thread replies and resolutions only: no summary or other PR "
+            "comment (l9-pr-remediation 6.2.0, converge-laws law 14)"
+        )
+    # No summary unless an operator asks for one explicitly.
+    no_summary = args.no_summary or not (args.with_summary or args.summary_only)
 
     rest = _rest_only()
     _log(f"transport: {'REST (ccr routes)' if rest else 'GraphQL (batched)'}")
@@ -856,7 +873,7 @@ def main(argv: list[str] | None = None) -> int:
         _outgoing_texts(
             prs,
             summary_only=args.summary_only,
-            no_summary=args.no_summary,
+            no_summary=no_summary,
             cycle=cycle,
             commit=commit,
             verify=verify,
@@ -906,7 +923,7 @@ def main(argv: list[str] | None = None) -> int:
                     resolved += len(chunk)
             _read_back(args.repo, number, live_head, pr)
 
-        if not args.no_summary:
+        if not no_summary:
             _log(f"PR #{number}: posting batch summary")
             resolved_for_summary: int | None = None if args.summary_only else len(threads)
             _post_summary(

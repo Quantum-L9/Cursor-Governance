@@ -142,6 +142,16 @@ def test_posts_when_the_one_push_landed(
     ledger = _ledger(tmp_path, pushed["sha"])
     assert _run(ledger, pushed["path"], "--push-receipt", str(receipt)) == 0
     assert _wrote(live["calls"])
+    # 6.2.0: thread replies are the only output; no summary comment by default.
+    assert not any("/issues/" in " ".join(argv) for argv in live["calls"])
+
+
+def test_an_operator_summary_names_the_receipt_commit(
+    tmp_path: Path, pushed: dict[str, Any], live: dict[str, Any]
+) -> None:
+    receipt = _receipt(tmp_path, pushed["sha"], ["f1"])
+    ledger = _ledger(tmp_path, pushed["sha"])
+    assert _run(ledger, pushed["path"], "--push-receipt", str(receipt), "--with-summary") == 0
     summaries = [
         body
         for argv, body in zip(live["calls"], live["bodies"], strict=True)
