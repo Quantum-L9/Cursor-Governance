@@ -1590,6 +1590,9 @@ class CtoMode(ProjectionMode):
         protocol = doc.get("operating_protocol") or {}
         check_operator_reporting(protocol.get("operator_reporting"))
         check_decisions(protocol.get("decisions"))
+        reporting = protocol.get("reporting_cto_system_prompt")
+        if not isinstance(reporting, str) or "at most five coding agents" not in reporting:
+            raise ContractError("REPORTING_POOL_PIN: at most five coding agents")
         return doc
 
     def evaluate(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:

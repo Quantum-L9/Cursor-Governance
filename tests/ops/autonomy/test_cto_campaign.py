@@ -1394,6 +1394,7 @@ def test_tick_tree_prints_session_census(ws: Path, monkeypatch: pytest.MonkeyPat
     sessions = [line for line in result["sweep_lines"] if line.startswith("SESSION ")]
     assert any("session_cto" in line for line in sessions)
     assert any("session_child" in line for line in sessions)
+    assert any(line.startswith("CAPACITY session_cto ") for line in result["sweep_lines"])
 
 
 def test_ledger_missing_pointer_is_missing_not_empty(

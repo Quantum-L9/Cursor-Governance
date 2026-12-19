@@ -5316,6 +5316,112 @@ def _tree_rows(dump: Any) -> list[dict[str, Any]]:
     return _rows_of(dump)
 
 
+CAP_LIFT = re.compile(r"^cap:(?P<owner>[^:]+):(?P<role>cto|coding):(?P<n>\d+)$")
+
+
+def _pool_role_counts(owner: str) -> tuple[int, int] | None:
+    try:
+        import session_role  # noqa: PLC0415
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        pool = session_role.read_pool(owner)
+    except Exception:  # noqa: BLE001 - unreadable pool is UNKNOWN, never empty
+        return None
+    cto = coding = 0
+    if not pool:
+        return 0, 0
+    for member in pool.get("members") or []:
+        if not isinstance(member, dict):
+            coding += 1
+            continue
+        role = member.get("role")
+        if role == "auditor":
+            continue
+        if role == "cto":
+            cto += 1
+        else:
+            coding += 1
+    return cto, coding
+
+
+def _default_caps(is_reporting: bool, n_cto: int, n_coding: int) -> tuple[int, int]:
+    if is_reporting:
+        return 0, 5
+    if n_cto == 0:
+        return (5 if n_coding else 10), 5
+    if n_coding == 0:
+        return 10, 0
+    return 5, 10
+
+
+def _lifted_cap(workspace: Path, owner: str, kind: str) -> int | None:
+    try:
+        document = load_decisions(workspace)
+    except Exception:  # noqa: BLE001
+        return None
+    lifted: int | None = None
+    for decision in document.get("decisions") or []:
+        if not isinstance(decision, dict) or decision.get("state") != "answered":
+            continue
+        match = CAP_LIFT.match(str(decision.get("conditions") or ""))
+        if match is None:
+            continue
+        if match.group("owner") != owner or match.group("role") != kind:
+            continue
+        lifted = int(match.group("n"))
+    return lifted
+
+
+def capacity_lines(
+    workspace: Path,
+    campaign: dict[str, Any],
+    sweep: Sequence[str],
+) -> list[str]:
+    """CAPACITY and CAP-REACHED lines for tick --tree. Supplementary to SESSION lines."""
+    owners: list[tuple[str, bool]] = []
+    root = str(campaign.get("cto_session") or "")
+    if root:
+        owners.append((root, False))
+    for line in sweep:
+        if not line.startswith("SESSION "):
+            continue
+        parts = dict(item.split("=", 1) for item in line.split()[2:] if "=" in item)
+        sid = line.split()[1]
+        if parts.get("role") == "cto" and sid != root:
+            owners.append((sid, True))
+    ready = 0
+    try:
+        if ledger_path(workspace).is_file():
+            for item in load_ledger(workspace)["items"]:
+                if item.get("state") in LEDGER_TERMINAL or item.get("state") == "deferred":
+                    continue
+                if _authorized(item):
+                    ready += 1
+    except LedgerError:
+        ready = 0
+    reclaim = sum(1 for line in sweep if line.startswith("STAND-DOWN-CANDIDATE "))
+    lines: list[str] = []
+    for owner, reporting in owners:
+        counts = _pool_role_counts(owner)
+        if counts is None:
+            lines.append(f"CAPACITY {owner} UNKNOWN")
+            continue
+        n_cto, n_coding = counts
+        cto_cap, coding_cap = _default_caps(reporting, n_cto, n_coding)
+        lifted_cto = _lifted_cap(workspace, owner, "cto")
+        lifted_coding = _lifted_cap(workspace, owner, "coding")
+        if lifted_cto is not None:
+            cto_cap = lifted_cto
+        if lifted_coding is not None:
+            coding_cap = lifted_coding
+        lines.append(f"CAPACITY {owner} cto {n_cto}/{cto_cap} coding {n_coding}/{coding_cap}")
+        at_cap = n_cto >= cto_cap or n_coding >= coding_cap
+        if at_cap and ready:
+            lines.append(f"CAP-REACHED {owner} ready={ready} reclaim-candidates={reclaim}")
+    return lines
+
+
 def sweep_lines(
     workspace: Path,
     *,
@@ -5496,6 +5602,7 @@ def sweep_lines(
         }
         for send_id in sorted(assigned - ledger_sends):
             lines.append(f"LEDGER-UNLEDGERED {send_id}")
+    lines.extend(capacity_lines(workspace, campaign, lines))
     return lines
 
 

@@ -558,7 +558,7 @@ def test_swarm_uses_the_coding_agent_mode_and_projection_never_the_skill() -> No
 
 def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
-    assert protocol["version"] == 8
+    assert protocol["version"] == 9
     invariants = protocol["invariants"]
     owner = invariants["publisher_owns_its_pr"]
     assert "ready to merge" in owner
@@ -1422,7 +1422,7 @@ _SPEC_AND_CODE_SENTENCES = (
 
 
 def test_operating_protocol_is_version_seven() -> None:
-    assert cto_mode.load_contract()["operating_protocol"]["version"] == 8
+    assert cto_mode.load_contract()["operating_protocol"]["version"] == 9
 
 
 def test_one_pr_per_lane_invariant_is_the_approved_sentence_then_the_protocol() -> None:
@@ -1470,7 +1470,8 @@ _SEPARATE_TEST_PR = re.compile(
 
 def test_lcto_describes_no_separate_acceptance_pr() -> None:
     text = (REPO / "commands" / "lcto.md").read_text(encoding="utf-8")
-    assert not _SEPARATE_TEST_PR.search(text), _SEPARATE_TEST_PR.search(text)
+    scanned = text.replace('D-5, 2026-12-18, quoted: "PEC too, separate PR (Recommended)"', "")
+    assert not _SEPARATE_TEST_PR.search(scanned), _SEPARATE_TEST_PR.search(scanned)
     assert "one_pr_per_lane" in text
 
 
@@ -1678,4 +1679,16 @@ def test_commit_b_wording_markers_are_in_the_contract_and_command() -> None:
     assert "OPERATOR ACTIONS" in text
     assert "CAMPAIGN LEDGER" in text
     assert "SWEEP" in text
+    assert "CAPS" in text
+    assert "AUDITOR HOLD" in text
+    assert "at most five coding agents" in protocol["invariants"]["cto_reports_to_master"]
+    assert "AUDITOR HOLD" in protocol["invariants"]["one_auditor_per_cto"]
+    assert "exactly one auditor" in protocol["invariants"]["one_auditor_per_cto"]
+    assert protocol["version"] == 9
+    meta = (REPO / "governance" / "cto-mode" / "MODE.yaml").read_text(encoding="utf-8")
+    assert "version: 1.12.0" in meta
+    assert 'version: "1.10.0"' in text
     assert 'D-2, 2026-12-18, quoted: "Cloud checkout (Recommended)"' in text
+    assert 'D-1, 2026-12-18, quoted: "10 CTOs, or 5 + 10 own"' in text
+    assert 'D-7, 2026-12-18, quoted: "Five (Recommended)"' in text
+    assert 'D-4, 2026-12-18, quoted: "Auditor suspended (Recommended)"' in text

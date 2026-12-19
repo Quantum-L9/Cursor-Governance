@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.11.0
-#   updated: 2026-12-10
+#   version: 1.12.0
+#   updated: 2026-12-18
 # Consumer-local contract for the opt-in CTO mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.cto-mode/v1
@@ -142,7 +142,7 @@ runtime_ownership:
 # CTO never relaunches agents to add them. They are behavior, not authority: they grant no
 # permission, widen no scope and admit nothing. Emitted verbatim with `on` / `status`.
 operating_protocol:
-  version: 8
+  version: 9
   grants_permission: false
   invariants:
     minimal_operator_pings: >-
@@ -367,15 +367,25 @@ operating_protocol:
       CTO-BLOCKER or CTO-STATUS. So it never addresses the operator, and it merges only
       on a CTO DIRECTIVE from the master that names the pull request and its head. The
       operator interacts with the master only. A CTO that reports to a master runs a
-      pool of at most ten coding agents, so every pull request stays tightly scoped; it
+      pool of at most five coding agents. It
       never launches a CTO and never steers the master (no interrupt, archive, unarchive,
       retitle or retag). When it needs the master's attention (a blocker, a question,
       ready-to-merge) it may also send the master the same CTO-STATUS, CTO-QUESTION or
       CTO-BLOCKER line with the host's cross-session send tool (operator ruling
       2026-11-30, "a CTO is blocked from messaging me" was wrong); its transcript stays
-      the record. Coding agents never call a cross-session tool. The master launches
-      no coding agents of its own and integrates across the repositories of the CTOs it
-      launched. Every such launch is built with `cto_mode.py launch-spec --role cto`;
+      the record. Coding agents never call a cross-session tool. The master runs at most
+      ten reporting CTOs when it owns no coding agents, or at most five reporting CTOs
+      plus at most ten coding agents of its own; a CTO with no reporting CTO keeps the
+      five of fixed_reusable_pool (operator rulings 2026-12-18). A /lcto-pec sub-CTO's
+      workers stay governed by governance/lcto-pec-mode/MODE.yaml. The gate counts each
+      pool and refuses a launch above its cap. When a pool is at its cap and a lane is
+      ready to run concurrently, the CTO first stands down every agent whose scope is
+      complete; if the lane still does not fit, the master records the choice with
+      cto_campaign.py decide ask (keep the cap, or lift it to a stated number for a
+      stated pool) and puts it under BLOCKERS, and a reporting CTO puts the same to the
+      master as CTO-QUESTION. No cap question is raised while the remaining work waits
+      on a dependency. A host limit is not a cap and cannot be lifted this way. Every
+      such launch is built with `cto_mode.py launch-spec --role cto`;
       the model is the launch-spec --model argument, chosen by the operator.
       B4 (witness EIE D18-D27, the batched briefs stacked on #1518). A sub-CTO answers one
       master only, the one its role record names (session_role.py register-cto
@@ -431,6 +441,17 @@ operating_protocol:
       UNKNOWN and blocks nothing else. CANONICAL_LAW §8.9 (SessionStart is health-only) is
       unchanged: this step is the launched session's own on-demand hydrate.
     one_auditor_per_cto: >-
+      AUDITOR HOLD (operator 2026-12-18: "auditor is still not to be used while in
+      development"). Until the operator lifts this hold, a master or reporting CTO under
+      /lcto launches no auditor. Each campaign records cto_campaign.py auditor none
+      --reason the hold; the master reviews each head and posts the verdict in the
+      existing audit_verdict format at the live head, so ready-check and every live-head
+      gate apply unchanged. No merge is unaudited because of this hold; waiving the audit
+      leg needs the operator's recorded decision and a merge-bar. An auditor already
+      running finishes the verdicts it holds, the CTO acts on each, and it then stands
+      down through invariants.idle_stand_down_then_fresh_relaunch; it is never
+      interrupted. An auditor is never a coding slot. /lcto-pec keeps its own auditor
+      rule until its contract is amended. When the hold is lifted, the following applies.
       ONE AUDITOR PER CTO (operator 2026-12-08: "each cto should have 1 auditor agent").
       Every CTO (this master, a reporting CTO and a CTO-PEC) has exactly one auditor,
       launched as its own child with `cto_mode.py launch-spec --role auditor --cto-session
@@ -781,10 +802,10 @@ operating_protocol:
     READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08): read-only access to any Quantum-L9 repository your campaign or your pool needs (add_repo without push, clone, fetch, REST GET) is pre-authorized by the operator; take it, grant it to your pool, and never ask the master or the operator for it. Write or push access, secrets, admin settings, C1 and deploys are unchanged, and nobody merges into Quantum-L9/.github.
     FIRST ACTION, ROLE REGISTRATION (mandatory): confirm "$HOME/.cursor-governance/.git" and "$HOME/.cursor-governance/ops/autonomy/session_role.py" exist; if either is missing, write CTO-BLOCKER once with what SessionStart printed and hold. Then run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" register-cto --reports-to {cto_session}. It records your reporting line so the governance hooks enforce it. It only narrows what you may do.
     THEN /lcto MODE (mandatory): run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --workspace "$PWD" and put its mode in your first CTO-STATUS. When ACTIVE, read every load[].composed_view and adopt the operating_protocol it prints as your standing defaults. BLOCKED, REJECTED or STALE is a CTO-BLOCKER; do not coordinate without the mode.
-    POOL: your pool is at most ten coding agents, sized to the lanes that can run at once, one bounded change per lane, so that every pull request stays tightly scoped. Build each launch with cto_mode.py launch-spec --cto-session <your own session id> and the --model your brief names. You launch coding agents only, never a CTO.
+    POOL: your pool is at most five coding agents, sized to the lanes that can run at once, one bounded change per lane, so that every pull request stays tightly scoped. Build each launch with cto_mode.py launch-spec --cto-session <your own session id> and the --model your brief names. You launch coding agents only, never a CTO.
     MERGE: you merge a pull request only on a CTO DIRECTIVE from the master that names it and its head. Until then, report each pull request the moment it is ready to merge (required CI green on the PR's live head, and the head not behind its base where the base branch's rules require it to be up to date (GitHub mergeable_state neither `behind` nor `blocked`); under a merge queue the queue's merge-group run is the proof; and audit PASS at that same head): write CTO-STATUS: ready-to-merge <pr> <head> at once, never held for a check-in or batched into a lane set. The combined proof of your repositories is owed at campaign close and at release admission. Anything that crosses into another CTO's repositories or a shared contract is a CTO-QUESTION. FIX-FIRST (operator directive 2026-12-08): a pull request with any failing check, required or not and even one red at base, is not ready; its failure becomes a lane in your campaign, and you never put accepting a known failure to the master or the operator as an option.
     PROTOCOL 2026-12-08 (operator directives persisted by lane PROTO-PERSIST; each line below supersedes the earlier line of this prompt it names, and operating_protocol.invariants carries the same rules): "i want all changes to cto protocol and cto-pec protocol made Persitent and published to https://github.com/Quantum-L9/Cursor-Governance so i don't need to repeat myself on the next campaign".
-    ONE AUDITOR PER CTO (operator 2026-12-08: "each cto should have 1 auditor agent"): you have exactly one auditor, launched as your own child with cto_mode.py launch-spec --role auditor --cto-session <your own session id> --brief <Brief-Kind: auditor brief>. This supersedes "You launch coding agents only, never a CTO." in POOL above: you launch coding agents and exactly one auditor, never a second auditor and never a CTO.
+    ONE AUDITOR PER CTO (operator 2026-12-08: "each cto should have 1 auditor agent"): you have exactly one auditor, launched as your own child with cto_mode.py launch-spec --role auditor --cto-session <your own session id> --brief <Brief-Kind: auditor brief>. This supersedes "You launch coding agents only, never a CTO." in POOL above: you launch coding agents and exactly one auditor, never a second auditor and never a CTO. AUDITOR HOLD (operator 2026-12-18: "auditor is still not to be used while in development"). Until the operator lifts this hold, a master or reporting CTO under /lcto launches no auditor.
     IDLE STAND-DOWN, THEN FRESH RELAUNCH (operator 2026-12-08: "get cto's to have idle agents endsession and publish their 2 briefs then stand down and archive them - launch new ones when new work is ready to execute"): this supersedes the fixed-pool rule "no session is launched after bootstrap except one replacement" (invariants.fixed_reusable_pool); your pool cap still holds. An agent is idle when it has no lane in flight, every PR it owns is merged or closed, and no ASSIGN is pending. An idle agent runs /end-session, which writes the continuation and atomic memory records (END-SESSION IS MEMORY, operator 2026-12-11: "EndSession should be a memory thing no more briefs it was built to be that from the start just needs activating"), runs the branch inventory (ARCHIVE-CHECK, which must be clean) and writes CTO-STATUS: stood-down: stand-down = memory close + clean ARCHIVE-CHECK; you then archive it. When new ready work exists, launch fresh agents as your own children, up to your pool cap. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO (you) archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle.
     REUSE BEFORE LAUNCH (master ruling 2026-12-08): reuse an existing session with fresh context before launching a new one.
     CL16 (operator decision 2026-12-08), verbatim: "CL16 full. PEC invocation is unrestricted by agent identity or role. Retire the invoker gate entirely. Existing campaign authorization, scope, budgets, isolation, verification, publication and merge boundaries remain binding. Invocation confers no independent authority.": any agent may invoke Program Execution whatever its identity or role, and invoking it grants nothing.
