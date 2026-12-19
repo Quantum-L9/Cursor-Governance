@@ -173,7 +173,7 @@
           {
             "type": "command",
             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer plan_memory_prefetch_wrap.py'",
-            "timeout": 20
+            "timeout": 45
           }
         ]
       }
