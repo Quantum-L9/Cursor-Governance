@@ -19,9 +19,12 @@ The revision must be ``STRUCTURE_VALID`` under ``strategic_plan.check_graph`` (a
 candidate is refused there). Every public entry point -- ``build_handoff`` and ``handoff`` (the
 CLI) -- always refuses today: a handoff may only be cut from an admitted revision, and no
 admission can be verified while the first Plan revision and the Strategic Authority grant are
-Founder-reserved slots left empty (MC-A359 (b)). Each names every reason and writes nothing; an
-unreadable input (including JSON nested too deeply to decode) is an ``UNREADABLE`` reason inside
-the same REFUSED envelope.
+Founder-reserved slots left empty (MC-A359 (b)). Each names every reason and writes nothing:
+the revision, acceptance-criteria and authority-ceiling checks are judged independently, and the
+node is looked up only in a ``STRUCTURE_VALID`` revision (an invalid one has no trusted node set).
+An unreadable input (including JSON nested too deeply to decode) is an ``UNREADABLE`` reason, and
+an unreadable bound projection a ``PROJECTION_UNRESOLVED`` reason, inside the same REFUSED
+envelope.
 
 Usage: strategic_handoff.py handoff --revision R.json --node REF \
            --acceptance-criteria AC.json --authority-ceiling TEXT
@@ -55,14 +58,12 @@ class HandoffRefused(Exception):
         self.reasons = list(reasons)
 
 
-def _acceptance(value: Any) -> list[str]:
-    if (
-        not isinstance(value, list)
-        or not value
-        or not all(isinstance(item, str) and item.strip() for item in value)
-    ):
-        raise HandoffRefused("ACCEPTANCE_CRITERIA_MISSING: a non-empty list of non-empty strings")
-    return list(value)
+def _acceptance_valid(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(item, str) and item.strip() for item in value)
+    )
 
 
 def _assemble_handoff(
@@ -77,18 +78,26 @@ def _assemble_handoff(
     """The bounded handoff for *node_ref*, without the admission check. Never writes.
 
     Private: it does not verify that *revision* is admitted. Use ``build_handoff``.
+    Raises one HandoffRefused naming every structural reason found; the node is looked up only
+    when the revision is ``STRUCTURE_VALID``.
     """
     graph = graph or strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
     candidate = candidate or strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
     verdict = strategic_plan.check_graph(revision, graph, candidate)
-    if verdict["status"] != "STRUCTURE_VALID":
-        raise HandoffRefused("REVISION_INVALID: " + "; ".join(verdict["findings"]))
-    criteria = _acceptance(acceptance_criteria)
+    revision_valid = verdict["status"] == "STRUCTURE_VALID"
+    reasons: list[str] = []
+    if not revision_valid:
+        reasons.append("REVISION_INVALID: " + "; ".join(verdict["findings"]))
+    if not _acceptance_valid(acceptance_criteria):
+        reasons.append("ACCEPTANCE_CRITERIA_MISSING: a non-empty list of non-empty strings")
     if not isinstance(authority_ceiling, str) or not authority_ceiling.strip():
-        raise HandoffRefused("AUTHORITY_CEILING_MISSING: the issuer must state it explicitly")
-    nodes = {node["ref"]: node for node in revision["nodes"]}
-    if node_ref not in nodes:
-        raise HandoffRefused(f"NODE_NOT_FOUND: {node_ref!r} is not a node of this revision")
+        reasons.append("AUTHORITY_CEILING_MISSING: the issuer must state it explicitly")
+    nodes = {node["ref"]: node for node in revision["nodes"]} if revision_valid else {}
+    if revision_valid and node_ref not in nodes:
+        reasons.append(f"NODE_NOT_FOUND: {node_ref!r} is not a node of this revision")
+    if reasons:
+        raise HandoffRefused(*reasons)
+    criteria = list(acceptance_criteria)
     node = nodes[node_ref]
     context = []
     for rel in revision["relations"]:
@@ -143,8 +152,9 @@ def build_handoff(
     """The bounded handoff for *node_ref* from an admitted revision. Never writes.
 
     Always raises HandoffRefused today: no revision admission can be verified, so
-    REVISION_ADMISSION_UNVERIFIABLE is the first reason, followed by any structural reason the
-    inputs would also be refused for.
+    REVISION_ADMISSION_UNVERIFIABLE is the first reason, followed by every structural reason
+    the inputs would also be refused for, or PROJECTION_UNRESOLVED when the bound projection
+    cannot be read. No other exception escapes for a projection fault.
     """
     reasons = [REVISION_ADMISSION_UNVERIFIABLE]
     try:
@@ -158,6 +168,8 @@ def build_handoff(
         )
     except HandoffRefused as exc:
         reasons.extend(exc.reasons)
+    except strategic_plan.ProjectionUnreadable as exc:
+        reasons.append(f"PROJECTION_UNRESOLVED: {exc}")
     raise HandoffRefused(*reasons)
 
 
@@ -180,8 +192,6 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, RecursionError) as exc:
         # RecursionError: JSON nested too deeply to decode is unreadable, not a crash.
         reasons.append(f"UNREADABLE: {exc.__class__.__name__}")
-    except strategic_plan.ProjectionUnreadable as exc:
-        reasons.append(f"PROJECTION_UNRESOLVED: {exc}")
     print(json.dumps({"status": "REFUSED", "reasons": reasons}, indent=2, sort_keys=True))
     return 1
 

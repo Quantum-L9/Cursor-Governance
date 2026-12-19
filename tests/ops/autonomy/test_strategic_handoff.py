@@ -216,3 +216,37 @@ def test_cli_always_refuses_today_and_names_admission(
     assert reasons[0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
     assert reasons[1].startswith("ACCEPTANCE_CRITERIA_MISSING")
     assert len(reasons) == 2
+
+
+def test_every_structural_reason_is_named_together() -> None:
+    with pytest.raises(strategic_handoff.HandoffRefused) as refused:
+        strategic_handoff.build_handoff(None, "n:commit", {"a": 1}, "  ")
+    reasons = refused.value.reasons
+    assert reasons[0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
+    assert [r.split(":", 1)[0] for r in reasons[1:]] == [
+        "REVISION_INVALID",
+        "ACCEPTANCE_CRITERIA_MISSING",
+        "AUTHORITY_CEILING_MISSING",
+    ]
+    with pytest.raises(strategic_handoff.HandoffRefused) as refused:
+        build(node_ref="n:missing", acceptance_criteria=[], authority_ceiling=None)
+    assert [r.split(":", 1)[0] for r in refused.value.reasons] == [
+        "ACCEPTANCE_CRITERIA_MISSING",
+        "AUTHORITY_CEILING_MISSING",
+        "NODE_NOT_FOUND",
+    ]
+
+
+def test_build_handoff_converts_an_unreadable_projection_into_a_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unreadable(_path: Any) -> Any:
+        raise strategic_handoff.strategic_plan.ProjectionUnreadable("projection gone")
+
+    monkeypatch.setattr(strategic_handoff.strategic_plan, "load_schema", unreadable)
+    with pytest.raises(strategic_handoff.HandoffRefused) as refused:
+        strategic_handoff.build_handoff(revision(), "n:commit", CRITERIA, CEILING)
+    assert refused.value.reasons == [
+        strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE,
+        "PROJECTION_UNRESOLVED: projection gone",
+    ]
