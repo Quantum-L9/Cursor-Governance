@@ -1562,8 +1562,14 @@ def merge_precondition(repo: str, pr: str, head: str) -> dict[str, Any] | None:
     )
     if mode == "report" and not result.met:
         # SSM-FRICTION 3: one line per PR in report mode, not one per finding plus a footer.
+        # The line keeps each finding's detail (what to do, e.g. "re-post the PASS at the
+        # live head") and the "merges as before" contract test_merge_policy pins.
         codes = ", ".join(f.code for f in result.findings) or "unmet"
-        line = f"precondition report: would refuse ({codes}); report mode, merging"
+        findings = "; ".join(f"{f.code}: {f.detail}" for f in result.findings) or "unmet"
+        line = (
+            f"precondition report: would refuse ({codes}); report mode, merging"
+            f" — {repo}#{pr}@{head}: {findings}; merges as before"
+        )
         if note:
             line = f"{line} ({note})"
         print(line, file=sys.stderr)

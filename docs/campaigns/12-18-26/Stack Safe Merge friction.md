@@ -38,7 +38,7 @@ The six capabilities landed in #2225. This follow-up aligns operator strings and
 
 - UNBOUND reason starts with `enforcement disabled: --run/--queue authorize the live head; pass --head-sha to bind`.
 - `--json` `direct_note` contains `not used: base is queue-protected`. Extra keys `merge_queue.base`, `direct_rest_argv`, and lowercase `effective_method` stay.
-- Report-mode unmet precondition prints one line: `precondition report: would refuse (VERDICT_MISSING); report mode, merging`.
+- Report-mode unmet precondition prints one line that starts `precondition report: would refuse (VERDICT_MISSING); report mode, merging` and keeps each finding's detail and `merges as before` (`— <repo>#<n>@<sha>: <CODE>: <detail>; merges as before`), as `tests/ops/autonomy/test_merge_policy.py` pins.
 - Admit-time outcomes dual-emit `earlier_queue_removal` and campaign alias `previous_eject`. Watcher requeue failure still uses `previous_eject` for the failed re-admit payload.
 - NOTE lines use `NOTE #<n> was removed from the queue at <t> by <actor>:`.
 - `--requeue N` stays an integer: it unblocks a same-head `conflict`/`check_failed` removal and retries watcher `no_visible_cause` ejections.

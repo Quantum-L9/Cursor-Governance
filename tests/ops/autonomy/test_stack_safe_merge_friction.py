@@ -436,7 +436,10 @@ def test_report_mode_precondition_prints_one_line(
     monkeypatch.setattr(ssm.merge_policy, "GhMergeFacts", lambda: None)
     assert ssm.merge_precondition(REPO, "7", A) is None
     lines = [line for line in capsys.readouterr().err.splitlines() if line]
-    assert lines == ["precondition report: would refuse (VERDICT_MISSING); report mode, merging"]
+    assert lines == [
+        "precondition report: would refuse (VERDICT_MISSING); report mode, merging"
+        f" — {REPO}#7@{A}: VERDICT_MISSING: no verdict; merges as before"
+    ]
 
 
 def test_run_without_head_under_disabled_switch_is_unbound_and_never_merges(
