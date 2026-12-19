@@ -36,17 +36,14 @@ SURFACE = ROOT / "ops" / "autonomy" / "surface_profile.yaml"
 REMEDIATOR_PUBLISH = ROOT / "skills" / "l9-pr-remediation" / "references" / "converge-laws.md"
 
 
-# CI-TEST-SCOPE (2026-12-18, Founder direction; supersedes MB-12): a pull request into the
-# default branch has exactly one pytest run, Core's scoped "Analyze (central Core)", whose
-# fail-safe `make test` carries L9_CORE_TEST_SCOPE=full and runs the whole registry suite
-# (Core #651), so MB-12's narrower fail-safe is gone. The merge queue runs Core's whole
-# suite; a push follows a merge-queue run. Only a stacked pull request (base is not the
-# default branch), which Core's ruleset does not reach, runs the bounded selection here.
-BOUNDED_STEP = "pytest bounded selection (stacked pull request only)"
-BOUNDED_IF = (
-    "github.event_name != 'merge_group' && github.event_name == 'pull_request' "
-    "&& github.base_ref != github.event.repository.default_branch"
-)
+# CI-TEST-SCOPE (2026-12-18, Founder direction): Core's scoped "Analyze (central Core)" runs
+# the tests a default-branch pull request can affect, and its fail-safe `make test` carries
+# L9_CORE_TEST_SCOPE=full and runs the whole registry suite (Core #651). Audit F-2221-3: the
+# merge queue does not run the whole suite until l9-ci-core#690 is pinned, so every pull
+# request, whatever its base, still runs the bounded selection here until the merge queue is
+# credited (tests/ops/scripts/test_pr_ci_test_coverage.py). Push and merge_group run none.
+BOUNDED_STEP = "pytest bounded selection (pull request)"
+BOUNDED_IF = "github.event_name == 'pull_request'"
 FULL_IF = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
 TOPOLOGY_STEP = "Test topology contract (pull_request, merge_group and push)"
 PR_IF = (
@@ -66,13 +63,11 @@ def _test_suite_steps() -> dict[str, dict]:
 
 def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     """Issue #1162: Core's required expense judge reads every pull_request,
-    merge_group and push step. Only a stacked pull request runs `make test-fast` here
-    (a literal, BOUNDED selection): Core's ruleset reaches only default-branch pull
-    requests (CI-TEST-SCOPE). Push, merge_group and a default-branch pull request run
-    no pytest here; Core runs the scoped selection on the pull request and the whole
-    suite in the merge queue. The runtime-selected registry suite runs here only on
-    schedule and workflow_dispatch, so the whole suite still runs nightly, and every
-    remaining pytest step runs with the bytecode cache off."""
+    merge_group and push step. Every pull request runs `make test-fast` here (a
+    literal, BOUNDED selection) until the merge queue is credited with the whole suite
+    (audit F-2221-3). Push and merge_group run no pytest here. The runtime-selected
+    registry suite runs here only on schedule and workflow_dispatch, so the whole suite
+    still runs nightly, and every remaining pytest step runs with the bytecode cache off."""
     import yaml
 
     text = WORKFLOW.read_text(encoding="utf-8")
@@ -96,9 +91,14 @@ def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     assert topology["if"] == PR_IF
     assert topology["run"].strip() == "python3 ops/scripts/validate_python_contract.py"
     install = str(steps["Install test tools"]["if"])
-    for event, base in (("pull_request", "main"), ("push", ""), ("merge_group", "")):
+    for event, base in (("push", ""), ("merge_group", "")):
         assert not _evaluate(install, _context(event, base)), (event, base)
-    for event, base in (("schedule", ""), ("workflow_dispatch", ""), ("pull_request", "x")):
+    for event, base in (
+        ("schedule", ""),
+        ("workflow_dispatch", ""),
+        ("pull_request", "x"),
+        ("pull_request", "main"),
+    ):
         assert _evaluate(install, _context(event, base)), (event, base)
     for name, step in steps.items():
         run = str(step.get("run", ""))
@@ -443,23 +443,22 @@ def test_test_suite_runs_test_fast_on_a_pull_request_into_a_non_default_base() -
         assert _bounded_step_runs("pull_request", base), base
 
 
-def test_a_default_branch_pull_request_has_only_cores_pytest_run() -> None:
-    """CI-TEST-SCOPE (supersedes MB-12): one pytest run per pull request head.
+def test_every_pull_request_runs_test_fast_until_the_merge_queue_runs_the_whole_suite() -> None:
+    """Audit F-2221-3: no pull request merges without the bounded selection.
 
-    MB-12 duplicated test-fast here because Core's scope fail-safe ran a changed-file
-    `make test` (#2128: 1519 tests against test-fast's 15918). That fail-safe now carries
-    L9_CORE_TEST_SCOPE=full and runs the whole registry suite (Core #651), so the
-    duplicate goes. Push and merge_group run no pytest here either: the merge queue runs
-    Core's whole suite, and a push follows a merge-queue run.
+    CI-TEST-SCOPE removes the duplicate test-fast run on a default-branch pull request only
+    once the merge queue runs Core's whole suite (l9-ci-core#690, pinned). Until then every
+    pull request runs it here; push and merge_group run no pytest here.
     """
-    assert not _bounded_step_runs("pull_request", "main")
+    assert _bounded_step_runs("pull_request", "main")
     assert _bounded_step_runs("pull_request", "agent/lm-7/cg-codex-gemini")
     assert not _bounded_step_runs("push", "")
     assert not _bounded_step_runs("merge_group", "main")
     install = str(_test_suite_steps()["Install test tools"]["if"])
-    assert not _evaluate(install, _context("pull_request", "main"))
+    assert _evaluate(install, _context("pull_request", "main"))
     assert _evaluate(install, _context("pull_request", "lane/stacked-parent"))
     assert not _evaluate(install, _context("merge_group", "main"))
+    assert not _evaluate(install, _context("push", ""))
 
 
 def test_cores_whole_suite_fail_safe_is_honoured_on_a_pull_request() -> None:

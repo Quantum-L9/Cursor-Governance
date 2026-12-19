@@ -1100,6 +1100,24 @@ def test_the_merge_queue_is_not_credited() -> None:
     assert not {n for n in names if n.startswith("merge_queue")}, "no merge-queue credit"
 
 
+def test_pr_test_fast_stays_until_the_merge_queue_is_credited() -> None:
+    # F-2221-3: while the merge queue is not credited (see the test above), the merge queue
+    # proves no whole-suite run, so Test Suite must keep `make test-fast` on a pull request
+    # into the default branch. Drop it only in the change that credits the merge queue.
+    contract = core_contract.load(REPO)
+    if any("phase" in str(key) for key in (contract.get("entrypoint") or {})):
+        return  # the merge-queue proof is being re-derived; the test above fails meanwhile
+    document = yaml.safe_load((REPO / LINT_TEST_WORKFLOW).read_text(encoding="utf-8"))
+    steps = document["jobs"]["test"]["steps"]
+    bounded = [s for s in steps if "test-fast" in str(s.get("run", "")) and "make" in str(s["run"])]
+    assert len(bounded) == 1, "exactly one bounded-selection step in Test Suite"
+    condition = str(bounded[0].get("if", ""))
+    assert condition == "github.event_name == 'pull_request'", (
+        f"Test Suite must run `make test-fast` on every pull request until the merge queue "
+        f"runs the whole suite (l9-ci-core#690 pinned); found if: {condition!r}"
+    )
+
+
 def test_nightly_proof_fails_closed_without_the_scheduled_registry_step(tmp_path: Path) -> None:
     workflow = tmp_path / LINT_TEST_WORKFLOW
     workflow.parent.mkdir(parents=True)

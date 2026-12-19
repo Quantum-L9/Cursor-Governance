@@ -177,12 +177,13 @@ jobs:
       # changed paths … Full suite with coverage: only in the merge queue and
       # nightly"; lane spec l9-ci-core docs/campaigns/cg-drain-12-16/lanes/
       # CI-TEST-SCOPE.md). Supersedes MB-12 and CI-DEDUP-CG's pull_request half.
-      # A pull request into the default branch has one pytest run, Core's:
-      # "Analyze (central Core)" runs the tests the change can affect
-      # (PR-TEST-SCOPE), and its scope fail-safe runs `make test` with
-      # L9_CORE_TEST_SCOPE=full, which ops/scripts/run_pytest_suites.sh answers
-      # with the whole registry suite (l9-ci-core #651), so MB-12's narrower
-      # fail-safe no longer exists. merge_group pytest is Core's alone, as before
+      # On a pull request into the default branch, "Analyze (central Core)" runs
+      # the tests the change can affect (PR-TEST-SCOPE), and its scope fail-safe
+      # runs `make test` with L9_CORE_TEST_SCOPE=full, which
+      # ops/scripts/run_pytest_suites.sh answers with the whole registry suite
+      # (l9-ci-core #651). Audit F-2221-3: until the merge queue runs the whole
+      # suite, this job also runs the bounded selection on every pull request
+      # (below), so no merge loses test-fast. merge_group pytest is Core's alone, as before
       # (CI-DEDUP-CG); it becomes the whole suite once l9-ci-core#690 is pinned.
       # A push to main follows the merge queue's Core run, so push runs no
       # pytest here, and the nightly full suite below is the completeness
@@ -197,13 +198,10 @@ jobs:
         run: python3 ops/scripts/validate_python_contract.py
       - name: Install test tools
         # Only where this job runs pytest: the nightly and on-demand full suite,
-        # and a stacked pull request (the bounded-selection step below). base_ref
-        # is pull_request context, so merge_group is skipped explicitly.
+        # and every pull request (the bounded-selection step below).
         if: >-
-          github.event_name != 'merge_group'
-          && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-          || (github.event_name == 'pull_request'
-          && github.base_ref != github.event.repository.default_branch))
+          github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+          || github.event_name == 'pull_request'
         run: |
           set -euo pipefail
           # [tool.uv] package = false — this repo is not an installable package, so
@@ -226,21 +224,19 @@ jobs:
           # unrelated parallel tests failed together. In CI the wrapper keeps the
           # actions/setup-python interpreter (no --managed-python).
           bash ops/scripts/ensure_gov_python.sh "$PWD"
-      # A stacked pull request (base is not the default branch) gets no "Analyze
-      # (central Core)": the organization ruleset that requires Core's workflow
-      # targets only the default branch (ruleset 21895545, ~DEFAULT_BRANCH; #2207
-      # and #2208's heads before their base change had no org-ci run). Ruling A+C
-      # condition 3 still holds there: only there does this job run the bounded
-      # selection, so every pull request head has exactly one pytest run. Once
-      # GitHub retargets it to the default branch, Core's run takes over.
+      # Every pull request runs the bounded selection here (audit F-2221-3):
       # `make test-fast` -> Repo.mk repo-test-fast, a literal list that Core's
-      # expense judge proves BOUNDED (issue #1162). A step-level if only: the
-      # required job itself always runs and concludes. merge_group is skipped
-      # explicitly because base_ref is pull_request context.
-      - name: pytest bounded selection (stacked pull request only)
-        if: >-
-          github.event_name != 'merge_group' && github.event_name == 'pull_request'
-          && github.base_ref != github.event.repository.default_branch
+      # expense judge proves BOUNDED (issue #1162). A stacked pull request gets
+      # no "Analyze (central Core)" at all (ruleset 21895545 targets only the
+      # default branch), and on a default-branch pull request Core's merge-queue
+      # run is still scoped until l9-ci-core#690 is pinned, so dropping test-fast
+      # there would let a change merge without it. Remove the default-branch half
+      # in the change that credits the merge queue:
+      # tests/ops/scripts/test_pr_ci_test_coverage.py
+      # test_pr_test_fast_stays_until_the_merge_queue_is_credited holds it until then.
+      # A step-level if only: the required job itself always runs and concludes.
+      - name: pytest bounded selection (pull request)
+        if: github.event_name == 'pull_request'
         env:
           TESTING: "true"
           # CI-TEST-SCOPE (2026-12-18): no bytecode cache for any test run. A
