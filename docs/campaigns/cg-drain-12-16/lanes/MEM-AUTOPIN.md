@@ -34,6 +34,10 @@ fixture defects in the engine's bump.
   fields but left every derived `release_evidence` field at 3.4.8:
   - `artifact`, `sdist`, `sdist_sha256`
   - `memory_tag_object_sha`, `publish_run`, `build`
+
+  That engine head predates `l9-ci-core` #668 (merged 2026-12-17 02:27Z), which
+  derives these fields from the release; `.l9/bindings.yaml` declares them under
+  `evidence`. Only the canonical-epoch file below still needs a companion edit.
 - **Analyze (central Core)** (run 49935214234): `make test` failed three tests:
   - `test_canonical_epoch.py::test_epoch_matches_the_binding_manifest`, because
     `ops/config/memory-canonical-epoch.json` is not a binding field;

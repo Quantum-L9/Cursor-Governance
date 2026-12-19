@@ -81,7 +81,10 @@ that one binding, on this ruling.
 edits. The 3.4.10 bump (#2174) was not. At the engine's head `3ed56061`, every
 derived `release_evidence` field was still at 3.4.8: `artifact`, `sdist`,
 `sdist_sha256`, `memory_tag_object_sha`, `publish_run` and `build`. So was
-`ops/config/memory-canonical-epoch.json`. #2182 fixed them by hand. Until the
-engine derives that evidence and the epoch file follows the binding, the
-proof refuses such a bump. That refusal is the correct outcome, not a reason
-to weaken the proof.
+`ops/config/memory-canonical-epoch.json`. #2182 fixed them by hand. That bump
+predates the derivation: `l9-ci-core` #668 (merged 2026-12-17 02:27Z) now
+derives every one of those `release_evidence` fields from the release, and
+`.l9/bindings.yaml` declares them under `evidence`. What remains is the epoch
+file, which is not a binding field. Until it follows the binding, the proof
+refuses such a bump. That refusal is the correct outcome, not a reason to
+weaken the proof.
