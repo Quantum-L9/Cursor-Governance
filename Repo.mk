@@ -209,6 +209,19 @@ L9_CONSUMER_SAFE_TARGETS += release
 # sits on the shrink-only ops/config/pr-test-coverage-baseline.json. Measured on
 # 4 workers: 5675 passed, 2 skipped, 110 subtests in 222s; coverage of `.` 71%.
 # ---------------------------------------------------------------------------
+# CI-TEST-SCOPE (2026-12-18, Founder direction; supersedes the comments above
+# and below that make every collected file a pull-request obligation, from G30
+# onward). Inserted here because Repo.mk is additive_only. REPO_TEST_FAST_PATHS
+# is the broad pull-request candidate set, and it stops growing:
+# tests/ops/scripts/test_pr_ci_test_coverage.py freezes it. On a pull request,
+# Core's "Analyze (central Core)" scopes `make test-fast` to the tests the
+# change can affect, and adds a selected file the list does not name
+# (PR-TEST-SCOPE, CCVC L3). Completeness is proven where the whole suite runs:
+# the nightly registry suite, which the coverage guards count. The merge queue
+# runs the whole suite only once l9-ci-core#690 is pinned, and is not counted
+# until Core can show it. A new test needs a registry suite in
+# ops/config/python-contract.json that collects it, never a line here.
+# ---------------------------------------------------------------------------
 REPO_TEST_FAST_PATHS := \
 	tests/ops/autonomy \
 	tests/ops/memory \

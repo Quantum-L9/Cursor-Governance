@@ -173,19 +173,35 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      # CI-DEDUP-CG (docs/ci/CI-DEDUP-CG.md): on merge_group the bounded selection
-      # (`make test-fast`) is owned by Core's required check "Analyze (central
-      # Core)" (l9-ci-core org-ci.yml, step "Run repository verification
-      # contract"). On pull_request it runs here as well (MB-12, below), because
-      # Core's scope fail-safe can run a narrower changed-file `make test` instead.
-      # This job keeps its required name and always runs and concludes (never
-      # skipped, never pending: #136); on pull_request and merge_group it also runs
-      # the fail-closed test-topology drift validator, which needs only the stdlib.
-      - name: Test topology contract (pull_request and merge_group)
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+      # CI-TEST-SCOPE (2026-12-18, Founder: "PR runs: only tests mapped to the
+      # changed paths … Full suite with coverage: only in the merge queue and
+      # nightly"; lane spec l9-ci-core docs/campaigns/cg-drain-12-16/lanes/
+      # CI-TEST-SCOPE.md). Supersedes MB-12 and CI-DEDUP-CG's pull_request half.
+      # On a pull request into the default branch, "Analyze (central Core)" runs
+      # the tests the change can affect (PR-TEST-SCOPE), and its scope fail-safe
+      # runs `make test` with L9_CORE_TEST_SCOPE=full, which
+      # ops/scripts/run_pytest_suites.sh answers with the whole registry suite
+      # (l9-ci-core #651). Audit F-2221-3: until the merge queue runs the whole
+      # suite, this job also runs the bounded selection on every pull request
+      # (below), so no merge loses test-fast. merge_group pytest is Core's alone, as before
+      # (CI-DEDUP-CG); it becomes the whole suite once l9-ci-core#690 is pinned.
+      # A push to main follows the merge queue's Core run, so push runs no
+      # pytest here, and the nightly full suite below is the completeness
+      # proof the coverage guards count. This job keeps its required name and always
+      # runs and concludes (never skipped, never pending: #136), running the
+      # stdlib-only test-topology drift validator on pull_request, merge_group
+      # and push.
+      - name: Test topology contract (pull_request, merge_group and push)
+        if: >-
+          github.event_name == 'pull_request' || github.event_name == 'merge_group'
+          || github.event_name == 'push'
         run: python3 ops/scripts/validate_python_contract.py
       - name: Install test tools
-        if: github.event_name != 'merge_group'
+        # Only where this job runs pytest: the nightly and on-demand full suite,
+        # and every pull request (the bounded-selection step below).
+        if: >-
+          github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+          || github.event_name == 'pull_request'
         run: |
           set -euo pipefail
           # [tool.uv] package = false — this repo is not an installable package, so
@@ -208,21 +224,25 @@ jobs:
           # unrelated parallel tests failed together. In CI the wrapper keeps the
           # actions/setup-python interpreter (no --managed-python).
           bash ops/scripts/ensure_gov_python.sh "$PWD"
-      # push, and every pull request whatever its base, run the bounded selection:
-      # `make test-fast` -> Repo.mk repo-test-fast, a literal list of test paths
-      # that Core's required expense judge proves BOUNDED (issue #1162).
-      # MB-12 (MC-A324, answered MC-A371: accept the partial duplication): on a
-      # default-branch pull request Core's scope fail-safe can escalate to a
-      # changed-file-scoped `make test` that runs far fewer tests (#2128: 1519
-      # collected against test-fast's 15918, and a stale assertion went green), so
-      # Test Suite runs test-fast there too until Core runs the real bounded
-      # selection. merge_group stays Core's alone. A step-level if only: the
-      # required job itself always runs and concludes.
-      - name: pytest bounded selection (make test-fast)
-        if: >-
-          github.event_name == 'push' || github.event_name == 'pull_request'
+      # Every pull request runs the bounded selection here (audit F-2221-3):
+      # `make test-fast` -> Repo.mk repo-test-fast, a literal list that Core's
+      # expense judge proves BOUNDED (issue #1162). A stacked pull request gets
+      # no "Analyze (central Core)" at all (ruleset 21895545 targets only the
+      # default branch), and on a default-branch pull request Core's merge-queue
+      # run is still scoped until l9-ci-core#690 is pinned, so dropping test-fast
+      # there would let a change merge without it. Remove the default-branch half
+      # in the change that credits the merge queue:
+      # tests/ops/scripts/test_pr_ci_test_coverage.py
+      # test_pr_test_fast_stays_until_the_merge_queue_is_credited holds it until then.
+      # A step-level if only: the required job itself always runs and concludes.
+      - name: pytest bounded selection (pull request)
+        if: github.event_name == 'pull_request'
         env:
           TESTING: "true"
+          # CI-TEST-SCOPE (2026-12-18): no bytecode cache for any test run. A
+          # parallel worker found skills/l9-pr-audit/scripts/__pycache__ another
+          # worker wrote (#2208, run 50336184787).
+          PYTHONDONTWRITEBYTECODE: "1"
         run: make --no-print-directory test-fast
       # The whole registry suite runs nightly (schedule) and on demand
       # (workflow_dispatch) only. The registry-driven runner executes every active
@@ -243,4 +263,5 @@ jobs:
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
           TESTING: "true"
+          PYTHONDONTWRITEBYTECODE: "1"
         run: .venv/bin/python ops/scripts/run_python_test_suites.py --profile ci

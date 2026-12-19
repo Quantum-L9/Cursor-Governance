@@ -35,6 +35,19 @@ explicit path in ``ops/config/pr-test-coverage-baseline.json``. The pinned list 
 it may not grow beyond the frozen copy below, and an entry that now runs on pull requests or is
 no longer collected is stale and fails until it is removed.
 
+CI-TEST-SCOPE amendment (2026-12-18, Founder direction; supersedes the obligation above):
+a pull request runs only the tests Core maps to its change, so the guard's covered set is
+what the nightly full suite runs (the registry suites with the ci profile), derived from
+``ops/config/python-contract.json`` through the shared model
+``ops/scripts/fast_selection_nightly_coverage.py``. The chain is proven, never assumed
+(``nightly_runs_the_registry``). The merge queue is not credited: nothing in this repository
+can show which make phase Core's required check runs on merge_group (audit F-2221-1; live
+merge_group run 50379339373 ran a scoped ``make test-fast``). That is Core's to prove
+(l9-ci-core#690).
+The baseline keeps only the files that model cannot prove (an opaque command suite owns
+them), and ``REPO_TEST_FAST_PATHS`` is frozen (``test_the_fast_candidate_set_stops_growing``).
+The pull-request derivation above still runs: it proves what Core's pull-request phase is.
+
 This module runs no test suite and imports no test module; it reads files.
 """
 
@@ -960,17 +973,64 @@ def _pinned() -> list[str]:
     return list(_baseline()["files"])
 
 
+# --------------------------------------------------------------------------- nightly
+#
+# CI-TEST-SCOPE (2026-12-18, Founder direction; lane spec l9-ci-core
+# docs/campaigns/cg-drain-12-16/lanes/CI-TEST-SCOPE.md). A pull request runs only the tests
+# Core maps to its change, so "every collected file runs on some pull request" is no longer
+# the obligation. The obligation the guard proves here: every collected file runs in the
+# nightly full suite, the registry suites of ops/config/python-contract.json with the ci
+# profile. Which suite collects which file is
+# ops/scripts/fast_selection_nightly_coverage.py's model, shared, not re-derived here.
+#
+# The merge queue is deliberately not credited (audit F-2221-1). This repository cannot show
+# which make phase Core's required check runs on merge_group: the vendored Core contract
+# names no per-event phase, and live merge_group run 50379339373 (job 155427277293) ran a
+# scoped `make test-fast` (289 of 800 files). Whole-suite merge groups are l9-ci-core#690's,
+# proven by Core's own tests and its merge_group logs, not by text in this repository.
+
+sys.path.insert(0, str(REPO / "ops" / "scripts"))
+import fast_selection_nightly_coverage as registry_model  # noqa: E402
+
+LINT_TEST_WORKFLOW = PurePosixPath(".github") / "workflows" / "l9-lint-test.yml"
+REGISTRY_RUNNER = "run_python_test_suites.py"
+
+
+def nightly_runs_the_registry(root: Path = REPO) -> None:
+    """Prove the repository's own nightly runs the registry with the ci profile."""
+    path = root / LINT_TEST_WORKFLOW
+    document = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    on = document.get("on", document.get(True)) if isinstance(document, dict) else None
+    if not isinstance(on, dict) or "schedule" not in on:
+        raise CoreOwnerError(f"{LINT_TEST_WORKFLOW} has no schedule trigger")
+    for job in (document.get("jobs") or {}).values():
+        for step in (job or {}).get("steps") or []:
+            run = str((step or {}).get("run", ""))
+            condition = str((step or {}).get("if", ""))
+            if REGISTRY_RUNNER in run and "--profile ci" in run and "schedule" in condition:
+                return
+    raise CoreOwnerError(f"{LINT_TEST_WORKFLOW} has no scheduled `{REGISTRY_RUNNER} --profile ci`")
+
+
+def nightly_coverage(universe: set[str], root: Path = REPO) -> registry_model.RegistryCoverage:
+    """Which of ``universe`` the proven nightly full suite collects; fails closed."""
+    nightly_runs_the_registry(root)
+    return registry_model.registry_coverage(root, universe)
+
+
 # --------------------------------------------------------------------------- the guard
 
 
-def test_every_collected_test_file_runs_on_pull_requests_or_is_pinned() -> None:
+def test_every_collected_test_file_runs_in_the_nightly_or_is_pinned() -> None:
     universe = collected_test_files()
-    uncovered = universe - set(covered_by(pull_request_runs(), universe))
+    coverage = nightly_coverage(universe)
+    uncovered = universe - set(coverage.owners)
     unpinned = sorted(uncovered - set(_pinned()))
     assert not unpinned, (
-        f"{len(unpinned)} collected test files run in no CI job that triggers on "
-        "pull_request and are not on the pinned baseline; add them to a pull-request job "
-        "(for example Repo.mk REPO_TEST_FAST_PATHS), never to the baseline:\n" + "\n".join(unpinned)
+        f"{len(unpinned)} collected test files run in no suite of the nightly full suite "
+        "and are not on the pinned baseline; make a registry suite in "
+        "ops/config/python-contract.json collect them, never add them to the baseline:\n"
+        + "\n".join(unpinned)
     )
 
 
@@ -1008,11 +1068,154 @@ def test_baseline_names_every_file_explicitly() -> None:
 
 def test_baseline_has_no_stale_entry() -> None:
     universe = collected_test_files()
-    covered = set(covered_by(pull_request_runs(), universe))
+    covered = set(nightly_coverage(universe).owners)
     gone = sorted(p for p in _pinned() if p not in universe)
     now_run = sorted(p for p in _pinned() if p in covered)
     assert not gone, f"pinned files no longer collected (remove them): {gone}"
-    assert not now_run, f"pinned files now run on pull requests (remove them): {now_run}"
+    assert not now_run, f"pinned files now run in the nightly (remove them): {now_run}"
+
+
+def test_every_pinned_file_is_one_only_an_opaque_suite_claims_or_none_does() -> None:
+    # What stays pinned is exactly what the shared model cannot prove: a file only a
+    # `command` / `command_sequence` suite owns (its collection is unreadable), or none.
+    universe = collected_test_files()
+    coverage = nightly_coverage(universe)
+    assert not set(_pinned()) & set(coverage.owners)
+
+
+def test_the_nightly_is_proven_to_run_the_registry() -> None:
+    nightly_runs_the_registry()
+
+
+def test_the_merge_queue_is_not_credited() -> None:
+    # F-2221-1: the vendored Core contract names no per-event phase, so no file here can
+    # prove what Core runs on merge_group. The guard credits only the proven nightly.
+    contract = core_contract.load(REPO)
+    entry = contract.get("entrypoint") or {}
+    assert not any("phase" in str(key) for key in entry), (
+        "the vendored Core contract now declares a phase: re-derive the merge-queue proof "
+        "from it before crediting the merge queue"
+    )
+    names = set(globals())
+    assert not {n for n in names if n.startswith("merge_queue")}, "no merge-queue credit"
+
+
+def test_pr_test_fast_stays_until_the_merge_queue_is_credited() -> None:
+    # F-2221-3: while the merge queue is not credited (see the test above), the merge queue
+    # proves no whole-suite run, so Test Suite must keep `make test-fast` on a pull request
+    # into the default branch. Drop it only in the change that credits the merge queue.
+    contract = core_contract.load(REPO)
+    if any("phase" in str(key) for key in (contract.get("entrypoint") or {})):
+        return  # the merge-queue proof is being re-derived; the test above fails meanwhile
+    document = yaml.safe_load((REPO / LINT_TEST_WORKFLOW).read_text(encoding="utf-8"))
+    steps = document["jobs"]["test"]["steps"]
+    bounded = [s for s in steps if "test-fast" in str(s.get("run", "")) and "make" in str(s["run"])]
+    assert len(bounded) == 1, "exactly one bounded-selection step in Test Suite"
+    condition = str(bounded[0].get("if", ""))
+    assert condition == "github.event_name == 'pull_request'", (
+        f"Test Suite must run `make test-fast` on every pull request until the merge queue "
+        f"runs the whole suite (l9-ci-core#690 pinned); found if: {condition!r}"
+    )
+
+
+def test_nightly_proof_fails_closed_without_the_scheduled_registry_step(tmp_path: Path) -> None:
+    workflow = tmp_path / LINT_TEST_WORKFLOW
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text("on:\n  push:\njobs: {}\n")
+    with pytest.raises(CoreOwnerError, match="schedule trigger"):
+        nightly_runs_the_registry(tmp_path)
+    workflow.write_text(
+        "on:\n  schedule: []\njobs:\n  t:\n    steps:\n"
+        "      - if: github.event_name == 'push'\n"
+        f"        run: python {REGISTRY_RUNNER} --profile ci\n"
+    )
+    with pytest.raises(CoreOwnerError, match="scheduled"):
+        nightly_runs_the_registry(tmp_path)
+
+
+@pytest.mark.parametrize("broken", ["malformed_contract", "missing_pyproject"])
+def test_registry_coverage_fails_closed_as_coverage_unknown(tmp_path: Path, broken: str) -> None:
+    # F-2221-9: an unreadable or malformed input is CoverageUnknown, as documented.
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "ops/config").mkdir(parents=True)
+    contract = tmp_path / "ops/config/python-contract.json"
+    if broken == "malformed_contract":
+        (tmp_path / "pyproject.toml").write_text("[tool.pytest.ini_options]\n")
+        contract.write_text("{not json")
+    else:
+        contract.write_text("{}")
+    with pytest.raises(registry_model.CoverageUnknown):
+        registry_model.registry_coverage(tmp_path, ["tests/test_x.py"])
+    assert registry_model.evaluate(tmp_path, ["tests/test_x.py"]).status == "UNKNOWN"
+
+
+FAST_PATHS_FROZEN_AT = "2026-12-18"
+#: REPO_TEST_FAST_PATHS is the broad pull-request candidate set Core scopes per pull request
+#: (CI-TEST-SCOPE). It stops growing: completeness is proven by the nightly full suite.
+FROZEN_FAST_PATHS = frozenset(
+    {
+        "tests/ops/autonomy",
+        "tests/ops/memory",
+        "tests/test_canonical_identity_projection.py",
+        "tests/test_coding_projection.py",
+        "tests/test_extract_bundle_data.py",
+        "tests/test_operating_plane_v2_projection.py",
+        "environment/agents/adapters/manus/tests",
+        "environment/agents/tools",
+        "tests/ops/scripts",
+        "ops/skill_routing/tests",
+        "environment/agents/adapters/cursor/tests",
+        "tests/test_coding_projection_evaluator_unavailable_audit.py",
+        "skills/l9-coding-agent/tests/test_selection_currency.py",
+        "skills/l9-coding-agent/tests/test_selection_partition.py",
+        "tests/ops/audit",
+        "ops/scripts/tests/test_pr_overlap_declared_generated.py",
+        "tests/github_workflows",
+        "ops/graphiti/hydration",
+        "tests/skills/l9_pr_audit",
+        "tests/ops/state",
+        "environment/program-execution/scripts/tests",
+        "environment/program-execution/tests",
+        "environment/program-execution/conformance",
+        "autonomy/tests",
+        "tests/environment",
+        "tests/environment/program_execution",
+        "tests/governance/test_scu_2026_12_handoff_audit.py",
+        "tests/governance/test_authorized_independent_verification_contributions_audit.py",
+        "tests/org_policy",
+        "ops/scripts/tests/test_compose_pr_problem_intent.py",
+        "ops/scripts/tests/test_compose_pr_problem_intent_audit.py",
+        "tests/skills/l9_coding_agent",
+        "tests/skills/l9_pr_remediation/test_reply_threads_cited_commits.py",
+        "ops/scripts/tests/test_pr_threads_cited_commits.py",
+        "tests/skills/l9_pr_remediation/test_reply_threads_live_origin.py",
+        "tests/skills/l9_pr_remediation",
+        "tests/governance/test_ci_core_pec_campaign_sources.py",
+        "tests/governance",
+        "tests/ops/secrets",
+        "tests/github_workflows/test_lint_test_nightly_concurrency.py",
+        "tests/skills/l9_issue_remediation",
+        "tests/tools/agent_ui_control/test_notify_fail_soft.py",
+        # Admitted for open pull requests that predate the freeze (audit F-2221-2,
+        # F-2221-4, F-2221-5, F-2198-1), so each merges with this one to a green tree:
+        # #2201, #2160, #2198 and #2214.
+        "tests/campaigns/test_cu_harvest_ledgers.py",
+        "tests/ops/command_center",
+        "tests/campaigns/cu_harvest_12_17/L2/test_l2_ledger.py",
+        "tests/campaigns/cu_harvest_12_17/audit/test_audit_L2.py",
+        "tests/ops/container",
+    }
+)
+
+
+def test_the_fast_candidate_set_stops_growing() -> None:
+    fast = set(load_make_graph(REPO / "Makefile").expand("$(REPO_TEST_FAST_PATHS)").split())
+    added = sorted(fast - FROZEN_FAST_PATHS)
+    assert not added, (
+        f"REPO_TEST_FAST_PATHS grew past its {FAST_PATHS_FROZEN_AT} freeze: {added}. A new "
+        "test needs a registry suite that collects it (the nightly full suite), not a "
+        "test-fast entry; Core already runs it on the pull requests that affect it."
+    )
 
 
 # --------------------------------------------------------------------------- the deriver itself

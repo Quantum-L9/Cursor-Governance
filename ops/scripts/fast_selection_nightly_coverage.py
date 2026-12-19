@@ -371,10 +371,27 @@ def tracked_files(root: Path) -> list[str]:
     return [p for p in result.stdout.decode("utf-8").split("\0") if p.endswith(".py")]
 
 
-def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
+@dataclass(frozen=True)
+class RegistryCoverage:
+    """Which registry suite collects each file (CI-TEST-SCOPE).
+
+    ``owners`` maps a file to ``repo-root`` or ``suite:<id>``; ``unproven`` are
+    files only an opaque ``command`` / ``command_sequence`` suite owns, so
+    their collection cannot be read; every other file is uncovered.
+    """
+
+    owners: dict[str, str]
+    unproven: frozenset[str]
+
+
+def _inputs(root: Path) -> tuple[PytestConfig, Registry]:
+    """The pytest configuration and registry both proofs read, or :class:`CoverageUnknown`.
+
+    An unreadable or malformed input (missing file, bad JSON or TOML) is wrapped in
+    :class:`CoverageUnknown`, so every caller fails closed through one exception type.
+    """
+
     try:
-        makefile = (root / "Repo.mk").read_text(encoding="utf-8")
-        fast = make_list(makefile, FAST_VAR)
         conftest = root / "conftest.py"
         conftest_ignores = (
             conftest_collect_ignore(conftest.read_text(encoding="utf-8"))
@@ -387,7 +404,71 @@ def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
         contract = json.loads(
             (root / "ops/config/python-contract.json").read_text(encoding="utf-8")
         )
-        registry = _registry(contract)
+        return config, _registry(contract)
+    except (OSError, ValueError) as error:
+        raise CoverageUnknown(str(error)) from error
+
+
+def _assign(
+    candidates: Iterable[str], universe: Sequence[str], config: PytestConfig, registry: Registry
+) -> tuple[dict[str, str], list[str], list[str]]:
+    """The one model of which registry suite collects which candidate file.
+
+    Returns ``(owners, unproven, uncovered)``: ``owners`` maps a file to
+    ``repo-root`` or ``suite:<id>``; ``unproven`` files are owned only by an opaque
+    ``command`` / ``command_sequence`` suite; ``uncovered`` files no suite collects.
+    """
+
+    root_files = collected(universe, ".", config, registry.root_ignores)
+    suite_files: dict[str, set[str]] = {}
+    for suite_id, profiles in registry.pytest_suites.items():
+        per_profile = []
+        for argv in profiles:
+            got: set[str] = set()
+            for path in argv.paths:
+                got |= collected(universe, path, config, argv.ignores)
+            per_profile.append(got)
+        # Covered only when every nightly profile collects the file.
+        suite_files[suite_id] = set.intersection(*per_profile) if per_profile else set()
+    owners: dict[str, str] = {}
+    unproven: list[str] = []
+    uncovered: list[str] = []
+    for path in sorted(set(candidates)):
+        if path in root_files:
+            owners[path] = ROOT_SUITE
+            continue
+        suite = next((s for s, got in sorted(suite_files.items()) if path in got), None)
+        if suite is not None:
+            owners[path] = f"suite:{suite}"
+        elif any(_under(path, p) for owned in registry.opaque_suites.values() for p in owned):
+            unproven.append(path)
+        else:
+            uncovered.append(path)
+    return owners, unproven, uncovered
+
+
+def registry_coverage(root: Path, files: Iterable[str]) -> RegistryCoverage:
+    """Which of ``files`` the registry suites collect, as the nightly runs them.
+
+    Both nightlies run the registry suites of ``ops/config/python-contract.json``,
+    as does any ``make test`` (repo-test) run with the ci profile. A file is
+    owned by a pytest suite only when every profile that suite declares collects
+    it. Raises :class:`CoverageUnknown` when an input cannot be read literally
+    (including a missing file or malformed JSON / TOML).
+    """
+
+    config, registry = _inputs(root)
+    candidates = sorted(set(files))
+    universe = sorted(set(tracked_files(root)) | set(candidates))
+    owners, unproven, _ = _assign(candidates, universe, config, registry)
+    return RegistryCoverage(owners, frozenset(unproven))
+
+
+def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
+    try:
+        makefile = (root / "Repo.mk").read_text(encoding="utf-8")
+        fast = make_list(makefile, FAST_VAR)
+        config, registry = _inputs(root)
         files = list(files) if files is not None else tracked_files(root)
     except (OSError, ValueError, CoverageUnknown) as error:
         return Report("UNKNOWN", (), {}, (), detail=str(error))
@@ -400,32 +481,7 @@ def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
     fast_files: set[str] = set()
     for path in fast:
         fast_files |= collected(files, path, config)
-    root_files = collected(files, ".", config, registry.root_ignores)
-    suite_files: dict[str, set[str]] = {}
-    for suite_id, profiles in registry.pytest_suites.items():
-        per_profile = []
-        for argv in profiles:
-            got: set[str] = set()
-            for path in argv.paths:
-                got |= collected(files, path, config, argv.ignores)
-            per_profile.append(got)
-        # Covered only when every nightly profile collects the file.
-        suite_files[suite_id] = set.intersection(*per_profile) if per_profile else set()
-
-    owners: dict[str, str] = {}
-    uncovered: list[str] = []
-    unproven: list[str] = []
-    for path in sorted(fast_files):
-        if path in root_files:
-            owners[path] = ROOT_SUITE
-            continue
-        suite = next((s for s, got in sorted(suite_files.items()) if path in got), None)
-        if suite is not None:
-            owners[path] = f"suite:{suite}"
-        elif any(_under(path, p) for owned in registry.opaque_suites.values() for p in owned):
-            unproven.append(path)
-        else:
-            uncovered.append(path)
+    owners, unproven, uncovered = _assign(fast_files, files, config, registry)
     if uncovered:
         status = "FAIL"
     elif unproven:
