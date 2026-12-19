@@ -42,9 +42,11 @@ citation check and before anything posts, it refuses unless Gate E holds on the
 PR as GitHub serves it: exactly one commit carries the cycle's trailer, it is the
 receipt's commit, and the live head is that commit or the one gate writer-rewrite
 commit on top of it (the push landed, and no second commit followed), optionally
-followed only by merges from the base (a catch-up after the push). Each such merge
+followed only by merges from the base (a catch-up after the push), directly or by a
+join with update-branch merges stacked on the receipt's head_before. Each base merge
 must change no file the base did not change (REST `commits/{sha}` against
-`compare/{first}...{second}`), so it carries none of the PR's own edits. With a
+`compare/{first}...{second}`), and a join may change only files its side line's base
+merges brought in, so no merge carries the PR's own edits. With a
 receipt, every `fixed` thread must name a `finding` in its `fix_ids`, and the
 summary's commit is the receipt's.
 """
@@ -58,7 +60,7 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
-from protocol import base_merge_chain as _base_merge_chain
+from protocol import base_merge_plan as _base_merge_plan
 from protocol import rest_only as _rest_only
 from protocol import validate_cycle_publish as _validate_cycle_publish
 from protocol import validate_cycle_receipt as _validate_cycle_receipt
@@ -431,25 +433,27 @@ def _file_names(doc: Any, what: str) -> list[str]:
 def _merge_files(
     repo: str, doc: dict[str, Any], head: str, commits: list[dict[str, Any]]
 ) -> dict[str, dict[str, list[str]]]:
-    """File evidence for each merge from the base above the cycle commit (REST).
+    """File evidence for each merge above the cycle commit (REST).
 
-    ``changed`` is the merge against its first parent (``commits/{sha}``);
-    ``base_changed`` is what the base changed since the merge base
-    (``compare/{first}...{second}``). Empty when no merge sits on top."""
-    merges = _base_merge_chain(str(doc["commit_sha"]), head, commits) or []
+    ``changed`` is the merge against its first parent (``commits/{sha}``). For a merge
+    from the base, ``base_changed`` is what the base changed since the merge base
+    (``compare/{first}...{second}``); a join merge needs none (protocol bounds it by
+    its side line). Empty when no merge sits on top."""
+    plan = _base_merge_plan(str(doc["commit_sha"]), head, commits, str(doc["head_before"])) or []
     parents_of = {str(c.get("sha") or ""): c.get("parents") or [] for c in commits}
     out: dict[str, dict[str, list[str]]] = {}
-    for sha in merges:
-        parents = [str(p.get("sha") if isinstance(p, dict) else p) for p in parents_of[sha]]
+    for entry in plan:
+        sha = entry["sha"]
         merge = _gh_json(["gh", "api", f"repos/{repo}/commits/{sha}"], f"commit {sha[:12]}")
-        compare = _gh_json(
-            ["gh", "api", f"repos/{repo}/compare/{parents[0]}...{parents[1]}"],
-            f"compare {parents[0][:12]}...{parents[1][:12]}",
-        )
-        out[sha] = {
-            "changed": _file_names(merge, f"commit {sha[:12]}"),
-            "base_changed": _file_names(compare, "base compare"),
-        }
+        record = {"changed": _file_names(merge, f"commit {sha[:12]}")}
+        if entry["kind"] == "base":
+            parents = [str(p.get("sha") if isinstance(p, dict) else p) for p in parents_of[sha]]
+            compare = _gh_json(
+                ["gh", "api", f"repos/{repo}/compare/{parents[0]}...{parents[1]}"],
+                f"compare {parents[0][:12]}...{parents[1][:12]}",
+            )
+            record["base_changed"] = _file_names(compare, "base compare")
+        out[sha] = record
     return out
 
 
