@@ -55,7 +55,9 @@ def _governance(tmp_path: Path, status: str = "BOUND", exit_code: int | None = N
         "done\n"
         'printf "token=%s\\n" "$(cat "$token_file")"\n'
         'printf "env_token=%s\\n" "${L9_GOVERNANCE_TOKEN:-<unset>}"\n'
-        'printf "mode=%s\\n" "$(stat -c %a "$token_file")"\n',
+        # GNU stat first (the image), BSD stat as the fallback (a macOS workstation).
+        'mode="$(stat -c %a "$token_file" 2>/dev/null || stat -f %Lp "$token_file")"\n'
+        'printf "mode=%s\\n" "$mode"\n',
     )
     return root
 
@@ -121,6 +123,31 @@ def test_strict_off_serves_an_unbound_session(tmp_path: Path) -> None:
     result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret", L9_BINDING_STRICT="0")
     assert result.returncode == 0, result.stderr
     assert "session binding status=NOT BOUND" in result.stderr
+
+
+@pytest.mark.parametrize("value", ["1", "true", "TRUE", "yes", "on", " 1", "00", "off"])
+def test_only_an_explicit_zero_turns_strict_off(tmp_path: Path, value: str) -> None:
+    """F-2214-3: any L9_BINDING_STRICT value other than the literal 0 is strict."""
+    root = _governance(tmp_path, "NOT_BOUND")
+    result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret", L9_BINDING_STRICT=value)
+    assert result.returncode == 1
+    assert "refusing to serve" in result.stderr
+    assert "token=" not in result.stdout
+
+
+def test_a_pre_existing_world_readable_token_file_is_replaced_0600(tmp_path: Path) -> None:
+    """F-2214-4: umask does not apply to an existing file; the entrypoint recreates it."""
+    shm = tmp_path / "shm"
+    shm.mkdir()
+    stale = shm / "governance.token"
+    stale.write_text("old", encoding="utf-8")
+    stale.chmod(0o644)
+    root = _governance(tmp_path, "BOUND")
+    result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret")
+    assert result.returncode == 0, result.stderr
+    assert "token=s3cret" in result.stdout
+    assert "mode=600" in result.stdout
+    assert stat.S_IMODE(stale.stat().st_mode) == 0o600
 
 
 def test_no_token_refuses_to_serve(tmp_path: Path) -> None:

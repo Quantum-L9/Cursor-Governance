@@ -13,8 +13,9 @@
 #   3. exec serve_mcp.sh, so the server replaces this shell and receives the
 #      container's stop signal directly.
 #
-# Fails closed: no token, an unbound session (with L9_BINDING_STRICT=1, the
-# image default) or a missing checkout stops the container before the MCP opens.
+# Fails closed: no token, an unbound session or a missing checkout stops the
+# container before the MCP opens. Only the explicit opt-out L9_BINDING_STRICT=0
+# serves an unbound session; unset, 1 or any other value is strict (audit F-2214-3).
 set -euo pipefail
 
 GOVERNANCE="${L9_GOVERNANCE_ROOT:-/opt/l9/cursor-governance}"
@@ -54,8 +55,8 @@ case "$binding_rc" in
 esac
 authority="$(git -C "$L9_AUTHORITY_ROOT" rev-parse --short HEAD 2>/dev/null || printf 'unknown')"
 log "session binding status=$status authority=$authority"
-if [ "$STRICT" = "1" ] && [ "$status" != "BOUND" ]; then
-  log "refusing to serve: session binding is $status (L9_BINDING_STRICT=1)"
+if [ "$STRICT" != "0" ] && [ "$status" != "BOUND" ]; then
+  log "refusing to serve: session binding is $status (L9_BINDING_STRICT=$STRICT; only 0 opts out)"
   exit 1
 fi
 
@@ -67,7 +68,12 @@ fi
 umask 077
 mkdir -p "$TOKEN_DIR"
 token_file="$TOKEN_DIR/governance.token"
+# umask covers only a newly created file: a pre-existing token file (a persisted
+# or shared token dir) would keep its mode, so remove it and create it anew 0600
+# (audit F-2214-4).
+rm -f -- "$token_file"
 printf '%s' "$L9_GOVERNANCE_TOKEN" > "$token_file"
+chmod 600 "$token_file"
 unset L9_GOVERNANCE_TOKEN
 
 # 3. Serve. Host and port come from L9_MANUS_MCP_HOST / L9_MANUS_MCP_PORT.
