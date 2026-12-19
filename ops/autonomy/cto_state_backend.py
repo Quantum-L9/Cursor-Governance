@@ -77,7 +77,10 @@ SCHEMAS = {
     "lane": "governance/cto-mode/state/schemas/lane-aggregate.schema.json",
     "inbox": "governance/cto-mode/state/schemas/inbox-aggregate.schema.json",
 }
-RETENTION_REF = "governance/cto-mode/state/consumer-contract.yaml#retention"
+#: The retention contract State admits for this consumer. State's catalog admits a retention
+#: policy only as a JSON object that declares the ref its catalog entry names, identified by the
+#: sha256 of its bytes (l9-state ``src/l9_state/admission.py``), so it is its own document.
+RETENTION_REF = "governance/cto-mode/state/retention-policy.json"
 
 #: Conflict reason codes (l9-state ERRORS_AND_REASON_CODES.yaml, terminal status conflict).
 CONFLICTS = frozenset(
