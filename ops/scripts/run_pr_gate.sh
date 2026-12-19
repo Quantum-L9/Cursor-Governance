@@ -261,6 +261,19 @@ export PATH="$GOV_ROOT/.venv/bin:$PATH"
 export UV_PROJECT_ENVIRONMENT="$GOV_ROOT/.venv"
 export UV_LOCKED=1
 
+# The memory runtime the gate's tests bind must be the one THIS tree pins. A
+# session exports L9_MEMORY_INTERPRETER for the governance clone it started
+# from (main's pin); on a tree that moves the pin, that interpreter carries the
+# old release, runtime_binding reports it unbound, and the cross-repo lifecycle
+# proof fails on the environment instead of on the tree. Re-prove the inherited
+# value against this tree's binding manifest and fall back to this tree's own
+# locked environment. Fail closed: an unproven value does not survive.
+if [[ -f "$GOV_ROOT/ops/scripts/lib/bind_memory_interpreter.sh" && -x "$GOV_ROOT/.venv/bin/python" ]]; then
+  # shellcheck source=lib/bind_memory_interpreter.sh
+  . "$GOV_ROOT/ops/scripts/lib/bind_memory_interpreter.sh"
+  bind_l9_memory_interpreter "$GOV_ROOT/.venv/bin/python" "$GOV_ROOT"
+fi
+
 # Never-lose: restore open/legacy holds around the gate; fail closed if still open.
 _scratch_hold_cli="$GOV_ROOT/ops/scripts/scratch_hold.py"
 _scratch_hold_restore() {
