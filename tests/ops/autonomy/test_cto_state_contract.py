@@ -95,7 +95,7 @@ def test_each_aggregate_schema_is_valid_and_grants_nothing(name: str) -> None:
     assert schema["properties"]["grants_permission"] == {"const": False}
 
 
-def test_the_contract_names_every_record_kind_and_the_fallback_order() -> None:
+def test_the_contract_names_every_record_kind_and_the_backend_authority() -> None:
     contract = yaml.safe_load((STATE_DIR / "consumer-contract.yaml").read_text())
     assert contract["grants_permission"] is False
     assert set(contract["record_kinds"]) == {
@@ -105,7 +105,14 @@ def test_the_contract_names_every_record_kind_and_the_fallback_order() -> None:
         "decision",
         "message",
     }
-    assert contract["fallback"]["order"] == ["state", "memory", "local"]
+    # Switch on: State is the only authority and there is no fallback order at all.
+    assert "fallback" not in contract
+    authority = contract["backend_authority"]
+    assert authority["state_backend_disabled"]["order"] == ["memory", "local"]
+    assert authority["state_backend_enabled"]["authoritative_store"] == "State"
+    assert authority["state_backend_enabled"]["consequential_mutations_require_state"] is True
+    for cache in ("local_cache", "memory_snapshots", "github_registry"):
+        assert not any(v is True for k, v in authority[cache].items() if "authoritative" in k)
     assert contract["switch"]["env"] == "L9_CTO_STATE_BACKEND"
     assert contract["switch"]["default"] == "off"
     for kind in ("campaign", "lane", "message"):
