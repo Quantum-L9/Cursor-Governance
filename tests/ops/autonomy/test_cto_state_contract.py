@@ -117,3 +117,27 @@ def test_the_contract_names_every_record_kind_and_the_backend_authority() -> Non
     assert contract["switch"]["default"] == "off"
     for kind in ("campaign", "lane", "message"):
         assert (REPO_ROOT / contract["record_kinds"][kind]["schema_ref"]).is_file()
+
+
+def test_every_contract_document_is_one_states_catalog_can_admit() -> None:
+    """l9-state admits a contract only as a JSON object identified by the sha256 of its bytes;
+    a schema must be a valid draft 2020-12 schema and a retention policy must declare the ref its
+    catalog entry names (l9-state src/l9_state/admission.py). A YAML retention document, which
+    this consumer used to name, is refused there at node start."""
+    import hashlib
+
+    import cto_state_backend as backend
+
+    for kind, ref in backend.SCHEMAS.items():
+        raw = (REPO_ROOT / ref).read_bytes()
+        document = json.loads(raw)
+        assert isinstance(document, dict)
+        jsonschema.Draft202012Validator.check_schema(document)
+        assert backend.schema_digest(kind) == hashlib.sha256(raw).hexdigest()
+    raw = (REPO_ROOT / backend.RETENTION_REF).read_bytes()
+    policy = json.loads(raw)
+    assert isinstance(policy, dict) and policy["ref"] == backend.RETENTION_REF
+    assert policy["grants_permission"] is False
+    assert backend.retention_digest() == hashlib.sha256(raw).hexdigest()
+    contract = yaml.safe_load((STATE_DIR / "consumer-contract.yaml").read_text())
+    assert contract["retention"]["ref"] == backend.RETENTION_REF
