@@ -153,6 +153,8 @@ def refresh(
     fetch: github_source.Fetch = github_source.gh_fetch,
     fleet_reader: fleet_mod.Reader | None = None,
     registry_rest: Any | None = None,
+    download: Callable[[str], bytes | None] = github_source.gh_download,
+    state_resolver: Any | None = None,
     now: datetime | None = None,
     root: Path | None = None,
     log: Callable[[str], None] = lambda line: print(line, file=sys.stderr),
@@ -207,7 +209,27 @@ def refresh(
             observed_at,
             repos=list(fleet["in_scope"]),
             registry_rest=registry_rest or _RegistryRest(client),
+            state_resolver=state_resolver,
         )
+        readable = [e["repository"] for e in evidences if e.get("access") == github_source.OK]
+
+        def get_json(path: str) -> Any:
+            try:
+                response = client.get(path)
+            except github_source.StopCollection:
+                return None
+            return response.body if response.status == 200 else None
+
+        def get_archive(path: str) -> bytes | None:
+            if client.stopped is not None or client.calls >= client.budget:
+                return None
+            client.calls += 1
+            return download(path)
+
+        local["analyze_receipts"] = receipts_source.analyze_receipts(
+            observed_at, readable, get_json, get_archive
+        )
+        local["core_bindings"] = receipts_source.core_bindings(observed_at, readable, get_json)
         locator = (
             f"GitHub REST (GET) for {window.kind} window {iso(window.start)}..{iso(window.end)}"
         )
@@ -229,9 +251,10 @@ def refresh(
             ),
             "agents": derive_progressive.agents(local, observed_at),
             "strategy": derive_progressive.strategy(local, observed_at),
-            "infrastructure": derive_progressive.infrastructure(observed_at),
+            "infrastructure": derive_progressive.infrastructure(observed_at, local=local),
             "semantics": derive_progressive.semantics(local, observed_at),
         }
+        views["ci"] += derive_progressive.ci_producers(local, observed_at)
         if pr_readiness:
             _replace(views["executive"], _readiness(pr_readiness, evidences, observed_at))
         candidate: dict[str, Any] = {
