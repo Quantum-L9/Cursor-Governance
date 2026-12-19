@@ -9,9 +9,11 @@ last valid snapshot stays current; the failure is written to
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -84,6 +86,37 @@ def permissions(client: github_source.Client, repos: list[str], observed_at: str
     return out
 
 
+class RefreshBusy(Exception):
+    """Another refresh holds the state root; this one did nothing and failed nothing."""
+
+
+@contextlib.contextmanager
+def _single_writer(root: Path) -> Iterator[None]:
+    """One refresh at a time per state root, so overlapping runs cannot interleave."""
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / "refresh.lock").open("w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise RefreshBusy(f"another refresh is running in {root}") from exc
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def _recorded(window_kind: str, root: Path, observed_at: str) -> Iterator[None]:
+    """Record a failed attempt; the last valid snapshot stays and is then shown stale."""
+    try:
+        yield
+    except Exception as exc:
+        store.record_status(
+            "failed", f"{type(exc).__name__}: {exc}", window_kind, root, at=observed_at
+        )
+        raise
+
+
 class _RegistryRest:
     """GET-only ``cto_claims.Rest`` over the collector's budgeted client.
 
@@ -113,6 +146,7 @@ def refresh(
     window_kind: str = "today",
     *,
     repos: list[str] | None = None,
+    scope: str | None = None,
     job_budget: int = 400,
     request_budget: int = 4000,
     pr_readiness: list[str] | None = None,
@@ -127,14 +161,16 @@ def refresh(
     moment = now or datetime.now(UTC)
     observed_at = iso(moment)
     window = make_window(window_kind, moment)
-    try:
+    with _single_writer(root), _recorded(window_kind, root, observed_at):
         previous = store.load_current(window_kind, root)
-        fleet = fleet_mod.load_fleet(
-            observed_at,
-            explicit=repos,
-            previous=(previous or {}).get("fleet"),
-            reader=fleet_reader or fleet_mod.default_reader,
-        )
+        reader = fleet_reader or fleet_mod.default_reader
+        prior_scope = (previous or {}).get("fleet")
+        if scope and not repos:
+            fleet = fleet_mod.load_scope(scope, observed_at, previous=prior_scope, reader=reader)
+        else:
+            fleet = fleet_mod.load_fleet(
+                observed_at, explicit=repos, previous=prior_scope, reader=reader
+            )
         log(f"scope: {fleet['state']} ({len(fleet['in_scope'])} repositories, {fleet.get('kind')})")
         client = github_source.Client(fetch=fetch, budget=request_budget)
         perms = permissions(client, fleet["in_scope"], observed_at)
@@ -222,11 +258,6 @@ def refresh(
         sealed = store.seal(candidate)
         path = store.publish(sealed, root)
         store.prune(root, moment)
-    except Exception as exc:
-        store.record_status(
-            "failed", f"{type(exc).__name__}: {exc}", window_kind, root, at=observed_at
-        )
-        raise
     store.record_status(
         "published", path.name, window_kind, root, at=observed_at, digest=sealed["digest"]
     )
