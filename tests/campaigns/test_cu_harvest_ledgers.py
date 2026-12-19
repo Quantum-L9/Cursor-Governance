@@ -36,16 +36,21 @@ def _ledgers() -> list[Path]:
     return sorted(CAMPAIGN.glob("*/findings.jsonl"))
 
 
-def _rows(path: Path) -> list[dict]:
-    rows = []
+def _numbered_rows(path: Path) -> list[tuple[int, object]]:
+    """Return every non-blank JSONL line as ``(line number, parsed value)``."""
+    rows: list[tuple[int, object]] = []
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
         try:
-            rows.append(json.loads(line))
+            rows.append((number, json.loads(line)))
         except json.JSONDecodeError as exc:
             pytest.fail(f"{path}:{number}: not JSON: {exc}")
     return rows
+
+
+def _rows(path: Path) -> list[dict]:
+    return [row for _, row in _numbered_rows(path) if isinstance(row, dict)]
 
 
 def _contained_evidence_path(where: str, root: Path) -> tuple[Path, str | None]:
@@ -102,8 +107,13 @@ def row_errors(row: dict, validator: Draft202012Validator, root: Path = REPO_ROO
 
 def ledger_errors(path: Path) -> list[str]:
     validator = _validator()
-    rows = _rows(path)
     errors: list[str] = []
+    rows: list[dict] = []
+    for number, row in _numbered_rows(path):
+        if isinstance(row, dict):
+            rows.append(row)
+        else:
+            errors.append(f"{path}:{number}: row is not a JSON object ({type(row).__name__})")
     ids = [r.get("id") for r in rows]
     for dup in sorted({i for i in ids if ids.count(i) > 1}):
         errors.append(f"duplicate id {dup}")
@@ -257,6 +267,16 @@ def _cause_row(rid: str, repeat_of: str | None = None) -> dict:
     if repeat_of is not None:
         row["repeat_of"] = repeat_of
     return row
+
+
+@pytest.mark.parametrize("line", ["[1, 2]", '"x"', "7", "null"])
+def test_non_object_ledger_line_is_a_contract_error_not_an_exception(
+    tmp_path: Path, line: str
+) -> None:
+    path = _write_ledger(tmp_path, [_cause_row("L1-A")])
+    path.write_text(path.read_text(encoding="utf-8") + line + "\n", encoding="utf-8")
+    errors = ledger_errors(path)
+    assert any(f"{path}:2: row is not a JSON object" in e for e in errors), errors
 
 
 def _write_ledger(tmp_path: Path, rows: list[dict]) -> Path:
