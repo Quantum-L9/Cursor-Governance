@@ -44,6 +44,8 @@ CONTRACT = (
 
 NAMESPACE = "cursor-governance"
 TASK_SIGNATURE = "adr-0037-governed-write"
+#: provenance.repository: from memory 3.4.10 every write tool requires it (Memory ADR-111).
+REPOSITORY = "Quantum-L9/Cursor-Governance"
 ADMITTED = "admitted"
 
 
@@ -81,7 +83,12 @@ def principal() -> MemoryPrincipal:
 
 
 def _write_agent(app: MCPToolApplication, principal: MemoryPrincipal, **args: Any) -> Any:
-    payload: dict[str, Any] = {"namespace": NAMESPACE, "tags": ["agent:claude-code"], **args}
+    payload: dict[str, Any] = {
+        "namespace": NAMESPACE,
+        "repository": REPOSITORY,
+        "tags": ["agent:claude-code"],
+        **args,
+    }
     return app.call(principal, "memory.write_agent", payload)
 
 
@@ -121,7 +128,15 @@ def test_write_agent_tool_declares_no_phase_lock_input() -> None:
     tool = _tool("memory.write_agent")
     assert "No phase-lock required" in tool["description"]
     assert "task_signature" not in tool["inputSchema"]["properties"]
-    assert set(tool["inputSchema"]["required"]) == {"namespace", "content"}
+    assert set(tool["inputSchema"]["required"]) == {"namespace", "content", "repository"}
+
+
+def test_write_agent_refuses_a_write_that_names_no_repository(
+    app: MCPToolApplication, principal: MemoryPrincipal
+) -> None:
+    """Memory ADR-111: records in one namespace are told apart by provenance.repository."""
+    with pytest.raises(ValueError, match="requires repository"):
+        app.call(principal, "memory.write_agent", {"namespace": NAMESPACE, "content": "A fact."})
 
 
 # ---------------------------------------------------------------------------
@@ -136,7 +151,12 @@ def test_write_governed_refuses_without_held_phase_lock(
         app.call(
             principal,
             "memory.write_governed",
-            {"namespace": NAMESPACE, "content": "Governed fact.", "task_signature": TASK_SIGNATURE},
+            {
+                "namespace": NAMESPACE,
+                "repository": REPOSITORY,
+                "content": "Governed fact.",
+                "task_signature": TASK_SIGNATURE,
+            },
         )
 
 
@@ -152,7 +172,12 @@ def test_write_governed_admits_under_held_phase_lock(
     receipt = app.call(
         principal,
         "memory.write_governed",
-        {"namespace": NAMESPACE, "content": "Governed fact.", "task_signature": TASK_SIGNATURE},
+        {
+            "namespace": NAMESPACE,
+            "repository": REPOSITORY,
+            "content": "Governed fact.",
+            "task_signature": TASK_SIGNATURE,
+        },
     )
     assert _status(receipt) == ADMITTED
 
@@ -198,7 +223,8 @@ def test_write_agent_rejects_namespace_outside_grant(
     receipt = app.call(
         principal,
         "memory.write_agent",
-        {"namespace": "some-other-repo", "content": "Out-of-grant fact."},
+        # Names its repository, so the refusal is the namespace grant, not a missing field.
+        {"namespace": "some-other-repo", "repository": REPOSITORY, "content": "Out-of-grant fact."},
     )
     assert _status(receipt) != ADMITTED
 
@@ -231,15 +257,18 @@ def test_write_agent_rejects_malformed_payload(
     app: MCPToolApplication, principal: MemoryPrincipal
 ) -> None:
     with pytest.raises(KeyError):
-        app.call(principal, "memory.write_agent", {"namespace": NAMESPACE})
+        app.call(
+            principal, "memory.write_agent", {"namespace": NAMESPACE, "repository": REPOSITORY}
+        )
 
 
 def test_write_agent_input_schema_rejects_unknown_fields_and_bad_tags() -> None:
     schema = _tool("memory.write_agent")["inputSchema"]
     assert schema["additionalProperties"] is False
     validator = jsonschema.Draft202012Validator(schema)
-    base = {"namespace": NAMESPACE, "content": "A fact."}
+    base = {"namespace": NAMESPACE, "content": "A fact.", "repository": REPOSITORY}
     assert validator.is_valid(base)
+    assert not validator.is_valid({k: v for k, v in base.items() if k != "repository"})
     assert not validator.is_valid({**base, "unknown_field": 1})
     assert not validator.is_valid({**base, "tags": "agent:claude-code"})
     assert not validator.is_valid({**base, "tags": [1]})
