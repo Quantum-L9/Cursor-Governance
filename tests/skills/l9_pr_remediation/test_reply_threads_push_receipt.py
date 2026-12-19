@@ -205,3 +205,115 @@ def test_refuses_a_receipt_for_another_repository(
     with pytest.raises(SystemExit):
         _run(_ledger(tmp_path, pushed["sha"]), pushed["path"], "--push-receipt", str(receipt))
     assert live["calls"] == []
+
+
+# --- T9: a catch-up merged from the base after the push keeps the receipt valid ----
+# #2198 shape: the cycle commit 0a85d8be, then update-branch merged main on top
+# (head 3fb16aae). The base parent is not one of the PR's commits.
+CYCLE_2198 = "0a85d8be" + "0" * 32
+HEAD_2198 = "3fb16aae" + "0" * 32
+BASE_2198 = "9b" * 20
+
+
+def _shape_2198(extra: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    return [
+        _commit("1" * 40, "feat: the PR's own work", ["5" * 40]),
+        _commit(CYCLE_2198, "fix: cycle 1", ["1" * 40]),
+        _commit(HEAD_2198, "Merge branch 'main' into feat", [CYCLE_2198, BASE_2198]),
+        *(extra or []),
+    ]
+
+
+def test_base_merge_chain_names_the_catch_up_merge() -> None:
+    assert protocol.base_merge_chain(CYCLE_2198, HEAD_2198, _shape_2198()) == [HEAD_2198]
+    assert protocol.base_merge_chain(CYCLE_2198, CYCLE_2198, _shape_2198()) == []
+
+
+def test_accepts_a_base_merge_whose_files_the_base_changed() -> None:
+    evidence = {HEAD_2198: {"changed": ["b.py"], "base_changed": ["b.py", "c.py"]}}
+    assert protocol.published_head_matches(CYCLE_2198, HEAD_2198, _shape_2198(), evidence)
+
+
+def test_refuses_a_base_merge_without_file_evidence() -> None:
+    assert not protocol.published_head_matches(CYCLE_2198, HEAD_2198, _shape_2198())
+
+
+def test_refuses_a_merge_that_changes_a_file_the_base_did_not() -> None:
+    evidence = {HEAD_2198: {"changed": ["a.py", "b.py"], "base_changed": ["b.py"]}}
+    assert not protocol.published_head_matches(CYCLE_2198, HEAD_2198, _shape_2198(), evidence)
+
+
+def test_refuses_a_merge_of_another_pr_commit() -> None:
+    """A merge whose second parent is one of the PR's own commits is not from the base."""
+    commits = _shape_2198()
+    commits[2] = _commit(HEAD_2198, "Merge side branch", [CYCLE_2198, "1" * 40])
+    evidence = {HEAD_2198: {"changed": [], "base_changed": []}}
+    assert not protocol.published_head_matches(CYCLE_2198, HEAD_2198, commits, evidence)
+
+
+def test_refuses_a_fix_commit_after_the_base_merge() -> None:
+    later = "7" * 40
+    commits = _shape_2198([_commit(later, "fix: second commit", [HEAD_2198])])
+    evidence = {HEAD_2198: {"changed": ["b.py"], "base_changed": ["b.py"]}}
+    assert not protocol.published_head_matches(CYCLE_2198, later, commits, evidence)
+
+
+def test_accepts_a_base_merge_over_the_gate_writer_commit() -> None:
+    writer = "d" * 40
+    commits = [
+        _commit(CYCLE_2198, "fix: cycle 1", ["1" * 40]),
+        _commit(writer, protocol.GATE_WRITER_SUBJECT, [CYCLE_2198]),
+        _commit(HEAD_2198, "Merge branch 'main'", [writer, BASE_2198]),
+    ]
+    evidence = {HEAD_2198: {"changed": ["b.py"], "base_changed": ["b.py"]}}
+    assert protocol.published_head_matches(CYCLE_2198, HEAD_2198, commits, evidence)
+
+
+def _serve_merge(
+    monkeypatch: pytest.MonkeyPatch, live: dict[str, Any], changed: list[str], base: list[str]
+) -> None:
+    inner = reply_threads._run_gh
+
+    def fake(argv: list[str], *, input_text: str | None = None) -> str:
+        joined = " ".join(argv)
+        if "/compare/" in joined:
+            live["calls"].append(argv)
+            live["bodies"].append("")
+            return json.dumps({"files": [{"filename": f} for f in base]})
+        if f"/commits/{HEAD_2198}" in joined:
+            live["calls"].append(argv)
+            live["bodies"].append("")
+            return json.dumps({"sha": HEAD_2198, "files": [{"filename": f} for f in changed]})
+        return inner(argv, input_text=input_text)
+
+    monkeypatch.setattr(reply_threads, "_run_gh", fake)
+
+
+def test_posts_after_update_branch_merged_the_base_on_top(
+    tmp_path: Path, pushed: dict[str, Any], live: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live["head"] = HEAD_2198
+    live["commits"].append(_commit(HEAD_2198, "Merge branch 'main'", [pushed["sha"], BASE_2198]))
+    _serve_merge(monkeypatch, live, ["b.py"], ["b.py"])
+    receipt = _receipt(tmp_path, pushed["sha"], ["f1"])
+    assert (
+        _run(_ledger(tmp_path, pushed["sha"]), pushed["path"], "--push-receipt", str(receipt)) == 0
+    )
+    assert _wrote(live["calls"])
+
+
+def test_refuses_when_the_base_merge_carries_pr_edits(
+    tmp_path: Path,
+    pushed: dict[str, Any],
+    live: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: Any,
+) -> None:
+    live["head"] = HEAD_2198
+    live["commits"].append(_commit(HEAD_2198, "Merge branch 'main'", [pushed["sha"], BASE_2198]))
+    _serve_merge(monkeypatch, live, ["a.py", "b.py"], ["b.py"])
+    receipt = _receipt(tmp_path, pushed["sha"], ["f1"])
+    with pytest.raises(SystemExit):
+        _run(_ledger(tmp_path, pushed["sha"]), pushed["path"], "--push-receipt", str(receipt))
+    assert not _wrote(live["calls"])
+    assert "merges from the base" in capsys.readouterr().err
