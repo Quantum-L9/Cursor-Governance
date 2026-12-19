@@ -84,6 +84,31 @@ def permissions(client: github_source.Client, repos: list[str], observed_at: str
     return out
 
 
+class _RegistryRest:
+    """GET-only ``cto_claims.Rest`` over the collector's budgeted client.
+
+    The registry read shares the refresh's request budget, rate-limit handling
+    and transport; it can never send a write.
+    """
+
+    def __init__(self, client: github_source.Client) -> None:
+        self.client = client
+
+    def get(self, path: str) -> Any:
+        from ops.autonomy.cto_claims import ClaimsError  # noqa: PLC0415
+
+        try:
+            response = self.client.get(path)
+        except github_source.StopCollection as exc:
+            raise ClaimsError(f"collection stopped: {exc.detail}") from exc
+        if response.status != 200:
+            raise ClaimsError(f"{path.split('?')[0]}: HTTP {response.status}")
+        return response.body
+
+    def send(self, method: str, path: str, body: dict[str, Any]) -> Any:
+        raise RuntimeError("the command center is read-only")
+
+
 def refresh(
     window_kind: str = "today",
     *,
@@ -93,6 +118,7 @@ def refresh(
     pr_readiness: list[str] | None = None,
     fetch: github_source.Fetch = github_source.gh_fetch,
     fleet_reader: fleet_mod.Reader | None = None,
+    registry_rest: Any | None = None,
     now: datetime | None = None,
     root: Path | None = None,
     log: Callable[[str], None] = lambda line: print(line, file=sys.stderr),
@@ -141,7 +167,11 @@ def refresh(
             # failed refresh; the last valid snapshot stays current and is shown stale.
             details = sorted({str(e["sections"]["meta"].get("detail"))[:120] for e in evidences})
             raise RefreshFailed(f"no in-scope repository was readable ({details[:3]})")
-        local = receipts_source.collect_local(observed_at)
+        local = receipts_source.collect_local(
+            observed_at,
+            repos=list(fleet["in_scope"]),
+            registry_rest=registry_rest or _RegistryRest(client),
+        )
         locator = (
             f"GitHub REST (GET) for {window.kind} window {iso(window.start)}..{iso(window.end)}"
         )

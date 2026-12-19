@@ -26,6 +26,8 @@ from typing import Any
 
 import jsonschema
 
+from ops.command_center.window import iso, make_window
+
 REPO = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = REPO / "schemas" / "command-center" / "l9.command-center-snapshot.v1.schema.json"
 SCHEMA_ID = "l9.command-center-snapshot.v1"
@@ -211,6 +213,18 @@ def freshness(
     reasons = []
     if age > STALE_AFTER.get(window, timedelta(hours=26)):
         reasons.append(f"snapshot is {age.total_seconds() / 3600:.1f} h old")
+    # A newer reporting window may have closed while this snapshot is still
+    # young: at the cutoff it reports yesterday's window, not the current one.
+    try:
+        current_end = iso(make_window(window, now).end)
+        reported = snapshot["window"]
+        if reported["end_utc"] < current_end:
+            reasons.append(
+                f"window superseded: reports {reported['start_utc']} → {reported['end_utc']}; "
+                f"current window ends {current_end}"
+            )
+    except (ValueError, KeyError):
+        pass
     try:
         status = (
             json.loads((root / "refresh-status.json").read_text(encoding="utf-8")).get(window) or {}

@@ -13,19 +13,49 @@ from typing import Any
 
 from ops.command_center import model
 from ops.command_center.derive_ci import ci_coverage
-from ops.command_center.github_source import OK
+from ops.command_center.github_source import OK, TRUNCATED
 from ops.command_center.model import Coverage, Observation
 from ops.command_center.window import Window
+
+
+def _section_read(evidence: dict[str, Any], section: str) -> bool:
+    """Same admission rule as ``ci_coverage``: pages already read are evidence."""
+    state = evidence.get("sections", {}).get(section) or {}
+    outcome = state.get("outcome")
+    if outcome in (OK, TRUNCATED):
+        return True
+    return outcome != "denied" and bool(state.get("pages_fetched"))
 
 
 def _items(evidences: list[dict[str, Any]], section: str) -> list[tuple[str, dict[str, Any]]]:
     return [
         (evidence["repository"], item)
         for evidence in evidences
-        if evidence.get("access") == OK
-        and (evidence.get("sections", {}).get(section) or {}).get("outcome") == OK
+        if evidence.get("access") == OK and _section_read(evidence, section)
         for item in evidence.get(section) or []
     ]
+
+
+def uncovered_repositories(
+    evidences: list[dict[str, Any]], fleet: dict[str, Any], section: str
+) -> list[dict[str, str]]:
+    """Repositories whose ``section`` a count does not fully cover, with why."""
+    rows = []
+    visited = set()
+    for evidence in evidences:
+        visited.add(evidence["repository"])
+        if evidence.get("access") != OK:
+            rows.append({"repository": evidence["repository"], "outcome": "access denied"})
+            continue
+        outcome = (evidence.get("sections", {}).get(section) or {}).get("outcome")
+        if outcome != OK:
+            rows.append({"repository": evidence["repository"], "outcome": str(outcome)})
+    rows.extend(
+        {"repository": name, "outcome": "not visited"}
+        for name in fleet.get("in_scope") or []
+        if name not in visited
+    )
+    return rows
 
 
 def derive(
@@ -92,7 +122,10 @@ def derive(
             len(commits),
             coverage=commit_cov,
             measure_kind=model.INTERVAL,
-            detail={"advancing_repositories": advancing},
+            detail={
+                "advancing_repositories": advancing,
+                "uncovered_repositories": uncovered_repositories(evidences, fleet, "commits"),
+            },
             **common,
         )
     )
@@ -118,7 +151,10 @@ def derive(
                 len(rows),
                 coverage=pull_cov,
                 measure_kind=kind,
-                detail={"by_repository": dict(sorted(Counter(r for r, _ in rows).items()))},
+                detail={
+                    "by_repository": dict(sorted(Counter(r for r, _ in rows).items())),
+                    "uncovered_repositories": uncovered_repositories(evidences, fleet, "pulls"),
+                },
                 links=tuple(
                     {"label": f"{r}#{p['number']}", "url": str(p.get("html_url"))}
                     for r, p in rows[:15]
@@ -156,6 +192,7 @@ def derive(
                     for _, x in releases
                     if x.get("draft") and window.contains(x.get("created_at"))
                 ),
+                "uncovered_repositories": uncovered_repositories(evidences, fleet, "releases"),
             },
             limitations=(
                 "a published release is not a deployment; deployment needs its own receipt",
@@ -189,13 +226,17 @@ def derive(
                     "an unreadable alert API is unknown, not zero"
                 ),
                 detail={
-                    "by_severity": dict(sorted(Counter(x.get("severity") for _, x in rows).items()))
+                    "by_severity": dict(
+                        sorted(Counter(x.get("severity") for _, x in rows).items())
+                    ),
+                    "uncovered_repositories": uncovered_repositories(evidences, fleet, section),
                 },
                 **common,
             )
         )
 
     obs.append(_conformance(local.get("conformance") or {}, observed_at))
+    obs.append(_registry_campaigns(local.get("cto_registry") or {}, observed_at))
     obs.append(_campaigns(local.get("campaigns") or {}, observed_at))
     obs.append(_reserved(local, observed_at))
     obs.append(
@@ -252,14 +293,63 @@ def _conformance(source: dict[str, Any], observed_at: str) -> Observation:
     )
 
 
+_OPEN_LANES = ("planned", "active", "published")
+
+
+def _registry_campaigns(source: dict[str, Any], observed_at: str) -> Observation:
+    missing = _from_source("exec.campaigns", "CTO campaigns (lane registry)", source, observed_at)
+    if missing:
+        return missing
+    items = source.get("items") or []
+    open_campaigns = [
+        i for i in items if any(lane.get("state") in _OPEN_LANES for lane in i.get("lanes") or [])
+    ]
+    absent = source.get("no_registry_record") or []
+    return Observation(
+        "exec.campaigns",
+        "CTO campaigns with open lanes (lane registry)",
+        model.PARTIAL if source.get("state") == "partial" or absent else model.AVAILABLE,
+        model.POINT_IN_TIME,
+        value=len(open_campaigns),
+        unit="campaigns with a planned, active or published lane",
+        reason=(
+            f"{source.get('reason', '')}; unknown (no registry record): {absent}".strip("; ")
+            if source.get("state") == "partial" or absent
+            else ""
+        ),
+        detail={
+            "open": open_campaigns,
+            "held": [i["campaign"] for i in items if i.get("held")],
+            "pending_decisions": [
+                {**d, "campaign": i["campaign"], "repository": i["repository"]}
+                for i in items
+                for d in i.get("pending_decisions") or []
+            ],
+            "unknown_no_registry_record": absent,
+        },
+        limitations=tuple(source.get("limitations") or ()),
+        links=tuple(
+            {"label": f"{i['repository']} {i['campaign']}", "url": i["link"]}
+            for i in open_campaigns[:15]
+        ),
+        observed_at=observed_at,
+        source_locator=str(source.get("source_locator")),
+    )
+
+
 def _campaigns(source: dict[str, Any], observed_at: str) -> Observation:
-    missing = _from_source("exec.campaigns", "Program Execution campaigns", source, observed_at)
+    missing = _from_source(
+        "exec.campaigns.ledger",
+        "Program Execution ledger (historical)",
+        source,
+        observed_at,
+    )
     if missing:
         return missing
     items = source.get("items") or []
     return Observation(
-        "exec.campaigns",
-        "Program Execution campaigns (ledger lifecycle, verbatim)",
+        "exec.campaigns.ledger",
+        f"Program Execution ledger (historical, updated {source.get('ledger_updated')})",
         model.AVAILABLE,
         model.POINT_IN_TIME,
         value=sum(1 for i in items if i.get("lifecycle") in ("in_progress", "planned")),

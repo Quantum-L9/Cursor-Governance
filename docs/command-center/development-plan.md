@@ -1,6 +1,8 @@
 # L9 Command Center — development plan (hourly evidence snapshot)
 
-**Status:** Plan only. It authorizes no implementation, deployment, schedule or merge.
+**Status:** Plan. It authorizes no deployment, schedule or merge. The four P0
+corrections in section 1 are implemented on #2160 (regressions:
+`tests/ops/command_center/test_cc_p0_plan.py`); every later section is still plan only.
 **Parent:** Quantum-L9/Cursor-Governance#2160, head `d024e853`
 (`claude-code-web/beautiful-pascal-8mwv36`), base `main@6067eef5`. Each
 `path:line` below is at `d024e853` unless stated otherwise.

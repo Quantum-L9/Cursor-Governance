@@ -135,7 +135,9 @@ def foundation_releases(observed_at: str) -> dict[str, Any]:
         head_lines = "\n".join(text.splitlines()[:40])
         match = _STATUS_LINE.search(head_lines)
         status = (match.group(1) or match.group(2)).strip() if match else ""
-        upper = head_lines.upper()
+        # The status line decides. History prose in the body names earlier
+        # candidates and must not reclassify an admitted release (P0-1).
+        upper = (status or head_lines).upper()
         if "NOT ADMITTED" in upper or "CANDIDATE" in upper:
             classification = "candidate"
         elif "ADMITTED" in upper:
@@ -148,6 +150,7 @@ def foundation_releases(observed_at: str) -> dict[str, Any]:
                 "version": path.parent.name,
                 "classification": classification,
                 "status_line": status[:200],
+                "classification_source": "status_line" if status else "heading",
                 "link": f"https://github.com/Quantum-L9/.github/blob/{head or 'HEAD'}/{rel}",
             }
         )
@@ -348,8 +351,93 @@ def campaign_ledger(observed_at: str) -> dict[str, Any]:
     }
 
 
-def collect_local(observed_at: str, workspace: Path = REPO) -> dict[str, Any]:
+def cto_registry(
+    observed_at: str, repos: list[str] | None, rest: Any | None = None
+) -> dict[str, Any]:
+    """Current CTO campaigns, read from each repository's lane registry (GET only).
+
+    The registry issue is the live record of campaigns, lanes, decisions and
+    holds; ``CAMPAIGN_STATUS.yaml`` is a historical ledger. A repository with no
+    registry issue is unknown, never "no campaigns".
+    """
+    from ops.autonomy import cto_claims  # noqa: PLC0415 - optional reader, kept off import path
+
+    locator = f"GitHub issues labelled {cto_claims.REGISTRY_LABEL} (GET)"
+    if not repos:
+        return _missing(locator, observed_at, "no repository scope to read", "refresh with a scope")
+    rest = rest or cto_claims.GhRest()
+    items: list[dict[str, Any]] = []
+    absent: list[str] = []
+    unread: dict[str, str] = {}
+    for repo in repos:
+        try:
+            issue = cto_claims.find_registry(rest, repo)
+            if issue is None:
+                absent.append(repo)
+                continue
+            comments = cto_claims.load_comments(rest, repo, issue)
+        except cto_claims.ClaimsError as exc:
+            unread[repo] = str(exc)[:200]
+            continue
+        for comment in comments:
+            link = f"https://github.com/{repo}/issues/{issue}#issuecomment-{comment.id}"
+            if comment.doc is None:
+                unread[f"{repo}#{comment.id}"] = str(comment.error)[:200]
+                continue
+            doc = comment.doc
+            items.append(
+                {
+                    "repository": repo,
+                    "campaign": doc.get("campaign"),
+                    "cto_session": doc.get("cto_session"),
+                    "updated_at": doc.get("updated_at"),
+                    "held": bool((doc.get("hold") or {}).get("held")),
+                    "lanes": [
+                        {"lane": row.get("lane"), "state": row.get("state"), "pr": row.get("pr")}
+                        for row in doc.get("lanes") or []
+                    ],
+                    "pending_decisions": [
+                        {
+                            "id": row.get("id"),
+                            "question": row.get("question"),
+                            "asked_at": row.get("asked_at"),
+                            "addressee": "unknown",
+                        }
+                        for row in doc.get("decisions") or []
+                        if row.get("state") == "pending"
+                    ],
+                    "link": link,
+                }
+            )
+    read = len(repos) - len([r for r in unread if "#" not in r])
+    if read == 0:
+        return _missing(
+            locator, observed_at, f"no registry was readable: {unread}", "GitHub issues read access"
+        )
     return {
+        "state": "partial" if unread else "available",
+        "reason": f"unread: {unread}" if unread else "",
+        "source_locator": locator,
+        "observed_at": observed_at,
+        "items": items,
+        "no_registry_record": absent,
+        "unread": unread,
+        "limitations": [
+            "a repository with no registry issue is unknown, not campaign-free",
+            "a decision's addressee is not recorded in the registry",
+        ],
+    }
+
+
+def collect_local(
+    observed_at: str,
+    workspace: Path = REPO,
+    *,
+    repos: list[str] | None = None,
+    registry_rest: Any | None = None,
+) -> dict[str, Any]:
+    return {
+        "cto_registry": cto_registry(observed_at, repos, registry_rest),
         "conformance": conformance_receipts(observed_at),
         "foundation": foundation_releases(observed_at),
         "founder_decisions": founder_decisions(observed_at),

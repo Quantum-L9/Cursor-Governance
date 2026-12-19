@@ -62,7 +62,7 @@ authority `Quantum-L9/.github@56e0bb25`, where Foundation v3.56.0 is admitted.
    `.l9/command-center/`, which is the repository's existing machine-local
    state mechanism.
    - Each snapshot is timestamped and immutable.
-   - A small `current.json` pointer is advanced only after the replacement
+   - A small `current-<window>.json` pointer is advanced only after the replacement
      snapshot validates.
    - A failed refresh records its outcome in `refresh-status.json` and leaves
      the last valid snapshot readable.

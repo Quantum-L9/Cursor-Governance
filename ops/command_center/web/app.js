@@ -131,14 +131,24 @@ function renderProvenance(payload) {
   const fresh = payload.freshness || {};
   box.className = `provenance ${fresh.stale ? "state-stale" : "state-current"}`;
   const scope = snap.fleet || {};
+  const repos = (snap.views.executive || []).find((o) => o.metric_id === "exec.repositories");
+  const cov = repos?.coverage;
+  const eastern = new Date(snap.generated_at).toLocaleString("en-US", {
+    timeZone: "America/New_York",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
   const parts = [
     ["Digest", snap.digest.slice(0, 19)],
-    ["Generated", snap.generated_at],
+    ["Generated", `${eastern} ET`, snap.generated_at],
+    ["Age", fresh.age_hours === undefined ? "unknown" : `${fresh.age_hours} h`],
+    ["Coverage", cov ? `${cov.scope_observed}/${cov.scope_declared} repos` : "unknown"],
     ["Window", `${snap.window.start_utc} → ${snap.window.end_utc}`],
     ["Scope", `${scope.state} · ${(scope.in_scope || []).length} repos · ${scope.kind}`],
   ];
-  for (const [key, value] of parts) {
+  for (const [key, value, hover] of parts) {
     const item = el("span", "prov-item");
+    if (hover) item.title = hover;
     item.append(el("b", null, `${key}: `), el("span", null, value));
     box.append(item);
   }
