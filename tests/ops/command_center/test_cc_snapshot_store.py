@@ -265,6 +265,35 @@ def test_server_get_only_localhost_and_unknown_without_snapshot(
         httpd.server_close()
 
 
+def test_server_refuses_foreign_host_header(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DNS rebinding: a request naming a foreign Host is refused before any route."""
+    monkeypatch.setenv("L9_COMMAND_CENTER_STATE", str(tmp_path))
+    httpd, base = _serve()
+    port = httpd.server_address[1]
+    try:
+        for path in ("/api/windows", "/api/snapshot?window=today", "/"):
+            for host in (f"evil.example:{port}", "evil.example", f"127.0.0.1.evil.example:{port}"):
+                request = urllib.request.Request(f"{base}{path}", headers={"Host": host})
+                with pytest.raises(urllib.error.HTTPError) as refused:
+                    urllib.request.urlopen(request)  # noqa: S310
+                assert refused.value.code == 421, (path, host)
+        request = urllib.request.Request(
+            f"{base}/api/windows", data=b"{}", method="POST", headers={"Host": "evil.example"}
+        )
+        with pytest.raises(urllib.error.HTTPError) as refused_post:
+            urllib.request.urlopen(request)  # noqa: S310
+        assert refused_post.value.code == 421
+        for host in (f"127.0.0.1:{port}", f"localhost:{port}", f"LOCALHOST:{port}"):
+            request = urllib.request.Request(f"{base}/api/windows", headers={"Host": host})
+            with urllib.request.urlopen(request) as ok:  # noqa: S310
+                assert ok.status == 200
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
 def test_web_renders_text_only() -> None:
     app = (REPO / "ops" / "command_center" / "web" / "app.js").read_text(encoding="utf-8")
     assert "innerHTML" not in app and "insertAdjacentHTML" not in app and "eval(" not in app
