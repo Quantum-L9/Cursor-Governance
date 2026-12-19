@@ -1203,15 +1203,16 @@ def decide(
         # The catch-up has one owner (l9-pr-remediation 6.2.0): catch_up.py merges the
         # base into the head through GitHub's update-branch, parent before child. It
         # never merges the PR; a squash-orphaned child keeps the rebase --onto rule.
+        # The owner travels in the machine fields only: the reason text is pinned
+        # byte-for-byte by test_pr_board_queue.test_non_queue_board_is_byte_identical.
         verdict["board"] = FIX
         verdict["catch_up"] = True
         verdict["owner"] = CATCH_UP_OWNER
         verdict["reason"] = (
             "strict required-status-checks policy: head is behind the base; catch up "
-            f"with {CATCH_UP_OWNER} (base into head via update-branch; rebase --onto "
-            "after a parent squash)"
+            "(merge from base for a sibling, rebase --onto after a parent squash)"
             if strict
-            else f"head is behind the base; catch up with {CATCH_UP_OWNER} before merge"
+            else "head is behind the base; catch up before merge"
         )
         return verdict
 

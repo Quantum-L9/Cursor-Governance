@@ -130,7 +130,9 @@ def test_behind_base_names_the_catch_up_owner() -> None:
         assert verdict["board"] == FIX
         assert verdict["catch_up"] is True
         assert verdict["owner"] == owner == "skills/l9-pr-remediation/scripts/catch_up.py"
-        assert owner in verdict["reason"]
+        # The reason text stays the pinned pre-6.2.0 wording (test_pr_board_queue digests).
+        assert owner not in verdict["reason"]
+        assert "catch up" in verdict["reason"]
 
 
 def test_behind_under_a_merge_queue_waits_without_catch_up() -> None:
