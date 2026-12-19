@@ -1224,6 +1224,70 @@ def test_pr_files_unreadable_over_rest_and_graphql_deny_the_push(
     assert "undeterminable" in reason and "ADR-0052" in reason
 
 
+def _unreadable_open_pr(monkeypatch: pytest.MonkeyPatch, state: object) -> None:
+    """An open-PR probe that says open, PR files nobody can read, and a pinned PR state."""
+    monkeypatch.delenv(gate.PUBLISH_PATH_OVERRIDE_ENV, raising=False)
+    monkeypatch.setattr(gate, "release_allows_remote", _release(False, "L4 denied"))
+    monkeypatch.delenv("L9_LOCAL_PUSH_AUTHORIZED", raising=False)
+    monkeypatch.delenv("L9_PUBLISH_PATH_RECEIPT", raising=False)
+    monkeypatch.setattr(
+        open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": True
+    )
+    monkeypatch.setattr(fpg, "_gh_out", lambda args, cwd: None)
+    monkeypatch.setattr(
+        open_pr_probe, "pr_state_for_branch", lambda root, branch, remote="origin": state
+    )
+
+
+def test_an_unreadable_scope_of_a_merged_pr_is_denied_as_merged(
+    stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The PR merged under the session: the deny names the merge, not an unknown scope."""
+    _unreadable_open_pr(
+        monkeypatch,
+        {
+            "number": 2207,
+            "state": "merged",
+            "merged_at": "2026-12-17T21:04:11Z",
+            "merged_by": "founder",
+            "closed_at": "2026-12-17T21:04:11Z",
+        },
+    )
+    reason = gate.evaluate("Bash", {"command": "git push origin HEAD"}, root=stacked_repo)
+    assert reason is not None
+    assert "stop: PR #2207 merged at 2026-12-17T21:04:11Z by founder; its branch is gone" in reason
+    assert "undeterminable" not in reason
+    assert "FIRST publication" not in reason
+
+
+def test_an_unreadable_scope_of_a_closed_pr_is_denied_as_closed(
+    stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _unreadable_open_pr(
+        monkeypatch,
+        {
+            "number": 2207,
+            "state": "closed",
+            "merged_at": "",
+            "merged_by": "",
+            "closed_at": "2026-12-17T20:00:00Z",
+        },
+    )
+    reason = gate.evaluate("Bash", {"command": "git push origin HEAD"}, root=stacked_repo)
+    assert reason is not None
+    assert "stop: PR #2207 was closed at 2026-12-17T20:00:00Z without merging" in reason
+    assert "undeterminable" not in reason
+
+
+def test_an_unreadable_scope_stays_undeterminable_when_the_pr_state_is_unreadable_too(
+    stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _unreadable_open_pr(monkeypatch, None)
+    reason = gate.evaluate("Bash", {"command": "git push origin HEAD"}, root=stacked_repo)
+    assert reason is not None
+    assert "undeterminable" in reason and "ADR-0052" in reason
+
+
 def test_single_branch_clone_with_a_new_file_outside_the_pr_is_denied(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
