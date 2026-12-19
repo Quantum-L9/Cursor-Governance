@@ -1,0 +1,106 @@
+# --- L9_META ---
+# l9_schema: 1
+# repo: Quantum-L9/Cursor-Governance
+# path: .l9/deployment.yaml
+# layer: deployment
+# owner: platform
+# status: candidate
+# updated: 2026-12-18
+# --- /L9_META ---
+#
+# Cursor-Governance's deployment contract (l9.deployment-profile/v2,
+# Quantum-L9/l9-deploy ADR-0008), following Constellation.Gate's container-service
+# profile. The deployed service is the governance MCP that the l9-governance
+# systemd unit ran (ops/systemd/l9-governance.service): streamable HTTP on 8787,
+# bearer-token auth, session binding before the tool surface opens. The image
+# runs ops/container/entrypoint.sh. Every Cursor-Governance runtime service
+# deploys to C2 (Founder ruling 2026-12-18, relayed by the CTO; l9-deploy ADR
+# 0013). Lane: docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md.
+#
+# INCOMPLETE BY DESIGN: `targets` is absent, so l9-deploy refuses any request
+# against this profile (its schema requires `targets`). It lands in a later
+# commit once two things exist:
+#   - the Founder's ingress ruling (public governance.quantumaipartners.com
+#     behind Caddy with the bearer token, or private network only);
+#   - C2's public address and SSH host key, which exist only after l9-deploy
+#     applies C2 (l9-deploy #157, servers.c2, private IP 10.90.20.10).
+# .github/workflows/l9-release.yml also holds every release until the Founder
+# sets the repository variable L9_CG_C2_TARGET_CONFIRMED to `true`.
+#
+# A committed profile deploys nothing by itself: only a release request for an
+# allowed source ref reaches l9-deploy, and l9-deploy still requires its
+# protected-environment approval.
+schema: l9.deployment-profile/v2
+project:
+  # Compose project name on the host.
+  id: cursor-governance
+  repository: Quantum-L9/Cursor-Governance
+  owner_team: platform
+  # Stateless: the MCP reads the governance tree and the baked authority
+  # checkout, both read-only in the image, and keeps no state between requests.
+  runtime_profile: container-service
+artifact:
+  registry: ghcr.io
+  image: ghcr.io/quantum-l9/cursor-governance
+runtime:
+  architecture: linux/amd64
+  # ops/container/entrypoint.sh execs serve_mcp.sh, which listens on
+  # L9_MANUS_MCP_HOST:L9_MANUS_MCP_PORT.
+  container_port: 8787
+  user: non_root
+  # The entrypoint writes the bearer token to a 0600 file on /dev/shm (tmpfs);
+  # the governance tree and authority checkout are read-only image layers.
+  read_only_root_filesystem: true
+  stop_grace_seconds: 30
+  # Non-secret, environment-invariant settings only. Every secret comes from
+  # Infisical (secrets below).
+  environment:
+    # Inside the container only; the host port stays on loopback.
+    L9_MANUS_MCP_HOST: 0.0.0.0
+    L9_MANUS_MCP_PORT: "8787"
+    # A session that does not bind refuses to serve.
+    L9_BINDING_STRICT: "1"
+    L9_GOVERNANCE_ROOT: /opt/l9/cursor-governance
+    # The Quantum-L9/.github checkout baked into the image at the admitted
+    # revision, read-only (CTO ANSWER, CG-RELEASE-C2 Q4).
+    L9_AUTHORITY_ROOT: /opt/l9/authority/.github
+health:
+  # /health is liveness and reports the governance version
+  # (environment/agents/adapters/manus/mcp_server.py governance_version()).
+  startup:
+    type: http
+    path: /health
+    expected_status: 200
+    timeout_seconds: 10
+    interval_seconds: 5
+    attempts: 24
+  post_deploy:
+    type: http
+    path: /health
+    expected_status: 200
+    timeout_seconds: 10
+    interval_seconds: 5
+    attempts: 12
+    # /health `version` is pyproject.toml [project].version, the release
+    # engine's version authority (.l9/release.json), so l9-deploy can require it
+    # to equal the release tag.
+    version_field: version
+release:
+  strategy: replace
+  automatic_rollback: true
+  stabilization_seconds: 30
+migrations:
+  enabled: false
+  backup_required: false
+secrets:
+  authority: infisical
+  runtime_mode: deploy_render
+  # The only runtime secret is the bearer token, delivered as
+  # L9_GOVERNANCE_TOKEN. It is a dedicated Infisical project, not the
+  # cursor-governance project that holds the operator's GITHUB_TOKEN (CTO ANSWER,
+  # CG-RELEASE-C2 Q5). Proposed slug; an Infisical project gets its slug at
+  # creation, and if it differs this value changes to match.
+  project_slug: cursor-governance-runtime
+# Production only, released by a human approval in l9-deploy (CTO ANSWER,
+# CG-RELEASE-C2 Q3): no staging target and no automated qualification for 3.2.0.
+autonomy: human

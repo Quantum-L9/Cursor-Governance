@@ -1,5 +1,12 @@
 # Versioned systemd units for the L9 host
 
+> **Superseded for the governance MCP (2026-12-18, ADR-0061).** The
+> `l9-governance` unit moves to a container image that l9-deploy deploys to C2
+> (`.l9/deployment.yaml`, `ops/container/entrypoint.sh`). These files stay as
+> the record of the current host until the C2 deploy is verified. Removing them
+> from that host is a later l9-deploy step, never a hand edit. `l9-cog`,
+> `l9-ops` and `l9-splitwisely` belong to other products and are unaffected.
+
 These are the units that run on `igorbot-openclaw` (167.233.222.27), copied here
 so the deployment is reviewable and reproducible instead of living only in
 `/etc/systemd/system` on one machine.

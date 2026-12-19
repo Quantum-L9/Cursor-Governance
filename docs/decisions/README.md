@@ -69,6 +69,7 @@ may share a number only when the filename slug is the same decision.
 | ADR-0057 | Accepted | CI-parity is retired from the PR path; edit-time file lanes stay | `docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md` |
 | ADR-0058 | Proposed | Meta-planner mode, and one operator-view slot for every strategic mode | `docs/decisions/ADR-0058-meta-planner-mode-and-mode-generic-operator-view.md` |
 | ADR-0060 | Accepted (operator ruling, 2026-12-18). Supersedes ADR-0052 in part. | In-place, conflict-free PR remediation | `docs/decisions/ADR-0060-in-place-conflict-free-pr-remediation.md` |
+| ADR-0061 | Accepted | Cursor-Governance is a tagged release deployed as a container to C2 | `docs/decisions/ADR-0061-cursor-governance-release-and-c2-deployment.md` |
 
 <!-- END L9 ADR INDEX -->
 
