@@ -1,0 +1,172 @@
+{
+  "base": {
+    "reason": null,
+    "sha": "04cf3d8caac6a108c909078d6625bacecf939a7f",
+    "source": "pull_request.base.sha"
+  },
+  "class": "code",
+  "completeness": {
+    "collected": null,
+    "complete": "unknown",
+    "declared_roots": [
+      "tests/**"
+    ],
+    "empty_roots": [],
+    "expected": null,
+    "missing": null,
+    "missing_sample": [],
+    "partial": null,
+    "phase": "test-fast",
+    "reason": "the test scope is unknown",
+    "scope": "unknown",
+    "status": "unknown",
+    "uncovered_roots": []
+  },
+  "core_sha": "b791bb2101dd005849f319c5b7ec0385d70ee5da",
+  "errors": [],
+  "event": "pull_request",
+  "job": "analyze",
+  "matrix_id": "org-semgrep",
+  "mode": "off",
+  "obligations": [
+    {
+      "detail": "539b0cd68f6f824be095814394af3232420ac84e",
+      "id": "revision_bound",
+      "status": "satisfied"
+    },
+    {
+      "detail": "selected suite unknown",
+      "id": "scope_recorded",
+      "status": "unknown"
+    },
+    {
+      "detail": "the test scope is unknown",
+      "id": "expected_derived",
+      "status": "unknown"
+    },
+    {
+      "detail": "the test scope is unknown",
+      "id": "collection_complete",
+      "status": "unknown"
+    },
+    {
+      "detail": "the job or its test phase failed",
+      "id": "tests_passed",
+      "status": "unsatisfied"
+    }
+  ],
+  "phases": [
+    {
+      "counts": {
+        "collected": null,
+        "deselected": null,
+        "errored": null,
+        "executed": null,
+        "failed": null,
+        "partial": null,
+        "passed": null,
+        "reason": "no structured report: the phase ran no pytest or unittest session the report saw (it ran no tests, or ran them with another runner, such as node, a container or a custom unittest runner)",
+        "sessions": null,
+        "skipped": null,
+        "status": "unknown"
+      },
+      "phase": "setup",
+      "raw_report": null,
+      "report": "plugin",
+      "status": "pass"
+    },
+    {
+      "counts": {
+        "collected": null,
+        "deselected": null,
+        "errored": null,
+        "executed": null,
+        "failed": null,
+        "partial": null,
+        "passed": null,
+        "reason": "no structured report: the phase ran no pytest or unittest session the report saw (it ran no tests, or ran them with another runner, such as node, a container or a custom unittest runner)",
+        "sessions": null,
+        "skipped": null,
+        "status": "unknown"
+      },
+      "phase": "validate",
+      "raw_report": null,
+      "report": "plugin",
+      "status": "fail"
+    },
+    {
+      "counts": {
+        "collected": null,
+        "deselected": null,
+        "errored": null,
+        "executed": null,
+        "failed": null,
+        "partial": null,
+        "passed": null,
+        "reason": "the phase did not run (an earlier phase failed or the job stopped)",
+        "sessions": null,
+        "skipped": null,
+        "status": "unknown"
+      },
+      "phase": "check",
+      "raw_report": null,
+      "report": null,
+      "status": "not_run"
+    },
+    {
+      "counts": {
+        "collected": null,
+        "deselected": null,
+        "errored": null,
+        "executed": null,
+        "failed": null,
+        "partial": null,
+        "passed": null,
+        "reason": "the phase did not run (an earlier phase failed or the job stopped)",
+        "sessions": null,
+        "skipped": null,
+        "status": "unknown"
+      },
+      "phase": "test-fast",
+      "raw_report": null,
+      "report": null,
+      "status": "not_run"
+    }
+  ],
+  "phases_reason": null,
+  "raw_report": {
+    "expected_tests": null,
+    "phases": {
+      "bytes": 262,
+      "file": "phases.json",
+      "sha256": "9c30e1a8955caf039137384cb588150144aa43c0be490e43eb2a6327347aef11"
+    },
+    "test_scope": null
+  },
+  "repository": "Quantum-L9/l9-deploy",
+  "requested_revision": "539b0cd68f6f824be095814394af3232420ac84e",
+  "run_attempt": 1,
+  "run_id": 49936969164,
+  "schema": "l9.core-analyze-receipt/v4",
+  "selected_suite": {
+    "action": "unknown",
+    "phase": null,
+    "reason": "no test-scope record (the verification action at this pin writes none, the contract is not V2, or verification stopped before its test phase)",
+    "scope_mode": null,
+    "selected_files": null,
+    "selection": null,
+    "total_files": null
+  },
+  "tested_revision": "539b0cd68f6f824be095814394af3232420ac84e",
+  "verdict": {
+    "contract_mode": "required",
+    "failure_kind": "command",
+    "job_status": "failure",
+    "omission_gate": null,
+    "repository_verification": "fail",
+    "result": "fail",
+    "verification_outcome": "success"
+  },
+  "workflow_blob": "6b66cc4f6a0d433a7bd5ea49dbbabcc3d2472028",
+  "workflow_path": ".github/workflows/org-ci.yml"
+}
