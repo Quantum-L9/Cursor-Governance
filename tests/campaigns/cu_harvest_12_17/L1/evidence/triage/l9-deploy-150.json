@@ -1,0 +1,89 @@
+{
+  "schema": "l9.ci-triage/v1",
+  "repo": "Quantum-L9/l9-deploy",
+  "pr": 150,
+  "head": "bad808ed829b777f4de8531e1b4741627c34c551",
+  "grants_permission": false,
+  "checks": [
+    {
+      "name": "Analyze (central Core)",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "Analyze (python)",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "GitGuardian Security Checks",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "Scanners (central Core)",
+      "conclusion": "failure",
+      "verdict": "code",
+      "evidence": "Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5, actions/upload-artifact@ea165f8…",
+      "failing_paths": ["tests/security/test_redaction_redos.py"],
+      "owner_hint": "this_pr"
+    },
+    {
+      "name": "issue",
+      "conclusion": "skipped",
+      "verdict": "pass",
+      "evidence": "conclusion skipped",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "pr / body",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "pr / gates",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "repository",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    },
+    {
+      "name": "semgrep-cloud-platform/scan",
+      "conclusion": "success",
+      "verdict": "pass",
+      "evidence": "conclusion success",
+      "failing_paths": [],
+      "owner_hint": "unknown"
+    }
+  ]
+}

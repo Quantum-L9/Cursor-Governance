@@ -1,0 +1,184 @@
+{
+  "base": {
+    "reason": null,
+    "sha": "04cf3d8caac6a108c909078d6625bacecf939a7f",
+    "source": "pull_request.base.sha"
+  },
+  "class": "code",
+  "completeness": {
+    "collected": 547,
+    "complete": true,
+    "declared_roots": [
+      "tests/**"
+    ],
+    "empty_roots": [],
+    "expected": 547,
+    "missing": 0,
+    "missing_sample": [],
+    "partial": false,
+    "phase": "test-fast",
+    "reason": null,
+    "scope": "full",
+    "status": "unscoped",
+    "uncovered_roots": []
+  },
+  "core_sha": "478fcc4256ca85ab407a9236c396dc03c38c9d15",
+  "errors": [],
+  "event": "pull_request",
+  "job": "analyze",
+  "matrix_id": "org-semgrep",
+  "mode": "off",
+  "obligations": [
+    {
+      "detail": "39dadfbcb33c52e08446321358e0ea83968089ff",
+      "id": "revision_bound",
+      "status": "satisfied"
+    },
+    {
+      "detail": "selected suite full",
+      "id": "scope_recorded",
+      "status": "satisfied"
+    },
+    {
+      "detail": "derived from the tested revision",
+      "id": "expected_derived",
+      "status": "satisfied"
+    },
+    {
+      "detail": "every expected test was collected",
+      "id": "collection_complete",
+      "status": "satisfied"
+    },
+    {
+      "detail": "the test phase passed with no failure or error",
+      "id": "tests_passed",
+      "status": "satisfied"
+    }
+  ],
+  "phases": [
+    {
+      "counts": {
+        "collected": null,
+        "deselected": null,
+        "errored": null,
+        "executed": null,
+        "failed": null,
+        "partial": null,
+        "passed": null,
+        "reason": "no structured report: the phase ran no pytest or unittest session the report saw (it ran no tests, or ran them with another runner, such as node, a container or a custom unittest runner)",
+        "sessions": null,
+        "skipped": null,
+        "status": "unknown"
+      },
+      "phase": "setup",
+      "raw_report": null,
+      "report": "plugin",
+      "status": "pass"
+    },
+    {
+      "counts": {
+        "collected": null,
+        "deselected": null,
+        "errored": null,
+        "executed": null,
+        "failed": null,
+        "partial": null,
+        "passed": null,
+        "reason": "no structured report: the phase ran no pytest or unittest session the report saw (it ran no tests, or ran them with another runner, such as node, a container or a custom unittest runner)",
+        "sessions": null,
+        "skipped": null,
+        "status": "unknown"
+      },
+      "phase": "validate",
+      "raw_report": null,
+      "report": "plugin",
+      "status": "pass"
+    },
+    {
+      "counts": {
+        "collected": null,
+        "deselected": null,
+        "errored": null,
+        "executed": null,
+        "failed": null,
+        "partial": null,
+        "passed": null,
+        "reason": "no structured report: the phase ran no pytest or unittest session the report saw (it ran no tests, or ran them with another runner, such as node, a container or a custom unittest runner)",
+        "sessions": null,
+        "skipped": null,
+        "status": "unknown"
+      },
+      "phase": "check",
+      "raw_report": null,
+      "report": "plugin",
+      "status": "pass"
+    },
+    {
+      "counts": {
+        "collected": 747,
+        "deselected": 0,
+        "errored": 0,
+        "executed": 747,
+        "failed": 0,
+        "partial": false,
+        "passed": 747,
+        "reason": null,
+        "sessions": 1,
+        "skipped": 0,
+        "status": "known"
+      },
+      "phase": "test-fast",
+      "raw_report": {
+        "bytes": 80804,
+        "file": "pytest-sessions-test-fast.jsonl",
+        "sha256": "eb366b384fb545850f2ec22ef347359cf2fbd81bcdee16d460483d0bbc293a27"
+      },
+      "report": "plugin",
+      "status": "pass"
+    }
+  ],
+  "phases_reason": null,
+  "raw_report": {
+    "expected_tests": {
+      "bytes": 59900,
+      "file": "expected-tests.json",
+      "sha256": "ce4de23c028d224dd3e05cb4c6f4c0d5e78b0bc83f8a79178de152100b8e270b"
+    },
+    "phases": {
+      "bytes": 415,
+      "file": "phases.json",
+      "sha256": "3c85374f18a6ad2fa909ef3e51a94016a599d7371d2ec78845a484397bca5950"
+    },
+    "test_scope": {
+      "bytes": 218,
+      "file": "test-scope.json",
+      "sha256": "658a9c7911d4a69d70b300358ec9198bf201362fbc59a1d2b2fe2f68499e57f9"
+    }
+  },
+  "repository": "Quantum-L9/l9-deploy",
+  "requested_revision": "39dadfbcb33c52e08446321358e0ea83968089ff",
+  "run_attempt": 1,
+  "run_id": 49930720881,
+  "schema": "l9.core-analyze-receipt/v4",
+  "selected_suite": {
+    "action": "full",
+    "phase": "test-fast",
+    "reason": "scope off for this repository",
+    "scope_mode": "off",
+    "selected_files": null,
+    "selection": null,
+    "total_files": null
+  },
+  "tested_revision": "39dadfbcb33c52e08446321358e0ea83968089ff",
+  "verdict": {
+    "contract_mode": "required",
+    "failure_kind": "none",
+    "job_status": "success",
+    "omission_gate": null,
+    "repository_verification": "pass",
+    "result": "pass",
+    "verification_outcome": "success"
+  },
+  "workflow_blob": "6b66cc4f6a0d433a7bd5ea49dbbabcc3d2472028",
+  "workflow_path": ".github/workflows/org-ci.yml"
+}
