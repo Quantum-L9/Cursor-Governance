@@ -9,6 +9,7 @@ from __future__ import annotations
 import http.client
 import importlib.util
 import json
+import secrets
 import sys
 import threading
 from collections.abc import Iterator
@@ -31,7 +32,8 @@ from ops.command_center import server as dashboard  # noqa: E402
 from ops.command_center import snapshot as store  # noqa: E402
 from ops.command_center.github_source import Response  # noqa: E402
 
-TOKEN = "test-bearer-not-a-secret"  # noqa: S105 - fixture value for the transport test
+#: A fresh bearer per test run: no credential-shaped literal lives in the tree.
+BEARER = secrets.token_urlsafe(24)
 
 
 def _fetch(path: str, _headers: dict[str, str]) -> Response:
@@ -230,7 +232,7 @@ def _load_server_module() -> Any:
 def mcp(state: Path) -> Iterator[tuple[int, Any]]:
     module = _load_server_module()
     server = module.GovernanceMcpHttpServer(
-        ("127.0.0.1", 0), module.GovernanceMcpService(REPOSITORY), TOKEN
+        ("127.0.0.1", 0), module.GovernanceMcpService(REPOSITORY), BEARER
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -246,7 +248,7 @@ def _post(
     port: int,
     body: Any,
     *,
-    token: str | None = TOKEN,
+    token: str | None = BEARER,
     session: str | None = None,
     raw: bytes | None = None,
 ) -> tuple[int, dict[str, Any], str | None]:
