@@ -345,6 +345,48 @@ def test_default_budget_reserves_time_to_emit() -> None:
     assert hook.HOOK_SLOT_SECONDS == float(slot)
 
 
+def test_the_slot_is_one_value_on_both_surfaces() -> None:
+    """Cursor's registration, Claude's registration and the Claude wrapper share one slot.
+
+    The slot was lengthened for the hosted carrier (a hosted hydrate measured 13-19s). A
+    registration shorter than the slot lets the host kill the hook before it records
+    anything; a wrapper timeout at or above its registration does the same on Claude.
+    """
+    settings = json.loads(
+        (ROOT / "environment/agents/adapters/claude-code/settings.template.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    registered = [
+        entry["timeout"]
+        for group in settings["hooks"]["UserPromptSubmit"]
+        for entry in group["hooks"]
+        if "plan_memory_prefetch_wrap.py" in entry["command"]
+    ]
+    assert registered == [hook.HOOK_SLOT_SECONDS]
+    # `wrap` is the wrapper module loaded further down this file.
+    wrapper_timeout = wrap.TIMEOUT_S
+    assert hook.PREFETCH_DEADLINE_SECONDS <= wrapper_timeout < hook.HOOK_SLOT_SECONDS
+
+
+def test_a_hosted_hydrate_is_given_more_than_the_former_six_second_cap(tmp_path: Path) -> None:
+    """A hosted hydrate takes 13-19s; every child must be offered at least that long."""
+    seen: list[tuple[str, float]] = []
+    body = hook.prefetch(
+        workspace=tmp_path,
+        gov_root=tmp_path,
+        task="plan",
+        skills=["l9-plan"],
+        runner=_runner(hydrate=(0, {}), seen=seen),
+    )
+    assert body["hydrate"]["timed_out"] is False
+    offered = dict(seen)
+    assert offered["hydrate"] >= 19.0
+    assert offered["hydrate"] <= hook.PER_CALL_CAP_SECONDS
+    # hydrate (19s), search (7s) and conflicts (2s) fit the outer deadline together.
+    assert hook.PREFETCH_DEADLINE_SECONDS >= 19.0 + 7.0 + 2.0
+
+
 def test_deadline_exhaustion_skips_rather_than_starts_a_doomed_child(tmp_path: Path) -> None:
     seen: list[tuple[str, float]] = []
     body = hook.prefetch(
