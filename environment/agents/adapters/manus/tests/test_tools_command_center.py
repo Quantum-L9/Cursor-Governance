@@ -127,7 +127,8 @@ def test_read_never_recollects_and_keeps_provenance(
 
     monkeypatch.setattr(collect, "refresh", forbidden)
     read = command_center.handle_read(context, {"view": "executive"})
-    assert read["digest"] == snapshot["digest"] and read["truncated"] is False
+    assert read["digest"] == snapshot["digest"]
+    assert command_center.handle_read(context, {"view": "agents"})["truncated"] is False
     for observation in read["observations"]:
         assert {"metric_id", "state", "observed_at", "source_locator"} <= set(observation)
     unavailable = [o for o in read["observations"] if o["state"] == "unavailable"]
@@ -179,7 +180,7 @@ def test_read_is_bounded_and_says_what_it_dropped(
     read = command_center.handle_read(context, {"view": "executive"})
     assert read["truncated"] is True
     assert read["detail_dropped_for"] or read["observations_omitted"]
-    assert len(json.dumps(read)) < 16_000
+    assert len(json.dumps(read, indent=2, sort_keys=True)) <= 2500
     full = command_center.handle_read(context, {"view": "executive"})
     assert full["digest"] == read["digest"]
 
@@ -358,3 +359,15 @@ def test_existing_tools_still_work_through_the_bound_session(mcp: tuple[int, Any
     assert result.get("isError") is not True
     status, _body, echoed = _post(port, _rpc("notifications/initialized"), session=session)
     assert status == 202 and echoed == session
+
+
+def test_every_view_fits_the_transport_cap_as_the_transport_serialises_it(
+    state: Path, context: RuntimeContext
+) -> None:
+    """The transport indents the result and cuts it at 16000 characters; never reach the cut."""
+    _refresh(state)
+    for view in command_center.VIEWS:
+        read = command_center.handle_read(context, {"view": view})
+        text = json.dumps(read, indent=2, sort_keys=True)
+        assert len(text) <= 16_000, view
+        json.loads(text)

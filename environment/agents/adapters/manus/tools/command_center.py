@@ -24,8 +24,10 @@ from .base import RuntimeContext, ToolInputError, ToolSpec
 WINDOWS = ("1h", "today", "7d", "30d")
 VIEWS = ("executive", "ci", "agents", "strategy", "infrastructure", "semantics")
 DEFAULT_WINDOW = "1h"
-#: Characters of serialised result a handler returns before it drops detail.
-RESULT_BUDGET = 13_000
+#: Characters of the result, serialised the way the transport serialises it
+#: (indented, sorted keys), that a handler returns before it drops detail. It
+#: stays under the transport's 16000-character cap so the text is never cut.
+RESULT_BUDGET = 15_000
 _REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
 _OBSERVATION_FIELDS = (
     "metric_id",
@@ -255,7 +257,7 @@ def _project(
 
 
 def _size(value: Any) -> int:
-    return len(json.dumps(value, sort_keys=True, default=str))
+    return len(json.dumps(value, indent=2, sort_keys=True, default=str))
 
 
 def handle_read(context: RuntimeContext, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -300,26 +302,32 @@ def handle_read(context: RuntimeContext, arguments: dict[str, Any]) -> dict[str,
         sections = ((snapshot.get("collection") or {}).get("repositories") or {}).get(repository)
         result["repository_collection"] = sections or {"outcome": "not collected"}
     projected = [_project(o, repository, include_detail) for o in observations]
-    # Bound the response: drop the largest details first, and say which were dropped.
+    # Bound the response: drop the largest details first, then whole observations,
+    # and say which were dropped. The note is part of what is measured.
     dropped: list[str] = []
+    omitted: list[str] = []
+
+    def assembled() -> dict[str, Any]:
+        out = dict(result)
+        if dropped or omitted:
+            out["truncated"] = True
+            out["detail_dropped_for"] = sorted(dropped)
+            out["observations_omitted"] = sorted(omitted)
+            out["narrow_with"] = "pass metric or repository to read the dropped parts"
+        out["observations"] = projected
+        return out
+
     for index in sorted(
         range(len(projected)), key=lambda i: _size(projected[i].get("detail")), reverse=True
     ):
-        if _size(projected) + _size(result) <= RESULT_BUDGET:
+        if _size(assembled()) <= RESULT_BUDGET:
             break
         if "detail" in projected[index]:
             del projected[index]["detail"]
             dropped.append(projected[index]["metric_id"])
-    omitted: list[str] = []
-    while projected and _size(projected) + _size(result) > RESULT_BUDGET:
+    while projected and _size(assembled()) > RESULT_BUDGET:
         omitted.append(projected.pop()["metric_id"])
-    if dropped or omitted:
-        result["truncated"] = True
-        result["detail_dropped_for"] = sorted(dropped)
-        result["observations_omitted"] = sorted(omitted)
-        result["narrow_with"] = "pass metric or repository to read the dropped parts"
-    result["observations"] = projected
-    return result
+    return assembled()
 
 
 def build_specs() -> tuple[ToolSpec, ...]:
