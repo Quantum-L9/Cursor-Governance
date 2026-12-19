@@ -50,6 +50,8 @@ class ManusMcpServerTests(unittest.TestCase):
         self.assertEqual(
             tool_names,
             {
+                "command_center_read",
+                "command_center_status",
                 "governance_bootstrap",
                 "governance_list_skills",
                 "governance_read",

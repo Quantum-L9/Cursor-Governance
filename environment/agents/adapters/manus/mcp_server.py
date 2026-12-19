@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,6 +36,7 @@ SERVER_NAME = "l9-governance"
 SERVER_VERSION = "1.0.0"
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_REQUEST_BYTES = 1_000_000
+MAX_SESSIONS = 1024
 MAX_TOOL_OUTPUT_CHARS = 16_000
 MAX_DOCUMENT_BYTES = 512_000
 MAX_READ_LINES = 500
@@ -802,13 +804,26 @@ class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
         except (UnicodeDecodeError, json.JSONDecodeError):
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "request body must be UTF-8 JSON"})
             return
+        # Session binding (MCP Streamable HTTP, session management): ``initialize``
+        # issues a session id; every later request must carry one this server
+        # issued. Missing is 400, unknown or expired is 404 (the client re-initializes).
+        initializing = isinstance(payload, dict) and payload.get("method") == "initialize"
+        session = self.headers.get("MCP-Session-Id", "")
+        if initializing:
+            session = self.server.open_session()
+        elif not session:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "MCP-Session-Id header is required"})
+            return
+        elif not self.server.known_session(session):
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown or expired MCP session"})
+            return
         response = self.server.service.handle_rpc(payload)
         if response is None:
             self.send_response(HTTPStatus.ACCEPTED)
-            self.send_header("MCP-Session-Id", self.server.session_id)
+            self.send_header("MCP-Session-Id", session)
             self.end_headers()
             return
-        self._send_json(HTTPStatus.OK, response)
+        self._send_json(HTTPStatus.OK, response, session=session)
 
     def _authorized(self) -> bool:
         expected = self.server.bearer_token
@@ -817,12 +832,15 @@ class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
         supplied = self.headers.get("Authorization", "")
         return hmac.compare_digest(supplied, f"Bearer {expected}")
 
-    def _send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
+    def _send_json(
+        self, status: HTTPStatus, payload: dict[str, Any], *, session: str | None = None
+    ) -> None:
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("MCP-Session-Id", self.server.session_id)
+        if session:
+            self.send_header("MCP-Session-Id", session)
         self.end_headers()
         self.wfile.write(body)
 
@@ -838,7 +856,21 @@ class GovernanceMcpHttpServer(ThreadingHTTPServer):
         super().__init__(server_address, GovernanceMcpRequestHandler)
         self.service = service
         self.bearer_token = bearer_token
-        self.session_id = str(uuid.uuid4())
+        self._sessions: dict[str, None] = {}
+        self._sessions_lock = threading.Lock()
+
+    def open_session(self) -> str:
+        """Issue a session id for one ``initialize``; the oldest is dropped past the bound."""
+        session = str(uuid.uuid4())
+        with self._sessions_lock:
+            self._sessions[session] = None
+            while len(self._sessions) > MAX_SESSIONS:
+                self._sessions.pop(next(iter(self._sessions)))
+        return session
+
+    def known_session(self, session: str) -> bool:
+        with self._sessions_lock:
+            return any(hmac.compare_digest(session, known) for known in self._sessions)
 
 
 def _load_token(path: Path | None) -> str:
