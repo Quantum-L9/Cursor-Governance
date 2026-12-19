@@ -25,8 +25,12 @@ instead — see `_require_inspected`.
 Run with `python3 -u` (or this file's prints flush). Inspect cited files
 before setting inspected=true — this script refuses unverified dispositions.
 
-Before any GitHub write, every text it would post (each reply body and each
-batch summary) is checked by ops/scripts/validate_cited_commits.py against the
+Thread replies and resolutions are the run's only GitHub output. The per-PR batch
+summary comment is off by default (6.2.0); an operator outside Converge may ask for it
+with `--with-summary` (or `--summary-only`), and `--converge` refuses both.
+
+Before any GitHub write, every text it would post (each reply body and, when asked for,
+each batch summary) is checked by ops/scripts/validate_cited_commits.py against the
 checkout named by `--repo-path` (default: the current directory), against
 what origin advertises now (`git ls-remote origin`): a cited commit that no
 ref origin serves is or contains is refused. A local ref name (a branch,
@@ -41,7 +45,12 @@ publish_cycle.py) is required whenever the ledger claims a remediation commit
 citation check and before anything posts, it refuses unless Gate E holds on the
 PR as GitHub serves it: exactly one commit carries the cycle's trailer, it is the
 receipt's commit, and the live head is that commit or the one gate writer-rewrite
-commit on top of it (the push landed, and no second commit followed). With a
+commit on top of it (the push landed, and no second commit followed), optionally
+followed only by merges from the base (a catch-up after the push), directly or by a
+join with update-branch merges stacked on the receipt's head_before. Each base merge
+must change no file the base did not change (REST `commits/{sha}` against
+`compare/{first}...{second}`), and a join may change only files its side line's base
+merges brought in, so no merge carries the PR's own edits. With a
 receipt, every `fixed` thread must name a `finding` in its `fix_ids`, and the
 summary's commit is the receipt's.
 """
@@ -55,6 +64,7 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
+from protocol import base_merge_plan as _base_merge_plan
 from protocol import rest_only as _rest_only
 from protocol import validate_cycle_publish as _validate_cycle_publish
 from protocol import validate_cycle_receipt as _validate_cycle_receipt
@@ -409,6 +419,48 @@ def _pr_commits(repo: str, number: int) -> list[dict[str, Any]]:
     return out
 
 
+def _gh_json(argv: list[str], what: str) -> Any:
+    raw = _run_gh(argv)
+    try:
+        return json.loads(raw or "null")
+    except json.JSONDecodeError:
+        _fail(f"{what} is not JSON")
+
+
+def _file_names(doc: Any, what: str) -> list[str]:
+    files = doc.get("files") if isinstance(doc, dict) else None
+    if not isinstance(files, list):
+        _fail(f"{what} carries no file list")
+    return [str(f.get("filename") or "") for f in files if isinstance(f, dict)]
+
+
+def _merge_files(
+    repo: str, doc: dict[str, Any], head: str, commits: list[dict[str, Any]]
+) -> dict[str, dict[str, list[str]]]:
+    """File evidence for each merge above the cycle commit (REST).
+
+    ``changed`` is the merge against its first parent (``commits/{sha}``). For a merge
+    from the base, ``base_changed`` is what the base changed since the merge base
+    (``compare/{first}...{second}``); a join merge needs none (protocol bounds it by
+    its side line). Empty when no merge sits on top."""
+    plan = _base_merge_plan(str(doc["commit_sha"]), head, commits, str(doc["head_before"])) or []
+    parents_of = {str(c.get("sha") or ""): c.get("parents") or [] for c in commits}
+    out: dict[str, dict[str, list[str]]] = {}
+    for entry in plan:
+        sha = entry["sha"]
+        merge = _gh_json(["gh", "api", f"repos/{repo}/commits/{sha}"], f"commit {sha[:12]}")
+        record = {"changed": _file_names(merge, f"commit {sha[:12]}")}
+        if entry["kind"] == "base":
+            parents = [str(p.get("sha") if isinstance(p, dict) else p) for p in parents_of[sha]]
+            compare = _gh_json(
+                ["gh", "api", f"repos/{repo}/compare/{parents[0]}...{parents[1]}"],
+                f"compare {parents[0][:12]}...{parents[1][:12]}",
+            )
+            record["base_changed"] = _file_names(compare, "base compare")
+        out[sha] = record
+    return out
+
+
 def _fixed_threads(pr: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         th for th in pr.get("threads") or [] if str(th.get("disposition") or "").lower() == "fixed"
@@ -492,7 +544,13 @@ def _require_push_landed(repo: str, receipts: dict[int, dict[str, Any]]) -> None
     for number, doc in receipts.items():
         live = _live_pr(repo, number)
         head = str((live.get("head") or {}).get("sha") or "")
-        errors = _validate_cycle_publish(doc, live_head=head, pr_commits=_pr_commits(repo, number))
+        commits = _pr_commits(repo, number)
+        errors = _validate_cycle_publish(
+            doc,
+            live_head=head,
+            pr_commits=commits,
+            merge_files=_merge_files(repo, doc, head, commits),
+        )
         if errors:
             _fail(f"PR #{number}: nothing posted — " + "; ".join(errors))
         _log(f"PR #{number}: push receipt holds (commit {str(doc['commit_sha'])[:12]})")
@@ -748,14 +806,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--input", required=True, type=Path, help="JSON thread ledger")
     parser.add_argument(
+        "--with-summary",
+        action="store_true",
+        help="operator only, outside Converge: also post the per-PR batch summary comment "
+        "(off by default: thread replies are the run's only GitHub output)",
+    )
+    parser.add_argument(
         "--summary-only",
         action="store_true",
-        help="post batch summaries only (threads already replied)",
+        help="operator only, outside Converge: post batch summaries only (threads already replied)",
     )
     parser.add_argument(
         "--no-summary",
         action="store_true",
-        help="reply + resolve without the per-PR batch summary",
+        help="the default since 6.2.0 (kept so older invocations still run): no summary",
     )
     parser.add_argument(
         "--repo-path",
@@ -786,6 +850,13 @@ def main(argv: list[str] | None = None) -> int:
         "(CANONICAL_LAW §6.2.24)",
     )
     args = parser.parse_args(argv)
+    if args.converge and (args.with_summary or args.summary_only):
+        _fail(
+            "--converge posts thread replies and resolutions only: no summary or other PR "
+            "comment (l9-pr-remediation 6.2.0, converge-laws law 14)"
+        )
+    # No summary unless an operator asks for one explicitly.
+    no_summary = args.no_summary or not (args.with_summary or args.summary_only)
 
     rest = _rest_only()
     _log(f"transport: {'REST (ccr routes)' if rest else 'GraphQL (batched)'}")
@@ -802,7 +873,7 @@ def main(argv: list[str] | None = None) -> int:
         _outgoing_texts(
             prs,
             summary_only=args.summary_only,
-            no_summary=args.no_summary,
+            no_summary=no_summary,
             cycle=cycle,
             commit=commit,
             verify=verify,
@@ -852,7 +923,7 @@ def main(argv: list[str] | None = None) -> int:
                     resolved += len(chunk)
             _read_back(args.repo, number, live_head, pr)
 
-        if not args.no_summary:
+        if not no_summary:
             _log(f"PR #{number}: posting batch summary")
             resolved_for_summary: int | None = None if args.summary_only else len(threads)
             _post_summary(

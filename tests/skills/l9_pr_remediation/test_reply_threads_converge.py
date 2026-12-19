@@ -150,6 +150,55 @@ def test_converge_replies_to_and_resolves_every_thread_a_decision_included(
     assert sum("/resolve" in call for call in posted) == 2
 
 
+def _bare_run(path: Path, repo_path: Path, *extra: str) -> int:
+    """No --no-summary: the 6.2.0 default must itself post nothing but replies."""
+    return reply_threads.main(
+        ["--repo", "o/r", "--input", str(path), "--repo-path", str(repo_path), *extra]
+    )
+
+
+def test_converge_posts_no_issue_comment_by_default(
+    tmp_path: Path, checkout: Path, posted: list[str]
+) -> None:
+    """Thread replies and resolutions are a Converge lane's only GitHub output."""
+    path = _ledger(
+        tmp_path,
+        _human("decided", decision="keep the bounded run until the queue is credited"),
+        {"disposition": "acknowledged", "body": "**Acknowledged**"},
+    )
+    assert _bare_run(path, checkout, "--converge") == 0
+    assert sum("/replies" in call for call in posted) == 2
+    assert sum("/resolve" in call for call in posted) == 2
+    assert not any("/issues/" in call for call in posted)
+
+
+def test_default_run_outside_converge_posts_no_summary(
+    tmp_path: Path, checkout: Path, posted: list[str]
+) -> None:
+    path = _ledger(tmp_path, {"disposition": "acknowledged", "body": "**Acknowledged**"})
+    assert _bare_run(path, checkout) == 0
+    assert not any("/issues/" in call for call in posted)
+
+
+@pytest.mark.parametrize("flag", ["--with-summary", "--summary-only"])
+def test_converge_refuses_a_summary_before_any_post(
+    tmp_path: Path, checkout: Path, posted: list[str], flag: str
+) -> None:
+    path = _ledger(tmp_path, {"disposition": "acknowledged", "body": "**Acknowledged**"})
+    with pytest.raises(SystemExit) as exc:
+        _bare_run(path, checkout, "--converge", flag)
+    assert exc.value.code == 1
+    assert posted == []
+
+
+def test_an_operator_summary_outside_converge_is_one_issue_comment(
+    tmp_path: Path, checkout: Path, posted: list[str]
+) -> None:
+    path = _ledger(tmp_path, {"disposition": "acknowledged", "body": "**Acknowledged**"})
+    assert _bare_run(path, checkout, "--with-summary") == 0
+    assert sum("/issues/7/comments" in call for call in posted) == 1
+
+
 def test_a_decided_thread_must_name_its_decision(
     tmp_path: Path, checkout: Path, posted: list[str]
 ) -> None:
