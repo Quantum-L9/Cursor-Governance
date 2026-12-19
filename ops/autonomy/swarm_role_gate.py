@@ -690,9 +690,59 @@ def evaluate(
     denied = _hold_reason(short, event, hold_reader or hook_read_hold)
     if denied:
         return denied
+    denied = _ledger_dispatch_reason(short, event, session_id)
+    if denied:
+        return denied
     if _is_auditor_launch((event or {}).get("tool_input")):
         return None
     return _launch_reason(tool_name, event)
+
+
+def _ledger_dispatch_reason(
+    short: str, event: dict[str, Any] | None, session_id: str | None
+) -> str | None:
+    """Root /lcto CTO: a new-task ASSIGN or launch needs a committed ledger intent."""
+    if session_role.role_of(session_id) is not None:
+        return None
+    if session_role.reporting_cto_record(session_id):
+        return None
+    cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    workspace = Path(cwd)
+    if session_role.cto_session_mode(session_id, workspace) != "lcto":
+        return None
+    receipt = workspace / LCTO_PEC_RECEIPT_REL
+    if receipt.exists() or (session_id and _lcto_pec_session_path(session_id).exists()):
+        return None
+    tool_input = (event or {}).get("tool_input")
+    try:
+        import cto_campaign  # noqa: PLC0415
+    except Exception:  # noqa: BLE001 - unreadable ledger path refuses
+        return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+    if short == "send_message":
+        message = tool_input.get("message") if isinstance(tool_input, dict) else None
+        if not (isinstance(message, str) and CTO_ASSIGN_MARKER in message):
+            return None
+        items, sends = cto_campaign.ledger_named_ids(message)
+        return cto_campaign.ledger_gate_denial(
+            workspace,
+            item_id=items[0] if items else None,
+            send_id=sends[0] if sends else None,
+            kind="ASSIGN",
+        )
+    if short == "create_session":
+        if _is_auditor_launch(tool_input):
+            return None
+        prompt = ""
+        if isinstance(tool_input, dict):
+            prompt = str(tool_input.get("prompt") or tool_input.get("task") or "")
+        items, _sends = cto_campaign.ledger_named_ids(prompt)
+        return cto_campaign.ledger_gate_denial(
+            workspace,
+            item_id=items[0] if items else None,
+            send_id=None,
+            kind="LAUNCH",
+        )
+    return None
 
 
 MALFORMED_EVENT_REASON = (

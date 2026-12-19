@@ -1365,7 +1365,9 @@ def test_campaign_tooling_is_cto_side_and_adds_no_child_bootstrap_step() -> None
     tooling = cto_mode.load_contract()["operating_protocol"]["campaign_tooling"]
     assert "The CTO session only" in tooling["runs_in"]
     assert "None of these tools runs at child bootstrap" in tooling["runs_in"]
-    steps = " ".join(t for k, v in tooling.items() if k != "runs_in" for t in _protocol_text(v))
+    steps = " ".join(
+        t for k, v in tooling.items() if k not in {"runs_in", "ledger"} for t in _protocol_text(v)
+    )
     for word in ("bootstrap", "SessionStart", "setup.sh", "materializ", "DEGRADED"):
         assert word not in steps, word
 
@@ -1647,3 +1649,33 @@ def test_assign_spec_auditor_brief_carries_the_verdict_instruction(
     code, spec = _assign(["--session", "s_aud", "--brief", str(brief)], capsys)
     assert code == 0
     assert cto_mode.AUDIT_VERDICT_INSTRUCTION in spec["send_message"]["message"]
+
+
+def test_commit_b_wording_markers_are_in_the_contract_and_command() -> None:
+    protocol = cto_mode.load_contract()["operating_protocol"]
+    pings = protocol["invariants"]["minimal_operator_pings"]
+    assert "confirmed still open from that session's latest events" in pings
+    assert "copy-ready block" in pings
+    assert "https://claude.ai/code/<session id>" in pings
+    blockers = next(
+        s["content"] for s in protocol["operator_reporting"]["sections"] if s["name"] == "BLOCKERS"
+    )
+    assert "Every ledger item awaiting the operator's approval" in blockers
+    assert "a deferred item is not" in blockers
+    assert "CAMPAIGN LEDGER" in protocol["invariants"]["campaign_ledger"]
+    assert "do NOT PUSH IT TO GITHUB" in protocol["invariants"]["campaign_ledger"]
+    check_in = " ".join(protocol["check_in"])
+    assert "Sweep, every check-in" in check_in
+    assert "tick --children <dump> --tree <dump>" in check_in
+    assert "FINDING-UNACTED" in check_in
+    assert "STAND-DOWN-CANDIDATE" in protocol["invariants"]["idle_stand_down_then_fresh_relaunch"]
+    assert "ledger export" in " ".join(protocol["handoff"])
+    assert protocol["campaign_tooling"]["ledger"]
+    text = (REPO / "commands" / "lcto.md").read_text(encoding="utf-8")
+    assert "projected_operating_protocol.autonomy" in text
+    assert "campaign_ledger" in text
+    assert "Protocol changes persisted (2026-12-18)" in text
+    assert "OPERATOR ACTIONS" in text
+    assert "CAMPAIGN LEDGER" in text
+    assert "SWEEP" in text
+    assert 'D-2, 2026-12-18, quoted: "Cloud checkout (Recommended)"' in text

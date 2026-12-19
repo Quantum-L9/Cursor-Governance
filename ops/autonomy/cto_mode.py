@@ -1037,6 +1037,8 @@ AFFECTED_CLOSURE_INVARIANT = "L9-AUTONOMY-002"
 BOUNDED_REPLANNING_SOURCE_CLASS = "invariants"
 BOUNDED_REPLANNING_SOURCE_PATH = "semantics/invariants.yaml"
 BOUNDED_REPLANNING_ABSENT = "BOUNDED_REPLANNING_INVARIANT_ABSENT"
+AUTONOMY_STATEMENTS = ("L9-AUTONOMY-001", "L9-AUTONOMY-002", "L9-AUTONOMY-003")
+AUTONOMY_INVARIANT_ABSENT = "AUTONOMY_INVARIANT_ABSENT"
 
 
 def bounded_replanning(composed: Path) -> dict[str, Any] | None:
@@ -1085,6 +1087,44 @@ def bounded_replanning(composed: Path) -> dict[str, Any] | None:
         "composed_view": str(composed),
         "grants_permission": False,
     }
+
+
+def autonomy_statements(composed: Path) -> list[dict[str, Any]] | None:
+    """The three bound autonomy statements from an autonomy composed view, or None."""
+    try:
+        doc = json.loads(composed.read_text(encoding="utf-8"))
+        lock = json.loads((composed.parent / "bundle.lock.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    source = (doc.get("payload") or {}).get(BOUNDED_REPLANNING_SOURCE_CLASS) or {}
+    records = source.get("invariants") if isinstance(source, dict) else None
+    by_id = {
+        r.get("id"): r
+        for r in records or []
+        if isinstance(r, dict) and isinstance(r.get("id"), str)
+    }
+    authority = lock.get("authority") or {}
+    entries: list[dict[str, Any]] = []
+    for invariant in AUTONOMY_STATEMENTS:
+        record = by_id.get(invariant) or {}
+        statement = record.get("statement")
+        if not isinstance(statement, str) or not statement.strip():
+            return None
+        entries.append(
+            {
+                "invariant": invariant,
+                "statement": statement,
+                "source": {
+                    "repository": authority.get("repository"),
+                    "path": BOUNDED_REPLANNING_SOURCE_PATH,
+                    "revision": authority.get("revision"),
+                },
+                "composition_digest": doc.get("composition_digest"),
+                "composed_view": str(composed),
+                "grants_permission": False,
+            }
+        )
+    return entries
 
 
 # Qualitative Strategic Value appraisal at the two CTO decision boundaries (campaign
@@ -1562,6 +1602,19 @@ class CtoMode(ProjectionMode):
         projected["strategic_value_appraisals"] = sv_appraisal_entries(
             report, section, projected["bounded_replanning"]
         )
+        session_id = kwargs.get("session_id")
+        try:
+            import session_role  # noqa: PLC0415
+
+            sid = session_role.current_session_id(session_id)
+            if session_role.role_of(sid or None) is None:
+                import cto_campaign  # noqa: PLC0415
+
+                report["campaign_ledger"] = cto_campaign.campaign_ledger_status(
+                    workspace, sid or None
+                )
+        except Exception:  # noqa: BLE001 - ledger status never blocks mode evaluation
+            report["campaign_ledger"] = {"status": "unknown"}
         return report
 
     def _evaluate_bounded(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:
@@ -1591,7 +1644,11 @@ class CtoMode(ProjectionMode):
                     "invariant": BOUNDED_REPLANNING_INVARIANT,
                     "status": "UNAVAILABLE",
                     "reason": f"{BOUNDED_REPLANNING_PROJECTION} is not loaded",
-                }
+                },
+                "autonomy": {
+                    "status": "UNAVAILABLE",
+                    "reason": f"{BOUNDED_REPLANNING_PROJECTION} is not loaded",
+                },
             }
             return report
         entry = bounded_replanning(composed)
@@ -1606,7 +1663,22 @@ class CtoMode(ProjectionMode):
                 ),
             }
             return {**report, "mode": "BLOCKED", "blockers": [blocker], "load": []}
-        report["projected_operating_protocol"] = {"bounded_replanning": entry}
+        statements = autonomy_statements(composed)
+        if statements is None:
+            blocker = {
+                "ref": BOUNDED_REPLANNING_PROJECTION,
+                "required": True,
+                "status": AUTONOMY_INVARIANT_ABSENT,
+                "reason": (
+                    "L9-AUTONOMY-001 or L9-AUTONOMY-002 is not in the loaded "
+                    f"{BOUNDED_REPLANNING_PROJECTION} {BOUNDED_REPLANNING_SOURCE_CLASS}"
+                ),
+            }
+            return {**report, "mode": "BLOCKED", "blockers": [blocker], "load": []}
+        report["projected_operating_protocol"] = {
+            "bounded_replanning": entry,
+            "autonomy": statements,
+        }
         return report
 
     # --- /lcto-pec: reached only with --mode lcto-pec -------------------------------------

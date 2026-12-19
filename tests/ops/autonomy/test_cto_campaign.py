@@ -1276,3 +1276,133 @@ def test_tick_binds_its_snapshot_to_the_campaign_tick(ws: Path, gh: FakeGitHub) 
     last = cto_campaign.load_campaign(ws)["checkin"]["last_tick_at"]
     assert last is not None
     assert snapshot["campaign_tick_at"] == last
+
+
+def _root_cto(ws: Path, monkeypatch: pytest.MonkeyPatch, sid: str = "session_cto") -> None:
+    import cto_mode
+
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", sid)
+    monkeypatch.delenv("CURSOR_SESSION_ID", raising=False)
+    cto_mode.request(ws, session_id=sid)
+    _init(ws)
+
+
+def test_ledger_add_dispatch_export_import_and_no_mirror(
+    ws: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _root_cto(ws, monkeypatch)
+    item = cto_campaign.ledger_add(
+        ws, kind="plan", request="ship the plan", source_quote="do the plan"
+    )
+    assert item["id"] == "L-1"
+    assert item["authorization"]["status"] == "requested"
+    with pytest.raises(cto_campaign.LedgerError, match="LEDGER_NOT_AUTHORIZED"):
+        cto_campaign.ledger_dispatch(
+            ws, item_id="L-1", to="session_a", send_id="M-1", kind="ASSIGN"
+        )
+    cto_campaign.ledger_set(
+        ws,
+        item_id="L-1",
+        authorization_status="approved",
+        evidence="approved, ship it",
+    )
+    first = cto_campaign.ledger_dispatch(
+        ws, item_id="L-1", to="session_a", send_id="M-1", kind="ASSIGN"
+    )
+    again = cto_campaign.ledger_dispatch(
+        ws, item_id="L-1", to="session_a", send_id="M-1", kind="ASSIGN"
+    )
+    assert first["send"] == again["send"] == "M-1"
+    cto_campaign.ledger_sent(ws, item_id="L-1", send_id="M-1")
+    export = tmp_path / "ledger-export.json"
+    payload = cto_campaign.ledger_export(ws, export)
+    assert payload["ledger"]["items"][0]["id"] == "L-1"
+    log = subprocess.run(
+        ["git", "-C", str(ws / "cto-ledger"), "log", "--oneline"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "ledger" in log.stdout
+    remotes = subprocess.run(
+        ["git", "-C", str(ws / "cto-ledger"), "remote"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert remotes.stdout.strip() == ""
+    other = tmp_path / "successor"
+    other.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=other, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "fixture@example.invalid"], cwd=other, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "fixture"], cwd=other, check=True)
+    import cto_mode
+
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session_next")
+    cto_mode.request(other, session_id="session_next")
+    cto_campaign.main(
+        [
+            "--workspace",
+            str(other),
+            "init",
+            "--campaign",
+            "c1",
+            "--cto-session",
+            "session_next",
+            "--repo",
+            GH,
+        ]
+    )
+    imported = cto_campaign.ledger_import(other, export, from_session="session_cto")
+    assert imported["items"][0]["id"] == "L-1"
+    assert imported["items"][0]["history"]
+    again_import = cto_campaign.ledger_import(other, export, from_session="session_cto")
+    assert again_import["items"][0]["id"] == "L-1"
+
+
+def test_ledger_refuses_unverified_caller(ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _init(ws)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    with pytest.raises(cto_campaign.LedgerError, match="LEDGER_CALLER_UNVERIFIED"):
+        cto_campaign.ledger_add(ws, kind="request", request="x", source_quote="x")
+
+
+def test_tick_without_tree_or_ledger_stays_quiet_on_sweep(ws: Path, gh: FakeGitHub) -> None:
+    _init(ws)
+    gh.open(5)
+    assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--pr", "5") == 0
+    result = cto_campaign.tick(ws)
+    assert result["sweep_lines"] == []
+
+
+def test_tick_tree_prints_session_census(ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _root_cto(ws, monkeypatch)
+    tree = {
+        "data": [
+            {"id": "session_cto", "parent_session_id": "", "status": "idle"},
+            {
+                "id": "session_child",
+                "parent_session_id": "session_cto",
+                "status": "idle",
+                "tags": ["role:coding"],
+            },
+        ]
+    }
+    result = cto_campaign.tick(ws, tree=tree, children=tree)
+    sessions = [line for line in result["sweep_lines"] if line.startswith("SESSION ")]
+    assert any("session_cto" in line for line in sessions)
+    assert any("session_child" in line for line in sessions)
+
+
+def test_ledger_missing_pointer_is_missing_not_empty(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _root_cto(ws, monkeypatch)
+    cto_campaign.ledger_add(ws, kind="request", request="keep", source_quote="keep")
+    ledger = ws / "cto-ledger" / "ledger.json"
+    ledger.unlink()
+    status = cto_campaign.campaign_ledger_status(ws, "session_cto")
+    assert status["status"] == "missing"
+    assert status["command"] == "ledger recover"

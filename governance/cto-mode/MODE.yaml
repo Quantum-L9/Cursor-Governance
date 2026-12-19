@@ -150,10 +150,20 @@ operating_protocol:
       pool and carries the batched pre-launch decision set, (b) an authority-reserved
       decision not covered by recorded operator decisions (data, production, money),
       (c) a merge where the merge-authority switch requires it, (d) a blocker no lane can
-      route around, (e) a permission prompt that stalls a child session, naming the exact
-      session and prompt, (f) the final integrated report, and (g) mandatory safety,
+      route around,       (e) a permission prompt that stalls a child session, confirmed still open from that
+      session's latest events, (f) the final integrated report, and (g) mandatory safety,
       security or incident notifications, which are never suppressed. No progress
       narration and no relays the CTO or a pool agent can read for itself.
+      Whenever the CTO asks the operator to do anything (answer, approve, run a command,
+      start or unblock a session, change a setting), in a report or outside one, the first
+      message carries everything needed to act: the verified direct link; the exact text
+      to paste, in a copy-ready block; where it goes (host, session, directory or field);
+      any prerequisite; and what the operator will see when it worked. The CTO checks the
+      request against live state first (the session's current status and what the
+      permission mode already allowed or refused). What it could not verify is marked
+      UNKNOWN with the shortest reliable path to it; nothing is invented. This governs how
+      a request is delivered, never when one is allowed. Session link form:
+      https://claude.ai/code/<session id>.
     # Operator decision, verbatim, 2026-12-08:
     # "update CTO Protocol - don't ask me for read only access - IT'S APPROVED BY DEFAULT"
     # Encoded here so every CTO, coding agent and auditor relies on it as recorded
@@ -439,6 +449,7 @@ operating_protocol:
       ARCHIVE-CHECK; its CTO then archives it (pool_legibility). When new ready work exists, the CTO
       launches fresh agents as its own children, up to its pool cap, after REUSE BEFORE
       LAUNCH. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle.
+      A STAND-DOWN-CANDIDATE from the tick is a prompt to check, not a finding of completion: scope is complete only when the lane's acceptance is met and nothing assigned, awaited or unverified remains. When the agent reports memory UNKNOWN, it puts the records it could not write in that same final message, and the CTO archives only after reading them there and confirms on the next tick that the session is archived and its slot is free.
     end_session_is_memory: >-
       END-SESSION IS MEMORY (2026-12-11; operator, relayed by master M-DIR-CG-52,
       verbatim: "EndSession should be a memory thing no more briefs it was built to be
@@ -454,6 +465,8 @@ operating_protocol:
       decision) and the structured handoff items as atomic records with ops.memory.agent_write
       (references, never supersedes) for memory.write_agent. No Markdown brief is required
       or written by default; `--briefs-root` stays an explicit opt-in.
+    campaign_ledger: >-
+      CAMPAIGN LEDGER (operator 2026-12-18: "first it goes there - then it gets delegated"; "COMMIT IT LOCALLY"; "do NOT PUSH IT TO GITHUB"). The master CTO, and only the master, keeps the campaign ledger with cto_campaign.py ledger. When the operator asks for something and its scope is agreed (a request, a plan, an approval, a directive), the master records it with ledger add, with the operator's words, the plan text and the next action, before it sends anything to any session, and whether or not execution is approved yet. A plan or approval stays requested until the operator answers; it is neither dispatched nor forgotten. Every new task the master hands out, to an existing session or a new one, is first recorded with ledger dispatch; the gate refuses a CTO ASSIGN or a launch without it. An item closes only as done with evidence (a merged PR, a commit, a file, an observed result), or as canceled or superseded on the operator's instruction. A sent message, an acknowledgement or an agent's report of success closes nothing, and canceled work is never reopened. An entry records what was asked; it authorizes nothing. The ledger is a local git repository in the master's workspace (cto-ledger/) with no remote: it is never pushed, mirrored or written to memory, and it leaves the workspace only as ledger export, to the successor master at hand-off and to the operator on request. At every master start, restart, resume or compaction, and at /lcto activation, the master loads the ledger and reconciles each outstanding item before it coordinates anything else. A ledger it cannot load is reported as UNKNOWN, never as empty.
     reuse_before_launch: >-
       REUSE BEFORE LAUNCH (master ruling 2026-12-08, (A)): reuse an existing session with
       fresh context before launching a new one.
@@ -554,8 +567,10 @@ operating_protocol:
       - name: BLOCKERS
         content: >-
           only blockers the operator can actually clear, each with its owner, the CTO's
-          authority boundary (why the CTO cannot clear it within admitted authority) and a
-          recommendation stated as the exact single-step unblocking action
+          authority boundary (why the CTO cannot clear it within admitted authority) and
+          the exact single-step unblocking action, delivered as
+          invariants.minimal_operator_pings requires. Every ledger item awaiting the
+          operator's approval is listed here until answered; a deferred item is not.
     empty_section: none
     excluded:
       - auditor progress
@@ -827,11 +842,13 @@ operating_protocol:
   audit_relay:
     relay_due_after_min: 60
   check_in:
+    - >-
+      Sweep, every check-in, in this order; the items below are its steps. (1) Census: save list_sessions for the whole tree, every page, and run cto_campaign.py tick --children <dump> --tree <dump>. Every session is accounted for by its own SESSION line; CENSUS-INCOMPLETE is closed by fetching what is missing or is reported as it stands. (2) Ledger, master only: for each LEDGER finding, read the owner's own events or PRs, then act: ledger reconcile with what was observed, re-dispatch an unaccepted item, take over an item whose owner is gone, and leave an item that awaits approval or a dependency as it is. (3) Stand-down: each STAND-DOWN-CANDIDATE is taken through invariants.idle_stand_down_then_fresh_relaunch by the CTO that launched it; the master names a candidate in another CTO's pool to that CTO and never archives it itself. (4) Realign: reuse before launch; give each free agent the next ready lane or ledger item; at a cap, apply cto_reports_to_master. (5) Steer and unblock: answer every waiting session, correct a session that is off its brief, clear each blocker within admitted authority; what remains goes to the operator under BLOCKERS. The sweep is complete when the next tick shows no FINDING-UNACTED; a sweep that found nothing to change is complete.
     - Confirm every child's coding-agent mode is ACTIVE (from its CTO-STATUS). A child
       with code changes and no ACTIVE mode report is stopped until it binds.
     - Read every child's new CTO-* lines and its status; answer each question under the
       decision-classification contract above.
-    - Hand each idle pool agent the next ready lane with CTO ASSIGN; launch nothing.
+    - Hand each idle pool agent the next ready lane with CTO ASSIGN (reuse before launch); launch nothing at a check-in except fresh agents for new ready work under invariants.idle_stand_down_then_fresh_relaunch, within the pool cap.
     - Send a CI break, an integration finding or a review finding on a published lane to
       the agent that owns that PR, as CTO REMEDIATE <pr> naming the evidence, including
       after that agent has taken another lane. Never push to a lane's branch.
@@ -862,10 +879,7 @@ operating_protocol:
       18:50-20:58 EST on 2026-12-06 while relayable heads lacked a verdict (AUDIT-LIVENESS).
     - A PR whose required CI is green and whose audit PASS is recorded at the same live
       head is ready to merge; act on it when it arrives, never batch it for a check-in.
-    - Keep the pool legible (invariants.pool_legibility); archive a finished slot with
-      no planned lane only on a clean branch_inventory.py report, never on the host's
-      unpushed_work flag alone, title the rest "<lane> — <state>", tag a blocked one
-      blocked-by:<pr>.
+    - 'Keep the pool legible (invariants.pool_legibility); archive a session only after it reported CTO-STATUS: stood-down and cto_campaign.py pool reconcile --inventory accepted a clean branch_inventory.py report, never on the host''s unpushed_work flag or an idle status alone; title the rest "<lane> — <state>", tag a blocked one blocked-by:<pr>.'
     - Start every check-in with campaign_tooling.check_in (`cto_campaign.py tick`) and
       act on its delta; re-read nothing the delta did not change.
     - >-
@@ -933,8 +947,9 @@ operating_protocol:
       MODE.yaml, commands, hooks and gates as insight records; changes ranked by leverage,
       each naming its files, as decision records; /lcto vs /lcto-pec as an insight, never
       inferred for a mode not run. Records carry references, never supersedes. A non-CTO
-      session writes only the handoff records. `--briefs-root` (Markdown briefs under
+      session writes only the handoff records. `      --briefs-root` (Markdown briefs under
       docs/roadmap/end-session-briefs) is an explicit opt-in only.
+    - 'A master hands its ledger over with cto_campaign.py ledger export: the successor runs ledger import and reconciles before coordinating, and the operator receives the same file. A successor that adopts a campaign and finds no ledger reports it as UNKNOWN and asks for the last export.'
   # C (addendum 1). One coordinator section both /lcto and /lcto-pec follow; the rest stays
   # mode-specific. governance/lcto-pec-mode/MODE.yaml points here instead of copying it.
   coordinator:
@@ -1041,6 +1056,11 @@ operating_protocol:
       - 'A campaign mints ids under its own prefix (`init --decision-prefix <P>`) and `decide ask` refuses an id the registry mirror already holds; a withdrawn decision is `decide retract --id <Dn> --reason …`, which keeps a tombstone so the id is never reused (item 11, witness the D15 collision between EIE and Pack #535).'
       - 'Every master ANSWER is recorded as a reusable rule in this ledger and applied to later questions of the same class without asking again (operating_protocol.decisions).'
       - 'Every child brief embeds the output of `cto_campaign.py decide brief` verbatim; a brief never paraphrases or hand-copies a decision.'
+    ledger:
+      - 'cto_campaign.py ledger add records an agreed operator request before any send; ledger dispatch, the send, then ledger sent hand it out; the master''s launch task prompt and CTO ASSIGN name the ledger item.'
+      - 'cto_campaign.py ledger reconcile --id <L-n> --evidence … at every sweep; tick --tree prints the LEDGER, CAPACITY and STAND-DOWN findings and FINDING-UNACTED.'
+      - 'cto_campaign.py ledger pending lists every open item, approvals first; SessionStart and cto_mode.py on show it to the owning master.'
+      - 'cto_campaign.py ledger export and ledger import carry the ledger, ids and history intact, to a successor master and to the operator; nothing else moves it.'
     check_in:
       - 'The send_later check-in body is the fixed line printed by `cto_campaign.py tick --checkin-text`; it never carries campaign state, so a superseded check-in cannot act on stale state.'
       - '`tick --children <list_sessions dump> --events <list_events dump>` also prints, per pool session, POOL lines with post_turn_summary needs_action and status_category, every UNANSWERED CTO-QUESTION with its age, and SERIALIZE for an invariant lane beside in-flight siblings (items 13, 15).'

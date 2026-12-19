@@ -57,7 +57,8 @@ Operator decision D-3, 2026-12-18, quoted: "a and also drop strategic value" (a 
    Add `--authority-root <checkout>` (or set `L9_AUTHORITY_ROOT`; otherwise the managed `~/.l9/authority/.github` that SessionStart provisions, then a `.github` checkout inside or beside the workspace, is found on its own).
    Admission is resolved against that checkout's `origin/main`, read from a detached snapshot, so the clone does not have to be on `main`. The
    request is bound to this host session; a later session starts OFF.
-2. Read its JSON `mode`:
+2. Read its JSON `mode`. First read `projected_operating_protocol.autonomy` and
+   `campaign_ledger` from the output:
    - `ACTIVE`: read each `load[].composed_view` before deciding, and cite its
      composition digest. Those projections are the role's semantics
      (`technical_coordination_role`, `integration_responsibility`, and the
@@ -238,9 +239,7 @@ carries the same rules.
 1. **MERGED**: repo#n, title and merge sha.
 2. **MERGE QUEUE**: PRs that are green and ready and await the operator's merge
    authorization (repo#n, head sha), plus any queued PRs and the order they merge in.
-3. **BLOCKERS**: only blockers the operator can actually clear. Each names its owner,
-   your authority boundary (why you cannot clear it within admitted authority), and a
-   recommendation stated as the exact single-step unblocking action.
+3. **BLOCKERS**: only blockers the operator can actually clear, each with its owner, the CTO's authority boundary (why the CTO cannot clear it within admitted authority) and the exact single-step unblocking action, delivered as invariants.minimal_operator_pings requires. Every ledger item awaiting the operator's approval is listed here until answered; a deferred item is not.
 
 An empty section says `none`. Leave out auditor progress, relays, "pushed" notices, lane
 chatter, census progress, routine status, and any question you can answer within
@@ -494,6 +493,17 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   subscribes to its PR and fixes every red check in the same turn. `cto_mode.py
   launch-spec` refuses a brief whose PUBLISH sets `PR_REMEDIATE=0` or leaves it unset
   (`BRIEF_PUBLISH_STEP_MISSING`). The CTO's and master's own publishes are unchanged.
+
+### Protocol changes persisted (2026-12-18)
+
+Operator decisions D-1 through D-7, dated 2026-12-18, quoted as given. Append only: each
+rule below that contradicts an earlier line names it and supersedes it; the earlier line
+stays as written.
+
+- **OPERATOR ACTIONS (W1).** Whenever the CTO asks the operator to do anything (answer, approve, run a command, start or unblock a session, change a setting), in a report or outside one, the first message carries everything needed to act: the verified direct link; the exact text to paste, in a copy-ready block; where it goes (host, session, directory or field); any prerequisite; and what the operator will see when it worked. The CTO checks the request against live state first (the session's current status and what the permission mode already allowed or refused). What it could not verify is marked UNKNOWN with the shortest reliable path to it; nothing is invented. This governs how a request is delivered, never when one is allowed. Session link form: `https://claude.ai/code/<session id>`. This supersedes "(e) a permission prompt that stalls a child session, naming the exact session and prompt" in `invariants.minimal_operator_pings`.
+- **BLOCKERS (W2).** only blockers the operator can actually clear, each with its owner, the CTO's authority boundary (why the CTO cannot clear it within admitted authority) and the exact single-step unblocking action, delivered as invariants.minimal_operator_pings requires. Every ledger item awaiting the operator's approval is listed here until answered; a deferred item is not. This supersedes "a recommendation stated as the exact single-step unblocking action" in the BLOCKERS section above.
+- **CAMPAIGN LEDGER (W5).** CAMPAIGN LEDGER (operator 2026-12-18: "first it goes there - then it gets delegated"; "COMMIT IT LOCALLY"; "do NOT PUSH IT TO GITHUB"). The master CTO, and only the master, keeps the campaign ledger with cto_campaign.py ledger. When the operator asks for something and its scope is agreed (a request, a plan, an approval, a directive), the master records it with ledger add, with the operator's words, the plan text and the next action, before it sends anything to any session, and whether or not execution is approved yet. A plan or approval stays requested until the operator answers; it is neither dispatched nor forgotten. Every new task the master hands out, to an existing session or a new one, is first recorded with ledger dispatch; the gate refuses a CTO ASSIGN or a launch without it. An item closes only as done with evidence (a merged PR, a commit, a file, an observed result), or as canceled or superseded on the operator's instruction. A sent message, an acknowledgement or an agent's report of success closes nothing, and canceled work is never reopened. An entry records what was asked; it authorizes nothing. The ledger is a local git repository in the master's workspace (cto-ledger/) with no remote: it is never pushed, mirrored or written to memory, and it leaves the workspace only as ledger export, to the successor master at hand-off and to the operator on request. At every master start, restart, resume or compaction, and at /lcto activation, the master loads the ledger and reconciles each outstanding item before it coordinates anything else. A ledger it cannot load is reported as UNKNOWN, never as empty. Operator decision D-2, 2026-12-18, quoted: "Cloud checkout (Recommended)". This supersedes "The ledger, not the chat or a host question tool, is the record" only where that sentence named `decide ask` as the store of operator approvals; approvals live in the campaign ledger.
+- **SWEEP (W6).** Sweep, every check-in, in this order; the items below are its steps. (1) Census: save list_sessions for the whole tree, every page, and run cto_campaign.py tick --children <dump> --tree <dump>. Every session is accounted for by its own SESSION line; CENSUS-INCOMPLETE is closed by fetching what is missing or is reported as it stands. (2) Ledger, master only: for each LEDGER finding, read the owner's own events or PRs, then act: ledger reconcile with what was observed, re-dispatch an unaccepted item, take over an item whose owner is gone, and leave an item that awaits approval or a dependency as it is. (3) Stand-down: each STAND-DOWN-CANDIDATE is taken through invariants.idle_stand_down_then_fresh_relaunch by the CTO that launched it; the master names a candidate in another CTO's pool to that CTO and never archives it itself. (4) Realign: reuse before launch; give each free agent the next ready lane or ledger item; at a cap, apply cto_reports_to_master. (5) Steer and unblock: answer every waiting session, correct a session that is off its brief, clear each blocker within admitted authority; what remains goes to the operator under BLOCKERS. The sweep is complete when the next tick shows no FINDING-UNACTED; a sweep that found nothing to change is complete. This supersedes "Hand each idle pool agent the next ready lane with CTO ASSIGN; launch nothing."
 ---
 
 ## EXECUTION

@@ -170,3 +170,97 @@ def test_hook_never_overwrites_an_unreadable_pool(env: Path) -> None:
     with pytest.raises(session_role.PoolUnreadable):
         hook.record(event, session_role)
     assert path.read_text(encoding="utf-8") == "garbage"
+
+
+def _activate_root(workspace: Path, session: str = "cto-1") -> None:
+    import cto_mode
+
+    cto_mode.request(workspace, session_id=session)
+    cto_campaign_init = [
+        "--workspace",
+        str(workspace),
+        "init",
+        "--campaign",
+        "c1",
+        "--cto-session",
+        session,
+        "--repo",
+        "Quantum-L9/Cursor-Governance",
+    ]
+    import cto_campaign
+
+    assert cto_campaign.main(cto_campaign_init) == 0
+
+
+def test_root_cto_assign_without_ledger_intent_is_denied(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = env / "ws"
+    workspace.mkdir()
+    subprocess = __import__("subprocess")
+    subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "fixture@example.invalid"], cwd=workspace, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "fixture"], cwd=workspace, check=True)
+    _activate_root(workspace)
+    event = {
+        "session_id": "cto-1",
+        "cwd": str(workspace),
+        "tool_input": {"message": "CTO ASSIGN lane-1 [M-1]"},
+    }
+    reason = swarm_role_gate.evaluate(PREFIX + "send_message", event, hold_reader=lambda _ws: None)
+    assert reason is not None
+    assert "ledger" in reason
+
+
+def test_root_cto_assign_with_committed_intent_passes(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import cto_campaign
+
+    workspace = env / "ws"
+    workspace.mkdir()
+    subprocess = __import__("subprocess")
+    subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "fixture@example.invalid"], cwd=workspace, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "fixture"], cwd=workspace, check=True)
+    _activate_root(workspace)
+    item = cto_campaign.ledger_add(
+        workspace, kind="directive", request="do lane", source_quote="do lane"
+    )
+    cto_campaign.ledger_dispatch(
+        workspace, item_id=item["id"], to="session_a", send_id="M-1", kind="ASSIGN"
+    )
+    event = {
+        "session_id": "cto-1",
+        "cwd": str(workspace),
+        "tool_input": {"message": f"CTO ASSIGN lane-1 {item['id']} [M-1]"},
+    }
+    assert (
+        swarm_role_gate.evaluate(PREFIX + "send_message", event, hold_reader=lambda _ws: None)
+        is None
+    )
+
+
+def test_plain_message_and_unmarked_session_are_not_ledger_gated(env: Path) -> None:
+    event = {
+        "session_id": "cto-1",
+        "cwd": "/nonexistent-workspace",
+        "tool_input": {"message": "CTO ASSIGN lane-1 [M-1]"},
+    }
+    assert (
+        swarm_role_gate.evaluate(PREFIX + "send_message", event, hold_reader=lambda _ws: None)
+        is None
+    )
+    plain = {
+        "session_id": "cto-1",
+        "cwd": "/nonexistent-workspace",
+        "tool_input": {"message": "hello"},
+    }
+    assert (
+        swarm_role_gate.evaluate(PREFIX + "send_message", plain, hold_reader=lambda _ws: None)
+        is None
+    )
