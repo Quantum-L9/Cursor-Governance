@@ -133,7 +133,7 @@ def test_priority_scope_resolves_ids_and_lists_unknown_ones() -> None:
 
 def test_scope_name_cannot_escape_the_scopes_directory() -> None:
     with pytest.raises(ValueError, match="invalid scope name"):
-        fleet.load_scope("../../etc/passwd", "2026-12-16T12:00:00Z", reader=reader)
+        fleet.load_scope("../../outside/scope", "2026-12-16T12:00:00Z", reader=reader)
 
 
 def test_unreadable_registry_never_invents_a_scope() -> None:

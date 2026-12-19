@@ -152,11 +152,11 @@ def test_read_filters_by_metric_and_repository(state: Path, context: RuntimeCont
         {},
         {"view": "nope"},
         {"view": "ci", "window": "1y"},
-        {"view": "ci", "repository": "../../etc/passwd"},
+        {"view": "ci", "repository": "../../outside/repo"},
         {"view": "ci", "repository": "o/not-in-scope"},
         {"view": "ci", "metric": "does.not.exist"},
         {"view": "ci", "include_detail": "yes"},
-        {"view": "ci", "path": "/etc/passwd"},
+        {"view": "ci", "path": "/outside/file"},
     ],
 )
 def test_read_rejects_invalid_filters(
