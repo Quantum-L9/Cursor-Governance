@@ -34,9 +34,20 @@ schema (pinned for tests under ``tests/ops/autonomy/fixtures/l9_state_contract``
   event is followed by ``state.get`` (events carry no payload) and the page is acknowledged
   with ``state.ack``. A read with no cursor resumes from that consumer's durable checkpoint.
 
-**Never silent.** :func:`resolve_backend` names the backend in use and why each earlier one was
-skipped, and ``cto_campaign.py tick`` prints it every tick (``STATE_BACKEND ...``). A State
-failure falls back to memory, then local, and says so.
+**Never silent, and fail closed when on.** :func:`resolve_backend` names the backend in use and
+why each earlier one was skipped, and ``cto_campaign.py tick`` prints it every tick
+(``STATE_BACKEND ...``). With the switch on, State is the only authority: when it cannot be
+reached the backend is ``unavailable``, every consequential command stops and reports
+(:class:`StateUnavailable`, ``STATE_REQUIRED``), and nothing falls back to memory, the local
+ledger or the GitHub registry comment. Those stay readable as caches and derived indexes; they
+are never a second ownership authority. With the switch off, the order is what it always was.
+
+**Operation identity.** A ``state.create`` / ``state.transition`` carries an ``operation_id``
+derived from the request itself, so an exact retry (same expected revision, same payload) is the
+same operation and State replays its receipt; a changed world is a new operation. A mutation
+whose outcome is unknown (the transport failed after the request left) is reconciled with
+``state.operation.inspect`` and, when State holds no receipt, retried once under the same
+``operation_id``; it is never re-sent as a new operation.
 """
 
 from __future__ import annotations
@@ -75,7 +86,11 @@ CONFLICTS = frozenset(
 
 
 class StateUnavailable(RuntimeError):
-    """State cannot be reached or is not installed: the caller falls back."""
+    """State cannot be reached or is not installed.
+
+    Switch on: the caller stops and reports (State is the only authority). Switch off: State is
+    never contacted, so this is never raised.
+    """
 
 
 def switch_on(env: Mapping[str, str] | None = None) -> bool:
@@ -109,7 +124,26 @@ def lane_object(lane: str) -> str:
 
 
 def _op() -> str:
+    """A fresh operation id: one claim, renew, release or ack intent.
+
+    These are per-holder intents (two holders claiming the same lane at the same revision are
+    two operations), so their id is never derived from the request.
+    """
     return f"cg-{uuid.uuid4().hex}"
+
+
+def _content_op(action: str, request: Mapping[str, Any]) -> str:
+    """The operation id of a create or transition: a digest of the request itself.
+
+    An exact retry is byte-for-byte the same request, so it is the same operation and State
+    returns the original receipt. A changed expected revision, digest, payload or fence is a
+    different request and so a new operation.
+    """
+    body = {k: v for k, v in request.items() if k != "operation_id"}
+    canonical = json.dumps(
+        {"action": action, "request": body}, sort_keys=True, separators=(",", ":")
+    )
+    return "cg-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:40]
 
 
 # --------------------------------------------------------------------------- port
@@ -131,6 +165,7 @@ _CLIENT_ACTIONS: Mapping[str, tuple[str, str]] = {
     "state.release": ("release", "StateReleaseRequest"),
     "state.events": ("events", "StateEventReadRequest"),
     "state.ack": ("acknowledge", "StateAckRequest"),
+    "state.operation.inspect": ("inspect_operation", "StateOperationInspectRequest"),
 }
 
 
@@ -138,7 +173,7 @@ class GateStatePort:
     """The live port: ``StateClient`` over Gate (TransportPacket), configured by the platform.
 
     Imported only when the switch is on; an absent package or Gate configuration is
-    :class:`StateUnavailable`, so the caller falls back instead of failing.
+    :class:`StateUnavailable`, which stops the consequential command and is reported.
     """
 
     def __init__(self, tenant: str) -> None:
@@ -153,7 +188,7 @@ class GateStatePort:
             raise StateUnavailable(f"l9-state client not installed ({exc.name})") from exc
         try:
             gate = GateClient(get_gate_client_config_from_env())
-        except Exception as exc:  # noqa: BLE001 - a Gate configuration gap is a fallback
+        except Exception as exc:  # noqa: BLE001 - a Gate configuration gap is reported as unavailable
             raise StateUnavailable(f"Gate client not configured: {exc}") from exc
         self._client = StateClient(gate)
         self._models = models
@@ -200,9 +235,62 @@ class CtoStateStore:
     def __init__(self, port: StatePort) -> None:
         self.port = port
 
+    def _observe(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
+        """One read. A transport failure is :class:`StateUnavailable`; a read is safe to repeat."""
+        try:
+            return self.port.call(action, request)
+        except StateUnavailable:
+            raise
+        except Exception as exc:  # noqa: BLE001 - any transport failure means State was not read
+            raise StateUnavailable(f"{action} {request.get('scope_ref')}: {exc}") from exc
+
+    def _mutate(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
+        """One mutation, reconciled when its outcome is unknown.
+
+        If the call fails in transport the request may or may not have committed. State is asked
+        for the operation's receipt (``state.operation.inspect``): a receipt is the outcome; no
+        receipt means it did not commit, and the same request (same ``operation_id``) is sent
+        once more. Anything still unknown is :class:`StateUnavailable` naming the operation, and
+        is never re-sent as a new operation.
+        """
+        try:
+            return self.port.call(action, request)
+        except StateUnavailable:
+            raise
+        except Exception as first:  # noqa: BLE001 - outcome unknown; reconcile, never guess
+            operation_id = str(request["operation_id"])
+            scope = str(request["scope_ref"])
+            where = f"{action} {scope} operation_id={operation_id}"
+            try:
+                seen = self.port.call(
+                    "state.operation.inspect",
+                    {
+                        "contract_version": CONTRACT_VERSION,
+                        "scope_ref": scope,
+                        "operation_id": operation_id,
+                    },
+                )
+            except Exception as exc:  # noqa: BLE001 - still unknown
+                raise StateUnavailable(
+                    f"{where}: outcome unknown ({first}); inspect failed ({exc})"
+                ) from exc
+            if seen.get("status") == "found" and isinstance(seen.get("receipt"), dict):
+                return dict(seen["receipt"])
+            if seen.get("status") != "not_found":
+                answered = seen.get("code") or seen.get("status")
+                raise StateUnavailable(
+                    f"{where}: outcome unknown ({first}); inspect answered {answered}"
+                ) from first
+            try:
+                return self.port.call(action, request)
+            except Exception as exc:  # noqa: BLE001 - the exact retry failed too
+                raise StateUnavailable(
+                    f"{where}: not committed ({first}); exact retry failed ({exc})"
+                ) from exc
+
     def read(self, scope: str, object_id: str) -> dict[str, Any] | None:
         """The current StateReadResult, or None when the object does not exist."""
-        result = self.port.call(
+        result = self._observe(
             "state.get",
             {"contract_version": CONTRACT_VERSION, "object_id": object_id, "scope_ref": scope},
         )
@@ -226,22 +314,18 @@ class CtoStateStore:
         """Create the aggregate, or transition it as a full replacement fenced on the last read."""
         found = current if current is not None else self.read(scope, object_id)
         if found is None:
-            return _outcome(
-                self.port.call(
-                    "state.create",
-                    {
-                        "contract_version": CONTRACT_VERSION,
-                        "object_id": object_id,
-                        "scope_ref": scope,
-                        "schema_ref": SCHEMAS[kind],
-                        "schema_digest": schema_digest(kind),
-                        "payload": payload,
-                        "operation_id": _op(),
-                        "retention_policy_ref": RETENTION_REF,
-                        "retention_policy_digest": retention_digest(),
-                    },
-                )
-            )
+            created: dict[str, Any] = {
+                "contract_version": CONTRACT_VERSION,
+                "object_id": object_id,
+                "scope_ref": scope,
+                "schema_ref": SCHEMAS[kind],
+                "schema_digest": schema_digest(kind),
+                "payload": payload,
+                "retention_policy_ref": RETENTION_REF,
+                "retention_policy_digest": retention_digest(),
+            }
+            created["operation_id"] = _content_op("state.create", created)
+            return _outcome(self._mutate("state.create", created))
         ref = found["state_ref"]
         if found.get("payload") == payload:
             return Outcome("unchanged", (), ref)
@@ -255,12 +339,12 @@ class CtoStateStore:
             "expected_schema_digest": schema_digest(kind),
             "payload": payload,
             "transition_label": label,
-            "operation_id": _op(),
         }
         if claim is not None:
             request["claim_id"] = claim["claim_id"]
             request["fencing_token"] = claim["fencing_token"]
-        return _outcome(self.port.call("state.transition", request))
+        request["operation_id"] = _content_op("state.transition", request)
+        return _outcome(self._mutate("state.transition", request))
 
     def claim(self, scope: str, object_id: str, *, ttl_seconds: int = 3600) -> Outcome:
         """Take the lane's claim; the receipt carries ``claim_id`` and ``fencing_token``."""
@@ -268,7 +352,7 @@ class CtoStateStore:
         if found is None:
             return Outcome("problem", ("OBJECT_NOT_FOUND",))
         return _outcome(
-            self.port.call(
+            self._mutate(
                 "state.claim",
                 {
                     "contract_version": CONTRACT_VERSION,
@@ -286,7 +370,7 @@ class CtoStateStore:
     ) -> Outcome:
         """Renew the exact current claim; ``fencing_token`` is unchanged, the expiry moves."""
         return _outcome(
-            self.port.call(
+            self._mutate(
                 "state.renew",
                 {
                     "contract_version": CONTRACT_VERSION,
@@ -302,7 +386,7 @@ class CtoStateStore:
 
     def release(self, scope: str, object_id: str, claim: Mapping[str, Any]) -> Outcome:
         return _outcome(
-            self.port.call(
+            self._mutate(
                 "state.release",
                 {
                     "contract_version": CONTRACT_VERSION,
@@ -343,7 +427,7 @@ class CtoStateStore:
         ``coverage == "resync_required"`` returns the whole inbox (cold resume).
         """
         scope = inbox_scope(session)
-        page = self.port.call(
+        page = self._observe(
             "state.events",
             {
                 "contract_version": CONTRACT_VERSION,
@@ -379,7 +463,7 @@ class CtoStateStore:
         return fresh, page.get("next_cursor"), str(page["coverage"])
 
     def _at(self, scope: str, object_id: str, revision: int) -> dict[str, Any] | None:
-        result = self.port.call(
+        result = self._observe(
             "state.get",
             {
                 "contract_version": CONTRACT_VERSION,
@@ -394,7 +478,7 @@ class CtoStateStore:
 
     def ack(self, session: str, consumer_ref: str, cursor: str) -> Outcome:
         return _outcome(
-            self.port.call(
+            self._mutate(
                 "state.ack",
                 {
                     "contract_version": CONTRACT_VERSION,
@@ -548,6 +632,9 @@ def held_lanes(workspace: Path, campaign: str) -> dict[str, dict[str, Any]]:
 
 # --------------------------------------------------------------------------- backend
 
+#: The backend name when the switch is on and State cannot be used.
+UNAVAILABLE = "unavailable"
+
 
 @dataclass
 class BackendChoice:
@@ -561,6 +648,24 @@ class BackendChoice:
     def line(self) -> str:
         why = "; ".join(f"{name}: {reason}" for name, reason in self.skipped)
         return f"STATE_BACKEND {self.name}" + (f" (skipped {why})" if why else "")
+
+    @property
+    def unavailable(self) -> bool:
+        """The switch is on and State cannot be used: stop, report, no other authority."""
+        return self.name == UNAVAILABLE
+
+    def require(self) -> CtoStateStore | None:
+        """The State store when it is the authority; None when the switch is off.
+
+        Raises :class:`StateUnavailable` (``STATE_REQUIRED``) when the switch is on and State
+        cannot be used, so a consequential command stops before it changes anything.
+        """
+        if self.unavailable:
+            raise StateUnavailable(
+                f"STATE_REQUIRED: {SWITCH_ENV} is on and State is the only authority; "
+                f"{self.line}. Stopped; nothing was written to another store."
+            )
+        return self.store
 
 
 def _state_first(
@@ -585,12 +690,14 @@ def resolve_backend(
     env: Mapping[str, str] | None = None,
     port_factory: Callable[[str], StatePort] | None = None,
 ) -> BackendChoice:
-    """Fallback order State -> memory -> local; never silent about what was skipped."""
+    """Switch on: State or ``unavailable``. Switch off: memory, then local. Never silent."""
     source = os.environ if env is None else env
     skipped: list[tuple[str, str]] = []
     store = _state_first(source, port_factory, skipped)
     if store is not None:
         return BackendChoice("state", skipped, store)
+    if switch_on(source):
+        return BackendChoice(UNAVAILABLE, skipped)
     if str(source.get(MEMORY_REMOTE_ENV) or "").strip():
         return BackendChoice("memory", skipped)
     skipped.append(("memory", f"no hosted memory door ({MEMORY_REMOTE_ENV} not set)"))
@@ -601,16 +708,19 @@ def resolve_claims_backend(
     env: Mapping[str, str] | None = None,
     port_factory: Callable[[str], StatePort] | None = None,
 ) -> BackendChoice:
-    """Lane claims: State, then the GitHub registry comment (``cto_claims``'s store today).
+    """Lane claims. Switch on: State or ``unavailable``. Switch off: the registry comment.
 
-    The same switch and the same report as :func:`resolve_backend`. Memory holds no claim, so
-    the fallback after State is the registry comment the claims have always used.
+    The same switch and the same report as :func:`resolve_backend`. With the switch on the
+    GitHub registry comment is only the derived cross-campaign index written after a State
+    claim; it is never where a claim is taken when State cannot be reached.
     """
     source = os.environ if env is None else env
     skipped: list[tuple[str, str]] = []
     store = _state_first(source, port_factory, skipped)
     if store is not None:
         return BackendChoice("state", skipped, store)
+    if switch_on(source):
+        return BackendChoice(UNAVAILABLE, skipped)
     return BackendChoice("github", skipped)
 
 
@@ -620,10 +730,13 @@ def sync_campaign(
     decisions: Mapping[str, Any],
     observations: Mapping[str, Mapping[str, Any]] | None = None,
     held: Mapping[str, Mapping[str, Any]] | None = None,
+    label: str = "tick",
+    lanes: bool = True,
 ) -> list[str]:
     """Write the campaign and lane aggregates when State is the backend; report every outcome.
 
-    A conflict or failure is reported and the backend line says State fell back for this tick.
+    A conflict is reported, never forced. State becoming unreachable part-way raises
+    :class:`StateUnavailable`: the caller stops and reports, and no other store takes over.
     A lane's ``claim`` (written by ``cto_claims``) is carried over unchanged, and a lane this
     workspace holds a claim on (``held``, by lane) is written fenced with that claim.
     """
@@ -635,27 +748,25 @@ def sync_campaign(
     targets: list[tuple[str, str, dict[str, Any]]] = [
         ("campaign", "campaign", campaign_aggregate(campaign, decisions))
     ]
+    # ``lanes=False`` writes the campaign aggregate only: a ledger command between ticks has no
+    # lane observations, and must not replace what the last tick observed.
+    lane_payloads = lane_aggregates(campaign, observations) if lanes else {}
     targets += [
-        (lane_object(lane), "lane", payload)
-        for lane, payload in sorted(lane_aggregates(campaign, observations).items())
+        (lane_object(lane), "lane", payload) for lane, payload in sorted(lane_payloads.items())
     ]
-    lane_by_object = {lane_object(lane): lane for lane in lane_aggregates(campaign, observations)}
+    lane_by_object = {lane_object(lane): lane for lane in lane_payloads}
     for object_id, kind, payload in targets:
-        try:
-            if kind == "lane":
-                current = store.read(scope, object_id)
-                kept = (current or {}).get("payload") or {}
-                if isinstance(kept, dict) and "claim" in kept:
-                    payload = {**payload, "claim": kept["claim"]}
-                claim = (held or {}).get(lane_by_object[object_id])
-                outcome = store.put(
-                    scope, object_id, kind, payload, label="tick", claim=claim, current=current
-                )
-            else:
-                outcome = store.put(scope, object_id, kind, payload, label="tick")
-        except StateUnavailable as exc:
-            lines.append(f"STATE_FALLBACK {object_id}: {exc}; memory snapshot, then local")
-            continue
+        if kind == "lane":
+            current = store.read(scope, object_id)
+            kept = (current or {}).get("payload") or {}
+            if isinstance(kept, dict) and "claim" in kept:
+                payload = {**payload, "claim": kept["claim"]}
+            claim = (held or {}).get(lane_by_object[object_id])
+            outcome = store.put(
+                scope, object_id, kind, payload, label=label, claim=claim, current=current
+            )
+        else:
+            outcome = store.put(scope, object_id, kind, payload, label=label)
         if outcome.committed or outcome.status == "unchanged":
             continue
         codes = ", ".join(outcome.reason_codes) or outcome.status
@@ -674,7 +785,11 @@ def tick_report(
     port_factory: Callable[[str], StatePort] | None = None,
     held: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """What ``tick`` prints and returns: the backend line and any State outcome lines."""
+    """What ``tick`` prints and returns: the backend line and any State outcome lines.
+
+    Raises :class:`StateUnavailable` when the switch is on and State cannot be used.
+    """
     choice = resolve_backend(env, port_factory)
+    choice.require()
     lines = [choice.line, *sync_campaign(choice, campaign, decisions, observations, held)]
     return {"backend": choice.name, "skipped": dict(choice.skipped), "lines": lines}
