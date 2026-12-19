@@ -1,0 +1,6 @@
+{
+  "consumer": "Quantum-L9/Cursor-Governance",
+  "grants_permission": false,
+  "policy": "CTO campaign aggregates are coordination state with no personal data. State's own retention lifecycle applies unchanged. Cursor-Governance requests no hard erase.",
+  "ref": "governance/cto-mode/state/retention-policy.json"
+}
