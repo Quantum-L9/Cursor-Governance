@@ -48,7 +48,16 @@
     "",
     "_retired_servers lists keys this template used to manage and has withdrawn;",
     "the projection removes them from .mcp.json instead of preserving them as",
-    "consumer-owned."
+    "consumer-owned.",
+    "",
+    "l9-governance is the hosted governance MCP on C2 (ADR-0061/0062 amendments,",
+    "2026-12-20): the command center tools command_center_status and",
+    "command_center_read, plus the governance tools. Same bridge shape as",
+    "context7 (bridge l9-governance binds L9_GOVERNANCE_TOKEN and forwards to",
+    "https://governance.quantumaipartners.com/mcp). It renders only once the",
+    "operator sets L9_GOVERNANCE_MCP_HOSTED=1 after go-live: before then the",
+    "server does not exist, and an always-on entry would fail in every session.",
+    "That switch is a named activation, not a missing secret."
   ],
   "_retired_servers": ["graphiti-memory", "l9-graphite-memory"],
   "mcpServers": {
@@ -56,6 +65,12 @@
       "type": "stdio",
       "command": "${HOME}/.cursor-governance/ops/secrets/run_vault_mcp_bridge.sh",
       "args": ["context7"]
+    },
+    "l9-governance": {
+      "type": "stdio",
+      "command": "${HOME}/.cursor-governance/ops/secrets/run_vault_mcp_bridge.sh",
+      "args": ["l9-governance"],
+      "_requires_env": ["L9_GOVERNANCE_MCP_HOSTED"]
     }
   }
 }
