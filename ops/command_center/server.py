@@ -50,6 +50,32 @@ CSP = (
 )
 
 
+JSON_TYPE = "application/json; charset=utf-8"
+#: Paths the dashboard serves; the governance MCP mounts the same set (hosted mode).
+ROUTES = frozenset({*STATIC, "/api/snapshot", "/api/windows"})
+
+
+def route(path: str) -> tuple[int, bytes, str] | None:
+    """The dashboard response for a GET path, or None when the path is not ours.
+
+    Shared by this server and the governance MCP's HTTP handler, so both serve
+    byte-identical pages and the same verified snapshot. Auth is the caller's.
+    """
+    url = urlparse(path)
+    if url.path in STATIC:
+        name, content_type = STATIC[url.path]
+        return 200, (WEB / name).read_bytes(), content_type
+    if url.path == "/api/snapshot":
+        window = (parse_qs(url.query).get("window") or ["today"])[0]
+        if window not in KINDS:
+            return 400, json.dumps({"error": "unknown window"}).encode("utf-8"), JSON_TYPE
+        status, payload = api_payload(window)
+        return status, json.dumps(payload).encode("utf-8"), JSON_TYPE
+    if url.path == "/api/windows":
+        return 200, json.dumps(windows_payload()).encode("utf-8"), JSON_TYPE
+    return None
+
+
 def api_payload(window: str) -> tuple[int, dict[str, Any]]:
     loaded = export_brief.load(window)
     if loaded is None:
@@ -187,23 +213,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._authorized():
             return
-        url = urlparse(self.path)
-        if url.path in STATIC:
-            name, content_type = STATIC[url.path]
-            self._send(200, (WEB / name).read_bytes(), content_type)
-            return
-        if url.path == "/api/snapshot":
-            window = (parse_qs(url.query).get("window") or ["today"])[0]
-            if window not in KINDS:
-                self._json(400, {"error": "unknown window"})
-                return
-            status, payload = api_payload(window)
-            self._json(status, payload)
-            return
-        if url.path == "/api/windows":
-            self._json(200, windows_payload())
-            return
-        self._json(404, {"error": "not found"})
+        status, body, content_type = route(self.path) or (
+            404,
+            json.dumps({"error": "not found"}).encode("utf-8"),
+            JSON_TYPE,
+        )
+        self._send(status, body, content_type)
 
     def _refuse(self) -> None:
         if not self._host_allowed():

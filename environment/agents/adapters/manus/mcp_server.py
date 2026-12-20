@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import hmac
+import importlib
 import importlib.util
 import json
 import os
@@ -808,12 +809,50 @@ class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
-        if urlparse(self.path).path == "/health":
+        path = urlparse(self.path).path
+        if path == "/health":
             self._send_json(
                 HTTPStatus.OK, {"status": "ok", "server": SERVER_NAME, "version": SERVER_VERSION}
             )
             return
+        dashboard = self.server.dashboard()
+        if dashboard is not None and path in dashboard.ROUTES:
+            self._serve_dashboard(dashboard)
+            return
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    def _serve_dashboard(self, dashboard: Any) -> None:
+        """The command center dashboard on the MCP port (single-container C2 shape).
+
+        Served only where the command center tools are (bearer-protected, or the
+        loopback opt-in), and only to a request carrying the token as Bearer or as
+        the Basic-auth password. It reads the published snapshot; it never collects.
+        """
+        if not self.server.service.command_center_enabled:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+            return
+        if not dashboard.authorized(
+            self.headers.get("Authorization", ""), self.server.bearer_token
+        ):
+            body = json.dumps({"error": "authentication required"}).encode("utf-8")
+            self.send_response(HTTPStatus.UNAUTHORIZED)
+            self.send_header("WWW-Authenticate", dashboard.REALM)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        status, body, content_type = dashboard.route(self.path)
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Security-Policy", dashboard.CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self) -> None:  # noqa: N802
         if urlparse(self.path).path != "/mcp":
@@ -910,6 +949,16 @@ class GovernanceMcpHttpServer(ThreadingHTTPServer):
             service.command_center_enabled = True
         self._sessions: dict[str, None] = {}
         self._sessions_lock = Lock()
+
+    def dashboard(self) -> Any:
+        """``ops.command_center.server`` from the governance root, or None if absent."""
+        root = str(self.service.governance_root)
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        try:
+            return importlib.import_module("ops.command_center.server")
+        except ImportError:
+            return None
 
     def open_session(self) -> str:
         """Issue a session id for one ``initialize``; the oldest is dropped past the bound."""
