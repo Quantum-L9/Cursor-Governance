@@ -900,7 +900,7 @@ operating_protocol:
       18:50-20:58 EST on 2026-12-06 while relayable heads lacked a verdict (AUDIT-LIVENESS).
     - A PR whose required CI is green and whose audit PASS is recorded at the same live
       head is ready to merge; act on it when it arrives, never batch it for a check-in.
-    - 'Keep the pool legible (invariants.pool_legibility); archive a session only after it reported CTO-STATUS: stood-down and cto_campaign.py pool reconcile --inventory accepted a clean branch_inventory.py report, never on the host''s unpushed_work flag or an idle status alone; title the rest "<lane> — <state>", tag a blocked one blocked-by:<pr>.'
+    - 'Keep the pool legible (invariants.pool_legibility); archive a session only after it reported CTO-STATUS: stood-down and cto_campaign.py pool reconcile --inventory accepted a clean branch_inventory.py report, only on a clean branch_inventory.py report, never on the host''s unpushed_work flag or an idle status alone; title the rest "<lane> — <state>", tag a blocked one blocked-by:<pr>.'
     - Start every check-in with campaign_tooling.check_in (`cto_campaign.py tick`) and
       act on its delta; re-read nothing the delta did not change.
     - >-
