@@ -72,6 +72,31 @@ function barChart(counts) {
   return svg;
 }
 
+// What changed since an earlier snapshot, only where the snapshot itself says the
+// pair is comparable. A non-comparable pair states why; no change is implied.
+function comparisonLines(obs) {
+  const lines = [];
+  const comparison = current.payload?.snapshot?.comparison || {};
+  for (const [label, pair] of Object.entries(comparison)) {
+    const name = label.replace(/_/g, " ");
+    if (pair?.state !== "available") continue;
+    const metric = pair.metrics?.[obs.metric_id];
+    if (!metric) continue;
+    if (!metric.comparable) {
+      lines.push(
+        el("p", "comparison", `Since ${name}: not comparable (${metric.reasons.join("; ")})`),
+      );
+      continue;
+    }
+    const before = metric.earlier.value;
+    const delta = typeof obs.value === "number" ? obs.value - before : null;
+    const sign = delta > 0 ? "+" : "";
+    const change = delta === null ? "" : ` (${sign}${Number(delta.toFixed(2))})`;
+    lines.push(el("p", "comparison", `Since ${name}: ${before} → ${formatValue(obs)}${change}`));
+  }
+  return lines;
+}
+
 function tile(obs) {
   const card = el("article", `tile state-${obs.state}`);
   const head = el("div", "tile-head");
@@ -91,6 +116,7 @@ function tile(obs) {
     );
   }
   card.append(meta);
+  for (const line of comparisonLines(obs)) card.append(line);
   if (obs.reason) card.append(el("p", "reason", obs.reason));
   if (obs.next_proof) card.append(el("p", "next-proof", `Next proof: ${obs.next_proof}`));
   for (const limitation of obs.limitations || []) card.append(el("p", "limitation", limitation));
@@ -218,3 +244,12 @@ document.getElementById("window").addEventListener("change", (event) => {
   load();
 });
 load();
+// Re-read the served snapshot periodically. This never triggers collection: the
+// server only reads what the collector already published.
+const RELOAD_MS = 60_000;
+setInterval(() => {
+  if (document.visibilityState === "visible") load();
+}, RELOAD_MS);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") load();
+});

@@ -404,3 +404,46 @@ def test_window_and_pointer_cannot_escape_the_store(tmp_path: Path) -> None:
         json.dumps({**pointer, "snapshot": f"../{outside.name}"}), encoding="utf-8"
     )
     assert store.load_current("today", tmp_path) is None
+
+
+def _get(base: str, path: str, headers: dict[str, str] | None = None) -> int:
+    request = urllib.request.Request(base + path, headers=headers or {})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return response.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+
+
+def test_non_loopback_bind_requires_token() -> None:
+    with pytest.raises(ValueError, match="requires an auth token"):
+        server.make_server(0, host="0.0.0.0")
+
+
+def test_hosted_dashboard_requires_token_for_every_route() -> None:
+    import base64
+
+    token = "t" * 40
+    httpd = server.make_server(0, token=token, public_hosts=("cc.example.test",))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        for path in ("/", "/app.js", "/api/windows", "/api/snapshot?window=1h"):
+            assert _get(base, path) == 401
+            assert _get(base, path, {"Authorization": "Bearer wrong"}) == 401
+        assert _get(base, "/api/windows", {"Authorization": f"Bearer {token}"}) == 200
+        basic = base64.b64encode(f"operator:{token}".encode()).decode()
+        assert _get(base, "/api/windows", {"Authorization": f"Basic {basic}"}) == 200
+        public = {"Host": "cc.example.test", "Authorization": f"Bearer {token}"}
+        assert _get(base, "/api/windows", public) == 200
+        foreign = {"Host": "evil.example.test", "Authorization": f"Bearer {token}"}
+        assert _get(base, "/api/windows", foreign) == 421
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_dashboard_reloads_and_renders_comparisons_without_collecting() -> None:
+    app = (REPO / "ops" / "command_center" / "web" / "app.js").read_text(encoding="utf-8")
+    assert "setInterval" in app and "comparisonLines" in app
+    assert "/api/snapshot" in app and "cc-refresh" not in app
