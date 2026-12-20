@@ -102,3 +102,54 @@ removed through l9-deploy:
 
 `l9-cog`, `l9-ops` and `l9-splitwisely` belong to other products and are not
 part of this decision.
+
+## Amendment (2026-12-20) — one container with the command center; public authenticated ingress
+
+Founder decisions of 2026-12-20 (PR #2214 production closure). They extend
+the Deployment decision and settle both "Still to land" items above.
+
+- **One container.** l9-deploy renders one service, one port and one ingress
+  per repository (l9-deploy `src/l9_deploy/execution/compose.py`). The image
+  therefore runs three things:
+  - the governance MCP;
+  - the command center collector in the background (ADR-0062 amendment);
+  - the dashboard on the MCP port, 8787.
+- **Ingress is public and authenticated.** `governance.quantumaipartners.com`
+  sits behind Caddy (`ingress.mode: caddy`). Every request except `/health`
+  needs the bearer token. The dashboard also takes it as the HTTP Basic
+  password, so a browser can authenticate.
+- **The Dockerfile has landed** (Founder-approved). Its inputs are pinned:
+  - the base image by digest, uv and gh by sha256, Python dependencies from
+    `uv.lock`;
+  - `Quantum-L9/.github`: a full checkout, detached at the revision the
+    tree's own lock pins
+    (`generated/governance/operating_plane_v2/bundle.lock.json`). A lock
+    bump moves the image without an edit to the Dockerfile. The build fails
+    if any bundle lock's revision is missing from the checkout.
+- **Two persistent volumes, read-only root.**
+  - `command-center` holds the snapshots.
+  - `scratch` holds `TMPDIR` and the admission evidence store
+    (`L9_PROJECTION_EVIDENCE_DIR`). Without that store every start
+    re-derived every historical admission.
+  - Measured on the image: 88 s for a cold first start, 8 s for a restart.
+    The startup probe allows 300 s.
+- **Two runtime secrets** in Infisical project `cursor-governance-runtime`,
+  `prod`: `L9_GOVERNANCE_TOKEN`, and `L9_COMMAND_CENTER_GH_TOKEN`
+  (read-only).
+- **Clients.** Cursor and Claude Code reach the server through vault bridge
+  `l9-governance`. It binds `L9_GOVERNANCE_TOKEN` from the operator's
+  `cursor-governance` project. The Claude Code entry renders once
+  `L9_GOVERNANCE_MCP_HOSTED=1` is set.
+
+**Go-live, in order** (operator actions; none is an agent dispatch):
+
+1. Create both runtime secrets, and the client copy of `L9_GOVERNANCE_TOKEN`.
+2. Read C2's SSH host key through Host Ops Read. Create the DNS record for
+   `governance.quantumaipartners.com`.
+3. Land `targets.production`. The block is in
+   `docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md`.
+4. List Cursor-Governance as an l9-ci-core release-plane consumer.
+5. Set `L9_CG_C2_TARGET_CONFIRMED=true`, then approve the l9-deploy
+   protected run.
+6. Set `L9_GOVERNANCE_MCP_HOSTED=1` and qualify end to end.
+7. Remove the old host's units through l9-deploy.

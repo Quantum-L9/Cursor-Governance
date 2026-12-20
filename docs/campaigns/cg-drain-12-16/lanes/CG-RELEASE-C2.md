@@ -109,3 +109,56 @@ Targeted tests pass:
 `targets`.
 
 Full suite NOT RUN (gate).
+
+## Production closure (2026-12-20)
+
+The Founder's decisions:
+
+- the `Dockerfile` is approved;
+- ingress is public with fail-closed auth at `governance.quantumaipartners.com`;
+- the collector runs inside the one container.
+
+What landed, in order:
+
+| Commit | What |
+|---|---|
+| `efdc2d55` | Command center MCP tools refuse on a tokenless server |
+| `b4bbad72` | Dashboard: Bearer/Basic auth, public bind needs a token, 60 s reload, comparisons |
+| `822138ff` | Dashboard routes on the MCP port (one service per repository) |
+| `dd4c58c1` | The entrypoint runs the collector. The GitHub token reaches the collector only |
+| `b1bbdcdf` | Persistent `command-center` and `scratch` volumes; 300 s startup probe |
+| `7897b321` | `Dockerfile`, `.dockerignore` |
+| `ec8fe2a2` | Fixes for the 11 Semgrep findings that blocked the release gate (no waiver, no `nosemgrep`) |
+| `40589d14` | Vault bridge `l9-governance` for Cursor and Claude Code |
+
+Measured on the built image:
+
+- the session binds BOUND at the lock's revision;
+- a cold start takes 88 s and a warm one 8 s;
+- the dashboard, the MCP and `cc-export` serve one digest;
+- requests without the token get 401.
+
+### `targets.production` to land once its two inputs exist
+
+This repository cannot read either input:
+
+- C2's SSH host key, from Host Ops Read (l9-deploy HOST-OPS-C2KEY);
+- the DNS record for `governance.quantumaipartners.com`.
+
+```yaml
+targets:
+  production:
+    server:
+      address: 10.90.20.10          # C2 on l9-management (l9-deploy C2-PROVISION)
+      ssh: {user: l9deploy, port: 22}
+      host_key: "<ssh-ed25519 ... from Host Ops Read>"
+    host: {docker: verify, backup_tools: none}
+    ingress:
+      mode: caddy
+      hostnames: [governance.quantumaipartners.com]
+    allowed_source_refs: [refs/tags/v*]
+    secrets_environment: prod
+```
+
+`ssh` is l9-deploy ADR 0013's declared C2 login (`user: l9deploy`, `port: 22`,
+`docs/adr/0013-two-host-topology-and-security-baseline.md:76`).
