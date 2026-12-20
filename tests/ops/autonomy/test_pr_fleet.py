@@ -484,6 +484,14 @@ def test_remediate_objective_catches_up_first_and_publishes_through_make_pr(
         graph_id="abcd",
     )
     assert "board=merge" in watch["objective"]
+    assert watch["role"] == "watch"
+    assert watch["mutation"] is False
+    assert watch["cursor"]["managed_task_type"] == "l9-watch"
+    assert "pr_watch.py" in watch["objective"]
+    assert "l9-recon" not in watch["objective"]
+    prompt = pr_fleet.render_prompt(watch)
+    assert "live pr_board.py" in prompt
+    assert "blocked immediately" in prompt
 
 
 def test_merge_assignment_is_stack_safe_only(tmp_path: Path, monkeypatch) -> None:

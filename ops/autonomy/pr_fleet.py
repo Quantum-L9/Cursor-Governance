@@ -96,7 +96,7 @@ IN_PLACE_FORBIDDEN_PATHS = tuple(
 
 ROLE_RECON = "recon"
 ROLE_REMEDIATE = "pr_remediation"
-ROLE_WATCH = "recon"  # a watcher observes and never mutates: the read-only role
+ROLE_WATCH = "watch"  # live GitHub observation; not recon, never merges
 KINDS = {
     "recon": ROLE_RECON,
     "remediate": ROLE_REMEDIATE,
@@ -1223,11 +1223,16 @@ def _objective(kind: str, repo: str, pr: dict[str, Any]) -> str:
         )
     if kind == "watch":
         return (
-            f"Observe {repo}#{number} at head {head} until pr_board.py reports board=merge "
-            "or a required check turns red; report the terminal observation with the exact "
-            "head. Do not stop at mergeStateStatus CLEAN alone. The remediator main agent "
-            "also polls this PR; this report does not waive that duty. Never push, merge, "
-            "edit, or resolve threads."
+            f"Run ops/autonomy/pr_watch.py --repo {repo} --pr {number} --head-sha {head} --json "
+            "once and return its receipt. That helper is the only poller and the only writer "
+            "of .l9/pr/board-"
+            f"{number}.json during this wait. Require a live pr_board.py probe; a local "
+            "receipt is not current unless source=live_pr_board, head_sha matches the live "
+            "head, and observed_at is inside the 60-second TTL. If the live probe is denied, "
+            "return blocked immediately. Stop on board=merge at this head, a required check "
+            "turning red, a moved head, a closed or merged PR, or helper timeout. Never "
+            "AwaitShell on a stale receipt. Never push, merge, edit repository files, or "
+            "resolve threads. The parent owns the terminal result and does not foreground-poll."
         )
     if kind == "merge":
         return (
@@ -1301,6 +1306,8 @@ def build_assignment(
         )
     if kind == "merge":
         allowed = []
+    if kind == "watch":
+        allowed = [f".l9/pr/board-{number}.json"]
     packet = {
         "schema": "l9.pr-fleet.assignment.v1",
         "assignment_id": assignment_id,

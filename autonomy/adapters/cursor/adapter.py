@@ -79,6 +79,7 @@ CURSOR_REQUIRED_TASK_FIELDS = (
 # (synthesis, poller, coordinator, ...) carry no result-document contract.
 CURSOR_ROLE_TO_RESULT_KIND = {
     "recon": "ReconReport",
+    "watch": "ReconReport",
     "remediator": "PRRemediationReport",
     "pr_remediation": "PRRemediationReport",
     "executor": "TestReport",
@@ -163,6 +164,7 @@ def _cursor_subagent_type(role: str) -> str:
     # cursor_subagent_type is the built-in Cursor category, not this field.
     mapping = {
         "recon": "l9-recon",
+        "watch": "l9-watch",
         "remediator": "l9-pr-remediation",
         "pr_remediation": "l9-pr-remediation",
         "executor": "l9-test",

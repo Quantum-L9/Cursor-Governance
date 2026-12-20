@@ -15,6 +15,7 @@ RESULT_SCHEMA = "l9.cursor-subagent.result.v1"
 RESULT_SCHEMA_VERSION = "1.0.0"
 ROLE_TO_RESULT_KIND = {
     "recon": "ReconReport",
+    "watch": "ReconReport",
     "pr_remediation": "PRRemediationReport",
     "test": "TestReport",
     "documentation": "DocumentationReport",
@@ -22,6 +23,7 @@ ROLE_TO_RESULT_KIND = {
 }
 ROLE_TO_GENERATED_DATA_ROLE = {
     "recon": "recon",
+    "watch": "recon",
     "pr_remediation": "remediator",
     "test": "executor",
     "documentation": "evidence_writer",
@@ -34,6 +36,7 @@ ROLE_TO_GENERATED_DATA_ROLE = {
 # adapter) resolves through this table rather than a private alias list.
 AUTONOMY_ROLE_TO_CURSOR_ROLE = {
     "recon": "recon",
+    "watch": "watch",
     "remediator": "pr_remediation",
     "pr_remediation": "pr_remediation",
     "executor": "test",
@@ -44,7 +47,7 @@ AUTONOMY_ROLE_TO_CURSOR_ROLE = {
     "verifier": "verifier_reviewer",
     "verifier_reviewer": "verifier_reviewer",
 }
-READ_ONLY_ROLES = {"recon", "verifier_reviewer"}
+READ_ONLY_ROLES = {"recon", "watch", "verifier_reviewer"}
 MUTATING_ROLES = set(ROLE_TO_RESULT_KIND) - READ_ONLY_ROLES
 # Document statuses whose findings must not be proposed for promotion: the
 # producing subagent did not finish, so its findings are evidence only.

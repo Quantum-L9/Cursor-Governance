@@ -34,6 +34,7 @@ STRICT_REF = "references/merge-authority-strict.md"
 OWNERS = (
     "ops/autonomy/pr_fleet.py",
     "ops/autonomy/pr_board.py",
+    "ops/autonomy/pr_watch.py",
     "ops/autonomy/stack_safe_merge.py",
     "ops/autonomy/merge_gate.py",
     "ops/autonomy/authorize_merge.py",
@@ -305,6 +306,8 @@ def test_fleet_and_waves() -> None:
         "REJECTED",
         "l9-pr-remediation",
         "l9-recon",
+        "l9-watch",
+        "pr_watch.py",
         "execution_profile.py",
         "`skill_caps` pass through",
         "merge_now",
