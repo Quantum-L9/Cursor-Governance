@@ -1,6 +1,6 @@
 ---
 name: l9-pr-remediation
-description: diagnose or converge github prs — bind same-head /l9-pr-audit findings first, fix each defect in place on its PR via make pr, decide and resolve every thread, run capped concurrent remediations, then merge each ready PR stack-safe under human authorization bound to its exact head (a typed /l9-pr-remediation is that authorization for the repo's open PRs), else MERGE_PENDING. use when /l9-pr-remediation, fix, babysit, or merge failing prs.
+description: diagnose or converge github prs — catch behind branches up first, fix every defect in place on its PR via make pr without waiting for ci, reply to and resolve every thread as the only github output, then merge each ready PR stack-safe under human authorization bound to its exact head (a typed /l9-pr-remediation is that authorization), else MERGE_PENDING; or stop at merge-ready with no merge. use when /l9-pr-remediation, fix, babysit, or merge failing prs.
 disable-model-invocation: true
 metadata:
   skill_schema: 1
@@ -9,8 +9,8 @@ metadata:
   tags: [l9, pr, ci, code-review, github-code-quality, copilot, diagnose, sonarcloud, codeql, debt, remediation, concurrent, subagents, github, makefile]
   owner: igor_beylin
   status: active
-  version: 6.1.0
-  updated: 2026-12-18
+  version: 6.2.0
+  updated: 2026-12-19
   tier: exemplary
 ---
 
@@ -20,16 +20,17 @@ Use this file only as the host bootloader. It keeps what every run needs: purpos
 
 ## Purpose
 
-One pack, two intents: **Diagnose** (read-only readiness) or **Converge** (failing → green → merged). Straight line, no campaign, no Program Execution, no packaging theater.
+One pack, two intents: **Diagnose** (read-only readiness) or **Converge** (behind → caught up, failing → green → merged), with a **Converge (no merge)** mode that stops at merge-ready. Straight line, no campaign, no Program Execution, no packaging theater.
 
 | Intent | Mutates | Triggers | Behavior |
 |--------|---------|----------|----------|
 | **Diagnose** | no | review / readiness / blockers / `/pr` / “ready to merge?” | Bind same-head audit when present; fetch PR+reviews+CI; overlap advisory; slim verdict; **never** commit/push/merge |
-| **Converge** | yes | `/l9-pr-remediation` / fix / remediate / babysit / merge failing PRs | Fleet plan → audit-eligible then independent remediations in parallel → oldest-safe merge trains through the one merge command |
+| **Converge** | yes | `/l9-pr-remediation` / fix / remediate / babysit / merge failing PRs | Fleet plan → catch-up (`catch_up.py`, parent before child) → audit-eligible then independent remediations in parallel, fixing without waiting for CI → thread replies the moment each lane's push lands → oldest-safe merge trains through the one merge command |
+| **Converge (no merge)** | yes, never merges | "do not merge" / "no merge" / `--no-merge` with a Converge trigger | Same run with `pr_fleet.py plan --no-merge` (`merge_disabled: true`): catch-up and remediation run, every merge lane is skipped; end state is every open PR merge-ready |
 
 ### Intent precedence (hard)
 
-1. If `/l9-pr-remediation` or mutate language is present (`fix`, `remediate`, `babysit`, `push`, `merge` failing PRs, autonomy packet) → **Converge**.
+1. If `/l9-pr-remediation` or mutate language is present (`fix`, `remediate`, `babysit`, `push`, `merge` failing PRs, autonomy packet) → **Converge**; with "do not merge", "no merge" or `--no-merge` as well → **Converge (no merge)**.
 2. Else if review/readiness/blockers/`/pr` → **Diagnose** only.
 3. Ambiguous mixed ask without mutate verbs → **Diagnose**; ask one question before Converge.
 
@@ -50,11 +51,13 @@ Prose never recomputes what these helpers compute. Each one is read-only advice 
 |---|---|---|
 | Fleet inventory, stack edges, path overlap, merge order, safe waves, assignments, result acceptance | `ops/autonomy/pr_fleet.py` (`plan` / `assign` / `accept` / `model`) | edit, push, merge |
 | Board verdict per PR (`merge` / `fix` / `wait` / `leftover`) | `ops/autonomy/pr_board.py` | merge |
+| Bounded live wait for one PR (`board=wait`) | `ops/autonomy/pr_watch.py` via `l9-watch` | merge, edit, treat a stale board receipt as live GitHub |
+| Catch-up of every behind PR: update-branch pinned to the live head, parents before children, base into head; skips merge-queue bases and squash-orphan children; receipt `.l9/pr/catch-up.json` | `scripts/catch_up.py` (named by `pr_board.py` on a BEHIND `fix` verdict) | merge a PR, merge a child into its parent, force-push |
 | Merge execution and stack safety | `ops/autonomy/stack_safe_merge.py --head-sha {sha} --run` behind `ops/autonomy/merge_gate.py` (rechecks the live head; exit 3 = MERGE_PENDING, not merged; exit 4 = merge call returned but GitHub does not show it merged) | never `--admin`, never a hand-typed `--squash`, never any other merge or enqueue transport |
 | Concurrency caps | `pr_fleet.py` `skill_caps` passes through the execution profile | inventing a remediator clamp |
 | Subagent roles, result schema, acceptance | `environment/agents/cursor-subagents/` + `environment/agents/results/` (called by `pr_fleet.py accept`) | narrative completion |
 | The one remediation commit per PR and cycle, its message, and the publish receipt | `scripts/publish_cycle.py` (`.l9/pr/cycle-{pr}.json`; publish is that receipt's `make pr` command) | a hand-typed `git add` / `commit` / `push`, a second commit in a cycle |
-| Thread replies, posted only after the one push landed | `scripts/reply_threads.py --push-receipt` | per-thread `gh` loops |
+| Thread replies and resolutions, the run's only GitHub output, posted the moment the lane's own push landed | `scripts/reply_threads.py --converge --push-receipt` | per-thread `gh` loops, a summary or ad-hoc PR comment |
 | Unified PR ingest (CI + reviews + CRA + scanner snapshots) | `scripts/ingest_signals.py` | reconstructing `gh api` loops |
 | Path edit-axis + reviewer class + plan/gate schema | `scripts/protocol.py` | judging HUMAN / FALSE_POSITIVE / disposition from a path |
 | Plan gate (every ingested id has a disposition) | `scripts/validate_plan.py` | editing mid-census |

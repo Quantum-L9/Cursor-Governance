@@ -43,19 +43,23 @@ FRESH_SECONDS = 900
 PLAN_MODES = frozenset({"plan", "planning"})
 
 # --- Bounded fail-open budget ------------------------------------------------
-# The Cursor slot for this hook is 20s (ops/hooks/hooks.json.template), but the
-# memory control plane gives EVERY child call its own 30s timeout
-# (ops/memory/control_plane_client.py). Sequential unbounded children could
+# The slot for this hook is 45s on both surfaces (Cursor ops/hooks/hooks.json.template,
+# Claude settings.template.json), sized for the hosted carrier: measured 2026-12-19 from
+# a cloud session against hosted Memory 3.4.10, hydrate (three hosted reads) took 13-19s,
+# search about 7s and conflicts about 2s, so the former 20s slot with a 6s per-call cap
+# always recorded DEGRADED there. A local carrier still answers in about 2s; the slot is
+# an upper bound, not a wait. The memory control plane also gives EVERY child call its
+# own 30s timeout (ops/memory/control_plane_client.py). Sequential unbounded children could
 # therefore burn the whole slot inside the first call and let Cursor kill the
 # adapter before it wrote a receipt or printed {"continue": true} — the
 # advertised fail-open path could not actually execute. One outer deadline now
 # governs every child: no call may outlive what remains of it, and
 # EMIT_RESERVE_SECONDS is what the hook keeps for itself to record DEGRADED,
 # write the receipt, and continue.
-HOOK_SLOT_SECONDS = 20.0
+HOOK_SLOT_SECONDS = 45.0
 EMIT_RESERVE_SECONDS = 4.0
 PREFETCH_DEADLINE_SECONDS = HOOK_SLOT_SECONDS - EMIT_RESERVE_SECONDS
-PER_CALL_CAP_SECONDS = 6.0
+PER_CALL_CAP_SECONDS = 25.0
 MIN_CALL_SECONDS = 1.0
 #: Shell convention for "killed on timeout"; never a memory-plane exit code.
 TIMEOUT_RETURNCODE = 124

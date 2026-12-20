@@ -626,14 +626,122 @@ def test_switch_on_uses_state_first(state: PublishedContractState) -> None:
     assert (scope, "campaign") in state.objects and (scope, "lane.L1") in state.objects
 
 
-def test_switch_on_without_l9_state_falls_back_and_names_why(
+def test_switch_on_without_l9_state_is_unavailable_and_stops(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """CG does not install l9-state; the live port reports unavailable, never raises."""
+    """Switch on, State not installed: no memory or local fallback; the command stops."""
     monkeypatch.setitem(sys.modules, "l9_state", None)
-    choice = backend.resolve_backend({backend.SWITCH_ENV: "on"})
-    assert choice.name == "local"
+    env = {backend.SWITCH_ENV: "on", backend.MEMORY_REMOTE_ENV: "https://m.invalid"}
+    choice = backend.resolve_backend(env)
+    assert choice.name == "unavailable" and choice.unavailable and choice.store is None
     assert "state: unavailable: l9-state client not installed" in choice.line
+    assert "memory" not in choice.line and "local" not in choice.line
+    with pytest.raises(backend.StateUnavailable, match="STATE_REQUIRED"):
+        choice.require()
+    with pytest.raises(backend.StateUnavailable, match="STATE_REQUIRED"):
+        backend.tick_report(CAMPAIGN, _ledger(), env=env)
+
+
+class _Flaky:
+    """A port over the contract double whose transport can fail before or after a commit.
+
+    It answers ``state.operation.inspect`` from the receipts of the mutations it carried, the
+    way l9-state answers it from its durable receipts.
+    """
+
+    def __init__(self, inner: PublishedContractState) -> None:
+        self.inner = inner
+        self.receipts: dict[str, dict[str, Any]] = {}
+        self.sent: list[tuple[str, str]] = []
+        self.lose_reply = 0  # commit, then fail the transport
+        self.drop_request = 0  # fail the transport before State sees the request
+        self.down = False
+
+    def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
+        if self.down:
+            raise ConnectionError("gate unreachable")
+        if action == "state.operation.inspect":
+            receipt = self.receipts.get(request["operation_id"])
+            return {"status": "found", "receipt": receipt} if receipt else {"status": "not_found"}
+        operation_id = request.get("operation_id")
+        if operation_id is not None:
+            self.sent.append((action, operation_id))
+            if self.drop_request:
+                self.drop_request -= 1
+                raise ConnectionError("reset before send")
+            if operation_id in self.receipts:  # exact retry: the original receipt
+                return self.receipts[operation_id]
+        answer = self.inner.call(action, request)
+        if operation_id is not None:
+            self.receipts[operation_id] = answer
+            if self.lose_reply:
+                self.lose_reply -= 1
+                raise ConnectionError("reset after send")
+        return answer
+
+
+def test_an_exact_retry_is_the_same_operation_and_a_changed_world_is_a_new_one(
+    state: PublishedContractState,
+) -> None:
+    port = _Flaky(state)
+    store = backend.CtoStateStore(port)
+    scope = backend.campaign_scope("c1")
+    first = {"contract_version": "1.0", "scope_ref": scope, "object_id": "campaign", "payload": 1}
+    assert backend._content_op("state.create", first) == backend._content_op(
+        "state.create", {**first, "operation_id": "ignored"}
+    )
+    assert backend._content_op("state.create", first) != backend._content_op(
+        "state.create", {**first, "payload": 2}
+    )
+    payload = backend.campaign_aggregate(CAMPAIGN, _ledger())
+    assert store.put(scope, "campaign", "campaign", payload, label="tick").committed
+    before = store.read(scope, "campaign")
+    moved = {**payload, "updated_at": "2026-12-12T09:00:00Z"}
+    assert store.put(scope, "campaign", "campaign", moved, label="tick", current=before).committed
+    again = {**payload, "updated_at": "2026-12-12T10:00:00Z"}
+    assert store.put(scope, "campaign", "campaign", again, label="tick").committed
+    transitions = [op for action, op in port.sent if action == "state.transition"]
+    assert len(set(transitions)) == 2  # a changed world is a new operation
+
+
+def test_an_unknown_outcome_is_reconciled_by_inspect_and_never_duplicated(
+    state: PublishedContractState,
+) -> None:
+    port = _Flaky(state)
+    store = backend.CtoStateStore(port)
+    scope = backend.campaign_scope("c1")
+    payload = backend.campaign_aggregate(CAMPAIGN, _ledger())
+    port.lose_reply = 1  # State committed; the reply was lost
+    assert store.put(scope, "campaign", "campaign", payload, label="tick").committed
+    assert len(state.objects[(scope, "campaign")]) == 1  # one revision, not two
+    assert [action for action, _ in port.sent] == ["state.create"]  # inspected, not re-sent
+
+    port.drop_request = 1  # State never saw it: the same operation is sent once more
+    moved = {**payload, "updated_at": "2026-12-12T09:00:00Z"}
+    assert store.put(scope, "campaign", "campaign", moved, label="tick").committed
+    transitions = [op for action, op in port.sent if action == "state.transition"]
+    assert len(transitions) == 2 and len(set(transitions)) == 1  # exact retry, same id
+    assert len(state.objects[(scope, "campaign")]) == 2
+
+
+def test_state_lost_part_way_stops_the_sync_and_names_the_operation(
+    state: PublishedContractState,
+) -> None:
+    port = _Flaky(state)
+    env = {backend.SWITCH_ENV: "1"}
+    backend.tick_report(CAMPAIGN, _ledger(), env=env, port_factory=lambda t: port)
+    port.down = True
+    moved = {**CAMPAIGN, "updated_at": "2026-12-12T09:00:00Z"}
+    with pytest.raises(backend.StateUnavailable, match="state.get"):
+        backend.tick_report(moved, _ledger(), env=env, port_factory=lambda t: port)
+    store = backend.CtoStateStore(port)
+    port.down = False
+    port.drop_request = 2  # the request and its one exact retry both fail
+    scope = backend.campaign_scope("c1")
+    with pytest.raises(backend.StateUnavailable, match="operation_id=cg-.*exact retry failed"):
+        store.put(
+            scope, "campaign", "campaign", backend.campaign_aggregate(moved, _ledger()), label="t"
+        )
 
 
 def test_a_state_conflict_at_tick_is_reported_not_forced(state: PublishedContractState) -> None:
@@ -793,3 +901,148 @@ def test_state_restore_never_overwrites_a_local_ledger_and_needs_state(
         cto_campaign.restore_from_state(tmp_path, "c1")
     with pytest.raises(cto_campaign.CampaignError, match="no campaign aggregate"):
         cto_campaign.restore_from_state(tmp_path, "c1", force=True)
+
+
+# ------------------------------------------------------------------ fail closed (CLI)
+
+
+def _down(_tenant: str) -> Any:
+    raise backend.StateUnavailable("Gate client not configured: GATE_URL")
+
+
+def test_switch_on_and_state_down_stops_every_consequential_command(
+    tmp_path: Path, gh: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import cto_campaign
+
+    _fx._init(tmp_path)  # switch off: the ledger exists
+    ledger = cto_campaign.campaign_path(tmp_path)
+    before = ledger.read_bytes()
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setenv(backend.MEMORY_REMOTE_ENV, "https://m.invalid")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", _down)
+    capsys.readouterr()
+    for command in (("tick",), ("merge-bar", "--text", "green", "--decision", "D1")):
+        assert _fx._cli(tmp_path, *command) == 1
+        err = capsys.readouterr().err
+        assert "STATE_REQUIRED" in err and "STATE_BACKEND unavailable" in err
+        assert "STATE_BACKEND local" not in err and "STATE_BACKEND memory" not in err
+    assert ledger.read_bytes() == before  # stopped before the local cache changed
+    assert _fx._cli(tmp_path, "pool", "show") == 0  # reading the cache is still allowed
+
+
+def test_a_recorded_send_reaches_the_receivers_state_inbox_once(
+    tmp_path: Path,
+    gh: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    state: PublishedContractState,
+) -> None:
+    import cto_campaign
+
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", lambda tenant: state)
+    _fx._init(tmp_path)
+    send = ("send", "record", "--id", "M-DIR-1", "--to", "session_child", "--kind", "DIRECTIVE")
+    assert _fx._cli(tmp_path, *send) == 0
+    inbox = state.objects[(backend.inbox_scope("session_child"), "inbox")][-1]["payload"]
+    assert [m["id"] for m in inbox["messages"]] == ["M-DIR-1"]
+    assert inbox["messages"][0]["campaign"] == "c1"
+    fresh, cursor, _ = backend.CtoStateStore(state).read_inbox("session_child", "session_child")
+    assert [m["id"] for m in fresh] == ["M-DIR-1"] and cursor
+
+
+# ------------------------------------------------------------------ inbox continuity (CLI)
+
+
+def _send(tmp_path: Path, send_id: str, to: str = "session_child") -> None:
+    assert (
+        _fx._cli(tmp_path, "send", "record", "--id", send_id, "--to", to, "--kind", "DIRECTIVE")
+        == 0
+    )
+
+
+def _inbox(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, *args: str
+) -> tuple[int, dict[str, Any]]:
+    capsys.readouterr()
+    code = _fx._cli(tmp_path, "inbox", *args, "--json")
+    out = capsys.readouterr().out
+    return code, (json.loads(out) if out.strip() else {})
+
+
+def test_an_inbox_survives_its_reader_and_resumes_from_the_checkpoint(
+    tmp_path: Path,
+    gh: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    state: PublishedContractState,
+) -> None:
+    """A reader that dies before it acks reads the same messages again; after the ack a fresh
+    reader with no local files sees only what arrived since; another consumer's checkpoint is
+    its own."""
+    import cto_campaign
+
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", lambda tenant: state)
+    sender, reader = tmp_path / "cto", tmp_path / "child"
+    sender.mkdir()
+    reader.mkdir()  # the reader has no ledger: its inbox lives in State alone
+    _fx._init(sender)
+    _send(sender, "M-DIR-1")
+    _send(sender, "M-DIR-2")
+
+    code, first = _inbox(capsys, reader, "read", "--session", "session_child")
+    assert code == 0 and [m["id"] for m in first["messages"]] == ["M-DIR-1", "M-DIR-2"]
+    assert first["consumer"] == "session_child" and first["next_cursor"]
+    # Nothing was acknowledged: a reader that stops here loses nothing.
+    code, again = _inbox(capsys, reader, "read", "--session", "session_child")
+    assert [m["id"] for m in again["messages"]] == ["M-DIR-1", "M-DIR-2"]
+
+    cursor = first["next_cursor"]
+    code, acked = _inbox(capsys, reader, "ack", "--session", "session_child", "--cursor", cursor)
+    assert code == 0 and acked["status"] == "committed"
+    code, empty = _inbox(capsys, reader, "read", "--session", "session_child")
+    assert code == 0 and empty["messages"] == []
+
+    _send(sender, "M-DIR-3")
+    successor = tmp_path / "successor"
+    successor.mkdir()  # a fresh workspace for the same session resumes from the checkpoint
+    code, resumed = _inbox(capsys, successor, "read", "--session", "session_child")
+    assert [m["id"] for m in resumed["messages"]] == ["M-DIR-3"]
+
+    # Another consumer principal has its own checkpoint and starts from the beginning.
+    code, other = _inbox(
+        capsys, successor, "read", "--session", "session_child", "--consumer", "session_audit"
+    )
+    assert [m["id"] for m in other["messages"]] == ["M-DIR-1", "M-DIR-2", "M-DIR-3"]
+    assert other["consumer"] == "session_audit"
+
+    # A checkpoint never moves backwards, and one consumer cannot ack with another's cursor.
+    capsys.readouterr()
+    args = ("inbox", "ack", "--session", "session_child", "--cursor")
+    assert _fx._cli(successor, *args, cursor, "--consumer", "session_audit") == 1
+    assert "CURSOR_CONSUMER_MISMATCH" in capsys.readouterr().err
+    code, last = _inbox(
+        capsys, successor, "ack", "--session", "session_child", "--cursor", resumed["next_cursor"]
+    )
+    assert code == 0
+    assert _fx._cli(successor, *args, cursor) == 1
+    assert "ACK_REGRESSION" in capsys.readouterr().err
+
+
+def test_an_inbox_needs_state_and_never_reads_a_local_file(
+    tmp_path: Path, gh: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import cto_campaign
+
+    _fx._init(tmp_path)
+    monkeypatch.delenv(backend.SWITCH_ENV, raising=False)
+    capsys.readouterr()
+    assert _fx._cli(tmp_path, "inbox", "read", "--session", "s") == 1
+    assert "L9_CTO_STATE_BACKEND is off" in capsys.readouterr().err
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", _down)
+    for command in (("read",), ("ack", "--cursor", "c")):
+        assert _fx._cli(tmp_path, "inbox", command[0], "--session", "s", *command[1:]) == 1
+        assert "STATE_REQUIRED" in capsys.readouterr().err

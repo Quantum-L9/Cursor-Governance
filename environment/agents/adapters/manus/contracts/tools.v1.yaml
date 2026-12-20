@@ -67,6 +67,24 @@ tools:
     test: tests/test_tools_diff.py
     purpose: Report working-tree state, diff stat, distance from origin/main and a bounded patch.
 
+  - name: command_center_status
+    module: tools/command_center.py
+    status: registry
+    read_only: true
+    max_output_chars: 16000
+    owner: ops/command_center (ADR-0062)
+    test: tests/test_tools_command_center.py
+    purpose: Report the verified command center snapshot's identity, digest, freshness, coverage and collection status.
+
+  - name: command_center_read
+    module: tools/command_center.py
+    status: registry
+    read_only: true
+    max_output_chars: 16000
+    owner: ops/command_center (ADR-0062)
+    test: tests/test_tools_command_center.py
+    purpose: Read a bounded view, metric or repository selection of the verified command center snapshot.
+
   - name: governance_session_start
     module: session/session_start.py
     status: registry

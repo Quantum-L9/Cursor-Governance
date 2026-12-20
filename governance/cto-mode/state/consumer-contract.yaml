@@ -12,8 +12,9 @@ authority:
   mechanics: Quantum-L9/l9-state (contracts/STATE_OPERATION_SEMANTICS.yaml, src/l9_state/models.py)
   activation: >-
     Live use waits on State's CONSUMER-CONTINUITY row: the schemas and retention policy
-    below must be admitted in State's catalog for this consumer. Until then the backend
-    reports state unavailable and falls back (see fallback).
+    below must be admitted in State's catalog for this consumer. Until then the switch
+    stays off. With the switch on and State unusable the backend is unavailable and every
+    consequential command stops and reports (see backend_authority).
 transport:
   client: l9_state.client.StateClient
   route: Gate (constellation_node_sdk GateClient) with TransportPacket payloads only
@@ -56,6 +57,15 @@ mutation:
     full replacement of the payload, a transition_label naming the ledger command, and an
     operation_id that is the idempotency key of that change. A conflict is re-read and
     re-derived, never forced.
+  operation_identity: >-
+    The operation_id of a state.create or state.transition is derived from the request
+    itself, so an exact retry is the same operation and State returns its original receipt;
+    a changed expected revision, digest, payload or fence is a new operation. A claim, renew,
+    release or ack is one holder's intent and takes a fresh operation_id. A mutation whose
+    outcome is unknown is reconciled with state.operation.inspect: a receipt is the outcome;
+    no receipt means the same request is sent once more under the same operation_id. An
+    outcome still unknown stops the command and names the operation_id; it is never re-sent
+    as a new operation.
   fencing: >-
     a lane's builder takes state.claim on its lane aggregate; claim_id + fencing_token
     accompany every transition it makes. fencing_token is monotonic per StateKey; a stale
@@ -65,10 +75,17 @@ mutation:
     fenced; the GitHub registry comment is then written as their cross-campaign index for
     `check` (CTO-CLAIMS-STATE). The claim_id and
     fencing_token a workspace holds are cached in .l9/cto-mode/state-claims.json; State
-    stays the authority. Off, or with State unreachable, claims stay on the registry comment
-    and the CLI says which backend it used (STATE_BACKEND state | github).
+    stays the authority. With the switch on and State unreachable, register / renew /
+    release stop with STATE_REQUIRED: no claim is taken on the registry comment and none is
+    cached locally. Off, claims stay on the registry comment. The CLI says which backend it
+    used (STATE_BACKEND state | unavailable | github).
 inbox:
   scope: one event scope per session inbox ("l9.cto.inbox/<session>")
+  commands: >-
+    ops/autonomy/cto_campaign.py send record delivers a message (once per send id);
+    inbox read returns the messages since the reader's checkpoint and acknowledges nothing;
+    inbox ack moves the checkpoint to the cursor read returned, after the messages are handled.
+    Both need the switch on: an inbox lives in State alone, never in a local file.
   read: >-
     state.events with consumer_ref = the reading session's consumer principal; every event
     is followed by state.get of its state_ref, because events carry no payload
@@ -80,14 +97,40 @@ inbox:
     a successor CTO on a different account reads another principal's inbox only through
     ScopeAuthorizationPort delegation (on_behalf_of_ref + delegation_evidence_refs). Consumer
     requirement on State: admit that delegation for the l9.cto.inbox scopes.
-fallback:
-  order: [state, memory, local]
-  memory: newest agent-lane cto-state record per topic (ops/autonomy/cto_memory_snapshot.py)
-  local: .l9/cto-mode/ (campaign.json, decisions.json, sends.json) stays as a cache
-  reporting: every tick names the backend in use and why each earlier one was skipped; never silent
+backend_authority:
+  state_backend_disabled:
+    behaviour: unchanged; memory cto-state snapshot, then the local ledger
+    order: [memory, local]
+    claims: the GitHub registry comment
+  state_backend_enabled:
+    authoritative_store: State
+    consequential_mutations_require_state: true
+    unavailable_state_behaviour: >-
+      stop and report (STATE_REQUIRED). Checked before a consequential command changes the
+      local ledger, and again when State is lost part-way. Nothing falls back to memory, the
+      local ledger or the registry comment.
+    after_a_ledger_command: >-
+      every consequential cto_campaign.py command writes the campaign aggregate to State; a
+      recorded send is delivered to the receiving session's inbox aggregate. A write State did
+      not take fails the command.
+  local_cache:
+    authoritative: false
+    what: .l9/cto-mode/ (campaign.json, decisions.json, sends.json, state-claims.json)
+    purpose: read-only recovery and diagnostics; rebuilt from State by state-restore
+  memory_snapshots:
+    authoritative_for_claims: false
+    what: newest agent-lane cto-state record per topic (ops/autonomy/cto_memory_snapshot.py)
+  github_registry:
+    authoritative_for_claims: false
+    purpose: derived cross-campaign index, written only after State committed the claim
+  reporting: every tick names the backend in use and why State was skipped; never silent
 retention:
-  ref: "governance/cto-mode/state/consumer-contract.yaml#retention"
-  digest: sha256 of this file (ops/autonomy/cto_state_backend.py retention_digest)
+  ref: "governance/cto-mode/state/retention-policy.json"
+  digest: sha256 of that file's bytes (ops/autonomy/cto_state_backend.py retention_digest)
+  document: >-
+    a JSON object that declares the same ref, because that is the only form State's contract
+    catalog admits a retention policy in (l9-state src/l9_state/admission.py). State verifies its
+    identity and defines no retention semantics.
   policy: >-
     CTO campaign aggregates are coordination state with no personal data; State's own
     retention lifecycle applies unchanged. Cursor-Governance requests no hard erase.
@@ -99,7 +142,7 @@ switch:
   tenant_default: quantum-l9
   off_behaviour: memory cto-state snapshot, then the local ledger (unchanged)
   on_behaviour: >-
-    State first. No code change is needed to turn it on once State is live: the transport is
+    State only (see backend_authority). No code change is needed to turn it on once State is live: the transport is
     StateClient over GateClient from the platform's Gate environment (GATE_URL ...).
   qualification: >-
     Not a gate for State qualification (master M-ASN-CG-195): Cursor-Governance asks no

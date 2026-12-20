@@ -1,0 +1,7 @@
+{
+  "tool": "l9-debt-resolver attribute-core-receipt",
+  "resolver_source_sha": "9a45cb6672b28034db46c21006995b523b52f660",
+  "source_bound": true,
+  "receipt_run_id": "49936969164",
+  "stdout": "attribute-core-receipt: no attribution (rule core_receipt_authoritative_omission does not apply)"
+}

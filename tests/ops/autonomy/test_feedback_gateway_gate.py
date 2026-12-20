@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
@@ -73,6 +73,17 @@ def test_evidence_path_is_frozen_and_safe() -> None:
         except ValueError:
             continue
         raise AssertionError(bad)
+
+
+def test_evidence_date_uses_utc_not_the_local_offset() -> None:
+    local = datetime(2026, 12, 8, 22, 0, tzinfo=timezone(timedelta(hours=-5)))
+    path = evidence_relpath("intake-1", local, "screenshot-01.png")
+    assert path == "docs/user-intakes/2026-12-09/intake-1/screenshot-01.png"
+    try:
+        evidence_relpath("intake-1", datetime(2026, 12, 8, 22, 0), "screenshot-01.png")
+    except ValueError:
+        return
+    raise AssertionError("naive datetime")
 
 
 def test_unsafe_attachments_are_rejected() -> None:
@@ -216,6 +227,39 @@ def test_publication_stays_closed_until_every_predicate_passes() -> None:
     assert BLOCK_EVIDENCE in opened.release_blockers
     assert BLOCK_CHAT_AUTH in opened.release_blockers
     assert evidence_ref_is_safe() is False
+    assert closed.pre_create_authorized is False
+    assert closed.release_enabled is False
+    assert opened.pre_create_authorized is True
+    assert opened.release_enabled is False
+
+
+def test_first_create_does_not_require_the_github_readback() -> None:
+    witness = _ready()
+    witness.pop("github")
+    decision = decision_from_witness(witness)
+    assert decision.pre_create_authorized is True
+    assert decision.publication_enabled is False
+    assert "W-03" in decision.blockers
+    assert decision.release_enabled is False
+
+
+def test_evidence_ref_safety_clears_from_the_witness() -> None:
+    held = decision_from_witness(_ready())
+    assert evidence_ref_is_safe() is False
+    assert evidence_ref_is_safe({"evidence_ref_safe": "yes"}) is False
+    assert BLOCK_EVIDENCE in held.release_blockers
+    assert held.release_enabled is False
+    cleared = decision_from_witness(
+        _ready(
+            evidence_ref_safe=True,
+            chat_auth_bound=True,
+            server_version_known=True,
+        )
+    )
+    assert evidence_ref_is_safe({"evidence_ref_safe": True}) is True
+    assert cleared.release_blockers == ()
+    assert cleared.publication_enabled is True
+    assert cleared.release_enabled is True
 
 
 def test_r16_contract_gaps_block_and_a_clear_report_opens() -> None:
@@ -339,9 +383,13 @@ def test_javascript_gate_matches_python_on_injected_witnesses() -> None:
         "\nconst witness = JSON.parse(process.argv[1]);\n"
         "process.stdout.write(JSON.stringify(decide(witness)));\n"
     )
+    without_readback = _ready()
+    without_readback.pop("github")
     witnesses = [
         {},
         _ready(),
+        without_readback,
+        _ready(evidence_ref_safe=True, chat_auth_bound=True, server_version_known=True),
         _accepted(),
         _ready(operation="denied"),
         _ready(create_response_only=True),
@@ -359,8 +407,12 @@ def test_javascript_gate_matches_python_on_injected_witnesses() -> None:
         )
         got = json.loads(completed.stdout)
         expected = evaluate_predicates(witness)
+        decision = decision_from_witness(witness)
         assert got["predicates"] == expected
-        assert got["publication_enabled"] is all(expected.values())
+        assert got["publication_enabled"] is decision.publication_enabled
+        assert got["pre_create_authorized"] is decision.pre_create_authorized
+        assert got["release_blockers"] == list(decision.release_blockers)
+        assert got["release_enabled"] is decision.release_enabled
 
 
 def test_chat_credential_names_are_inventory_names_only() -> None:

@@ -142,6 +142,16 @@ def test_posts_when_the_one_push_landed(
     ledger = _ledger(tmp_path, pushed["sha"])
     assert _run(ledger, pushed["path"], "--push-receipt", str(receipt)) == 0
     assert _wrote(live["calls"])
+    # 6.2.0: thread replies are the only output; no summary comment by default.
+    assert not any("/issues/" in " ".join(argv) for argv in live["calls"])
+
+
+def test_an_operator_summary_names_the_receipt_commit(
+    tmp_path: Path, pushed: dict[str, Any], live: dict[str, Any]
+) -> None:
+    receipt = _receipt(tmp_path, pushed["sha"], ["f1"])
+    ledger = _ledger(tmp_path, pushed["sha"])
+    assert _run(ledger, pushed["path"], "--push-receipt", str(receipt), "--with-summary") == 0
     summaries = [
         body
         for argv, body in zip(live["calls"], live["bodies"], strict=True)
@@ -205,3 +215,240 @@ def test_refuses_a_receipt_for_another_repository(
     with pytest.raises(SystemExit):
         _run(_ledger(tmp_path, pushed["sha"]), pushed["path"], "--push-receipt", str(receipt))
     assert live["calls"] == []
+
+
+# --- T9: a catch-up merged from the base after the push keeps the receipt valid ----
+# #2198 shape: the cycle commit 0a85d8be, then update-branch merged main on top
+# (head 3fb16aae). The base parent is not one of the PR's commits.
+CYCLE_2198 = "0a85d8be" + "0" * 32
+HEAD_2198 = "3fb16aae" + "0" * 32
+BASE_2198 = "9b" * 20
+
+
+def _shape_2198(extra: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    return [
+        _commit("1" * 40, "feat: the PR's own work", ["5" * 40]),
+        _commit(CYCLE_2198, "fix: cycle 1", ["1" * 40]),
+        _commit(HEAD_2198, "Merge branch 'main' into feat", [CYCLE_2198, BASE_2198]),
+        *(extra or []),
+    ]
+
+
+def test_base_merge_chain_names_the_catch_up_merge() -> None:
+    assert protocol.base_merge_chain(CYCLE_2198, HEAD_2198, _shape_2198()) == [HEAD_2198]
+    assert protocol.base_merge_chain(CYCLE_2198, CYCLE_2198, _shape_2198()) == []
+
+
+def test_accepts_a_base_merge_whose_files_the_base_changed() -> None:
+    evidence = {HEAD_2198: {"changed": ["b.py"], "base_changed": ["b.py", "c.py"]}}
+    assert protocol.published_head_matches(CYCLE_2198, HEAD_2198, _shape_2198(), evidence)
+
+
+def test_refuses_a_base_merge_without_file_evidence() -> None:
+    assert not protocol.published_head_matches(CYCLE_2198, HEAD_2198, _shape_2198())
+
+
+def test_refuses_a_merge_that_changes_a_file_the_base_did_not() -> None:
+    evidence = {HEAD_2198: {"changed": ["a.py", "b.py"], "base_changed": ["b.py"]}}
+    assert not protocol.published_head_matches(CYCLE_2198, HEAD_2198, _shape_2198(), evidence)
+
+
+def test_refuses_a_merge_of_another_pr_commit() -> None:
+    """A merge whose second parent is one of the PR's own commits is not from the base."""
+    commits = _shape_2198()
+    commits[2] = _commit(HEAD_2198, "Merge side branch", [CYCLE_2198, "1" * 40])
+    evidence = {HEAD_2198: {"changed": [], "base_changed": []}}
+    assert not protocol.published_head_matches(CYCLE_2198, HEAD_2198, commits, evidence)
+
+
+def test_refuses_a_fix_commit_after_the_base_merge() -> None:
+    later = "7" * 40
+    commits = _shape_2198([_commit(later, "fix: second commit", [HEAD_2198])])
+    evidence = {HEAD_2198: {"changed": ["b.py"], "base_changed": ["b.py"]}}
+    assert not protocol.published_head_matches(CYCLE_2198, later, commits, evidence)
+
+
+def test_accepts_a_base_merge_over_the_gate_writer_commit() -> None:
+    writer = "d" * 40
+    commits = [
+        _commit(CYCLE_2198, "fix: cycle 1", ["1" * 40]),
+        _commit(writer, protocol.GATE_WRITER_SUBJECT, [CYCLE_2198]),
+        _commit(HEAD_2198, "Merge branch 'main'", [writer, BASE_2198]),
+    ]
+    evidence = {HEAD_2198: {"changed": ["b.py"], "base_changed": ["b.py"]}}
+    assert protocol.published_head_matches(CYCLE_2198, HEAD_2198, commits, evidence)
+
+
+def _serve_merge(
+    monkeypatch: pytest.MonkeyPatch,
+    live: dict[str, Any],
+    changed: list[str] | dict[str, list[str]],
+    base: list[str],
+) -> None:
+    """Serve REST commits/{sha} (per sha) and compare (the base delta) to reply_threads."""
+    inner = reply_threads._run_gh
+    by_sha = changed if isinstance(changed, dict) else {HEAD_2198: changed}
+
+    def fake(argv: list[str], *, input_text: str | None = None) -> str:
+        joined = " ".join(argv)
+        if "/compare/" in joined:
+            live["calls"].append(argv)
+            live["bodies"].append("")
+            return json.dumps({"files": [{"filename": f} for f in base]})
+        for sha, files in by_sha.items():
+            if f"/commits/{sha}" in joined:
+                live["calls"].append(argv)
+                live["bodies"].append("")
+                return json.dumps({"sha": sha, "files": [{"filename": f} for f in files]})
+        return inner(argv, input_text=input_text)
+
+    monkeypatch.setattr(reply_threads, "_run_gh", fake)
+
+
+def test_posts_after_update_branch_merged_the_base_on_top(
+    tmp_path: Path, pushed: dict[str, Any], live: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live["head"] = HEAD_2198
+    live["commits"].append(_commit(HEAD_2198, "Merge branch 'main'", [pushed["sha"], BASE_2198]))
+    _serve_merge(monkeypatch, live, ["b.py"], ["b.py"])
+    receipt = _receipt(tmp_path, pushed["sha"], ["f1"])
+    assert (
+        _run(_ledger(tmp_path, pushed["sha"]), pushed["path"], "--push-receipt", str(receipt)) == 0
+    )
+    assert _wrote(live["calls"])
+
+
+def test_refuses_when_the_base_merge_carries_pr_edits(
+    tmp_path: Path,
+    pushed: dict[str, Any],
+    live: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: Any,
+) -> None:
+    live["head"] = HEAD_2198
+    live["commits"].append(_commit(HEAD_2198, "Merge branch 'main'", [pushed["sha"], BASE_2198]))
+    _serve_merge(monkeypatch, live, ["a.py", "b.py"], ["b.py"])
+    receipt = _receipt(tmp_path, pushed["sha"], ["f1"])
+    with pytest.raises(SystemExit):
+        _run(_ledger(tmp_path, pushed["sha"]), pushed["path"], "--push-receipt", str(receipt))
+    assert not _wrote(live["calls"])
+    assert "merges from the base" in capsys.readouterr().err
+
+
+# --- T9b: the real #2198 graph, three merges -------------------------------------
+# head_before da1db115 -> cycle 0a85d8be.
+# 2a9339da = merge(da1db115, main)        update-branch pushed while the lane worked
+# 0a0a6dbf = merge(0a85d8be, main)        the lane's local merge of origin/main
+# 3fb16aae = merge(0a0a6dbf, 2a9339da)    make pr push recovery joining the remote
+BEFORE_R = "da1db115" + "0" * 32
+CYCLE_R = "0a85d8be" + "0" * 32
+UPDATE_R = "2a9339da" + "0" * 32
+LOCAL_R = "0a0a6dbf" + "0" * 32
+HEAD_R = "3fb16aae" + "0" * 32
+MAIN_R = "aec0a665" + "0" * 32
+
+
+def _real_2198(cycle: str = CYCLE_R, before: str = BEFORE_R) -> list[dict[str, Any]]:
+    return [
+        _commit(before, "feat: the PR's own work", ["5" * 40]),
+        _commit(cycle, "fix: cycle 1", [before]),
+        _commit(UPDATE_R, "Merge branch 'main' into feat", [before, MAIN_R]),
+        _commit(LOCAL_R, "Merge remote-tracking branch 'origin/main'", [cycle, MAIN_R]),
+        _commit(HEAD_R, "Merge branch 'feat' of origin", [LOCAL_R, UPDATE_R]),
+    ]
+
+
+def _real_evidence(join_changed: list[str] | None = None) -> dict[str, dict[str, Any]]:
+    return {
+        HEAD_R: {"changed": join_changed or []},
+        LOCAL_R: {"changed": ["b.py"], "base_changed": ["b.py", "c.py"]},
+        UPDATE_R: {"changed": ["b.py", "c.py"], "base_changed": ["b.py", "c.py"]},
+    }
+
+
+def test_real_2198_plan_names_the_join_and_both_base_merges() -> None:
+    plan = protocol.base_merge_plan(CYCLE_R, HEAD_R, _real_2198(), BEFORE_R)
+    assert plan == [
+        {"sha": HEAD_R, "kind": "join", "side": [UPDATE_R]},
+        {"sha": UPDATE_R, "kind": "base", "side": []},
+        {"sha": LOCAL_R, "kind": "base", "side": []},
+    ]
+
+
+def test_accepts_the_real_2198_three_merge_head() -> None:
+    assert protocol.published_head_matches(
+        CYCLE_R, HEAD_R, _real_2198(), _real_evidence(), BEFORE_R
+    )
+
+
+def test_refuses_the_join_without_head_before() -> None:
+    """Without the receipt's head_before the side line cannot be proven base-only."""
+    assert not protocol.published_head_matches(CYCLE_R, HEAD_R, _real_2198(), _real_evidence())
+
+
+def test_refuses_a_join_whose_side_line_starts_elsewhere() -> None:
+    assert not protocol.published_head_matches(
+        CYCLE_R, HEAD_R, _real_2198(), _real_evidence(), "9" * 40
+    )
+
+
+def test_refuses_a_join_that_changes_a_pr_file() -> None:
+    """The join may only bring in what the side line's base merges brought."""
+    assert not protocol.published_head_matches(
+        CYCLE_R, HEAD_R, _real_2198(), _real_evidence(["a.py"]), BEFORE_R
+    )
+
+
+def test_refuses_a_side_merge_that_changes_a_pr_file() -> None:
+    evidence = _real_evidence()
+    evidence[UPDATE_R] = {"changed": ["a.py", "b.py"], "base_changed": ["b.py"]}
+    assert not protocol.published_head_matches(CYCLE_R, HEAD_R, _real_2198(), evidence, BEFORE_R)
+
+
+def test_refuses_a_side_line_carrying_a_non_merge_commit() -> None:
+    commits = _real_2198()
+    commits[2] = _commit(UPDATE_R, "fix: edit on the remote branch", [BEFORE_R])
+    assert not protocol.published_head_matches(CYCLE_R, HEAD_R, commits, _real_evidence(), BEFORE_R)
+
+
+def test_validate_cycle_publish_passes_head_before_through() -> None:
+    receipt = {
+        "schema": protocol.CYCLE_RECEIPT_SCHEMA,
+        "repo": SLUG,
+        "pr": 7,
+        "cycle": 1,
+        "head_before": BEFORE_R,
+        "commit_sha": CYCLE_R,
+        "fix_ids": ["f1"],
+        "publish": "make pr",
+    }
+    commits = _real_2198()
+    commits[1] = _commit(
+        CYCLE_R, f"fix: cycle 1\n\n{protocol.cycle_trailer(SLUG, 7, 1)}\n", [BEFORE_R]
+    )
+    assert (
+        protocol.validate_cycle_publish(
+            receipt, live_head=HEAD_R, pr_commits=commits, merge_files=_real_evidence()
+        )
+        == []
+    )
+
+
+def test_posts_on_the_real_2198_shape_end_to_end(
+    tmp_path: Path, pushed: dict[str, Any], live: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = "b" * 40  # the receipt's head_before
+    live["head"] = HEAD_R
+    live["commits"] = [
+        _commit(before, "feat: the PR's own work", ["5" * 40]),
+        live["commits"][0],
+        _commit(UPDATE_R, "Merge branch 'main' into feat", [before, MAIN_R]),
+        _commit(LOCAL_R, "Merge origin/main", [pushed["sha"], MAIN_R]),
+        _commit(HEAD_R, "Merge branch 'feat' of origin", [LOCAL_R, UPDATE_R]),
+    ]
+    _serve_merge(monkeypatch, live, {HEAD_R: [], LOCAL_R: ["b.py"], UPDATE_R: ["b.py"]}, ["b.py"])
+    receipt = _receipt(tmp_path, pushed["sha"], ["f1"])
+    assert (
+        _run(_ledger(tmp_path, pushed["sha"]), pushed["path"], "--push-receipt", str(receipt)) == 0
+    )
+    assert _wrote(live["calls"])

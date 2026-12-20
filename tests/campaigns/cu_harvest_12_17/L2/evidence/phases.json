@@ -1,0 +1,851 @@
+{
+  "repos": {
+    "Cursor-Governance": {
+      "artifact_index": [],
+      "artifacts": 0,
+      "phase_seconds": {},
+      "setup_share_of_phase_seconds": null
+    },
+    "l9-constellation-topology": {
+      "artifact_index": [
+        {
+          "artifact_id": 16937941897,
+          "name": "l9-core-phase-durations-49665359894-1-org-semgrep",
+          "payload_sha256": "d240d0b2952e7afc2fa585dff7cd94f66ecd679357589e7906c2ec9fb7c94cbb",
+          "run_id": 49665359894
+        },
+        {
+          "artifact_id": 16943719908,
+          "name": "l9-core-phase-durations-49677990162-1-org-semgrep",
+          "payload_sha256": "867dfa06bbbb9422a6e9523daeaddd665f95fd81adb1475bc16753eaa30ac9ca",
+          "run_id": 49677990162
+        },
+        {
+          "artifact_id": 16950233148,
+          "name": "l9-core-phase-durations-49692953498-1-org-semgrep",
+          "payload_sha256": "29bb915b0a150b62b0bc7ee5e37432ac78187adcd770308acbe6d97c971857f3",
+          "run_id": 49692953498
+        },
+        {
+          "artifact_id": 16952602186,
+          "name": "l9-core-phase-durations-49694237657-1-org-semgrep",
+          "payload_sha256": "5be984ec0a7b5681459b653db213b34ef84f5bb75d2cffcea29dd2eba5ccc7f1",
+          "run_id": 49694237657
+        },
+        {
+          "artifact_id": 16952813063,
+          "name": "l9-core-phase-durations-49696361539-1-org-semgrep",
+          "payload_sha256": "e38619dcfac25f454ea33c1a0e9e4ff7c88f66fef1bb1dbf8cdbe59564a4d441",
+          "run_id": 49696361539
+        },
+        {
+          "artifact_id": 16954623134,
+          "name": "l9-core-phase-durations-49701561982-1-org-semgrep",
+          "payload_sha256": "3a52c38c62d1fdc0a7d87e290f04d041934018a141ce75d9d6d1d8e9f6e0ba75",
+          "run_id": 49701561982
+        },
+        {
+          "artifact_id": 16954911871,
+          "name": "l9-core-phase-durations-49700265390-1-org-semgrep",
+          "payload_sha256": "caa67326704b971fd88aaf0df305f46c76aa77a9cd420a18a41c917481d3fbb2",
+          "run_id": 49700265390
+        },
+        {
+          "artifact_id": 16956109592,
+          "name": "l9-core-phase-durations-49704124997-1-org-semgrep",
+          "payload_sha256": "b578c7ee5ad036515c6681c96a1b88d87f3210a7dfa97f5a6c7a55c3988f4f37",
+          "run_id": 49704124997
+        },
+        {
+          "artifact_id": 16956161312,
+          "name": "l9-core-phase-durations-49702978471-1-org-semgrep",
+          "payload_sha256": "fbb8cdb7b82041463ee03361ed714814898e516f32a47560eb95534a88791966",
+          "run_id": 49702978471
+        },
+        {
+          "artifact_id": 16956223424,
+          "name": "l9-core-phase-durations-49705121631-1-org-semgrep",
+          "payload_sha256": "bcaba78b35d2bca26ac359b579b3529d54335743673b4004ce201b4c6841e7e3",
+          "run_id": 49705121631
+        },
+        {
+          "artifact_id": 16957768335,
+          "name": "l9-core-phase-durations-49707356693-1-org-semgrep",
+          "payload_sha256": "e8480a439c2a3a5a56095f528e45dd1407060c6a1cb0b592c4908b6646fe7836",
+          "run_id": 49707356693
+        },
+        {
+          "artifact_id": 17003171202,
+          "name": "l9-core-phase-durations-49803651064-1-org-semgrep",
+          "payload_sha256": "3c93bde3835c3d4d73431af76cd966e6b366aed8911c8c17ef207a58ee40e2a0",
+          "run_id": 49803651064
+        },
+        {
+          "artifact_id": 17004516842,
+          "name": "l9-core-phase-durations-49805094097-1-org-semgrep",
+          "payload_sha256": "59acd5a2c7811d438d50c3aca6139ce49076dcb6da937032a1a9beb5f6630b05",
+          "run_id": 49805094097
+        },
+        {
+          "artifact_id": 17008649987,
+          "name": "l9-core-phase-durations-49819490113-1-org-semgrep",
+          "payload_sha256": "68cd31a598829fe3a3aafce6cafaae438bcfada57115802565a6633061f8d92c",
+          "run_id": 49819490113
+        },
+        {
+          "artifact_id": 17011481583,
+          "name": "l9-core-phase-durations-49821308207-1-org-semgrep",
+          "payload_sha256": "1591f15090bf41f21eb8e5848a2764cc1e0c96228595118555afd4bc428a9cae",
+          "run_id": 49821308207
+        },
+        {
+          "artifact_id": 17019457724,
+          "name": "l9-core-phase-durations-49840053852-1-org-semgrep",
+          "payload_sha256": "3d363327ab3dfe7144a9d8d13f940b6437c8e8a02d897d54bc8c061ed0ae03b7",
+          "run_id": 49840053852
+        },
+        {
+          "artifact_id": 17023812898,
+          "name": "l9-core-phase-durations-49848994137-1-org-semgrep",
+          "payload_sha256": "fb105931305c00f7bbeb3abbed9580a06d9266f7c950853305e181af12aea412",
+          "run_id": 49848994137
+        },
+        {
+          "artifact_id": 17041508340,
+          "name": "l9-core-phase-durations-49888301713-1-org-semgrep",
+          "payload_sha256": "2d1b52eeec708451659931f3f896991c53e823ffcd868e3630bf972777d23a22",
+          "run_id": 49888301713
+        },
+        {
+          "artifact_id": 17041622913,
+          "name": "l9-core-phase-durations-49888148613-1-org-semgrep",
+          "payload_sha256": "ca72631238dcec385ca02172ce063d0cf571e301ef85f80131d128c4eb4d5400",
+          "run_id": 49888148613
+        },
+        {
+          "artifact_id": 17055259407,
+          "name": "l9-core-phase-durations-49922530280-1-org-semgrep",
+          "payload_sha256": "c21a1c0060d1afa0846d457dac45e20ab8f02513a365bdb8e8f8774878259ae0",
+          "run_id": 49922530280
+        },
+        {
+          "artifact_id": 17060428335,
+          "name": "l9-core-phase-durations-49934045352-1-org-semgrep",
+          "payload_sha256": "a7d2fc9e9d9cbf4290c41a07f5b04f75b71833e35d99d8c78f99e8b08e225696",
+          "run_id": 49934045352
+        }
+      ],
+      "artifacts": 21,
+      "phase_seconds": {
+        "check": 90.4,
+        "setup": 75.4,
+        "test-fast": 415.0,
+        "validate": 108.4
+      },
+      "setup_share_of_phase_seconds": 0.1094
+    },
+    "l9-deploy": {
+      "artifact_index": [
+        {
+          "artifact_id": 16965322700,
+          "name": "l9-core-phase-durations-49724723718-1-org-semgrep",
+          "payload_sha256": "fc0e17aac666266a028cae8b0f25600db1be1b20a73a2bb98a45c88632e4c472",
+          "run_id": 49724723718
+        },
+        {
+          "artifact_id": 16965456306,
+          "name": "l9-core-phase-durations-49724003469-1-org-semgrep",
+          "payload_sha256": "cbb028092d1e521890ab2060c1bb546c85f5cd2ca564aa9b42d6fb0519c2756d",
+          "run_id": 49724003469
+        },
+        {
+          "artifact_id": 17003526895,
+          "name": "l9-core-phase-durations-49804302410-1-org-semgrep",
+          "payload_sha256": "d54d89aeb4b803d0a640030ed6bb7f3aab01a9637c7542d564b68871f3215608",
+          "run_id": 49804302410
+        },
+        {
+          "artifact_id": 17004927836,
+          "name": "l9-core-phase-durations-49808432006-1-org-semgrep",
+          "payload_sha256": "04b452281821bb7cd549fe66c93e43e417cfe21025db4cc7bef6c7a6080e897f",
+          "run_id": 49808432006
+        },
+        {
+          "artifact_id": 17004974328,
+          "name": "l9-core-phase-durations-49812209360-1-org-semgrep",
+          "payload_sha256": "8b5f3796b3df6aab310ae599635b9c6f28bf2c4f05ddd1fe733347aa5c5af8da",
+          "run_id": 49812209360
+        },
+        {
+          "artifact_id": 17005053981,
+          "name": "l9-core-phase-durations-49811727628-1-org-semgrep",
+          "payload_sha256": "95bdd463bb53e4e2e57974f038df7af2bef714b7c74494406f63dc18b11c8643",
+          "run_id": 49811727628
+        },
+        {
+          "artifact_id": 17009234098,
+          "name": "l9-core-phase-durations-49818612431-1-org-semgrep",
+          "payload_sha256": "ae15a6f4b2350af8c0c336d5bbbb1b58e0e4567f15e5a4a23f28364a7c3f5ed7",
+          "run_id": 49818612431
+        },
+        {
+          "artifact_id": 17013687283,
+          "name": "l9-core-phase-durations-49827737375-1-org-semgrep",
+          "payload_sha256": "b4a9479a18857bd3b449885aecf91a2e01494e4d2504000c3e3a703874d4fd5e",
+          "run_id": 49827737375
+        },
+        {
+          "artifact_id": 17014848129,
+          "name": "l9-core-phase-durations-49829054574-1-org-semgrep",
+          "payload_sha256": "27fe2c90726be4dccc3ec4ef412d20e914ebac38b35df040bb47758f7c12bdbb",
+          "run_id": 49829054574
+        },
+        {
+          "artifact_id": 17015130032,
+          "name": "l9-core-phase-durations-49827182336-1-org-semgrep",
+          "payload_sha256": "4f693810f2c7097e13c3bc109b9c2c446cf0b89c757e97a3544dc0f625b01742",
+          "run_id": 49827182336
+        },
+        {
+          "artifact_id": 17015576516,
+          "name": "l9-core-phase-durations-49828466392-1-org-semgrep",
+          "payload_sha256": "e2bedab2596762b78ebf9b6f5fee58439c937f363c7a5c23c76f028a0d7bc363",
+          "run_id": 49828466392
+        },
+        {
+          "artifact_id": 17015610059,
+          "name": "l9-core-phase-durations-49827725894-1-org-semgrep",
+          "payload_sha256": "d81c46466328f2eb2d78b183c70bb1dd4032aeed94cf9f120702e35a35bb55cc",
+          "run_id": 49827725894
+        },
+        {
+          "artifact_id": 17016611559,
+          "name": "l9-core-phase-durations-49832043743-1-org-semgrep",
+          "payload_sha256": "97f4b4fdfee1f88f4f768e03aa5310dff0f5b15a4762e7f4419e59d002cf6ad2",
+          "run_id": 49832043743
+        },
+        {
+          "artifact_id": 17016641047,
+          "name": "l9-core-phase-durations-49831657596-1-org-semgrep",
+          "payload_sha256": "af32ad32586b581bd9e921c5acb8b51c7506531091007cb129f6ebe50bdc9141",
+          "run_id": 49831657596
+        },
+        {
+          "artifact_id": 17017142116,
+          "name": "l9-core-phase-durations-49833341552-1-org-semgrep",
+          "payload_sha256": "fe5b2ef421b522b8a62dd3b8c64da7714b4c22d324ab0d8b05c9e101b0c76b36",
+          "run_id": 49833341552
+        },
+        {
+          "artifact_id": 17018921780,
+          "name": "l9-core-phase-durations-49838473177-1-org-semgrep",
+          "payload_sha256": "e2a8e8c055c8cb4305d1c3627dab71b8ebfaebf096bea676bd14643577aedf3c",
+          "run_id": 49838473177
+        },
+        {
+          "artifact_id": 17021065023,
+          "name": "l9-core-phase-durations-49840127824-1-org-semgrep",
+          "payload_sha256": "c2be0672a5fc27a43bea53931cf260094592b00d1538df58697ca6145344f6ce",
+          "run_id": 49840127824
+        },
+        {
+          "artifact_id": 17021086640,
+          "name": "l9-core-phase-durations-49841559605-1-org-semgrep",
+          "payload_sha256": "2febf587e85b601c606e9f83ca764644b6360ec89130cfa6f99cb3d6d9941135",
+          "run_id": 49841559605
+        },
+        {
+          "artifact_id": 17021521783,
+          "name": "l9-core-phase-durations-49842650083-1-org-semgrep",
+          "payload_sha256": "9db98f2de9a104dd73bc90680175a0ca86c36386419c8f324c4584ce6efdc192",
+          "run_id": 49842650083
+        },
+        {
+          "artifact_id": 17023692527,
+          "name": "l9-core-phase-durations-49848385175-1-org-semgrep",
+          "payload_sha256": "6ff2304ac3285c78dd45f4eca38e9d40ce8a5088b4c95cd0382214c7cb3be6f3",
+          "run_id": 49848385175
+        },
+        {
+          "artifact_id": 17024313642,
+          "name": "l9-core-phase-durations-49853560556-1-org-semgrep",
+          "payload_sha256": "90b3afa280866d10085d19b82f97b71b65d010ccba92100439ff1c8ad3d2ce70",
+          "run_id": 49853560556
+        },
+        {
+          "artifact_id": 17024795408,
+          "name": "l9-core-phase-durations-49849455064-1-org-semgrep",
+          "payload_sha256": "9d6e89c27dbd7b2741054221e8ea1b9bf8c82ea9347bac2fd1cc9bb6b2a031c6",
+          "run_id": 49849455064
+        },
+        {
+          "artifact_id": 17026771978,
+          "name": "l9-core-phase-durations-49852870576-1-org-semgrep",
+          "payload_sha256": "965bd42a0ac9961ae94de24e44f2614bae328c11bf2448db7e3d0579e7198b59",
+          "run_id": 49852870576
+        },
+        {
+          "artifact_id": 17028194503,
+          "name": "l9-core-phase-durations-49861985008-1-org-semgrep",
+          "payload_sha256": "ef1cb07da7b46e3c854f64722cc942024343a667d7dcb81ad94391ae4154aab5",
+          "run_id": 49861985008
+        },
+        {
+          "artifact_id": 17028328317,
+          "name": "l9-core-phase-durations-49860924135-1-org-semgrep",
+          "payload_sha256": "dced12cbabfff6c6f148cb4ea2cab4ff2f7ecc6f953df6fb12e245b31f92662a",
+          "run_id": 49860924135
+        },
+        {
+          "artifact_id": 17028767307,
+          "name": "l9-core-phase-durations-49860119651-1-org-semgrep",
+          "payload_sha256": "8e039477523093f6f3aa97acb29dd9e3d7f2c2dee349817525efb2986fb2ac2f",
+          "run_id": 49860119651
+        },
+        {
+          "artifact_id": 17028830470,
+          "name": "l9-core-phase-durations-49858188266-1-org-semgrep",
+          "payload_sha256": "1ebef8119fcf22f12975eb9fc2e307439d663888beafd73eb44671f09da4f2d0",
+          "run_id": 49858188266
+        },
+        {
+          "artifact_id": 17029575362,
+          "name": "l9-core-phase-durations-49859135083-1-org-semgrep",
+          "payload_sha256": "979788d1e418531abf2e4871aad0f7c202185918c16057518ae9c000974c15da",
+          "run_id": 49859135083
+        },
+        {
+          "artifact_id": 17030110547,
+          "name": "l9-core-phase-durations-49859914167-1-org-semgrep",
+          "payload_sha256": "95049c69f9a87c72dd220a9b09cf35d33c3bf52764033d2a96f4cd4b4490354f",
+          "run_id": 49859914167
+        },
+        {
+          "artifact_id": 17059609805,
+          "name": "l9-core-phase-durations-49930120335-1-org-semgrep",
+          "payload_sha256": "31b21f84452e5f07f568fbcf3a1a5149a81ae1a93f40e3f41a462c41f188185d",
+          "run_id": 49930120335
+        },
+        {
+          "artifact_id": 17060525777,
+          "name": "l9-core-phase-durations-49930459814-1-org-semgrep",
+          "payload_sha256": "18c1253e6221d74aa7b56fd145c9a9db8352b52f2fdec5182d9e839ba444dfd8",
+          "run_id": 49930459814
+        },
+        {
+          "artifact_id": 17061190688,
+          "name": "l9-core-phase-durations-49930720881-1-org-semgrep",
+          "payload_sha256": "458af8290db2a0c151583c610c93eb02a943bc3059c8ba96397111537dc350f6",
+          "run_id": 49930720881
+        },
+        {
+          "artifact_id": 17062364755,
+          "name": "l9-core-phase-durations-49936969164-1-org-semgrep",
+          "payload_sha256": "b3e68e9877d7fa83f3c937ae0edf7cde1073b0bb0c1a4f8380d01a6ddef7be46",
+          "run_id": 49936969164
+        },
+        {
+          "artifact_id": 17067315236,
+          "name": "l9-core-phase-durations-49943932301-1-org-semgrep",
+          "payload_sha256": "fb1e42b6172886d63a619f4cefe7f452b81fc60d78ba1a4c66bfa922cad72853",
+          "run_id": 49943932301
+        }
+      ],
+      "artifacts": 34,
+      "phase_seconds": {
+        "check": 50.3,
+        "setup": 133.3,
+        "test-fast": 1005.4,
+        "validate": 153.4
+      },
+      "setup_share_of_phase_seconds": 0.0993
+    },
+    "l9-meta-injector": {
+      "artifact_index": [
+        {
+          "artifact_id": 16933306873,
+          "name": "l9-core-phase-durations-49653682074-1-org-semgrep",
+          "payload_sha256": "7536252c703cbb0c4cad0d451e26e8334072998086a70042a2039995a6edebda",
+          "run_id": 49653682074
+        },
+        {
+          "artifact_id": 16934854912,
+          "name": "l9-core-phase-durations-49657947863-1-org-semgrep",
+          "payload_sha256": "2b91b1c3d6da18ed93459aa09d43f9b8c58c3753968892f6c7c622247bef6e12",
+          "run_id": 49657947863
+        },
+        {
+          "artifact_id": 16953528285,
+          "name": "l9-core-phase-durations-49698939840-1-org-semgrep",
+          "payload_sha256": "2848ec80d17a95019324d2fb0241a376563cb22c4e2386943641ba923b6bc7a9",
+          "run_id": 49698939840
+        },
+        {
+          "artifact_id": 16954233161,
+          "name": "l9-core-phase-durations-49700307616-1-org-semgrep",
+          "payload_sha256": "ee4751352e3a3017c918de32c2a361e173051f795a2a7418bc64a595b02c09a8",
+          "run_id": 49700307616
+        },
+        {
+          "artifact_id": 16954529727,
+          "name": "l9-core-phase-durations-49703036743-1-org-semgrep",
+          "payload_sha256": "b85a0c597cee38d80b7b44d8ecae6d60ab55bda8cbf7439ffe38aa330a676d48",
+          "run_id": 49703036743
+        },
+        {
+          "artifact_id": 16954641463,
+          "name": "l9-core-phase-durations-49699114714-1-org-semgrep",
+          "payload_sha256": "9da67a233bd24bb63896f0633d2a1ce726ef458d29766fa6a595296107c47cd0",
+          "run_id": 49699114714
+        },
+        {
+          "artifact_id": 16954809907,
+          "name": "l9-core-phase-durations-49703305463-1-org-semgrep",
+          "payload_sha256": "c95a50281b4fd4c6cb47fe1f83ecbdfe261a3a3305e8fcf56c4fca63b5bec265",
+          "run_id": 49703305463
+        },
+        {
+          "artifact_id": 16954983967,
+          "name": "l9-core-phase-durations-49702031102-1-org-semgrep",
+          "payload_sha256": "5d288441d19859157b448ca4a35502dff5b2c23da237dc504a79379bf1d69ff1",
+          "run_id": 49702031102
+        },
+        {
+          "artifact_id": 16955007801,
+          "name": "l9-core-phase-durations-49699976908-1-org-semgrep",
+          "payload_sha256": "5a3d10fdf2829c70275d8847af7135ff3e9f869c3e12bef77ffd839835e84b1d",
+          "run_id": 49699976908
+        },
+        {
+          "artifact_id": 16955443500,
+          "name": "l9-core-phase-durations-49703221948-1-org-semgrep",
+          "payload_sha256": "80d154882c49f604273edbd55fbbe002e5228b92d40abe6dd98d98332a86f3db",
+          "run_id": 49703221948
+        },
+        {
+          "artifact_id": 16956060051,
+          "name": "l9-core-phase-durations-49700799092-1-org-semgrep",
+          "payload_sha256": "696e973c78d129a418028a26f13c17ae99aca12ad9425daae96bb578add5b6c0",
+          "run_id": 49700799092
+        },
+        {
+          "artifact_id": 16956276016,
+          "name": "l9-core-phase-durations-49701899033-1-org-semgrep",
+          "payload_sha256": "be91d231d4e396a1afc8c2dd6439dcddce394849e114b315612ee527620acc8b",
+          "run_id": 49701899033
+        },
+        {
+          "artifact_id": 16956325144,
+          "name": "l9-core-phase-durations-49701547058-1-org-semgrep",
+          "payload_sha256": "2e7f11c9ea569b1a52a2a36e072b33db0f7b7656adc3e1de6c21d57a7b80b1fb",
+          "run_id": 49701547058
+        },
+        {
+          "artifact_id": 16956378400,
+          "name": "l9-core-phase-durations-49703977261-1-org-semgrep",
+          "payload_sha256": "c3cfd7291ead159b61fc323664a94e37a448292344ce96839ce57d80eda085fa",
+          "run_id": 49703977261
+        },
+        {
+          "artifact_id": 16956961352,
+          "name": "l9-core-phase-durations-49704122679-1-org-semgrep",
+          "payload_sha256": "29acbf7208c10138e7a0bc9f6b5069c70846bda54f16a2d4c3c6c73dbb918ceb",
+          "run_id": 49704122679
+        },
+        {
+          "artifact_id": 16958121674,
+          "name": "l9-core-phase-durations-49707188120-1-org-semgrep",
+          "payload_sha256": "c35e756d43090f9ab0ae15220e7c0eb14cfa9c3585aaa843eb45aae36af2ecf1",
+          "run_id": 49707188120
+        },
+        {
+          "artifact_id": 16958174315,
+          "name": "l9-core-phase-durations-49708161059-1-org-semgrep",
+          "payload_sha256": "dc538bc65763dca4a8c96d6ffc00349f5381f1d6914f193360de648d0702a408",
+          "run_id": 49708161059
+        },
+        {
+          "artifact_id": 16958181666,
+          "name": "l9-core-phase-durations-49706506479-1-org-semgrep",
+          "payload_sha256": "fc73dfae035dbeeb95a059ae098c77039d8383e9b40a07d9e6a985d32f5fac5a",
+          "run_id": 49706506479
+        },
+        {
+          "artifact_id": 17004511447,
+          "name": "l9-core-phase-durations-49804212120-1-org-semgrep",
+          "payload_sha256": "b5203b62a7a409f1db97dfab40c184b5e6080e16a2f62c59a3a32a961b5ac151",
+          "run_id": 49804212120
+        },
+        {
+          "artifact_id": 17061428172,
+          "name": "l9-core-phase-durations-49934927594-1-org-semgrep",
+          "payload_sha256": "f321b26c602a57d88ff6ee3fc625748a464655fe31d95135db08aaa8ad1ceadf",
+          "run_id": 49934927594
+        },
+        {
+          "artifact_id": 17063667093,
+          "name": "l9-core-phase-durations-49938316146-1-org-semgrep",
+          "payload_sha256": "bf5f7a53cbb4a37b502c334e5ba10cf1a898cb2a25be69ee93ac06932e19185b",
+          "run_id": 49938316146
+        },
+        {
+          "artifact_id": 17066183640,
+          "name": "l9-core-phase-durations-49943177052-1-org-semgrep",
+          "payload_sha256": "c5ad7e3322a623479b8acaf51ab51d42172f1216d91d793eb1254c281e423402",
+          "run_id": 49943177052
+        },
+        {
+          "artifact_id": 17066373905,
+          "name": "l9-core-phase-durations-49944049188-1-org-semgrep",
+          "payload_sha256": "7feac80c9f14af770e19008e876ddba0905103044279320bb16dc47fbcb22ec7",
+          "run_id": 49944049188
+        }
+      ],
+      "artifacts": 23,
+      "phase_seconds": {
+        "check": 227.4,
+        "setup": 77.6,
+        "test-fast": 2837.5,
+        "validate": 7.8
+      },
+      "setup_share_of_phase_seconds": 0.0246
+    },
+    "l9-repo-template": {
+      "artifact_index": [
+        {
+          "artifact_id": 16941052352,
+          "name": "l9-core-phase-durations-49669190158-1-org-semgrep",
+          "payload_sha256": "a26cd16dbac131d3f831dd54af5b363a2c7dfe266f437650ed0a407c15e84db7",
+          "run_id": 49669190158
+        },
+        {
+          "artifact_id": 16955717485,
+          "name": "l9-core-phase-durations-49703100801-1-org-semgrep",
+          "payload_sha256": "758caace834fd12b8e009bf27f0374b49dae29432b12afa8adbcd9e5bd36d3c8",
+          "run_id": 49703100801
+        },
+        {
+          "artifact_id": 16955935797,
+          "name": "l9-core-phase-durations-49701743190-1-org-semgrep",
+          "payload_sha256": "d06975bc5e2a03063d471fdf8b85106745fb52bfa0ee4f81a3af6cc9180aac2d",
+          "run_id": 49701743190
+        },
+        {
+          "artifact_id": 16956255498,
+          "name": "l9-core-phase-durations-49701736603-1-org-semgrep",
+          "payload_sha256": "52c0b7ee4ff4e869f691bcd9fa8ea77b4e13a7f857c702da7237f7fbe9eb4c9b",
+          "run_id": 49701736603
+        },
+        {
+          "artifact_id": 16956762593,
+          "name": "l9-core-phase-durations-49704077471-1-org-semgrep",
+          "payload_sha256": "87da83539e2e3de65600e6bc705184ae21c41dc25e766aaed0cfe519475289ff",
+          "run_id": 49704077471
+        },
+        {
+          "artifact_id": 16964322646,
+          "name": "l9-core-phase-durations-49722369493-1-org-semgrep",
+          "payload_sha256": "ee50bf68e75c0ce4b0747d58ef6c51b5e21e6be25d35c624b809725cb325345d",
+          "run_id": 49722369493
+        },
+        {
+          "artifact_id": 16964650682,
+          "name": "l9-core-phase-durations-49721809163-1-org-semgrep",
+          "payload_sha256": "d290c0ba403dc9f9bf62e8b752ca44ca2abcc7346c228492989c3987fa18b449",
+          "run_id": 49721809163
+        },
+        {
+          "artifact_id": 16964737239,
+          "name": "l9-core-phase-durations-49721818394-1-org-semgrep",
+          "payload_sha256": "8467599223bcd657d9190de782cd0f49fb1993001b14dfee3f877ac0101c016c",
+          "run_id": 49721818394
+        },
+        {
+          "artifact_id": 16971426309,
+          "name": "l9-core-phase-durations-49738924864-1-org-semgrep",
+          "payload_sha256": "ecb46d172d30fb4d67ac1009ac15b4af2f3a613955ff04c4fa3e8d5196cbed8b",
+          "run_id": 49738924864
+        },
+        {
+          "artifact_id": 16971840645,
+          "name": "l9-core-phase-durations-49738473562-1-org-semgrep",
+          "payload_sha256": "546f57e88d537b919eae4d65abb137dca0b86485ab531c6b4edc18a0020ff792",
+          "run_id": 49738473562
+        },
+        {
+          "artifact_id": 16972010568,
+          "name": "l9-core-phase-durations-49738459745-1-org-semgrep",
+          "payload_sha256": "dcc2dc74b0b4bb8c99a1a8e355417e31508b804c1652b031f7005da82979919b",
+          "run_id": 49738459745
+        },
+        {
+          "artifact_id": 17014455871,
+          "name": "l9-core-phase-durations-49826446739-1-org-semgrep",
+          "payload_sha256": "c5e40499a07f2559d679ba19d2332719f0a76d67daec4a6b5341782a1f24e8ff",
+          "run_id": 49826446739
+        },
+        {
+          "artifact_id": 17030663209,
+          "name": "l9-core-phase-durations-49865693464-1-org-semgrep",
+          "payload_sha256": "1c5695d9b0a5c02a493aaf5a6d0a5bda336b2f5b4eff370ac531233b4fe86359",
+          "run_id": 49865693464
+        },
+        {
+          "artifact_id": 17041657201,
+          "name": "l9-core-phase-durations-49887462868-1-org-semgrep",
+          "payload_sha256": "bfa00b27a9017700b8f4a45141285451a9e734d8084e954856c56aa70225a38f",
+          "run_id": 49887462868
+        },
+        {
+          "artifact_id": 17042122323,
+          "name": "l9-core-phase-durations-49891014789-1-org-semgrep",
+          "payload_sha256": "e11c7c10857543f66bf33ad719b8e0633660d35d7792f2bb44b3fb339840e30d",
+          "run_id": 49891014789
+        },
+        {
+          "artifact_id": 17046655861,
+          "name": "l9-core-phase-durations-49897182878-1-org-semgrep",
+          "payload_sha256": "e3ee897675f8c3a6f60f0e8e4034f535b418eebe6344dbb1a80c02e5e8ab8a30",
+          "run_id": 49897182878
+        },
+        {
+          "artifact_id": 17049803063,
+          "name": "l9-core-phase-durations-49906188056-1-org-semgrep",
+          "payload_sha256": "c3a859389083fa56d6209376c4f8790b21b3061f1fd8efd17450b6874441f599",
+          "run_id": 49906188056
+        }
+      ],
+      "artifacts": 17,
+      "phase_seconds": {
+        "check": 58.6,
+        "setup": 262.8,
+        "test-fast": 1186.0,
+        "validate": 1.7
+      },
+      "setup_share_of_phase_seconds": 0.1741
+    },
+    "l9-state": {
+      "artifact_index": [
+        {
+          "artifact_id": 16933937679,
+          "name": "l9-core-phase-durations-49653954343-1-org-semgrep",
+          "payload_sha256": "526392e94add364720fb42e7212307657ab001fb2969bce3ff37cc31597e064b",
+          "run_id": 49653954343
+        },
+        {
+          "artifact_id": 16936596007,
+          "name": "l9-core-phase-durations-49659049099-1-org-semgrep",
+          "payload_sha256": "9754950be72a515727b445b339a289c598d586c7ce6cbd70c0e6470d667069e4",
+          "run_id": 49659049099
+        },
+        {
+          "artifact_id": 16937886826,
+          "name": "l9-core-phase-durations-49665048621-1-org-semgrep",
+          "payload_sha256": "1a4a12bec407500d97f725101dfc193c5835a9767780d90eddea9b759da9f394",
+          "run_id": 49665048621
+        },
+        {
+          "artifact_id": 16940579767,
+          "name": "l9-core-phase-durations-49674027210-1-org-semgrep",
+          "payload_sha256": "a0d21f7e3187708d1a3af73063fd0f75f0a6aec549a80d351836af77f5c9f2e5",
+          "run_id": 49674027210
+        },
+        {
+          "artifact_id": 16942323575,
+          "name": "l9-core-phase-durations-49673584901-1-org-semgrep",
+          "payload_sha256": "751feb298a767414e98e803d58b82b63232b8498e46b575891261747909ebb52",
+          "run_id": 49673584901
+        },
+        {
+          "artifact_id": 16942939160,
+          "name": "l9-core-phase-durations-49677345207-1-org-semgrep",
+          "payload_sha256": "4301fb0bef48084687e3dc18070bee3908edf0f68b1559c31b97339077d0f9b5",
+          "run_id": 49677345207
+        },
+        {
+          "artifact_id": 16942952752,
+          "name": "l9-core-phase-durations-49675719157-1-org-semgrep",
+          "payload_sha256": "ed22707a233867d1d4a775683d72f5a87ba75072f4b6c41334ea54a5de6f7d21",
+          "run_id": 49675719157
+        },
+        {
+          "artifact_id": 16943395502,
+          "name": "l9-core-phase-durations-49673931073-1-org-semgrep",
+          "payload_sha256": "db2c0975a00885970570f73e14f6b785395be400f8a21fc7b389faaefd16ae98",
+          "run_id": 49673931073
+        },
+        {
+          "artifact_id": 16944225095,
+          "name": "l9-core-phase-durations-49675566544-1-org-semgrep",
+          "payload_sha256": "c96879fb13fbdf6c55db6b38bc52ccc8c0d1fd352b1f71c792fa3e597f385d3f",
+          "run_id": 49675566544
+        },
+        {
+          "artifact_id": 16944314367,
+          "name": "l9-core-phase-durations-49679756904-1-org-semgrep",
+          "payload_sha256": "0c33fa62bf43d5c2faf4362a41f8fedb2ec4b13101e7574451143791707b8d35",
+          "run_id": 49679756904
+        },
+        {
+          "artifact_id": 16955029572,
+          "name": "l9-core-phase-durations-49701679172-1-org-semgrep",
+          "payload_sha256": "afd7790606c1c8f25fc7b475f1c8a9ee4248dbed45aea34ca5691b961b7ce379",
+          "run_id": 49701679172
+        },
+        {
+          "artifact_id": 16955092490,
+          "name": "l9-core-phase-durations-49701743768-1-org-semgrep",
+          "payload_sha256": "1df6bdbb2240420f56a5b2486de1eee2e7f8dca7933c750d03968cfa840d4f8c",
+          "run_id": 49701743768
+        },
+        {
+          "artifact_id": 16955563788,
+          "name": "l9-core-phase-durations-49704084393-1-org-semgrep",
+          "payload_sha256": "4e89468dece76ac9be348cb8377b13b88b5b01ef3977e7e25efbfe39e1ba7747",
+          "run_id": 49704084393
+        },
+        {
+          "artifact_id": 16956210956,
+          "name": "l9-core-phase-durations-49702791680-1-org-semgrep",
+          "payload_sha256": "0af556bccaa260f3025f88c06891873ea36490e90b08e702640a5ef889a37a01",
+          "run_id": 49702791680
+        },
+        {
+          "artifact_id": 16956315474,
+          "name": "l9-core-phase-durations-49701962816-1-org-semgrep",
+          "payload_sha256": "58f463d13bdc1d3f290700e683013b3a8b9c8761113c5002ef2304aecbfd8cfe",
+          "run_id": 49701962816
+        },
+        {
+          "artifact_id": 16956908423,
+          "name": "l9-core-phase-durations-49705851594-1-org-semgrep",
+          "payload_sha256": "24c949844d1b92a8e8af60897fbfbd1237e914214f8ac05078e8392ecc468a82",
+          "run_id": 49705851594
+        },
+        {
+          "artifact_id": 16957051643,
+          "name": "l9-core-phase-durations-49704962292-1-org-semgrep",
+          "payload_sha256": "6f45e6a271ed1bd9ff648607dabe27a2cd3fdeef37e2a11f5c9168f9c2be87f6",
+          "run_id": 49704962292
+        },
+        {
+          "artifact_id": 16957559969,
+          "name": "l9-core-phase-durations-49708172101-1-org-semgrep",
+          "payload_sha256": "95bc44d79b0918681f3071165b4b8be519827ad2ae6488bde0591b0b40ca2d0f",
+          "run_id": 49708172101
+        },
+        {
+          "artifact_id": 16958706185,
+          "name": "l9-core-phase-durations-49708168616-1-org-semgrep",
+          "payload_sha256": "4ef55ceabfafc8bae5eee704f435fd7a969a353b00c6673da0491d3dd9f084bb",
+          "run_id": 49708168616
+        },
+        {
+          "artifact_id": 16961170121,
+          "name": "l9-core-phase-durations-49712951549-1-org-semgrep",
+          "payload_sha256": "ea18046009ca9dceefc074ef715d95508a113b16a83833eb24a58723f955c767",
+          "run_id": 49712951549
+        },
+        {
+          "artifact_id": 16964874324,
+          "name": "l9-core-phase-durations-49724016890-1-org-semgrep",
+          "payload_sha256": "1131de4e6269a3d5836a474c141f6cd1c961f3b4d09ffa06e204c444bb6e016c",
+          "run_id": 49724016890
+        },
+        {
+          "artifact_id": 16965068583,
+          "name": "l9-core-phase-durations-49724030545-1-org-semgrep",
+          "payload_sha256": "cc3cc6eb66b4ef9eda18bc0c1aed643c6712e94003417ee2f6b1d4adc8a38d1b",
+          "run_id": 49724030545
+        },
+        {
+          "artifact_id": 16967025078,
+          "name": "l9-core-phase-durations-49726719231-1-org-semgrep",
+          "payload_sha256": "9c05ecbe91b92f0c219222a7d432ec3cd41ca3b2c27ccedaa7850d2a36826eac",
+          "run_id": 49726719231
+        },
+        {
+          "artifact_id": 16971217769,
+          "name": "l9-core-phase-durations-49739153450-1-org-semgrep",
+          "payload_sha256": "09db68f96564bb668178a43e52403121c3f9634dc6537006adb1fadbffb9eb10",
+          "run_id": 49739153450
+        },
+        {
+          "artifact_id": 16980409547,
+          "name": "l9-core-phase-durations-49762686825-1-org-semgrep",
+          "payload_sha256": "595ec113e07c52b16b6f14cb954a00a1214d29bfc31d2a3c7c0421eb4af22b78",
+          "run_id": 49762686825
+        },
+        {
+          "artifact_id": 17006867887,
+          "name": "l9-core-phase-durations-49810573144-1-org-semgrep",
+          "payload_sha256": "7b6a1a7016e72c3cbf3f65588ff668d70bbf3b715fca2a9aff0a0711c98bdd2f",
+          "run_id": 49810573144
+        },
+        {
+          "artifact_id": 17007314312,
+          "name": "l9-core-phase-durations-49813521133-1-org-semgrep",
+          "payload_sha256": "bddfc3b4f6239f5f9de64175ff7e46cc7627a268b7e0a44a75a83ac2dee51559",
+          "run_id": 49813521133
+        },
+        {
+          "artifact_id": 17009285657,
+          "name": "l9-core-phase-durations-49814797677-1-org-semgrep",
+          "payload_sha256": "f28b858b87c71e0ac6c600cff507bccf92e389e6967f66bde1ea87e100ed6d96",
+          "run_id": 49814797677
+        },
+        {
+          "artifact_id": 17021974373,
+          "name": "l9-core-phase-durations-49849406886-1-org-semgrep",
+          "payload_sha256": "a7f5485aa12869bf412099db867c0b0ac3dbdc8975e50524d183e495f716cee2",
+          "run_id": 49849406886
+        },
+        {
+          "artifact_id": 17031492020,
+          "name": "l9-core-phase-durations-49865420477-1-org-semgrep",
+          "payload_sha256": "de9ba1c342cbe7e1dc72899d01f4a1a99b2f05ab6c0cf4c661fb6fd8be8da5a7",
+          "run_id": 49865420477
+        },
+        {
+          "artifact_id": 17032852982,
+          "name": "l9-core-phase-durations-49869933815-1-org-semgrep",
+          "payload_sha256": "23e7ac8b94b8a4d9ea71a72454453212b33db09c1bf537878f0d507b005b6c94",
+          "run_id": 49869933815
+        },
+        {
+          "artifact_id": 17036208773,
+          "name": "l9-core-phase-durations-49876822087-1-org-semgrep",
+          "payload_sha256": "b8d9e181daf532536fdd3cf82b68b160537e53d8f6f10f03c580bd6bcd798757",
+          "run_id": 49876822087
+        },
+        {
+          "artifact_id": 17037172420,
+          "name": "l9-core-phase-durations-49879097444-1-org-semgrep",
+          "payload_sha256": "14d1d4d37dec49f7fb3fe94c9e33e3634ce85b2c86b5bad1bd634931183e98e4",
+          "run_id": 49879097444
+        },
+        {
+          "artifact_id": 17037405450,
+          "name": "l9-core-phase-durations-49876842877-1-org-semgrep",
+          "payload_sha256": "23ab9d566dbbf9a6d0ed4838e0c3702c493e82c4527c136ded6a4e984a881b1a",
+          "run_id": 49876842877
+        },
+        {
+          "artifact_id": 17054298936,
+          "name": "l9-core-phase-durations-49919815053-1-org-semgrep",
+          "payload_sha256": "d31983a438a12268b9b275526997e18a8270d4ed644f4b3d01ed2653f6565bf9",
+          "run_id": 49919815053
+        }
+      ],
+      "artifacts": 35,
+      "phase_seconds": {
+        "check": 222.8,
+        "setup": 615.9,
+        "test-fast": 292.2,
+        "validate": 44.3
+      },
+      "setup_share_of_phase_seconds": 0.5241
+    }
+  },
+  "schema_read": "l9.core-phase-durations/v1"
+}

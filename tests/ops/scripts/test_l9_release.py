@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import textwrap
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -254,6 +256,46 @@ def test_unfetchable_core_is_a_transport_failure(env: dict[str, Path]) -> None:
     pin["revision"] = "0" * 40
     env["pin"].write_text(json.dumps(pin))
     assert _run(env) == l9_release.EXIT_TRANSPORT
+
+
+def test_stalled_core_fetch_is_a_bounded_transport_failure(
+    env: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A git fetch that never returns is stopped by the timeout and classified, not hung."""
+    real_git = shutil.which("git")
+    assert real_git
+    stall = tmp_path / "stall-bin"
+    stall.mkdir()
+    wrapper = stall / "git"
+    wrapper.write_text(
+        f"#!/bin/sh\n"
+        f'for a in "$@"; do [ "$a" = fetch ] && exec sleep 30; done\n'
+        f'exec "{real_git}" "$@"\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{stall}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("L9_RELEASE_GIT_TIMEOUT_S", "1")
+    pin = l9_release.load_pin(env["pin"])
+    started = time.monotonic()
+    with pytest.raises(l9_release.Refused) as refused:
+        l9_release.materialize_core(pin)
+    assert time.monotonic() - started < 20
+    assert refused.value.code == l9_release.EXIT_TRANSPORT
+    message = str(refused.value)
+    assert "git fetch" in message
+    assert "timed out after 1s" in message
+    assert not (env["cache"] / "l9-release" / "core" / str(env["revision"])).exists()
+
+
+def test_git_timeout_override_and_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("L9_RELEASE_GIT_TIMEOUT_S", raising=False)
+    assert l9_release.git_timeout() == l9_release.GIT_TIMEOUT_S
+    for bad in ("0", "-3", "soon"):
+        monkeypatch.setenv("L9_RELEASE_GIT_TIMEOUT_S", bad)
+        assert l9_release.git_timeout() == l9_release.GIT_TIMEOUT_S
+    monkeypatch.setenv("L9_RELEASE_GIT_TIMEOUT_S", "7.5")
+    assert l9_release.git_timeout() == 7.5
 
 
 def test_non_github_origin_is_refused(env: dict[str, Path]) -> None:

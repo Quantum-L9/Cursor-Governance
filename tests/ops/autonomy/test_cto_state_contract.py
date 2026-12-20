@@ -95,7 +95,7 @@ def test_each_aggregate_schema_is_valid_and_grants_nothing(name: str) -> None:
     assert schema["properties"]["grants_permission"] == {"const": False}
 
 
-def test_the_contract_names_every_record_kind_and_the_fallback_order() -> None:
+def test_the_contract_names_every_record_kind_and_the_backend_authority() -> None:
     contract = yaml.safe_load((STATE_DIR / "consumer-contract.yaml").read_text())
     assert contract["grants_permission"] is False
     assert set(contract["record_kinds"]) == {
@@ -105,8 +105,39 @@ def test_the_contract_names_every_record_kind_and_the_fallback_order() -> None:
         "decision",
         "message",
     }
-    assert contract["fallback"]["order"] == ["state", "memory", "local"]
+    # Switch on: State is the only authority and there is no fallback order at all.
+    assert "fallback" not in contract
+    authority = contract["backend_authority"]
+    assert authority["state_backend_disabled"]["order"] == ["memory", "local"]
+    assert authority["state_backend_enabled"]["authoritative_store"] == "State"
+    assert authority["state_backend_enabled"]["consequential_mutations_require_state"] is True
+    for cache in ("local_cache", "memory_snapshots", "github_registry"):
+        assert not any(v is True for k, v in authority[cache].items() if "authoritative" in k)
     assert contract["switch"]["env"] == "L9_CTO_STATE_BACKEND"
     assert contract["switch"]["default"] == "off"
     for kind in ("campaign", "lane", "message"):
         assert (REPO_ROOT / contract["record_kinds"][kind]["schema_ref"]).is_file()
+
+
+def test_every_contract_document_is_one_states_catalog_can_admit() -> None:
+    """l9-state admits a contract only as a JSON object identified by the sha256 of its bytes;
+    a schema must be a valid draft 2020-12 schema and a retention policy must declare the ref its
+    catalog entry names (l9-state src/l9_state/admission.py). A YAML retention document, which
+    this consumer used to name, is refused there at node start."""
+    import hashlib
+
+    import cto_state_backend as backend
+
+    for kind, ref in backend.SCHEMAS.items():
+        raw = (REPO_ROOT / ref).read_bytes()
+        document = json.loads(raw)
+        assert isinstance(document, dict)
+        jsonschema.Draft202012Validator.check_schema(document)
+        assert backend.schema_digest(kind) == hashlib.sha256(raw).hexdigest()
+    raw = (REPO_ROOT / backend.RETENTION_REF).read_bytes()
+    policy = json.loads(raw)
+    assert isinstance(policy, dict) and policy["ref"] == backend.RETENTION_REF
+    assert policy["grants_permission"] is False
+    assert backend.retention_digest() == hashlib.sha256(raw).hexdigest()
+    contract = yaml.safe_load((STATE_DIR / "consumer-contract.yaml").read_text())
+    assert contract["retention"]["ref"] == backend.RETENTION_REF

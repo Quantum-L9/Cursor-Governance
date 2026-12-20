@@ -122,6 +122,34 @@ def test_strict_policy_behind_base_is_fix_not_leftover() -> None:
     assert "catch up" in verdict["reason"]
 
 
+def test_behind_base_names_the_catch_up_owner() -> None:
+    """A BEHIND branch without a queue is owned by catch_up.py (l9-pr-remediation 6.2.0)."""
+    owner = pr_board.CATCH_UP_OWNER
+    for strict in (True, False):
+        verdict = decide(_facts(rollup=_green(), strict=strict, merge_state="BEHIND"))
+        assert verdict["board"] == FIX
+        assert verdict["catch_up"] is True
+        assert verdict["owner"] == owner == "skills/l9-pr-remediation/scripts/catch_up.py"
+        # The reason text stays the pinned pre-6.2.0 wording (test_pr_board_queue digests).
+        assert owner not in verdict["reason"]
+        assert "catch up" in verdict["reason"]
+
+
+def test_behind_under_a_merge_queue_waits_without_catch_up() -> None:
+    """The queue rebuilds the merge group: catch_up.py never owns a queue base."""
+    facts = _facts(rollup=_green(), strict=True, merge_state="BEHIND")
+    facts["merge_queue"] = True
+    verdict = decide(facts)
+    assert verdict["board"] == WAIT
+    assert "catch_up" not in verdict
+
+
+def test_failing_check_verdict_carries_no_catch_up_owner() -> None:
+    rollup = [{"name": "Lint and Type Check", "conclusion": "FAILURE"}]
+    verdict = decide(_facts(rollup=rollup, merge_state="BEHIND", strict=True))
+    assert "catch_up" not in verdict and "owner" not in verdict
+
+
 def test_pending_required_waits() -> None:
     rollup = [
         {"name": "Lint and Type Check", "conclusion": "SUCCESS"},
@@ -1165,6 +1193,75 @@ def test_cache_resolves_a_required_workflow_name_once_per_base(monkeypatch) -> N
     assert cache.workflow_names(TARGET, "main", workflows, "sha1") == expected
     assert cache.workflow_names(TARGET, "main", workflows, "sha2") == expected
     assert len(calls) == 1
+
+
+def test_receipt_carries_freshness_fields(tmp_path: Path, monkeypatch) -> None:
+    entry = {
+        "pr": {
+            "number": 427,
+            "headRefName": "agent/cursor/example",
+            "baseRefName": "main",
+            "headRefOid": "a" * 40,
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
+            "reviewDecision": "APPROVED",
+            "statusCheckRollup": _green(),
+            "reviewThreads": {"nodes": []},
+            "state": "OPEN",
+            "merged": False,
+        },
+        "required_checks": REQUIRED,
+        "strict": False,
+        "conflicted_paths": [],
+    }
+    env_path = _probe(tmp_path, entry)
+    monkeypatch.setenv("L9_PR_BOARD_PROBE_FILE", env_path)
+    monkeypatch.chdir(tmp_path)
+    assert pr_board.main(["--repo", TARGET, "--pr", "427", "--json"]) == 0
+    receipt = json.loads((tmp_path / ".l9" / "pr" / "board-427.json").read_text(encoding="utf-8"))
+    assert receipt["source"] == pr_board.RECEIPT_SOURCE
+    assert receipt["head_sha"] == "a" * 40
+    assert receipt["observed_at"]
+    assert pr_board.receipt_is_current(receipt, "a" * 40) is True
+    assert pr_board.receipt_is_current(receipt, "b" * 40) is False
+
+
+def test_stale_pending_receipt_is_not_current() -> None:
+    receipt = {
+        "board": WAIT,
+        "pending_required": ["Analyze"],
+        "head_sha": "a" * 40,
+        "source": pr_board.RECEIPT_SOURCE,
+        "observed_at": "2026-12-20T10:24:40+00:00",
+    }
+    later = pr_board.datetime.fromisoformat("2026-12-20T15:31:53+00:00")
+    assert pr_board.receipt_is_current(receipt, "a" * 40, now=later) is False
+    receipt["source"] = "local_file"
+    assert pr_board.receipt_is_current(receipt, "a" * 40) is False
+
+
+def test_load_receipt_treats_stale_pending_as_wait(tmp_path: Path) -> None:
+    path = tmp_path / ".l9" / "pr" / "board-504.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps(
+            {
+                "pr": 504,
+                "board": WAIT,
+                "pending_required": ["Analyze"],
+                "head_sha": "a" * 40,
+                "source": pr_board.RECEIPT_SOURCE,
+                "observed_at": "2026-12-20T10:24:40+00:00",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    later = pr_board.datetime.fromisoformat("2026-12-20T15:31:53+00:00")
+    loaded = pr_board.load_receipt(504, "a" * 40, root=tmp_path, now=later)
+    assert loaded["board"] == WAIT
+    assert "re-probe" in loaded["reason"]
+    assert loaded.get("pending_required") != ["Analyze"]
 
 
 def test_pr_and_prs_are_mutually_exclusive(capsys) -> None:

@@ -19,7 +19,7 @@
   "$defs": {
     "role": {
       "type": "string",
-      "enum": ["recon", "pr_remediation", "test", "documentation", "verifier_reviewer"]
+      "enum": ["recon", "watch", "pr_remediation", "test", "documentation", "verifier_reviewer"]
     },
     "resultKind": {
       "type": "string",
@@ -602,6 +602,20 @@
         {
           "properties": {
             "result_kind": {
+              "const": "ReconReport"
+            },
+            "assignment": {
+              "properties": {
+                "role": {
+                  "const": "watch"
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "result_kind": {
               "const": "PRRemediationReport"
             },
             "assignment": {
@@ -664,7 +678,7 @@
           "assignment": {
             "properties": {
               "role": {
-                "enum": ["recon", "verifier_reviewer"]
+                "enum": ["recon", "watch", "verifier_reviewer"]
               }
             }
           }

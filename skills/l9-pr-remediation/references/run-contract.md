@@ -6,8 +6,8 @@ role: run_contract
 tags: [pr, preflight, venv, command-surface, topology, cache, makefile, board]
 owner: igor_beylin
 status: active
-version: 1.9.0
-updated: 2026-12-18
+version: 2.0.0
+updated: 2026-12-19
 /L9_META -->
 
 # Run Contract (min preflight + cache)
@@ -46,8 +46,11 @@ This host (Cursor-Governance / Makefile capability graph):
 - kernels (optional): `make improve`
 - publish: `authorize-release`, then the receipt's `make pr` (updates the open PR when every touched file is already in it)
 - publish_conflict: `PR_STACK=auto PR_REMEDIATE=0 make pr` (stacked child remediation PR) only when the publish gate names another open PR the fix conflicts with; a conflict-free out-of-footprint fix publishes with `make pr` on the PR itself
-- fleet: `ops/autonomy/pr_fleet.py plan --repo {owner}/{repo} --board --json` (read-only; writes `.l9/pr/fleet.json`; never edits or merges) — waves, assignments, acceptance: [fleet-waves.md](fleet-waves.md)
-- board: `ops/autonomy/pr_board.py --repo {owner}/{repo} --pr {n} --json` (read-only advice; writes `.l9/pr/board-{n}.json`; never merges)
+- catch-up: `skills/l9-pr-remediation/scripts/catch_up.py --repo {owner}/{repo}` (update-branch pinned to the live head, parent before child; `--dry-run` reads only; receipt `.l9/pr/catch-up.json`)
+- conflicted catch-up publish (cycle 0): `make -C "$HOME/.cursor-governance" pr WS={worktree}` after `authorize-release`, so the current governance footprint gate judges the merge (it counts only a merge's conflict-resolution hunks as authored)
+- fleet: `ops/autonomy/pr_fleet.py plan --repo {owner}/{repo} --board --json` (`--no-merge` for Converge without merging: `merge_disabled: true`, every merge lane empty) (read-only; writes `.l9/pr/fleet.json`; never edits or merges) — waves, assignments, acceptance: [fleet-waves.md](fleet-waves.md)
+- board: `ops/autonomy/pr_board.py --repo {owner}/{repo} --pr {n} --json` (read-only advice; writes `.l9/pr/board-{n}.json`; never merges). A receipt is live GitHub only when `source=live_pr_board`, `head_sha` matches the live head, and `observed_at` is inside the 60-second TTL; otherwise treat it as `wait` and re-probe.
+- watch: `ops/autonomy/pr_watch.py --repo {owner}/{repo} --pr {n} --head-sha {sha} --json` (bounded live poller; the only writer of that PR's board receipt during `board=wait`; never merges)
 - merge: `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --pr {n} --head-sha {sha} --run` (absolute: lanes may run in a consumer worktree) (method chosen in code; oldest `createdAt` first; the only merge and enqueue route, in any merge-authority mode; exit 3 = MERGE_PENDING, not merged)
 - merge under a merge queue (base rules carry `merge_queue`, read live per base): `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --queue {n}@{head} ...` once, in `merge_order`; the last output line is `QUEUED`, `MERGED`, `REFUSED <reason>` or `DEQUEUE_UNSUPPORTED` (non-zero; a dequeue GitHub does not confirm is never reported as success). A base without the rule keeps `--run`, unchanged.
 - interpreter: `$PWD/.venv/bin/python` (Makefile `$(PYTHON)`). Not Homebrew / system / miniconda base.
@@ -58,7 +61,8 @@ Forbidden during Converge (this skill):
 - Any push to a queued PR's branch (it ejects the queue entry; `make pr` refuses it)
 - Catching up a `BEHIND` PR on a merge-queue base (`board=wait`; the queue rebuilds the merge group)
 
-- A hand-typed `git add` / `commit` / `push`, or `make precommit-repo` before `make pr`
+- A hand-typed `git add` / `commit` / `push` (the one exception: the merge commit of a conflicted catch-up, published alone as cycle 0), or `make precommit-repo` before `make pr`
+- Any summary, issue or ad-hoc PR comment: thread replies and resolutions are a lane's only GitHub output
 - In-place mutation of an open PR branch beyond the planned in-scope commit
 - `make pr-full` / all-files pre-commit
 - Broad staging of any kind (only `publish_cycle.py` stages, and only the plan's fix paths)
@@ -112,7 +116,7 @@ Edges:
 
 - `base_dependency` / `stacked_dependency` — head of A is base of B, or B contains A's commits
 - `file_overlap` — from `gh pr view --json files` (do not download full patches)
-- `generated_output_overlap` — `MANIFEST.yaml`, `skill-registry.json`, `RULES-MANIFEST.*`, other generated pairs. Generated-only overlap is **not** INVENTORY_GATE-blocking. After oldest-ready merge plus `git merge origin/main`, regen (see `generated-heal.md`). Do not file-audit generated paths.
+- `generated_output_overlap` — `MANIFEST.yaml`, `skill-registry.json`, `RULES-MANIFEST.*`, other generated pairs. Generated-only overlap is **not** INVENTORY_GATE-blocking. After a catch-up (`scripts/catch_up.py`, or a lane's conflicted `git merge origin/<base>`), regen (see `generated-heal.md`). Do not file-audit generated paths.
 - `merge_effect_dependency` — predicted invalidation of remaining heads
 
 Independent = empty file overlap and not stacked.
@@ -148,6 +152,8 @@ A companion miss is a plan-gate failure, not a remote-CI discovery.
 
 - Locked plan + matching files → skip re-diagnosis; run `P_cmd`+`P_venv` if uncached; verify + publish.
 - After `RUN_CONTRACT`, start the first PR that has `CODEBASE` findings. Do not wait for green-check scanner fetches.
+- Catch up first: after the plan, `scripts/catch_up.py --repo {owner}/{repo}` updates every behind PR (base into head, parent before child; converge-laws law 22), then re-plan once. Catching up a branch that is merely behind is required; "never merge `origin/main`" means only as a fix for a failing required check.
+- Never wait for CI to fix: fix from the evidence available now; a check still running is not a finding.
 - Launch the planner's first wave in one message ([fleet-waves.md](fleet-waves.md)). Start `merge_now` immediately (oldest first, cap 10). Do not serialize behind REMEDIATE_ALL.
 - Native-ext import fail → stop `CODEBASE` diagnosis; `P_venv` once.
 - CI green + only conversations open → reply + resolve; no new code cycle.
