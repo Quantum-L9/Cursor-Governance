@@ -356,4 +356,3 @@ final_directive: >
   Return the smallest credible path from intelligence
   production to verified engineering improvement.
 ```
-
