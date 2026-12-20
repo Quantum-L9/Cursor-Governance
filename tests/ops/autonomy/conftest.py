@@ -118,6 +118,18 @@ def _launch_spec_suites_run_without_a_host_caller(
 
 
 @pytest.fixture(autouse=True)
+def _stack_safe_merge_extras_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SSM-FRICTION: the queue-progress, earlier-ejection, child-retarget and containment
+    reads in stack_safe_merge.py read nothing while ``L9_STACK_SAFE_MERGE_EXTRAS_OFFLINE`` is set.
+
+    The merge-path suites model GitHub with fakes and probe files that know nothing about those
+    reads, and their CLI subprocesses inherit this environment, so without it a test could reach
+    the real API. test_stack_safe_merge_friction.py unsets it and fakes each read itself.
+    """
+    monkeypatch.setenv("L9_STACK_SAFE_MERGE_EXTRAS_OFFLINE", "1")
+
+
+@pytest.fixture(autouse=True)
 def _no_hosted_memory_writes_from_tests(monkeypatch: pytest.MonkeyPatch) -> None:
     """MEM-CTO-SNAPSHOT: ledger commands write cto-state records to hosted memory.
 
@@ -128,3 +140,63 @@ def _no_hosted_memory_writes_from_tests(monkeypatch: pytest.MonkeyPatch) -> None
     snapshot pass a fake writer.
     """
     monkeypatch.delenv("L9_MEMORY_REMOTE_URL", raising=False)
+
+
+#: git subcommands that reach a remote. No autonomy unit test may run one through the
+#: release path: in CI there is no ~/.cache/l9-release, so the fetch hung to pytest-timeout.
+_NETWORK_GIT = frozenset({"fetch", "clone", "pull", "push", "ls-remote"})
+
+#: The offline release plan every autonomy test gets unless it passes its own planner:
+#: what Core's ``plan`` reports for a repository without ``.l9/release.json``.
+OFFLINE_RELEASE_PLAN: tuple[int, dict[str, str], str] = (
+    0,
+    {"configured": "false"},
+    "no .l9/release.json (hermetic test planner)",
+)
+
+
+def offline_release_planner(
+    repo: str, sha: str, pin: dict[str, str]
+) -> tuple[int, dict[str, str], str]:
+    """Stand-in for ``merge_release_dispatch.live_plan``: plans nothing, fetches nothing."""
+    return OFFLINE_RELEASE_PLAN[0], dict(OFFLINE_RELEASE_PLAN[1]), OFFLINE_RELEASE_PLAN[2]
+
+
+@pytest.fixture(autouse=True)
+def _merge_release_dispatch_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """MC-A544: a merge read back by ``stack_safe_merge --run`` plans a release.
+
+    Without a probe file ``merge_release_dispatch.after_merge`` calls ``live_plan``, which
+    materializes the pinned Core and checks out the merged head with real ``git fetch``es,
+    and may call ``l9_release.dispatch`` (``gh`` workflow_dispatch). Every merge-driving
+    fixture (``_run_merge``, ``run_case`` and the like) would reach GitHub. Here the planner
+    is the offline stand-in above, a dispatch fails the test, and any network git command
+    on the release path fails the test with its argv. Failures are ``pytest.fail``
+    (BaseException), so ``after_merge``'s never-raise ``except Exception`` cannot swallow
+    them. test_merge_release_dispatch.py passes its own planner and dispatcher.
+    """
+    if str(_AUTONOMY) not in sys.path:
+        sys.path.insert(0, str(_AUTONOMY))
+    import merge_release_dispatch  # noqa: PLC0415
+
+    release = merge_release_dispatch.l9_release
+    real_git = release._git
+
+    def _guarded_git(cwd: Path, *args: str):  # noqa: ANN202 - mirrors l9_release._git
+        if _NETWORK_GIT.intersection(args):
+            pytest.fail(
+                f"hermetic violation: a unit test ran network git on the release path: "
+                f"git {' '.join(args)} (cwd={cwd})",
+                pytrace=False,
+            )
+        return real_git(cwd, *args)
+
+    def _no_dispatch(pin: dict[str, str], slug: str, **_: object) -> str:
+        pytest.fail(
+            f"hermetic violation: a unit test dispatched a real release for {slug}",
+            pytrace=False,
+        )
+
+    monkeypatch.setattr(merge_release_dispatch, "live_plan", offline_release_planner)
+    monkeypatch.setattr(release, "_git", _guarded_git)
+    monkeypatch.setattr(release, "dispatch", _no_dispatch)

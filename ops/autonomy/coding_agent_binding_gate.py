@@ -6036,7 +6036,7 @@ def assignment_store_decision(
     try:
         resolved = normal.resolve()
     except (OSError, RuntimeError):
-        if any(part in normal.as_posix() for part in ("assignments", "hold-cache")) or any(
+        if any(part in _STORE_DIR_NAMES for part in normal.parts) or any(
             str(root) in normal.as_posix() for root in roots
         ):
             return denial
@@ -6044,7 +6044,26 @@ def assignment_store_decision(
     return denial if _within(resolved, roots) else None
 
 
+#: The store directories' own names. They name a store only as a path component.
+_STORE_DIR_NAMES = ("assignments", "hold-cache")
+#: A path mention of a protected store: ``.l9/cto`` as a whole path component (which covers
+#: ``~/.l9/cto``, ``$HOME/.l9/cto`` and ``${HOME}/.l9/cto``), or ``assignments`` /
+#: ``hold-cache`` as a path component, that is a whole name with a ``/`` on at least one
+#: side. ``assignments.json`` in prose or in a string literal is a file name, not the store.
+_STORE_PATH_MENTION = re.compile(
+    r"(?<![\w.-])\.l9/cto(?![\w.-])"
+    r"|/(?:assignments|hold-cache)(?![\w.-])"
+    r"|(?<![\w.-])(?:assignments|hold-cache)/"
+)
+
+
 def _names_store(command: str, env: dict[str, str] | None = None) -> bool:
+    """Whether ``command`` mentions a protected store by path.
+
+    A mention is one of the strings assignment_store_roots() returns, a configured store
+    directory as written, or a match of _STORE_PATH_MENTION. A bare word that merely
+    contains a store directory's name does not count.
+    """
     env = os.environ if env is None else env
     configured = [
         value
@@ -6054,11 +6073,55 @@ def _names_store(command: str, env: dict[str, str] | None = None) -> bool:
         if value
     ]
     return (
-        "assignments" in command
-        or "hold-cache" in command
-        or ".l9/cto" in command
+        _STORE_PATH_MENTION.search(command) is not None
+        or any(str(root) in command for root in assignment_store_roots(env))
         or any(value in command for value in configured)
+        or _joins_store_components(command, env)
     )
+
+
+def _joins_store_components(command: str, env: dict[str, str] | None = None) -> bool:
+    """Whether ``command`` builds a store path from separate components (F-2219-7).
+
+    ``Path.home() / '.l9' / 'cto' / 'assignments'`` or
+    ``os.path.join(home, '.l9', 'cto', 'assignments')`` never writes the path with a ``/``,
+    yet reaches the store. A mention is every one of a store root's last three path
+    components as a whole word (quoted or not); ``assignments.json`` alone stays prose.
+    """
+    for root in assignment_store_roots(env):
+        parts = [part for part in root.parts[-3:] if part not in ("", "/")]
+        if parts and all(
+            re.search(rf"(?<![\w.-]){re.escape(part)}(?![\w.-])", command) for part in parts
+        ):
+            return True
+    return False
+
+
+def _may_reach_store(command: str, cwd: Path, env: dict[str, str] | None = None) -> bool:
+    """Whether ``command``'s write targets must be resolved against the stores.
+
+    Broader than _names_store on purpose (F-2219-1): a store is reached by its bare name
+    after a chained or relative `cd` (`cd ~/.l9 && cd cto && rm -rf assignments`), or from
+    a session cwd inside the stores' parent, with no path-shaped mention at all. Resolving
+    targets refuses only a target that lands in a store, so a prose mention costs nothing
+    here; _names_store still decides when an undeterminable target fails closed.
+    """
+    if _names_store(command, env):
+        return True
+    env = os.environ if env is None else env
+    names = ("cto", *_STORE_DIR_NAMES, *(Path(value).name for value in _configured(env)))
+    if any(
+        re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w.-])", command) for name in names if name
+    ):
+        return True
+    here = Path(os.path.normpath(os.path.abspath(cwd)))
+    return any(_within(here, [root.parent]) for root in assignment_store_roots(env))
+
+
+def _configured(env: dict[str, str]) -> list[str]:
+    """The store directories the environment configures, as written."""
+    names = (ASSIGNMENT_STORE_ENV, HOLD_CACHE_ENV)
+    return [value for value in ((env.get(name) or "").strip() for name in names) if value]
 
 
 def assignment_store_bash_decision(
@@ -6066,13 +6129,16 @@ def assignment_store_bash_decision(
 ) -> Decision | None:
     """Refuse a Bash command whose write effects reach the assignment store (every role).
 
-    The command's write targets are derived as for a CTO (cto_bash_write_decision); a
-    command that names the store and whose targets cannot be determined is refused. A link
-    whose source is in the store is a link into it. A command that never names the store
-    gets no ruling (its effects cannot reach it by a path the gate can see).
+    The command's write targets are derived as for a CTO (cto_bash_write_decision) with the
+    `cd`s it runs tracked from the session cwd, and any target inside a store is refused,
+    whether or not the text names the store by path (F-2219-1). A command whose targets
+    cannot be determined is refused when it names a store by path or runs from inside one.
+    A link whose source is in the store is a link into it. A command that can reach no
+    store by any word or cwd gets no ruling.
     """
-    if not command.strip() or not _names_store(_without_siblings(command), env):
+    if not command.strip() or not _may_reach_store(_without_siblings(command), cwd, env):
         return None
+    store_roots = assignment_store_roots(env)
     try:
         judged = _executed_segments(command)
     except _TooDeep:
@@ -6106,7 +6172,7 @@ def assignment_store_bash_decision(
                     fed=is_fed,
                 )
             except _Undeterminable as exc:
-                if any(
+                if _within(here, store_roots) or any(
                     text is not None and _names_store(_without_siblings(text), env)
                     for text in (segment, stdin, piped)
                 ):

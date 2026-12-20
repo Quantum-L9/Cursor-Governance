@@ -10,13 +10,8 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 from pathlib import Path
 from typing import Any
-
-#: Gate E shells out to `git log`; a hung git (stuck filesystem, wedged
-#: process) must fail the gate fast instead of stalling remediation.
-GIT_TIMEOUT_S = 30
 
 CRA_LOGINS = frozenset(
     {
@@ -115,18 +110,31 @@ FINDING_REQUIRED = (
     "root_cause",
 )
 PLAN_FINDING_REQUIRED = FINDING_REQUIRED
-VERIFY_COMMAND = "make precommit-repo"
-# CANONICAL_LAW §6.2.10 (2026-10-04) / ADR-0052 File-Scope Invariant: two sanctioned routes.
-# Scope (are all touched files already in the PR?) is enforced at push time by
-# ops/autonomy/first_publication_gate.py, which alone knows the PR file list.
-PUBLISH_IN_SCOPE = "git push"
+#: Local verify is the gate `make pr` runs before it pushes (hooks, ruff, the
+#: changed-file checks). There is no separate pre-publish verify run: running
+#: `make precommit-repo` and then `make pr` paid for the same gate twice.
+VERIFY_COMMAND = "make pr"
+VERIFY_TARGET = "pr"
+# CANONICAL_LAW §6.2.10 (2026-10-04) / ADR-0052 File-Scope Invariant: two sanctioned routes,
+# both through `make pr`. An update to an open PR is admitted by the footprint check in
+# ops/scripts/open_pr_after_gate.sh (first_publication_gate.open_pr_update_decision);
+# a fix outside the PR's footprint publishes as a stacked child PR.
+PUBLISH_IN_SCOPE = "make pr"
 PUBLISH_SCOPE_EXPANSION = "PR_STACK=auto PR_REMEDIATE=0 make pr"
 PUBLISH_COMMANDS = (PUBLISH_IN_SCOPE, PUBLISH_SCOPE_EXPANSION)
 IMPROVE_COMMAND = "make improve"
+#: The one remediation commit of a cycle carries this trailer; publish_cycle.py writes it.
+CYCLE_TRAILER_KEY = "Remediation-Cycle"
+#: Receipt publish_cycle.py writes, and Gate E / reply_threads.py read.
+CYCLE_RECEIPT_SCHEMA = "l9.pr-remediation.cycle.v1"
+#: Receipt the `make pr` gate writes on PASS (ops/scripts/run_pr_gate.sh `_gate_write_receipt`).
+GATE_RECEIPT_SCHEMA = "l9.pr_gate_receipt.v2"
+#: Subject of the one commit `make pr` may add after ours: hook/writer rewrites it
+#: commits so the run finishes once (ops/scripts/run_pr_gate.sh `_gate_commit_writer_dirt`).
+GATE_WRITER_SUBJECT = "style: commit gate writer rewrites so make pr finishes once"
 FORBIDDEN_VERIFY = (
-    "make pr",
     "OPEN_PR=0 make pr",
-    "PR_REMEDIATE=0 make pr",
+    "make precommit-repo",
     "make precommit",
     "make pr-full",
     "pre-commit --all-files",
@@ -385,8 +393,8 @@ def validate_plan(plan: dict[str, Any], findings: list[dict[str, Any]] | None = 
 
     verify = body.get("verify") or {}
     targets = verify.get("makefile_targets") or []
-    if "precommit-repo" not in targets:
-        errors.append("verify.makefile_targets must include precommit-repo")
+    if VERIFY_TARGET not in targets:
+        errors.append(f"verify.makefile_targets must include {VERIFY_TARGET}")
     policy = body.get("commit_policy") or {}
     if policy.get("commits") != 1:
         errors.append("commit_policy.commits must be 1")
@@ -436,6 +444,286 @@ def validate_plan(plan: dict[str, Any], findings: list[dict[str, Any]] | None = 
                 stale.add(fid)
         if stale:
             errors.append(f"cycle 2 rejected: finding ids existed at plan time: {sorted(stale)}")
+    return errors
+
+
+#: Commit-message markers that make GitHub run no workflow for a push or for the
+#: pull request whose head carries them. A remediation commit must never carry one:
+#: quoting a direct-delivery subject in a message once left a PR's head with no CI
+#: at all (l9-ci-core #680, 2026-12-18).
+CI_SKIP_MARKERS = re.compile(
+    r"\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|\*\*\*NO_CI\*\*\*",
+    re.IGNORECASE,
+)
+
+
+def defuse_ci_skip(text: str) -> str:
+    """``text`` with every CI skip marker made inert (``[skip ci]`` -> ``(skip ci)``)."""
+    return CI_SKIP_MARKERS.sub(lambda m: "(" + m.group(0).strip("[]*").strip() + ")", text)
+
+
+#: Paths a remediation never patches, whatever their edit axis: the secret plane
+#: and review ownership. ``CI_PIPELINE`` paths (workflows, actions) are remediable
+#: code (CANONICAL_LAW §6.2.24, ADR-0060); ``edit_axis`` still names them, so a
+#: plan can say what kind of file it touches. Keep aligned with
+#: ``pr_fleet.FORBIDDEN_PATHS``.
+NEVER_PATCH_PREFIXES = (".github/codeowners", "ops/secrets/")
+
+
+def may_patch(path: str | None) -> bool:
+    """Whether a remediation may change ``path`` (CANONICAL_LAW §6.2.24)."""
+    rel = _normalize_path(path)
+    if not rel:
+        return False
+    lowered = rel.lower()
+    name = Path(lowered).name
+    if name in CI_PIPELINE_NAMES or CI_PIPELINE_ENV_RE.match(name):
+        return False
+    if lowered.endswith(CI_PIPELINE_SUFFIXES):
+        return False
+    return not any(lowered.startswith(prefix) for prefix in NEVER_PATCH_PREFIXES)
+
+
+def cycle_trailer(repo: str, pr: int | str, cycle: int | str) -> str:
+    """The trailer line the one remediation commit of ``repo#pr`` cycle N carries."""
+    return f"{CYCLE_TRAILER_KEY}: {repo}#{int(pr)}/cycle-{int(cycle)}"
+
+
+def _commit_fields(item: Any) -> tuple[str, str, list[str]]:
+    """(sha, message, parent shas) from a REST pulls/{n}/commits item or a flat record."""
+    if not isinstance(item, dict):
+        return "", "", []
+    sha = str(item.get("sha") or "")
+    commit = item.get("commit") if isinstance(item.get("commit"), dict) else {}
+    message = str(item.get("message") or commit.get("message") or "")
+    parents: list[str] = []
+    for parent in item.get("parents") or []:
+        value = parent.get("sha") if isinstance(parent, dict) else parent
+        if value:
+            parents.append(str(value))
+    return sha, message, parents
+
+
+def cycle_carriers(commits: list[Any], trailer: str) -> list[str]:
+    """Shas of the commits whose message carries ``trailer`` as a whole line."""
+    out: list[str] = []
+    for item in commits:
+        sha, message, _ = _commit_fields(item)
+        if any(line.strip() == trailer for line in message.splitlines()):
+            out.append(sha)
+    return out
+
+
+def _writer_on(item: tuple[str, list[str]] | None, commit_sha: str) -> bool:
+    if item is None:
+        return False
+    message, parents = item
+    subject = message.splitlines()[0].strip() if message else ""
+    return subject == GATE_WRITER_SUBJECT and parents == [commit_sha]
+
+
+def _commit_index(commits: list[Any]) -> dict[str, tuple[str, list[str]]]:
+    index: dict[str, tuple[str, list[str]]] = {}
+    for item in commits:
+        sha, message, parents = _commit_fields(item)
+        if sha:
+            index[sha] = (message, parents)
+    return index
+
+
+def _base_line(
+    sha: str, head_before: str, index: dict[str, tuple[str, list[str]]]
+) -> list[str] | None:
+    """Merges from the base stacked on ``head_before`` that end at ``sha``, newest first.
+
+    ``[]`` when ``sha`` is ``head_before`` itself; ``None`` when any commit on the way
+    is not a two-parent merge whose second parent is outside the PR (the shape GitHub's
+    update-branch writes onto the pre-cycle head)."""
+    merges: list[str] = []
+    current = sha
+    for _ in range(len(index) + 1):
+        if current == head_before:
+            return merges
+        item = index.get(current)
+        if item is None:
+            return None
+        _, parents = item
+        if len(parents) != 2 or parents[1] in index:
+            return None
+        merges.append(current)
+        current = parents[0]
+    return None
+
+
+def base_merge_plan(
+    commit_sha: str, live_head: str, commits: list[Any], head_before: str = ""
+) -> list[dict[str, Any]] | None:
+    """The merges that sit between the cycle commit and the live head, as a plan.
+
+    Walks first parents from ``live_head`` down to the cycle commit (or the one gate
+    writer-rewrite commit on top of it). ``commits`` is GitHub's ``pulls/{n}/commits``
+    list, which holds exactly the commits reachable from the head and not from the
+    base, so a parent absent from it is reachable from the base. Each commit passed
+    must be a two-parent merge of one of two kinds:
+
+    - ``base``: its second parent is outside the PR, so it brought the base in
+      (update-branch, or ``git merge origin/<base>``);
+    - ``join``: its second parent is a line of ``base`` merges stacked on the
+      receipt's ``head_before`` (an update-branch pushed while the lane worked, joined
+      by ``make pr``'s push recovery). That line's merges are listed too, as ``base``.
+
+    Returns one entry per merge, ``{"sha", "kind", "side"}`` (``side`` lists a join's
+    line merges), or ``None`` for any other shape. ``[]`` when the head is the cycle
+    commit or the writer commit. Structural only: :func:`published_head_matches` also
+    requires each merge's file evidence."""
+    index = _commit_index(commits)
+    plan: list[dict[str, Any]] = []
+    current = live_head
+    for _ in range(len(index) + 1):
+        if current == commit_sha or _writer_on(index.get(current), commit_sha):
+            return plan
+        item = index.get(current)
+        if item is None:
+            return None
+        _, parents = item
+        if len(parents) != 2:
+            return None
+        if parents[1] not in index:
+            plan.append({"sha": current, "kind": "base", "side": []})
+        else:
+            side = _base_line(parents[1], head_before, index) if head_before else None
+            if side is None:
+                return None
+            plan.append({"sha": current, "kind": "join", "side": side})
+            plan.extend({"sha": sha, "kind": "base", "side": []} for sha in side)
+        current = parents[0]
+    return None
+
+
+def base_merge_chain(
+    commit_sha: str, live_head: str, commits: list[Any], head_before: str = ""
+) -> list[str] | None:
+    """The shas of :func:`base_merge_plan`, or ``None`` for any other shape."""
+    plan = base_merge_plan(commit_sha, live_head, commits, head_before)
+    return None if plan is None else [entry["sha"] for entry in plan]
+
+
+def _paths(evidence: Any, key: str) -> set[str] | None:
+    value = evidence.get(key) if isinstance(evidence, dict) else None
+    return {str(p) for p in value} if isinstance(value, list) else None
+
+
+def published_head_matches(
+    commit_sha: str,
+    live_head: str,
+    commits: list[Any],
+    merge_files: dict[str, dict[str, Any]] | None = None,
+    head_before: str = "",
+) -> bool:
+    """True when the live head is the cycle commit, the one gate writer-rewrite commit
+    `make pr` may add directly on top of it, or either of those followed only by the
+    merges :func:`base_merge_plan` admits (a catch-up after the push).
+
+    Each merge needs file evidence in ``merge_files``: ``{sha: {"changed": [...],
+    "base_changed": [...]}}``. ``changed`` is what the merge changed against its first
+    parent. For a ``base`` merge, ``base_changed`` is what the base changed since the
+    merge base (``compare/{first}...{second}``) and ``changed`` must sit inside it. A
+    ``join`` merge may change only files its side line's ``base`` merges brought in
+    (the union of their ``base_changed``). So no merge carries the PR's own edits.
+    Without that evidence a merge is refused, as before. Nothing else is accepted."""
+    plan = base_merge_plan(commit_sha, live_head, commits, head_before)
+    if plan is None:
+        return False
+    files = merge_files or {}
+    for entry in plan:
+        changed = _paths(files.get(entry["sha"]), "changed")
+        if changed is None:
+            return False
+        if entry["kind"] == "base":
+            allowed = _paths(files.get(entry["sha"]), "base_changed")
+            if allowed is None:
+                return False
+        else:
+            allowed = set()
+            for sha in entry["side"]:
+                side = _paths(files.get(sha), "base_changed")
+                if side is None:
+                    return False
+                allowed |= side
+        if not changed <= allowed:
+            return False
+    return True
+
+
+def validate_cycle_receipt(cycle_receipt: Any) -> list[str]:
+    """Shape of the receipt publish_cycle.py writes. Observational."""
+    if not isinstance(cycle_receipt, dict):
+        return ["cycle receipt missing (.l9/pr/cycle-{pr}.json from publish_cycle.py)"]
+    errors: list[str] = []
+    if cycle_receipt.get("schema") != CYCLE_RECEIPT_SCHEMA:
+        errors.append(f"cycle receipt schema must be {CYCLE_RECEIPT_SCHEMA!r}")
+    if not re.fullmatch(r"[^/\s]+/[^/\s]+", str(cycle_receipt.get("repo") or "")):
+        errors.append("cycle receipt repo must be owner/name")
+    for key in ("pr", "cycle"):
+        try:
+            if int(cycle_receipt.get(key)) < 1:
+                raise ValueError
+        except (TypeError, ValueError):
+            errors.append(f"cycle receipt {key} must be a positive integer")
+    for key in ("commit_sha", "head_before"):
+        if not re.fullmatch(r"[0-9a-f]{40}", str(cycle_receipt.get(key) or "")):
+            errors.append(f"cycle receipt {key} must be 40-char hex")
+    if cycle_receipt.get("publish") not in PUBLISH_COMMANDS:
+        errors.append(f"cycle receipt publish must be one of {list(PUBLISH_COMMANDS)!r}")
+    if not isinstance(cycle_receipt.get("fix_ids"), list):
+        errors.append("cycle receipt fix_ids must be a list")
+    return errors
+
+
+def validate_cycle_publish(
+    cycle_receipt: Any,
+    *,
+    live_head: str,
+    pr_commits: Any,
+    merge_files: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
+    """Gate E: one remediation commit, one publish, judged on the PR as GitHub serves it.
+
+    ``pr_commits`` is the PR's commit list (REST ``pulls/{n}/commits``). Exactly one
+    commit carries this cycle's trailer, it is the receipt's ``commit_sha``, and the live
+    head is that commit or the gate writer-rewrite commit on top of it, optionally
+    followed by merges from the base proven by ``merge_files`` (see
+    :func:`published_head_matches`). Merge and regen
+    commits elsewhere on the branch are not this gate's business. Observational: reads,
+    never repairs (L9-VALIDATION-001).
+    """
+    errors = validate_cycle_receipt(cycle_receipt)
+    if errors:
+        return errors
+    assert isinstance(cycle_receipt, dict)
+    if not re.fullmatch(r"[0-9a-f]{40}", live_head):
+        return ["Gate E requires the live head (40-char hex)"]
+    if not isinstance(pr_commits, list) or not pr_commits:
+        return ["Gate E requires the PR's commit list (REST pulls/{n}/commits)"]
+    commit_sha = str(cycle_receipt["commit_sha"])
+    trailer = cycle_trailer(cycle_receipt["repo"], cycle_receipt["pr"], cycle_receipt["cycle"])
+    carriers = cycle_carriers(pr_commits, trailer)
+    if len(carriers) != 1:
+        errors.append(
+            f"Gate E requires exactly one commit carrying {trailer!r}; got {len(carriers)}"
+        )
+    elif carriers[0] != commit_sha:
+        errors.append(
+            "Gate E: the commit carrying this cycle's trailer is not the receipt's commit_sha"
+        )
+    head_before = str(cycle_receipt["head_before"])
+    if not published_head_matches(commit_sha, live_head, pr_commits, merge_files, head_before):
+        errors.append(
+            "Gate E: live head is neither the cycle commit nor the gate writer-rewrite "
+            "commit on top of it, nor either followed only by merges from the base "
+            "(directly, or joined from update-branch merges on head_before) "
+            "(not pushed yet, or another commit followed)"
+        )
     return errors
 
 
@@ -503,63 +791,30 @@ def validate_gate(
         if has_fix and not diff.strip():
             errors.append("Gate C: empty diff while fix items remain")
     elif letter == "D":
-        log = receipt.get("local_verify_log") or {}
-        if log.get("result") != "Passed":
-            errors.append("Gate D result must be Passed")
-        command = str(log.get("command") or "")
-        if VERIFY_COMMAND not in command:
-            errors.append(f"Gate D command must include {VERIFY_COMMAND}")
-        if int(log.get("iteration") or 0) > 5:
-            errors.append("Gate D iteration exceeds 5")
-        if log.get("exit_code") not in {0, "0"}:
-            errors.append("Gate D exit_code must be 0")
-        candidate = str(log.get("candidate_sha") or log.get("head_sha") or "")
-        expected = str(receipt.get("candidate_sha") or receipt.get("head_sha") or "")
-        if log.get("executed") is not True:
-            errors.append("Gate D requires execution binding")
-        if not re.fullmatch(r"[0-9a-f]{40}", candidate):
-            errors.append("Gate D requires candidate_sha bound to the verified head")
-        elif expected and candidate != expected:
-            errors.append("Gate D candidate_sha does not match the receipt candidate")
-        if not str(log.get("surface") or log.get("test_surface") or "").strip():
-            errors.append("Gate D requires the applicable test surface")
-    elif letter == "E":
-        record = receipt.get("push_record") or {}
-        sha = str(record.get("commit_sha") or "")
-        if not re.fullmatch(r"[0-9a-f]{40}", sha):
-            errors.append("push_record.commit_sha must be 40-char hex")
-        if record.get("publish_count_this_cycle") != 1:
-            errors.append("publish_count_this_cycle must be 1")
-        if record.get("publish_command") not in PUBLISH_COMMANDS:
-            errors.append(f"publish_command must be one of {list(PUBLISH_COMMANDS)!r}")
-        base_sha = str(record.get("base_sha") or receipt.get("base_sha") or "")
-        workspace = Path(str(record.get("workspace") or receipt.get("workspace") or Path.cwd()))
-        if not re.fullmatch(r"[0-9a-f]{40}", base_sha):
-            errors.append("Gate E requires base_sha (40-char hex) for git log")
+        # Local verify is the `make pr` gate. Its PASS receipt binds the head it judged;
+        # nothing the agent reports about its own run counts here.
+        gate = receipt.get("gate_receipt")
+        candidate = str(receipt.get("candidate_sha") or receipt.get("head_sha") or "")
+        if not isinstance(gate, dict):
+            errors.append("Gate D requires the make pr gate receipt (.l9/pr/gate-receipt.json)")
         else:
-            try:
-                proc = subprocess.run(
-                    ["git", "-C", str(workspace), "log", "--format=%H", f"{base_sha}..HEAD"],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    timeout=GIT_TIMEOUT_S,
-                )
-            except subprocess.TimeoutExpired:
-                errors.append(f"Gate E git log timed out after {GIT_TIMEOUT_S}s")
-                return errors
-            if proc.returncode != 0:
-                errors.append(
-                    "Gate E git log failed: " + (proc.stderr or proc.stdout or "unknown").strip()
-                )
-            else:
-                commits = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-                if len(commits) != 1:
-                    errors.append(
-                        f"Gate E requires exactly one commit since base_sha; got {len(commits)}"
-                    )
-                elif sha and commits[0] != sha:
-                    errors.append("Gate E commit_sha is not HEAD of base_sha..HEAD")
+            if gate.get("schema") != GATE_RECEIPT_SCHEMA:
+                errors.append(f"Gate D gate receipt schema must be {GATE_RECEIPT_SCHEMA!r}")
+            judged = str(gate.get("head_sha") or "")
+            if not re.fullmatch(r"[0-9a-f]{40}", judged):
+                errors.append("Gate D gate receipt names no head_sha it judged")
+            elif not re.fullmatch(r"[0-9a-f]{40}", candidate):
+                errors.append("Gate D requires candidate_sha bound to the published head")
+            elif judged != candidate:
+                errors.append("Gate D gate receipt head_sha does not match candidate_sha")
+    elif letter == "E":
+        errors.extend(
+            validate_cycle_publish(
+                receipt.get("cycle_receipt"),
+                live_head=str(receipt.get("live_head") or ""),
+                pr_commits=receipt.get("pr_commits"),
+            )
+        )
     elif letter == "F":
         record = receipt.get("reply_record") or {}
 

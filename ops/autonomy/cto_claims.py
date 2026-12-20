@@ -659,7 +659,7 @@ CLAIM_TTL_SECONDS = 3600
 
 
 def claims_backend(env: Mapping[str, str] | None = None) -> Any:
-    """State when the switch is on and State is reachable, else the registry comment."""
+    """Switch on: State, or ``unavailable`` (stop and report). Off: the registry comment."""
     return cto_state_backend.resolve_claims_backend(env, STATE_PORT_FACTORY)
 
 
@@ -1379,6 +1379,8 @@ def put_decisions(
     create: bool = False,
     base: str = "main",
     now: Callable[[], str] = _now,
+    pool: Sequence[dict[str, Any]] | None = None,
+    obligations: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Replace the record's decisions with the ledger's, entry for entry.
 
@@ -1386,6 +1388,9 @@ def put_decisions(
     by ``session`` with an empty lane set, so the first decision of a campaign
     is mirrored before any lane is registered. A record owned by another
     session is still refused.
+
+    FP-2 item 7: ``pool`` and ``obligations``, when given, replace the record's
+    mirror of the campaign's pool and outstanding obligations in the same write.
     """
     entries = json.loads(json.dumps(list(decisions)))
     _validate_decisions(entries)
@@ -1395,6 +1400,17 @@ def put_decisions(
     else:
         issue, comment, doc = _own_doc(rest, repo, campaign, session)
     doc["decisions"] = entries
+    if pool is not None:
+        doc["pool"] = [
+            {
+                key: entry[key]
+                for key in ("agent", "session", "lane", "state", "prs", "queue")
+                if key in entry
+            }
+            for entry in json.loads(json.dumps(list(pool)))
+        ]
+    if obligations is not None:
+        doc["obligations"] = [str(line) for line in obligations if str(line).strip()]
     doc["updated_at"] = stamp
     comment_id = _write(rest, repo, issue, comment, doc)
     return _envelope(
@@ -2043,8 +2059,22 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
         if not cto_state_backend.switch_on():
             choice = None
     try:
+        if choice is not None and choice.unavailable:
+            # Switch on, State unreachable: no claim is taken, renewed or released anywhere
+            # else. The registry comment is State's derived index, never a second authority.
+            raise ClaimsError(
+                f"STATE_REQUIRED {args.command}: State is the only claim authority while "
+                f"{cto_state_backend.SWITCH_ENV} is on; {choice.line}. Stopped; no registry "
+                "comment and no local claim was written."
+            )
         if choice is not None and choice.store is not None:
-            result = _state_command(args, choice.store)
+            try:
+                result = _state_command(args, choice.store)
+            except cto_state_backend.StateUnavailable as exc:
+                raise ClaimsError(
+                    f"STATE_REQUIRED {args.command}: {exc}. Stopped; the registry comment was "
+                    "not written."
+                ) from exc
             _mirror_registry(client, args, result)
         elif args.command == "renew":
             raise ClaimsError(

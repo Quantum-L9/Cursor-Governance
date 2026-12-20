@@ -31,10 +31,10 @@
       "authority_must_not_expand"
     ]
   },
-  "projection_digest": "sha256:ffbbb83b76d0e4d413a43be3a2b718d3ebb8dbba3df52aac3e390f44626dbe09",
+  "projection_digest": "sha256:64d42ad86096b4129f8ae623aab0609e9200a04be6b7dca53998a51533b85f63",
   "projection_profile_digest": "sha256:f38e47275f08cfe0d14af80d470a7e90af645d9e4612860062c16cbc57812941",
   "projection_profile_ref": "l9.projection/pr-audit@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:21f8bb783d7611ae1b3c60474c6ca31f6096f29d7ef0e94ef81f12e6d2defe09",
+  "source_digest": "sha256:01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50",
   "source_ref": "l9.source/artifact-model@1"
 }

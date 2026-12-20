@@ -15,7 +15,10 @@ deleting its head removes a branch that is meant to last. When those signals
 cannot be read the head is treated as long-lived.
 
     select --json     machine record (method, children, argv, rest_argv, and
-                      the live head plus its authorization status)
+                      the live head plus its authorization status; UNBOUND,
+                      not a human step, without --head-sha under a disabled
+                      switch; merge_queue / effective_method / direct_argv on
+                      a queue-protected base; hidden_stack for a contained head)
     select --print    argv only (default)
     --run --head-sha  execute the merge (does not merge when children exist
                       unless method is merge)
@@ -110,6 +113,20 @@ given -- the caller passes ``merge_order``, bottom-up -- and then ONE watcher
 polls the set until each PR is merged, ejected or stopped. A base without the
 rule is refused here; ``--run`` keeps today's direct merge unchanged.
 
+The watcher writes a stderr line on each PR state change and a heartbeat every
+``QUEUE_HEARTBEAT_SECONDS`` (300; override with
+``L9_STACK_SAFE_MERGE_HEARTBEAT_SECONDS``) naming the merge-group ref and
+pending/failed check counts. A failed progress read prints ``progress unreadable``
+and never changes an outcome. Before enqueue, an earlier
+``removed_from_merge_queue`` event is noted (``NOTE #<n> was removed from the
+queue...``); a same-head ``conflict`` or ``check_failed`` removal refuses unless
+``--requeue N`` is given. Admit-time outcomes carry ``earlier_queue_removal`` and
+the campaign alias ``previous_eject``. After a confirmed MERGED, stacked children
+are retargeted onto the merged PR's base and recorded as ``children_retargeted``
+(not ``retargeted``, which ``--run`` already uses for the merge-commit plan).
+``--queue`` refuses a set that lists a container before a PR it contains, and
+notes a container that is outside the set so it can follow.
+
 Enqueue transport (CIR-L11): GraphQL ``enqueuePullRequest`` where GraphQL is served; on
 a REST-only gateway REST ``PUT pulls/{n}/merge-async`` with ``sha=<granted head>``,
 ``merge_action=merge_queue`` and ``bypass_rules=false``. A 202 or a 409 (a request already
@@ -169,6 +186,7 @@ import audit_verdict  # noqa: E402
 import fix_first_checks  # noqa: E402
 import merge_authority_switch  # noqa: E402
 import merge_policy  # noqa: E402
+import merge_release_dispatch  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
 from github_merge_authorization import authorization_line, authorize_for_merge  # noqa: E402
 from merge_gate import (  # noqa: E402
@@ -220,6 +238,21 @@ EXCLUDED_MERGE_REPOSITORIES = frozenset({"quantum-l9/.github"})
 #: Exit code of a refusal under EXCLUDED_MERGE_REPOSITORIES: never waiting on a grant.
 EXCLUDED_REPOSITORY_EXIT = 6
 MODE_RUN = "run"
+#: SSM-FRICTION 1: the --json status for "no --head-sha named" while merge-authority
+#: enforcement is disabled. There is no human step to name, only a head to bind.
+UNBOUND_STATUS = "UNBOUND"
+UNBOUND_DISABLED_REASON = (
+    "enforcement disabled: --run/--queue authorize the live head; pass --head-sha to bind "
+    "(CANONICAL_LAW §6.2.16: no human step is needed)"
+)
+#: SSM-FRICTION 3: seconds between watcher heartbeat lines (stderr); override with the env var.
+QUEUE_HEARTBEAT_SECONDS = 300.0
+QUEUE_HEARTBEAT_ENV = "L9_STACK_SAFE_MERGE_HEARTBEAT_SECONDS"
+#: Test isolation for the SSM-FRICTION live reads (earlier ejection, merge-group progress,
+#: child retarget, containment order): set, each of them reads nothing and reports nothing.
+#: tests/ops/autonomy/conftest.py sets it so offline fakes and CLI subprocesses never reach
+#: GitHub through a read they do not model; the friction suite unsets it.
+EXTRAS_OFFLINE_ENV = "L9_STACK_SAFE_MERGE_EXTRAS_OFFLINE"
 MODE_QUEUE = "queue"
 MODE_TRAIN = "train"
 
@@ -375,6 +408,15 @@ def authorization_status(
             "reason": "scoped merge authority: routine PR (no governance class touched)",
             "channel": "scoped_routine",
             "authorizer": None,
+        }
+    if not requested and merge_authority_switch.disabled():
+        # SSM-FRICTION 1: with enforcement disabled no human authorizes anything, so the
+        # record names no grant line and no human prerequisite: only the unbound head.
+        return {
+            **record,
+            "status": UNBOUND_STATUS,
+            "reason": UNBOUND_DISABLED_REASON,
+            "channel": "enforcement_disabled",
         }
     if not requested:
         reason = "no --head-sha named; authorization binds an exact head"
@@ -929,6 +971,11 @@ def merged_state(repo: str, pr: str) -> dict[str, Any]:
         if "head" in entry:
             probe_head = str(entry.get("head") or "").strip().lower()
             record["head"] = probe_head if _FULL_SHA.match(probe_head) else None
+        # Carried only when the probe states them, so an entry that says nothing
+        # about open/closed never reads as an observed state.
+        for key in ("state", "merged_at", "closed_at"):
+            if key in entry:
+                record[key] = str(entry.get(key) or "") or None
         return record
     view = _gh_rest_json(f"repos/{repo}/pulls/{pr}")
     if not isinstance(view, dict):
@@ -943,6 +990,8 @@ def merged_state(repo: str, pr: str) -> dict[str, Any]:
         "merge_commit_sha": sha if _FULL_SHA.match(sha) else None,
         "merged_by": str((view.get("merged_by") or {}).get("login") or "") or None,
         "state": view.get("state"),
+        "merged_at": str(view.get("merged_at") or "") or None,
+        "closed_at": str(view.get("closed_at") or "") or None,
         # Read from the same response as ``merged`` and ``merge_commit_sha`` so a
         # caller can bind all three to one observation (R01). None when absent.
         "head": observed_head if _FULL_SHA.match(observed_head) else None,
@@ -1511,8 +1560,22 @@ def merge_precondition(repo: str, pr: str, head: str) -> dict[str, Any] | None:
         # proven by merge_policy.pure_merge_carry; unproven carries nothing.
         merge_facts=merge_policy.GhMergeFacts(),
     )
-    for line in merge_policy.report_lines(result, mode, note):
+    if mode == "report" and not result.met:
+        # SSM-FRICTION 3: one line per PR in report mode, not one per finding plus a footer.
+        # The line keeps each finding's detail (what to do, e.g. "re-post the PASS at the
+        # live head") and the "merges as before" contract test_merge_policy pins.
+        codes = ", ".join(f.code for f in result.findings) or "unmet"
+        findings = "; ".join(f"{f.code}: {f.detail}" for f in result.findings) or "unmet"
+        line = (
+            f"precondition report: would refuse ({codes}); report mode, merging"
+            f" — {repo}#{pr}@{head}: {findings}; merges as before"
+        )
+        if note:
+            line = f"{line} ({note})"
         print(line, file=sys.stderr)
+    else:
+        for line in merge_policy.report_lines(result, mode, note):
+            print(line, file=sys.stderr)
     if mode == "enforce" and not result.met:
         return _pending(
             repo,
@@ -2693,6 +2756,280 @@ def watch_step(repo: str, pr: str, head: str) -> dict[str, Any] | None:
     return None
 
 
+# --- SSM-FRICTION 3-6: operator-visible queue state -------------------------------------------
+# Each helper below is diagnostic: it never changes a merge outcome except the two refusals
+# named in run_queue (an earlier conflict/check ejection at the same head, a container listed
+# before a PR it contains). A failed read is reported, never guessed.
+
+_PUSH_EVENTS = frozenset({"committed", "head_ref_force_pushed", "head_ref_restored"})
+
+
+def _extras_offline() -> bool:
+    return bool(os.environ.get(EXTRAS_OFFLINE_ENV, "").strip())
+
+
+def _say(line: str) -> None:
+    print(line, file=sys.stderr, flush=True)
+
+
+def _heartbeat_seconds() -> float:
+    raw = os.environ.get(QUEUE_HEARTBEAT_ENV, "").strip()
+    try:
+        value = float(raw) if raw else QUEUE_HEARTBEAT_SECONDS
+    except ValueError:
+        return QUEUE_HEARTBEAT_SECONDS
+    return value if value > 0 else QUEUE_HEARTBEAT_SECONDS
+
+
+def last_queue_removal(repo: str, pr: str) -> dict[str, Any] | None:
+    """The PR's latest ``removed_from_merge_queue`` timeline event, or None if it never left one.
+
+    ``head_pushed_since`` is True when a push (``committed`` / force-push / restore) follows
+    that removal on the timeline, so the removal judged an older head. Raises RuntimeError when
+    a timeline page cannot be read.
+    """
+    if _extras_offline():
+        return None
+    removal: dict[str, Any] | None = None
+    pushed_after = False
+    for page in range(1, _TIMELINE_MAX_PAGES + 1):
+        events = _gh_rest_json(
+            f"repos/{repo}/issues/{int(pr)}/timeline?per_page={_PAGE_SIZE}&page={page}"
+        )
+        if not isinstance(events, list):
+            raise RuntimeError(f"timeline page {page} returned {type(events).__name__}")
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            name = event.get("event")
+            if name == "removed_from_merge_queue":
+                actor = event.get("actor") if isinstance(event.get("actor"), dict) else {}
+                removal = {"at": event.get("created_at"), "actor": actor.get("login")}
+                pushed_after = False
+            elif name in _PUSH_EVENTS and removal is not None:
+                pushed_after = True
+        if len(events) < _PAGE_SIZE:
+            break
+    else:
+        raise RuntimeError(f"more than {_TIMELINE_MAX_PAGES} timeline pages")
+    if removal is None:
+        return None
+    return {**removal, "head_pushed_since": pushed_after}
+
+
+def prior_eject(repo: str, pr: str, head: str) -> dict[str, Any] | None:
+    """SSM-FRICTION 4: an earlier removal from the queue, with its cause, or None.
+
+    ``blocks`` is True only for a removal of this same head caused by a conflict or a red
+    merge-group check: re-enqueueing it unchanged repeats the eject. A removal followed by a
+    push, an unreadable history, or a cause that is not visible never blocks.
+    """
+    try:
+        removal = last_queue_removal(repo, pr)
+    except RuntimeError as exc:
+        return {"blocks": False, "eject_cause": "undetermined", "eject_detail": str(exc)}
+    if removal is None:
+        return None
+    if removal.get("head_pushed_since"):
+        return {
+            **removal,
+            "blocks": False,
+            "eject_cause": "superseded",
+            "eject_detail": "the head was pushed after that removal",
+        }
+    cause = eject_cause(repo, pr, head)
+    return {
+        **removal,
+        **cause,
+        "blocks": cause.get("eject_cause") in ("conflict", "check_failed"),
+    }
+
+
+def group_progress(repo: str, base: str, pr: str) -> dict[str, Any] | None:
+    """The PR's live merge-group ref and its sha, ``{"group": None}`` when none, None offline.
+
+    Raises RuntimeError when the refs cannot be read.
+    """
+    if _extras_offline():
+        return None
+    prefix = queue_ref_prefix(base, pr)
+    listing = _gh_rest_json(f"repos/{repo}/git/matching-refs/{urllib.parse.quote(prefix)}")
+    if not isinstance(listing, list):
+        raise RuntimeError(f"git/matching-refs/{prefix} returned {type(listing).__name__}")
+    exact = re.compile(rf"^refs/{re.escape(prefix)}[0-9a-f]+$")
+    found = [
+        item
+        for item in listing
+        if isinstance(item, dict) and exact.match(str(item.get("ref") or ""))
+    ]
+    if not found:
+        return {"group": None, "group_sha": None}
+    ref = str(found[-1].get("ref"))
+    obj = found[-1].get("object") if isinstance(found[-1].get("object"), dict) else {}
+    return {"group": ref.rsplit("/", 1)[-1], "group_sha": obj.get("sha")}
+
+
+def group_checks_summary(repo: str, sha: str) -> str:
+    """``N pending, N failed (names), N passed`` for the merge-group commit ``sha``."""
+    states = _context_states(repo, sha)
+    failed = sorted(name for name, state in states.items() if state in _GROUP_FAILURES)
+    passed = sum(1 for state in states.values() if state in PASSING_CHECK_CONCLUSIONS)
+    pending = len(states) - passed - len(failed)
+    summary = f"{pending} pending, {len(failed)} failed, {passed} passed"
+    if failed:
+        summary += " (failed: " + ", ".join(failed[:5]) + ")"
+    return summary
+
+
+def retarget_children(repo: str, pr: str) -> list[dict[str, Any]]:
+    """SSM-FRICTION 5: after ``repo#pr`` merged, move every open PR based on its head to its base.
+
+    A stack parent merges with a merge commit and keeps its head branch, so GitHub does not
+    retarget the children itself. Never raises: the merge already happened, so a failure is
+    recorded in the returned list and printed. ``L9_STACK_SAFE_MERGE_DRY_RUN`` prints the
+    calls instead of making them.
+    """
+    if _extras_offline():
+        return []
+    try:
+        pull = _pull(repo, str(pr))
+        head = str((pull.get("head") or {}).get("ref") or "")
+        base = str((pull.get("base") or {}).get("ref") or "")
+        if not head or not base:
+            raise RuntimeError("pull request reports no head or base branch")
+        listing = _gh_rest_json(
+            f"repos/{repo}/pulls?base={urllib.parse.quote(head, safe='')}&state=open&per_page=100"
+        )
+        if not isinstance(listing, list):
+            raise RuntimeError(f"pulls?base={head} returned {type(listing).__name__}")
+    except RuntimeError as exc:
+        _say(f"WARN: {repo}#{pr} merged; stacked children not retargeted ({exc})")
+        return [{"error": str(exc)}]
+    dry = bool(os.environ.get("L9_STACK_SAFE_MERGE_DRY_RUN", "").strip())
+    done: list[dict[str, Any]] = []
+    for item in listing:
+        child = item.get("number") if isinstance(item, dict) else None
+        if not isinstance(child, int):
+            continue
+        argv = retarget_argv(repo, str(child), base)
+        if dry:
+            print(" ".join(argv))
+            done.append({"pr": child, "from": head, "to": base, "rc": None, "dry_run": True})
+            continue
+        rc = int(
+            subprocess.run(  # noqa: S603
+                argv, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+            ).returncode
+        )
+        done.append({"pr": child, "from": head, "to": base, "rc": rc})
+        if rc == 0:
+            _say(f"RETARGETED {repo}#{child}: {head} -> {base} (#{pr} merged)")
+        else:
+            _say(f"WARN: retarget of {repo}#{child} onto {base} failed (rc {rc}): {' '.join(argv)}")
+    return done
+
+
+def containment_order_refusal(repo: str, items: list[tuple[str, str]]) -> str | None:
+    """SSM-FRICTION 6: a reason when an item contains a later item's head, else None.
+
+    A PR whose head contains another PR's head (a hidden stack: both target the same base)
+    must merge after it. Listing the container first makes the contained PR merge second as a
+    no-op, or eject. An unreadable comparison is not a refusal.
+    """
+    if _extras_offline() or len(items) < 2:
+        return None
+    for i, (outer, outer_head) in enumerate(items):
+        for inner, inner_head in items[i + 1 :]:
+            if outer_head == inner_head:
+                continue
+            try:
+                status = compare_status(repo, inner_head, outer_head)
+            except RuntimeError:
+                continue
+            if status in CONTAINS_STATUSES:
+                return (
+                    f"#{outer} contains #{inner}'s head (hidden stack): enqueue #{inner} "
+                    f"before #{outer}"
+                )
+    return None
+
+
+def containers_outside(repo: str, items: list[tuple[str, str]]) -> None:
+    """Print a NOTE for each open PR that contains an item's head but is not in the set."""
+    if _extras_offline():
+        return
+    listed = {pr for pr, _ in items}
+    for pr, _ in items:
+        try:
+            outside = [c for c in containing_prs(repo, pr) if str(c) not in listed]
+        except RuntimeError:
+            continue
+        if outside:
+            _say(
+                f"NOTE #{pr} is contained in open PR(s) "
+                + ", ".join(f"#{c}" for c in outside)
+                + "; that container must follow"
+            )
+
+
+def json_queue_view(repo: str, pr: str, selection: dict[str, Any]) -> dict[str, Any]:
+    """SSM-FRICTION 2/6: what ``--json`` adds: the base's queue and the hidden-stack flag.
+
+    On a queue-protected base ``argv``/``rest_argv`` become the enqueue that --run takes; the
+    direct merge commands move to ``direct_argv``/``direct_rest_argv``, labelled unused.
+    """
+    view: dict[str, Any] = {}
+    try:
+        base = pr_base(repo, pr)
+        rule = queue_rule(repo, base, pr)
+    except RuntimeError as exc:
+        return {"merge_queue": {"queued_base": None, "error": str(exc)}}
+    containers = selection.get("containers") or []
+    if containers and not _extras_offline():
+        try:
+            bases = {
+                int(o["number"]): str((o.get("base") or {}).get("ref") or "")
+                for o in open_pulls(repo)
+                if isinstance(o, dict) and isinstance(o.get("number"), int)
+            }
+            view["hidden_stack"] = all(bases.get(int(c)) == base for c in containers)
+        except (RuntimeError, ValueError) as exc:
+            view["hidden_stack"] = None
+            view["hidden_stack_error"] = str(exc)
+    if rule is None:
+        view["merge_queue"] = {"queued_base": False, "base": base}
+        return view
+    method = str(((rule.get("parameters") or {}).get("merge_method")) or "").upper()
+    effective = method.lower() if method else None
+    head = str((selection.get("authorization") or {}).get("head_sha") or "<head-sha>")
+    enqueue = [
+        "python3",
+        str(Path(__file__).resolve()),
+        "--repo",
+        repo,
+        "--queue",
+        f"{pr}@{head}",
+    ]
+    view["merge_queue"] = {
+        "queued_base": True,
+        "base": base,
+        "queue_method": method or None,
+        "effective_method": effective,
+    }
+    view["direct_argv"] = selection.get("argv")
+    view["direct_rest_argv"] = selection.get("rest_argv")
+    view["direct_note"] = "not used: base is queue-protected; --run hands the PR to the merge queue"
+    view["argv"] = enqueue
+    view["rest_argv"] = enqueue
+    view["effective_method"] = effective
+    if effective != selection.get("method"):
+        view["note"] = (
+            f"the queue merges with {method or 'an undeclared method (UNKNOWN)'}; the selected "
+            f"method '{selection.get('method')}' applies only to a direct merge"
+        )
+    return view
+
+
 def run_queue(
     repo: str,
     items: list[tuple[str, str]],
@@ -2733,33 +3070,115 @@ def run_queue(
     ahead: list[tuple[str, str]] = []
     stopped = False
 
-    def _admit_and_enqueue(pr: str, head: str) -> dict[str, Any]:
+    order = containment_order_refusal(repo, items)
+    if order is not None:
+        return [_pending(repo, pr, head, f"set not enqueued: {order}") for pr, head in items]
+    containers_outside(repo, items)
+    bases: dict[str, str] = {}
+
+    def _admit_and_enqueue(pr: str, head: str, *, check_prior: bool = True) -> dict[str, Any]:
         refusal = admit_for_queue(repo, pr, head)
         if refusal is None:
             try:
                 base = pr_base(repo, pr)
             except RuntimeError as exc:
                 return _pending(repo, pr, head, f"base unreadable ({exc}); not enqueued")
+            bases[pr] = base
             refusal = queue_tip_refusal(repo, pr, head, base, list(ahead))
-        return refusal or enqueue_one(repo, pr, head)
+        if refusal is not None:
+            return refusal
+        prior = prior_eject(repo, pr, head) if check_prior else None
+        if prior is not None:
+            _say(
+                f"NOTE #{pr} was removed from the queue at {prior.get('at') or '?'} by "
+                f"{prior.get('actor') or '?'}: {prior.get('eject_cause')}: "
+                f"{prior.get('eject_detail') or ''}".rstrip()
+            )
+            if prior.get("blocks") and requeue <= 0:
+                return _pending(
+                    repo,
+                    pr,
+                    head,
+                    "removed from the queue earlier at this head "
+                    f"({prior.get('eject_cause')}: {prior.get('eject_detail')}); remediate, "
+                    "or pass --requeue N to enqueue it unchanged",
+                    earlier_queue_removal=prior,
+                    previous_eject=prior,
+                )
+        outcome = enqueue_one(repo, pr, head)
+        if prior is not None:
+            outcome = {**outcome, "earlier_queue_removal": prior, "previous_eject": prior}
+        return outcome
+
+    def _report(outcome: dict[str, Any]) -> None:
+        status = str(outcome.get("status"))
+        pr_no = outcome.get("pr")
+        if status == "QUEUED":
+            head_txt = str(outcome.get("granted_head") or "")[:12]
+            _say(f"QUEUE {repo}#{pr_no}: QUEUED at {head_txt}")
+        elif status == "MERGED":
+            _say(f"QUEUE {repo}#{pr_no}: MERGED as {str(outcome.get('merge_commit_sha'))[:12]}")
+        else:
+            _say(f"QUEUE {repo}#{pr_no}: {status} — {outcome.get('reason') or ''}".rstrip(" —"))
 
     for pr, head in items:
         if stopped:
             results[pr] = _pending(repo, pr, head, "not enqueued: an earlier item is unbound")
+            _report(results[pr])
             continue
         outcome = _admit_and_enqueue(pr, head)
         results[pr] = outcome
+        _report(outcome)
         if outcome["status"] == "QUEUED":
             watching.append((pr, head))
             ahead.append((pr, head))
         elif outcome["status"] in ("UNBOUND_QUEUE_ENTRY", "DEQUEUE_UNSUPPORTED"):
             stopped = True
     requeues: dict[str, int] = {}
-    deadline = clock() + timeout
+    started = clock()
+    deadline = started + timeout
+    beat = _heartbeat_seconds()
+    next_beat = started + beat
+    groups: dict[str, Any] = {}
+
+    def _group(pr: str) -> dict[str, Any] | None:
+        base = bases.get(pr)
+        if not base:
+            return None
+        try:
+            return group_progress(repo, base, pr)
+        except RuntimeError as exc:
+            return {"group": None, "group_sha": None, "error": str(exc)}
+
     while watching:
+        heartbeat = clock() >= next_beat
+        if heartbeat:
+            next_beat = clock() + beat
         for pr, head in list(watching):
             outcome = watch_step(repo, pr, head)
             if outcome is None:
+                progress = _group(pr)
+                if progress is not None:
+                    name = progress.get("group")
+                    if name != groups.get(pr, "<unset>"):
+                        groups[pr] = name
+                        _say(
+                            f"WATCH {repo}#{pr}: "
+                            + (f"in merge group {name}" if name else "queued, no merge group yet")
+                        )
+                if heartbeat:
+                    elapsed = int((clock() - started) // 60)
+                    detail = "progress unreadable"
+                    if progress is not None and not progress.get("error"):
+                        detail = "no merge group yet"
+                        if progress.get("group_sha"):
+                            try:
+                                detail = f"group {progress['group']}: " + group_checks_summary(
+                                    repo, str(progress["group_sha"])
+                                )
+                            except RuntimeError:
+                                detail = f"group {progress['group']}: checks unreadable"
+                    _say(f"WATCH {elapsed}m {repo}#{pr} queued at {head[:12]}; {detail}")
                 continue
             watching.remove((pr, head))
             if (pr, head) in ahead:
@@ -2772,7 +3191,7 @@ def run_queue(
                 used = requeues.get(pr, 0)
                 if outcome.get("retryable") and used < requeue:
                     requeues[pr] = used + 1
-                    again = _admit_and_enqueue(pr, head)
+                    again = _admit_and_enqueue(pr, head, check_prior=False)
                     if again.get("status") == "QUEUED":
                         print(
                             f"REQUEUED {repo}#{pr} ({used + 1}/{requeue}): "
@@ -2785,7 +3204,12 @@ def run_queue(
                     outcome = {**again, "previous_eject": outcome}
             if requeues.get(pr):
                 outcome["requeued"] = requeues[pr]
+            if outcome.get("status") == "MERGED":
+                retargeted = retarget_children(repo, pr)
+                if retargeted:
+                    outcome["children_retargeted"] = retargeted
             results[pr] = outcome
+            _report(outcome)
         if not watching:
             break
         if clock() >= deadline:
@@ -2876,7 +3300,10 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=0,
         metavar="N",
-        help="with --queue: re-enqueue an entry ejected with no visible cause up to N times",
+        help=(
+            "with --queue: unblock a same-head conflict/check_failed removal, and "
+            "re-enqueue an entry ejected with no visible cause up to N times"
+        ),
     )
     parser.add_argument(
         "--long-lived-base",
@@ -3105,6 +3532,7 @@ def main(argv: list[str] | None = None) -> int:
     selection["rest_argv"] = merge_rest_argv(args.repo, args.pr, selection["method"], bound_sha)
 
     if args.json:
+        selection.update(json_queue_view(args.repo, str(args.pr), selection))
         print(json.dumps(selection, indent=2, sort_keys=True))
         return 0
     if args.run:
@@ -3134,6 +3562,14 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return MERGE_UNVERIFIED_EXIT
+        # MC-A544: the merge is read back, so the merged head is real. A
+        # declared repository whose merge commit is an untagged version bump
+        # gets its release dispatched; any outcome, a failure included, is only
+        # recorded here and never changes this MERGED result.
+        release_dispatch = merge_release_dispatch.after_merge(
+            args.repo, str(args.pr), observed.get("merge_commit_sha")
+        )
+        children_retargeted = retarget_children(args.repo, str(args.pr))
         print(
             json.dumps(
                 {
@@ -3145,11 +3581,13 @@ def main(argv: list[str] | None = None) -> int:
                     "merged_by": observed.get("merged_by"),
                     "method": selection["method"],
                     "authorization": selection["authorization"],
+                    "release_dispatch": release_dispatch,
                     **(
                         {"retargeted": selection["retargeted"]}
                         if selection.get("retargeted")
                         else {}
                     ),
+                    **({"children_retargeted": children_retargeted} if children_retargeted else {}),
                 },
                 indent=2,
                 sort_keys=True,

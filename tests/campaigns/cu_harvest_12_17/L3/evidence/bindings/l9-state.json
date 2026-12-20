@@ -1,0 +1,58 @@
+[
+  {
+    "id": "core",
+    "producer": "Quantum-L9/l9-ci-core",
+    "channel": "v2",
+    "class": "core-ref",
+    "state": "converged",
+    "current": "1ca132baa2ecf5ff5d4d0785957cd051099a5efa",
+    "target": "1ca132baa2ecf5ff5d4d0785957cd051099a5efa",
+    "tag": ".github/workflows/org-ci.yml@main",
+    "commit": "1ca132baa2ecf5ff5d4d0785957cd051099a5efa",
+    "environment": null,
+    "request_id": null,
+    "detail": ".github/workflows/l9-release.yml pins all 2 Core reference(s) at 1ca132baa2ec, the revision Core main 0005e7d2f361 qualified"
+  },
+  {
+    "id": "core-build-proof",
+    "producer": "Quantum-L9/l9-ci-core",
+    "channel": "v2",
+    "class": "core-ref",
+    "state": "converged",
+    "current": "1ca132baa2ecf5ff5d4d0785957cd051099a5efa",
+    "target": "1ca132baa2ecf5ff5d4d0785957cd051099a5efa",
+    "tag": ".github/workflows/org-ci.yml@main",
+    "commit": "1ca132baa2ecf5ff5d4d0785957cd051099a5efa",
+    "environment": null,
+    "request_id": null,
+    "detail": ".github/workflows/node-image-build-proof.yml pins all 1 Core reference(s) at 1ca132baa2ec, the revision Core main 0005e7d2f361 qualified"
+  },
+  {
+    "id": "semantic-compiler",
+    "producer": "Quantum-L9/l9-semantic-compiler-engine",
+    "channel": "v0",
+    "class": "contract",
+    "state": "blocked",
+    "current": null,
+    "target": null,
+    "tag": null,
+    "commit": null,
+    "environment": null,
+    "request_id": null,
+    "detail": "GET https://api.github.com/repos/Quantum-L9/l9-semantic-compiler-engine/releases/tags/v0.23.0 failed with HTTP 403"
+  },
+  {
+    "id": "gate-sdk",
+    "producer": "Quantum-L9/Gate_SDK",
+    "channel": "v1",
+    "class": "library",
+    "state": "blocked",
+    "current": null,
+    "target": null,
+    "tag": null,
+    "commit": null,
+    "environment": null,
+    "request_id": null,
+    "detail": "GET https://api.github.com/repos/Quantum-L9/Gate_SDK/releases/tags/v1.3.4 failed with HTTP 403"
+  }
+]

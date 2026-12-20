@@ -14,10 +14,10 @@ This is the operator / hook adapter (ADR-0030). It is not
 Fail-open on the hook path: stdout is always ``{"continue": true}``. A
 refused or unbound plane records SKIP/WARN; it does not block the prompt.
 
-Default OFF (operator decision MEM3, 2026-12-08: no automatic Memory
-retrieval runs until separately qualified and authorized). The prefetch runs
-only when ``L9_PLAN_MEMORY_PREFETCH=1`` is set explicitly; unset, empty or any
-other value is off. ``L9_MEMORY_ENABLED=0`` still disables it as well.
+Default ON (operator decision M-DIR-CG-26, 2026-12-11, CANONICAL_LAW MEMORY_ON_V1,
+superseding MEM3). The prefetch runs unless ``L9_PLAN_MEMORY_PREFETCH=0``;
+unset, empty or any other value is on.
+``L9_MEMORY_ENABLED=0`` still disables it as well.
 """
 
 from __future__ import annotations
@@ -43,19 +43,23 @@ FRESH_SECONDS = 900
 PLAN_MODES = frozenset({"plan", "planning"})
 
 # --- Bounded fail-open budget ------------------------------------------------
-# The Cursor slot for this hook is 20s (ops/hooks/hooks.json.template), but the
-# memory control plane gives EVERY child call its own 30s timeout
-# (ops/memory/control_plane_client.py). Sequential unbounded children could
+# The slot for this hook is 45s on both surfaces (Cursor ops/hooks/hooks.json.template,
+# Claude settings.template.json), sized for the hosted carrier: measured 2026-12-19 from
+# a cloud session against hosted Memory 3.4.10, hydrate (three hosted reads) took 13-19s,
+# search about 7s and conflicts about 2s, so the former 20s slot with a 6s per-call cap
+# always recorded DEGRADED there. A local carrier still answers in about 2s; the slot is
+# an upper bound, not a wait. The memory control plane also gives EVERY child call its
+# own 30s timeout (ops/memory/control_plane_client.py). Sequential unbounded children could
 # therefore burn the whole slot inside the first call and let Cursor kill the
 # adapter before it wrote a receipt or printed {"continue": true} — the
 # advertised fail-open path could not actually execute. One outer deadline now
 # governs every child: no call may outlive what remains of it, and
 # EMIT_RESERVE_SECONDS is what the hook keeps for itself to record DEGRADED,
 # write the receipt, and continue.
-HOOK_SLOT_SECONDS = 20.0
+HOOK_SLOT_SECONDS = 45.0
 EMIT_RESERVE_SECONDS = 4.0
 PREFETCH_DEADLINE_SECONDS = HOOK_SLOT_SECONDS - EMIT_RESERVE_SECONDS
-PER_CALL_CAP_SECONDS = 6.0
+PER_CALL_CAP_SECONDS = 25.0
 MIN_CALL_SECONDS = 1.0
 #: Shell convention for "killed on timeout"; never a memory-plane exit code.
 TIMEOUT_RETURNCODE = 124
@@ -85,8 +89,8 @@ _NO_ANSWER_STATES = frozenset({STATE_DEGRADED, STATE_ENVIRONMENT_FAULT})
 
 
 def _enabled() -> bool:
-    # Explicit opt-in only (MEM3): automatic retrieval is never a default.
-    if os.environ.get("L9_PLAN_MEMORY_PREFETCH", "").strip() != "1":
+    # Default on (MEMORY_ON_V1): only an explicit 0 turns automatic retrieval off.
+    if os.environ.get("L9_PLAN_MEMORY_PREFETCH", "").strip() == "0":
         return False
     memory = os.environ.get("L9_MEMORY_ENABLED") or os.environ.get("GRAPHITI_MEMORY_ENABLED")
     return (memory or "1").strip() != "0"

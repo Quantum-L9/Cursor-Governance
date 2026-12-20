@@ -1,5 +1,5 @@
 {
-  "generation_id": "d9e288f3dd820726b2e6a45b2315b7b28114800eb8d50066e85d6b1679243f37",
+  "generation_id": "1371a79e7def6c5842c3572305922d94e0e464f8793a84344e52e2ac9a0028d0",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1336,7 +1336,7 @@
       "path": "skills/l9-pr-audit",
       "reason": "deep revision-bound PR audit that emits evidence bundles and Fable handoffs; never mutates audited PRs; slash or explicit invoke only; disable-model-invocation",
       "skill_md": "skills/l9-pr-audit/SKILL.md",
-      "skill_sha256": "22447ce73062499804175d70a2e1fbb16153204f82fa540dade186045b5a39f0",
+      "skill_sha256": "195978b3f62ed5dcdda402f97de39b51e1bb39c22b98c1c1a6328656725411a4",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1368,14 +1368,14 @@
     },
     {
       "composition_role": "general",
-      "description": "diagnose or converge github prs \u2014 bind same-head /l9-pr-audit findings first, publish remediations as stacked PRs via make pr, launch capped concurrent remediations when claims do not overlap, poll, then merge each ready PR stack-safe under human authorization bound to its exact head (a typed /l9-pr-remediation is that authorization for the repo's open PRs), else MERGE_PENDING. use when /l9-pr-remediation, fix, babysit, or merge failing prs.",
+      "description": "diagnose or converge github prs \u2014 catch behind branches up first, fix every defect in place on its PR via make pr without waiting for ci, reply to and resolve every thread as the only github output, then merge each ready PR stack-safe under human authorization bound to its exact head (a typed /l9-pr-remediation is that authorization), else MERGE_PENDING; or stop at merge-ready with no merge. use when /l9-pr-remediation, fix, babysit, or merge failing prs.",
       "disable_model_invocation": true,
       "invocation": "explicit_only",
       "name": "l9-pr-remediation",
       "path": "skills/l9-pr-remediation",
       "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
-      "skill_sha256": "4fa9d846331a7b7d193ff325403643d920cd1611a76a63f4a2d0063e1f663897",
+      "skill_sha256": "73b31a1e40bd15378c4c5c4205ae816a32c1ad9400c14153638c7f70f83e1f26",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1616,5 +1616,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "feef95e92c96a867709640cb0dfc193b5b21ef579a90c433f4366a3a6946976c",
-  "source_skill_corpus_sha256": "eea9e701409b5739d2e8051ee753a03db2459aab1d12eea33fd0f6276f38bfbe"
+  "source_skill_corpus_sha256": "a64dbb6aaf3451ac2540053b3eb36f92cb28fc1eae3bc23b2951ef711715d8e7"
 }

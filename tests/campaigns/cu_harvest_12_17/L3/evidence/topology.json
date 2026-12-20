@@ -1,0 +1,19 @@
+{
+  "schema": "cu-harvest-12-17/L3-topology-impact/v1",
+  "question": "does an existing compiled Topology bundle exist to run `l9-topology impact --input-bundle <b> --entity <cap> --direction downstream`?",
+  "tool": {
+    "name": "l9-topology",
+    "release": "Quantum-L9/l9-constellation-topology v4.4.0",
+    "asset": "l9_constellation_topology-4.4.0-py3-none-any.whl",
+    "sha256_check": "SHA256SUMS from the same release: OK for the wheel and the sdist",
+    "source_bound": false
+  },
+  "findings": [
+    "`impact --input-bundle` requires a packet of packet_type l9.topology; a Repository Model Packet (l9.repository-model) is refused with a pydantic literal_error (run against tests/fixtures/repository_model_packets/l9-gate-sdk).",
+    "Release assets of l9-constellation-topology v2.0.0..v4.4.0 carry only l9-release.json, a wheel, an sdist and SHA256SUMS (evidence/releases/l9-constellation-topology.json): no topology bundle.",
+    "Actions artifacts of l9-constellation-topology, pages 1-5 at per_page=100 (469 total at 2026-12-17T00:47Z): none produced on branch main; the l9-constellation-topology-validation-* artifacts are all from unmerged agent branches.",
+    "compile.yml (the workflow that would publish a constellation bundle) has no run on main in the window (evidence/consumption.json: meta-classifier DECLARED_ONLY, compile/publish).",
+    "tests/fixtures/topology_packets are test fixtures, not a constellation compilation, and are not used as evidence."
+  ],
+  "result": "UNKNOWN for every capability: no existing l9.topology bundle; compiling one is a lane non-goal"
+}

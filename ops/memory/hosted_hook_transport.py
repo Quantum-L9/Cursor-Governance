@@ -142,6 +142,9 @@ HYDRATE_FIELDS = frozenset(
         "idempotency_key",
         "sections",
         "deadline_ms",
+        # Memory ADR-111 read selectors (3.4.10, mcp_tools._repository_read_properties).
+        "repository",
+        "prefer_repository",
     }
 )
 SEARCH_FIELDS = frozenset(
@@ -160,11 +163,16 @@ SEARCH_FIELDS = frozenset(
         "recorded_after",
         "idempotency_key",
         "as_of",
+        # Memory ADR-111 read selectors (3.4.10, mcp_tools._repository_read_properties).
+        "repository",
+        "prefer_repository",
     }
 )
 READ_FIELDS: Mapping[str, tuple[frozenset[str], tuple[str, ...]]] = {
-    "hydrate": (HYDRATE_FIELDS, ("task", "namespaces")),
-    "search": (SEARCH_FIELDS, ("query", "namespaces")),
+    # From 3.4.10 ``namespaces`` is optional (Memory ADR-111): a read naming none
+    # covers the organization namespace and the caller's read grants.
+    "hydrate": (HYDRATE_FIELDS, ("task",)),
+    "search": (SEARCH_FIELDS, ("query",)),
 }
 #: ``memory.ingest`` input properties (the shared ``MemoryWriteRequest`` shape
 #: of the bound ``l9_graphite_memory`` release, ``mcp_tools._write_properties``)
@@ -402,6 +410,33 @@ def _tool_payload(result: Mapping[str, Any]) -> dict[str, Any]:
             if isinstance(decoded, dict):
                 return decoded
     raise HostedUnavailable("tools/call result carries no readable receipt")
+
+
+def refusal_reason(payload: Mapping[str, Any], status: str) -> str:
+    """Why the hosted service refused a record, in its own words (MC-A488).
+
+    A refused receipt names its cause in ``reason`` or ``error`` when it has
+    one. A close refused by namespace authorization has neither: memory's
+    ``CloseReceipt`` carries no ``reason`` field, and the denial ("namespace
+    did not match any write grant (…)") sits only in ``authorization.reasons``
+    (l9-graphite-memory 3.4.10 ``authz/policy.py``, ``contracts/receipts.py``).
+    A candidate's ``reason`` is the generic "write rejected". So the
+    authorization reasons are appended whenever the receipt carries them;
+    without either, the status itself is the only evidence and says so.
+    """
+
+    stated = payload.get("reason") or payload.get("error")
+    authorization = payload.get("authorization")
+    reasons = authorization.get("reasons") if isinstance(authorization, Mapping) else None
+    denials = (
+        [str(item) for item in reasons if str(item).strip()]
+        if isinstance(reasons, (list, tuple))
+        else []
+    )
+    parts = [str(stated)] if stated else []
+    if denials:
+        parts.append("authorization: " + "; ".join(denials))
+    return " — ".join(parts) or f"receipt status {status} (the service gave no reason)"
 
 
 def _tool_error_text(result: Mapping[str, Any]) -> str:
@@ -750,12 +785,11 @@ class HostedHookTransport:
             )
         status = str(payload.get("status") or "").strip().lower()
         if status in REFUSED_STATUSES:
-            reason = payload.get("reason") or payload.get("error") or f"receipt status {status}"
             return HostedResult(
                 VERDICT_REFUSED,
                 tool,
                 payload=payload,
-                reason=_clip(f"{status}: {reason}"),
+                reason=_clip(f"{status}: {refusal_reason(payload, status)}"),
                 latency_ms=self._ms(started),
             )
         from ops.memory import relay  # noqa: PLC0415

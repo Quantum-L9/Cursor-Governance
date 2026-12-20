@@ -21,6 +21,7 @@ TOOL_MODULES = (
     "validate_artifact",
     "commands",
     "diff",
+    "command_center",
 )
 
 _ADAPTER_DIR = Path(__file__).resolve().parent.parent
@@ -32,8 +33,12 @@ def build_registry(context: RuntimeContext) -> dict[str, ToolSpec]:
     registry: dict[str, ToolSpec] = {}
     for name in TOOL_MODULES:
         module = importlib.import_module(f"{__name__}.{name}")
-        spec: ToolSpec = module.build_spec()
-        registry[spec.name] = spec
+        # A module declares one tool (``build_spec``) or several (``build_specs``).
+        specs: tuple[ToolSpec, ...] = (
+            module.build_specs() if hasattr(module, "build_specs") else (module.build_spec(),)
+        )
+        for spec in specs:
+            registry[spec.name] = spec
     from session import session_start  # noqa: PLC0415 — sibling package, lazy by design
 
     session_spec = session_start.build_spec()

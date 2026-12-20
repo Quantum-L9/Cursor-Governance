@@ -41,6 +41,13 @@ HUMAN decision (--human-decision) or a required check it cannot fix without
 editing CI (--unfixable-check), both of which are evidence the caller already
 holds. Everything else resolves to work (`fix`), waiting (`wait`), or merge.
 
+Unresolved review threads are read over REST `ccr/review_threads` on a surface
+that refuses GraphQL, and over GraphQL elsewhere, each with the other transport
+as its fallback. A count neither can give is unknown telemetry (`wait`), never
+zero. `--prs a,b,c` answers a batch: one line and one receipt per PR, with the
+base-branch facts (rules, classic protection, required-workflow names) fetched
+once per base.
+
 This helper is read-only advice. It never merges. `stack_safe_merge.py --run`
 remains the only sanctioned merge executor, and it alone chooses the method.
 
@@ -53,6 +60,8 @@ import argparse
 import json
 import os
 import sys
+import threading
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +80,8 @@ FIX = "fix"
 WAIT = "wait"
 LEFTOVER = "leftover"
 BOARD_VALUES = (MERGE, FIX, WAIT, LEFTOVER)
+#: The one owner of a branch that is behind its base (l9-pr-remediation 6.2.0).
+CATCH_UP_OWNER = "skills/l9-pr-remediation/scripts/catch_up.py"
 
 # A required check in one of these states is failing, not pending.
 FAILING_STATES = frozenset(
@@ -89,8 +100,10 @@ PENDING_STATES = frozenset({"PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "EXPE
 
 PR_VIEW_FIELDS = (
     "number,headRefName,baseRefName,mergeable,mergeStateStatus,reviewDecision,"
-    "statusCheckRollup,headRefOid,isDraft"
+    "statusCheckRollup,headRefOid,isDraft,state,merged"
 )
+RECEIPT_TTL_SECONDS = 60
+RECEIPT_SOURCE = "live_pr_board"
 
 # A state outside this set is never a merge. CLEAN is green; UNSTABLE is green
 # required checks with a red optional one; HAS_HOOKS is CLEAN with hooks.
@@ -100,14 +113,19 @@ MERGE_READY_STATES = frozenset({"CLEAN", "UNSTABLE", "HAS_HOOKS"})
 # naming it there fails the whole call, which is how every live verdict came
 # back as "telemetry unavailable" the first time this ran.
 THREADS_QUERY = """
-query($owner:String!, $name:String!, $pr:Int!) {
+query($owner:String!, $name:String!, $pr:Int!, $cursor:String) {
   repository(owner:$owner, name:$name) {
     pullRequest(number:$pr) {
-      reviewThreads(first:100) { nodes { isResolved } }
+      reviewThreads(first:100, after:$cursor) {
+        nodes { isResolved }
+        pageInfo { hasNextPage endCursor }
+      }
     }
   }
 }
 """
+#: Page size of both review-thread transports.
+THREADS_PAGE_SIZE = 100
 
 
 class BoardError(RuntimeError):
@@ -402,6 +420,8 @@ def _pr_view_rest(repo: str, pr: str) -> dict[str, Any]:
         "mergeStateStatus": str(payload.get("mergeable_state") or "").upper(),
         "reviewDecision": _rest_review_decision(repo, pr),
         "statusCheckRollup": _rest_rollup(repo, sha),
+        "state": str(payload.get("state") or "").upper(),
+        "merged": bool(payload.get("merged")),
     }
 
 
@@ -815,41 +835,179 @@ def _unresolved_threads(view: dict[str, Any]) -> int:
     return sum(1 for node in nodes if isinstance(node, dict) and node.get("isResolved") is False)
 
 
-def fetch_review_threads(repo: str, pr: str) -> dict[str, Any] | None:
-    """Unresolved-thread nodes over GraphQL, or None when unavailable.
+def _rest_only() -> bool:
+    """The skill's one definition of a REST-only surface (no duplicate copy here)."""
+    scripts = _ROOT / "skills" / "l9-pr-remediation" / "scripts"
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    import importlib  # noqa: PLC0415
 
-    "A conversation must be resolved" is a real merge blocker (this repo's own
-    ruleset sets required_review_thread_resolution), so the board needs it. A
-    failure here is not fatal: mergeStateStatus still refuses to be CLEAN, and
-    the ladder never reads a non-ready state as a merge.
+    # Resolved from the skill's scripts directory at runtime, not from site-packages.
+    protocol = importlib.import_module("protocol")
+    return bool(protocol.rest_only())
+
+
+def _rest_review_threads(repo: str, pr: str) -> dict[str, Any]:
+    """Every review thread from REST ``ccr/review_threads``, in the GraphQL node shape.
+
+    ``{"resolved": false}`` becomes ``{"isResolved": False}``, the shape
+    ``_unresolved_threads`` counts. Only an explicit ``resolved: true`` reads as
+    resolved. Paged at 100; a server that ignores ``page`` and repeats a full
+    page ends the listing instead of looping. Raises RuntimeError when a page
+    is unreadable or malformed: a partial listing is undecidable.
+    """
+    nodes: list[dict[str, Any]] = []
+    previous: list[Any] | None = None
+    page = 1
+    while True:
+        path = f"repos/{repo}/pulls/{int(pr)}/ccr/review_threads?per_page={THREADS_PAGE_SIZE}"
+        if page > 1:
+            path += f"&page={page}"
+        batch = _gh_json(["api", path])
+        if not isinstance(batch, list):
+            raise RuntimeError(
+                f"ccr/review_threads returned {type(batch).__name__} (page {page}), expected a list"
+            )
+        if page > 1 and batch and batch == previous:
+            return {"nodes": nodes}
+        for thread in batch:
+            if not isinstance(thread, dict):
+                raise RuntimeError(f"ccr/review_threads entry is not an object (page {page})")
+            nodes.append({"isResolved": thread.get("resolved") is True})
+        if len(batch) < THREADS_PAGE_SIZE:
+            return {"nodes": nodes}
+        previous = batch
+        page += 1
+
+
+def _graphql_review_threads(repo: str, pr: str) -> dict[str, Any]:
+    """Every review thread over GraphQL, following ``pageInfo`` past 100.
+
+    Raises RuntimeError when a page is unreadable or malformed. A page without
+    ``pageInfo`` is the last one.
     """
     owner, _, name = repo.partition("/")
     if not owner or not name:
-        return None
-    try:
-        payload = _gh_json(
-            [
-                "api",
-                "graphql",
-                "-f",
-                f"query={THREADS_QUERY}",
-                "-F",
-                f"owner={owner}",
-                "-F",
-                f"name={name}",
-                "-F",
-                f"pr={int(pr)}",
-            ]
-        )
-    except (RuntimeError, ValueError):
-        return None
-    pull = (((payload or {}).get("data") or {}).get("repository") or {}).get("pullRequest") or {}
-    threads = pull.get("reviewThreads")
-    return threads if isinstance(threads, dict) else None
+        raise RuntimeError(f"repository {repo!r} is not owner/name")
+    nodes: list[Any] = []
+    cursor = ""
+    while True:
+        args = [
+            "api",
+            "graphql",
+            "-f",
+            f"query={THREADS_QUERY}",
+            "-F",
+            f"owner={owner}",
+            "-F",
+            f"name={name}",
+            "-F",
+            f"pr={int(pr)}",
+        ]
+        if cursor:
+            args += ["-f", f"cursor={cursor}"]
+        payload = _gh_json(args)
+        data = payload.get("data") if isinstance(payload, dict) else None
+        pull = ((data or {}).get("repository") or {}).get("pullRequest") or {}
+        threads = pull.get("reviewThreads")
+        batch = threads.get("nodes") if isinstance(threads, dict) else None
+        if not isinstance(batch, list):
+            raise RuntimeError("GraphQL reviewThreads answer carried no nodes list")
+        nodes.extend(batch)
+        info = threads.get("pageInfo") or {}
+        if not info.get("hasNextPage"):
+            return {"nodes": nodes}
+        cursor = str(info.get("endCursor") or "")
+        if not cursor:
+            raise RuntimeError("reviewThreads page has no cursor")
 
 
-def collect(repo: str, pr: str) -> dict[str, Any]:
-    """Gather every input the verdict needs. Raises BoardError when unknown."""
+def fetch_review_threads(repo: str, pr: str) -> dict[str, Any]:
+    """Every review-thread node (``{"nodes": [{"isResolved": ...}]}``), or BoardError.
+
+    "A conversation must be resolved" is a real merge blocker (this repo's own
+    ruleset sets required_review_thread_resolution), so the board needs it. A
+    REST-only surface (``protocol.rest_only()``) reads REST ``ccr/review_threads``
+    first and GraphQL as the fallback; any other surface reads GraphQL first and
+    REST as the fallback. When both transports fail the count is unknown, and
+    unknown is never zero: a REST-only surface used to count 0 unresolved
+    threads and say ``merge`` while threads were open. BoardError makes
+    ``board_for`` answer ``wait`` ("telemetry unavailable") instead.
+    """
+    readers = (
+        ("REST", _rest_review_threads),
+        ("GraphQL", _graphql_review_threads),
+    )
+    if not _rest_only():
+        readers = readers[::-1]
+    failures: list[str] = []
+    for label, reader in readers:
+        try:
+            return reader(repo, pr)
+        except (RuntimeError, ValueError) as exc:
+            failures.append(f"{label}: {exc}")
+    raise BoardError("review threads unreadable (" + "; ".join(failures) + ")")
+
+
+class BaseFactsCache:
+    """Base-branch facts fetched once per ``(repo, base)`` and reused across PRs.
+
+    A batch of PRs on one base asks GitHub the same three questions per PR: the
+    branch rules, classic protection, and the display names of the required
+    workflows. None of them depends on the PR. One cache per batch (``--prs``,
+    ``pr_fleet.plan``) answers each once. Failures are never cached: a probe
+    that raised is retried by the next PR. A workflow name that could not be
+    resolved is not cached either, because the next PR's own runs may name it.
+    Safe to share across the threads of one batch.
+    """
+
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self._locks: dict[tuple[str, str, str], threading.Lock] = {}
+        self._rules: dict[tuple[str, str], list[Any]] = {}
+        self._protection: dict[tuple[str, str], tuple[list[str], bool]] = {}
+        self._workflow_names: dict[tuple[str, str], dict[str, str]] = {}
+
+    def _lock(self, kind: str, repo: str, base: str) -> threading.Lock:
+        with self._guard:
+            return self._locks.setdefault((kind, repo, base), threading.Lock())
+
+    def branch_rules(self, repo: str, base: str) -> list[Any]:
+        """``_branch_rules(repo, base)``, fetched once."""
+        with self._lock("rules", repo, base):
+            if (repo, base) not in self._rules:
+                self._rules[(repo, base)] = _branch_rules(repo, base)
+            return self._rules[(repo, base)]
+
+    def protection_required(self, repo: str, base: str) -> tuple[list[str], bool]:
+        """``protection_required(repo, base)``, fetched once."""
+        with self._lock("protection", repo, base):
+            if (repo, base) not in self._protection:
+                self._protection[(repo, base)] = protection_required(repo, base)
+            contexts, strict = self._protection[(repo, base)]
+            return list(contexts), strict
+
+    def workflow_names(
+        self, repo: str, base: str, workflows: list[dict[str, str]], sha: str = ""
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        """``resolve_workflow_names`` with every resolved name reused for the base."""
+        with self._lock("workflows", repo, base):
+            known = self._workflow_names.setdefault((repo, base), {})
+            missing = [w for w in workflows if (w.get("path") or "") not in known]
+            unresolved: dict[str, str] = {}
+            if missing:
+                names, unresolved = resolve_workflow_names(repo, missing, sha)
+                known.update(names)
+            paths = [w.get("path") or "" for w in workflows]
+            return {path: known[path] for path in paths if path in known}, unresolved
+
+
+def collect(repo: str, pr: str, cache: BaseFactsCache | None = None) -> dict[str, Any]:
+    """Gather every input the verdict needs. Raises BoardError when unknown.
+
+    ``cache`` carries the base-branch facts across the PRs of one batch; without
+    one, this PR fetches its own.
+    """
     injected = _probe_entry(repo, pr)
     if injected is not None:
         view = injected.get("pr") or {}
@@ -879,12 +1037,11 @@ def collect(repo: str, pr: str) -> dict[str, Any]:
     base = str(view.get("baseRefName") or "")
     if not base:
         raise BoardError("gh pr view reported no base branch")
-    threads = fetch_review_threads(repo, pr)
-    if threads is not None:
-        view["reviewThreads"] = threads
-    rules = _branch_rules(repo, base)
+    view["reviewThreads"] = fetch_review_threads(repo, pr)
+    facts = cache if cache is not None else BaseFactsCache()
+    rules = facts.branch_rules(repo, base)
     ruleset_contexts, ruleset_strict = _ruleset_contexts(rules)
-    protection_contexts, protection_strict = protection_required(repo, base)
+    protection_contexts, protection_strict = facts.protection_required(repo, base)
     contexts = list(dict.fromkeys([*ruleset_contexts, *protection_contexts]))
     strict = ruleset_strict or protection_strict
     apps = _required_app_ids(rules)
@@ -893,8 +1050,8 @@ def collect(repo: str, pr: str) -> dict[str, Any]:
     generated: list[str] = []
     if str(view.get("mergeable") or "").upper() == "CONFLICTING":
         conflicts, generated = conflict_facts(f"origin/{base}", str(view.get("headRefOid") or ""))
-    workflow_names, unresolved_names = resolve_workflow_names(
-        repo, workflow_rules, str(view.get("headRefOid") or "")
+    workflow_names, unresolved_names = facts.workflow_names(
+        repo, base, workflow_rules, str(view.get("headRefOid") or "")
     )
     return {
         "view": view,
@@ -1048,7 +1205,14 @@ def decide(
     queue_behind = merge_state == "BEHIND" and bool(merge_queue)
 
     if merge_state == "BEHIND" and not queue_behind:
+        # The catch-up has one owner (l9-pr-remediation 6.2.0): catch_up.py merges the
+        # base into the head through GitHub's update-branch, parent before child. It
+        # never merges the PR; a squash-orphaned child keeps the rebase --onto rule.
+        # The owner travels in the machine fields only: the reason text is pinned
+        # byte-for-byte by test_pr_board_queue.test_non_queue_board_is_byte_identical.
         verdict["board"] = FIX
+        verdict["catch_up"] = True
+        verdict["owner"] = CATCH_UP_OWNER
         verdict["reason"] = (
             "strict required-status-checks policy: head is behind the base; catch up "
             "(merge from base for a sibling, rebase --onto after a parent squash)"
@@ -1232,12 +1396,17 @@ def board_for(
     *,
     human_decision: str = "",
     unfixable_checks: tuple[str, ...] = (),
+    cache: BaseFactsCache | None = None,
 ) -> dict[str, Any]:
-    """Full verdict for one PR. Unknown telemetry degrades to WAIT."""
+    """Full verdict for one PR. Unknown telemetry degrades to WAIT.
+
+    Pass one ``BaseFactsCache`` to every call of a batch so the base-branch
+    facts are fetched once per base.
+    """
     try:
-        facts = collect(repo, pr)
+        facts = collect(repo, pr, cache)
     except BoardError as exc:
-        return {
+        verdict = {
             "repo": repo,
             "pr": int(pr) if str(pr).isdigit() else pr,
             "board": WAIT,
@@ -1247,12 +1416,37 @@ def board_for(
             "pending_required": [],
             "conflicted_paths": [],
         }
+        stamp_receipt(verdict)
+        return verdict
     verdict = decide(facts, human_decision=human_decision, unfixable_checks=unfixable_checks)
     verdict["repo"] = repo
     verdict["pr"] = int(pr) if str(pr).isdigit() else pr
     verdict["head"] = str(facts["view"].get("headRefName") or "")
     verdict["base"] = str(facts["view"].get("baseRefName") or "")
+    stamp_receipt(verdict, facts)
     return verdict
+
+
+def boards_for(
+    repo: str,
+    prs: list[str],
+    *,
+    human_decision: str = "",
+    unfixable_checks: tuple[str, ...] = (),
+    cache: BaseFactsCache | None = None,
+) -> list[dict[str, Any]]:
+    """One verdict per PR, in order, sharing one base-facts cache across the batch."""
+    shared = cache if cache is not None else BaseFactsCache()
+    return [
+        board_for(
+            repo,
+            pr,
+            human_decision=human_decision,
+            unfixable_checks=unfixable_checks,
+            cache=shared,
+        )
+        for pr in prs
+    ]
 
 
 # --- First-pass yield (PREPUB-PARITY, 2026-12-12) -----------------------------
@@ -1495,10 +1689,89 @@ def first_pass_yield(repo: str, prs: list[str], workspace: Path | None = None) -
     return report
 
 
+def stamp_receipt(verdict: dict[str, Any], facts: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Mark a board verdict as a live observation with head and time."""
+    view = (facts or {}).get("view") if isinstance(facts, dict) else None
+    if isinstance(view, dict):
+        sha = str(view.get("headRefOid") or "").strip()
+        if sha:
+            verdict["head_sha"] = sha
+        state = str(view.get("state") or "").strip()
+        if state:
+            verdict["pr_state"] = state.upper()
+        if "merged" in view:
+            verdict["merged"] = bool(view.get("merged"))
+    verdict["observed_at"] = datetime.now(UTC).isoformat()
+    verdict["source"] = RECEIPT_SOURCE
+    return verdict
+
+
+def receipt_is_current(
+    receipt: dict[str, Any],
+    live_head_sha: str,
+    *,
+    now: datetime | None = None,
+    ttl_seconds: int = RECEIPT_TTL_SECONDS,
+) -> bool:
+    """A receipt is live GitHub only when source, head SHA, and TTL all match."""
+    if str(receipt.get("source") or "") != RECEIPT_SOURCE:
+        return False
+    if str(receipt.get("head_sha") or "") != str(live_head_sha or ""):
+        return False
+    raw = str(receipt.get("observed_at") or "").strip()
+    if not raw:
+        return False
+    try:
+        observed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if observed.tzinfo is None:
+        observed = observed.replace(tzinfo=UTC)
+    current = now or datetime.now(UTC)
+    return (current - observed).total_seconds() <= ttl_seconds
+
+
+def receipt_path(pr: str | int, root: Path | None = None) -> Path:
+    """Where a live board snapshot for one PR is persisted."""
+    base = root or Path.cwd()
+    return base / ".l9" / "pr" / f"board-{pr}.json"
+
+
+def load_receipt(
+    pr: str | int,
+    live_head_sha: str,
+    *,
+    root: Path | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Read a board receipt only when it is still live GitHub.
+
+    A missing file, a mismatched ``head_sha``, a non-live source, or an age
+    past ``RECEIPT_TTL_SECONDS`` is ``wait`` / Unknown. Callers must re-probe
+    with ``board_for``; a stale ``pending_required`` is not a current wait.
+    """
+    path = receipt_path(pr, root)
+    stale = {
+        "pr": int(pr) if str(pr).isdigit() else pr,
+        "board": WAIT,
+        "reason": "stale or missing board receipt; re-probe live GitHub",
+        "receipt": str(path),
+        "head_sha": str(live_head_sha or ""),
+    }
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return stale
+    if not isinstance(payload, dict) or not receipt_is_current(payload, live_head_sha, now=now):
+        return stale
+    return payload
+
+
 def write_receipt(verdict: dict[str, Any], root: Path | None = None) -> Path:
     """Persist the verdict so a status quotes machine output, not prose."""
-    base = root or Path.cwd()
-    path = base / ".l9" / "pr" / f"board-{verdict['pr']}.json"
+    if str(verdict.get("source") or "") != RECEIPT_SOURCE or not verdict.get("observed_at"):
+        stamp_receipt(verdict)
+    path = receipt_path(verdict["pr"], root)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(verdict, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
@@ -1507,7 +1780,10 @@ def write_receipt(verdict: dict[str, Any], root: Path | None = None) -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="owner/name")
-    parser.add_argument("--pr", help="pull request number (required unless --first-pass-yield)")
+    parser.add_argument(
+        "--pr",
+        help="pull request number (one of --pr / --prs is required unless --first-pass-yield)",
+    )
     parser.add_argument(
         "--first-pass-yield",
         action="store_true",
@@ -1518,7 +1794,13 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
-        "--prs", default="", help="comma-separated PR numbers for --first-pass-yield"
+        "--prs",
+        default="",
+        help=(
+            "comma-separated PR numbers: a batch of board verdicts (one line and one "
+            "receipt per PR, base-branch facts fetched once per base; not with --pr), "
+            "or the PRs for --first-pass-yield"
+        ),
     )
     parser.add_argument(
         "--recent",
@@ -1565,7 +1847,10 @@ def main(argv: list[str] | None = None) -> int:
         "--no-receipt", action="store_true", help="do not write .l9/pr/board-<pr>.json"
     )
     args = parser.parse_args(argv)
+    batch = list(dict.fromkeys(p.strip() for p in args.prs.split(",") if p.strip()))
 
+    if args.pr and batch:
+        parser.error("--pr and --prs are mutually exclusive")
     if args.repair_guard:
         if not args.pr or not args.head:
             parser.error("--repair-guard needs --pr and --head")
@@ -1582,8 +1867,26 @@ def main(argv: list[str] | None = None) -> int:
         report = first_pass_yield(args.repo, list(dict.fromkeys(prs)), args.workspace)
         print(json.dumps(report, indent=2, sort_keys=True))
         return 0
+    if batch:
+        malformed = [p for p in batch if not p.isdigit()]
+        if malformed:
+            parser.error("--prs takes comma-separated PR numbers; got " + ", ".join(malformed))
+        verdicts = boards_for(
+            args.repo,
+            batch,
+            human_decision=args.human_decision,
+            unfixable_checks=tuple(args.unfixable_check),
+        )
+        for verdict in verdicts:
+            if not args.no_receipt:
+                verdict["receipt"] = str(write_receipt(verdict))
+            if args.json:
+                print(json.dumps(verdict, sort_keys=True))
+            else:
+                print(f"board={verdict['board']} pr={verdict['pr']} reason={verdict['reason']}")
+        return 0
     if not args.pr:
-        parser.error("--pr is required")
+        parser.error("--pr or --prs is required")
 
     verdict = board_for(
         args.repo,

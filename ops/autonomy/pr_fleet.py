@@ -84,9 +84,19 @@ FORBIDDEN_PATHS = (
     "*.key",
 )
 
+#: The in-place grant (``assign --in-place``, CANONICAL_LAW §6.2.24, ADR-0060): a
+#: remediation fixes the defect on the PR that carries it, workflows and actions
+#: included (in l9-ci-core they are the product). Only the secret plane and review
+#: ownership stay forbidden; what may land in place is decided at publish by
+#: first_publication_gate.open_pr_update_decision, which refuses a file another
+#: open PR would conflict on.
+IN_PLACE_FORBIDDEN_PATHS = tuple(
+    path for path in FORBIDDEN_PATHS if path not in {".github/workflows/*", ".github/actions/*"}
+)
+
 ROLE_RECON = "recon"
 ROLE_REMEDIATE = "pr_remediation"
-ROLE_WATCH = "recon"  # a watcher observes and never mutates: the read-only role
+ROLE_WATCH = "watch"  # live GitHub observation; not recon, never merges
 KINDS = {
     "recon": ROLE_RECON,
     "remediate": ROLE_REMEDIATE,
@@ -155,6 +165,8 @@ def _normalize_pr(item: dict[str, Any]) -> dict[str, Any]:
         "baseRefOid": str(base.get("sha") or item.get("baseRefOid") or item.get("base_sha") or ""),
         "isDraft": bool(item.get("draft", item.get("isDraft", False))),
         "files": [str(f) for f in item.get("files") or []],
+        # Open PRs whose head this PR's head contains (``_annotate_containment``).
+        "contains": sorted({int(n) for n in item.get("contains") or []}),
     }
 
 
@@ -175,6 +187,7 @@ def inventory(repo: str) -> list[dict[str, Any]]:
             files = list(pool.map(lambda pr: _fetch_files(repo, pr["number"]), prs))
         for pr, listing in zip(prs, files, strict=True):
             pr["files"] = listing
+        _annotate_containment(repo, prs)
     for pr in prs:
         if not pr["headRefOid"] or not pr["headRefName"] or not pr["createdAt"]:
             raise FleetError(f"PR #{pr['number']} is missing head SHA, head ref, or createdAt")
@@ -199,14 +212,90 @@ def fingerprint(prs: list[dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def stack_edges(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """child -> parent where the child's base is another open PR's head."""
+def _compare_status(repo: str, base_sha: str, head_sha: str) -> str:
+    """GitHub's compare status of ``base_sha...head_sha`` (``ahead`` means head
+    contains base). Raises FleetError when unreadable: topology is never guessed."""
+    try:
+        body = _gh_json(["api", f"repos/{repo}/compare/{base_sha}...{head_sha}"])
+    except RuntimeError as exc:
+        raise FleetError(f"gh api compare {base_sha[:12]}...{head_sha[:12]} failed: {exc}") from exc
+    status = body.get("status") if isinstance(body, dict) else None
+    if status not in {"ahead", "behind", "identical", "diverged"}:
+        raise FleetError(f"compare {base_sha[:12]}...{head_sha[:12]} returned no status")
+    return str(status)
+
+
+def _annotate_containment(repo: str, prs: list[dict[str, Any]]) -> None:
+    """Record, per PR, the open PRs whose head its own head contains.
+
+    A PR based on main can still carry another open PR's commits (a stacked repair
+    merged in, or a branch cut from another PR's branch). Its base names no parent,
+    so without this the planner sees no stack, and a fix to the parent is never
+    carried up. Only pairs that share a file and a base branch are compared (one
+    REST compare each); a pair already linked by base is skipped."""
     by_head = {pr["headRefName"]: pr["number"] for pr in prs}
+    by_number = {pr["number"]: pr for pr in prs}
+    pairs: list[tuple[int, int]] = []
+    for row in overlap_matrix(prs):
+        left, right = (by_number[n] for n in row["prs"])
+        if left["baseRefName"] != right["baseRefName"]:
+            continue
+        if (
+            by_head.get(right["baseRefName"]) == left["number"]
+            or by_head.get(left["baseRefName"]) == right["number"]
+        ):
+            continue
+        pairs.append((left["number"], right["number"]))
+    if not pairs:
+        return
+
+    def judge(pair: tuple[int, int]) -> tuple[int, int, str]:
+        a, b = pair
+        return a, b, _compare_status(repo, by_number[a]["headRefOid"], by_number[b]["headRefOid"])
+
+    with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
+        verdicts = list(pool.map(judge, pairs))
+    contains: dict[int, set[int]] = {pr["number"]: set(pr.get("contains") or []) for pr in prs}
+    for a, b, status in verdicts:
+        if status == "ahead":
+            contains[b].add(a)
+        elif status == "behind":
+            contains[a].add(b)
+    for pr in prs:
+        pr["contains"] = sorted(contains[pr["number"]])
+
+
+def _nearest_contained(number: int, contained: dict[int, set[int]]) -> int | None:
+    """The contained PR every other contained PR of ``number`` is below; None when
+    there is no single one (independent parents are not one stack)."""
+    ancestors = contained.get(number) or set()
+    nearest = [
+        candidate
+        for candidate in ancestors
+        if ancestors - {candidate} <= (contained.get(candidate) or set())
+    ]
+    return nearest[0] if len(nearest) == 1 else None
+
+
+def stack_edges(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """child -> parent where the child's base is another open PR's head, or, for a
+    child whose base is no open PR, where its head contains another open PR's head
+    (``kind: contains``; the nearest such PR is the parent)."""
+    by_head = {pr["headRefName"]: pr["number"] for pr in prs}
+    numbers = {pr["number"] for pr in prs}
+    contained = {
+        pr["number"]: {int(n) for n in pr.get("contains") or []} & (numbers - {pr["number"]})
+        for pr in prs
+    }
     edges = []
     for pr in prs:
         parent = by_head.get(pr["baseRefName"])
         if parent is not None and parent != pr["number"]:
             edges.append({"child": pr["number"], "parent": parent})
+            continue
+        nearest = _nearest_contained(pr["number"], contained)
+        if nearest is not None:
+            edges.append({"child": pr["number"], "parent": nearest, "kind": "contains"})
     return edges
 
 
@@ -618,8 +707,16 @@ def waves(
     write_surfaces: dict[int, list[str]] | None = None,
     held_prs: list[int] | None = None,
     hold_all: bool = False,
+    catch_up: Sequence[int] | None = None,
+    no_merge: bool = False,
 ) -> dict[str, Any]:
     """Assign every PR to the earliest wave in which it may safely run.
+
+    ``catch_up`` names the PRs whose board verdict carries ``catch_up: true``; they come
+    back as ``catch_up`` in ``sequence`` order (parents before children), the ordered
+    lane catch_up.py runs before wave 1. ``no_merge`` (Converge without merging) empties
+    every merge lane and records ``merge_disabled: true``; merge-ready PRs are reported
+    in ``merge_ready_held`` and get no lane.
 
     Merge-train lanes take the oldest ``merge_now`` PRs first unless
     ``hold_merge`` (same-head audit-eligible units). Remaining mutation slots
@@ -645,6 +742,11 @@ def waves(
         else {"merge_now": [], "merge_blocked": []}
     )
     merge_ready = list(merge_plan["merge_now"])
+    merge_ready_held: list[int] = []
+    if no_merge:
+        merge_ready_held = [n for n in sequence if board_map.get(n) == "merge"]
+        merge_ready = []
+        merge_plan = {"merge_now": [], "merge_blocked": []}
     merge_blocked_nums = [int(item["pr"]) for item in merge_plan["merge_blocked"]]
     # The hold exists to let same-head audit-eligible units remediate before
     # anything merges. Once every one of them is leftover, there is nothing
@@ -726,6 +828,7 @@ def waves(
         if n not in first["remediate"]
         and n not in merge_admitted
         and n not in watch
+        and n not in merge_ready_held
         and board_map.get(n) != "leftover"
     ]
     watch_now = watch[:read_budget]
@@ -751,6 +854,9 @@ def waves(
         "wave_count": len(mutation_waves),
         "hold_merge": hold_merge,
         "force_remediate": sorted(forced),
+        "catch_up": [n for n in sequence if n in {int(c) for c in (catch_up or [])}],
+        "merge_disabled": bool(no_merge),
+        "merge_ready_held": merge_ready_held,
     }
 
 
@@ -759,10 +865,27 @@ def waves(
 # ---------------------------------------------------------------------------
 
 
-def _board_for(repo: str, number: int) -> dict[str, Any]:
+def catch_up_prs(verdicts: dict[str, Any] | None) -> list[int]:
+    """PRs whose board verdict names catch_up.py as owner (``catch_up: true``)."""
+    out = []
+    for key, verdict in (verdicts or {}).items():
+        if isinstance(verdict, dict) and verdict.get("catch_up") is True:
+            out.append(int(key))
+    return sorted(out)
+
+
+def _board_for(repo: str, number: int, cache: Any = None) -> dict[str, Any]:
+    """One board verdict; ``cache`` is the batch's ``pr_board.BaseFactsCache``."""
     import pr_board  # noqa: PLC0415
 
-    return pr_board.board_for(repo, str(number))
+    return pr_board.board_for(repo, str(number), cache=cache)
+
+
+def _base_facts_cache() -> Any:
+    """One ``pr_board.BaseFactsCache``: base-branch facts fetched once per base."""
+    import pr_board  # noqa: PLC0415
+
+    return pr_board.BaseFactsCache()
 
 
 def plan(
@@ -772,6 +895,7 @@ def plan(
     surface: str | None = None,
     prior: dict[str, Any] | None = None,
     audit_bind: dict[str, Any] | None = None,
+    no_merge: bool = False,
 ) -> dict[str, Any]:
     prs = inventory(repo)
     edges = stack_edges(prs)
@@ -780,8 +904,9 @@ def plan(
     boards: dict[int, str] = {}
     verdicts: dict[str, Any] = {}
     if with_boards and prs:
+        cache = _base_facts_cache()
         with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
-            results = list(pool.map(lambda pr: _board_for(repo, pr["number"]), prs))
+            results = list(pool.map(lambda pr: _board_for(repo, pr["number"], cache), prs))
         for pr, verdict in zip(prs, results, strict=True):
             boards[pr["number"]] = str(verdict.get("board") or "wait")
             verdicts[str(pr["number"])] = verdict
@@ -805,6 +930,8 @@ def plan(
             write_surfaces=bind_surfaces,
             held_prs=_held_numbers(bind),
             hold_all=bind.get("hold_all") is True,
+            catch_up=catch_up_prs(verdicts),
+            no_merge=no_merge,
         )
         if prs
         else None
@@ -831,13 +958,16 @@ def plan(
         "stack_edges": edges,
         "overlap": overlap,
         "merge_order": order,
-        "merge_train": [n for n in order if boards.get(n) == "merge"] if with_boards else None,
+        "merge_train": (
+            [n for n in order if boards.get(n) == "merge"] if with_boards and not no_merge else None
+        ),
         "merge_now": (wave_plan or {}).get("merge_now") if with_boards else None,
         "merge_blocked": (wave_plan or {}).get("merge_blocked") if with_boards else None,
         "boards": verdicts if with_boards else None,
         "waves": wave_plan,
         "velocity": velocity_model(prs, wave_plan) if wave_plan else None,
         "hold_merge": hold,
+        "merge_disabled": bool(no_merge),
         "audit_bind": bind,
     }
 
@@ -877,6 +1007,8 @@ def apply_audit_bind(
             write_surfaces=bind_surfaces,
             held_prs=_held_numbers(bind),
             hold_all=bind.get("hold_all") is True,
+            catch_up=catch_up_prs(receipt.get("boards")),
+            no_merge=receipt.get("merge_disabled") is True,
         )
         if prs
         else None
@@ -889,8 +1021,117 @@ def apply_audit_bind(
     if boards:
         updated["merge_now"] = (wave_plan or {}).get("merge_now")
         updated["merge_blocked"] = (wave_plan or {}).get("merge_blocked")
-        updated["merge_train"] = [n for n in order if boards.get(n) == "merge"]
+        updated["merge_train"] = (
+            None
+            if receipt.get("merge_disabled") is True
+            else [n for n in order if boards.get(n) == "merge"]
+        )
     updated["velocity"] = velocity_model(prs, wave_plan) if wave_plan else None
+    return updated
+
+
+def _int_set(values: Any) -> set[int]:
+    out: set[int] = set()
+    for raw in values or []:
+        try:
+            out.add(int(raw))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def merge_pr_bind(
+    prior: dict[str, Any] | None, fresh: dict[str, Any], numbers: Sequence[int]
+) -> dict[str, Any]:
+    """Fold ``fresh`` evidence for ``numbers`` into the fleet's ``prior`` bind.
+
+    Only the named PRs' entries change: every other PR keeps its eligibility, hold,
+    bound head, write surfaces and units exactly as ``prior`` recorded them. The merge
+    hold never relaxes here (prior OR fresh); releasing it takes a full ``apply-bind``
+    over fresh evidence for the whole fleet.
+    """
+    named = {int(n) for n in numbers}
+    base = dict(prior or {})
+    merged = dict(base)
+    for key in ("eligible_prs", "held_prs", "stale_prs", "cleared_prs"):
+        kept = _int_set(base.get(key)) - named
+        merged[key] = sorted(kept | (_int_set(fresh.get(key)) & named))
+    heads = {str(k): v for k, v in (base.get("bound_heads") or {}).items()}
+    for key, value in (fresh.get("bound_heads") or {}).items():
+        try:
+            if int(key) in named:
+                heads[str(int(key))] = value
+        except (TypeError, ValueError):
+            continue
+    for number in named:
+        if str(number) not in {str(k) for k, v in (fresh.get("bound_heads") or {}).items()}:
+            heads.pop(str(number), None)
+    merged["bound_heads"] = heads
+    surfaces = {
+        str(n): paths
+        for n, paths in surfaces_by_pr(base.get("write_surfaces")).items()
+        if n not in named
+    }
+    surfaces.update(
+        {
+            str(n): paths
+            for n, paths in surfaces_by_pr(fresh.get("write_surfaces")).items()
+            if n in named
+        }
+    )
+    merged["write_surfaces"] = surfaces
+
+    def _unit_pr(unit: Any) -> int | None:
+        try:
+            return int(unit.get("pr"))
+        except (AttributeError, TypeError, ValueError):
+            return None
+
+    merged["eligible_units"] = [
+        unit for unit in base.get("eligible_units") or [] if _unit_pr(unit) not in named
+    ] + [unit for unit in fresh.get("eligible_units") or [] if _unit_pr(unit) in named]
+    merged["hold_merge"] = bool(base.get("hold_merge")) or bool(fresh.get("hold_merge"))
+    merged["hold_all"] = base.get("hold_all") is True
+    merged["applied_prs"] = sorted(named)
+    merged["reason"] = "per_pr_bind"
+    return merged
+
+
+def apply_pr_bind(
+    receipt: dict[str, Any],
+    fresh: dict[str, Any],
+    numbers: Sequence[int],
+    live: list[dict[str, Any]],
+    *,
+    surface: str | None = None,
+) -> dict[str, Any]:
+    """``apply-bind --pr``: fold one PR's same-head audit into the existing fleet plan.
+
+    Each named PR must be in the census and still open; its census head is refreshed to
+    the live head its audit was judged against. Every other PR's bind entry is kept
+    (``merge_pr_bind``). ``launch_remediate`` names the PRs that are now mutation-eligible
+    and placed in a remediate wave: launch their ``--kind remediate`` lane at once.
+    """
+    named = sorted({int(n) for n in numbers})
+    live_heads = {int(pr["number"]): str(pr.get("headRefOid") or "") for pr in live}
+    prs = [dict(pr) for pr in receipt.get("prs") or [] if isinstance(pr, dict)]
+    census = {int(pr["number"]): pr for pr in prs}
+    for number in named:
+        if number not in census:
+            raise FleetError(f"apply-bind --pr {number}: not in the fleet census; run plan again")
+        if number not in live_heads:
+            raise FleetError(f"apply-bind --pr {number}: no longer open")
+        census[number]["headRefOid"] = live_heads[number]
+    updated = apply_audit_bind(
+        {**receipt, "prs": prs},
+        merge_pr_bind(receipt.get("audit_bind"), fresh, named),
+        surface=surface,
+    )
+    eligible = _int_set((updated.get("audit_bind") or {}).get("eligible_prs"))
+    in_waves: set[int] = set()
+    for wave in (updated.get("waves") or {}).get("mutation_waves") or []:
+        in_waves |= _int_set(wave.get("remediate"))
+    updated["launch_remediate"] = [n for n in named if n in eligible and n in in_waves]
     return updated
 
 
@@ -982,11 +1223,16 @@ def _objective(kind: str, repo: str, pr: dict[str, Any]) -> str:
         )
     if kind == "watch":
         return (
-            f"Observe {repo}#{number} at head {head} until pr_board.py reports board=merge "
-            "or a required check turns red; report the terminal observation with the exact "
-            "head. Do not stop at mergeStateStatus CLEAN alone. The remediator main agent "
-            "also polls this PR; this report does not waive that duty. Never push, merge, "
-            "edit, or resolve threads."
+            f"Run ops/autonomy/pr_watch.py --repo {repo} --pr {number} --head-sha {head} --json "
+            "once and return its receipt. That helper is the only poller and the only writer "
+            "of .l9/pr/board-"
+            f"{number}.json during this wait. Require a live pr_board.py probe; a local "
+            "receipt is not current unless source=live_pr_board, head_sha matches the live "
+            "head, and observed_at is inside the 60-second TTL. If the live probe is denied, "
+            "return blocked immediately. Stop on board=merge at this head, a required check "
+            "turning red, a moved head, a closed or merged PR, or helper timeout. Never "
+            "AwaitShell on a stale receipt. Never push, merge, edit repository files, or "
+            "resolve threads. The parent owns the terminal result and does not foreground-poll."
         )
     if kind == "merge":
         return (
@@ -1007,16 +1253,27 @@ def _objective(kind: str, repo: str, pr: dict[str, Any]) -> str:
             "kind is the only subagent that may merge."
         )
     return (
-        f"Remediate {repo}#{number} on branch {pr['headRefName']} from head {head}: plan every "
-        "ingested finding, fix only CODEBASE clusters inside the allowed paths, run "
-        "`L9_REMEDIATOR=1 PR_STACK= PR_BASE=origin/main make precommit-repo`, one commit, "
-        "one publish: `git push` of this already-open PR branch when every touched file "
-        "is already in the PR diff; when the fix touches an allowed path outside the PR "
-        "diff, commit on a child branch and publish it with `PR_STACK=auto PR_REMEDIATE=0 "
-        "make pr` (ADR-0052). Reply to every thread with "
-        "skills/l9-pr-remediation/scripts/reply_threads.py. Never merge origin/main into "
-        "this branch to 'fix' CI. Never merge the PR, never force-push, never edit CI "
-        "surfaces, never ask the human to unblock."
+        f"Remediate {repo}#{number} on branch {pr['headRefName']} from head {head}. "
+        "1. Catch-up first: the parent ran skills/l9-pr-remediation/scripts/catch_up.py "
+        "(base into head via update-branch, parent before child) and its receipt "
+        ".l9/pr/catch-up.json names this PR updated, skipped or conflicted. When conflicted, "
+        "your first cycle item is `git merge origin/<base>` with every conflict resolved "
+        "properly (generated paths through ops/autonomy/regen_refresh.py), published on its "
+        "own as cycle 0 before the fix cycle. "
+        "2. Fix every visible finding now: plan every ingested finding and fix only CODEBASE "
+        "clusters inside the allowed paths. Never wait for pending CI before fixing; a check "
+        "still running is not a finding and blocks nothing. "
+        "3. One commit, one publish: skills/l9-pr-remediation/scripts/publish_cycle.py, then "
+        "`python3 ops/autonomy/l4_local.py begin` if not begun, then "
+        "`python3 ops/autonomy/l4_local.py authorize-release`, then the receipt's publish "
+        "command (`make pr`, or `PR_STACK=auto PR_REMEDIATE=0 make pr` for a scope-expanding "
+        "child, ADR-0052), each a separate call. "
+        "4. The moment your push lands, reply to and resolve every thread with "
+        "`skills/l9-pr-remediation/scripts/reply_threads.py --converge --push-receipt "
+        f".l9/pr/cycle-{number}.json`; do not wait for other lanes, CI or result acceptance. "
+        "Thread replies are your only GitHub output: no summary or other PR comments. "
+        "Never merge origin/main to 'fix' a failing required check. Never merge the PR, "
+        "never force-push, never edit CI surfaces, never ask the human to unblock."
     )
 
 
@@ -1028,6 +1285,7 @@ def build_assignment(
     run_id: str,
     graph_id: str,
     write_surfaces: Sequence[str] | None = None,
+    in_place: bool = False,
 ) -> dict[str, Any]:
     if kind not in KINDS:
         raise FleetError(f"unknown assignment kind {kind!r}; expected one of {sorted(KINDS)}")
@@ -1038,14 +1296,18 @@ def build_assignment(
     if kind == "remediate":
         # Audit-authorized write surfaces are the reason an audit-bound
         # remediation can reach a path the PR does not already touch. They are
-        # granted only to the kind that mutates.
+        # granted only to the kind that mutates. ``in_place`` grants the whole
+        # tree minus IN_PLACE_FORBIDDEN_PATHS (CANONICAL_LAW §6.2.24).
         allowed = sorted(
             set(allowed)
             | {str(surface) for surface in (write_surfaces or [])}
             | {f"{prefix}*" for prefix in GENERATED_PATH_PREFIXES}
+            | ({"*"} if in_place else set())
         )
     if kind == "merge":
         allowed = []
+    if kind == "watch":
+        allowed = [f".l9/pr/board-{number}.json"]
     packet = {
         "schema": "l9.pr-fleet.assignment.v1",
         "assignment_id": assignment_id,
@@ -1053,6 +1315,7 @@ def build_assignment(
         "repo": repo,
         "pr": number,
         "head_ref": pr["headRefName"],
+        "worktree": str(lane_worktree(repo, str(pr["headRefName"]))),
         "campaign_id": _campaign_id(repo, run_id),
         "graph_id": graph_id,
         "action_id": assignment_id,
@@ -1069,13 +1332,27 @@ def build_assignment(
         "objective": _objective(kind, repo, pr),
         "input_artifact_ids": [],
         "allowed_paths": allowed,
-        "forbidden_paths": list(FORBIDDEN_PATHS),
+        "forbidden_paths": list(
+            IN_PLACE_FORBIDDEN_PATHS if in_place and kind == "remediate" else FORBIDDEN_PATHS
+        ),
         "mutation": kind in {"remediate", "merge"},
         "result_kind": "PRRemediationReport" if role == ROLE_REMEDIATE else "ReconReport",
         "result_schema": RESULT_SCHEMA_PATH,
     }
     packet["cursor"] = _cursor_binding(role)
     return packet
+
+
+def lane_worktree(repo: str, head_ref: str) -> Path:
+    """Where a lane works on ``head_ref``: one fixed path per repository and branch.
+
+    Recorded in the assignment so a lane needs no worktree listing: it uses this path,
+    creating it with ``ops/scripts/worktree_add_wired.sh`` only when it is absent.
+    ``L9_PR_WORKTREE_ROOT`` overrides the root (default ``~/.l9/pr-worktrees``)."""
+    override = os.environ.get("L9_PR_WORKTREE_ROOT", "").strip()
+    root = Path(override) if override else Path.home() / ".l9" / "pr-worktrees"
+    safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in head_ref)
+    return root / repo.replace("/", "__") / safe
 
 
 def _cursor_binding(role: str) -> dict[str, Any]:
@@ -1315,6 +1592,11 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="require_audit.py receipt; same-head eligible units hold merge",
     )
+    p_plan.add_argument(
+        "--no-merge",
+        action="store_true",
+        help="Converge without merging: empty every merge lane, record merge_disabled",
+    )
 
     p_apply = sub.add_parser(
         "apply-bind",
@@ -1322,6 +1604,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_apply.add_argument("--repo", required=True, help="owner/name")
     p_apply.add_argument("--audit-bind", type=Path, required=True)
+    p_apply.add_argument(
+        "--pr",
+        type=int,
+        action="append",
+        default=[],
+        help="repeatable: fold only these PRs' evidence into the fleet bind, keep the rest",
+    )
     p_apply.add_argument("--surface", choices=["cursor", "claude_local", "claude_cloud"])
     p_apply.add_argument("--json", action="store_true")
     p_apply.add_argument("--no-receipt", action="store_true")
@@ -1334,6 +1623,12 @@ def main(argv: list[str] | None = None) -> int:
     p_assign.add_argument("--record", action="store_true", help="write lifecycle assignment")
     p_assign.add_argument("--prompt", action="store_true", help="print the Task prompt")
     p_assign.add_argument("--json", action="store_true")
+    p_assign.add_argument(
+        "--in-place",
+        action="store_true",
+        help="remediate: grant the whole tree minus the secret plane; the publish gate "
+        "decides what lands on the PR (CANONICAL_LAW §6.2.24, ADR-0060)",
+    )
 
     p_accept = sub.add_parser("accept", help="judge a returned result document")
     p_accept.add_argument("--assignment", required=True, help="assignment id or path")
@@ -1357,6 +1652,7 @@ def main(argv: list[str] | None = None) -> int:
                 surface=args.surface,
                 prior=prior,
                 audit_bind=load_audit_bind(args.audit_bind),
+                no_merge=args.no_merge,
             )
             if not args.no_receipt:
                 payload["receipt"] = str(write_receipt(payload))
@@ -1366,14 +1662,23 @@ def main(argv: list[str] | None = None) -> int:
             fleet = load_receipt()
             if fleet is None or fleet.get("repo") != args.repo:
                 raise FleetError("apply-bind requires the existing fleet receipt for this repo")
-            current = fingerprint(inventory(args.repo))
-            if fleet.get("fingerprint") != current:
-                raise FleetError("apply-bind refused: fleet fingerprint changed; run plan again")
-            payload = apply_audit_bind(
-                fleet,
-                load_audit_bind(args.audit_bind),
-                surface=args.surface,
-            )
+            live = inventory(args.repo)
+            if args.pr:
+                # One PR's audit landed: judge only its head. Other PRs' heads move as
+                # their own lanes publish, and that must not force a fleet re-plan.
+                payload = apply_pr_bind(
+                    fleet, load_audit_bind(args.audit_bind), args.pr, live, surface=args.surface
+                )
+            else:
+                if fleet.get("fingerprint") != fingerprint(live):
+                    raise FleetError(
+                        "apply-bind refused: fleet fingerprint changed; run plan again"
+                    )
+                payload = apply_audit_bind(
+                    fleet,
+                    load_audit_bind(args.audit_bind),
+                    surface=args.surface,
+                )
             if not args.no_receipt:
                 payload["receipt"] = str(write_receipt(payload))
             _print(payload, args.json)
@@ -1398,6 +1703,10 @@ def main(argv: list[str] | None = None) -> int:
                     [],
                 )
             ]
+            if args.kind == "merge" and fleet.get("merge_disabled") is True:
+                raise FleetError(
+                    "the fleet plan is Converge without merging (merge_disabled); no merge lane"
+                )
             if args.kind == "merge" and args.pr:
                 allowed = {
                     int(n)
@@ -1423,6 +1732,7 @@ def main(argv: list[str] | None = None) -> int:
                     run_id=run_id,
                     graph_id=str(fleet["fingerprint"]),
                     write_surfaces=bind_surfaces.get(number),
+                    in_place=bool(getattr(args, "in_place", False)),
                 )
                 written = write_assignment(packet)
                 if not written.is_file():

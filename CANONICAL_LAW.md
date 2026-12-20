@@ -2960,6 +2960,27 @@ wheel, and does not put a database connection string in git.
    `uv.lock` pin that registry wheel. There is no path override.
 3. **Contract.** `memory-control-plane/v1` is unchanged.
 
+<!-- MEMORY_RELEASE_3410_V1 -->
+## 8.25 Memory release 3.4.10 (2026-12-17) — MEMPIN (#2182); supersedes the 3.4.8 consumer pin recorded in §8.21
+
+Append-only. §8.21 stays the historical record of the 3.4.8 pin. This section
+is the live package pin. It does not retag `v3.4.10`, does not republish the
+wheel, and does not put a database connection string in git.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `e290e8c1e60cdd543b25392b1bc78af541858c65`. Annotated tag `v3.4.10`, tag
+   object `edc97148eb2fa3f5c0c6d76fa43e32adb035e516`. Package
+   `l9-graphite-memory==3.4.10`, including the `postgres` extra at the same pin.
+2. **Wheel.** Official published artifact
+   `l9_graphite_memory-3.4.10-py3-none-any.whl`, sha256
+   `158135f5688f0b3a7eea16c2973c39bc75f99931b586f3d8034c1f4290638fcb`.
+   Sdist `l9_graphite_memory-3.4.10.tar.gz`, sha256
+   `dad98f730d6aef518ed1451b589d7404cd32b2f47b2969b3ee283b0d05a37d2a`.
+   Publish run `49393718144`. These digests match PyPI. `pyproject.toml` /
+   `uv.lock` pin that registry wheel. There is no path override.
+3. **Contract.** `memory-control-plane/v1` is unchanged.
+
 <!-- MEMORY_ORG_NAMESPACE_V1 -->
 ## 8.24 Organization memory namespace (2026-12-12) — CG-ORG-NS; amends the namespace contract of §8.2 and §8.5 and invariant E9 of `96-multi-agent-main-bound-execution`
 
@@ -3074,3 +3095,76 @@ SSOT: this section; `environment/agents/adapters/claude-code/settings.template.j
 `ops/memory/control_plane_client.py`; `ops/memory/hosted_hook_transport.py`;
 `ops/graphiti/hydration/close_session.py`; `ops/graphiti/hydration/transcript.py`.
 Lane record: `docs/campaigns/cg-consolidation-12-11/lanes/MEM-ON.md`.
+
+<!-- MEMORY_ON_DEFAULTS_V1 -->
+## 8.23 Memory ON in code (2026-12-12) — operator ruling relayed by the CTO; completes `MEMORY_ON_V1` items 1 and 2 (the held change)
+
+Append-only. The operator ruled on 2026-12-12 that the change `MEMORY_ON_V1`
+item 1 held back ships now. The section marked `MEMORY_ON_V1` stays on disk
+as the record; where it says the code defaults are unchanged, or that Claude
+SessionStart waits for its envelope, this section governs.
+
+1. **Code defaults are ON.** `L9_MEMORY_SESSION_END_WRITES`,
+   `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH` and
+   `L9_MEMORY_PE_INGEST_WRITES` are on unless set to exactly `0`: unset, empty
+   or any other value is on. A surface with no governed env (Cursor's Python
+   hooks, a Cursor `make pr`) therefore runs them too. The governed Claude
+   settings env still sets each to `1`.
+2. **Claude SessionStart hydrates.** The `claude-session-start` envelope admits
+   `hydrate` and `search`, bounded at 40 read records and a 2000-token budget,
+   so `memory_prefetch.py` injects its resume as Cursor sessionStart does.
+3. **Claude planning prefetch.** `plan_memory_prefetch_wrap.py` runs the shared
+   planning-prompt prefetch on Claude `UserPromptSubmit` as an observer.
+4. **Unchanged:** everything else in `MEMORY_ON_V1`, §8.19,
+   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `L9_MEMORY_WRITE_GATES=0`.
+
+SSOT: this section; `ops/config/memory-hook-envelopes.json`;
+`environment/agents/adapters/claude-code/settings.template.json`.
+Lane record: `docs/campaigns/cg-consolidation-12-11/lanes/MEM-ON.md`.
+
+<!-- IN_PLACE_CONFLICT_FREE_REMEDIATION_V1 -->
+## 6.2.24 In-place, conflict-free PR remediation (2026-12-18) — operator ruling; supersedes §6.2.10 (2026-10-04) item 2 for remediation, and the `l9-pr-remediation` rules that leave a decision thread open or a pipeline file unfixed
+
+Append-only. §6.2.10 (2026-10-04), §6.2.22 and every section above stay on disk
+as written; where they conflict with this section for a remediation of an open
+pull request, this section governs. (The number §6.2.23 is held by an open
+proposal, `docs/campaigns/12-14-26/d3-authority-lifecycle/PROPOSAL.md`.)
+
+Operator ruling, 2026-12-18, after a `/l9-pr-remediation` run on
+`Quantum-L9/l9-ci-core` left 16 PRs with red checks, a new stacked PR and 17
+unresolved threads: "fix the pr remediation skill so it works as intended and
+leaves all open pr's green instead of opening new PR's and close all threads
+when done." Decision record: ADR-0060.
+
+1. **A fix lands on the PR that carries the defect.** A remediation update to
+   an open PR may touch a file outside the PR's footprint when every other open
+   PR that touches the file merges cleanly with the pushed revision under
+   `git merge-tree` (`first_publication_gate.open_pr_update_decision`, kind
+   `conflict_free_expansion`). Only a real conflict with a named open PR, or a
+   probe that cannot run, routes the fix to a stacked PR
+   (`PR_STACK=auto PR_REMEDIATE=0 make pr`). An unreadable probe still admits
+   nothing (E6). ADR-0052's reason, conflicts with newer open PRs, is kept; its
+   blanket refusal of files no other PR touches is not.
+2. **Workflows and actions are remediable code.** `.github/workflows/**` and
+   `.github/actions/**` are fixed like any other file, without weakening a
+   check (no `continue-on-error`, skip condition, disabled job or lowered
+   threshold). Never patched by a remediation: the secret plane
+   (`ops/secrets/**`, `.env*`, keys), `CODEOWNERS`, branch protection, rulesets
+   and repository settings.
+3. **Decision threads are decided by the remediator.** A finding that needs a
+   product, architecture or policy choice is decided on the narrowest option
+   consistent with repository law, implemented in the cycle, replied `decided`
+   with the decision, its reasoning and the alternative, and resolved.
+4. **Every thread is closed.** In Converge every review thread is replied to and
+   resolved (`reply_threads.py --converge`); a `deferred` reply is refused.
+5. **Done means green.** A Converge run is done when every open PR is green on
+   its required checks at its final head, free of conflicts, with zero
+   unresolved threads, held only by merge authorization. Merging itself is
+   unchanged (§6.2.12–§6.2.17, `ops/config/merge-authority.json`).
+6. **Stacks include containment.** A PR based on main whose head contains
+   another open PR's head is stacked on it (`pr_fleet.stack_edges`,
+   `kind: contains`), so a parent fix is propagated with
+   `stack_propagate.py`.
+
+SSOT: this section; ADR-0060; `ops/autonomy/first_publication_gate.py`;
+`ops/autonomy/pr_fleet.py`; `skills/l9-pr-remediation/`.

@@ -3193,6 +3193,18 @@ correction above stays the historical record. The binding file is the live pin.
 
 This amendment changes no rule, gate, test, status or admission field.
 
+<!-- MEMORY_PIN_3410_STRUCTURAL_CORRECTIONS_V1 -->
+## Memory pin correction 3.4.10 (2026-12-17) — MEMPIN (#2182); supersedes the 3.4.8 pin fact above
+
+Append-only. A version-pin fact only, the same reading as `CANONICAL_LAW.md`
+§8.25 (`MEMORY_RELEASE_3410_V1`). This checkout's bound package is
+`l9-graphite-memory==3.4.10`, with the `postgres` extra at the same pin
+(`pyproject.toml`; `uv.lock`). `ops/config/memory-binding.json` `source.ref`
+is `e290e8c1e60cdd543b25392b1bc78af541858c65`, at tag `v3.4.10`. The 3.4.8
+correction above stays the historical record. The binding file is the live pin.
+
+This amendment changes no rule, gate, test, status or admission field.
+
 <!-- MEMORY_ON_AGENTS_V1 -->
 ## Memory ON (2026-12-11) — M-DIR-CG-26; supersedes the default-off and health-only operating text for memory, the same reading as `CANONICAL_LAW.md` `MEMORY_ON_V1`
 
@@ -3215,3 +3227,11 @@ temporarily; it is ON, and agents are to enable and use it.
 - Unchanged: the hook lane neither distills nor phase-locks (§8.19);
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` stays; `L9_MEMORY_WRITE_GATES` stays `0`,
   so no repository write requires hydration.
+
+<!-- MEMORY_ON_DEFAULTS_AGENTS_V1 -->
+## Memory ON in code (2026-12-12), the same reading as `CANONICAL_LAW.md` `MEMORY_ON_DEFAULTS_V1`
+
+Append-only. The four automatic memory switches are ON in code as well:
+only an explicit `0` turns one off, so Cursor runs them without a governed env.
+Claude SessionStart now hydrates and injects its bounded resume as Cursor does,
+and Claude `UserPromptSubmit` runs the planning-prompt memory prefetch.

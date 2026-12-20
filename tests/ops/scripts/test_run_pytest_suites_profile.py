@@ -60,7 +60,8 @@ def _run(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[str], 
     full_env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith(("GITHUB_", "GIT_")) and k != "L9_CI_FULL_SUITE"
+        if not k.startswith(("GITHUB_", "GIT_"))
+        and k not in ("L9_CI_FULL_SUITE", "L9_CORE_TEST_SCOPE")
     }
     full_env.update(env)
     full_env["ARGV_LOG"] = str(argv_log)
@@ -119,8 +120,128 @@ def test_local_shell_keeps_the_local_profile(tmp_path: Path) -> None:
     assert _profile(argv) == "local"
 
 
+def test_cores_full_scope_signal_runs_the_whole_suite_on_pull_request(tmp_path: Path) -> None:
+    """l9-ci-core #651: Core's escalated `make test` carries L9_CORE_TEST_SCOPE=full.
+    The wrapper runs it unscoped under the ci profile instead of refusing it
+    (Codex P1 on #2167: a helper-only change made that run exit 1)."""
+    result, argv = _run(
+        tmp_path,
+        GITHUB_ACTIONS="true",
+        GITHUB_EVENT_NAME="pull_request",
+        L9_CORE_TEST_SCOPE="full",
+    )
+    assert result.returncode == 0, result.stderr
+    assert _profile(argv) == "ci"
+    assert "--changed-file" not in argv
+    assert "full suite refused" not in result.stderr
+
+
+@pytest.mark.parametrize("value", ["", "FULL", "changed", "1"])
+def test_any_other_core_scope_value_on_pull_request_still_refuses(
+    tmp_path: Path, value: str
+) -> None:
+    """No git repository, so the PR scope is unknown: the wrapper still exits 2."""
+    result, argv = _run(
+        tmp_path,
+        GITHUB_ACTIONS="true",
+        GITHUB_EVENT_NAME="pull_request",
+        L9_CORE_TEST_SCOPE=value,
+    )
+    assert result.returncode == 2
+    assert argv == []
+
+
+def test_full_suite_override_on_pull_request_is_still_refused(tmp_path: Path) -> None:
+    result, argv = _run(
+        tmp_path, GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="pull_request", L9_CI_FULL_SUITE="1"
+    )
+    assert result.returncode == 2
+    assert argv == []
+
+
 def test_pull_request_with_unprovable_scope_still_refuses(tmp_path: Path) -> None:
     """No git repository: the PR scope is unknown, so the wrapper exits 2, never ci."""
     result, argv = _run(tmp_path, GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="pull_request")
     assert result.returncode == 2
     assert argv == []
+
+
+# --- The runner must accept what the wrapper selects (CU-R10) ---
+#
+# The cases above stub the interpreter, so they never reach the real runner.
+# The wrapper selects `--profile ci` for Core's `L9_CORE_TEST_SCOPE=full` on a
+# pull_request, but the runner's `_refuse_pull_request_deep` refused every
+# pull_request `ci` run (POLICY_PR_DEEP_FORBIDDEN), so Analyze failed on every
+# PR that added a test file. These drive the runner's guard directly.
+
+
+def _runner_guard(monkeypatch: pytest.MonkeyPatch, profile: str, **env: str) -> int | None:
+    import sys
+
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    import run_python_test_suites as runner
+
+    for key in ("GITHUB_EVENT_NAME", "L9_CI_FULL_SUITE", "L9_CORE_TEST_SCOPE"):
+        monkeypatch.delenv(key, raising=False)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    return runner._refuse_pull_request_deep(profile)
+
+
+def test_runner_accepts_cores_full_scope_ci_profile_on_pull_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert (
+        _runner_guard(
+            monkeypatch, "ci", GITHUB_EVENT_NAME="pull_request", L9_CORE_TEST_SCOPE="full"
+        )
+        is None
+    )
+
+
+def test_runner_refuses_ci_profile_on_pull_request_without_core_signal(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _runner_guard(monkeypatch, "ci", GITHUB_EVENT_NAME="pull_request") == 2
+    assert "POLICY_PR_DEEP_FORBIDDEN: --profile ci" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["scoped", "FULL", "full ", "1", ""])
+def test_runner_refuses_ci_profile_for_any_other_core_scope_value(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    assert (
+        _runner_guard(monkeypatch, "ci", GITHUB_EVENT_NAME="pull_request", L9_CORE_TEST_SCOPE=value)
+        == 2
+    )
+
+
+@pytest.mark.parametrize("profile", ["ci", "local"])
+def test_runner_refuses_full_suite_override_even_with_core_signal(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], profile: str
+) -> None:
+    refused = _runner_guard(
+        monkeypatch,
+        profile,
+        GITHUB_EVENT_NAME="pull_request",
+        L9_CORE_TEST_SCOPE="full",
+        L9_CI_FULL_SUITE="1",
+    )
+    assert refused == 2
+    assert "POLICY_PR_DEEP_FORBIDDEN: L9_CI_FULL_SUITE=1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("event", ["push", "schedule", "workflow_dispatch", "merge_group", ""])
+@pytest.mark.parametrize("scope", ["full", "scoped", None])
+def test_runner_guard_ignores_non_pull_request_events(
+    monkeypatch: pytest.MonkeyPatch, event: str, scope: str | None
+) -> None:
+    env = {"GITHUB_EVENT_NAME": event} if event else {}
+    if scope is not None:
+        env["L9_CORE_TEST_SCOPE"] = scope
+    assert _runner_guard(monkeypatch, "ci", **env) is None
+
+
+def test_runner_keeps_local_profile_on_pull_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _runner_guard(monkeypatch, "local", GITHUB_EVENT_NAME="pull_request") is None

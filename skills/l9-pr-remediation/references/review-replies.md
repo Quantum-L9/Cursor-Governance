@@ -20,9 +20,13 @@ After sanctioned publish, reply to every review thread with a canonical response
 
 1. **Every thread gets a reply.** No silent fixes. No ignored comments. This includes every [code-review agent](code-review-agents.md) thread (`github-code-quality[bot]`, Copilot) — volume, Note severity, and `skip_bot_discussions` are not exemptions.
 2. **Replies follow canonical format.** No freeform prose — structured responses only.
-3. **Resolve threads after replying.** Re-check repository, pull request, live head, live thread identity, and current disposition before the write, then read the thread result back. Do not resolve a human decision solely to clear a merge gate.
-4. **HUMAN Deferred items get linked issues.** Other defers (already-fixed, out-of-diff nits marked defer) do not require a GitHub issue. Never invent issues for bot chatter.
-5. **Batch summary posted as final PR comment.** One comment summarizing all actions taken.
+3. **Resolve every thread after replying.** Re-check repository, pull request, live head, live thread identity, and current disposition before the write, then read the thread result back. In Converge `reply_threads.py --converge` resolves every replied thread and refuses `deferred` (CANONICAL_LAW §6.2.24).
+4. **A decision thread is decided, not deferred.** The remediator takes the narrowest decision consistent with repository law, implements it in the cycle, replies with Format E (Decided) and resolves. Format B (Deferred) is outside Converge only. Never invent issues for bot chatter.
+5. **Thread replies are the only GitHub output.** Replies and resolutions, posted the
+   moment the lane's own push lands. No batch summary comment, no issue comment, no
+   ad-hoc PR comment (6.2.0). The code push and `make pr`'s own title/body refresh are
+   the only other writes. An operator outside Converge may still ask for a summary with
+   `reply_threads.py --with-summary`; `--converge` refuses it.
 
 ## Canonical Reply Formats
 
@@ -50,9 +54,21 @@ Wrapped fetch in try-catch to handle network errors gracefully.
 
 After posting → **resolve the thread**.
 
-### Format B: Deferred
+### Format E: Decided (Converge)
 
-Use when the finding requires a human decision, architectural change, or is out of scope.
+Use when the finding needs a product, architecture or policy choice. The remediator makes it (CANONICAL_LAW §6.2.24): the narrowest option consistent with repository law and the PR's intent, implemented in this cycle. The ledger row carries `disposition: decided` and `decision: "<one line>"`.
+
+```markdown
+**Decided** in {commit_sha_short} — {the decision, one line}
+Why: {the law section, invariant or evidence it follows}
+Alternative: {the option not taken, so a reviewer can choose it instead}
+```
+
+After posting → **resolve the thread**.
+
+### Format B: Deferred (outside Converge only)
+
+Not a Converge outcome: `reply_threads.py --converge` refuses it. Use only in a non-converging run, when the finding requires a decision this run may not take.
 
 ```markdown
 **Deferred** → #{issue_number}
@@ -142,7 +158,7 @@ python3 -u skills/l9-pr-remediation/scripts/reply_threads.py \
 The helper:
 
 - refuses any thread without `inspected: true` (Law 9)
-- refuses to post when any reply body or batch summary cites a commit origin
+- refuses to post when any reply body (or an operator-requested summary) cites a commit origin
   does not carry (#1473). Before any GitHub write it runs
   `ops/scripts/validate_cited_commits.py` over every text it would post,
   judged in the checkout named by `--repo-path` (default: the current
@@ -162,9 +178,11 @@ The helper:
   `transport: REST (ccr routes)`); never set the transport by hand
 - times out each `gh` spawn at 30s
 - flushes every progress line
-- posts the per-PR batch summary as a native REST issue comment
-  (`POST /repos/{o}/{r}/issues/{n}/comments`) on **every** surface, unless
-  `--no-summary`
+- posts no summary comment by default (6.2.0). Only an operator outside
+  Converge passing `--with-summary` (or `--summary-only`) gets the per-PR batch
+  summary as a native REST issue comment (`POST /repos/{o}/{r}/issues/{n}/comments`);
+  `--converge` refuses both flags before any write. `--no-summary` is still
+  accepted and is now the default
 
 ### Two transports, one helper
 
@@ -292,40 +310,6 @@ gh issue create --repo {owner}/{repo} \
   --label "deferred,from-review"
 ```
 
-## Batch Summary Comment
-
-After all individual thread replies, post ONE summary comment on the PR:
-
-```markdown
-## PR Remediation — Cycle {N} Summary
-
-**Commit:** `{sha_short}` | **Findings processed:** {total} | **CI gates:** {count} passed locally
-
-### Fixed ({count})
-| Finding | File | Change |
-|---------|------|--------|
-| {id} | `{file}:{line}` | {one-line} |
-| {id} | `{file}:{line}` | {one-line} |
-
-### Deferred ({count})
-| Finding | Reason | Issue |
-|---------|--------|-------|
-| {id} | {reason} | #{issue_number} |
-
-### Acknowledged ({count})
-| Finding | Response |
-|---------|----------|
-| {id} | {one-line} |
-
-### Disagreed ({count})
-| Finding | Reason |
-|---------|--------|
-| {id} | {reason category}: {one-line} |
-
----
-*Local verify: {N} gates, all exit 0 | Threads resolved: {count}/{total}*
-```
-
 ## Downstream Leverage Created
 
 Each reply creates specific downstream value:
@@ -336,24 +320,22 @@ Each reply creates specific downstream value:
 | **Deferred** | Backlog item with full context; prioritizable; traceable |
 | **Acknowledged** | Bot training signal (Code Quality / Copilot / CodeRabbit); knowledge captured |
 | **Disagreed** | Bot training signal (reduces future false positives); documents intentional design |
-| **Batch summary** | Release note fragment; audit trail; merge confidence signal |
 
 ## Ordering
 
 1. Reply to all **Fixed** threads first (quick, no decisions needed).
-2. Create issues for **HUMAN Deferred** items only, then reply with links.
+2. Reply to **Decided** threads (the decision is already implemented in the cycle commit).
 3. Reply to **Acknowledged** threads.
 4. Reply to **Disagreed** threads (most thought required).
-5. Post the batch summary comment last.
-6. Resolve all threads.
+5. Resolve all threads. Post nothing else.
 
 ## Validation
 
 Before proceeding to convergence check:
 - [ ] Every unresolved thread has a reply posted
 - [ ] Every `github-code-quality[bot]` / Copilot thread has a canonical reply
-- [ ] Every thread is resolved through the helper's transport — GraphQL `resolveReviewThread` locally, `ccr/comments/{cid}/resolve` on a REST-only surface — including HUMAN (do not merge that PR until decided)
-- [ ] Every HUMAN Deferred item has a linked issue
+- [ ] Every thread is resolved through the helper's transport — GraphQL `resolveReviewThread` locally, `ccr/comments/{cid}/resolve` on a REST-only surface — including every decision thread, replied Decided
+- [ ] Zero unresolved threads on the PR at its final head
 - [ ] Review-thread discovery complete (GraphQL: `hasNextPage` false; REST: every `ccr/review_threads` entry had retrievable comments)
-- [ ] Batch summary comment posted on the PR
+- [ ] No summary, issue or ad-hoc PR comment posted (thread replies only)
 - [ ] Reply count matches finding count

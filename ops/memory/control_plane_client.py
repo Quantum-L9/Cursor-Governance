@@ -84,6 +84,20 @@ DISTILL_CLI_OPTIONS = frozenset({"--group-id", "--repository", "--dry-run"})
 RECORDED_AFTER_OPTION = "--recorded-after"
 _RECORDED_AFTER_REFUSED: set[str] = set()
 
+#: ``write --repository`` (ADR-111 ``provenance.repository``) exists from memory 3.4.10;
+#: 3.4.8's ``write`` parser has none and refuses it with exit 2. The local carrier sends
+#: it, so a 3.4.10 store records the candidate's repository (MC-A273), and learns once per
+#: process and CLI when the bound parser refuses it, the same way ``search`` does above.
+WRITE_REPOSITORY_OPTION = "--repository"
+#: The bound CLI's ``ingest-governed-candidate`` has no ``--group-id``. Without a
+#: namespace request the local runtime resolves its principal from the working
+#: directory's registry entry (a per-repository namespace) and refuses a candidate
+#: for the organization namespace (Memory ADR-111) as unauthorized. The runtime's
+#: resolver reads this variable as the same explicit request ``--group-id`` carries
+#: (l9_graphite_memory ``group_resolver.resolve_group``); memory still decides.
+RUNTIME_NAMESPACE_ENV = "L9_MEMORY_NAMESPACE"
+_WRITE_REPOSITORY_REFUSED: set[str] = set()
+
 # Provider transport variables a stale machine environment may still carry.
 # Assembled from parts on purpose: the boundary never spells the provider
 # vocabulary, and the secret-isolation suite asserts exactly that.
@@ -697,14 +711,18 @@ class MemoryControlPlaneClient:
         *,
         cwd: str | None,
         input_text: str | None,
+        namespace: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         assert self.binding.memory_cli is not None  # guarded by _guard()
+        env = self._child_env()
+        if namespace:
+            env[RUNTIME_NAMESPACE_ENV] = namespace
         return self._run(
             [self.binding.memory_cli, *argv],
             cwd=cwd,
             input_text=input_text,
             timeout=self.timeout,
-            env=self._child_env(),
+            env=env,
         )
 
     def _invoke(
@@ -713,6 +731,7 @@ class MemoryControlPlaneClient:
         *,
         cwd: str | None = None,
         input_text: str | None = None,
+        namespace: str | None = None,
     ) -> _Raw:
         assert self.binding.memory_cli is not None  # guarded by _guard()
         started = time.monotonic()
@@ -734,14 +753,16 @@ class MemoryControlPlaneClient:
         root = governance_root_for_cli(self.binding.memory_cli)
         try:
             if root is None:
-                completed = self._spawn(argv, cwd=cwd, input_text=input_text)
+                completed = self._spawn(argv, cwd=cwd, input_text=input_text, namespace=namespace)
             else:
                 with venv_ready(root) as readiness:
                     if not readiness.ready:
                         return _Raw(
                             None, None, _ENVIRONMENT_NOT_READY, readiness.reason, _ms(started)
                         )
-                    completed = self._spawn(argv, cwd=cwd, input_text=input_text)
+                    completed = self._spawn(
+                        argv, cwd=cwd, input_text=input_text, namespace=namespace
+                    )
         except subprocess.TimeoutExpired:
             return _Raw(None, None, "Timeout", "memory CLI timed out", _ms(started), True)
         except OSError as exc:
@@ -1296,7 +1317,14 @@ class MemoryControlPlaneClient:
             argv += ["--source-id", source_id]
         if dry_run:
             argv.append("--dry-run")
-        raw = self._invoke(argv, cwd=workspace)
+        cli = str(self.binding.memory_cli)
+        selector: list[str] = []
+        if resolved_repository and cli not in _WRITE_REPOSITORY_REFUSED:
+            selector = [WRITE_REPOSITORY_OPTION, resolved_repository]
+        raw = self._invoke(argv + selector, cwd=workspace)
+        if selector and _refused_option(raw, WRITE_REPOSITORY_OPTION):
+            _WRITE_REPOSITORY_REFUSED.add(cli)
+            raw = self._invoke(argv, cwd=workspace)
         namespaces = (namespace,)
         if raw.payload is None:
             return self._outcome("write", self._classify_failure(raw), raw, namespaces=namespaces)
@@ -1355,7 +1383,12 @@ class MemoryControlPlaneClient:
             dry_run=False,
         ):
             return relayed
-        raw = self._invoke(["ingest-governed-candidate"], cwd=workspace, input_text=body)
+        raw = self._invoke(
+            ["ingest-governed-candidate"],
+            cwd=workspace,
+            input_text=body,
+            namespace=namespace or None,
+        )
         if raw.payload is None:
             return self._outcome(
                 "ingest_candidate", self._classify_failure(raw), raw, namespaces=namespaces
@@ -2028,6 +2061,13 @@ def _receipt_reason(payload: dict[str, Any] | None) -> str | None:
             return "; ".join(str(item) for item in value)[:500]
         if isinstance(value, str) and value:
             return value[:500]
+    # A close refused by namespace authorization names its cause only here: the
+    # CloseReceipt has no ``reason`` field (MC-A488; l9-graphite-memory 3.4.10).
+    authorization = payload.get("authorization")
+    if isinstance(authorization, dict):
+        denials = [str(item) for item in authorization.get("reasons") or () if str(item).strip()]
+        if denials:
+            return ("authorization: " + "; ".join(denials))[:500]
     status = payload.get("status")
     return f"status={status}" if status else None
 

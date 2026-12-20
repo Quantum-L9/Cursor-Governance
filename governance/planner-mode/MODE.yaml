@@ -56,7 +56,8 @@ activation:
 # The retained role projections strategic-planner-value@2 (numerical Strategic Value, ADR-046)
 # and strategic-planner-interaction@1 (strategic interaction, ADR-030) are not mode selections:
 # the skill loads each only when its task applies (doc 05 B5, D3). strategic-metacognition@2 is
-# not selected.
+# not selected here: it is the role projection of strategic_plan_metacognitive_reasoner, bound
+# by meta-planner mode (governance/meta-planner-mode/MODE.yaml).
 #
 # strategic-planner@2 binds consumer identity strategic-planner (kept from @1) to
 # l9.repository-registry/global@1#cursor-governance, entrypoint

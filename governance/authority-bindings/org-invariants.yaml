@@ -51,6 +51,14 @@ roles:
     must_not:
       - author organization policy
       - treat a plan as organization law
+  meta-planner:
+    when: meta-planner mode on
+    applies: >-
+      Apply the pinned organization policy to advisory analysis of planning reasoning: as a
+      constraint on what a finding or lesson may cite and on protected paths.
+    must_not:
+      - author organization policy
+      - treat a metacognitive lesson as organization law
   coding-agent:
     when: coding-agent mode on
     applies: Apply the pinned organization policy as an edit constraint on protected paths and a second author.

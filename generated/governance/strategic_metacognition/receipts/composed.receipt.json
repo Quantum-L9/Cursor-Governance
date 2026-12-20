@@ -1,0 +1,590 @@
+{
+  "claim": "declared semantic compilation executed against exact inputs and profile",
+  "diagnostics": [],
+  "exact_subject_ref": "l9.compose/strategic-metacognition@2#l9.projection/strategic-metacognition@2",
+  "governing_coordinates": {
+    "artifact_schema": {
+      "digest": "sha256:b5cf608fb33626dd6d8450040957e884c8ea3de49804895c98f2de03059c83f8",
+      "path": "semantics/composed_projection.schema.yaml",
+      "ref": "l9.schema/composed-projection@1"
+    },
+    "compiler_contract": {
+      "digest": "sha256:e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c",
+      "path": "semantics/compiler_contract.yaml",
+      "ref": "l9.compiler/generic@1"
+    },
+    "compiler_manifest": {
+      "digest": "sha256:4bc1b66fc5e0fc7084ff7be5e601f5390df32b87cbece63224832f3d9afb49e4",
+      "path": "semantics/generic_compiler_manifest.yaml",
+      "ref": "l9.generic-compiler/global@1"
+    },
+    "engine_contract": {
+      "digest": "sha256:dd1e859497d33f186ccbc2cacd8c179cd791c19d9541e1dbe130cc343846bf7d",
+      "path": "semantics/composition_engine_contract.yaml",
+      "ref": "l9.compiler/composition-engine@1"
+    },
+    "profile_catalog": {
+      "digest": "sha256:7e72016cf56ef6f20884adcf1c6c7e98abd20f339b15489d1e2eae81f79502f9",
+      "path": "semantics/composition_profiles.yaml",
+      "ref": "l9.composition-profiles/global@1"
+    },
+    "receipt_schema": {
+      "digest": "sha256:4343838434514717a9bbfbfa5a9f933444cc1d801cc579165aabc3afb7633626",
+      "path": "semantics/compiler_receipt.schema.yaml",
+      "ref": "l9.schema/compiler-receipt@1"
+    },
+    "repository": "Quantum-L9/.github",
+    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+    "source_registry": {
+      "digest": "sha256:28038459d4201ba391f01ac16802195245aac939efb3c34f4ac9e71098528dfe",
+      "path": "semantics/canonical_sources.yaml",
+      "ref": "l9.canonical-sources/global@1"
+    }
+  },
+  "inputs": [
+    {
+      "digest": "sha256:5e1b8524ba9f5c8d7c102a0aaa1c085d8607a0e48e26eb84b18ac92ed18d5482",
+      "ref": "l9.projection/strategic-metacognition@2#l9.source/invariants@1"
+    },
+    {
+      "digest": "sha256:efe5afc9a17726141f5ff049f933448e1391af2642283bd2c23950cc8ab734f8",
+      "ref": "l9.projection/strategic-metacognition@2#l9.source/contracts@1"
+    },
+    {
+      "digest": "sha256:f6fb80096a994602be876747e651dec8e46a85a20b11d1baf72b6a1737eb876f",
+      "ref": "l9.projection/strategic-metacognition@2#l9.source/authority-model@1"
+    },
+    {
+      "digest": "sha256:5bb56fd40509ee7fc323120ea4957c790db3a0c9ad0c4201ba1b43e91ff91d83",
+      "ref": "l9.projection/strategic-metacognition@2#l9.source/strategic-cognition-model@1"
+    },
+    {
+      "digest": "sha256:8f3f7cf522029b41137a5f8d19d0e73d21e6007d31928659c1d920f54a8f3c6e",
+      "ref": "l9.projection/strategic-metacognition@2#l9.source/strategic-plan-model@1"
+    },
+    {
+      "digest": "sha256:1351a356f05d25d16719b1c4a054b9abf9f1115f356ea1288bfc633247a7afff",
+      "ref": "l9.projection/strategic-metacognition@2#l9.source/strategic-plan-metacognitive-analysis-schema@1"
+    }
+  ],
+  "operation": "composition",
+  "output": {
+    "digest": "sha256:5237a4e4bc48e1a1e05e01e344ef32c85527e96b09b4232df7173f997b0a9fd6",
+    "ref": "l9.compose/strategic-metacognition@2#l9.projection/strategic-metacognition@2"
+  },
+  "producer_identity": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "profile": {
+    "digest": "sha256:cd46f3cae3c87dfd5f3d15072c957268de3fa6ecc324dc61000da7ccd653e09f",
+    "ref": "l9.compose/strategic-metacognition@2"
+  },
+  "receipt_digest": "sha256:a70666af3b0e5dbcc6a50e55f4e6eeb81630f8aa1252fa6e8b67e43d06b01f1c",
+  "receipt_identity": "l9.receipt-instance/d31990df67e4ff6cb2a14c951518d15a278e7d66e28f9d3f87738e320059c2ff",
+  "receipt_type": "l9.receipt/compilation@1",
+  "result": "pass",
+  "schema": "l9.compiler-receipt/v1",
+  "verification_basis": {
+    "components": {
+      "l9.projection/strategic-metacognition@2#l9.source/authority-model@1": {
+        "criteria": {
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-metacognition/v2",
+            "schema_artifact": {
+              "digest": "sha256:0b632e0a2abf2a7d4a6e589f29edf729da5f750d98507f8ec0a12ed45f7d08a7",
+              "path": "semantics/strategic_metacognition_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-metacognition-projection@2",
+              "schema_id": "l9.projection.strategic-metacognition/v2"
+            },
+            "source_class": "authority_model",
+            "source_ref": "l9.source/authority-model@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+            "ref": "l9.projection/strategic-metacognition@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:f6fb80096a994602be876747e651dec8e46a85a20b11d1baf72b6a1737eb876f",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 2,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/authority_model.yaml",
+            "ref": "l9.source/authority-model@1",
+            "source_class": "authority_model",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-metacognition@1",
+            "predecessor_digest": "sha256:209b6329843a1f6261e4cb6e037e65e4ffa3163e1688f4be4e3ac37a2c9f2c1d",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+        "projection_profile_ref": "l9.projection/strategic-metacognition@2",
+        "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+        "source_ref": "l9.source/authority-model@1"
+      },
+      "l9.projection/strategic-metacognition@2#l9.source/contracts@1": {
+        "criteria": {
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-metacognition/v2",
+            "schema_artifact": {
+              "digest": "sha256:0b632e0a2abf2a7d4a6e589f29edf729da5f750d98507f8ec0a12ed45f7d08a7",
+              "path": "semantics/strategic_metacognition_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-metacognition-projection@2",
+              "schema_id": "l9.projection.strategic-metacognition/v2"
+            },
+            "source_class": "contracts",
+            "source_ref": "l9.source/contracts@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+            "ref": "l9.projection/strategic-metacognition@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:efe5afc9a17726141f5ff049f933448e1391af2642283bd2c23950cc8ab734f8",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 3,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/contracts.yaml",
+            "ref": "l9.source/contracts@1",
+            "source_class": "contracts",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-metacognition@1",
+            "predecessor_digest": "sha256:209b6329843a1f6261e4cb6e037e65e4ffa3163e1688f4be4e3ac37a2c9f2c1d",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+        "projection_profile_ref": "l9.projection/strategic-metacognition@2",
+        "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+        "source_ref": "l9.source/contracts@1"
+      },
+      "l9.projection/strategic-metacognition@2#l9.source/invariants@1": {
+        "criteria": {
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 1,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-metacognition/v2",
+            "schema_artifact": {
+              "digest": "sha256:0b632e0a2abf2a7d4a6e589f29edf729da5f750d98507f8ec0a12ed45f7d08a7",
+              "path": "semantics/strategic_metacognition_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-metacognition-projection@2",
+              "schema_id": "l9.projection.strategic-metacognition/v2"
+            },
+            "source_class": "invariants",
+            "source_ref": "l9.source/invariants@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+            "ref": "l9.projection/strategic-metacognition@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:5e1b8524ba9f5c8d7c102a0aaa1c085d8607a0e48e26eb84b18ac92ed18d5482",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 9,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/invariants.yaml",
+            "ref": "l9.source/invariants@1",
+            "source_class": "invariants",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-metacognition@1",
+            "predecessor_digest": "sha256:209b6329843a1f6261e4cb6e037e65e4ffa3163e1688f4be4e3ac37a2c9f2c1d",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+        "projection_profile_ref": "l9.projection/strategic-metacognition@2",
+        "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+        "source_ref": "l9.source/invariants@1"
+      },
+      "l9.projection/strategic-metacognition@2#l9.source/strategic-cognition-model@1": {
+        "criteria": {
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-metacognition/v2",
+            "schema_artifact": {
+              "digest": "sha256:0b632e0a2abf2a7d4a6e589f29edf729da5f750d98507f8ec0a12ed45f7d08a7",
+              "path": "semantics/strategic_metacognition_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-metacognition-projection@2",
+              "schema_id": "l9.projection.strategic-metacognition/v2"
+            },
+            "source_class": "strategic_cognition_model",
+            "source_ref": "l9.source/strategic-cognition-model@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+            "ref": "l9.projection/strategic-metacognition@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:5bb56fd40509ee7fc323120ea4957c790db3a0c9ad0c4201ba1b43e91ff91d83",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 4,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:af540e9607915878b66cb7632fd3ca63f57f80707b1c605fc21536d06ec81a7d",
+            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/strategic_cognition_model.yaml",
+            "ref": "l9.source/strategic-cognition-model@1",
+            "source_class": "strategic_cognition_model",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-metacognition@1",
+            "predecessor_digest": "sha256:209b6329843a1f6261e4cb6e037e65e4ffa3163e1688f4be4e3ac37a2c9f2c1d",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+        "projection_profile_ref": "l9.projection/strategic-metacognition@2",
+        "source_digest": "sha256:af540e9607915878b66cb7632fd3ca63f57f80707b1c605fc21536d06ec81a7d",
+        "source_ref": "l9.source/strategic-cognition-model@1"
+      },
+      "l9.projection/strategic-metacognition@2#l9.source/strategic-plan-metacognitive-analysis-schema@1": {
+        "criteria": {
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-metacognition/v2",
+            "schema_artifact": {
+              "digest": "sha256:0b632e0a2abf2a7d4a6e589f29edf729da5f750d98507f8ec0a12ed45f7d08a7",
+              "path": "semantics/strategic_metacognition_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-metacognition-projection@2",
+              "schema_id": "l9.projection.strategic-metacognition/v2"
+            },
+            "source_class": "strategic_plan_metacognitive_analysis_schema",
+            "source_ref": "l9.source/strategic-plan-metacognitive-analysis-schema@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+            "ref": "l9.projection/strategic-metacognition@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:1351a356f05d25d16719b1c4a054b9abf9f1115f356ea1288bfc633247a7afff",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 13,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:ae0f69362f82548968dab60b999ddd074c244ad9e6c78520ea9d653cfa1dc349",
+            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/strategic_plan_metacognitive_analysis.schema.yaml",
+            "ref": "l9.source/strategic-plan-metacognitive-analysis-schema@1",
+            "source_class": "strategic_plan_metacognitive_analysis_schema",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-metacognition@1",
+            "predecessor_digest": "sha256:209b6329843a1f6261e4cb6e037e65e4ffa3163e1688f4be4e3ac37a2c9f2c1d",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+        "projection_profile_ref": "l9.projection/strategic-metacognition@2",
+        "source_digest": "sha256:ae0f69362f82548968dab60b999ddd074c244ad9e6c78520ea9d653cfa1dc349",
+        "source_ref": "l9.source/strategic-plan-metacognitive-analysis-schema@1"
+      },
+      "l9.projection/strategic-metacognition@2#l9.source/strategic-plan-model@1": {
+        "criteria": {
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-metacognition/v2",
+            "schema_artifact": {
+              "digest": "sha256:0b632e0a2abf2a7d4a6e589f29edf729da5f750d98507f8ec0a12ed45f7d08a7",
+              "path": "semantics/strategic_metacognition_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-metacognition-projection@2",
+              "schema_id": "l9.projection.strategic-metacognition/v2"
+            },
+            "source_class": "strategic_plan_model",
+            "source_ref": "l9.source/strategic-plan-model@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+            "ref": "l9.projection/strategic-metacognition@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:8f3f7cf522029b41137a5f8d19d0e73d21e6007d31928659c1d920f54a8f3c6e",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 2,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:4fffeb59d95fa05158c718b3637288c20bad41243b58b9ed3be50121acae840a",
+            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/strategic_plan_model.yaml",
+            "ref": "l9.source/strategic-plan-model@1",
+            "source_class": "strategic_plan_model",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-metacognition@1",
+            "predecessor_digest": "sha256:209b6329843a1f6261e4cb6e037e65e4ffa3163e1688f4be4e3ac37a2c9f2c1d",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
+        "projection_profile_ref": "l9.projection/strategic-metacognition@2",
+        "source_digest": "sha256:4fffeb59d95fa05158c718b3637288c20bad41243b58b9ed3be50121acae840a",
+        "source_ref": "l9.source/strategic-plan-model@1"
+      }
+    },
+    "coverage": "complete",
+    "criteria": {
+      "component_freshness": {
+        "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+        "status": "pass"
+      },
+      "component_provenance": {
+        "components": [
+          "l9.projection/strategic-metacognition@2#l9.source/authority-model@1",
+          "l9.projection/strategic-metacognition@2#l9.source/contracts@1",
+          "l9.projection/strategic-metacognition@2#l9.source/invariants@1",
+          "l9.projection/strategic-metacognition@2#l9.source/strategic-cognition-model@1",
+          "l9.projection/strategic-metacognition@2#l9.source/strategic-plan-metacognitive-analysis-schema@1",
+          "l9.projection/strategic-metacognition@2#l9.source/strategic-plan-model@1"
+        ],
+        "status": "pass"
+      },
+      "composition_digest": {
+        "digest": "sha256:5237a4e4bc48e1a1e05e01e344ef32c85527e96b09b4232df7173f997b0a9fd6",
+        "status": "pass"
+      },
+      "composition_equivalence": {
+        "status": "pass"
+      },
+      "composition_profile_currentness": {
+        "digest": "sha256:cd46f3cae3c87dfd5f3d15072c957268de3fa6ecc324dc61000da7ccd653e09f",
+        "ref": "l9.compose/strategic-metacognition@2",
+        "status": "pass"
+      },
+      "delivered_bytes": {
+        "content_digest": "sha256:305da6d600e53628f7e132a0541c51711db908abf31d28d618b1a31c9d6f0b9d",
+        "path": "composed/l9.compose_strategic-metacognition_2_l9.projection_strategic-metacognition_2.composed.json",
+        "status": "pass"
+      },
+      "envelope_schema": {
+        "schema": {
+          "digest": "sha256:b5cf608fb33626dd6d8450040957e884c8ea3de49804895c98f2de03059c83f8",
+          "path": "semantics/composed_projection.schema.yaml",
+          "ref": "l9.schema/composed-projection@1"
+        },
+        "status": "pass"
+      },
+      "payload_schema": {
+        "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+        "namespaces": [
+          "invariants",
+          "contracts",
+          "authority_model",
+          "strategic_cognition_model",
+          "strategic_plan_model",
+          "strategic_plan_metacognitive_analysis_schema"
+        ],
+        "protocol": "l9.payload-validation/source-class-dispatch@1",
+        "schema": "l9.composed-projection.strategic-metacognition/v2",
+        "schema_artifact": {
+          "digest": "sha256:e1e5ac533f09141aab918a6d191122ad935d04507c20924064e568b4f68da38e",
+          "path": "semantics/strategic_metacognition_composition_v2.schema.yaml",
+          "ref": "l9.schema/strategic-metacognition-composition@2",
+          "schema_id": "l9.composed-projection.strategic-metacognition/v2"
+        },
+        "status": "pass"
+      }
+    },
+    "independent_check": "verify-projection",
+    "unresolved_criteria": [],
+    "verification_mode": "producer_reresolution_from_governing_authority"
+  }
+}

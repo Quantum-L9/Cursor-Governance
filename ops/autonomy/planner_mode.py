@@ -22,14 +22,22 @@ per-task preflight or a coding-agent duty, introduces a number, or cites a sourc
 resolve in the bound strategic-value@1 composed view. ``appraise`` normalizes one allocation
 appraisal: a question with no evidence is the literal UNKNOWN, never a defaulted value.
 
-Commands: on | off | status | appraise --answers FILE.
-Exit codes: 0 ACTIVE or OFF (appraise: normalized), 3 BLOCKED, 1 REJECTED or STALE (appraise:
-refused).
+Projection consumption receipt (FP-1 outcome 2). ``consume`` re-evaluates the mode and, only
+when ACTIVE, reads every ``load[].composed_view``, requires each file's ``composition_digest``
+to equal the verifier-attested digest, and writes
+<workspace>/.l9/planner-mode/consumption.json (``l9.planner-mode-consumption/v1``). The receipt
+attests that observation only (L9-EVIDENCE-001); it confers no Strategic Authority.
+
+Commands: on | off | status | appraise --answers FILE | consume.
+Exit codes: 0 ACTIVE or OFF (appraise: normalized; consume: recorded), 3 BLOCKED, 1 REJECTED
+or STALE (appraise / consume: refused).
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
+import hashlib
 import json
 import sys
 from dataclasses import dataclass
@@ -283,11 +291,145 @@ class PlannerMode(ProjectionMode):
 
 MODE = PlannerMode("planner")
 
+# ── Projection consumption receipt (FP-1 outcome 2, MC-A330) ─────────────────
+
+CONSUMPTION_SCHEMA = "l9.planner-mode-consumption/v1"
+CONSUMPTION_REL = Path(".l9/planner-mode/consumption.json")
+CONSUMPTION_CLAIM = (
+    "Each listed composed view was read in full at consumed_at, and its composition_digest "
+    "equals the digest its verifier attested in the same ACTIVE evaluation. The receipt "
+    "attests that observation only; it grants no Strategic Authority and admits nothing."
+)
+
+
+class ConsumptionRefused(Exception):
+    """``consume`` cannot attest consumption; the message is a stable reason token."""
+
+
+def _sha256(data: bytes) -> str:
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def _content_digest(document: dict[str, Any]) -> str:
+    """The composition digest a composed view's bytes actually hash to.
+
+    A composed view's ``composition_digest`` is the canonical sha256 of the document
+    without that field (sorted keys, compact separators, UTF-8), the same encoding the
+    projection producer uses. Recomputing it is what makes the receipt rest on bytes this
+    run read rather than on the value the file declares about itself.
+    """
+    body = {key: value for key, value in document.items() if key != "composition_digest"}
+    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return _sha256(encoded.encode("utf-8"))
+
+
+def consumption_receipt(
+    report: dict[str, Any], *, session_id: str, contract_digest: str, consumed_at: str
+) -> dict[str, Any]:
+    """The receipt for one ACTIVE evaluation's ``load[]``, built by reading every view.
+
+    Refuses unless the evaluation is ACTIVE with a non-empty ``load``, and for any view that
+    is missing, unreadable, or not a JSON object, whose own ``composition_digest`` differs
+    from the verifier-attested ``provenance.composition_digest``, or whose content does not
+    hash to that attested digest (a view whose payload changed while its declared field was
+    left intact is refused). Writes nothing.
+    """
+    mode = report.get("mode")
+    if mode != "ACTIVE":
+        raise ConsumptionRefused(f"NOT_ACTIVE:{mode}")
+    load = report.get("load") or []
+    if not load:
+        raise ConsumptionRefused("EMPTY_LOAD")
+    views: list[dict[str, str]] = []
+    for item in load:
+        ref = item.get("ref")
+        path = item.get("composed_view")
+        attested = (item.get("provenance") or {}).get("composition_digest")
+        if not isinstance(path, str) or not path:
+            raise ConsumptionRefused(f"NO_COMPOSED_VIEW:{ref}")
+        if not isinstance(attested, str) or not attested:
+            raise ConsumptionRefused(f"ATTESTED_DIGEST_MISSING:{ref}")
+        try:
+            data = Path(path).read_bytes()
+            document = json.loads(data)
+        except (OSError, ValueError) as exc:
+            raise ConsumptionRefused(f"VIEW_UNREADABLE:{ref}") from exc
+        if not isinstance(document, dict) or document.get("composition_digest") != attested:
+            raise ConsumptionRefused(f"VIEW_DIGEST_MISMATCH:{ref}")
+        if _content_digest(document) != attested:
+            raise ConsumptionRefused(f"VIEW_CONTENT_MISMATCH:{ref}")
+        views.append(
+            {
+                "ref": ref,
+                "composed_view": path,
+                "composition_digest": attested,
+                "file_sha256": _sha256(data),
+            }
+        )
+    return {
+        "schema": CONSUMPTION_SCHEMA,
+        "mode": "ACTIVE",
+        "session_id": session_id,
+        "contract_digest": contract_digest,
+        "consumed_at": consumed_at,
+        "views": views,
+        "claim": CONSUMPTION_CLAIM,
+    }
+
+
+def write_receipt(workspace: Path, receipt: dict[str, Any]) -> Path:
+    """Write *receipt* atomically to ``<workspace>/.l9/planner-mode/consumption.json``."""
+    path = workspace / CONSUMPTION_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
+def consume_main(argv: list[str]) -> int:
+    """``consume``: evaluate now and, only when ACTIVE, write the consumption receipt."""
+    parser = argparse.ArgumentParser(prog="planner_mode.py consume")
+    parser.add_argument("--workspace", type=Path, default=Path.cwd())
+    parser.add_argument("--authority-root", type=Path, default=None)
+    parser.add_argument("--session-id", default=None)
+    args = parser.parse_args(argv)
+    workspace = args.workspace.resolve()
+    # Same evaluation the CLI's `status` runs: concurrent verifiers, and the cross-run
+    # verdict store answers a binding whose verifier already ran on byte-identical inputs.
+    report = MODE.evaluate(
+        workspace,
+        authority_root=args.authority_root,
+        session_id=args.session_id,
+        verdict_store=projection_mode._verdict_store(),
+        parallel=True,
+    )
+    try:
+        state = json.loads(MODE.state_path(workspace).read_text(encoding="utf-8"))
+        receipt = consumption_receipt(
+            report,
+            session_id=str(projection_mode.resolve_session_id(args.session_id)),
+            contract_digest=str(state.get("contract_digest")),
+            consumed_at=_dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        )
+    except ConsumptionRefused as exc:
+        print(json.dumps({"status": "REFUSED", "reason": str(exc)}, sort_keys=True))
+        return 1
+    except (OSError, ValueError):
+        print(json.dumps({"status": "REFUSED", "reason": "STATE_UNREADABLE"}, sort_keys=True))
+        return 1
+    path = write_receipt(workspace, receipt)
+    record = {"status": "RECORDED", "receipt": str(path), **receipt}
+    print(json.dumps(record, indent=2, sort_keys=True))
+    return 0
+
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["appraise"]:
         return MODE.appraisal_main(argv[1:])
+    if argv[:1] == ["consume"]:
+        return consume_main(argv[1:])
     return MODE.main(argv)
 
 

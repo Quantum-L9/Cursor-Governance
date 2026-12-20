@@ -25,6 +25,7 @@ MANAGED_MARKER = "L9_MANAGED_SUBAGENT"
 
 ROLE_FILENAMES: dict[str, str] = {
     "recon": "l9-recon.md",
+    "watch": "l9-watch.md",
     "pr_remediation": "l9-pr-remediation.md",
     "test": "l9-test.md",
     "documentation": "l9-documentation.md",
@@ -33,6 +34,7 @@ ROLE_FILENAMES: dict[str, str] = {
 
 ROLE_AGENT_NAMES: dict[str, str] = {
     "recon": "l9-recon",
+    "watch": "l9-watch",
     "pr_remediation": "l9-pr-remediation",
     "test": "l9-test",
     "documentation": "l9-documentation",
@@ -151,7 +153,10 @@ def render_role(
         raise KeyError(f"unsupported role key: {role_key}")
 
     name = ROLE_AGENT_NAMES[role_key]
-    readonly = role.get("mutation") is False
+    if "readonly" in role:
+        readonly = bool(role.get("readonly"))
+    else:
+        readonly = role.get("mutation") is False
     is_background = bool(role.get("default_background", True))
     description = _description_for(role_key, role)
 

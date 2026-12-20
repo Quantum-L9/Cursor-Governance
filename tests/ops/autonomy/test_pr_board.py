@@ -122,6 +122,34 @@ def test_strict_policy_behind_base_is_fix_not_leftover() -> None:
     assert "catch up" in verdict["reason"]
 
 
+def test_behind_base_names_the_catch_up_owner() -> None:
+    """A BEHIND branch without a queue is owned by catch_up.py (l9-pr-remediation 6.2.0)."""
+    owner = pr_board.CATCH_UP_OWNER
+    for strict in (True, False):
+        verdict = decide(_facts(rollup=_green(), strict=strict, merge_state="BEHIND"))
+        assert verdict["board"] == FIX
+        assert verdict["catch_up"] is True
+        assert verdict["owner"] == owner == "skills/l9-pr-remediation/scripts/catch_up.py"
+        # The reason text stays the pinned pre-6.2.0 wording (test_pr_board_queue digests).
+        assert owner not in verdict["reason"]
+        assert "catch up" in verdict["reason"]
+
+
+def test_behind_under_a_merge_queue_waits_without_catch_up() -> None:
+    """The queue rebuilds the merge group: catch_up.py never owns a queue base."""
+    facts = _facts(rollup=_green(), strict=True, merge_state="BEHIND")
+    facts["merge_queue"] = True
+    verdict = decide(facts)
+    assert verdict["board"] == WAIT
+    assert "catch_up" not in verdict
+
+
+def test_failing_check_verdict_carries_no_catch_up_owner() -> None:
+    rollup = [{"name": "Lint and Type Check", "conclusion": "FAILURE"}]
+    verdict = decide(_facts(rollup=rollup, merge_state="BEHIND", strict=True))
+    assert "catch_up" not in verdict and "owner" not in verdict
+
+
 def test_pending_required_waits() -> None:
     rollup = [
         {"name": "Lint and Type Check", "conclusion": "SUCCESS"},
@@ -547,10 +575,19 @@ GRAPHQL_403 = (
 )
 
 
-def _rest_only_gh(pull, *, check_runs=(), runs=(), statuses=(), reviews=()):
-    """A gh double that answers REST and refuses every GraphQL entry point."""
+def _rest_only_gh(
+    pull, *, check_runs=(), runs=(), statuses=(), reviews=(), threads=(), rules=None, calls=None
+):
+    """A gh double that answers REST and refuses every GraphQL entry point.
+
+    ``threads`` is the whole ``ccr/review_threads`` listing, served 100 per page.
+    ``rules`` (a list) scripts the base's rules endpoint and a 404 for classic
+    protection; left None, both stay unscripted. ``calls`` records every endpoint.
+    """
 
     def fake_gh(args: list[str]):
+        if calls is not None:
+            calls.append(args[1] if len(args) > 1 else args[0])
         if args[0] == "pr":
             raise RuntimeError(GRAPHQL_403)
         if args[0] == "api" and args[1] == "graphql":
@@ -560,6 +597,13 @@ def _rest_only_gh(pull, *, check_runs=(), runs=(), statuses=(), reviews=()):
             return pull
         if "/pulls/512/reviews" in endpoint:
             return list(reviews)
+        if "/pulls/512/ccr/review_threads" in endpoint:
+            page = int(endpoint.split("&page=")[1]) if "&page=" in endpoint else 1
+            return list(threads)[(page - 1) * 100 : page * 100]
+        if rules is not None and "/rules/branches/" in endpoint:
+            return list(rules)
+        if rules is not None and endpoint.endswith("/protection"):
+            raise RuntimeError("HTTP 404: Branch not protected")
         if "/check-runs" in endpoint:
             return {"check_runs": list(check_runs)}
         if "/actions/runs" in endpoint:
@@ -853,3 +897,378 @@ def test_rest_fallback_queued_rerun_ranks_newest(monkeypatch) -> None:
     )
     view = pr_board._pr_view("Quantum-L9/Cursor-Governance", "512")
     assert _rollup_states_of(view) == {"Test Suite": "QUEUED"}
+
+
+# --- Review threads on a REST-only surface (2026-12-18) ---------------------
+# On a surface that refuses GraphQL the thread count came back None, the board
+# counted 0 unresolved threads, and a PR with open conversations read `merge`.
+# The count is now read over REST `ccr/review_threads` there, and a count no
+# transport can give is unknown telemetry (`wait`), never zero.
+
+_TEST_SUITE_RULES = [
+    {
+        "type": "required_status_checks",
+        "parameters": {"required_status_checks": [{"context": "Test Suite"}]},
+    }
+]
+_TEST_SUITE_GREEN = [{"name": "Test Suite", "status": "completed", "conclusion": "success"}]
+
+
+def _thread(resolved: bool) -> dict:
+    return {"resolved": resolved, "comment_ids": [1]}
+
+
+def test_rest_three_unresolved_threads_is_a_fix(monkeypatch) -> None:
+    """The regression: a clean, green PR with 3 open threads is `fix`, not `merge`."""
+    monkeypatch.delenv("L9_PR_BOARD_PROBE_FILE", raising=False)
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: True)
+    calls: list[str] = []
+    monkeypatch.setattr(
+        pr_board,
+        "_gh_json",
+        _rest_only_gh(
+            _PULL,
+            check_runs=_TEST_SUITE_GREEN,
+            threads=[_thread(False), _thread(True), _thread(False), _thread(False)],
+            rules=_TEST_SUITE_RULES,
+            calls=calls,
+        ),
+    )
+    verdict = board_for(TARGET, "512")
+    assert verdict["board"] == FIX
+    assert verdict["unresolved_threads"] == 3
+    assert "3 unresolved review thread(s)" in verdict["reason"]
+    # REST-only: the REST route answered, GraphQL was never asked for threads.
+    assert any("/pulls/512/ccr/review_threads" in call for call in calls)
+    assert "graphql" not in calls
+
+
+def test_rest_all_threads_resolved_is_a_merge(monkeypatch) -> None:
+    """The same PR with every thread resolved merges: the count is read, not assumed."""
+    monkeypatch.delenv("L9_PR_BOARD_PROBE_FILE", raising=False)
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: True)
+    monkeypatch.setattr(
+        pr_board,
+        "_gh_json",
+        _rest_only_gh(
+            _PULL,
+            check_runs=_TEST_SUITE_GREEN,
+            threads=[_thread(True), _thread(True)],
+            rules=_TEST_SUITE_RULES,
+        ),
+    )
+    verdict = board_for(TARGET, "512")
+    assert verdict["board"] == MERGE
+    assert verdict["unresolved_threads"] == 0
+
+
+def test_both_thread_transports_failing_is_a_wait(monkeypatch) -> None:
+    """No transport can count the threads: `wait` on unknown telemetry, never `merge`."""
+    monkeypatch.delenv("L9_PR_BOARD_PROBE_FILE", raising=False)
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: True)
+    rest = _rest_only_gh(_PULL, check_runs=_TEST_SUITE_GREEN, rules=_TEST_SUITE_RULES)
+
+    def fake_gh(args: list[str]):
+        if len(args) > 1 and "ccr/review_threads" in args[1]:
+            raise RuntimeError("HTTP 502: Bad Gateway")
+        return rest(args)
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake_gh)
+    verdict = board_for(TARGET, "512")
+    assert verdict["board"] == WAIT
+    assert "telemetry unavailable" in verdict["reason"]
+    assert "review threads unreadable" in verdict["reason"]
+    assert "REST: HTTP 502" in verdict["reason"]
+    assert "GraphQL: HTTP 403" in verdict["reason"]
+
+
+def test_malformed_thread_listing_is_unknown_not_zero(monkeypatch) -> None:
+    """A non-list REST answer is not an empty listing."""
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: True)
+    rest = _rest_only_gh(_PULL)
+
+    def fake_gh(args: list[str]):
+        if len(args) > 1 and "ccr/review_threads" in args[1]:
+            return {"message": "Not Found"}
+        return rest(args)
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake_gh)
+    try:
+        pr_board.fetch_review_threads(TARGET, "512")
+    except pr_board.BoardError as exc:
+        assert "expected a list" in str(exc)
+    else:
+        raise AssertionError("a malformed thread listing must raise BoardError")
+
+
+def test_rest_threads_past_one_hundred_are_counted(monkeypatch) -> None:
+    """The 101st thread is on page 2; it is the unresolved one."""
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: True)
+    calls: list[str] = []
+    threads = [_thread(True)] * 100 + [_thread(False)]
+    monkeypatch.setattr(pr_board, "_gh_json", _rest_only_gh(_PULL, threads=threads, calls=calls))
+    view = {"reviewThreads": pr_board.fetch_review_threads(TARGET, "512")}
+    assert pr_board._unresolved_threads(view) == 1
+    assert len(view["reviewThreads"]["nodes"]) == 101
+    assert [c for c in calls if "ccr/review_threads" in c] == [
+        f"repos/{TARGET}/pulls/512/ccr/review_threads?per_page=100",
+        f"repos/{TARGET}/pulls/512/ccr/review_threads?per_page=100&page=2",
+    ]
+
+
+def test_rest_server_that_ignores_page_does_not_loop(monkeypatch) -> None:
+    """A route that repeats the same full page for every `page` ends the listing."""
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: True)
+    full = [{"resolved": i % 2 == 0, "comment_ids": [i]} for i in range(100)]
+
+    def fake_gh(args: list[str]):
+        assert "ccr/review_threads" in args[1]
+        return list(full)
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake_gh)
+    threads = pr_board.fetch_review_threads(TARGET, "512")
+    assert pr_board._unresolved_threads({"reviewThreads": threads}) == 50
+
+
+def test_graphql_threads_follow_the_cursor_past_one_hundred(monkeypatch) -> None:
+    """On a GraphQL surface the second page is requested with the end cursor."""
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: False)
+    seen: list[list[str]] = []
+
+    def fake_gh(args: list[str]):
+        assert args[:2] == ["api", "graphql"], args
+        seen.append(args)
+        second = "cursor=CUR1" in args
+        block = {
+            "nodes": [{"isResolved": False}] if second else [{"isResolved": True}] * 100,
+            "pageInfo": {"hasNextPage": not second, "endCursor": "" if second else "CUR1"},
+        }
+        return {"data": {"repository": {"pullRequest": {"reviewThreads": block}}}}
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake_gh)
+    threads = pr_board.fetch_review_threads(TARGET, "512")
+    assert len(threads["nodes"]) == 101
+    assert pr_board._unresolved_threads({"reviewThreads": threads}) == 1
+    assert len(seen) == 2
+    assert "cursor=CUR1" not in seen[0]
+
+
+def test_graphql_surface_falls_back_to_rest_threads(monkeypatch) -> None:
+    """Off a REST-only surface GraphQL is asked first and REST is the fallback."""
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: False)
+    calls: list[str] = []
+    monkeypatch.setattr(
+        pr_board, "_gh_json", _rest_only_gh(_PULL, threads=[_thread(False)], calls=calls)
+    )
+    threads = pr_board.fetch_review_threads(TARGET, "512")
+    assert pr_board._unresolved_threads({"reviewThreads": threads}) == 1
+    assert calls[0] == "graphql"
+    assert "ccr/review_threads" in calls[1]
+
+
+# --- Batch mode: --prs for board verdicts -----------------------------------
+
+
+def _batch_gh(numbers, calls, *, base="main"):
+    """REST-only double for several clean, green PRs on one base."""
+
+    def fake_gh(args: list[str]):
+        if args[0] == "pr" or args[1] == "graphql":
+            raise RuntimeError(GRAPHQL_403)
+        endpoint = args[1]
+        calls.append(endpoint)
+        for number in numbers:
+            stem = f"repos/{TARGET}/pulls/{number}"
+            if endpoint == stem:
+                return {
+                    **_PULL,
+                    "number": number,
+                    "head": {"ref": f"feat/{number}", "sha": f"sha{number}"},
+                    "base": {"ref": base},
+                }
+            if endpoint.startswith(stem + "/reviews"):
+                return []
+            if endpoint.startswith(stem + "/ccr/review_threads"):
+                return [_thread(False)] if number == numbers[-1] else []
+        if "/check-runs" in endpoint:
+            return {"check_runs": _TEST_SUITE_GREEN}
+        if "/actions/runs" in endpoint:
+            return {"workflow_runs": []}
+        if endpoint.endswith("/status"):
+            return {"statuses": []}
+        if endpoint == f"repos/{TARGET}/rules/branches/{base}":
+            return _TEST_SUITE_RULES
+        if endpoint == f"repos/{TARGET}/branches/{base}/protection":
+            raise RuntimeError("HTTP 404: Branch not protected")
+        raise AssertionError(f"unexpected gh call: {args}")
+
+    return fake_gh
+
+
+def test_prs_batch_fetches_base_rules_once(monkeypatch, tmp_path, capsys) -> None:
+    """Three PRs on one base: one rules fetch, one protection fetch, a line and a receipt each."""
+    monkeypatch.delenv("L9_PR_BOARD_PROBE_FILE", raising=False)
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: True)
+    monkeypatch.chdir(tmp_path)
+    calls: list[str] = []
+    monkeypatch.setattr(pr_board, "_gh_json", _batch_gh([601, 602, 603], calls))
+    assert pr_board.main(["--repo", TARGET, "--prs", "601, 602,603"]) == 0
+    assert calls.count(f"repos/{TARGET}/rules/branches/main") == 1
+    assert calls.count(f"repos/{TARGET}/branches/main/protection") == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 3
+    assert lines[0].startswith("board=merge pr=601 reason=")
+    assert lines[1].startswith("board=merge pr=602 reason=")
+    assert lines[2].startswith("board=fix pr=603 reason=1 unresolved review thread(s)")
+    for number, board in ((601, MERGE), (602, MERGE), (603, FIX)):
+        receipt = tmp_path / ".l9" / "pr" / f"board-{number}.json"
+        saved = json.loads(receipt.read_text(encoding="utf-8"))
+        assert saved["board"] == board
+        assert saved["pr"] == number
+
+
+def test_prs_batch_json_is_one_object_per_line(monkeypatch, tmp_path, capsys) -> None:
+    monkeypatch.delenv("L9_PR_BOARD_PROBE_FILE", raising=False)
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(pr_board, "_gh_json", _batch_gh([601, 602], []))
+    assert pr_board.main(["--repo", TARGET, "--prs", "601,602", "--json", "--no-receipt"]) == 0
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [(row["pr"], row["board"]) for row in rows] == [(601, MERGE), (602, FIX)]
+    assert not (tmp_path / ".l9").exists()
+
+
+def test_without_a_shared_cache_each_pr_fetches_its_own_rules(monkeypatch) -> None:
+    """The reuse comes from the shared cache, not from hidden module state."""
+    monkeypatch.delenv("L9_PR_BOARD_PROBE_FILE", raising=False)
+    monkeypatch.setattr(pr_board, "_rest_only", lambda: True)
+    calls: list[str] = []
+    monkeypatch.setattr(pr_board, "_gh_json", _batch_gh([601, 602], calls))
+    board_for(TARGET, "601")
+    board_for(TARGET, "602")
+    assert calls.count(f"repos/{TARGET}/rules/branches/main") == 2
+    calls.clear()
+    cache = pr_board.BaseFactsCache()
+    board_for(TARGET, "601", cache=cache)
+    board_for(TARGET, "602", cache=cache)
+    assert calls.count(f"repos/{TARGET}/rules/branches/main") == 1
+
+
+def test_cache_does_not_keep_a_failed_rules_probe(monkeypatch) -> None:
+    """A rules probe that raised is retried by the next PR, never remembered as empty."""
+    answers: list[object] = [RuntimeError("HTTP 502"), _TEST_SUITE_RULES]
+
+    def fake_gh(args: list[str]):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake_gh)
+    cache = pr_board.BaseFactsCache()
+    try:
+        cache.branch_rules(TARGET, "main")
+    except pr_board.BoardError:
+        pass
+    else:
+        raise AssertionError("a failed rules probe must raise BoardError")
+    assert cache.branch_rules(TARGET, "main") == _TEST_SUITE_RULES
+    assert cache.branch_rules(TARGET, "main") == _TEST_SUITE_RULES
+    assert answers == []
+
+
+def test_cache_resolves_a_required_workflow_name_once_per_base(monkeypatch) -> None:
+    """The display name of a required workflow is a base fact: looked up once."""
+    calls: list[str] = []
+    workflows = [{"path": ".github/workflows/ci.yml", "repository_id": ""}]
+
+    def fake_gh(args: list[str]):
+        calls.append(args[1])
+        assert args[1] == f"repos/{TARGET}/actions/workflows/ci.yml", args
+        return {"name": "CI"}
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake_gh)
+    cache = pr_board.BaseFactsCache()
+    expected = ({".github/workflows/ci.yml": "CI"}, {})
+    assert cache.workflow_names(TARGET, "main", workflows, "sha1") == expected
+    assert cache.workflow_names(TARGET, "main", workflows, "sha2") == expected
+    assert len(calls) == 1
+
+
+def test_receipt_carries_freshness_fields(tmp_path: Path, monkeypatch) -> None:
+    entry = {
+        "pr": {
+            "number": 427,
+            "headRefName": "agent/cursor/example",
+            "baseRefName": "main",
+            "headRefOid": "a" * 40,
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
+            "reviewDecision": "APPROVED",
+            "statusCheckRollup": _green(),
+            "reviewThreads": {"nodes": []},
+            "state": "OPEN",
+            "merged": False,
+        },
+        "required_checks": REQUIRED,
+        "strict": False,
+        "conflicted_paths": [],
+    }
+    env_path = _probe(tmp_path, entry)
+    monkeypatch.setenv("L9_PR_BOARD_PROBE_FILE", env_path)
+    monkeypatch.chdir(tmp_path)
+    assert pr_board.main(["--repo", TARGET, "--pr", "427", "--json"]) == 0
+    receipt = json.loads((tmp_path / ".l9" / "pr" / "board-427.json").read_text(encoding="utf-8"))
+    assert receipt["source"] == pr_board.RECEIPT_SOURCE
+    assert receipt["head_sha"] == "a" * 40
+    assert receipt["observed_at"]
+    assert pr_board.receipt_is_current(receipt, "a" * 40) is True
+    assert pr_board.receipt_is_current(receipt, "b" * 40) is False
+
+
+def test_stale_pending_receipt_is_not_current() -> None:
+    receipt = {
+        "board": WAIT,
+        "pending_required": ["Analyze"],
+        "head_sha": "a" * 40,
+        "source": pr_board.RECEIPT_SOURCE,
+        "observed_at": "2026-12-20T10:24:40+00:00",
+    }
+    later = pr_board.datetime.fromisoformat("2026-12-20T15:31:53+00:00")
+    assert pr_board.receipt_is_current(receipt, "a" * 40, now=later) is False
+    receipt["source"] = "local_file"
+    assert pr_board.receipt_is_current(receipt, "a" * 40) is False
+
+
+def test_load_receipt_treats_stale_pending_as_wait(tmp_path: Path) -> None:
+    path = tmp_path / ".l9" / "pr" / "board-504.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps(
+            {
+                "pr": 504,
+                "board": WAIT,
+                "pending_required": ["Analyze"],
+                "head_sha": "a" * 40,
+                "source": pr_board.RECEIPT_SOURCE,
+                "observed_at": "2026-12-20T10:24:40+00:00",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    later = pr_board.datetime.fromisoformat("2026-12-20T15:31:53+00:00")
+    loaded = pr_board.load_receipt(504, "a" * 40, root=tmp_path, now=later)
+    assert loaded["board"] == WAIT
+    assert "re-probe" in loaded["reason"]
+    assert loaded.get("pending_required") != ["Analyze"]
+
+
+def test_pr_and_prs_are_mutually_exclusive(capsys) -> None:
+    try:
+        pr_board.main(["--repo", TARGET, "--pr", "601", "--prs", "602,603"])
+    except SystemExit as exc:
+        assert exc.code == 2
+    else:
+        raise AssertionError("--pr with --prs must be refused")
+    assert "mutually exclusive" in capsys.readouterr().err

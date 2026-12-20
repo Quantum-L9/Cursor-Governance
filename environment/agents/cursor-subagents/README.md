@@ -19,6 +19,7 @@ The module defines:
 | Role | Cursor type | Mutation | Result document |
 |---|---|---:|---|
 | `recon` | `explore` | no | `ReconReport` |
+| `watch` | `generalPurpose` | no | `ReconReport` |
 | `pr_remediation` | `generalPurpose` | bounded | `PRRemediationReport` |
 | `test` | `generalPurpose` | bounded | `TestReport` |
 | `documentation` | `generalPurpose` | bounded | `DocumentationReport` |

@@ -258,12 +258,58 @@ class TriageError(RuntimeError):
 Fetch = Callable[[str], Any]
 
 
+#: The terminal escape forms of ECMA-35 / ECMA-48 that a job log can carry, in
+#: 7-bit (ESC-introduced) and 8-bit (C1 code point U+0080-U+009F) spelling:
+#:
+#: - CSI (colour, cursor): ``ESC [`` or U+009B, parameters, intermediates, final;
+#: - string commands with a payload, OSC (``ESC ]`` / U+009D), DCS (``ESC P`` /
+#:   U+0090), SOS (``ESC X`` / U+0098), PM (``ESC ^`` / U+009E) and APC
+#:   (``ESC _`` / U+009F), terminated by ST (``ESC \`` or U+009C) or BEL;
+#: - nF escapes: intermediates 0x20-0x2F, then a final byte, e.g. the charset
+#:   designation ``ESC ( B`` that ``tput sgr0`` emits;
+#: - two-byte Fp / Fe / Fs escapes, ESC + 0x30-0x7E (``ESC 7``, ``ESC =``,
+#:   ``ESC c``), and any other single C1 control code point;
+#: - a stray ESC that starts none of the above (``ESC ESC``, ``ESC DEL``, a
+#:   trailing ESC), so it never glues itself to the next token.
+#:
+#: Longer forms are tried first. A job log is one timestamped record per line,
+#: so a string command's payload and terminator must sit on its own record: the
+#: payload never crosses a CR or LF. An unterminated string command, or a
+#: malformed CSI, loses only its introducer and keeps its payload text, since
+#: without a terminator the payload's end cannot be known. Text without an ESC
+#: or a C1 control is never changed.
+_TERMINAL_ESCAPE = re.compile(
+    r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
+    r"|(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c\r\n]*(?:\x07|\x9c|\x1b\\)"
+    r"|\x1b[ -/]+[0-~]"
+    r"|\x1b[0-~]"
+    r"|[\x80-\x9f]"
+    r"|\x1b"
+)
+
+
+def strip_terminal_escapes(text: str) -> str:
+    """Text with terminal escape sequences removed, so classifiers see plain lines."""
+    return _TERMINAL_ESCAPE.sub("", text)
+
+
+def _gh_log_argv(path: str) -> list[str]:
+    """Fixed argv for a job-log read.
+
+    gh >= 2.106 refuses to print a response carrying terminal escape sequences
+    unless ``--allow-escape-sequences`` is passed (#2187); GitHub Actions logs
+    are ANSI-coloured, so without it every log read fails. The escapes are
+    stripped from the returned text instead (``strip_terminal_escapes``).
+    """
+    return ["gh", "api", "--method", "GET", "--allow-escape-sequences", path]
+
+
 def _gh_text(path: str) -> str:
     if not shutil.which("gh"):
         raise RuntimeError("gh not on PATH")
     try:
         proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
-            ["gh", "api", path],
+            _gh_log_argv(path),
             capture_output=True,
             text=True,
             timeout=GH_TIMEOUT_SECONDS,
@@ -273,7 +319,7 @@ def _gh_text(path: str) -> str:
         raise RuntimeError(f"gh failed: {exc}") from exc
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or "gh returned non-zero").strip().splitlines()[-1][:200])
-    return proc.stdout
+    return strip_terminal_escapes(proc.stdout)
 
 
 def live_fetch(path: str) -> Any:

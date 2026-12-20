@@ -195,7 +195,9 @@ class _RecordingClient:
         sections: list[tuple[str, str]] | None = None,
         hydrate_kwargs: list[dict] | None = None,
         envelope: object | None = None,
+        hydrate_status: str = "OK",
     ) -> None:
+        self.hydrate_status = hydrate_status
         self.calls = calls
         self.healthy = healthy
         self.sections = sections or []
@@ -209,7 +211,19 @@ class _RecordingClient:
         """A fake hosted hydrate: the receipt carries ``self.sections``."""
         self.calls.append("hydrate")
         self.hydrate_kwargs.append({"task": task, **kwargs})
-        status = type("Status", (), {"value": "OK"})()
+        status = type("Status", (), {"value": self.hydrate_status})()
+        if self.hydrate_status != "OK":
+            # The client's own spelling of a hosted receipt that failed validation.
+            return type(
+                "Outcome",
+                (),
+                {
+                    "ok": False,
+                    "status": status,
+                    "error": "hosted hydrate receipt failed validation",
+                    "receipt": None,
+                },
+            )()
         sections = tuple(
             type("Section", (), {"memory_class": cls, "content": content})()
             for cls, content in self.sections
@@ -247,6 +261,7 @@ class HealthOnlySessionStartTests(unittest.TestCase):
         hydrate_kwargs: list[dict] | None = None,
         env: dict[str, str] | None = None,
         envelope: object | None = None,
+        hydrate_status: str = "OK",
     ):
         import contextlib
         import io
@@ -265,14 +280,21 @@ class HealthOnlySessionStartTests(unittest.TestCase):
             with (
                 mock.patch.dict(
                     os.environ,
-                    {"CLAUDE_PROJECT_DIR": str(workspace), "CLAUDECODE": "1", **(env or {})},
+                    {
+                        "CLAUDE_PROJECT_DIR": str(workspace),
+                        "CLAUDECODE": "1",
+                        # Deterministic carrier: the stub stands in for the hosted
+                        # client unless a test names another carrier.
+                        "L9_MEMORY_HOOK_CARRIER": "hosted",
+                        **(env or {}),
+                    },
                 ),
                 mock.patch.object(prefetch, "is_claude_gate_surface", return_value=True),
                 mock.patch.object(
                     prefetch.mb,
                     "memory_client",
                     lambda *_a, **_k: _RecordingClient(
-                        calls, healthy, sections, hydrate_kwargs, envelope
+                        calls, healthy, sections, hydrate_kwargs, envelope, hydrate_status
                     ),
                 ),
                 mock.patch.object(prefetch.mb, "ensure_importable", lambda *_a, **_k: None),
@@ -316,10 +338,11 @@ class HealthOnlySessionStartTests(unittest.TestCase):
         self.assertEqual(receipt["status"], "health_only")
 
     def test_an_envelope_without_hydrate_skips_the_resume_without_a_call(self) -> None:
-        """The real claude-session-start envelope does not admit hydrate yet."""
+        """An envelope without hydrate (here a health-only one) skips the resume."""
         from ops.memory.hook_envelope import envelope_for
 
-        envelope = envelope_for("claude-session-start")
+        envelope = envelope_for("manus-session-start")
+        self.assertFalse(envelope.permits("hydrate"))
         calls, payload, receipt = self._run_main(
             healthy=True, namespaces=["repo-ns"], envelope=envelope
         )
@@ -327,6 +350,77 @@ class HealthOnlySessionStartTests(unittest.TestCase):
         context = payload["hookSpecificOutput"]["additionalContext"]
         self.assertIn("hydrate=skipped (envelope does not admit hydrate)", context)
         self.assertNotIn("systemMessage", payload)
+        self.assertEqual(receipt["status"], "health_only")
+
+    def test_the_relay_carrier_skips_the_hydrate_without_a_call(self) -> None:
+        """On relay a hook read answers from container scratch (MEMORY_ON_V1 forbids it)."""
+        calls, payload, receipt = self._run_main(
+            healthy=True,
+            namespaces=["repo-ns"],
+            sections=[("decision", "scratch record that must not be injected")],
+            env={"L9_MEMORY_HOOK_CARRIER": "relay"},
+        )
+        self.assertEqual(calls, ["health"])
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("hydrate=skipped (relay carrier)", context)
+        self.assertNotIn("scratch record", context)
+        self.assertEqual(receipt["session_hydrate"], "skipped (relay carrier)")
+        self.assertEqual(receipt["status"], "health_only")
+
+    def test_session_start_resolves_the_carrier_once(self) -> None:
+        """The resume skip and the carrier lines read one resolution (F-2216-1)."""
+        from unittest import mock
+
+        sys.path.insert(0, str(PREFETCH.parent))
+        import memory_prefetch as prefetch
+
+        real = prefetch._resolve_hook_carrier
+        resolutions: list[object] = []
+
+        def _counting():
+            resolutions.append(real())
+            return resolutions[-1]
+
+        with mock.patch.object(prefetch, "_resolve_hook_carrier", _counting):
+            _calls, payload, receipt = self._run_main(
+                healthy=True, namespaces=["repo-ns"], env={"L9_MEMORY_HOOK_CARRIER": "relay"}
+            )
+        self.assertEqual(len(resolutions), 1)
+        self.assertEqual(receipt["session_hydrate"], "skipped (relay carrier)")
+        self.assertIn("hook_carrier=relay", payload["hookSpecificOutput"]["additionalContext"])
+
+    def test_an_invalid_carrier_skips_the_hydrate_without_a_call(self) -> None:
+        calls, payload, receipt = self._run_main(
+            healthy=True, namespaces=["repo-ns"], env={"L9_MEMORY_HOOK_CARRIER": "bogus"}
+        )
+        self.assertNotIn("hydrate", calls)
+        self.assertEqual(receipt["session_hydrate"], "skipped (invalid carrier)")
+
+    def test_session_resume_on_relay_returns_the_skip_status(self) -> None:
+        from unittest import mock
+
+        sys.path.insert(0, str(PREFETCH.parent))
+        import memory_prefetch as prefetch
+
+        calls: list[str] = []
+        client = _RecordingClient(calls, True, [("decision", "x")])
+        with (
+            mock.patch.dict(os.environ, {"L9_MEMORY_HOOK_CARRIER": "relay"}),
+            mock.patch.object(prefetch.mb, "ensure_importable", lambda *_a, **_k: None),
+        ):
+            status, lines = prefetch._session_resume("s", ROOT, ["repo-ns"], client)
+        self.assertEqual((status, lines), ("skipped (relay carrier)", []))
+        self.assertEqual(calls, [])
+
+    def test_an_invalid_hosted_receipt_is_reported_not_fatal(self) -> None:
+        calls, payload, receipt = self._run_main(
+            healthy=True, namespaces=["repo-ns"], hydrate_status="INVALID_RECEIPT"
+        )
+        self.assertEqual(calls, ["health", "hydrate"])
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("hydrate=INVALID_RECEIPT", context)
+        self.assertNotIn("### memory resume", context)
+        self.assertTrue(receipt["session_hydrate"].startswith("INVALID_RECEIPT"))
         self.assertEqual(receipt["status"], "health_only")
 
     def test_memory_disabled_skips_the_hydrate(self) -> None:

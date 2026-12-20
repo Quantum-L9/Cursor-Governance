@@ -113,10 +113,43 @@ def engine_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in _ENGINE_ENV_DROP}
 
 
+#: Upper bound, in seconds, on one git command. A ``git fetch`` of Core or of
+#: a merged head over a stalled network used to hang without limit (in CI it
+#: ran past pytest-timeout). ``L9_RELEASE_GIT_TIMEOUT_S`` overrides it.
+GIT_TIMEOUT_S = 120.0
+#: Exit code reported for a git command stopped by the timeout (timeout(1)'s).
+EXIT_GIT_TIMEOUT = 124
+
+
+def git_timeout() -> float:
+    raw = os.environ.get("L9_RELEASE_GIT_TIMEOUT_S", "").strip()
+    try:
+        value = float(raw) if raw else GIT_TIMEOUT_S
+    except ValueError:
+        return GIT_TIMEOUT_S
+    return value if value > 0 else GIT_TIMEOUT_S
+
+
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 - argv only
-        ["git", *args], cwd=cwd, text=True, capture_output=True, check=False
-    )
+    """Run one git command, bounded by :func:`git_timeout`.
+
+    A timeout is returned as a failed result (exit ``EXIT_GIT_TIMEOUT``) whose
+    stderr names the command and the limit, so every caller's existing
+    ``returncode`` check classifies it as a failure instead of hanging.
+    """
+    argv = ["git", *args]
+    limit = git_timeout()
+    try:
+        return subprocess.run(  # noqa: S603 - argv only
+            argv, cwd=cwd, text=True, capture_output=True, check=False, timeout=limit
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            argv,
+            EXIT_GIT_TIMEOUT,
+            stdout="",
+            stderr=f"{' '.join(argv)} timed out after {limit:g}s (L9_RELEASE_GIT_TIMEOUT_S)",
+        )
 
 
 def origin_slug(workspace: Path) -> str:

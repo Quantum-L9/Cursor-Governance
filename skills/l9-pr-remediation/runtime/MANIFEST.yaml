@@ -1,0 +1,205 @@
+# Load contract for l9-pr-remediation. SKILL.md is the bootloader; this file
+# says what to read and when. Paths are relative to the pack root unless they
+# start with a host-repository directory (ops/, environment/, skills/).
+# Checked by scripts/self_test.py (test_runtime_manifest): every path resolves,
+# every references/*.md is listed, and the strict reference is never in
+# load_order.
+manifest:
+  name: l9-pr-remediation
+  version: 6.2.0
+  human_bootloader: ../SKILL.md
+  composition_owner: runtime/MANIFEST.yaml
+  merge_rule: >-
+    Every merge or enqueue is ops/autonomy/stack_safe_merge.py
+    --repo OWNER/REPO --pr N --head-sha LIVE --run, nothing else, in any
+    merge-authority mode.
+load_order:
+  - references/run-contract.md
+  - references/ownership-boundary.md
+optional_load:
+  strict_merge_authority:
+    when:
+      - ops/config/merge-authority.json says "enforcement" is "strict" (a missing or unreadable file, or any value other than "disabled" or "scoped", reads as strict)
+    artifacts:
+      - references/merge-authority-strict.md
+    tools:
+      - ops/autonomy/authorize_merge.py
+      - ops/autonomy/operator_merge_instruction.py
+      - ops/autonomy/merge_gate.py
+  diagnose:
+    when:
+      - intent is Diagnose
+    artifacts:
+      - references/diagnose-workflow.md
+      - references/code-review-agents.md
+    tools:
+      - scripts/require_audit.py
+      - scripts/ingest_signals.py
+      - skills/l9-pr-audit/SKILL.md
+  review_angles:
+    when:
+      - the user asks for a focused review lens (security, performance, tests, architecture)
+    artifacts:
+      - references/review-angles.md
+  converge:
+    when:
+      - intent is Converge
+    artifacts:
+      - references/converge-laws.md
+      - references/hot-path.md
+      - references/fleet-waves.md
+      - references/defaults-and-failures.md
+    tools:
+      - ops/autonomy/pr_fleet.py
+      - ops/autonomy/pr_board.py
+      - ops/autonomy/pr_watch.py
+      - ops/autonomy/execution_profile.py
+      - scripts/require_audit.py
+      - scripts/catch_up.py
+      - ops/autonomy/regen_refresh.py
+      - ops/hooks/graphiti-prefetch.sh
+      - ops/hooks/graphiti-session-end.sh
+      - environment/contracts/autonomy/MANIFEST.yaml
+      - environment/agents/cursor-subagents/DELEGATION_CONTRACT.yaml
+  converge_step_3:
+    when:
+      - hot-path step 3 runs (per-PR diagnose inside a lane)
+    artifacts:
+      - references/signal-ingestion.md
+      - references/code-review-agents.md
+    tools:
+      - scripts/ingest_signals.py
+  converge_step_4:
+    when:
+      - hot-path step 4 runs (classify the findings and write that PR's plan)
+    artifacts:
+      - references/finding-classifier.md
+      - references/remediation-plan.md
+    tools:
+      - scripts/protocol.py
+      - scripts/validate_plan.py
+      - scripts/gate_receipt.py
+  converge_step_5:
+    when:
+      - hot-path step 5 runs (fix the planned batch)
+    artifacts:
+      - references/fix-engine.md
+  converge_step_6:
+    when:
+      - hot-path step 6 runs (publish_cycle.py makes the one commit)
+    artifacts:
+      - references/fix-engine.md
+    tools:
+      - scripts/publish_cycle.py
+      - scripts/pr_live.py
+  converge_step_7:
+    when:
+      - hot-path step 7 runs (authorize-release, then the receipt's make pr publish)
+    artifacts:
+      - references/validation-gates.md
+      - references/remediation-plan.md
+    tools:
+      - scripts/gate_receipt.py
+      - scripts/stack_propagate.py
+      - ops/autonomy/l4_local.py
+  converge_step_8:
+    when:
+      - hot-path step 8 runs (reply to and resolve every thread)
+    artifacts:
+      - references/review-replies.md
+    tools:
+      - scripts/reply_threads.py
+  converge_step_9:
+    when:
+      - hot-path step 9 runs (return the result document, accept it, launch the next wave)
+    artifacts:
+      - references/convergence-loop.md
+      - references/fleet-waves.md
+  merge_queue:
+    when:
+      - hot-path step 10 runs and the base branch's rules carry merge_queue
+    artifacts:
+      - references/merge-queue.md
+    tools:
+      - ops/autonomy/stack_safe_merge.py
+      - ops/autonomy/github_merge_probe.py
+      - ops/autonomy/regen_refresh.py
+  merge:
+    when:
+      - hot-path step 10 runs (a PR is in merge_now)
+      - Diagnose is asked whether or how a PR merges (advise only)
+    artifacts:
+      - references/merge-advise.md
+    tools:
+      - ops/autonomy/stack_safe_merge.py
+      - ops/autonomy/merge_gate.py
+      - ops/autonomy/pr_board.py
+  issue_handoff:
+    when:
+      - a finding is HUMAN, an unfixable required CI_PIPELINE check, or an unfixable ENVIRONMENT fault after best effort
+    artifacts:
+      - references/issue-handoff.md
+    tools:
+      - scripts/issue_handoff.py
+      - skills/l9-issue-remediation/SKILL.md
+  failure:
+    when:
+      - a command, helper or gate fails in either intent
+    artifacts:
+      - references/defaults-and-failures.md
+  sonar:
+    when:
+      - sonar-project.properties exists in the target repository
+    artifacts:
+      - references/sonarcloud-remediation.md
+    tools:
+      - scripts/sonar_fetch.py
+  codeql:
+    when:
+      - a CodeQL check fails or code-scanning alerts are open
+    artifacts:
+      - references/codeql-remediation.md
+    tools:
+      - scripts/codeql_fetch.py
+  semgrep:
+    when:
+      - a Semgrep check fails or Semgrep findings are present
+    artifacts:
+      - references/semgrep-remediation.md
+    tools:
+      - scripts/semgrep_fetch.py
+      - ops/scripts/run_pr_security.sh
+  debt:
+    when:
+      - the toolchain is red (lint, type, test or build baseline failing)
+    artifacts:
+      - references/debt-remediation.md
+    tools:
+      - scripts/debt_audit.py
+  generated_heal:
+    when:
+      - a merge touched generated paths
+      - .l9/pr/regen-required.txt is non-empty
+    artifacts:
+      - references/generated-heal.md
+    tools:
+      - ops/scripts/sync_generated_artifacts.py
+  intelligence_layer:
+    when:
+      - the user reports a bad run or asks to iterate on this skill
+      - the pack itself is being revised
+    artifacts:
+      - references/intelligence-layer.md
+    tools:
+      - expertise_model.yaml
+      - skill_intelligence_report.yaml
+      - scripts/self_test.py
+      - scripts/activation_cases.json
+composition_invariants:
+  - every_load_order_path_resolves
+  - every_optional_load_path_resolves
+  - every_reference_is_listed_in_this_manifest
+  - optional_artifacts_are_not_loaded_without_trigger
+  - the_strict_merge_authority_reference_is_never_in_load_order
+  - every_merge_or_enqueue_goes_through_stack_safe_merge_run
+  - bootloader_does_not_become_semantic_owner

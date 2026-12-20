@@ -1775,7 +1775,7 @@
     },
     {
       "path": "peer_execution/autonomy/bootstrap.py",
-      "sha256": "ca4ce8b178ff9b28729fe9ac49ebac63143001d2f412b60ae98fa190b72d1d51"
+      "sha256": "635357aa9b78e4133dacdf6d2f9fee0def382b6d08f4d80fafa501b6234e0eca"
     },
     {
       "path": "peer_execution/autonomy/campaign_host.py",
@@ -1787,7 +1787,7 @@
     },
     {
       "path": "peer_execution/autonomy/cli.py",
-      "sha256": "0f04b7c6e361e8165ac02fcad2422c21a20bcae4b804afff71b11003dc920d64"
+      "sha256": "71ce546b6f580817b0fbf978a5ece11a35bbad0cd1012944bb3994f25980370a"
     },
     {
       "path": "peer_execution/autonomy/examples/pr-convergence-campaign.json",
@@ -1850,40 +1850,44 @@
       "sha256": "9dac51d36945559ac060abbd3549813e3af924b0d033ca42dfb13c7bb6bb8b97"
     },
     {
+      "path": "peer_execution/autonomy/tests/conftest.py",
+      "sha256": "3add98aed80a9971b79902b8186b455e4140dff5967b394dd65d5e2cd81104d2"
+    },
+    {
       "path": "peer_execution/autonomy/tests/test_authority_semantics.py",
-      "sha256": "e44b0abda2dbd5a3c04f9799af19a905317266111a8e0d354e8e532ccca14bd9"
+      "sha256": "7eff04cf7ffdeb83ab77626bbe03c6ad8dc7a9cc559c19db2c297076ab1d37de"
     },
     {
       "path": "peer_execution/autonomy/tests/test_bootstrap.py",
-      "sha256": "e701ab1b842a9afa8226c0af5565c54af061e2f57b47870787bd22f0be82bf87"
+      "sha256": "9fa997dea725bebe45120889fcb4eddd3caacb6ee4203606a714b4c7d30b7067"
     },
     {
       "path": "peer_execution/autonomy/tests/test_claim_lease.py",
-      "sha256": "2cb6b226fa4762daed745430bfe68612d604cf77a63b17325153b490c7981b04"
+      "sha256": "5fce475206d6cd248d3ccf409f75241013f0a86501c1a440e7019c07604f0012"
     },
     {
       "path": "peer_execution/autonomy/tests/test_cli.py",
-      "sha256": "6fb689187387540e2868ff5d7e7ca3a40cd3b533a367232799a7ec230775aaab"
+      "sha256": "60c3a12aff1ec03aa42d135cc4c70ad0918884fd4ca9b4fc2eb3157d58c98ecd"
     },
     {
       "path": "peer_execution/autonomy/tests/test_join_merge.py",
-      "sha256": "8a7f46d9d01f0cf4374b8e6dc49db43c4a01425fdbf7804ffaee2d5caa8b56ae"
+      "sha256": "c296b40c1f65f20515592a4f23a8a15211d8ce44dab66b00d3ac1d8be4f9a545"
     },
     {
       "path": "peer_execution/autonomy/tests/test_scheduler.py",
-      "sha256": "dc1457732df2208bd12f0d18e05c33c10b1a6b204f7398685a0dfe63d92410e0"
+      "sha256": "f74264b06e2726a52775b065d967a8e0351b0a52101ca7da45329813eba07cfd"
     },
     {
       "path": "peer_execution/autonomy/tests/test_state_dir.py",
-      "sha256": "402a719e7b8a12ace5e0eb29065fafcf87c0dac18e52b64036880b18be587365"
+      "sha256": "3ab213a99574a9df0b246525fa444d4d6b52dadfcb1dc826c8b630883364f58e"
     },
     {
       "path": "peer_execution/autonomy/tests/test_state_store.py",
-      "sha256": "c0409955eaf06758aab3f1d904beb574b7a5dd0ed939e6b5e4a189a37c799bec"
+      "sha256": "702f90d11dac31424545eb40b8120f735160369ba014f1c0b1b6221fe1e35a9d"
     },
     {
       "path": "peer_execution/autonomy/tests/test_worker_lane.py",
-      "sha256": "e8487c960e9e11430f13010df4568ef8b7c44d1aad8ff11274b2c9121ddace88"
+      "sha256": "2f63cc4deedfe0d43d20796922bb3935abda9ba6967dd2f9c9679b4f507615b4"
     },
     {
       "path": "peer_execution/autonomy/validate_autonomy.py",
