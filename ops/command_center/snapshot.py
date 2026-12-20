@@ -33,7 +33,20 @@ SCHEMA_PATH = REPO / "schemas" / "command-center" / "l9.command-center-snapshot.
 SCHEMA_ID = "l9.command-center-snapshot.v1"
 DERIVATION_VERSION = "1.0.0"
 RETENTION_DAYS = 35
-STALE_AFTER = {"today": timedelta(hours=26), "7d": timedelta(days=2), "30d": timedelta(days=3)}
+HOURLY_RETENTION = timedelta(hours=48)
+STALE_AFTER = {
+    "1h": timedelta(minutes=130),
+    "today": timedelta(hours=26),
+    "7d": timedelta(days=2),
+    "30d": timedelta(days=3),
+}
+# How far behind the current window a snapshot's window may be before it is
+# superseded. An hourly snapshot is allowed the one hour its refresh needs.
+SUPERSEDED_GRACE = {"1h": timedelta(hours=1)}
+COMPARISONS = {
+    "1h": (("previous_hour", timedelta(hours=1)), ("previous_day", timedelta(days=1))),
+}
+DEFAULT_COMPARISONS = (("previous_day", timedelta(days=1)), ("previous_week", timedelta(days=7)))
 
 
 class SnapshotError(Exception):
@@ -164,6 +177,7 @@ def record_status(
 # The only window names that may form a file name. A caller's string is mapped to
 # one of these constants and never interpolated into a path itself.
 WINDOW_FILES = {
+    "1h": ("current-1h.json", "-1h-"),
     "today": ("current-today.json", "-today-"),
     "7d": ("current-7d.json", "-7d-"),
     "30d": ("current-30d.json", "-30d-"),
@@ -216,7 +230,7 @@ def freshness(
     # A newer reporting window may have closed while this snapshot is still
     # young: at the cutoff it reports yesterday's window, not the current one.
     try:
-        current_end = iso(make_window(window, now).end)
+        current_end = iso(make_window(window, now).end - SUPERSEDED_GRACE.get(window, timedelta()))
         reported = snapshot["window"]
         if reported["end_utc"] < current_end:
             reasons.append(
@@ -262,7 +276,10 @@ def prune(
 ) -> list[str]:
     """Drop snapshots older than ``keep_days`` that no pointer references."""
     root = root or state_root()
-    cutoff = (now or datetime.now(UTC)) - timedelta(days=keep_days)
+    moment = now or datetime.now(UTC)
+    cutoff = moment - timedelta(days=keep_days)
+    hourly_cutoff = moment - HOURLY_RETENTION
+    hourly_infix = WINDOW_FILES["1h"][1]
     referenced = set()
     for pointer in root.glob("current-*.json"):
         try:
@@ -276,7 +293,8 @@ def prune(
             stamp = datetime.strptime(path.name[:16], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
         except ValueError:
             continue
-        if stamp < cutoff and rel not in referenced:
+        limit = hourly_cutoff if hourly_infix in path.name else cutoff
+        if stamp < limit and rel not in referenced:
             path.unlink()
             removed.append(rel)
     return sorted(removed)
@@ -330,12 +348,13 @@ def comparison(snapshot: dict[str, Any], root: Path | None = None) -> dict[str, 
     now_metrics = _metric_index(snapshot)
     now_population = observed_population(snapshot)
     out: dict[str, Any] = {}
-    for label, delta in (("previous_day", timedelta(days=1)), ("previous_week", timedelta(days=7))):
+    for label, delta in COMPARISONS.get(window, DEFAULT_COMPARISONS):
         candidates = [(w, s) for w, s in earlier if generated - w >= delta]
         if not candidates:
+            span = f"{delta.days} day(s)" if delta.days else f"{delta.seconds // 3600} hour(s)"
             out[label] = {
                 "state": "unavailable",
-                "reason": f"no valid snapshot at least {delta.days} day(s) older",
+                "reason": f"no valid snapshot at least {span} older",
             }
             continue
         _when, old = max(candidates, key=lambda pair: pair[0])
