@@ -950,3 +950,99 @@ def test_a_recorded_send_reaches_the_receivers_state_inbox_once(
     assert inbox["messages"][0]["campaign"] == "c1"
     fresh, cursor, _ = backend.CtoStateStore(state).read_inbox("session_child", "session_child")
     assert [m["id"] for m in fresh] == ["M-DIR-1"] and cursor
+
+
+# ------------------------------------------------------------------ inbox continuity (CLI)
+
+
+def _send(tmp_path: Path, send_id: str, to: str = "session_child") -> None:
+    assert (
+        _fx._cli(tmp_path, "send", "record", "--id", send_id, "--to", to, "--kind", "DIRECTIVE")
+        == 0
+    )
+
+
+def _inbox(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, *args: str
+) -> tuple[int, dict[str, Any]]:
+    capsys.readouterr()
+    code = _fx._cli(tmp_path, "inbox", *args, "--json")
+    out = capsys.readouterr().out
+    return code, (json.loads(out) if out.strip() else {})
+
+
+def test_an_inbox_survives_its_reader_and_resumes_from_the_checkpoint(
+    tmp_path: Path,
+    gh: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    state: PublishedContractState,
+) -> None:
+    """A reader that dies before it acks reads the same messages again; after the ack a fresh
+    reader with no local files sees only what arrived since; another consumer's checkpoint is
+    its own."""
+    import cto_campaign
+
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", lambda tenant: state)
+    sender, reader = tmp_path / "cto", tmp_path / "child"
+    sender.mkdir()
+    reader.mkdir()  # the reader has no ledger: its inbox lives in State alone
+    _fx._init(sender)
+    _send(sender, "M-DIR-1")
+    _send(sender, "M-DIR-2")
+
+    code, first = _inbox(capsys, reader, "read", "--session", "session_child")
+    assert code == 0 and [m["id"] for m in first["messages"]] == ["M-DIR-1", "M-DIR-2"]
+    assert first["consumer"] == "session_child" and first["next_cursor"]
+    # Nothing was acknowledged: a reader that stops here loses nothing.
+    code, again = _inbox(capsys, reader, "read", "--session", "session_child")
+    assert [m["id"] for m in again["messages"]] == ["M-DIR-1", "M-DIR-2"]
+
+    cursor = first["next_cursor"]
+    code, acked = _inbox(capsys, reader, "ack", "--session", "session_child", "--cursor", cursor)
+    assert code == 0 and acked["status"] == "committed"
+    code, empty = _inbox(capsys, reader, "read", "--session", "session_child")
+    assert code == 0 and empty["messages"] == []
+
+    _send(sender, "M-DIR-3")
+    successor = tmp_path / "successor"
+    successor.mkdir()  # a fresh workspace for the same session resumes from the checkpoint
+    code, resumed = _inbox(capsys, successor, "read", "--session", "session_child")
+    assert [m["id"] for m in resumed["messages"]] == ["M-DIR-3"]
+
+    # Another consumer principal has its own checkpoint and starts from the beginning.
+    code, other = _inbox(
+        capsys, successor, "read", "--session", "session_child", "--consumer", "session_audit"
+    )
+    assert [m["id"] for m in other["messages"]] == ["M-DIR-1", "M-DIR-2", "M-DIR-3"]
+    assert other["consumer"] == "session_audit"
+
+    # A checkpoint never moves backwards, and one consumer cannot ack with another's cursor.
+    capsys.readouterr()
+    args = ("inbox", "ack", "--session", "session_child", "--cursor")
+    assert _fx._cli(successor, *args, cursor, "--consumer", "session_audit") == 1
+    assert "CURSOR_CONSUMER_MISMATCH" in capsys.readouterr().err
+    code, last = _inbox(
+        capsys, successor, "ack", "--session", "session_child", "--cursor", resumed["next_cursor"]
+    )
+    assert code == 0
+    assert _fx._cli(successor, *args, cursor) == 1
+    assert "ACK_REGRESSION" in capsys.readouterr().err
+
+
+def test_an_inbox_needs_state_and_never_reads_a_local_file(
+    tmp_path: Path, gh: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import cto_campaign
+
+    _fx._init(tmp_path)
+    monkeypatch.delenv(backend.SWITCH_ENV, raising=False)
+    capsys.readouterr()
+    assert _fx._cli(tmp_path, "inbox", "read", "--session", "s") == 1
+    assert "L9_CTO_STATE_BACKEND is off" in capsys.readouterr().err
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", _down)
+    for command in (("read",), ("ack", "--cursor", "c")):
+        assert _fx._cli(tmp_path, "inbox", command[0], "--session", "s", *command[1:]) == 1
+        assert "STATE_REQUIRED" in capsys.readouterr().err
