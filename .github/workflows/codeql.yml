@@ -12,7 +12,7 @@
 # code-scanning alerts on main keep flowing. security-extended is
 # codeql-nightly.yml.
 #
-# No pull_request trigger (CI-DEDUP-CG, docs/ci/CI-DEDUP-CG.md): CodeQL on pull
+# No pull_request trigger (CI-DEDUP-CG, docs/campaigns/ci/CI-DEDUP-CG.md): CodeQL on pull
 # requests and merge groups is owned by Core's required org-ci (l9-ci-core
 # .github/workflows/org-ci.yml, job `codeql`: actions + python + javascript,
 # security-extended, new results block). This caller ran the default suite,
