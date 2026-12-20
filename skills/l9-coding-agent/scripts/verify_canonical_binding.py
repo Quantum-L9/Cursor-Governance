@@ -2400,6 +2400,37 @@ _ADMIT_SUBJECT_LINE = re.compile(
 _RELEASE_OF_STATUS = re.compile(r"for semantic-foundation " + _VERSION)
 
 
+def _semantics_tree(root: Path, commit: str) -> str | None:
+    code, raw, _ = _git_raw(root, "rev-parse", "--verify", "--quiet", f"{commit}:semantics")
+    oid = raw.decode("ascii", "replace").strip() if code == 0 else ""
+    return oid if _SHA1.fullmatch(oid) else None
+
+
+def _approved_tree(root: Path, commit: str, packet: dict[str, Any], tree_oid: str) -> str | None:
+    """The ``semantics/`` tree the admission at *commit* approved, to compare with *tree_oid*.
+
+    The owner names the approved subject's tree. That is the admission commit's own tree,
+    except for a candidate-first release, whose admission commit also carries a later
+    candidate's bytes (``.github`` v3.61.0): there it is the tree of the packet's
+    ``candidate_ref.commit``, which must be in the admission commit's history. The authority's
+    runtime bound the packet to that subject before it classified the release ADMITTED. Any
+    other tree is returned as the admission commit's, so the caller's mismatch names it.
+    """
+    merged = _semantics_tree(root, commit)
+    if merged == tree_oid:
+        return merged
+    ref = packet.get("candidate_ref")
+    subject = ref.get("commit") if isinstance(ref, dict) else None
+    if (
+        isinstance(subject, str)
+        and _SHA1.fullmatch(subject)
+        and _git_raw(root, "merge-base", "--is-ancestor", subject, commit)[0] == 0
+        and _semantics_tree(root, subject) == tree_oid
+    ):
+        return tree_oid
+    return merged
+
+
 def _packet_admission(
     root: Path, main_tip: str, at: str, authority_ref: str, status_body: str
 ) -> tuple[str, dict[str, Any]] | None:
@@ -2466,8 +2497,7 @@ def _packet_admission(
             "admission_commit": commit,
             "admitted_revision": at,
         }
-    code, raw, _ = _git_raw(root, "rev-parse", f"{commit}:semantics")
-    approved = raw.decode("ascii", "replace").strip() if code == 0 else None
+    approved = _approved_tree(root, commit, packet, tree_oid)
     if approved != tree_oid:
         return "ADMISSION_PACKET_TREE_MISMATCH", {
             "release": release,
@@ -2525,8 +2555,7 @@ def _packet_admission_reused(
             "admission_commit": commit,
             "admitted_revision": at,
         }
-    code, raw, _ = _git_raw(root, "rev-parse", f"{commit}:semantics")
-    approved = raw.decode("ascii", "replace").strip() if code == 0 else None
+    approved = _approved_tree(root, commit, packet, tree_oid)
     if approved != tree_oid:
         return "ADMISSION_PACKET_TREE_MISMATCH", {
             "release": release,
@@ -2816,7 +2845,104 @@ def _reprove_release(root: Path, main_tip: str, release: str, commit: str, *, ne
     return True
 
 
-def resolve_admitted_head(root: Path, main_tip: str) -> dict[str, str] | None:
+# Set to "1" to refuse activation while a newer release's admission evidence is pending
+# delivery: the pre-2026-12-20 behaviour, where any unresolved release blocks.
+STRICT_ACTIVATION_ENV = "L9_ADMISSION_STRICT_ACTIVATION"
+
+
+def _authority_admitted_head(resolver: ModuleType, root: Path, main_tip: str) -> dict[str, Any]:
+    """The admitted head as the authority's own ``admitted_head`` resolves it.
+
+    ``.github`` keeps three states apart (its admission-lifecycle reference): an admission is
+    effective once its decision packet is on main, evidence-ready once its runtime verifies it
+    ADMITTED, and activated when a consumer binds to it. Between the first two, a verifier
+    with no GitHub reader cannot verify the newest release. The authority then names the
+    newest evidence-ready release and lists the releases waiting above it in
+    ``activation_pending``. This consumer stays bound to that release and reports the pending
+    ones: it never treats a pending release as admitted and never hides it. Any other
+    unresolved release is raised by the authority and blocks here, as before, and
+    ``L9_ADMISSION_STRICT_ACTIVATION=1`` makes a pending release block too.
+
+    A head with something pending is not stored: it is a state of the evidence available to
+    this verifier, not of *main_tip*.
+    """
+    strict = os.environ.get(STRICT_ACTIVATION_ENV) == "1"
+    try:
+        head = resolver.admitted_head(root, main_tip, strict=strict)
+    except Outcome:
+        raise
+    except Exception as exc:  # an unclassifiable status or unreadable record is Unknown
+        raise Outcome(
+            "BLOCKED", "ADMITTED_HEAD_UNRESOLVED", error=f"{type(exc).__name__}: {exc}"
+        ) from exc
+    release = head.get("release") if isinstance(head, dict) else None
+    commit = head.get("commit") if isinstance(head, dict) else None
+    pending = head.get("activation_pending") if isinstance(head, dict) else None
+    if (
+        not isinstance(release, str)
+        or not isinstance(commit, str)
+        or not _SHA1.fullmatch(commit)
+        or not isinstance(pending, list)
+        or not all(isinstance(v, str) for v in pending)
+    ):
+        raise Outcome("BLOCKED", "ADMITTED_HEAD_UNRESOLVED", head=repr(head))
+    found: dict[str, Any] = {"release": release, "commit": commit}
+    evidence = _admission_evidence()
+    if pending:
+        found["activation_pending"] = list(pending)
+    else:
+        evidence.store_admitted_head(root, main_tip, found)
+    evidence.write_stats()
+    return found
+
+
+def _approved_subject_commit(root: Path, main_tip: str, release: str) -> str | None:
+    """The commit whose ``semantics/`` the owner approved for *release*, from its packet.
+
+    Read live and hash-verified from the one ``admit`` packet main keeps for *release*.
+    None for a release without such a packet (a legacy release) or an unreadable one.
+    """
+    tree = PinnedTree(root, main_tip)
+    folder = f"{RELEASE_RECORDS}/{release}"
+    try:
+        names = [n for n in tree.names(folder, "RELEASE_RECORD") if _DECISION_PACKET.fullmatch(n)]
+        if len(names) != 1:
+            return None
+        packet = json.loads(tree.read(f"{folder}/{names[0]}", "RELEASE_RECORD"))
+    except (Outcome, ValueError, UnicodeError):
+        return None
+    if not isinstance(packet, dict) or packet.get("decision") != "admit":
+        return None
+    ref = packet.get("candidate_ref")
+    commit = ref.get("commit") if isinstance(ref, dict) else None
+    return commit if isinstance(commit, str) and _SHA1.fullmatch(commit) else None
+
+
+def currency_basis(root: Path, main_tip: str, admitted: dict[str, Any]) -> str:
+    """The revision content currency is judged at for the admitted release.
+
+    Normally the admission commit: it carries exactly the approved ``semantics/``. A
+    candidate-first release is different (``.github`` v3.61.0): its semantics merged to main as
+    a candidate, a later candidate merged on top, and only then was it admitted, so its
+    admission commit also carries the later release's unadmitted bytes. Currency judged there
+    would read law nobody admitted. The basis is then the approved subject commit the
+    release's packet names, when it is an ancestor of the admission commit and its
+    ``semantics/`` differs from the admission commit's. Anything unreadable keeps the admission
+    commit, the stricter basis.
+    """
+    commit = admitted["commit"]
+    subject = _approved_subject_commit(root, main_tip, admitted["release"])
+    if subject is None or subject == commit:
+        return commit
+    approved, merged = _semantics_tree(root, subject), _semantics_tree(root, commit)
+    if approved is None or merged is None or approved == merged:
+        return commit
+    if _git_raw(root, "merge-base", "--is-ancestor", subject, commit)[0] != 0:
+        return commit
+    return subject
+
+
+def resolve_admitted_head(root: Path, main_tip: str) -> dict[str, Any] | None:
     """The latest ADMITTED Semantic Foundation release on *main_tip* and its admission commit.
 
     Consumers bind only to admitted authority, so content currency is judged at the commit
@@ -2848,6 +2974,8 @@ def resolve_admitted_head(root: Path, main_tip: str) -> dict[str, str] | None:
             return None
         raise
     resolver = _admission_resolver(root, main_tip)
+    if callable(getattr(resolver, "admitted_head", None)):
+        return _authority_admitted_head(resolver, root, main_tip)
     try:
         tree = resolver.Tree(root, main_tip)
         for version in reversed(resolver.release_versions(tree)):
@@ -2906,7 +3034,7 @@ def resolve_admission(
         # carry candidate bytes no consumer binds to (EVPROV-CURRENCY-ADMITTED). An authority
         # with no release records keeps the main-tip basis.
         admitted = resolve_admitted_head(root, main_tip)
-        basis = admitted["commit"] if admitted is not None else main_tip
+        basis = currency_basis(root, main_tip, admitted) if admitted is not None else main_tip
         if basis != revision:
             try:
                 currency(basis)
@@ -2924,12 +3052,16 @@ def resolve_admission(
                     "NOT_CURRENT_AT_ADMITTED_HEAD",
                     authority_main=main_tip,
                     admitted_release=admitted["release"],
-                    admitted_head=admitted["commit"],
+                    admitted_head=basis,
                     cause=outcome.reason,
                     **outcome.detail,
                 ) from None
         if admitted is not None:
-            state.update(admitted_release=admitted["release"], admitted_head=admitted["commit"])
+            state.update(admitted_release=admitted["release"], admitted_head=basis)
+            if basis != admitted["commit"]:
+                state.update(admission_commit=admitted["commit"])
+            if admitted.get("activation_pending"):
+                state.update(activation_pending=list(admitted["activation_pending"]))
     state.update(integrated=True, current_at_authority_main=currency is not None)
 
     if decisions is None:

@@ -1414,3 +1414,227 @@ def test_a_currency_revision_outside_the_checkout_history_is_stale(
         "STALE",
         "CURRENCY_REVISION_NOT_IN_PIN_HISTORY",
     )
+
+
+# --- Admission evidence delivery and activation (.github admission-lifecycle, 2026-12-20) ----
+# v3.62.0 was admitted by #434; its evidence reached main hours later (#435). In between, every
+# verifier without a GitHub reader could not classify the newest release and 15 of 16 bundle
+# verifications blocked. The authority now names the newest evidence-ready release and lists
+# what waits above it; this consumer stays bound and reports the pending release.
+class _Resolver:
+    """An authority resolver exposing ``admitted_head``, recording how it was asked."""
+
+    def __init__(self, head: object) -> None:
+        self.head = head
+        self.strict: list[bool] = []
+
+    def admitted_head(self, root: Path, main: str, *, strict: bool = False) -> object:
+        self.strict.append(strict)
+        if isinstance(self.head, Exception):
+            raise self.head
+        return self.head
+
+
+def _with_resolver(monkeypatch: pytest.MonkeyPatch, core, head: object) -> _Resolver:
+    resolver = _Resolver(head)
+    monkeypatch.setattr(core, "_admission_resolver", lambda root, revision: resolver)
+    return resolver
+
+
+def _admitted_release(authority: Authority) -> tuple[str, str]:
+    _release(authority, "v1.0.0", "ADMITTED ADDITIVE SUCCESSOR")
+    admitted = authority.commit("admit v1.0.0")
+    return admitted, admitted
+
+
+def test_a_release_pending_evidence_is_reported_and_the_evidence_ready_head_is_bound(
+    authority: Authority, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core = _core()
+    admitted, tip = _admitted_release(authority)
+    resolver = _with_resolver(
+        monkeypatch,
+        core,
+        {"release": "v1.0.0", "commit": admitted, "activation_pending": ["v1.1.0"]},
+    )
+    assert core.resolve_admitted_head(authority.root, tip) == {
+        "release": "v1.0.0",
+        "commit": admitted,
+        "activation_pending": ["v1.1.0"],
+    }
+    assert resolver.strict == [False]
+
+
+def test_a_head_with_something_pending_is_never_stored(
+    authority: Authority, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Pending is a state of the evidence this verifier can read, not of main's tip: once the
+    # evidence is readable at the same tip, the newer release must be resolved, not a stored
+    # older head.
+    core = _core()
+    admitted, tip = _admitted_release(authority)
+    resolver = _with_resolver(
+        monkeypatch,
+        core,
+        {"release": "v1.0.0", "commit": admitted, "activation_pending": ["v1.1.0"]},
+    )
+    core.resolve_admitted_head(authority.root, tip)
+    resolver.head = {"release": "v1.1.0", "commit": tip, "activation_pending": []}
+    assert core.resolve_admitted_head(authority.root, tip)["release"] == "v1.1.0"
+
+
+def test_strict_activation_asks_the_authority_to_block_on_a_pending_release(
+    authority: Authority, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core = _core()
+    _, tip = _admitted_release(authority)
+    monkeypatch.setenv(core.STRICT_ACTIVATION_ENV, "1")
+    resolver = _with_resolver(
+        monkeypatch, core, RuntimeError("UNRESOLVED admitted head (evidence_pending)")
+    )
+    with pytest.raises(core.Outcome) as caught:
+        core.resolve_admitted_head(authority.root, tip)
+    assert (caught.value.status, caught.value.reason) == ("BLOCKED", "ADMITTED_HEAD_UNRESOLVED")
+    assert resolver.strict == [True]
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        RuntimeError("UNRESOLVED v1.1.0 (timeout)"),
+        None,
+        {"release": "v1.0.0", "commit": "main", "activation_pending": []},
+        {"release": "v1.0.0", "commit": "0" * 40},
+        {"release": "v1.0.0", "commit": "0" * 40, "activation_pending": "v1.1.0"},
+    ],
+    ids=["other-unresolved", "none", "not-a-commit", "no-pending-list", "pending-not-a-list"],
+)
+def test_an_unresolved_or_malformed_authority_head_blocks(
+    authority: Authority, monkeypatch: pytest.MonkeyPatch, head: object
+) -> None:
+    core = _core()
+    _, tip = _admitted_release(authority)
+    _with_resolver(monkeypatch, core, head)
+    with pytest.raises(core.Outcome) as caught:
+        core.resolve_admitted_head(authority.root, tip)
+    assert (caught.value.status, caught.value.reason) == ("BLOCKED", "ADMITTED_HEAD_UNRESOLVED")
+
+
+def test_an_unchanged_bundle_stays_current_and_reports_the_pending_release(
+    authority: Authority, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = _module()
+    produced, admitted_head, tip = _admitted_then_candidate(authority)
+    _with_resolver(
+        monkeypatch,
+        module.core,
+        {"release": "v1.0.0", "commit": admitted_head, "activation_pending": ["v1.1.0"]},
+    )
+    lock, binding = authority.lock_and_binding(produced)
+    _decide(binding, produced)
+    admission = module.resolve_admission(authority.root, produced, tip, lock, binding)
+    assert (admission["status"], admission["reason"]) == ("ADMITTED_AND_CURRENT", "ADMITTED")
+    assert admission["admitted_release"] == "v1.0.0"
+    assert admission["activation_pending"] == ["v1.1.0"]
+
+
+def test_a_bundle_bound_to_pending_bytes_is_still_stale(
+    authority: Authority, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Pending activation keeps unchanged bundles valid; it never admits the pending bytes.
+    module = _module()
+    _, admitted_head, tip = _admitted_then_candidate(authority)
+    _with_resolver(
+        monkeypatch,
+        module.core,
+        {"release": "v1.0.0", "commit": admitted_head, "activation_pending": ["v1.1.0"]},
+    )
+    lock, binding = authority.lock_and_binding(tip)
+    _decide(binding, tip)
+    with pytest.raises(module.Outcome) as caught:
+        module.resolve_admission(authority.root, tip, tip, lock, binding)
+    assert (caught.value.status, caught.value.reason) == ("STALE", "NOT_CURRENT_AT_ADMITTED_HEAD")
+
+
+# --- Candidate-first releases: currency is judged at the approved subject --------------------
+# .github v3.61.0: its semantics merged as a candidate (f1fec71), v3.62.0's candidate merged on
+# top, and only then was v3.61.0 admitted (0b12279). That admission commit's semantics/ carries
+# 653 lines of v3.62.0 that nobody had admitted, vocabulary.yaml among them.
+def _packet(authority: Authority, version: str, subject: str, **override: object) -> None:
+    record = authority.root / RELEASES / version
+    record.mkdir(parents=True, exist_ok=True)
+    (record / "README.md").write_text(f"# Semantic Foundation {version}\n")
+    packet = {
+        "candidate_ref": {"version": version, "commit": subject},
+        "candidate_digest": "sha256:" + "1" * 64,
+        "decision": "admit",
+        **override,
+    }
+    (record / "admission-decision.json").write_text(json.dumps(packet))
+
+
+def _candidate_first(authority: Authority) -> tuple[str, str, str]:
+    """(approved subject, admission commit, later candidate's semantics tree)."""
+    subject = _git(authority.root, "rev-parse", "HEAD")
+    (authority.root / "semantics/beta.yaml").write_text("beta: [a later candidate]\n")
+    authority.commit("the next release's candidate bytes")
+    _packet(authority, "v9.0.0", subject)
+    admission = authority.commit("admit v9.0.0")
+    return subject, admission, _git(authority.root, "rev-parse", f"{admission}:semantics")
+
+
+def test_currency_of_a_candidate_first_release_is_judged_at_its_approved_subject(
+    authority: Authority,
+) -> None:
+    core = _core()
+    subject, admission, _ = _candidate_first(authority)
+    admitted = {"release": "v9.0.0", "commit": admission}
+    assert core.currency_basis(authority.root, admission, admitted) == subject
+
+
+def test_currency_of_an_ordinary_release_stays_at_its_admission_commit(
+    authority: Authority,
+) -> None:
+    core = _core()
+    subject = _git(authority.root, "rev-parse", "HEAD")
+    _packet(authority, "v9.0.0", subject)
+    admission = authority.commit("admit v9.0.0")
+    admitted = {"release": "v9.0.0", "commit": admission}
+    assert core.currency_basis(authority.root, admission, admitted) == admission
+
+
+@pytest.mark.parametrize("case", ["no-packet", "reject", "subject-not-in-history", "unreadable"])
+def test_an_unprovable_subject_keeps_the_admission_commit(authority: Authority, case: str) -> None:
+    core = _core()
+    subject = _git(authority.root, "rev-parse", "HEAD")
+    (authority.root / "semantics/beta.yaml").write_text("beta: [a later candidate]\n")
+    authority.commit("the next release's candidate bytes")
+    if case == "no-packet":
+        _release(authority, "v9.0.0", "ADMITTED ADDITIVE SUCCESSOR")
+    elif case == "reject":
+        _packet(authority, "v9.0.0", subject, decision="reject")
+    elif case == "subject-not-in-history":
+        _packet(authority, "v9.0.0", "0" * 40)
+    else:
+        _packet(authority, "v9.0.0", subject)
+        (authority.root / RELEASES / "v9.0.0/admission-decision.json").write_text("{")
+    admission = authority.commit("admit v9.0.0")
+    admitted = {"release": "v9.0.0", "commit": admission}
+    assert core.currency_basis(authority.root, admission, admitted) == admission
+
+
+def test_the_owners_tree_is_the_approved_subjects_for_a_candidate_first_release(
+    authority: Authority,
+) -> None:
+    core = _core()
+    subject, admission, merged = _candidate_first(authority)
+    approved = _git(authority.root, "rev-parse", f"{subject}:semantics")
+    assert approved != merged
+    packet = {"candidate_ref": {"commit": subject}}
+    assert core._approved_tree(authority.root, admission, packet, approved) == approved
+    # A tree that is neither the admission commit's nor the approved subject's is still a
+    # mismatch: the admission commit's own tree is what comes back.
+    assert core._approved_tree(authority.root, admission, packet, "2" * 40) == merged
+    # A subject outside the admission commit's history proves nothing.
+    stray = {"candidate_ref": {"commit": "0" * 40}}
+    assert core._approved_tree(authority.root, admission, stray, approved) == merged
