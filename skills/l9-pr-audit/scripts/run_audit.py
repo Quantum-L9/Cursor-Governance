@@ -205,7 +205,7 @@ def select_tests(clone: Path, commit: str, changed: list[str]) -> dict:
                 "-l",
                 "-E",
                 "-e",
-                rf"^\s*(from|import)\s+({names})(\.|\s|$)",
+                rf"^[[:space:]]*(from|import)[[:space:]]+({names})(\.|[[:space:]]|$)",
                 commit,
                 "--",
                 TEST_ROOT,
