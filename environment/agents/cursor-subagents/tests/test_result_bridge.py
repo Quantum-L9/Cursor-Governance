@@ -233,6 +233,7 @@ class ResultBridgeTests(unittest.TestCase):
     def test_generated_data_role_mapping(self) -> None:
         cases = [
             ("recon", "ReconReport", "recon"),
+            ("watch", "ReconReport", "recon"),
             (
                 "pr_remediation",
                 "PRRemediationReport",
@@ -257,7 +258,7 @@ class ResultBridgeTests(unittest.TestCase):
                     result_kind=result_kind,
                 )
                 document["identity"]["agent_id"] = f"cursor-{role}-1"
-                if role not in {"recon", "verifier_reviewer"}:
+                if role not in {"recon", "watch", "verifier_reviewer"}:
                     document["deliverable"]["files_changed"] = [f"bounded/{role}.md"]
                 packet = self.bridge.to_generated_data_packet(
                     document,

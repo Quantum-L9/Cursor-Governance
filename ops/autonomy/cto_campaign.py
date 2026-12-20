@@ -4200,10 +4200,24 @@ STATE_PORT_FACTORY: Callable[[str], Any] | None = None
 def state_backend_report(
     workspace: Path, observations: Mapping[str, Mapping[str, Any]] | None = None
 ) -> dict[str, Any]:
-    """The tick's state backend (State, then memory, then local) and any State outcome.
+    """The tick's state backend and any State outcome.
 
-    Best effort: a failure here never fails the tick; it is the report.
+    Switch off: best effort, a failure here never fails the tick; it is the report. Switch on:
+    State is the only authority, so State being unusable fails the tick (``STATE_REQUIRED``)
+    and no other store is named as the backend.
     """
+    if cto_state_backend.switch_on():
+        try:
+            campaign = load_campaign(workspace)
+            return cto_state_backend.tick_report(
+                campaign,
+                load_decisions(workspace),
+                observations,
+                port_factory=STATE_PORT_FACTORY,
+                held=cto_state_backend.held_lanes(workspace, str(campaign["campaign"])),
+            )
+        except cto_state_backend.StateUnavailable as exc:
+            raise CampaignError(_state_required("tick", exc)) from exc
     try:
         campaign = load_campaign(workspace)
         return cto_state_backend.tick_report(
@@ -4219,6 +4233,149 @@ def state_backend_report(
             "skipped": {"state": f"report failed: {exc}"},
             "lines": [f"STATE_BACKEND local (state report failed: {exc})"],
         }
+
+
+def _state_required(command: str, exc: BaseException) -> str:
+    text = str(exc)
+    head = "" if text.startswith("STATE_REQUIRED") else "STATE_REQUIRED: "
+    return (
+        f"{head}{text} [{command}] The local ledger is a cache, not an authority: re-run "
+        "the command once State is reachable."
+    )
+
+
+#: Commands that only read. Every other command is consequential: with the State switch on it
+#: needs State before it runs and writes the campaign aggregate to State after it.
+#: ``inbox`` is not here by omission: it talks to State itself (a read, and the checkpoint ack),
+#: owns no ledger file, and so needs neither the pre-check nor the campaign write.
+_STATE_OBSERVING = frozenset({"ready-check", "digest", "state-restore", "inbox"})
+_STATE_OBSERVING_SUB = frozenset(
+    {
+        ("pool", "show"),
+        ("auditor", "show"),
+        ("decide", "pending"),
+        ("decide", "brief"),
+        ("decide", "show"),
+    }
+)
+
+
+def _state_consequential(args: argparse.Namespace) -> bool:
+    command = str(args.command)
+    if command in _STATE_OBSERVING:
+        return False
+    if command == "tick" and getattr(args, "checkin_text", False):
+        return False
+    sub = getattr(args, command.replace("-", "_") + "_command", None)
+    return (command, sub) not in _STATE_OBSERVING_SUB
+
+
+def require_state(workspace: Path, command: str) -> None:
+    """Stop before a consequential command when the switch is on and State cannot be used.
+
+    Resolves the backend and reads the campaign aggregate, so an unreachable State is found
+    before the local ledger changes. Switch off: nothing happens.
+    """
+    if not cto_state_backend.switch_on():
+        return
+    choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
+    try:
+        store = choice.require()
+        if store is not None and campaign_path(workspace).exists():
+            name = str(load_campaign(workspace)["campaign"])
+            store.read(cto_state_backend.campaign_scope(name), "campaign")
+    except cto_state_backend.StateUnavailable as exc:
+        raise CampaignError(_state_required(command, exc)) from exc
+
+
+def write_state(workspace: Path, command: str, send: Mapping[str, Any] | None = None) -> None:
+    """After a ledger command (not ``tick``): write the campaign aggregate to State.
+
+    ``send`` is a just-recorded send; it is delivered to the receiving session's inbox
+    aggregate (once per send id). A State write that did not commit fails the command.
+    """
+    if not cto_state_backend.switch_on() or not campaign_path(workspace).exists():
+        return
+    choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
+    try:
+        store = choice.require()
+        campaign = load_campaign(workspace)
+        lines = cto_state_backend.sync_campaign(
+            choice, campaign, load_decisions(workspace), label=command, lanes=False
+        )
+        if send is not None and store is not None:
+            message = {
+                "id": str(send["id"]),
+                "kind": str(send["kind"]),
+                "from": str(campaign["cto_session"]),
+                "campaign": str(campaign["campaign"]),
+                "pr": send.get("pr"),
+                "sent_at": str(send["sent_at_utc"]),
+                "acked": send.get("acked"),
+            }
+            delivered = store.deliver(str(send["to"]), message)
+            if not (delivered.committed or delivered.status == "unchanged"):
+                codes = ", ".join(delivered.reason_codes) or delivered.status
+                lines.append(f"STATE_{delivered.status.upper()} inbox {send['to']}: {codes}")
+    except cto_state_backend.StateUnavailable as exc:
+        raise CampaignError(_state_required(command, exc)) from exc
+    if lines:
+        raise CampaignError(
+            "STATE_REQUIRED: State did not take this change; "
+            + "; ".join(lines)
+            + f" [{command}] Re-run tick to re-read and re-derive."
+        )
+
+
+def _inbox_store(command: str) -> Any:
+    """The State store an inbox command needs; State is the only place an inbox lives."""
+    if not cto_state_backend.switch_on():
+        raise CampaignError(
+            f"inbox {command} needs the State backend: {cto_state_backend.SWITCH_ENV} is off"
+        )
+    choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
+    try:
+        return choice.require()
+    except cto_state_backend.StateUnavailable as exc:
+        raise CampaignError(_state_required(f"inbox {command}", exc)) from exc
+
+
+def read_inbox(session: str, consumer: str | None = None, *, limit: int = 200) -> dict[str, Any]:
+    """The messages delivered to ``session`` since the reader's durable checkpoint.
+
+    ``consumer`` is the reading principal (default: the session itself). Nothing is
+    acknowledged here: the checkpoint moves only when the reader runs ``inbox ack`` with the
+    returned cursor, after it has handled the messages. So a reader that dies in between reads
+    the same messages again. ``coverage`` ``resync`` means State could not serve the journal
+    from the checkpoint and the whole inbox is returned, never a partial one.
+    """
+    store = _inbox_store("read")
+    reader = consumer or session
+    try:
+        messages, cursor, coverage = store.read_inbox(session, reader, limit=limit)
+    except cto_state_backend.StateUnavailable as exc:
+        raise CampaignError(_state_required("inbox read", exc)) from exc
+    return {
+        "session": session,
+        "consumer": reader,
+        "messages": messages,
+        "next_cursor": cursor,
+        "coverage": coverage,
+    }
+
+
+def ack_inbox(session: str, cursor: str, consumer: str | None = None) -> dict[str, Any]:
+    """Move ``consumer``'s checkpoint on ``session``'s inbox to ``cursor`` (``state.ack``)."""
+    store = _inbox_store("ack")
+    reader = consumer or session
+    try:
+        outcome = store.ack(session, reader, cursor)
+    except cto_state_backend.StateUnavailable as exc:
+        raise CampaignError(_state_required("inbox ack", exc)) from exc
+    if not outcome.committed:
+        codes = ", ".join(outcome.reason_codes) or outcome.status
+        raise CampaignError(f"STATE_{outcome.status.upper()} inbox ack {session}: {codes}")
+    return {"session": session, "consumer": reader, "cursor": cursor, "status": outcome.status}
 
 
 def restore_from_state(workspace: Path, campaign: str, *, force: bool = False) -> dict[str, Any]:
@@ -4661,6 +4818,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_restore.add_argument("--campaign", required=True)
     p_restore.add_argument("--force", action="store_true", help="overwrite a local ledger")
     p_restore.add_argument("--json", action="store_true")
+
+    p_inbox = sub.add_parser(
+        "inbox", help="a session's State inbox (L9_CTO_STATE_BACKEND on): read, then ack"
+    )
+    inbox_sub = p_inbox.add_subparsers(dest="inbox_command", required=True)
+    p_iread = inbox_sub.add_parser(
+        "read", help="messages since the reader's checkpoint; acknowledges nothing"
+    )
+    p_iack = inbox_sub.add_parser(
+        "ack", help="move the reader's checkpoint to a cursor inbox read returned"
+    )
+    for p_any in (p_iread, p_iack):
+        p_any.add_argument("--session", required=True, help="the session whose inbox it is")
+        p_any.add_argument(
+            "--consumer",
+            help="the reading principal; default the session itself. Another principal reads "
+            "only where State authorizes it",
+        )
+        p_any.add_argument("--json", action="store_true")
+    p_iread.add_argument("--limit", type=int, default=200)
+    p_iack.add_argument("--cursor", required=True, help="next_cursor from inbox read")
     return parser
 
 
@@ -4683,7 +4861,15 @@ def run(args: argparse.Namespace) -> int:
     workspace = args.workspace.expanduser().resolve()
     token = supersede_verify.ACTIVE.set(_supersede_verifier(workspace))
     try:
-        return _run(args)
+        # CTO-STATE-BACKEND: with the switch on, State is the authority. A consequential
+        # command needs it before it runs and writes to it after; tick writes inside itself.
+        consequential = cto_state_backend.switch_on() and _state_consequential(args)
+        if consequential:
+            require_state(workspace, str(args.command))
+        code = _run(args)
+        if consequential and code == 0 and args.command != "tick":
+            write_state(workspace, str(args.command), getattr(args, "_recorded_send", None))
+        return code
     finally:
         supersede_verify.ACTIVE.reset(token)
 
@@ -4944,6 +5130,7 @@ def _run(args: argparse.Namespace) -> int:
             entry = record_send(
                 workspace, send_id=args.send_id, to=args.to, kind=args.kind, pr=args.pr
             )
+            args._recorded_send = entry  # delivered to the receiver's State inbox by run()
             snap = memory_snapshot(workspace, "send-record")
             if json_out:
                 _emit({**entry, "memory_snapshot": snap})
@@ -5174,6 +5361,31 @@ def _run(args: argparse.Namespace) -> int:
                 f"restored campaign {restored['campaign']} and {restored['decisions']} "
                 "decision(s) from State"
             )
+        return 0
+    if args.command == "inbox":
+        if args.inbox_command == "read":
+            page = read_inbox(args.session, args.consumer, limit=args.limit)
+            if json_out:
+                _emit(page)
+                return 0
+            for message in page["messages"]:
+                pr = f" pr={message['pr']}" if message.get("pr") else ""
+                print(
+                    f"{message['kind']} {message['id']} from {message['from']} "
+                    f"campaign={message['campaign']}{pr} sent_at={message['sent_at']}"
+                )
+            print(
+                f"INBOX {page['session']} consumer={page['consumer']} "
+                f"messages={len(page['messages'])} coverage={page['coverage']} "
+                f"next_cursor={page['next_cursor'] or '-'}",
+                file=sys.stderr,
+            )
+            return 0
+        acked = ack_inbox(args.session, args.cursor, args.consumer)
+        if json_out:
+            _emit(acked)
+        else:
+            print(f"acknowledged {acked['session']} to {acked['cursor']} ({acked['status']})")
         return 0
     if args.command == "adopt":
         document = adopt_campaign(

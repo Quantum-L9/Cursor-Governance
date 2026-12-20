@@ -1,0 +1,15 @@
+{
+  "run_id": "gar-pr-watch-live-observation",
+  "governing_cause": "PR watch is mapped to readonly l9-recon, so the wait lane cannot refresh GitHub or rewrite board receipts; parent and watcher both own the wait, and the loop has no terminal timeout.",
+  "intervention": "Split watch from recon, add a bounded live pr_watch helper that writes a fresh board receipt and stops on a bound terminal, and keep recon readonly for file diagnosis.",
+  "evidence_paths": [
+    "ops/autonomy/pr_fleet.py",
+    "ops/autonomy/pr_board.py",
+    "skills/l9-pr-remediation/SKILL.md",
+    "skills/l9-pr-remediation/references/fleet-waves.md",
+    "skills/l9-pr-remediation/references/convergence-loop.md",
+    "environment/agents/cursor-subagents/CURSOR_SUBAGENT_ROLES.yaml",
+    "autonomy/adapters/cursor/adapter.py",
+    "tests/ops/autonomy/test_pr_fleet.py"
+  ]
+}

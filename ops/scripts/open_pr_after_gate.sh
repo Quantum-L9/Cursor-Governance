@@ -438,8 +438,9 @@ PY
   # a session holding an auditor assignment receipt is admitted only for what A3b's
   # contribution_admission admits (CA-Q3); an unreadable footprint refuses (E6). A first
   # publication (no open PR number) is not judged here. Called before every attempt, so a
-  # retry after fetch + merge is judged on the new tree and the remote tip it read; a
-  # decision is never reused. Any non-zero exit refuses and nothing is pushed.
+  # retry after fetch + merge is judged on the new tree and the remote tip it read, and on
+  # the PR's state as GitHub reports it then (merged or closed refuses); a decision is
+  # never reused. Any non-zero exit refuses and nothing is pushed.
   _refuse_out_of_footprint_update() {
     [ -n "${pr_number:-}" ] || return 0
     local py="python3" out rc=0
@@ -450,6 +451,27 @@ PY
       echo "OK: update to PR #${pr_number} admitted (${out##*$'\n'})"
       return 0
     fi
+    # The merged check, on every attempt: the `footprint` decision re-reads the PR's state
+    # each time it is asked, because a PR can merge or close between the one read this
+    # script makes before the push and a push, or between a rejected push and its retry. A
+    # merged PR's branch is spent, and a stacked child is not the remedy for either.
+    case "${out##*$'\n'}" in
+      *'"kind": "merged"'*)
+        echo "FAIL: update to PR #${pr_number} refused; nothing pushed: ${out##*$'\n'}" >&2
+        echo "      Publish the new commits from a fresh branch. Run each line below as its own call, in order" >&2
+        echo "      (git switch -c creates the branch at HEAD and carries the commits and any dirty files with it):" >&2
+        echo "  Run: git switch -c ${branch}-followup" >&2
+        echo "  Run: python3 ops/autonomy/l4_local.py begin" >&2
+        echo "  Run: python3 ops/autonomy/l4_local.py authorize-release" >&2
+        echo "  Run: PR_REMEDIATE=0 make pr" >&2
+        return 1
+        ;;
+      *'"kind": "closed"'*)
+        echo "FAIL: update to PR #${pr_number} refused; nothing pushed: ${out##*$'\n'}" >&2
+        echo "      Re-run make pr: with no open PR for ${branch} it publishes the commits as a new PR." >&2
+        return 1
+        ;;
+    esac
     echo "FAIL: update to PR #${pr_number} refused by the §6.2.10 / ADR-0052 footprint check; nothing pushed: ${out##*$'\n'}" >&2
     echo "      Files outside the open PR's footprint publish as a stacked child PR. Run each line below as its own call, in order:" >&2
     echo "  Run: git switch -c ${branch}-stack" >&2

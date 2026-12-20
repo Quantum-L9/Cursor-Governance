@@ -89,6 +89,13 @@ _RECORDED_AFTER_REFUSED: set[str] = set()
 #: it, so a 3.4.10 store records the candidate's repository (MC-A273), and learns once per
 #: process and CLI when the bound parser refuses it, the same way ``search`` does above.
 WRITE_REPOSITORY_OPTION = "--repository"
+#: The bound CLI's ``ingest-governed-candidate`` has no ``--group-id``. Without a
+#: namespace request the local runtime resolves its principal from the working
+#: directory's registry entry (a per-repository namespace) and refuses a candidate
+#: for the organization namespace (Memory ADR-111) as unauthorized. The runtime's
+#: resolver reads this variable as the same explicit request ``--group-id`` carries
+#: (l9_graphite_memory ``group_resolver.resolve_group``); memory still decides.
+RUNTIME_NAMESPACE_ENV = "L9_MEMORY_NAMESPACE"
 _WRITE_REPOSITORY_REFUSED: set[str] = set()
 
 # Provider transport variables a stale machine environment may still carry.
@@ -704,14 +711,18 @@ class MemoryControlPlaneClient:
         *,
         cwd: str | None,
         input_text: str | None,
+        namespace: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         assert self.binding.memory_cli is not None  # guarded by _guard()
+        env = self._child_env()
+        if namespace:
+            env[RUNTIME_NAMESPACE_ENV] = namespace
         return self._run(
             [self.binding.memory_cli, *argv],
             cwd=cwd,
             input_text=input_text,
             timeout=self.timeout,
-            env=self._child_env(),
+            env=env,
         )
 
     def _invoke(
@@ -720,6 +731,7 @@ class MemoryControlPlaneClient:
         *,
         cwd: str | None = None,
         input_text: str | None = None,
+        namespace: str | None = None,
     ) -> _Raw:
         assert self.binding.memory_cli is not None  # guarded by _guard()
         started = time.monotonic()
@@ -741,14 +753,16 @@ class MemoryControlPlaneClient:
         root = governance_root_for_cli(self.binding.memory_cli)
         try:
             if root is None:
-                completed = self._spawn(argv, cwd=cwd, input_text=input_text)
+                completed = self._spawn(argv, cwd=cwd, input_text=input_text, namespace=namespace)
             else:
                 with venv_ready(root) as readiness:
                     if not readiness.ready:
                         return _Raw(
                             None, None, _ENVIRONMENT_NOT_READY, readiness.reason, _ms(started)
                         )
-                    completed = self._spawn(argv, cwd=cwd, input_text=input_text)
+                    completed = self._spawn(
+                        argv, cwd=cwd, input_text=input_text, namespace=namespace
+                    )
         except subprocess.TimeoutExpired:
             return _Raw(None, None, "Timeout", "memory CLI timed out", _ms(started), True)
         except OSError as exc:
@@ -1369,7 +1383,12 @@ class MemoryControlPlaneClient:
             dry_run=False,
         ):
             return relayed
-        raw = self._invoke(["ingest-governed-candidate"], cwd=workspace, input_text=body)
+        raw = self._invoke(
+            ["ingest-governed-candidate"],
+            cwd=workspace,
+            input_text=body,
+            namespace=namespace or None,
+        )
         if raw.payload is None:
             return self._outcome(
                 "ingest_candidate", self._classify_failure(raw), raw, namespaces=namespaces

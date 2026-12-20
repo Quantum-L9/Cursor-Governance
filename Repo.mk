@@ -257,6 +257,14 @@ REPO_TEST_FAST_PATHS += \
 	environment/program-execution/conformance \
 	autonomy/tests \
 	tests/environment
+# CU-HARVEST-12-17 (2026-12-17, #2184): the campaign ledger contract test runs on
+# its own pull request. Scoped to the one test file this campaign owns, so
+# another campaign's tests are not swept in; a later lane test file adds its own
+# literal entry. Never on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/campaigns/test_cu_harvest_ledgers.py
+# AUD-L1 (#2189): the auditor's L1 criteria run on a required pull-request check.
+# Literal file, never on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/L1/test_audit_l1.py
 # Manifest contract tests are collect_ignored under tests/environment, so a
 # change that selects them is otherwise reported as not collected. Naming the
 # directory collects it; Core's pull-request scope still deselects the rest.
@@ -305,6 +313,11 @@ REPO_TEST_FAST_PATHS += tests/ops/secrets
 # workflow test under tests/github_workflows, which no required pull-request check
 # collected; collect it here, never on the baseline.
 REPO_TEST_FAST_PATHS += tests/github_workflows/test_lint_test_nightly_concurrency.py
+# CU-HARVEST-12-17 lane L3 (#2200, F-2200-1/F-2200-4): the lane regressions and the
+# auditor's L3 criteria run on a required pull-request check. Literal files, so
+# another lane's tests are not swept in; never on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/L3/test_l3_regressions.py
+REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/L3/test_audit_l3.py
 # Issue remediation behavior tests ran in no required pull-request check.
 # Literal directory; never add the new file to the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/skills/l9_issue_remediation
@@ -312,6 +325,11 @@ REPO_TEST_FAST_PATHS += tests/skills/l9_issue_remediation
 # notification is logged, never silent (the drain tests sit under the
 # tests/environment fast path). Literal file; never on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/tools/agent_ui_control/test_notify_fail_soft.py
+# CU-HARVEST-12-17 lane L2 (#2198): the lane ledger regressions and the auditor's
+# L2 regressions run on their own pull request. Literal files, so another lane's or
+# campaign's tests are not swept in; never on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/L2/test_l2_ledger.py
+REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/audit/test_audit_L2.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
@@ -321,3 +339,10 @@ repo-test-fast: venv ## Run the bounded pull-request test selection (literal pat
 		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider \
 		--cov=. --cov-report=xml --cov-report=term \
 		--cov-fail-under=$(REPO_TEST_FAST_COV_FAIL_UNDER)
+# ---------------------------------------------------------------------------
+# Founder command center (ADR-0062, 2026-12-16). Appended because Repo.mk is
+# additive_only: MAKE_FRAGMENTS above is not rewritten.
+# ---------------------------------------------------------------------------
+include ops/make/command-center.mk
+# Command center acceptance suite (ADR-0062) joins the pull-request fast path.
+REPO_TEST_FAST_PATHS += tests/ops/command_center

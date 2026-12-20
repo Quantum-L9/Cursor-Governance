@@ -45,6 +45,7 @@ _HOST_NATIVE_MUTATION_TYPES = frozenset(
         "generalPurpose",
         "l9-pr-remediation",
         "l9-issue-remediation",
+        "l9-watch",
         "l9-test",
         "l9-pr-remediation",
         "best-of-n-runner",

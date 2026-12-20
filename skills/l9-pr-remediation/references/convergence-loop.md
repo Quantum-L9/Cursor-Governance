@@ -6,8 +6,8 @@ role: convergence_loop
 tags: [pr, convergence, loop, ci, local-verify, board]
 owner: igor_beylin
 status: active
-version: 3.8.0
-updated: 2026-12-18
+version: 3.9.0
+updated: 2026-12-19
 /L9_META -->
 
 # Convergence Loop
@@ -15,6 +15,8 @@ updated: 2026-12-18
 ## Purpose
 
 After publishing the **single** planned commit (made by `publish_cycle.py`, verified and pushed by the `make pr` gate), continue the next independent PR **and** start MERGE_NOW for any PR already in `merge_now` once `hold_merge` is false. Independent non-overlapping remediations stay concurrent. **Own the subscribed PRs until they are merged through the one merge command or reported MERGE_PENDING (strict mode adds who may cause that merge: [merge-authority-strict.md](merge-authority-strict.md)). Poll remediating PRs.** The human is not watching. Do not stop with a reinvoke YNP because required checks are still running.
+
+**Replies come before acceptance, never after it.** A lane replies to and resolves its PR's threads the moment its own push lands, then writes its result document. Accepting that document (`pr_fleet.py accept`) comes after the lane has replied and never gates the replies: the parent never holds or batches a lane's replies until it accepts, and never waits for all lanes. A lane's only GitHub output is those replies and resolutions.
 
 A second cycle is **not** the normal path. It is only for signals that did not exist at census time. See [remediation-plan.md](remediation-plan.md).
 
@@ -35,6 +37,7 @@ The `make pr` gate is the remediator local gate. Remote CI is an **independent**
 │                                                          │
 │  census → plan (GATE) → fix ALL → publish_cycle.py (ONE) │
 │  authorize-release → make pr (gate = local verify)       │
+│  → reply_threads.py --converge at once (lane, per push)  │
 │                                                          │
 └──────────────────────┬───────────────────────────────────┘
                        │
@@ -57,9 +60,11 @@ The `make pr` gate is the remediator local gate. Remote CI is an **independent**
 
 ## Own until merged
 
+When subscription is refused (GraphQL blocked on this surface), no activity events arrive: watcher lanes and scheduled checks own observation instead ([fleet-waves.md](fleet-waves.md) § Fallbacks).
+
 Subscribe to every in-scope open PR at preflight (`viewerSubscription`; `ops/scripts/lib/gh_subscribe_pr.sh` → GraphQL `updateSubscription` when not `SUBSCRIBED`). Never `PUT issues/{n}/subscription` (that route 404s). A classified GraphQL refusal or subscribe WARN does not waive ownership.
 
-After remediator publish, record the head SHA, launch a background watcher lane (`pr_fleet.py assign --kind watch`, read-only `recon` role — [fleet-waves.md](fleet-waves.md)), and take one status read of that PR. Continue independent work. The watcher reports the terminal observation (`mergeStateStatus=CLEAN`, or a CODEBASE-red required check naming a source file this PR owns); a watcher report does not waive ownership of the terminal result. When the PR enters `merge_now`, assign `--kind merge`. Never tell the human to re-invoke `/l9-pr-remediation` because CI is still running.
+After remediator publish, record the head SHA, launch a background watcher lane (`pr_fleet.py assign --kind watch`, `l9-watch` role — [fleet-waves.md](fleet-waves.md)), and take one status read of that PR. Continue independent work. The watch lane runs `ops/autonomy/pr_watch.py` once; that helper is the only poller and the only writer of that PR's board receipt during the wait. A local receipt is not live GitHub unless `source=live_pr_board`, `head_sha` matches the live head, and `observed_at` is inside the 60-second TTL. If the live probe is denied, the watcher returns `blocked` immediately. The watcher reports the terminal observation (`board=merge` at the assigned head, a required check turning red, a moved head, a closed PR, or timeout); a watcher report does not waive ownership of the terminal result. When the PR enters `merge_now`, assign `--kind merge`. Never tell the human to re-invoke `/l9-pr-remediation` because CI is still running.
 
 If CI is already red on a source file this PR owns:
 

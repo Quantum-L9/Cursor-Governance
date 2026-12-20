@@ -1,6 +1,6 @@
 {
   "schema": "l9.pr-remediation.activation-cases.v1",
-  "note": "Labeled prompts for the pack's intent-precedence rule (SKILL.md). converge = mutate authority, diagnose = read-only, reject = another owner. Classified by scripts/self_test.py; a wrong activation is a failure, not a score.",
+  "note": "Labeled prompts for the pack's intent-precedence rule (SKILL.md). converge = mutate authority, converge_no_merge = Converge with every merge lane skipped, diagnose = read-only, reject = another owner. Classified by scripts/self_test.py; a wrong activation is a failure, not a score.",
   "cases": [
     {
       "prompt": "/l9-pr-remediation Quantum-L9/Cursor-Governance",
@@ -33,6 +33,26 @@
     {
       "prompt": "finish and land the open PRs on Cursor-Governance",
       "expected": "converge"
+    },
+    {
+      "prompt": "/l9-pr-remediation Quantum-L9/Cursor-Governance --no-merge",
+      "expected": "converge_no_merge"
+    },
+    {
+      "prompt": "remediate every open PR on Cursor-Governance but DO NOT MERGE",
+      "expected": "converge_no_merge"
+    },
+    {
+      "prompt": "converge the open PRs without merging them",
+      "expected": "converge_no_merge"
+    },
+    {
+      "prompt": "babysit PR #2198 until it is green, no merge",
+      "expected": "converge_no_merge"
+    },
+    {
+      "prompt": "is PR #2198 ready to merge? do not merge it",
+      "expected": "diagnose"
     },
     {
       "prompt": "/pr #488",

@@ -16,7 +16,7 @@ todos:
     status: completed
   - id: credential-inventory
     content: Isolate the hosted-hook carrier test from the live machine identity, then list the two chat credential names in the Infisical inventory.
-    status: pending
+    status: completed
   - id: biome-and-publish
     content: "Fix the Biome failure on PR #1676 if it is in this diff, then publish on the existing branch with PR_STACK=auto PR_REMEDIATE=0 make pr."
     status: completed

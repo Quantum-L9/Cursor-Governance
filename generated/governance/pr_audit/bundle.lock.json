@@ -1,16 +1,16 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "f45e1d3407ef0a21f407f4eb82ccff349b70a17a"
+    "revision": "218057b03a76f7af51cf51f5cc647831b1de772e"
   },
   "components": [
     {
       "path": "projections/vocabulary.projection.json",
-      "projection_digest": "sha256:a38261af7f9ec2cdc9c877253c9a5758a4582800a6ef460bda9b61eb55776f10",
+      "projection_digest": "sha256:481bb758d5867cbf53dffe27c24b1d0ace3bb3f793f07f9d931365c55ffa379e",
       "receipt": "receipts/vocabulary.receipt.json",
-      "sha256": "sha256:8ba492e163f0be847bba0c09b7abd25e9a1fdf8f621b965673ebc5d91e789024",
+      "sha256": "sha256:4248e52ad313d854108f58933d8b01b9720b9e41a321499cad0fe14adcfb51d4",
       "source_class": "vocabulary",
-      "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
+      "source_digest": "sha256:5329af281c6c718b18e5dc07d3196be4d86e141023e065131805ec2f027b0a2c",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
@@ -42,11 +42,11 @@
     },
     {
       "path": "projections/artifact_model.projection.json",
-      "projection_digest": "sha256:ffbbb83b76d0e4d413a43be3a2b718d3ebb8dbba3df52aac3e390f44626dbe09",
+      "projection_digest": "sha256:64d42ad86096b4129f8ae623aab0609e9200a04be6b7dca53998a51533b85f63",
       "receipt": "receipts/artifact_model.receipt.json",
-      "sha256": "sha256:4a9dd9cd96eab5669d82ca0cfe6a2e29f4a1e18e2f82fefb3f14a9fc498d6c21",
+      "sha256": "sha256:e93b00a3c708b265f885c18cc0f4dc4edcd9b8e01d7b3b9bdae251236b3f7552",
       "source_class": "artifact_model",
-      "source_digest": "sha256:21f8bb783d7611ae1b3c60474c6ca31f6096f29d7ef0e94ef81f12e6d2defe09",
+      "source_digest": "sha256:01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50",
       "source_ref": "l9.source/artifact-model@1"
     },
     {
@@ -87,11 +87,11 @@
     },
     {
       "path": "projections/receipt_catalog.projection.json",
-      "projection_digest": "sha256:02d55b5c3e5cd0cb8f0821bc2c0a57ddc4c8f4cb6dab303dcd67aa34366a2a4f",
+      "projection_digest": "sha256:bf5e267873ec752c0448b263bd79fa717e9e4c8ef6521a4baf9b0f1aef5fef70",
       "receipt": "receipts/receipt_catalog.receipt.json",
-      "sha256": "sha256:8bd5db97e2230786fe41b511846287d465dbe1686ff3c33b1369ef3c156b1b0c",
+      "sha256": "sha256:72a320ed125b722966921b1a2066a6822c4a9aacb1eab9be417429635ed61f5d",
       "source_class": "receipt_catalog",
-      "source_digest": "sha256:2b8c38f739f99199ab74086249dec792ddbdda023d883d60b2de56e261c017b6",
+      "source_digest": "sha256:e1657065076147bd0b39529bfab5e22115b80572b3379c8517d45f2550cb206d",
       "source_ref": "l9.source/receipt-catalog@1"
     },
     {
@@ -123,10 +123,10 @@
     }
   ],
   "composed": {
-    "composition_digest": "sha256:8eb38d9cee1f89dea00695598af30341bbba59bb06b3d4b3d1e009bbdcd2d1d8",
+    "composition_digest": "sha256:edeb5c8f46d5da2711391f626c18a061e84c06ac38aebf9676fb1122057bc967",
     "path": "composed.json",
     "receipt": "receipts/composed.receipt.json",
-    "sha256": "sha256:b1a25efdf0181ba3cb15216b2de95f122f2c1cc35b18babbe7e84f7061e8be95"
+    "sha256": "sha256:c9b72fba24efb9aa5ed4ac5e71d5755c70381786c3c23ed4441e34227ac0de12"
   },
   "composition_profile": {
     "digest": "sha256:b5807ebc8cc2d4ddd918a42f527738fe16aff4eda9cfb1d46998a2a50297bb90",

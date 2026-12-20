@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for l9-pr-remediation 6.1.0. Stdlib only.
+"""Contract tests for l9-pr-remediation 6.2.0. Stdlib only.
 
 Structural and wiring checks: every link resolves, every deterministic owner
 the pack names exists, the pre-v5 contradictions stay gone, and the pack never
@@ -34,6 +34,7 @@ STRICT_REF = "references/merge-authority-strict.md"
 OWNERS = (
     "ops/autonomy/pr_fleet.py",
     "ops/autonomy/pr_board.py",
+    "ops/autonomy/pr_watch.py",
     "ops/autonomy/stack_safe_merge.py",
     "ops/autonomy/merge_gate.py",
     "ops/autonomy/authorize_merge.py",
@@ -91,7 +92,7 @@ def _forbid(text: str, needle: str, where: str) -> None:
 
 
 def test_frontmatter_and_map() -> None:
-    _need(SKILL, "version: 6.1.0", "SKILL.md")
+    _need(SKILL, "version: 6.2.0", "SKILL.md")
     _need(SKILL, "tier: exemplary", "SKILL.md")
     _need(SKILL, "disable-model-invocation: true", "SKILL.md")
     match = re.search(r"^description: (.+)$", SKILL, re.M)
@@ -305,6 +306,8 @@ def test_fleet_and_waves() -> None:
         "REJECTED",
         "l9-pr-remediation",
         "l9-recon",
+        "l9-watch",
+        "pr_watch.py",
         "execution_profile.py",
         "`skill_caps` pass through",
         "merge_now",
@@ -579,6 +582,14 @@ DIAGNOSE_SIGNALS = (
     "unresolved review comments",
     "status of the prs",
 )
+#: Converge (no merge): the same run with every merge lane skipped (SKILL.md intent table).
+NO_MERGE_SIGNALS = (
+    "do not merge",
+    "don't merge",
+    "no merge",
+    "--no-merge",
+    "without merging",
+)
 REJECT_SIGNALS = (
     "issues",
     "/issues",
@@ -598,12 +609,13 @@ def classify_intent(prompt: str) -> str:
     """The pack's intent-precedence rule, executable: reject owners first, then
     the mutate verbs, then read-only readiness. An explicit slash always wins."""
     text = prompt.lower()
+    converge = "converge_no_merge" if any(s in text for s in NO_MERGE_SIGNALS) else "converge"
     if "/l9-pr-remediation" in text:
-        return "converge"
+        return converge
     if any(signal in text for signal in REJECT_SIGNALS):
         return "reject"
     if any(signal in text for signal in CONVERGE_SIGNALS):
-        return "converge"
+        return converge
     if any(signal in text for signal in DIAGNOSE_SIGNALS):
         return "diagnose"
     return "none"
@@ -782,7 +794,7 @@ def test_runtime_manifest() -> None:
     errors = manifest_errors(MANIFEST_TEXT, set(REFS))
     if errors:
         _fail("runtime/MANIFEST.yaml: " + "; ".join(errors))
-    _need(MANIFEST_TEXT, "version: 6.1.0", "runtime/MANIFEST.yaml")
+    _need(MANIFEST_TEXT, "version: 6.2.0", "runtime/MANIFEST.yaml")
     load_order, optional = parse_manifest(MANIFEST_TEXT)
     if load_order != ["references/run-contract.md", "references/ownership-boundary.md"]:
         _fail(f"load_order is not the two always-loaded references: {load_order}")
