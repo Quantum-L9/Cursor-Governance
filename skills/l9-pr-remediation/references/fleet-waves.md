@@ -49,7 +49,7 @@ There is no tighter hidden Cursor cap this skill should wait on.
 | merge | `merge` | `pr_remediation` / `l9-pr-remediation` | `stack_safe_merge.py --head-sha {sha} --run` only (exit 3 = MERGE_PENDING, reported, never retried by another transport) | every PR in `waves.first_wave.merge` (`merge_now`); none when `merge_disabled` (Converge without merging) |
 | remediate | `remediate` | `pr_remediation` / `l9-pr-remediation` | bounded | every PR in `waves.first_wave.remediate` |
 | recon | `recon` | `recon` / `l9-recon` | no | PRs blocked by a claim conflict or the mutation cap: diagnose now, patch next wave |
-| watch | `watch` | `recon` / `l9-recon` | no | `board=wait` and merge-blocked greens: observe required checks |
+| watch | `watch` | `watch` / `l9-watch` | no | `board=wait` and merge-blocked greens: run `pr_watch.py` once; live board probe; never merge |
 | poll | (main agent) | remediator | no | every PR in `first_wave.poll` until `open_prs=0` |
 
 ## Catch-up lane (before wave 1)

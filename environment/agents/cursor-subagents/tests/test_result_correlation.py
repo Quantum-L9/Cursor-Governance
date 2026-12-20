@@ -183,6 +183,7 @@ class AssignmentCorrelationTests(unittest.TestCase):
     def test_canonical_cursor_role_maps_autonomy_roles(self) -> None:
         expected = {
             "recon": "recon",
+            "watch": "watch",
             "remediator": "pr_remediation",
             "executor": "test",
             "evidence_writer": "documentation",

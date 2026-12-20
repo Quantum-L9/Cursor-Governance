@@ -155,8 +155,121 @@ def _probe_health(url: str, timeout: float = 5.0) -> tuple[int, Any]:
         return 0, str(exc)
 
 
-def infrastructure(observed_at: str, probe: Any = _probe_health) -> list[dict[str, Any]]:
+def _sourced(
+    metric: str,
+    label: str,
+    source: dict[str, Any],
+    observed_at: str,
+    *,
+    value: Any,
+    unit: str = "",
+    detail: dict[str, Any] | None = None,
+    fallback: tuple[str, str, str] = ("source not collected", "", ""),
+) -> Observation:
+    """One observation from a producer reader: unavailable stays unavailable, with its reason."""
+    if source.get("state") not in ("available", "partial"):
+        return _missing(
+            metric,
+            label,
+            str(source.get("reason") or fallback[0]),
+            str(source.get("next_proof") or fallback[1]),
+            str(source.get("source_locator") or fallback[2]),
+            observed_at,
+        )
+    return Observation(
+        metric,
+        label,
+        model.PARTIAL if source.get("state") == "partial" else model.AVAILABLE,
+        model.POINT_IN_TIME,
+        value=value,
+        unit=unit,
+        reason=str(source.get("reason", "")),
+        detail=detail or {},
+        limitations=tuple(source.get("limitations") or ()),
+        links=tuple(
+            {"label": str(i.get("artifact") or i.get("repository")), "url": i["link"]}
+            for i in (source.get("items") or [])[:10]
+            if i.get("link")
+        ),
+        observed_at=str(source.get("observed_at") or observed_at),
+        source_locator=str(source.get("source_locator")),
+    )
+
+
+def ci_producers(local: dict[str, Any], observed_at: str) -> list[dict[str, Any]]:
+    """CI Core and CI Debt Intelligence evidence, copied from their own outputs."""
+    receipts = local.get("analyze_receipts") or {}
+    rows = receipts.get("items") or []
+    read = [r for r in rows if r.get("receipt") == "read"]
+    bindings = local.get("core_bindings") or {}
+    intelligence = local.get("debt_intelligence") or {}
+    out = [
+        _sourced(
+            "ci.analyze_receipts",
+            "Core Analyze receipts not passing (newest per repository, verbatim)",
+            receipts,
+            observed_at,
+            value=sum(1 for r in read if r.get("result") != "pass"),
+            unit=f"of {len(read)} receipts read",
+            detail={
+                "by_result": dict(sorted(Counter(str(r.get("result")) for r in read).items())),
+                "by_mode": dict(sorted(Counter(str(r.get("mode")) for r in read).items())),
+                "by_failure_kind": dict(
+                    sorted(Counter(str(r.get("failure_kind")) for r in read).items())
+                ),
+                "not_read": [r for r in rows if r.get("receipt") != "read"][:20],
+                "not_passing": [r for r in read if r.get("result") != "pass"][:20],
+                "repositories_without_receipt": receipts.get("repositories_without_receipt"),
+            },
+            fallback=(
+                "Analyze receipts were not collected",
+                "actions read access for the collector",
+                "GitHub Actions artifacts l9-core-analyze-receipt-*",
+            ),
+        ),
+        _sourced(
+            "ci.core_bindings",
+            "Declared producer bindings (.l9/bindings.yaml, verbatim)",
+            bindings,
+            observed_at,
+            value=len(bindings.get("items") or []),
+            unit="declared bindings",
+            detail={
+                "bindings": (bindings.get("items") or [])[:60],
+                "no_declaration_read": bindings.get("no_declaration_read"),
+            },
+            fallback=(
+                "bindings declarations were not collected",
+                "contents read access for the collector",
+                "repository .l9/bindings.yaml",
+            ),
+        ),
+        _sourced(
+            "ci.debt_intelligence",
+            "CI Debt Intelligence published defense-pack channels",
+            intelligence,
+            observed_at,
+            value=len(intelligence.get("items") or []),
+            unit="channels with an active pack",
+            detail={"channels": intelligence.get("items") or []},
+            fallback=(
+                "CI Debt Intelligence output was not collected",
+                "a published l9-intelligence storage root",
+                "Quantum-L9/l9-ci-debt-intelligence",
+            ),
+        ),
+    ]
+    return [o.to_dict() for o in out]
+
+
+def infrastructure(
+    observed_at: str, probe: Any = _probe_health, local: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     out: list[Observation] = []
+    local = local or {}
+    state = local.get("state") or {}
+    deployments = local.get("deployments") or {}
+    deployed = deployments.get("items") or []
     base = os.environ.get("L9_MEMORY_HEALTH_URL", "").rstrip("/")
     if base:
         for path in ("/healthz", "/readyz"):
@@ -212,21 +325,45 @@ def infrastructure(observed_at: str, probe: Any = _probe_health) -> list[dict[st
             )
         )
     out += [
-        _missing(
+        _sourced(
             "infra.state",
-            "State service",
-            "State reads route only through Gate, which is not live for this collector",
-            "a Gate-routed read action with a live Gate (l9-state README)",
-            "Quantum-L9/l9-state",
+            "State campaign aggregates read through Gate",
+            state,
             observed_at,
+            value=sum(1 for i in state.get("items") or [] if i.get("present")),
+            unit=f"present of {len(state.get('items') or [])} read",
+            detail={
+                "aggregates": state.get("items") or [],
+                "not_read": state.get("not_read") or [],
+            },
+            fallback=(
+                "State reads route only through Gate, which is not live for this collector",
+                "a Gate-routed read action with a live Gate (l9-state README)",
+                "Quantum-L9/l9-state",
+            ),
         ),
-        _missing(
+        _sourced(
             "infra.deployments",
-            "Deployment receipts",
-            "l9-deploy writes receipts at runtime on its host; none are readable here",
-            "a readable l9-deploy receipt ledger (receipt ledger-verify)",
-            "Quantum-L9/l9-deploy schemas/v1/deployment-receipt.schema.json",
+            "Deployment receipts (l9-deploy, verbatim)",
+            deployments,
             observed_at,
+            value=len(deployed),
+            unit="receipts read",
+            detail={
+                "latest_by_project": {
+                    f"{i.get('project_id')}/{i.get('environment')}": {
+                        k: i.get(k)
+                        for k in ("status", "completed_at", "source_commit_sha", "image_ref")
+                    }
+                    for i in deployed
+                },
+                "by_status": dict(sorted(Counter(str(i.get("status")) for i in deployed).items())),
+            },
+            fallback=(
+                "l9-deploy writes receipts at runtime on its host; none are readable here",
+                "a readable l9-deploy receipt ledger (receipt ledger-verify)",
+                "Quantum-L9/l9-deploy schemas/v1/deployment-receipt.schema.json",
+            ),
         ),
         _missing(
             "infra.observability",
@@ -301,7 +438,10 @@ def semantics(local: dict[str, Any], observed_at: str) -> list[dict[str, Any]]:
                         Counter(
                             f"{i.get('overall_verdict')}/{i.get('evidence_grade')}" for i in items
                         )
-                    )
+                    ),
+                    "by_verification": dict(
+                        Counter(str(i.get("verification", "not verified"))[:60] for i in items)
+                    ),
                 },
                 limitations=("an 'unresolved' verdict or a rehearsal grade is not qualification",),
                 observed_at=observed_at,
@@ -319,6 +459,23 @@ def semantics(local: dict[str, Any], observed_at: str) -> list[dict[str, Any]]:
                 observed_at,
             )
         )
+    bound = local.get("consumer_bindings") or {}
+    revisions = Counter(str(i.get("authority_revision")) for i in bound.get("items") or [])
+    out.append(
+        _sourced(
+            "semantics.consumer_bindings",
+            "Foundation revisions the projection bundles here are bound to",
+            bound,
+            observed_at,
+            value=len(revisions),
+            unit="distinct Foundation revisions bound",
+            detail={
+                "by_revision": dict(sorted(revisions.items())),
+                "bundles": bound.get("items") or [],
+            },
+            fallback=("projection bundle locks were not collected", "", "generated/governance"),
+        )
+    )
     out.append(
         _missing(
             "semantics.compilation",

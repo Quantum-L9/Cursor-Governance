@@ -51,6 +51,7 @@ Prose never recomputes what these helpers compute. Each one is read-only advice 
 |---|---|---|
 | Fleet inventory, stack edges, path overlap, merge order, safe waves, assignments, result acceptance | `ops/autonomy/pr_fleet.py` (`plan` / `assign` / `accept` / `model`) | edit, push, merge |
 | Board verdict per PR (`merge` / `fix` / `wait` / `leftover`) | `ops/autonomy/pr_board.py` | merge |
+| Bounded live wait for one PR (`board=wait`) | `ops/autonomy/pr_watch.py` via `l9-watch` | merge, edit, treat a stale board receipt as live GitHub |
 | Catch-up of every behind PR: update-branch pinned to the live head, parents before children, base into head; skips merge-queue bases and squash-orphan children; receipt `.l9/pr/catch-up.json` | `scripts/catch_up.py` (named by `pr_board.py` on a BEHIND `fix` verdict) | merge a PR, merge a child into its parent, force-push |
 | Merge execution and stack safety | `ops/autonomy/stack_safe_merge.py --head-sha {sha} --run` behind `ops/autonomy/merge_gate.py` (rechecks the live head; exit 3 = MERGE_PENDING, not merged; exit 4 = merge call returned but GitHub does not show it merged) | never `--admin`, never a hand-typed `--squash`, never any other merge or enqueue transport |
 | Concurrency caps | `pr_fleet.py` `skill_caps` passes through the execution profile | inventing a remediator clamp |

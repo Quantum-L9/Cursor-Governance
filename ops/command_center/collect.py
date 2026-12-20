@@ -9,9 +9,11 @@ last valid snapshot stays current; the failure is written to
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -84,6 +86,37 @@ def permissions(client: github_source.Client, repos: list[str], observed_at: str
     return out
 
 
+class RefreshBusy(Exception):
+    """Another refresh holds the state root; this one did nothing and failed nothing."""
+
+
+@contextlib.contextmanager
+def _single_writer(root: Path) -> Iterator[None]:
+    """One refresh at a time per state root, so overlapping runs cannot interleave."""
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / "refresh.lock").open("w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise RefreshBusy(f"another refresh is running in {root}") from exc
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def _recorded(window_kind: str, root: Path, observed_at: str) -> Iterator[None]:
+    """Record a failed attempt; the last valid snapshot stays and is then shown stale."""
+    try:
+        yield
+    except Exception as exc:
+        store.record_status(
+            "failed", f"{type(exc).__name__}: {exc}", window_kind, root, at=observed_at
+        )
+        raise
+
+
 class _RegistryRest:
     """GET-only ``cto_claims.Rest`` over the collector's budgeted client.
 
@@ -113,12 +146,15 @@ def refresh(
     window_kind: str = "today",
     *,
     repos: list[str] | None = None,
+    scope: str | None = None,
     job_budget: int = 400,
     request_budget: int = 4000,
     pr_readiness: list[str] | None = None,
     fetch: github_source.Fetch = github_source.gh_fetch,
     fleet_reader: fleet_mod.Reader | None = None,
     registry_rest: Any | None = None,
+    download: Callable[[str], bytes | None] = github_source.gh_download,
+    state_resolver: Any | None = None,
     now: datetime | None = None,
     root: Path | None = None,
     log: Callable[[str], None] = lambda line: print(line, file=sys.stderr),
@@ -127,14 +163,16 @@ def refresh(
     moment = now or datetime.now(UTC)
     observed_at = iso(moment)
     window = make_window(window_kind, moment)
-    try:
+    with _single_writer(root), _recorded(window_kind, root, observed_at):
         previous = store.load_current(window_kind, root)
-        fleet = fleet_mod.load_fleet(
-            observed_at,
-            explicit=repos,
-            previous=(previous or {}).get("fleet"),
-            reader=fleet_reader or fleet_mod.default_reader,
-        )
+        reader = fleet_reader or fleet_mod.default_reader
+        prior_scope = (previous or {}).get("fleet")
+        if scope and not repos:
+            fleet = fleet_mod.load_scope(scope, observed_at, previous=prior_scope, reader=reader)
+        else:
+            fleet = fleet_mod.load_fleet(
+                observed_at, explicit=repos, previous=prior_scope, reader=reader
+            )
         log(f"scope: {fleet['state']} ({len(fleet['in_scope'])} repositories, {fleet.get('kind')})")
         client = github_source.Client(fetch=fetch, budget=request_budget)
         perms = permissions(client, fleet["in_scope"], observed_at)
@@ -171,7 +209,27 @@ def refresh(
             observed_at,
             repos=list(fleet["in_scope"]),
             registry_rest=registry_rest or _RegistryRest(client),
+            state_resolver=state_resolver,
         )
+        readable = [e["repository"] for e in evidences if e.get("access") == github_source.OK]
+
+        def get_json(path: str) -> Any:
+            try:
+                response = client.get(path)
+            except github_source.StopCollection:
+                return None
+            return response.body if response.status == 200 else None
+
+        def get_archive(path: str) -> bytes | None:
+            if client.stopped is not None or client.calls >= client.budget:
+                return None
+            client.calls += 1
+            return download(path)
+
+        local["analyze_receipts"] = receipts_source.analyze_receipts(
+            observed_at, readable, get_json, get_archive
+        )
+        local["core_bindings"] = receipts_source.core_bindings(observed_at, readable, get_json)
         locator = (
             f"GitHub REST (GET) for {window.kind} window {iso(window.start)}..{iso(window.end)}"
         )
@@ -193,9 +251,10 @@ def refresh(
             ),
             "agents": derive_progressive.agents(local, observed_at),
             "strategy": derive_progressive.strategy(local, observed_at),
-            "infrastructure": derive_progressive.infrastructure(observed_at),
+            "infrastructure": derive_progressive.infrastructure(observed_at, local=local),
             "semantics": derive_progressive.semantics(local, observed_at),
         }
+        views["ci"] += derive_progressive.ci_producers(local, observed_at)
         if pr_readiness:
             _replace(views["executive"], _readiness(pr_readiness, evidences, observed_at))
         candidate: dict[str, Any] = {
@@ -222,11 +281,6 @@ def refresh(
         sealed = store.seal(candidate)
         path = store.publish(sealed, root)
         store.prune(root, moment)
-    except Exception as exc:
-        store.record_status(
-            "failed", f"{type(exc).__name__}: {exc}", window_kind, root, at=observed_at
-        )
-        raise
     store.record_status(
         "published", path.name, window_kind, root, at=observed_at, digest=sealed["digest"]
     )

@@ -10,6 +10,7 @@ such and never as the fleet.
 
 from __future__ import annotations
 
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -48,6 +49,81 @@ def parse_registry(text: str, owner: str = OWNER) -> tuple[list[str], list[dict[
         else:
             excluded.append({"repository": name, "lifecycle": lifecycle})
     return sorted(in_scope), sorted(excluded, key=lambda row: row["repository"])
+
+
+SCOPES_DIR = Path(__file__).resolve().parent / "scopes"
+_SCOPE_NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
+
+
+def registry_coordinates(text: str, owner: str = OWNER) -> dict[str, str]:
+    """Registry ``id`` -> exact ``owner/name`` for current GitHub repositories of ``owner``."""
+    data = yaml.safe_load(text) or {}
+    out: dict[str, str] = {}
+    for entry in data.get("repositories") or []:
+        coordinate = entry.get("coordinate") or {}
+        if (
+            coordinate.get("provider") == "github"
+            and coordinate.get("organization") == owner
+            and entry.get("lifecycle") == "current"
+            and entry.get("id")
+        ):
+            out[str(entry["id"])] = f"{owner}/{coordinate.get('repository')}"
+    return out
+
+
+def load_scope(
+    name: str,
+    observed_at: str,
+    *,
+    previous: dict[str, Any] | None = None,
+    reader: Reader = default_reader,
+    owner: str = OWNER,
+) -> dict[str, Any]:
+    """A named operator scope: registry ids resolved to exact repositories.
+
+    An id the registry does not know is listed as unresolved, never dropped and
+    never guessed. The scope is labelled operator-selected, never the fleet.
+    """
+    if not _SCOPE_NAME.fullmatch(name):
+        raise ValueError(f"invalid scope name: {name!r}")
+    path = SCOPES_DIR / f"{name}.yaml"
+    rows = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("repositories") or []
+    ids = [str(row["id"]) for row in rows]
+    locator = f"ops/command_center/scopes/{name}.yaml"
+    try:
+        org_file = reader(owner, REGISTRY_PATH)
+        known = registry_coordinates(org_file.text, owner)
+    except Exception as exc:  # noqa: BLE001 - any reader failure is the same evidence gap
+        if previous and previous.get("in_scope") and previous.get("scope_name") == name:
+            return {
+                **previous,
+                "state": "stale",
+                "reason": f"registry unreadable now ({type(exc).__name__}: {exc}); "
+                "scope carried from the last valid snapshot",
+            }
+        return {
+            "state": "unavailable",
+            "kind": "operator_selected",
+            "scope_name": name,
+            "in_scope": [],
+            "excluded": [],
+            "source_locator": locator,
+            "observed_at": observed_at,
+            "reason": f"registry unreadable ({type(exc).__name__}: {exc}) and no prior scope",
+        }
+    return {
+        "state": "available",
+        "kind": "operator_selected",
+        "scope_name": name,
+        "in_scope": sorted(known[i] for i in ids if i in known),
+        "excluded": [],
+        "unresolved_ids": sorted(i for i in ids if i not in known),
+        "source_locator": f"{locator} resolved through "
+        f"https://github.com/{owner}/.github/blob/{org_file.sha}/{REGISTRY_PATH}",
+        "revision": org_file.sha,
+        "observed_at": observed_at,
+        "limitations": ["operator-selected scope: not the fleet; no fleet-wide claim"],
+    }
 
 
 def load_fleet(

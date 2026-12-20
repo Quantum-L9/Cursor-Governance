@@ -39,6 +39,7 @@ surfaces:
     managed_marker: L9_MANAGED_SUBAGENT
     role_filenames:
       recon: l9-recon.md
+      watch: l9-watch.md
       pr_remediation: l9-pr-remediation.md
       test: l9-test.md
       documentation: l9-documentation.md

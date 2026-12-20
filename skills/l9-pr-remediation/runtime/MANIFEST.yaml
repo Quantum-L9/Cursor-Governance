@@ -52,6 +52,7 @@ optional_load:
     tools:
       - ops/autonomy/pr_fleet.py
       - ops/autonomy/pr_board.py
+      - ops/autonomy/pr_watch.py
       - ops/autonomy/execution_profile.py
       - scripts/require_audit.py
       - scripts/catch_up.py

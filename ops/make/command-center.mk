@@ -16,6 +16,7 @@ CC_PORT ?= 8765
 cc-refresh:
 	PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center refresh --window "$(WINDOW)" \
 		$(if $(REPOS),--repos "$(REPOS)",) \
+		$(if $(SCOPE),--scope "$(SCOPE)",) \
 		$(if $(JOB_BUDGET),--job-budget "$(JOB_BUDGET)",) \
 		$(if $(PR_READINESS),--pr-readiness "$(PR_READINESS)",)
 cc-verify:

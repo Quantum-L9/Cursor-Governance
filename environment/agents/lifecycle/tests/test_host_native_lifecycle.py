@@ -66,6 +66,7 @@ class HostNativeLifecycleTests(unittest.TestCase):
     def test_recon_and_issue_types_are_allowed(self) -> None:
         for tool_use_id, subagent_type in (
             ("tu-recon", "l9-recon"),
+            ("tu-watch", "l9-watch"),
             ("tu-issue", "l9-issue-remediation"),
             ("tu-gp", "generalPurpose"),
             ("tu-explore", "explore"),
