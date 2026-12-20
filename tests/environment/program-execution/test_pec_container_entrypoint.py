@@ -19,6 +19,7 @@ import importlib.util
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -32,11 +33,13 @@ CONTAINER = REPO / "environment" / "program-execution" / "container"
 PE_ROOT = REPO / "environment" / "program-execution"
 FRAGMENT = REPO / "ops" / "make" / "program-execution.mk"
 
-SECRET_ID = "SENTINEL-IDENTITY-ID-7f3a"
-SECRET = "SENTINEL-IDENTITY-SECRET-91bc"
-PROXY_SECRET = "SENTINEL-PROXY-PASSWORD-55d0"
-DEEPSEEK = "SENTINEL-DEEPSEEK-KEY-c0de"
-ANTHROPIC = "SENTINEL-ANTHROPIC-KEY-beef"
+# Sentinel credentials, fresh per run: unique values the tests prove never leak into
+# argv, logs or receipts. Never literals, so no credential-shaped string is committed.
+SECRET_ID = "SENTINEL-IDENTITY-ID-" + secrets.token_hex(4)
+SECRET = "SENTINEL-IDENTITY-SECRET-" + secrets.token_hex(4)
+PROXY_SECRET = "SENTINEL-PROXY-PASSWORD-" + secrets.token_hex(4)
+DEEPSEEK = "SENTINEL-DEEPSEEK-KEY-" + secrets.token_hex(4)
+ANTHROPIC = "SENTINEL-ANTHROPIC-KEY-" + secrets.token_hex(4)
 ALL_SECRETS = (SECRET_ID, SECRET, PROXY_SECRET, DEEPSEEK, ANTHROPIC)
 
 

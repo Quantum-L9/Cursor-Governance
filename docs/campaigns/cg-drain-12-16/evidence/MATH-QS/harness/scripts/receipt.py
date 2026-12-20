@@ -13,9 +13,9 @@ import os
 import platform
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import defusedxml.ElementTree as ET  # junit xml; no entity or DTD expansion
 import numpy
 import scipy
 import threadpoolctl

@@ -5756,16 +5756,19 @@ def _snapshot_dirty(worktree: Path, fingerprint: Mapping[str, str | None]) -> di
 
 
 #: Permission bits a restored file may keep: every bit (setuid, setgid, sticky, owner,
-#: group, other read and execute) except other-write (0o002).
-_RESTORE_MODE_MASK = 0o7775
+#: group and other read and execute) except group-write (0o020) and other-write (0o002).
+#: The L9 criterion is group OR other write (l9-ci-sdk L9-PYTHON-WRITABLE-FILE-MODE,
+#: operator decision 2026-11-06), so neither is restored.
+_RESTORE_MODE_MASK = 0o7755
 
 
 def _restored_mode(captured: int) -> int:
-    """The permission bits to restore from a captured ``st_mode``, never world-writable.
+    """The permission bits to restore from a captured ``st_mode``, never group- or world-writable.
 
     The file-type bits are dropped (only the low 12 bits are permission bits) and the
-    other-write bit is cleared, so a run that left a file world-writable cannot have that
-    write restored (FIND-SEMGREP #2601, SEMGREP-FIX).
+    group-write and other-write bits are cleared, so a run that left a file writable by
+    others cannot have that write restored (FIND-SEMGREP #2601, SEMGREP-FIX; release
+    gate run 50667751036).
     """
     return captured & _RESTORE_MODE_MASK
 
@@ -5828,10 +5831,12 @@ def _restore_refused_run(
             elif path.is_dir():
                 shutil.rmtree(path)
             if snapshot[0] == "file":
+                _kind, content, captured_mode = snapshot
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(snapshot[1])
-                # Restore the captured permission bits, never world-write (FIND-SEMGREP #2601).
-                os.chmod(path, _restored_mode(snapshot[2]))
+                path.write_bytes(content)
+                # Restore the captured permission bits, never group- or world-write
+                # (FIND-SEMGREP #2601; release gate run 50667751036).
+                os.chmod(path, _restored_mode(captured_mode))
             elif snapshot[0] == "link":
                 path.parent.mkdir(parents=True, exist_ok=True)
                 os.symlink(snapshot[1], path)
