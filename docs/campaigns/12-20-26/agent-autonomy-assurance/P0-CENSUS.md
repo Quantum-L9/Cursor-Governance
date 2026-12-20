@@ -62,7 +62,7 @@ None was opened by this campaign, so none is pushed to by it.
 l9-conformance, l9-harness and l9-assurance had no open pull request before
 this campaign.
 
-## B03: independent reviewer route (BLOCKED on one Founder action)
+## B03: independent reviewer route (WAIVED by the Founder for the pilots)
 
 The existing route is real and already gated in code:
 
@@ -76,12 +76,16 @@ The existing route is real and already gated in code:
 - Mode: `governance/auditor-mode/MODE.yaml` forbids auditing a change the same
   session produced.
 
-So the pilot's red criterion needs a registered auditor in a separate session.
-The coding agent cannot register one (it is not a CTO) and may not launch one.
-Smallest unblock: the Founder, as acting CTO, registers an auditor for the two
-pilot pull requests and starts that auditor session. Until then rows L02, L03
-and the independent half of H01 to H05 stay BLOCKED, and the current audit gate
-is unchanged.
+So a pilot red criterion needs a registered auditor in a separate session,
+which the coding agent can neither register nor launch. On 2026-12-20 the
+Founder ruled "Waive auditor" for this campaign's pilots. Consequences, stated
+so the waiver is never read as a pass:
+
+- Rows L02, L03, the independent half of H01 to H05, and V01 to V06 are
+  NOT_QUALIFIED: no independent red-to-green proof exists.
+- No audit gate, verdict rule or merge control is changed by this campaign.
+- P6 (auditor contraction) and P7 (CTO contraction) are not executed, because
+  their precondition is independent equivalence proof on both hosts.
 
 ## B04: baseline observations
 
@@ -148,43 +152,88 @@ Local proof: without the SDK 42 passed and 19 skipped; with the SDK in required
 mode 61 passed; required mode without the SDK gives 3 collection errors.
 Qualification needs the next nightly after merge.
 
-### Finding F3: Cursor-Governance receipt incomplete by 726 tests (open)
+### Finding F3: Cursor-Governance receipt incomplete by 726 tests (routed, policy conflict)
 
-Receipt artifact 17361867857: expected 13790, collected 13064. The 726 missing
-tests are test files under Core's declared roots for Cursor-Governance
-(`tests/**`, `**/tests/**`, `**/test_*.py`, `**/*_test.py`) that the nightly
-`test` phase does not collect:
+Receipt artifact 17361867857: expected 13790, collected 13064. Classified from
+the receipt's own missing list:
 
-| Count | Location |
-|---|---|
-| 529 | `environment/program-execution/**` |
-| 54 | `skills/*/scripts/**` |
-| 47 | `docs/campaigns/cg-drain-12-16/evidence/**` |
-| 38 | `environment/agents/generated-data/**` |
-| 58 | `_archived` trees under `skills/`, `ops/secrets/`, `commands/` |
+| Count | Location | Why the nightly `test` phase does not report it |
+|---|---|---|
+| 523 | `environment/program-execution/**` (adapters, campaigns, compiler, core, integrations, mission, peer_execution) | kept off the recursive root run on purpose: `CANONICAL_LAW.md` "Program Execution test roots run in the bounded PR selection (2026-12-03)" item 3 |
+| 58 | `_archived` trees under `skills/`, `ops/secrets/`, `commands/` | `pyproject.toml` `norecursedirs` |
+| 54 | `skills/*/scripts/**` | owned by the `skill-contracts` suite, which runs its own scripts, not pytest |
+| 47 | `docs/campaigns/cg-drain-12-16/evidence/**` | `pyproject.toml` `norecursedirs` (`docs`) |
+| 38 | `environment/agents/generated-data/tests` | `subagent-generated-data-wave3` suite, a custom runner |
+| 6 | Program Execution controller template tests | `program-execution-controller` suite, run file by file outside pytest |
 
-This is the same gap `tests/ops/scripts/test_required_ci_collects_all_tests.py`
-tracks with its shrink-only allowlist. Two owners are involved: the
-Cursor-Governance test phase (which suites the full run collects) and Core's
-declared roots for this repository (whether archived trees and campaign
-evidence are tests at all). Until one of them moves, L9.CI.TESTS stays
-indeterminate for Cursor-Governance and its enforcement stays HOLD. Open
-pull request #2221 changes the pull-request run, not this nightly collection.
+Two statements of record disagree. Core declares for this repository the roots
+`tests/**`, `**/tests/**`, `**/test_*.py`, `**/*_test.py` and its contract says
+nothing narrows that set (`l9-ci-core/docs/analyze-receipt.md`). This
+repository's law keeps most Program Execution tests out of the root run, and
+its configuration excludes archived trees and `docs`. Each is deliberate, so
+neither is a defect to patch: it is a policy conflict. Disposition: routed to
+the Founder as one decision (below). Until it is made, L9.CI.TESTS stays
+indeterminate for Cursor-Governance and its enforcement stays HOLD; nothing
+was skipped, deleted or allowlisted to make the counts agree.
+
+Decision needed, either:
+
+1. Core's declared roots for Cursor-Governance name only the roots its full
+   suite is meant to collect (owner l9-ci-core `.l9/pr-classes.json`), or
+2. Cursor-Governance's nightly `test` phase collects the Program Execution
+   roots and reports the custom-runner suites through pytest (owner
+   Cursor-Governance; amends the 2026-12-03 law section).
 
 ## Host surfaces
 
-- This run is Claude Code hosted (`CLAUDE_CODE_REMOTE=true`). PR activity
-  subscription is available and was used on l9-assurance #79.
-- The container holds a `claude` binary; whether it can authenticate as a CLI
-  surface is not yet tested.
-- The container holds no Cursor runtime. Rows H01 and H02 need a Cursor
-  session on a machine that has one.
+- This run is Claude Code hosted (`CLAUDE_CODE_REMOTE=true`, entrypoint
+  `remote_mobile`).
+- The container holds a `claude` binary; not exercised as a CLI surface
+  (H03 NOT_QUALIFIED, untested).
+- The container holds no Cursor runtime. The Founder runs
+  `CURSOR-QUALIFICATION-PROMPT.md` in Cursor; rows H01 and H02 are BLOCKED
+  until that result exists.
+- `governance/host-bindings/cursor.yaml` and `claude-code.yaml` say nothing
+  about pull-request activity. `ops/autonomy/surface_profile.yaml`
+  (`post_push.pr_watch: subscribe_pr_activity_events_only`) states that GitHub
+  events wake the session; that is witnessed below for hosted Claude Code only.
+
+## Hosted Claude Code witness (rows H04, R02; partial L01)
+
+| Field | Evidence |
+|---|---|
+| Host | Claude Code hosted, governance `main@78165e3`, resumed three times by worker restart |
+| Pull request | l9-assurance #79, base `58d78b6`, head `00bb5f8` |
+| Subscription | `subscribe_pr_activity` accepted 2026-12-20T15:50:27Z |
+| Events delivered to the idle session | four bot review comments at 15:51:24Z; `check_suite.completed` at 15:53:41Z; own-reply echoes at 15:55:49Z |
+| Action without relay | read each comment, judged it a false positive against the code, replied on each thread (comments 4993764952, 4993765062, 4993765193, 4993765312) and resolved all four through `pulls/79/ccr/comments/<id>/resolve` |
+| Evidence read directly | Organization CI run 50646297308, receipt artifact 17374003323: verdict pass, collection complete, 19 of 19 |
+| Second pull request | Cursor-Governance #2243, `check_suite.completed` delivered 16:14:20Z after a session restart |
+| CTO or operator relays | 0 |
+| Not shown | a red CI event repaired by a pushed fix (no check failed on either pull request), so L01 is NOT_QUALIFIED; duplicate, stale and untrusted-event rows L04 to L08 not exercised |
+
+## Owner test witnesses (fixture level, not live operation)
+
+| Rows | Repository at commit | Command scope | Result |
+|---|---|---|---|
+| C05 to C09, C04 logic | l9-ci-core `1456918` | `tests/tools/test_receipt_reuse.py`, `test_analyze_receipt.py`, `test_pr_class_promotion.py`, `test_pr_test_scope.py`, `test_pr_test_scope_collection.py`, `test_shadow_mismatch.py` | 323 passed, 281 subtests |
+| A01 to A05 | l9-assurance `58d78b6` | `tests` | 177 passed, 3 module skips (the F2 defect) |
+| A06, A07 | l9-conformance `7115e2e` | whole suite | 391 passed |
+| A08 | l9-harness `2849072` | whole suite | 187 passed |
+
+These prove tested behavior on the pinned commits. They do not prove a live
+reuse on a real pull request, an admitted Conformance receipt for a campaign
+subject, or a Harness replay of campaign evidence.
 
 ## Stage status
 
 | Stage | Status | Note |
 |---|---|---|
-| P0 | IN_PROGRESS | B01, B02 qualified; B03 blocked on auditor registration; B04 partly captured (latency and relay baselines not yet measured) |
-| P1 | IN_PROGRESS | F1 dispositioned; class promotion HOLD; reuse rows wait on l9-ci-core #698 |
-| P2 | IN_PROGRESS | F2 fix published; F3 open |
-| P3 to P8 | NOT_STARTED | gated on predecessors |
+| P0 | QUALIFIED except B04 | B01, B02 qualified; B03 waived by the Founder; latency and relay baselines not measured |
+| P1 | NOT_QUALIFIED | F1 already satisfied; class promotion HOLD on real time and volume; C01 to C03 and C10 not exercised on live pull requests; l9-ci-core #696, #698, #699 still open under their own owner |
+| P2 | NOT_QUALIFIED | F2 fixed in l9-assurance #79, awaiting merge and the next nightly; F3 routed as a policy conflict |
+| P3 | NOT_QUALIFIED | hosted Claude Code reads checks, artifacts and threads directly (witness above); no change made to the readiness report; Cursor untested |
+| P4 | NOT_QUALIFIED | direct event to action shown on review threads; no red CI repair; reviewer rows waived |
+| P5 | BLOCKED | Cursor run pending; CLI untested |
+| P6, P7 | NOT_STARTED, will not run | precondition (independent equivalence on both hosts) is absent; every existing gate stays |
+| P8 | NOT_STARTED | final report follows the Cursor result |
