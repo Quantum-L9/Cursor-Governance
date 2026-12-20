@@ -1,0 +1,781 @@
+{
+  "Cursor-Governance": {
+    "304981046": {
+      "name": "Copilot",
+      "org_ci": false,
+      "path": "dynamic/agents/copilot-pull-request-reviewer",
+      "source": "dynamic"
+    },
+    "305019542": {
+      "name": "Copilot cloud agent",
+      "org_ci": false,
+      "path": "dynamic/copilot-swe-agent/copilot",
+      "source": "dynamic"
+    },
+    "305030739": {
+      "name": "CodeQL",
+      "org_ci": false,
+      "path": "dynamic/github-code-scanning/codeql",
+      "source": "dynamic"
+    },
+    "307328746": {
+      "name": "CodeQL (security + code quality)",
+      "org_ci": false,
+      "path": ".github/workflows/codeql.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "316424929": {
+      "name": "CodeQL reusable (security + code quality)",
+      "org_ci": false,
+      "path": ".github/workflows/codeql-reusable.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "316473902": {
+      "name": "L9 Lint and Test",
+      "org_ci": false,
+      "path": ".github/workflows/l9-lint-test.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "326238746": {
+      "name": "Validate organization policy",
+      "org_ci": false,
+      "path": ".github/workflows/validate-org-policy.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "326513238": {
+      "name": "L9 Root-File Protection",
+      "org_ci": false,
+      "path": ".github/workflows/root-file-protection.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "333872918": {
+      "name": "Governance",
+      "org_ci": false,
+      "path": ".github/workflows/governance.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "333891508": {
+      "name": "Dependabot Updates",
+      "org_ci": false,
+      "path": "dynamic/dependabot/dependabot-updates",
+      "source": "dynamic"
+    },
+    "334410091": {
+      "name": "repo-hygiene",
+      "org_ci": false,
+      "path": ".github/workflows/repo-hygiene.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "334410092": {
+      "name": "governance-self-check",
+      "org_ci": false,
+      "path": ".github/workflows/governance-self-check.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "334424871": {
+      "name": "Dependency Graph",
+      "org_ci": false,
+      "path": "dynamic/dependabot/update-graph",
+      "source": "dynamic"
+    },
+    "334451899": {
+      "name": "branch-hygiene",
+      "org_ci": false,
+      "path": ".github/workflows/branch-hygiene.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "337111698": {
+      "name": "CI",
+      "org_ci": null,
+      "path": ".github/workflows/ci.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "339123181": {
+      "name": "Supply Chain Security",
+      "org_ci": false,
+      "path": ".github/workflows/supply-chain.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "339123184": {
+      "name": "Baseline Ratchet",
+      "org_ci": null,
+      "path": ".github/workflows/baseline-ratchet-caller.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "340343962": {
+      "name": "PE Confirmed Remediation Executor",
+      "org_ci": null,
+      "path": ".github/workflows/pe-remediation-executor.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "340536877": {
+      "name": "PE PR Pack Exporter",
+      "org_ci": null,
+      "path": ".github/workflows/pe-pr-pack.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "343193803": {
+      "name": "CodeQL - Code Quality",
+      "org_ci": false,
+      "path": "dynamic/github-code-quality/codeql",
+      "source": "dynamic"
+    },
+    "343365830": {
+      "name": "Skill Compiler Wire Bridge",
+      "org_ci": null,
+      "path": ".github/workflows/skill-compiler-wire-bridge.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "343368413": {
+      "name": "Skill Compiler Lint Bridge",
+      "org_ci": null,
+      "path": ".github/workflows/skill-compiler-lint-bridge.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "351745802": {
+      "name": "Memory Cross-Repo Proof",
+      "org_ci": false,
+      "path": ".github/workflows/memory-cross-repo.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "351948240": {
+      "name": "claude-preservation",
+      "org_ci": false,
+      "path": ".github/workflows/claude-preservation.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "356297472": {
+      "name": ".github/workflows/temp-idea-execute-registry-probe.yml",
+      "org_ci": null,
+      "path": ".github/workflows/temp-idea-execute-registry-probe.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "373898305": {
+      "name": "L9 Canonical Identity Projection",
+      "org_ci": false,
+      "path": ".github/workflows/l9-canonical-identity-projection.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "391718055": {
+      "name": "L9 Projection Bundle Verify",
+      "org_ci": false,
+      "path": ".github/workflows/l9-projection-bundle-verify.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "391735409": {
+      "name": "L9 Projection Bundle Trusted Replay",
+      "org_ci": false,
+      "path": ".github/workflows/l9-projection-bundle-trusted-replay.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "424553327": {
+      "name": "CodeQL nightly (security-extended)",
+      "org_ci": false,
+      "path": ".github/workflows/codeql-nightly.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "425550661": {
+      "name": "Canary l9-ci-core#308",
+      "org_ci": null,
+      "path": ".github/workflows/canary-core-308.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "446341024": {
+      "name": "Code scanning read",
+      "org_ci": false,
+      "path": ".github/workflows/code-scanning-read.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "450637164": {
+      "name": "State Client Install Proof",
+      "org_ci": false,
+      "path": ".github/workflows/state-client-install.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    }
+  },
+  "l9-constellation-topology": {
+    "317733679": {
+      "name": "CodeQL",
+      "org_ci": false,
+      "path": "dynamic/github-code-scanning/codeql",
+      "source": "dynamic"
+    },
+    "317791294": {
+      "name": "l9-pr-validate",
+      "org_ci": false,
+      "path": ".github/workflows/l9-pr-validate.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "319155271": {
+      "name": "L9 Lint and Test",
+      "org_ci": null,
+      "path": ".github/workflows/l9-lint-test.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "325088155": {
+      "name": "Copilot",
+      "org_ci": false,
+      "path": "dynamic/agents/copilot-pull-request-reviewer",
+      "source": "dynamic"
+    },
+    "339521813": {
+      "name": "Governance",
+      "org_ci": null,
+      "path": ".github/workflows/governance.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "339521814": {
+      "name": "L9 Lint and Test (Node)",
+      "org_ci": null,
+      "path": ".github/workflows/l9-lint-test-node.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "345603853": {
+      "name": "CodeQL - Code Quality",
+      "org_ci": false,
+      "path": "dynamic/github-code-quality/codeql",
+      "source": "dynamic"
+    },
+    "348061262": {
+      "name": "Temporary bridge-gap source export",
+      "org_ci": null,
+      "path": ".github/workflows/temporary-bridge-gap-source-export.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "362130076": {
+      "name": "topology-compile",
+      "org_ci": false,
+      "path": ".github/workflows/compile.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "383458359": {
+      "name": "Dependency Graph",
+      "org_ci": false,
+      "path": "dynamic/dependabot/update-graph",
+      "source": "dynamic"
+    },
+    "408934638": {
+      "name": "Dependabot Updates",
+      "org_ci": false,
+      "path": "dynamic/dependabot/dependabot-updates",
+      "source": "dynamic"
+    },
+    "456532997": {
+      "name": "accept-fed-packets",
+      "org_ci": false,
+      "path": ".github/workflows/accept-fed-packets.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    }
+  },
+  "l9-deploy": {
+    "318197512": {
+      "name": "Backup Verification",
+      "org_ci": false,
+      "path": ".github/workflows/backup-verify.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197515": {
+      "name": "Deploy Dispatch",
+      "org_ci": false,
+      "path": ".github/workflows/deploy-dispatch.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197516": {
+      "name": "Deploy Manual",
+      "org_ci": false,
+      "path": ".github/workflows/deploy-manual.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197518": {
+      "name": "Infrastructure Drift",
+      "org_ci": false,
+      "path": ".github/workflows/drift-detect.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197522": {
+      "name": "Promote Release",
+      "org_ci": false,
+      "path": ".github/workflows/promote.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197525": {
+      "name": "Provision Apply",
+      "org_ci": false,
+      "path": ".github/workflows/provision-apply.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197527": {
+      "name": "Provision Plan",
+      "org_ci": false,
+      "path": ".github/workflows/provision-plan.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197529": {
+      "name": "Release Platform",
+      "org_ci": false,
+      "path": ".github/workflows/release.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197532": {
+      "name": "Rollback",
+      "org_ci": false,
+      "path": ".github/workflows/rollback.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197535": {
+      "name": "Runner Maintenance",
+      "org_ci": false,
+      "path": ".github/workflows/runner-maintenance.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197537": {
+      "name": "Validate",
+      "org_ci": false,
+      "path": ".github/workflows/validate.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "318197621": {
+      "name": "Dependabot Updates",
+      "org_ci": false,
+      "path": "dynamic/dependabot/dependabot-updates",
+      "source": "dynamic"
+    },
+    "318198191": {
+      "name": "CodeQL",
+      "org_ci": false,
+      "path": "dynamic/github-code-scanning/codeql",
+      "source": "dynamic"
+    },
+    "319155221": {
+      "name": "L9 Lint and Test",
+      "org_ci": null,
+      "path": ".github/workflows/l9-lint-test.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "319155222": {
+      "name": "L9 Analysis",
+      "org_ci": null,
+      "path": ".github/workflows/l9-analysis.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "328418824": {
+      "name": "Copilot",
+      "org_ci": false,
+      "path": "dynamic/agents/copilot-pull-request-reviewer",
+      "source": "dynamic"
+    },
+    "339521994": {
+      "name": "Governance",
+      "org_ci": false,
+      "path": ".github/workflows/governance.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "339521996": {
+      "name": "L9 Lint and Test (Node)",
+      "org_ci": null,
+      "path": ".github/workflows/l9-lint-test-node.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "339703545": {
+      "name": "Sonar PR Diagnostic",
+      "org_ci": null,
+      "path": ".github/workflows/sonar-pr-diagnostic.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "346174326": {
+      "name": "CodeQL - Code Quality",
+      "org_ci": false,
+      "path": "dynamic/github-code-quality/codeql",
+      "source": "dynamic"
+    },
+    "383458318": {
+      "name": "Dependency Graph",
+      "org_ci": false,
+      "path": "dynamic/dependabot/update-graph",
+      "source": "dynamic"
+    },
+    "392270285": {
+      "name": "Runner Conformance",
+      "org_ci": false,
+      "path": ".github/workflows/runner-conformance.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "419601112": {
+      "name": "Deploy Preflight",
+      "org_ci": false,
+      "path": ".github/workflows/deploy-preflight.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "419674134": {
+      "name": "Backup",
+      "org_ci": false,
+      "path": ".github/workflows/backup.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "438648469": {
+      "name": "Secondary Runner",
+      "org_ci": false,
+      "path": ".github/workflows/secondary-runner.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "450417318": {
+      "name": "First-Deploy Recovery",
+      "org_ci": false,
+      "path": ".github/workflows/first-deploy-recovery.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "456708746": {
+      "name": "OpenTofu Validate",
+      "org_ci": false,
+      "path": ".github/workflows/opentofu-validate.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "456864977": {
+      "name": "Source Ancestry Dry Run",
+      "org_ci": false,
+      "path": ".github/workflows/source-ancestry-dry-run.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    }
+  },
+  "l9-meta-injector": {
+    "307201504": {
+      "name": "Copilot",
+      "org_ci": false,
+      "path": "dynamic/agents/copilot-pull-request-reviewer",
+      "source": "dynamic"
+    },
+    "307210516": {
+      "name": "CI",
+      "org_ci": false,
+      "path": ".github/workflows/ci.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "312452099": {
+      "name": "PR Pipeline",
+      "org_ci": null,
+      "path": ".github/workflows/pr-pipeline.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "319117557": {
+      "name": "L9 Lint and Test (Node)",
+      "org_ci": false,
+      "path": ".github/workflows/l9-lint-test-node.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "322576021": {
+      "name": "L9 Meta Injector \u2014 LLM self-test",
+      "org_ci": false,
+      "path": ".github/workflows/l9-llm-selftest.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "339520558": {
+      "name": "L9 Lint and Test",
+      "org_ci": null,
+      "path": ".github/workflows/l9-lint-test.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "339520568": {
+      "name": "Governance",
+      "org_ci": null,
+      "path": ".github/workflows/governance.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "345644928": {
+      "name": "CodeQL - Code Quality",
+      "org_ci": false,
+      "path": "dynamic/github-code-quality/codeql",
+      "source": "dynamic"
+    },
+    "360727457": {
+      "name": "Release Prep",
+      "org_ci": false,
+      "path": ".github/workflows/release-prep.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "362128976": {
+      "name": "GitHub Release",
+      "org_ci": false,
+      "path": ".github/workflows/release.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "383458254": {
+      "name": "CodeQL",
+      "org_ci": false,
+      "path": "dynamic/github-code-scanning/codeql",
+      "source": "dynamic"
+    },
+    "383584167": {
+      "name": "Dependabot Updates",
+      "org_ci": false,
+      "path": "dynamic/dependabot/dependabot-updates",
+      "source": "dynamic"
+    },
+    "393088490": {
+      "name": "Topology conformance",
+      "org_ci": false,
+      "path": ".github/workflows/topology-conformance.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "408660118": {
+      "name": "Dependency Graph",
+      "org_ci": false,
+      "path": "dynamic/dependabot/update-graph",
+      "source": "dynamic"
+    },
+    "455961412": {
+      "name": "Publish Repository Model Packets",
+      "org_ci": false,
+      "path": ".github/workflows/publish-packets.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    }
+  },
+  "l9-repo-template": {
+    "305054162": {
+      "name": "PR Checks",
+      "org_ci": null,
+      "path": ".github/workflows/pr-checks.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "305054163": {
+      "name": "PR Pipeline Gate",
+      "org_ci": null,
+      "path": ".github/workflows/ci.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "305465178": {
+      "name": "Copilot",
+      "org_ci": false,
+      "path": "dynamic/agents/copilot-pull-request-reviewer",
+      "source": "dynamic"
+    },
+    "328991821": {
+      "name": "L9 Analysis",
+      "org_ci": null,
+      "path": ".github/workflows/l9-analysis.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "328991823": {
+      "name": "L9 Lint and Test",
+      "org_ci": null,
+      "path": ".github/workflows/l9-lint-test.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "328991841": {
+      "name": "Dependabot Updates",
+      "org_ci": false,
+      "path": "dynamic/dependabot/dependabot-updates",
+      "source": "dynamic"
+    },
+    "328991937": {
+      "name": "CodeQL",
+      "org_ci": false,
+      "path": "dynamic/github-code-scanning/codeql",
+      "source": "dynamic"
+    },
+    "332453374": {
+      "name": "Governance",
+      "org_ci": null,
+      "path": ".github/workflows/governance.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "339519553": {
+      "name": "L9 Lint and Test (Node)",
+      "org_ci": null,
+      "path": ".github/workflows/l9-lint-test-node.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "339593088": {
+      "name": "CodeQL (security + code quality)",
+      "org_ci": null,
+      "path": ".github/workflows/codeql.yml",
+      "source": "UNKNOWN (file unreadable)",
+      "state": "active"
+    },
+    "343234103": {
+      "name": "CodeQL - Code Quality",
+      "org_ci": false,
+      "path": "dynamic/github-code-quality/codeql",
+      "source": "dynamic"
+    },
+    "350398431": {
+      "name": "Repo birth (dispatch)",
+      "org_ci": true,
+      "path": ".github/workflows/repo-birth-dispatch.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "383458311": {
+      "name": "Dependency Graph",
+      "org_ci": false,
+      "path": "dynamic/dependabot/update-graph",
+      "source": "dynamic"
+    },
+    "418816594": {
+      "name": "Factory pins",
+      "org_ci": false,
+      "path": ".github/workflows/factory-pins.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "419356068": {
+      "name": "Birth status",
+      "org_ci": false,
+      "path": ".github/workflows/birth-status.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "419356071": {
+      "name": "Release schedule",
+      "org_ci": true,
+      "path": ".github/workflows/release-schedule.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "425343175": {
+      "name": "Settings apply",
+      "org_ci": true,
+      "path": ".github/workflows/settings-apply.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "429871203": {
+      "name": "Binding schedule",
+      "org_ci": true,
+      "path": ".github/workflows/binding-schedule.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    }
+  },
+  "l9-state": {
+    "419285917": {
+      "name": "Dependabot Updates",
+      "org_ci": false,
+      "path": "dynamic/dependabot/dependabot-updates",
+      "source": "dynamic"
+    },
+    "419285986": {
+      "name": "CodeQL",
+      "org_ci": false,
+      "path": "dynamic/github-code-scanning/codeql",
+      "source": "dynamic"
+    },
+    "419285991": {
+      "name": "CodeQL - Code Quality",
+      "org_ci": false,
+      "path": "dynamic/github-code-quality/codeql",
+      "source": "dynamic"
+    },
+    "424262150": {
+      "name": "Copilot",
+      "org_ci": false,
+      "path": "dynamic/agents/copilot-pull-request-reviewer",
+      "source": "dynamic"
+    },
+    "424484552": {
+      "name": "Dependency Graph",
+      "org_ci": false,
+      "path": "dynamic/dependabot/update-graph",
+      "source": "dynamic"
+    },
+    "449083278": {
+      "name": "L9 Release",
+      "org_ci": true,
+      "path": ".github/workflows/l9-release.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "449172792": {
+      "name": "Deployment profile (l9-deploy validator)",
+      "org_ci": false,
+      "path": ".github/workflows/deploy-profile.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "454480691": {
+      "name": "State conformance (compiler-generated)",
+      "org_ci": false,
+      "path": ".github/workflows/state-conformance.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    },
+    "455827291": {
+      "name": "Node image build proof",
+      "org_ci": true,
+      "path": ".github/workflows/node-image-build-proof.yml",
+      "source": "default-branch contents",
+      "state": "active"
+    }
+  }
+}

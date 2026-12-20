@@ -325,6 +325,11 @@ REPO_TEST_FAST_PATHS += tests/skills/l9_issue_remediation
 # notification is logged, never silent (the drain tests sit under the
 # tests/environment fast path). Literal file; never on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/tools/agent_ui_control/test_notify_fail_soft.py
+# CU-HARVEST-12-17 lane L2 (#2198): the lane ledger regressions and the auditor's
+# L2 regressions run on their own pull request. Literal files, so another lane's or
+# campaign's tests are not swept in; never on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/L2/test_l2_ledger.py
+REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/audit/test_audit_L2.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
