@@ -14,7 +14,7 @@ import sys
 import textwrap
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -71,16 +71,22 @@ class Decision:
     urgent: bool = False
     predicates: tuple[tuple[str, bool], ...] = ()
     release_blockers: tuple[str, ...] = ()
+    pre_create_authorized: bool = False
+    release_enabled: bool = False
 
 
-def evidence_ref_is_safe() -> bool:
-    """GitHub Actions ignore a non-deploy push. Odoo.sh does not.
+def evidence_ref_is_safe(witness: Mapping[str, Any] | None = None) -> bool:
+    """Screenshot publication stays closed until a witness says the ref is safe.
 
     ``cryptoxdog/IB-Odoo_19`` has an active webhook to ``www.odoo.sh`` for
     every ``push``. Whether that project builds an unlisted branch is not
-    visible from GitHub, so the preferred evidence ref is not safe to create.
+    visible from GitHub. A missing witness, or any value other than strict
+    true, stays closed so a later D2 receipt can clear the bit without a
+    code edit.
     """
-    return False
+    if not isinstance(witness, Mapping):
+        return False
+    return witness.get("evidence_ref_safe") is True
 
 
 def assert_ref_allowed(ref: str) -> None:
@@ -99,7 +105,7 @@ def evidence_relpath(intake_id: str, when: datetime, filename: str) -> str:
     if when.tzinfo is None:
         msg = "evidence date must be timezone-aware UTC"
         raise ValueError(msg)
-    day = when.astimezone(tz=when.tzinfo).strftime("%Y-%m-%d")
+    day = when.astimezone(UTC).strftime("%Y-%m-%d")
     return f"docs/user-intakes/{day}/{intake_id}/{filename}"
 
 
@@ -127,11 +133,12 @@ def workflow_blockers(
     origin_admitted: bool = False,
     chat_auth_bound: bool = False,
     server_version_known: bool = False,
+    evidence_ref_safe: bool = False,
 ) -> tuple[str, ...]:
     blockers: list[str] = []
     if not origin_admitted:
         blockers.append(BLOCK_ORIGIN)
-    if not evidence_ref_is_safe():
+    if not evidence_ref_safe:
         blockers.append(BLOCK_EVIDENCE)
     if not chat_auth_bound:
         blockers.append(BLOCK_CHAT_AUTH)
@@ -396,6 +403,11 @@ def evaluate_predicates(witness: Mapping[str, Any]) -> dict[str, bool]:
     return predicates
 
 
+def _pre_create_authorized(predicates: Mapping[str, bool]) -> bool:
+    """W-03 is the post-create readback. Every other predicate may authorize the create."""
+    return all(passed for name, passed in predicates.items() if name != "W-03")
+
+
 def decision_from_witness(witness: Mapping[str, Any]) -> Decision:
     """Publication opens only when every predicate passes. Release stays separate."""
     predicates = evaluate_predicates(witness)
@@ -406,18 +418,23 @@ def decision_from_witness(witness: Mapping[str, Any]) -> Decision:
         labels.extend(P_TO_LABELS[impact])
     if _flag(witness, "origin_admitted"):
         labels.append("origin:user")
+    publication_enabled = all(predicates.values())
+    release_blockers = workflow_blockers(
+        origin_admitted=_flag(witness, "origin_admitted"),
+        chat_auth_bound=_flag(witness, "chat_auth_bound"),
+        server_version_known=_flag(witness, "server_version_known"),
+        evidence_ref_safe=_flag(witness, "evidence_ref_safe"),
+    )
     return Decision(
-        publication_enabled=all(predicates.values()),
+        publication_enabled=publication_enabled,
         blockers=tuple(name for name, passed in predicates.items() if not passed),
         labels=tuple(labels),
         severity=P_TO_SEVERITY_CODE.get(impact) if kind == "bug" else None,
         urgent=impact == "P0",
         predicates=tuple(predicates.items()),
-        release_blockers=workflow_blockers(
-            origin_admitted=_flag(witness, "origin_admitted"),
-            chat_auth_bound=_flag(witness, "chat_auth_bound"),
-            server_version_known=_flag(witness, "server_version_known"),
-        ),
+        release_blockers=release_blockers,
+        pre_create_authorized=_pre_create_authorized(predicates),
+        release_enabled=publication_enabled and not release_blockers,
     )
 
 
@@ -461,12 +478,20 @@ def publication_decision(
             blockers.append(BLOCK_EVIDENCE)
     if origin_admitted:
         labels.append("origin:user")
+    publication_enabled = not blockers
+    release_blockers = tuple(
+        item
+        for item in blockers
+        if item in {BLOCK_ORIGIN, BLOCK_EVIDENCE, BLOCK_CHAT_AUTH, BLOCK_SERVER}
+    )
     return Decision(
-        publication_enabled=not blockers,
+        publication_enabled=publication_enabled,
         blockers=tuple(blockers),
         labels=tuple(labels),
         severity=severity,
         urgent=urgent,
+        release_blockers=release_blockers,
+        release_enabled=publication_enabled,
     )
 
 
@@ -791,6 +816,26 @@ def publication_gate_javascript() -> str:
           return true;
         }}
 
+        function releaseBlockers(witness) {{
+          const blockers = [];
+          if (!flag(witness, "origin_admitted")) {{
+            blockers.push("origin:user is not an admitted label");
+          }}
+          if (!flag(witness, "evidence_ref_safe")) {{
+            blockers.push(
+              "screenshot publication is blocked: "
+                + "odoo.sh receives every push and branch builds are unproven",
+            );
+          }}
+          if (!flag(witness, "chat_auth_bound")) {{
+            blockers.push("hosted chat authentication is not bound");
+          }}
+          if (!flag(witness, "server_version_known")) {{
+            blockers.push("n8n server version was not reported by the API");
+          }}
+          return blockers;
+        }}
+
         function decide(witness) {{
           const subject = witness || {{}};
           const predicates = {{
@@ -809,8 +854,16 @@ def publication_gate_javascript() -> str:
             predicates[subject.family] = familyPasses(subject);
           }}
           const blockers = Object.keys(predicates).filter((key) => predicates[key] !== true);
+          const publicationEnabled = blockers.length === 0;
+          const preCreate = Object.keys(predicates)
+            .filter((key) => key !== "W-03")
+            .every((key) => predicates[key] === true);
+          const release = releaseBlockers(subject);
           return {{
-            publication_enabled: blockers.length === 0,
+            publication_enabled: publicationEnabled,
+            pre_create_authorized: preCreate,
+            release_blockers: release,
+            release_enabled: publicationEnabled && release.length === 0,
             predicates,
             blockers,
           }};
@@ -825,6 +878,9 @@ def publication_gate_javascript() -> str:
             chatInput,
             sessionId,
             publication_enabled: decision.publication_enabled,
+            pre_create_authorized: decision.pre_create_authorized,
+            release_blockers: decision.release_blockers,
+            release_enabled: decision.release_enabled,
             predicates: decision.predicates,
             publication_blockers: decision.blockers,
             model_id: "deepseek-flash",
