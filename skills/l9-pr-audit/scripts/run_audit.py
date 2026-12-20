@@ -5,6 +5,8 @@
             -> materialize machine rows -> write lanes.plan.json
   (lanes)   run one semantic lane per PR (references/semantic-lane.md), tests through run_tests.py;
             each writes lanes/<lane>.json; the parent drafts judgment.json
+  post-lane after that lane's file passes finalize --check --lane, post its P-rated
+            finding threads (runs/threads/<lane>.plan.json / <lane>.posted.json)
   verify --plan
             write runs/verification/assignments.json: every merge-blocking finding,
             its exact heads, and the lanes that may not verify it
@@ -13,7 +15,8 @@
   verify    re-collect the heads, rebuild each census byte for byte, check the verdicts
             and write runs/verification/receipt.json (v2) and uncovered.json
   finalize  validate lanes + judgment -> assemble audit.json -> derive -> validate
-            -> build the bundle -> verify the bundle
+            -> build the bundle -> verify the bundle -> post any finding still without
+            an open thread
 
 Every artifact lives in --run-dir; nothing is written to the audited repository except
 PR head refs fetched into the given clone.
@@ -21,6 +24,7 @@ PR head refs fetched into the given clone.
 Usage:
   run_audit.py prepare  --repo OWNER/NAME --clone PATH --run-dir DIR [--pr N ...] [--authority-root PATH]
                         [--law-file PATH ...]
+  run_audit.py post-lane --run-dir DIR --lane NAME [--clone PATH] [--no-post]
   run_audit.py verify   --run-dir DIR (--clone PATH | --fresh-snapshots DIR) [--plan]
   run_audit.py finalize --run-dir DIR [--autoremediate 0|1] [--check [--lane NAME]]
 """
@@ -647,6 +651,49 @@ def check_lane(run: Path, name: str, clone: Path | None = None) -> int:
     return 0
 
 
+def post_lane(args: argparse.Namespace) -> None:
+    """Check one lane, reproduce its blockers, then post that lane's finding threads.
+
+    The GitHub write is still only ``finding_threads.py``. Close stays the catch-up for
+    parent findings and any lane that did not post; ``ALREADY_OPEN`` makes a second post
+    a no-op. ``--no-post`` or ``L9_PR_AUDIT_NO_POST=1`` writes the plan and posts nothing.
+    """
+    run: Path = args.run_dir
+    name: str = args.lane
+    code = check_lane(run, name, getattr(args, "clone", None))
+    if code:
+        raise SystemExit(code)
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    threads = importlib.import_module("finding_threads")
+    frozen = json.loads((run / "frozen-pr-set.json").read_text())
+    snaps = {
+        p["pr"]: json.loads((run / "snapshots" / f"pr-{p['pr']}.json").read_text())
+        for p in frozen["prs"]
+    }
+    lane = json.loads((run / "lanes" / f"{name}.json").read_text())
+    doc = threads.plan_lane(lane, frozen, snaps, run / threads.MACHINE_DIR)
+    out = run / threads.THREADS_DIR
+    out.mkdir(parents=True, exist_ok=True)
+    plan_path = out / f"{name}.plan.json"
+    plan_path.write_text(json.dumps(doc, indent=1))
+    if args.no_post or os.environ.get("L9_PR_AUDIT_NO_POST") == "1":
+        print(f"findings: {len(doc['threads'])} threads planned, not posted ({plan_path})")
+        return
+    receipt = threads.post(doc, threads.GhRestClient())
+    posted_path = out / f"{name}.posted.json"
+    posted_path.write_text(json.dumps(receipt, indent=1))
+    states: dict[str, int] = defaultdict(int)
+    for r in receipt["results"]:
+        states[r["state"]] += 1
+    print("findings posted: " + ", ".join(f"{k} {v}" for k, v in sorted(states.items())))
+    for r in receipt["results"]:
+        if r["state"] in {"NOT_POSTED", "ERROR"}:
+            print(f"  {r['finding_id']} on #{r['pr']}: {r['state']}: {r.get('detail')}")
+    if not threads.complete(receipt):
+        raise SystemExit(3)
+
+
 def check(run: Path) -> int:
     """finalize --check: assemble, derive and validate a copy; the run directory is untouched.
 
@@ -1185,6 +1232,18 @@ def build_parser() -> argparse.ArgumentParser:
         default="AUTH-REPO-LAW",
         help="authority_id the machine claims cite; declare it in judgment.json",
     )
+    pl = sub.add_parser(
+        "post-lane",
+        help="check one lane, reproduce its blockers, then post that lane's finding threads",
+    )
+    pl.add_argument("--run-dir", required=True, type=Path)
+    pl.add_argument("--lane", required=True)
+    pl.add_argument("--clone", type=Path, help="clone to reproduce merge-blocking findings on")
+    pl.add_argument(
+        "--no-post",
+        action="store_true",
+        help="plan this lane's finding threads without posting them",
+    )
     v = sub.add_parser("verify")
     v.add_argument("--run-dir", required=True, type=Path)
     v.add_argument("--plan", action="store_true", help="write the verification plan and stop")
@@ -1238,7 +1297,13 @@ def close(args: argparse.Namespace) -> None:
 
 def main() -> int:
     args = build_parser().parse_args()
-    phases = {"prepare": prepare, "verify": verify, "finalize": finalize, "close": close}
+    phases = {
+        "prepare": prepare,
+        "post-lane": post_lane,
+        "verify": verify,
+        "finalize": finalize,
+        "close": close,
+    }
     phases[args.phase](args)
     return 0
 

@@ -473,3 +473,147 @@ def test_the_reproduction_line_does_not_change_what_the_body_parses_to() -> None
     assert parsed is not None and parsed["blocking"] is True
     assert (parsed["expected"], parsed["observed"]) == ("returns x", "returns y")
     assert (parsed["fix_when"], parsed["proves_the_fix"]) == ("return x", ["pytest t"])
+
+
+# ---- lane-document planning (no audit.json)
+
+
+def lane_finding(
+    fid: str = "F-1-1",
+    *,
+    blocking: bool = False,
+    severity: str = "Medium",
+    prs: list[int] | None = None,
+) -> dict:
+    return {
+        "id": fid,
+        "prs": prs or [1],
+        "title": f"{fid} title",
+        "finding_class": "CORRECTNESS",
+        "severity": severity,
+        "confidence": "Confirmed",
+        "origin": "PR_INTRODUCED",
+        "merge_blocking": blocking,
+        "authority": "AUTH-LAW",
+        "expected": "returns x",
+        "observed": "returns y",
+        "evidence": [{"locator": "src/a.py:11", "fact": f"{fid} fact"}],
+        "root_cause_state": "CONFIRMED",
+        "closure_condition": "return x",
+        "implementation_surfaces": ["src/a.py"],
+        "closing_validation": {"kind": "COMMAND", "procedure": "pytest t"},
+        "detection": {"ci": "MISSED", "bot_review": "MISSED", "evidence": "none"},
+    }
+
+
+def lane_doc(findings: list[dict], *, name: str = "pr-1", prs: list[int] | None = None) -> dict:
+    judged = prs or [1]
+    return {
+        "lane": name,
+        "prs": [{"pr": n, "head_sha": H1 if n == 1 else H2} for n in judged],
+        "findings": findings,
+        "cross_pr": [],
+        "unknowns": [],
+    }
+
+
+def frozen_set(prs: dict[int, str] | None = None) -> dict:
+    prs = prs or {1: H1}
+    return {
+        "repository": REPO,
+        "prs": [{"pr": n, "head_sha": h} for n, h in prs.items()],
+    }
+
+
+@pytest.mark.parametrize(
+    "blocking,severity,want",
+    [
+        (True, "Low", "P0"),
+        (False, "Critical", "P1"),
+        (False, "High", "P1"),
+        (False, "Medium", "P2"),
+        (False, "Low", "P2"),
+    ],
+)
+def test_plan_lane_rates_from_merge_blocking_and_severity(
+    blocking: bool, severity: str, want: str
+) -> None:
+    doc = ft.plan_lane(
+        lane_doc([lane_finding(blocking=blocking, severity=severity)]),
+        frozen_set(),
+        {1: snap({"src/a.py": PATCH})},
+    )
+    assert doc["audit_id"] == "lane.pr-1"
+    assert doc["threads"][0]["p"] == want
+    assert doc["threads"][0]["finding_id"] == "F-1-1"
+    body = doc["threads"][0]["body"]
+    assert "**Expected:** returns x" in body
+    assert "**Observed:** returns y" in body
+    assert "**Fix when:** return x" in body
+    assert "pytest t" in body
+
+
+def test_plan_lane_needs_neither_audit_json_nor_judgment() -> None:
+    doc = ft.plan_lane(
+        lane_doc([lane_finding()]),
+        frozen_set(),
+        {1: snap({"src/a.py": PATCH})},
+    )
+    assert len(doc["threads"]) == 1
+    assert doc["threads"][0]["path"] == "src/a.py"
+    assert doc["threads"][0]["line"] == 11
+
+
+def test_plan_lane_not_reproduced_is_not_p0(tmp_path: Path) -> None:
+    machine = tmp_path / "machine"
+    machine.mkdir()
+    (machine / "F-1-1.json").write_text(
+        json.dumps(
+            {
+                "verification": {
+                    "finding_id": "F-1-1",
+                    "verdict": "NOT_REPRODUCED",
+                    "evidence": ["`pytest t` on pr/1: PASS"],
+                    "rationale": "did not reproduce",
+                }
+            }
+        )
+    )
+    doc = ft.plan_lane(
+        lane_doc([lane_finding(blocking=True, severity="High")]),
+        frozen_set(),
+        {1: snap({"src/a.py": PATCH})},
+        machine,
+    )
+    assert doc["threads"][0]["p"] == "P1"
+    assert "non-blocking" in doc["threads"][0]["body"].splitlines()[0]
+
+
+def test_close_plan_sees_a_lane_thread_as_already_open() -> None:
+    lane_plan = ft.plan_lane(
+        lane_doc([lane_finding(blocking=True)]),
+        frozen_set(),
+        {1: snap({"src/a.py": PATCH})},
+    )
+    body = lane_plan["threads"][0]["body"]
+    client = Fake(threads=[{"resolved": False, "comment_id": 7, "url": "u", "bodies": [body]}])
+    close_plan = planned()
+    close_plan["threads"][0]["finding_id"] = "F-1-1"
+    close_plan["threads"][0]["body"] = close_plan["threads"][0]["body"].replace("F-1", "F-1-1")
+    receipt = ft.post(close_plan, client)
+    assert receipt["results"][0]["state"] == "ALREADY_OPEN" and not client.posts
+    assert ft.complete(receipt)
+
+
+def test_post_lane_no_post_writes_the_lane_plan(run_dir: Path) -> None:
+    done = pipeline.run(
+        SCRIPTS / "run_audit.py", "post-lane", "--run-dir", run_dir, "--lane", "all", "--no-post"
+    )
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    assert "threads planned, not posted" in done.stdout
+    plan_path = run_dir / "runs" / "threads" / "all.plan.json"
+    doc = json.loads(plan_path.read_text())
+    assert {t["finding_id"] for t in doc["threads"]} == {"F-2-1"}
+    assert not (run_dir / "runs" / "threads" / "all.posted.json").exists()
+    for t in doc["threads"]:
+        assert t["body"].splitlines()[0].startswith(f"### {t['p']} · {t['finding_id']} · ")

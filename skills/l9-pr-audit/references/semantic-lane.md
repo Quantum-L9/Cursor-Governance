@@ -9,8 +9,10 @@ status: active
 
 # Semantic lane contract
 
-A lane is one read-only subagent that judges one PR from `lanes.plan.json` (or the pooled
-stand-alone dependency-bot PRs). A stacked or overlapping PR's lane names its partners in
+A lane is one subagent that judges one PR from `lanes.plan.json` (or the pooled
+stand-alone dependency-bot PRs). It stays read-only until its file passes
+`finalize --check --lane`; then `run_audit.py post-lane` posts that lane's P-rated finding
+threads through `scripts/finding_threads.py`. The lane never comments by hand. A stacked or overlapping PR's lane names its partners in
 `merged_with` and owes the merged tree of its `stack_group` (every PR connected to it); the
 group's lanes run in parallel and test that one tree once between them (see "Running tests"
 below). The parent agent launches every planned lane in one batch, with no lane batching
@@ -42,10 +44,13 @@ probes, and judging the PR against what the requester asked for, are the lane's 
 
 ## Hard rules
 
-- **Read-only.** Never edit, commit, push, comment, review, label, close or merge. Never write in
-  the audited clone. To execute, copy the head: `git -C CLONE archive origin/pr/N | tar -x -C SCRATCH/pr-N`.
+- **Read-only until CHECK PASS.** Never edit, commit, push, comment, review, label, close or
+  merge by hand. Never write in the audited clone. To execute, copy the head:
+  `git -C CLONE archive origin/pr/N | tar -x -C SCRATCH/pr-N`.
   That includes its object store: run any git command that writes objects (`merge-tree --write-tree`,
   `hash-object -w`, `commit-tree`) in a `--shared --no-checkout` scratch clone, never in `CLONE`.
+  After `finalize --check --lane` PASS, run `run_audit.py post-lane --run-dir RUN --lane <lane>`
+  before handing back. That command is the only GitHub write.
 - **Transport follows `protocol.rest_only`.** Review threads come from the GraphQL `reviewThreads`
   query unless `rest_only` is true, then `pulls/N/ccr/review_threads`; if the selected transport
   fails, the collector tries the other once and exits non-zero when both fail. A GraphQL HTTP 200
@@ -200,7 +205,9 @@ The assembler cites each property from the evidence records whose `proves` names
 with `run_audit.py finalize --run-dir RUN --check --lane <your lane>`. It needs no other lane
 and no copy of the run, writes nothing, and lists every refusal at once: heads, probes, scope
 dispositions, requirements, implementation-surface evidence, external PRs, domain dispositions,
-and (once `judgment.json` exists) authority ids. The parent runs the whole-run
+and (once `judgment.json` exists) authority ids. After CHECK PASS, run
+`run_audit.py post-lane --run-dir RUN --lane <your lane>` so this PR's P-rated threads are
+posted before the other lanes finish. The parent runs the whole-run
 `run_audit.py finalize --run-dir RUN --check`, whose refusals come back grouped by lane and finding.
 
 | Property | Needs a record that proves | Also |
@@ -218,7 +225,9 @@ either omission.
 ## Close-out
 
 Before writing, re-verify every retained finding against the exact head and drop what does not
-reproduce. Reply to the parent in at most 15 lines: readiness per PR, blocking findings, unknowns.
+reproduce. After CHECK PASS, post this lane's finding threads with `run_audit.py post-lane`.
+Reply to the parent in at most 15 lines: readiness per PR, blocking findings, unknowns, and
+whether posting completed.
 
 ## Verification-run receipt
 

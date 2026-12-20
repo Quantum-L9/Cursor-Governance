@@ -101,16 +101,20 @@ python $S/run_audit.py prepare --repo OWNER/NAME --clone PATH --run-dir RUN [--p
 #      per PR with its merged_with partners and stack_group, the trees each probe tests, the
 #      test selection); --warm runs every head's and every stack group's merged tree's test
 #      command once now, at most L9_PR_AUDIT_TEST_SLOTS (default: the CPU count) at a time
-# Launch every planned lane, one read-only semantic lane each, in one batch
+# Launch every planned lane, one semantic lane each, in one batch
 # (references/semantic-lane.md); run_tests.py caps the test processes, so never batch the lanes;
 # each runs its tests through run_tests.py (one execution per tree and command, shared by all
 # lanes), runs the five beyond-CI probes, judges the requester's requirements, and writes
 # RUN/lanes/<lane>.json (schemas/lane-findings.schema.json), attaching a `reproduction` (a
-# command or a source pattern a script can check) to every merge-blocking finding. Then write RUN/judgment.json
-# (schemas/judgment.schema.json): authorities (one MUTATION_GUARD), boundary model, reconciliation.
+# command or a source pattern a script can check) to every merge-blocking finding.
 python $S/run_audit.py finalize --run-dir RUN --check --lane NAME   # each lane, alone, before handing back
 #   -> checks that lane's file and reproduces its merge-blocking findings by script, from the
 #      `reproduction` each one carries (scripts/reproduce_findings.py); no verifier lane
+python $S/run_audit.py post-lane --run-dir RUN --lane NAME [--clone PATH] [--no-post]
+#   -> re-runs that check, then posts one P-rated review thread per finding in the lane
+#      (runs/threads/<lane>.plan.json, <lane>.posted.json). --no-post only plans them.
+# Then write RUN/judgment.json (schemas/judgment.schema.json): authorities (one MUTATION_GUARD),
+# boundary model, reconciliation.
 python $S/run_audit.py close --run-dir RUN [--deliver PATH.zip] [--no-post]
 #   -> the whole close after judgment.json, in one command: reproduces what is left, re-collects
 #      the heads, rebuilds each census byte for byte, writes receipt.json and uncovered.json,
@@ -120,7 +124,7 @@ python $S/run_audit.py finalize --run-dir RUN --check   # optional: refusals gro
 python $S/run_audit.py finalize --run-dir RUN [--deliver PATH.zip] [--no-post]
 #   -> assemble -> derive -> validate -> bundle -> verify; prints per-PR readiness, the
 #      findings only the audit caught, and any probe / objective / verification gaps;
-#      then posts one P-rated review thread per finding (runs/threads/posted.json).
+#      then posts any finding that still lacks an open thread (runs/threads/posted.json).
 #      --deliver copies the ZIP out (operator invocations); --no-post only plans the threads.
 ```
 
@@ -345,13 +349,17 @@ Load only what the current stage needs:
 23. **Write canonical audit.** `scripts/assemble_audit.py` projects the lanes and `judgment.json` into `audit.json`; it decides nothing a lane or the judgment did not state. Create `audit.json` exactly to [schemas/audit-output.schema.json](schemas/audit-output.schema.json). Do not add ad hoc fields.
 24. **Derive, validate and build.** `run_audit.py finalize` runs all of the following. Run `python scripts/build_audit_bundle.py --audit <audit.json> --derive <audit.json>` to fill the fields that are pure functions of the judged audit (mirrored claim statuses, per-PR blocking IDs, complexity file counts, evidence/finding reciprocity, severity bounds, root-cause candidate pairs, validation-run coverage rows); it also records, on one probe, the refutation every mirrored REFUTED domain/readiness/convergence claim already carries; it prints each field it changed and decides nothing — new rows start `UNKNOWN`, and an out-of-bounds severity becomes `UNKNOWN`, never `CONSISTENT`. Then run `python scripts/build_audit_bundle.py --audit <audit.json> --change-ledger <pr-ledger.json> [--change-ledger <next-pr-ledger.json> ...] --validate-only`, then build the ZIP with the same bound ledgers. Derived handoff and manifest must pass their own schemas.
 
-25. **Post the findings.** `finalize` then plans one review thread per finding
-    (`runs/threads/plan.json`) and posts it through REST (`runs/threads/posted.json`): the P
-    rating first (`P0` merge-blocking, `P1` other Critical/High, `P2` Medium/Low), anchored at the
-    failing line in the PR's diff, else at the file. A finding with an open thread is not posted
-    again; one whose thread was resolved but which reproduces gets a recurrence thread. Nothing
-    is posted on a PR whose head moved. A finding left unposted exits 3. The ZIP is delivered
-    only with `--deliver`, which an operator invocation passes and an automatic run does not.
+25. **Post the findings.** After a lane's file passes `finalize --check --lane`, `post-lane`
+    plans one review thread per finding in that lane (`runs/threads/<lane>.plan.json`) and
+    posts it through REST (`runs/threads/<lane>.posted.json`): the P rating first (`P0`
+    merge-blocking after script reproduction, `P1` other Critical/High, `P2` Medium/Low),
+    anchored at the failing line in the PR's diff, else at the file. `finalize` / `close` then
+    plan the assembled audit (`runs/threads/plan.json`) and post any finding that still lacks
+    an open thread, including parent findings from `judgment.json`. A finding with an open
+    thread is not posted again; one whose thread was resolved but which reproduces gets a
+    recurrence thread. Nothing is posted on a PR whose head moved. A finding left unposted
+    exits 3. The ZIP is delivered only with `--deliver`, which an operator invocation passes
+    and an automatic run does not.
 
 ## Finding doctrine
 
@@ -419,7 +427,7 @@ If a PR head moves before completion, that PR audit is stale. Rebind and re-audi
 
 ## Hard prohibitions
 
-- Never write to an audited PR except the finding threads of `scripts/finding_threads.py` (REST review comments with the audit marker); never its body, labels, reviews or state.
+- Never write to an audited PR except the finding threads of `scripts/finding_threads.py` (REST review comments with the audit marker), posted by `run_audit.py post-lane` after that lane passes `--check --lane` and by `finalize` / `close` for any finding still without an open thread; never its body, labels, reviews or state.
 - Never modify the audited repository or PRs during the audit phase. `autoremediate=0` is the default and stops after bundle generation.
 - Never fabricate repository, CI, test, measurement, review, runtime, or mergeability evidence.
 - Never claim whole-target coverage without explicit `audit_coverage` proof.
