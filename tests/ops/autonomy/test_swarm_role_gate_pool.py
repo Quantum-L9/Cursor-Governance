@@ -13,10 +13,43 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+AUTONOMY = (ROOT / "ops" / "autonomy").resolve()
+_PINNED_MODULES = (
+    "session_role",
+    "swarm_role_gate",
+    "cto_campaign",
+    "cto_mode",
+    "projection_mode",
+)
 
-import session_role  # noqa: E402
-import swarm_role_gate  # noqa: E402
+
+def _pin_worktree_autonomy() -> None:
+    """Keep this checkout's gate, even when another module loaded the SSOT copy.
+
+    ``swarm_pool_posttool`` puts ``~/.cursor-governance/ops/autonomy`` first on
+    ``sys.path``. A later import then caches that installed gate, which has no
+    ledger or cap checks, and the pool tests see ``None`` instead of a denial.
+    """
+    global session_role, swarm_role_gate
+    autonomy = str(AUTONOMY)
+    if autonomy in sys.path:
+        sys.path.remove(autonomy)
+    sys.path.insert(0, autonomy)
+    for name in _PINNED_MODULES:
+        loaded = sys.modules.get(name)
+        if loaded is None:
+            continue
+        file = getattr(loaded, "__file__", None)
+        if not file or Path(file).resolve().parent != AUTONOMY:
+            del sys.modules[name]
+    import session_role as _session_role
+    import swarm_role_gate as _swarm_role_gate
+
+    session_role = _session_role
+    swarm_role_gate = _swarm_role_gate
+
+
+_pin_worktree_autonomy()
 
 PREFIX = "mcp__claude-code-remote__"
 HOOKS = ROOT / "environment" / "agents" / "adapters" / "claude-code" / "hooks"
@@ -41,14 +74,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cto-1")
     monkeypatch.delenv("CURSOR_SESSION_ID", raising=False)
     monkeypatch.delenv("L9_UNBRIEFED_LAUNCH_AUTHORIZED", raising=False)
-    autonomy = str(ROOT / "ops" / "autonomy")
-    if autonomy in sys.path:
-        sys.path.remove(autonomy)
-    sys.path.insert(0, autonomy)
-    loaded = sys.modules.get("cto_campaign")
-    expected = (ROOT / "ops" / "autonomy" / "cto_campaign.py").resolve()
-    if loaded is not None and Path(getattr(loaded, "__file__", "")).resolve() != expected:
-        del sys.modules["cto_campaign"]
+    _pin_worktree_autonomy()
     return tmp_path
 
 
