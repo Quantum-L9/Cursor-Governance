@@ -1099,3 +1099,49 @@ def test_the_gate_identity_names_gate_and_no_state_host() -> None:
     assert "state" not in identity["gate_url"].lower()
     actions = set(backend._CLIENT_ACTIONS)  # noqa: SLF001 - the consumer's own action table
     assert len(actions) == 9
+
+
+def test_cursor_markers_never_sign_as_claude_even_with_claude_markers() -> None:
+    # Review F-2248-2: resolve_agent_id lets a live Claude runtime win for attribution,
+    # but a Cursor host marker must never obtain the Claude Code signing key.
+    env = {**_CLAUDE_ENV, "CURSOR_AGENT": "1"}
+    with pytest.raises(backend.StateUnavailable, match="no Gate identity for surface 'cursor'"):
+        backend.gate_client_overrides(env, bind=_BOUND.get)
+
+
+def test_gate_state_port_builds_its_client_from_the_surface_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types
+
+    received: dict[str, Any] = {}
+
+    def fake_config(**overrides: Any) -> dict[str, Any]:
+        received.update(overrides)
+        return {"config": overrides}
+
+    sdk = types.ModuleType("constellation_node_sdk")
+    sdk.GateClient = lambda config: ("gate", config)  # type: ignore[attr-defined]
+    gate_pkg = types.ModuleType("constellation_node_sdk.gate")
+    gate_config = types.ModuleType("constellation_node_sdk.gate.config")
+    gate_config.get_gate_client_config_from_env = fake_config  # type: ignore[attr-defined]
+    state_pkg = types.ModuleType("l9_state")
+    state_pkg.models = types.ModuleType("l9_state.models")  # type: ignore[attr-defined]
+    state_client = types.ModuleType("l9_state.client")
+    state_client.StateClient = lambda gate: ("state-client", gate)  # type: ignore[attr-defined]
+    for name, module in {
+        "constellation_node_sdk": sdk,
+        "constellation_node_sdk.gate": gate_pkg,
+        "constellation_node_sdk.gate.config": gate_config,
+        "l9_state": state_pkg,
+        "l9_state.models": state_pkg.models,  # type: ignore[attr-defined]
+        "l9_state.client": state_client,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    expected = backend.gate_client_overrides(_CLAUDE_ENV, bind=_BOUND.get)
+    monkeypatch.setattr(backend, "gate_client_overrides", lambda: expected)
+
+    backend.GateStatePort("quantum-l9")
+
+    assert received == expected
+    assert received["signing_key_id"] == "claude-code-state-v1"

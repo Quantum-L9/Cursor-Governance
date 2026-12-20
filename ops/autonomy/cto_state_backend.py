@@ -198,10 +198,14 @@ def gate_client_overrides(
     # credential binder live under the repository's ops package.
     if str(_ROOT) not in sys.path:
         sys.path.insert(0, str(_ROOT))
-    from ops.memory.agent_identity import resolve_agent_id  # noqa: PLC0415
+    from ops.memory.agent_identity import CURSOR, resolve_agent_id  # noqa: PLC0415
 
     identity = json.loads(STATE_BINDING.read_text(encoding="utf-8"))["gate_identity"]
-    actor = resolve_agent_id(source)
+    # Signing is least privilege, not attribution. resolve_agent_id lets a live Claude
+    # runtime win over an inherited CURSOR_AGENT so memory names the real author; a key
+    # must not follow that rule, or a Cursor-hosted process would sign as Claude Code.
+    # Any Cursor host marker therefore selects the cursor surface (review F-2248-2).
+    actor = CURSOR if source.get("CURSOR_AGENT", "").strip() else resolve_agent_id(source)
     surface = identity["surfaces"].get(actor)
     if surface is None:
         raise StateUnavailable(f"no Gate identity for surface {actor or 'unknown'!r}")
