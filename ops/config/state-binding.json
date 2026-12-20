@@ -23,7 +23,7 @@
     "imports": ["constellation_node_sdk:GateClient"]
   },
   "gate_identity": {
-    "description": "How an agent surface signs its State packets to Gate (STATE-ACTIVATION-01). Gate admits a caller by its verified signing key id and its record in Gate's L9_KEY_ALLOWED_ACTIONS_JSON (Constellation.Gate docs/runbooks/l9-deploy-go-live.md), the consumer pattern Odoo's odoo-plasticos-v1 uses: one ed25519 consumer key per surface, its own node, tenant quantum-l9, only the State actions this consumer calls. The private key and Gate's verifying key are bound from Infisical project cursor-governance in-process (ops/secrets/capability_bind.py) and never written to the environment. A platform-supplied GATE_URL wins over this section. It names Gate, never a State URL. Grants nothing: Gate's caller policy is the grant.",
+    "description": "How an agent surface signs its State packets to Gate (STATE-ACTIVATION-01). Gate admits a caller by its verified signing key id and its record in Gate's L9_KEY_ALLOWED_ACTIONS_JSON (Constellation.Gate docs/runbooks/l9-deploy-go-live.md), the consumer pattern Odoo's odoo-plasticos-v1 uses: one ed25519 consumer key per surface, each on its own node (Claude Code only today; Cursor is not provisioned), tenant quantum-l9, only the State actions this consumer calls. The private key and Gate's verifying key are bound from Infisical project cursor-governance in-process (ops/secrets/capability_bind.py) and never written to the environment. A platform-supplied GATE_URL wins over this section. It names Gate, never a State URL. Grants nothing: Gate's caller policy is the grant.",
     "gate_url": "https://gate.quantumaipartners.com",
     "signing_algorithm": "ed25519",
     "gate_verifying_key_id": "gate-prod",
@@ -33,11 +33,6 @@
         "key_id": "claude-code-state-v1",
         "node": "claude-code",
         "private_key_vault_name": "L9_STATE_SIGNING_PRIVATE_KEY_CLAUDE_CODE"
-      },
-      "cursor": {
-        "key_id": "cursor-state-v1",
-        "node": "cursor",
-        "private_key_vault_name": "L9_STATE_SIGNING_PRIVATE_KEY_CURSOR"
       }
     }
   }

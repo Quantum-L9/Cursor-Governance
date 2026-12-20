@@ -1053,7 +1053,6 @@ def test_an_inbox_needs_state_and_never_reads_a_local_file(
 _CLAUDE_ENV = {"CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_ENTRYPOINT": "remote_mobile"}
 _BOUND = {
     "L9_STATE_SIGNING_PRIVATE_KEY_CLAUDE_CODE": "claude-private",
-    "L9_STATE_SIGNING_PRIVATE_KEY_CURSOR": "cursor-private",
     "L9_GATE_PROD_VERIFYING_KEY": "gate-public",
 }
 
@@ -1078,11 +1077,11 @@ def test_the_claude_surface_signs_as_its_own_consumer_key() -> None:
     assert overrides["verifying_key_algorithms"] == {"gate-prod": "ed25519"}
 
 
-def test_the_cursor_surface_signs_as_a_different_node() -> None:
-    overrides = backend.gate_client_overrides({"CURSOR_AGENT": "1"}, bind=_BOUND.get)
-    assert overrides["local_node"] == "cursor"
-    assert overrides["signing_key_id"] == "cursor-state-v1"
-    assert overrides["signing_key"] == "cursor-private"
+def test_cursor_is_not_provisioned_and_fails_closed() -> None:
+    # STATE-ACTIVATION-01 provisions Claude Code only. Cursor resolves as its own
+    # actor and, with no gate_identity entry, is refused rather than signing as Claude.
+    with pytest.raises(backend.StateUnavailable, match="no Gate identity for surface 'cursor'"):
+        backend.gate_client_overrides({"CURSOR_AGENT": "1"}, bind=_BOUND.get)
 
 
 def test_an_unbound_key_is_unavailable_and_names_the_missing_secret() -> None:
