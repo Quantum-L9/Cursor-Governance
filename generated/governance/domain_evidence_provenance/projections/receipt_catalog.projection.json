@@ -30,6 +30,8 @@
       },
       "currentness": {
         "currentness_is_authority": false,
+        "reuse_is_authority": false,
+        "reuse_rule": "A consumer may treat a prior passing receipt as current without recomputing its claim only when every condition holds: the receipt declares reuse_basis; the consumer re-derives every reuse_basis coordinate and the key digest from its own reads of the subject, the producer or verifier identity and the material execution context, never from the receipt; each re-derived value equals the declared value; the receipt digest verifies against the receipt content; and the recorded outcome is the family's passing outcome. A missing, unreadable or unequal coordinate, a digest that does not verify, any other outcome, or any sign of tampering means the claim is recomputed. Reuse is a currentness judgement only, not verification of the claim: it relies on the verification that produced the receipt having met verification_must_not_depend_only_on_the_recorded_verdict, and it neither satisfies nor relaxes that rule, so a consumer that must verify the claim does not count reuse as that verification. A consumer that reused a receipt must not declare reuse_basis on any receipt it emits from that reuse, so such a receipt is never a reuse source. Reuse confers no authority and does not lift an evidence age limit that applicable policy imposes.\n",
         "rule": "Currentness is evaluated against the receipt's governing coordinates. A material coordinate or subject change makes the receipt non-current unless an explicit compatibility contract preserves applicability.\n"
       },
       "field_semantics": {
@@ -41,6 +43,7 @@
         "receipt_digest": "Deterministic content digest of the receipt under its applicable schema.\n",
         "receipt_identity": "Stable identity of the emitted evidence artifact. Identity is distinct from the subject being evidenced.\n",
         "receipt_type": "Versioned receipt-family identity registered in this catalog or in an explicitly owned domain extension.\n",
+        "reuse_basis": "Optional. The declared material coordinates whose equality makes a prior passing receipt reusable as current: the subject identity (a tree or input digests), the producer or verifier code identity (for example a workflow or core revision), the execution context where it is material (for example a runner image or matrix leg), and the digest of the key those coordinates form. A receipt without reuse_basis is never reused.\n",
         "verification_basis": "Evidence, criteria, references, proofs, or reproducible checks sufficient for an independent verifier to assess the receipt's bounded claim without relying only on the producer's recorded verdict.\n"
       },
       "forbidden": [
@@ -67,6 +70,11 @@
       "current_for": {
         "object": "governing_coordinates",
         "semantics": "receipt_is_current_only_when_declared_material_coordinates_match_or_compatibility_preserves_applicability",
+        "subject": "receipt"
+      },
+      "reusable_as_current_for": {
+        "object": "reuse_basis",
+        "semantics": "passing_receipt_is_reusable_without_recomputation_only_when_the_consumer_independently_rederives_every_reuse_basis_coordinate_equal_to_the_declared_one_and_the_receipt_digest_verifies",
         "subject": "receipt"
       },
       "specializes": {
@@ -222,10 +230,10 @@
       }
     }
   },
-  "projection_digest": "sha256:ac283d4c386103ff98e7336fed92f76abcda52648dac4ed81194edd9da9930bf",
+  "projection_digest": "sha256:6998161aad0ee87acbbada7627a21e353d54ffa4593c6b28b6113621356be554",
   "projection_profile_digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a",
   "projection_profile_ref": "l9.projection/evidence-provenance@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:2b8c38f739f99199ab74086249dec792ddbdda023d883d60b2de56e261c017b6",
+  "source_digest": "sha256:e1657065076147bd0b39529bfab5e22115b80572b3379c8517d45f2550cb206d",
   "source_ref": "l9.source/receipt-catalog@1"
 }
