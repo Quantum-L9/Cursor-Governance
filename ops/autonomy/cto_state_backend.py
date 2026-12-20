@@ -56,6 +56,7 @@ import asyncio
 import hashlib
 import json
 import os
+import sys
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -172,6 +173,72 @@ _CLIENT_ACTIONS: Mapping[str, tuple[str, str]] = {
 }
 
 
+#: Where this surface's Gate identity is declared (``gate_identity``).
+STATE_BINDING = _ROOT / "ops" / "config" / "state-binding.json"
+
+
+def gate_client_overrides(
+    env: Mapping[str, str] | None = None,
+    *,
+    bind: Callable[[str], str | None] | None = None,
+) -> dict[str, Any]:
+    """The ``GateClientConfig`` overrides that make this agent surface a signed Gate caller.
+
+    A platform that supplies ``GATE_URL`` keeps its own environment: no overrides.
+    Otherwise the surface derived from host markers (``ops/memory/agent_identity.py``)
+    selects its entry in ``state-binding.json`` ``gate_identity``, and its ed25519 private
+    key and Gate's verifying key are bound from Infisical in-process; nothing is written
+    to the environment. A surface with no entry, or a key that does not bind, is
+    :class:`StateUnavailable`: the command stops and names what is missing.
+    """
+    source = os.environ if env is None else env
+    if source.get("GATE_URL", "").strip():
+        return {}
+    # The CTO CLIs put only ops/autonomy on sys.path; the identity resolver and the
+    # credential binder live under the repository's ops package.
+    if str(_ROOT) not in sys.path:
+        sys.path.insert(0, str(_ROOT))
+    from ops.memory.agent_identity import resolve_agent_id  # noqa: PLC0415
+
+    identity = json.loads(STATE_BINDING.read_text(encoding="utf-8"))["gate_identity"]
+    actor = resolve_agent_id(source)
+    surface = identity["surfaces"].get(actor)
+    if surface is None:
+        raise StateUnavailable(f"no Gate identity for surface {actor or 'unknown'!r}")
+    if bind is None:
+        secrets_dir = str(_ROOT / "ops" / "secrets")
+        if secrets_dir not in sys.path:
+            sys.path.insert(0, secrets_dir)
+        import capability_bind  # noqa: PLC0415
+
+        bind = capability_bind.bind
+    private_key = bind(surface["private_key_vault_name"])
+    gate_key = bind(identity["gate_verifying_key_vault_name"])
+    missing = [
+        name
+        for name, value in (
+            (surface["private_key_vault_name"], private_key),
+            (identity["gate_verifying_key_vault_name"], gate_key),
+        )
+        if not value
+    ]
+    if missing:
+        raise StateUnavailable(f"Gate identity not bound: {', '.join(missing)}")
+    algorithm = identity["signing_algorithm"]
+    gate_key_id = identity["gate_verifying_key_id"]
+    return {
+        "gate_url": identity["gate_url"],
+        "local_node": surface["node"],
+        "signing_key": private_key,
+        "signing_key_id": surface["key_id"],
+        "signing_algorithm": algorithm,
+        "require_signature": True,
+        "verify_response_signatures": True,
+        "verifying_keys": {gate_key_id: gate_key},
+        "verifying_key_algorithms": {gate_key_id: algorithm},
+    }
+
+
 class GateStatePort:
     """The live port: ``StateClient`` over Gate (TransportPacket), configured by the platform.
 
@@ -190,7 +257,9 @@ class GateStatePort:
         except ImportError as exc:
             raise StateUnavailable(f"l9-state client not installed ({exc.name})") from exc
         try:
-            gate = GateClient(get_gate_client_config_from_env())
+            gate = GateClient(get_gate_client_config_from_env(**gate_client_overrides()))
+        except StateUnavailable:
+            raise
         except Exception as exc:  # noqa: BLE001 - a Gate configuration gap is reported as unavailable
             raise StateUnavailable(f"Gate client not configured: {exc}") from exc
         self._client = StateClient(gate)

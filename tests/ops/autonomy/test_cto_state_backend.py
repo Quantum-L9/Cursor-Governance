@@ -1046,3 +1046,57 @@ def test_an_inbox_needs_state_and_never_reads_a_local_file(
     for command in (("read",), ("ack", "--cursor", "c")):
         assert _fx._cli(tmp_path, "inbox", command[0], "--session", "s", *command[1:]) == 1
         assert "STATE_REQUIRED" in capsys.readouterr().err
+
+
+# ------------------------------------------------- STATE-ACTIVATION-01: the surface's Gate identity
+
+_CLAUDE_ENV = {"CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_ENTRYPOINT": "remote_mobile"}
+_BOUND = {
+    "L9_STATE_SIGNING_PRIVATE_KEY_CLAUDE_CODE": "claude-private",
+    "L9_STATE_SIGNING_PRIVATE_KEY_CURSOR": "cursor-private",
+    "L9_GATE_PROD_VERIFYING_KEY": "gate-public",
+}
+
+
+def test_a_platform_gate_environment_is_kept_unchanged() -> None:
+    def refuse(name: str) -> str | None:
+        raise AssertionError(f"bound {name} although the platform supplies GATE_URL")
+
+    assert backend.gate_client_overrides({"GATE_URL": "https://gate.example"}, bind=refuse) == {}
+
+
+def test_the_claude_surface_signs_as_its_own_consumer_key() -> None:
+    overrides = backend.gate_client_overrides(_CLAUDE_ENV, bind=_BOUND.get)
+    assert overrides["gate_url"] == "https://gate.quantumaipartners.com"
+    assert overrides["local_node"] == "claude-code"
+    assert overrides["signing_key_id"] == "claude-code-state-v1"
+    assert overrides["signing_key"] == "claude-private"
+    assert overrides["signing_algorithm"] == "ed25519"
+    assert overrides["require_signature"] is True
+    assert overrides["verify_response_signatures"] is True
+    assert overrides["verifying_keys"] == {"gate-prod": "gate-public"}
+    assert overrides["verifying_key_algorithms"] == {"gate-prod": "ed25519"}
+
+
+def test_the_cursor_surface_signs_as_a_different_node() -> None:
+    overrides = backend.gate_client_overrides({"CURSOR_AGENT": "1"}, bind=_BOUND.get)
+    assert overrides["local_node"] == "cursor"
+    assert overrides["signing_key_id"] == "cursor-state-v1"
+    assert overrides["signing_key"] == "cursor-private"
+
+
+def test_an_unbound_key_is_unavailable_and_names_the_missing_secret() -> None:
+    with pytest.raises(backend.StateUnavailable, match="L9_STATE_SIGNING_PRIVATE_KEY_CLAUDE_CODE"):
+        backend.gate_client_overrides(_CLAUDE_ENV, bind=lambda _name: None)
+
+
+def test_a_surface_without_an_identity_is_unavailable() -> None:
+    with pytest.raises(backend.StateUnavailable, match="no Gate identity"):
+        backend.gate_client_overrides({}, bind=_BOUND.get)
+
+
+def test_the_gate_identity_names_gate_and_no_state_host() -> None:
+    identity = json.loads(backend.STATE_BINDING.read_text(encoding="utf-8"))["gate_identity"]
+    assert "state" not in identity["gate_url"].lower()
+    actions = set(backend._CLIENT_ACTIONS)  # noqa: SLF001 - the consumer's own action table
+    assert len(actions) == 9
