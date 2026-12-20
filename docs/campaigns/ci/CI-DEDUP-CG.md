@@ -76,3 +76,18 @@ its shrink-only rule are unchanged (master ruling G30-CORE-OWNER, A+C).
 
 Per head, every collected test file in `REPO_TEST_FAST_PATHS` runs once: on a default-branch PR
 and on `merge_group` in Core's required check only; on a stacked PR in Test Suite only.
+
+## Amendment 2026-12-20: MB-12 retired (founder, l9-ci-core CI-SELECTIVE-REUSE-01)
+
+`Test Suite` no longer runs `make test-fast` on a pull request into the default
+branch; Core's required check owns those tests, as it already owned the merge
+group's. The job still runs and concludes there, with the test-topology
+validator it alone runs. `make test-fast` stays on push and on a pull request
+into another base, where Core does not run (ruling A+C condition 3).
+
+Why: on 136 of 168 pull-request heads in two days (2026-12-18 to 12-20) the
+same suite ran here and in Core, 18 to 26 minutes each; the second run was 23
+percent of this repository's CI minutes
+(l9-ci-core `docs/campaigns/ci-selective-reuse-01/lanes/L0-BASELINE.md`). The
+#2128 mechanism MB-12 guarded against is closed: Core's fail-safe runs the
+facade's whole suite with `L9_CORE_TEST_SCOPE=full` (f76b065, d7a0794).
