@@ -3235,3 +3235,15 @@ Append-only. The four automatic memory switches are ON in code as well:
 only an explicit `0` turns one off, so Cursor runs them without a governed env.
 Claude SessionStart now hydrates and injects its bounded resume as Cursor does,
 and Claude `UserPromptSubmit` runs the planning-prompt memory prefetch.
+
+<!-- MB12_RETIRED_2026_12_20 -->
+## Test Suite no longer duplicates Core on default-branch pull requests (2026-12-20)
+
+Append-only. Amends the CI-DEDUP-CG section above. On a pull request into the
+default branch, `L9 Lint and Test / Test Suite` runs the test-topology
+validator only; `make test-fast` there is Core's required check's alone. It
+still runs here on push and on a pull request into another base, where Core
+does not run. Founder decision of 2026-12-20 (l9-ci-core
+CI-SELECTIVE-REUSE-01), retiring MB-12 (MC-A371). The record and its evidence
+are in `docs/campaigns/ci/CI-DEDUP-CG.md`; the path `docs/ci/CI-DEDUP-CG.md`
+named above does not exist.
