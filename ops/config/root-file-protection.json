@@ -224,6 +224,16 @@
       "path": "uv.lock",
       "tier": "regenerable",
       "rule": "regenerable"
+    },
+    {
+      "path": ".dockerignore",
+      "tier": "canonical",
+      "rule": "additive_only"
+    },
+    {
+      "path": "Dockerfile",
+      "tier": "canonical",
+      "rule": "additive_only"
     }
   ],
   "pin_bump": {
