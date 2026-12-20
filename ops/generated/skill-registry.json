@@ -1,5 +1,5 @@
 {
-  "generation_id": "b80a1626465d71dffe2390f89fd905a33d3a1f8fb02b5a331976ef9da42a4cde",
+  "generation_id": "7488e5b5c036739fe681bc2c77b8ee40c9c25604f814e08bfd27577e0a89ecae",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1375,7 +1375,7 @@
       "path": "skills/l9-pr-remediation",
       "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
-      "skill_sha256": "7e0df2f849a18075a0b6ec210c01f1eed39f0ece69f0ba4874258b5c0d582716",
+      "skill_sha256": "73b31a1e40bd15378c4c5c4205ae816a32c1ad9400c14153638c7f70f83e1f26",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1616,5 +1616,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "feef95e92c96a867709640cb0dfc193b5b21ef579a90c433f4366a3a6946976c",
-  "source_skill_corpus_sha256": "30b12dccf6599667f6e54611e5c877d62d122fe85441ed1fee02c2ad31027843"
+  "source_skill_corpus_sha256": "0aefdcb233a813593834267c3a57df6554570d220be421e6c8e009cea759746c"
 }
