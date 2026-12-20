@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlparse
 
 from ops.command_center import export_brief
 from ops.command_center import snapshot as store
-from ops.command_center.window import KINDS
+from ops.command_center.window import ALL_KINDS as KINDS
 
 WEB = Path(__file__).resolve().parent / "web"
 STATIC = {

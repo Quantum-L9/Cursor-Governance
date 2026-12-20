@@ -74,6 +74,17 @@ def gh_fetch(path: str, headers: dict[str, str]) -> Response:
     return parse_include_output(proc.stdout)
 
 
+def gh_download(path: str) -> bytes | None:
+    """One GET of a binary body (an artifact archive) through ``gh api``. GET only."""
+    try:
+        proc = subprocess.run(
+            ["gh", "api", "-X", "GET", path], capture_output=True, check=False, timeout=120
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
 def parse_include_output(raw: str) -> Response:
     head, _, body_text = raw.replace("\r\n", "\n").partition("\n\n")
     lines = head.split("\n")
