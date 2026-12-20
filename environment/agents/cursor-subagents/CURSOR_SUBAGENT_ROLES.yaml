@@ -1,7 +1,7 @@
 schema: l9.cursor-subagents.roles.v1
 schema_version: 1.0.0
 purpose: >-
-  Define the five Cursor-native subagent roles available to the active main
+  Define the Cursor-native subagent roles available to the active main
   Cursor agent. These roles narrow existing autonomy roles and do not introduce
   a new identity, scheduler, lease, or capability system.
 roles:
@@ -21,6 +21,25 @@ roles:
       - modify_repository_files
       - claim_completion_for_an_executor
       - independently_promote_generated_data
+  watch:
+    autonomy_role: watch
+    cursor_subagent_type: generalPurpose
+    mutation: false
+    readonly: false
+    default_background: true
+    result_kind: ReconReport
+    generated_data_role: recon
+    responsibilities:
+      - run ops/autonomy/pr_watch.py for one assigned pull request
+      - refresh the live board receipt through pr_board.py
+      - return the helper terminal with the live head SHA
+      - report blocked immediately when the live probe is denied
+    prohibited:
+      - modify_repository_files
+      - commit_or_push
+      - merge_or_enqueue
+      - resolve_review_threads
+      - treat_a_stale_local_receipt_as_live_github
   pr_remediation:
     autonomy_role: remediator
     cursor_subagent_type: generalPurpose

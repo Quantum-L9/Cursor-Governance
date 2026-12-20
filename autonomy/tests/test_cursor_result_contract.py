@@ -59,6 +59,7 @@ class CursorResultContractTests(unittest.TestCase):
     def test_managed_roles_emit_l9_task_types(self) -> None:
         expected = {
             "recon": "l9-recon",
+            "watch": "l9-watch",
             "remediator": "l9-pr-remediation",
             "executor": "l9-test",
             "test": "l9-test",

@@ -58,7 +58,7 @@ publish: make pr (on the PR: in footprint or conflict-free) | PR_STACK=auto PR_R
 improve: make improve                   # optional kernels; not publish
 own_until_merged: true
 subscribe_open_prs: true
-watcher_role: recon                     # read-only background lane per waiting PR
+watcher_role: watch                     # live observation lane per waiting PR; runs pr_watch.py
 forbid_reinvoke_handoff: true
 merge_executor: ops/autonomy/stack_safe_merge.py  # the only merge and enqueue route, in any merge-authority mode
 merge_kind: merge                       # assigned stack_safe_merge --head-sha only; watchers never merge

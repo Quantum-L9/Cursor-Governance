@@ -8,6 +8,7 @@ scope:
   included:
     - native Cursor subagent delegation
     - recon subagents
+    - watch subagents
     - PR-remediation subagents
     - issue-remediation handoff launched by the PR remediator
     - test subagents
@@ -143,6 +144,8 @@ completion:
   background_policy_owner: CURSOR_SUBAGENT_ROLES.yaml#default_background
   role_guards:
     recon:
+      changed_files_allowed: false
+    watch:
       changed_files_allowed: false
     pr_remediation:
       changed_files_allowed: true
