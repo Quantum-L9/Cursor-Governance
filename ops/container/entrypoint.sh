@@ -10,8 +10,15 @@
 #      environment from its rendered 0600 env file (secrets.runtime_mode
 #      deploy_render), into a 0600 file on tmpfs, because the server only reads
 #      it from a file (--auth-token-file);
-#   3. exec serve_mcp.sh, so the server replaces this shell and receives the
-#      container's stop signal directly.
+#   3. start the command center collector (ADR-0062 amendment 2026-12-20) in the
+#      background when L9_COMMAND_CENTER_STATE names the persistent volume: an
+#      hourly `refresh --window 1h --scope priority`, plus `today` once a day. It
+#      is the only writer of that volume (refresh holds its own flock), it reads
+#      GitHub through `gh` with L9_COMMAND_CENTER_GH_TOKEN handed to it alone, and
+#      a failed pass keeps the last-good snapshot and is retried next interval;
+#   4. exec serve_mcp.sh, so the server replaces this shell and receives the
+#      container's stop signal directly. The MCP serves the dashboard and the two
+#      command center tools from the same snapshots, read-only.
 #
 # Fails closed: no token, an unbound session or a missing checkout stops the
 # container before the MCP opens. Only the explicit opt-out L9_BINDING_STRICT=0
@@ -76,7 +83,57 @@ printf '%s' "$L9_GOVERNANCE_TOKEN" > "$token_file"
 chmod 600 "$token_file"
 unset L9_GOVERNANCE_TOKEN
 
-# 3. Serve. Host and port come from L9_MANUS_MCP_HOST / L9_MANUS_MCP_PORT.
+# 3. Command center collector. Absent state root: no collector (local runs). A
+# state root that is not a writable directory refuses to start. No GitHub token:
+# the collector does not run and every served snapshot reports its own age, so
+# the dashboard shows STALE or Unknown rather than a fabricated value.
+CC_STATE="${L9_COMMAND_CENTER_STATE:-}"
+CC_INTERVAL="${L9_COMMAND_CENTER_INTERVAL_SECONDS:-3600}"
+CC_MAX_PASSES="${L9_COMMAND_CENTER_MAX_PASSES:-0}"
+cc_pass() {
+  # One refresh; never fatal. Output goes to the container log, the token never.
+  (cd "$GOVERNANCE" && PYTHONPATH="$GOVERNANCE" "$PY" -m ops.command_center refresh "$@") \
+    || log "command center refresh $* failed (exit $?); last-good snapshot kept"
+}
+cc_collector() {
+  local passes=0 last_day=""
+  while :; do
+    cc_pass --window 1h --scope priority
+    day="$(date -u +%F)"
+    if [ "$day" != "$last_day" ]; then
+      cc_pass --window today --scope priority
+      last_day="$day"
+    fi
+    passes=$((passes + 1))
+    if [ "$CC_MAX_PASSES" != "0" ] && [ "$passes" -ge "$CC_MAX_PASSES" ]; then
+      return 0
+    fi
+    sleep "$CC_INTERVAL"
+  done
+}
+if [ -n "$CC_STATE" ]; then
+  if [ ! -d "$CC_STATE" ] || [ ! -w "$CC_STATE" ]; then
+    log "L9_COMMAND_CENTER_STATE is not a writable directory: $CC_STATE"
+    exit 1
+  fi
+  export L9_COMMAND_CENTER_STATE="$CC_STATE"
+  case "$CC_INTERVAL" in
+    ''|*[!0-9]*) log "L9_COMMAND_CENTER_INTERVAL_SECONDS must be an integer"; exit 1 ;;
+  esac
+  if [ -n "${L9_COMMAND_CENTER_GH_TOKEN:-}" ]; then
+    cc_token="$L9_COMMAND_CENTER_GH_TOKEN"
+    unset L9_COMMAND_CENTER_GH_TOKEN
+    ( GH_TOKEN="$cc_token" GH_PROMPT_DISABLED=1; export GH_TOKEN GH_PROMPT_DISABLED
+      unset cc_token; cc_collector ) &
+    unset cc_token
+    log "command center collector started (interval=${CC_INTERVAL}s state=$CC_STATE)"
+  else
+    log "command center collector not started: L9_COMMAND_CENTER_GH_TOKEN is not set; served snapshots age to STALE"
+  fi
+fi
+unset L9_COMMAND_CENTER_GH_TOKEN
+
+# 4. Serve. Host and port come from L9_MANUS_MCP_HOST / L9_MANUS_MCP_PORT.
 exec bash "$GOVERNANCE/environment/agents/adapters/manus/serve_mcp.sh" \
   --governance "$GOVERNANCE" \
   --auth-token-file "$token_file"
