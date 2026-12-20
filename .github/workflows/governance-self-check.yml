@@ -130,7 +130,7 @@ jobs:
       # manual workflow_dispatch. On every other event both paths run inside
       # `make test-fast` (Repo.mk REPO_TEST_FAST_PATHS): Core's required "Analyze
       # (central Core)" on pull_request and merge_group, and Test Suite on push
-      # (CI-DEDUP-CG, docs/ci/CI-DEDUP-CG.md).
+      # (CI-DEDUP-CG, docs/campaigns/ci/CI-DEDUP-CG.md).
       - name: Skill plane suites (registry, router, materializer, receipts, hook, projection)
         if: github.event_name == 'workflow_dispatch'
         run: |
