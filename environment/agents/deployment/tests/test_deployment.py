@@ -60,9 +60,14 @@ class DeploymentReconcileTests(unittest.TestCase):
             **kwargs,
         )
 
-    def test_renders_five_managed_roles(self) -> None:
+    def test_renders_managed_roles(self) -> None:
         result = self._reconcile()
         self.assertEqual(result["status"], validate_lib.STATUS_READY)
+        watch = (self.agents_dir / "l9-watch.md").read_text(encoding="utf-8")
+        recon = (self.agents_dir / "l9-recon.md").read_text(encoding="utf-8")
+        self.assertIn("readonly: false", watch.split("---", 2)[1])
+        self.assertIn("readonly: true", recon.split("---", 2)[1])
+        self.assertIn("pr_watch.py", watch)
         for filename in cursor_renderer.ROLE_FILENAMES.values():
             path = self.agents_dir / filename
             self.assertTrue(path.is_file(), filename)
@@ -205,7 +210,7 @@ class DeploymentReconcileTests(unittest.TestCase):
         self.assertEqual(loaded["status"], validate_lib.STATUS_READY)
         self.assertEqual(loaded["surface"], "cursor")
         self.assertEqual(loaded["source_manifest_digest"], result["source_manifest_digest"])
-        self.assertEqual(len(loaded["rendered_digests"]), 5)
+        self.assertEqual(len(loaded["rendered_digests"]), 6)
         self.assertIn("effective_definition_checks", loaded)
         self.assertIn("shadow_checks", loaded)
         self.assertIn("observed_at", loaded)

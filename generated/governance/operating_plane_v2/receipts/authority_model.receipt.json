@@ -14,7 +14,7 @@
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:24d04e4e8902b763ad8d8d2ee151a6c0d30e5073e856160691822584ae595fa5",
+      "digest": "sha256:f06cc24aa063e5a798e86516044b732397b30a74c06ddad0324723fe2c217176",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -24,7 +24,7 @@
       "ref": "l9.compiler/projection-engine@1"
     },
     "profile_catalog": {
-      "digest": "sha256:0ec84c17171e2a73ce978eafceaa016e64394bce1a42635e1ac1f5e5e4078382",
+      "digest": "sha256:3d307c69dbdc5f6cb8dd6109f3baeb8f134eddfd2e1d9cd1c549f61a2f28f4cf",
       "path": "semantics/projection_profiles.yaml",
       "ref": "l9.projection-profile-catalog/global@1"
     },
@@ -34,7 +34,7 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea",
+    "revision": "218057b03a76f7af51cf51f5cc647831b1de772e",
     "selector_model": {
       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
       "path": "semantics/selector_model.yaml",
@@ -51,7 +51,7 @@
       "digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
       "path": "semantics/authority_model.yaml",
       "ref": "l9.source/authority-model@1",
-      "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea"
+      "revision": "218057b03a76f7af51cf51f5cc647831b1de772e"
     }
   ],
   "operation": "projection",
@@ -67,8 +67,8 @@
     "digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
     "ref": "l9.projection/cursor-governance-operating-plane@3"
   },
-  "receipt_digest": "sha256:d1697162bab4535364ea2374ad1ccb120e6009b2c8786ca20cdfd2441edec973",
-  "receipt_identity": "l9.receipt-instance/5b66be24876e88ca3b8b20a7ceae275caee57fb98e7d32f0237cbed41c6096b7",
+  "receipt_digest": "sha256:982108d1221bf7f0bb1b998c1f864897ccd752114bb2535ee4a302e84df2452a",
+  "receipt_identity": "l9.receipt-instance/c4a88c5fec668bc390499a338d50411f4da820a460e2b546fa8a7edb62f7e72b",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -127,7 +127,7 @@
       },
       "source_currentness": {
         "digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
-        "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea",
+        "revision": "218057b03a76f7af51cf51f5cc647831b1de772e",
         "status": "pass"
       },
       "source_identity": {

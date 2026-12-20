@@ -29,8 +29,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-#: Below the registration timeout in settings.template.json (20 s).
-TIMEOUT_S = 18.0
+#: Below the registration timeout in settings.template.json (45 s).
+TIMEOUT_S = 43.0
 
 #: The planning skills and modes the shared prefetch recognizes (plan_memory_prefetch.py).
 PLAN_SKILLS = frozenset({"l9-plan", "l9-plan-simple"})

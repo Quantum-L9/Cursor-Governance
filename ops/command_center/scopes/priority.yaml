@@ -1,0 +1,26 @@
+# Operator-selected priority scope for the hourly evidence snapshot
+# (docs/command-center/development-plan.md section 2). Each id is resolved to its
+# exact repository through Quantum-L9/.github semantics/repository_registry.yaml;
+# an id the registry does not know is reported as unresolved, never dropped.
+# This is a named scope, not the fleet.
+schema: l9.command-center-scope.v1
+name: priority
+repositories:
+  - {id: dot-github, class: authority, reason: "Org semantics, Foundation releases, founder-decision candidates"}
+  - {id: cursor-governance, class: operating plane, reason: "Owner of this read model, the CTO protocol and the registry"}
+  - {id: l9-state, class: semantic critical path, reason: "Execution state; conformance receipt l9.state"}
+  - {id: l9-semantic-compiler-engine, class: semantic critical path, reason: "Compiler receipts"}
+  - {id: l9-conformance, class: semantic critical path, reason: "Conformance receipts"}
+  - {id: l9-meta-injector, class: semantic critical path, reason: "Declared versus executed capabilities"}
+  - {id: l9-constellation-topology, class: semantic critical path, reason: "Dependencies and downstream impact"}
+  - {id: l9-ci-core, class: CI constellation, reason: "Org CI owner"}
+  - {id: l9-ci-sdk, class: CI constellation, reason: "CI producer"}
+  - {id: l9-ci-debt-lsp, class: CI constellation, reason: "CI producer"}
+  - {id: l9-ci-debt-resolver, class: CI constellation, reason: "CI producer"}
+  - {id: l9-ci-debt-intelligence, class: CI constellation, reason: "CI producer"}
+  - {id: l9-assurance, class: CI constellation, reason: "CI producer"}
+  - {id: l9-harness, class: CI constellation, reason: "CI producer"}
+  - {id: constellation-gate, class: production exposure, reason: "Gate fronts State and CEG/EIE traffic"}
+  - {id: l9-graphiti-memory, class: production exposure, reason: "Memory service health and handoffs"}
+# CI constellation members 8 and 9 of the plan are unresolved: no constellation
+# member output names them, so no repository is listed for them here.

@@ -1,0 +1,448 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "plan",
+  "title": "Live PR watch observation owner",
+  "objective": "Give CI wait a live observation owner that can run GitHub, write a fresh board receipt, and stop on a bound terminal or timeout. Keep recon readonly. Do not mix this work onto feat/feedback-gateway-release-path.",
+  "success_criteria": [
+    "V1: watch assignments no longer use recon or l9-recon, proved by test_pr_fleet.py.",
+    "V2: pr_watch.py polls live pr_board.py, rewrites board receipts, and exits on a bound terminal or timeout, proved by test_pr_watch.py.",
+    "V3: board receipts carry observed_at, head, and source=live_pr_board, and stale receipts are not treated as live GitHub, proved by test_pr_board.py.",
+    "V4: skill pack, fleet prompt, and self_test.py agree that watch is the live observation owner, proved by self_test.py.",
+    "V5: recon remains readonly and file-diagnosis only, proved by CURSOR_SUBAGENT_ROLES.yaml and l9-recon deployment.",
+    "V6: required owner checks pass, proved by .pre-commit-config.yaml catalog validation."
+  ],
+  "scope": {
+    "in": [
+      "ops/autonomy/pr_fleet.py watch role, objective, and prompt",
+      "ops/autonomy/pr_board.py receipt freshness fields",
+      "ops/autonomy/pr_watch.py bounded live wait helper",
+      "Cursor watch role wiring: roles yaml, adapter, deployment, lifecycle allowlist, managed agent",
+      "skills/l9-pr-remediation watch contract and native tests"
+    ],
+    "out": [
+      "Making l9-recon writable",
+      "Parent foreground 15-second polling",
+      "Merge authority and stack_safe_merge behavior",
+      "Website-Bot pull request mutation",
+      "Program Execution, campaign execution, and Program Lock",
+      "Mixing this work onto feat/feedback-gateway-release-path",
+    "PR_STACK=auto while sibling open PRs exist"
+    ]
+  },
+  "code_in_scope": true,
+  "pre_validation": [
+    {
+      "id": "P1",
+      "command_or_action": "Bind current workspace branch feat/feedback-gateway-release-path at 39057afc and record dirty unrelated files",
+      "pass_criteria": "Planning workspace is bound; execution starts from origin/main on a new branch",
+      "status": "passed"
+    },
+    {
+      "id": "P2",
+      "command_or_action": "Cite MEMORY_PREFETCH from .l9/memory/plan-prefetch.json",
+      "pass_criteria": "Receipt exists; SKIP disabled is recorded without invented hits",
+      "status": "passed"
+    },
+    {
+      "id": "P3",
+      "command_or_action": "Inspect ops/autonomy/pr_fleet.py ROLE_WATCH and watch objective",
+      "pass_criteria": "Watch currently maps to recon and requires live pr_board.py",
+      "status": "passed"
+    },
+    {
+      "id": "P4",
+      "command_or_action": "Inspect l9-recon readonly deployment and adapter poller mapping",
+      "pass_criteria": "l9-recon is readonly; poller already maps to generalPurpose",
+      "status": "passed"
+    },
+    {
+      "id": "P5",
+      "command_or_action": "Route plan depth with route_plan.py --risk high --evidence sufficient",
+      "pass_criteria": "depth deep and omit_gates empty",
+      "status": "passed"
+    }
+  ],
+  "todos": [
+    {
+      "id": "T0",
+      "task": "Create an isolated worktree from fetched origin/main on a new branch. Leave feat/feedback-gateway-release-path and its dirty files untouched.",
+      "files": [
+        "docs/plans/pr_watch_live_observation_c4e81b07.plan.md",
+        "docs/plans/pr_watch_live_observation_c4e81b07.plan.json",
+        "docs/plans/pr_watch_live_observation_c4e81b07.gar-decision.json",
+        "docs/plans/pr_watch_live_observation_c4e81b07.gar-run.json",
+        "docs/plans/pr_watch_live_observation_c4e81b07.section-receipt.json"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": [],
+      "operation": "Create",
+      "anchor": "origin/main",
+      "layer": "ops",
+      "leverage_rank": 1,
+      "shared_root_cause": "Unrelated dirty branch cannot carry this architecture change",
+      "acceptance": "Execution worktree is on a new branch from origin/main; current checkout remains untouched.",
+      "validation": [
+        "git rev-parse --abbrev-ref HEAD"
+      ]
+    },
+    {
+      "id": "T1",
+      "task": "Add observed_at, head_sha, and source=live_pr_board to pr_board.py receipts. Keep head as the branch name. Consumers treat a receipt with a mismatched head_sha or age past a named TTL of 60 seconds as Unknown or wait and re-probe.",
+      "files": [
+        "ops/autonomy/pr_board.py",
+        "tests/ops/autonomy/test_pr_board.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": ["T0"],
+      "operation": "Replace",
+      "anchor": "write_receipt",
+      "layer": "control_plane",
+      "leverage_rank": 2,
+      "shared_root_cause": "Stale board receipts were treated as live GitHub",
+      "acceptance": "A fresh receipt names head, observed_at, and source. A stale pending Analyze receipt is not accepted as current wait.",
+      "validation": [
+        "python3 -m pytest -q tests/ops/autonomy/test_pr_board.py"
+      ]
+    },
+    {
+      "id": "T2",
+      "task": "Add ops/autonomy/pr_watch.py. Bind repo, PR, and head SHA. Poll live pr_board.py on backoff starting at 5 seconds. Rewrite board-n.json every snapshot. Exit on board=merge, required check red, head move, PR closed or merged, live probe unavailable, or timeout after 40 snapshots. Never merge.",
+      "files": [
+        "ops/autonomy/pr_watch.py",
+        "tests/ops/autonomy/test_pr_watch.py"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T1"],
+      "operation": "Create",
+      "anchor": "new file",
+      "layer": "runtime",
+      "leverage_rank": 3,
+      "shared_root_cause": "LLM AwaitShell loops on local receipts with no timeout",
+      "acceptance": "Helper exits on each named terminal, writes a fresh receipt, and returns blocked immediately when live probe is unavailable.",
+      "validation": [
+        "python3 -m pytest -q tests/ops/autonomy/test_pr_watch.py"
+      ]
+    },
+    {
+      "id": "T3",
+      "task": "Split watch from recon. Map kind=watch to a watch role whose managed agent l9-watch can run gh and pr_board.py, write board receipts, and cannot edit, commit, push, merge, or resolve threads. Keep l9-recon readonly.",
+      "files": [
+        "ops/autonomy/pr_fleet.py",
+        "environment/agents/cursor-subagents/CURSOR_SUBAGENT_ROLES.yaml",
+        "environment/agents/cursor-subagents/README.md",
+        "environment/agents/cursor-subagents/result_bridge.py",
+        "environment/agents/cursor-subagents/schemas/cursor-subagent-result.schema.json",
+        "environment/agents/cursor-subagents/tests/test_result_correlation.py",
+        "environment/agents/cursor-subagents/tests/test_result_bridge.py",
+        "environment/agents/cursor-subagents/DELEGATION_CONTRACT.yaml",
+        "environment/agents/deployment/DEPLOYMENT_CONTRACT.yaml",
+        "environment/agents/deployment/renderers/cursor.py",
+        "environment/agents/lifecycle/compose_start.py",
+        "autonomy/adapters/cursor/adapter.py",
+        "autonomy/tests/test_cursor_role_conformance.py",
+        "autonomy/tests/test_cursor_result_contract.py",
+        "tests/ops/autonomy/test_pr_fleet.py"
+      ],
+      "effort": "L",
+      "risk": "high",
+      "dependencies": ["T2"],
+      "operation": "Replace",
+      "anchor": "ROLE_WATCH",
+      "layer": "control_plane",
+      "leverage_rank": 4,
+      "shared_root_cause": "Watch reused readonly recon",
+      "acceptance": "Watch assignment managed_task_type is the watch agent, mutation is false, recon stays l9-recon and readonly.",
+      "validation": [
+        "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py"
+      ]
+    },
+    {
+      "id": "T4",
+      "task": "Align the skill pack. Law 10, wave launch, fleet-waves watch row, and convergence-loop name the watch helper as the only wait poller. Watch prompt requires a live board probe, forbids treating a local receipt as current without freshness, and requires immediate blocked if live probe is denied.",
+      "files": [
+        "skills/l9-pr-remediation/SKILL.md",
+        "skills/l9-pr-remediation/references/fleet-waves.md",
+        "skills/l9-pr-remediation/references/convergence-loop.md",
+        "skills/l9-pr-remediation/references/hot-path.md",
+        "skills/l9-pr-remediation/references/converge-laws.md",
+        "skills/l9-pr-remediation/references/defaults-and-failures.md",
+        "skills/l9-pr-remediation/references/run-contract.md",
+        "skills/l9-pr-remediation/runtime/MANIFEST.yaml",
+        "skills/l9-pr-remediation/scripts/self_test.py",
+        "ops/autonomy/pr_fleet.py"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T3"],
+      "operation": "Replace",
+      "anchor": "kind watch",
+      "layer": "docs",
+      "leverage_rank": 5,
+      "shared_root_cause": "Skill text still launches watch as l9-recon",
+      "acceptance": "self_test.py PASS; watch launch no longer names l9-recon; parent remains terminal owner and does not foreground-poll.",
+      "validation": [
+        "python3 skills/l9-pr-remediation/scripts/self_test.py"
+      ]
+    },
+    {
+      "id": "T5",
+      "task": "Render and deploy the managed watch agent, update host-native allowlists and role tests, and prove recon deployment is unchanged.",
+      "files": [
+        "environment/agents/deployment/tests/test_deployment.py",
+        "environment/agents/lifecycle/tests/test_host_native_lifecycle.py",
+        "environment/agents/lifecycle/tests/test_host_role_flows.py"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T3"],
+      "operation": "Replace",
+      "anchor": "role_filenames",
+      "layer": "assurance",
+      "leverage_rank": 6,
+      "shared_root_cause": "New watch role is not admitted unless deployment and lifecycle agree",
+      "acceptance": "Watch agent deploys with readonly false and mutation false. Recon remains readonly true.",
+      "validation": [
+        "python3 -m pytest -q environment/agents/deployment/tests/test_deployment.py",
+        "python3 -m pytest -q environment/agents/lifecycle/tests/test_host_native_lifecycle.py"
+      ]
+    },
+    {
+      "id": "T6",
+      "task": "Run the named native tests, skill self-test, and governed hook catalog. Record pass or fail without claiming remote CI.",
+      "files": [
+        "tests/ops/autonomy/test_pr_fleet.py",
+        "tests/ops/autonomy/test_pr_board.py",
+        "tests/ops/autonomy/test_pr_watch.py",
+        "skills/l9-pr-remediation/scripts/self_test.py",
+        "environment/agents/deployment/tests/test_deployment.py"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": ["T4", "T5"],
+      "operation": "Wrap",
+      "anchor": "final_validation",
+      "layer": "assurance",
+      "leverage_rank": 7,
+      "shared_root_cause": "Unverified contract drift across fleet, board, helper, and skill",
+      "acceptance": "Named tests and self_test.py pass; hook catalog is the owner check.",
+      "validation": [
+        "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_watch.py",
+        "python3 skills/l9-pr-remediation/scripts/self_test.py"
+      ]
+    }
+  ],
+  "critical_path": ["T0", "T1", "T2", "T3", "T4", "T6"],
+  "milestones": [
+    {
+      "id": "M1",
+      "outcome": "Board receipts carry freshness and stale receipts fail closed",
+      "unlocks": "watch helper can trust only live probes"
+    },
+    {
+      "id": "M2",
+      "outcome": "pr_watch.py exits on a bound terminal or timeout",
+      "unlocks": "watch lane can run one helper instead of an LLM loop"
+    },
+    {
+      "id": "M3",
+      "outcome": "Watch is split from recon and the skill pack matches",
+      "unlocks": "final validation and publish"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "after": "M1",
+      "evidence_required": "test_pr_board.py PASS with freshness fields",
+      "no_go_action": "stop and repair receipt contract before helper work"
+    },
+    {
+      "id": "C2",
+      "after": "M2",
+      "evidence_required": "test_pr_watch.py PASS for terminals, timeout, and probe denial",
+      "no_go_action": "stop and repair helper before role split"
+    },
+    {
+      "id": "C3",
+      "after": "M3",
+      "evidence_required": "test_pr_fleet.py and self_test.py PASS; recon remains readonly",
+      "no_go_action": "block publish"
+    }
+  ],
+  "doc_root_surface_impact": [
+    {
+      "surface": "skills/l9-pr-remediation/SKILL.md",
+      "action": "update",
+      "todo_ids": ["T4"]
+    },
+    {
+      "surface": "AGENTS.md",
+      "action": "n_a",
+      "reason": "Watch ownership stays in the skill pack and fleet owner; AGENTS.md is additive_only and this change does not rewrite root operating law"
+    },
+    {
+      "surface": "CANONICAL_LAW.md",
+      "action": "n_a",
+      "reason": "No symlink, memory, publication, or secret-plane law changes"
+    }
+  ],
+  "stress_test": {
+    "disconfirming_questions": [
+      "Can a watch assignment still launch as l9-recon after the role split?",
+      "Can a stale board-504.json still be treated as current wait after Analyze succeeds?",
+      "Can pr_watch.py loop without a timeout or merge a pull request?",
+      "Does making watch capable of GitHub also make recon writable?"
+    ],
+    "assumed_false_ifs": [
+      "readonly recon can run gh and pr_board.py",
+      "parent one-status-read is enough while a watcher owns the wait",
+      "local board receipts stay current without a live probe"
+    ],
+    "blast_radius": "Every Converge wait on board=wait uses this observation owner; a wrong role split can deny watch launch or let a watcher mutate.",
+    "rollback": "Revert the watch role, helper, receipt fields, and skill text to the previous fleet mapping; leave recon readonly."
+  },
+  "leverage": {
+    "ranked_todo_ids": ["T3", "T2", "T1", "T4", "T5", "T0", "T6"],
+    "shared_causes": [
+      "Watch reused readonly recon",
+      "Stale receipts treated as live GitHub",
+      "Unbounded LLM wait loop"
+    ],
+    "deletions_or_consolidations": [
+      "Remove ROLE_WATCH = recon",
+      "Remove watch launch as l9-recon",
+      "Remove unbounded receipt re-read as the wait loop"
+    ]
+  },
+  "risks": [
+    {
+      "risk": "New watch agent is not allowlisted and Task launch is denied",
+      "mitigation": "Update compose_start, adapter, deployment, and lifecycle tests in the same change"
+    },
+    {
+      "risk": "Watch agent gains merge or file mutation",
+      "mitigation": "mutation false; helper never merges; assignment forbids edit, push, merge, and thread resolve"
+    },
+    {
+      "risk": "Sibling open PRs make PR_STACK=auto fail closed",
+      "mitigation": "Publish against origin/main with default empty PR_STACK because sibling open PRs fail closed under PR_STACK=auto"
+    }
+  ],
+  "unknowns": [
+    {
+      "id": "U1",
+      "question": "Whether Cursor readonly false is sufficient for gh and pr_board.py on the managed watch agent",
+      "decision_effect": "If live probe remains denied, helper must return blocked immediately and parent re-probes",
+      "resolution": "probe"
+    }
+  ],
+  "final_validation": [
+    {
+      "id": "V1",
+      "command": "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py",
+      "pass_criteria": "watch assignment is not recon or l9-recon",
+      "status": "pending"
+    },
+    {
+      "id": "V2",
+      "command": "python3 -m pytest -q tests/ops/autonomy/test_pr_watch.py",
+      "pass_criteria": "helper exits on bound terminals and timeout",
+      "status": "pending"
+    },
+    {
+      "id": "V3",
+      "command": "python3 -m pytest -q tests/ops/autonomy/test_pr_board.py",
+      "pass_criteria": "receipts carry freshness fields and stale receipts fail closed",
+      "status": "pending"
+    },
+    {
+      "id": "V4",
+      "command": "python3 skills/l9-pr-remediation/scripts/self_test.py",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    },
+    {
+      "id": "V5",
+      "command": "python3 -m pytest -q environment/agents/deployment/tests/test_deployment.py",
+      "pass_criteria": "recon remains readonly; watch agent deploys",
+      "status": "pending"
+    },
+    {
+      "id": "V6",
+      "command": ".pre-commit-config.yaml",
+      "pass_criteria": "PASS or catalogued hook run on changed files",
+      "status": "pending"
+    }
+  ],
+  "convergence": {
+    "status": "partial",
+    "remaining_unknown_ids": ["U1"],
+    "next_skill": "l9-plan-simple",
+    "stop_reason": "plan validated structurally; implementation not yet run"
+  },
+  "gmp_handoff": {
+    "may_modify": [
+      "ops/autonomy/pr_fleet.py",
+      "ops/autonomy/pr_board.py",
+      "ops/autonomy/pr_watch.py",
+      "skills/l9-pr-remediation/",
+      "environment/agents/",
+      "autonomy/adapters/cursor/adapter.py",
+      "autonomy/tests/",
+      "tests/ops/autonomy/",
+      "docs/plans/pr_watch_live_observation_c4e81b07.plan.md",
+      "docs/plans/pr_watch_live_observation_c4e81b07.plan.json",
+      "docs/plans/pr_watch_live_observation_c4e81b07.gar-decision.json",
+      "docs/plans/pr_watch_live_observation_c4e81b07.gar-run.json",
+      "docs/plans/pr_watch_live_observation_c4e81b07.section-receipt.json"
+    ],
+    "must_not_modify": [
+      "ops/config/merge-authority.json",
+      "CANONICAL_LAW.md",
+      "AGENTS.md",
+      ".github/workflows/"
+    ],
+    "preserved_contracts": [
+      "l9-recon remains readonly",
+      "watchers never merge",
+      "parent owns terminal result",
+      "must not run campaign execution",
+      "no Program Lock"
+    ],
+    "validation_commands": [
+      "python3 -m pytest -q tests/ops/autonomy/test_pr_fleet.py tests/ops/autonomy/test_pr_board.py tests/ops/autonomy/test_pr_watch.py",
+      "python3 skills/l9-pr-remediation/scripts/self_test.py",
+      ".pre-commit-config.yaml"
+    ]
+  },
+  "depth": "deep",
+  "checklist": [
+    "watch split from recon",
+    "bounded live helper",
+    "fresh board receipts",
+    "skill pack alignment",
+    "native tests"
+  ],
+  "estimate": "1 Build",
+  "owner": "igor_beylin",
+  "execution_envelope": {
+    "network": {
+      "mode": "named_services_only",
+      "allowed_services": ["github.com"]
+    },
+    "secrets": {
+      "access": "runtime_injected_only"
+    }
+  },
+  "complexity": {
+    "architectural_boundaries_crossed": [
+      "fleet watch role versus recon role",
+      "board receipt versus live GitHub"
+    ],
+    "external_systems_touched": ["GitHub pull request checks"],
+    "migration_required": false
+  }
+}

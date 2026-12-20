@@ -47,7 +47,11 @@ from ops.memory.control_plane_client import (
 )
 from ops.memory.hook_envelope import REJECTED_PREFIX
 from ops.memory.hydration import canonical_hydrate
-from ops.memory.namespace_context import repository_state_digest, resolve_namespace_context
+from ops.memory.namespace_context import (
+    ORG_NAMESPACE,
+    repository_state_digest,
+    resolve_namespace_context,
+)
 from ops.memory.receipts import DistillationReceipt
 from ops.memory.runtime_binding import (
     ENV_DEV_CHECKOUT,
@@ -84,6 +88,10 @@ def _cursor_surface(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 ROOT = Path(__file__).resolve().parents[3]
+#: provenance.repository for the raw MCP writes below. From memory 3.4.10 every
+#: write tool (write_agent, write_governed, ingest) refuses a call without it
+#: (Memory ADR-111): one organization namespace holds every repository.
+PROOF_REPOSITORY = "Quantum-L9/Cursor-Governance"
 ENV_REQUIRED = "L9_MEMORY_CROSS_REPO_REQUIRED"
 ENV_EVIDENCE = "L9_MEMORY_CROSS_REPO_EVIDENCE"
 ENV_WHEEL_SHA256 = "L9_MEMORY_WHEEL_SHA256"
@@ -174,12 +182,12 @@ def _record_evidence(binding, *, test: str) -> None:
 def runtime(
     tmp_path: Path, request, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[MemoryControlPlaneClient, dict[str, str]]:
-    # The bound release (3.4.8) predates Memory ADR-111: its runtime holds only per-repository
-    # namespaces and refuses `quantum-l9` for governed candidates. The proof therefore asks for
-    # the per-repository namespace explicitly, the way an operator would; the resolver itself
-    # returns the organization namespace (tests/ops/memory/test_org_namespace.py). Drop this
-    # when the pin follows the ADR-111 release.
-    monkeypatch.setenv("L9_MEMORY_NAMESPACE_REQUEST", "cursor-governance")
+    # The proof runs in the namespace the resolver returns by default: the organization
+    # namespace of Memory ADR-111. A namespace request inherited from the caller's shell
+    # would move the proof off that default, so it is removed here. The legacy per-repository
+    # namespace is proved separately (test_legacy_repository_namespace_stays_usable).
+    monkeypatch.delenv("L9_MEMORY_NAMESPACE_REQUEST", raising=False)
+    monkeypatch.delenv("GRAPHITI_GROUP_ID", raising=False)
     env = {
         **os.environ,
         "L9_MEMORY_DATA_DIR": str(tmp_path / "data"),
@@ -269,7 +277,7 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
     client, _env = runtime
     context = resolve_namespace_context(ROOT)
     namespace = context.write_namespace_hint
-    assert namespace == "cursor-governance"
+    assert namespace == ORG_NAMESPACE
     workspace = str(ROOT)
     head = repository_state_digest(ROOT)
     assert head
@@ -358,13 +366,28 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
     assert again.ok and again.receipt.replayed is True
     assert again.receipt.record_id == committed.receipt.record_id
 
-    denied = client.hydrate(
+    # Memory ADR-111 filter-and-report (3.4.10): a read never fails whole for one
+    # namespace the caller may not read. The ungranted one is not searched and is
+    # reported refused; only a read with no authorized namespace is refused whole.
+    mixed = client.hydrate(
         "anything",
         workspace=workspace,
         write_namespace_hint=namespace,
         read_namespace_hints=(namespace, "some-other-repo"),
     )
-    assert denied.status is OutcomeStatus.UNAUTHORIZED_NAMESPACE
+    assert mixed.status in {OutcomeStatus.OK, OutcomeStatus.NO_HITS}, mixed.error
+    assert mixed.receipt is not None
+    assert "some-other-repo" in mixed.receipt.namespaces_refused
+    assert "some-other-repo" not in mixed.receipt.namespaces_authorized
+    denied = client.hydrate(
+        "anything",
+        workspace=workspace,
+        write_namespace_hint=namespace,
+        read_namespace_hints=("some-other-repo",),
+    )
+    assert denied.status is OutcomeStatus.UNAUTHORIZED_NAMESPACE, (
+        denied.receipt.raw if denied.receipt else denied.error
+    )
 
     # The read hints a workspace requests (C2); the shared fan-in was retired by ADR-111.
     shared = client.hydrate(
@@ -851,8 +874,66 @@ def test_recency_search_holds_against_the_exact_bound_cli(
     assert future.status is OutcomeStatus.NO_HITS, future.error
 
 
+#: The per-repository namespace Cursor-Governance wrote before Memory ADR-111.
+LEGACY_REPOSITORY_NAMESPACE = "cursor-governance"
+
+
+def test_legacy_repository_namespace_stays_usable(
+    runtime, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR-111 compatibility: the per-repository namespace still answers.
+
+    The default is the organization namespace, and the rest of this proof runs there. An
+    operator who explicitly requests the former per-repository namespace still gets it from
+    the resolver, and the bound runtime still admits and returns records in it, both for a
+    plain write and for a governed candidate. Records already held there stay reachable.
+    """
+    client, _env = runtime
+    assert resolve_namespace_context(ROOT).write_namespace_hint == ORG_NAMESPACE
+    monkeypatch.setenv("L9_MEMORY_NAMESPACE_REQUEST", LEGACY_REPOSITORY_NAMESPACE)
+    context = resolve_namespace_context(ROOT)
+    namespace = context.write_namespace_hint
+    assert namespace == LEGACY_REPOSITORY_NAMESPACE
+
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
+    content = f"legacy namespace proof {stamp} stays readable after ADR-111"
+    written = client.write(
+        content,
+        workspace=str(ROOT),
+        namespace=namespace,
+        memory_class="observation",
+        tags=("agent:cursor", "legacy-namespace-proof"),
+    )
+    assert written.ok, written.error
+    found = client.search(
+        f"legacy namespace proof {stamp}",
+        workspace=str(ROOT),
+        write_namespace_hint=namespace,
+        read_namespace_hints=(namespace,),
+    )
+    assert found.status is OutcomeStatus.OK, found.error
+    assert any(hit.record.content == content for hit in found.receipt.hits)
+    assert namespace in found.receipt.namespaces_authorized
+
+    head = _cursor_head()
+    capsule = ContinuationCapsuleV2(
+        session_id=f"legacy-namespace-proof-{stamp}",
+        repository_identity=repository_identity_for(context),
+        objective="Prove the legacy per-repository namespace",
+        next_action="none",
+        repository_state_digest=head,
+        producer_version="2.0.0",
+    )
+    admitted = client.ingest_candidate(
+        capsule.to_governed_candidate(namespace=namespace, source_sha=head, agent_id="cursor"),
+        workspace=str(ROOT),
+    )
+    assert admitted.ok, admitted.error
+    assert _record_state(client, admitted.receipt.record_id, namespace) == "active"
+
+
 def repository_identity_for(context) -> str:
-    return context.repository_identity or "Quantum-L9/Cursor-Governance"
+    return context.repository_identity or PROOF_REPOSITORY
 
 
 def _record_state(client: MemoryControlPlaneClient, record_id: str, namespace: str) -> str:
@@ -876,7 +957,7 @@ def test_task_isolation_and_refinement_supersession_against_the_real_runtime(
     client, _env = runtime
     context = resolve_namespace_context(ROOT)
     namespace = context.write_namespace_hint
-    assert namespace == "cursor-governance"
+    assert namespace == ORG_NAMESPACE
     workspace = str(ROOT)
     head = repository_state_digest(ROOT)
     repository = context.repository_identity or "Quantum-L9/Cursor-Governance"
@@ -1072,6 +1153,7 @@ try:
             "content": content,
             "memory_class": "observation",
             "idempotency_key": cfg["idempotency_key"],
+            "repository": cfg["repository"],
         },
     )
     record = runtime.service.get(principal, UUID(str(receipt.record_id)))
@@ -1220,6 +1302,7 @@ def test_canonical_actor_identity_handoff(runtime, tmp_path: Path) -> None:
             "content": "canonical actor handoff proof",
             "idempotency_key": "identity-handoff-write",
             "close_key": "identity-handoff-close",
+            "repository": PROOF_REPOSITORY,
             "env": _door_env(cursor_assertion, agent_id="cursor", signing_key=key),
         },
         data,
@@ -1244,6 +1327,7 @@ def test_canonical_actor_identity_handoff(runtime, tmp_path: Path) -> None:
             "content": "must not persist",
             "idempotency_key": "identity-handoff-mismatch",
             "close_key": "identity-handoff-mismatch-close",
+            "repository": PROOF_REPOSITORY,
             "env": _door_env(claude_assertion, agent_id="cursor", signing_key=key),
         },
         tmp_path / "mismatch-data",
@@ -1390,6 +1474,7 @@ def test_stdio_mcp_write_persists_across_restart(runtime, tmp_path: Path) -> Non
                 "content": content,
                 "memory_class": "observation",
                 "idempotency_key": "mcp-rebind-write",
+                "repository": PROOF_REPOSITORY,
             },
         )
         assert "error" not in written, written.get("error")
@@ -1417,6 +1502,7 @@ def test_stdio_mcp_write_persists_across_restart(runtime, tmp_path: Path) -> Non
                 "memory_class": "observation",
                 "task_signature": "rebind-phase-lock-task",
                 "idempotency_key": "mcp-rebind-governed",
+                "repository": PROOF_REPOSITORY,
             },
         )
         assert "error" not in governed, governed.get("error")
@@ -1427,6 +1513,8 @@ def test_stdio_mcp_write_persists_across_restart(runtime, tmp_path: Path) -> Non
                 "content": "must not persist",
                 "memory_class": "observation",
                 "idempotency_key": "mcp-rebind-denied",
+                # Named, so the refusal proves the namespace grant, not a missing field.
+                "repository": PROOF_REPOSITORY,
             },
         )
         if "error" in refused:
@@ -1666,6 +1754,7 @@ def test_postgres_selection_refuses_without_sqlite_fallback(runtime, tmp_path: P
                 "content": "local ledger record that must stay where it is",
                 "memory_class": "observation",
                 "idempotency_key": "postgres-refusal-ledger",
+                "repository": PROOF_REPOSITORY,
             },
         )
         assert "error" not in written, written.get("error")

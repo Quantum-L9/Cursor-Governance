@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import sys
+import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -1053,7 +1054,11 @@ def test_the_binding_names_the_release_tag_and_the_commit_it_resolves_to() -> No
     For a candidate SHA pin, source.ref == release_evidence.memory_sha (40-hex).
     For a release tag pin, source.ref is vX.Y.Z and memory_sha is the peeled commit.
     A moved tag fails the proof instead of silently rebinding.
-    Live target: package 3.4.8 at 493cd290…, official published wheel.
+
+    The digests are cross-checked against ``uv.lock``, the second pin site the
+    binding engine moves on its own: the official wheel and sdist the lock
+    resolves for the bound version must be the ones the evidence names. A
+    literal here went stale on every rebind (#2134); this cannot.
     """
     manifest = rb.BindingManifest.load()
     raw = json.loads(rb.DEFAULT_MANIFEST_PATH.read_text(encoding="utf-8"))
@@ -1069,9 +1074,16 @@ def test_the_binding_names_the_release_tag_and_the_commit_it_resolves_to() -> No
         assert ref.startswith("v")
         assert evidence["memory_tag"] == ref
     assert evidence["package_version"] == raw["expected_package_version"]
-    assert evidence["artifact_sha256"] == (
-        "139069165c0f0065f9e4a9dac74e78c1e111d576110865838ba03d6b209c5c1d"
+    lock = tomllib.loads(
+        (rb.DEFAULT_MANIFEST_PATH.parent.parent.parent / "uv.lock").read_text(encoding="utf-8")
     )
+    (locked,) = [p for p in lock["package"] if p["name"] == raw["distribution"]]
+    assert locked["version"] == raw["expected_package_version"]
+    wheel = f"{raw['distribution'].replace('-', '_')}-{locked['version']}-py3-none-any.whl"
+    wheel_hashes = [w["hash"] for w in locked["wheels"] if w["url"].endswith("/" + wheel)]
+    assert wheel_hashes == [f"sha256:{evidence['artifact_sha256']}"]
+    assert locked["sdist"]["hash"] == f"sha256:{evidence['sdist_sha256']}"
+    assert locked["sdist"]["url"].endswith("/" + evidence["sdist"])
 
 
 def test_a_tag_ref_is_re_resolved_on_the_remote_every_proof() -> None:

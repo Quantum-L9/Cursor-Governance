@@ -6,8 +6,8 @@ role: fleet_waves
 tags: [pr, fleet, waves, subagents, concurrency, result-contract]
 owner: igor_beylin
 status: active
-version: 1.4.0
-updated: 2026-12-18
+version: 1.5.0
+updated: 2026-12-19
 /L9_META -->
 
 # Fleet waves (parallel remediation without a campaign)
@@ -45,11 +45,22 @@ There is no tighter hidden Cursor cap this skill should wait on.
 
 | Lane | Kind | Role / managed Task | Mutates | When |
 |---|---|---|---|---|
-| merge | `merge` | `pr_remediation` / `l9-pr-remediation` | `stack_safe_merge.py --head-sha {sha} --run` only (exit 3 = MERGE_PENDING, reported, never retried by another transport) | every PR in `waves.first_wave.merge` (`merge_now`) |
+| catch-up | (main agent) | `scripts/catch_up.py` | update-branch only (base into head) | once after the plan, before wave 1: every PR in `waves.catch_up` (board `catch_up: true`), parents before children |
+| merge | `merge` | `pr_remediation` / `l9-pr-remediation` | `stack_safe_merge.py --head-sha {sha} --run` only (exit 3 = MERGE_PENDING, reported, never retried by another transport) | every PR in `waves.first_wave.merge` (`merge_now`); none when `merge_disabled` (Converge without merging) |
 | remediate | `remediate` | `pr_remediation` / `l9-pr-remediation` | bounded | every PR in `waves.first_wave.remediate` |
 | recon | `recon` | `recon` / `l9-recon` | no | PRs blocked by a claim conflict or the mutation cap: diagnose now, patch next wave |
-| watch | `watch` | `recon` / `l9-recon` | no | `board=wait` and merge-blocked greens: observe required checks |
+| watch | `watch` | `watch` / `l9-watch` | no | `board=wait` and merge-blocked greens: run `pr_watch.py` once; live board probe; never merge |
 | poll | (main agent) | remediator | no | every PR in `first_wave.poll` until `open_prs=0` |
+
+## Catch-up lane (before wave 1)
+
+`waves.catch_up` is the ordered list `pr_fleet.py plan --board` derives from the
+board's `catch_up: true` verdicts. The main agent runs `scripts/catch_up.py --repo
+{owner}/{repo}` once (it reads the census and the live base refs itself), then
+re-plans: the fingerprint moved. A `conflicted` PR in `.l9/pr/catch-up.json` is
+assigned `--kind remediate` with the conflict as its first cycle item
+([hot-path.md](hot-path.md) step 0.5). The catch-up lane never merges a PR and
+runs under Converge (no merge) as well.
 
 ## Launch (one message)
 
@@ -59,7 +70,7 @@ GOV_PY="${GOV_PY:-$PWD/.venv/bin/python}"
   --audit-bind .l9/pr/audit-bind.json
 # wave 1, all assignments in one call per kind; --record writes the lifecycle
 # assignment the results gateway loads; --prompt renders the Task prompt
-# skip --kind merge while hold_merge is true
+# skip --kind merge while hold_merge is true or the plan is merge_disabled
 "$GOV_PY" ops/autonomy/pr_fleet.py assign --repo {owner}/{repo} --kind merge --record --prompt --json
 "$GOV_PY" ops/autonomy/pr_fleet.py assign --repo {owner}/{repo} --kind remediate --record --prompt --json
 "$GOV_PY" ops/autonomy/pr_fleet.py assign --repo {owner}/{repo} --kind recon --record --prompt --json
@@ -85,6 +96,22 @@ launched at once, without a fleet re-plan:
 
 Other PRs' bind entries are kept; the merge hold never relaxes on a per-PR bind. Never `AwaitShell` on a lane. A watcher report does not
 waive ownership of the terminal result. One observation owner per wait condition.
+
+**Replies land per lane, at once.** Each remediate lane replies to and resolves
+its PR's threads immediately after its own `make pr` push lands
+(`reply_threads.py --converge --push-receipt`). It never waits for other lanes,
+CI or result acceptance, and the parent never batches replies across lanes. Those
+replies are the lane's only GitHub output: no summary or ad-hoc PR comment.
+
+**Fallbacks.**
+
+- *PR subscription refused* (GraphQL blocked on this surface, so no PR activity
+  events arrive): the watcher lanes own observation. Every PR in
+  `first_wave.poll` gets a `--kind watch` lane or a scheduled check; the run
+  never waits on events that cannot come.
+- *No `l9-pr-remediation` agent type on this host*: launch a general-purpose
+  agent whose prompt is the `--prompt` output verbatim (it carries
+  `assignment_id`). The assignment, not the agent type, binds the lane.
 
 Each lane works in the `worktree` path its assignment records, one per branch;
 `ops/scripts/worktree_add_wired.sh -b {head_ref} {worktree} origin/{head_ref}` only
@@ -137,4 +164,6 @@ wave and rejoins the next `--queue` call once green. See
 - two mutation lanes on one branch or one non-generated path
 - a lane closed on "done" without an accepted document
 - waiting for REMEDIATE_ALL before starting `merge_now`
+- a lane posting a summary or ad-hoc PR comment, or holding its replies for other lanes
+- a merge lane under `merge_disabled`
 - inventing a remediator clamp below the execution profile

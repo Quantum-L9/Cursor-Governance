@@ -1,0 +1,30 @@
+[
+  {
+    "id": "core",
+    "producer": "Quantum-L9/l9-ci-core",
+    "channel": "v2",
+    "class": "core-ref",
+    "state": "drifted",
+    "current": "db7fc903ddc5042cb136b13665bbf2eff6ad430c",
+    "target": "1ca132baa2ecf5ff5d4d0785957cd051099a5efa",
+    "tag": ".github/workflows/org-ci.yml@main",
+    "commit": "1ca132baa2ecf5ff5d4d0785957cd051099a5efa",
+    "environment": null,
+    "request_id": null,
+    "detail": ".github/workflows/release-container.yml:165 pins Core at db7fc903ddc5; Core main 0005e7d2f361 qualified 1ca132baa2ec (2 of 2 pin(s) differ)"
+  },
+  {
+    "id": "gate-sdk",
+    "producer": "Quantum-L9/Gate_SDK",
+    "channel": "v1",
+    "class": "library",
+    "state": "blocked",
+    "current": null,
+    "target": null,
+    "tag": null,
+    "commit": null,
+    "environment": null,
+    "request_id": null,
+    "detail": "GET https://api.github.com/repos/Quantum-L9/Gate_SDK/releases/tags/v1.3.4 failed with HTTP 403"
+  }
+]

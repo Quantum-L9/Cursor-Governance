@@ -1,0 +1,16 @@
+[
+  {
+    "id": "memory",
+    "producer": "Quantum-L9/l9-graphiti-memory",
+    "channel": "v3",
+    "class": "contract",
+    "state": "blocked",
+    "current": null,
+    "target": null,
+    "tag": null,
+    "commit": null,
+    "environment": null,
+    "request_id": null,
+    "detail": "memory.quantumaipartners.com was reached through an HTTPS proxy at 127.0.0.1, which is a loopback address; a readiness read through a proxy cannot verify the host's address and is refused"
+  }
+]

@@ -61,6 +61,7 @@ import json
 import os
 import sys
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +80,8 @@ FIX = "fix"
 WAIT = "wait"
 LEFTOVER = "leftover"
 BOARD_VALUES = (MERGE, FIX, WAIT, LEFTOVER)
+#: The one owner of a branch that is behind its base (l9-pr-remediation 6.2.0).
+CATCH_UP_OWNER = "skills/l9-pr-remediation/scripts/catch_up.py"
 
 # A required check in one of these states is failing, not pending.
 FAILING_STATES = frozenset(
@@ -97,8 +100,10 @@ PENDING_STATES = frozenset({"PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "EXPE
 
 PR_VIEW_FIELDS = (
     "number,headRefName,baseRefName,mergeable,mergeStateStatus,reviewDecision,"
-    "statusCheckRollup,headRefOid,isDraft"
+    "statusCheckRollup,headRefOid,isDraft,state,merged"
 )
+RECEIPT_TTL_SECONDS = 60
+RECEIPT_SOURCE = "live_pr_board"
 
 # A state outside this set is never a merge. CLEAN is green; UNSTABLE is green
 # required checks with a red optional one; HAS_HOOKS is CLEAN with hooks.
@@ -415,6 +420,8 @@ def _pr_view_rest(repo: str, pr: str) -> dict[str, Any]:
         "mergeStateStatus": str(payload.get("mergeable_state") or "").upper(),
         "reviewDecision": _rest_review_decision(repo, pr),
         "statusCheckRollup": _rest_rollup(repo, sha),
+        "state": str(payload.get("state") or "").upper(),
+        "merged": bool(payload.get("merged")),
     }
 
 
@@ -1198,7 +1205,14 @@ def decide(
     queue_behind = merge_state == "BEHIND" and bool(merge_queue)
 
     if merge_state == "BEHIND" and not queue_behind:
+        # The catch-up has one owner (l9-pr-remediation 6.2.0): catch_up.py merges the
+        # base into the head through GitHub's update-branch, parent before child. It
+        # never merges the PR; a squash-orphaned child keeps the rebase --onto rule.
+        # The owner travels in the machine fields only: the reason text is pinned
+        # byte-for-byte by test_pr_board_queue.test_non_queue_board_is_byte_identical.
         verdict["board"] = FIX
+        verdict["catch_up"] = True
+        verdict["owner"] = CATCH_UP_OWNER
         verdict["reason"] = (
             "strict required-status-checks policy: head is behind the base; catch up "
             "(merge from base for a sibling, rebase --onto after a parent squash)"
@@ -1392,7 +1406,7 @@ def board_for(
     try:
         facts = collect(repo, pr, cache)
     except BoardError as exc:
-        return {
+        verdict = {
             "repo": repo,
             "pr": int(pr) if str(pr).isdigit() else pr,
             "board": WAIT,
@@ -1402,11 +1416,14 @@ def board_for(
             "pending_required": [],
             "conflicted_paths": [],
         }
+        stamp_receipt(verdict)
+        return verdict
     verdict = decide(facts, human_decision=human_decision, unfixable_checks=unfixable_checks)
     verdict["repo"] = repo
     verdict["pr"] = int(pr) if str(pr).isdigit() else pr
     verdict["head"] = str(facts["view"].get("headRefName") or "")
     verdict["base"] = str(facts["view"].get("baseRefName") or "")
+    stamp_receipt(verdict, facts)
     return verdict
 
 
@@ -1672,10 +1689,89 @@ def first_pass_yield(repo: str, prs: list[str], workspace: Path | None = None) -
     return report
 
 
+def stamp_receipt(verdict: dict[str, Any], facts: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Mark a board verdict as a live observation with head and time."""
+    view = (facts or {}).get("view") if isinstance(facts, dict) else None
+    if isinstance(view, dict):
+        sha = str(view.get("headRefOid") or "").strip()
+        if sha:
+            verdict["head_sha"] = sha
+        state = str(view.get("state") or "").strip()
+        if state:
+            verdict["pr_state"] = state.upper()
+        if "merged" in view:
+            verdict["merged"] = bool(view.get("merged"))
+    verdict["observed_at"] = datetime.now(UTC).isoformat()
+    verdict["source"] = RECEIPT_SOURCE
+    return verdict
+
+
+def receipt_is_current(
+    receipt: dict[str, Any],
+    live_head_sha: str,
+    *,
+    now: datetime | None = None,
+    ttl_seconds: int = RECEIPT_TTL_SECONDS,
+) -> bool:
+    """A receipt is live GitHub only when source, head SHA, and TTL all match."""
+    if str(receipt.get("source") or "") != RECEIPT_SOURCE:
+        return False
+    if str(receipt.get("head_sha") or "") != str(live_head_sha or ""):
+        return False
+    raw = str(receipt.get("observed_at") or "").strip()
+    if not raw:
+        return False
+    try:
+        observed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if observed.tzinfo is None:
+        observed = observed.replace(tzinfo=UTC)
+    current = now or datetime.now(UTC)
+    return (current - observed).total_seconds() <= ttl_seconds
+
+
+def receipt_path(pr: str | int, root: Path | None = None) -> Path:
+    """Where a live board snapshot for one PR is persisted."""
+    base = root or Path.cwd()
+    return base / ".l9" / "pr" / f"board-{pr}.json"
+
+
+def load_receipt(
+    pr: str | int,
+    live_head_sha: str,
+    *,
+    root: Path | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Read a board receipt only when it is still live GitHub.
+
+    A missing file, a mismatched ``head_sha``, a non-live source, or an age
+    past ``RECEIPT_TTL_SECONDS`` is ``wait`` / Unknown. Callers must re-probe
+    with ``board_for``; a stale ``pending_required`` is not a current wait.
+    """
+    path = receipt_path(pr, root)
+    stale = {
+        "pr": int(pr) if str(pr).isdigit() else pr,
+        "board": WAIT,
+        "reason": "stale or missing board receipt; re-probe live GitHub",
+        "receipt": str(path),
+        "head_sha": str(live_head_sha or ""),
+    }
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return stale
+    if not isinstance(payload, dict) or not receipt_is_current(payload, live_head_sha, now=now):
+        return stale
+    return payload
+
+
 def write_receipt(verdict: dict[str, Any], root: Path | None = None) -> Path:
     """Persist the verdict so a status quotes machine output, not prose."""
-    base = root or Path.cwd()
-    path = base / ".l9" / "pr" / f"board-{verdict['pr']}.json"
+    if str(verdict.get("source") or "") != RECEIPT_SOURCE or not verdict.get("observed_at"):
+        stamp_receipt(verdict)
+    path = receipt_path(verdict["pr"], root)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(verdict, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
