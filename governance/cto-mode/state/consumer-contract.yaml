@@ -81,6 +81,11 @@ mutation:
     used (STATE_BACKEND state | unavailable | github).
 inbox:
   scope: one event scope per session inbox ("l9.cto.inbox/<session>")
+  commands: >-
+    ops/autonomy/cto_campaign.py send record delivers a message (once per send id);
+    inbox read returns the messages since the reader's checkpoint and acknowledges nothing;
+    inbox ack moves the checkpoint to the cursor read returned, after the messages are handled.
+    Both need the switch on: an inbox lives in State alone, never in a local file.
   read: >-
     state.events with consumer_ref = the reading session's consumer principal; every event
     is followed by state.get of its state_ref, because events carry no payload
