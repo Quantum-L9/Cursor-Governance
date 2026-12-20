@@ -297,6 +297,11 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
 # admitted head resolves to .github v3.60.0 (a30491ef) instead of falling back to v3.56.0, and
 # evidence-provenance@1's selected artifact_model changed after acbd296, so it was re-produced at
 # that admission with unchanged profile and compose digests; its binding holds both records.
+# Amended 2026-12-20: .github v3.61.0 and v3.62.0 (admitted at 218057b0, #434) changed the
+# receipt_catalog and vocabulary sources (and artifact_model, as pr-audit@1 selects it), so
+# pr-audit@1, evidence-provenance@1 and cursor-governance-operating-plane@3 were re-produced at
+# that admission with unchanged profile and compose digests; their bindings hold the admission
+# records. They were NOT_CURRENT_AT_ADMITTED_HEAD once v3.62.0's admission evidence reached main.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
     # AUDITOR-REBIND-REPIN: auditor-execution@2 is the successor the owner admitted in v3.55.0
@@ -306,7 +311,7 @@ REPINNED = {
         "governance/authority-bindings/auditor-execution.yaml",
     ),
     "l9.projection/evidence-provenance@1": (
-        "a30491ef6619ab0b2d629d494e86c475b3e0ff59",
+        "218057b03a76f7af51cf51f5cc647831b1de772e",
         "governance/projection-bindings/evidence-provenance.yaml",
     ),
     "l9.projection/architecture-intelligence@1": (
@@ -322,7 +327,7 @@ REPINNED = {
         "governance/projection-bindings/autonomy.yaml",
     ),
     "l9.projection/cursor-governance-operating-plane@3": (
-        "8dfbd788cd76d92ee2861ddd891815f8237baaea",
+        "218057b03a76f7af51cf51f5cc647831b1de772e",
         "governance/authority-bindings/operating-plane-v2.yaml",
     ),
     "l9.projection/identity-attribution@1": (
@@ -330,7 +335,7 @@ REPINNED = {
         "governance/projection-bindings/identity-attribution.yaml",
     ),
     "l9.projection/pr-audit@1": (
-        "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
+        "218057b03a76f7af51cf51f5cc647831b1de772e",
         "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml",
     ),
     "l9.projection/signals@1": (
