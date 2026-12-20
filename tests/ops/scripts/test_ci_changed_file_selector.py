@@ -36,13 +36,20 @@ SURFACE = ROOT / "ops" / "autonomy" / "surface_profile.yaml"
 REMEDIATOR_PUBLISH = ROOT / "skills" / "l9-pr-remediation" / "references" / "converge-laws.md"
 
 
-# MB-12 (MC-A324, answered MC-A371): every pull request runs the bounded selection here,
-# whatever its base, because Core's scope fail-safe can run a narrower changed-file
-# `make test` on a default-branch PR. merge_group stays Core's alone (CI-DEDUP-CG).
-BOUNDED_IF = "github.event_name == 'push' || github.event_name == 'pull_request'"
+# Ruling A+C condition 3, restored when the founder retired MB-12 (2026-12-20): the
+# bounded selection runs here on push and on a pull request into another base, where
+# Core does not run. Core owns the tests of a default-branch PR and its merge group.
+BOUNDED_IF = (
+    "github.event_name != 'merge_group' && (github.event_name == 'push' || "
+    "(github.event_name == 'pull_request' && github.base_ref != "
+    "github.event.repository.default_branch))"
+)
+INSTALL_IF = (
+    "github.event_name != 'merge_group' && (github.event_name != 'pull_request' "
+    "|| github.base_ref != github.event.repository.default_branch)"
+)
 FULL_IF = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
 PR_IF = "github.event_name == 'pull_request' || github.event_name == 'merge_group'"
-NOT_PR_IF = "github.event_name != 'merge_group'"
 
 
 def _test_suite_steps() -> dict[str, dict]:
@@ -56,10 +63,10 @@ def _test_suite_steps() -> dict[str, dict]:
 
 def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     """Issue #1162: Core's required expense judge reads every pull_request,
-    merge_group and push step. Push and every pull request run `make test-fast` (a
-    literal, BOUNDED selection), whatever the base (MB-12: Core's scope fail-safe can
-    run a narrower changed-file `make test` on a default-branch PR); merge_group runs
-    no pytest here, because Core's required check owns test-fast there (CI-DEDUP-CG);
+    merge_group and push step. Push, and a pull request into a base other than the
+    default branch, run `make test-fast` (a literal, BOUNDED selection); a
+    default-branch pull request and merge_group run no pytest here, because Core's
+    required check owns their tests (CI-DEDUP-CG; MB-12 retired 2026-12-20);
     the runtime-selected registry suite runs only on schedule and workflow_dispatch,
     so the whole suite still runs nightly."""
     import yaml
@@ -82,7 +89,7 @@ def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     topology = steps["Test topology contract (pull_request and merge_group)"]
     assert topology["if"] == PR_IF
     assert topology["run"].strip() == "python3 ops/scripts/validate_python_contract.py"
-    assert steps["Install test tools"]["if"] == NOT_PR_IF
+    assert steps["Install test tools"]["if"] == INSTALL_IF
     for name, step in steps.items():
         run = str(step.get("run", ""))
         assert 'gh api "repos/' not in run, name
@@ -340,9 +347,10 @@ def test_suite_env_strips_inherited_ceremony_knobs(monkeypatch) -> None:
 # in Test Suite only when the base is not the default branch. MB-12 (MC-A324,
 # answered MC-A371) amends condition 4: Core's scope fail-safe can replace the
 # bounded selection with a narrower changed-file `make test` on a default-branch
-# PR (#2128: 1519 collected against 15918), so Test Suite runs test-fast on every
-# pull request until Core runs the real bounded selection, accepting the partial
-# duplication; merge_group stays Core's alone.
+# PR (#2128: 1519 collected against 15918), so Test Suite ran test-fast on every
+# pull request. The founder retired MB-12 on 2026-12-20 (l9-ci-core
+# CI-SELECTIVE-REUSE-01), restoring condition 3: test-fast runs here only where
+# Core does not.
 
 _TOKEN = re.compile(r"\s*(?:(?P<s>'[^']*')|(?P<op>==|!=|&&|\|\||\(|\))|(?P<ctx>[A-Za-z_][\w.\-]*))")
 
@@ -426,17 +434,21 @@ def test_test_suite_runs_test_fast_on_a_pull_request_into_a_non_default_base() -
         assert _bounded_step_runs("pull_request", base), base
 
 
-def test_test_fast_runs_on_every_pull_request_whatever_its_base() -> None:
-    """MB-12 (amends ruling A+C condition 4): a default-branch PR runs test-fast here too.
-
-    #2128 went green on a stale assertion: Test Suite skipped test-fast on its main
-    base and Core's scope fail-safe ran a changed-file `make test` (1519 tests against
-    test-fast's 15918). merge_group stays Core's alone.
+def test_a_default_branch_pull_request_leaves_its_tests_to_core() -> None:
+    """MB-12 retired (founder, 2026-12-20): test-fast ran here and in Core on every
+    default-branch PR head, 18-26 minutes each. Core owns those tests; this job
+    keeps the topology validator, the one check of its own on that event.
     """
-    assert _bounded_step_runs("pull_request", "main")
+    assert not _bounded_step_runs("pull_request", "main")
     assert _bounded_step_runs("pull_request", "agent/lm-7/cg-codex-gemini")
     assert _bounded_step_runs("push", "")
     assert not _bounded_step_runs("merge_group", "main")
-    install = _test_suite_steps()["Install test tools"]
-    assert _evaluate(str(install["if"]), _context("pull_request", "main"))
+    steps = _test_suite_steps()
+    install = steps["Install test tools"]
+    assert not _evaluate(str(install["if"]), _context("pull_request", "main"))
+    assert _evaluate(str(install["if"]), _context("pull_request", "lane/stacked-parent"))
     assert not _evaluate(str(install["if"]), _context("merge_group", "main"))
+    for event in ("schedule", "workflow_dispatch", "push"):
+        assert _evaluate(str(install["if"]), _context(event)), event
+    topology = steps["Test topology contract (pull_request and merge_group)"]
+    assert _evaluate(str(topology["if"]), _context("pull_request", "main"))
