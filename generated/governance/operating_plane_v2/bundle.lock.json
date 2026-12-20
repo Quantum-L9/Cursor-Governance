@@ -1,16 +1,16 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "8dfbd788cd76d92ee2861ddd891815f8237baaea"
+    "revision": "218057b03a76f7af51cf51f5cc647831b1de772e"
   },
   "components": [
     {
       "path": "projections/vocabulary.projection.json",
-      "projection_digest": "sha256:4da2bd001f63ec3a3d1b0db269ac9718215095f73e22dc7eb7f364b8603ef24a",
+      "projection_digest": "sha256:06f8e18f48a4704773bf1e6b0a2f7c137bb66acdad4e2f3d753d54e4e3846296",
       "receipt": "receipts/vocabulary.receipt.json",
-      "sha256": "sha256:698eb1df3927e4bd6c13b8c15e6b445f5ba5b139d8897991e057035942dfea5f",
+      "sha256": "sha256:d0914818fb8d24b7befe20a89b767e925b2ddf2afffbe3945052a34db919f421",
       "source_class": "vocabulary",
-      "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
+      "source_digest": "sha256:5329af281c6c718b18e5dc07d3196be4d86e141023e065131805ec2f027b0a2c",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
@@ -69,11 +69,11 @@
     },
     {
       "path": "projections/receipt_catalog.projection.json",
-      "projection_digest": "sha256:6ee8c107c890d9a1801aa623f32b8afe2d3446837d23c41cc35be1cbd6431396",
+      "projection_digest": "sha256:830f5098cee3c7df44e12ba89dd749071589d524d79f82fccbe8d0f94ca661f2",
       "receipt": "receipts/receipt_catalog.receipt.json",
-      "sha256": "sha256:04e68c31a40895b22f2f4304f9a6cb3fa814ae0e314709856cc6fc85c2816655",
+      "sha256": "sha256:6cd81e351d6d360efef733221cb780dafee22b552c2b4926870ff6d76c74ee4d",
       "source_class": "receipt_catalog",
-      "source_digest": "sha256:2b8c38f739f99199ab74086249dec792ddbdda023d883d60b2de56e261c017b6",
+      "source_digest": "sha256:e1657065076147bd0b39529bfab5e22115b80572b3379c8517d45f2550cb206d",
       "source_ref": "l9.source/receipt-catalog@1"
     }
   ],

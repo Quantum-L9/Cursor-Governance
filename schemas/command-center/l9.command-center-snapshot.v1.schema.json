@@ -41,7 +41,7 @@
       "required": ["kind", "start_utc", "end_utc", "tz_label"],
       "properties": {
         "kind": {
-          "enum": ["today", "7d", "30d"]
+          "enum": ["1h", "today", "7d", "30d"]
         }
       }
     },

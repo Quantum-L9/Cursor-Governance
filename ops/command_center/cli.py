@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from ops.command_center import collect, export_brief, github_source, server
 from ops.command_center import snapshot as store
-from ops.command_center.window import KINDS, iso
+from ops.command_center.window import ALL_KINDS, iso
 
 
 def _repos(value: str | None) -> list[str] | None:
@@ -23,18 +23,21 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     refresh = sub.add_parser("refresh", help="collect (GET only), validate and atomically publish")
-    refresh.add_argument("--window", choices=sorted(KINDS), default="today")
+    refresh.add_argument("--window", choices=ALL_KINDS, default="today")
     refresh.add_argument("--repos", help="operator-selected owner/name list (not the fleet)")
+    refresh.add_argument(
+        "--scope", help="named operator scope under ops/command_center/scopes (e.g. priority)"
+    )
     refresh.add_argument("--job-budget", type=int, default=400, help="requests for attempts/jobs")
     refresh.add_argument("--request-budget", type=int, default=4000)
     refresh.add_argument("--pr-readiness", help="owner/name list to read pr_board verdicts for")
 
     for name in ("verify", "status"):
         command = sub.add_parser(name)
-        command.add_argument("--window", choices=sorted(KINDS), default="today")
+        command.add_argument("--window", choices=ALL_KINDS, default="today")
 
     export = sub.add_parser("export", help="the served snapshot for the brief, same digest")
-    export.add_argument("--window", choices=sorted(KINDS), default="today")
+    export.add_argument("--window", choices=ALL_KINDS, default="today")
     export.add_argument("--format", choices=("json", "md"), default="md")
 
     perms = sub.add_parser(
@@ -52,10 +55,14 @@ def main(argv: list[str] | None = None) -> int:
             snap = collect.refresh(
                 args.window,
                 repos=_repos(args.repos),
+                scope=args.scope,
                 job_budget=args.job_budget,
                 request_budget=args.request_budget,
                 pr_readiness=_repos(args.pr_readiness),
             )
+        except collect.RefreshBusy as exc:
+            print(f"refresh skipped: {exc}", file=sys.stderr)
+            return 3
         except Exception as exc:  # noqa: BLE001 - reported, last valid snapshot kept
             print(
                 f"refresh FAILED ({type(exc).__name__}: {exc}); last valid snapshot kept",
