@@ -161,6 +161,14 @@ Owner classes: **CG-local** (this lane implements, Cursor-Governance PR), **Foun
 - **Acceptance evidence.** Tests: handoff carries exactly the four fields plus causal context and
   no other node; it refuses a candidate or an unadmitted revision.
 - **Dependency.** Outcome 3 (a retrievable admitted revision) for live use; fixtures for tests.
+- **Entry point (FP1-S5a, #2170, F-2170-3).** The handoff ships as
+  `ops/autonomy/strategic_handoff.py handoff`, not as a `planner_mode.py handoff` subcommand.
+  `planner_mode.py` and `governance/planner-mode/MODE.yaml` are the FP1-S1 re-bind's files,
+  and keeping the handoff in its own module leaves that change independent of S1. The public
+  `build_handoff` and the CLI both refuse with `REVISION_ADMISSION_UNVERIFIABLE` until outcome 4
+  can verify admission, and they also name every structural reason. Wiring a `planner_mode.py`
+  delegate, or naming this module in `MODE.yaml` `plan_access.coding_agents`, belongs to the S1
+  re-bind and is not done here.
 
 ### 6. Evidence-driven Plan reconciliation
 
@@ -193,7 +201,7 @@ Owner classes: **CG-local** (this lane implements, Cursor-Governance PR), **Foun
 | FP1-S2 consumption receipt | 2 | CG-local | now |
 | FP1-S3a retrieval key + `plan-check` | 3 | CG-local | now |
 | FP1-S4a candidate + refusing `admit` | 4 | CG-local | now |
-| FP1-S5a `handoff` | 5 | CG-local | now (fixtures) |
+| FP1-S5a `strategic_handoff.py handoff` | 5 | CG-local | now (fixtures) |
 | FP1-S6 reconciliation episodes | 6 | CG-local | after S3a, S4a |
 | FP1-S1 binding re-bind (`od1` + `dcb`, re-derived `sv2`/`g28`) | 1 | CG-local | after CTO confirms admission record and FND-A131 |
 | `test_sv_binding.founder.patch` | 1 | Founder-reserved | Founder |
