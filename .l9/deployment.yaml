@@ -5,7 +5,7 @@
 # layer: deployment
 # owner: platform
 # status: candidate
-# updated: 2026-12-18
+# updated: 2026-12-20
 # --- /L9_META ---
 #
 # Cursor-Governance's deployment contract (l9.deployment-profile/v2,
@@ -13,17 +13,20 @@
 # profile. The deployed service is the governance MCP that the l9-governance
 # systemd unit ran (ops/systemd/l9-governance.service): streamable HTTP on 8787,
 # bearer-token auth, session binding before the tool surface opens. The image
-# runs ops/container/entrypoint.sh. Every Cursor-Governance runtime service
+# runs ops/container/entrypoint.sh. The same container runs the command center
+# (ADR-0062 amendment 2026-12-20): the hourly collector in the background, and
+# the dashboard on the MCP port behind the same token, because l9-deploy renders
+# one service per repository. Every Cursor-Governance runtime service
 # deploys to C2 (Founder ruling 2026-12-18, relayed by the CTO; l9-deploy ADR
 # 0013). Lane: docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md.
 #
 # INCOMPLETE BY DESIGN: `targets` is absent, so l9-deploy refuses any request
-# against this profile (its schema requires `targets`). It lands in a later
-# commit once two things exist:
-#   - the Founder's ingress ruling (public governance.quantumaipartners.com
-#     behind Caddy with the bearer token, or private network only);
-#   - C2's public address and SSH host key, which exist only after l9-deploy
-#     applies C2 (l9-deploy #157, servers.c2, private IP 10.90.20.10).
+# against this profile (its schema requires `targets`). The Founder ruled public
+# ingress with fail-closed auth (2026-12-20). The block lands once these exist,
+# none of which this repository can read:
+#   - C2's SSH host key (Host Ops Read, l9-deploy HOST-OPS-C2KEY);
+#   - the public hostname and its DNS record for Caddy.
+# The exact block is in docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md.
 # .github/workflows/l9-release.yml also holds every release until the Founder
 # sets the repository variable L9_CG_C2_TARGET_CONFIRMED to `true`.
 #
@@ -36,8 +39,9 @@ project:
   id: cursor-governance
   repository: Quantum-L9/Cursor-Governance
   owner_team: platform
-  # Stateless: the MCP reads the governance tree and the baked authority
-  # checkout, both read-only in the image, and keeps no state between requests.
+  # The code is read-only in the image. State lives only on the two persistent
+  # volumes below: command center snapshots (collector-written, served
+  # read-only) and scratch (TMPDIR and the admission evidence store).
   runtime_profile: container-service
 artifact:
   registry: ghcr.io
@@ -64,16 +68,29 @@ runtime:
     # The Quantum-L9/.github checkout baked into the image at the admitted
     # revision, read-only (CTO ANSWER, CG-RELEASE-C2 Q4).
     L9_AUTHORITY_ROOT: /opt/l9/authority/.github
+    # Command center (ADR-0062): snapshots on the persistent volume; the
+    # collector refreshes the 1h window hourly and `today` daily. Its GitHub
+    # token is the runtime secret L9_COMMAND_CENTER_GH_TOKEN, handed to the
+    # collector alone. Producer roots the readers use are added here as each
+    # producer's published location is confirmed; until then each reports
+    # Unknown with its next proof (ops/command_center/receipts_source.py).
+    L9_COMMAND_CENTER_STATE: /var/lib/l9/command-center
+    L9_COMMAND_CENTER_INTERVAL_SECONDS: "3600"
+    # TMPDIR and the admission evidence store (read-only root filesystem).
+    L9_CONTAINER_SCRATCH: /var/lib/l9/scratch
 health:
   # /health is liveness and reports the governance version
   # (environment/agents/adapters/manus/mcp_server.py governance_version()).
+  # A cold first start re-derives every historical admission (88 s measured on
+  # the image, 2026-12-20); a restart reuses the scratch evidence (8 s). 60 x 5 s
+  # covers the cold start with room to spare.
   startup:
     type: http
     path: /health
     expected_status: 200
     timeout_seconds: 10
     interval_seconds: 5
-    attempts: 24
+    attempts: 60
   post_deploy:
     type: http
     path: /health
@@ -92,11 +109,22 @@ release:
 migrations:
   enabled: false
   backup_required: false
+storage:
+  persistent_volumes:
+    # Snapshots are a rebuildable read model: the next refresh recreates them.
+    - name: command-center
+      mount_path: /var/lib/l9/command-center
+      backup_policy: none
+    # Temporary checkouts and sealed admission evidence; both are rebuilt on demand.
+    - name: scratch
+      mount_path: /var/lib/l9/scratch
+      backup_policy: none
 secrets:
   authority: infisical
   runtime_mode: deploy_render
-  # The only runtime secret is the bearer token, delivered as
-  # L9_GOVERNANCE_TOKEN. It is a dedicated Infisical project, not the
+  # Runtime secrets: the bearer token, delivered as L9_GOVERNANCE_TOKEN, and the
+  # command center collector's read-only GitHub token,
+  # L9_COMMAND_CENTER_GH_TOKEN (contents, actions and pull-requests read). It is a dedicated Infisical project, not the
   # cursor-governance project that holds the operator's GITHUB_TOKEN (CTO ANSWER,
   # CG-RELEASE-C2 Q5). Proposed slug; an Infisical project gets its slug at
   # creation, and if it differs this value changes to match.

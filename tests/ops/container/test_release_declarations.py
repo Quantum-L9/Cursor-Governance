@@ -82,3 +82,24 @@ def test_the_entrypoint_uses_the_profile_paths() -> None:
     entrypoint = ENTRYPOINT.read_text(encoding="utf-8")
     assert f"L9_GOVERNANCE_ROOT:-{environment['L9_GOVERNANCE_ROOT']}" in entrypoint
     assert f"L9_AUTHORITY_ROOT:-{environment['L9_AUTHORITY_ROOT']}" in entrypoint
+
+
+def test_the_command_center_state_and_scratch_are_persistent_volumes() -> None:
+    profile = _profile()
+    environment = profile["runtime"]["environment"]
+    mounts = {v["name"]: v["mount_path"] for v in profile["storage"]["persistent_volumes"]}
+    assert mounts["command-center"] == environment["L9_COMMAND_CENTER_STATE"]
+    assert mounts["scratch"] == environment["L9_CONTAINER_SCRATCH"]
+    dockerfile = (REPOSITORY / "Dockerfile").read_text(encoding="utf-8")
+    for path in mounts.values():
+        assert path in dockerfile, path  # the image creates each mount point for user l9
+    # A cold start re-derives every historical admission; the budget must cover it.
+    startup = profile["health"]["startup"]
+    assert startup["attempts"] * startup["interval_seconds"] >= 240
+
+
+def test_the_image_takes_its_authority_revision_from_the_tree_lock() -> None:
+    dockerfile = (REPOSITORY / "Dockerfile").read_text(encoding="utf-8")
+    assert "generated/governance/operating_plane_v2/bundle.lock.json" in dockerfile
+    assert "ARG AUTHORITY_REVISION" not in dockerfile
+    assert "--depth" not in dockerfile  # the verifiers refuse a shallow checkout

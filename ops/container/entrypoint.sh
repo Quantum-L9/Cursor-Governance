@@ -32,6 +32,38 @@ TOKEN_DIR="${L9_GOVERNANCE_TOKEN_DIR:-/dev/shm/l9-governance}"
 
 log() { printf 'cg-entrypoint: %s\n' "$*" >&2; }
 
+# The root filesystem is read-only (.l9/deployment.yaml). Two writable places
+# the session binding needs come from the persistent scratch volume
+# (L9_CONTAINER_SCRATCH), each owner-only:
+#   - TMPDIR: the verifier checks the admitted revision out there (~28 MB);
+#   - L9_PROJECTION_EVIDENCE_DIR: the revision-bound admission evidence store
+#     (skills/l9-coding-agent/scripts/admission_evidence.py). Without it every
+#     start re-derives every historical admission (minutes); with it a restart
+#     reuses the sealed records and re-reads the live authority objects.
+# Without a scratch volume TMPDIR falls back to /dev/shm and evidence is not kept.
+SCRATCH="${L9_CONTAINER_SCRATCH:-}"
+private_dir() { (umask 077 && mkdir -p "$1" && chmod 700 "$1") || { log "cannot create $1"; exit 1; }; }
+if [ -n "$SCRATCH" ]; then
+  if [ ! -d "$SCRATCH" ] || [ ! -w "$SCRATCH" ]; then
+    log "L9_CONTAINER_SCRATCH is not a writable directory: $SCRATCH"
+    exit 1
+  fi
+  if [ -z "${L9_PROJECTION_EVIDENCE_DIR:-}" ]; then
+    L9_PROJECTION_EVIDENCE_DIR="$SCRATCH/admission-evidence"
+    export L9_PROJECTION_EVIDENCE_DIR
+  fi
+  private_dir "$L9_PROJECTION_EVIDENCE_DIR"
+fi
+if [ -z "${TMPDIR:-}" ]; then
+  if [ -n "$SCRATCH" ]; then
+    TMPDIR="$SCRATCH/tmp"
+  else
+    TMPDIR="${L9_CONTAINER_TMPDIR:-/dev/shm/l9-tmp}"
+  fi
+  private_dir "$TMPDIR"
+  export TMPDIR
+fi
+
 PY="$GOVERNANCE/.venv/bin/python"
 if [ ! -x "$PY" ]; then
   log "locked interpreter missing at $PY"

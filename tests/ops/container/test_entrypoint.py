@@ -70,6 +70,7 @@ def _run(tmp_path: Path, root: Path, **env: str) -> subprocess.CompletedProcess[
         "L9_GOVERNANCE_ROOT": str(root),
         "L9_AUTHORITY_ROOT": str(authority),
         "L9_GOVERNANCE_TOKEN_DIR": str(tmp_path / "shm"),
+        "L9_CONTAINER_TMPDIR": str(tmp_path / "shm" / "tmp"),
     }
     base.update(env)
     return subprocess.run(
@@ -256,3 +257,45 @@ def test_a_state_root_that_is_not_a_directory_refuses_to_start(tmp_path: Path) -
     )
     assert result.returncode == 1
     assert "not a writable directory" in result.stderr
+
+
+def test_a_read_only_root_gets_a_private_tmpdir_on_tmpfs(tmp_path: Path) -> None:
+    root = _governance(tmp_path, "BOUND")
+    serve = root / "environment" / "agents" / "adapters" / "manus" / "serve_mcp.sh"
+    serve.write_text(
+        serve.read_text(encoding="utf-8") + 'printf "tmpdir=%s\\n" "$TMPDIR"\n',
+        encoding="utf-8",
+    )
+    result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret")
+    assert result.returncode == 0, result.stderr
+    tmpdir = tmp_path / "shm" / "tmp"
+    assert f"tmpdir={tmpdir}" in result.stdout
+    assert stat.S_IMODE(tmpdir.stat().st_mode) == 0o700
+
+
+def test_a_scratch_volume_holds_tmpdir_and_owner_only_admission_evidence(
+    tmp_path: Path,
+) -> None:
+    root = _governance(tmp_path, "BOUND")
+    serve = root / "environment" / "agents" / "adapters" / "manus" / "serve_mcp.sh"
+    serve.write_text(
+        serve.read_text(encoding="utf-8")
+        + 'printf "tmpdir=%s evidence=%s\\\\n" "$TMPDIR" "$L9_PROJECTION_EVIDENCE_DIR"\\n',
+        encoding="utf-8",
+    )
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret", L9_CONTAINER_SCRATCH=str(scratch))
+    assert result.returncode == 0, result.stderr
+    assert f"tmpdir={scratch / 'tmp'} evidence={scratch / 'admission-evidence'}" in result.stdout
+    for name in ("tmp", "admission-evidence"):
+        assert stat.S_IMODE((scratch / name).stat().st_mode) == 0o700
+
+
+def test_a_scratch_root_that_is_not_a_directory_refuses_to_start(tmp_path: Path) -> None:
+    root = _governance(tmp_path, "BOUND")
+    result = _run(
+        tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret", L9_CONTAINER_SCRATCH=str(tmp_path / "nope")
+    )
+    assert result.returncode == 1
+    assert "L9_CONTAINER_SCRATCH is not a writable directory" in result.stderr
