@@ -133,17 +133,23 @@ the Deployment decision and settle both "Still to land" items above.
     re-derived every historical admission.
   - Measured on the image: 88 s for a cold first start, 8 s for a restart.
     The startup probe allows 300 s.
-- **Two runtime secrets** in Infisical project `cursor-governance-runtime`,
-  `prod`: `L9_GOVERNANCE_TOKEN`, and `L9_COMMAND_CENTER_GH_TOKEN`
-  (read-only).
+- **No new credential.** Infisical project `cursor-governance-runtime`,
+  `prod`, holds copies of two existing ones:
+  - `L9_GOVERNANCE_TOKEN`: the same value as the governance bearer,
+    `L9_BOX_GOVERNANCE_BEARER_TOKEN`;
+  - `GITHUB_TOKEN`: the sole PAT (CANONICAL_LAW §14 forbids a second). The
+    entrypoint hands it to the collector alone and unsets it before the MCP
+    starts.
+
+  Each is rotated in place, with its vault copy.
 - **Clients.** Cursor and Claude Code reach the server through vault bridge
-  `l9-governance`. It binds `L9_GOVERNANCE_TOKEN` from the operator's
+  `l9-governance`. It binds the existing `L9_BOX_GOVERNANCE_BEARER_TOKEN` from the operator's
   `cursor-governance` project. The Claude Code entry renders once
   `L9_GOVERNANCE_MCP_HOSTED=1` is set.
 
 **Go-live, in order** (operator actions; none is an agent dispatch):
 
-1. Create both runtime secrets, and the client copy of `L9_GOVERNANCE_TOKEN`.
+1. Copy the two existing values into `cursor-governance-runtime/prod`.
 2. Read C2's SSH host key through Host Ops Read. Create the DNS record for
    `governance.quantumaipartners.com`.
 3. Land `targets.production`. The block is in

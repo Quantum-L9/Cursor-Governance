@@ -192,7 +192,7 @@ def _collector_governance(tmp_path: Path) -> tuple[Path, Path]:
     serve = root / "environment" / "agents" / "adapters" / "manus" / "serve_mcp.sh"
     serve.write_text(
         serve.read_text(encoding="utf-8")
-        + 'printf "mcp_gh=%s\\n" "${GH_TOKEN:-<unset>}${L9_COMMAND_CENTER_GH_TOKEN:-}"\n',
+        + 'printf "mcp_gh=%s\\n" "${GH_TOKEN:-<unset>}${GITHUB_TOKEN:-}"\n',
         encoding="utf-8",
     )
     return root, calls
@@ -220,7 +220,8 @@ def test_collector_runs_hourly_and_daily_with_the_token_kept_from_the_mcp(
         root,
         L9_GOVERNANCE_TOKEN="s3cret",
         L9_COMMAND_CENTER_STATE=str(state),
-        L9_COMMAND_CENTER_GH_TOKEN="ghtok",
+        GITHUB_TOKEN="ghtok",
+        GH_TOKEN="ghtok",
         L9_COMMAND_CENTER_INTERVAL_SECONDS="0",
         L9_COMMAND_CENTER_MAX_PASSES="2",
     )

@@ -2,8 +2,8 @@
 
 ADR-0061/0062 amendments (2026-12-20): the governance MCP on C2 serves the command
 center tools behind a bearer token. A client never holds that token: the bridge
-``l9-governance`` binds ``L9_GOVERNANCE_TOKEN`` from Infisical at spawn and sends it
-only to the declared host, the same shape as ``context7``.
+``l9-governance`` binds the existing ``L9_BOX_GOVERNANCE_BEARER_TOKEN`` from Infisical
+at spawn and sends it only to the declared host, the same shape as ``context7``.
 """
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SECRETS_DIR = REPO_ROOT / "ops" / "secrets"
@@ -26,7 +28,7 @@ def test_the_bridge_is_https_and_sends_the_bearer_only_to_its_host() -> None:
     config = bridge.load_bridge("l9-governance")
     assert config == {
         "url": f"https://{HOST}/mcp",
-        "secret": "L9_GOVERNANCE_TOKEN",
+        "secret": "L9_BOX_GOVERNANCE_BEARER_TOKEN",
         "header": "Authorization",
         "format": "Bearer {value}",
     }
@@ -35,11 +37,15 @@ def test_the_bridge_is_https_and_sends_the_bearer_only_to_its_host() -> None:
     assert live.header_value == "Bearer sentinel-governance-value"
 
 
-def test_the_registry_names_the_secret_and_never_holds_a_value() -> None:
+def test_the_bridge_reuses_the_existing_governance_bearer() -> None:
+    """No new credential: the bridge binds the bearer the governance MCP already uses."""
     raw = (SECRETS_DIR / "vault-mcp-bridges.json").read_text(encoding="utf-8")
-    assert '"L9_GOVERNANCE_TOKEN"' in raw
-    inventory = (SECRETS_DIR / "infisical-cursor-governance.yaml").read_text(encoding="utf-8")
-    assert "  - L9_GOVERNANCE_TOKEN\n" in inventory
+    assert '"L9_BOX_GOVERNANCE_BEARER_TOKEN"' in raw
+    inventory = yaml.safe_load(
+        (SECRETS_DIR / "infisical-cursor-governance.yaml").read_text(encoding="utf-8")
+    )
+    assert "L9_BOX_GOVERNANCE_BEARER_TOKEN" in inventory["root_env_keys"]
+    assert "L9_GOVERNANCE_TOKEN" not in inventory["root_env_keys"]
 
 
 def test_claude_code_renders_it_only_after_the_named_go_live_switch() -> None:

@@ -70,7 +70,7 @@ runtime:
     L9_AUTHORITY_ROOT: /opt/l9/authority/.github
     # Command center (ADR-0062): snapshots on the persistent volume; the
     # collector refreshes the 1h window hourly and `today` daily. Its GitHub
-    # token is the runtime secret L9_COMMAND_CENTER_GH_TOKEN, handed to the
+    # token is the sole PAT, GITHUB_TOKEN (CANONICAL_LAW §14; no second PAT), handed to the
     # collector alone. Producer roots the readers use are added here as each
     # producer's published location is confirmed; until then each reports
     # Unknown with its next proof (ops/command_center/receipts_source.py).
@@ -122,9 +122,11 @@ storage:
 secrets:
   authority: infisical
   runtime_mode: deploy_render
-  # Runtime secrets: the bearer token, delivered as L9_GOVERNANCE_TOKEN, and the
-  # command center collector's read-only GitHub token,
-  # L9_COMMAND_CENTER_GH_TOKEN (contents, actions and pull-requests read). It is a dedicated Infisical project, not the
+  # Runtime secrets, both copies of existing credentials (no new one is minted):
+  # L9_GOVERNANCE_TOKEN, the same value as the governance bearer already in the
+  # cursor-governance project as L9_BOX_GOVERNANCE_BEARER_TOKEN; and GITHUB_TOKEN,
+  # the sole PAT (CANONICAL_LAW §14), for the command center collector only. Rotate
+  # each in place, together with its vault copy. It is a dedicated Infisical project, not the
   # cursor-governance project that holds the operator's GITHUB_TOKEN (CTO ANSWER,
   # CG-RELEASE-C2 Q5). Proposed slug; an Infisical project gets its slug at
   # creation, and if it differs this value changes to match.

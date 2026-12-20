@@ -14,7 +14,8 @@
 #      background when L9_COMMAND_CENTER_STATE names the persistent volume: an
 #      hourly `refresh --window 1h --scope priority`, plus `today` once a day. It
 #      is the only writer of that volume (refresh holds its own flock), it reads
-#      GitHub through `gh` with L9_COMMAND_CENTER_GH_TOKEN handed to it alone, and
+#      GitHub through `gh` with the sole PAT, GITHUB_TOKEN (CANONICAL_LAW §14),
+#      handed to it alone as GH_TOKEN and unset before the MCP starts, and
 #      a failed pass keeps the last-good snapshot and is retried next interval;
 #   4. exec serve_mcp.sh, so the server replaces this shell and receives the
 #      container's stop signal directly. The MCP serves the dashboard and the two
@@ -152,18 +153,19 @@ if [ -n "$CC_STATE" ]; then
   case "$CC_INTERVAL" in
     ''|*[!0-9]*) log "L9_COMMAND_CENTER_INTERVAL_SECONDS must be an integer"; exit 1 ;;
   esac
-  if [ -n "${L9_COMMAND_CENTER_GH_TOKEN:-}" ]; then
-    cc_token="$L9_COMMAND_CENTER_GH_TOKEN"
-    unset L9_COMMAND_CENTER_GH_TOKEN
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    cc_token="$GITHUB_TOKEN"
+    unset GITHUB_TOKEN GH_TOKEN
     ( GH_TOKEN="$cc_token" GH_PROMPT_DISABLED=1; export GH_TOKEN GH_PROMPT_DISABLED
       unset cc_token; cc_collector ) &
     unset cc_token
     log "command center collector started (interval=${CC_INTERVAL}s state=$CC_STATE)"
   else
-    log "command center collector not started: L9_COMMAND_CENTER_GH_TOKEN is not set; served snapshots age to STALE"
+    log "command center collector not started: GITHUB_TOKEN is not set; served snapshots age to STALE"
   fi
 fi
-unset L9_COMMAND_CENTER_GH_TOKEN
+# The MCP never holds a GitHub credential.
+unset GITHUB_TOKEN GH_TOKEN
 
 # 4. Serve. Host and port come from L9_MANUS_MCP_HOST / L9_MANUS_MCP_PORT.
 exec bash "$GOVERNANCE/environment/agents/adapters/manus/serve_mcp.sh" \

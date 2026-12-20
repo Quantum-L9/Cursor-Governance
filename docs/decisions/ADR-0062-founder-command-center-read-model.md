@@ -153,7 +153,8 @@ The read-model and non-authority rules (items 1–3, 5 and 7) are unchanged.
     once per UTC day.
   - It is the only writer. `refresh` holds its own flock.
   - It reads GitHub with GET only, through `gh`, with
-    `L9_COMMAND_CENTER_GH_TOKEN` handed to its subshell alone.
+    the sole PAT, `GITHUB_TOKEN` (CANONICAL_LAW §14), handed to its subshell
+    alone.
   - A failed pass keeps the last valid snapshot, which then ages to STALE.
   - "Refresh creates no new CI runs" still holds:
     `tests/ops/command_center/test_cc_snapshot_store.py::test_no_ci_dependency`
