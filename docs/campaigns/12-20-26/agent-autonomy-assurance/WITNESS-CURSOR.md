@@ -11,6 +11,12 @@ Founder interventions counted so far: **0**.
 
 Recorded at `2026-12-20T19:13:46Z`. Nothing was repaired.
 
+Note: the SessionStart report printed a 32-hex `conversation-key`. The first
+`PR_REMEDIATE=0 make pr` at `2026-12-20T19:15:47Z` failed gitleaks
+(`generic-api-key` on that line). The value is redacted here; the sha256 above
+binds the printed id. This is a local gate repair of this witness file, before
+any pull request existed.
+
 | Field | Evidence |
 |---|---|
 | Cursor version | `cursor --version` → `3.35.11` / `5f33098fd15d430a926ed47b4670d4ee2d1ee800` / `arm64`; `CFBundleShortVersionString` → `3.35.11` |
@@ -75,8 +81,8 @@ skipped
 - this role: Report the .github pin and whether the local projection matches this binding.
 - authority checkout: READY path=/Users/ib-mac/.l9/authority/.github head=a328b99 main=8f25fd2 cached — HEAD is fix/composer-cache-restore, not main; left as is (verifiers read origin/main beside this checkout)
 ### Route locator
-- conversation-key: a75ea7298d8171d307f6fb7f6ada003b
-- receipt: /Users/ib-mac/.cursor/l9/routes/a75ea7298d8171d307f6fb7f6ada003b/current.json
+- conversation-key: <redacted 32-hex routing id; sha256 78ea7de277561bb20b3a51f35b8513e8080ac63f2cf213a0092819db6000f175>
+- receipt: /Users/ib-mac/.cursor/l9/routes/<same-redacted-routing-id>/current.json
 - consume: routed → load the materialized SKILL.md paths; no_route → proceed without a canonical skill; degraded/absent → l9-skill-gateway fallback
 ```
 
