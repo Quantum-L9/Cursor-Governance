@@ -219,7 +219,7 @@ def test_pool_set_upserts_and_lane_set_updates(
             "session": "s-e",
             "lane": "E",
             "state": "ready-to-merge",
-            "prs": [12, 13],
+            "prs": [f"{GH}#12", f"{GH}#13"],  # C6: stored with their repository
             # G27: the entry records the published spec it was registered against.
             "spec": {"repo": GH, "path": LANE_SPEC, "commit": _head(ws)},
         }
@@ -341,7 +341,7 @@ def test_one_agent_holds_prs_in_several_repositories(ws: Path, gh: FakeGitHub) -
     _init(ws, repos=(GH, "Quantum-L9/other"))
     argv = ["pool", "set", "--agent", "a", "--session", "s", "--repo", GH]
     assert _cli(ws, *argv, "--pr", "5", "--pr", "Quantum-L9/other#9") == 0
-    assert cto_campaign.load_campaign(ws)["pool"][0]["prs"] == [5, "Quantum-L9/other#9"]
+    assert cto_campaign.load_campaign(ws)["pool"][0]["prs"] == [f"{GH}#5", "Quantum-L9/other#9"]
     targets = cto_campaign.campaign_prs(cto_campaign.load_campaign(ws), None)
     assert targets == [(GH, 5), ("Quantum-L9/other", 9)]
     assert _cli(ws, "pool", "set", "--agent", "a", "--pr", "not-a-pr") == 1

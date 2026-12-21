@@ -81,7 +81,16 @@ SCHEMAS = {
     "inbox": "governance/cto-mode/state/schemas/inbox-aggregate.schema.json",
     "session": "governance/cto-mode/state/schemas/session-aggregate.schema.json",
     "ledger": "governance/cto-mode/state/schemas/ledger-aggregate.schema.json",
+    "reservations": "governance/cto-mode/state/schemas/reservations-aggregate.schema.json",
 }
+#: Cross-campaign path reservations: one record per repository (C3).
+RESERVATIONS_OBJECT = "reservations"
+
+
+def repo_scope(repo: str) -> str:
+    return f"l9.cto.repo/{repo}"
+
+
 #: The master ledger's own record in the campaign scope (CAMPAIGN-STATE-CONVERGENCE C1).
 LEDGER_OBJECT = "ledger"
 #: The retention contract State admits for this consumer. State's catalog admits a retention
@@ -712,9 +721,13 @@ def lane_aggregates(
             continue
         repo = p.get("repo") or single
         prs = []
-        for number in p.get("prs") or []:
-            obs = (observations or {}).get(f"{repo}#{int(number)}") or {}
-            prs.append({"number": int(number), "state": obs.get("state"), "head": obs.get("head")})
+        for item in p.get("prs") or []:
+            # C6: a PR is stored as owner/name#n (older records: a bare number in the lane's repo).
+            pr_repo, _, tail = str(item).rpartition("#")
+            number = int(tail)
+            key = f"{pr_repo or repo}#{number}"
+            obs = (observations or {}).get(key) or {}
+            prs.append({"number": number, "state": obs.get("state"), "head": obs.get("head")})
         state = str(p.get("state") or "unknown")
         blocker = None
         if state == "blocked":

@@ -20,6 +20,7 @@ import json
 import os
 import re
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -507,14 +508,19 @@ def state_runtime(
             errors[campaign] = str(exc)[:200]
             continue
         ref = (found or {}).get("state_ref") or {}
-        items.append(
-            {
-                "campaign": campaign,
-                "present": found is not None,
-                "revision": ref.get("revision"),
-                "state_digest": ref.get("state_digest"),
-            }
-        )
+        item: dict[str, Any] = {
+            "campaign": campaign,
+            "present": found is not None,
+            "revision": ref.get("revision"),
+            "state_digest": ref.get("state_digest"),
+        }
+        try:
+            item["ledger"] = _ledger_summary(
+                choice.store.read(backend.campaign_scope(campaign), backend.LEDGER_OBJECT)
+            )
+        except backend.StateUnavailable as exc:
+            errors[f"{campaign}/ledger"] = str(exc)[:200]
+        items.append(item)
     if campaigns and not items:
         return {
             **_missing(
@@ -530,9 +536,42 @@ def state_runtime(
         "items": items,
         "not_read": campaigns[limit:],
         "limitations": [
-            "campaign aggregates only; presence and revision, never the payload",
+            "campaign aggregate: presence and revision, never the payload",
+            "master ledger (C6): presence, revision and counts only, never item content",
             "State remains the authority; this is an observation of it",
         ],
+    }
+
+
+_LEDGER_TERMINAL = frozenset({"done", "canceled", "superseded"})
+
+
+def _ledger_summary(found: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Counts a fresh reader needs from a campaign's master ledger record (C6): what is open,
+    what awaits a decision, and which dispatch attempts the host has not confirmed. Counts only:
+    the record's content is never copied into the Command Center."""
+    payload = (found or {}).get("payload")
+    if not isinstance(payload, Mapping) or payload.get("kind") != "cto.ledger":
+        return {"present": False}
+    items = [i for i in (payload.get("ledger") or {}).get("items") or [] if isinstance(i, Mapping)]
+    open_items = [i for i in items if i.get("state") not in _LEDGER_TERMINAL]
+    awaiting = [
+        i for i in open_items if (i.get("authorization") or {}).get("status") == "requested"
+    ]
+    unconfirmed = sum(
+        1
+        for i in open_items
+        for d in i.get("dispatches") or []
+        if isinstance(d, Mapping) and d.get("attempted_at_utc") and not d.get("sent_at_utc")
+    )
+    ref = (found or {}).get("state_ref") or {}
+    return {
+        "present": True,
+        "revision": ref.get("revision"),
+        "items": len(items),
+        "open": len(open_items),
+        "awaiting_approval": len(awaiting),
+        "unconfirmed_dispatches": unconfirmed,
     }
 
 
