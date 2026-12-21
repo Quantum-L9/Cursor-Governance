@@ -347,3 +347,38 @@ def test_an_absent_memory_distribution_is_not_proven(tmp_path: Path) -> None:
     check = _run(gov, env, mode="check")
     assert check.returncode == 1, check.stderr
     assert "absent installed, binding pins 3.4.7" in check.stderr, check.stderr
+
+
+# --- STATE-ACTIVATION-01: the State client step runs after every applied sync -----------------
+
+STATE_CLIENT_STUB = """import sys
+from pathlib import Path
+marker = Path(__file__).resolve().parents[2] / "state-client-runs.txt"
+with marker.open("a", encoding="utf-8") as out:
+    out.write(" ".join(sys.argv[1:]) + "\\n")
+"""
+
+
+def test_the_state_client_step_runs_on_the_synced_and_the_cached_path_only_in_apply(
+    tmp_path: Path,
+) -> None:
+    # A fresh session gets the private l9-state wheel only because ensure_uv_environment.sh
+    # calls ops/scripts/install_state_client.py after the sync and on the cached path.
+    gov = _gov(tmp_path)
+    (gov / "ops" / "scripts").mkdir(parents=True)
+    (gov / "ops" / "scripts" / "install_state_client.py").write_text(STATE_CLIENT_STUB)
+    env = _env(tmp_path)
+    runs = gov / "state-client-runs.txt"
+
+    synced = _run(gov, env)  # fresh venv: the sync path
+    assert synced.returncode == 0, synced.stderr
+    assert runs.read_text(encoding="utf-8").count("--interpreter") == 1
+
+    cached = _run(gov, env)  # unchanged fingerprint: the cached path
+    assert cached.returncode == 0, cached.stderr
+    assert "cached locked environment" in cached.stderr
+    assert runs.read_text(encoding="utf-8").count("--interpreter") == 2
+
+    checked = _run(gov, env, mode="check")  # a proof never installs
+    assert checked.returncode == 0, checked.stderr
+    assert runs.read_text(encoding="utf-8").count("--interpreter") == 2

@@ -146,14 +146,32 @@ jobs:
             exit 1
           fi
 
-      - name: Build the State wheel (Core python-uv recipe)
+      - name: Fetch the released State wheel, or build it before a release (Core python-uv recipe)
         id: wheel
         env:
           WHEELHOUSE: ${{ steps.gate.outputs.wheelhouse }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          BINDING: ops/config/state-binding.json
         run: |
           set -euo pipefail
           dist="${WHEELHOUSE}"
-          (cd state-src && uv build --wheel --out-dir "${dist}")
+          # Once State releases, the binding pins the Release asset's digest: prove the
+          # published bytes, which ops/scripts/install_state_client.py installs in every
+          # session. Before a release there is no asset, so build from the bound commit.
+          if jq -e '.state.release' "${BINDING}" >/dev/null; then
+            repository="$(jq -er '.state.repository' "${BINDING}")"
+            tag="$(jq -er '.state.release.tag' "${BINDING}")"
+            asset="$(jq -er '.state.release.asset' "${BINDING}")"
+            expected="$(jq -er '.state.wheel_sha256' "${BINDING}")"
+            gh release download "${tag}" --repo "${repository}" --pattern "${asset}" --dir "${dist}"
+            actual="$(sha256sum "${dist}/${asset}" | cut -d' ' -f1)"
+            if [ "${actual}" != "${expected}" ]; then
+              echo "::error::${asset} sha256 ${actual} is not the bound ${expected}"
+              exit 1
+            fi
+          else
+            (cd state-src && uv build --wheel --out-dir "${dist}")
+          fi
           wheel="$(find "${dist}" -maxdepth 1 -name 'l9_state-*-py3-none-any.whl' -print)"
           if [ "$(printf '%s\n' "${wheel}" | grep -c .)" -ne 1 ]; then
             echo "::error::expected exactly one l9_state wheel in ${dist}"

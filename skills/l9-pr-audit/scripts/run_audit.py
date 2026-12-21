@@ -5,6 +5,9 @@
             -> materialize machine rows -> write lanes.plan.json
   (lanes)   run one semantic lane per PR (references/semantic-lane.md), tests through run_tests.py;
             each writes lanes/<lane>.json; the parent drafts judgment.json
+  post-lane after that lane's file passes finalize --check --lane, post its P-rated
+            finding threads (runs/threads/<lane>.plan.json / <lane>.posted.json)
+  status    the next step the run directory still owes (exit 4 until every finding is posted)
   verify --plan
             write runs/verification/assignments.json: every merge-blocking finding,
             its exact heads, and the lanes that may not verify it
@@ -13,7 +16,8 @@
   verify    re-collect the heads, rebuild each census byte for byte, check the verdicts
             and write runs/verification/receipt.json (v2) and uncovered.json
   finalize  validate lanes + judgment -> assemble audit.json -> derive -> validate
-            -> build the bundle -> verify the bundle
+            -> build the bundle -> verify the bundle -> post any finding still without
+            an open thread
 
 Every artifact lives in --run-dir; nothing is written to the audited repository except
 PR head refs fetched into the given clone.
@@ -21,6 +25,8 @@ PR head refs fetched into the given clone.
 Usage:
   run_audit.py prepare  --repo OWNER/NAME --clone PATH --run-dir DIR [--pr N ...] [--authority-root PATH]
                         [--law-file PATH ...]
+  run_audit.py post-lane --run-dir DIR --lane NAME [--clone PATH] [--no-post]
+  run_audit.py status   --run-dir DIR [--json] [--no-post]   # exit 0 only when DONE
   run_audit.py verify   --run-dir DIR (--clone PATH | --fresh-snapshots DIR) [--plan]
   run_audit.py finalize --run-dir DIR [--autoremediate 0|1] [--check [--lane NAME]]
 """
@@ -39,6 +45,7 @@ import sys
 import tempfile
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 SCRIPTS = Path(__file__).resolve().parent
 PY = sys.executable
@@ -201,7 +208,7 @@ def select_tests(clone: Path, commit: str, changed: list[str]) -> dict:
                 "-l",
                 "-E",
                 "-e",
-                rf"^\s*(from|import)\s+({names})(\.|\s|$)",
+                rf"^[[:space:]]*(from|import)[[:space:]]+({names})(\.|[[:space:]]|$)",
                 commit,
                 "--",
                 TEST_ROOT,
@@ -408,11 +415,13 @@ def next_steps(run: Path, authority_id: str) -> str:
     return (
         f"\nNext: run one semantic lane per planned lane, in parallel (references/semantic-lane.md) writing {run}/lanes/<lane>.json; "
         f"each rules every law seed {run}/law-seeds.json lists for its PRs (law_rulings), attaches a reproduction to every merge-blocking finding and hands back with "
-        f"run_audit.py finalize --run-dir {run} --check --lane <lane>, which also reproduces that lane's blockers by script,\n"
+        f"run_audit.py finalize --run-dir {run} --check --lane <lane>, which also reproduces that lane's blockers by script; "
+        f"as each lane returns, run run_audit.py post-lane --run-dir {run} --lane <lane> (do not wait for the other lanes),\n"
         f"write {run}/judgment.json (schemas/judgment.schema.json: declare authority_id {authority_id} "
         "and at least one MUTATION_GUARD authority; "
         "cite every --law-file as an authority source),\n"
-        f"then: run_audit.py close --run-dir {run}  (reproduce what is left, verify, finalize and post, in one command)"
+        f"then: run_audit.py close --run-dir {run}  (reproduce what is left, verify, finalize and post, in one command).\n"
+        f"The audit is not finished until run_audit.py status --run-dir {run} prints DONE."
     )
 
 
@@ -645,6 +654,123 @@ def check_lane(run: Path, name: str, clone: Path | None = None) -> int:
         print(f"   {fid}: {verdict}")
     print(f"   reproduction (lane {name}): {repro.summary(states)}")
     return 0
+
+
+def post_lane(args: argparse.Namespace) -> None:
+    """Check one lane, reproduce its blockers, then post that lane's finding threads.
+
+    The GitHub write is still only ``finding_threads.py``. Close stays the catch-up for
+    parent findings and any lane that did not post; ``ALREADY_OPEN`` makes a second post
+    a no-op. ``--no-post`` or ``L9_PR_AUDIT_NO_POST=1`` writes the plan and posts nothing.
+    """
+    run: Path = args.run_dir
+    name: str = args.lane
+    code = check_lane(run, name, getattr(args, "clone", None))
+    if code:
+        raise SystemExit(code)
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    threads = importlib.import_module("finding_threads")
+    frozen = json.loads((run / "frozen-pr-set.json").read_text())
+    snaps = {
+        p["pr"]: json.loads((run / "snapshots" / f"pr-{p['pr']}.json").read_text())
+        for p in frozen["prs"]
+    }
+    lane = json.loads((run / "lanes" / f"{name}.json").read_text())
+    doc = threads.plan_lane(lane, frozen, snaps, run / threads.MACHINE_DIR)
+    out = run / threads.THREADS_DIR
+    out.mkdir(parents=True, exist_ok=True)
+    plan_path = out / f"{name}.plan.json"
+    plan_path.write_text(json.dumps(doc, indent=1))
+    if args.no_post or os.environ.get("L9_PR_AUDIT_NO_POST") == "1":
+        print(f"findings: {len(doc['threads'])} threads planned, not posted ({plan_path})")
+        return
+    receipt = threads.post(doc, threads.GhRestClient())
+    posted_path = out / f"{name}.posted.json"
+    posted_path.write_text(json.dumps(receipt, indent=1))
+    states: dict[str, int] = defaultdict(int)
+    for r in receipt["results"]:
+        states[r["state"]] += 1
+    print("findings posted: " + ", ".join(f"{k} {v}" for k, v in sorted(states.items())))
+    for r in receipt["results"]:
+        if r["state"] in {"NOT_POSTED", "ERROR"}:
+            print(f"  {r['finding_id']} on #{r['pr']}: {r['state']}: {r.get('detail')}")
+    if not threads.complete(receipt):
+        raise SystemExit(3)
+
+
+STATUS_INCOMPLETE = 4
+
+
+def _receipt_complete(path: Path, threads: Any) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        return bool(threads.complete(json.loads(path.read_text())))
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def run_status(run: Path, *, no_post: bool = False) -> dict[str, Any]:
+    """The first step this run directory still owes, read from its files; writes nothing.
+
+    An audit is finished only when the close's thread receipt is complete: every finding of
+    the assembled audit has an open thread on its PR. Until then the answer names the next
+    command, so a parent agent (or a resumed session) never mistakes a half-run for an end.
+    ``no_post`` (the harness mode) accepts a thread plan in place of a posted receipt.
+    """
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    threads = importlib.import_module("finding_threads")
+    out = run / threads.THREADS_DIR
+
+    def posted(prefix: str) -> bool:
+        """``<prefix>posted.json`` is complete, or, under no_post, ``<prefix>plan.json`` exists."""
+        if _receipt_complete(out / f"{prefix}posted.json", threads):
+            return True
+        return no_post and (out / f"{prefix}plan.json").is_file()
+
+    def owe(step_name: str, command: str, **extra: Any) -> dict[str, Any]:
+        return {"status": "INCOMPLETE", "next": step_name, "command": command, **extra}
+
+    plan_path = run / "lanes.plan.json"
+    if not plan_path.is_file():
+        return owe("prepare", "run_audit.py prepare --repo OWNER/NAME --clone PATH --run-dir RUN")
+    if (run / "audit.json").is_file() and posted(""):
+        return {"status": "DONE", "next": None, "command": None}
+    names = [str(lane["lane"]) for lane in json.loads(plan_path.read_text()).get("lanes") or []]
+    missing = [n for n in names if not (run / "lanes" / f"{n}.json").is_file()]
+    if missing:
+        return owe(
+            "lanes",
+            "run one semantic lane per missing lane (references/semantic-lane.md)",
+            lanes=missing,
+        )
+    unposted = [n for n in names if not posted(f"{n}.")]
+    if unposted:
+        return owe(
+            "post-lane",
+            " ; ".join(f"run_audit.py post-lane --run-dir RUN --lane {n}" for n in unposted),
+            lanes=unposted,
+        )
+    if not (run / "judgment.json").is_file():
+        return owe("judgment", "write RUN/judgment.json (schemas/judgment.schema.json)")
+    return owe("close", "run_audit.py close --run-dir RUN")
+
+
+def status(args: argparse.Namespace) -> None:
+    """Print the next step a run owes; exit 0 only when the audit is DONE."""
+    no_post = args.no_post or os.environ.get("L9_PR_AUDIT_NO_POST") == "1"
+    doc = run_status(args.run_dir, no_post=no_post)
+    if args.json:
+        print(json.dumps(doc, indent=1))
+    elif doc["status"] == "DONE":
+        print("status: DONE (every finding has an open thread on its PR)")
+    else:
+        lanes = f" [{', '.join(doc['lanes'])}]" if doc.get("lanes") else ""
+        print(f"status: INCOMPLETE; next: {doc['next']}{lanes}\n  {doc['command']}")
+    if doc["status"] != "DONE":
+        raise SystemExit(STATUS_INCOMPLETE)
 
 
 def check(run: Path) -> int:
@@ -1185,6 +1311,27 @@ def build_parser() -> argparse.ArgumentParser:
         default="AUTH-REPO-LAW",
         help="authority_id the machine claims cite; declare it in judgment.json",
     )
+    pl = sub.add_parser(
+        "post-lane",
+        help="check one lane, reproduce its blockers, then post that lane's finding threads",
+    )
+    pl.add_argument("--run-dir", required=True, type=Path)
+    pl.add_argument("--lane", required=True)
+    pl.add_argument("--clone", type=Path, help="clone to reproduce merge-blocking findings on")
+    pl.add_argument(
+        "--no-post",
+        action="store_true",
+        help="plan this lane's finding threads without posting them",
+    )
+    st = sub.add_parser(
+        "status",
+        help="print the next step this run owes; exit 0 only when every finding is posted",
+    )
+    st.add_argument("--run-dir", required=True, type=Path)
+    st.add_argument("--json", action="store_true", help="print the status document as JSON")
+    st.add_argument(
+        "--no-post", action="store_true", help="accept thread plans in place of post receipts"
+    )
     v = sub.add_parser("verify")
     v.add_argument("--run-dir", required=True, type=Path)
     v.add_argument("--plan", action="store_true", help="write the verification plan and stop")
@@ -1238,7 +1385,14 @@ def close(args: argparse.Namespace) -> None:
 
 def main() -> int:
     args = build_parser().parse_args()
-    phases = {"prepare": prepare, "verify": verify, "finalize": finalize, "close": close}
+    phases = {
+        "prepare": prepare,
+        "post-lane": post_lane,
+        "status": status,
+        "verify": verify,
+        "finalize": finalize,
+        "close": close,
+    }
     phases[args.phase](args)
     return 0
 

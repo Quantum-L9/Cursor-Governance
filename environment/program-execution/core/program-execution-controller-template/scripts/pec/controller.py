@@ -5828,10 +5828,13 @@ def _restore_refused_run(
             elif path.is_dir():
                 shutil.rmtree(path)
             if snapshot[0] == "file":
+                _kind, content, captured_mode = snapshot
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(snapshot[1])
+                path.write_bytes(content)
                 # Restore the captured permission bits, never world-write (FIND-SEMGREP #2601).
-                os.chmod(path, _restored_mode(snapshot[2]))
+                # The tuple is unpacked by name: the literal index `2` in `snapshot[2]`
+                # evaluates to 0o002 and matched L9-PYTHON-WRITABLE-FILE-MODE (run 50667751036).
+                os.chmod(path, _restored_mode(captured_mode))
             elif snapshot[0] == "link":
                 path.parent.mkdir(parents=True, exist_ok=True)
                 os.symlink(snapshot[1], path)

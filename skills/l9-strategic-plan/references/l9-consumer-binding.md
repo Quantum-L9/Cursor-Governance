@@ -2,29 +2,33 @@
 
 ## Status and authority boundary
 
-**Candidate skill pack, not admitted or installed as a repo consumer.** The installed `strategic-planner` skill was the baseline. The operator selected `Quantum-L9/Cursor-Governance` as the authoritative source for its successor, named `l9-strategic-plan`. An uploaded ChatGPT copy must be distributed from a pinned, published source revision. The naming decision is not a grant to execute or admit strategy.
+**Admitted consumer binding: `l9.domain-consumer-binding/strategic-planner@2`.** Identity is `strategic-planner` (kept from `@1`). Skill is `l9-strategic-plan` at `skills/l9-strategic-plan/SKILL.md` with `skill_version` `1.0.0` (`SKILL.md` `metadata.version`). The operator selected `Quantum-L9/Cursor-Governance` as the authoritative source. An uploaded ChatGPT copy must be distributed from a pinned, published source revision. Admission of `@2` is not activation and is not a grant to execute or admit strategy.
 
-At preparation, inspected revisions (observations only, re-resolve before handoff):
-- `Quantum-L9/.github/main@dd780b957b301acf5443013708105b7a76e3aa7b`, `semantics/domain_consumer_bindings.yaml` and `semantics/projection_profiles.yaml`.
-- `Quantum-L9/Cursor-Governance/main@73683ecae82e8ecd30f66cf8c6bb0e10e565410f`, where `skills/l9-plan` and `skills/l9-plan-simple` implement execution planning, not strategic planning.
-- `Quantum-L9/l9-graphiti-memory/main@d4775a9222871143782bb2a9ddc035ef96d832a3`.
+Current consumer coordinates (re-resolve before a consequential claim):
+- Binding: `l9.domain-consumer-binding/strategic-planner@2` in `Quantum-L9/.github` `semantics/domain_consumer_bindings.yaml` (v3.60.0, ADR-052).
+- Identity: `strategic-planner`.
+- Repository: `l9.repository-registry/global@1#cursor-governance`.
+- Entrypoint: `skills/l9-strategic-plan/SKILL.md` at skill version `1.0.0`.
+- Planner mode consumes the binding through `governance/planner-mode/MODE.yaml`.
 
-Semantic owner: `.github` canonical `semantics/` under its admission process. Skill owner: Cursor-Governance `skills/l9-strategic-plan/`. Memory owner: `l9-graphiti-memory`; Plan owner and strategy admission remain separately resolved. **The repository is not registered merely by packaging this skill.**
+Semantic owner: `.github` canonical `semantics/` under its admission process. Skill owner: Cursor-Governance `skills/l9-strategic-plan/`. Memory owner: `l9-graphiti-memory`; Plan owner and strategy admission remain separately resolved. Cursor-Governance `l9-plan` and `l9-plan-simple` remain execution planners, not aliases of this skill.
 
-## Why the old binding cannot be reused as-is
+## Predecessor `@1` and current `@2` binding
 
-`l9.domain-consumer-binding/strategic-planner@1` is admitted and immutable. It declares `identity: strategic-planner` and `repository_ref: unresolved`, `entrypoint: unresolved`, and `predecessor_migration_dispositions` unresolved. It does not match the successor `l9-strategic-plan` entrypoint identity. Do not edit @1 or fabricate coordinates to make it pass.
+`l9.domain-consumer-binding/strategic-planner@1` is admitted and immutable. It declares `identity: strategic-planner` and `repository_ref: unresolved`, `entrypoint: unresolved`, and `predecessor_migration_dispositions` unresolved. Do not edit `@1` or fabricate coordinates to make it pass.
 
-Owner-facing handoff after committing this pack to Cursor-Governance:
+`@2` is the admitted successor of that blocked `@1`. It keeps identity `strategic-planner`, resolves `repository_ref` to `l9.repository-registry/global@1#cursor-governance`, and names exact `entrypoint.path: skills/l9-strategic-plan/SKILL.md` at `skill_version` `1.0.0`.
+
+Consumer procedure for the admitted `@2` binding:
 1. Pin the actual commit and the `skills/l9-strategic-plan/SKILL.md` SHA-256; verify the skill directory and registered GitHub repository coordinate.
-2. In `.github`, propose **a versioned successor** (candidate `l9.domain-consumer-binding/strategic-planner@2`, subject to canonical registry/versioning rules) with kind `skill`, identity **`l9-strategic-plan`**, `repository_ref` resolving `l9.repository-registry/global@1#cursor-governance`, and exact `entrypoint.path: skills/l9-strategic-plan/SKILL.md`. Do not assert a future revision or entrypoint digest before commit exists.
-3. Preserve the six required domains from @1: `strategic-value@1`, `architecture@1`, `signals@1`, `governance@1`, `evidence-provenance@1`, `capabilities-dependencies@1`. Preserve the conditional `contracts-conformance@1` and `identity-attribution@1` on explicit task requirements. The full IDs carry `l9.projection/` prefixes. Since `.github` v3.46.0 (ADR-043 D12) `contracts-conformance@1` is non-producible; the current profile is `l9.projection/contracts-conformance@2`.
+2. Resolve `l9.domain-consumer-binding/strategic-planner@2` as the current consumer binding: kind `skill`, identity **`strategic-planner`**, skill `l9-strategic-plan`, `skill_version` `1.0.0`, `repository_ref` resolving `l9.repository-registry/global@1#cursor-governance`, and exact `entrypoint.path: skills/l9-strategic-plan/SKILL.md`.
+3. Preserve the six required domains from `@1`: `strategic-value@1`, `architecture@1`, `signals@1`, `governance@1`, `evidence-provenance@1`, `capabilities-dependencies@1`. Preserve the conditional `contracts-conformance@1` and `identity-attribution@1` on explicit task requirements. The full IDs carry `l9.projection/` prefixes. Since `.github` v3.46.0 (ADR-043 D12) `contracts-conformance@1` is non-producible; the current profile is `l9.projection/contracts-conformance@2`.
 4. Adjudicate all **14** uncovered predecessor selections against exact canonical records and decide `retain`, `equivalent`, or `separately_required`; do not silently discard either authority or game-theory content. See below. A domain-set profile is not a drop-in replacement until the migration proof exists.
 5. Use the real Semantic Compiler at an admitted compatible revision to produce the actual domain source projections, composed artifacts, individual receipts and compatibility/provenance evaluation for the binding; no synthetic or ChatGPT-authored PASS receipts.
-6. Verify the composed inputs at the installed skill in **both** Cursor-Governance and ChatGPT as distinct host/installation tests, with pinned skill source, artifact digests, canonical source commit, and source-class coverage. Record failures and absent capabilities as BLOCKED. Only after this may the distribution be described as **consumer bound**.
+6. Verify the composed inputs at the installed skill in **both** Cursor-Governance and ChatGPT as distinct host/installation tests, with pinned skill source, artifact digests, canonical source commit, and source-class coverage. Record failures and absent capabilities as BLOCKED. Admission of `@2` is not activation: the bundle `generated/governance/domain_bindings/strategic_planner/`, its compiler artifacts/receipts and consumer replay remain separately required gates. Only after this may the distribution be described as **consumer bound**.
 7. Repackage this skill **with the verified projection materials and machine-readable receipt/lock** and upload the exact versioned distribution to ChatGPT. If ChatGPT host integration requires a separate identity or source declaration, record that correspondence instead of assuming it.
 
-Recommended placement for subsequently generated consumer bundle: `generated/l9-strategic-plan/` inside this skill directory. This is a **proposed output location**, not an existing producer contract. Let the real producer determine precise layout and keys. No bundle or receipt is shipped in this candidate ZIP.
+The producer places the `@2` bundle at `generated/governance/domain_bindings/strategic_planner/` (`tools/authority/produce_projection_bundle.py`). No bundle or receipt is authored by this skill pack.
 
 ## Predecessor migration closure, 14 exact selections
 
