@@ -35,6 +35,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -119,6 +120,10 @@ _SUBSTITUTION_RE = re.compile(r"\$\{([A-Z_]+)\}")
 # keeps the suite's own failure ahead of the job limit. This is not the CI
 # performance fix (splitting repo-root is); per-test --timeout is unchanged.
 SUITE_TIMEOUT_SECONDS = 2100
+
+#: The pytest plugin a full run of a shard suite loads (ops/pytest_shard.py),
+#: with its --l9-shard option. Nothing else loads it.
+SHARD_PLUGIN = "ops.pytest_shard"
 
 # Bound for the short pre-suite drift validator and the docs-only critical witness.
 # Kept at the previous 1800 s: the suite backstop above moved for repo-root, not
@@ -283,7 +288,48 @@ def validate_registry(registry: Any) -> list[dict[str, Any]]:
                         msg = f"{context} pytest argv contains a non-string token"
                         raise RegistryError(msg)
 
+        if "shard" in suite:
+            _validate_shard(suite_id, kind, suite["shard"])
+
     return suites
+
+
+def _load_shard_module() -> Any:
+    """``ops/pytest_shard.py`` of the tree under test."""
+
+    script = REPO_ROOT / "ops" / "pytest_shard.py"
+    if not script.is_file():
+        script = Path(__file__).resolve().parents[1] / "pytest_shard.py"
+    spec = importlib.util.spec_from_file_location("l9_pytest_shard", script)
+    if spec is None or spec.loader is None:
+        msg = f"pytest shard module missing: {script}"
+        raise RegistryError(msg)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _validate_shard(suite_id: str, kind: str, spec: Any) -> None:
+    """A shard is a pytest suite with a ``<index>/<count>`` spec."""
+
+    if kind != "pytest":
+        msg = f"suite {suite_id} is a {kind} suite; only a pytest suite is sharded"
+        raise RegistryError(msg)
+    shards = _load_shard_module()
+    try:
+        shards.parse(spec)
+    except shards.ShardSpecError as exc:
+        msg = f"suite {suite_id}: {exc}"
+        raise RegistryError(msg) from exc
+
+
+def _shard_index(suite: dict[str, Any]) -> int | None:
+    spec = suite.get("shard")
+    if spec is None:
+        return None
+    index, _count = _load_shard_module().parse(spec)
+    return int(index)
 
 
 # Host `make pr` may export these. A poisoned parent must not skip overlap
@@ -554,11 +600,18 @@ def run_suite(
     cwd = _confined(suite["working_directory"])
     env = _suite_env(suite, mapping)
     argv_spec = suite["profiles"][profile]["argv"]
+    shard = _shard_index(suite)
+    if shard is not None and scoped_paths is not None and shard != 1:
+        # A scoped run hands the scoped paths to one root pytest, exactly as
+        # before the split: shard 1 runs them unsharded, the others add nothing.
+        print(f"[runner] SKIP  suite={suite_id} reason=scoped_run_is_shard_1")
+        return 0
 
     print(
         f"[runner] START suite={suite_id} kind={kind} "
         f"profile={profile} cwd={suite['working_directory']}"
     )
+    started = time.monotonic()
 
     if kind == "pytest":
         tokens = [_substitute(a, mapping) for a in argv_spec]
@@ -582,6 +635,8 @@ def run_suite(
                 extra_args = list(user_args)
             elif not extra_args:
                 extra_args = list(user_args)
+        if shard is not None and scoped_paths is None:
+            tokens = ["-p", SHARD_PLUGIN, f"--l9-shard={suite['shard']}", *tokens]
         # importlib mode: scoped PRs can pass two skill scripts/self_test.py paths.
         argv = [mapping["PYTHON"], "-m", "pytest", "--import-mode=importlib", *tokens]
         if suite["append_user_pytest_args"] and extra_args:
@@ -601,7 +656,8 @@ def run_suite(
 
     result = _normalize_exit(code, suite["allow_exit_5"], suite_id)
     label = "PASS" if result == 0 else f"FAIL(exit={result})"
-    print(f"[runner] END   suite={suite_id} result={label}")
+    elapsed = time.monotonic() - started
+    print(f"[runner] END   suite={suite_id} result={label} seconds={elapsed:.1f}")
     return result
 
 

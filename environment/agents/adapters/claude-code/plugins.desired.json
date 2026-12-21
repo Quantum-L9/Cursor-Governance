@@ -20,5 +20,18 @@
       "plugins": ["building-with-zep@zep"]
     }
   },
-  "retired_user_scope": ["aws-core@claude-plugins-official", "building-with-zep@zep"]
+  "retired_user_scope": ["aws-core@claude-plugins-official", "building-with-zep@zep"],
+  "local_lsp": {
+    "$note": "Native language-server plugins rendered on this machine by ops/ci_parity/lsp_plugin.py into a local directory marketplace (never a hosted one). The runtime pin is ops/ci_parity/tools.yaml `tool`; the plugin names the installed `server` by absolute path. Skipped on hosted surfaces (marketplace skip). Installed only when no other enabled plugin server claims the extensions; otherwise the ci_parity observer lane delivers the same diagnosis.",
+    "marketplace": "l9-local",
+    "plugins": {
+      "l9-debt-lsp": {
+        "description": "L9 CI Debt prevention diagnostics (canonical rule identity, pack lineage, explicit limitations)",
+        "tool": "l9-debt-lsp-check",
+        "server": "l9-debt-lsp",
+        "path_tools": ["semgrep"],
+        "extensions": { ".py": "python", ".pyi": "python" }
+      }
+    }
+  }
 }
