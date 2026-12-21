@@ -25,7 +25,15 @@ import validate_manifest  # noqa: E402
 def test_repository_manifest_loads_and_pins_every_release_by_sha256() -> None:
     loaded = manifest.load()
     # Edit-time fast lanes only (docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md).
-    assert set(loaded.lanes) == {"ruff", "shellcheck", "actionlint", "zizmor", "yamllint", "biome"}
+    assert set(loaded.lanes) == {
+        "ruff",
+        "shellcheck",
+        "actionlint",
+        "zizmor",
+        "yamllint",
+        "biome",
+        "l9-debt-lsp",
+    }
     assert {"codeql", "l9-ci", "osv-scanner"}.isdisjoint(loaded.tools)
     for tool in loaded.tools.values():
         if tool.method.startswith("release_"):

@@ -234,6 +234,10 @@ REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
 # #2047 added the scheduled-concurrency guard there and the coverage guards
 # failed on main. Collect the directory here, never on the baseline.
 REPO_TEST_FAST_PATHS += tests/github_workflows
+# LSP-PREVENTION-ACTIVATION (2026-12-21): tests/ops/ci_parity ran in no required
+# pull-request check; #2270 adds a test file there and the coverage guards fail.
+# Collect the directory here, never on the baseline. 70 passed in about 4s locally.
+REPO_TEST_FAST_PATHS += tests/ops/ci_parity
 # CIR-L6 (2026-12-12): ops/graphiti/hydration ran in no required pull-request
 # check; #2033 (MEM-ON) broke two of its tests and merged with Test Suite
 # cancelled, found only by the scheduled run 48943740846. Literal directory:
