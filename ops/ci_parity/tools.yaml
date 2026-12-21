@@ -103,7 +103,7 @@ tools:
       path: pyproject.toml
       contains: ruff==0.16.1
       observed: Lint and Type Check installs the uv.lock pin
-  l9-debt-lsp:
+  l9-debt-lsp-check:
     # The headless client of the L9 CI Debt language server (l9-ci-debt-lsp,
     # `l9-debt-lsp-check`): it starts the real server with this same tool
     # environment (its locked SDK evaluator; Semgrep from the pin above on
@@ -111,7 +111,7 @@ tools:
     # cannot start plugin language servers, so this is their delivery path
     # (LSP-PREVENTION-ACTIVATION L5). Private repository: fetched over the
     # session's authenticated git, never republished.
-    version: fe5e7e6fa9cafb71b5169ccff82735d9eb72c503
+    version: bed01358f2fa9da90d018bf854798523fa71cfbd
     method: uv_tool
     package: git+https://github.com/Quantum-L9/l9-ci-debt-lsp
     binary: l9-debt-lsp-check
@@ -193,7 +193,7 @@ lanes:
     scope: changed-files
     weight: 1
   l9-debt-lsp:
-    tool: l9-debt-lsp
+    tool: l9-debt-lsp-check
     tier: fast
     # Only the languages the LSP's SDK source evaluator is witnessed on.
     globs: ["*.py", "*.pyi"]

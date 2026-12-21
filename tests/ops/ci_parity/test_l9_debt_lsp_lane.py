@@ -101,13 +101,13 @@ def test_incompleteness_is_a_notice_never_silence(tmp_path: Path) -> None:
 def test_repository_manifest_declares_the_lane_for_hosted_sessions_only() -> None:
     loaded = manifest.load()
     lane = loaded.lanes["l9-debt-lsp"]
-    assert lane.tool == "l9-debt-lsp"
+    assert lane.tool == "l9-debt-lsp-check"
     assert lane.extra.get("requires_env") == {"CLAUDE_CODE_REMOTE": "true"}
     assert lane.block == ()  # advisory: independent CI stays authoritative
     # Only languages the LSP's SDK evaluator is witnessed on.
     assert lane.matches("pkg/app.py") and lane.matches("pkg/stub.pyi")
     assert not lane.matches("README.md") and not lane.matches("ci.yml")
-    tool = loaded.tools["l9-debt-lsp"]
+    tool = loaded.tools["l9-debt-lsp-check"]
     assert tool.method == "uv_tool"
     assert tool.package == "git+https://github.com/Quantum-L9/l9-ci-debt-lsp"
     assert tool.binary == "l9-debt-lsp-check"
@@ -160,7 +160,7 @@ def world(tmp_path: Path) -> dict:
     fake.chmod(0o755)
     (tmp_path / "inst").mkdir()
     (tmp_path / "inst" / "state.json").write_text(
-        json.dumps({"l9-debt-lsp": {"version": "v0", "path": str(fake)}})
+        json.dumps({"l9-debt-lsp-check": {"version": "v0", "path": str(fake)}})
     )
     yml = tmp_path / "tools.yaml"
     yml.write_text(
@@ -168,10 +168,10 @@ def world(tmp_path: Path) -> dict:
         f"install_root: {tmp_path / 'inst'}\n"
         f"bin_dir: {tmp_path / 'bin'}\n"
         f"cache_root: {tmp_path / 'cache'}\n"
-        "tools:\n  l9-debt-lsp:\n    version: v0\n    method: uv_tool\n"
+        "tools:\n  l9-debt-lsp-check:\n    version: v0\n    method: uv_tool\n"
         "    package: git+https://example.invalid/lsp\n"
         "    binary: l9-debt-lsp-check\n    version_cmd: [--version]\n    expect: v0\n"
-        "lanes:\n  l9-debt-lsp:\n    tool: l9-debt-lsp\n    tier: fast\n"
+        "lanes:\n  l9-debt-lsp:\n    tool: l9-debt-lsp-check\n    tier: fast\n"
         "    globs: ['*.py']\n    block: []\n    weight: 1\n"
         "    requires_env: {CLAUDE_CODE_REMOTE: 'true'}\n"
     )
