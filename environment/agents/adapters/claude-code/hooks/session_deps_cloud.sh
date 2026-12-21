@@ -904,6 +904,9 @@ if [ "${L9_CI_PARITY:-1}" != "0" ] && [ -f "$_CI_PARITY_INSTALL" ] && have setsi
       >"$STAMP_DIR/ci-parity-install.log" 2>&1 </dev/null &
     echo "session-deps: ci-parity tools missing or off-pin — installing in background (see $STAMP_DIR/ci-parity-install.log)"
   fi
+  # The LSP's defense pack: one line on the last result, then a detached
+  # refresh when that result is stale. Fail-open; never waits on the network.
+  "$_CI_PARITY_PY" "$_CI_PARITY_GOV/ops/ci_parity/defense_pack.py" start 2>/dev/null || true
 fi
 
 # --- Disposable Docker sandbox (ops/scripts/docker_sandbox.py) ---------------
