@@ -101,7 +101,8 @@ def test_register_claims_the_lane_in_state_and_writes_its_claim_row_fenced(
     assert result["fencing_token"] == 1
     assert result["grants_permission"] is False and result["advisory"] is True
     writes = [a for a in _actions(state) if a != "state.get"]
-    assert writes == ["state.create", "state.claim", "state.transition"]
+    # C3: the lane is claimed, its paths reserved at repository scope, then its row written.
+    assert writes == ["state.create", "state.claim", "state.create", "state.transition"]
     payload = _lane(state)
     jsonschema.validate(payload, LANE_SCHEMA)
     assert payload["claim"] == {
@@ -283,7 +284,8 @@ def test_a_claim_write_is_fenced_on_the_read_it_was_derived_from(
     def tick() -> None:
         assert backend.sync_campaign(choice, CONTRACT.CAMPAIGN, CONTRACT._ledger(), held=held) == []
 
-    racing = _TickBetween(state, tick, after_reads=2)  # _hold_lane's read, then register's read
+    # _hold_lane's read, the C3 reservation read, then register's read
+    racing = _TickBetween(state, tick, after_reads=3)
     with pytest.raises(cto_claims.ClaimsError, match="REVISION_CONFLICT"):
         _register(racing, tmp_path, paths=["ops/late.py"])
     payload = _lane(state)

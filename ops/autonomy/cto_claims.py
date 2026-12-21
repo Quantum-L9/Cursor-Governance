@@ -1014,6 +1014,7 @@ def reserve_state(
             payload,
             label="claims-reserve",
             current=found,
+            expect_absent=found is None,
         )
         if outcome.committed or outcome.status == "unchanged":
             return {"repo": repo, "reservation": row, "state_ref": outcome.state_ref}

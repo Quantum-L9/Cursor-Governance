@@ -102,7 +102,7 @@ def _authorize(runtime: AutonomyRuntime, campaign_id: str, metadata: dict | None
     decision = runtime.gateway.authorize(
         lease_id=lease.lease_id, agent_id=AGENT, capability="campaign.inspect"
     )
-    runtime.leases.release(lease_id=lease.lease_id, agent_id=AGENT)
+    runtime.leases.release(lease_id=lease.lease_id, actor=AGENT)
     return decision
 
 
@@ -144,10 +144,13 @@ def test_two_agents_racing_for_one_lane_cannot_both_execute_it(
 def test_a_lease_naming_a_lane_without_a_verifier_fails_closed_and_others_are_unchanged(
     tmp_path: Path,
 ) -> None:
-    runtime, cid = _runtime(tmp_path, None)
+    (tmp_path / "one").mkdir()
+    (tmp_path / "two").mkdir()
+    runtime, cid = _runtime(tmp_path / "one", None)
     unverifiable = _authorize(runtime, cid, LANE)
     assert not unverifiable.allowed and unverifiable.code == "LANE_CLAIM_UNVERIFIABLE"
-    assert _authorize(runtime, cid, None).allowed  # no lane named: judged exactly as before
+    plain, cid = _runtime(tmp_path / "two", None)
+    assert _authorize(plain, cid, None).allowed  # no lane named: judged exactly as before
 
 
 def test_overlapping_campaigns_cannot_reserve_overlapping_scopes_without_authorisation(
