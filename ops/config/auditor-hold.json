@@ -1,0 +1,18 @@
+{
+  "schema": "l9.auditor-hold/v1",
+  "active": true,
+  "since": "2026-12-18",
+  "operator_words": [
+    {
+      "date": "2026-12-18",
+      "text": "auditor is still not to be used while in development"
+    },
+    {
+      "date": "2026-12-21",
+      "text": "Stop asking about the ... auditor. I already disabled it. I already said it's not blocking."
+    }
+  ],
+  "contract": "governance/cto-mode/MODE.yaml operating_protocol.invariants.one_auditor_per_cto (AUDITOR HOLD)",
+  "effect": "While active, no test path is auditor-authored for the G13 builder protection (ops/autonomy/session_role.py auditor_hold_active): an auditor test is an ordinary test that the ordinary test-integrity rule (rules/95-test-fix-policy) governs. The auditor's own role limits, launch hold and verdict format are unchanged. Set active to false when the operator lifts the hold; the protection then applies again to every auditor commit and marker.",
+  "lane": "CAMPAIGN-STATE-CONVERGENCE FO-8"
+}
