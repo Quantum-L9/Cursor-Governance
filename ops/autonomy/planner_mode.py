@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Planner mode — opt-in, session-bound binding of the strategic-planning projections.
 
-Binds the six required domain projections of l9.domain-consumer-binding/strategic-planner@1
+Binds the six required domain projections of l9.domain-consumer-binding/strategic-planner@2
 (strategic-value, architecture, signals, governance, evidence-provenance,
-capabilities-dependencies; Quantum-L9/.github v3.36.0, ADR-033) plus the Plan Keeper context
+capabilities-dependencies; Quantum-L9/.github v3.60.0, ADR-052; the set is unchanged from @1,
+v3.36.0, ADR-033) plus the Plan Keeper context
 role projection l9.projection/strategic-planning-context@2 (v3.35.0, ADR-032), read-only. A
 sibling of architect mode and CTO mode; it drives skills/l9-strategic-plan and never confers
 Strategic Authority over the Plan.

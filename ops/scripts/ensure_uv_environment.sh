@@ -308,6 +308,23 @@ _seal_memory_artifact() {
   return 0
 }
 
+_install_state_client() {
+  # The private l9-state client wheel ops/config/state-binding.json pins, installed
+  # after the locked sync because no index carries it (Core's release engine
+  # publishes a GitHub Release asset only). Idempotent and fail-open, never silent:
+  # without it the CTO State backend reports State unavailable, which fails closed.
+  if [ ! -f "$GOV_ROOT/ops/scripts/install_state_client.py" ]; then
+    return 0
+  fi
+  local rc=0
+  "$VENV_PYTHON" -B "$GOV_ROOT/ops/scripts/install_state_client.py" \
+    --interpreter "$VENV_PYTHON" >&2 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "UV: State client install did not complete (rc=$rc)" >&2
+  fi
+  return 0
+}
+
 # The proof (`check`) must not call an environment applied while the memory
 # distribution installed in it is not the release ops/config/memory-binding.json
 # pins (#1906). The fingerprint covers pyproject.toml and uv.lock only, so a pin
@@ -358,6 +375,7 @@ if [ "$current" = "$expected" ] && [ -x "$VENV_PYTHON" ] && [ -z "$_arch_mismatc
     # The seal may force-reinstall the memory wheel: a mutation like any other.
     _begin_mutation
     _seal_memory_artifact
+    _install_state_client
     _verify_environment
   fi
   exit 0
@@ -428,4 +446,5 @@ printf '%s\n' "$expected" > "$tmp"
 mv "$tmp" "$STATE_FILE"
 echo "UV: synchronized locked environment" >&2
 _seal_memory_artifact
+_install_state_client
 _verify_environment

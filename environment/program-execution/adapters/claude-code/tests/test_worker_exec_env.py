@@ -49,20 +49,14 @@ AUTHORITY = {
 }
 
 
-def _load(path: Path, name: str, source: bytes | None = None):
-    """Load *path* (or *source* compiled as if it were *path*) as module *name*."""
-    if source is None:
-        spec = importlib.util.spec_from_file_location(name, path)
-        if spec is None or spec.loader is None:  # pragma: no cover - defensive
-            raise RuntimeError(f"cannot load {path}")
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-        return module
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader=None))
-    module.__file__ = str(path)
+def _load(path: Path, name: str):
+    """Load *path* as module *name* through the import machinery."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:  # pragma: no cover - defensive
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
-    exec(compile(source, str(path), "exec"), module.__dict__)  # noqa: S102 - test-only base load
+    spec.loader.exec_module(module)
     return module
 
 

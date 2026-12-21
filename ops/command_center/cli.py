@@ -45,8 +45,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     perms.add_argument("--repos", help="owner/name list; default: fleet registry")
 
-    serve = sub.add_parser("serve", help="serve the dashboard on 127.0.0.1")
+    serve = sub.add_parser("serve", help="serve the dashboard (127.0.0.1 unless --host)")
     serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--host", help="bind address; non-loopback requires --auth-token-file")
+    serve.add_argument("--auth-token-file", help="file holding the bearer token (never logged)")
+    serve.add_argument(
+        "--public-host",
+        action="append",
+        help="Host header the TLS ingress forwards; repeatable",
+    )
 
     args = parser.parse_args(argv)
 
@@ -116,5 +123,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "serve":
-        return server.serve(args.port)
+        try:
+            return server.serve(
+                args.port,
+                host=args.host,
+                token_file=args.auth_token_file,
+                public_hosts=tuple(args.public_host) if args.public_host else None,
+            )
+        except (OSError, ValueError) as exc:
+            print(f"command-center serve: {exc}", file=sys.stderr)
+            return 2
     return 2

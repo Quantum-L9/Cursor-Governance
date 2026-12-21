@@ -5,13 +5,13 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
-## [NEXT] - unreleased
+## [3.2.0] - 2026-12-18
 
 Changes since `v3.1.1` (546 merged PRs; triage in
-`docs/campaigns/cg-consolidation-12-11/CG-RELEASE-READINESS.md`). The version is a
-placeholder: the operator chooses `v4.0.0` (proposed) or `v3.2.0`. Before the cut,
-rename this heading to the dated `## X.Y.Z - YYYY-MM-DD` form that Core's release
-engine requires, and set `pyproject.toml` `version` to the same number.
+`docs/campaigns/cg-consolidation-12-11/CG-RELEASE-READINESS.md`). Version `3.2.0`
+was chosen in lane CG-RELEASE-C2 (campaign cg-drain-12-16). It is the first release
+Core's release engine cuts from `.l9/release.json`, and the first whose governance
+MCP image deploys to C2 (`.l9/deployment.yaml`).
 
 ### Changed (consumer-facing)
 - **Memory transport and write contract.** The Claude Code stdio Memory server
@@ -42,6 +42,17 @@ engine requires, and set `pyproject.toml` `version` to the same number.
   bound at `.github` v3.56.0; bundles converged to v3.55.0 (#1850, #1916, #1960).
 - **Release front door:** `make release` drives Core's release engine; this
   repository now declares itself in `.l9/release.json` (#1837).
+- **Command center, hosted** (ADR-0061/0062 amendments, 2026-12-20), in the
+  release container:
+  - The hourly collector writes snapshots to a persistent volume. It is the
+    only writer.
+  - The dashboard is served on the MCP port behind the bearer token.
+  - `command_center_status` and `command_center_read` refuse on a tokenless
+    server.
+  - Cursor and Claude Code reach the server through vault bridge
+    `l9-governance`.
+  - The `Dockerfile` pins every input, and the authority checkout follows the
+    tree's own lock (#2214).
 
 ### Removed
 - SonarCloud workflow and configuration (#1655); CI-parity on the PR path

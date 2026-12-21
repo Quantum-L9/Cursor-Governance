@@ -71,13 +71,19 @@ class LeaseHeartbeatRenewalTests(unittest.TestCase):
         )
         return lease
 
+    #: The only lease columns these tests move, each a fixed parameterized statement.
+    _UPDATES = {
+        "issued_at": "UPDATE leases SET issued_at = ? WHERE lease_id = ?",
+        "expires_at": "UPDATE leases SET expires_at = ? WHERE lease_id = ?",
+    }
+
     def _set(self, lease_id: str, **columns: str) -> None:
-        assignments = ", ".join(f"{name} = ?" for name in columns)
+        unknown = sorted(set(columns) - set(self._UPDATES))
+        if unknown:
+            raise ValueError(f"no fixture update for lease column(s) {unknown}")
         with self.runtime.store.transaction() as connection:
-            connection.execute(
-                f"UPDATE leases SET {assignments} WHERE lease_id = ?",  # noqa: S608 - test-owned names
-                (*columns.values(), lease_id),
-            )
+            for name, value in columns.items():
+                connection.execute(self._UPDATES[name], (value, lease_id))
 
     def _heartbeat(self, lease_id: str) -> None:
         self.runtime.leases.heartbeat(
