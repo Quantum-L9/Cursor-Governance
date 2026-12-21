@@ -132,6 +132,11 @@ def test_a_planned_assignment_is_never_published_qualified_or_ready(
     assert entry["state"] == "assigned"
     assert "spec" not in entry
     assert entry["assignment"]["spec_state"] == "unpublished"
+    # The lane's PR is under review, not merged. Standing down without a spec consults it
+    # (G27 stand-down on merged PRs), so the fixture says so rather than reaching GitHub.
+    monkeypatch.setattr(
+        cto_campaign, "observe", lambda repo, pr: {"key": f"{repo}#{pr}", "state": "open"}
+    )
     for state in ("ready-to-merge", "idle", "stood-down"):
         assert _cli(root, "pool", "set", "--agent", "b", "--state", state) == 1, state
         _refused_g27(capsys)
