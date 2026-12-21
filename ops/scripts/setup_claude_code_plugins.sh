@@ -294,6 +294,19 @@ for plugin in "${RETIRED_USER_SCOPE_PLUGINS[@]}"; do
   fi
 done
 
+# Native language-server plugins rendered on this machine (plugins.desired.json
+# `local_lsp`; LSP-PREVENTION-ACTIVATION L4). Idempotent and cheap when nothing
+# changed; skips itself on hosted surfaces. Fail-open: it never blocks the
+# marketplace plugins below.
+LSP_RECONCILER="$SCRIPT_DIR/../ci_parity/lsp_plugin.py"
+if [ -f "$LSP_RECONCILER" ]; then
+  if ! lsp_line="$(python3 "$LSP_RECONCILER" ensure 2>&1)"; then
+    echo "WARN: $lsp_line" >&2
+  else
+    log "$lsp_line"
+  fi
+fi
+
 # Fast path: desired set already present and stamp matches → nothing to do.
 mkdir -p "$STAMP_DIR"
 if [ -f "$STAMP_FILE" ] && [ "$(cat "$STAMP_FILE" 2>/dev/null || true)" = "$DESIRED_HASH" ] && all_desired_installed; then

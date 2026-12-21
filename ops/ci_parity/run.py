@@ -35,6 +35,7 @@ if str(HERE) not in sys.path:
 
 import findings as fnd  # noqa: E402
 import fixtures as fixture_contract  # noqa: E402
+import lsp_plugin  # noqa: E402
 import manifest  # noqa: E402
 
 YAMLLINT_CONFIG = HERE / "lanes" / "yamllint.yaml"
@@ -292,6 +293,16 @@ def run_lane(ctx: Context, lane: manifest.Lane, sem: WeightedSemaphore) -> dict[
         record.update(
             status="skip",
             notice=f"{lane.name}: not applicable on this host ({', '.join(unmet)})",
+        )
+        return record
+    # A lane that duplicates a native language server is silent wherever that
+    # server is delivered natively (lsp_plugin.py records it), so the same
+    # document is never evaluated twice.
+    native = lane.extra.get("skip_when_native")
+    if native and lsp_plugin.native_active(str(native)):
+        record.update(
+            status="skip",
+            notice=f"{lane.name}: delivered natively by the {native} plugin",
         )
         return record
     ctx = replace(ctx, notices=[])  # per lane: lanes run concurrently

@@ -98,11 +98,13 @@ def test_incompleteness_is_a_notice_never_silence(tmp_path: Path) -> None:
     ]
 
 
-def test_repository_manifest_declares_the_lane_for_hosted_sessions_only() -> None:
+def test_repository_manifest_declares_the_lane_as_the_exclusive_fallback() -> None:
     loaded = manifest.load()
     lane = loaded.lanes["l9-debt-lsp"]
     assert lane.tool == "l9-debt-lsp-check"
-    assert lane.extra.get("requires_env") == {"CLAUDE_CODE_REMOTE": "true"}
+    # Silent wherever the native plugin delivers the same diagnosis.
+    assert lane.extra.get("skip_when_native") == "l9-debt-lsp"
+    assert "requires_env" not in lane.extra
     assert lane.block == ()  # advisory: independent CI stays authoritative
     # Only languages the LSP's SDK evaluator is witnessed on.
     assert lane.matches("pkg/app.py") and lane.matches("pkg/stub.pyi")
@@ -173,7 +175,7 @@ def world(tmp_path: Path) -> dict:
         "    binary: l9-debt-lsp-check\n    version_cmd: [--version]\n    expect: v0\n"
         "lanes:\n  l9-debt-lsp:\n    tool: l9-debt-lsp-check\n    tier: fast\n"
         "    globs: ['*.py']\n    block: []\n    weight: 1\n"
-        "    requires_env: {CLAUDE_CODE_REMOTE: 'true'}\n"
+        "    skip_when_native: l9-debt-lsp\n"
     )
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -187,10 +189,22 @@ def world(tmp_path: Path) -> dict:
 EDITED = "def f():\n    try:\n        g()\n    except:\n        pass\n"
 
 
-def test_hosted_edit_surfaces_the_lsp_finding(
-    world: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    "marker",
+    [None, {"l9-debt-lsp": {"native": False, "conflicts": {".py": "pyright-lsp@x"}}}],
+    ids=["no-native-plugin(hosted)", "native-blocked-by-pyright"],
+)
+def test_without_native_delivery_the_edit_surfaces_the_lsp_finding(
+    world: dict,
+    tmp_path: Path,
+    marker: dict | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    path = tmp_path / "native.json"
+    if marker is not None:
+        path.write_text(json.dumps(marker))
+    monkeypatch.setenv("L9_NATIVE_LSP_MARKER", str(path))
     repo = world["repo"]
     (repo / "app.py").write_text(EDITED)
     assert run.mode_file(world["loaded"], [str(repo / "app.py")]) == 0
@@ -198,10 +212,15 @@ def test_hosted_edit_surfaces_the_lsp_finding(
     assert "app.py:4: [note] L9-PYTHON-BROAD-EXCEPT" in out
 
 
-def test_off_hosted_the_lane_is_silent_so_native_lsp_is_not_duplicated(
-    world: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_with_native_delivery_the_lane_is_silent_so_nothing_runs_twice(
+    world: dict,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+    path = tmp_path / "native.json"
+    path.write_text(json.dumps({"l9-debt-lsp": {"native": True}}))
+    monkeypatch.setenv("L9_NATIVE_LSP_MARKER", str(path))
     repo = world["repo"]
     (repo / "app.py").write_text(EDITED)
     assert run.mode_file(world["loaded"], [str(repo / "app.py")]) == 0
