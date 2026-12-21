@@ -79,7 +79,10 @@ SCHEMAS = {
     "campaign": "governance/cto-mode/state/schemas/campaign-aggregate.schema.json",
     "lane": "governance/cto-mode/state/schemas/lane-aggregate.schema.json",
     "inbox": "governance/cto-mode/state/schemas/inbox-aggregate.schema.json",
+    "ledger": "governance/cto-mode/state/schemas/ledger-aggregate.schema.json",
 }
+#: The master ledger's own record in the campaign scope (CAMPAIGN-STATE-CONVERGENCE C1).
+LEDGER_OBJECT = "ledger"
 #: The retention contract State admits for this consumer. State's catalog admits a retention
 #: policy only as a JSON object that declares the ref its catalog entry names, identified by the
 #: sha256 of its bytes (l9-state ``src/l9_state/admission.py``), so it is its own document.
@@ -399,9 +402,18 @@ class CtoStateStore:
         label: str,
         claim: Mapping[str, Any] | None = None,
         current: Mapping[str, Any] | None = None,
+        expect_absent: bool = False,
     ) -> Outcome:
-        """Create the aggregate, or transition it as a full replacement fenced on the last read."""
-        found = current if current is not None else self.read(scope, object_id)
+        """Create the aggregate, or transition it as a full replacement fenced on the last read.
+
+        ``expect_absent``: the caller's own read found nothing and its payload was derived from
+        that, so the write must be a create. A record someone created since is then State's
+        ``OBJECT_ALREADY_EXISTS`` conflict, never a transition that overwrites it.
+        """
+        if expect_absent:
+            found = None
+        else:
+            found = current if current is not None else self.read(scope, object_id)
         if found is None:
             created: dict[str, Any] = {
                 "contract_version": CONTRACT_VERSION,
@@ -611,6 +623,79 @@ def restore_ledger(store: CtoStateStore, campaign: str) -> tuple[dict[str, Any],
         raise StateUnavailable(f"State holds no campaign aggregate for {campaign}")
     payload = found["payload"]
     return dict(payload["campaign_record"]), dict(payload["decisions_record"])
+
+
+def ledger_aggregate(document: Mapping[str, Any], items: Mapping[str, str]) -> dict[str, Any]:
+    """The master ledger's StateRecord payload: the l9.cto-campaign-ledger/v1 document unchanged
+    and each item's markdown artifact, so a successor needs no workspace (C1)."""
+    return {
+        "kind": "cto.ledger",
+        "grants_permission": False,
+        "campaign": str(document["campaign"]),
+        "ledger": json.loads(json.dumps(document)),
+        "items": {str(k): str(v) for k, v in sorted(items.items())},
+    }
+
+
+def ledger_digest(document: Mapping[str, Any]) -> str:
+    """The canonical digest the ledger has always been verified by (cto_campaign._ledger_digest)."""
+    canonical = json.dumps(document, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def read_ledger(store: CtoStateStore, campaign: str) -> dict[str, Any] | None:
+    """The ledger record's StateReadResult, or None when State holds no ledger for ``campaign``."""
+    return store.read(campaign_scope(campaign), LEDGER_OBJECT)
+
+
+def write_ledger(
+    store: CtoStateStore,
+    document: Mapping[str, Any],
+    items: Mapping[str, str],
+    *,
+    current: Mapping[str, Any] | None,
+    label: str,
+) -> dict[str, Any]:
+    """One conditional ledger transition, verified; returns the committed ``state_ref``.
+
+    ``current`` is the read the change was computed from (None to create), so a concurrent
+    writer is a ``LEDGER_CONFLICT``, never an overwrite. The write counts only when State
+    commits it and a read-back of the committed revision carries the exact digest written
+    (the State form of the old ``git show HEAD:ledger.json`` check). Raises ValueError with the
+    named code on a conflict, a refusal or a failed read-back; :class:`StateUnavailable` when
+    State cannot be reached (the caller stops; nothing is written elsewhere).
+    """
+    campaign = str(document["campaign"])
+    payload = ledger_aggregate(document, items)
+    scope = campaign_scope(campaign)
+    outcome = store.put(
+        scope,
+        LEDGER_OBJECT,
+        "ledger",
+        payload,
+        label=label,
+        current=current or None,
+        expect_absent=current is None,
+    )
+    if outcome.status == "unchanged":
+        return dict(outcome.state_ref or {})
+    if not outcome.committed:
+        codes = ",".join(outcome.reason_codes) or outcome.status
+        if outcome.status == "conflict":
+            raise ValueError(f"LEDGER_CONFLICT: {codes}")
+        raise ValueError(f"LEDGER_STATE_REFUSED: {codes}")
+    committed = dict(outcome.state_ref or {})
+    back = store.read(scope, LEDGER_OBJECT)
+    if back is None or not isinstance(back.get("payload"), dict):
+        raise ValueError("LEDGER_COMMIT_FAILED: State read-back found no ledger")
+    if back["state_ref"].get("revision") != committed.get("revision"):
+        # A later revision already exists: State committed ours (the receipt says so) and a
+        # successor revision was fenced on it; the receipt is the evidence.
+        return committed
+    stored = back["payload"].get("ledger")
+    if not isinstance(stored, dict) or ledger_digest(stored) != ledger_digest(document):
+        raise ValueError("LEDGER_COMMIT_FAILED: State read-back digest differs")
+    return dict(back["state_ref"])
 
 
 def lane_aggregates(
