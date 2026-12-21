@@ -29,6 +29,7 @@ from ops.graphiti.hydration.session_latches import (
 )
 from ops.memory.control_plane_client import MemoryControlPlaneClient, OutcomeStatus
 from ops.memory.namespace_context import NamespaceContext
+from ops.memory.state_session import SessionClose
 
 _SURFACE_MARKERS = (
     "CURSOR_AGENT",
@@ -1234,59 +1235,93 @@ def test_close_session_holds_no_placeholder_sha() -> None:
 # ---------------------------------------------------------------------------
 
 STATE_SESSION_REF = (
-    "state:l9.cto.session/sess|session.sess@3#" + "a" * 64
+    "state:l9.session/sess|session@3#" + "a" * 64
 )  # a locator as ops/memory/state_ref.py renders it
+STATE_SWITCHES = {
+    "L9_CTO_STATE_BACKEND": "1",
+    "L9_SESSION_STATE": "1",
+    "L9_MEMORY_STATE_SESSION_CLOSE": "1",
+}
 
 
-def _state_scope(monkeypatch: pytest.MonkeyPatch, *, cutover: str = "1") -> None:
-    monkeypatch.setenv("L9_CTO_STATE_BACKEND", "1")
-    monkeypatch.setenv("L9_MEMORY_STATE_SESSION_CLOSE", cutover)
+def _state_scope(monkeypatch: pytest.MonkeyPatch, answer: SessionClose | None = None) -> list[str]:
+    """All three switches on. State answers ``answer``; a read nobody expected fails the test."""
+    for name, value in STATE_SWITCHES.items():
+        monkeypatch.setenv(name, value)
+    asked: list[str] = []
+
+    def read(session_id: str, **_kwargs: Any) -> SessionClose:
+        asked.append(session_id)
+        assert answer is not None, "close_session read State although the record was named"
+        return answer
+
+    monkeypatch.setattr(cs, "read_close", read)
+    return asked
 
 
-def test_state_owned_close_writes_no_capsule_and_no_memory_close(
-    workspace, scripted, fake_cli, monkeypatch
-) -> None:
-    _state_scope(monkeypatch)
-    report = _close(workspace, state_session_ref=STATE_SESSION_REF)
-
+def _assert_state_owned(report: dict, workspace: Path, fake_cli: FakeMemoryCli) -> None:
     assert report["status"] == "state_owned"
     assert report["continuation"] is None
     assert report["close"] is None
-    assert not [argv for argv, _cwd, _stdin in fake_cli.calls]  # no Memory call at all
+    assert not fake_cli.calls  # no Memory call at all
     receipt = load_close_receipt(workspace, "sess")
     assert receipt["status"] == "state_owned"
     assert receipt["state_session_ref"] == STATE_SESSION_REF  # whole, never truncated
     assert receipt_is_close_gap(receipt) is False
 
 
-def test_state_scope_without_a_state_session_record_is_incomplete_not_a_memory_close(
+def test_state_owned_close_writes_no_capsule_and_no_memory_close(
     workspace, scripted, fake_cli, monkeypatch
 ) -> None:
     _state_scope(monkeypatch)
-    report = _close(workspace)
+    _assert_state_owned(_close(workspace, state_session_ref=STATE_SESSION_REF), workspace, fake_cli)
 
-    assert report["status"] == STATUS_CLOSE_INCOMPLETE
-    assert not [argv for argv, _cwd, _stdin in fake_cli.calls]  # no legacy capsule fallback
-    receipt = load_close_receipt(workspace, "sess")
-    assert receipt["failure_class"] == "state_session_unrecorded"
-    assert receipt_is_close_gap(receipt) is True
+
+def test_the_close_reads_the_state_record_itself(
+    workspace, scripted, fake_cli, monkeypatch
+) -> None:
+    """The hooks pass no reference: close_session finds the recorded close (CC-44)."""
+    asked = _state_scope(monkeypatch, SessionClose("ended", STATE_SESSION_REF))
+    _assert_state_owned(_close(workspace), workspace, fake_cli)
+    assert asked == ["sess"]
 
 
 @pytest.mark.parametrize(
-    "env",
+    ("status", "failure"),
     [
-        {"L9_MEMORY_STATE_SESSION_CLOSE": "1"},  # cutover on, State switch off
-        {"L9_CTO_STATE_BACKEND": "1"},  # State on, cutover not enabled (default)
-        {"L9_CTO_STATE_BACKEND": "1", "L9_MEMORY_STATE_SESSION_CLOSE": "0"},
+        ("unrecorded", "state_session_unrecorded"),
+        ("not_ended", "state_session_not_ended"),
+        ("unavailable", "state_unavailable"),
     ],
 )
-def test_outside_qualified_state_scope_the_legacy_close_is_unchanged(
-    workspace, scripted, fake_cli, monkeypatch, env
+def test_a_close_state_does_not_show_is_incomplete_not_a_memory_close(
+    workspace, scripted, fake_cli, monkeypatch, status, failure
 ) -> None:
-    for name in ("L9_CTO_STATE_BACKEND", "L9_MEMORY_STATE_SESSION_CLOSE"):
-        monkeypatch.delenv(name, raising=False)
-    for name, value in env.items():
-        monkeypatch.setenv(name, value)
+    _state_scope(monkeypatch, SessionClose(status))
+    report = _close(workspace)
+
+    assert report["status"] == STATUS_CLOSE_INCOMPLETE
+    assert not fake_cli.calls  # no legacy capsule fallback
+    receipt = load_close_receipt(workspace, "sess")
+    assert receipt["failure_class"] == failure
+    assert receipt_is_close_gap(receipt) is True
+
+
+def test_an_incomplete_close_is_settled_once_state_shows_it(
+    workspace, scripted, fake_cli, monkeypatch
+) -> None:
+    _state_scope(monkeypatch, SessionClose("not_ended"))
+    assert _close(workspace)["status"] == STATUS_CLOSE_INCOMPLETE
+    _state_scope(monkeypatch, SessionClose("ended", STATE_SESSION_REF))
+    _assert_state_owned(_close(workspace), workspace, fake_cli)
+
+
+@pytest.mark.parametrize("off", sorted(STATE_SWITCHES))
+def test_with_any_switch_off_the_legacy_close_is_unchanged(
+    workspace, scripted, fake_cli, monkeypatch, off
+) -> None:
+    _state_scope(monkeypatch)  # any State read fails the test
+    monkeypatch.delenv(off)
     report = _close(workspace, state_session_ref=STATE_SESSION_REF)
 
     assert report["status"] == STATUS_CLOSED_CANONICALLY
