@@ -29,6 +29,17 @@ Three engines answered "is this lane ready?" and none of them consulted the othe
 So the same lane could be blocked for the CTO's report, ready for the PEC fill and
 dispatchable by hand, all at once.
 
+## Options Considered
+
+1. **The lane graph decides; the others consume its answer** (chosen). It already joins
+   the matrix, the pool, observed PRs and, since C5, qualification. The fill keeps its own
+   path and capacity rules, so nothing it owns is duplicated.
+2. **The PEC queue decides; the lane graph and the gate read the queue.** Rejected. The
+   queue's `done` is a hand-maintained flag with no PR observation or qualification behind
+   it, so it would let merged-but-unqualified work release dependents, which C5 forbids.
+3. **Each engine keeps its own rule, and the tick reports disagreements.** Rejected. A
+   report does not stop a dispatch, so the race C4 exists to close would stay open.
+
 ## Decision
 
 1. **One answer.** `lane_graph.admission(graph, lane)` is the readiness predicate for
