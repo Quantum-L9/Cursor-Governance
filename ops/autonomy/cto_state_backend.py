@@ -402,9 +402,18 @@ class CtoStateStore:
         label: str,
         claim: Mapping[str, Any] | None = None,
         current: Mapping[str, Any] | None = None,
+        expect_absent: bool = False,
     ) -> Outcome:
-        """Create the aggregate, or transition it as a full replacement fenced on the last read."""
-        found = current if current is not None else self.read(scope, object_id)
+        """Create the aggregate, or transition it as a full replacement fenced on the last read.
+
+        ``expect_absent``: the caller's own read found nothing and its payload was derived from
+        that, so the write must be a create. A record someone created since is then State's
+        ``OBJECT_ALREADY_EXISTS`` conflict, never a transition that overwrites it.
+        """
+        if expect_absent:
+            found = None
+        else:
+            found = current if current is not None else self.read(scope, object_id)
         if found is None:
             created: dict[str, Any] = {
                 "contract_version": CONTRACT_VERSION,
@@ -659,12 +668,14 @@ def write_ledger(
     campaign = str(document["campaign"])
     payload = ledger_aggregate(document, items)
     scope = campaign_scope(campaign)
-    if current is None:
-        found = store.read(scope, LEDGER_OBJECT)
-        if found is not None:
-            raise ValueError(f"LEDGER_CONFLICT: State already holds a ledger for {campaign}")
     outcome = store.put(
-        scope, LEDGER_OBJECT, "ledger", payload, label=label, current=current or None
+        scope,
+        LEDGER_OBJECT,
+        "ledger",
+        payload,
+        label=label,
+        current=current or None,
+        expect_absent=current is None,
     )
     if outcome.status == "unchanged":
         return dict(outcome.state_ref or {})
