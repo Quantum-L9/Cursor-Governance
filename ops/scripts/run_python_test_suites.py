@@ -832,6 +832,17 @@ def run_suites(
         print(f"[runner]   {suite_id}: {status}")
     overall = "PASS" if first_nonzero == 0 else f"FAIL(exit={first_nonzero})"
     print(f"[runner] overall: {overall}")
+    if first_nonzero != 0:
+        # Core's release builder (l9-ci-core tools/l9_release/build.py `_run`)
+        # reports only the last 2000 characters of stderr when stderr is not
+        # empty. Under --profile ci the later suites keep running after a red
+        # one, so their stderr pushed the failing suite's timeout line out of
+        # that tail and the release log named no suite (run 50834320932).
+        # Repeat the red suites last, on stderr, so the tail always names them.
+        for suite_id, code in results:
+            if code != 0:
+                print(f"[runner] FAILED suite={suite_id} exit={code}", file=sys.stderr)
+        print(f"[runner] overall: {overall}", file=sys.stderr)
     return first_nonzero
 
 
