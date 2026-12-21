@@ -162,3 +162,13 @@ targets:
 
 `ssh` is l9-deploy ADR 0013's declared C2 login (`user: l9deploy`, `port: 22`,
 `docs/adr/0013-two-host-topology-and-security-baseline.md:76`).
+
+### Go-live progress (2026-12-21)
+
+- **`targets.production` landed.** The host key was pinned from l9-deploy Host Ops Read run
+  50788032357. The profile passes `l9-deploy contract validate` and its `DeploymentProfile`
+  model.
+- **Infisical runtime project, its two value copies, and the DNS record:**
+  [`CG-RELEASE-C2-GOLIVE-RUNBOOK.md`](CG-RELEASE-C2-GOLIVE-RUNBOOK.md), for Cursor on the
+  operator's machine.
+- **C2's firewall already admits 80/443.**
