@@ -21,5 +21,19 @@
     "pypi_wheel_url": "https://files.pythonhosted.org/packages/fd/f5/6930040f84625be7b392403ff3f9a0eb58e387616131bde2ba9d850df026/constellation_node_sdk-1.3.4-py3-none-any.whl",
     "source_note": "The proof installs exactly this digest-verified wheel and asserts the installed distribution's RECORD equals the wheel's and that it carries no VCS origin. Since l9-state#57 the bound State commit requires constellation-node-sdk==1.3.4 from PyPI; its earlier git requirement (Gate_SDK.git@v1) conflicted with this wheel and was refused.",
     "imports": ["constellation_node_sdk:GateClient"]
+  },
+  "gate_identity": {
+    "description": "How an agent surface signs its State packets to Gate (STATE-ACTIVATION-01). Gate admits a caller by its verified signing key id and its record in Gate's L9_KEY_ALLOWED_ACTIONS_JSON (Constellation.Gate docs/runbooks/l9-deploy-go-live.md), the consumer pattern Odoo's odoo-plasticos-v1 uses: one ed25519 consumer key per surface, each on its own node (Claude Code only today; Cursor is not provisioned), tenant quantum-l9, only the State actions this consumer calls. The private key and Gate's verifying key are bound from Infisical project cursor-governance in-process (ops/secrets/capability_bind.py) and never written to the environment. A platform-supplied GATE_URL wins over this section. It names Gate, never a State URL. Grants nothing: Gate's caller policy is the grant.",
+    "gate_url": "https://gate.quantumaipartners.com",
+    "signing_algorithm": "ed25519",
+    "gate_verifying_key_id": "gate-prod",
+    "gate_verifying_key_vault_name": "L9_GATE_PROD_VERIFYING_KEY",
+    "surfaces": {
+      "claude-code": {
+        "key_id": "claude-code-state-v1",
+        "node": "claude-code",
+        "private_key_vault_name": "L9_STATE_SIGNING_PRIVATE_KEY_CLAUDE_CODE"
+      }
+    }
   }
 }
