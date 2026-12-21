@@ -73,6 +73,9 @@ record_kinds:
     switch:
       env: L9_SESSION_STATE
       default: "off"
+      # Founder decision FO-16 (2026-12-21, "Full on. Lfg"): the governed Claude settings env
+      # (settings.template.json and .claude/settings.json) sets it to "1"; unset stays off.
+      governed_claude_settings: "1"
       on_values: ["1", "on", "true", "yes"]
       off_behaviour: the hooks do exactly what they did before; State is never contacted
       on_behaviour: >-
