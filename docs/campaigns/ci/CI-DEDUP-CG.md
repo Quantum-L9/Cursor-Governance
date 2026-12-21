@@ -91,3 +91,25 @@ percent of this repository's CI minutes
 (l9-ci-core `docs/campaigns/ci-selective-reuse-01/lanes/L0-BASELINE.md`). The
 #2128 mechanism MB-12 guarded against is closed: Core's fail-safe runs the
 facade's whole suite with `L9_CORE_TEST_SCOPE=full` (f76b065, d7a0794).
+
+## Amendment 2026-12-21 — L6 lint ownership, TEST-NIGHTLY on push
+
+l9-ci-core campaign CI-SELECTIVE-REUSE-01, lane L6 (one verification owner per
+obligation per event), and founder decision TEST-NIGHTLY (2026-12-21: no test phase
+on a pull request, the merge queue or a push; the whole suite runs nightly).
+
+| Step ([`.github/workflows/l9-lint-test.yml`](../../../.github/workflows/l9-lint-test.yml)) | Now runs on | Owner elsewhere, and why it is the same check |
+|---|---|---|
+| `Lint and Type Check` / `ruff check`, `ruff format --check` | push, schedule, dispatch, PR into another base | Core's required check runs `make check` on a default-branch PR and merge_group: [`Repo.mk`](../../../Repo.mk) `repo-check: lint-ruff-full` → [`ops/make/quality.mk`](../../../ops/make/quality.mk) `$(RUFF) check .` / `$(RUFF) format --check .`, the same commands in the same locked uv environment, on the same revision |
+| `Lint and Type Check` / `uv lock --check` | same | `make validate`: `repo-validate: uv-lock-check` → `quality.mk` `uv lock --check` |
+| `Test Suite` / `make test-fast`, and its `Install test tools` | PR into another base (and the install step on schedule and dispatch too) | push to main ran it as the landed revision's only test run; TEST-NIGHTLY moves that to the nightly full suite (this workflow's schedule, and l9-ci-core `nightly-full-suite.yml`) |
+| `Test Suite` / topology contract | PR, merge_group and **push** | unique; now also the push event's Test Suite check |
+
+Kept on every event, unique to this repository: the controller manifest guard, the
+conflict-marker scan, and mypy (advisory: finding `cg-mypy-checks-nothing`, deferred).
+Core does not run on a push to this repository's default branch (the last 100 runs
+carry Organization CI on `pull_request` only), so push keeps lint and the contract.
+Guards: `tests/ops/scripts/test_ci_changed_file_selector.py`
+(`test_lint_steps_core_repeats_run_only_where_core_does_not`,
+`test_the_lint_steps_core_owns_are_the_commands_core_runs`),
+`tests/ops/scripts/test_required_contexts_merge_group.py`.
