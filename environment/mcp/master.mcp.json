@@ -78,6 +78,13 @@
         "-lc",
         "exec \"$HOME/.cursor-governance/ops/secrets/run_vault_mcp_bridge.sh\" spawn github"
       ]
+    },
+    "l9-governance": {
+      "command": "bash",
+      "args": [
+        "-lc",
+        "exec \"$HOME/.cursor-governance/ops/secrets/run_vault_mcp_bridge.sh\" l9-governance"
+      ]
     }
   }
 }

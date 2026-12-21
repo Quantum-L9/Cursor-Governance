@@ -74,7 +74,7 @@ tools:
     max_output_chars: 16000
     owner: ops/command_center (ADR-0062)
     test: tests/test_tools_command_center.py
-    purpose: Report the verified command center snapshot's identity, digest, freshness, coverage and collection status.
+    purpose: Report the verified command center snapshot's identity, digest, freshness, coverage and collection status. Served only behind a bearer token, or on loopback under L9_COMMAND_CENTER_LOCAL_UNAUTHENTICATED=1.
 
   - name: command_center_read
     module: tools/command_center.py
@@ -83,7 +83,7 @@ tools:
     max_output_chars: 16000
     owner: ops/command_center (ADR-0062)
     test: tests/test_tools_command_center.py
-    purpose: Read a bounded view, metric or repository selection of the verified command center snapshot.
+    purpose: Read a bounded view, metric or repository selection of the verified command center snapshot. Served only behind a bearer token, or on loopback under L9_COMMAND_CENTER_LOCAL_UNAUTHENTICATED=1.
 
   - name: governance_session_start
     module: session/session_start.py
