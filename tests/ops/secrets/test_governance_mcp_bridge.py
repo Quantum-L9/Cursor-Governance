@@ -54,6 +54,9 @@ def test_claude_code_renders_it_only_after_the_named_go_live_switch() -> None:
             encoding="utf-8"
         )
     )
+    comment = "\n".join(template.get("_comment") or [])
+    assert "L9_BOX_GOVERNANCE_BEARER_TOKEN" in comment
+    assert "binds L9_GOVERNANCE_TOKEN" not in comment
     server = template["mcpServers"]["l9-governance"]
     assert server["args"] == ["l9-governance"]
     assert server["command"].endswith("/ops/secrets/run_vault_mcp_bridge.sh")
