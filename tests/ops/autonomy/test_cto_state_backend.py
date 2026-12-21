@@ -343,6 +343,8 @@ class PublishedContractState:
 
     def _events(self, r):
         scope, consumer = r["scope_ref"], r["consumer_ref"]
+        if consumer != self.principal:  # base_policy_rule: consumer_ref must equal the principal
+            return self._problem("SCOPE_FORBIDDEN", r)
         journal = self.journal.get(scope, [])
         if r.get("cursor"):
             after = int(r["cursor"].rpartition(":")[2])
@@ -365,6 +367,8 @@ class PublishedContractState:
 
     def _ack(self, r):
         scope, consumer = r["scope_ref"], r["consumer_ref"]
+        if consumer != self.principal:  # base_policy_rule: consumer_ref must equal the principal
+            return self._problem("SCOPE_FORBIDDEN", r)
         prefix = f"cur:{scope}:{consumer}:"
         if not r["cursor"].startswith(prefix):
             return self._problem("CURSOR_CONSUMER_MISMATCH", r)
@@ -461,6 +465,7 @@ def test_the_double_implements_the_published_guards_it_claims() -> None:
         "{outcome: committed, revision: 0}",
         "{problem: ACK_REGRESSION",
         "brand_new_consumer",
+        "consumer_ref must equal\n    the principal (else SCOPE_FORBIDDEN)",
     ):
         assert guard in SEMANTICS, guard
 
@@ -560,7 +565,7 @@ def _message(mid: str) -> dict[str, Any]:
 def test_inbox_read_gets_each_event_then_acks_and_resumes_from_the_checkpoint(
     store: backend.CtoStateStore, state: PublishedContractState
 ) -> None:
-    consumer = "consumer:session_a"
+    consumer = store.principal
     store.deliver("session_a", _message("M-1"))
     store.deliver("session_a", _message("M-2"))
     messages, cursor, coverage = store.read_inbox("session_a", consumer)
@@ -583,7 +588,7 @@ def test_inbox_read_gets_each_event_then_acks_and_resumes_from_the_checkpoint(
 
 
 def test_an_ack_behind_the_checkpoint_is_refused(store: backend.CtoStateStore) -> None:
-    consumer = "consumer:session_a"
+    consumer = store.principal
     store.deliver("session_a", _message("M-1"))
     _, first, _ = store.read_inbox("session_a", consumer)
     store.ack("session_a", consumer, first)
@@ -948,7 +953,7 @@ def test_a_recorded_send_reaches_the_receivers_state_inbox_once(
     inbox = state.objects[(backend.inbox_scope("session_child"), "inbox")][-1]["payload"]
     assert [m["id"] for m in inbox["messages"]] == ["M-DIR-1"]
     assert inbox["messages"][0]["campaign"] == "c1"
-    fresh, cursor, _ = backend.CtoStateStore(state).read_inbox("session_child", "session_child")
+    fresh, cursor, _ = backend.CtoStateStore(state).read_inbox("session_child", state.principal)
     assert [m["id"] for m in fresh] == ["M-DIR-1"] and cursor
 
 
@@ -994,7 +999,7 @@ def test_an_inbox_survives_its_reader_and_resumes_from_the_checkpoint(
 
     code, first = _inbox(capsys, reader, "read", "--session", "session_child")
     assert code == 0 and [m["id"] for m in first["messages"]] == ["M-DIR-1", "M-DIR-2"]
-    assert first["consumer"] == "session_child" and first["next_cursor"]
+    assert first["consumer"] == state.principal and first["next_cursor"]
     # Nothing was acknowledged: a reader that stops here loses nothing.
     code, again = _inbox(capsys, reader, "read", "--session", "session_child")
     assert [m["id"] for m in again["messages"]] == ["M-DIR-1", "M-DIR-2"]
@@ -1011,18 +1016,17 @@ def test_an_inbox_survives_its_reader_and_resumes_from_the_checkpoint(
     code, resumed = _inbox(capsys, successor, "read", "--session", "session_child")
     assert [m["id"] for m in resumed["messages"]] == ["M-DIR-3"]
 
-    # Another consumer principal has its own checkpoint and starts from the beginning.
-    code, other = _inbox(
-        capsys, successor, "read", "--session", "session_child", "--consumer", "session_audit"
-    )
-    assert [m["id"] for m in other["messages"]] == ["M-DIR-1", "M-DIR-2", "M-DIR-3"]
-    assert other["consumer"] == "session_audit"
-
-    # A checkpoint never moves backwards, and one consumer cannot ack with another's cursor.
+    # Another consumer principal is refused under State's base policy (consumer_ref must equal
+    # the caller principal); a delegated reader needs a configured ScopeAuthorizationPort.
     capsys.readouterr()
+    read_other = ("inbox", "read", "--session", "session_child", "--consumer", "session_audit")
+    assert _fx._cli(successor, *read_other) == 1
+    assert "SCOPE_FORBIDDEN" in capsys.readouterr().err
+
+    # A checkpoint never moves backwards, and no other consumer can ack this one's cursor.
     args = ("inbox", "ack", "--session", "session_child", "--cursor")
     assert _fx._cli(successor, *args, cursor, "--consumer", "session_audit") == 1
-    assert "CURSOR_CONSUMER_MISMATCH" in capsys.readouterr().err
+    assert "SCOPE_FORBIDDEN" in capsys.readouterr().err
     code, last = _inbox(
         capsys, successor, "ack", "--session", "session_child", "--cursor", resumed["next_cursor"]
     )
@@ -1046,3 +1050,131 @@ def test_an_inbox_needs_state_and_never_reads_a_local_file(
     for command in (("read",), ("ack", "--cursor", "c")):
         assert _fx._cli(tmp_path, "inbox", command[0], "--session", "s", *command[1:]) == 1
         assert "STATE_REQUIRED" in capsys.readouterr().err
+
+
+# ------------------------------------------------- STATE-ACTIVATION-01: the surface's Gate identity
+
+_CLAUDE_ENV = {"CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_ENTRYPOINT": "remote_mobile"}
+_BOUND = {
+    "L9_STATE_SIGNING_PRIVATE_KEY_CLAUDE_CODE": "claude-private",
+    "L9_GATE_PROD_VERIFYING_KEY": "gate-public",
+}
+
+
+def test_a_platform_gate_environment_is_kept_unchanged() -> None:
+    def refuse(name: str) -> str | None:
+        raise AssertionError(f"bound {name} although the platform supplies GATE_URL")
+
+    assert backend.gate_client_overrides({"GATE_URL": "https://gate.example"}, bind=refuse) == {}
+
+
+def test_the_claude_surface_signs_as_its_own_consumer_key() -> None:
+    overrides = backend.gate_client_overrides(_CLAUDE_ENV, bind=_BOUND.get)
+    assert overrides["gate_url"] == "https://gate.quantumaipartners.com"
+    assert overrides["local_node"] == "claude-code"
+    assert overrides["signing_key_id"] == "claude-code-state-v1"
+    assert overrides["signing_key"] == "claude-private"
+    assert overrides["signing_algorithm"] == "ed25519"
+    assert overrides["require_signature"] is True
+    assert overrides["verify_response_signatures"] is True
+    assert overrides["verifying_keys"] == {"gate-prod": "gate-public"}
+    assert overrides["verifying_key_algorithms"] == {"gate-prod": "ed25519"}
+
+
+def test_cursor_is_not_provisioned_and_fails_closed() -> None:
+    # STATE-ACTIVATION-01 provisions Claude Code only. Cursor resolves as its own
+    # actor and, with no gate_identity entry, is refused rather than signing as Claude.
+    with pytest.raises(backend.StateUnavailable, match="no Gate identity for surface 'cursor'"):
+        backend.gate_client_overrides({"CURSOR_AGENT": "1"}, bind=_BOUND.get)
+
+
+def test_an_unbound_key_is_unavailable_and_names_the_missing_secret() -> None:
+    with pytest.raises(backend.StateUnavailable, match="L9_STATE_SIGNING_PRIVATE_KEY_CLAUDE_CODE"):
+        backend.gate_client_overrides(_CLAUDE_ENV, bind=lambda _name: None)
+
+
+def test_a_surface_without_an_identity_is_unavailable() -> None:
+    with pytest.raises(backend.StateUnavailable, match="no Gate identity"):
+        backend.gate_client_overrides({}, bind=_BOUND.get)
+
+
+def test_the_gate_identity_names_gate_and_no_state_host() -> None:
+    identity = json.loads(backend.STATE_BINDING.read_text(encoding="utf-8"))["gate_identity"]
+    assert "state" not in identity["gate_url"].lower()
+    actions = set(backend._CLIENT_ACTIONS)  # noqa: SLF001 - the consumer's own action table
+    assert len(actions) == 9
+
+
+def test_cursor_markers_never_sign_as_claude_even_with_claude_markers() -> None:
+    # Review F-2248-2: resolve_agent_id lets a live Claude runtime win for attribution,
+    # but a Cursor host marker must never obtain the Claude Code signing key.
+    env = {**_CLAUDE_ENV, "CURSOR_AGENT": "1"}
+    with pytest.raises(backend.StateUnavailable, match="no Gate identity for surface 'cursor'"):
+        backend.gate_client_overrides(env, bind=_BOUND.get)
+
+
+def test_gate_state_port_builds_its_client_from_the_surface_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types
+
+    received: dict[str, Any] = {}
+
+    def fake_config(**overrides: Any) -> dict[str, Any]:
+        received.update(overrides)
+        return {"config": overrides}
+
+    sdk = types.ModuleType("constellation_node_sdk")
+    sdk.GateClient = lambda config: ("gate", config)  # type: ignore[attr-defined]
+    gate_pkg = types.ModuleType("constellation_node_sdk.gate")
+    gate_config = types.ModuleType("constellation_node_sdk.gate.config")
+    gate_config.get_gate_client_config_from_env = fake_config  # type: ignore[attr-defined]
+    state_pkg = types.ModuleType("l9_state")
+    state_pkg.models = types.ModuleType("l9_state.models")  # type: ignore[attr-defined]
+    state_client = types.ModuleType("l9_state.client")
+    state_client.StateClient = lambda gate: ("state-client", gate)  # type: ignore[attr-defined]
+    for name, module in {
+        "constellation_node_sdk": sdk,
+        "constellation_node_sdk.gate": gate_pkg,
+        "constellation_node_sdk.gate.config": gate_config,
+        "l9_state": state_pkg,
+        "l9_state.models": state_pkg.models,  # type: ignore[attr-defined]
+        "l9_state.client": state_client,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    expected = backend.gate_client_overrides(_CLAUDE_ENV, bind=_BOUND.get)
+    monkeypatch.setattr(backend, "gate_client_overrides", lambda: expected)
+
+    backend.GateStatePort("quantum-l9")
+
+    assert received == expected
+    assert received["signing_key_id"] == "claude-code-state-v1"
+
+
+def test_inbox_read_and_ack_default_to_the_callers_authenticated_principal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # STATE-ACTIVATION-01, found against live State: State admits state.events and state.ack
+    # only when consumer_ref equals the caller's principal_ref (Gate-validated tenant.actor).
+    # The CLI used the session id as the reader, so every default read was SCOPE_FORBIDDEN.
+    import cto_campaign
+
+    state = PublishedContractState(principal="quantum-l9")
+
+    class PrincipalPort:
+        principal = "quantum-l9"
+
+        def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
+            return state.call(action, request)
+
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", lambda tenant: PrincipalPort())
+    backend.CtoStateStore(state).deliver("session_child", _message("M-P1"))
+
+    page = cto_campaign.read_inbox("session_child")
+    assert page["consumer"] == "quantum-l9"
+    assert [m["id"] for m in page["messages"]] == ["M-P1"]
+    acked = cto_campaign.ack_inbox("session_child", page["next_cursor"])
+    assert acked["consumer"] == "quantum-l9"
+    readers = {r["consumer_ref"] for a, r in state.calls if a in {"state.events", "state.ack"}}
+    assert readers == {"quantum-l9"}
