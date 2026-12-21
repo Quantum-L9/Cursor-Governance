@@ -20,13 +20,12 @@
 # deploys to C2 (Founder ruling 2026-12-18, relayed by the CTO; l9-deploy ADR
 # 0013). Lane: docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md.
 #
-# INCOMPLETE BY DESIGN: `targets` is absent, so l9-deploy refuses any request
-# against this profile (its schema requires `targets`). The Founder ruled public
-# ingress with fail-closed auth (2026-12-20). The block lands once these exist,
-# none of which this repository can read:
-#   - C2's SSH host key (Host Ops Read, l9-deploy HOST-OPS-C2KEY);
-#   - the public hostname and its DNS record for Caddy.
-# The exact block is in docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md.
+# targets.production (2026-12-21): C2 over l9-management, public ingress with
+# fail-closed auth (Founder ruling 2026-12-20). The host key was read by l9-deploy
+# Host Ops Read run 50788032357 (probe c2-host-key, ssh-keyscan of C2's private
+# address). Before the first deploy, the DNS record for the hostname must point at
+# C2's public IPv4 and the runtime Infisical project must exist
+# (docs/runbooks/command-center-c2-golive.md).
 # .github/workflows/l9-release.yml also holds every release until the Founder
 # sets the repository variable L9_CG_C2_TARGET_CONFIRMED to `true`.
 #
@@ -134,3 +133,18 @@ secrets:
 # Production only, released by a human approval in l9-deploy (CTO ANSWER,
 # CG-RELEASE-C2 Q3): no staging target and no automated qualification for 3.2.0.
 autonomy: human
+targets:
+  production:
+    server:
+      # C2's private address on l9-management (l9-deploy C2-PROVISION); the runner
+      # reaches it over that network.
+      address: 10.90.20.10
+      # l9-deploy ADR 0013: the deployment login on C2.
+      ssh: {user: l9deploy, port: 22}
+      host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC1P2wkkpRvjFt/96wUZpYADc7B+lTMAC9zeMJaeidwv
+    host: {docker: verify, backup_tools: none}
+    ingress:
+      mode: caddy
+      hostnames: [governance.quantumaipartners.com]
+    allowed_source_refs: [refs/tags/v*]
+    secrets_environment: prod

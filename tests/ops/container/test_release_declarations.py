@@ -103,3 +103,19 @@ def test_the_image_takes_its_authority_revision_from_the_tree_lock() -> None:
     assert "generated/governance/operating_plane_v2/bundle.lock.json" in dockerfile
     assert "ARG AUTHORITY_REVISION" not in dockerfile
     assert "--depth" not in dockerfile  # the verifiers refuse a shallow checkout
+
+
+def test_production_targets_c2_privately_with_a_pinned_host_key_and_public_caddy() -> None:
+    target = _profile()["targets"]["production"]
+    server = target["server"]
+    # C2 on l9-management (l9-deploy C2-PROVISION) as l9-deploy ADR 0013's login.
+    assert server["address"] == "10.90.20.10"
+    assert server["ssh"] == {"user": "l9deploy", "port": 22}
+    # Pinned from Host Ops Read run 50788032357; one ed25519 key, never a fingerprint.
+    assert re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,3}", server["host_key"])
+    assert target["host"] == {"docker": "verify", "backup_tools": "none"}
+    assert target["ingress"] == {
+        "mode": "caddy",
+        "hostnames": ["governance.quantumaipartners.com"],
+    }
+    assert target["secrets_environment"] == "prod"
