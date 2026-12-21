@@ -34,6 +34,13 @@ dependencies = [
     # installs the psycopg2-binary that its PostgresRecordStore imports. Same
     # pin, same audited wheel; no second memory package (Contract B, MEMORY-B1).
     "l9-graphite-memory[postgres]==3.4.10",
+    # The CTO State backend's transport (ops/config/state-binding.json). The Gate SDK is
+    # the published PyPI wheel the binding pins by digest. rfc8785 is the one runtime
+    # dependency of the private l9-state client not already locked here; the client
+    # itself is a private Release asset installed after sync, without dependencies, by
+    # ops/scripts/install_state_client.py (STATE-ACTIVATION-01).
+    "constellation-node-sdk==1.3.4",
+    "rfc8785==0.1.4",
 ]
 
 [project.optional-dependencies]
