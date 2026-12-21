@@ -1178,3 +1178,19 @@ def test_inbox_read_and_ack_default_to_the_callers_authenticated_principal(
     assert acked["consumer"] == "quantum-l9"
     readers = {r["consumer_ref"] for a, r in state.calls if a in {"state.events", "state.ack"}}
     assert readers == {"quantum-l9"}
+
+
+def test_governed_claude_code_settings_turn_the_state_backend_on_and_cursor_stays_off() -> None:
+    # STATE-ACTIVATION-01: Claude Code only. The code default stays off; the governed
+    # Claude settings env (template and its committed projection) turns it on.
+    for rel in (
+        "environment/agents/adapters/claude-code/settings.template.json",
+        ".claude/settings.json",
+    ):
+        env = json.loads((REPO_ROOT / rel).read_text(encoding="utf-8"))["env"]
+        assert env.get(backend.SWITCH_ENV) == "1", rel
+    assert backend.switch_on({}) is False
+    cursor = REPO_ROOT / "environment" / "agents" / "adapters" / "cursor"
+    for path in cursor.rglob("*"):
+        if path.is_file() and path.suffix in {".json", ".yaml", ".yml", ".sh", ".env"}:
+            assert backend.SWITCH_ENV not in path.read_text(encoding="utf-8", errors="ignore"), path

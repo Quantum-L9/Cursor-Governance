@@ -15,6 +15,12 @@ authority:
     below must be admitted in State's catalog for this consumer. Until then the switch
     stays off. With the switch on and State unusable the backend is unavailable and every
     consequential command stops and reports (see backend_authority).
+    STATE-ACTIVATION-01 (Founder, 2026-12-21): the row is met. State v0.1.0 is deployed
+    with these schemas and the retention policy in its catalog, Claude Code is admitted
+    by Gate as consumer claude-code-state-v1 (the nine actions of _CLIENT_ACTIONS), and
+    the governed Claude Code settings env sets the switch to 1. The code default stays
+    off, so every other surface, Cursor included, keeps the local backend until it is
+    provisioned and qualified.
 transport:
   client: l9_state.client.StateClient
   route: Gate (constellation_node_sdk GateClient) with TransportPacket payloads only

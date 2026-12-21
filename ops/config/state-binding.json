@@ -6,9 +6,11 @@
     "visibility": "private",
     "package": "l9-state",
     "expected_package_version": "0.1.0",
-    "ref": "6e95a0a3f323875229984a611309b572a5b6c111",
-    "ref_note": "l9-state main at 2026-12-12 (#57, STN-L11): depends on constellation-node-sdk==1.3.4 from PyPI, the distribution bound below. l9-state carries no release tag and no .l9/release.json yet, so its wheel is built from this commit inside the proof job and the installed distribution is checked against that build's digest. When Core's release engine publishes v<version>, ref becomes that tag's commit and wheel_sha256 (the Release's SHA256SUMS entry) is added here; the proof then requires that digest instead.",
+    "ref": "90dfe8d9c0103acb89e7ce66c373be65be7ce136",
+    "ref_note": "l9-state v0.1.0, released by Core's release engine at this commit on 2026-12-21 (Founder decision, STATE-ACTIVATION-01, recorded on l9-state#31). Its code is that of v0.1.0-rc.4 (1fa6e350), the commit deployed to C2 and qualified through Gate; the release commits add only .l9/release.json (#31) and the CHANGELOG date (#121). The release is a private GitHub Release (the engine publishes to no registry). wheel_sha256 is the Release's SHA256SUMS entry for the wheel; the proof job and ops/scripts/install_state_client.py both download that asset and refuse any other digest. Release qualification residuals accepted by the operator: G5 STATE-BUDGET-002 unqualified, G8 profiles held (#55).",
     "build_recipe": "uv build --wheel (Core tools/l9_release/build.py python-uv adapter)",
+    "wheel_sha256": "a6b320272a5bac68c409c7c8ae6cf2505a3a5911e8675bee9fbf27f84e67021f",
+    "release": {"tag": "v0.1.0", "asset": "l9_state-0.1.0-py3-none-any.whl"},
     "imports": ["l9_state.client:StateClient"]
   },
   "gate_sdk": {
