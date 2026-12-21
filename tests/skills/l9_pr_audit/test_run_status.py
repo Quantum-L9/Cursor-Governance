@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +20,14 @@ SCRIPTS = Path(__file__).resolve().parents[3] / "skills" / "l9-pr-audit" / "scri
 _SPEC = importlib.util.spec_from_file_location("_l9_pr_audit_run_status", SCRIPTS / "run_audit.py")
 assert _SPEC is not None and _SPEC.loader is not None
 run_audit = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(run_audit)
+# The pack self-test refuses bytecode in the skill tree: import without writing any.
+_previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+try:
+    _SPEC.loader.exec_module(run_audit)
+finally:
+    sys.dont_write_bytecode = _previous
+
+ENV = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
 
 THREADS = Path("runs") / "threads"
 
@@ -39,6 +47,12 @@ def receipt(*states: str) -> dict:
             for i, s in enumerate(states, start=1)
         ],
     }
+
+
+@pytest.fixture(autouse=True)
+def _no_bytecode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """run_status imports finding_threads; keep its bytecode out of the skill tree."""
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
 
 
 @pytest.fixture
@@ -106,6 +120,7 @@ def cli(run: Path, *extra: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        env=ENV,
     )
 
 
