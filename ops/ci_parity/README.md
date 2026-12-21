@@ -32,6 +32,7 @@ context. It never blocks. Cursor never invokes any of it.
 | `fixtures.py` | Declared expect-fail fixtures: named rules must fire on fixture paths and do not block |
 | `expect_fail_fixtures.json` | Consumer-repository data for `fixtures.py`: fixture roots and per-file rule ids |
 | `run.py` | `--file PATH...`: the fast lanes on edited files |
+| `lsp_plugin.py` | `ensure [--check]`: the native L9 LSP plugin on local Claude terminals (below) |
 | `sonar_status.py` | Read-only SonarCloud PR quality gate + issues (never a scanner run) |
 | `lanes/yamllint.yaml` | yamllint config for the lane |
 
@@ -45,7 +46,7 @@ wave (`ops/scripts/run_pr_security.sh`) resolves its pinned Semgrep through
 
 | Moment | Trigger | What | Blocks |
 |---|---|---|---|
-| Edit | PostToolUse Edit/Write/MultiEdit/NotebookEdit (`ci_parity_posttool.py`) | fast lanes: ruff, shellcheck, actionlint, zizmor, yamllint, biome, on the edited file in the workspace; on hosted sessions only, `l9-debt-lsp` (below) | no — findings on the edited lines go back to the agent |
+| Edit | PostToolUse Edit/Write/MultiEdit/NotebookEdit (`ci_parity_posttool.py`) | fast lanes: ruff, shellcheck, actionlint, zizmor, yamllint, biome, on the edited file in the workspace; `l9-debt-lsp` where the native plugin is not active (below) | no — findings on the edited lines go back to the agent |
 | After push | PostToolUse Bash on `git push` | SonarCloud PR read (`sonar_status.py --auto`) | no |
 | Publish | `make pr` | no CI-parity job (security wave only, see above) | — |
 | CI / nightly | GitHub | Biome, security scan (Analyze (central Core)); Semgrep, CodeQL (nightly sink) | CI |
@@ -58,7 +59,7 @@ edited file, because Core's `biome ci` fails on any finding in a changed file
 runs only when the repository root has `biome.json` or `biome.jsonc`. `block`
 only labels a finding; nothing at edit time blocks.
 
-## The `l9-debt-lsp` lane (hosted LSP prevention)
+## The `l9-debt-lsp` lane (LSP prevention where native delivery is unavailable)
 
 Hosted Claude Code does not start plugin language servers, so the L9 CI Debt
 language server reaches a hosted agent through this lane
@@ -69,9 +70,29 @@ installed trusted pack) and relays the server's own diagnostics. This package
 does not evaluate anything; it maps the relayed diagnostics to the finding
 shape (`findings.parse_l9_debt_lsp`).
 
-- **Exclusive with native delivery.** `requires_env: {CLAUDE_CODE_REMOTE: "true"}`
-  keeps it off local terminals (native plugin) and Cursor (its extension), so
-  the same document is never evaluated twice.
+- **Exclusive with native delivery.** On a local Claude terminal,
+  `lsp_plugin.py` (below) installs the same server as a native plugin and
+  records it; `skip_when_native: l9-debt-lsp` then keeps this lane silent, so
+  the same document is never evaluated twice. Cursor never runs this observer
+  (it uses the extension).
+- **Fallback where native cannot run.** Hosted sessions start no plugin
+  servers, and Claude Code gives each file extension to one server, so where
+  another enabled plugin (a type checker such as `pyright-lsp`) already owns
+  `.py`, the native plugin is not installed and this lane delivers instead.
+
+## Native plugin on local terminals (`lsp_plugin.py`)
+
+`lsp_plugin.py ensure` (run by `claude_projection.py`'s plugins domain and by
+`setup_claude_code_plugins.sh`) reconciles `plugins.desired.json` `local_lsp`:
+it installs the pinned `l9-debt-lsp-check` runtime and Semgrep with
+`install.py`, renders a local directory marketplace (`l9-local`, under
+`~/.l9/claude/local-marketplace`, or `L9_LOCAL_PLUGIN_ROOT`) whose `.lsp.json`
+names the installed `l9-debt-lsp` server by absolute path for `.py`/`.pyi`,
+installs it at user scope, and writes `~/.l9/claude/native-lsp.json`
+(`L9_NATIVE_LSP_MARKER`). It is idempotent, skips hosted surfaces
+(`CLAUDE_CODE_REMOTE` / `SKIP_PLUGIN_MARKETPLACE`), and uninstalls its own
+plugin rather than displace another server that claims the same extension.
+`ensure --check` reports drift without changing anything.
 - **Never silent when incomplete.** A timeout, an unsupported file, an
   unavailable server, or the server's own `l9.analysis.incomplete` (for
   example "only the packaged SDK profile was evaluated" when no pack is
