@@ -265,6 +265,21 @@ SESSION_HYDRATE_TOKEN_BUDGET = 2000
 #: Hard cap on injected characters, whatever the receipt carries.
 SESSION_HYDRATE_MAX_CHARS = 12000
 SESSION_HYDRATE_TASK = "session start: resume prior work, decisions and open items"
+#: Health statuses under which canonical memory answers reads. A degraded
+#: projection is not a fault (``control_plane_client._NO_FAULT_STATUSES``), so the
+#: resume still runs and the user is told it is partial, not that memory is down.
+_HEALTH_SERVES_READS = frozenset({"OK", "PARTIAL_PROJECTION_DEGRADED"})
+_NOT_REPORTED = object()
+#: Classes that carry legacy operational continuation (pickup_context and
+#: session_continuation are episodic; session-end summaries are meta).
+_LEGACY_CONTINUATION_CLASSES = frozenset({"episodic", "meta"})
+_HISTORICAL_LABEL = " — historical; State holds current work, not current instructions"
+
+
+def _state_backend_on() -> bool:
+    """The CTO State backend switch (State enabled for Claude Code only)."""
+    value = os.environ.get("L9_CTO_STATE_BACKEND") or ""
+    return value.strip().lower() in {"1", "on", "true", "yes"}
 
 
 def _hydrate_enabled() -> bool:
@@ -370,13 +385,35 @@ def _session_resume(
         "Advisory memory, not repository truth: verify against the code before acting.",
     ]
     used = 0
+    state_on = _state_backend_on()
     for section in sections:
-        block = f"[{section.memory_class}]\n{str(section.content).strip()}"
+        label = str(section.memory_class)
+        if state_on and label in _LEGACY_CONTINUATION_CLASSES:
+            # State–Memory Integration M4 (CTO ANSWER CC-22, Q5a): with State on,
+            # State says what work is current. Pickups and session continuations
+            # stay visible as evidence, labelled so they are never read as the
+            # current task or next action.
+            label += _HISTORICAL_LABEL
+        block = f"[{label}]\n{str(section.content).strip()}"
         if used + len(block) > SESSION_HYDRATE_MAX_CHARS:
             lines.append("[truncated: injection cap reached]")
             break
         lines.append(block)
         used += len(block)
+    # Served is not the same as complete (L9-UNKNOWN-001): say when memory matched
+    # records it did not serve, or did not report whether it left any out. A
+    # receipt type without the field (an older client) says nothing either way.
+    dropped = getattr(receipt, "dropped_record_ids", _NOT_REPORTED)
+    if dropped is None:
+        lines.append(
+            "[coverage unknown: the hydrate receipt did not report records left out; "
+            "hydrate the task on demand before relying on absence]"
+        )
+    elif dropped is not _NOT_REPORTED and dropped:
+        lines.append(
+            f"[partial: {len(dropped)} matching record(s) not served within the "
+            f"{SESSION_HYDRATE_TOKEN_BUDGET}-token budget; hydrate the task on demand]"
+        )
     return "hydrated", lines
 
 
@@ -560,13 +597,15 @@ def main() -> int:
     try:
         group_ids = _local_namespaces(roots)
         health = _memory_health(session_id)
-        degraded = health["status"] != "OK" or not group_ids
+        serves_reads = health["status"] in _HEALTH_SERVES_READS
+        partial = serves_reads and health["status"] != "OK"
+        degraded = not serves_reads or not group_ids
         # One carrier resolution per SessionStart: the resume skip and the
         # carrier lines below both read it, so the two can never disagree.
         hook_carrier = _resolve_hook_carrier()
         resume_status, resume_lines = (
             _session_resume(session_id, workspace, group_ids, carrier=hook_carrier)
-            if health["status"] == "OK"
+            if serves_reads
             else ("skipped", [])
         )
         # Requested = the in-scope repositories' own namespaces (explicit
@@ -641,11 +680,19 @@ def main() -> int:
                 + (
                     f"memory health {health['status']}"
                     + (f" ({health['detail']})" if health.get("detail") else "")
-                    if health["status"] != "OK"
+                    if not serves_reads
                     else f"namespace unresolved for {', '.join(r.name for r in roots) or workspace}"
                 )
                 + ". Repository work is unaffected; memory reads and writes may fail. "
                 "Repair: make memory-readiness."
+            )
+        elif partial:
+            # Not an outage: canonical memory answered and the resume ran.
+            loud = _loud_status(
+                f"PARTIAL at session start: memory health {health['status']}"
+                + (f" ({health['detail']})" if health.get("detail") else "")
+                + ". Canonical memory answered and the resume was read; graph or "
+                "projection results may be incomplete."
             )
         if gaps:
             loud = (loud + " " if loud else "") + _loud_status(

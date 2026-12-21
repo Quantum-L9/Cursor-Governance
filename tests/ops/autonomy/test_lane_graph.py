@@ -128,6 +128,8 @@ def test_before_creates_reverse_dependency() -> None:
         pool=pool,
         observations={f"{GH}#28": _obs(28, "merged")},
         repo=GH,
+        # C5: a merged lane is done only once qualified.
+        qualifications={"G28": {"qualified": True}},
     )
     assert "G28" in ready["done"]
     assert "G26" in ready["ready"]
@@ -175,11 +177,15 @@ def test_graph_reports_owner_state_ready_and_blocked() -> None:
         pool=pool,
         observations={f"{GH}#1": _obs(1, "merged"), f"{GH}#2": _obs(2, "open")},
         repo=GH,
+        # C5: a merged lane is done only once qualified.
+        qualifications={"A1": {"qualified": True}},
     )
     assert graph["schema"] == lane_graph.GRAPH_SCHEMA
     assert graph["grants_permission"] is False
     by_id = {lane["id"]: lane for lane in graph["lanes"]}
-    assert by_id["A1"]["state"] == "merged"
+    assert by_id["A1"]["state"] == "qualified"
+    assert by_id["A1"]["stage"] == "qualified"
+    assert by_id["B1"]["stage"] == "implemented"
     assert by_id["A1"]["owner"] == {"agent": "a", "session": "session_a"}
     assert by_id["B1"]["state"] == "working"
     assert by_id["C1"]["state"] == "unassigned"
@@ -307,7 +313,18 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return workspace
 
 
-def test_tick_with_a_lane_matrix_reports_the_graph_outside_the_delta(ws: Path) -> None:
+def _a1_qualified(monkeypatch: pytest.MonkeyPatch) -> None:
+    """C5: these tick tests are about the graph's reporting, so A1 (merged) is recorded as
+    qualified; test_cto_lane_qualification.py proves the ledger path itself."""
+    monkeypatch.setattr(
+        cto_campaign, "ledger_qualifications", lambda _ws: {"A1": {"qualified": True}}
+    )
+
+
+def test_tick_with_a_lane_matrix_reports_the_graph_outside_the_delta(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _a1_qualified(monkeypatch)
     matrix = ws.parent / "LANE_MATRIX.md"
     plain = cto_campaign.tick(ws)
     again = cto_campaign.tick(ws, lane_matrix=matrix)
@@ -323,7 +340,10 @@ def test_tick_with_a_lane_matrix_reports_the_graph_outside_the_delta(ws: Path) -
     assert "lane_graph" not in plain
 
 
-def test_tick_cli_prints_lane_lines_and_json(ws: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_tick_cli_prints_lane_lines_and_json(
+    ws: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _a1_qualified(monkeypatch)
     matrix = ws.parent / "LANE_MATRIX.md"
     base = ["--workspace", str(ws), "tick", "--lane-matrix", str(matrix)]
     assert cto_campaign.main(base) == 0

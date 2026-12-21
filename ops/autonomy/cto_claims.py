@@ -66,6 +66,7 @@ it may report a pair that shares no real file, never the reverse.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as _dt
 import fnmatch
 import hashlib
@@ -749,12 +750,34 @@ def register_state(
     pr: int | None = None,
     state: str | None = None,
     base: str | None = None,
+    overlap_authorized: Mapping[str, str] | None = None,
     now: Callable[[], str] = _now,
 ) -> dict[str, Any]:
-    """``register`` through State: claim the lane (fenced), then write its claim row."""
+    """``register`` through State: claim the lane (fenced), reserve its paths at repository
+    scope (C3), then write its claim row. A second holder racing for the lane is refused by
+    the claim before it touches any reservation; a reservation refused for overlap releases a
+    claim this call just took, so nothing is left half-registered."""
     if not paths:
         raise ClaimsError("register needs at least one path")
+    already_held = cto_state_backend.held_claim(workspace, campaign, lane) is not None
     scope, object_id, held = _hold_lane(store, workspace, campaign, lane)
+    try:
+        reserve_state(
+            store,
+            repo=repo,
+            campaign=campaign,
+            lane=lane,
+            session=session,
+            paths=paths,
+            authorized=overlap_authorized,
+            now=now,
+        )
+    except (ClaimsError, cto_state_backend.StateUnavailable):
+        if not already_held:
+            with contextlib.suppress(Exception):
+                store.release(scope, object_id, held)
+            cto_state_backend.forget_claim(workspace, campaign, lane)
+        raise
     found = store.read(scope, object_id)
     payload = json.loads(json.dumps((found or {}).get("payload") or {}))
     row = dict(payload.get("claim") or {"pr": None, "state": "planned"})
@@ -893,8 +916,175 @@ def release_state(
         cto_state_backend.forget_claim(workspace, campaign, name)
         if not freed.committed:
             raise _state_refusal("release", scope, object_id, freed)
+        unreserve_state(store, repo=repo, campaign=campaign, lane=name)
         released.append(name)
     return _envelope("release", repo, campaign=campaign, released=released)
+
+
+# --- C3 (CAMPAIGN-STATE-CONVERGENCE): repository-scope reservations and lane ownership ---------
+
+#: Attempts to admit one reservation when concurrent admissions keep moving the record.
+RESERVE_ATTEMPTS = 4
+
+
+def _reservation_conflicts(
+    current: Sequence[Mapping[str, Any]],
+    *,
+    campaign: str,
+    paths: Sequence[str],
+    authorized: Mapping[str, str],
+) -> list[str]:
+    found: list[str] = []
+    for other in current:
+        theirs = str(other.get("campaign") or "")
+        if theirs == campaign or theirs in authorized:
+            continue
+        hits = sorted(
+            {p for p in paths for q in other.get("paths") or [] if globs_overlap(p, str(q))}
+        )
+        if hits:
+            found.append(f"{theirs}/{other.get('lane')} ({', '.join(hits)})")
+    return found
+
+
+def reserve_state(
+    store: Any,
+    *,
+    repo: str,
+    campaign: str,
+    lane: str,
+    session: str,
+    paths: Sequence[str],
+    authorized: Mapping[str, str] | None = None,
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """Reserve ``paths`` in ``repo`` for one lane, admitted at repository scope (C3).
+
+    One State record per repository holds every campaign's live reservations. Admission reads
+    it, refuses any overlap (``globs_overlap``, the same conservative test ``check`` uses) with
+    another campaign that this reservation does not carry an authorisation for, and writes
+    fenced on that read, so two campaigns admitting overlapping scopes concurrently cannot
+    both succeed: the loser re-reads and is refused. Only admission is serialised; nothing
+    here authorises execution or a GitHub write.
+    """
+    allowed = {str(k): str(v) for k, v in (authorized or {}).items() if str(v).strip()}
+    wanted = sorted({_normalize_glob(p) for p in paths})
+    if not wanted:
+        raise ClaimsError("a reservation needs at least one path")
+    scope = cto_state_backend.repo_scope(repo)
+    for _attempt in range(RESERVE_ATTEMPTS):
+        found = store.read(scope, cto_state_backend.RESERVATIONS_OBJECT)
+        payload = json.loads(json.dumps((found or {}).get("payload") or {})) or {
+            "kind": "cto.reservations",
+            "grants_permission": False,
+            "repo": repo,
+            "reservations": [],
+        }
+        rows = [
+            r
+            for r in payload["reservations"]
+            if not (r.get("campaign") == campaign and r.get("lane") == lane)
+        ]
+        conflicts = _reservation_conflicts(
+            rows, campaign=campaign, paths=wanted, authorized=allowed
+        )
+        if conflicts:
+            raise ClaimsError(
+                f"RESERVATION_OVERLAP {repo}: lane {lane} of {campaign} overlaps "
+                + "; ".join(conflicts)
+                + " — needs that campaign's recorded authorisation (--overlap-authorized "
+                "<campaign>=<decision or operator words>)"
+            )
+        row: dict[str, Any] = {
+            "campaign": campaign,
+            "lane": lane,
+            "cto_session": canonical_session(session),
+            "paths": wanted,
+            "reserved_at": now(),
+        }
+        if allowed:
+            row["overlap_authorized"] = dict(sorted(allowed.items()))
+        payload["reservations"] = sorted(
+            [*rows, row], key=lambda r: (str(r["campaign"]), str(r["lane"]))
+        )
+        outcome = store.put(
+            scope,
+            cto_state_backend.RESERVATIONS_OBJECT,
+            "reservations",
+            payload,
+            label="claims-reserve",
+            current=found,
+            expect_absent=found is None,
+        )
+        if outcome.committed or outcome.status == "unchanged":
+            return {"repo": repo, "reservation": row, "state_ref": outcome.state_ref}
+        if outcome.status != "conflict":
+            raise _state_refusal("reserve", scope, cto_state_backend.RESERVATIONS_OBJECT, outcome)
+    raise ClaimsError(f"RESERVATION_CONTENDED {repo}: the record kept moving; retry")
+
+
+def unreserve_state(store: Any, *, repo: str, campaign: str, lane: str) -> bool:
+    """Drop one lane's reservation; True when one was removed."""
+    scope = cto_state_backend.repo_scope(repo)
+    for _attempt in range(RESERVE_ATTEMPTS):
+        found = store.read(scope, cto_state_backend.RESERVATIONS_OBJECT)
+        if found is None:
+            return False
+        payload = json.loads(json.dumps(found.get("payload") or {}))
+        rows = payload.get("reservations") or []
+        kept = [r for r in rows if not (r.get("campaign") == campaign and r.get("lane") == lane)]
+        if len(kept) == len(rows):
+            return False
+        payload["reservations"] = kept
+        outcome = store.put(
+            scope,
+            cto_state_backend.RESERVATIONS_OBJECT,
+            "reservations",
+            payload,
+            label="claims-unreserve",
+            current=found,
+        )
+        if outcome.committed or outcome.status == "unchanged":
+            return True
+        if outcome.status != "conflict":
+            raise _state_refusal("unreserve", scope, cto_state_backend.RESERVATIONS_OBJECT, outcome)
+    raise ClaimsError(f"RESERVATION_CONTENDED {repo}: the record kept moving; retry")
+
+
+def lane_ownership_verifier(
+    store: Any, workspace: Path
+) -> Callable[[Mapping[str, Any]], str | None]:
+    """The gateway's lane check (``CapabilityGateway(lane_ownership=...)``), over State.
+
+    A lease naming ``{"campaign", "lane"}`` executes only while this workspace still holds
+    that lane's State claim: the claim is renewed, which State grants only to the current
+    holder with the current fence. A claim held by another holder, a stale fence or an
+    expired claim is a refusal, and so is State being unreachable.
+    """
+
+    def verify(named: Mapping[str, Any]) -> str | None:
+        campaign, lane = str(named.get("campaign") or ""), str(named.get("lane") or "")
+        if not campaign or not lane:
+            return "lease lane_claim names no campaign and lane"
+        held = cto_state_backend.held_claim(workspace, campaign, lane)
+        if held is None:
+            return f"this workspace holds no State claim on lane {lane} of {campaign}"
+        scope = cto_state_backend.campaign_scope(campaign)
+        object_id = cto_state_backend.lane_object(lane)
+        try:
+            outcome = store.renew(scope, object_id, held, ttl_seconds=CLAIM_TTL_SECONDS)
+        except cto_state_backend.StateUnavailable as exc:
+            return f"STATE_REQUIRED: lane claim not verifiable ({exc})"
+        if not outcome.committed:
+            cto_state_backend.forget_claim(workspace, campaign, lane)
+            codes = ", ".join(outcome.reason_codes) or outcome.status
+            return f"lane {lane} of {campaign}: State claim no longer held ({codes})"
+        cto_state_backend.remember_claim(
+            workspace, campaign, lane, {**held, "expires_at": outcome.detail.get("expires_at")}
+        )
+        return None
+
+    return verify
 
 
 def _covers(cover: str, path: str) -> bool:
@@ -1906,6 +2096,14 @@ def _parser() -> argparse.ArgumentParser:
     reg.add_argument("--pr", type=int)
     reg.add_argument("--state", choices=STATES)
     reg.add_argument("--base")
+    reg.add_argument(
+        "--overlap-authorized",
+        action="append",
+        default=[],
+        metavar="CAMPAIGN=AUTHORISATION",
+        help="State backend (C3): the recorded authorisation (decision id or operator words) "
+        "that lets this lane's reservation overlap CAMPAIGN's",
+    )
 
     rel = sub.add_parser("release", help="mark a lane or the whole campaign released")
     rel.add_argument("--repo", required=True)
@@ -2249,6 +2447,7 @@ def _state_command(args: argparse.Namespace, store: Any) -> dict[str, Any]:
             pr=args.pr,
             state=args.state,
             base=args.base,
+            overlap_authorized=_overlap_args(getattr(args, "overlap_authorized", None) or []),
         )
     if args.command == "renew":
         return renew_state(store, workspace, repo=args.repo, campaign=args.campaign, lane=args.lane)
@@ -2262,6 +2461,17 @@ def _state_command(args: argparse.Namespace, store: Any) -> dict[str, Any]:
         superseded_by=args.superseded_by,
         reason=args.reason,
     )
+
+
+def _overlap_args(values: Sequence[str]) -> dict[str, str]:
+    """``CAMPAIGN=AUTHORISATION`` pairs; an empty authorisation is refused."""
+    out: dict[str, str] = {}
+    for value in values:
+        campaign, sep, why = value.partition("=")
+        if not sep or not campaign.strip() or not why.strip():
+            raise ClaimsError(f"--overlap-authorized needs CAMPAIGN=AUTHORISATION, got {value!r}")
+        out[campaign.strip()] = why.strip()
+    return out
 
 
 def _stood_down_args(values: Sequence[str], lane: str | None) -> dict[str, str]:
