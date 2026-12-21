@@ -2198,6 +2198,24 @@ def set_auditors(workspace: Path, sessions: Sequence[str]) -> list[str]:
     return unique
 
 
+def _auditor_hold_record() -> dict[str, Any] | None:
+    """CC-14: while the operator's AUDITOR HOLD stands (``ops/config/auditor-hold.json``,
+    ``session_role.auditor_hold_active``), no auditor runs anywhere, so the tick's audit relay
+    is inert exactly as for a campaign that records ``auditor none``: the master audits, and
+    AWAITING_AUDIT, RELAY-DUE and CHECK-IN NOT STOPPABLE do not page a missing auditor. The
+    unaudited heads stay in ``pending_audit``. An undeterminable hold is not a hold."""
+    import session_role  # noqa: PLC0415
+
+    held = getattr(session_role, "auditor_hold_active", None)
+    try:
+        active = bool(held()) if callable(held) else False
+    except Exception:  # noqa: BLE001 - undeterminable: the relay keeps paging
+        active = False
+    if not active:
+        return None
+    return {"audited_by": "master", "reason": "AUDITOR HOLD (ops/config/auditor-hold.json)"}
+
+
 def set_no_auditor(workspace: Path, *, reason: str) -> dict[str, Any]:
     """Record that no campaign auditor runs: the master audits (CTO-CAMPAIGN-LEDGER).
 
@@ -3013,7 +3031,7 @@ def tick(
     # CTO-CAMPAIGN-LEDGER: a campaign that records no auditor (the master audits) has no one
     # for AWAITING_AUDIT or RELAY-DUE to page. Those lines are suppressed and one line says
     # why; the unaudited heads stay in ``pending_audit`` and ``stoppable`` is unchanged.
-    no_auditor = no_auditor_record(workspace)
+    no_auditor = no_auditor_record(workspace) or _auditor_hold_record()
     if no_auditor is not None:
         if awaiting_lines or relay_lines:
             liveness.append(
@@ -5891,6 +5909,10 @@ def capacity_lines(
     return lines
 
 
+#: Host session states that positively show a session ended (CC-14).
+_HOST_ENDED = frozenset({"archived", "failed", "terminated", "deleted"})
+
+
 def sweep_lines(
     workspace: Path,
     *,
@@ -6063,8 +6085,19 @@ def sweep_lines(
             ):
                 lines.append(f"LEDGER-STALE {item['id']}")
             owner = str(item.get("owner") or "")
-            if owner and owner not in {"master", ""} and owner not in by_id:
-                lines.append(f"LEDGER-OWNER-GONE {item['id']} {owner}")
+            if owner and owner not in {"master", "", "new"}:
+                # CC-14: a live cloud child is routinely absent from the local session dump,
+                # so absence is not evidence it ended. Gone only when the dump shows it ended;
+                # absent is unverified and names the host check that settles it.
+                row = by_id.get(owner)
+                host = str((row or {}).get("status") or (row or {}).get("state") or "").lower()
+                if row is not None and host in _HOST_ENDED:
+                    lines.append(f"LEDGER-OWNER-GONE {item['id']} {owner} ({host})")
+                elif row is None:
+                    lines.append(
+                        f"LEDGER-OWNER-UNVERIFIED {item['id']} {owner}: not in the session "
+                        f"dump; confirm with get_session {owner}"
+                    )
         assigned = {str(s.get("id")) for s in sends if s.get("kind") == "ASSIGN"}
         ledger_sends = {
             str(d.get("send")) for item in ledger_doc["items"] for d in item.get("dispatches") or []

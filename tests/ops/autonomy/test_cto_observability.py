@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib.util
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -152,3 +153,71 @@ def test_a_governance_clone_behind_its_origin_main_is_named(tmp_path: Path) -> N
     assert line.startswith(f"GOVERNANCE_CLONE_BEHIND {clone} is 1 commit(s) behind")
     # Unknown (no origin/main) is silent, never reported as current or behind.
     assert cto_campaign.governance_clone_lines(tmp_path / "missing") == []
+
+
+# ---------------------------------------------------------------- CC-14
+
+_ledger_fx = _load("test_cto_campaign_ledger.py", "_c6_ledger_fixtures")
+
+
+def _owner_lines(ws: Path, monkeypatch: pytest.MonkeyPatch, tree: dict[str, Any]) -> list[str]:
+    import cto_mode
+
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session_cto")
+    cto_mode.request(ws, session_id="session_cto")
+    _fx._init(ws)
+    cto_campaign.ledger_add(ws, kind="request", request="lane", source_quote="go")
+    cto_campaign.ledger_dispatch(
+        ws, item_id="L-1", to="session_child", send_id="M-1", kind="ASSIGN"
+    )
+    result = cto_campaign.tick(ws, tree=tree)
+    return [line for line in result["sweep_lines"] if line.startswith("LEDGER-OWNER")]
+
+
+def test_an_owner_absent_from_the_dump_is_unverified_not_gone(
+    ws: Path, gh: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CC-14: a live cloud child missing from the local session dump is not gone."""
+    tree = {"data": [{"id": "session_cto", "parent_session_id": "", "status": "idle"}]}
+    assert _owner_lines(ws, monkeypatch, tree) == [
+        "LEDGER-OWNER-UNVERIFIED L-1 session_child: not in the session dump; "
+        "confirm with get_session session_child"
+    ]
+
+
+def test_an_owner_the_dump_shows_ended_is_gone(
+    ws: Path, gh: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tree = {
+        "data": [
+            {"id": "session_cto", "parent_session_id": "", "status": "idle"},
+            {"id": "session_child", "parent_session_id": "session_cto", "status": "archived"},
+        ]
+    }
+    assert _owner_lines(ws, monkeypatch, tree) == ["LEDGER-OWNER-GONE L-1 session_child (archived)"]
+
+
+def test_the_audit_relay_is_inert_while_the_auditor_hold_stands(
+    tmp_path: Path, gh: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CC-14 / FO-8: the hold suppresses AWAITING_AUDIT and RELAY-DUE like `auditor none`;
+    the heads stay unaudited (the master audits) and nothing pages a missing auditor."""
+    import session_role
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    fx = _ledger_fx
+    fx._campaign_with(ws, gh)
+    idle = {"data": [{"id": fx.AUDITOR, "status": "idle", "status_bucket": "completed"}]}
+    fx._tick(ws, at=fx.T0, children=idle)
+    before = fx._tick(ws, at=fx.T0 + timedelta(hours=1), children=idle)
+    assert before["awaiting_audit"] and before["relay_due"]  # reproduction
+    monkeypatch.setattr(session_role, "auditor_hold_active", lambda: True, raising=False)
+    after = fx._tick(ws, at=fx.T0 + timedelta(hours=2), children=idle)
+    assert after["awaiting_audit"] == [] and after["relay_due"] == []
+    assert after["audit_by"] == "master"
+    assert any("AUDITOR HOLD" in line for line in after["liveness"])
+    assert after["pending_audit"]  # still unaudited: the master audits them
+    monkeypatch.setattr(session_role, "auditor_hold_active", lambda: False, raising=False)
+    again = fx._tick(ws, at=fx.T0 + timedelta(hours=3), children=idle)
+    assert again["awaiting_audit"]  # hold lifted: the relay pages again
