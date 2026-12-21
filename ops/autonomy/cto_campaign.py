@@ -2979,11 +2979,29 @@ def tick(
     # in que needlessly EVER"): every check-in computes the READY set of the /lcto-pec
     # lane queue; running < cap with ready > 0 is IDLE_CAPACITY. Level-triggered,
     # outside the delta digest; an unreadable queue or count is named, never skipped.
+    # C4 (ADR-0063): the lane graph is the one readiness authority for CTO lanes. Built
+    # once here so the PEC fill below takes its dependency status from the same answer the
+    # report and the dispatch gate use, never from the queue's own `done` flags.
+    graph: dict[str, Any] | None = None
+    if lanes is not None:
+        graph = lane_graph.build(
+            lanes,
+            pool=campaign["pool"],
+            observations=observations,
+            repo=campaign["repos"][0] if len(campaign["repos"]) == 1 else None,
+            qualifications=ledger_qualifications(workspace),
+        )
     pec_result: dict[str, Any] | None = None
     if pec_queue is not None:
         try:
             pec_result = pec_fill.observe(
-                pec_queue, counter=pec_counter, cap=pec_cap, open_prs=pec_open_prs
+                pec_queue,
+                counter=pec_counter,
+                cap=pec_cap,
+                open_prs=pec_open_prs,
+                dependency_states=(
+                    lane_graph.dependency_states(graph) if graph is not None else None
+                ),
             )
         except pec_fill.PecFillError as exc:
             liveness.append(f"PEC_QUEUE UNKNOWN {pec_queue}: {exc}")
@@ -3175,16 +3193,8 @@ def tick(
     if all_open:
         # Reported every time it is asked for; it is not part of the delta digest.
         result["foreign"] = foreign_open_prs(campaign, targets)
-    if lanes is not None:
+    if graph is not None:
         # Reported in full every time it is asked for; never part of the delta digest.
-        single = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
-        graph = lane_graph.build(
-            lanes,
-            pool=campaign["pool"],
-            observations=observations,
-            repo=single,
-            qualifications=ledger_qualifications(workspace),
-        )
         result["lane_graph"] = graph
         result["lane_lines"] = lane_graph.render_lines(graph)
     return result
@@ -5472,6 +5482,10 @@ def ledger_qualifications(workspace: Path) -> dict[str, dict[str, Any]]:
         document = load_ledger(workspace)
     except LedgerError:
         return {}
+    return _qualifications_from(document)
+
+
+def _qualifications_from(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for item in document.get("items") or []:
         record = item.get("qualification") if isinstance(item, dict) else None
@@ -5487,6 +5501,101 @@ def ledger_qualifications(workspace: Path) -> dict[str, dict[str, Any]]:
             "item": item.get("id"),
         }
     return out
+
+
+def ledger_bind_lane(
+    workspace: Path,
+    *,
+    item_id: str,
+    lane: str,
+    lane_matrix: Path,
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """C4 (ADR-0063): bind a ledger item to a lane of a lane matrix.
+
+    From then on every dispatch of the item (ASSIGN or launch) is admitted only when
+    ``lane_graph.admission`` says that lane is ready: directed work gets the same admission
+    the autonomous /lcto-pec fill gets. The lane must exist in the matrix when bound.
+    """
+    sid = require_ledger_caller(workspace, session_id)
+    name = lane.strip()
+    if not name:
+        raise LedgerError("LEDGER_BIND_LANE_NEEDS_LANE")
+    matrix = lane_matrix.resolve()
+    try:
+        lanes = _read_lane_matrix(matrix)
+    except lane_graph.LaneGraphError as exc:
+        raise LedgerError(f"LEDGER_BIND_LANE_MATRIX_UNREADABLE {exc}") from exc
+    if name not in {str(entry.get("id")) for entry in lanes}:
+        raise LedgerError(f"LEDGER_BIND_LANE_UNKNOWN {name} is not a lane of {matrix}")
+    updated: dict[str, Any] = {}
+
+    def mutate(document: dict[str, Any]) -> str:
+        item = _find_item(document, item_id)
+        bound = item.get("lane")
+        if isinstance(bound, dict) and bound.get("id") and bound["id"] != name:
+            raise LedgerError(f"LEDGER_BIND_LANE_MISMATCH {bound['id']}")
+        item["lane"] = {"id": name, "matrix": str(matrix)}
+        _append_history(item, "bind-lane", lane=name)
+        updated.update(item)
+        return item_id
+
+    _mutate_ledger(workspace, sid, mutate)
+    return updated
+
+
+def snapshot_lane_graph(
+    workspace: Path,
+    campaign: Mapping[str, Any],
+    lanes: Sequence[Mapping[str, Any]],
+    qualifications: Mapping[str, Mapping[str, Any]],
+) -> dict[str, Any]:
+    """The lane graph from the last tick's recorded observations (no GitHub call)."""
+    repos = campaign.get("repos") or []
+    return lane_graph.build(
+        lanes,
+        pool=campaign.get("pool") or [],
+        observations=load_snapshot(workspace, (campaign.get("checkin") or {}).get("last_digest")),
+        repo=repos[0] if len(repos) == 1 else None,
+        qualifications=qualifications,
+    )
+
+
+def _lane_admission_denial(
+    workspace: Path, document: Mapping[str, Any], item_id: str
+) -> str | None:
+    """C4: refuse a dispatch of a lane-bound item unless the lane graph admits its lane.
+
+    Judged from the matrix the item is bound to, the campaign pool, the last tick's recorded
+    observations and the ledger's own qualifications: no GitHub call, so it fits the gate's
+    budget. Fail closed: an unreadable matrix or campaign refuses; observations the last tick
+    did not record leave a dependency unproven, which blocks (never admits). An item bound to
+    no lane is unaffected.
+    """
+    try:
+        item = _find_item(dict(document), item_id)
+    except LedgerError:
+        return None
+    bound = item.get("lane")
+    if not isinstance(bound, dict) or not bound.get("id"):
+        return None
+    lane = str(bound["id"])
+    try:
+        lanes = _read_lane_matrix(Path(str(bound.get("matrix") or "")))
+        campaign = load_campaign(workspace)
+    except (lane_graph.LaneGraphError, CampaignError, OSError) as exc:
+        return (
+            f"denied: {item_id} is bound to lane {lane} and its readiness cannot be judged "
+            f"({exc}); no dispatch is admitted on an unknown lane graph"
+        )
+    graph = snapshot_lane_graph(workspace, campaign, lanes, _qualifications_from(document))
+    admitted, reason = lane_graph.admission(graph, lane)
+    if admitted:
+        return None
+    return (
+        f"denied: {item_id} is bound to lane {lane}, which the lane graph does not admit: "
+        f"{reason}; directed work gets the same admission as the /lcto-pec fill (C4)"
+    )
 
 
 def ledger_reconcile(
@@ -6335,7 +6444,7 @@ def ledger_gate_denial(
     denial, _dispatch = _dispatch_denial(
         document, item_id=item_id, send_id=send_id, kind=kind, recipient=recipient, caller=caller
     )
-    return denial
+    return denial or _lane_admission_denial(workspace, document, item_id)
 
 
 def ledger_record_attempt(
@@ -6729,6 +6838,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_lq.add_argument("--operational", default=None, help="evidence that it runs in operation")
     p_lq.add_argument("--session-id", default=None)
     p_lq.add_argument("--json", action="store_true")
+    p_lbl = ledger_sub.add_parser(
+        "bind-lane",
+        help="C4: bind an item to a lane; its dispatches are admitted only when the lane is ready",
+    )
+    p_lbl.add_argument("--id", required=True, dest="item_id")
+    p_lbl.add_argument("--lane", required=True)
+    p_lbl.add_argument("--lane-matrix", required=True, type=Path, dest="lane_matrix")
+    p_lbl.add_argument("--session-id", default=None)
+    p_lbl.add_argument("--json", action="store_true")
     p_lrd = ledger_sub.add_parser(
         "reconcile-dispatch",
         help="C2: settle an attempted dispatch the host never confirmed, from host evidence",
@@ -6752,6 +6870,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--status", default=None, help="that container's receipt status (with --exited)"
     )
     p_fill.add_argument("--dry-run", action="store_true", help="compute READY; launch nothing")
+    p_fill.add_argument(
+        "--lane-matrix",
+        type=Path,
+        default=None,
+        dest="lane_matrix",
+        help="C4: take dependency status from this campaign's lane graph (ADR-0063)",
+    )
     p_fill.add_argument("--json", action="store_true")
 
     p_auditor = sub.add_parser("auditor", help="the campaign's registered auditor sessions")
@@ -7096,6 +7221,16 @@ def _run_ledger(workspace: Path, args: argparse.Namespace, json_out: bool) -> in
         )
         _emit(item) if json_out else print(item["id"], item["qualification"].get("lane"))
         return 0
+    if cmd == "bind-lane":
+        item = ledger_bind_lane(
+            workspace,
+            item_id=args.item_id,
+            lane=args.lane,
+            lane_matrix=args.lane_matrix,
+            session_id=sid,
+        )
+        _emit(item) if json_out else print(item["id"], item["lane"]["id"])
+        return 0
     if cmd == "reconcile-dispatch":
         entry = ledger_reconcile_dispatch(
             workspace,
@@ -7285,9 +7420,27 @@ def _run(args: argparse.Namespace) -> int:
         if (args.exited is None) != (args.status is None):
             print("cto_campaign: pec-fill --exited and --status go together", file=sys.stderr)
             return 2
+        states = None
+        if args.lane_matrix is not None:
+            # C4 (ADR-0063): dependency status comes from the lane graph, not the queue.
+            try:
+                graph = snapshot_lane_graph(
+                    workspace,
+                    load_campaign(workspace),
+                    _read_lane_matrix(args.lane_matrix),
+                    ledger_qualifications(workspace),
+                )
+            except (lane_graph.LaneGraphError, CampaignError) as exc:
+                print(f"cto_campaign: pec-fill: lane graph unavailable: {exc}", file=sys.stderr)
+                return 1
+            states = lane_graph.dependency_states(graph)
         try:
             result = pec_fill.fill(
-                args.queue, exited=args.exited, status=args.status, dry_run=args.dry_run
+                args.queue,
+                exited=args.exited,
+                status=args.status,
+                dry_run=args.dry_run,
+                dependency_states=states,
             )
         except pec_fill.PecFillError as exc:
             print(f"cto_campaign: pec-fill: {exc}", file=sys.stderr)

@@ -383,6 +383,46 @@ def build(
     }
 
 
+def admission(graph: Mapping[str, Any], lane: str) -> tuple[bool, str]:
+    """C4 (CAMPAIGN-STATE-CONVERGENCE, ADR-0063): the one readiness predicate for CTO lanes.
+
+    Directed work (a ledger dispatch bound to a lane) and autonomous work (the /lcto-pec fill)
+    are admitted by this same answer: ``(True, "ready")`` only for a lane in ``graph["ready"]``
+    (every hard dependency qualified, no external dependency, not in a contradiction, not
+    itself done). Anything else is ``(False, reason)``; a lane the matrix does not name is
+    never admitted (unknown is not ready).
+    """
+    if lane in graph.get("ready", []):
+        return True, "ready"
+    if lane in graph.get("done", []):
+        return False, f"{lane} is already {_state(graph, lane)} (done)"
+    blocked = graph.get("blocked", {}).get(lane)
+    if blocked:
+        return False, f"{lane} is blocked by {', '.join(blocked)}"
+    for item in graph.get("contradictions", []):
+        if lane in item.get("lanes", []):
+            return False, f"{lane} is in a hard-edge cycle {' -> '.join(item['cycle'])}"
+    return False, f"{lane} is not a lane of the matrix"
+
+
+def dependency_states(graph: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """``{lane: {"state", "satisfied"}}``: what a dependency on each lane resolves to (C4)."""
+    return {
+        str(entry["id"]): {
+            "state": entry.get("state"),
+            "satisfied": entry.get("state") in SATISFIED,
+        }
+        for entry in graph.get("lanes", [])
+    }
+
+
+def _state(graph: Mapping[str, Any], lane: str) -> str:
+    for entry in graph.get("lanes", []):
+        if entry.get("id") == lane:
+            return str(entry.get("state"))
+    return "unknown"
+
+
 def render_lines(graph: Mapping[str, Any]) -> list[str]:
     state_of = {lane["id"]: lane["state"] for lane in graph["lanes"]}
     lines = [f"READY {lane} ({state_of[lane]})" for lane in graph["ready"]]
