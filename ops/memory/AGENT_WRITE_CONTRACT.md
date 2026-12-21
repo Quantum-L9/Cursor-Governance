@@ -61,7 +61,7 @@ schema stays while memory accepts it.
 | `memory_class` | **Required.** A canonical class from the bound package's agent-lane allowlist (every class except `identity`), in canonical form. |
 | `tags` | **Required.** 2–12 unique lowercase tags. Exactly one is `agent:<id>` (`claude-code`, `cursor`, …); at least one is a topic tag. No tag is caller-reserved provenance: `surface:<s>`, `hook-surface:<s>`, `actor:<a>` and `claimed-*` are the memory server's to stamp, and the builder and checker refuse them (v2). |
 | `idempotency_key` | **Required.** The builder's default is `agent:<namespace>:<sha256(repository, class, normalized content)[:16]>`, so the same fact written twice is one record, not two. |
-| `source_id` | Evidence: a PR, commit, ADR or file path. |
+| `source_id` | Evidence: a PR, commit, ADR or file path, or the exact State revision a fact arose from (below). |
 | `subject`, `predicate`, `object` | An assertion triple, all three given together or none. |
 | `supersedes`, `references` | Record ids (UUIDs), at most 20 each. |
 | `confidence` | A number from 0 to 1. |
@@ -71,6 +71,26 @@ schema stays while memory accepts it.
 
 No other field is allowed. In particular, `consent` and `source_trust` are not
 agent-set.
+
+### Citing a State revision (State–Memory Integration, M3)
+
+Knowledge learned in a State-backed campaign cites the exact State revision it
+came from: `--state-ref '<StateRef JSON>'` (or `build(state_ref=…)`). The
+builder renders it into `source_id` as
+`state:<scope_ref>|<object_id>@<revision>#<state_digest>`
+(`ops/memory/state_ref.py`). The State digest binds the schema and lifecycle, and
+the cited revision records its native evidence (pull requests, heads), so the
+locator is lossless without a new field.
+
+- A locator longer than 300 characters is refused, never truncated.
+- One `source_id` holds one citation, so `--state-ref` and `--source-id` are not
+  combined.
+- The fact still states the lesson, not the State record: never copy a State
+  payload, status or next action into `content` or tags.
+- `ops.memory.state_ref.resolve` reads only the cited revision through the
+  caller's own State port. Outcomes are `resolved`, `erased`, `digest_mismatch`,
+  `not_found`, `forbidden`, `unavailable` and `unknown`. An unavailable State is
+  reported, never answered from Memory.
 
 ### Classes: the bound vocabulary
 
