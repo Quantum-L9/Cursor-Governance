@@ -318,6 +318,12 @@ def main(argv: list[str] | None = None) -> int:
                 verdict, failed = f"FAILED ({type(exc).__name__}: {exc})", failed + 1
             tracked = " source=ci_ref" if source == "ci_ref" else ""
             print(f"ci-parity: tool={name} version={version}{tracked} {verdict}")
+    if not args.tool:
+        # The LSP's defense pack is part of a full provision. Fail-open: a
+        # missing or refused pack is printed, never a failed install.
+        import defense_pack  # noqa: PLC0415
+
+        print(defense_pack.describe(defense_pack.ensure(loaded=manifest.load())))
     return 1 if failed else 0
 
 

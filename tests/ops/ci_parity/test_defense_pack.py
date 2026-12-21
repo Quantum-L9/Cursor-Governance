@@ -1,0 +1,261 @@
+"""defense_pack.py: provision the newest published pack with the LSP's commands.
+
+The LSP owns every trust decision, so it is replaced here by a recorder. These
+tests pin the wiring: which release is chosen, the order of the commands, what
+is trusted, that a fault never raises or leaks the key, that an operator's
+rollback stands, and that both deliveries get the same state root.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PKG = REPO_ROOT / "ops" / "ci_parity"
+if str(PKG) not in sys.path:
+    sys.path.insert(0, str(PKG))
+
+import defense_pack as dp  # noqa: E402
+import lsp_plugin  # noqa: E402
+import manifest  # noqa: E402
+import run  # noqa: E402
+
+PEM = "-----BEGIN PUBLIC KEY-----\nnot-a-real-key\n-----END PUBLIC KEY-----\n"
+
+
+class FakeLsp:
+    """Records the calls the real ``Lsp`` would make to the contracts command."""
+
+    calls: list[str] = []
+    active = ""
+    packs: set[str] = set()
+    refuse = ""
+
+    def __init__(self, client: Path, env: dict[str, str]) -> None:
+        self.state_root = Path(env["L9_DEBT_LSP_STATE_ROOT"])
+
+    def active_pack(self) -> str:
+        return FakeLsp.active
+
+    def installed(self, pack_id: str) -> bool:
+        return pack_id in FakeLsp.packs
+
+    def trust(self, pem: str) -> None:
+        assert pem == PEM
+        FakeLsp.calls.append("trust")
+
+    def contracts(self, *args: str) -> dict[str, Any]:
+        FakeLsp.calls.append(args[0])
+        if args[0] == FakeLsp.refuse:
+            raise dp.PackUnavailable(f"{args[0]} refused: bad signature")
+        if args[0] == "install-pack":
+            document = json.loads(Path(args[args.index("--manifest") + 1]).read_text())
+            assert Path(args[args.index("--archive") + 1]).is_file()
+            FakeLsp.packs.add(document["pack_id"])
+        if args[0] == "activate-pack":
+            FakeLsp.active = args[args.index("--pack-id") + 1]
+        return {}
+
+
+@pytest.fixture
+def loaded(tmp_path: Path) -> manifest.Manifest:
+    """The real manifest over a scratch install root holding a stub client."""
+    base = replace(manifest.load(), install_root=tmp_path / "root")
+    client = tmp_path / "bin" / "l9-debt-lsp-check"
+    client.parent.mkdir()
+    client.write_text("#!/bin/sh\n")
+    client.chmod(0o755)
+    base.install_root.mkdir()
+    base.state_path.write_text(
+        json.dumps({dp.TOOL: {"version": base.tools[dp.TOOL].version, "path": str(client)}})
+    )
+    return base
+
+
+@pytest.fixture
+def world(
+    monkeypatch: pytest.MonkeyPatch, loaded: manifest.Manifest, tmp_path: Path
+) -> Callable[..., dict[str, Any]]:
+    FakeLsp.calls, FakeLsp.active, FakeLsp.packs, FakeLsp.refuse = [], "", set(), ""
+
+    def download(tag: str, asset: str, dest: Path) -> None:
+        document = {"archive_name": "pack.tar.gz", "pack_id": f"pack_{tag}"}
+        dest.write_text(json.dumps(document) if asset == dp.MANIFEST_ASSET else "archive")
+
+    monkeypatch.setattr(dp, "Lsp", FakeLsp)
+    monkeypatch.setattr(dp, "download", download)
+    monkeypatch.setattr(dp, "publisher_key", lambda env: PEM)
+    env = {"L9_DEBT_LSP_STATE_ROOT": str(tmp_path / "state")}
+
+    def go(tags: list[str], **kwargs: Any) -> dict[str, Any]:
+        monkeypatch.setattr(dp, "published_tags", lambda: tags)
+        return dp.ensure(loaded=loaded, env=env, **kwargs)
+
+    return go
+
+
+def test_newest_tag_follows_semantic_version_order() -> None:
+    order = ["0.1.0-exp.2", "0.1.0-exp.10", "0.1.0", "0.2.0-exp.1", "0.10.0"]
+    tags = [f"defense-v{v}" for v in order]
+    assert sorted(reversed(tags), key=dp.version_key) == tags
+    assert dp.newest_tag([*reversed(tags), "v9.0.0", "snapshot-1", "defense-vnext"]) == tags[-1]
+    assert dp.newest_tag(["v0.2.0"]) is None
+
+
+def test_newest_release_is_trusted_installed_activated_then_checked(world, loaded) -> None:
+    record = world(["defense-v0.1.0", "defense-v0.2.0"])
+    assert FakeLsp.calls == ["trust", "install-pack", "activate-pack"]
+    assert (record["status"], record["pack_id"]) == ("active", "pack_defense-v0.2.0")
+    assert dp.read_record(loaded) == record
+    assert "active" in dp.describe(record)
+    world(["defense-v0.2.0"])  # same release: nothing is installed again
+    assert len(FakeLsp.calls) == 3
+
+
+def test_no_published_pack_is_stated_and_needs_no_key(world, monkeypatch) -> None:
+    monkeypatch.setattr(dp, "publisher_key", lambda env: pytest.fail("key bound for nothing"))
+    record = world([])
+    assert record["status"] == "none_published" and FakeLsp.calls == []
+    line = dp.describe(record)
+    assert "none published yet" in line and "baseline" in line and "WARN" not in line
+
+
+def test_operator_rollback_stands_until_a_newer_release(world) -> None:
+    world(["defense-v0.1.0"])
+    FakeLsp.active = "pack_older"
+    assert world(["defense-v0.1.0"])["status"] == "held"
+    assert FakeLsp.active == "pack_older"
+    assert world(["defense-v0.1.0", "defense-v0.2.0"])["status"] == "active"
+
+
+def test_a_wiped_state_root_is_provisioned_again(world) -> None:
+    world(["defense-v0.1.0"])
+    FakeLsp.active, FakeLsp.packs = "", set()
+    assert world(["defense-v0.1.0"])["status"] == "active"
+    assert FakeLsp.active == "pack_defense-v0.1.0"
+
+
+@pytest.mark.parametrize("step", ["install-pack", "activate-pack"])
+def test_a_refused_pack_keeps_the_old_one_and_is_retried(world, step: str) -> None:
+    world(["defense-v0.1.0"])
+    FakeLsp.refuse = step
+    record = world(["defense-v0.2.0"])
+    assert record["status"] == "unavailable"
+    assert FakeLsp.active == "pack_defense-v0.1.0"
+    assert "bad signature" in dp.describe(record)
+    FakeLsp.refuse = ""
+    assert world(["defense-v0.2.0"])["pack_id"] == "pack_defense-v0.2.0"
+
+
+def test_if_stale_skips_a_fresh_result(world, loaded) -> None:
+    first = world([])
+    assert world(["defense-v0.1.0"], if_stale=True) == first
+    moved = {**first, "state_root": "/elsewhere"}
+    assert dp.stale(moved, {dp.STATE_ROOT_ENV: first["state_root"]})
+    assert not dp.stale(moved, {})
+    dp._write_json(loaded.install_root / dp.RECORD, {**first, "checked_at": 0})
+    assert world(["defense-v0.1.0"], if_stale=True)["status"] == "active"
+
+
+def test_archive_name_cannot_leave_the_download_directory(world, monkeypatch) -> None:
+    def download(tag: str, asset: str, dest: Path) -> None:
+        dest.write_text(json.dumps({"archive_name": "../evil.tar.gz", "pack_id": "p"}))
+
+    monkeypatch.setattr(dp, "download", download)
+    record = world(["defense-v0.1.0"])
+    assert record["status"] == "unavailable" and "archive name" in record["reason"]
+    assert FakeLsp.calls == []
+
+
+def test_missing_lsp_is_reported_not_raised(loaded) -> None:
+    loaded.state_path.write_text("{}")
+    assert dp.ensure(loaded=loaded, env={})["status"] == "unavailable"
+
+
+def test_unbound_key_names_the_secret_and_its_source_only(monkeypatch) -> None:
+    sys.path.insert(0, str(REPO_ROOT / "ops" / "secrets"))
+    import capability_bind
+
+    monkeypatch.setattr(capability_bind, "bind", lambda name, env=None: None)
+    monkeypatch.setattr(
+        capability_bind, "bind_status", lambda name, env=None: {"source": "sensitive"}
+    )
+    with pytest.raises(dp.PackUnavailable) as caught:
+        dp.publisher_key({})
+    assert str(caught.value) == f"{dp.KEY_NAME} not bound (unknown)"
+
+
+def test_a_one_line_vault_value_becomes_a_loadable_pem(monkeypatch) -> None:
+    sys.path.insert(0, str(REPO_ROOT / "ops" / "secrets"))
+    import capability_bind
+
+    monkeypatch.setattr(capability_bind, "bind", lambda name, env=None: PEM.replace("\n", "\\n"))
+    assert dp.publisher_key({}) == PEM
+
+
+def test_trust_replaces_this_publisher_and_keeps_other_issuers(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        dp.Lsp, "_helper", lambda self, what, stdin=None: {"key_id": "new", "public_key": "k"}
+    )
+    lsp = dp.Lsp(tmp_path / "client", {dp.STATE_ROOT_ENV: str(tmp_path / "state")})
+    path = tmp_path / "state" / "trust" / "trusted-keys.json"
+    path.parent.mkdir(parents=True)
+    keys = [{"key_id": "old", "issuer": dp.ISSUER}, {"key_id": "other", "issuer": "someone"}]
+    path.write_text(json.dumps({"keys": keys}))
+    lsp.trust(PEM)
+    assert [k["key_id"] for k in json.loads(path.read_text())["keys"]] == ["other", "new"]
+    path.write_text("not json")
+    with pytest.raises(dp.PackUnavailable):
+        lsp.trust(PEM)
+    assert path.read_text() == "not json"  # an unreadable registry is never overwritten
+
+
+def test_lane_passes_the_state_root_and_refreshes_only_when_stale(
+    loaded, tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.delenv(dp.STATE_ROOT_ENV, raising=False)
+    seen: list[dict[str, str]] = []
+    started: list[int] = []
+
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen.append(kwargs["env"])
+        return subprocess.CompletedProcess(argv, 0, '{"files": []}', "")
+
+    monkeypatch.setattr(run.subprocess, "run", fake_run)
+    monkeypatch.setattr(dp, "start", lambda _loaded: started.append(1))
+    ctx = run.Context(loaded=loaded, scan_dir=tmp_path, slug="o/r", changed=["a.py"], ranges={})
+    lane = loaded.lanes["l9-debt-lsp"]
+    run._lane_l9_debt_lsp(ctx, lane, tmp_path / "client", ["a.py"])
+    assert dp.STATE_ROOT_ENV not in seen[-1] and started == [1]
+    dp._write_json(
+        loaded.install_root / dp.RECORD, {"state_root": "/s", "checked_at": int(dp.time.time())}
+    )
+    run._lane_l9_debt_lsp(ctx, lane, tmp_path / "client", ["a.py"])
+    assert seen[-1][dp.STATE_ROOT_ENV] == "/s" and started == [1]
+
+
+def test_plugin_env_carries_only_the_state_root(tmp_path: Path) -> None:
+    spec = lsp_plugin.load_spec()
+    (name,) = spec["plugins"]
+    env = {dp.STATE_ROOT_ENV: "/s"}
+    files = lsp_plugin.render_files(spec, {name: tmp_path / "server"}, {name: "1"}, env)
+    server = json.loads(files[f"plugins/{name}/.lsp.json"])[spec["plugins"][name]["server"]]
+    assert server["env"] == env
+
+
+def test_session_start_runs_the_step_fail_open() -> None:
+    hooks = REPO_ROOT / "environment" / "agents" / "adapters" / "claude-code" / "hooks"
+    (line,) = [
+        text
+        for text in (hooks / "session_deps_cloud.sh").read_text().splitlines()
+        if "defense_pack.py" in text
+    ]
+    assert line.rstrip().endswith("start 2>/dev/null || true")
