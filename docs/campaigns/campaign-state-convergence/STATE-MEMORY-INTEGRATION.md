@@ -199,6 +199,26 @@ start of the lane.
 Evidence: `environment/agents/adapters/claude-code/tests` (517 passed); three
 witnesses were red before the fix.
 
+### P6 — State-informed hydrate request (this PR, `0026b7d5`)
+
+[`ops/memory/state_task.py`](../../../ops/memory/state_task.py) reads the
+assigned lane once through the existing `cto_state_backend` read path. It builds
+one bounded `memory_hydrate` request for the agent's direct lane.
+
+- The request carries only bounded query fields: campaign, lane, lane state,
+  `prefer_repository`, the agent's objective and the blocker's description.
+- It never carries builder sessions, claims or PRs.
+- It returns the lane revision as a `state_ref` citation.
+- With the switch off it reports `STATE_NOT_ENABLED`. With State unreachable it
+  reports `STATE_UNAVAILABLE`, with no fallback.
+- An unchanged `context_digest` reports `REUSE`. No hook was added.
+
+Live run 2026-12-21 from this Claude Code surface, with the switch on and the
+State client installed by `make pr`: State answered OBJECT_NOT_FOUND for this
+lane under the ids `STATE-MEMORY-INTEGRATION`, `L-3`, `CC-LAUNCH-SMI` and
+`state-memory-integration`. The live M1 witness therefore waits for this lane to
+exist as a State lane aggregate (convergence agent / CTO).
+
 ### Live maintenance evidence (read 2026-12-21, GitHub Actions REST)
 
 - The receipt of nightly run `50748096987` reads `maintenance_status: planned`,
@@ -233,7 +253,7 @@ witnesses were red before the fix.
 
 | Witness | Status | Owner / next proof |
 |---|---|---|
-| State-backed fresh session and lane assignment | NOT_RUN | P6 + convergence agent context; live needs State client on the surface |
+| State-backed fresh session and lane assignment | IMPLEMENTATION PASS (P6, fake port: one read, bounded query, no private fields, reuse); live BLOCKED: no lane aggregate for this lane in State | convergence agent / CTO records the lane; then rerun `python -m ops.memory.state_task` |
 | Unassigned session and planning prefetch | NOT_RUN | P6 regression tests |
 | Cross-repo relevant retrieval | NOT_RUN | D15 witness, P2 |
 | Direct agent write | NOT_RUN | live readback through the connector |
