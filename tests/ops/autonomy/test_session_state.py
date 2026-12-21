@@ -399,6 +399,23 @@ PUBLICATION_PATHS = (
 )
 
 
+def test_governed_claude_settings_turn_the_state_switches_on() -> None:
+    """FO-16 (2026-12-21): the governed env sets both State switches; unset stays off."""
+    for path in (
+        REPO_ROOT
+        / "environment"
+        / "agents"
+        / "adapters"
+        / "claude-code"
+        / "settings.template.json",
+        REPO_ROOT / ".claude" / "settings.json",
+    ):
+        env = json.loads(path.read_text(encoding="utf-8"))["env"]
+        assert env.get("L9_SESSION_STATE") == "1", path
+        assert env.get("L9_CTO_STATE_BACKEND") == "1", path
+    assert not session_state.switch_on({})
+
+
 def test_no_publication_path_file_is_touched_by_this_lane() -> None:
     """The lane's code names no publication-path file; with origin/main, none is in the diff."""
     for path in (Path(session_state.__file__), HOOK):
