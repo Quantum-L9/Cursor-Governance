@@ -5,13 +5,15 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
-## [3.2.0] - 2026-12-18
+## [4.0.0] - 2026-12-21
+
+Version `3.2.0` was prepared on 2026-12-18 but never tagged; the operator
+ruled on 2026-12-21 that it ships as `4.0.0` and deploys to C1, not C2.
 
 Changes since `v3.1.1` (546 merged PRs; triage in
-`docs/campaigns/cg-consolidation-12-11/CG-RELEASE-READINESS.md`). Version `3.2.0`
-was chosen in lane CG-RELEASE-C2 (campaign cg-drain-12-16). It is the first release
-Core's release engine cuts from `.l9/release.json`, and the first whose governance
-MCP image deploys to C2 (`.l9/deployment.yaml`).
+`docs/campaigns/cg-consolidation-12-11/CG-RELEASE-READINESS.md`). It is the first
+release Core's release engine cuts from `.l9/release.json`, and the first whose
+governance MCP image deploys through l9-deploy, to C1 (`.l9/deployment.yaml`).
 
 ### Changed (consumer-facing)
 - **Memory transport and write contract.** The Claude Code stdio Memory server
