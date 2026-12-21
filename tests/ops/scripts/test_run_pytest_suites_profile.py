@@ -245,3 +245,89 @@ def test_runner_guard_ignores_non_pull_request_events(
 
 def test_runner_keeps_local_profile_on_pull_request(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _runner_guard(monkeypatch, "local", GITHUB_EVENT_NAME="pull_request") is None
+
+
+# --- Core's release builder (l9-ci-core tools/l9_release/build.py) ---
+#
+# Core's reusable release-runner.yml runs `make test` from the factory's
+# release-schedule.yml (a schedule or workflow_dispatch event) with build.py's
+# `_environment`: the inherited Actions environment plus the reproducibility
+# variables below. Release run 50834320932 (Cursor-Governance 4.0.0) timed out
+# with exit 124; this pins that the release context takes the ci profile, so a
+# release timeout is suite wall time on the runner, never a serial local run.
+
+_RELEASE_BUILD_ENV = {
+    "SOURCE_DATE_EPOCH": "1766300000",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "PYTHONHASHSEED": "0",
+    "UV_NO_PROGRESS": "1",
+}
+
+
+@pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])
+def test_core_release_build_context_uses_the_ci_profile(tmp_path: Path, event: str) -> None:
+    result, argv = _run(
+        tmp_path, GITHUB_ACTIONS="true", GITHUB_EVENT_NAME=event, **_RELEASE_BUILD_ENV
+    )
+    assert result.returncode == 0, result.stderr
+    assert _profile(argv) == "ci"
+    assert "--changed-file" not in argv
+
+
+def test_release_dry_run_outside_actions_keeps_the_local_profile(tmp_path: Path) -> None:
+    """`make release DRY_RUN=1` on a workstation is not a GitHub Actions run."""
+    result, argv = _run(tmp_path, **_RELEASE_BUILD_ENV)
+    assert result.returncode == 0, result.stderr
+    assert _profile(argv) == "local"
+
+
+# --- A red suite is named at the end of stderr ---
+
+
+def _load_runner():  # type: ignore[no-untyped-def]
+    import sys
+
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    import run_python_test_suites as runner
+
+    return runner
+
+
+def _suite(suite_id: str) -> dict[str, object]:
+    return {"id": suite_id}
+
+
+def test_ci_profile_names_the_red_suite_last_on_stderr(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Under ci the later suites keep running and write stderr; the timed-out
+    suite must still be the last thing a stderr-tail reader sees."""
+    runner = _load_runner()
+    codes = {"repo-root": 124, "later": 0}
+
+    def fake_run_suite(suite, profile, user_args, mapping, **kwargs):  # type: ignore[no-untyped-def]
+        if suite["id"] == "later":
+            print("later suite stderr chatter", file=__import__("sys").stderr)
+        return codes[suite["id"]]
+
+    monkeypatch.setattr(runner, "run_suite", fake_run_suite)
+    rc = runner.run_suites([_suite("repo-root"), _suite("later")], "ci", [], {})
+    err = capsys.readouterr().err.strip().splitlines()
+    assert rc == 124
+    assert err[-2:] == [
+        "[runner] FAILED suite=repo-root exit=124",
+        "[runner] overall: FAIL(exit=124)",
+    ]
+
+
+def test_green_run_writes_no_summary_to_stderr(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "run_suite", lambda *a, **k: 0)
+    assert runner.run_suites([_suite("repo-root")], "ci", [], {}) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert "[runner] overall: PASS" in captured.out
