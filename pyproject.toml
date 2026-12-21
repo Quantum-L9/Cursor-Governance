@@ -58,7 +58,7 @@ dev = [
     # CI-only test plugins — the canonical suite runner uses -n auto (xdist) and
     # --timeout=300 (pytest-timeout) in its ci profile. Locked here so CI no longer
     # installs them through floating fallback pip commands outside uv.lock.
-    "pytest-xdist==3.8.0",
+    "pytest-xdist==3.9.0",
     "pytest-timeout==2.4.0",
     "bandit==1.8.6",
     "pip-audit==2.9.0",
@@ -67,14 +67,14 @@ dev = [
 # Portable UI Operator / AWS secrets resolve — NOT required for make pr.
 # Install: uv sync --extra ui-operator && playwright install
 ui-operator = [
-    "playwright==1.65.3",
+    "playwright==1.66.0",
     "boto3>=1.34,<2",
 ]
 # Claude Agent SDK adapter (environment/agents/adapters/claude-agent-sdk) — NOT
 # required for make pr. Optional because each platform wheel bundles the Claude
 # Code CLI (~100 MB). Install: uv sync --locked --extra dev --extra agent-sdk
 agent-sdk = [
-    "claude-agent-sdk==0.2.190",
+    "claude-agent-sdk==0.2.193",
 ]
 # In-place minor/patch pin replacement (playwright 1.63.0 to 1.64.0,
 # claude-agent-sdk 0.2.163 to 0.2.168). The remediation commit message
