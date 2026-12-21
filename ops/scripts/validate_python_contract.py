@@ -275,6 +275,83 @@ def check_ignore_ownership(suites: list[dict[str, Any]]) -> None:
             raise ContractError(msg)
 
 
+SHARD_SPEC = re.compile(r"^([1-9][0-9]*)/([1-9][0-9]*)$")
+SHARD_ENV = "L9_PYTEST_SHARD"
+#: Fields every shard of one suite shares. The id and the shard spec differ, and
+#: the ci argv differs only by --cov-append on every shard after the first.
+SHARD_SHARED_FIELDS = (
+    "kind",
+    "working_directory",
+    "owned_paths",
+    "env",
+    "append_user_pytest_args",
+    "allow_exit_5",
+)
+COV_APPEND = "--cov-append"
+
+
+def _shard_spec(suite: dict[str, Any]) -> tuple[int, int]:
+    match = SHARD_SPEC.match(str(suite["shard"]))
+    if match is None or int(match.group(1)) > int(match.group(2)):
+        msg = f"suite {suite['id']} shard {suite['shard']!r} is not <index>/<count>"
+        raise ContractError(msg)
+    return int(match.group(1)), int(match.group(2))
+
+
+def check_shards(suites: list[dict[str, Any]]) -> None:
+    """Check 3b: shard suites partition one suite exactly (ops/scripts/pytest_shard.py).
+
+    Every test file has exactly one shard index in 1..count, so the files run
+    exactly once only when every index is declared once, by suites that are
+    otherwise the same suite. The first shard declared is index 1 and the only
+    one that starts coverage afresh; each later shard appends to it.
+    """
+    shards = [(index, suite) for index, suite in enumerate(suites) if "shard" in suite]
+    if not shards:
+        return
+    specs = [(position, suite, *_shard_spec(suite)) for position, suite in shards]
+    counts = {count for _p, _s, _i, count in specs}
+    if len(counts) != 1:
+        msg = f"shard suites declare different counts: {sorted(counts)}"
+        raise ContractError(msg)
+    (count,) = counts
+    indexes = sorted(index for _p, _s, index, _c in specs)
+    if indexes != list(range(1, count + 1)):
+        msg = f"shard indexes {indexes} are not exactly 1..{count}"
+        raise ContractError(msg)
+    first = min(specs, key=lambda spec: spec[0])
+    if first[2] != 1:
+        msg = f"the first shard suite declared is {first[1]['id']}, not shard 1"
+        raise ContractError(msg)
+    base = first[1]
+    for _position, suite, index, _count in specs:
+        if suite["kind"] != "pytest":
+            msg = f"shard suite {suite['id']} is not a pytest suite"
+            raise ContractError(msg)
+        if SHARD_ENV in suite["env"]:
+            msg = f"shard suite {suite['id']} sets {SHARD_ENV} itself; the runner sets it"
+            raise ContractError(msg)
+        for field in SHARD_SHARED_FIELDS:
+            if suite[field] != base[field]:
+                msg = f"shard suite {suite['id']} {field} differs from {base['id']}"
+                raise ContractError(msg)
+        if suite["profiles"]["local"] != base["profiles"]["local"]:
+            msg = f"shard suite {suite['id']} local profile differs from {base['id']}"
+            raise ContractError(msg)
+        base_ci = list(base["profiles"]["ci"]["argv"])
+        ci = list(suite["profiles"]["ci"]["argv"])
+        if COV_APPEND in base_ci:
+            msg = f"shard 1 ({base['id']}) must start coverage afresh, not {COV_APPEND}"
+            raise ContractError(msg)
+        covered = any(token.startswith("--cov") for token in base_ci)
+        expected = [*base_ci, COV_APPEND] if index != 1 and covered else base_ci
+        if ci != expected:
+            msg = f"shard suite {suite['id']} ci argv must equal {base['id']}'s" + (
+                f" plus {COV_APPEND}" if index != 1 and covered else ""
+            )
+            raise ContractError(msg)
+
+
 def check_owned_paths_exist(suites: list[dict[str, Any]], root: Path) -> None:
     """Check 4: every registered owned path exists."""
     for suite in suites:
@@ -473,6 +550,7 @@ def run_all(root: Path) -> list[tuple[str, bool, str]]:
     results.append(("registry structure + confinement", True, ""))
     results.append(("unique/ordered suite ids", True, ""))
     record("ignore -> single owner mapping", lambda: check_ignore_ownership(suites))
+    record("shard suites partition one suite", lambda: check_shards(suites))
     record("owned paths exist", lambda: check_owned_paths_exist(suites, root))
     record("non-test exclusions have reasons", lambda: check_non_test_exclusions(registry, root))
     record("wrapper delegates, no topology", lambda: check_wrapper(root))
