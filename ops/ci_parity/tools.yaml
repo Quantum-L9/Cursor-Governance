@@ -109,8 +109,8 @@ tools:
     # environment (its locked SDK evaluator; Semgrep from the pin above on
     # PATH) and relays the server's own diagnostics. Hosted Claude sessions
     # cannot start plugin language servers, so this is their delivery path
-    # (LSP-PREVENTION-ACTIVATION L5). Private repository: fetched over the
-    # session's authenticated git, never republished.
+    # (LSP-PREVENTION-ACTIVATION L5). The repository is public, so the
+    # install needs only anonymous git reads, no credential.
     version: bed01358f2fa9da90d018bf854798523fa71cfbd
     method: uv_tool
     package: git+https://github.com/Quantum-L9/l9-ci-debt-lsp
