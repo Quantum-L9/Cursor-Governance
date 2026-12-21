@@ -999,6 +999,33 @@ emit_coding_projection() {
   say "coding projection: l9.projection/coding-agent-execution@1 is part of the Claude Code default binding — whether it is bound in this session is the verified result in the default projection binding below, nothing else (a host binding, not coding-agent mode; /coding-agent binds the mode)"
 }
 
+# Identity-gated CTO recovery (source 7.5). Fail-open: a miss prints nothing.
+# PE worker isolate already returned above, so this never runs there.
+emit_cto_ledger_recovery() {
+  local py="$1" marker sid left cap out
+  marker="$WORKSPACE/.l9/cto-mode/session.json"
+  [ -f "$marker" ] || return 0
+  sid="${CLAUDE_CODE_SESSION_ID:-${CLAUDE_SESSION_ID:-${CURSOR_SESSION_ID:-${CLAUDE_CODE_REMOTE_SESSION_ID:-}}}}"
+  [ -n "$sid" ] && [ "$sid" != "default" ] || return 0
+  grep -q "\"session_id\"[[:space:]]*:[[:space:]]*\"${sid}\"" "$marker" 2>/dev/null || return 0
+  left="$(_l9_budget_left)"
+  if [ "$left" -lt 3 ]; then
+    say "cto recovery: NOT RUN (fewer than 3 seconds remain) — outstanding work UNKNOWN; run cto_campaign.py ledger pending before coordinating"
+    return 0
+  fi
+  if ! type run_with_timeout >/dev/null 2>&1; then
+    say "cto recovery: NOT RUN (run_with_timeout unavailable) — outstanding work UNKNOWN; run cto_campaign.py ledger pending before coordinating"
+    return 0
+  fi
+  cap=5
+  [ "$left" -lt "$cap" ] && cap="$left"
+  out="$(run_with_timeout "$cap" "$py" "$GOV/ops/autonomy/cto_campaign.py" --workspace "$WORKSPACE" ledger recover-block --session-id "$sid" 2>/dev/null || true)"
+  [ -n "$out" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    say "$line"
+  done <<< "$out"
+}
+
 # --- Authority checkout (shared by every workspace) --------------------------
 # The default binding verifies against a Quantum-L9/.github checkout. Without a
 # managed one it resolved only a `.github` clone beside the workspace, so a session
@@ -1156,6 +1183,7 @@ emit_account_drift "$PY"
 emit_readiness_receipt "$PY"
 emit_authority_checkout
 emit_coding_projection "$PY"
+emit_cto_ledger_recovery "$PY"
 emit_operating_plane_projection "$PY"
 emit_capability_readiness "$PY"
 

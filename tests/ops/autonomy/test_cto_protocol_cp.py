@@ -33,8 +33,9 @@ def test_a3_operator_hears_exactly_merged_merge_queue_blockers() -> None:
     queue = reporting["sections"][1]["content"]
     assert "exact head sha" in queue
     blockers = reporting["sections"][2]["content"]
-    for part in ("owner", "authority boundary", "recommendation"):
+    for part in ("owner", "authority boundary", "unblocking action"):
         assert part in blockers
+    assert "recommendation" not in blockers
     excluded = " ".join(reporting["excluded"])
     for word in ("auditor progress", "relays", "pushed"):
         assert word in excluded

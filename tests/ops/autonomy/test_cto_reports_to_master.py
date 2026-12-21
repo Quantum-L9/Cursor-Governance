@@ -201,7 +201,13 @@ def test_the_contract_declares_one_cto_role_with_a_reporting_line() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
     line = protocol["invariants"]["cto_reports_to_master"]
     assert "no second role" in line
-    assert "at most ten coding agents" in line
+    assert "at most five coding agents" in line
+    assert "pool of at most five coding agents" in line
+    assert "at most ten coding agents of its own" in line
+    prompt = protocol["reporting_cto_system_prompt"]
+    assert "at most five coding agents" in prompt
+    assert "AUDITOR HOLD" in prompt
+    assert "exactly one auditor" in prompt
     assert "operator interacts with the master only" in line
     assert "never launches a CTO" in line
     assert set(protocol["roles"]) == {"cto", "swarm", "integration_agent"}

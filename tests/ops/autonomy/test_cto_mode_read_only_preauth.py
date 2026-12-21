@@ -257,7 +257,7 @@ def test_auditor_first_action_binding_from_1611_still_renders() -> None:
 
 def test_mode_yaml_parses_and_keeps_protocol_version() -> None:
     doc = yaml.safe_load(MODE_YAML.read_text(encoding="utf-8"))
-    assert doc["operating_protocol"]["version"] == 8
+    assert doc["operating_protocol"]["version"] == 9
 
 
 # --- auditor-contributed criteria (audit of PR #1636 @ 6261bc8c, auditor session
