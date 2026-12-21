@@ -46,6 +46,7 @@ from ops.memory.agent_identity import (
     HISTORICAL_ACTOR_ALIASES,
     resolve_agent_id,
 )
+from ops.memory.state_ref import StateRefError, StateRevision
 
 SCHEMA_ID = "l9.agent_memory_write.v3"
 WRITE_TOOL = "mcp__l9-graphite-memory__memory_write_agent"
@@ -298,12 +299,25 @@ def build(
     supersedes: list[str] | tuple[str, ...] = (),
     idempotency_key: str | None = None,
     dry_run: bool = False,
+    state_ref: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a contract-conforming payload (aliases mapped, agent tag and key added).
 
     The builder stamps only ``agent:<id>``; it never stamps a surface, and a
     caller-reserved provenance tag among ``tags`` is refused, not stripped.
+
+    ``state_ref`` cites the exact State revision the fact arose from, as the
+    ``source_id`` locator of ``ops.memory.state_ref``. It is refused, never
+    truncated, when it does not fit, and it cannot be combined with another
+    ``source_id``: the one field holds one citation.
     """
+    if state_ref is not None:
+        if source_id:
+            raise AgentWriteError("give source_id or state_ref, not both")
+        try:
+            source_id = StateRevision.from_state_ref(state_ref).locator()
+        except StateRefError as exc:
+            raise AgentWriteError(str(exc)) from exc
     _, writable, _allowed = _vocabulary()
     try:
         memory_class = writable(memory_class).value
@@ -367,6 +381,11 @@ def main(argv: list[str] | None = None) -> int:
         help="default: this process's DERIVED identity (ops/memory/agent_identity.py)",
     )
     b.add_argument("--source-id", help="evidence: PR, commit, ADR, file path")
+    b.add_argument(
+        "--state-ref",
+        help="StateRef JSON of the State revision the fact arose from (ops/memory/state_ref.py); "
+        "rendered losslessly into source_id",
+    )
     b.add_argument("--task-signature", help="present => memory_write_governed")
     b.add_argument("--supersedes", action="append", default=[], help="record id replaced")
     b.add_argument("--idempotency-key")
@@ -398,6 +417,7 @@ def main(argv: list[str] | None = None) -> int:
                 supersedes=args.supersedes,
                 idempotency_key=args.idempotency_key,
                 dry_run=args.dry_run,
+                state_ref=json.loads(args.state_ref) if args.state_ref else None,
             )
         else:
             text = sys.stdin.read() if args.path == "-" else Path(args.path).read_text("utf-8")
