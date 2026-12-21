@@ -166,6 +166,39 @@ in any step.
   Full suite NOT RUN locally; CI owns it.
 - Not changed: D6, D7 (CTO-QUESTION), D8, D10–D15 (below).
 
+### P4 — StateRef citation (this PR, `884fb2ba`)
+
+[`ops/memory/state_ref.py`](../../../ops/memory/state_ref.py) adds the citation
+locator `state:<scope_ref>|<object_id>@<revision>#<state_digest>`:
+
+- It fits the existing v3 `source_id`, with no new field and no store.
+- It is lossless: State's digest binds the schema and lifecycle.
+- An overlong locator is refused, never truncated.
+
+The builder takes `state_ref=` / `--state-ref`, which cannot be combined with
+`--source-id`.
+
+Resolution reads exactly the cited revision through the caller's own State port.
+It reports each outcome distinctly: `resolved`, `erased`, `digest_mismatch`,
+`not_found`, `forbidden`, `unavailable` and `unknown`. An unavailable State is
+reported and never answered from Memory.
+
+Evidence: `tests/ops/memory/test_state_ref.py`; `tests/ops/memory` 2308 passed.
+Live resolution is NOT_RUN: no State client is installed on this surface at the
+start of the lane.
+
+### P5 — honest SessionStart outcomes (this PR, `5e9b9b57`)
+
+- **C1 fixed.** A `PARTIAL_PROJECTION_DEGRADED` health now hydrates and reports
+  PARTIAL, not DEGRADED.
+- **C3 fixed.** The resume now states how many matching records were not served,
+  or that coverage is unknown.
+- **C2 deferred to P7.** It lives in the `make pr` publication adapter, which the
+  mandate routes through the M4 cutover.
+
+Evidence: `environment/agents/adapters/claude-code/tests` (517 passed); three
+witnesses were red before the fix.
+
 ### Live maintenance evidence (read 2026-12-21, GitHub Actions REST)
 
 - The receipt of nightly run `50748096987` reads `maintenance_status: planned`,
@@ -205,12 +238,12 @@ in any step.
 | Cross-repo relevant retrieval | NOT_RUN | D15 witness, P2 |
 | Direct agent write | NOT_RUN | live readback through the connector |
 | Replay vs new evidence | NOT_RUN | P2 (D4) and P4 |
-| Evidence link | NOT_RUN | P4; live resolution blocked until a State client exists on a surface |
+| Evidence link | IMPLEMENTATION PASS (locator round trip, refusal of overlong/unfaithful refs, seven resolution outcomes; P4); live NOT_RUN | live resolution once a State client runs on a qualified surface |
 | Hooks and publication | NOT_RUN | P7 |
 | Parent/subagent and no-PR session | NOT_RUN | P7 |
 | State-disabled and noncampaign scope | NOT_RUN | P5–P7 regression tests |
 | State outage after cutover | NOT_RUN | P7 |
-| Memory outage/unbound/partial/no-hit | NOT_RUN | P5 |
+| Memory outage/unbound/partial/no-hit | IMPLEMENTATION PASS at SessionStart (partial vs down, dropped vs unknown coverage; P5); `make pr` adapter collapse (C2) open | P7 for C2; live NOT_RUN |
 | Temporal and contradictory records | NOT_RUN | P2 (D2) |
 | Cross-repository dedupe/refine/supersede | IMPLEMENTATION PASS (fixtures, memory + sqlite stores, #396); live NOT_RUN | Memory release and a planned run on `quantum-l9` (owner) |
 | Promotion and maintenance authorization | IMPLEMENTATION PASS for repeated, self, copied, superseded and unverified support (#396); MAINTAIN-only principal unchanged (existing test); live NOT_RUN | Memory release |
