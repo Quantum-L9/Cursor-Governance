@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9/cto-state-ledger/v1",
+  "title": "L9 CTO master ledger aggregate (l9-state payload) v1",
+  "description": "The StateRecord payload of one CTO campaign's master ledger (object_id \"ledger\" in scope l9.cto.campaign/<campaign>), its own record beside the campaign aggregate so a ledger change never rewrites the campaign. ledger is the l9.cto-campaign-ledger/v1 logical document unchanged (ops/autonomy/cto_campaign.py, \"first it goes in the ledger, then it gets delegated\"); items holds each item's markdown artifact (cto-ledger/items/<L-n>.md). Once a campaign's ledger is migrated (cto_campaign.py ledger migrate) this record is the only authority and the local git ledger is read-only history. Every change is a revision-bound full-replacement state.transition. Meaning is Cursor-Governance's (governance/cto-mode/state/consumer-contract.yaml); it grants no permission. Lane CAMPAIGN-STATE-CONVERGENCE C1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "grants_permission", "campaign", "ledger", "items"],
+  "properties": {
+    "kind": {
+      "const": "cto.ledger"
+    },
+    "grants_permission": {
+      "const": false
+    },
+    "campaign": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ledger": {
+      "$ref": "#/$defs/ledger"
+    },
+    "items": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^L-[1-9][0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "ledger": {
+      "title": "L9 CTO campaign ledger v1",
+      "type": "object",
+      "required": ["schema", "campaign", "owner_session", "next_id", "items"],
+      "properties": {
+        "schema": {
+          "const": "l9.cto-campaign-ledger/v1"
+        },
+        "campaign": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner_session": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updated_at_utc": {
+          "type": "string"
+        },
+        "next_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["id", "kind", "state", "authorization", "dispatches", "history"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^L-[1-9][0-9]*$"
+        },
+        "kind": {
+          "enum": ["request", "plan", "approval", "directive"]
+        },
+        "state": {
+          "enum": [
+            "recorded",
+            "dispatched",
+            "accepted",
+            "blocked",
+            "deferred",
+            "done",
+            "canceled",
+            "superseded"
+          ]
+        },
+        "authorization": {
+          "type": "object",
+          "required": ["status"],
+          "properties": {
+            "status": {
+              "enum": ["not_required", "requested", "approved", "declined"]
+            }
+          }
+        },
+        "dispatches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dispatch"
+          }
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "dispatch": {
+      "type": "object",
+      "required": ["send", "to", "kind", "intent_at_utc"],
+      "properties": {
+        "send": {
+          "type": "string",
+          "minLength": 1
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": ["ASSIGN", "LAUNCH"]
+        },
+        "intent_at_utc": {
+          "type": ["string", "null"]
+        },
+        "sent_at_utc": {
+          "type": ["string", "null"]
+        },
+        "acked_at_utc": {
+          "type": ["string", "null"]
+        }
+      }
+    }
+  }
+}
