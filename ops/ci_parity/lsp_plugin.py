@@ -34,6 +34,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -48,6 +49,7 @@ GOV = HERE.parents[1]
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import defense_pack  # noqa: E402
 import install  # noqa: E402
 import manifest  # noqa: E402
 
@@ -99,7 +101,10 @@ def load_spec(path: Path = DESIRED) -> dict[str, Any]:
 
 
 def render_files(
-    spec: dict[str, Any], servers: Mapping[str, Path], versions: Mapping[str, str]
+    spec: dict[str, Any],
+    servers: Mapping[str, Path],
+    versions: Mapping[str, str],
+    lsp_env: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """The marketplace's files, keyed by path relative to its root.
 
@@ -133,6 +138,10 @@ def render_files(
             "extensionToLanguage": dict(cfg["extensions"]),
             "diagnostics": True,
         }
+        if lsp_env:
+            # The state root holding the active defense pack (defense_pack.py),
+            # shared with the edit-time lane. Never a rendered machine PATH.
+            server_cfg["env"] = dict(lsp_env)
         files[f"plugins/{plugin}/.lsp.json"] = _dump({str(cfg["server"]): server_cfg})
     files[".claude-plugin/marketplace.json"] = _dump(
         {
@@ -268,7 +277,16 @@ def ensure(*, apply: bool, env: Mapping[str, str] | None = None) -> dict[str, An
                 )
 
     root = marketplace_root(source)
-    files = render_files(spec, servers, versions)
+    if apply:
+        pack = defense_pack.ensure(if_stale=True, loaded=loaded, env=source)
+        report["defense_pack"] = defense_pack.describe(pack)
+    lsp_env = defense_pack.lsp_env(loaded, source)
+    if lsp_env:
+        # Claude Code copies a plugin and re-copies it only when its version
+        # changes, so the version names the rendered environment as well.
+        suffix = hashlib.sha256(json.dumps(lsp_env, sort_keys=True).encode()).hexdigest()[:8]
+        versions = {plugin: f"{version}-{suffix}" for plugin, version in versions.items()}
+    files = render_files(spec, servers, versions, lsp_env)
     current = installed_plugins()
     ids = {f"{plugin}@{market}" for plugin in spec["plugins"]}
     claims = extension_claims(current, exclude=ids)
