@@ -648,20 +648,77 @@ def lane_ready_findings(document: dict[str, Any], repo: str, pr: int) -> list[st
     return findings
 
 
-def _require_resulting_lane(entry: dict[str, Any]) -> None:
+def _require_resulting_lane(
+    entry: dict[str, Any],
+    *,
+    single: str | None = None,
+    observer: Callable[[str, int], dict[str, Any]] | None = None,
+) -> list[dict[str, str]] | None:
     """The entry after the edit, not the flags that were passed.
 
     Clearing ``--lane`` on an entry that stays ``assigned`` or ``working`` used to skip
     the check, because the flag is empty and no new state was supplied. A launched entry
     must still hold a lane and that lane's published spec.
+
+    A finished lane may stand down without a published spec when its PRs prove it finished
+    (``_stand_down_on_merged_prs``): a lane whose spec lived only in PR bodies otherwise
+    stayed ``working`` after every PR merged. That case returns the merged PRs it observed;
+    every other case returns None.
     """
     if entry.get("state") in LAUNCH_STATES and not entry.get("lane"):
         raise CampaignError(
             f"state {entry['state']!r} launches a lane, but the entry has none; "
             "pass --lane with --spec, or leave the launch state before clearing the lane (G27)"
         )
+    if entry.get("state") == "stood-down" and entry.get("lane") and not entry.get("spec"):
+        return _stand_down_on_merged_prs(entry, single=single, observer=observer)
     if entry.get("lane") or entry.get("state") in LAUNCH_STATES:
         _require_spec(entry)
+    return None
+
+
+def _stand_down_on_merged_prs(
+    entry: dict[str, Any],
+    *,
+    single: str | None,
+    observer: Callable[[str, int], dict[str, Any]] | None,
+) -> list[dict[str, str]]:
+    """The merged PRs a lane with no published spec stands down on, or CampaignError (G27).
+
+    G27 guards launching work against an unpublished spec. Standing down launches nothing,
+    so the evidence it needs is that the lane finished: every PR the entry holds is observed
+    merged now. No PRs, a PR with no known repository, or any PR not merged (open, closed
+    unmerged, or unreadable) refuses, naming each one: unknown is never read as merged.
+
+    The evidence is returned and reported, not stored: the entry already holds its PRs and
+    GitHub stays authoritative for whether they merged, and the pool entry schema (which
+    State's catalog admits by digest) is unchanged.
+    """
+    refs = entry_pr_refs(entry, single)
+    if not refs:
+        raise CampaignError(
+            f"lane {entry['lane']!r} has no published pack spec and no PRs to stand down on; "
+            "pass --pr with its merged PRs, or --spec (G27)"
+        )
+    look = observer or observe
+    merged: list[dict[str, str]] = []
+    gaps: list[str] = []
+    for repo, number in refs:
+        if repo is None:
+            gaps.append(f"#{number} has no repository (record it as owner/name#n)")
+            continue
+        obs = look(repo, number)
+        if obs.get("state") != "merged":
+            gaps.append(f"{repo}#{number} is {obs.get('state') or 'unknown'}, not merged")
+            continue
+        commit = str(obs.get("merge_commit") or "")
+        merged.append({"pr": f"{repo}#{number}", "merge_commit": commit})
+    if gaps:
+        raise CampaignError(
+            f"lane {entry['lane']!r} cannot stand down without a published spec until every PR "
+            f"has merged: {'; '.join(gaps)} (G27)"
+        )
+    return merged
 
 
 def pool_set(
@@ -682,6 +739,7 @@ def pool_set(
     reconcile_brief: str | None = None,
     spec_reader: SpecReader | None = None,
     queue: Sequence[str] | None = None,
+    observer: Callable[[str, int], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Upsert one pool entry by agent; fields not given keep their value.
 
@@ -765,11 +823,11 @@ def pool_set(
             "spec_sha256": entry["assignment"]["spec_sha256"],
             "at": now_iso(),
         }
-    _require_resulting_lane(entry)
     if repo is not None:
         entry["repo"] = repo
     if prs is not None:
         entry["prs"] = _qualified_prs(entry, document, prs)
+    stood_down_on = _require_resulting_lane(entry, single=_single_repo(document), observer=observer)
     if decisions is not None:
         entry["decisions"] = _decision_ids(decisions)
     if queue is not None:
@@ -782,6 +840,9 @@ def pool_set(
         else:
             entry.pop("queue", None)
     save_campaign(workspace, document)
+    if stood_down_on is not None:
+        # Reported with the result, never stored: GitHub stays authoritative for the merges.
+        return {**entry, "stood_down_on": stood_down_on}
     return entry
 
 
