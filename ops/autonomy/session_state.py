@@ -418,7 +418,7 @@ def build_record(
     if push is not None:
         prs = _merge_prs(prs, push.get("pr"))
         pushes = (pushes + [push])[-MAX_PUSHES:]
-    return {
+    record = {
         "kind": "l9.session",
         "grants_permission": False,
         "session": session_id,
@@ -433,6 +433,30 @@ def build_record(
         "started_at": started,
         "updated_at": _now(),
     }
+    record.update(_close(event, prev, record["updated_at"]))
+    for key in CONTINUATION_KEYS:
+        if key in prev:
+            record[key] = prev[key]
+    return record
+
+
+#: Optional continuation content (CC-43): carried forward by every hook, never invented here.
+CONTINUATION_KEYS = ("next_action", "unfinished_work", "decisions")
+
+
+def _close(event: Mapping[str, Any], prev: Mapping[str, Any], now: str) -> dict[str, Any]:
+    """``ended_at`` and ``end_reason`` (CC-43): set at SessionEnd, cleared when adopted again.
+
+    SessionStart reopens the session (both null). SessionEnd closes it with the hook's
+    ``reason``. Every other event carries the previous close forward unchanged.
+    """
+    name = str(event.get("hook_event_name") or "")
+    if name == "SessionEnd":
+        reason = " ".join(str(event.get("reason") or "other").split())[:200] or "other"
+        return {"ended_at": now, "end_reason": reason}
+    if name == "SessionStart":
+        return {"ended_at": None, "end_reason": None}
+    return {"ended_at": prev.get("ended_at"), "end_reason": prev.get("end_reason")}
 
 
 def _same_push(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
