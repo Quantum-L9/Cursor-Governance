@@ -1227,3 +1227,68 @@ def test_close_session_holds_no_placeholder_sha() -> None:
     source = Path(cs.__file__).read_text(encoding="utf-8")
     assert '"0" * 40' not in source
     assert "0" * 40 not in source
+
+
+# ---------------------------------------------------------------------------
+# State–Memory Integration M4: in qualified State scope, State owns the close
+# ---------------------------------------------------------------------------
+
+STATE_SESSION_REF = (
+    "state:l9.cto.session/sess|session.sess@3#" + "a" * 64
+)  # a locator as ops/memory/state_ref.py renders it
+
+
+def _state_scope(monkeypatch: pytest.MonkeyPatch, *, cutover: str = "1") -> None:
+    monkeypatch.setenv("L9_CTO_STATE_BACKEND", "1")
+    monkeypatch.setenv("L9_MEMORY_STATE_SESSION_CLOSE", cutover)
+
+
+def test_state_owned_close_writes_no_capsule_and_no_memory_close(
+    workspace, scripted, fake_cli, monkeypatch
+) -> None:
+    _state_scope(monkeypatch)
+    report = _close(workspace, state_session_ref=STATE_SESSION_REF)
+
+    assert report["status"] == "state_owned"
+    assert report["continuation"] is None
+    assert report["close"] is None
+    assert not [argv for argv, _cwd, _stdin in fake_cli.calls]  # no Memory call at all
+    receipt = load_close_receipt(workspace, "sess")
+    assert receipt["status"] == "state_owned"
+    assert receipt["state_session_ref"] == STATE_SESSION_REF  # whole, never truncated
+    assert receipt_is_close_gap(receipt) is False
+
+
+def test_state_scope_without_a_state_session_record_is_incomplete_not_a_memory_close(
+    workspace, scripted, fake_cli, monkeypatch
+) -> None:
+    _state_scope(monkeypatch)
+    report = _close(workspace)
+
+    assert report["status"] == STATUS_CLOSE_INCOMPLETE
+    assert not [argv for argv, _cwd, _stdin in fake_cli.calls]  # no legacy capsule fallback
+    receipt = load_close_receipt(workspace, "sess")
+    assert receipt["failure_class"] == "state_session_unrecorded"
+    assert receipt_is_close_gap(receipt) is True
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"L9_MEMORY_STATE_SESSION_CLOSE": "1"},  # cutover on, State switch off
+        {"L9_CTO_STATE_BACKEND": "1"},  # State on, cutover not enabled (default)
+        {"L9_CTO_STATE_BACKEND": "1", "L9_MEMORY_STATE_SESSION_CLOSE": "0"},
+    ],
+)
+def test_outside_qualified_state_scope_the_legacy_close_is_unchanged(
+    workspace, scripted, fake_cli, monkeypatch, env
+) -> None:
+    for name in ("L9_CTO_STATE_BACKEND", "L9_MEMORY_STATE_SESSION_CLOSE"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    report = _close(workspace, state_session_ref=STATE_SESSION_REF)
+
+    assert report["status"] == STATUS_CLOSED_CANONICALLY
+    assert fake_cli.last("close")
+    assert _ingest_calls(fake_cli)
