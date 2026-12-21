@@ -200,10 +200,13 @@ lanes:
     # Advisory edit-time prevention; independent CI stays authoritative.
     block: []
     weight: 1
-    # Exclusive fallback: local Claude terminals get the same diagnosis from
-    # the native language-server plugin, and Cursor from its extension, so
-    # the lane runs only where plugin servers are not started (hosted).
-    requires_env: {CLAUDE_CODE_REMOTE: "true"}
+    # Exclusive fallback. Where the native plugin delivers this diagnosis
+    # (a local Claude terminal; lsp_plugin.py records it) the lane is silent.
+    # It runs where plugin servers are not started (hosted sessions) and where
+    # another language server already owns .py, so the native plugin was not
+    # installed (Claude Code gives each extension to one server). Cursor never
+    # runs this observer; it uses the extension.
+    skip_when_native: l9-debt-lsp
   # Retired 2026-12-03 (docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md):
   # codeql, semgrep-l9, semgrep-pro and osv-scanner. CodeQL and Semgrep run in Core's
   # nightly sink; Semgrep also runs on changed files in the make pr security
