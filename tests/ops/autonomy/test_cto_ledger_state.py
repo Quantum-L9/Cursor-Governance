@@ -275,3 +275,18 @@ def test_a_stale_ledger_writer_is_a_conflict_never_an_overwrite(
         backend.write_ledger(store, document, {}, current=stale, label="stale")
     ids = [i["id"] for i in cto_campaign.load_ledger(ws)["items"]]
     assert "L-99" not in ids and ids[-1] == "L-8"
+
+
+def test_a_create_raced_by_another_writer_is_a_conflict_never_an_overwrite(
+    ws: Path, monkeypatch: pytest.MonkeyPatch, state: Any
+) -> None:
+    """A writer that read "absent" must create: a ledger created since is never overwritten."""
+    document = _full_git_ledger(ws, monkeypatch)
+    store = backend.CtoStateStore(state)
+    rival = json.loads(json.dumps(document))
+    rival["owner_session"] = "session_rival"
+    backend.write_ledger(store, rival, {}, current=None, label="rival")
+    with pytest.raises(ValueError, match="LEDGER_CONFLICT"):
+        backend.write_ledger(store, document, {}, current=None, label="late")
+    stored = backend.read_ledger(store, "c1")["payload"]["ledger"]
+    assert stored["owner_session"] == "session_rival"
