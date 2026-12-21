@@ -270,6 +270,16 @@ SESSION_HYDRATE_TASK = "session start: resume prior work, decisions and open ite
 #: resume still runs and the user is told it is partial, not that memory is down.
 _HEALTH_SERVES_READS = frozenset({"OK", "PARTIAL_PROJECTION_DEGRADED"})
 _NOT_REPORTED = object()
+#: Classes that carry legacy operational continuation (pickup_context and
+#: session_continuation are episodic; session-end summaries are meta).
+_LEGACY_CONTINUATION_CLASSES = frozenset({"episodic", "meta"})
+_HISTORICAL_LABEL = " — historical; State holds current work, not current instructions"
+
+
+def _state_backend_on() -> bool:
+    """The CTO State backend switch (State enabled for Claude Code only)."""
+    value = os.environ.get("L9_CTO_STATE_BACKEND") or ""
+    return value.strip().lower() in {"1", "on", "true", "yes"}
 
 
 def _hydrate_enabled() -> bool:
@@ -375,8 +385,16 @@ def _session_resume(
         "Advisory memory, not repository truth: verify against the code before acting.",
     ]
     used = 0
+    state_on = _state_backend_on()
     for section in sections:
-        block = f"[{section.memory_class}]\n{str(section.content).strip()}"
+        label = str(section.memory_class)
+        if state_on and label in _LEGACY_CONTINUATION_CLASSES:
+            # State–Memory Integration M4 (CTO ANSWER CC-22, Q5a): with State on,
+            # State says what work is current. Pickups and session continuations
+            # stay visible as evidence, labelled so they are never read as the
+            # current task or next action.
+            label += _HISTORICAL_LABEL
+        block = f"[{label}]\n{str(section.content).strip()}"
         if used + len(block) > SESSION_HYDRATE_MAX_CHARS:
             lines.append("[truncated: injection cap reached]")
             break
