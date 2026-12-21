@@ -11,9 +11,12 @@ from pathlib import Path
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / "ops"))
+# Import through the package, never with ops/ on sys.path: that turns the top-level
+# `autonomy` package into ops/autonomy for every later test on the worker.
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
 
-from feedback_gateway.gate import (  # noqa: E402
+from ops.feedback_gateway.gate import (  # noqa: E402
     BLOCK_CHAT_AUTH,
     BLOCK_EVIDENCE,
     CHAT_CREDENTIAL_NAMES,
