@@ -178,7 +178,13 @@ def test_authored_paths_wrap_records_a_claude_write_into_the_session_ledger(
 
 def test_template_registers_session_end_and_authored_path_recording() -> None:
     hooks = json.loads(TEMPLATE.read_text(encoding="utf-8"))["hooks"]
-    (end,) = [h for group in hooks["SessionEnd"] for h in group["hooks"]]
+    registered = [h for group in hooks["SessionEnd"] for h in group["hooks"]]
+    # session_state_hook.py (STATE-SESSION-HOOKS, off by default) is the only other one.
+    assert [h["command"].rsplit(" ", 1)[-1].rstrip("'") for h in registered] == [
+        "session_end_close.py",
+        "session_state_hook.py",
+    ]
+    end = registered[0]
     assert "--class observer session_end_close.py" in end["command"]
     # Claude Code caps the SessionEnd budget at 60 s; the default is 1.5 s.
     assert end["timeout"] == 60

@@ -197,6 +197,46 @@ def record(event: dict[str, Any], roles: Any) -> str | None:
     return None
 
 
+def confirm_ledger_dispatch(event: dict[str, Any]) -> str | None:
+    """C2: the host finished a ledger-gated ASSIGN or launch, so its attempt is consumed.
+
+    The PreToolUse gate recorded the attempt before the call; this stamps it sent with the
+    host's own result (the launched session id for a launch). An attempt this never confirms
+    (the session died mid-call) stays unconfirmed, and the gate refuses every retry until the
+    coordinator reconciles it against host evidence.
+    """
+    tool = str(event.get("tool_name") or "")
+    if not tool.startswith(REMOTE_PREFIX):
+        return None
+    short = tool[len(REMOTE_PREFIX) :]
+    if short not in ("send_message", "create_session"):
+        return None
+    caller = str(event.get("session_id") or "")
+    if not caller:
+        return None
+    import cto_campaign  # noqa: PLC0415 - siblings on the autonomy path
+    import swarm_role_gate  # noqa: PLC0415
+
+    target = swarm_role_gate.ledger_dispatch_target(short, event, caller)
+    if target is None:
+        return None
+    item_id, send_id = swarm_role_gate._target_ids(cto_campaign, target)
+    if not item_id:
+        return None
+    session = created_session_id(event.get("tool_response")) if short == "create_session" else None
+    if short == "create_session" and not session:
+        return None  # no host evidence of the launch: leave it for reconcile-dispatch
+    stamped = cto_campaign.ledger_confirm_attempt(
+        target["workspace"],
+        item_id=item_id,
+        send_id=send_id,
+        kind=target["kind"],
+        session=session,
+        caller=caller,
+    )
+    return f"confirmed {item_id}" if stamped else None
+
+
 def main() -> int:
     try:
         event = json.loads(sys.stdin.read() or "{}")
@@ -213,6 +253,14 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - an observer never blocks a finished tool call
         print(
             f"swarm_pool_posttool: pool not recorded ({type(exc).__name__}: {exc})", file=sys.stderr
+        )
+    try:
+        confirm_ledger_dispatch(event)
+    except Exception as exc:  # noqa: BLE001 - observer; an unconfirmed attempt is reconciled
+        print(
+            f"swarm_pool_posttool: ledger dispatch not confirmed ({type(exc).__name__}: {exc}); "
+            "reconcile it: cto_campaign.py ledger reconcile-dispatch",
+            file=sys.stderr,
         )
     return 0
 
