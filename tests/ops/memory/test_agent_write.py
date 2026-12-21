@@ -171,6 +171,7 @@ def test_the_module_does_no_memory_io() -> None:
         "pathlib",
         "typing",
         "ops.memory.agent_identity",  # pure resolver, no I/O
+        "ops.memory.state_ref",  # pure locator; its resolver takes the caller's port
         "l9_graphite_memory.contracts.class_vocabulary",  # class table, not a client
     }, sorted(imported)
 
