@@ -154,6 +154,19 @@ def _no_ambient_state_backend_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("L9_CTO_STATE_BACKEND", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _auditor_protection_on_in_tests(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FO-8: the shipped ``ops/config/auditor-hold.json`` disables the G13 auditor-test
+    protection while the operator's AUDITOR HOLD stands. The G13 suites prove that
+    protection, so every autonomy test runs with the narrowing record pointed at a missing
+    file (protection on); subprocess gates inherit it. ``test_auditor_hold.py`` sets its
+    own record to prove the hold."""
+    missing = tmp_path_factory.mktemp("auditor-hold") / "absent.json"
+    monkeypatch.setenv("L9_AUDITOR_HOLD_FILE", str(missing))
+
+
 #: git subcommands that reach a remote. No autonomy unit test may run one through the
 #: release path: in CI there is no ~/.cache/l9-release, so the fetch hung to pytest-timeout.
 _NETWORK_GIT = frozenset({"fetch", "clone", "pull", "push", "ls-remote"})
