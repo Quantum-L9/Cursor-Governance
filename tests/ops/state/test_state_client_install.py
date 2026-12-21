@@ -179,3 +179,38 @@ def test_state_client_and_gate_sdk_import_from_the_bound_environment() -> None:
         for target in binding[section]["imports"]:
             module, _, attribute = target.partition(":")
             _run(interpreter, "-c", f"import {module}; {module}.{attribute}")
+
+
+# Built inside the bound interpreter with the real SDK: the overrides the CTO State backend
+# hands to get_gate_client_config_from_env must form a client that can be activated.
+_GATE_CONFIG = """
+import json, sys
+from constellation_node_sdk.gate.config import get_gate_client_config_from_env
+config = get_gate_client_config_from_env(**json.loads(sys.argv[1]))
+print(json.dumps({"problems": list(config.admission_problems()),
+                  "key_id": config.signing_key_id, "node": config.local_node}))
+"""
+
+
+def test_backend_overrides_build_an_activatable_gate_client_config() -> None:
+    import base64
+    import secrets
+    import sys
+
+    interpreter = _bound(ENV_INTERPRETER)
+    sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+    import cto_state_backend as backend
+
+    # Throwaway ed25519 material (random 32-byte seed and key); never a real credential.
+    throwaway = {
+        "L9_STATE_SIGNING_PRIVATE_KEY_CLAUDE_CODE": base64.b64encode(
+            secrets.token_bytes(32)
+        ).decode(),
+        "L9_GATE_PROD_VERIFYING_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
+    }
+    overrides = backend.gate_client_overrides(
+        {"CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_ENTRYPOINT": "remote_mobile"},
+        bind=throwaway.get,
+    )
+    built = json.loads(_run(interpreter, "-c", _GATE_CONFIG, json.dumps(overrides)))
+    assert built == {"problems": [], "key_id": "claude-code-state-v1", "node": "claude-code"}

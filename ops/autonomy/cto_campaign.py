@@ -4394,14 +4394,15 @@ def _inbox_store(command: str) -> Any:
 def read_inbox(session: str, consumer: str | None = None, *, limit: int = 200) -> dict[str, Any]:
     """The messages delivered to ``session`` since the reader's durable checkpoint.
 
-    ``consumer`` is the reading principal (default: the session itself). Nothing is
+    ``consumer`` is the reading principal (default: the caller principal State authorizes
+    this surface as, else the session itself). Nothing is
     acknowledged here: the checkpoint moves only when the reader runs ``inbox ack`` with the
     returned cursor, after it has handled the messages. So a reader that dies in between reads
     the same messages again. ``coverage`` ``resync`` means State could not serve the journal
     from the checkpoint and the whole inbox is returned, never a partial one.
     """
     store = _inbox_store("read")
-    reader = consumer or session
+    reader = consumer or store.principal or session
     try:
         messages, cursor, coverage = store.read_inbox(session, reader, limit=limit)
     except cto_state_backend.StateUnavailable as exc:
@@ -4418,7 +4419,7 @@ def read_inbox(session: str, consumer: str | None = None, *, limit: int = 200) -
 def ack_inbox(session: str, cursor: str, consumer: str | None = None) -> dict[str, Any]:
     """Move ``consumer``'s checkpoint on ``session``'s inbox to ``cursor`` (``state.ack``)."""
     store = _inbox_store("ack")
-    reader = consumer or session
+    reader = consumer or store.principal or session
     try:
         outcome = store.ack(session, reader, cursor)
     except cto_state_backend.StateUnavailable as exc:
