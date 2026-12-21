@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""Every Claude Code session's record in l9-state, kept by the hooks (STATE-SESSION-HOOKS).
+
+Founder, in the master session: "Launch coding agent to fix the hooks don't touch make pr",
+"I don't wanna break make pr if agents aren't using state it cannot depend on state",
+"Memory should complement state not be a backup of state", and "Pushes need to be recorded in
+state ... make sure nothing else changes it's HIGH blast radius".
+
+One aggregate per session (scope ``l9.session/<session id>``, object ``session``) so a session
+can be taken over by reading State instead of its transcript. The hook
+``environment/agents/adapters/claude-code/hooks/session_state_hook.py`` calls
+:func:`handle` on SessionStart (create or adopt), Stop and SessionEnd (refresh
+``updated_at``, owned PRs, objective) and PostToolUse on Bash (record a push).
+
+**Switch.** ``L9_SESSION_STATE`` (``1``/``on``/``true``/``yes``), default OFF, read the way
+``L9_CTO_STATE_BACKEND`` is. Off, :func:`handle` returns ``None`` before importing anything
+or touching State: the hooks behave exactly as before this module.
+
+**Never in the way.** On, every failure (State unreachable, client missing, a refusal, an
+exception, the time budget) is one line and exit 0. Nothing blocks, nothing falls back to
+memory or to a local file, and the record is never copied into memory. The publication path
+(``make pr``, ``open_pr_after_gate.sh``, ``run_pr_gate.sh``, the make fragments) is not touched
+and does not know this exists: a push is observed after the fact, from the hook layer only.
+
+Transport, revisions, digests and operation identity are ``cto_state_backend``'s
+(``CtoStateStore.read`` / ``put`` over ``GateStatePort``); this module adds a record kind, not
+a second State client.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+SWITCH_ENV = "L9_SESSION_STATE"
+_ON = frozenset({"1", "on", "true", "yes"})
+#: The whole State interaction of one hook run, in seconds.
+BUDGET_SECONDS = 5.0
+#: Pushes kept in the record, newest last.
+MAX_PUSHES = 50
+MAX_PRS = 100
+OBJECT_ID = "session"
+KIND = "session"
+RECEIPT_REL = Path(".l9") / "pr" / "pr-summary.json"
+#: A pr-summary receipt older than this did not come from the command that just ran.
+RECEIPT_FRESH_SECONDS = 900
+_GIT_TIMEOUT = 2.0
+
+_ROOT = Path(__file__).resolve().parents[2]
+
+
+def switch_on(env: Mapping[str, str] | None = None) -> bool:
+    source = os.environ if env is None else env
+    return str(source.get(SWITCH_ENV, "")).strip().lower() in _ON
+
+
+def scope(session_id: str) -> str:
+    return f"l9.session/{session_id}"
+
+
+def _now() -> str:
+    return datetime.now(tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# --------------------------------------------------------------------------- local facts
+
+
+def _git(cwd: Path, *args: str, timeout: float = _GIT_TIMEOUT) -> str | None:
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(cwd), *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+_REMOTE = re.compile(r"github\.com[:/]+([^/\s]+)/([^/\s]+?)(?:\.git)?/?$")
+
+
+def repo_name(url: str) -> str:
+    """``owner/name`` of a GitHub remote URL, else the URL itself."""
+    found = _REMOTE.search(url.strip())
+    return f"{found.group(1)}/{found.group(2)}" if found else url.strip()
+
+
+def repositories(workspace: Path | None) -> list[str]:
+    if workspace is None:
+        return []
+    out = _git(workspace, "remote", "-v") or ""
+    names: list[str] = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            name = repo_name(parts[1])
+            if name and name not in names:
+                names.append(name)
+    return names
+
+
+def workspace_of(event: Mapping[str, Any]) -> Path | None:
+    """The git worktree the event ran in (its ``cwd``, else the process cwd)."""
+    for raw in (event.get("cwd"), os.environ.get("CLAUDE_PROJECT_DIR"), os.getcwd()):
+        if not raw:
+            continue
+        top = _git(Path(str(raw)), "rev-parse", "--show-toplevel")
+        if top:
+            return Path(top)
+    return None
+
+
+def identity(env: Mapping[str, str] | None = None) -> tuple[str, str]:
+    """(actor, surface) derived from host markers; ``""`` when unknown."""
+    if str(_ROOT) not in sys.path:
+        sys.path.insert(0, str(_ROOT))
+    try:
+        from ops.memory.agent_identity import (  # noqa: PLC0415
+            resolve_agent_id,
+            resolve_surface_id,
+        )
+    except Exception:  # noqa: BLE001 - identity is a field, never a reason to fail
+        return "", ""
+    return resolve_agent_id(env), resolve_surface_id(env)
+
+
+def first_prompt_line(transcript: str | None, *, max_lines: int = 400) -> str:
+    """The first line of the first user prompt in a Claude Code transcript, or ``""``."""
+    if not transcript:
+        return ""
+    try:
+        with open(transcript, encoding="utf-8") as handle:
+            for index, raw in enumerate(handle):
+                if index >= max_lines:
+                    break
+                try:
+                    row = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(row, dict) or row.get("type") != "user":
+                    continue
+                if row.get("isMeta") or row.get("isSidechain"):
+                    continue
+                content = (row.get("message") or {}).get("content")
+                text = ""
+                if isinstance(content, str):
+                    text = content
+                elif isinstance(content, list):
+                    text = next(
+                        (
+                            str(part.get("text") or "")
+                            for part in content
+                            if isinstance(part, dict) and part.get("type") == "text"
+                        ),
+                        "",
+                    )
+                for line in text.splitlines():
+                    line = line.strip()
+                    if line and not line.startswith("<"):
+                        return line[:500]
+    except OSError:
+        return ""
+    return ""
+
+
+def read_receipt(workspace: Path | None, *, fresh_seconds: float | None = None) -> dict[str, Any]:
+    """The workspace's ``.l9/pr/pr-summary.json`` (written by ``make pr``), or ``{}``."""
+    if workspace is None:
+        return {}
+    path = workspace / RECEIPT_REL
+    try:
+        if fresh_seconds is not None and time.time() - path.stat().st_mtime > fresh_seconds:
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) and data.get("number") else {}
+
+
+def _pr_ref(repo: object, number: object) -> dict[str, Any] | None:
+    try:
+        value = int(str(number))
+    except (TypeError, ValueError):
+        return None
+    return {"repo": str(repo or ""), "number": value}
+
+
+# --------------------------------------------------------------------------- pushes
+
+
+def _segments(command: str) -> list[list[str]]:
+    """The command split on ``&&``, ``||``, ``;`` and ``|`` into token lists."""
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return []
+    out: list[list[str]] = [[]]
+    for token in tokens:
+        if token and set(token) <= set(";&|"):
+            out.append([])
+        else:
+            out[-1].append(token)
+    return [seg for seg in out if seg]
+
+
+def _strip_env(seg: list[str]) -> list[str]:
+    index = 0
+    while index < len(seg) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", seg[index]):
+        index += 1
+    return seg[index:]
+
+
+def classify_push(command: str, cwd: Path | None) -> dict[str, Any] | None:
+    """What kind of push the command is, and where it ran; ``None`` when it is not one.
+
+    ``make pr`` (any ``make`` invocation whose targets include ``pr``, and ``l9 pr``) is
+    ``make-pr``; its workspace is ``WS=`` when given. ``git push`` is ``git-push``, with the
+    remote and first refspec it named. A ``cd`` earlier in the same command moves the cwd.
+    """
+    here = cwd
+    for raw in _segments(command):
+        seg = _strip_env(raw)
+        if not seg:
+            continue
+        head = os.path.basename(seg[0])
+        if head == "cd" and len(seg) >= 2:
+            target = Path(os.path.expanduser(seg[1]))
+            here = target if target.is_absolute() or here is None else here / target
+            continue
+        if head in {"make", "gmake"} or head == "l9":
+            args = seg[1:]
+            targets = [a for a in args if not a.startswith("-") and "=" not in a]
+            # make -C DIR: the token after -C is a directory, not a target.
+            for flag in ("-C", "--directory", "-f", "--file"):
+                if flag in args:
+                    position = args.index(flag) + 1
+                    if position < len(args) and args[position] in targets:
+                        targets.remove(args[position])
+            if "pr" in [t.lower() for t in targets]:
+                ws = next((a.split("=", 1)[1] for a in args if a.startswith("WS=")), "")
+                where = Path(os.path.expanduser(ws)) if ws else here
+                return {"kind": "make-pr", "cwd": where}
+            continue
+        if head == "git":
+            args = seg[1:]
+            where = here
+            while args and args[0].startswith("-"):
+                if args[0] == "-C" and len(args) >= 2:
+                    target = Path(os.path.expanduser(args[1]))
+                    where = target if target.is_absolute() or where is None else where / target
+                    args = args[2:]
+                elif args[0] == "-c" and len(args) >= 2:
+                    args = args[2:]
+                else:
+                    args = args[1:]
+            if args and args[0] == "push":
+                positional = [a for a in args[1:] if not a.startswith("-")]
+                return {
+                    "kind": "git-push",
+                    "cwd": where,
+                    "remote": positional[0] if positional else "origin",
+                    "refspec": positional[1] if len(positional) >= 2 else "",
+                }
+    return None
+
+
+def _exit_status(response: object) -> int | None:
+    """The exit status a PostToolUse Bash response reports, when it reports one."""
+    if not isinstance(response, Mapping):
+        return None
+    for key in ("exit_code", "exitCode", "returncode", "return_code"):
+        value = response.get(key)
+        if isinstance(value, int):
+            return value
+    if response.get("interrupted") is True or response.get("is_error") is True:
+        return 1
+    return None
+
+
+def observe_push(event: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The push a PostToolUse Bash event made, or ``None`` when no push provably happened.
+
+    Recorded only when the command is a push, it did not report a failure, and the push is
+    proven: for ``make pr`` a fresh ``pr-summary.json`` whose head sha is the branch's head;
+    for ``git push`` the remote branch (remote-tracking ref, else ``ls-remote``) equals the
+    pushed local head. Unproven means not recorded.
+    """
+    tool_input = event.get("tool_input")
+    if not isinstance(tool_input, Mapping):
+        return None
+    command = str(tool_input.get("command") or "")
+    if "push" not in command and "pr" not in command:
+        return None
+    base_cwd = Path(str(event["cwd"])) if event.get("cwd") else None
+    push = classify_push(command, base_cwd)
+    if push is None:
+        return None
+    status = _exit_status(event.get("tool_response"))
+    if status not in (None, 0):
+        return None
+    where = push["cwd"]
+    workspace = None
+    if where is not None:
+        top = _git(where, "rev-parse", "--show-toplevel")
+        workspace = Path(top) if top else None
+    if workspace is None:
+        return None
+    if push["kind"] == "make-pr":
+        receipt = read_receipt(workspace, fresh_seconds=RECEIPT_FRESH_SECONDS)
+        head = str(receipt.get("head_sha") or "")
+        if not receipt or not head:
+            return None
+        local = _git(workspace, "rev-parse", "HEAD")
+        if local and local != head:
+            return None
+        return {
+            "kind": "make-pr",
+            "repository": str(receipt.get("repo") or ""),
+            "branch": str(receipt.get("head") or ""),
+            "head_sha": head,
+            "base": str(receipt.get("base") or ""),
+            "pr": _pr_ref(receipt.get("repo"), receipt.get("number")),
+            "exit_status": 0,
+            "at": _now(),
+        }
+    remote = str(push["remote"])
+    refspec = str(push["refspec"]).lstrip("+")
+    src, _, dst = refspec.partition(":")
+    src = src or "HEAD"
+    dst = dst or (src if src != "HEAD" else "")
+    if not dst:
+        dst = _git(workspace, "rev-parse", "--abbrev-ref", "HEAD") or ""
+    branch = dst.removeprefix("refs/heads/")
+    head = _git(workspace, "rev-parse", f"{src}^{{commit}}") or ""
+    if not branch or branch == "HEAD" or not head:
+        return None
+    remote_head = _git(workspace, "rev-parse", f"refs/remotes/{remote}/{branch}")
+    if remote_head != head:
+        listed = _git(workspace, "ls-remote", remote, f"refs/heads/{branch}") or ""
+        remote_head = listed.split()[0] if listed.split() else None
+    if remote_head != head:
+        return None
+    url = _git(workspace, "remote", "get-url", remote) or remote
+    repository = repo_name(url)
+    receipt = read_receipt(workspace)
+    pr = None
+    if receipt and str(receipt.get("head") or "") == branch:
+        pr = _pr_ref(receipt.get("repo") or repository, receipt.get("number"))
+    return {
+        "kind": "git-push",
+        "repository": repository,
+        "branch": branch,
+        "head_sha": head,
+        "base": str(receipt.get("base") or "") if pr else "",
+        "pr": pr,
+        "exit_status": 0,
+        "at": _now(),
+    }
+
+
+# --------------------------------------------------------------------------- record
+
+
+def _merge_prs(current: list[Any], *more: dict[str, Any] | None) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = [p for p in current if isinstance(p, dict)]
+    for pr in more:
+        if pr and pr.get("number") and pr not in out:
+            out.append(pr)
+    return out[-MAX_PRS:]
+
+
+def build_record(
+    event: Mapping[str, Any],
+    previous: Mapping[str, Any] | None,
+    *,
+    env: Mapping[str, str] | None = None,
+    push: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The next full-replacement payload of the session aggregate."""
+    prev = dict(previous or {})
+    session_id = str(event.get("session_id") or "")
+    workspace = workspace_of(event)
+    actor, surface = identity(env)
+    repos = list(prev.get("repositories") or [])
+    for name in repositories(workspace):
+        if name not in repos:
+            repos.append(name)
+    objective = str(prev.get("objective") or "") or first_prompt_line(
+        str(event.get("transcript_path") or "") or None
+    )
+    started = str(prev.get("started_at") or _now())
+    prs = list(prev.get("owned_prs") or [])
+    receipt = read_receipt(workspace)
+    if receipt and workspace is not None:
+        try:
+            mtime = datetime.fromtimestamp((workspace / RECEIPT_REL).stat().st_mtime, tz=UTC)
+            if mtime.strftime("%Y-%m-%dT%H:%M:%SZ") >= started:
+                prs = _merge_prs(prs, _pr_ref(receipt.get("repo"), receipt.get("number")))
+        except OSError:
+            pass
+    pushes = [p for p in prev.get("pushes") or [] if isinstance(p, dict)]
+    if push is not None:
+        prs = _merge_prs(prs, push.get("pr"))
+        pushes = (pushes + [push])[-MAX_PUSHES:]
+    return {
+        "kind": "l9.session",
+        "grants_permission": False,
+        "session": session_id,
+        "actor": actor or str(prev.get("actor") or ""),
+        "surface": surface or str(prev.get("surface") or ""),
+        "repositories": repos,
+        "objective": objective,
+        "owned_prs": prs,
+        "holds": list(prev.get("holds") or []),
+        "blockers": list(prev.get("blockers") or []),
+        "pushes": pushes,
+        "started_at": started,
+        "updated_at": _now(),
+    }
+
+
+def _same_push(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+    return all(a.get(k) == b.get(k) for k in ("kind", "repository", "branch", "head_sha"))
+
+
+# --------------------------------------------------------------------------- State
+
+
+def _backend() -> Any:
+    autonomy = str(_ROOT / "ops" / "autonomy")
+    if autonomy not in sys.path:
+        sys.path.insert(0, autonomy)
+    import cto_state_backend  # noqa: PLC0415
+
+    return cto_state_backend
+
+
+def _sync(
+    event: Mapping[str, Any],
+    *,
+    env: Mapping[str, str],
+    port_factory: Callable[[str], Any] | None,
+    push: dict[str, Any] | None,
+) -> str:
+    backend = _backend()
+    session_id = str(event.get("session_id") or "")
+    tenant = str(env.get(backend.TENANT_ENV) or backend.DEFAULT_TENANT).strip()
+    store = backend.CtoStateStore((port_factory or backend.GateStatePort)(tenant or "quantum-l9"))
+    where = f"{scope(session_id)}/{OBJECT_ID}"
+    event_name = str(event.get("hook_event_name") or "")
+    for _attempt in range(2):
+        current = store.read(scope(session_id), OBJECT_ID)
+        previous = (current or {}).get("payload") if current else None
+        if push is not None and any(
+            _same_push(p, push) for p in (previous or {}).get("pushes") or [] if isinstance(p, dict)
+        ):
+            return f"L9 session state: {where} push {push['head_sha'][:12]} already recorded"
+        payload = build_record(event, previous, env=env, push=push)
+        outcome = store.put(
+            scope(session_id),
+            OBJECT_ID,
+            KIND,
+            payload,
+            label=f"session.{event_name or 'update'}" + (".push" if push else ""),
+            current=current,
+        )
+        if outcome.status in {"committed", "unchanged"}:
+            revision = (outcome.state_ref or {}).get("revision")
+            if current is None:
+                verb = "created"
+            else:
+                verb = "adopted" if event_name == "SessionStart" else "updated"
+            if push is not None:
+                verb = f"recorded {push['kind']} {push['head_sha'][:12]}"
+            return f"L9 session state: {where} rev {revision} {verb}"
+        if outcome.status != "conflict":
+            codes = ",".join(outcome.reason_codes) or outcome.status
+            return f"L9 session state: skipped ({where} {outcome.status}: {codes})"
+    return f"L9 session state: skipped ({where} conflict twice; next hook re-reads)"
+
+
+def handle(
+    event: Mapping[str, Any],
+    *,
+    env: Mapping[str, str] | None = None,
+    port_factory: Callable[[str], Any] | None = None,
+    budget: float = BUDGET_SECONDS,
+) -> str | None:
+    """Keep the session's State record for one hook event. The one line to print, or ``None``.
+
+    ``None`` (print nothing) when the switch is off, or a PostToolUse made no push. Never raises.
+    """
+    source = os.environ if env is None else env
+    if not switch_on(source):
+        return None
+    if not isinstance(event, Mapping) or not event.get("session_id"):
+        return "L9 session state: skipped (no session_id in the hook payload)"
+    started = time.monotonic()
+    push = None
+    if str(event.get("hook_event_name") or "") == "PostToolUse":
+        try:
+            push = observe_push(event)
+        except Exception:  # noqa: BLE001 - observing a push never fails the tool call
+            push = None
+        if push is None:
+            return None
+    remaining = max(0.1, budget - (time.monotonic() - started))
+    result: list[str] = []
+
+    def run() -> None:
+        try:
+            result.append(_sync(event, env=source, port_factory=port_factory, push=push))
+        except Exception as exc:  # noqa: BLE001 - State unavailable, refused or broken: one line
+            text = " ".join(str(exc).split())[:300]
+            result.append(f"L9 session state: skipped ({type(exc).__name__}: {text})")
+
+    worker = threading.Thread(target=run, name="l9-session-state", daemon=True)
+    worker.start()
+    worker.join(remaining)
+    if worker.is_alive() or not result:
+        return f"L9 session state: skipped (State did not answer within {budget:g}s)"
+    return result[0]

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9/cto-state-reservations/v1",
+  "title": "L9 CTO repository reservations aggregate (l9-state payload) v1",
+  "description": "The StateRecord payload of one repository's cross-campaign path reservations (object_id \"reservations\" in scope l9.cto.repo/<owner>/<name>). Every lane a campaign claims through the State backend reserves its write paths here first; admission is serialised at repository scope by the record's revision (a concurrent reservation is a REVISION_CONFLICT, re-read and re-judged), and a reservation whose paths overlap another campaign's live reservation is refused unless it records that campaign's authorisation. It serialises admission, not execution, and grants no permission: a reservation never authorises a GitHub write. Meaning is Cursor-Governance's (governance/cto-mode/state/consumer-contract.yaml). Lane CAMPAIGN-STATE-CONVERGENCE C3.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "grants_permission", "repo", "reservations"],
+  "properties": {
+    "kind": {
+      "const": "cto.reservations"
+    },
+    "grants_permission": {
+      "const": false
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "reservations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reservation"
+      }
+    }
+  },
+  "$defs": {
+    "reservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["campaign", "lane", "cto_session", "paths", "reserved_at"],
+      "properties": {
+        "campaign": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lane": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cto_session": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reserved_at": {
+          "type": "string"
+        },
+        "overlap_authorized": {
+          "type": "object",
+          "description": "campaign -> the recorded authorisation (decision id or operator words) that lets this reservation overlap that campaign's.",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

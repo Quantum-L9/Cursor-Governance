@@ -593,6 +593,23 @@ def parse_pr_ref(raw: str | int) -> int | str:
     return f"{match.group(1)}#{int(match.group(2))}"
 
 
+def _qualified_prs(
+    entry: dict[str, Any], document: dict[str, Any], raws: Sequence[int | str]
+) -> list[int | str]:
+    """C6: PRs as stored, each with its repository (``owner/name#n``) whenever it is known.
+
+    A bare number is stored qualified with the entry's repo or the campaign's only one. When
+    neither is known (a multi-repo campaign, no ``--repo``) it stays bare and the tick names it
+    UNPLACED every tick until its repository is recorded (FP-2 item 1, MC-A344): it is never
+    observed against a guessed repository."""
+    home = entry.get("repo") or _single_repo(document)
+    out: list[int | str] = []
+    for raw in raws:
+        ref = parse_pr_ref(raw)
+        out.append(f"{home}#{ref}" if isinstance(ref, int) and home else ref)
+    return list(dict.fromkeys(out))
+
+
 def entry_pr_refs(entry: dict[str, Any], single: str | None) -> list[tuple[str | None, int]]:
     """``(repo, number)`` for each PR an entry holds; repo is None when it cannot be known."""
     refs: list[tuple[str | None, int]] = []
@@ -749,10 +766,10 @@ def pool_set(
             "at": now_iso(),
         }
     _require_resulting_lane(entry)
-    if prs is not None:
-        entry["prs"] = list(dict.fromkeys(parse_pr_ref(p) for p in prs))
     if repo is not None:
         entry["repo"] = repo
+    if prs is not None:
+        entry["prs"] = _qualified_prs(entry, document, prs)
     if decisions is not None:
         entry["decisions"] = _decision_ids(decisions)
     if queue is not None:
@@ -784,9 +801,9 @@ def lane_set(
         if state in LAUNCH_STATES:
             _require_spec(entry)
     if prs is not None:
-        entry["prs"] = list(dict.fromkeys(parse_pr_ref(p) for p in prs))
+        entry["prs"] = _qualified_prs(entry, document, prs)
     if add_prs:
-        entry["prs"] = list(dict.fromkeys([*entry["prs"], *(parse_pr_ref(p) for p in add_prs)]))
+        entry["prs"] = _qualified_prs(entry, document, [*entry["prs"], *add_prs])
     if decisions is not None:
         entry["decisions"] = _decision_ids(decisions)
     save_campaign(workspace, document)
@@ -2181,6 +2198,24 @@ def set_auditors(workspace: Path, sessions: Sequence[str]) -> list[str]:
     return unique
 
 
+def _auditor_hold_record() -> dict[str, Any] | None:
+    """CC-14: while the operator's AUDITOR HOLD stands (``ops/config/auditor-hold.json``,
+    ``session_role.auditor_hold_active``), no auditor runs anywhere, so the tick's audit relay
+    is inert exactly as for a campaign that records ``auditor none``: the master audits, and
+    AWAITING_AUDIT, RELAY-DUE and CHECK-IN NOT STOPPABLE do not page a missing auditor. The
+    unaudited heads stay in ``pending_audit``. An undeterminable hold is not a hold."""
+    import session_role  # noqa: PLC0415
+
+    held = getattr(session_role, "auditor_hold_active", None)
+    try:
+        active = bool(held()) if callable(held) else False
+    except Exception:  # noqa: BLE001 - undeterminable: the relay keeps paging
+        active = False
+    if not active:
+        return None
+    return {"audited_by": "master", "reason": "AUDITOR HOLD (ops/config/auditor-hold.json)"}
+
+
 def set_no_auditor(workspace: Path, *, reason: str) -> dict[str, Any]:
     """Record that no campaign auditor runs: the master audits (CTO-CAMPAIGN-LEDGER).
 
@@ -2944,11 +2979,29 @@ def tick(
     # in que needlessly EVER"): every check-in computes the READY set of the /lcto-pec
     # lane queue; running < cap with ready > 0 is IDLE_CAPACITY. Level-triggered,
     # outside the delta digest; an unreadable queue or count is named, never skipped.
+    # C4 (ADR-0063): the lane graph is the one readiness authority for CTO lanes. Built
+    # once here so the PEC fill below takes its dependency status from the same answer the
+    # report and the dispatch gate use, never from the queue's own `done` flags.
+    graph: dict[str, Any] | None = None
+    if lanes is not None:
+        graph = lane_graph.build(
+            lanes,
+            pool=campaign["pool"],
+            observations=observations,
+            repo=campaign["repos"][0] if len(campaign["repos"]) == 1 else None,
+            qualifications=ledger_qualifications(workspace),
+        )
     pec_result: dict[str, Any] | None = None
     if pec_queue is not None:
         try:
             pec_result = pec_fill.observe(
-                pec_queue, counter=pec_counter, cap=pec_cap, open_prs=pec_open_prs
+                pec_queue,
+                counter=pec_counter,
+                cap=pec_cap,
+                open_prs=pec_open_prs,
+                dependency_states=(
+                    lane_graph.dependency_states(graph) if graph is not None else None
+                ),
             )
         except pec_fill.PecFillError as exc:
             liveness.append(f"PEC_QUEUE UNKNOWN {pec_queue}: {exc}")
@@ -2996,7 +3049,7 @@ def tick(
     # CTO-CAMPAIGN-LEDGER: a campaign that records no auditor (the master audits) has no one
     # for AWAITING_AUDIT or RELAY-DUE to page. Those lines are suppressed and one line says
     # why; the unaudited heads stay in ``pending_audit`` and ``stoppable`` is unchanged.
-    no_auditor = no_auditor_record(workspace)
+    no_auditor = no_auditor_record(workspace) or _auditor_hold_record()
     if no_auditor is not None:
         if awaiting_lines or relay_lines:
             liveness.append(
@@ -3130,6 +3183,8 @@ def tick(
         "observations": observations,
         "triage_available": triage_available(),
         "reminder": POOL_REMINDER,
+        # C6: in the result every tick (--json), never part of the delta digest or its stdout.
+        "superseded": superseded_lines(workspace),
         "checkin_text": checkin_text(workspace),
         "ticked_at": campaign["checkin"]["last_tick_at"],
     }
@@ -3138,12 +3193,8 @@ def tick(
     if all_open:
         # Reported every time it is asked for; it is not part of the delta digest.
         result["foreign"] = foreign_open_prs(campaign, targets)
-    if lanes is not None:
+    if graph is not None:
         # Reported in full every time it is asked for; never part of the delta digest.
-        single = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
-        graph = lane_graph.build(
-            lanes, pool=campaign["pool"], observations=observations, repo=single
-        )
         result["lane_graph"] = graph
         result["lane_lines"] = lane_graph.render_lines(graph)
     return result
@@ -4151,6 +4202,75 @@ def mirror_id_check(workspace: Path) -> Callable[[str], None]:
                 )
 
     return check
+
+
+def decide_supersede(workspace: Path, *, decision_id: str, by: str, reason: str) -> dict[str, Any]:
+    """Mark an existing decision superseded by a later one (C6, CAMPAIGN-STATE-CONVERGENCE).
+
+    ``decide ask --supersedes`` links them only when the replacement is asked; a replacement
+    asked without it left the old answer reading as valid (dogfood: FO-10 after FO-11). This
+    links them after the fact: the old decision stops authorising anything, the new one
+    records what it supersedes, and the reason is kept on the old one's note. Uses only the
+    existing decision fields, so the State campaign schema is unchanged.
+    """
+    if not reason.strip():
+        raise CampaignError("--reason is required: a supersession records why")
+    if decision_id == by:
+        raise CampaignError("a decision cannot supersede itself")
+    document = load_decisions(workspace)
+    old, new = _find(document, decision_id), _find(document, by)
+    if old is None or new is None:
+        raise CampaignError(f"no decision {decision_id if old is None else by}")
+    if old["state"] in ("superseded", "retracted"):
+        raise CampaignError(f"{decision_id} is already {old['state']}")
+    if new["state"] in ("superseded", "retracted"):
+        raise CampaignError(f"{by} is {new['state']}; it cannot supersede anything")
+    if new.get("supersedes") and new["supersedes"] != decision_id:
+        raise CampaignError(f"{by} already supersedes {new['supersedes']}")
+    old["state"] = "superseded"
+    old["superseded_by"] = by
+    prior_note = str(old.get("note") or "").strip()
+    old["note"] = (prior_note + " | " if prior_note else "") + f"superseded by {by}: {reason}"
+    new["supersedes"] = decision_id
+    save_decisions(workspace, document)
+    return old
+
+
+#: The governance tree this module runs from (the SSOT clone for a live CTO).
+_GOVERNANCE_ROOT = Path(__file__).resolve().parents[2]
+
+
+def governance_clone_lines(root: Path | None = None) -> list[str]:
+    """C6: ``GOVERNANCE_CLONE_BEHIND`` when this governance clone is behind its own
+    ``origin/main`` (local refs only; nothing is fetched). Dogfood: CTO tooling ran a merge
+    behind and nothing said so. Unknown is silent, never reported as current."""
+    where = root or _GOVERNANCE_ROOT
+    proc = subprocess.run(
+        ["git", "-C", str(where), "rev-list", "--count", "HEAD..origin/main"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    count = proc.stdout.strip()
+    if proc.returncode != 0 or not count.isdigit() or int(count) == 0:
+        return []
+    return [
+        f"GOVERNANCE_CLONE_BEHIND {where} is {count} commit(s) behind origin/main; "
+        "CTO tooling runs that older code (catch up with /ff)"
+    ]
+
+
+def superseded_lines(workspace: Path) -> list[str]:
+    """``SUPERSEDED old by new`` for every superseded decision, so none reads as valid."""
+    try:
+        decisions = load_decisions(workspace)["decisions"]
+    except CampaignError:
+        return []
+    return [
+        f"SUPERSEDED {d['id']} by {d.get('superseded_by') or '?'} (no longer authorises work)"
+        for d in decisions
+        if d.get("state") == "superseded"
+    ]
 
 
 def decide_retract(workspace: Path, *, decision_id: str, reason: str) -> dict[str, Any]:
@@ -5303,6 +5423,181 @@ def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> None:
         return
 
 
+def ledger_qualify(
+    workspace: Path,
+    *,
+    item_id: str,
+    lane: str,
+    criteria: Sequence[tuple[str, str]] = (),
+    operational: str | None = None,
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """C5: bind a lane's acceptance criteria to evidence on its ledger item.
+
+    A lane is qualified only through this record; merging its PRs makes it integrated, not
+    done (``lane_graph.STAGES``). Every criterion needs its own evidence (a receipt id, run
+    URL, test name or recorded observation). ``operational`` then records the evidence that
+    it runs in operation; it needs the lane already qualified. Each call appends history.
+    """
+    sid = require_ledger_caller(workspace, session_id)
+    if not lane.strip():
+        raise LedgerError("LEDGER_QUALIFY_NEEDS_LANE")
+    pairs = [(c.strip(), e.strip()) for c, e in criteria]
+    if any(not c or not e for c, e in pairs):
+        raise LedgerError("LEDGER_QUALIFY_CRITERION_NEEDS_EVIDENCE")
+    if not pairs and not (operational or "").strip():
+        raise LedgerError("LEDGER_QUALIFY_NEEDS_CRITERIA_OR_OPERATIONAL")
+    updated: dict[str, Any] = {}
+
+    def mutate(document: dict[str, Any]) -> str:
+        item = _find_item(document, item_id)
+        record = dict(item.get("qualification") or {})
+        if record.get("lane") and record["lane"] != lane.strip():
+            raise LedgerError(f"LEDGER_QUALIFY_LANE_MISMATCH {record['lane']}")
+        record["lane"] = lane.strip()
+        if pairs:
+            record["criteria"] = [{"criterion": c, "evidence": e} for c, e in pairs]
+            record["qualified_at_utc"] = now_iso()
+        if (operational or "").strip():
+            if not record.get("criteria"):
+                raise LedgerError("LEDGER_OPERATIONAL_NEEDS_QUALIFIED")
+            record["operational"] = {"evidence": operational.strip(), "at_utc": now_iso()}
+        item["qualification"] = record
+        _append_history(item, "qualify", lane=lane.strip(), criteria=len(pairs))
+        updated.update(item)
+        return item_id
+
+    _mutate_ledger(workspace, sid, mutate)
+    return updated
+
+
+def ledger_qualifications(workspace: Path) -> dict[str, dict[str, Any]]:
+    """``{lane: {qualified, operational, item}}`` from the ledger; empty when unreadable.
+
+    An unreadable or absent ledger proves no qualification, so every lane stays at most
+    integrated (never coerced to done)."""
+    try:
+        if not ledger_present(workspace):
+            return {}
+        document = load_ledger(workspace)
+    except LedgerError:
+        return {}
+    return _qualifications_from(document)
+
+
+def _qualifications_from(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for item in document.get("items") or []:
+        record = item.get("qualification") if isinstance(item, dict) else None
+        if not isinstance(record, dict) or not record.get("lane"):
+            continue
+        criteria = record.get("criteria") or []
+        qualified = bool(criteria) and all(
+            isinstance(c, dict) and str(c.get("evidence") or "").strip() for c in criteria
+        )
+        out[str(record["lane"])] = {
+            "qualified": qualified,
+            "operational": qualified and bool(record.get("operational")),
+            "item": item.get("id"),
+        }
+    return out
+
+
+def ledger_bind_lane(
+    workspace: Path,
+    *,
+    item_id: str,
+    lane: str,
+    lane_matrix: Path,
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """C4 (ADR-0063): bind a ledger item to a lane of a lane matrix.
+
+    From then on every dispatch of the item (ASSIGN or launch) is admitted only when
+    ``lane_graph.admission`` says that lane is ready: directed work gets the same admission
+    the autonomous /lcto-pec fill gets. The lane must exist in the matrix when bound.
+    """
+    sid = require_ledger_caller(workspace, session_id)
+    name = lane.strip()
+    if not name:
+        raise LedgerError("LEDGER_BIND_LANE_NEEDS_LANE")
+    matrix = lane_matrix.resolve()
+    try:
+        lanes = _read_lane_matrix(matrix)
+    except lane_graph.LaneGraphError as exc:
+        raise LedgerError(f"LEDGER_BIND_LANE_MATRIX_UNREADABLE {exc}") from exc
+    if name not in {str(entry.get("id")) for entry in lanes}:
+        raise LedgerError(f"LEDGER_BIND_LANE_UNKNOWN {name} is not a lane of {matrix}")
+    updated: dict[str, Any] = {}
+
+    def mutate(document: dict[str, Any]) -> str:
+        item = _find_item(document, item_id)
+        bound = item.get("lane")
+        if isinstance(bound, dict) and bound.get("id") and bound["id"] != name:
+            raise LedgerError(f"LEDGER_BIND_LANE_MISMATCH {bound['id']}")
+        item["lane"] = {"id": name, "matrix": str(matrix)}
+        _append_history(item, "bind-lane", lane=name)
+        updated.update(item)
+        return item_id
+
+    _mutate_ledger(workspace, sid, mutate)
+    return updated
+
+
+def snapshot_lane_graph(
+    workspace: Path,
+    campaign: Mapping[str, Any],
+    lanes: Sequence[Mapping[str, Any]],
+    qualifications: Mapping[str, Mapping[str, Any]],
+) -> dict[str, Any]:
+    """The lane graph from the last tick's recorded observations (no GitHub call)."""
+    repos = campaign.get("repos") or []
+    return lane_graph.build(
+        lanes,
+        pool=campaign.get("pool") or [],
+        observations=load_snapshot(workspace, (campaign.get("checkin") or {}).get("last_digest")),
+        repo=repos[0] if len(repos) == 1 else None,
+        qualifications=qualifications,
+    )
+
+
+def _lane_admission_denial(
+    workspace: Path, document: Mapping[str, Any], item_id: str
+) -> str | None:
+    """C4: refuse a dispatch of a lane-bound item unless the lane graph admits its lane.
+
+    Judged from the matrix the item is bound to, the campaign pool, the last tick's recorded
+    observations and the ledger's own qualifications: no GitHub call, so it fits the gate's
+    budget. Fail closed: an unreadable matrix or campaign refuses; observations the last tick
+    did not record leave a dependency unproven, which blocks (never admits). An item bound to
+    no lane is unaffected.
+    """
+    try:
+        item = _find_item(dict(document), item_id)
+    except LedgerError:
+        return None
+    bound = item.get("lane")
+    if not isinstance(bound, dict) or not bound.get("id"):
+        return None
+    lane = str(bound["id"])
+    try:
+        lanes = _read_lane_matrix(Path(str(bound.get("matrix") or "")))
+        campaign = load_campaign(workspace)
+    except (lane_graph.LaneGraphError, CampaignError, OSError) as exc:
+        return (
+            f"denied: {item_id} is bound to lane {lane} and its readiness cannot be judged "
+            f"({exc}); no dispatch is admitted on an unknown lane graph"
+        )
+    graph = snapshot_lane_graph(workspace, campaign, lanes, _qualifications_from(document))
+    admitted, reason = lane_graph.admission(graph, lane)
+    if admitted:
+        return None
+    return (
+        f"denied: {item_id} is bound to lane {lane}, which the lane graph does not admit: "
+        f"{reason}; directed work gets the same admission as the /lcto-pec fill (C4)"
+    )
+
+
 def ledger_reconcile(
     workspace: Path, *, item_id: str, evidence: str, session_id: str | None = None
 ) -> dict[str, Any]:
@@ -5723,6 +6018,10 @@ def capacity_lines(
     return lines
 
 
+#: Host session states that positively show a session ended (CC-14).
+_HOST_ENDED = frozenset({"archived", "failed", "terminated", "deleted"})
+
+
 def sweep_lines(
     workspace: Path,
     *,
@@ -5895,8 +6194,19 @@ def sweep_lines(
             ):
                 lines.append(f"LEDGER-STALE {item['id']}")
             owner = str(item.get("owner") or "")
-            if owner and owner not in {"master", ""} and owner not in by_id:
-                lines.append(f"LEDGER-OWNER-GONE {item['id']} {owner}")
+            if owner and owner not in {"master", "", "new"}:
+                # CC-14: a live cloud child is routinely absent from the local session dump,
+                # so absence is not evidence it ended. Gone only when the dump shows it ended;
+                # absent is unverified and names the host check that settles it.
+                row = by_id.get(owner)
+                host = str((row or {}).get("status") or (row or {}).get("state") or "").lower()
+                if row is not None and host in _HOST_ENDED:
+                    lines.append(f"LEDGER-OWNER-GONE {item['id']} {owner} ({host})")
+                elif row is None:
+                    lines.append(
+                        f"LEDGER-OWNER-UNVERIFIED {item['id']} {owner}: not in the session "
+                        f"dump; confirm with get_session {owner}"
+                    )
         assigned = {str(s.get("id")) for s in sends if s.get("kind") == "ASSIGN"}
         ledger_sends = {
             str(d.get("send")) for item in ledger_doc["items"] for d in item.get("dispatches") or []
@@ -5994,17 +6304,117 @@ def ledger_named_ids(text: str) -> tuple[list[str], list[str]]:
     return items, sends
 
 
+def _dispatch_candidates(
+    item: dict[str, Any], *, send_id: str | None, kind: str
+) -> list[dict[str, Any]]:
+    found = [
+        d
+        for d in item.get("dispatches") or []
+        if isinstance(d, dict) and d.get("kind") == kind and d.get("intent_at_utc")
+    ]
+    return [d for d in found if d.get("send") == send_id] if send_id else found
+
+
+def _dispatch_denial(
+    document: dict[str, Any],
+    *,
+    item_id: str,
+    send_id: str | None,
+    kind: str,
+    recipient: str | None,
+    caller: str | None,
+) -> tuple[str | None, dict[str, Any] | None]:
+    """C2: (denial, dispatch). The one dispatch this ASSIGN or launch may consume, or why not.
+
+    Checked in order: the initiating coordinator owns the ledger; the item's authorization is
+    still current (an item later superseded, canceled, done, deferred or declined no longer
+    authorises work, whatever was approved before); exactly one committed, unconsumed intent of
+    this kind matches (a sent or invalidated dispatch is consumed: a second ASSIGN or launch
+    needs its own dispatch); no earlier attempt of it is awaiting host confirmation; an ASSIGN
+    goes to the recipient the intent names.
+    """
+    owner = str(document.get("owner_session") or "")
+    if caller and owner and owner != caller:
+        return (
+            f"denied: the campaign ledger's coordinator is {owner}, not this session; "
+            "run cto_campaign.py ledger adopt"
+        ), None
+    try:
+        item = _find_item(document, item_id)
+    except LedgerError:
+        item = None
+    candidates = _dispatch_candidates(item, send_id=send_id, kind=kind) if item else []
+    if item is None or not candidates:
+        return (
+            f"denied: no committed {kind} intent for {item_id}"
+            + (f" send {send_id}" if send_id else "")
+            + "; run cto_campaign.py ledger dispatch"
+        ), None
+    state = str(item.get("state"))
+    if state in LEDGER_TERMINAL or state == "deferred":
+        return (
+            f"denied: {item_id} is {state}; it no longer authorises work, so no dispatch from it "
+            "is delegated"
+        ), None
+    if not _authorized(item):
+        status = (item.get("authorization") or {}).get("status")
+        return (
+            f"denied: {item_id} authorization is {status}; only approved or not_required "
+            "authorises a dispatch"
+        ), None
+    open_ = [d for d in candidates if not d.get("sent_at_utc") and not d.get("invalidated_at_utc")]
+    if not open_:
+        used = candidates[0]
+        how = "invalidated" if used.get("invalidated_at_utc") else "sent"
+        when = used.get("invalidated_at_utc") or used.get("sent_at_utc")
+        return (
+            f"denied: dispatch {used.get('send')} of {item_id} was already {how} at {when}; "
+            f"another {kind} needs its own ledger dispatch (cto_campaign.py ledger dispatch)"
+        ), None
+    if len(open_) > 1:
+        names = ", ".join(str(d.get("send")) for d in open_)
+        return (
+            f"denied: this {kind} matches {len(open_)} open dispatches of {item_id} ({names}); "
+            "name the one it carries out as [send-id]"
+        ), None
+    dispatch = open_[0]
+    if dispatch.get("attempted_at_utc"):
+        return (
+            f"denied: an earlier {kind} attempt for {item_id} [{dispatch.get('send')}] at "
+            f"{dispatch['attempted_at_utc']} has no host confirmation; State idempotency is "
+            "not host idempotency, so reconcile it against host evidence first: "
+            f"cto_campaign.py ledger reconcile-dispatch --id {item_id} "
+            f"--send {dispatch.get('send')} (--sent-to <session> | --not-sent) "
+            "--evidence <host evidence>"
+        ), None
+    if kind == "ASSIGN" and recipient is not None and dispatch.get("to") != recipient:
+        return (
+            f"denied: dispatch {dispatch.get('send')} of {item_id} is to {dispatch.get('to')}, "
+            f"not {recipient or 'an unnamed recipient'}"
+        ), None
+    return None, dispatch
+
+
 def ledger_gate_denial(
-    workspace: Path, *, item_id: str | None, send_id: str | None, kind: str
+    workspace: Path,
+    *,
+    item_id: str | None,
+    send_id: str | None,
+    kind: str,
+    recipient: str | None = None,
+    caller: str | None = None,
 ) -> str | None:
-    """None when a committed intent exists; otherwise the named denial."""
+    """None when a committed, current, unconsumed intent authorises exactly this dispatch;
+    otherwise the named denial (C2). ``recipient`` (an ASSIGN's target session) and
+    ``caller`` (the initiating coordinator) are checked when given."""
     try:
         authority = ledger_authority(workspace)
     except LedgerError:
         return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+    document: dict[str, Any] | None = None
     if authority == "state":
         try:
-            load_ledger(workspace)
+            document = load_ledger(workspace)
         except LedgerError as exc:
             text = str(exc)
             if text.startswith("STATE_REQUIRED"):
@@ -6024,19 +6434,126 @@ def ledger_gate_denial(
         try:
             if not _ledger_working_matches_head(workspace):
                 return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
-            load_ledger(workspace)
+            document = load_ledger(workspace)
         except LedgerError:
             return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
     if not item_id:
         return "denied: CTO ASSIGN or launch names no ledger item; run cto_campaign.py ledger add"
     if kind == "ASSIGN" and not send_id:
         return "denied: CTO ASSIGN names no send id with a committed dispatch intent"
-    if not committed_dispatch_intent(workspace, item_id=item_id, send_id=send_id, kind=kind):
-        return (
-            f"denied: no committed {kind} intent for {item_id}"
-            + (f" send {send_id}" if send_id else "")
-            + "; run cto_campaign.py ledger dispatch"
+    denial, _dispatch = _dispatch_denial(
+        document, item_id=item_id, send_id=send_id, kind=kind, recipient=recipient, caller=caller
+    )
+    return denial or _lane_admission_denial(workspace, document, item_id)
+
+
+def ledger_record_attempt(
+    workspace: Path, *, item_id: str, send_id: str | None, kind: str, caller: str
+) -> str:
+    """Record, before the host call, that this dispatch is being attempted (C2).
+
+    Re-judged on a fresh read inside the ledger's own conditional write, so a concurrent
+    attempt loses with a denial instead of both proceeding. Returns the dispatch's send id.
+    Until the host result confirms it (``ledger_confirm_attempt``) or the coordinator
+    reconciles it against host evidence (``ledger_reconcile_dispatch``), every retry is
+    refused: an interrupted dispatch never executes twice.
+    """
+    chosen: dict[str, str] = {}
+
+    def mutate(document: dict[str, Any]) -> str:
+        denial, dispatch = _dispatch_denial(
+            document, item_id=item_id, send_id=send_id, kind=kind, recipient=None, caller=caller
         )
+        if denial or dispatch is None:
+            raise LedgerError(denial or "denied")
+        dispatch["attempted_at_utc"] = now_iso()
+        dispatch["attempts"] = int(dispatch.get("attempts") or 0) + 1
+        item = _find_item(document, item_id)
+        _append_history(item, "attempt", send=dispatch.get("send"), kind=kind)
+        chosen["send"] = str(dispatch.get("send"))
+        return item_id
+
+    _mutate_ledger(workspace, caller, mutate)
+    return chosen["send"]
+
+
+def ledger_confirm_attempt(
+    workspace: Path,
+    *,
+    item_id: str,
+    send_id: str | None,
+    kind: str,
+    session: str | None,
+    caller: str,
+) -> bool:
+    """The host reported the attempted dispatch done: stamp it sent (consumed). Never raises
+    for a dispatch that is not awaiting confirmation; returns whether it stamped one."""
+    stamped: list[bool] = []
+
+    def mutate(document: dict[str, Any]) -> str | bool:
+        try:
+            item = _find_item(document, item_id)
+        except LedgerError:
+            return False
+        for dispatch in _dispatch_candidates(item, send_id=send_id, kind=kind):
+            if dispatch.get("attempted_at_utc") and not dispatch.get("sent_at_utc"):
+                dispatch["sent_at_utc"] = now_iso()
+                if session:
+                    dispatch["to"] = session
+                    item["owner"] = session
+                _append_history(item, "sent", send=dispatch.get("send"), by="host")
+                stamped.append(True)
+                return item_id
+        return False
+
+    _mutate_ledger(workspace, caller, mutate)
+    return bool(stamped)
+
+
+def ledger_reconcile_dispatch(
+    workspace: Path,
+    *,
+    item_id: str,
+    send_id: str,
+    evidence: str,
+    sent_to: str | None = None,
+    not_sent: bool = False,
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """Settle an attempt the host never confirmed, from host evidence (C2).
+
+    ``--sent-to <session>``: the host shows it happened (for example a list_sessions child,
+    or the receiver's acknowledgement), so it is stamped sent and consumed. ``--not-sent``: the
+    host shows nothing happened, so the attempt is cleared and a retry is allowed.
+    """
+    sid = require_ledger_caller(workspace, session_id)
+    if not evidence.strip():
+        raise LedgerError("LEDGER_RECONCILE_NEEDS_EVIDENCE")
+    if bool(sent_to) == bool(not_sent):
+        raise LedgerError("LEDGER_RECONCILE_NEEDS_ONE_OUTCOME (--sent-to or --not-sent)")
+    result: dict[str, Any] = {}
+
+    def mutate(document: dict[str, Any]) -> str:
+        item = _find_item(document, item_id)
+        for dispatch in item.get("dispatches") or []:
+            if dispatch.get("send") != send_id:
+                continue
+            if not dispatch.get("attempted_at_utc") or dispatch.get("sent_at_utc"):
+                raise LedgerError("LEDGER_NO_UNCONFIRMED_ATTEMPT")
+            if sent_to:
+                dispatch["sent_at_utc"] = now_iso()
+                dispatch["to"] = sent_to
+                item["owner"] = sent_to
+                _append_history(item, "sent", send=send_id, evidence=evidence.strip())
+            else:
+                dispatch["attempted_at_utc"] = None
+                _append_history(item, "attempt-cleared", send=send_id, evidence=evidence.strip())
+            result.update(dispatch)
+            return item_id
+        raise LedgerError("LEDGER_NO_INTENT")
+
+    _mutate_ledger(workspace, sid, mutate)
+    return result
     return None
 
 
@@ -6305,6 +6822,43 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_lmig.add_argument("--session-id", default=None)
     p_lmig.add_argument("--json", action="store_true")
+    p_lq = ledger_sub.add_parser(
+        "qualify",
+        help="C5: bind a lane's acceptance criteria to evidence (merged is not done)",
+    )
+    p_lq.add_argument("--id", required=True, dest="item_id")
+    p_lq.add_argument("--lane", required=True)
+    p_lq.add_argument(
+        "--criterion",
+        action="append",
+        default=[],
+        metavar="CRITERION::EVIDENCE",
+        help="one acceptance criterion and the evidence that it is met",
+    )
+    p_lq.add_argument("--operational", default=None, help="evidence that it runs in operation")
+    p_lq.add_argument("--session-id", default=None)
+    p_lq.add_argument("--json", action="store_true")
+    p_lbl = ledger_sub.add_parser(
+        "bind-lane",
+        help="C4: bind an item to a lane; its dispatches are admitted only when the lane is ready",
+    )
+    p_lbl.add_argument("--id", required=True, dest="item_id")
+    p_lbl.add_argument("--lane", required=True)
+    p_lbl.add_argument("--lane-matrix", required=True, type=Path, dest="lane_matrix")
+    p_lbl.add_argument("--session-id", default=None)
+    p_lbl.add_argument("--json", action="store_true")
+    p_lrd = ledger_sub.add_parser(
+        "reconcile-dispatch",
+        help="C2: settle an attempted dispatch the host never confirmed, from host evidence",
+    )
+    p_lrd.add_argument("--id", required=True, dest="item_id")
+    p_lrd.add_argument("--send", required=True, dest="send_id")
+    p_lrd.add_argument("--evidence", required=True)
+    outcome = p_lrd.add_mutually_exclusive_group(required=True)
+    outcome.add_argument("--sent-to", default=None, dest="sent_to")
+    outcome.add_argument("--not-sent", action="store_true", dest="not_sent")
+    p_lrd.add_argument("--session-id", default=None)
+    p_lrd.add_argument("--json", action="store_true")
 
     p_fill = sub.add_parser(
         "pec-fill",
@@ -6316,6 +6870,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--status", default=None, help="that container's receipt status (with --exited)"
     )
     p_fill.add_argument("--dry-run", action="store_true", help="compute READY; launch nothing")
+    p_fill.add_argument(
+        "--lane-matrix",
+        type=Path,
+        default=None,
+        dest="lane_matrix",
+        help="C4: take dependency status from this campaign's lane graph (ADR-0063)",
+    )
     p_fill.add_argument("--json", action="store_true")
 
     p_auditor = sub.add_parser("auditor", help="the campaign's registered auditor sessions")
@@ -6446,6 +7007,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_ret.add_argument("--id", required=True, dest="decision_id")
     p_ret.add_argument("--reason", required=True)
     p_ret.add_argument("--json", action="store_true")
+    p_sup = dec_sub.add_parser(
+        "supersede",
+        help="C6: mark a decision superseded by a later one (it stops authorising work)",
+    )
+    p_sup.add_argument("--id", required=True, dest="decision_id")
+    p_sup.add_argument("--by", required=True)
+    p_sup.add_argument("--reason", required=True)
+    p_sup.add_argument("--json", action="store_true")
     p_pend = dec_sub.add_parser("pending", help="re-print every unanswered question")
     p_pend.add_argument("--json", action="store_true")
     p_brief = dec_sub.add_parser("brief", help="answered decisions as a child-brief block")
@@ -6635,6 +7204,45 @@ def _run_ledger(workspace: Path, args: argparse.Namespace, json_out: bool) -> in
         result = ledger_migrate(workspace, session_id=sid)
         _emit(result) if json_out else print(result["head"])
         return 0
+    if cmd == "qualify":
+        pairs = []
+        for value in args.criterion:
+            criterion, sep, evidence = value.partition("::")
+            if not sep:
+                raise LedgerError(f"--criterion needs CRITERION::EVIDENCE, got {value!r}")
+            pairs.append((criterion, evidence))
+        item = ledger_qualify(
+            workspace,
+            item_id=args.item_id,
+            lane=args.lane,
+            criteria=pairs,
+            operational=args.operational,
+            session_id=sid,
+        )
+        _emit(item) if json_out else print(item["id"], item["qualification"].get("lane"))
+        return 0
+    if cmd == "bind-lane":
+        item = ledger_bind_lane(
+            workspace,
+            item_id=args.item_id,
+            lane=args.lane,
+            lane_matrix=args.lane_matrix,
+            session_id=sid,
+        )
+        _emit(item) if json_out else print(item["id"], item["lane"]["id"])
+        return 0
+    if cmd == "reconcile-dispatch":
+        entry = ledger_reconcile_dispatch(
+            workspace,
+            item_id=args.item_id,
+            send_id=args.send_id,
+            evidence=args.evidence,
+            sent_to=args.sent_to,
+            not_sent=args.not_sent,
+            session_id=sid,
+        )
+        _emit(entry) if json_out else print(entry.get("send") or args.send_id)
+        return 0
     return 2
 
 
@@ -6802,6 +7410,9 @@ def _run(args: argparse.Namespace) -> int:
             print("\n".join(result["foreign"]))
         if result.get("lane_lines"):
             print("\n".join(result["lane_lines"]))
+        for line in governance_clone_lines():
+            # A warning about this tool, not campaign state: stderr, outside the delta.
+            print(line, file=sys.stderr)
         return 0
     if args.command == "ledger":
         return _run_ledger(workspace, args, json_out)
@@ -6809,9 +7420,27 @@ def _run(args: argparse.Namespace) -> int:
         if (args.exited is None) != (args.status is None):
             print("cto_campaign: pec-fill --exited and --status go together", file=sys.stderr)
             return 2
+        states = None
+        if args.lane_matrix is not None:
+            # C4 (ADR-0063): dependency status comes from the lane graph, not the queue.
+            try:
+                graph = snapshot_lane_graph(
+                    workspace,
+                    load_campaign(workspace),
+                    _read_lane_matrix(args.lane_matrix),
+                    ledger_qualifications(workspace),
+                )
+            except (lane_graph.LaneGraphError, CampaignError) as exc:
+                print(f"cto_campaign: pec-fill: lane graph unavailable: {exc}", file=sys.stderr)
+                return 1
+            states = lane_graph.dependency_states(graph)
         try:
             result = pec_fill.fill(
-                args.queue, exited=args.exited, status=args.status, dry_run=args.dry_run
+                args.queue,
+                exited=args.exited,
+                status=args.status,
+                dry_run=args.dry_run,
+                dependency_states=states,
             )
         except pec_fill.PecFillError as exc:
             print(f"cto_campaign: pec-fill: {exc}", file=sys.stderr)
@@ -7057,6 +7686,16 @@ def _run(args: argparse.Namespace) -> int:
                 _emit({"decision": decision})
             else:
                 print(f"{decision['id']} routed to {decision['routed_to']} (open, not answered)")
+            _mirror_after_write(workspace)
+            return 0
+        if command == "supersede":
+            decision = decide_supersede(
+                workspace, decision_id=args.decision_id, by=args.by, reason=args.reason
+            )
+            if json_out:
+                _emit({"decision": decision})
+            else:
+                print(f"{decision['id']} superseded by {decision['superseded_by']}")
             _mirror_after_write(workspace)
             return 0
         if command == "retract":
