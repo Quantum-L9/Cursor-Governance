@@ -56,8 +56,22 @@ record_kinds:
     object_id: inbox
     scope_ref: "l9.cto.inbox/<session>"
     schema_ref: governance/cto-mode/state/schemas/inbox-aggregate.schema.json
+  ledger:
+    meaning: >-
+      the campaign's master ledger (l9.cto-campaign-ledger/v1, unchanged) and each item's
+      markdown artifact: "first it goes in the ledger, then it gets delegated". Its own record
+      beside the campaign aggregate, so a ledger change never rewrites the campaign. Authority
+      moves here per campaign with cto_campaign.py ledger migrate (import, read-back digest
+      verify, then the git ledger's last commit AUTHORITY.json names State; git is read-only
+      history from then on, never a second writer). With the switch on, a campaign that has no
+      local ledger starts here, so State being unavailable stops ledger commands and the
+      dispatch gate (STATE_REQUIRED) instead of creating a competing git ledger. A successor
+      with no workspace reads it after state-restore (CAMPAIGN-STATE-CONVERGENCE C1).
+    object_id: ledger
+    scope_ref: "l9.cto.campaign/<campaign>"
+    schema_ref: governance/cto-mode/state/schemas/ledger-aggregate.schema.json
 mutation:
-  create: state.create once per aggregate (campaign, each lane, each session inbox)
+  create: state.create once per aggregate (campaign, ledger, each lane, each session inbox)
   change: >-
     state.transition with expected_revision and expected_state_digest from the last read,
     full replacement of the payload, a transition_label naming the ledger command, and an
