@@ -94,6 +94,7 @@ def test_a_full_ledger_validates_as_a_campaign_aggregate() -> None:
         "campaign-aggregate",
         "lane-aggregate",
         "inbox-aggregate",
+        "session-aggregate",
         "ledger-aggregate",
         "reservations-aggregate",
     ],
@@ -113,6 +114,7 @@ def test_the_contract_names_every_record_kind_and_the_backend_authority() -> Non
         "pool_member",
         "decision",
         "message",
+        "session",
         "ledger",
         "reservations",
     }
@@ -126,7 +128,7 @@ def test_the_contract_names_every_record_kind_and_the_backend_authority() -> Non
         assert not any(v is True for k, v in authority[cache].items() if "authoritative" in k)
     assert contract["switch"]["env"] == "L9_CTO_STATE_BACKEND"
     assert contract["switch"]["default"] == "off"
-    for kind in ("campaign", "lane", "message", "ledger", "reservations"):
+    for kind in ("campaign", "lane", "message", "session", "ledger", "reservations"):
         assert (REPO_ROOT / contract["record_kinds"][kind]["schema_ref"]).is_file()
 
 

@@ -29,7 +29,7 @@ carries it as `WORK-CONSERVING`.
 | Cap | `campaign_host.max_concurrent_containers: 8` per campaign host in `environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml`; the runner refuses the next launch as `PEC_CONTAINER_CAP_REACHED` |
 | Host floor | `campaign_host.resource_floor` (memory, idle CPUs); a launch below it is refused as `HOST_RESOURCE_FLOOR`, by name |
 | Queue | `<workspace>/.l9/pec-fill/queue.json` (`l9.pec-lane-queue/v1`, `ops/autonomy/pec_fill.py`) |
-| READY | spec written, dependencies `done`, write paths disjoint from running lanes and open PRs |
+| READY | spec written, dependencies `done`, write paths disjoint from running lanes and open PRs. With a campaign lane matrix (`--lane-matrix` on `tick` and `pec-fill`), a dependency counts as done only when the lane graph says it is qualified, whatever the queue says. The lane graph is the one readiness authority, and directed ledger dispatches bound to a lane are admitted the same way (ADR-0063). |
 | Fill | `cto_campaign.py pec-fill --queue <queue>` at every check-in; every container launched by it refills the queue when it exits (no waves) |
 | Check-in | `cto_campaign.py tick --pec-queue <queue>` prints `IDLE_CAPACITY` when running < cap and READY > 0, and `PEC-WAIT` with each waiting lane's recorded reason |
 | Serial work | Only for a recorded dependency or path overlap (`serial:` wait reason) |
