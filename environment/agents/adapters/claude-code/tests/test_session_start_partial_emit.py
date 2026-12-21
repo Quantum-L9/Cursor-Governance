@@ -802,5 +802,64 @@ class BudgetRegistrationLockstepTest(unittest.TestCase):
         )
 
 
+class CtoLedgerRecoveryTest(unittest.TestCase):
+    def test_ordinary_session_prints_no_recovery(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir()
+            ws = Path(tmp) / "ws"
+            ws.mkdir()
+            env = _base_env(home)
+            env["CLAUDE_PROJECT_DIR"] = str(ws)
+            env["CLAUDE_CODE_SESSION_ID"] = "session-ordinary"
+            proc = subprocess.run(
+                ["bash", str(HOOK)],
+                cwd=ws,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=90,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            ctx = _context(proc.stdout)
+            self.assertNotIn("campaign ledger", ctx)
+            self.assertNotIn("cto recovery:", ctx)
+
+    def test_root_cto_recovery_block_names_outstanding_or_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir()
+            (home / ".cursor-governance").symlink_to(REPO_ROOT)
+            ws = Path(tmp) / "ws"
+            ws.mkdir()
+            sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+            import cto_mode  # noqa: PLC0415
+
+            cto_mode.request(ws, session_id="session-root")
+            env = _base_env(home)
+            env["CLAUDE_PROJECT_DIR"] = str(ws)
+            env["CLAUDE_CODE_SESSION_ID"] = "session-root"
+            env["L9_SESSION_START_BUDGET"] = "60"
+            started = time.time()
+            proc = subprocess.run(
+                ["bash", str(HOOK)],
+                cwd=ws,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=90,
+            )
+            elapsed = time.time() - started
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            ctx = _context(proc.stdout)
+            self.assertTrue(
+                "CTO mode was on" in ctx
+                or "cto recovery: NOT RUN" in ctx
+                or "outstanding work UNKNOWN" in ctx,
+                ctx,
+            )
+            self.assertLess(elapsed, 90)
+
+
 if __name__ == "__main__":
     sys.exit(unittest.main())

@@ -7,6 +7,8 @@ description: Govern evidence-grounded strategic plans, portfolio graphs, causal 
   from l9-plan and l9-plan-simple execution planners. No unapproved strategy admission,
   execution, publication, or deployment.
 disable-model-invocation: true
+metadata:
+  version: 1.0.0
 ---
 # L9 Strategic Plan
 
@@ -16,7 +18,7 @@ Reason over the supplied plan and actual governing sources, never a memorized ve
 ## Skill ownership, identity and binding (L9 only)
 The **skill** source of truth is `Quantum-L9/Cursor-Governance/skills/l9-strategic-plan/` once the operator registers and publishes this pack. The installed ChatGPT instance is a versioned distribution, never an independent source owner. The **strategic semantics** remain canonical in `Quantum-L9/.github`; the **Strategic Plan** itself retains its separately established Plan Keeper and admission authority. Do not transfer that authority to the skill repository, a composed projection or Memory.
 
-At each consequential L9 episode, resolve and pin current repo/skill bytes, canonical `.github` revision, plan version, and applicable consumer projection. Read [consumer binding and projection](references/l9-consumer-binding.md). The previous `l9.domain-consumer-binding/strategic-planner@1` is admitted but **blocked**, and it names the old skill identity. Do not claim it has become active because this new skill folder exists. Treat its future registered successor, actual compiler artifacts/receipts and consumer replay as separately required gates. No model-generated YAML, copied profile text, or synthetic test is a verified projection.
+At each consequential L9 episode, resolve and pin current repo/skill bytes, canonical `.github` revision, plan version, and applicable consumer projection. Read [consumer binding and projection](references/l9-consumer-binding.md). This skill's canonical consumer binding is `l9.domain-consumer-binding/strategic-planner@2` (successor of the blocked `@1`; consumer identity `strategic-planner`, entrypoint this file at `metadata.version`), consumed through planner mode (`governance/planner-mode/MODE.yaml`). Admission of `@2` is not activation: the bundle `generated/governance/domain_bindings/strategic_planner/`, its compiler artifacts/receipts and consumer replay remain separately required gates. No model-generated YAML, copied profile text, or synthetic test is a verified projection.
 
 When bundle, source revision, or consumer identity cannot be verified, report **`L9_DOMAIN_BINDING_BLOCKED`** for claims depending on that bundle. Continue ordinary planning as clearly advisory only with independently accessible evidence; never downgrade a consequential canonical claim into an unlabelled guess. Cursor-Governance `l9-plan` and `l9-plan-simple` remain *execution* planners, not aliases of this skill. Do not invoke them as a replacement binding.
 

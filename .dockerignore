@@ -1,0 +1,29 @@
+# Build context for Dockerfile (ADR-0061). Core's container-release builds from a
+# clean checkout; these rules keep a local build to the same tracked tree.
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+node_modules
+**/node_modules
+.coverage
+htmlcov
+
+# .l9 holds local runtime state (receipts, command center snapshots, locks).
+# Only the tracked declarations enter the image.
+.l9/*
+!.l9/bindings.yaml
+!.l9/ci.json
+!.l9/deployment.yaml
+!.l9/release.json
+!.l9/repo-workflow.json
+!.l9/semgrep-consumer-rules.yaml
+
+# Machine-local configuration and secrets never enter the image.
+.env
+.env.*
+env.local
+.claude/settings.local.json

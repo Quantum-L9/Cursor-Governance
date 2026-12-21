@@ -482,7 +482,8 @@
     "L9_MEMORY_SESSION_END_WRITES": "1",
     "L9_MEMORY_PR_PUBLISH_WRITES": "1",
     "L9_PLAN_MEMORY_PREFETCH": "1",
-    "L9_MEMORY_PE_INGEST_WRITES": "1"
+    "L9_MEMORY_PE_INGEST_WRITES": "1",
+    "L9_CTO_STATE_BACKEND": "1"
   },
   "skillOverrides": {
     "l9-audit-plans": "user-invocable-only",

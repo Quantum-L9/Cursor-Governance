@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -29,7 +30,8 @@ import projection_mode  # noqa: E402
 REFUSED_EXIT = 4
 MASTER = "session_master_pec"
 MODEL = "sub-cto-model-x"
-SECRET_SENTINEL = "sentinel-deepseek-value-must-never-appear-0123456789"
+# Fresh per run, never a committed literal: the value the tests prove never appears.
+SECRET_SENTINEL = "sentinel-deepseek-value-must-never-appear-" + secrets.token_hex(8)
 
 BUILDER = """# Lane X: an example builder lane
 Brief-Kind: builder

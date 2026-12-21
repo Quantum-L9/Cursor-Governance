@@ -60,14 +60,13 @@ def test_active_view_carries_exactly_the_two_boundary_appraisals(tmp_path: Path)
     projected = report["projected_operating_protocol"]
     entries = projected["strategic_value_appraisals"]
     assert sorted(entries) == sorted([MASTER, REPORTING])
-    composed = json.loads(
-        (REPO / "generated/governance/domain_strategic_value/composed.json").read_text()
-    )
     for boundary, entry in entries.items():
         assert entry["boundary"] == boundary
         assert entry["source_projection"] == SV
-        assert entry["status"] == "BOUND"
-        assert entry["composition_digest"] == composed["composition_digest"]
+        # D-3 (2026-12-18): CTO mode no longer binds strategic-value@1, so both
+        # boundary entries report UNAVAILABLE. Appraisal code and CLI stay.
+        assert entry["status"] == "UNAVAILABLE"
+        assert SV in str(entry.get("reason") or "")
         assert entry["kind"] == "qualitative_strategic_value_screen"
         assert entry["questions_ref"] == (
             "governance/planner-mode/MODE.yaml#/strategic_value_appraisal/questions"
@@ -82,6 +81,34 @@ def test_active_view_carries_exactly_the_two_boundary_appraisals(tmp_path: Path)
     assert projected["bounded_replanning"]["invariant"] == "L9-AUTONOMY-003"
     # The contract's own operating_protocol stays exactly the contract's.
     assert report["operating_protocol"] == cto_mode.load_contract()["operating_protocol"]
+
+
+def test_explicit_contract_that_still_loads_strategic_value_keeps_bound_coverage(
+    tmp_path: Path,
+) -> None:
+    """BOUND coverage stays: an explicit contract that still selects the view binds it."""
+    doc = yaml.safe_load(cto_mode.MODE_CONTRACT.read_text())
+    refs = [entry["ref"] for entry in doc["selection"]["projections"]]
+    if SV not in refs:
+        doc["selection"]["projections"].append(
+            {
+                "ref": SV,
+                "binding": "governance/projection-bindings/strategic-value.yaml",
+                "required": True,
+                "purpose": "Portfolio prioritization, value tradeoffs",
+            }
+        )
+    path = tmp_path / "MODE.yaml"
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    report = _active(tmp_path, contract_path=path)
+    assert report["mode"] == "ACTIVE", report.get("blockers")
+    entries = report["projected_operating_protocol"]["strategic_value_appraisals"]
+    composed = json.loads(
+        (REPO / "generated/governance/domain_strategic_value/composed.json").read_text()
+    )
+    for entry in entries.values():
+        assert entry["status"] == "BOUND"
+        assert entry["composition_digest"] == composed["composition_digest"]
 
 
 def test_questions_are_v1a_by_reference_not_a_copy() -> None:

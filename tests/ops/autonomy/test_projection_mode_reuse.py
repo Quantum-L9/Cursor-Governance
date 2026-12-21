@@ -487,6 +487,11 @@ VERDICT_STORE_ADDED = frozenset(
     }
 )
 
+#: Definitions the 2026-12-18 CTO cap pin had to change so the reporting prompt
+#: can say "at most five coding agents" (operator decisions D-1 and D-7). Same
+#: B9 narrowing: every other definition stays pinned to the merge base.
+CAP_PIN_CHANGED = frozenset({"REPORTING_CTO_PROMPT_REQUIRED"})
+
 
 def _definitions(source: str) -> dict[str, str]:
     """Every top-level function, class method and assigned name, by its AST dump."""
@@ -542,7 +547,7 @@ def _unexpected_changes(then_source: str, now_source: str) -> list[str]:
     PUBLISH-REMEDIATE-ON sets."""
     then, now = _definitions(then_source), _definitions(now_source)
     changed = {name for name in then.keys() & now.keys() if then[name] != now[name]}
-    allowed_changed = A1_CHANGED | REMEDIATE_ON_CHANGED | VERDICT_STORE_CHANGED
+    allowed_changed = A1_CHANGED | REMEDIATE_ON_CHANGED | VERDICT_STORE_CHANGED | CAP_PIN_CHANGED
     allowed_added = A1_ADDED | REMEDIATE_ON_ADDED | VERDICT_STORE_ADDED
     return sorted(
         [f"changed {name}" for name in changed - allowed_changed]

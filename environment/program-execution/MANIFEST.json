@@ -155,7 +155,7 @@
     },
     {
       "path": "adapters/claude-code/tests/test_worker_exec_env.py",
-      "sha256": "60b65801921168ff72c810cfae4559c8a614c7850e8193c0d3cffefa2b5fae25"
+      "sha256": "277d782ef8a187dfcf5596a924ed74ac74c04f5cd9949f08c3a4ad01addc1c68"
     },
     {
       "path": "adapters/claude-code/tests/test_worker_exec_env_audit.py",

@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.11.0
-#   updated: 2026-12-10
+#   version: 1.12.0
+#   updated: 2026-12-18
 # Consumer-local contract for the opt-in CTO mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.cto-mode/v1
@@ -55,6 +55,10 @@ selection:
     to l9.projection/technical-coordination@3 with autonomy split out. Both were admitted in
     Quantum-L9/.github v3.59.0 (ADR-051, main bf6016cb) and their bundles are produced there.
     See docs/campaigns/cg-consolidation-12-11/lanes/AUTONOMY-PROJECTION-REBIND.md.
+    Operator decision D-3, 2026-12-18, quoted: "a and also drop strategic value"
+    (a = drop architecture@1). Integration stays in technical-coordination@3.
+    Bindings and bundles for architecture@1 and strategic-value@1 stay for architect
+    and planner modes.
   projections:
     - ref: l9.projection/technical-coordination@3
       binding: governance/projection-bindings/technical-coordination.yaml
@@ -64,10 +68,6 @@ selection:
       binding: governance/projection-bindings/autonomy.yaml
       required: true
       purpose: Bounded decision autonomy, bounded replanning and escalation limits
-    - ref: l9.projection/architecture@1
-      binding: governance/projection-bindings/architecture.yaml
-      required: true
-      purpose: Architectural integrity, ownership boundaries, integration
     - ref: l9.projection/governance@1
       binding: governance/projection-bindings/governance.yaml
       required: true
@@ -88,10 +88,6 @@ selection:
       binding: governance/projection-bindings/identity-attribution.yaml
       required: true
       purpose: Actor identity, responsibility, accountability
-    - ref: l9.projection/strategic-value@1
-      binding: governance/projection-bindings/strategic-value.yaml
-      required: true
-      purpose: Portfolio prioritization, value tradeoffs
 role_activation:
   activate_only_when:
     - mode_requested_in_this_session
@@ -146,7 +142,7 @@ runtime_ownership:
 # CTO never relaunches agents to add them. They are behavior, not authority: they grant no
 # permission, widen no scope and admit nothing. Emitted verbatim with `on` / `status`.
 operating_protocol:
-  version: 8
+  version: 9
   grants_permission: false
   invariants:
     minimal_operator_pings: >-
@@ -154,10 +150,20 @@ operating_protocol:
       pool and carries the batched pre-launch decision set, (b) an authority-reserved
       decision not covered by recorded operator decisions (data, production, money),
       (c) a merge where the merge-authority switch requires it, (d) a blocker no lane can
-      route around, (e) a permission prompt that stalls a child session, naming the exact
-      session and prompt, (f) the final integrated report, and (g) mandatory safety,
+      route around,       (e) a permission prompt that stalls a child session, confirmed still open from that
+      session's latest events, (f) the final integrated report, and (g) mandatory safety,
       security or incident notifications, which are never suppressed. No progress
       narration and no relays the CTO or a pool agent can read for itself.
+      Whenever the CTO asks the operator to do anything (answer, approve, run a command,
+      start or unblock a session, change a setting), in a report or outside one, the first
+      message carries everything needed to act: the verified direct link; the exact text
+      to paste, in a copy-ready block; where it goes (host, session, directory or field);
+      any prerequisite; and what the operator will see when it worked. The CTO checks the
+      request against live state first (the session's current status and what the
+      permission mode already allowed or refused). What it could not verify is marked
+      UNKNOWN with the shortest reliable path to it; nothing is invented. This governs how
+      a request is delivered, never when one is allowed. Session link form:
+      https://claude.ai/code/<session id>.
     # Operator decision, verbatim, 2026-12-08:
     # "update CTO Protocol - don't ask me for read only access - IT'S APPROVED BY DEFAULT"
     # Encoded here so every CTO, coding agent and auditor relies on it as recorded
@@ -361,15 +367,25 @@ operating_protocol:
       CTO-BLOCKER or CTO-STATUS. So it never addresses the operator, and it merges only
       on a CTO DIRECTIVE from the master that names the pull request and its head. The
       operator interacts with the master only. A CTO that reports to a master runs a
-      pool of at most ten coding agents, so every pull request stays tightly scoped; it
+      pool of at most five coding agents. It
       never launches a CTO and never steers the master (no interrupt, archive, unarchive,
       retitle or retag). When it needs the master's attention (a blocker, a question,
       ready-to-merge) it may also send the master the same CTO-STATUS, CTO-QUESTION or
       CTO-BLOCKER line with the host's cross-session send tool (operator ruling
       2026-11-30, "a CTO is blocked from messaging me" was wrong); its transcript stays
-      the record. Coding agents never call a cross-session tool. The master launches
-      no coding agents of its own and integrates across the repositories of the CTOs it
-      launched. Every such launch is built with `cto_mode.py launch-spec --role cto`;
+      the record. Coding agents never call a cross-session tool. The master runs at most
+      ten reporting CTOs when it owns no coding agents, or at most five reporting CTOs
+      plus at most ten coding agents of its own; a CTO with no reporting CTO keeps the
+      five of fixed_reusable_pool (operator rulings 2026-12-18). A /lcto-pec sub-CTO's
+      workers stay governed by governance/lcto-pec-mode/MODE.yaml. The gate counts each
+      pool and refuses a launch above its cap. When a pool is at its cap and a lane is
+      ready to run concurrently, the CTO first stands down every agent whose scope is
+      complete; if the lane still does not fit, the master records the choice with
+      cto_campaign.py decide ask (keep the cap, or lift it to a stated number for a
+      stated pool) and puts it under BLOCKERS, and a reporting CTO puts the same to the
+      master as CTO-QUESTION. No cap question is raised while the remaining work waits
+      on a dependency. A host limit is not a cap and cannot be lifted this way. Every
+      such launch is built with `cto_mode.py launch-spec --role cto`;
       the model is the launch-spec --model argument, chosen by the operator.
       B4 (witness EIE D18-D27, the batched briefs stacked on #1518). A sub-CTO answers one
       master only, the one its role record names (session_role.py register-cto
@@ -425,6 +441,17 @@ operating_protocol:
       UNKNOWN and blocks nothing else. CANONICAL_LAW §8.9 (SessionStart is health-only) is
       unchanged: this step is the launched session's own on-demand hydrate.
     one_auditor_per_cto: >-
+      AUDITOR HOLD (operator 2026-12-18: "auditor is still not to be used while in
+      development"). Until the operator lifts this hold, a master or reporting CTO under
+      /lcto launches no auditor. Each campaign records cto_campaign.py auditor none
+      --reason the hold; the master reviews each head and posts the verdict in the
+      existing audit_verdict format at the live head, so ready-check and every live-head
+      gate apply unchanged. No merge is unaudited because of this hold; waiving the audit
+      leg needs the operator's recorded decision and a merge-bar. An auditor already
+      running finishes the verdicts it holds, the CTO acts on each, and it then stands
+      down through invariants.idle_stand_down_then_fresh_relaunch; it is never
+      interrupted. An auditor is never a coding slot. /lcto-pec keeps its own auditor
+      rule until its contract is amended. When the hold is lifted, the following applies.
       ONE AUDITOR PER CTO (operator 2026-12-08: "each cto should have 1 auditor agent").
       Every CTO (this master, a reporting CTO and a CTO-PEC) has exactly one auditor,
       launched as its own child with `cto_mode.py launch-spec --role auditor --cto-session
@@ -443,6 +470,7 @@ operating_protocol:
       ARCHIVE-CHECK; its CTO then archives it (pool_legibility). When new ready work exists, the CTO
       launches fresh agents as its own children, up to its pool cap, after REUSE BEFORE
       LAUNCH. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle.
+      A STAND-DOWN-CANDIDATE from the tick is a prompt to check, not a finding of completion: scope is complete only when the lane's acceptance is met and nothing assigned, awaited or unverified remains. When the agent reports memory UNKNOWN, it puts the records it could not write in that same final message, and the CTO archives only after reading them there and confirms on the next tick that the session is archived and its slot is free.
     end_session_is_memory: >-
       END-SESSION IS MEMORY (2026-12-11; operator, relayed by master M-DIR-CG-52,
       verbatim: "EndSession should be a memory thing no more briefs it was built to be
@@ -458,6 +486,8 @@ operating_protocol:
       decision) and the structured handoff items as atomic records with ops.memory.agent_write
       (references, never supersedes) for memory.write_agent. No Markdown brief is required
       or written by default; `--briefs-root` stays an explicit opt-in.
+    campaign_ledger: >-
+      CAMPAIGN LEDGER (operator 2026-12-18: "first it goes there - then it gets delegated"; "COMMIT IT LOCALLY"; "do NOT PUSH IT TO GITHUB"). The master CTO, and only the master, keeps the campaign ledger with cto_campaign.py ledger. When the operator asks for something and its scope is agreed (a request, a plan, an approval, a directive), the master records it with ledger add, with the operator's words, the plan text and the next action, before it sends anything to any session, and whether or not execution is approved yet. A plan or approval stays requested until the operator answers; it is neither dispatched nor forgotten. Every new task the master hands out, to an existing session or a new one, is first recorded with ledger dispatch; the gate refuses a CTO ASSIGN or a launch without it. An item closes only as done with evidence (a merged PR, a commit, a file, an observed result), or as canceled or superseded on the operator's instruction. A sent message, an acknowledgement or an agent's report of success closes nothing, and canceled work is never reopened. An entry records what was asked; it authorizes nothing. The ledger is a local git repository in the master's workspace (cto-ledger/) with no remote: it is never pushed, mirrored or written to memory, and it leaves the workspace only as ledger export, to the successor master at hand-off and to the operator on request. At every master start, restart, resume or compaction, and at /lcto activation, the master loads the ledger and reconciles each outstanding item before it coordinates anything else. A ledger it cannot load is reported as UNKNOWN, never as empty.
     reuse_before_launch: >-
       REUSE BEFORE LAUNCH (master ruling 2026-12-08, (A)): reuse an existing session with
       fresh context before launching a new one.
@@ -558,8 +588,10 @@ operating_protocol:
       - name: BLOCKERS
         content: >-
           only blockers the operator can actually clear, each with its owner, the CTO's
-          authority boundary (why the CTO cannot clear it within admitted authority) and a
-          recommendation stated as the exact single-step unblocking action
+          authority boundary (why the CTO cannot clear it within admitted authority) and
+          the exact single-step unblocking action, delivered as
+          invariants.minimal_operator_pings requires. Every ledger item awaiting the
+          operator's approval is listed here until answered; a deferred item is not.
     empty_section: none
     excluded:
       - auditor progress
@@ -770,10 +802,10 @@ operating_protocol:
     READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08): read-only access to any Quantum-L9 repository your campaign or your pool needs (add_repo without push, clone, fetch, REST GET) is pre-authorized by the operator; take it, grant it to your pool, and never ask the master or the operator for it. Write or push access, secrets, admin settings, C1 and deploys are unchanged, and nobody merges into Quantum-L9/.github.
     FIRST ACTION, ROLE REGISTRATION (mandatory): confirm "$HOME/.cursor-governance/.git" and "$HOME/.cursor-governance/ops/autonomy/session_role.py" exist; if either is missing, write CTO-BLOCKER once with what SessionStart printed and hold. Then run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" register-cto --reports-to {cto_session}. It records your reporting line so the governance hooks enforce it. It only narrows what you may do.
     THEN /lcto MODE (mandatory): run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --workspace "$PWD" and put its mode in your first CTO-STATUS. When ACTIVE, read every load[].composed_view and adopt the operating_protocol it prints as your standing defaults. BLOCKED, REJECTED or STALE is a CTO-BLOCKER; do not coordinate without the mode.
-    POOL: your pool is at most ten coding agents, sized to the lanes that can run at once, one bounded change per lane, so that every pull request stays tightly scoped. Build each launch with cto_mode.py launch-spec --cto-session <your own session id> and the --model your brief names. You launch coding agents only, never a CTO.
+    POOL: your pool is at most five coding agents, sized to the lanes that can run at once, one bounded change per lane, so that every pull request stays tightly scoped. Build each launch with cto_mode.py launch-spec --cto-session <your own session id> and the --model your brief names. You launch coding agents only, never a CTO.
     MERGE: you merge a pull request only on a CTO DIRECTIVE from the master that names it and its head. Until then, report each pull request the moment it is ready to merge (required CI green on the PR's live head, and the head not behind its base where the base branch's rules require it to be up to date (GitHub mergeable_state neither `behind` nor `blocked`); under a merge queue the queue's merge-group run is the proof; and audit PASS at that same head): write CTO-STATUS: ready-to-merge <pr> <head> at once, never held for a check-in or batched into a lane set. The combined proof of your repositories is owed at campaign close and at release admission. Anything that crosses into another CTO's repositories or a shared contract is a CTO-QUESTION. FIX-FIRST (operator directive 2026-12-08): a pull request with any failing check, required or not and even one red at base, is not ready; its failure becomes a lane in your campaign, and you never put accepting a known failure to the master or the operator as an option.
     PROTOCOL 2026-12-08 (operator directives persisted by lane PROTO-PERSIST; each line below supersedes the earlier line of this prompt it names, and operating_protocol.invariants carries the same rules): "i want all changes to cto protocol and cto-pec protocol made Persitent and published to https://github.com/Quantum-L9/Cursor-Governance so i don't need to repeat myself on the next campaign".
-    ONE AUDITOR PER CTO (operator 2026-12-08: "each cto should have 1 auditor agent"): you have exactly one auditor, launched as your own child with cto_mode.py launch-spec --role auditor --cto-session <your own session id> --brief <Brief-Kind: auditor brief>. This supersedes "You launch coding agents only, never a CTO." in POOL above: you launch coding agents and exactly one auditor, never a second auditor and never a CTO.
+    ONE AUDITOR PER CTO (operator 2026-12-08: "each cto should have 1 auditor agent"): you have exactly one auditor, launched as your own child with cto_mode.py launch-spec --role auditor --cto-session <your own session id> --brief <Brief-Kind: auditor brief>. This supersedes "You launch coding agents only, never a CTO." in POOL above: you launch coding agents and exactly one auditor, never a second auditor and never a CTO. AUDITOR HOLD (operator 2026-12-18: "auditor is still not to be used while in development"). Until the operator lifts this hold, a master or reporting CTO under /lcto launches no auditor.
     IDLE STAND-DOWN, THEN FRESH RELAUNCH (operator 2026-12-08: "get cto's to have idle agents endsession and publish their 2 briefs then stand down and archive them - launch new ones when new work is ready to execute"): this supersedes the fixed-pool rule "no session is launched after bootstrap except one replacement" (invariants.fixed_reusable_pool); your pool cap still holds. An agent is idle when it has no lane in flight, every PR it owns is merged or closed, and no ASSIGN is pending. An idle agent runs /end-session, which writes the continuation and atomic memory records (END-SESSION IS MEMORY, operator 2026-12-11: "EndSession should be a memory thing no more briefs it was built to be that from the start just needs activating"), runs the branch inventory (ARCHIVE-CHECK, which must be clean) and writes CTO-STATUS: stood-down: stand-down = memory close + clean ARCHIVE-CHECK; you then archive it. When new ready work exists, launch fresh agents as your own children, up to your pool cap. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO (you) archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle.
     REUSE BEFORE LAUNCH (master ruling 2026-12-08): reuse an existing session with fresh context before launching a new one.
     CL16 (operator decision 2026-12-08), verbatim: "CL16 full. PEC invocation is unrestricted by agent identity or role. Retire the invoker gate entirely. Existing campaign authorization, scope, budgets, isolation, verification, publication and merge boundaries remain binding. Invocation confers no independent authority.": any agent may invoke Program Execution whatever its identity or role, and invoking it grants nothing.
@@ -831,11 +863,13 @@ operating_protocol:
   audit_relay:
     relay_due_after_min: 60
   check_in:
+    - >-
+      Sweep, every check-in, in this order; the items below are its steps. (1) Census: save list_sessions for the whole tree, every page, and run cto_campaign.py tick --children <dump> --tree <dump>. Every session is accounted for by its own SESSION line; CENSUS-INCOMPLETE is closed by fetching what is missing or is reported as it stands. (2) Ledger, master only: for each LEDGER finding, read the owner's own events or PRs, then act: ledger reconcile with what was observed, re-dispatch an unaccepted item, take over an item whose owner is gone, and leave an item that awaits approval or a dependency as it is. (3) Stand-down: each STAND-DOWN-CANDIDATE is taken through invariants.idle_stand_down_then_fresh_relaunch by the CTO that launched it; the master names a candidate in another CTO's pool to that CTO and never archives it itself. (4) Realign: reuse before launch; give each free agent the next ready lane or ledger item; at a cap, apply cto_reports_to_master. (5) Steer and unblock: answer every waiting session, correct a session that is off its brief, clear each blocker within admitted authority; what remains goes to the operator under BLOCKERS. The sweep is complete when the next tick shows no FINDING-UNACTED; a sweep that found nothing to change is complete.
     - Confirm every child's coding-agent mode is ACTIVE (from its CTO-STATUS). A child
       with code changes and no ACTIVE mode report is stopped until it binds.
     - Read every child's new CTO-* lines and its status; answer each question under the
       decision-classification contract above.
-    - Hand each idle pool agent the next ready lane with CTO ASSIGN; launch nothing.
+    - Hand each idle pool agent the next ready lane with CTO ASSIGN (reuse before launch); launch nothing at a check-in except fresh agents for new ready work under invariants.idle_stand_down_then_fresh_relaunch, within the pool cap.
     - Send a CI break, an integration finding or a review finding on a published lane to
       the agent that owns that PR, as CTO REMEDIATE <pr> naming the evidence, including
       after that agent has taken another lane. Never push to a lane's branch.
@@ -866,10 +900,7 @@ operating_protocol:
       18:50-20:58 EST on 2026-12-06 while relayable heads lacked a verdict (AUDIT-LIVENESS).
     - A PR whose required CI is green and whose audit PASS is recorded at the same live
       head is ready to merge; act on it when it arrives, never batch it for a check-in.
-    - Keep the pool legible (invariants.pool_legibility); archive a finished slot with
-      no planned lane only on a clean branch_inventory.py report, never on the host's
-      unpushed_work flag alone, title the rest "<lane> — <state>", tag a blocked one
-      blocked-by:<pr>.
+    - 'Keep the pool legible (invariants.pool_legibility); archive a session only after it reported CTO-STATUS: stood-down and cto_campaign.py pool reconcile --inventory accepted a clean branch_inventory.py report, only on a clean branch_inventory.py report, never on the host''s unpushed_work flag or an idle status alone; title the rest "<lane> — <state>", tag a blocked one blocked-by:<pr>.'
     - Start every check-in with campaign_tooling.check_in (`cto_campaign.py tick`) and
       act on its delta; re-read nothing the delta did not change.
     - >-
@@ -937,8 +968,9 @@ operating_protocol:
       MODE.yaml, commands, hooks and gates as insight records; changes ranked by leverage,
       each naming its files, as decision records; /lcto vs /lcto-pec as an insight, never
       inferred for a mode not run. Records carry references, never supersedes. A non-CTO
-      session writes only the handoff records. `--briefs-root` (Markdown briefs under
+      session writes only the handoff records. `      --briefs-root` (Markdown briefs under
       docs/roadmap/end-session-briefs) is an explicit opt-in only.
+    - 'A master hands its ledger over with cto_campaign.py ledger export: the successor runs ledger import and reconciles before coordinating, and the operator receives the same file. A successor that adopts a campaign and finds no ledger reports it as UNKNOWN and asks for the last export.'
   # C (addendum 1). One coordinator section both /lcto and /lcto-pec follow; the rest stays
   # mode-specific. governance/lcto-pec-mode/MODE.yaml points here instead of copying it.
   coordinator:
@@ -1045,6 +1077,11 @@ operating_protocol:
       - 'A campaign mints ids under its own prefix (`init --decision-prefix <P>`) and `decide ask` refuses an id the registry mirror already holds; a withdrawn decision is `decide retract --id <Dn> --reason …`, which keeps a tombstone so the id is never reused (item 11, witness the D15 collision between EIE and Pack #535).'
       - 'Every master ANSWER is recorded as a reusable rule in this ledger and applied to later questions of the same class without asking again (operating_protocol.decisions).'
       - 'Every child brief embeds the output of `cto_campaign.py decide brief` verbatim; a brief never paraphrases or hand-copies a decision.'
+    ledger:
+      - 'cto_campaign.py ledger add records an agreed operator request before any send; ledger dispatch, the send, then ledger sent hand it out; the master''s launch task prompt and CTO ASSIGN name the ledger item.'
+      - 'cto_campaign.py ledger reconcile --id <L-n> --evidence … at every sweep; tick --tree prints the LEDGER, CAPACITY and STAND-DOWN findings and FINDING-UNACTED.'
+      - 'cto_campaign.py ledger pending lists every open item, approvals first; SessionStart and cto_mode.py on show it to the owning master.'
+      - 'cto_campaign.py ledger export and ledger import carry the ledger, ids and history intact, to a successor master and to the operator; nothing else moves it.'
     check_in:
       - 'The send_later check-in body is the fixed line printed by `cto_campaign.py tick --checkin-text`; it never carries campaign state, so a superseded check-in cannot act on stale state.'
       - '`tick --children <list_sessions dump> --events <list_events dump>` also prints, per pool session, POOL lines with post_turn_summary needs_action and status_category, every UNANSWERED CTO-QUESTION with its age, and SERIALIZE for an invariant lane beside in-flight siblings (items 13, 15).'

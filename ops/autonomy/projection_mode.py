@@ -326,7 +326,6 @@ REPORTING_CTO_PROMPT_REQUIRED = (
     'session_role.py" register-cto --reports-to {cto_session}',
     'cto_mode.py" on',
     "Never address the operator",
-    "at most ten coding agents",
     "never a CTO",
     "only on a CTO DIRECTIVE from the master",
     "CTO TRANSFER <new session id>",

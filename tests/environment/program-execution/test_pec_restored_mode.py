@@ -7,7 +7,6 @@ restore ``os.chmod`` in the PEC controller. The restore mode now comes from
 
 from __future__ import annotations
 
-import os
 import stat
 import sys
 from pathlib import Path
@@ -44,8 +43,10 @@ def test_restored_mode_drops_the_file_type_bits() -> None:
     assert mode == stat.S_IMODE(mode)
 
 
-def test_a_world_writable_capture_is_restored_without_world_write(tmp_path: Path) -> None:
-    target = tmp_path / "f"
-    target.write_text("x", encoding="utf-8")
-    os.chmod(target, controller._restored_mode(stat.S_IFREG | 0o666))  # noqa: SLF001
-    assert not stat.S_IMODE(target.stat().st_mode) & stat.S_IWOTH
+def test_no_captured_mode_restores_world_write() -> None:
+    # Every possible permission word, with the regular-file type bits a capture carries.
+    # Pure function, so no world-writable file is created on disk.
+    for bits in range(0o10000):
+        restored = controller._restored_mode(stat.S_IFREG | bits)  # noqa: SLF001
+        assert not restored & stat.S_IWOTH, oct(bits)
+        assert restored == bits & ~stat.S_IWOTH

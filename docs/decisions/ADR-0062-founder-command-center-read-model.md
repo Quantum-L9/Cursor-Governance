@@ -136,3 +136,50 @@ Truth rules, enforced by tests in `tests/ops/command_center/`:
   - a hosted assurance decision feed
   - runtime agent-session records
   - hosted deployment
+
+## Amendment (2026-12-20) — hosted on C2: scheduled collector, authenticated viewing
+
+Founder decisions of 2026-12-20, during the production closure on PR #2214.
+They supersede decision items 4 and 6 above, for the hosted deployment only.
+The read-model and non-authority rules (items 1–3, 5 and 7) are unchanged.
+
+- **Scheduled refresh, inside the container.** Item 4 deferred scheduled
+  refresh to "a later step that needs its own approval". That approval is
+  given: the collector runs inside the governance container on C2
+  (ADR-0061 amendment), not as a GitHub Actions job.
+  - `ops/container/entrypoint.sh` starts it in the background when
+    `L9_COMMAND_CENTER_STATE` names the persistent volume.
+  - Each pass refreshes the `1h` window (priority scope) hourly, and `today`
+    once per UTC day.
+  - It is the only writer. `refresh` holds its own flock.
+  - It reads GitHub with GET only, through `gh`, with
+    the sole PAT, `GITHUB_TOKEN` (CANONICAL_LAW §14), handed to its subshell
+    alone.
+  - A failed pass keeps the last valid snapshot, which then ages to STALE.
+  - "Refresh creates no new CI runs" still holds:
+    `tests/ops/command_center/test_cc_snapshot_store.py::test_no_ci_dependency`
+    still forbids any workflow that calls the collector.
+- **Viewing is authenticated, not localhost-only.** Item 6 stays the rule for
+  `make cc-serve` without a token. In hosted mode:
+  - `ops/command_center/server.py` refuses a non-loopback bind without a token.
+  - Every route needs the token, as `Authorization: Bearer` (agents) or as
+    the HTTP Basic password (browsers).
+  - Host names are allow-listed explicitly.
+- **One port.** l9-deploy renders one service per repository, so the
+  governance MCP serves the dashboard routes on 8787 (`mcp_server.py`
+  `_serve_dashboard`, via the shared `ops.command_center.server.route`). It
+  does so only where the command center tools are enabled.
+- **Fail-closed tools.** `command_center_status` and `command_center_read`
+  refuse on a tokenless MCP. The one exception is
+  `L9_COMMAND_CENTER_LOCAL_UNAUTHENTICATED=1` on a loopback bind.
+- **What the dashboard shows.** It re-reads the served snapshot every 60 s
+  while visible. It never collects. It renders the snapshot's own
+  since-previous-hour and since-previous-day comparisons, including why a
+  pair is not comparable.
+- **Evidence, 2026-12-20, on the built image.** The dashboard API, the MCP
+  tool and `cc-export` served one digest
+  (`sha256:e83b3f20…` from a live in-image refresh). The dashboard and the MCP
+  both returned 401 without the token.
+
+The residual gap "hosted deployment" above is now the go-live steps in the
+ADR-0061 amendment.

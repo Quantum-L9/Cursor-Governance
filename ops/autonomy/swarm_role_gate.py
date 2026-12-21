@@ -180,6 +180,12 @@ ARCHIVED_MEMBER_REASON = (
 POOL_UNREADABLE_REASON = (
     "denied: this CTO's pool record cannot be read ({detail}); steering fails closed (G13)."
 )
+CAP_LIFT = re.compile(r"^cap:(?P<owner>[^:]+):(?P<role>cto|coding):(?P<n>\d+)$")
+CAP_REASON = (
+    "denied: pool cap for {kind}: count {count} exceeds cap {cap}. "
+    "Reclaim a slot by standing down a completed agent, or record a lift with "
+    "cto_campaign.py decide ask and decide answer --conditions cap:{owner}:{kind}:<n>."
+)
 HOLD_REASON = (
     "denied: campaign {campaign} is on HOLD in its registry record (G04b) on {repo}. No "
     "launch or CTO ASSIGN until the operator's answered decision releases it "
@@ -252,6 +258,102 @@ def _is_auditor_launch(tool_input: Any) -> bool:
     )
 
 
+def _is_cto_launch(tool_input: Any) -> bool:
+    if not isinstance(tool_input, dict):
+        return False
+    tags = tool_input.get("tags")
+    tag_values = tags if isinstance(tags, list) else [tags]
+    if any(isinstance(tag, str) and tag.strip().lower() == CTO_ROLE_TAG for tag in tag_values):
+        return True
+    prompt = tool_input.get("append_system_prompt")
+    return isinstance(prompt, str) and CTO_REGISTRATION_MARKER in prompt
+
+
+def _pool_role_counts(pool: dict[str, Any] | None) -> tuple[int, int]:
+    """Live CTO and coding counts. Auditors omitted; unknown roles count as coding."""
+    cto = coding = 0
+    if not pool:
+        return 0, 0
+    for member in pool.get("members") or []:
+        if not isinstance(member, dict):
+            coding += 1
+            continue
+        role = member.get("role")
+        if role == session_role.ROLE_AUDITOR:
+            continue
+        if role == session_role.ROLE_CTO:
+            cto += 1
+        else:
+            coding += 1
+    return cto, coding
+
+
+def _default_caps(is_reporting: bool, n_cto: int, n_coding: int) -> tuple[int, int]:
+    if is_reporting:
+        return 0, 5
+    if n_cto == 0:
+        return (5 if n_coding else 10), 5
+    if n_coding == 0:
+        return 10, 0
+    return 5, 10
+
+
+def _lifted_cap(workspace: Path, owner: str, kind: str) -> int | None:
+    try:
+        import cto_campaign  # noqa: PLC0415
+    except Exception:  # noqa: BLE001 - no lift without a readable decision record
+        return None
+    try:
+        document = cto_campaign.load_decisions(workspace)
+    except Exception:  # noqa: BLE001
+        return None
+    lifted: int | None = None
+    for decision in document.get("decisions") or []:
+        if not isinstance(decision, dict) or decision.get("state") != "answered":
+            continue
+        match = CAP_LIFT.match(str(decision.get("conditions") or ""))
+        if match is None:
+            continue
+        if match.group("owner") != owner or match.group("role") != kind:
+            continue
+        lifted = int(match.group("n"))
+    return lifted
+
+
+def _cap_reason(
+    event: dict[str, Any] | None, session_id: str | None, pool: dict[str, Any] | None
+) -> str | None:
+    """Deny a /lcto CTO launch that would put the pool above its D-1 D-7 cap."""
+    if not session_id:
+        return None
+    cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    workspace = Path(cwd)
+    if session_role.cto_session_mode(session_id, workspace) != "lcto":
+        return None
+    tool_input = (event or {}).get("tool_input")
+    if _is_auditor_launch(tool_input):
+        return None
+    launching_cto = _is_cto_launch(tool_input)
+    n_cto, n_coding = _pool_role_counts(pool)
+    if launching_cto:
+        n_cto += 1
+    else:
+        n_coding += 1
+    reporting = bool(session_role.reporting_cto_record(session_id))
+    cto_cap, coding_cap = _default_caps(reporting, n_cto, n_coding)
+    lifted_cto = _lifted_cap(workspace, session_id, "cto")
+    lifted_coding = _lifted_cap(workspace, session_id, "coding")
+    if lifted_cto is not None:
+        cto_cap = lifted_cto
+    if lifted_coding is not None:
+        coding_cap = lifted_coding
+    if n_cto <= cto_cap and n_coding <= coding_cap:
+        return None
+    if n_cto > cto_cap:
+        return CAP_REASON.format(kind="cto", count=n_cto, cap=cto_cap, owner=session_id)
+    return CAP_REASON.format(kind="coding", count=n_coding, cap=coding_cap, owner=session_id)
+
+
 def _reporting_cto_launch_reason(tool_input: Any) -> str | None:
     """A reporting CTO launches coding agents and its auditor only."""
     if not isinstance(tool_input, dict):
@@ -298,11 +400,13 @@ def _pool_reason(
             return POOL_UNREADABLE_REASON.format(detail=exc)
         return None
     if pool is None:
+        if short == "create_session":
+            return _cap_reason(event, session_id, None)
         return None
     if short == "create_session":
         if _is_auditor_launch(tool_input) and session_role.pool_has_auditor(pool):
             return SECOND_AUDITOR_REASON
-        return None
+        return _cap_reason(event, session_id, pool)
     if short in POOL_STEERING_TOOLS:
         targets = _targets(tool_input)
         allowed = session_role.pool_member_ids(pool) | ({master} if master else set())
@@ -690,9 +794,59 @@ def evaluate(
     denied = _hold_reason(short, event, hold_reader or hook_read_hold)
     if denied:
         return denied
+    denied = _ledger_dispatch_reason(short, event, session_id)
+    if denied:
+        return denied
     if _is_auditor_launch((event or {}).get("tool_input")):
         return None
     return _launch_reason(tool_name, event)
+
+
+def _ledger_dispatch_reason(
+    short: str, event: dict[str, Any] | None, session_id: str | None
+) -> str | None:
+    """Root /lcto CTO: a new-task ASSIGN or launch needs a committed ledger intent."""
+    if session_role.role_of(session_id) is not None:
+        return None
+    if session_role.reporting_cto_record(session_id):
+        return None
+    cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    workspace = Path(cwd)
+    if session_role.cto_session_mode(session_id, workspace) != "lcto":
+        return None
+    receipt = workspace / LCTO_PEC_RECEIPT_REL
+    if receipt.exists() or (session_id and _lcto_pec_session_path(session_id).exists()):
+        return None
+    tool_input = (event or {}).get("tool_input")
+    try:
+        import cto_campaign  # noqa: PLC0415
+    except Exception:  # noqa: BLE001 - unreadable ledger path refuses
+        return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+    if short == "send_message":
+        message = tool_input.get("message") if isinstance(tool_input, dict) else None
+        if not (isinstance(message, str) and CTO_ASSIGN_MARKER in message):
+            return None
+        items, sends = cto_campaign.ledger_named_ids(message)
+        return cto_campaign.ledger_gate_denial(
+            workspace,
+            item_id=items[0] if items else None,
+            send_id=sends[0] if sends else None,
+            kind="ASSIGN",
+        )
+    if short == "create_session":
+        if _is_auditor_launch(tool_input):
+            return None
+        prompt = ""
+        if isinstance(tool_input, dict):
+            prompt = str(tool_input.get("prompt") or tool_input.get("task") or "")
+        items, _sends = cto_campaign.ledger_named_ids(prompt)
+        return cto_campaign.ledger_gate_denial(
+            workspace,
+            item_id=items[0] if items else None,
+            send_id=None,
+            kind="LAUNCH",
+        )
+    return None
 
 
 MALFORMED_EVENT_REASON = (
