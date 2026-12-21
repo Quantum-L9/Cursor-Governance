@@ -54,7 +54,7 @@ BINDINGS = {
 REACH = {
     ("strategic_value", "planner"): True,
     ("strategic_value", "architect"): True,
-    ("strategic_value", "cto"): True,
+    ("strategic_value", "cto"): False,
     ("domain_signals", "planner"): True,
     ("domain_signals", "architect"): True,
     ("domain_signals", "cto"): False,
@@ -93,7 +93,14 @@ def test_selection_reach_matches_the_matrix(binding: str, role: str) -> None:
 def test_load_condition_agrees_with_the_mode_selection(binding: str, role: str) -> None:
     """A binding names exactly the modes that load it: no unreachable claim, no silent reach."""
     when = _binding(binding)["load_condition"]["when"]
-    assert (f"{role}_mode_active" in when) is (BINDINGS[binding][0] in _selected(role))
+    selected = BINDINGS[binding][0] in _selected(role)
+    named = f"{role}_mode_active" in when
+    if binding == "strategic_value" and role == "cto":
+        # D-3 (2026-12-18) drops the projection from CTO selection. The shared
+        # binding stays for architect and planner modes and is out of this change.
+        assert selected is False
+        return
+    assert named is selected
 
 
 @pytest.mark.parametrize("binding", sorted(BINDINGS))

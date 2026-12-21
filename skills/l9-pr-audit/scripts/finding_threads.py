@@ -8,11 +8,12 @@ channel: no verdict comment, no PR-body text, no verification PR.
 
 ``plan`` derives, from a validated ``audit.json`` and the frozen snapshots, one thread per
 finding: its P rating, the PR it goes on, its anchor (a line in the PR's diff, else a file in
-it) and its body. ``post`` writes the plan through REST, idempotently: a finding that already
-has an unresolved thread is not posted again, and one whose earlier thread was resolved but
-which this audit found again gets a new thread marked as a recurrence (the shared review
-routes never build an unresolve). Nothing is posted on a PR whose live head moved off the
-frozen head.
+it) and its body. ``plan_lane`` maps one checked ``lanes/<lane>.json`` into the same plan
+shape, so a lane can post as soon as that file passes ``finalize --check --lane``. ``post``
+writes the plan through REST, idempotently: a finding that already has an unresolved thread
+is not posted again, and one whose earlier thread was resolved but which this audit found
+again gets a new thread marked as a recurrence (the shared review routes never build an
+unresolve). Nothing is posted on a PR whose live head moved off the frozen head.
 
 Every body opens with the P rating and carries a hidden marker
 ``<!-- l9-pr-audit:finding id=<id> p=<P> head=<sha> audit=<audit id> -->``; remediation and later
@@ -283,6 +284,140 @@ def plan(
         "audit_id": audit["audit_id"],
         "threads": threads,
     }
+
+
+MACHINE_DIR = Path("runs") / "verification" / "machine"
+
+
+def _lane_closing_validation(finding: dict[str, Any]) -> list[dict[str, str]]:
+    """Lane ``closing_validation`` is ``{kind, procedure}``; ``render`` reads ``command_or_check``."""
+    raw = finding.get("closing_validation")
+    if isinstance(raw, dict):
+        return [{"command_or_check": str(raw.get("procedure") or "")}]
+    if isinstance(raw, list):
+        return [
+            {"command_or_check": str(v.get("command_or_check", v) if isinstance(v, dict) else v)}
+            for v in raw
+        ]
+    return [{"command_or_check": str(raw or "")}]
+
+
+def _machine_verdicts(
+    machine_dir: Path | None, finding_ids: list[str]
+) -> dict[str, dict[str, Any]]:
+    """finding id -> the machine verification record written by ``reproduce_findings.py``."""
+    if machine_dir is None or not machine_dir.is_dir():
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for fid in finding_ids:
+        path = machine_dir / f"{fid}.json"
+        if not path.is_file():
+            continue
+        doc = json.loads(path.read_text())
+        verification = doc.get("verification")
+        if isinstance(verification, dict) and verification.get("finding_id") == fid:
+            out[fid] = verification
+    return out
+
+
+def audit_from_lane(
+    lane: dict[str, Any],
+    frozen: dict[str, Any],
+    machine_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Project one lane-findings document into the fields ``plan`` already reads.
+
+    ``audit.json`` and ``judgment.json`` are not required. A merge-blocking finding whose
+    machine verdict is ``NOT_REPRODUCED`` (and not also ``REPRODUCED``) is planned as
+    non-blocking, matching assemble.
+    """
+    heads = {p["pr"]: p["head_sha"] for p in frozen["prs"]}
+    judged = [int(p["pr"]) for p in lane.get("prs") or []]
+    findings_in = list(lane.get("findings") or [])
+    verdicts = _machine_verdicts(machine_dir, [str(f["id"]) for f in findings_in])
+    findings: list[dict[str, Any]] = []
+    evidence: list[dict[str, Any]] = []
+    surfaces: list[dict[str, Any]] = []
+    for f in findings_in:
+        fid = str(f["id"])
+        eids: list[str] = []
+        for i, e in enumerate(f.get("evidence") or [], start=1):
+            eid = f"E-{fid}-{i}"
+            eids.append(eid)
+            evidence.append(
+                {
+                    "evidence_id": eid,
+                    "locator": e.get("locator"),
+                    "fact_proven": e.get("fact") or e.get("fact_proven"),
+                }
+            )
+        blocking = bool(f.get("merge_blocking"))
+        verdict = verdicts.get(fid)
+        if blocking and verdict is not None:
+            eid = f"E-VERIFY-{fid}-1"
+            eids.append(eid)
+            seen = verdict.get("evidence") or []
+            locator = seen[0] if seen else ""
+            if isinstance(locator, dict):
+                locator = locator.get("locator") or ""
+            evidence.append(
+                {
+                    "evidence_id": eid,
+                    "locator": str(locator),
+                    "fact_proven": (
+                        f"{verdict.get('verdict')}: {verdict.get('rationale') or ''}"
+                    ).strip(),
+                }
+            )
+            if verdict.get("verdict") == "NOT_REPRODUCED":
+                blocking = False
+        findings.append(
+            {
+                "finding_id": fid,
+                "finding_class": f.get("finding_class"),
+                "severity": f.get("severity"),
+                "confidence": f.get("confidence"),
+                "affected_prs": list(f.get("prs") or []),
+                "merge_blocking": blocking,
+                "impact": f.get("title") or fid,
+                "expected_behavior": f.get("expected") or "",
+                "observed_behavior": f.get("observed") or "",
+                "behavioral_closure_condition": f.get("closure_condition") or "",
+                "closing_validation": _lane_closing_validation(f),
+                "evidence_ids": eids,
+            }
+        )
+        surfaces.append(
+            {
+                "finding_id": fid,
+                "implementation_surfaces": list(f.get("implementation_surfaces") or []),
+            }
+        )
+    bound = [n for n in judged if n in heads]
+    for f in findings:
+        for n in f["affected_prs"]:
+            if n in heads and n not in bound:
+                bound.append(n)
+    return {
+        "audit_id": f"lane.{lane['lane']}",
+        "repository_binding": {"repository": frozen["repository"]},
+        "pr_bindings": [{"pr_number": n, "head_sha": heads[n]} for n in bound],
+        "findings": findings,
+        "shared_evidence_index": evidence,
+        "remediation_surface_index": surfaces,
+    }
+
+
+def plan_lane(
+    lane: dict[str, Any],
+    frozen: dict[str, Any],
+    snapshots: dict[int, dict[str, Any]],
+    machine_dir: Path | None = None,
+) -> dict[str, Any]:
+    """One planned thread per finding in a checked lane file. Same shape as ``plan``."""
+    audit = audit_from_lane(lane, frozen, machine_dir)
+    order = [int(p["pr"]) for p in lane.get("prs") or []]
+    return plan(audit, snapshots, order)
 
 
 class ThreadClient(Protocol):

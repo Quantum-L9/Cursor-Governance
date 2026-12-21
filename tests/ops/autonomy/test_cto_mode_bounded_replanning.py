@@ -188,3 +188,44 @@ def test_an_optional_unloaded_projection_names_the_entry_unavailable(tmp_path: P
         "status": "UNAVAILABLE",
         "reason": f"{TC} is not loaded",
     }
+
+
+def test_active_carries_three_autonomy_statements(tmp_path: Path) -> None:
+    report = _active(tmp_path)
+    assert report["mode"] == "ACTIVE", report.get("blockers")
+    statements = report["projected_operating_protocol"]["autonomy"]
+    assert [row["invariant"] for row in statements] == [
+        "L9-AUTONOMY-001",
+        "L9-AUTONOMY-002",
+        "L9-AUTONOMY-003",
+    ]
+    composed = json.loads((TC_BUNDLE / "composed.json").read_text())
+    assert statements[0]["composition_digest"] == composed["composition_digest"]
+    assert statements[0]["composed_view"]
+    assert report["campaign_ledger"]["status"] in {"none", "unknown", "outstanding"}
+
+
+def test_missing_autonomy_001_blocks_by_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle = tmp_path / "autonomy"
+    shutil.copytree(TC_BUNDLE, bundle)
+    composed = json.loads((bundle / "composed.json").read_text())
+    records = composed["payload"]["invariants"]["invariants"]
+    composed["payload"]["invariants"]["invariants"] = [
+        r for r in records if r["id"] != "L9-AUTONOMY-001"
+    ]
+    (bundle / "composed.json").write_text(json.dumps(composed))
+
+    real = projection_mode.binding_views
+
+    def views(doc: dict) -> list[Path]:
+        if (doc.get("input") or {}).get("authority", {}).get("projection_profile_ref") == TC:
+            return [bundle / "composed.json"]
+        return real(doc)
+
+    monkeypatch.setattr(projection_mode, "binding_views", views)
+    workspace = tmp_path / "ws"
+    report = _active(workspace)
+    assert report["mode"] == "BLOCKED"
+    assert report["blockers"][0]["status"] == cto_mode.AUTONOMY_INVARIANT_ABSENT

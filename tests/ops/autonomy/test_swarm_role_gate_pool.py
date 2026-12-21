@@ -13,10 +13,43 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+AUTONOMY = (ROOT / "ops" / "autonomy").resolve()
+_PINNED_MODULES = (
+    "session_role",
+    "swarm_role_gate",
+    "cto_campaign",
+    "cto_mode",
+    "projection_mode",
+)
 
-import session_role  # noqa: E402
-import swarm_role_gate  # noqa: E402
+
+def _pin_worktree_autonomy() -> None:
+    """Keep this checkout's gate, even when another module loaded the SSOT copy.
+
+    ``swarm_pool_posttool`` puts ``~/.cursor-governance/ops/autonomy`` first on
+    ``sys.path``. A later import then caches that installed gate, which has no
+    ledger or cap checks, and the pool tests see ``None`` instead of a denial.
+    """
+    global session_role, swarm_role_gate
+    autonomy = str(AUTONOMY)
+    if autonomy in sys.path:
+        sys.path.remove(autonomy)
+    sys.path.insert(0, autonomy)
+    for name in _PINNED_MODULES:
+        loaded = sys.modules.get(name)
+        if loaded is None:
+            continue
+        file = getattr(loaded, "__file__", None)
+        if not file or Path(file).resolve().parent != AUTONOMY:
+            del sys.modules[name]
+    import session_role as _session_role
+    import swarm_role_gate as _swarm_role_gate
+
+    session_role = _session_role
+    swarm_role_gate = _swarm_role_gate
+
+
+_pin_worktree_autonomy()
 
 PREFIX = "mcp__claude-code-remote__"
 HOOKS = ROOT / "environment" / "agents" / "adapters" / "claude-code" / "hooks"
@@ -41,6 +74,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cto-1")
     monkeypatch.delenv("CURSOR_SESSION_ID", raising=False)
     monkeypatch.delenv("L9_UNBRIEFED_LAUNCH_AUTHORIZED", raising=False)
+    _pin_worktree_autonomy()
     return tmp_path
 
 
@@ -170,3 +204,255 @@ def test_hook_never_overwrites_an_unreadable_pool(env: Path) -> None:
     with pytest.raises(session_role.PoolUnreadable):
         hook.record(event, session_role)
     assert path.read_text(encoding="utf-8") == "garbage"
+
+
+def _activate_root(workspace: Path, session: str = "cto-1") -> None:
+    import cto_mode
+
+    cto_mode.request(workspace, session_id=session)
+    cto_campaign_init = [
+        "--workspace",
+        str(workspace),
+        "init",
+        "--campaign",
+        "c1",
+        "--cto-session",
+        session,
+        "--repo",
+        "Quantum-L9/Cursor-Governance",
+    ]
+    import cto_campaign
+
+    assert cto_campaign.main(cto_campaign_init) == 0
+
+
+def test_root_cto_assign_without_ledger_intent_is_denied(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = env / "ws"
+    workspace.mkdir()
+    subprocess = __import__("subprocess")
+    subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "fixture@example.invalid"], cwd=workspace, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "fixture"], cwd=workspace, check=True)
+    _activate_root(workspace)
+    event = {
+        "session_id": "cto-1",
+        "cwd": str(workspace),
+        "tool_input": {"message": "CTO ASSIGN lane-1 [M-1]"},
+    }
+    reason = swarm_role_gate.evaluate(PREFIX + "send_message", event, hold_reader=lambda _ws: None)
+    assert reason is not None
+    assert "ledger" in reason
+
+
+def test_root_cto_assign_with_committed_intent_passes(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import cto_campaign
+
+    workspace = env / "ws"
+    workspace.mkdir()
+    subprocess = __import__("subprocess")
+    subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "fixture@example.invalid"], cwd=workspace, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "fixture"], cwd=workspace, check=True)
+    _activate_root(workspace)
+    item = cto_campaign.ledger_add(
+        workspace, kind="directive", request="do lane", source_quote="do lane"
+    )
+    cto_campaign.ledger_dispatch(
+        workspace, item_id=item["id"], to="session_a", send_id="M-1", kind="ASSIGN"
+    )
+    event = {
+        "session_id": "cto-1",
+        "cwd": str(workspace),
+        "tool_input": {"message": f"CTO ASSIGN lane-1 {item['id']} [M-1]"},
+    }
+    assert (
+        swarm_role_gate.evaluate(PREFIX + "send_message", event, hold_reader=lambda _ws: None)
+        is None
+    )
+
+
+def test_plain_message_and_unmarked_session_are_not_ledger_gated(env: Path) -> None:
+    event = {
+        "session_id": "cto-1",
+        "cwd": "/nonexistent-workspace",
+        "tool_input": {"message": "CTO ASSIGN lane-1 [M-1]"},
+    }
+    assert (
+        swarm_role_gate.evaluate(PREFIX + "send_message", event, hold_reader=lambda _ws: None)
+        is None
+    )
+    plain = {
+        "session_id": "cto-1",
+        "cwd": "/nonexistent-workspace",
+        "tool_input": {"message": "hello"},
+    }
+    assert (
+        swarm_role_gate.evaluate(PREFIX + "send_message", plain, hold_reader=lambda _ws: None)
+        is None
+    )
+
+
+def _fill_pool(owner: str, n: int, role: str) -> None:
+    for i in range(n):
+        session_role.add_pool_member(owner, f"{role}-{i}", role)
+
+
+def _launch(workspace: Path, session: str = "cto-1", **tool_input: object) -> str | None:
+    event = {"session_id": session, "cwd": str(workspace), "tool_input": tool_input}
+    return swarm_role_gate.evaluate(PREFIX + "create_session", event, hold_reader=lambda _ws: None)
+
+
+def _ledger_launch_prompt(workspace: Path) -> str:
+    import cto_campaign
+
+    item = cto_campaign.ledger_add(
+        workspace, kind="directive", request="launch", source_quote="launch"
+    )
+    cto_campaign.ledger_dispatch(
+        workspace, item_id=item["id"], to="new", send_id="M-1", kind="LAUNCH"
+    )
+    return item["id"]
+
+
+def test_root_cto_coding_launch_allowed_at_four_denied_at_five(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = env / "ws"
+    workspace.mkdir()
+    subprocess = __import__("subprocess")
+    subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "fixture@example.invalid"], cwd=workspace, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "fixture"], cwd=workspace, check=True)
+    _activate_root(workspace)
+    prompt = _ledger_launch_prompt(workspace)
+    _fill_pool("cto-1", 4, session_role.ROLE_CHILD)
+    assert _launch(workspace, append_system_prompt=CHILD_PROMPT, prompt=prompt) is None
+    session_role.add_pool_member("cto-1", "swarm_child-4", session_role.ROLE_CHILD)
+    denied = _launch(workspace, append_system_prompt=CHILD_PROMPT, prompt=prompt)
+    assert denied is not None
+    assert "count 6" in denied and "cap 5" in denied
+
+
+def test_root_cto_coding_launch_allowed_at_five_of_five(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = env / "ws"
+    workspace.mkdir()
+    subprocess = __import__("subprocess")
+    subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "fixture@example.invalid"], cwd=workspace, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "fixture"], cwd=workspace, check=True)
+    _activate_root(workspace)
+    prompt = _ledger_launch_prompt(workspace)
+    _fill_pool("cto-1", 4, session_role.ROLE_CHILD)
+    assert _launch(workspace, append_system_prompt=CHILD_PROMPT, prompt=prompt) is None
+
+
+def test_reporting_cto_sixth_coding_agent_is_denied(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = env / "ws"
+    workspace.mkdir()
+    session_role.register_cto("session_master", session_id="cto-1")
+    _fill_pool("cto-1", 5, session_role.ROLE_CHILD)
+    import cto_mode
+    import projection_mode
+
+    prompt = projection_mode.render_child_prompt(cto_mode.load_contract(), "cto-1")
+    denied = _launch(workspace, append_system_prompt=prompt, prompt="lane")
+    assert denied is not None
+    assert "count 6" in denied and "cap 5" in denied
+
+
+def test_root_with_own_agents_cannot_launch_sixth_reporting_cto(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = env / "ws"
+    workspace.mkdir()
+    subprocess = __import__("subprocess")
+    subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "fixture@example.invalid"], cwd=workspace, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "fixture"], cwd=workspace, check=True)
+    _activate_root(workspace)
+    session_role.add_pool_member("cto-1", "child-0", session_role.ROLE_CHILD)
+    _fill_pool("cto-1", 5, session_role.ROLE_CTO)
+    denied = _launch(
+        workspace,
+        append_system_prompt="ROLE: CTO reporting\nregister-cto --reports-to cto-1",
+        prompt="L-1",
+        tags=["role:cto"],
+    )
+    assert denied is not None
+    assert "count 6" in denied and "cap 5" in denied
+
+
+def test_root_with_six_reporting_ctos_cannot_launch_own_agent(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = env / "ws"
+    workspace.mkdir()
+    subprocess = __import__("subprocess")
+    subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "fixture@example.invalid"], cwd=workspace, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "fixture"], cwd=workspace, check=True)
+    _activate_root(workspace)
+    _fill_pool("cto-1", 6, session_role.ROLE_CTO)
+    denied = _launch(workspace, append_system_prompt=CHILD_PROMPT, prompt="L-1")
+    assert denied is not None
+    assert "count 6" in denied and "cap 5" in denied
+
+
+def test_recorded_lift_allows_a_launch_above_the_default_cap(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import cto_campaign
+
+    workspace = env / "ws"
+    workspace.mkdir()
+    subprocess = __import__("subprocess")
+    subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "fixture@example.invalid"], cwd=workspace, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "fixture"], cwd=workspace, check=True)
+    _activate_root(workspace)
+    _fill_pool("cto-1", 5, session_role.ROLE_CHILD)
+    asked = cto_campaign.decide_ask(
+        workspace,
+        decision_id="C1-D1",
+        question="keep or lift the coding cap",
+        options=["A: keep the cap", "B: lift the coding cap"],
+        recommended="A",
+        supersedes=None,
+    )
+    cto_campaign.decide_answer(
+        workspace,
+        decision_id=asked["id"],
+        answer="B",
+        note="lift",
+        free=False,
+        conditions="cap:cto-1:coding:6",
+    )
+    prompt = _ledger_launch_prompt(workspace)
+    assert _launch(workspace, append_system_prompt=CHILD_PROMPT, prompt=prompt) is None
+
+
+def test_unmarked_session_is_not_cap_gated(env: Path) -> None:
+    _fill_pool("cto-1", 6, session_role.ROLE_CHILD)
+    assert _call("create_session", append_system_prompt=CHILD_PROMPT) is None

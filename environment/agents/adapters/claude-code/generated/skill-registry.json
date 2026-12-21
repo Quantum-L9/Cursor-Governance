@@ -1,5 +1,5 @@
 {
-  "generation_id": "7488e5b5c036739fe681bc2c77b8ee40c9c25604f814e08bfd27577e0a89ecae",
+  "generation_id": "1f6931be243a3b524efa0a58d98bfdf197d1d4c0149daa64308062a19fc1fe7f",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1336,7 +1336,7 @@
       "path": "skills/l9-pr-audit",
       "reason": "deep revision-bound PR audit that emits evidence bundles and Fable handoffs; never mutates audited PRs; slash or explicit invoke only; disable-model-invocation",
       "skill_md": "skills/l9-pr-audit/SKILL.md",
-      "skill_sha256": "195978b3f62ed5dcdda402f97de39b51e1bb39c22b98c1c1a6328656725411a4",
+      "skill_sha256": "ccf122827cf7d40ac2539d91294027408bbeef8c60aabdcbcfba1b876b8509d8",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1531,7 +1531,7 @@
       "path": "skills/l9-strategic-plan",
       "reason": "UNTRIAGED \u2014 auto-registered by sync_generated_artifacts as the safe default when this pack appeared on disk with no tier. No one has decided whether it should be auto_invoke. Resolve via l9-wire-into-repo (Skill targets): give it a real reason here, or move it to tiers.auto_invoke.",
       "skill_md": "skills/l9-strategic-plan/SKILL.md",
-      "skill_sha256": "f67242331495b848eb9f1f1505753b8d306840984bbf93f9ff344166bdce34dc",
+      "skill_sha256": "e745642247e386f90cc9c4f09635fa775265bff33f2439bbfb068366d1482e37",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1616,5 +1616,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "feef95e92c96a867709640cb0dfc193b5b21ef579a90c433f4366a3a6946976c",
-  "source_skill_corpus_sha256": "0aefdcb233a813593834267c3a57df6554570d220be421e6c8e009cea759746c"
+  "source_skill_corpus_sha256": "45b67d3b838a42d37aea5893aed247ba3b91957b6c86fa9e2465a99d8dab7279"
 }

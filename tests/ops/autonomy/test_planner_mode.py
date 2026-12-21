@@ -25,8 +25,9 @@ MODE = planner_mode.MODE
 OK = projection_mode.ADMITTED
 SID = "planner-session"
 CONTEXT = "l9.projection/strategic-planning-context@2"
-# Required domains of l9.domain-consumer-binding/strategic-planner@1 (.github v3.36.0,
-# ADR-033), in the binding's declared order, then the read-only Plan Keeper context.
+# Required domains of l9.domain-consumer-binding/strategic-planner@2 (.github v3.60.0,
+# ADR-052; same six required domains as @1, v3.36.0, ADR-033), in the binding's declared
+# order, then the read-only Plan Keeper context.
 SELECTED = [
     *(
         f"l9.projection/{name}@1"
@@ -100,6 +101,7 @@ def test_selection_is_the_planner_binding_plus_read_only_plan_keeper_context(
     assert {e["required"] for e in entries} == {True}
     assert EXCLUDED.isdisjoint(e["ref"] for e in entries)
     assert contract["intended_consumer"]["skill"] == "skills/l9-strategic-plan/SKILL.md"
+    assert "l9.domain-consumer-binding/strategic-planner@2" in contract["selection"]["basis"]
 
 
 def test_scope_never_confers_strategic_authority(contract: dict[str, Any]) -> None:

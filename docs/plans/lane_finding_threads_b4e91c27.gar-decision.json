@@ -1,0 +1,15 @@
+{
+  "run_id": "gar-lane-finding-threads",
+  "governing_cause": "Finding threads post only at close, after every lane, judgment.json, and audit assembly, so a finished lane cannot report its P-rated findings until the whole constellation is done.",
+  "intervention": "Keep scripts/finding_threads.py as the only GitHub writer. After a lane file passes finalize --check --lane, plan and post that lane's findings from the lane document. Close stays idempotent and posts only findings that still lack an open thread.",
+  "evidence_paths": [
+    "skills/l9-pr-audit/SKILL.md",
+    "skills/l9-pr-audit/references/finding-threads.md",
+    "skills/l9-pr-audit/references/semantic-lane.md",
+    "skills/l9-pr-audit/scripts/finding_threads.py",
+    "skills/l9-pr-audit/scripts/run_audit.py",
+    "skills/l9-pr-audit/scripts/assemble_audit.py",
+    "skills/l9-pr-audit/schemas/lane-findings.schema.json",
+    "tests/skills/l9_pr_audit/test_finding_threads.py"
+  ]
+}

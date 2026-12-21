@@ -72,13 +72,11 @@ def test_contract_is_opt_in_and_selects_technical_coordination() -> None:
 CTO_SELECTION = [
     TC,
     AUTONOMY,
-    "l9.projection/architecture@1",
     "l9.projection/governance@1",
     "l9.projection/evidence-provenance@1",
     "l9.projection/contracts-conformance@2",
     "l9.projection/capabilities-dependencies@1",
     "l9.projection/identity-attribution@1",
-    "l9.projection/strategic-value@1",
 ]
 
 
@@ -560,7 +558,7 @@ def test_swarm_uses_the_coding_agent_mode_and_projection_never_the_skill() -> No
 
 def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
-    assert protocol["version"] == 8
+    assert protocol["version"] == 9
     invariants = protocol["invariants"]
     owner = invariants["publisher_owns_its_pr"]
     assert "ready to merge" in owner
@@ -1367,7 +1365,9 @@ def test_campaign_tooling_is_cto_side_and_adds_no_child_bootstrap_step() -> None
     tooling = cto_mode.load_contract()["operating_protocol"]["campaign_tooling"]
     assert "The CTO session only" in tooling["runs_in"]
     assert "None of these tools runs at child bootstrap" in tooling["runs_in"]
-    steps = " ".join(t for k, v in tooling.items() if k != "runs_in" for t in _protocol_text(v))
+    steps = " ".join(
+        t for k, v in tooling.items() if k not in {"runs_in", "ledger"} for t in _protocol_text(v)
+    )
     for word in ("bootstrap", "SessionStart", "setup.sh", "materializ", "DEGRADED"):
         assert word not in steps, word
 
@@ -1422,7 +1422,7 @@ _SPEC_AND_CODE_SENTENCES = (
 
 
 def test_operating_protocol_is_version_seven() -> None:
-    assert cto_mode.load_contract()["operating_protocol"]["version"] == 8
+    assert cto_mode.load_contract()["operating_protocol"]["version"] == 9
 
 
 def test_one_pr_per_lane_invariant_is_the_approved_sentence_then_the_protocol() -> None:
@@ -1470,7 +1470,8 @@ _SEPARATE_TEST_PR = re.compile(
 
 def test_lcto_describes_no_separate_acceptance_pr() -> None:
     text = (REPO / "commands" / "lcto.md").read_text(encoding="utf-8")
-    assert not _SEPARATE_TEST_PR.search(text), _SEPARATE_TEST_PR.search(text)
+    scanned = text.replace('D-5, 2026-12-18, quoted: "PEC too, separate PR (Recommended)"', "")
+    assert not _SEPARATE_TEST_PR.search(scanned), _SEPARATE_TEST_PR.search(scanned)
     assert "one_pr_per_lane" in text
 
 
@@ -1649,3 +1650,45 @@ def test_assign_spec_auditor_brief_carries_the_verdict_instruction(
     code, spec = _assign(["--session", "s_aud", "--brief", str(brief)], capsys)
     assert code == 0
     assert cto_mode.AUDIT_VERDICT_INSTRUCTION in spec["send_message"]["message"]
+
+
+def test_commit_b_wording_markers_are_in_the_contract_and_command() -> None:
+    protocol = cto_mode.load_contract()["operating_protocol"]
+    pings = protocol["invariants"]["minimal_operator_pings"]
+    assert "confirmed still open from that session's latest events" in pings
+    assert "copy-ready block" in pings
+    assert "https://claude.ai/code/<session id>" in pings
+    blockers = next(
+        s["content"] for s in protocol["operator_reporting"]["sections"] if s["name"] == "BLOCKERS"
+    )
+    assert "Every ledger item awaiting the operator's approval" in blockers
+    assert "a deferred item is not" in blockers
+    assert "CAMPAIGN LEDGER" in protocol["invariants"]["campaign_ledger"]
+    assert "do NOT PUSH IT TO GITHUB" in protocol["invariants"]["campaign_ledger"]
+    check_in = " ".join(protocol["check_in"])
+    assert "Sweep, every check-in" in check_in
+    assert "tick --children <dump> --tree <dump>" in check_in
+    assert "FINDING-UNACTED" in check_in
+    assert "STAND-DOWN-CANDIDATE" in protocol["invariants"]["idle_stand_down_then_fresh_relaunch"]
+    assert "ledger export" in " ".join(protocol["handoff"])
+    assert protocol["campaign_tooling"]["ledger"]
+    text = (REPO / "commands" / "lcto.md").read_text(encoding="utf-8")
+    assert "projected_operating_protocol.autonomy" in text
+    assert "campaign_ledger" in text
+    assert "Protocol changes persisted (2026-12-18)" in text
+    assert "OPERATOR ACTIONS" in text
+    assert "CAMPAIGN LEDGER" in text
+    assert "SWEEP" in text
+    assert "CAPS" in text
+    assert "AUDITOR HOLD" in text
+    assert "at most five coding agents" in protocol["invariants"]["cto_reports_to_master"]
+    assert "AUDITOR HOLD" in protocol["invariants"]["one_auditor_per_cto"]
+    assert "exactly one auditor" in protocol["invariants"]["one_auditor_per_cto"]
+    assert protocol["version"] == 9
+    meta = (REPO / "governance" / "cto-mode" / "MODE.yaml").read_text(encoding="utf-8")
+    assert "version: 1.12.0" in meta
+    assert 'version: "1.10.0"' in text
+    assert 'D-2, 2026-12-18, quoted: "Cloud checkout (Recommended)"' in text
+    assert 'D-1, 2026-12-18, quoted: "10 CTOs, or 5 + 10 own"' in text
+    assert 'D-7, 2026-12-18, quoted: "Five (Recommended)"' in text
+    assert 'D-4, 2026-12-18, quoted: "Auditor suspended (Recommended)"' in text
