@@ -1,8 +1,13 @@
-# L9 consumer lint + test workflow — adopted from l9-ci-core v2's
-# docs/templates/l9-lint-test.yml (docs/consumer-lint-test.md). Generic
-# ruff/mypy/pytest hygiene is owned by the consuming repo, not l9-ci-core
-# (its workflow set is frozen by tests/workflows/test_phase_scope.py to the
-# Phase 1-4 SDK-orchestration set only). This file is copied, not called.
+# L9 consumer lint + test workflow. This repository owns this file; the l9-ci-core
+# template it was first copied from (docs/templates/l9-lint-test.yml) is retired.
+#
+# One owner per obligation per event (CI-SELECTIVE-REUSE-01 L6, 2026-12-21;
+# docs/campaigns/ci/CI-DEDUP-CG.md): on a pull request into the default branch and
+# on merge_group, Core's required check runs this repository's `make setup`,
+# `make validate` (uv lock --check) and `make check` (ruff check, ruff format
+# --check); the steps that repeat them run here only where Core does not: push,
+# schedule, workflow_dispatch and a pull request into another base. Tests run
+# nightly (founder decision TEST-NIGHTLY), and on a pull request into another base.
 #
 # v2 conventions preserved:
 #   - immutable event-revision checkout (no floating action ref for source)
@@ -102,9 +107,15 @@ jobs:
             environment/program-execution/core/program-execution-controller-template/scripts/validate_controller.py \
             environment/program-execution/core/program-execution-controller-template \
             --mode template
+      # L6: `make check` (Repo.mk repo-check -> lint-ruff-full) runs these two in
+      # Core's required check on a default-branch pull request and merge_group.
       - name: ruff check
+        if: >-
+          github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.base_ref != github.event.repository.default_branch)
         run: uv run --frozen --no-build ruff check . --output-format=github
       - name: ruff format --check
+        if: >-
+          github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.base_ref != github.event.repository.default_branch)
         run: uv run --frozen --no-build ruff format --check .
       - name: mypy
         # Advisory only (2026-07-28): 328 pre-existing type errors across 15 files
@@ -121,6 +132,10 @@ jobs:
             --show-error-codes --pretty \
             --ignore-missing-imports
       - name: uv lock --check (lockfile drift guard)
+        # L6: `make validate` (Repo.mk repo-validate -> uv-lock-check) runs it in
+        # Core's required check on a default-branch pull request and merge_group.
+        if: >-
+          github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.base_ref != github.event.repository.default_branch)
         # Independent, second check of the same invariant ops/scripts/backup_to_github.sh
         # now enforces before every automated commit — catches uv.lock drift introduced
         # through any path (not just that script), on every push to main.
@@ -182,14 +197,14 @@ jobs:
       # pending: #136); on pull_request and merge_group it runs the fail-closed
       # test-topology drift validator, which needs only the stdlib and no other
       # job runs.
-      - name: Test topology contract (pull_request and merge_group)
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+      - name: Test topology contract (pull_request, merge_group and push)
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'push'
         run: python3 ops/scripts/validate_python_contract.py
       - name: Install test tools
-        # Every event but merge_group and a default-branch pull request: the
-        # nightly and on-demand full suite needs it too.
+        # Only where a test step runs: the nightly and on-demand full suite, and
+        # the bounded selection of a pull request into another base.
         if: >-
-          github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.base_ref != github.event.repository.default_branch)
+          github.event_name != 'merge_group' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch))
         run: |
           set -euo pipefail
           # [tool.uv] package = false — this repo is not an installable package, so
@@ -223,9 +238,12 @@ jobs:
       # there. The #2128 mechanism MB-12 guarded against is closed:
       # L9_CORE_TEST_SCOPE=full (f76b065, d7a0794). A step-level if only: the
       # required job itself always runs and concludes.
+      # TEST-NIGHTLY (founder, 2026-12-21: "Nightly only"): a push to main runs no
+      # tests; the landed revision's tests run in the nightly full suite below and in
+      # Core's nightly-full-suite.yml. Push keeps lint and the topology contract.
       - name: pytest bounded selection (make test-fast)
         if: >-
-          github.event_name != 'merge_group' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch))
+          github.event_name != 'merge_group' && github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch
         env:
           TESTING: "true"
         run: make --no-print-directory test-fast
