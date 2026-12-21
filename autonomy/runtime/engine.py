@@ -10,7 +10,7 @@ from autonomy.models import (
 )
 from autonomy.policy_loader import load_policy
 from autonomy.runtime.artifacts import ArtifactValidator
-from autonomy.runtime.capability_gateway import CapabilityGateway
+from autonomy.runtime.capability_gateway import CapabilityGateway, LaneOwnership
 from autonomy.runtime.claims import ClaimRegistry
 from autonomy.runtime.leases import LeaseManager
 from autonomy.runtime.receipts import ReceiptChain
@@ -40,6 +40,7 @@ class AutonomyRuntime:
         stale_after_seconds: int = 90,
         revoke_after_seconds: int = 180,
         max_lease_lifetime_seconds: int = DEFAULT_MAX_LEASE_LIFETIME_SECONDS,
+        lane_ownership: LaneOwnership | None = None,
     ) -> None:
         if not 0 < max_lease_lifetime_seconds <= MAX_LEASE_LIFETIME_CEILING_SECONDS:
             raise ValueError(
@@ -67,6 +68,7 @@ class AutonomyRuntime:
             self.receipts,
             role_policy,
             operation_aliases,
+            lane_ownership=lane_ownership,
         )
         self.artifacts = ArtifactValidator(
             self.store,
@@ -88,6 +90,7 @@ class AutonomyRuntime:
         repository_root: str | Path = ".",
         database_path: str | Path | None = None,
         signing_key: str | None = None,
+        lane_ownership: LaneOwnership | None = None,
     ) -> AutonomyRuntime:
         root = Path(repository_root)
         return cls(
@@ -97,6 +100,7 @@ class AutonomyRuntime:
             resource_policy=load_policy("resource-classes"),
             operation_aliases=load_policy("operation-aliases"),
             signing_key=signing_key,
+            lane_ownership=lane_ownership,
         )
 
     def bootstrap(
