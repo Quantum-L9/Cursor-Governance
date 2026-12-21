@@ -271,7 +271,11 @@ def test_root_cto_assign_with_committed_intent_passes(
     event = {
         "session_id": "cto-1",
         "cwd": str(workspace),
-        "tool_input": {"message": f"CTO ASSIGN lane-1 {item['id']} [M-1]"},
+        # C2: an ASSIGN goes to the recipient its committed intent names.
+        "tool_input": {
+            "session_id": "session_a",
+            "message": f"CTO ASSIGN lane-1 {item['id']} [M-1]",
+        },
     }
     assert (
         swarm_role_gate.evaluate(PREFIX + "send_message", event, hold_reader=lambda _ws: None)

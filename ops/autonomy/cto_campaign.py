@@ -5994,17 +5994,117 @@ def ledger_named_ids(text: str) -> tuple[list[str], list[str]]:
     return items, sends
 
 
+def _dispatch_candidates(
+    item: dict[str, Any], *, send_id: str | None, kind: str
+) -> list[dict[str, Any]]:
+    found = [
+        d
+        for d in item.get("dispatches") or []
+        if isinstance(d, dict) and d.get("kind") == kind and d.get("intent_at_utc")
+    ]
+    return [d for d in found if d.get("send") == send_id] if send_id else found
+
+
+def _dispatch_denial(
+    document: dict[str, Any],
+    *,
+    item_id: str,
+    send_id: str | None,
+    kind: str,
+    recipient: str | None,
+    caller: str | None,
+) -> tuple[str | None, dict[str, Any] | None]:
+    """C2: (denial, dispatch). The one dispatch this ASSIGN or launch may consume, or why not.
+
+    Checked in order: the initiating coordinator owns the ledger; the item's authorization is
+    still current (an item later superseded, canceled, done, deferred or declined no longer
+    authorises work, whatever was approved before); exactly one committed, unconsumed intent of
+    this kind matches (a sent or invalidated dispatch is consumed: a second ASSIGN or launch
+    needs its own dispatch); no earlier attempt of it is awaiting host confirmation; an ASSIGN
+    goes to the recipient the intent names.
+    """
+    owner = str(document.get("owner_session") or "")
+    if caller and owner and owner != caller:
+        return (
+            f"denied: the campaign ledger's coordinator is {owner}, not this session; "
+            "run cto_campaign.py ledger adopt"
+        ), None
+    try:
+        item = _find_item(document, item_id)
+    except LedgerError:
+        item = None
+    candidates = _dispatch_candidates(item, send_id=send_id, kind=kind) if item else []
+    if item is None or not candidates:
+        return (
+            f"denied: no committed {kind} intent for {item_id}"
+            + (f" send {send_id}" if send_id else "")
+            + "; run cto_campaign.py ledger dispatch"
+        ), None
+    state = str(item.get("state"))
+    if state in LEDGER_TERMINAL or state == "deferred":
+        return (
+            f"denied: {item_id} is {state}; it no longer authorises work, so no dispatch from it "
+            "is delegated"
+        ), None
+    if not _authorized(item):
+        status = (item.get("authorization") or {}).get("status")
+        return (
+            f"denied: {item_id} authorization is {status}; only approved or not_required "
+            "authorises a dispatch"
+        ), None
+    open_ = [d for d in candidates if not d.get("sent_at_utc") and not d.get("invalidated_at_utc")]
+    if not open_:
+        used = candidates[0]
+        how = "invalidated" if used.get("invalidated_at_utc") else "sent"
+        when = used.get("invalidated_at_utc") or used.get("sent_at_utc")
+        return (
+            f"denied: dispatch {used.get('send')} of {item_id} was already {how} at {when}; "
+            f"another {kind} needs its own ledger dispatch (cto_campaign.py ledger dispatch)"
+        ), None
+    if len(open_) > 1:
+        names = ", ".join(str(d.get("send")) for d in open_)
+        return (
+            f"denied: this {kind} matches {len(open_)} open dispatches of {item_id} ({names}); "
+            "name the one it carries out as [send-id]"
+        ), None
+    dispatch = open_[0]
+    if dispatch.get("attempted_at_utc"):
+        return (
+            f"denied: an earlier {kind} attempt for {item_id} [{dispatch.get('send')}] at "
+            f"{dispatch['attempted_at_utc']} has no host confirmation; State idempotency is "
+            "not host idempotency, so reconcile it against host evidence first: "
+            f"cto_campaign.py ledger reconcile-dispatch --id {item_id} "
+            f"--send {dispatch.get('send')} (--sent-to <session> | --not-sent) "
+            "--evidence <host evidence>"
+        ), None
+    if kind == "ASSIGN" and recipient is not None and dispatch.get("to") != recipient:
+        return (
+            f"denied: dispatch {dispatch.get('send')} of {item_id} is to {dispatch.get('to')}, "
+            f"not {recipient or 'an unnamed recipient'}"
+        ), None
+    return None, dispatch
+
+
 def ledger_gate_denial(
-    workspace: Path, *, item_id: str | None, send_id: str | None, kind: str
+    workspace: Path,
+    *,
+    item_id: str | None,
+    send_id: str | None,
+    kind: str,
+    recipient: str | None = None,
+    caller: str | None = None,
 ) -> str | None:
-    """None when a committed intent exists; otherwise the named denial."""
+    """None when a committed, current, unconsumed intent authorises exactly this dispatch;
+    otherwise the named denial (C2). ``recipient`` (an ASSIGN's target session) and
+    ``caller`` (the initiating coordinator) are checked when given."""
     try:
         authority = ledger_authority(workspace)
     except LedgerError:
         return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+    document: dict[str, Any] | None = None
     if authority == "state":
         try:
-            load_ledger(workspace)
+            document = load_ledger(workspace)
         except LedgerError as exc:
             text = str(exc)
             if text.startswith("STATE_REQUIRED"):
@@ -6024,19 +6124,126 @@ def ledger_gate_denial(
         try:
             if not _ledger_working_matches_head(workspace):
                 return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
-            load_ledger(workspace)
+            document = load_ledger(workspace)
         except LedgerError:
             return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
     if not item_id:
         return "denied: CTO ASSIGN or launch names no ledger item; run cto_campaign.py ledger add"
     if kind == "ASSIGN" and not send_id:
         return "denied: CTO ASSIGN names no send id with a committed dispatch intent"
-    if not committed_dispatch_intent(workspace, item_id=item_id, send_id=send_id, kind=kind):
-        return (
-            f"denied: no committed {kind} intent for {item_id}"
-            + (f" send {send_id}" if send_id else "")
-            + "; run cto_campaign.py ledger dispatch"
+    denial, _dispatch = _dispatch_denial(
+        document, item_id=item_id, send_id=send_id, kind=kind, recipient=recipient, caller=caller
+    )
+    return denial
+
+
+def ledger_record_attempt(
+    workspace: Path, *, item_id: str, send_id: str | None, kind: str, caller: str
+) -> str:
+    """Record, before the host call, that this dispatch is being attempted (C2).
+
+    Re-judged on a fresh read inside the ledger's own conditional write, so a concurrent
+    attempt loses with a denial instead of both proceeding. Returns the dispatch's send id.
+    Until the host result confirms it (``ledger_confirm_attempt``) or the coordinator
+    reconciles it against host evidence (``ledger_reconcile_dispatch``), every retry is
+    refused: an interrupted dispatch never executes twice.
+    """
+    chosen: dict[str, str] = {}
+
+    def mutate(document: dict[str, Any]) -> str:
+        denial, dispatch = _dispatch_denial(
+            document, item_id=item_id, send_id=send_id, kind=kind, recipient=None, caller=caller
         )
+        if denial or dispatch is None:
+            raise LedgerError(denial or "denied")
+        dispatch["attempted_at_utc"] = now_iso()
+        dispatch["attempts"] = int(dispatch.get("attempts") or 0) + 1
+        item = _find_item(document, item_id)
+        _append_history(item, "attempt", send=dispatch.get("send"), kind=kind)
+        chosen["send"] = str(dispatch.get("send"))
+        return item_id
+
+    _mutate_ledger(workspace, caller, mutate)
+    return chosen["send"]
+
+
+def ledger_confirm_attempt(
+    workspace: Path,
+    *,
+    item_id: str,
+    send_id: str | None,
+    kind: str,
+    session: str | None,
+    caller: str,
+) -> bool:
+    """The host reported the attempted dispatch done: stamp it sent (consumed). Never raises
+    for a dispatch that is not awaiting confirmation; returns whether it stamped one."""
+    stamped: list[bool] = []
+
+    def mutate(document: dict[str, Any]) -> str | bool:
+        try:
+            item = _find_item(document, item_id)
+        except LedgerError:
+            return False
+        for dispatch in _dispatch_candidates(item, send_id=send_id, kind=kind):
+            if dispatch.get("attempted_at_utc") and not dispatch.get("sent_at_utc"):
+                dispatch["sent_at_utc"] = now_iso()
+                if session:
+                    dispatch["to"] = session
+                    item["owner"] = session
+                _append_history(item, "sent", send=dispatch.get("send"), by="host")
+                stamped.append(True)
+                return item_id
+        return False
+
+    _mutate_ledger(workspace, caller, mutate)
+    return bool(stamped)
+
+
+def ledger_reconcile_dispatch(
+    workspace: Path,
+    *,
+    item_id: str,
+    send_id: str,
+    evidence: str,
+    sent_to: str | None = None,
+    not_sent: bool = False,
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """Settle an attempt the host never confirmed, from host evidence (C2).
+
+    ``--sent-to <session>``: the host shows it happened (for example a list_sessions child,
+    or the receiver's acknowledgement), so it is stamped sent and consumed. ``--not-sent``: the
+    host shows nothing happened, so the attempt is cleared and a retry is allowed.
+    """
+    sid = require_ledger_caller(workspace, session_id)
+    if not evidence.strip():
+        raise LedgerError("LEDGER_RECONCILE_NEEDS_EVIDENCE")
+    if bool(sent_to) == bool(not_sent):
+        raise LedgerError("LEDGER_RECONCILE_NEEDS_ONE_OUTCOME (--sent-to or --not-sent)")
+    result: dict[str, Any] = {}
+
+    def mutate(document: dict[str, Any]) -> str:
+        item = _find_item(document, item_id)
+        for dispatch in item.get("dispatches") or []:
+            if dispatch.get("send") != send_id:
+                continue
+            if not dispatch.get("attempted_at_utc") or dispatch.get("sent_at_utc"):
+                raise LedgerError("LEDGER_NO_UNCONFIRMED_ATTEMPT")
+            if sent_to:
+                dispatch["sent_at_utc"] = now_iso()
+                dispatch["to"] = sent_to
+                item["owner"] = sent_to
+                _append_history(item, "sent", send=send_id, evidence=evidence.strip())
+            else:
+                dispatch["attempted_at_utc"] = None
+                _append_history(item, "attempt-cleared", send=send_id, evidence=evidence.strip())
+            result.update(dispatch)
+            return item_id
+        raise LedgerError("LEDGER_NO_INTENT")
+
+    _mutate_ledger(workspace, sid, mutate)
+    return result
     return None
 
 
@@ -6305,6 +6512,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_lmig.add_argument("--session-id", default=None)
     p_lmig.add_argument("--json", action="store_true")
+    p_lrd = ledger_sub.add_parser(
+        "reconcile-dispatch",
+        help="C2: settle an attempted dispatch the host never confirmed, from host evidence",
+    )
+    p_lrd.add_argument("--id", required=True, dest="item_id")
+    p_lrd.add_argument("--send", required=True, dest="send_id")
+    p_lrd.add_argument("--evidence", required=True)
+    outcome = p_lrd.add_mutually_exclusive_group(required=True)
+    outcome.add_argument("--sent-to", default=None, dest="sent_to")
+    outcome.add_argument("--not-sent", action="store_true", dest="not_sent")
+    p_lrd.add_argument("--session-id", default=None)
+    p_lrd.add_argument("--json", action="store_true")
 
     p_fill = sub.add_parser(
         "pec-fill",
@@ -6634,6 +6853,18 @@ def _run_ledger(workspace: Path, args: argparse.Namespace, json_out: bool) -> in
     if cmd == "migrate":
         result = ledger_migrate(workspace, session_id=sid)
         _emit(result) if json_out else print(result["head"])
+        return 0
+    if cmd == "reconcile-dispatch":
+        entry = ledger_reconcile_dispatch(
+            workspace,
+            item_id=args.item_id,
+            send_id=args.send_id,
+            evidence=args.evidence,
+            sent_to=args.sent_to,
+            not_sent=args.not_sent,
+            session_id=sid,
+        )
+        _emit(entry) if json_out else print(entry.get("send") or args.send_id)
         return 0
     return 2
 

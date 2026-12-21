@@ -799,13 +799,23 @@ def evaluate(
         return denied
     if _is_auditor_launch((event or {}).get("tool_input")):
         return None
-    return _launch_reason(tool_name, event)
+    denied = _launch_reason(tool_name, event)
+    if denied:
+        return denied
+    return _record_ledger_attempt(short, event, session_id)
 
 
-def _ledger_dispatch_reason(
+def ledger_dispatch_target(
     short: str, event: dict[str, Any] | None, session_id: str | None
-) -> str | None:
-    """Root /lcto CTO: a new-task ASSIGN or launch needs a committed ledger intent."""
+) -> dict[str, Any] | None:
+    """The ledger dispatch this tool call carries out, or None when it is not ledger-gated.
+
+    Ledger-gated: a root /lcto CTO's ``send_message`` carrying ``CTO ASSIGN`` (kind ASSIGN,
+    its first ``L-n`` and send id, recipient the tool's ``session_id``) and its non-auditor
+    ``create_session`` (kind LAUNCH, its first ``L-n``, and the dispatch named as
+    ``[send-id]`` when the prompt names one). Shared by this gate and the PostToolUse observer
+    that confirms the dispatch on the host result.
+    """
     if session_role.role_of(session_id) is not None:
         return None
     if session_role.reporting_cto_record(session_id):
@@ -818,33 +828,90 @@ def _ledger_dispatch_reason(
     if receipt.exists() or (session_id and _lcto_pec_session_path(session_id).exists()):
         return None
     tool_input = (event or {}).get("tool_input")
+    inputs = tool_input if isinstance(tool_input, dict) else {}
+    if short == "send_message":
+        message = inputs.get("message")
+        if not (isinstance(message, str) and CTO_ASSIGN_MARKER in message):
+            return None
+        return {
+            "workspace": workspace,
+            "kind": "ASSIGN",
+            "text": message,
+            "recipient": str(inputs.get("session_id") or ""),
+        }
+    if short == "create_session":
+        if _is_auditor_launch(tool_input):
+            return None
+        prompt = str(inputs.get("prompt") or inputs.get("task") or "")
+        return {"workspace": workspace, "kind": "LAUNCH", "text": prompt, "recipient": None}
+    return None
+
+
+def _target_ids(cto_campaign: Any, target: dict[str, Any]) -> tuple[str | None, str | None]:
+    items, sends = cto_campaign.ledger_named_ids(target["text"])
+    if target["kind"] == "LAUNCH":
+        # A launch names its dispatch only as a [send-id] token; bare words in a brief are prose.
+        sends = cto_campaign._LEDGER_SEND_TOKEN.findall(target["text"])
+    return (items[0] if items else None), (sends[0] if sends else None)
+
+
+def _ledger_dispatch_reason(
+    short: str, event: dict[str, Any] | None, session_id: str | None
+) -> str | None:
+    """Root /lcto CTO: a new-task ASSIGN or launch needs a committed, current, unconsumed
+    ledger intent for exactly this dispatch, from this coordinator (C2)."""
+    target = ledger_dispatch_target(short, event, session_id)
+    if target is None:
+        return None
     try:
         import cto_campaign  # noqa: PLC0415
     except Exception:  # noqa: BLE001 - unreadable ledger path refuses
         return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
-    if short == "send_message":
-        message = tool_input.get("message") if isinstance(tool_input, dict) else None
-        if not (isinstance(message, str) and CTO_ASSIGN_MARKER in message):
+    item_id, send_id = _target_ids(cto_campaign, target)
+    return cto_campaign.ledger_gate_denial(
+        target["workspace"],
+        item_id=item_id,
+        send_id=send_id,
+        kind=target["kind"],
+        recipient=target["recipient"],
+        caller=session_id,
+    )
+
+
+def _record_ledger_attempt(
+    short: str, event: dict[str, Any] | None, session_id: str | None
+) -> str | None:
+    """Last step before the host call: record the attempt in the ledger, or refuse.
+
+    A dispatch whose attempt cannot be recorded is not delegated (fail closed): without the
+    record an interrupted call could be retried into a duplicate execution.
+    """
+    target = ledger_dispatch_target(short, event, session_id)
+    if target is None or not session_id:
+        return None
+    try:
+        import cto_campaign  # noqa: PLC0415
+
+        item_id, send_id = _target_ids(cto_campaign, target)
+        if not item_id:
             return None
-        items, sends = cto_campaign.ledger_named_ids(message)
-        return cto_campaign.ledger_gate_denial(
-            workspace,
-            item_id=items[0] if items else None,
-            send_id=sends[0] if sends else None,
-            kind="ASSIGN",
+        cto_campaign.ledger_record_attempt(
+            target["workspace"],
+            item_id=item_id,
+            send_id=send_id,
+            kind=target["kind"],
+            caller=session_id,
         )
-    if short == "create_session":
-        if _is_auditor_launch(tool_input):
-            return None
-        prompt = ""
-        if isinstance(tool_input, dict):
-            prompt = str(tool_input.get("prompt") or tool_input.get("task") or "")
-        items, _sends = cto_campaign.ledger_named_ids(prompt)
-        return cto_campaign.ledger_gate_denial(
-            workspace,
-            item_id=items[0] if items else None,
-            send_id=None,
-            kind="LAUNCH",
+    except Exception as exc:  # noqa: BLE001 - not recorded means not delegated
+        text = str(exc)
+        return (
+            text
+            if text.startswith("denied:")
+            else (
+                f"denied: the dispatch attempt could not be recorded in the campaign ledger "
+                f"({text}); "
+                "nothing was sent"
+            )
         )
     return None
 
