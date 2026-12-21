@@ -69,6 +69,22 @@ bindings:
       auto_pr: true
       auto_merge: false
       requires_proof: true
+  # The CI Debt language server the edit-time lane and the terminal plugin
+  # install (ops/ci_parity/tools.yaml reads the file). A contract binding,
+  # because the engine writes JSON fields and tools.yaml is YAML.
+  - id: ci-debt-lsp
+    description: The l9-ci-debt-lsp release installed for Claude sessions.
+    producer: Quantum-L9/l9-ci-debt-lsp
+    channel: v1
+    class: contract
+    file: ops/config/ci-debt-lsp-binding.json
+    fields:
+      version: version
+      revision: revision
+    proof: .github/workflows/governance-self-check.yml
+    policy:
+      auto_pr: true
+      auto_merge: false
   # The Core release surfaces the governance MCP release workflow calls
   # (analyze-semgrep.yml and the container-release action), the same edge as
   # Constellation.Gate's `core` binding. The engine moves these pins to the

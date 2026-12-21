@@ -20,6 +20,10 @@
 # no re-pin here. `version` stays the reviewed fallback for when the CI file is
 # unreadable, and `contains` stays the exact evidence of that fallback.
 #
+# `pin: <file>` reads the pin from a JSON document Core's binding engine moves
+# (.l9/bindings.yaml): its `revision` is what installs and its `version` fills
+# `{version}` in `expect`. Such a tool has no `version` here.
+#
 # Cursor never reads this file: the runner is wired only from the Claude
 # PostToolUse hook (see README.md).
 schema: l9.ci-parity.tools.v1
@@ -111,12 +115,13 @@ tools:
     # cannot start plugin language servers, so this is their delivery path
     # (LSP-PREVENTION-ACTIVATION L5). The repository is public, so the
     # install needs only anonymous git reads, no credential.
-    version: bed01358f2fa9da90d018bf854798523fa71cfbd
+    # Core's binding engine moves this pin (.l9/bindings.yaml id ci-debt-lsp).
+    pin: ops/config/ci-debt-lsp-binding.json
     method: uv_tool
     package: git+https://github.com/Quantum-L9/l9-ci-debt-lsp
     binary: l9-debt-lsp-check
     version_cmd: [--version]
-    expect: l9-debt-lsp-check 1.1.0
+    expect: "l9-debt-lsp-check {version}"
   pip-audit:
     # Installed for manual use; it has no lane because the make pr security
     # wave already runs this exact pin when dependency files change.
