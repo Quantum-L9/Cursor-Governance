@@ -126,6 +126,12 @@ backend_authority:
   memory_snapshots:
     authoritative_for_claims: false
     what: newest agent-lane cto-state record per topic (ops/autonomy/cto_memory_snapshot.py)
+    written_when: >-
+      only with the switch off. MEM-COMPLEMENTS-STATE (Founder, 2026-12-21: "Memory should
+      complement state not be a backup of state"): with the switch on, State is the record and
+      tick, pool set, decide answer and send record write no cto-state memory record; each
+      reports "MEMORY_SNAPSHOT skipped: State is the record". Memory holds the knowledge around
+      State's records (lessons, rationale, findings), citing State refs, never copies of them.
   github_registry:
     authoritative_for_claims: false
     purpose: derived cross-campaign index, written only after State committed the claim

@@ -45,6 +45,17 @@ Transport is the memory package's public agent surface (ADR-0033, the
 operator CLI and opens no store. Without ``L9_MEMORY_REMOTE_URL`` there is no
 hosted agent door from a script, and every record is reported ``unavailable``
 with its arguments.
+
+**State is the record (MEM-COMPLEMENTS-STATE, 2026-12-21).** This snapshot was
+built while the ledger was container-local. With ``L9_CTO_STATE_BACKEND`` on,
+``cto_state_backend`` persists the same campaign, pool, lane, decision and inbox
+records in l9-state, and a memory copy of them would be a second store of State.
+The founder ruled on 2026-12-21: "Memory should complement state not be a backup
+of state". So with the switch on, the four ledger commands write no ``cto-state``
+record: :func:`skipped_for_state` reports one line (:data:`STATE_SKIP_LINE`)
+instead. Memory keeps the knowledge around those records (lessons, rationale,
+findings), citing State refs, never the records themselves. With the switch off
+this module behaves exactly as described above.
 """
 
 from __future__ import annotations
@@ -78,6 +89,11 @@ _BLOCKED_STATES = {"blocked": "builder", "question": "cto"}
 _KEY_UNSAFE = re.compile(r"[^A-Za-z0-9._:/#@-]+")
 _TAG_UNSAFE = re.compile(r"[^a-z0-9_.:/-]+")
 
+#: The one line a ledger command reports instead of a snapshot when State is the record.
+STATE_SKIP_LINE = (
+    "MEMORY_SNAPSHOT skipped: State is the record (memory complements State, founder 2026-12-21)"
+)
+
 #: A writer carries one built record and returns what the service said:
 #: ``{"status": ..., "record_id": ...}`` or ``{"status": "unavailable", "reason": ...}``.
 Writer = Callable[[dict[str, Any]], Mapping[str, Any]]
@@ -95,6 +111,25 @@ def _memory_module(name: str) -> Any:
     import importlib  # noqa: PLC0415
 
     return importlib.import_module(f"ops.memory.{name}")
+
+
+def skipped_for_state(scope: str) -> dict[str, Any]:
+    """The report of a snapshot that writes nothing because State holds the records.
+
+    Founder, 2026-12-21: "Memory should complement state not be a backup of state".
+    Same keys as :func:`snapshot`'s report, so callers read it unchanged; nothing is
+    written, nothing is cached and no writer is called.
+    """
+    return {
+        "scope": scope,
+        "backend": "state",
+        "namespace": None,
+        "written": [],
+        "unchanged": 0,
+        "failed": [],
+        "skipped": "state-is-the-record",
+        "lines": [STATE_SKIP_LINE],
+    }
 
 
 # --------------------------------------------------------------------------- facts

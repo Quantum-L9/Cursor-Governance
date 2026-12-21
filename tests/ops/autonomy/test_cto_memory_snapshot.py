@@ -7,6 +7,11 @@ lane repo, tags agent:<id> / campaign:<id> / cto-state, key ``<campaign>:<topic>
 ``references`` to the prior record of the topic and never ``supersedes``. Unchanged state
 writes nothing; a failed write is reported and never blocks the ledger command.
 
+With ``L9_CTO_STATE_BACKEND`` on, State is the record and every one of those four commands
+writes nothing to memory (MEM-COMPLEMENTS-STATE; founder, 2026-12-21: "Memory should
+complement state not be a backup of state"). The snapshot tests below pin the switch off;
+the State-on tests at the end pin it on with the in-process State double.
+
 Every writer here is a fake; nothing reaches the memory service.
 """
 
@@ -36,6 +41,14 @@ _fx = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_fx)
 gh = _fx.gh
 GH = _fx.GH
+STATE_SWITCH = "L9_CTO_STATE_BACKEND"
+
+_state_spec = importlib.util.spec_from_file_location(
+    "_cto_state_backend_double_snapshot", Path(__file__).with_name("test_cto_state_backend.py")
+)
+assert _state_spec and _state_spec.loader
+_state_fx = importlib.util.module_from_spec(_state_spec)
+_state_spec.loader.exec_module(_state_fx)
 SHA_B = "b" * 40
 KEY_RE = re.compile(r"^c1:(?P<topic>.+):\d{8}T\d{12}Z$")
 
@@ -75,6 +88,8 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
     for name in ("CURSOR_AGENT", "CURSOR_TRACE_ID", "L9_MEMORY_AGENT_ID"):
         monkeypatch.delenv(name, raising=False)
+    # The snapshot runs only with the State backend off; an ambient switch must not decide.
+    monkeypatch.delenv(STATE_SWITCH, raising=False)
     return tmp_path
 
 
@@ -408,3 +423,89 @@ def test_resume_orders_second_and_microsecond_keys_together() -> None:
         {"idempotency_key": "c1:lane:L1:20261211T120000Z", "content": "earlier"},
     ]
     assert snapshot_mod.newest_per_topic("c1", records)["lane:L1"]["content"] == "later"
+
+
+# ------------------------------------------------- MEM-COMPLEMENTS-STATE: State is the record
+
+
+@pytest.fixture
+def state_on(ws: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The State backend on, served by the in-process State double (pinned v1.0 semantics)."""
+    state = _state_fx.PublishedContractState()
+    monkeypatch.setenv(STATE_SWITCH, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", lambda tenant: state)
+    return state
+
+
+def _assert_skipped(report: dict[str, Any], scope: str) -> None:
+    assert report == snapshot_mod.skipped_for_state(scope)
+    assert report["lines"] == [
+        "MEMORY_SNAPSHOT skipped: State is the record "
+        "(memory complements State, founder 2026-12-21)"
+    ]
+    assert report["backend"] == "state" and report["written"] == []
+
+
+def _state_campaign(ws: Path, gh: Any) -> None:
+    _fx._init(ws)
+    argv = ("pool", "set", "--agent", "a", "--session", "s_one", "--lane", "L1")
+    assert _fx._cli(ws, *argv, "--brief-sha256", "c" * 64, "--pr", "7") == 0
+    gh.open(7)
+
+
+def test_state_on_pool_set_writes_no_memory_record(
+    ws: Path, gh: Any, writer: FakeWriter, state_on: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _fx._init(ws)
+    capsys.readouterr()
+    argv = ("pool", "set", "--agent", "a", "--session", "s_one", "--lane", "L1")
+    assert _fx._cli(ws, *argv, "--brief-sha256", "c" * 64, "--pr", "7", "--json") == 0
+    _assert_skipped(json.loads(capsys.readouterr().out)["memory_snapshot"], "pool-set")
+    assert writer.payloads == []
+    assert not (cto_campaign.state_dir(ws) / snapshot_mod.SNAPSHOT_FILE).exists()
+
+
+def test_state_on_tick_writes_no_memory_record(
+    ws: Path, gh: Any, writer: FakeWriter, state_on: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _state_campaign(ws, gh)
+    writer.payloads.clear()
+    capsys.readouterr()
+    assert _fx._cli(ws, "tick", "--json") == 0
+    result = json.loads(capsys.readouterr().out)
+    _assert_skipped(result["memory_snapshot"], "tick")
+    assert result["state_backend"]["backend"] == "state"  # State still took the records
+    assert writer.payloads == []
+    # Text mode prints the one skip line and no snapshot record line.
+    assert _fx._cli(ws, "tick") == 0
+    err = capsys.readouterr().err
+    assert "MEMORY_SNAPSHOT skipped: State is the record" in err
+    assert "MEMORY_SNAPSHOT_FAILED" not in err
+    assert writer.payloads == []
+
+
+def test_state_on_decide_answer_writes_no_memory_record(
+    ws: Path, gh: Any, writer: FakeWriter, state_on: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _fx._init(ws)
+    argv = ("decide", "ask", "--id", "D1", "--question", "Ship it?", "--option", "A:yes")
+    assert _fx._cli(ws, *argv) == 0
+    capsys.readouterr()
+    answer = ("decide", "answer", "--id", "D1", "--answer", "A", "--note", "ship it")
+    assert _fx._cli(ws, *answer, "--json") == 0
+    _assert_skipped(json.loads(capsys.readouterr().out)["memory_snapshot"], "decide-answer")
+    assert writer.payloads == []
+
+
+def test_state_on_send_record_writes_no_memory_record(
+    ws: Path, gh: Any, writer: FakeWriter, state_on: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _state_campaign(ws, gh)
+    writer.payloads.clear()
+    capsys.readouterr()
+    argv = ("send", "record", "--id", "M-1", "--to", "s_one", "--kind", "DIRECTIVE", "--json")
+    assert _fx._cli(ws, *argv) == 0
+    _assert_skipped(json.loads(capsys.readouterr().out)["memory_snapshot"], "send-record")
+    assert writer.payloads == []
+    inbox = state_on.objects[(_state_fx.backend.inbox_scope("s_one"), "inbox")][-1]["payload"]
+    assert [m["id"] for m in inbox["messages"]] == ["M-1"]  # the record lives in State
