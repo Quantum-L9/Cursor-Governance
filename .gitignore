@@ -133,6 +133,12 @@ reports/*
 # runtime state: it names what this repository pins, where the pin is written
 # and what must happen before it may move, so it must be reviewed like code.
 !.l9/bindings.yaml
+# The release and deployment declarations (CG-RELEASE-C2). Core's release
+# engine reads release.json at the released commit (l9.release/v1), and
+# l9-deploy validates a request against deployment.yaml
+# (l9.deployment-profile/v2). Both are governance statements reviewed like code.
+!.l9/release.json
+!.l9/deployment.yaml
 # .l9/scratch-hold/ — park vault (covered by .l9/* above)
 # L9 Subagent-Generated Data runtime
 .l9/subagent-generated-data/*.sqlite3

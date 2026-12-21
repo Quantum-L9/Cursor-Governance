@@ -8,7 +8,9 @@ L9_TARGETS += \
 # Founder command center (ADR-0062): a non-authoritative read model.
 # GET-only GitHub reads, validated snapshots published atomically under
 # .l9/command-center/, a localhost-only dashboard and the brief export seam.
-# No CI workflow, cron or dispatch calls any of these targets.
+# No CI workflow, cron or dispatch calls any of these targets. The hosted
+# collector runs inside the C2 container (ops/container/entrypoint.sh; ADR-0062
+# amendment 2026-12-20), never as CI.
 # ---------------------------------------------------------------------------
 WINDOW ?= today
 FORMAT ?= md

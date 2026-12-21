@@ -385,3 +385,38 @@ def test_a_crafted_session_header_is_never_reflected(mcp: tuple[int, Any]) -> No
     assert server.issued_session(session) == session
     assert server.issued_session(session + " ") is None
     assert server.issued_session("\u00e9") is None
+
+
+def _unauthenticated_server(module: Any, host: str) -> Any:
+    return module.GovernanceMcpHttpServer((host, 0), module.GovernanceMcpService(REPOSITORY), "")
+
+
+def test_tokenless_deployment_refuses_operational_intelligence(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("L9_COMMAND_CENTER_LOCAL_UNAUTHENTICATED", raising=False)
+    module = _load_server_module()
+    snapshot = _refresh(state)
+    server = _unauthenticated_server(module, "127.0.0.1")
+    try:
+        for name in ("command_center_status", "command_center_read"):
+            result = server.service.call_tool(name, {})
+            assert result["isError"] is True
+            assert "bearer-protected" in result["content"][0]["text"]
+            assert snapshot["digest"] not in json.dumps(result)
+    finally:
+        server.server_close()
+
+
+def test_local_opt_in_is_loopback_only(state: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("L9_COMMAND_CENTER_LOCAL_UNAUTHENTICATED", "1")
+    module = _load_server_module()
+    _refresh(state)
+    loopback = _unauthenticated_server(module, "127.0.0.1")
+    wildcard = _unauthenticated_server(module, "0.0.0.0")
+    try:
+        assert loopback.service.call_tool("command_center_status", {}).get("isError") is not True
+        assert wildcard.service.call_tool("command_center_status", {})["isError"] is True
+    finally:
+        loopback.server_close()
+        wildcard.server_close()
