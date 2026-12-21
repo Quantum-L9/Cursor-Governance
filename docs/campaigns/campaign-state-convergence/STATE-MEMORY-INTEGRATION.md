@@ -221,20 +221,35 @@ exist as a State lane aggregate (convergence agent / CTO).
 
 ### P7 — continuation cutover, isolated (CG #2272; CTO ANSWER CC-22)
 
-- **Q6(a):** session close in qualified State scope is State's. The convergence
-  agent's session aggregate records it (STATE-SESSION-HOOKS, its WP4).
-  `close_session` now honours that when both `L9_CTO_STATE_BACKEND` and
-  `L9_MEMORY_STATE_SESSION_CLOSE=1` are set. The cutover switch is off by default.
-  In that case it:
-  - admits no continuation capsule and calls no `memory.close`;
-  - with the State session record's locator, reports `state_owned`, which is no
-    CLOSE_GAP;
-  - without one, reports `close_incomplete` / `state_session_unrecorded`: no
-    fallback capsule and no fake close.
+- **Q6(a), CC-44:** session close in qualified State scope is State's.
+  `close_session` honours that only when `L9_CTO_STATE_BACKEND`,
+  `L9_SESSION_STATE` and `L9_MEMORY_STATE_SESSION_CLOSE=1` are all set. The last,
+  the cutover switch, is off by default. In that case it admits no continuation
+  capsule and calls no `memory.close`.
+- **Where the close is recorded:** the session record's `ended_at`. The record as
+  first merged (CG #2275) had no such field; CG #2282 adds it. `close_session`
+  reads the record itself (`ops/memory/state_session.py`), so both hooks that call
+  it are covered without a hook change:
 
-  The locator is stored whole, never truncated. Outside that scope the legacy
-  close is unchanged. Not yet wired: the session-end hooks pass
-  `state_session_ref` once WP4 publishes its fields.
+  | State shows | Result |
+  |---|---|
+  | the session ended | `state_owned`, naming the exact revision; no CLOSE_GAP |
+  | a record that has not ended | `close_incomplete` / `state_session_not_ended` |
+  | no record | `close_incomplete` / `state_session_unrecorded` |
+  | nothing: State cannot be read | `close_incomplete` / `state_unavailable` |
+
+  The State write and `close_session` run in parallel SessionEnd hooks, so the
+  read is repeated for up to 8 seconds before it reports incomplete. No case
+  falls back to a capsule or claims a close State does not show. With any switch
+  off the legacy close is unchanged.
+- **Still open before the cutover switch may be turned on:** the record has
+  `next_action`, `unfinished_work` and `decisions`, but no hook fills them; they
+  are only carried forward. The capsule does carry that content today, so
+  turning the switch on now would lose it. State parity (mandate §2 M6) is not
+  met until something writes those fields.
+- **A close after a publication** (`memory_writeback.py`, on Stop) runs while the
+  session is still open, so in State scope it reports `state_session_not_ended`
+  until SessionEnd settles it.
 - **Q5(a):** `pr_publish_memory_write.py` and `make pr` are untouched (FO-2).
   With `L9_CTO_STATE_BACKEND` on, the Claude SessionStart resume labels `episodic`
   and `meta` sections historical. Pickups and continuations stay as evidence and
