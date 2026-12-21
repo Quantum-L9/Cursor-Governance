@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "l9.pr-audit.finding-threads.v1",
   "title": "l9-pr-audit finding threads: the plan and the post receipt",
-  "description": "runs/threads/plan.json (one P-rated review thread per finding) and runs/threads/posted.json (what posting did), written by scripts/finding_threads.py through run_audit.py finalize. references/finding-threads.md.",
+  "description": "runs/threads/plan.json and runs/threads/<lane>.plan.json (one P-rated review thread per finding) and the matching posted.json receipts, written by scripts/finding_threads.py through run_audit.py post-lane and finalize. references/finding-threads.md.",
   "oneOf": [{ "$ref": "#/$defs/plan" }, { "$ref": "#/$defs/posted" }],
   "$defs": {
     "p": { "enum": ["P0", "P1", "P2"] },

@@ -1,0 +1,337 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "plan",
+  "title": "Post l9-pr-audit finding threads when each lane finishes",
+  "objective": "Make each l9-pr-audit semantic lane post its P-rated finding threads after that lane's file passes finalize --check --lane, instead of waiting until every lane, judgment.json, and close.",
+  "success_criteria": [
+    "V1: tests/skills/l9_pr_audit/test_finding_threads.py and test_audit_pipeline.py prove a checked lane document plans and posts one P-rated thread per finding without audit.json",
+    "V2: skills/l9-pr-audit/scripts/self_test.py PASS after the lane-time post path is wired",
+    "V3: .pre-commit-config.yaml hooks PASS on the changed Cursor-Governance files"
+  ],
+  "scope": {
+    "in": [
+      "skills/l9-pr-audit finding-thread posting, lane brief, and run_audit.py post-lane",
+      "tests/skills/l9_pr_audit/test_finding_threads.py",
+      "docs/plans/lane_finding_threads_b4e91c27 plan artifacts"
+    ],
+    "out": [
+      "Remediating audited PRs or invoking l9-pr-remediation",
+      "Posting comments on the in-flight IB-Odoo_19 audit from this skill change",
+      "Changing P-rating policy, merge policy, or PR bodies",
+      "campaign execution, Program Lock, merge, or deploy"
+    ]
+  },
+  "code_in_scope": true,
+  "pre_validation": [
+    {
+      "id": "P0",
+      "command_or_action": "bind Quantum-L9/Cursor-Governance at origin/main 5b238ad1dc8cc66d34c017cdb094af04d11f08d5",
+      "pass_criteria": "target skill pack is skills/l9-pr-audit",
+      "status": "passed"
+    },
+    {
+      "id": "P1",
+      "command_or_action": "read finding_threads.py plan() and run_audit.py publish_findings()",
+      "pass_criteria": "posting currently requires assembled audit.json and judgment.json merge_order",
+      "status": "passed"
+    },
+    {
+      "id": "P2",
+      "command_or_action": "python3 ops/hooks/plan_memory_prefetch.py --workspace . --task lane finding threads",
+      "pass_criteria": "MEMORY_PREFETCH namespace=quantum-l9 conflicts=0",
+      "status": "passed"
+    }
+  ],
+  "todos": [
+    {
+      "id": "T0",
+      "task": "Create an isolated worktree from origin/main. Leave the dirty primary checkout and its unrelated files untouched. Carry the plan artifacts onto the worktree branch. Open PRs 2214, 2245, 2246, and 2248 are unrelated chains, so this independent skill change starts from origin/main.",
+      "files": [
+        "docs/plans/lane_finding_threads_b4e91c27.plan.md",
+        "docs/plans/lane_finding_threads_b4e91c27.plan.json",
+        "docs/plans/lane_finding_threads_b4e91c27.gar-decision.json",
+        "docs/plans/lane_finding_threads_b4e91c27.gar-run.json",
+        "docs/plans/lane_finding_threads_b4e91c27.section-receipt.json"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": [],
+      "operation": "Create",
+      "anchor": "origin/main 5b238ad1",
+      "layer": "control_plane",
+      "leverage_rank": 1,
+      "shared_root_cause": "dirty primary checkout cannot be the publication worktree"
+    },
+    {
+      "id": "T1",
+      "task": "Add finding_threads.plan_lane that maps one lane-findings document plus frozen snapshots into the existing thread plan shape. Reuse p_rating, render, anchor_for, and post. Do not require audit.json or judgment.json.",
+      "files": [
+        "skills/l9-pr-audit/scripts/finding_threads.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": ["T0"],
+      "operation": "Replace",
+      "anchor": "def plan(",
+      "layer": "assurance",
+      "leverage_rank": 2,
+      "shared_root_cause": "thread planning is bound to assembled audit.json"
+    },
+    {
+      "id": "T2",
+      "task": "Add run_audit.py post-lane. Require lanes/<LANE>.json, run the existing lane check and blocker reproduction, then plan and post that lane's threads. Honor --no-post and L9_PR_AUDIT_NO_POST. Write runs/threads/<lane>.plan.json and <lane>.posted.json. Keep close/finalize posting idempotent through ALREADY_OPEN.",
+      "files": [
+        "skills/l9-pr-audit/scripts/run_audit.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": ["T1"],
+      "operation": "Replace",
+      "anchor": "def publish_findings",
+      "layer": "assurance",
+      "leverage_rank": 3
+    },
+    {
+      "id": "T3",
+      "task": "Update the skill contract: SKILL.md, finding-threads.md, semantic-lane.md, and finding-threads.schema.json. A lane remains otherwise read-only. After CHECK PASS it posts through post-lane before finishing. P0 at lane time means merge-blocking after script reproduction. Close still assembles the audit ZIP.",
+      "files": [
+        "skills/l9-pr-audit/SKILL.md",
+        "skills/l9-pr-audit/references/finding-threads.md",
+        "skills/l9-pr-audit/references/semantic-lane.md",
+        "skills/l9-pr-audit/schemas/finding-threads.schema.json"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T2"],
+      "operation": "Replace",
+      "anchor": "posts one P-rated review thread per finding",
+      "layer": "control_plane",
+      "leverage_rank": 4
+    },
+    {
+      "id": "T4",
+      "task": "Extend test_finding_threads.py for lane-document planning, P ratings from lane merge_blocking and severity, --no-post, and close-time ALREADY_OPEN. Keep existing audit.json plan tests. Keep test_audit_pipeline.py fixture runs on L9_PR_AUDIT_NO_POST.",
+      "files": [
+        "tests/skills/l9_pr_audit/test_finding_threads.py",
+        "tests/skills/l9_pr_audit/test_audit_pipeline.py"
+      ],
+      "effort": "M",
+      "risk": "medium",
+      "dependencies": ["T2"],
+      "operation": "Replace",
+      "anchor": "def finding(",
+      "layer": "assurance",
+      "leverage_rank": 5
+    },
+    {
+      "id": "T5",
+      "task": "Run the named pytest file, skill self_test.py, and the governed pre-commit catalog on the worktree. Record pass or fail. Do not post to live audited PRs from this change.",
+      "files": [
+        "skills/l9-pr-audit/scripts/self_test.py",
+        "tests/skills/l9_pr_audit/test_finding_threads.py",
+        ".pre-commit-config.yaml"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": ["T3", "T4"],
+      "operation": "Replace",
+      "anchor": "PYTHONDONTWRITEBYTECODE=1 python scripts/self_test.py",
+      "layer": "assurance",
+      "leverage_rank": 6
+    }
+  ],
+  "critical_path": ["T0", "T1", "T2", "T3", "T4", "T5"],
+  "milestones": [
+    {
+      "id": "M1",
+      "outcome": "isolated worktree holds the plan artifacts",
+      "unlocks": "lane planner implementation"
+    },
+    {
+      "id": "M2",
+      "outcome": "post-lane posts from a checked lane file",
+      "unlocks": "skill contract and tests"
+    },
+    {
+      "id": "M3",
+      "outcome": "named tests and self-test pass",
+      "unlocks": "make pr publication"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "after": "M1",
+      "evidence_required": "worktree is clean origin/main plus plan artifacts",
+      "no_go_action": "stop; do not edit the dirty primary checkout"
+    },
+    {
+      "id": "C2",
+      "after": "M2",
+      "evidence_required": "plan_lane emits the same body marker and P table as plan()",
+      "no_go_action": "stop and repair the adapter"
+    },
+    {
+      "id": "C3",
+      "after": "M3",
+      "evidence_required": "V1 V2 V3 pass",
+      "no_go_action": "block publication"
+    }
+  ],
+  "doc_root_surface_impact": [
+    {
+      "surface": "skills/l9-pr-audit/SKILL.md",
+      "action": "update",
+      "todo_ids": ["T3"]
+    },
+    {
+      "surface": "skills/l9-pr-audit/references/finding-threads.md",
+      "action": "update",
+      "todo_ids": ["T3"]
+    },
+    {
+      "surface": "skills/l9-pr-audit/references/semantic-lane.md",
+      "action": "update",
+      "todo_ids": ["T3"]
+    },
+    {
+      "surface": "skills/l9-pr-audit/schemas/finding-threads.schema.json",
+      "action": "update",
+      "todo_ids": ["T3"]
+    },
+    {
+      "surface": "AGENTS.md",
+      "action": "n_a",
+      "reason": "repository publication and PR-audit ownership stay unchanged"
+    }
+  ],
+  "stress_test": {
+    "disconfirming_questions": [
+      "Can a lane post before finalize --check --lane PASS and blocker reproduction?",
+      "Does close post a second thread for a finding the lane already posted?",
+      "Does plan_lane invent audit.json fields the renderer does not already consume?",
+      "Can a moved PR head still receive a lane-time thread?"
+    ],
+    "assumed_false_ifs": [
+      "lanes post through gh directly instead of finding_threads.py",
+      "close remains the only posting moment"
+    ],
+    "blast_radius": "duplicate or premature GitHub review threads on every audited PR, and a broken remediation ingest if the body marker changes",
+    "rollback": "revert the skill pack commit; already posted threads stay until remediation resolves them"
+  },
+  "leverage": {
+    "ranked_todo_ids": ["T1", "T2", "T3", "T4", "T0", "T5"],
+    "shared_causes": [
+      "thread planning currently waits for assembled audit.json",
+      "lanes are forbidden from the audit's only GitHub write"
+    ],
+    "deletions_or_consolidations": [
+      "remove the rule that finding threads post only at close",
+      "keep one renderer and one REST poster"
+    ]
+  },
+  "risks": [
+    {
+      "risk": "parent reconciliation later drops a finding that a lane already posted",
+      "mitigation": "leave the open thread; close does not unresolve; remediation still owns the thread"
+    },
+    {
+      "risk": "lane finding field names differ from assembled audit finding names",
+      "mitigation": "plan_lane maps id/expected/observed/closure_condition onto the renderer fields"
+    },
+    {
+      "risk": "live GitHub post during tests",
+      "mitigation": "tests use a fake ThreadClient; --no-post and L9_PR_AUDIT_NO_POST remain"
+    }
+  ],
+  "unknowns": [
+    {
+      "id": "U1",
+      "question": "Do parent-only findings added in judgment.json still need a close-time post?",
+      "decision_effect": "Close keeps idempotent posting for any finding without an open thread.",
+      "resolution": "accept_bounded"
+    }
+  ],
+  "final_validation": [
+    {
+      "id": "V1",
+      "command": "python3 -m pytest tests/skills/l9_pr_audit/test_finding_threads.py tests/skills/l9_pr_audit/test_audit_pipeline.py -q",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    },
+    {
+      "id": "V2",
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 skills/l9-pr-audit/scripts/self_test.py",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    },
+    {
+      "id": "V3",
+      "command": ".pre-commit-config.yaml",
+      "pass_criteria": "PASS",
+      "status": "pending"
+    }
+  ],
+  "convergence": {
+    "status": "partial",
+    "remaining_unknown_ids": ["U1"],
+    "next_skill": "l9-gmp-protocol",
+    "stop_reason": "plan validated structurally; implementation not yet run"
+  },
+  "gmp_handoff": {
+    "may_modify": [
+      "skills/l9-pr-audit/scripts/finding_threads.py",
+      "skills/l9-pr-audit/scripts/run_audit.py",
+      "skills/l9-pr-audit/SKILL.md",
+      "skills/l9-pr-audit/references/finding-threads.md",
+      "skills/l9-pr-audit/references/semantic-lane.md",
+      "skills/l9-pr-audit/schemas/finding-threads.schema.json",
+      "tests/skills/l9_pr_audit/test_finding_threads.py",
+      "tests/skills/l9_pr_audit/test_audit_pipeline.py",
+      "docs/plans/lane_finding_threads_b4e91c27.plan.md",
+      "docs/plans/lane_finding_threads_b4e91c27.plan.json",
+      "docs/plans/lane_finding_threads_b4e91c27.gar-decision.json",
+      "docs/plans/lane_finding_threads_b4e91c27.gar-run.json",
+      "docs/plans/lane_finding_threads_b4e91c27.section-receipt.json"
+    ],
+    "must_not_modify": [
+      "skills/l9-pr-remediation/",
+      "ops/autonomy/pr_board.py",
+      "environment/program-execution/"
+    ],
+    "preserved_contracts": [
+      "finding_threads.py remains the only GitHub writer",
+      "P-rating table stays in p_rating",
+      "REST-only posting and head-moved refusal stay",
+      "autoremediate=0; no remediation invocation"
+    ],
+    "validation_commands": [
+      "python3 -m pytest tests/skills/l9_pr_audit/test_finding_threads.py tests/skills/l9_pr_audit/test_audit_pipeline.py -q",
+      "PYTHONDONTWRITEBYTECODE=1 python3 skills/l9-pr-audit/scripts/self_test.py",
+      ".pre-commit-config.yaml"
+    ]
+  },
+  "depth": "deep",
+  "checklist": [
+    "lane-time post after CHECK PASS",
+    "idempotent close posting",
+    "skill contract updated",
+    "named tests pass"
+  ],
+  "estimate": "1 GMP",
+  "owner": "igor_beylin",
+  "execution_envelope": {
+    "network": {
+      "mode": "bounded_external_write",
+      "allowed_services": ["api.github.com"]
+    },
+    "secrets": {
+      "access": "none"
+    }
+  },
+  "complexity": {
+    "architectural_boundaries_crossed": ["l9-pr-audit lane contract", "GitHub review threads"],
+    "external_systems_touched": ["GitHub REST pulls comments"],
+    "migration_required": false
+  }
+}

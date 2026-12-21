@@ -21,15 +21,25 @@ The threads drive the merge process:
 - **Repair work item:** `l9-pr-remediation` replies to every thread and resolves it.
 - **Merge policy per P level:** set in `l9-pr-remediation`, not here.
 
-The code is `scripts/finding_threads.py`. `run_audit.py finalize` calls it after the bundle
-verifies. It writes the plan to `runs/threads/plan.json` and the post receipt to
-`runs/threads/posted.json`; both follow `schemas/finding-threads.schema.json`.
+The code is `scripts/finding_threads.py`. After a lane's file passes
+`run_audit.py finalize --check --lane`, `run_audit.py post-lane` calls `plan_lane` and posts
+that lane's findings. It writes `runs/threads/<lane>.plan.json` and
+`runs/threads/<lane>.posted.json`. `run_audit.py finalize` / `close` then call `plan` on the
+assembled `audit.json` and post any finding that still lacks an open thread, writing
+`runs/threads/plan.json` and `runs/threads/posted.json`. Both documents follow
+`schemas/finding-threads.schema.json`.
+
+`run_audit.py status --run-dir RUN` reads these receipts and names the next step the run
+owes. It exits 0 only when `runs/threads/posted.json` is complete for an assembled
+`audit.json`; a lane whose receipt is missing or holds `NOT_POSTED` / `ERROR` is owed
+`post-lane` again. A plan is not a post: only `--no-post` (or `L9_PR_AUDIT_NO_POST=1`) makes
+`status` accept a plan in place of a receipt.
 
 ## P rating
 
 | P | Finding |
 |---|---|
-| `P0` | merge-blocking, after reconcile and independent verification |
+| `P0` | merge-blocking after script reproduction (and, at close, after reconcile) |
 | `P1` | not blocking; severity Critical or High |
 | `P2` | not blocking; severity Medium or Low |
 
@@ -89,7 +99,7 @@ unresolve call, so a recurrence is a new thread rather than a reopened one.
   `GET pulls/{n}/comments` and `GET pulls/{n}/ccr/review_threads`, and writes only with
   `POST pulls/{n}/comments`. It makes no GraphQL call and no resolve, unresolve, approve or
   merge call.
-- A failed post is recorded per finding (`ERROR`), and `finalize` exits 3. The audit itself
-  stays valid.
+- A failed post is recorded per finding (`ERROR`), and `post-lane` or `finalize` exits 3. The
+  audit itself stays valid.
 - `--no-post`, or the variable `L9_PR_AUDIT_NO_POST=1` for test harnesses, writes the plan and
-  posts nothing.
+  posts nothing. `post-lane` honors the same flags.
