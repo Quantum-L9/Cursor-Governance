@@ -103,6 +103,20 @@ tools:
       path: pyproject.toml
       contains: ruff==0.16.1
       observed: Lint and Type Check installs the uv.lock pin
+  l9-debt-lsp-check:
+    # The headless client of the L9 CI Debt language server (l9-ci-debt-lsp,
+    # `l9-debt-lsp-check`): it starts the real server with this same tool
+    # environment (its locked SDK evaluator; Semgrep from the pin above on
+    # PATH) and relays the server's own diagnostics. Hosted Claude sessions
+    # cannot start plugin language servers, so this is their delivery path
+    # (LSP-PREVENTION-ACTIVATION L5). The repository is public, so the
+    # install needs only anonymous git reads, no credential.
+    version: bed01358f2fa9da90d018bf854798523fa71cfbd
+    method: uv_tool
+    package: git+https://github.com/Quantum-L9/l9-ci-debt-lsp
+    binary: l9-debt-lsp-check
+    version_cmd: [--version]
+    expect: l9-debt-lsp-check 1.1.0
   pip-audit:
     # Installed for manual use; it has no lane because the make pr security
     # wave already runs this exact pin when dependency files change.
@@ -178,6 +192,18 @@ lanes:
     block: [error]
     scope: changed-files
     weight: 1
+  l9-debt-lsp:
+    tool: l9-debt-lsp-check
+    tier: fast
+    # Only the languages the LSP's SDK source evaluator is witnessed on.
+    globs: ["*.py", "*.pyi"]
+    # Advisory edit-time prevention; independent CI stays authoritative.
+    block: []
+    weight: 1
+    # Exclusive fallback: local Claude terminals get the same diagnosis from
+    # the native language-server plugin, and Cursor from its extension, so
+    # the lane runs only where plugin servers are not started (hosted).
+    requires_env: {CLAUDE_CODE_REMOTE: "true"}
   # Retired 2026-12-03 (docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md):
   # codeql, semgrep-l9, semgrep-pro and osv-scanner. CodeQL and Semgrep run in Core's
   # nightly sink; Semgrep also runs on changed files in the make pr security
