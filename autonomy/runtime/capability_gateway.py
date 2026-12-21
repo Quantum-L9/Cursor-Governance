@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import fnmatch
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -13,6 +13,13 @@ from autonomy.runtime.store import RuntimeStore, canonical_dump
 from autonomy.runtime.timeutil import utc_now_text
 from autonomy.runtime.types import AuthorizationDecision
 
+#: Lease metadata key naming the CTO lane whose State claim must also hold (C3,
+#: CAMPAIGN-STATE-CONVERGENCE): ``{"campaign": <id>, "lane": <id>}``.
+LANE_CLAIM_KEY = "lane_claim"
+
+#: Verifies a lane's ownership claim for a lease: None when held, else the reason.
+LaneOwnership = Callable[[Mapping[str, Any]], "str | None"]
+
 
 class CapabilityGateway:
     def __init__(
@@ -22,12 +29,17 @@ class CapabilityGateway:
         receipts: ReceiptChain,
         role_policy: Mapping[str, Any],
         operation_aliases: Mapping[str, Any],
+        lane_ownership: LaneOwnership | None = None,
     ) -> None:
         self.store = store
         self.leases = leases
         self.receipts = receipts
         self.role_policy = role_policy
         self.operation_aliases = operation_aliases
+        #: Execution authority (this lease) and lane ownership (the State claim) must both
+        #: hold before a lease that names a lane executes anything. A lease that names no
+        #: lane is judged exactly as before.
+        self.lane_ownership = lane_ownership
 
     def authorize(
         self,
@@ -89,6 +101,37 @@ class CapabilityGateway:
                 ),
                 metadata=metadata,
             )
+        named_lane = lease.metadata.get(LANE_CLAIM_KEY)
+        if named_lane is not None:
+            if not isinstance(named_lane, Mapping) or self.lane_ownership is None:
+                why = (
+                    "lease names a lane claim no verifier can check"
+                    if self.lane_ownership is None
+                    else "lease lane_claim is malformed"
+                )
+                reason: str | None = why
+                code = "LANE_CLAIM_UNVERIFIABLE"
+            else:
+                try:
+                    reason = self.lane_ownership(named_lane)
+                except Exception as exc:  # noqa: BLE001 - unverifiable ownership refuses
+                    reason = f"lane claim could not be verified: {exc}"
+                code = "LANE_CLAIM_INVALID"
+            if reason is not None:
+                return self._record(
+                    lease=lease,
+                    capability=capability,
+                    resource=resource,
+                    decision=AuthorizationDecision(
+                        allowed=False,
+                        code=code,
+                        message=reason,
+                        lease_id=lease_id,
+                        capability=capability,
+                        resource=resource,
+                    ),
+                    metadata=metadata,
+                )
         global_forbidden = set(
             self.role_policy.get(
                 "globally_forbidden_capabilities",

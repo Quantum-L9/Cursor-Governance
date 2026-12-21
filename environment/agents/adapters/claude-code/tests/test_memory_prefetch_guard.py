@@ -196,8 +196,14 @@ class _RecordingClient:
         hydrate_kwargs: list[dict] | None = None,
         envelope: object | None = None,
         hydrate_status: str = "OK",
+        health_status: str | None = None,
+        dropped: object = ...,
     ) -> None:
         self.hydrate_status = hydrate_status
+        #: ``None`` keeps the ``healthy`` mapping (OK / CANONICAL_UNAVAILABLE).
+        self.health_status = health_status
+        #: ``...`` leaves ``dropped_record_ids`` off the receipt entirely.
+        self.dropped = dropped
         self.calls = calls
         self.healthy = healthy
         self.sections = sections or []
@@ -228,16 +234,21 @@ class _RecordingClient:
             type("Section", (), {"memory_class": cls, "content": content})()
             for cls, content in self.sections
         )
-        receipt = type("Receipt", (), {"sections": sections})()
+        fields: dict[str, object] = {"sections": sections}
+        if self.dropped is not ...:
+            fields["dropped_record_ids"] = self.dropped
+        receipt = type("Receipt", (), fields)()
         return type("Outcome", (), {"ok": True, "status": status, "receipt": receipt})()
 
     def health(self):
         self.calls.append("health")
-        status = type("Status", (), {"value": "OK" if self.healthy else "CANONICAL_UNAVAILABLE"})()
+        value = self.health_status or ("OK" if self.healthy else "CANONICAL_UNAVAILABLE")
+        ok = value == "OK"
+        status = type("Status", (), {"value": value})()
         return type(
             "Outcome",
             (),
-            {"ok": self.healthy, "status": status, "error": None if self.healthy else "store down"},
+            {"ok": ok, "status": status, "error": None if ok else f"health {value}"},
         )()
 
     def __getattr__(self, name: str):
@@ -262,6 +273,8 @@ class HealthOnlySessionStartTests(unittest.TestCase):
         env: dict[str, str] | None = None,
         envelope: object | None = None,
         hydrate_status: str = "OK",
+        health_status: str | None = None,
+        dropped: object = ...,
     ):
         import contextlib
         import io
@@ -294,7 +307,14 @@ class HealthOnlySessionStartTests(unittest.TestCase):
                     prefetch.mb,
                     "memory_client",
                     lambda *_a, **_k: _RecordingClient(
-                        calls, healthy, sections, hydrate_kwargs, envelope, hydrate_status
+                        calls,
+                        healthy,
+                        sections,
+                        hydrate_kwargs,
+                        envelope,
+                        hydrate_status,
+                        health_status,
+                        dropped,
                     ),
                 ),
                 mock.patch.object(prefetch.mb, "ensure_importable", lambda *_a, **_k: None),
@@ -454,6 +474,88 @@ class HealthOnlySessionStartTests(unittest.TestCase):
         calls, _payload, receipt = self._run_main(healthy=True, namespaces=[])
         self.assertEqual(calls, ["health"])
         self.assertEqual(receipt["status"], "degraded")
+
+    # -- State–Memory Integration M7: partial is not unavailable -----------------
+
+    def test_a_partial_projection_still_hydrates_and_says_partial_not_down(self) -> None:
+        """Canonical memory answered; only a projection is degraded (no fault)."""
+        calls, payload, receipt = self._run_main(
+            healthy=False,
+            health_status="PARTIAL_PROJECTION_DEGRADED",
+            namespaces=["repo-ns"],
+            sections=[("decision", "A decision served by the canonical store.")],
+        )
+        self.assertEqual(calls, ["health", "hydrate"])
+        self.assertEqual(receipt["status"], "prefetched")
+        self.assertFalse(receipt["degraded"])
+        self.assertEqual(receipt["memory_health"]["status"], "PARTIAL_PROJECTION_DEGRADED")
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("A decision served by the canonical store.", context)
+        self.assertIn("PARTIAL at session start", payload["systemMessage"])
+        self.assertNotIn("reads and writes may fail", payload["systemMessage"])
+
+    def test_records_dropped_by_the_budget_are_reported(self) -> None:
+        _calls, payload, _receipt = self._run_main(
+            healthy=True,
+            namespaces=["repo-ns"],
+            sections=[("decision", "One served decision.")],
+            dropped=("r1", "r2", "r3"),
+        )
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("[partial: 3 matching record(s) not served", context)
+
+    def test_unreported_coverage_is_said_unknown(self) -> None:
+        _calls, payload, _receipt = self._run_main(
+            healthy=True,
+            namespaces=["repo-ns"],
+            sections=[("decision", "One served decision.")],
+            dropped=None,
+        )
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("[coverage unknown:", context)
+
+    def test_a_complete_resume_carries_no_partial_note(self) -> None:
+        _calls, payload, _receipt = self._run_main(
+            healthy=True,
+            namespaces=["repo-ns"],
+            sections=[("decision", "One served decision.")],
+            dropped=(),
+        )
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn("[partial:", context)
+        self.assertNotIn("[coverage unknown:", context)
+
+    # -- State–Memory Integration M4 (CC-22 Q5a): legacy continuation is history --
+
+    _SECTIONS = [
+        ("decision", "Founder decision: memory complements State."),
+        ("episodic", "PICKUP: PR #1 published; next=merge it"),
+        ("meta", "session s1 session_end:other: next: Resume from the continuation"),
+    ]
+
+    def test_with_state_on_legacy_continuation_is_labelled_historical(self) -> None:
+        _calls, payload, _receipt = self._run_main(
+            healthy=True,
+            namespaces=["repo-ns"],
+            sections=self._SECTIONS,
+            env={"L9_CTO_STATE_BACKEND": "1"},
+        )
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("[episodic — historical; State holds current work", context)
+        self.assertIn("[meta — historical; State holds current work", context)
+        self.assertIn("[decision]\nFounder decision", context)  # knowledge is unlabelled
+        self.assertIn("PICKUP: PR #1 published", context)  # kept as evidence, not dropped
+
+    def test_with_state_off_the_resume_is_unchanged(self) -> None:
+        _calls, payload, _receipt = self._run_main(
+            healthy=True,
+            namespaces=["repo-ns"],
+            sections=self._SECTIONS,
+            env={"L9_CTO_STATE_BACKEND": "0"},
+        )
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("[episodic]\nPICKUP", context)
+        self.assertNotIn("historical; State holds", context)
 
 
 if __name__ == "__main__":

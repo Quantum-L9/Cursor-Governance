@@ -106,6 +106,25 @@ DISTILL_MIN_BUDGET = 3.0
 
 STATUS_CLOSED_CANONICALLY = _latches.STATUS_CLOSED_CANONICALLY
 STATUS_CLOSE_INCOMPLETE = _latches.STATUS_CLOSE_INCOMPLETE
+STATUS_STATE_OWNED = _latches.STATUS_STATE_OWNED
+#: Cutover switch for State-owned session close (State–Memory Integration M4).
+#: Off by default; it takes effect only together with ``L9_CTO_STATE_BACKEND``,
+#: and is turned on only once State continuity is qualified (CTO ANSWER CC-22).
+STATE_SESSION_CLOSE_ENV = "L9_MEMORY_STATE_SESSION_CLOSE"
+STATE_BACKEND_ENV = "L9_CTO_STATE_BACKEND"
+
+
+def state_owns_close(env: Any = None) -> bool:
+    """Whether this session's close belongs to State (qualified State scope)."""
+
+    source = os.environ if env is None else env
+    on = {"1", "on", "true", "yes"}
+    return (
+        str(source.get(STATE_SESSION_CLOSE_ENV) or "").strip().lower() == "1"
+        and str(source.get(STATE_BACKEND_ENV) or "").strip().lower() in on
+    )
+
+
 #: Why a close without a resolvable HEAD stays incomplete (MEM-G4).
 HEAD_UNRESOLVED_REASON = "head unresolved; continuation not written"
 STATUS_CLOSE_CONFLICTED = _latches.STATUS_CLOSE_CONFLICTED
@@ -550,8 +569,18 @@ def close_session(
     surface: str = DEFAULT_CLOSE_SURFACE,
     handoff: dict[str, Any] | None = None,
     publication: str | None = None,
+    state_session_ref: str | None = None,
 ) -> dict[str, Any]:
     """Canonical close. Fail-open to hooks; never raises. Never writes a provider.
+
+    In a qualified State scope (:func:`state_owns_close`) the session's close is
+    State's: no continuation capsule is admitted and ``memory.close`` is not
+    called. ``state_session_ref`` names the State session record that holds the
+    close (a ``state:`` locator); the receipt keeps it whole and reports
+    ``state_owned``. Without it the close is ``close_incomplete``
+    (``state_session_unrecorded``): State did not record it, and nothing falls
+    back to a Memory capsule. Knowledge capture (agent writes, the governance
+    handoff) is separate and unaffected.
 
     ``handoff`` + ``publication``: the post-publish close. The capsule carries
     the agent's comprehensive brief (``l9.session_handoff.v1``) losslessly, its
@@ -624,6 +653,39 @@ def close_session(
 
     if already_closed(project, session_id, head_hash, strict=bool(publication)) and not dry_run:
         report["status"] = "idempotent_skip"
+        return report
+
+    if state_owns_close():
+        # State–Memory Integration M4: the operational continuation is State's.
+        # No capsule, no memory.close, no Memory call; never a fake close.
+        if state_session_ref and str(state_session_ref).strip():
+            report["status"] = STATUS_STATE_OWNED
+            report["state_session_ref"] = str(state_session_ref)
+            _persist_obligation(
+                project,
+                session_id,
+                report,
+                status=STATUS_STATE_OWNED,
+                dry_run=dry_run,
+                state_session_ref=str(state_session_ref),
+            )
+            return report
+        reason_text = (
+            "State owns this session's close but no State session record was named; "
+            "no Memory capsule was written in its place"
+        )
+        report["warnings"].append(reason_text)
+        report["status"] = STATUS_CLOSE_INCOMPLETE
+        report["incomplete_reason"] = reason_text
+        _persist_obligation(
+            project,
+            session_id,
+            report,
+            status=STATUS_CLOSE_INCOMPLETE,
+            dry_run=dry_run,
+            failure_class="state_session_unrecorded",
+            last_error_code="STATE_SESSION_UNRECORDED",
+        )
         return report
 
     context = resolve_namespace_context(project)
