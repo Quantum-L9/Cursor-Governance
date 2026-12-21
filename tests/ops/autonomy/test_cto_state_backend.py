@@ -896,8 +896,10 @@ def test_state_restore_never_overwrites_a_local_ledger_and_needs_state(
 ) -> None:
     import cto_campaign
 
-    _fx._init(tmp_path)
+    # Setup runs with the switch off whatever the ambient environment holds
+    # (#2256 turns it on for Claude Code sessions).
     monkeypatch.delenv(backend.SWITCH_ENV, raising=False)
+    _fx._init(tmp_path)
     with pytest.raises(cto_campaign.CampaignError, match="needs the State backend"):
         cto_campaign.restore_from_state(tmp_path, "c1")
     monkeypatch.setenv(backend.SWITCH_ENV, "1")
@@ -920,6 +922,7 @@ def test_switch_on_and_state_down_stops_every_consequential_command(
 ) -> None:
     import cto_campaign
 
+    monkeypatch.delenv(backend.SWITCH_ENV, raising=False)  # ambient switch (#2256) off
     _fx._init(tmp_path)  # switch off: the ledger exists
     ledger = cto_campaign.campaign_path(tmp_path)
     before = ledger.read_bytes()
@@ -1040,8 +1043,9 @@ def test_an_inbox_needs_state_and_never_reads_a_local_file(
 ) -> None:
     import cto_campaign
 
-    _fx._init(tmp_path)
+    # Setup runs with the switch off whatever the ambient environment holds (#2256).
     monkeypatch.delenv(backend.SWITCH_ENV, raising=False)
+    _fx._init(tmp_path)
     capsys.readouterr()
     assert _fx._cli(tmp_path, "inbox", "read", "--session", "s") == 1
     assert "L9_CTO_STATE_BACKEND is off" in capsys.readouterr().err
