@@ -3142,7 +3142,11 @@ def tick(
         # Reported in full every time it is asked for; never part of the delta digest.
         single = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
         graph = lane_graph.build(
-            lanes, pool=campaign["pool"], observations=observations, repo=single
+            lanes,
+            pool=campaign["pool"],
+            observations=observations,
+            repo=single,
+            qualifications=ledger_qualifications(workspace),
         )
         result["lane_graph"] = graph
         result["lane_lines"] = lane_graph.render_lines(graph)
@@ -5303,6 +5307,82 @@ def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> None:
         return
 
 
+def ledger_qualify(
+    workspace: Path,
+    *,
+    item_id: str,
+    lane: str,
+    criteria: Sequence[tuple[str, str]] = (),
+    operational: str | None = None,
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """C5: bind a lane's acceptance criteria to evidence on its ledger item.
+
+    A lane is qualified only through this record; merging its PRs makes it integrated, not
+    done (``lane_graph.STAGES``). Every criterion needs its own evidence (a receipt id, run
+    URL, test name or recorded observation). ``operational`` then records the evidence that
+    it runs in operation; it needs the lane already qualified. Each call appends history.
+    """
+    sid = require_ledger_caller(workspace, session_id)
+    if not lane.strip():
+        raise LedgerError("LEDGER_QUALIFY_NEEDS_LANE")
+    pairs = [(c.strip(), e.strip()) for c, e in criteria]
+    if any(not c or not e for c, e in pairs):
+        raise LedgerError("LEDGER_QUALIFY_CRITERION_NEEDS_EVIDENCE")
+    if not pairs and not (operational or "").strip():
+        raise LedgerError("LEDGER_QUALIFY_NEEDS_CRITERIA_OR_OPERATIONAL")
+    updated: dict[str, Any] = {}
+
+    def mutate(document: dict[str, Any]) -> str:
+        item = _find_item(document, item_id)
+        record = dict(item.get("qualification") or {})
+        if record.get("lane") and record["lane"] != lane.strip():
+            raise LedgerError(f"LEDGER_QUALIFY_LANE_MISMATCH {record['lane']}")
+        record["lane"] = lane.strip()
+        if pairs:
+            record["criteria"] = [{"criterion": c, "evidence": e} for c, e in pairs]
+            record["qualified_at_utc"] = now_iso()
+        if (operational or "").strip():
+            if not record.get("criteria"):
+                raise LedgerError("LEDGER_OPERATIONAL_NEEDS_QUALIFIED")
+            record["operational"] = {"evidence": operational.strip(), "at_utc": now_iso()}
+        item["qualification"] = record
+        _append_history(item, "qualify", lane=lane.strip(), criteria=len(pairs))
+        updated.update(item)
+        return item_id
+
+    _mutate_ledger(workspace, sid, mutate)
+    return updated
+
+
+def ledger_qualifications(workspace: Path) -> dict[str, dict[str, Any]]:
+    """``{lane: {qualified, operational, item}}`` from the ledger; empty when unreadable.
+
+    An unreadable or absent ledger proves no qualification, so every lane stays at most
+    integrated (never coerced to done)."""
+    try:
+        if not ledger_present(workspace):
+            return {}
+        document = load_ledger(workspace)
+    except LedgerError:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for item in document.get("items") or []:
+        record = item.get("qualification") if isinstance(item, dict) else None
+        if not isinstance(record, dict) or not record.get("lane"):
+            continue
+        criteria = record.get("criteria") or []
+        qualified = bool(criteria) and all(
+            isinstance(c, dict) and str(c.get("evidence") or "").strip() for c in criteria
+        )
+        out[str(record["lane"])] = {
+            "qualified": qualified,
+            "operational": qualified and bool(record.get("operational")),
+            "item": item.get("id"),
+        }
+    return out
+
+
 def ledger_reconcile(
     workspace: Path, *, item_id: str, evidence: str, session_id: str | None = None
 ) -> dict[str, Any]:
@@ -6512,6 +6592,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_lmig.add_argument("--session-id", default=None)
     p_lmig.add_argument("--json", action="store_true")
+    p_lq = ledger_sub.add_parser(
+        "qualify",
+        help="C5: bind a lane's acceptance criteria to evidence (merged is not done)",
+    )
+    p_lq.add_argument("--id", required=True, dest="item_id")
+    p_lq.add_argument("--lane", required=True)
+    p_lq.add_argument(
+        "--criterion",
+        action="append",
+        default=[],
+        metavar="CRITERION::EVIDENCE",
+        help="one acceptance criterion and the evidence that it is met",
+    )
+    p_lq.add_argument("--operational", default=None, help="evidence that it runs in operation")
+    p_lq.add_argument("--session-id", default=None)
+    p_lq.add_argument("--json", action="store_true")
     p_lrd = ledger_sub.add_parser(
         "reconcile-dispatch",
         help="C2: settle an attempted dispatch the host never confirmed, from host evidence",
@@ -6853,6 +6949,23 @@ def _run_ledger(workspace: Path, args: argparse.Namespace, json_out: bool) -> in
     if cmd == "migrate":
         result = ledger_migrate(workspace, session_id=sid)
         _emit(result) if json_out else print(result["head"])
+        return 0
+    if cmd == "qualify":
+        pairs = []
+        for value in args.criterion:
+            criterion, sep, evidence = value.partition("::")
+            if not sep:
+                raise LedgerError(f"--criterion needs CRITERION::EVIDENCE, got {value!r}")
+            pairs.append((criterion, evidence))
+        item = ledger_qualify(
+            workspace,
+            item_id=args.item_id,
+            lane=args.lane,
+            criteria=pairs,
+            operational=args.operational,
+            session_id=sid,
+        )
+        _emit(item) if json_out else print(item["id"], item["qualification"].get("lane"))
         return 0
     if cmd == "reconcile-dispatch":
         entry = ledger_reconcile_dispatch(

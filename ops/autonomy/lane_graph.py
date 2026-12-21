@@ -32,8 +32,11 @@ A cycle over hard edges is a contradiction in the matrix, not a set of blocked
 lanes: build() names each cycle under "contradictions", its lanes are neither
 ready nor blocked, and render_lines() prints a CONTRADICTION line for it.
 
-A lane is done only when it tracks at least one PR and every one of them was
-observed merged. A lane whose state cannot be read is "unknown" and never
+A lane is done only when it is qualified: it tracks at least one PR, every one of
+them was observed merged (integrated), and its acceptance criteria are each bound
+to evidence on its ledger item (C5, CAMPAIGN-STATE-CONVERGENCE; see STAGES). A
+merged lane without that evidence is "integrated": it does not close and satisfies
+no dependency. A lane whose state cannot be read is "unknown" and never
 satisfies a dependency. Like cto_campaign.py, this is advisory only: it never
 merges, pushes or assigns, and the graph carries "grants_permission": false.
 """
@@ -285,10 +288,32 @@ def _lane_state(
         obs = observations.get(f"{lane_repo}#{number}") if lane_repo else None
         states.append(str(obs.get("state")) if obs else "unknown")
     if prs and all(state == "merged" for state in states):
-        return "merged", owner, prs, None
+        # C5: merged is integration, not completion. Qualification is judged in build().
+        return "integrated", owner, prs, None
     if "unknown" in states:
         return "unknown", owner, prs, "a tracked PR could not be observed"
     return str(holder.get("state") or "unknown"), owner, prs, None
+
+
+#: C5 (CAMPAIGN-STATE-CONVERGENCE): the stages a lane passes. ``implemented``: it tracks a PR
+#: not yet merged; ``integrated``: every tracked PR merged; ``qualified``: integrated and every
+#: acceptance criterion bound to evidence (``cto_campaign.py ledger qualify``); ``operational``:
+#: qualified and its operation evidenced. Only a qualified or operational lane is done and
+#: satisfies a dependency: a merged PR with unmet qualification does not close its lane.
+STAGES = ("implemented", "integrated", "qualified", "operational")
+SATISFIED = frozenset({"qualified", "operational"})
+
+
+def _stage(
+    state: str, prs: Sequence[int], qualification: Mapping[str, Any] | None
+) -> tuple[str, str | None]:
+    """(state, stage) once qualification evidence is applied to an observed lane state."""
+    if state != "integrated":
+        return state, ("implemented" if prs and state != "unknown" else None)
+    if qualification and qualification.get("qualified"):
+        stage = "operational" if qualification.get("operational") else "qualified"
+        return stage, stage
+    return "integrated", "integrated"
 
 
 def build(
@@ -297,13 +322,21 @@ def build(
     pool: Sequence[Mapping[str, Any]],
     observations: Mapping[str, Mapping[str, Any]],
     repo: str | None,
+    qualifications: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Lanes joined with owner and state, classified done / ready / blocked."""
+    """Lanes joined with owner and state, classified done / ready / blocked.
+
+    ``qualifications`` maps a lane to its recorded qualification (``qualified``,
+    ``operational``); a lane with none is at most ``integrated`` and never done.
+    """
     out: list[dict[str, Any]] = []
     for lane in lanes:
         holders = [entry for entry in pool if entry.get("lane") == lane["id"]]
         state, owner, prs, note = _lane_state(holders, observations, repo)
-        out.append({**lane, "owner": owner, "prs": prs, "state": state, "note": note})
+        state, stage = _stage(state, prs, (qualifications or {}).get(lane["id"]))
+        out.append(
+            {**lane, "owner": owner, "prs": prs, "state": state, "stage": stage, "note": note}
+        )
 
     state_of = {lane["id"]: lane["state"] for lane in out}
     cycles = hard_cycles(out)
@@ -312,14 +345,14 @@ def build(
     ready: list[str] = []
     blocked: dict[str, list[str]] = {}
     for lane in out:
-        if lane["state"] == "merged":
+        if lane["state"] in SATISFIED:
             done.append(lane["id"])
             continue
         if lane["id"] in in_cycle:
             # A contradiction, not an ordinary block: reported under "contradictions".
             continue
         reasons = [
-            f"{dep} {state_of[dep]}" for dep in lane["depends_on"] if state_of[dep] != "merged"
+            f"{dep} {state_of[dep]}" for dep in lane["depends_on"] if state_of[dep] not in SATISFIED
         ]
         reasons += [f"{dep} external" for dep in lane["external_depends_on"]]
         if reasons:
@@ -346,6 +379,12 @@ def build(
 def render_lines(graph: Mapping[str, Any]) -> list[str]:
     state_of = {lane["id"]: lane["state"] for lane in graph["lanes"]}
     lines = [f"READY {lane} ({state_of[lane]})" for lane in graph["ready"]]
+    lines += [
+        f"UNQUALIFIED {lane['id']} integrated: every PR merged, acceptance not yet evidenced; "
+        f"it does not close and satisfies no dependency (cto_campaign.py ledger qualify)"
+        for lane in graph["lanes"]
+        if lane.get("state") == "integrated"
+    ]
     lines += [f"BLOCKED {lane} by {', '.join(why)}" for lane, why in graph["blocked"].items()]
     lines += [
         f"ADVISORY {lane} sequenced with {', '.join(others)} (soft ordering, never blocks)"
