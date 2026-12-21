@@ -149,6 +149,53 @@ CTO-QUESTION.
 No change to `make pr`, `ops/scripts/open_pr_after_gate.sh` or the publication path
 in any step.
 
+## Progress
+
+### P2 — Memory owner curation fixes: [l9-graphiti-memory#396](https://github.com/Quantum-L9/l9-graphiti-memory/pull/396)
+
+- Witnesses `tests/regression/test_l2_smi_curation_integrity.py` were committed
+  red (`6982e62`). On unfixed code 20 of 28 failed, each on its named defect.
+  They are green after the fix (`11eabe4`).
+- Fixed: D1, D2, D2r and D3 (repository partition; derived records keep their
+  repository; distill key), D4 and D5 (counted, independent, test-backed
+  support), D9 (FAILED when nothing applied). ADR-075 and ADR-009 are amended.
+- Contract change: a caller's bare `test_success_count` no longer promotes a
+  procedure; it needs that many TEST-evidence supporters.
+- Scoped runs: `tests/unit tests/regression tests/security` 3350 passed, 209
+  skipped (no Postgres DSN); `tests/integration` 504 passed, 168 skipped.
+  Full suite NOT RUN locally; CI owns it.
+- Not changed: D6, D7 (CTO-QUESTION), D8, D10–D15 (below).
+
+### Live maintenance evidence (read 2026-12-21, GitHub Actions REST)
+
+- The receipt of nightly run `50748096987` reads `maintenance_status: planned`,
+  `applied: false`, `namespace: l9-graphiti-memory`, tenant `quantum-l9`, 96
+  records considered and 3 planned actions.
+- Dispatch runs `47237059532`, `47234362963` and `47233949214` are also planned
+  on `l9-graphiti-memory`.
+- **No production maintenance has been applied, and the ADR-111 organization
+  namespace `quantum-l9` is never planned.** Scope comes from
+  `vars.L9_MEMORY_MAINTENANCE_NAMESPACES`, falling back to
+  `l9-graphiti-memory`, with tenant fallback `'l9'`
+  (`nightly-maintenance.yml:97-124`).
+- Planning `quantum-l9` is an owner decision. It should follow #396: before #396,
+  an apply there would merge facts across repositories.
+
+### Disposition of the remaining Memory findings
+
+- **D8:** a reuse-event collapse under dedupe. It matters only once maintenance
+  applies to the namespace that holds reuse events. It is deferred to M5's reuse
+  measurement, where it is reproduced or dismissed.
+- **D10:** the backup check is presence-only. Apply is never run today; tightening
+  it is an owner change to the release workflow, raised with the namespace
+  decision.
+- **D11:** token-budget truncation keeps COMPLETE but reports `dropped_record_ids`
+  and a warning. The consumer side surfaces it (P5, C3).
+- **D15:** the window limit is documented and reported through
+  `candidate_window_truncated` (ADR-111 b). Already satisfied; not a defect.
+- **D12, D13 and D14:** outside this mandate's path once the StateRef locator fits
+  `source_id` (P4).
+
 ## Qualification witnesses (status at M0)
 
 | Witness | Status | Owner / next proof |
@@ -165,9 +212,9 @@ in any step.
 | State outage after cutover | NOT_RUN | P7 |
 | Memory outage/unbound/partial/no-hit | NOT_RUN | P5 |
 | Temporal and contradictory records | NOT_RUN | P2 (D2) |
-| Cross-repository dedupe/refine/supersede | NOT_RUN | P2 (D1, D2, D2r) |
-| Promotion and maintenance authorization | NOT_RUN | P2 (D4, D5) |
-| Scheduled maintenance | NOT_RUN | P3; live receipts need the operator's run history |
+| Cross-repository dedupe/refine/supersede | IMPLEMENTATION PASS (fixtures, memory + sqlite stores, #396); live NOT_RUN | Memory release and a planned run on `quantum-l9` (owner) |
+| Promotion and maintenance authorization | IMPLEMENTATION PASS for repeated, self, copied, superseded and unverified support (#396); MAINTAIN-only principal unchanged (existing test); live NOT_RUN | Memory release |
+| Scheduled maintenance | OBSERVED: planned-only on `l9-graphiti-memory`, never applied, org namespace never planned | owner decision on scope; apply needs founder approval |
 | Privacy and malicious remembered text | NOT_RUN | existing Memory suites; not changed by this lane |
 | End-to-end organizational learning | NOT_RUN | P8 |
 | Performance/regression | NOT_RUN | P5–P7 receipts |
