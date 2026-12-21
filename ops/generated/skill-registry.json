@@ -1,5 +1,5 @@
 {
-  "generation_id": "7488e5b5c036739fe681bc2c77b8ee40c9c25604f814e08bfd27577e0a89ecae",
+  "generation_id": "1371a79e7def6c5842c3572305922d94e0e464f8793a84344e52e2ac9a0028d0",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1531,7 +1531,7 @@
       "path": "skills/l9-strategic-plan",
       "reason": "UNTRIAGED \u2014 auto-registered by sync_generated_artifacts as the safe default when this pack appeared on disk with no tier. No one has decided whether it should be auto_invoke. Resolve via l9-wire-into-repo (Skill targets): give it a real reason here, or move it to tiers.auto_invoke.",
       "skill_md": "skills/l9-strategic-plan/SKILL.md",
-      "skill_sha256": "f67242331495b848eb9f1f1505753b8d306840984bbf93f9ff344166bdce34dc",
+      "skill_sha256": "e745642247e386f90cc9c4f09635fa775265bff33f2439bbfb068366d1482e37",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1616,5 +1616,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "feef95e92c96a867709640cb0dfc193b5b21ef579a90c433f4366a3a6946976c",
-  "source_skill_corpus_sha256": "0aefdcb233a813593834267c3a57df6554570d220be421e6c8e009cea759746c"
+  "source_skill_corpus_sha256": "a64dbb6aaf3451ac2540053b3eb36f92cb28fc1eae3bc23b2951ef711715d8e7"
 }
