@@ -142,6 +142,18 @@ def _no_hosted_memory_writes_from_tests(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.delenv("L9_MEMORY_REMOTE_URL", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _no_ambient_state_backend_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CTO-STATE-BACKEND: ``L9_CTO_STATE_BACKEND`` on makes ledger commands use live State.
+
+    A cloud session may carry the switch on ambiently (#2256). A test inheriting it either
+    stops with ``STATE_REQUIRED`` (no ``l9_state`` in the venv) or reaches the real State
+    through Gate, so every autonomy test starts with the switch off. Tests of the State
+    path turn it on themselves, with an in-process State double as the port.
+    """
+    monkeypatch.delenv("L9_CTO_STATE_BACKEND", raising=False)
+
+
 #: git subcommands that reach a remote. No autonomy unit test may run one through the
 #: release path: in CI there is no ~/.cache/l9-release, so the fetch hung to pytest-timeout.
 _NETWORK_GIT = frozenset({"fetch", "clone", "pull", "push", "ls-remote"})

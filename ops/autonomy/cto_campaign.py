@@ -4469,9 +4469,15 @@ def memory_snapshot(
 
     None when the workspace has no campaign (a bare decision ledger has no lane repo
     to name a namespace). Any failure, including an unreadable ledger, is in the report.
+
+    With ``L9_CTO_STATE_BACKEND`` on, State is the record and nothing is written to
+    memory: the report is one ``MEMORY_SNAPSHOT skipped`` line (MEM-COMPLEMENTS-STATE;
+    founder, 2026-12-21: "Memory should complement state not be a backup of state").
     """
     if not campaign_path(workspace).exists():
         return None
+    if cto_state_backend.switch_on():
+        return cto_memory_snapshot.skipped_for_state(scope)
     try:
         campaign = load_campaign(workspace)
         decisions = load_decisions(workspace)["decisions"]

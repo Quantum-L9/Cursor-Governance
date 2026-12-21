@@ -74,3 +74,14 @@ the existing hosted client; add no new store.
    `owner-name` slug.
 8. **Test isolation.** `tests/ops/autonomy/conftest.py` unsets `L9_MEMORY_REMOTE_URL` for
    every autonomy test, so no test can write to a real store.
+
+> **2026-12-21 amendment (additive; MEM-COMPLEMENTS-STATE).** The founder ruled on
+> 2026-12-21: "Memory should complement state not be a backup of state". This lane was built
+> while the ledger was container-local. With `L9_CTO_STATE_BACKEND` on,
+> `ops/autonomy/cto_state_backend.py` persists the same records in l9-state, so `tick`,
+> `pool set`, `decide answer` and `send record` now write no `cto-state` memory record when the
+> switch is on. Each reports one line instead:
+> `MEMORY_SNAPSHOT skipped: State is the record (memory complements State, founder 2026-12-21)`
+> (JSON mode: `memory_snapshot.backend == "state"`, `skipped == "state-is-the-record"`).
+> Memory keeps the knowledge around State's records (lessons, rationale, findings), citing
+> State refs. With the switch off, items 1–8 above are unchanged.
