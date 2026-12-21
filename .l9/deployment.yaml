@@ -16,24 +16,18 @@
 # runs ops/container/entrypoint.sh. The same container runs the command center
 # (ADR-0062 amendment 2026-12-20): the hourly collector in the background, and
 # the dashboard on the MCP port behind the same token, because l9-deploy renders
-# one service per repository. The 2026-12-18 ruling put it on C2 (lane
-# docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md); the operator ruled on
-# 2026-12-21, for release 4.0.0, "Keep it on C1". That ruling supersedes the C2
-# target and is the explicit authorization for this C1 target
-# (rules/93-c1-server-protection).
+# one service per repository. Every Cursor-Governance runtime service
+# deploys to C2 (Founder ruling 2026-12-18, relayed by the CTO; l9-deploy ADR
+# 0013). Lane: docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md.
 #
-# targets.production (2026-12-21): C1, the shared protected host, with the same
-# coordinates as Quantum-L9/l9-graphiti-memory and l9-cognitive-runtime. Public
-# ingress with fail-closed auth (Founder ruling 2026-12-20) through C1's existing
-# Caddy: l9-deploy adds only this release's site file under /etc/caddy/sites.
-# host_port 18787 keeps the container off 127.0.0.1:8787 (the legacy
-# ops/systemd/l9-governance.service), 8100, 8200 and 18080. Before the first
-# deploy: re-verify the host key over a trusted channel (it is the evidence lead
-# the sibling profiles pin), point the hostname's DNS at C1, and create the
-# runtime Infisical project.
+# targets.production (2026-12-21): C2 over l9-management, public ingress with
+# fail-closed auth (Founder ruling 2026-12-20). The host key was read by l9-deploy
+# Host Ops Read run 50788032357 (probe c2-host-key, ssh-keyscan of C2's private
+# address). Before the first deploy, the DNS record for the hostname must point at
+# C2's public IPv4 and the runtime Infisical project must exist
+# (docs/runbooks/command-center-c2-golive.md).
 # .github/workflows/l9-release.yml also holds every release until the Founder
-# sets the repository variable L9_CG_C2_TARGET_CONFIRMED to `true` (the name
-# predates the C1 ruling; it confirms whichever target is declared here).
+# sets the repository variable L9_CG_C2_TARGET_CONFIRMED to `true`.
 #
 # A committed profile deploys nothing by itself: only a release request for an
 # allowed source ref reaches l9-deploy, and l9-deploy still requires its
@@ -142,18 +136,15 @@ autonomy: human
 targets:
   production:
     server:
-      # C1 (Hetzner server 114194366), as in l9-graphiti-memory's production target.
-      address: 46.62.243.82
-      # The non-root deploy user the C1 profiles use (operator decision 2026-11-13).
-      ssh: {user: actions, port: 22}
-      # Evidence lead: the key l9-graphiti-memory and l9-cognitive-runtime pin for
-      # this address. Re-verify it against the host before the first release.
-      host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICMwpLXB2J962/OrrUqXNGwiHb39e7f9jSKixo97xJxU
-    # verify: l9-deploy checks C1's existing Docker and never changes it.
+      # C2's private address on l9-management (l9-deploy C2-PROVISION); the runner
+      # reaches it over that network.
+      address: 10.90.20.10
+      # l9-deploy ADR 0013: the deployment login on C2.
+      ssh: {user: l9deploy, port: 22}
+      host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC1P2wkkpRvjFt/96wUZpYADc7B+lTMAC9zeMJaeidwv
     host: {docker: verify, backup_tools: none}
     ingress:
       mode: caddy
       hostnames: [governance.quantumaipartners.com]
-      host_port: 18787
     allowed_source_refs: [refs/tags/v*]
     secrets_environment: prod

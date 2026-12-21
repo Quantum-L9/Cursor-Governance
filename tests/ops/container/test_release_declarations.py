@@ -105,21 +105,17 @@ def test_the_image_takes_its_authority_revision_from_the_tree_lock() -> None:
     assert "--depth" not in dockerfile  # the verifiers refuse a shallow checkout
 
 
-def test_production_targets_c1_with_a_pinned_host_key_and_public_caddy() -> None:
+def test_production_targets_c2_privately_with_a_pinned_host_key_and_public_caddy() -> None:
     target = _profile()["targets"]["production"]
     server = target["server"]
-    # C1, by the operator's 2026-12-21 ruling ("Keep it on C1"), with the
-    # coordinates l9-graphiti-memory's production target uses for the same host.
-    assert server["address"] == "46.62.243.82"
-    assert server["ssh"] == {"user": "actions", "port": 22}
-    # One ed25519 key, never a fingerprint.
+    # C2 on l9-management (l9-deploy C2-PROVISION) as l9-deploy ADR 0013's login.
+    assert server["address"] == "10.90.20.10"
+    assert server["ssh"] == {"user": "l9deploy", "port": 22}
+    # Pinned from Host Ops Read run 50788032357; one ed25519 key, never a fingerprint.
     assert re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,3}", server["host_key"])
     assert target["host"] == {"docker": "verify", "backup_tools": "none"}
-    # C1 is shared: the host port stays off the legacy governance unit's 8787 and
-    # the ports other C1 services bind (8100, 8200, 18080).
     assert target["ingress"] == {
         "mode": "caddy",
         "hostnames": ["governance.quantumaipartners.com"],
-        "host_port": 18787,
     }
     assert target["secrets_environment"] == "prod"
