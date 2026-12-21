@@ -8,7 +8,9 @@ concurrently, without making it an artificial prerequisite for Node qualificatio
 **Switch.** ``L9_CTO_STATE_BACKEND`` (``1``/``on``/``true``/``yes`` turns it on; anything
 else, or unset, is off). Off, behaviour is exactly what it was before this module: the memory
 ``cto-state`` snapshot (``cto_memory_snapshot``), then the local ``.l9/cto-mode`` ledger. On,
-State comes first. Turning it on needs no code change once State is live: the transport is
+State comes first, and the ``cto-state`` memory snapshot writes nothing (MEM-COMPLEMENTS-STATE;
+founder, 2026-12-21: "Memory should complement state not be a backup of state"). Turning it
+on needs no code change once State is live: the transport is
 ``l9_state.client.StateClient`` over ``constellation_node_sdk.GateClient`` configured from the
 platform's own Gate environment (``GATE_URL`` and the rest of
 ``get_gate_client_config_from_env``); Cursor-Governance names no State URL and routes to no
