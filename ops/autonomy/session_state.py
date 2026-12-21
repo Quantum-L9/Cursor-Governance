@@ -12,9 +12,10 @@ can be taken over by reading State instead of its transcript. The hook
 :func:`handle` on SessionStart (create or adopt), Stop and SessionEnd (refresh
 ``updated_at``, owned PRs, objective) and PostToolUse on Bash (record a push).
 
-**Switch.** ``L9_SESSION_STATE`` (``1``/``on``/``true``/``yes``), default OFF, read the way
-``L9_CTO_STATE_BACKEND`` is. Off, :func:`handle` returns ``None`` before importing anything
-or touching State: the hooks behave exactly as before this module.
+**Switch.** ``L9_SESSION_STATE`` (``1``/``on``/``true``/``yes``), OFF when unset, read the way
+``L9_CTO_STATE_BACKEND`` is; the governed Claude settings env sets both to ``1`` (FO-16).
+Off, :func:`handle` returns ``None`` before importing anything or touching State: the hooks
+behave exactly as before this module.
 
 **Never in the way.** On, every failure (State unreachable, client missing, a refusal, an
 exception, the time budget) is one line and exit 0. Nothing blocks, nothing falls back to
