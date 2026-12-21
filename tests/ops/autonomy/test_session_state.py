@@ -196,6 +196,52 @@ def test_session_start_creates_then_stop_updates(repo: Path, tmp_path: Path) -> 
     assert port.payload("sess-1")["objective"] == "Fix the hooks"
 
 
+def test_session_end_records_the_close_and_adoption_reopens(repo: Path) -> None:
+    """CC-43: SessionEnd sets ended_at and end_reason; Stop keeps them; SessionStart clears."""
+    port = FakePort()
+
+    def run(name: str, **extra: Any) -> dict[str, Any]:
+        assert session_state.handle(
+            _event(name, repo, **extra), env=ON, port_factory=lambda _t: port
+        )
+        payload = port.payload("sess-1")
+        jsonschema.validate(payload, SCHEMA)
+        return payload
+
+    opened = run("SessionStart")
+    assert opened["ended_at"] is None and opened["end_reason"] is None
+    assert run("Stop")["ended_at"] is None
+
+    closed = run("SessionEnd", reason="logout")
+    assert closed["ended_at"] == closed["updated_at"]
+    assert closed["end_reason"] == "logout"
+    after = run("Stop")
+    assert (after["ended_at"], after["end_reason"]) == (closed["ended_at"], "logout")
+
+    reopened = run("SessionStart", source="resume")
+    assert reopened["ended_at"] is None and reopened["end_reason"] is None
+    assert run("SessionEnd")["end_reason"] == "other"
+
+
+def test_continuation_content_is_carried_forward_never_invented(repo: Path) -> None:
+    """CC-43: next_action, unfinished_work and decisions are optional and survive every hook."""
+    fresh = session_state.build_record(_event("Stop", repo), None, env=ON)
+    jsonschema.validate(fresh, SCHEMA)
+    for key in session_state.CONTINUATION_KEYS:
+        assert key not in fresh
+    carried = {
+        **fresh,
+        "next_action": "publish the release-prep PR",
+        "unfinished_work": ["rc.5 deploy"],
+        "decisions": ["v1 schema amended before any admission"],
+    }
+    for name in ("Stop", "SessionEnd", "SessionStart"):
+        record = session_state.build_record(_event(name, repo), carried, env=ON)
+        jsonschema.validate(record, SCHEMA)
+        for key in session_state.CONTINUATION_KEYS:
+            assert record[key] == carried[key], (name, key)
+
+
 def test_a_conflict_is_re_read_not_forced(repo: Path) -> None:
     port = FakePort()
     session_state.handle(_event("SessionStart", repo), env=ON, port_factory=lambda _t: port)
