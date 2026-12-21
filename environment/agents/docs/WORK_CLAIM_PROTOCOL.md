@@ -11,6 +11,14 @@ updated: 2026-07-28
 
 # Work-Claim Protocol — how N agents share one memory without duplicating work
 
+> **Superseded for CTO campaign work (2026-12-21, CAMPAIGN-STATE-CONVERGENCE C3).** A
+> campaign lane's ownership is its l9-state fenced claim and its write paths are reserved at
+> repository scope in State (`ops/autonomy/cto_claims.py` `register_state`,
+> `reserve_state`; `governance/cto-mode/state/consumer-contract.yaml` kinds `lane` and
+> `reservations`). Campaign agents take no Graphiti task claim. The Program Execution
+> Controller lease is unchanged, and this protocol still applies to work outside a CTO
+> campaign.
+
 Namespace grants (the hard layer, enforced server-side by l9-graphiti-memory's
 `NamespacePolicy`) decide **where** an agent may write. This protocol (the soft
 layer, enforced by every adapter's session bootstrap) decides **what** an agent

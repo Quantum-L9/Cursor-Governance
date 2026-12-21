@@ -80,7 +80,16 @@ SCHEMAS = {
     "lane": "governance/cto-mode/state/schemas/lane-aggregate.schema.json",
     "inbox": "governance/cto-mode/state/schemas/inbox-aggregate.schema.json",
     "ledger": "governance/cto-mode/state/schemas/ledger-aggregate.schema.json",
+    "reservations": "governance/cto-mode/state/schemas/reservations-aggregate.schema.json",
 }
+#: Cross-campaign path reservations: one record per repository (C3).
+RESERVATIONS_OBJECT = "reservations"
+
+
+def repo_scope(repo: str) -> str:
+    return f"l9.cto.repo/{repo}"
+
+
 #: The master ledger's own record in the campaign scope (CAMPAIGN-STATE-CONVERGENCE C1).
 LEDGER_OBJECT = "ledger"
 #: The retention contract State admits for this consumer. State's catalog admits a retention

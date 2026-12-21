@@ -70,6 +70,21 @@ record_kinds:
     object_id: ledger
     scope_ref: "l9.cto.campaign/<campaign>"
     schema_ref: governance/cto-mode/state/schemas/ledger-aggregate.schema.json
+  reservations:
+    meaning: >-
+      one repository's cross-campaign path reservations. cto_claims.py register on the State
+      backend reserves the lane's paths here before it takes the lane's claim; admission is
+      serialised at repository scope by this record's revision, and an overlap with another
+      campaign's live reservation is refused unless the reservation records that campaign's
+      authorisation (--overlap-authorized). release drops it. Serialises admission, not
+      execution; it never authorises a GitHub write. Execution of a lease that names a lane
+      needs that lane's State claim too (autonomy/runtime CapabilityGateway lane_ownership,
+      cto_claims.lane_ownership_verifier). Supersedes the Graphiti Work-Claim Protocol for
+      CTO campaign work; the Program Execution Controller lease is unchanged
+      (CAMPAIGN-STATE-CONVERGENCE C3).
+    object_id: reservations
+    scope_ref: "l9.cto.repo/<owner>/<name>"
+    schema_ref: governance/cto-mode/state/schemas/reservations-aggregate.schema.json
 mutation:
   create: state.create once per aggregate (campaign, ledger, each lane, each session inbox)
   change: >-
