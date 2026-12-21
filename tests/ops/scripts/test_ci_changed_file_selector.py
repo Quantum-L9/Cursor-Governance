@@ -39,17 +39,27 @@ REMEDIATOR_PUBLISH = ROOT / "skills" / "l9-pr-remediation" / "references" / "con
 # Ruling A+C condition 3, restored when the founder retired MB-12 (2026-12-20): the
 # bounded selection runs here on push and on a pull request into another base, where
 # Core does not run. Core owns the tests of a default-branch PR and its merge group.
+# TEST-NIGHTLY (founder, 2026-12-21: "Nightly only"): push runs no tests either.
 BOUNDED_IF = (
-    "github.event_name != 'merge_group' && (github.event_name == 'push' || "
-    "(github.event_name == 'pull_request' && github.base_ref != "
-    "github.event.repository.default_branch))"
+    "github.event_name != 'merge_group' && github.event_name == 'pull_request' && "
+    "github.base_ref != github.event.repository.default_branch"
 )
 INSTALL_IF = (
+    "github.event_name != 'merge_group' && (github.event_name == 'schedule' || "
+    "github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' "
+    "&& github.base_ref != github.event.repository.default_branch))"
+)
+FULL_IF = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
+PR_IF = (
+    "github.event_name == 'pull_request' || github.event_name == 'merge_group' || "
+    "github.event_name == 'push'"
+)
+# L6 (2026-12-21): the lint steps Core's `make validate` / `make check` repeat run
+# only where Core does not.
+CORE_ABSENT_IF = (
     "github.event_name != 'merge_group' && (github.event_name != 'pull_request' "
     "|| github.base_ref != github.event.repository.default_branch)"
 )
-FULL_IF = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
-PR_IF = "github.event_name == 'pull_request' || github.event_name == 'merge_group'"
 
 
 def _test_suite_steps() -> dict[str, dict]:
@@ -86,7 +96,7 @@ def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     assert full["run"].strip() == (
         ".venv/bin/python ops/scripts/run_python_test_suites.py --profile ci"
     )
-    topology = steps["Test topology contract (pull_request and merge_group)"]
+    topology = steps["Test topology contract (pull_request, merge_group and push)"]
     assert topology["if"] == PR_IF
     assert topology["run"].strip() == "python3 ops/scripts/validate_python_contract.py"
     assert steps["Install test tools"]["if"] == INSTALL_IF
@@ -441,14 +451,58 @@ def test_a_default_branch_pull_request_leaves_its_tests_to_core() -> None:
     """
     assert not _bounded_step_runs("pull_request", "main")
     assert _bounded_step_runs("pull_request", "agent/lm-7/cg-codex-gemini")
-    assert _bounded_step_runs("push", "")
+    assert not _bounded_step_runs("push", "")
     assert not _bounded_step_runs("merge_group", "main")
     steps = _test_suite_steps()
     install = steps["Install test tools"]
     assert not _evaluate(str(install["if"]), _context("pull_request", "main"))
     assert _evaluate(str(install["if"]), _context("pull_request", "lane/stacked-parent"))
     assert not _evaluate(str(install["if"]), _context("merge_group", "main"))
-    for event in ("schedule", "workflow_dispatch", "push"):
+    assert not _evaluate(str(install["if"]), _context("push"))
+    for event in ("schedule", "workflow_dispatch"):
         assert _evaluate(str(install["if"]), _context(event)), event
-    topology = steps["Test topology contract (pull_request and merge_group)"]
+    topology = steps["Test topology contract (pull_request, merge_group and push)"]
     assert _evaluate(str(topology["if"]), _context("pull_request", "main"))
+
+
+def _lint_steps() -> dict[str, dict]:
+    import yaml
+
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    job = workflow["jobs"]["lint"]
+    assert job["name"] == "Lint and Type Check"
+    assert "if" not in job, "a required job never skips at job level (#136)"
+    return {step.get("name", ""): step for step in job["steps"]}
+
+
+def test_lint_steps_core_repeats_run_only_where_core_does_not() -> None:
+    """L6 (CI-SELECTIVE-REUSE-01, 2026-12-21): Core's required check runs
+    `make check` (ruff check, ruff format --check) and `make validate`
+    (uv lock --check) on a default-branch pull request and merge_group. Those
+    steps run here on push, schedule, dispatch and a pull request into another
+    base; the unique guards run on every event."""
+    steps = _lint_steps()
+    for name in ("ruff check", "ruff format --check", "uv lock --check (lockfile drift guard)"):
+        guard = str(steps[name]["if"])
+        assert guard == CORE_ABSENT_IF, name
+        assert not _evaluate(guard, _context("pull_request", "main")), name
+        assert not _evaluate(guard, _context("merge_group", "main")), name
+        assert _evaluate(guard, _context("pull_request", "lane/stacked-parent")), name
+        for event in ("push", "schedule", "workflow_dispatch"):
+            assert _evaluate(guard, _context(event)), (name, event)
+    for unique in (
+        "Controller manifest guard",
+        "Conflict-marker scan (repo-wide fast-detection tripwire)",
+    ):
+        assert "if" not in steps[unique], f"{unique}: a check of its own runs on every event"
+
+
+def test_the_lint_steps_core_owns_are_the_commands_core_runs() -> None:
+    """Equivalence, not a name match: the gated steps run the commands of
+    Repo.mk repo-check / repo-validate in the same locked environment."""
+    quality = (ROOT / "ops" / "make" / "quality.mk").read_text(encoding="utf-8")
+    repo_mk = (ROOT / "Repo.mk").read_text(encoding="utf-8")
+    assert "repo-check: lint-ruff-full" in repo_mk
+    assert "repo-validate: uv-lock-check" in repo_mk
+    assert "lint-ruff-full: venv\n\t$(RUFF) check .\n\t$(RUFF) format --check .\n" in quality
+    assert "uv lock --check" in quality
