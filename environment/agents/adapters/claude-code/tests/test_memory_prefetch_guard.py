@@ -525,6 +525,38 @@ class HealthOnlySessionStartTests(unittest.TestCase):
         self.assertNotIn("[partial:", context)
         self.assertNotIn("[coverage unknown:", context)
 
+    # -- State–Memory Integration M4 (CC-22 Q5a): legacy continuation is history --
+
+    _SECTIONS = [
+        ("decision", "Founder decision: memory complements State."),
+        ("episodic", "PICKUP: PR #1 published; next=merge it"),
+        ("meta", "session s1 session_end:other: next: Resume from the continuation"),
+    ]
+
+    def test_with_state_on_legacy_continuation_is_labelled_historical(self) -> None:
+        _calls, payload, _receipt = self._run_main(
+            healthy=True,
+            namespaces=["repo-ns"],
+            sections=self._SECTIONS,
+            env={"L9_CTO_STATE_BACKEND": "1"},
+        )
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("[episodic — historical; State holds current work", context)
+        self.assertIn("[meta — historical; State holds current work", context)
+        self.assertIn("[decision]\nFounder decision", context)  # knowledge is unlabelled
+        self.assertIn("PICKUP: PR #1 published", context)  # kept as evidence, not dropped
+
+    def test_with_state_off_the_resume_is_unchanged(self) -> None:
+        _calls, payload, _receipt = self._run_main(
+            healthy=True,
+            namespaces=["repo-ns"],
+            sections=self._SECTIONS,
+            env={"L9_CTO_STATE_BACKEND": "0"},
+        )
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("[episodic]\nPICKUP", context)
+        self.assertNotIn("historical; State holds", context)
+
 
 if __name__ == "__main__":
     unittest.main()

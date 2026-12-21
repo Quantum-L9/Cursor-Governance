@@ -38,10 +38,16 @@ STATUS_CLOSE_DISABLED = "skipped_disabled"
 #: (``CLOSE_GRAPHITI_DISABLED``), not as a CLOSE_GAP. Receipts written before this
 #: status existed carry ``skipped_disabled`` for both causes and still read as that.
 STATUS_GRAPHITI_DISABLED = "skipped_graphiti_disabled"
+#: In a qualified State scope the session's close is State's record, not Memory's
+#: (State–Memory Integration M4; CTO ANSWER CC-22): no continuation capsule is
+#: admitted and ``memory.close`` is not called. The receipt names the State session
+#: record (``state_session_ref``). Nothing is owed to Memory, so it is no CLOSE_GAP.
+STATUS_STATE_OWNED = "state_owned"
 
 RECEIPT_STATUSES = frozenset(
     {
         STATUS_CLOSED_CANONICALLY,
+        STATUS_STATE_OWNED,
         STATUS_CLOSE_INCOMPLETE,
         STATUS_CLOSE_CONFLICTED,
         "closed",
@@ -106,6 +112,13 @@ REFUSAL_REASON_FIELDS: dict[str, int] = {
     "last_error_reason": 500,
     "continuation_error": 500,
 }
+
+#: The State session record a ``state_owned`` close names: a StateRef locator,
+#: at most 300 characters by construction (``ops/memory/state_ref.py``). Its own
+#: cap, because the 200-character obligation cap would cut its digest. A longer
+#: value is refused, never shortened.
+STATE_REF_FIELD = "state_session_ref"
+STATE_REF_MAX = 300
 
 
 def _usable_session_id(candidate: str | None) -> str:
@@ -461,6 +474,15 @@ def receipt_is_graphiti_disabled(receipt: dict[str, Any] | None) -> bool:
     return str(receipt.get("status") or "") == STATUS_GRAPHITI_DISABLED
 
 
+def receipt_is_state_owned(receipt: dict[str, Any] | None) -> bool:
+    """True when State recorded the close (qualified State scope) and named its record."""
+    return bool(
+        receipt
+        and str(receipt.get("status") or "") == STATUS_STATE_OWNED
+        and str(receipt.get(STATE_REF_FIELD) or "").strip()
+    )
+
+
 def receipt_is_close_gap(receipt: dict[str, Any] | None) -> bool:
     if receipt is None:
         return True
@@ -468,6 +490,7 @@ def receipt_is_close_gap(receipt: dict[str, Any] | None) -> bool:
         receipt_is_successful_close(receipt)
         or receipt_is_close_disabled(receipt)
         or receipt_is_graphiti_disabled(receipt)
+        or receipt_is_state_owned(receipt)
     ):
         return False
     if int(receipt.get("write_count") or 0) <= 0:
@@ -555,6 +578,11 @@ def write_receipt(project_dir: Path, session_id: str, payload: dict[str, Any]) -
     for key, cap in REFUSAL_REASON_FIELDS.items():
         value = payload.get(key)
         safe[key] = None if value is None else str(value)[:cap]
+    state_ref = payload.get(STATE_REF_FIELD)
+    if state_ref is not None:
+        if len(str(state_ref)) > STATE_REF_MAX:
+            raise ValueError(f"{STATE_REF_FIELD} exceeds {STATE_REF_MAX} characters")
+        safe[STATE_REF_FIELD] = str(state_ref)
     _write_json(path_r, safe)
 
 
