@@ -169,6 +169,24 @@ def _lane_biome(
     return fnd.parse_sarif(data, "biome", ctx.scan_dir, files)
 
 
+def _lane_l9_debt_lsp(
+    ctx: Context, lane: manifest.Lane, binary: Path, files: list[str]
+) -> list[fnd.Finding]:
+    # The headless client of the real L9 CI Debt language server: same engine,
+    # pack and diagnostics as the editor. Its own per-file wait stays inside
+    # this lane's subprocess budget so a slow analysis reports `timeout`
+    # (incomplete) rather than being killed silently.
+    wait = max(1, ctx.timeout - 2)
+    proc = _run(
+        [str(binary), "--root", str(ctx.scan_dir), "--timeout", str(wait), *files],
+        ctx.scan_dir,
+        ctx,
+    )
+    found, notices = fnd.parse_l9_debt_lsp(proc.stdout, ctx.scan_dir, files)
+    ctx.notices.extend(f"{lane.name}: {notice}" for notice in notices)
+    return found
+
+
 LANES: dict[str, LaneFn] = {
     "ruff": _lane_ruff,
     "shellcheck": _lane_shellcheck,
@@ -176,6 +194,7 @@ LANES: dict[str, LaneFn] = {
     "zizmor": _lane_zizmor,
     "yamllint": _lane_yamllint,
     "biome": _lane_biome,
+    "l9-debt-lsp": _lane_l9_debt_lsp,
 }
 
 
@@ -258,6 +277,21 @@ def run_lane(ctx: Context, lane: manifest.Lane, sem: WeightedSemaphore) -> dict[
         record.update(
             status="skip",
             notice=f"{lane.name}: not applicable — no {listed} at the repository root",
+        )
+        return record
+    # A lane that only applies on some hosts (the LSP lane: only where the
+    # native language-server plugin cannot run) declares the environment that
+    # marks those hosts; elsewhere it is not applicable and stays silent.
+    wanted = lane.extra.get("requires_env") or {}
+    unmet = [
+        name
+        for name, value in wanted.items()
+        if (os.environ.get(str(name)) or "").strip().lower() != str(value).lower()
+    ]
+    if unmet:
+        record.update(
+            status="skip",
+            notice=f"{lane.name}: not applicable on this host ({', '.join(unmet)})",
         )
         return record
     ctx = replace(ctx, notices=[])  # per lane: lanes run concurrently

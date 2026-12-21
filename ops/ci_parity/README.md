@@ -45,7 +45,7 @@ wave (`ops/scripts/run_pr_security.sh`) resolves its pinned Semgrep through
 
 | Moment | Trigger | What | Blocks |
 |---|---|---|---|
-| Edit | PostToolUse Edit/Write/MultiEdit/NotebookEdit (`ci_parity_posttool.py`) | fast lanes: ruff, shellcheck, actionlint, zizmor, yamllint, biome, on the edited file in the workspace | no — findings on the edited lines go back to the agent |
+| Edit | PostToolUse Edit/Write/MultiEdit/NotebookEdit (`ci_parity_posttool.py`) | fast lanes: ruff, shellcheck, actionlint, zizmor, yamllint, biome, on the edited file in the workspace; on hosted sessions only, `l9-debt-lsp` (below) | no — findings on the edited lines go back to the agent |
 | After push | PostToolUse Bash on `git push` | SonarCloud PR read (`sonar_status.py --auto`) | no |
 | Publish | `make pr` | no CI-parity job (security wave only, see above) | — |
 | CI / nightly | GitHub | Biome, security scan (Analyze (central Core)); Semgrep, CodeQL (nightly sink) | CI |
@@ -57,6 +57,29 @@ edited file, because Core's `biome ci` fails on any finding in a changed file
 (a whole-file format diagnostic anchors wherever Biome puts it); like Core it
 runs only when the repository root has `biome.json` or `biome.jsonc`. `block`
 only labels a finding; nothing at edit time blocks.
+
+## The `l9-debt-lsp` lane (hosted LSP prevention)
+
+Hosted Claude Code does not start plugin language servers, so the L9 CI Debt
+language server reaches a hosted agent through this lane
+(LSP-PREVENTION-ACTIVATION L5). The lane runs `l9-debt-lsp-check`, the
+LSP-owned headless client: it starts the real `l9_debt_lsp.server` in the tool's
+own environment (its locked SDK evaluator, the pinned Semgrep on PATH, the
+installed trusted pack) and relays the server's own diagnostics. This package
+does not evaluate anything; it maps the relayed diagnostics to the finding
+shape (`findings.parse_l9_debt_lsp`).
+
+- **Exclusive with native delivery.** `requires_env: {CLAUDE_CODE_REMOTE: "true"}`
+  keeps it off local terminals (native plugin) and Cursor (its extension), so
+  the same document is never evaluated twice.
+- **Never silent when incomplete.** A timeout, an unsupported file, an
+  unavailable server, or the server's own `l9.analysis.incomplete` (for
+  example "only the packaged SDK profile was evaluated" when no pack is
+  active) prints as a `note`, never as a clean result.
+- **Overlap with ruff is intentional.** `E722` (ruff) and
+  `L9-PYTHON-BROAD-EXCEPT` can flag the same line. They are distinct checks:
+  ruff mirrors the CI lint, and the L9 rule carries the canonical rule and pack
+  identity that prevention learning attributes outcomes to.
 
 ## Expect-fail fixtures (canaries and parity witnesses)
 

@@ -1,0 +1,208 @@
+"""The `l9-debt-lsp` edit-time lane: hosted transport for the real LSP diagnosis.
+
+The lane runs `l9-debt-lsp-check` (the headless client of the real L9 CI Debt
+language server) and maps its JSON to the edit-time finding shape. Cursor-
+Governance is transport only: these tests pin the mapping, the explicit
+incompleteness, and the host predicate that keeps the lane off surfaces where
+the native language-server plugin owns the same work.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PKG = REPO_ROOT / "ops" / "ci_parity"
+if str(PKG) not in sys.path:
+    sys.path.insert(0, str(PKG))
+
+import findings as fnd  # noqa: E402
+import manifest  # noqa: E402
+import run  # noqa: E402
+
+
+def _diagnostic(code: str, start: int, end: int, severity: int = 3) -> dict:
+    return {
+        "code": code,
+        "message": f"{code} message",
+        "severity": severity,
+        "range": {"start": {"line": start, "character": 0}, "end": {"line": end, "character": 0}},
+        "data": {"canonical_rule_id": code, "rule_pack_version": "unconfigured"},
+    }
+
+
+def _result(entries: list[dict]) -> str:
+    return json.dumps({"schema": "l9.lsp-check-result/v1", "files": entries})
+
+
+def test_parser_maps_a_published_diagnostic_and_keeps_its_span(tmp_path: Path) -> None:
+    text = _result(
+        [
+            {
+                "path": str(tmp_path / "app.py"),
+                "status": "published",
+                "diagnostics": [_diagnostic("L9-PYTHON-BROAD-EXCEPT", 1, 4)],
+            }
+        ]
+    )
+    found, notices = fnd.parse_l9_debt_lsp(text, tmp_path, ["app.py"])
+    assert notices == []
+    (finding,) = found
+    assert (finding.tool, finding.rule, finding.path, finding.line) == (
+        "l9-debt-lsp",
+        "L9-PYTHON-BROAD-EXCEPT",
+        "app.py",
+        2,
+    )
+    assert finding.severity == "note"
+    # Lines 3..5 of the flagged span are related, so an edit inside it shows it.
+    assert [line for _, line in finding.related] == [3, 4, 5]
+    assert fnd.new_findings(found, {"app.py": [(4, 4)]}) == found
+
+
+def test_parser_maps_lsp_severities() -> None:
+    entries = [
+        {
+            "path": "a.py",
+            "status": "published",
+            "diagnostics": [_diagnostic("E", 0, 0, 1), _diagnostic("W", 0, 0, 2)],
+        }
+    ]
+    found, _ = fnd.parse_l9_debt_lsp(_result(entries), Path("/nowhere"))
+    assert [f.severity for f in found] == ["error", "warning"]
+
+
+def test_incompleteness_is_a_notice_never_silence(tmp_path: Path) -> None:
+    text = _result(
+        [
+            {
+                "path": str(tmp_path / "a.py"),
+                "status": "published",
+                "diagnostics": [_diagnostic(fnd.L9_LSP_INCOMPLETE, 0, 0, 2)],
+            },
+            {"path": str(tmp_path / "b.py"), "status": "timeout", "reason": "not clean"},
+            {"path": str(tmp_path / "c.md"), "status": "unsupported", "reason": "no evaluator"},
+        ]
+    )
+    found, notices = fnd.parse_l9_debt_lsp(text, tmp_path, ["a.py", "b.py", "c.md"])
+    assert found == []
+    assert notices == [
+        f"a.py: {fnd.L9_LSP_INCOMPLETE} message",
+        "b.py: timeout: not clean",
+        "c.md: unsupported: no evaluator",
+    ]
+
+
+def test_repository_manifest_declares_the_lane_for_hosted_sessions_only() -> None:
+    loaded = manifest.load()
+    lane = loaded.lanes["l9-debt-lsp"]
+    assert lane.tool == "l9-debt-lsp"
+    assert lane.extra.get("requires_env") == {"CLAUDE_CODE_REMOTE": "true"}
+    assert lane.block == ()  # advisory: independent CI stays authoritative
+    # Only languages the LSP's SDK evaluator is witnessed on.
+    assert lane.matches("pkg/app.py") and lane.matches("pkg/stub.pyi")
+    assert not lane.matches("README.md") and not lane.matches("ci.yml")
+    tool = loaded.tools["l9-debt-lsp"]
+    assert tool.method == "uv_tool"
+    assert tool.package == "git+https://github.com/Quantum-L9/l9-ci-debt-lsp"
+    assert tool.binary == "l9-debt-lsp-check"
+
+
+# --- end to end with a stand-in client ----------------------------------------
+
+FAKE_CHECK = """#!/usr/bin/env python3
+import json, sys
+args = sys.argv[1:]
+files = [a for i, a in enumerate(args) if not a.startswith("--")
+         and (i == 0 or args[i - 1] not in ("--root", "--timeout"))]
+out = []
+for path in files:
+    text = open(path).read()
+    diags = []
+    for n, line in enumerate(text.splitlines()):
+        if "except:" in line:
+            diags.append({"code": "L9-PYTHON-BROAD-EXCEPT", "message": "broad", "severity": 3,
+                          "range": {"start": {"line": n, "character": 0},
+                                    "end": {"line": n, "character": 9}}})
+    out.append({"path": path, "status": "published", "diagnostics": diags})
+print(json.dumps({"schema": "l9.lsp-check-result/v1", "files": out}))
+"""
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+            *args,
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> dict:
+    fake = tmp_path / "fake-check"
+    fake.write_text(FAKE_CHECK)
+    fake.chmod(0o755)
+    (tmp_path / "inst").mkdir()
+    (tmp_path / "inst" / "state.json").write_text(
+        json.dumps({"l9-debt-lsp": {"version": "v0", "path": str(fake)}})
+    )
+    yml = tmp_path / "tools.yaml"
+    yml.write_text(
+        "schema: l9.ci-parity.tools.v1\n"
+        f"install_root: {tmp_path / 'inst'}\n"
+        f"bin_dir: {tmp_path / 'bin'}\n"
+        f"cache_root: {tmp_path / 'cache'}\n"
+        "tools:\n  l9-debt-lsp:\n    version: v0\n    method: uv_tool\n"
+        "    package: git+https://example.invalid/lsp\n"
+        "    binary: l9-debt-lsp-check\n    version_cmd: [--version]\n    expect: v0\n"
+        "lanes:\n  l9-debt-lsp:\n    tool: l9-debt-lsp\n    tier: fast\n"
+        "    globs: ['*.py']\n    block: []\n    weight: 1\n"
+        "    requires_env: {CLAUDE_CODE_REMOTE: 'true'}\n"
+    )
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "app.py").write_text("def f():\n    return 1\n")
+    _git(repo, "add", "app.py")
+    _git(repo, "commit", "-q", "-m", "base")
+    return {"loaded": manifest.load(yml), "repo": repo}
+
+
+EDITED = "def f():\n    try:\n        g()\n    except:\n        pass\n"
+
+
+def test_hosted_edit_surfaces_the_lsp_finding(
+    world: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    repo = world["repo"]
+    (repo / "app.py").write_text(EDITED)
+    assert run.mode_file(world["loaded"], [str(repo / "app.py")]) == 0
+    out = capsys.readouterr().out
+    assert "app.py:4: [note] L9-PYTHON-BROAD-EXCEPT" in out
+
+
+def test_off_hosted_the_lane_is_silent_so_native_lsp_is_not_duplicated(
+    world: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+    repo = world["repo"]
+    (repo / "app.py").write_text(EDITED)
+    assert run.mode_file(world["loaded"], [str(repo / "app.py")]) == 0
+    assert capsys.readouterr().out == ""
