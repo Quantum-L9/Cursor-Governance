@@ -226,6 +226,8 @@ either omission.
 
 Before writing, re-verify every retained finding against the exact head and drop what does not
 reproduce. After CHECK PASS, post this lane's finding threads with `run_audit.py post-lane`.
+The parent also runs `post-lane` for this lane as soon as it hands back, so a lane that stops
+before posting still gets its threads; whichever posts second gets `ALREADY_OPEN`.
 Reply to the parent in at most 15 lines: readiness per PR, blocking findings, unknowns, and
 whether posting completed.
 

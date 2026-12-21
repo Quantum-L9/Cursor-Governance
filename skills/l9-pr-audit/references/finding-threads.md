@@ -29,6 +29,12 @@ assembled `audit.json` and post any finding that still lacks an open thread, wri
 `runs/threads/plan.json` and `runs/threads/posted.json`. Both documents follow
 `schemas/finding-threads.schema.json`.
 
+`run_audit.py status --run-dir RUN` reads these receipts and names the next step the run
+owes. It exits 0 only when `runs/threads/posted.json` is complete for an assembled
+`audit.json`; a lane whose receipt is missing or holds `NOT_POSTED` / `ERROR` is owed
+`post-lane` again. A plan is not a post: only `--no-post` (or `L9_PR_AUDIT_NO_POST=1`) makes
+`status` accept a plan in place of a receipt.
+
 ## P rating
 
 | P | Finding |

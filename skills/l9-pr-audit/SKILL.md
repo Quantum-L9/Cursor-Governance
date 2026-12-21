@@ -126,7 +126,13 @@ python $S/run_audit.py finalize --run-dir RUN [--deliver PATH.zip] [--no-post]
 #      findings only the audit caught, and any probe / objective / verification gaps;
 #      then posts any finding that still lacks an open thread (runs/threads/posted.json).
 #      --deliver copies the ZIP out (operator invocations); --no-post only plans the threads.
+python $S/run_audit.py status --run-dir RUN [--json]
+#   -> the next step the run still owes (prepare, lanes, post-lane, judgment, close) and its
+#      command; exit 0 only on DONE, when every finding has an open thread on its PR
 ```
+
+An invocation of this skill ends only at `status: DONE`, or at a `close` that exits 3 with
+each unposted finding named ("Run to completion" below). Do not end the turn in between.
 
 The audit does not repeat CI. A PR's own test selection on its own head is CI's work, and so is
 a merged tree equal to a head CI built (`--head-tests ci`, the default; the required checks in
@@ -392,6 +398,26 @@ When Claude Code Fable or another authorized remediation executor will remediate
 The remediation contract has one primary mission and two mandatory convergence addenda. **Primary:** resolve every freshness-valid mutation-eligible audit finding at its root cause. **Additionally:** resolve current codebase-owned CI failures on the affected PRs and disposition/resolve every current unresolved code-review thread regardless of author. Re-query both after publication because new CI failures or review threads may appear on the repaired head. The contract sets `MERGE=False`: converge the PRs to audit-closed, CI-resolved, review-resolved, merge-ready state and stop before merge.
 
 The handoff must also require exact-head freshness, dependency order, strict write allowlists, preservation obligations, provenance-bound validation, and SSOT publication. After required validation passes, publication to the existing affected PR branch must use the canonical SSOT Makefile `make pr` path; if that SSOT path cannot be proven, publication is blocked. Never substitute target-repository Makefiles, raw `gh pr`, replacement PRs, merge, deployment, or scope expansion.
+
+## Run to completion
+
+Posting the findings on the audited PRs is this skill's deliverable. An audit whose lanes
+finished but whose threads were never posted delivered nothing.
+
+1. **The parent posts per lane, as each lane returns.** When a lane's notification arrives,
+   run `run_audit.py post-lane --run-dir RUN --lane <lane>` at once, unless
+   `runs/threads/<lane>.posted.json` already holds a complete receipt. Do not wait for the
+   other lanes, and do not rely on the lane having posted itself: a second post is
+   `ALREADY_OPEN`, a no-op.
+2. **Then judgment, then close.** Once every lane has returned and posted, write
+   `judgment.json` and run `run_audit.py close`. Close posts the parent findings and any
+   finding still without an open thread.
+3. **`status` decides the end, not the agent.** Before replying, run
+   `run_audit.py status --run-dir RUN`. The invocation is finished only when it prints
+   `DONE`, or when `close` exits 3 and the reply names every finding left unposted and why
+   (head moved, REST error). Context pressure, a slow lane or a long run is not a stopping
+   point. If the turn must end anyway, the reply is the `status` output and the command
+   that resumes the run; it never reports the audit as finished.
 
 ## Completion
 
