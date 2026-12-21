@@ -56,6 +56,34 @@ record_kinds:
     object_id: inbox
     scope_ref: "l9.cto.inbox/<session>"
     schema_ref: governance/cto-mode/state/schemas/inbox-aggregate.schema.json
+  session:
+    meaning: >-
+      one agent session, any session and not only a CTO: actor and surface, repositories,
+      objective, owned PRs, holds and blockers, and every push it provably made (make pr or a
+      git push to its branch; bounded, newest last), so a successor takes the session over
+      by reading State instead of its transcript. Kept by the Claude Code hooks only
+      (ops/autonomy/session_state.py via hooks/session_state_hook.py): SessionStart creates or
+      adopts it, Stop and SessionEnd refresh it, PostToolUse on Bash appends a push after the
+      fact. Nothing on the publication path (make pr, open_pr_after_gate.sh, run_pr_gate.sh,
+      ops/make/*.mk) reads or writes it, so publication never depends on State. Never copied
+      into memory; memory complements State, it is not its backup.
+    object_id: session
+    scope_ref: "l9.session/<session id>"
+    schema_ref: governance/cto-mode/state/schemas/session-aggregate.schema.json
+    switch:
+      env: L9_SESSION_STATE
+      default: "off"
+      on_values: ["1", "on", "true", "yes"]
+      off_behaviour: the hooks do exactly what they did before; State is never contacted
+      on_behaviour: >-
+        best effort and never in the way: State unreachable, the client missing, a refusal or
+        any error is one line and exit 0 within a 5 s budget per hook run. No fallback to
+        memory or a local file. Not a consequential-mutation authority: the
+        state_backend_enabled rules below govern the CTO kinds, not this one.
+    activation: >-
+      waits on State admitting session-aggregate.schema.json for this consumer (the same
+      CONSUMER-CONTINUITY row as the CTO schemas). Until it is admitted a create is refused
+      and the hook says so in its one line.
   ledger:
     meaning: >-
       the campaign's master ledger (l9.cto-campaign-ledger/v1, unchanged) and each item's
@@ -86,7 +114,9 @@ record_kinds:
     scope_ref: "l9.cto.repo/<owner>/<name>"
     schema_ref: governance/cto-mode/state/schemas/reservations-aggregate.schema.json
 mutation:
-  create: state.create once per aggregate (campaign, ledger, each lane, each session inbox)
+  create: >-
+    state.create once per aggregate (campaign, ledger, each lane, each session inbox, each
+    session)
   change: >-
     state.transition with expected_revision and expected_state_digest from the last read,
     full replacement of the payload, a transition_label naming the ledger command, and an
