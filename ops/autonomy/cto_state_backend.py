@@ -269,6 +269,11 @@ class GateStatePort:
         self._client = StateClient(gate)
         self._models = models
         self._tenant = tenant
+        # The principal State records and authorizes for this caller: the SDK turns a
+        # string tenant into tenant.actor == tenant, which Gate binds to the verified key
+        # (R8). State admits an inbox read or ack only as this principal
+        # (consumer_ref == caller principal_ref), so readers default to it.
+        self.principal = tenant
 
     def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
         method, model = _CLIENT_ACTIONS[action]
@@ -307,6 +312,12 @@ def _outcome(payload: Mapping[str, Any]) -> Outcome:
 
 class CtoStateStore:
     """Cursor-Governance's CTO record kinds over a :class:`StatePort`."""
+
+    @property
+    def principal(self) -> str | None:
+        """The caller principal State authorizes this port as, when the port declares one."""
+        value = getattr(self.port, "principal", None)
+        return str(value) if value else None
 
     def __init__(self, port: StatePort) -> None:
         self.port = port

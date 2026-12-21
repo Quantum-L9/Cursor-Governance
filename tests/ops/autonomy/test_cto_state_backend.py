@@ -343,6 +343,8 @@ class PublishedContractState:
 
     def _events(self, r):
         scope, consumer = r["scope_ref"], r["consumer_ref"]
+        if consumer != self.principal:  # base_policy_rule: consumer_ref must equal the principal
+            return self._problem("SCOPE_FORBIDDEN", r)
         journal = self.journal.get(scope, [])
         if r.get("cursor"):
             after = int(r["cursor"].rpartition(":")[2])
@@ -365,6 +367,8 @@ class PublishedContractState:
 
     def _ack(self, r):
         scope, consumer = r["scope_ref"], r["consumer_ref"]
+        if consumer != self.principal:  # base_policy_rule: consumer_ref must equal the principal
+            return self._problem("SCOPE_FORBIDDEN", r)
         prefix = f"cur:{scope}:{consumer}:"
         if not r["cursor"].startswith(prefix):
             return self._problem("CURSOR_CONSUMER_MISMATCH", r)
@@ -461,6 +465,7 @@ def test_the_double_implements_the_published_guards_it_claims() -> None:
         "{outcome: committed, revision: 0}",
         "{problem: ACK_REGRESSION",
         "brand_new_consumer",
+        "consumer_ref must equal\n    the principal (else SCOPE_FORBIDDEN)",
     ):
         assert guard in SEMANTICS, guard
 
@@ -560,7 +565,7 @@ def _message(mid: str) -> dict[str, Any]:
 def test_inbox_read_gets_each_event_then_acks_and_resumes_from_the_checkpoint(
     store: backend.CtoStateStore, state: PublishedContractState
 ) -> None:
-    consumer = "consumer:session_a"
+    consumer = store.principal
     store.deliver("session_a", _message("M-1"))
     store.deliver("session_a", _message("M-2"))
     messages, cursor, coverage = store.read_inbox("session_a", consumer)
@@ -583,7 +588,7 @@ def test_inbox_read_gets_each_event_then_acks_and_resumes_from_the_checkpoint(
 
 
 def test_an_ack_behind_the_checkpoint_is_refused(store: backend.CtoStateStore) -> None:
-    consumer = "consumer:session_a"
+    consumer = store.principal
     store.deliver("session_a", _message("M-1"))
     _, first, _ = store.read_inbox("session_a", consumer)
     store.ack("session_a", consumer, first)
@@ -948,7 +953,7 @@ def test_a_recorded_send_reaches_the_receivers_state_inbox_once(
     inbox = state.objects[(backend.inbox_scope("session_child"), "inbox")][-1]["payload"]
     assert [m["id"] for m in inbox["messages"]] == ["M-DIR-1"]
     assert inbox["messages"][0]["campaign"] == "c1"
-    fresh, cursor, _ = backend.CtoStateStore(state).read_inbox("session_child", "session_child")
+    fresh, cursor, _ = backend.CtoStateStore(state).read_inbox("session_child", state.principal)
     assert [m["id"] for m in fresh] == ["M-DIR-1"] and cursor
 
 
@@ -994,7 +999,7 @@ def test_an_inbox_survives_its_reader_and_resumes_from_the_checkpoint(
 
     code, first = _inbox(capsys, reader, "read", "--session", "session_child")
     assert code == 0 and [m["id"] for m in first["messages"]] == ["M-DIR-1", "M-DIR-2"]
-    assert first["consumer"] == "session_child" and first["next_cursor"]
+    assert first["consumer"] == state.principal and first["next_cursor"]
     # Nothing was acknowledged: a reader that stops here loses nothing.
     code, again = _inbox(capsys, reader, "read", "--session", "session_child")
     assert [m["id"] for m in again["messages"]] == ["M-DIR-1", "M-DIR-2"]
@@ -1011,18 +1016,17 @@ def test_an_inbox_survives_its_reader_and_resumes_from_the_checkpoint(
     code, resumed = _inbox(capsys, successor, "read", "--session", "session_child")
     assert [m["id"] for m in resumed["messages"]] == ["M-DIR-3"]
 
-    # Another consumer principal has its own checkpoint and starts from the beginning.
-    code, other = _inbox(
-        capsys, successor, "read", "--session", "session_child", "--consumer", "session_audit"
-    )
-    assert [m["id"] for m in other["messages"]] == ["M-DIR-1", "M-DIR-2", "M-DIR-3"]
-    assert other["consumer"] == "session_audit"
-
-    # A checkpoint never moves backwards, and one consumer cannot ack with another's cursor.
+    # Another consumer principal is refused under State's base policy (consumer_ref must equal
+    # the caller principal); a delegated reader needs a configured ScopeAuthorizationPort.
     capsys.readouterr()
+    read_other = ("inbox", "read", "--session", "session_child", "--consumer", "session_audit")
+    assert _fx._cli(successor, *read_other) == 1
+    assert "SCOPE_FORBIDDEN" in capsys.readouterr().err
+
+    # A checkpoint never moves backwards, and no other consumer can ack this one's cursor.
     args = ("inbox", "ack", "--session", "session_child", "--cursor")
     assert _fx._cli(successor, *args, cursor, "--consumer", "session_audit") == 1
-    assert "CURSOR_CONSUMER_MISMATCH" in capsys.readouterr().err
+    assert "SCOPE_FORBIDDEN" in capsys.readouterr().err
     code, last = _inbox(
         capsys, successor, "ack", "--session", "session_child", "--cursor", resumed["next_cursor"]
     )
@@ -1145,3 +1149,32 @@ def test_gate_state_port_builds_its_client_from_the_surface_overrides(
 
     assert received == expected
     assert received["signing_key_id"] == "claude-code-state-v1"
+
+
+def test_inbox_read_and_ack_default_to_the_callers_authenticated_principal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # STATE-ACTIVATION-01, found against live State: State admits state.events and state.ack
+    # only when consumer_ref equals the caller's principal_ref (Gate-validated tenant.actor).
+    # The CLI used the session id as the reader, so every default read was SCOPE_FORBIDDEN.
+    import cto_campaign
+
+    state = PublishedContractState(principal="quantum-l9")
+
+    class PrincipalPort:
+        principal = "quantum-l9"
+
+        def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
+            return state.call(action, request)
+
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", lambda tenant: PrincipalPort())
+    backend.CtoStateStore(state).deliver("session_child", _message("M-P1"))
+
+    page = cto_campaign.read_inbox("session_child")
+    assert page["consumer"] == "quantum-l9"
+    assert [m["id"] for m in page["messages"]] == ["M-P1"]
+    acked = cto_campaign.ack_inbox("session_child", page["next_cursor"])
+    assert acked["consumer"] == "quantum-l9"
+    readers = {r["consumer_ref"] for a, r in state.calls if a in {"state.events", "state.ack"}}
+    assert readers == {"quantum-l9"}
