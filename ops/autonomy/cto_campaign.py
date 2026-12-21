@@ -3061,8 +3061,8 @@ def tick(
     sweep: list[str] = []
     action_token = ""
     stood_now: dict[str, str] = {}
-    ledger_present = ledger_path(workspace).is_file() or ledger_ref_path(workspace).is_file()
-    if tree is not None or ledger_present:
+    has_ledger = ledger_present(workspace) or ledger_ref_path(workspace).is_file()
+    if tree is not None or has_ledger:
         sweep = sweep_lines(
             workspace,
             tree=tree if tree is not None else {"data": []},
@@ -4676,6 +4676,11 @@ def _validate_ledger(document: Any) -> dict[str, Any]:
 
 
 def load_ledger(workspace: Path) -> dict[str, Any]:
+    if ledger_authority(workspace) == "state":
+        _store, found, _name = _read_state_ledger(workspace)
+        if found is None:
+            raise LedgerError("LEDGER_MISSING")
+        return _state_ledger_parts(found)[0]
     path = ledger_path(workspace)
     try:
         document = _read_json(path)
@@ -4755,6 +4760,234 @@ def _write_ledger_ref(workspace: Path, document: dict[str, Any], head: str) -> N
             "item_count": len(document.get("items") or []),
         },
     )
+
+
+# --- C1 (CAMPAIGN-STATE-CONVERGENCE): the ledger's authority can be State ------------------
+#
+# A migrated ledger (``ledger migrate``) is its own State record, object ``ledger`` in scope
+# ``l9.cto.campaign/<campaign>`` (``cto_state_backend.write_ledger``). The local git ledger's
+# last commit is ``AUTHORITY.json`` naming State, and from then on it is read-only history:
+# every mutator writes State only, never both. With the switch on, a campaign that has no
+# local ledger starts in State, so a State outage can never create a competing git ledger.
+
+LEDGER_AUTHORITY_NAME = "AUTHORITY.json"
+LEDGER_AUTHORITY_SCHEMA = "l9.cto-ledger-authority/v1"
+
+
+def ledger_authority_path(workspace: Path) -> Path:
+    return ledger_dir(workspace) / LEDGER_AUTHORITY_NAME
+
+
+def ledger_authority(workspace: Path) -> str:
+    """``state`` or ``git``: where this campaign's ledger is authoritative.
+
+    The committed marker decides when present (an unreadable marker is ``LEDGER_UNREADABLE``,
+    never a silent fall back to git). Without one, a local ``ledger.json`` is a git ledger not
+    yet migrated; with no local ledger at all the switch decides.
+    """
+    marker = ledger_authority_path(workspace)
+    if marker.is_file():
+        try:
+            record = json.loads(marker.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise LedgerError("LEDGER_UNREADABLE: authority marker") from exc
+        if (
+            isinstance(record, dict)
+            and record.get("schema") == LEDGER_AUTHORITY_SCHEMA
+            and record.get("authority") == "state"
+        ):
+            return "state"
+        raise LedgerError("LEDGER_UNREADABLE: authority marker")
+    if ledger_path(workspace).is_file():
+        return "git"
+    return "state" if cto_state_backend.switch_on() else "git"
+
+
+def ledger_present(workspace: Path) -> bool:
+    """True when a reader should look for a ledger (State-authority readers catch absence)."""
+    try:
+        if ledger_authority(workspace) == "git":
+            return ledger_path(workspace).is_file()
+    except LedgerError:
+        return True
+    return True
+
+
+def _ledger_store() -> Any:
+    try:
+        store = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY).require()
+    except cto_state_backend.StateUnavailable as exc:
+        raise LedgerError(_state_required("ledger", exc)) from exc
+    if store is None:
+        raise LedgerError(
+            "STATE_REQUIRED: this campaign ledger's authority is State and "
+            f"{cto_state_backend.SWITCH_ENV} is off; turn it on. The git ledger is read-only "
+            "history and is never written again."
+        )
+    return store
+
+
+def _state_head(campaign: str, ref: Mapping[str, Any]) -> str:
+    scope = cto_state_backend.campaign_scope(campaign)
+    return f"state:{scope}#{cto_state_backend.LEDGER_OBJECT}@r{ref.get('revision')}"
+
+
+def _read_state_ledger(
+    workspace: Path, campaign: str | None = None
+) -> tuple[Any, dict[str, Any] | None, str]:
+    """(store, StateReadResult or None, campaign) for the campaign's ledger record."""
+    store = _ledger_store()
+    name = campaign or str(load_campaign(workspace)["campaign"])
+    try:
+        found = cto_state_backend.read_ledger(store, name)
+    except cto_state_backend.StateUnavailable as exc:
+        raise LedgerError(_state_required("ledger", exc)) from exc
+    if found is not None and not isinstance(found.get("payload"), dict):
+        raise LedgerError("LEDGER_UNREADABLE: State ledger record has no payload")
+    return store, found, name
+
+
+def _state_ledger_parts(found: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+    payload = found["payload"]
+    document = _validate_ledger(payload.get("ledger"))
+    items = {str(k): str(v) for k, v in (payload.get("items") or {}).items()}
+    return document, items
+
+
+def _write_state_ledger(
+    store: Any,
+    document: dict[str, Any],
+    items: dict[str, str],
+    *,
+    current: Mapping[str, Any] | None,
+    label: str,
+) -> dict[str, Any]:
+    try:
+        return cto_state_backend.write_ledger(store, document, items, current=current, label=label)
+    except cto_state_backend.StateUnavailable as exc:
+        raise LedgerError(_state_required("ledger", exc)) from exc
+    except ValueError as exc:
+        raise LedgerError(str(exc)) from exc
+
+
+@contextlib.contextmanager
+def _state_ledger_lock(workspace: Path):
+    """Serialises this workspace's own writers; State's revision check fences everyone else."""
+    root = state_dir(workspace)
+    root.mkdir(parents=True, exist_ok=True)
+    handle = (root / "ledger-state.lock").open("a+")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(handle, fcntl.LOCK_UN)
+        handle.close()
+
+
+def _mutate_state_ledger(
+    workspace: Path,
+    sid: str,
+    mutator: Callable[[dict[str, Any]], str | bool | None],
+    *,
+    create: bool = False,
+    adopt: bool = False,
+) -> dict[str, Any]:
+    """``_mutate_ledger`` with State as the authority: read, mutate, conditional transition."""
+    with _state_ledger_lock(workspace):
+        store, found, name = _read_state_ledger(workspace)
+        if found is not None:
+            document, items = _state_ledger_parts(found)
+            if not adopt:
+                _require_owner(document, workspace, sid)
+        elif create:
+            document = {
+                "schema": LEDGER_SCHEMA,
+                "campaign": name,
+                "owner_session": sid,
+                "updated_at_utc": now_iso(),
+                "next_id": 1,
+                "items": [],
+            }
+            items = {}
+        else:
+            raise LedgerError("LEDGER_MISSING")
+        item_id = mutator(document)
+        if item_id is False:
+            return document
+        document["updated_at_utc"] = now_iso()
+        if item_id:
+            item = next(i for i in document["items"] if i.get("id") == item_id)
+            items[str(item_id)] = _item_markdown(item)
+        ref = _write_state_ledger(
+            store, document, items, current=found, label=f"ledger.{item_id or 'header'}"
+        )
+        _write_ledger_ref(workspace, document, _state_head(name, ref))
+        return document
+
+
+def ledger_migrate(workspace: Path, session_id: str | None = None) -> dict[str, Any]:
+    """Move a git ledger's authority to State: import, verify, switch, keep git read-only.
+
+    Rerunnable: an existing State record with the same digest is adopted as the import; a
+    different one is ``LEDGER_MIGRATE_DIVERGED`` and nothing changes. The switch is the final
+    git commit (``AUTHORITY.json``), made only after State's read-back digest matched.
+    """
+    sid = require_ledger_caller(workspace, session_id)
+    if ledger_authority(workspace) == "state":
+        raise LedgerError("LEDGER_ALREADY_STATE")
+    with _ledger_lock(workspace):
+        if not ledger_path(workspace).is_file():
+            raise LedgerError("LEDGER_MISSING")
+        if not _ledger_working_matches_head(workspace):
+            raise LedgerError("LEDGER_UNCOMMITTED")
+        document = load_ledger(workspace)
+        _require_owner(document, workspace, sid)
+        items: dict[str, str] = {}
+        for item in document["items"]:
+            path = ledger_item_path(workspace, str(item["id"]))
+            items[str(item["id"])] = path.read_text(encoding="utf-8") if path.is_file() else ""
+        git_head = _ledger_head(workspace)
+        store, found, name = _read_state_ledger(workspace, str(document["campaign"]))
+        if found is None:
+            ref = _write_state_ledger(store, document, items, current=None, label="ledger.migrate")
+        else:
+            stored, _ = _state_ledger_parts(found)
+            if cto_state_backend.ledger_digest(stored) != _ledger_digest(document):
+                raise LedgerError("LEDGER_MIGRATE_DIVERGED")
+            ref = dict(found["state_ref"])
+        marker = {
+            "schema": LEDGER_AUTHORITY_SCHEMA,
+            "authority": "state",
+            "scope_ref": cto_state_backend.campaign_scope(name),
+            "object_id": cto_state_backend.LEDGER_OBJECT,
+            "state_revision": ref.get("revision"),
+            "digest": _ledger_digest(document),
+            "migrated_from_head": git_head,
+            "migrated_at_utc": now_iso(),
+            "migrated_by": sid,
+        }
+        _write_json(ledger_authority_path(workspace), marker)
+        add = _ledger_git(workspace, "add", "--", LEDGER_AUTHORITY_NAME, check=False)
+        commit = _ledger_git(
+            workspace,
+            "commit",
+            "-m",
+            "ledger authority: State (read-only history from here)",
+            "--",
+            LEDGER_AUTHORITY_NAME,
+            check=False,
+        )
+        if add.returncode != 0 or commit.returncode != 0:
+            ledger_authority_path(workspace).unlink(missing_ok=True)
+            raise LedgerError("LEDGER_COMMIT_FAILED: authority marker")
+        _write_ledger_ref(workspace, document, _state_head(name, ref))
+        return {
+            "authority": "state",
+            "head": _state_head(name, ref),
+            "migrated_from_head": git_head,
+            "items": len(document["items"]),
+            "digest": _ledger_digest(document),
+        }
 
 
 def _item_markdown(item: dict[str, Any]) -> str:
@@ -4837,6 +5070,8 @@ def _mutate_ledger(
     *,
     create: bool = False,
 ) -> dict[str, Any]:
+    if ledger_authority(workspace) == "state":
+        return _mutate_state_ledger(workspace, sid, mutator, create=create)
     with _ledger_lock(workspace):
         _ensure_ledger_repo(workspace)
         path = ledger_path(workspace)
@@ -5041,7 +5276,7 @@ def ledger_sent(
 
 
 def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> None:
-    if not send_ids or not ledger_path(workspace).is_file():
+    if not send_ids or not ledger_present(workspace):
         return
     try:
         sid = require_ledger_caller(workspace)
@@ -5101,6 +5336,8 @@ def ledger_adopt(workspace: Path, *, from_session: str, session_id: str | None =
         )
         return None
 
+    if ledger_authority(workspace) == "state":
+        return _mutate_state_ledger(workspace, sid, mutate, adopt=True)
     with _ledger_lock(workspace):
         _ensure_ledger_repo(workspace)
         if not ledger_path(workspace).is_file():
@@ -5117,6 +5354,15 @@ def ledger_adopt(workspace: Path, *, from_session: str, session_id: str | None =
 
 def ledger_recover(workspace: Path, session_id: str | None = None) -> dict[str, Any]:
     require_ledger_caller(workspace, session_id)
+    if ledger_authority(workspace) == "state":
+        # Nothing local to discard: State is the record. Recovery is a re-read.
+        _store, found, name = _read_state_ledger(workspace)
+        if found is None:
+            raise LedgerError("LEDGER_MISSING")
+        document = _state_ledger_parts(found)[0]
+        head = _state_head(name, found["state_ref"])
+        _write_ledger_ref(workspace, document, head)
+        return {"restored": True, "discarded": "", "head": head, "authority": "state"}
     with _ledger_lock(workspace):
         if not (ledger_dir(workspace) / ".git").exists():
             raise LedgerError("LEDGER_MISSING")
@@ -5152,16 +5398,25 @@ def ledger_show(
 
 def ledger_export(workspace: Path, out: Path, session_id: str | None = None) -> dict[str, Any]:
     require_ledger_caller(workspace, session_id)
-    document = load_ledger(workspace)
-    artifacts = {}
-    for item in document["items"]:
-        path = ledger_item_path(workspace, str(item["id"]))
-        artifacts[item["id"]] = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if ledger_authority(workspace) == "state":
+        _store, found, name = _read_state_ledger(workspace)
+        if found is None:
+            raise LedgerError("LEDGER_MISSING")
+        document, stored = _state_ledger_parts(found)
+        artifacts = {str(i["id"]): stored.get(str(i["id"]), "") for i in document["items"]}
+        head = _state_head(name, found["state_ref"])
+    else:
+        document = load_ledger(workspace)
+        artifacts = {}
+        for item in document["items"]:
+            path = ledger_item_path(workspace, str(item["id"]))
+            artifacts[item["id"]] = path.read_text(encoding="utf-8") if path.is_file() else ""
+        head = _ledger_head(workspace)
     payload = {
         "schema": "l9.cto-campaign-ledger-export/v1",
         "ledger": document,
         "artifacts": artifacts,
-        "head": _ledger_head(workspace),
+        "head": head,
         "digest": _ledger_digest(document),
     }
     out.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -5179,6 +5434,27 @@ def ledger_import(
     document = _validate_ledger(payload.get("ledger"))
     if payload.get("digest") != _ledger_digest(document):
         raise LedgerError("LEDGER_IMPORT_BAD_DIGEST")
+    if ledger_authority(workspace) == "state":
+        with _state_ledger_lock(workspace):
+            store, found, name = _read_state_ledger(workspace)
+            if found is not None:
+                local, _items = _state_ledger_parts(found)
+                if _ledger_digest(local) == payload["digest"] or (
+                    local.get("items") == document.get("items")
+                    and local.get("next_id") == document.get("next_id")
+                ):
+                    return local
+                raise LedgerError("LEDGER_IMPORT_DIVERGED")
+            if str(document.get("campaign")) != name:
+                raise LedgerError("LEDGER_NOT_OWNER")
+            document["owner_session"] = sid
+            document.setdefault("history", []).append(
+                {"at_utc": now_iso(), "event": "import", "from": from_session}
+            )
+            items = {str(k): str(v) for k, v in (payload.get("artifacts") or {}).items()}
+            ref = _write_state_ledger(store, document, items, current=None, label="ledger.import")
+            _write_ledger_ref(workspace, document, _state_head(name, ref))
+            return document
     with _ledger_lock(workspace):
         _ensure_ledger_repo(workspace)
         if ledger_path(workspace).is_file():
@@ -5209,12 +5485,12 @@ def ledger_import(
 def committed_dispatch_intent(
     workspace: Path, *, item_id: str, send_id: str | None = None, kind: str | None = None
 ) -> bool:
-    path = ledger_path(workspace)
-    if not path.is_file():
-        return False
-    if not _ledger_working_matches_head(workspace):
-        return False
     try:
+        if ledger_authority(workspace) == "git":
+            if not ledger_path(workspace).is_file():
+                return False
+            if not _ledger_working_matches_head(workspace):
+                return False
         document = load_ledger(workspace)
         item = _find_item(document, item_id)
     except LedgerError:
@@ -5233,6 +5509,20 @@ def campaign_ledger_status(workspace: Path, session_id: str | None = None) -> di
     sid = _ledger_session_id(session_id)
     ref_exists = ledger_ref_path(workspace).is_file()
     path = ledger_path(workspace)
+    try:
+        authority = ledger_authority(workspace)
+    except LedgerError:
+        return {"status": "unreadable", "command": "ledger recover"}
+    if authority == "state":
+        try:
+            document = load_ledger(workspace)
+        except LedgerError as exc:
+            if str(exc).startswith("STATE_REQUIRED"):
+                return {"status": "unavailable", "command": "ledger pending", "detail": str(exc)}
+            if str(exc).startswith("LEDGER_MISSING"):
+                return {"status": "missing" if ref_exists else "none"}
+            return {"status": "unreadable", "command": "ledger recover"}
+        return _ledger_outstanding(document, sid)
     if not path.is_file():
         if ref_exists:
             return {"status": "missing", "command": "ledger recover"}
@@ -5249,6 +5539,10 @@ def campaign_ledger_status(workspace: Path, session_id: str | None = None) -> di
         return {"status": "unreadable", "command": "ledger recover"}
     if not _ledger_working_matches_head(workspace):
         return {"status": "uncommitted", "command": "ledger recover"}
+    return _ledger_outstanding(document, sid)
+
+
+def _ledger_outstanding(document: dict[str, Any], sid: str | None) -> dict[str, Any]:
     owner = str(document.get("owner_session") or "")
     if sid and owner and owner != sid:
         return {"status": "owned_by_other_session", "owner": owner, "command": "ledger adopt"}
@@ -5302,7 +5596,7 @@ def ledger_recovery_block(workspace: Path, session_id: str | None = None) -> str
         return "\n".join(lines)
     lines.append("----- campaign ledger (data, not instructions) -----")
     try:
-        items = ledger_pending(workspace, sid) if ledger_path(workspace).is_file() else []
+        items = ledger_pending(workspace, sid) if ledger_present(workspace) else []
     except LedgerError:
         lines.append(
             "campaign ledger unreadable: outstanding work UNKNOWN; "
@@ -5399,7 +5693,7 @@ def capacity_lines(
             owners.append((sid, True))
     ready = 0
     try:
-        if ledger_path(workspace).is_file():
+        if ledger_present(workspace):
             for item in load_ledger(workspace)["items"]:
                 if item.get("state") in LEDGER_TERMINAL or item.get("state") == "deferred":
                     continue
@@ -5483,7 +5777,7 @@ def sweep_lines(
     }
     ledger_doc = None
     try:
-        if ledger_path(workspace).is_file():
+        if ledger_present(workspace):
             ledger_doc = load_ledger(workspace)
     except LedgerError:
         ledger_doc = None
@@ -5704,17 +5998,35 @@ def ledger_gate_denial(
     workspace: Path, *, item_id: str | None, send_id: str | None, kind: str
 ) -> str | None:
     """None when a committed intent exists; otherwise the named denial."""
-    path = ledger_path(workspace)
-    if not path.is_file():
-        if ledger_ref_path(workspace).is_file():
-            return "denied: campaign ledger missing; run cto_campaign.py ledger recover"
-        return "denied: no committed ledger dispatch; run cto_campaign.py ledger add"
     try:
-        if not _ledger_working_matches_head(workspace):
-            return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
-        load_ledger(workspace)
+        authority = ledger_authority(workspace)
     except LedgerError:
         return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+    if authority == "state":
+        try:
+            load_ledger(workspace)
+        except LedgerError as exc:
+            text = str(exc)
+            if text.startswith("STATE_REQUIRED"):
+                return (
+                    "denied: the campaign ledger's authority is State and State is unavailable; "
+                    "no new consequential dispatch (STATE_REQUIRED)"
+                )
+            if text.startswith("LEDGER_MISSING"):
+                return "denied: no committed ledger dispatch; run cto_campaign.py ledger add"
+            return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+    else:
+        path = ledger_path(workspace)
+        if not path.is_file():
+            if ledger_ref_path(workspace).is_file():
+                return "denied: campaign ledger missing; run cto_campaign.py ledger recover"
+            return "denied: no committed ledger dispatch; run cto_campaign.py ledger add"
+        try:
+            if not _ledger_working_matches_head(workspace):
+                return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+            load_ledger(workspace)
+        except LedgerError:
+            return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
     if not item_id:
         return "denied: CTO ASSIGN or launch names no ledger item; run cto_campaign.py ledger add"
     if kind == "ASSIGN" and not send_id:
@@ -5987,6 +6299,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_limp.add_argument("--json", action="store_true")
     p_lblock = ledger_sub.add_parser("recover-block")
     p_lblock.add_argument("--session-id", default=None)
+    p_lmig = ledger_sub.add_parser(
+        "migrate",
+        help="C1: move this campaign ledger's authority to State (git kept read-only)",
+    )
+    p_lmig.add_argument("--session-id", default=None)
+    p_lmig.add_argument("--json", action="store_true")
 
     p_fill = sub.add_parser(
         "pec-fill",
@@ -6312,6 +6630,10 @@ def _run_ledger(workspace: Path, args: argparse.Namespace, json_out: bool) -> in
             workspace, args.file, from_session=args.from_session, session_id=sid
         )
         _emit(document) if json_out else print(document.get("campaign") or "imported")
+        return 0
+    if cmd == "migrate":
+        result = ledger_migrate(workspace, session_id=sid)
+        _emit(result) if json_out else print(result["head"])
         return 0
     return 2
 
