@@ -458,7 +458,30 @@ def test_sealed_record_cannot_override_a_live_refusing_packet(tmp_path: Path) ->
     assert evidence.STATS["subject_reconstructions"] > 0
 
 
-def test_store_writable_by_another_account_is_not_trusted(tmp_path: Path) -> None:
+def _seen_writable_by_others(monkeypatch: pytest.MonkeyPatch, paths: list[Path]) -> None:
+    """Make ``os.lstat`` report group and other write for exactly *paths*.
+
+    The store's real check (``_owner_only``) still runs against these modes; the
+    test only avoids leaving group- or world-writable files on disk (L9 rule
+    L9-PYTHON-WRITABLE-FILE-MODE, release gate run 50667751036).
+    """
+    real = os.lstat
+    targets = {os.fspath(path) for path in paths}
+
+    def lstat(path: object, *args: object, **kwargs: object) -> os.stat_result:
+        info = real(path, *args, **kwargs)  # type: ignore[arg-type]
+        if os.fspath(path) not in targets:  # type: ignore[arg-type]
+            return info
+        fields = list(info)
+        fields[0] = info.st_mode | stat.S_IWGRP | stat.S_IWOTH
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+
+
+def test_store_writable_by_another_account_is_not_trusted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """F3: the seal means nothing when others can write the store or read its key."""
     root, tip, _admitted = authority(tmp_path)
     verifier.resolve_admitted_head(root, tip)
@@ -475,20 +498,20 @@ def test_store_writable_by_another_account_is_not_trusted(tmp_path: Path) -> Non
     assert evidence.STATS["subject_reconstructions"] > 0
 
     (store / "seal.key").chmod(0o600)
-    store.chmod(0o777)
-    _fresh_activation()
-    verifier.resolve_admitted_head(root, tip)
-    assert evidence.STATS["reused"] == 0
-    store.chmod(0o700)
+    with monkeypatch.context() as patched:
+        _seen_writable_by_others(patched, [store])
+        _fresh_activation()
+        verifier.resolve_admitted_head(root, tip)
+        assert evidence.STATS["reused"] == 0
 
     records = sorted(store.glob("*.json"))
     assert records
-    for record in records:
-        record.chmod(0o666)
-    _fresh_activation()
-    verifier.resolve_admitted_head(root, tip)
-    assert evidence.STATS["reused"] == 0
-    assert evidence.STATS["refused"] >= 1
+    with monkeypatch.context() as patched:
+        _seen_writable_by_others(patched, records)
+        _fresh_activation()
+        verifier.resolve_admitted_head(root, tip)
+        assert evidence.STATS["reused"] == 0
+        assert evidence.STATS["refused"] >= 1
 
 
 def test_insufficient_record_is_refused(tmp_path: Path) -> None:

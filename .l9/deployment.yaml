@@ -1,0 +1,136 @@
+# --- L9_META ---
+# l9_schema: 1
+# repo: Quantum-L9/Cursor-Governance
+# path: .l9/deployment.yaml
+# layer: deployment
+# owner: platform
+# status: candidate
+# updated: 2026-12-20
+# --- /L9_META ---
+#
+# Cursor-Governance's deployment contract (l9.deployment-profile/v2,
+# Quantum-L9/l9-deploy ADR-0008), following Constellation.Gate's container-service
+# profile. The deployed service is the governance MCP that the l9-governance
+# systemd unit ran (ops/systemd/l9-governance.service): streamable HTTP on 8787,
+# bearer-token auth, session binding before the tool surface opens. The image
+# runs ops/container/entrypoint.sh. The same container runs the command center
+# (ADR-0062 amendment 2026-12-20): the hourly collector in the background, and
+# the dashboard on the MCP port behind the same token, because l9-deploy renders
+# one service per repository. Every Cursor-Governance runtime service
+# deploys to C2 (Founder ruling 2026-12-18, relayed by the CTO; l9-deploy ADR
+# 0013). Lane: docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md.
+#
+# INCOMPLETE BY DESIGN: `targets` is absent, so l9-deploy refuses any request
+# against this profile (its schema requires `targets`). The Founder ruled public
+# ingress with fail-closed auth (2026-12-20). The block lands once these exist,
+# none of which this repository can read:
+#   - C2's SSH host key (Host Ops Read, l9-deploy HOST-OPS-C2KEY);
+#   - the public hostname and its DNS record for Caddy.
+# The exact block is in docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md.
+# .github/workflows/l9-release.yml also holds every release until the Founder
+# sets the repository variable L9_CG_C2_TARGET_CONFIRMED to `true`.
+#
+# A committed profile deploys nothing by itself: only a release request for an
+# allowed source ref reaches l9-deploy, and l9-deploy still requires its
+# protected-environment approval.
+schema: l9.deployment-profile/v2
+project:
+  # Compose project name on the host.
+  id: cursor-governance
+  repository: Quantum-L9/Cursor-Governance
+  owner_team: platform
+  # The code is read-only in the image. State lives only on the two persistent
+  # volumes below: command center snapshots (collector-written, served
+  # read-only) and scratch (TMPDIR and the admission evidence store).
+  runtime_profile: container-service
+artifact:
+  registry: ghcr.io
+  image: ghcr.io/quantum-l9/cursor-governance
+runtime:
+  architecture: linux/amd64
+  # ops/container/entrypoint.sh execs serve_mcp.sh, which listens on
+  # L9_MANUS_MCP_HOST:L9_MANUS_MCP_PORT.
+  container_port: 8787
+  user: non_root
+  # The entrypoint writes the bearer token to a 0600 file on /dev/shm (tmpfs);
+  # the governance tree and authority checkout are read-only image layers.
+  read_only_root_filesystem: true
+  stop_grace_seconds: 30
+  # Non-secret, environment-invariant settings only. Every secret comes from
+  # Infisical (secrets below).
+  environment:
+    # Inside the container only; the host port stays on loopback.
+    L9_MANUS_MCP_HOST: 0.0.0.0
+    L9_MANUS_MCP_PORT: "8787"
+    # A session that does not bind refuses to serve.
+    L9_BINDING_STRICT: "1"
+    L9_GOVERNANCE_ROOT: /opt/l9/cursor-governance
+    # The Quantum-L9/.github checkout baked into the image at the admitted
+    # revision, read-only (CTO ANSWER, CG-RELEASE-C2 Q4).
+    L9_AUTHORITY_ROOT: /opt/l9/authority/.github
+    # Command center (ADR-0062): snapshots on the persistent volume; the
+    # collector refreshes the 1h window hourly and `today` daily. Its GitHub
+    # token is the sole PAT, GITHUB_TOKEN (CANONICAL_LAW §14; no second PAT), handed to the
+    # collector alone. Producer roots the readers use are added here as each
+    # producer's published location is confirmed; until then each reports
+    # Unknown with its next proof (ops/command_center/receipts_source.py).
+    L9_COMMAND_CENTER_STATE: /var/lib/l9/command-center
+    L9_COMMAND_CENTER_INTERVAL_SECONDS: "3600"
+    # TMPDIR and the admission evidence store (read-only root filesystem).
+    L9_CONTAINER_SCRATCH: /var/lib/l9/scratch
+health:
+  # /health is liveness and reports the governance version
+  # (environment/agents/adapters/manus/mcp_server.py governance_version()).
+  # A cold first start re-derives every historical admission (88 s measured on
+  # the image, 2026-12-20); a restart reuses the scratch evidence (8 s). 60 x 5 s
+  # covers the cold start with room to spare.
+  startup:
+    type: http
+    path: /health
+    expected_status: 200
+    timeout_seconds: 10
+    interval_seconds: 5
+    attempts: 60
+  post_deploy:
+    type: http
+    path: /health
+    expected_status: 200
+    timeout_seconds: 10
+    interval_seconds: 5
+    attempts: 12
+    # /health `version` is pyproject.toml [project].version, the release
+    # engine's version authority (.l9/release.json), so l9-deploy can require it
+    # to equal the release tag.
+    version_field: version
+release:
+  strategy: replace
+  automatic_rollback: true
+  stabilization_seconds: 30
+migrations:
+  enabled: false
+  backup_required: false
+storage:
+  persistent_volumes:
+    # Snapshots are a rebuildable read model: the next refresh recreates them.
+    - name: command-center
+      mount_path: /var/lib/l9/command-center
+      backup_policy: none
+    # Temporary checkouts and sealed admission evidence; both are rebuilt on demand.
+    - name: scratch
+      mount_path: /var/lib/l9/scratch
+      backup_policy: none
+secrets:
+  authority: infisical
+  runtime_mode: deploy_render
+  # Runtime secrets, both copies of existing credentials (no new one is minted):
+  # L9_GOVERNANCE_TOKEN, the same value as the governance bearer already in the
+  # cursor-governance project as L9_BOX_GOVERNANCE_BEARER_TOKEN; and GITHUB_TOKEN,
+  # the sole PAT (CANONICAL_LAW §14), for the command center collector only. Rotate
+  # each in place, together with its vault copy. It is a dedicated Infisical project, not the
+  # cursor-governance project that holds the operator's GITHUB_TOKEN (CTO ANSWER,
+  # CG-RELEASE-C2 Q5). Proposed slug; an Infisical project gets its slug at
+  # creation, and if it differs this value changes to match.
+  project_slug: cursor-governance-runtime
+# Production only, released by a human approval in l9-deploy (CTO ANSWER,
+# CG-RELEASE-C2 Q3): no staging target and no automated qualification for 3.2.0.
+autonomy: human

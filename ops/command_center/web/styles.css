@@ -198,6 +198,7 @@ select {
   border-color: var(--conflicting);
 }
 
+.comparison,
 .reason,
 .next-proof,
 .limitation,
