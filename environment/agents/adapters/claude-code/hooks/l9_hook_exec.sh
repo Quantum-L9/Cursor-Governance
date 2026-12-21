@@ -492,7 +492,7 @@ L9_GOV_CANONICAL_REMOTE="https://github.com/Quantum-L9/Cursor-Governance"
 # this table is a gate or a later-event observer and must never refresh.
 l9_is_session_start_hook() {
   case "$1" in
-    session_start_claude_governance.sh|bootstrap_capability_preflight.sh|memory_prefetch.py|session_deps_cloud.sh)
+    session_start_claude_governance.sh|bootstrap_capability_preflight.sh|memory_prefetch.py|session_deps_cloud.sh|session_state_start.py)
       return 0 ;;
     *) return 1 ;;
   esac

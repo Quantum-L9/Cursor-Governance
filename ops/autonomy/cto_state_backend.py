@@ -79,6 +79,7 @@ SCHEMAS = {
     "campaign": "governance/cto-mode/state/schemas/campaign-aggregate.schema.json",
     "lane": "governance/cto-mode/state/schemas/lane-aggregate.schema.json",
     "inbox": "governance/cto-mode/state/schemas/inbox-aggregate.schema.json",
+    "session": "governance/cto-mode/state/schemas/session-aggregate.schema.json",
 }
 #: The retention contract State admits for this consumer. State's catalog admits a retention
 #: policy only as a JSON object that declares the ref its catalog entry names, identified by the
