@@ -79,6 +79,7 @@ SCHEMAS = {
     "campaign": "governance/cto-mode/state/schemas/campaign-aggregate.schema.json",
     "lane": "governance/cto-mode/state/schemas/lane-aggregate.schema.json",
     "inbox": "governance/cto-mode/state/schemas/inbox-aggregate.schema.json",
+    "session": "governance/cto-mode/state/schemas/session-aggregate.schema.json",
     "ledger": "governance/cto-mode/state/schemas/ledger-aggregate.schema.json",
     "reservations": "governance/cto-mode/state/schemas/reservations-aggregate.schema.json",
 }
