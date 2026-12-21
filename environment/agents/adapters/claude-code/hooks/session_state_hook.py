@@ -7,7 +7,8 @@ Registered ``--class observer`` on Stop and SessionEnd (refresh) and PostToolUse
 table. All logic is ``ops/autonomy/session_state.py``; this file only reads the payload and
 prints the one line.
 
-``L9_SESSION_STATE`` is OFF by default. Off, this hook prints nothing and does nothing: every
+``L9_SESSION_STATE`` is OFF when unset; the governed Claude settings env sets it to ``1``
+(FO-16, 2026-12-21). Off, this hook prints nothing and does nothing: every
 other hook, and ``make pr``, behave exactly as before. On, any failure is one line and exit 0
 within a 5 s budget; nothing falls back to memory or a file. The hook never touches the
 publication path: a push is observed after it happened, never gated or altered.
