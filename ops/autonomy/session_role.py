@@ -82,6 +82,43 @@ AUDITOR_TRAILER = "L9-Session-Role: auditor"
 #: Header marker (first lines of a file) that also makes a file auditor-authored.
 AUDITOR_MARKER = "l9-auditor-authored"
 _MARKER_LINES = 10
+#: Machine form of the AUDITOR HOLD (governance/cto-mode/MODE.yaml
+#: ``operating_protocol.invariants.one_auditor_per_cto``). While it says active, the
+#: auditor is disabled and an auditor test is an ordinary test: the G13 builder
+#: protection does not apply (FO-8, founder 2026-12-21: "I already disabled it. I
+#: already said it's not blocking."). Read from this module's own governance tree.
+AUDITOR_HOLD_PATH = Path(__file__).resolve().parents[2] / "ops" / "config" / "auditor-hold.json"
+AUDITOR_HOLD_SCHEMA = "l9.auditor-hold/v1"
+#: A second hold record that can only narrow: when set, the hold is active only if BOTH
+#: the shipped record and this one say active. Tests point it at a missing file so the
+#: G13 suites keep proving the protection; it can never turn a hold on.
+AUDITOR_HOLD_NARROW_ENV = "L9_AUDITOR_HOLD_FILE"
+
+
+def _hold_record_active(source: Path) -> bool:
+    try:
+        record = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return False
+    return (
+        isinstance(record, dict)
+        and record.get("schema") == AUDITOR_HOLD_SCHEMA
+        and record.get("active") is True
+    )
+
+
+def auditor_hold_active(path: Path | None = None) -> bool:
+    """True only when the recorded hold carries its schema and ``"active": true``.
+
+    A missing, unreadable or malformed record reads False, so the auditor-test protection
+    keeps applying: an undeterminable hold never removes a protection. When
+    ``L9_AUDITOR_HOLD_FILE`` names a record, that record must say active too."""
+    if not _hold_record_active(AUDITOR_HOLD_PATH if path is None else path):
+        return False
+    narrowing = os.environ.get(AUDITOR_HOLD_NARROW_ENV)
+    return True if not narrowing else _hold_record_active(Path(narrowing))
+
+
 POOL_SCHEMA = "l9.cto-pool/v1"
 #: Same order as ops/autonomy/projection_mode.py SESSION_ENVS. The Claude hook
 #: payload's ``session_id`` equals CLAUDE_CODE_SESSION_ID. Cursor agent shells
@@ -1442,7 +1479,10 @@ def scope_path(path: Path) -> str:
 def auditor_authored(path: Path) -> bool:
     """True for a test path an auditor commit touched or that carries the marker.
 
-    Raises AuthorshipUnknown when that cannot be determined (callers fail closed)."""
+    Raises AuthorshipUnknown when that cannot be determined (callers fail closed).
+    False for every path while the auditor hold is active (:func:`auditor_hold_active`)."""
+    if auditor_hold_active():
+        return False
     try:
         if not is_test_path(scope_path(path)):
             return False
@@ -1592,8 +1632,11 @@ def auditor_authored_under(
     exactly as ``auditor_authored`` judges such a path.
 
     Raises AuthorshipBudgetExceeded when ``deadline`` (a ``clock`` value) passes first and
-    AuthorshipUnknown when git cannot answer; callers fail closed on both.
+    AuthorshipUnknown when git cannot answer; callers fail closed on both. Empty while the
+    auditor hold is active (:func:`auditor_hold_active`).
     """
+    if auditor_hold_active():
+        return []
     return _scan(directory, deadline, clock)
 
 
@@ -1607,7 +1650,10 @@ def auditor_authored_paths(
     judges each one, with one repository lookup per parent directory and one ``git log``
     per repository, every git call bounded by what is left of ``deadline``.
 
-    Raises AuthorshipBudgetExceeded or AuthorshipUnknown; callers fail closed on both."""
+    Raises AuthorshipBudgetExceeded or AuthorshipUnknown; callers fail closed on both.
+    Empty while the auditor hold is active (:func:`auditor_hold_active`)."""
+    if auditor_hold_active():
+        return []
     tops: dict[Path, Path | None] = {}
     pending: dict[Path, list[tuple[Path, str]]] = {}
     found: list[Path] = []
