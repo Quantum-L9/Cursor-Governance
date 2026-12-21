@@ -593,6 +593,23 @@ def parse_pr_ref(raw: str | int) -> int | str:
     return f"{match.group(1)}#{int(match.group(2))}"
 
 
+def _qualified_prs(
+    entry: dict[str, Any], document: dict[str, Any], raws: Sequence[int | str]
+) -> list[int | str]:
+    """C6: PRs as stored, each with its repository (``owner/name#n``) whenever it is known.
+
+    A bare number is stored qualified with the entry's repo or the campaign's only one. When
+    neither is known (a multi-repo campaign, no ``--repo``) it stays bare and the tick names it
+    UNPLACED every tick until its repository is recorded (FP-2 item 1, MC-A344): it is never
+    observed against a guessed repository."""
+    home = entry.get("repo") or _single_repo(document)
+    out: list[int | str] = []
+    for raw in raws:
+        ref = parse_pr_ref(raw)
+        out.append(f"{home}#{ref}" if isinstance(ref, int) and home else ref)
+    return list(dict.fromkeys(out))
+
+
 def entry_pr_refs(entry: dict[str, Any], single: str | None) -> list[tuple[str | None, int]]:
     """``(repo, number)`` for each PR an entry holds; repo is None when it cannot be known."""
     refs: list[tuple[str | None, int]] = []
@@ -749,10 +766,10 @@ def pool_set(
             "at": now_iso(),
         }
     _require_resulting_lane(entry)
-    if prs is not None:
-        entry["prs"] = list(dict.fromkeys(parse_pr_ref(p) for p in prs))
     if repo is not None:
         entry["repo"] = repo
+    if prs is not None:
+        entry["prs"] = _qualified_prs(entry, document, prs)
     if decisions is not None:
         entry["decisions"] = _decision_ids(decisions)
     if queue is not None:
@@ -784,9 +801,9 @@ def lane_set(
         if state in LAUNCH_STATES:
             _require_spec(entry)
     if prs is not None:
-        entry["prs"] = list(dict.fromkeys(parse_pr_ref(p) for p in prs))
+        entry["prs"] = _qualified_prs(entry, document, prs)
     if add_prs:
-        entry["prs"] = list(dict.fromkeys([*entry["prs"], *(parse_pr_ref(p) for p in add_prs)]))
+        entry["prs"] = _qualified_prs(entry, document, [*entry["prs"], *add_prs])
     if decisions is not None:
         entry["decisions"] = _decision_ids(decisions)
     save_campaign(workspace, document)
@@ -3130,6 +3147,8 @@ def tick(
         "observations": observations,
         "triage_available": triage_available(),
         "reminder": POOL_REMINDER,
+        # C6: in the result every tick (--json), never part of the delta digest or its stdout.
+        "superseded": superseded_lines(workspace),
         "checkin_text": checkin_text(workspace),
         "ticked_at": campaign["checkin"]["last_tick_at"],
     }
@@ -4155,6 +4174,75 @@ def mirror_id_check(workspace: Path) -> Callable[[str], None]:
                 )
 
     return check
+
+
+def decide_supersede(workspace: Path, *, decision_id: str, by: str, reason: str) -> dict[str, Any]:
+    """Mark an existing decision superseded by a later one (C6, CAMPAIGN-STATE-CONVERGENCE).
+
+    ``decide ask --supersedes`` links them only when the replacement is asked; a replacement
+    asked without it left the old answer reading as valid (dogfood: FO-10 after FO-11). This
+    links them after the fact: the old decision stops authorising anything, the new one
+    records what it supersedes, and the reason is kept on the old one's note. Uses only the
+    existing decision fields, so the State campaign schema is unchanged.
+    """
+    if not reason.strip():
+        raise CampaignError("--reason is required: a supersession records why")
+    if decision_id == by:
+        raise CampaignError("a decision cannot supersede itself")
+    document = load_decisions(workspace)
+    old, new = _find(document, decision_id), _find(document, by)
+    if old is None or new is None:
+        raise CampaignError(f"no decision {decision_id if old is None else by}")
+    if old["state"] in ("superseded", "retracted"):
+        raise CampaignError(f"{decision_id} is already {old['state']}")
+    if new["state"] in ("superseded", "retracted"):
+        raise CampaignError(f"{by} is {new['state']}; it cannot supersede anything")
+    if new.get("supersedes") and new["supersedes"] != decision_id:
+        raise CampaignError(f"{by} already supersedes {new['supersedes']}")
+    old["state"] = "superseded"
+    old["superseded_by"] = by
+    prior_note = str(old.get("note") or "").strip()
+    old["note"] = (prior_note + " | " if prior_note else "") + f"superseded by {by}: {reason}"
+    new["supersedes"] = decision_id
+    save_decisions(workspace, document)
+    return old
+
+
+#: The governance tree this module runs from (the SSOT clone for a live CTO).
+_GOVERNANCE_ROOT = Path(__file__).resolve().parents[2]
+
+
+def governance_clone_lines(root: Path | None = None) -> list[str]:
+    """C6: ``GOVERNANCE_CLONE_BEHIND`` when this governance clone is behind its own
+    ``origin/main`` (local refs only; nothing is fetched). Dogfood: CTO tooling ran a merge
+    behind and nothing said so. Unknown is silent, never reported as current."""
+    where = root or _GOVERNANCE_ROOT
+    proc = subprocess.run(
+        ["git", "-C", str(where), "rev-list", "--count", "HEAD..origin/main"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    count = proc.stdout.strip()
+    if proc.returncode != 0 or not count.isdigit() or int(count) == 0:
+        return []
+    return [
+        f"GOVERNANCE_CLONE_BEHIND {where} is {count} commit(s) behind origin/main; "
+        "CTO tooling runs that older code (catch up with /ff)"
+    ]
+
+
+def superseded_lines(workspace: Path) -> list[str]:
+    """``SUPERSEDED old by new`` for every superseded decision, so none reads as valid."""
+    try:
+        decisions = load_decisions(workspace)["decisions"]
+    except CampaignError:
+        return []
+    return [
+        f"SUPERSEDED {d['id']} by {d.get('superseded_by') or '?'} (no longer authorises work)"
+        for d in decisions
+        if d.get("state") == "superseded"
+    ]
 
 
 def decide_retract(workspace: Path, *, decision_id: str, reason: str) -> dict[str, Any]:
@@ -6761,6 +6849,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_ret.add_argument("--id", required=True, dest="decision_id")
     p_ret.add_argument("--reason", required=True)
     p_ret.add_argument("--json", action="store_true")
+    p_sup = dec_sub.add_parser(
+        "supersede",
+        help="C6: mark a decision superseded by a later one (it stops authorising work)",
+    )
+    p_sup.add_argument("--id", required=True, dest="decision_id")
+    p_sup.add_argument("--by", required=True)
+    p_sup.add_argument("--reason", required=True)
+    p_sup.add_argument("--json", action="store_true")
     p_pend = dec_sub.add_parser("pending", help="re-print every unanswered question")
     p_pend.add_argument("--json", action="store_true")
     p_brief = dec_sub.add_parser("brief", help="answered decisions as a child-brief block")
@@ -7146,6 +7242,9 @@ def _run(args: argparse.Namespace) -> int:
             print("\n".join(result["foreign"]))
         if result.get("lane_lines"):
             print("\n".join(result["lane_lines"]))
+        for line in governance_clone_lines():
+            # A warning about this tool, not campaign state: stderr, outside the delta.
+            print(line, file=sys.stderr)
         return 0
     if args.command == "ledger":
         return _run_ledger(workspace, args, json_out)
@@ -7401,6 +7500,16 @@ def _run(args: argparse.Namespace) -> int:
                 _emit({"decision": decision})
             else:
                 print(f"{decision['id']} routed to {decision['routed_to']} (open, not answered)")
+            _mirror_after_write(workspace)
+            return 0
+        if command == "supersede":
+            decision = decide_supersede(
+                workspace, decision_id=args.decision_id, by=args.by, reason=args.reason
+            )
+            if json_out:
+                _emit({"decision": decision})
+            else:
+                print(f"{decision['id']} superseded by {decision['superseded_by']}")
             _mirror_after_write(workspace)
             return 0
         if command == "retract":

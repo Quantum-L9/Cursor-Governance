@@ -59,17 +59,71 @@ def test_state_unreachable_is_distinct_from_not_configured() -> None:
     assert source["availability"] == "unavailable"
 
 
-def test_state_reads_only_campaign_aggregates_through_the_port() -> None:
+def test_state_reads_only_campaign_records_through_the_port() -> None:
     store = FakeStore({"c1": {"state_ref": {"revision": 4, "state_digest": "sha256:ab"}}})
     source = receipts_source.state_runtime(AT, ["c1", "c2"], choice(store))
-    assert store.calls == [("l9.cto.campaign/c1", "campaign"), ("l9.cto.campaign/c2", "campaign")]
+    # C6: the campaign aggregate and the master ledger record, each through state.get only.
+    assert store.calls == [
+        ("l9.cto.campaign/c1", "campaign"),
+        ("l9.cto.campaign/c1", "ledger"),
+        ("l9.cto.campaign/c2", "campaign"),
+        ("l9.cto.campaign/c2", "ledger"),
+    ]
     assert source["state"] == "available"
     assert source["items"] == [
-        {"campaign": "c1", "present": True, "revision": 4, "state_digest": "sha256:ab"},
-        {"campaign": "c2", "present": False, "revision": None, "state_digest": None},
+        {
+            "campaign": "c1",
+            "present": True,
+            "revision": 4,
+            "state_digest": "sha256:ab",
+            "ledger": {"present": False},
+        },
+        {
+            "campaign": "c2",
+            "present": False,
+            "revision": None,
+            "state_digest": None,
+            "ledger": {"present": False},
+        },
     ]
     tile = by_id(derive_progressive.infrastructure(AT, local={"state": source}), "infra.state")
     assert tile["state"] == "available" and tile["value"] == 1
+
+
+class LedgerStore:
+    """A campaign with a master ledger record (C6): counts only reach the Command Center."""
+
+    def read(self, scope: str, object_id: str) -> dict[str, Any] | None:
+        if object_id == "campaign":
+            return {"state_ref": {"revision": 2, "state_digest": "sha256:cd"}}
+        items = [
+            {"id": "L-1", "state": "done", "authorization": {"status": "approved"}},
+            {"id": "L-2", "state": "recorded", "authorization": {"status": "requested"}},
+            {
+                "id": "L-3",
+                "state": "dispatched",
+                "authorization": {"status": "approved"},
+                "dispatches": [{"send": "M-1", "attempted_at_utc": "t", "sent_at_utc": None}],
+                "request": "secret request text",
+            },
+        ]
+        return {
+            "state_ref": {"revision": 9},
+            "payload": {"kind": "cto.ledger", "ledger": {"items": items}, "items": {}},
+        }
+
+
+def test_the_ledger_summary_is_counts_only() -> None:
+    source = receipts_source.state_runtime(AT, ["c1"], choice(LedgerStore()))
+    assert source["items"][0]["ledger"] == {
+        "present": True,
+        "revision": 9,
+        "items": 3,
+        "open": 2,
+        "awaiting_approval": 1,
+        "unconfirmed_dispatches": 1,
+    }
+    assert "secret request text" not in json.dumps(source)
 
 
 def test_state_refused_reads_are_partial_or_unreachable() -> None:

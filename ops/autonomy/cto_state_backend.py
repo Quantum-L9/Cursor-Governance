@@ -720,9 +720,13 @@ def lane_aggregates(
             continue
         repo = p.get("repo") or single
         prs = []
-        for number in p.get("prs") or []:
-            obs = (observations or {}).get(f"{repo}#{int(number)}") or {}
-            prs.append({"number": int(number), "state": obs.get("state"), "head": obs.get("head")})
+        for item in p.get("prs") or []:
+            # C6: a PR is stored as owner/name#n (older records: a bare number in the lane's repo).
+            pr_repo, _, tail = str(item).rpartition("#")
+            number = int(tail)
+            key = f"{pr_repo or repo}#{number}"
+            obs = (observations or {}).get(key) or {}
+            prs.append({"number": number, "state": obs.get("state"), "head": obs.get("head")})
         state = str(p.get("state") or "unknown")
         blocker = None
         if state == "blocked":

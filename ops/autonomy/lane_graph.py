@@ -281,11 +281,18 @@ def _lane_state(
         return "unknown", None, [], f"held by several agents: {agents}"
     holder = holders[0]
     owner = {"agent": str(holder.get("agent")), "session": str(holder.get("session"))}
-    prs = [int(n) for n in holder.get("prs") or []]
     lane_repo = holder.get("repo") or repo
+    keys: list[str | None] = []
+    prs: list[int] = []
+    for item in holder.get("prs") or []:
+        # C6: a PR is stored as owner/name#n (older records: a bare number in the lane's repo).
+        pr_repo, _, tail = str(item).rpartition("#")
+        prs.append(int(tail))
+        where = pr_repo or lane_repo
+        keys.append(f"{where}#{int(tail)}" if where else None)
     states = []
-    for number in prs:
-        obs = observations.get(f"{lane_repo}#{number}") if lane_repo else None
+    for key in keys:
+        obs = observations.get(key) if key else None
         states.append(str(obs.get("state")) if obs else "unknown")
     if prs and all(state == "merged" for state in states):
         # C5: merged is integration, not completion. Qualification is judged in build().
