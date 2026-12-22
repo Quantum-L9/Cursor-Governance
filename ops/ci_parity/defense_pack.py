@@ -19,6 +19,8 @@ key to the LSP's trust registry, and calls those commands.
    ``ops/secrets/capability_bind.py`` and never printed. It is bound only when
    there is a pack to install.
 3. ``install-pack``, ``activate-pack``, then ``active-pack`` as the check.
+4. The organization's telemetry policy, while that pack is the active one
+   (``lsp_telemetry.py``): what the pack prevents is reported back.
 
 Fail-open: with no published pack, or on any failure, the LSP keeps the pack it
 had (or its packaged SDK baseline rules) and one line says so. A release this
@@ -27,6 +29,7 @@ module already activated is not activated again, so an operator's
 
     defense_pack.py ensure [--if-stale]   provision now; prints one line
     defense_pack.py start                 print the last result, refresh detached
+    defense_pack.py deliver               send the LSP's queued events now
 
 State root: ``L9_DEBT_LSP_STATE_ROOT`` when set, otherwise the LSP's own
 default. The native plugin and the edit-time lane get the same one.
@@ -35,6 +38,7 @@ default. The native plugin and the edit-time lane get the same one.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import json
 import os
@@ -53,6 +57,7 @@ for _path in (HERE, GOV / "ops" / "secrets"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
+import lsp_telemetry  # noqa: E402
 import manifest  # noqa: E402
 
 TOOL = "l9-debt-lsp-check"
@@ -332,6 +337,9 @@ def _provision(lsp: Lsp, previous: Mapping[str, Any], env: Mapping[str, str]) ->
                 "pack_id": pack_id,
                 "channel": channel,
                 "active_pack": active,
+                # A pack was just installed, perhaps into an emptied state
+                # root: what was applied for the previous one no longer counts.
+                "telemetry": None,
             }
     return {
         "status": "none_on_channel",
@@ -339,6 +347,18 @@ def _provision(lsp: Lsp, previous: Mapping[str, Any], env: Mapping[str, str]) ->
         "newest_tag": tags[0],
         "active_pack": active,
     }
+
+
+def _reconcile_telemetry(lsp: Lsp, record: dict[str, Any]) -> None:
+    """Consent follows the pack; a fault here never changes the pack's result."""
+    try:
+        applied = lsp_telemetry.reconcile(lsp, record)
+    except (PackUnavailable, OSError, ValueError) as exc:
+        reason = str(exc) if isinstance(exc, PackUnavailable) else type(exc).__name__
+        record["telemetry_fault"] = reason
+        return
+    if applied is not None:
+        record["telemetry"] = applied
 
 
 def ensure(
@@ -359,13 +379,16 @@ def ensure(
         if if_stale and not stale(previous, source):
             return previous
         record: dict[str, Any] = {
-            k: previous[k] for k in ("state_root", "tag", "pack_id", "channel") if k in previous
+            k: previous[k]
+            for k in ("state_root", "tag", "pack_id", "channel", "telemetry")
+            if k in previous
         }
         try:
             lsp = Lsp(client, source)
             if record.get("state_root") != str(lsp.state_root):
                 record = {"state_root": str(lsp.state_root)}
             record.update(_provision(lsp, previous, source))
+            _reconcile_telemetry(lsp, record)
         except (PackUnavailable, OSError) as exc:
             reason = str(exc) if isinstance(exc, PackUnavailable) else type(exc).__name__
             record.update(status="unavailable", reason=reason)
@@ -374,11 +397,17 @@ def ensure(
     return record
 
 
+def _describe_telemetry(record: Mapping[str, Any]) -> str:
+    if record.get("telemetry_fault"):
+        return f"; WARN telemetry policy not applied: {record['telemetry_fault']}"
+    return "; what it flags is reported to CI intelligence" if lsp_telemetry.granted(record) else ""
+
+
 def describe(record: Mapping[str, Any]) -> str:
     status = record.get("status")
     pack = f"{record.get('tag')} ({str(record.get('pack_id'))[:17]})"
     if status == "active":
-        return f"defense-pack: {pack} active"
+        return f"defense-pack: {pack} active" + _describe_telemetry(record)
     if status == "held":
         return f"defense-pack: {pack} was deactivated on this machine; left as is"
     if status == "none_published":
@@ -403,13 +432,13 @@ def describe(record: Mapping[str, Any]) -> str:
     return "defense-pack: not checked yet"
 
 
-def start(loaded: manifest.Manifest) -> None:
-    """Refresh in a detached worker, so no session or edit ever waits on it."""
+def _detach(loaded: manifest.Manifest, log_name: str, *args: str) -> None:
+    """Run one of this file's commands detached, so no session or edit waits on it."""
     if loaded.resolve(TOOL) is None:
         return
-    with (loaded.install_root / "defense-pack.log").open("w") as log:
+    with (loaded.install_root / log_name).open("w") as log:
         subprocess.Popen(
-            [sys.executable, str(HERE / "defense_pack.py"), "ensure", "--if-stale"],
+            [sys.executable, str(HERE / "defense_pack.py"), *args],
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=log,
@@ -417,11 +446,34 @@ def start(loaded: manifest.Manifest) -> None:
         )
 
 
+def start(loaded: manifest.Manifest) -> None:
+    """Refresh the pack in a detached worker."""
+    _detach(loaded, "defense-pack.log", "ensure", "--if-stale")
+
+
+def start_delivery(loaded: manifest.Manifest) -> None:
+    """Send the LSP's queued events in a detached worker, when it is time to look."""
+    with contextlib.suppress(OSError):
+        if lsp_telemetry.due(loaded, read_record(loaded)):
+            _detach(loaded, "lsp-telemetry.log", "deliver")
+
+
+def deliver(loaded: manifest.Manifest) -> dict[str, Any]:
+    """Send one batch of the LSP's queued events; returns the record."""
+    record = read_record(loaded)
+    client, root = loaded.resolve(TOOL), record.get("state_root")
+    if client is None or not root or not lsp_telemetry.granted(record):
+        return {"status": "off"}
+    lsp = Lsp(client, {STATE_ROOT_ENV: str(root)})
+    return lsp_telemetry.deliver(lsp, loaded)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("ensure").add_argument("--if-stale", action="store_true")
     commands.add_parser("start")
+    commands.add_parser("deliver")
     args = parser.parse_args(argv)
     if manifest.disabled():
         return 0
@@ -429,10 +481,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "ensure":
         print(describe(ensure(if_stale=args.if_stale, loaded=loaded)))
         return 0
+    if args.command == "deliver":
+        print(f"lsp-telemetry: {deliver(loaded)['status']}")
+        return 0
     record = read_record(loaded)
     print(describe(record))
     if stale(record):
         start(loaded)
+    fault = lsp_telemetry.describe(lsp_telemetry.read_record(loaded))
+    if fault and lsp_telemetry.granted(record):
+        print(fault)
+    start_delivery(loaded)
     return 0
 
 
