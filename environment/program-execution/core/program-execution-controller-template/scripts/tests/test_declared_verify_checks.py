@@ -302,10 +302,6 @@ class DeclaredVerifyChecks(unittest.TestCase):
                 self.assertIn(field, result["error"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 # --- auditor-contributed criteria (audit of PR #1627 @ b9da60b3, auditor session
 # session_01X2K62G6jmAuLWXbkvyD69v). #1450 / L9-CORRECTNESS-001: git_blob_equals proves a
 # file equals a declared source. For the task's own repository the source revision resolves
@@ -374,3 +370,9 @@ class AuditBlobSourceIsNotTheCandidate(unittest.TestCase):
 
 
 # AUDITOR-SECTION-END
+
+
+# Last, so a script run (the program-execution-controller suite runs each file as
+# `python -B <file>`) defines the auditor section's class before unittest collects.
+if __name__ == "__main__":
+    unittest.main()
