@@ -34,6 +34,7 @@ STATE_FILE = "state.json"
 TRACK_MODES = frozenset({"ci_ref"})
 #: A tracked revision is a full commit SHA, never a branch or a short SHA.
 TRACKED_VERSION = re.compile(r"[0-9a-f]{40}")
+RELEASE_VERSION = re.compile(r"\d+\.\d+\.\d+")
 
 
 class ManifestError(ValueError):
@@ -140,6 +141,28 @@ def _req(data: dict[str, Any], key: str, where: str) -> Any:
     return data[key]
 
 
+def _bound_pin(raw: dict[str, Any], where: str) -> dict[str, Any]:
+    """``raw`` with ``version`` and ``expect`` read from the document ``pin`` names.
+
+    Core's binding engine writes only JSON fields, never this YAML, so a tool
+    it moves keeps its pin in a document of its own.
+    """
+    if "pin" not in raw:
+        return raw
+    if "version" in raw:
+        raise ManifestError(f"{where}: pin and version are exclusive")
+    source = str(raw["pin"])
+    try:
+        pin = json.loads((HERE.parents[1] / source).read_text(encoding="utf-8"))
+        version, revision = str(pin["version"]), str(pin["revision"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ManifestError(f"{where}: pin {source} is unreadable ({type(exc).__name__})") from exc
+    if not TRACKED_VERSION.fullmatch(revision) or not RELEASE_VERSION.fullmatch(version):
+        raise ManifestError(f"{where}: pin {source} needs a release version and a full commit SHA")
+    expect = str(_req(raw, "expect", where)).replace("{version}", version)
+    return {**raw, "version": revision, "expect": expect}
+
+
 def load(path: Path = MANIFEST) -> Manifest:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("schema") != SCHEMA:
@@ -147,6 +170,7 @@ def load(path: Path = MANIFEST) -> Manifest:
     tools: dict[str, Tool] = {}
     for name, raw in (data.get("tools") or {}).items():
         where = f"tools.{name}"
+        raw = _bound_pin(raw, where)
         method = _req(raw, "method", where)
         if method not in METHODS:
             raise ManifestError(f"{where}: unknown method {method!r}")

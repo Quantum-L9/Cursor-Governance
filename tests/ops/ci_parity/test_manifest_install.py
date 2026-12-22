@@ -11,6 +11,7 @@ import tarfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PKG = REPO_ROOT / "ops" / "ci_parity"
@@ -262,6 +263,47 @@ def _fake_uv_install(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     monkeypatch.setattr(install, "_install_uv_tool", fake)
     return installed
+
+
+def _bound(tmp_path: Path, pin: dict[str, str], extra: str = "") -> Path:
+    document = tmp_path / "pin.json"
+    document.write_text(json.dumps(pin))
+    path = tmp_path / "tools.yaml"
+    path.write_text(
+        f"schema: {manifest.SCHEMA}\ntools:\n  t:\n    pin: {document}\n{extra}"
+        "    method: uv_tool\n    package: git+https://github.com/o/t\n"
+        "    binary: t\n    version_cmd: [--version]\n"
+        '    expect: "t {version}"\n'
+    )
+    return path
+
+
+def test_a_bound_pin_installs_the_revision_and_expects_the_version(tmp_path: Path) -> None:
+    tool = manifest.load(_bound(tmp_path, {"version": "1.2.0", "revision": "a" * 40})).tools["t"]
+    assert (tool.version, tool.expect) == ("a" * 40, "t 1.2.0")
+
+
+@pytest.mark.parametrize(
+    ("pin", "extra"),
+    [
+        ({"version": "1.2.0", "revision": "a" * 40}, "    version: b\n"),
+        ({"version": "1.2.0", "revision": "main"}, ""),
+        ({"version": "", "revision": "a" * 40}, ""),
+        ({"version": "1.2.0"}, ""),
+    ],
+)
+def test_a_malformed_bound_pin_is_refused(tmp_path: Path, pin: dict[str, str], extra: str) -> None:
+    with pytest.raises(manifest.ManifestError, match="pin"):
+        manifest.load(_bound(tmp_path, pin, extra))
+
+
+def test_the_lsp_pin_is_the_document_the_binding_moves() -> None:
+    declared = yaml.safe_load((REPO_ROOT / ".l9" / "bindings.yaml").read_text())
+    (binding,) = [b for b in declared["bindings"] if b["id"] == "ci-debt-lsp"]
+    raw = yaml.safe_load(manifest.MANIFEST.read_text())["tools"]["l9-debt-lsp-check"]
+    assert raw["pin"] == binding["file"]
+    document = json.loads((REPO_ROOT / binding["file"]).read_text())
+    assert set(binding["fields"].values()) <= set(document)
 
 
 #: install.main() loads the default manifest; the tests point it at their own.
