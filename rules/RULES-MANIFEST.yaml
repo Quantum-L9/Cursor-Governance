@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-22T14:53:45Z'
+generated_utc: '2026-12-22T15:04:42Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:e460a3d3da13119994c4bc74003bfc1805e6ba3c318940cf4efb7fc1683d262a
+source_tree_digest: sha256:e394bd27e5db1ee633fcce41008cfb017b25712134271f6014d006f25a575af9
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -91,8 +91,8 @@ rules:
   globs: null
   first_heading: Graphiti Memory (SSOT)
   has_yaml_frontmatter: true
-  line_count: 138
-  content_digest: sha256:909b6b23de58eecb2fdd887150bb9fa7dd8530af6e0b2aad132111939a1c8c07
+  line_count: 140
+  content_digest: sha256:9bec1ceebbbb7b0a1af4f119b88d30fdbb1de79d32c60be0e6a98c5973e45042
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1320,8 +1320,8 @@ rules:
   globs: null
   first_heading: Cursor Memory Kernel Enforcement
   has_yaml_frontmatter: true
-  line_count: 259
-  content_digest: sha256:95787c450c775ba320fa86146f8817e294db03e367979a51810b22217cede3fe
+  line_count: 261
+  content_digest: sha256:2eeef403ace2c03960a5abde72ad5fea9fe684bd164ffc9a985381536cd71a50
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1562,8 +1562,8 @@ rules:
   globs: null
   first_heading: Memory Gate (canonical control plane)
   has_yaml_frontmatter: true
-  line_count: 96
-  content_digest: sha256:71cf2fc46e8039446d180378c68256a21e574a0d862d0a0ef53f97d40a39da38
+  line_count: 98
+  content_digest: sha256:69d2ed48d9dc31bb4c62b3df83c50b288ae5952908f7775eadecfdfce419e9f5
   authority: canonical_global
   context_cost: moderate
   deprecated: false

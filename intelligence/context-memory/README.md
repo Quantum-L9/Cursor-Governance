@@ -14,12 +14,12 @@ status: retired
 Resume SSOT is **Graphiti**. SessionStart emits `SessionHydrationPacket` via
 `ops/graphiti/hydration/compile_session_packet.py`. Closed-chat words go to S3
 through `ops/graphiti/hydration/archive_transcript.py` (all-words; do not
-filter). Writes use `ops/graphiti/graphiti_memory_client.py`.
+filter). Writes go through the canonical control plane (`ops/memory`).
 
 Do not run hourly sqlite extractors. Do not restore Suite-6 archive Python.
 Activation is SessionStart only (`AGENTS.md` §2).
 
 Local `sessions/*.json` files here are leftover cache, not resume authority.
 
-CLI: `ops/graphiti/graphiti_memory_client.py` (`health`, `inject`, `write`).
+CLI: `python -m ops.memory.cli` (`health`, `hydrate`, `search`).
 Skill: `l9-graphiti-memory`.

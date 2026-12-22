@@ -3168,3 +3168,20 @@ when done." Decision record: ADR-0060.
 
 SSOT: this section; ADR-0060; `ops/autonomy/first_publication_gate.py`;
 `ops/autonomy/pr_fleet.py`; `skills/l9-pr-remediation/`.
+
+<!-- LEGACY_PROVIDER_AND_BROKER_RETIRED_V1 -->
+## 8.26 Direct provider residue and capability broker removed (2026-12-22) — supersedes the §8 table row naming `intelligence/context-memory/show_context_graphiti.py`, and every clause that treats the provider compose file, a provider tunnel or the capability broker as present in this repository
+
+The earlier text stays on disk. §8.2 item 4 ("Do not restore") now also covers:
+the provider compose and config files, the provider tunnel hook and LaunchAgent
+installer, the memory-bank template, the `make graphiti-health` alias, and the
+never-shipped capability broker with its client, identity handler, probe,
+archive and make targets. None of them has a stub, a flag or a compatibility
+alias. The canonical Memory control plane (`ops/memory`, §8.2–§8.10), session
+hydration and close (`ops/graphiti/hydration`), and the Infisical secret plane
+(§14) are unchanged. This section removes files from this repository only: it
+stops, changes and authorizes nothing on any host. The operator-owned Infisical
+inventory row for the provider bearer is not touched.
+
+Evidence: `reports/legacy-retirement/retirement-receipt.json`. Operating form:
+`AGENTS.md` `LEGACY_PROVIDER_AND_BROKER_RETIRED_V1`.

@@ -16,8 +16,7 @@ Do not install a LaunchAgent or hourly processor. SessionStart
 the closed-chat document via `ops/graphiti/hydration/archive_transcript.py`.
 
 ```bash
-"$HOME/.cursor-governance/.venv/bin/python" \
-  "$HOME/.cursor-governance/ops/graphiti/graphiti_memory_client.py" health
+make -C "$HOME/.cursor-governance" memory-readiness
 ```
 
 If a leftover `com.cursor.context.processor` job is loaded, unload it — do not

@@ -252,9 +252,8 @@ configuration for `GRAPHITI_MCP_URL`, `GRAPHITI_MCP_TOKEN`,
 `search_memory_facts`, `search_nodes`, `search_facts`, `add_memory`,
 `add_episode`, `delete_episode`, `graphiti.write_governed`. Since stage C11
 the allowlist (`ops/config/memory-egress-allowlist.json`, `mode: enforce`)
-names only negative checks, the scanner's own self-references, and two
-operator-owned files (the protected provider compose file and the secret
-inventory row); `tests/ops/memory/test_egress_boundary.py` fails on any
+names only negative checks, the scanner's own self-references, and one
+operator-owned file (the secret inventory row); `tests/ops/memory/test_egress_boundary.py` fails on any
 unlisted site and on any entry that is not `never`/`operator`.
 
 The lexical scanner is gameable by spelling; the *shape* of the boundary is

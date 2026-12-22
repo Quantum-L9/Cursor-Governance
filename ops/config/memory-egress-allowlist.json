@@ -101,12 +101,6 @@
       "expires": "2099-01-01"
     },
     {
-      "path": "ops/graphiti/docker-compose.yml",
-      "reason": "Protected provider-stack compose file (rules/93): operator-owned deployment of the projection, never edited by an agent and never read by any Cursor code path. Its retirement is an operator action with the provider deployment.",
-      "retire_at_stage": "operator",
-      "expires": "2099-01-01"
-    },
-    {
       "path": "ops/secrets/infisical-cursor-governance.yaml",
       "reason": "Secret inventory row for the provider bearer the memory service deployment owns. No Cursor surface resolves it (stage C9); the row is retired by the operator with the provider deployment (C12 note in the inventory).",
       "retire_at_stage": "operator",

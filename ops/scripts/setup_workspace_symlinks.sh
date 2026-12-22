@@ -86,88 +86,6 @@ setup_local_governance_dir() {
   link_or_update "$law_link" "$law_src" ".cursor/governance/CANONICAL_LAW.md"
 }
 
-install_graphiti_tunnel_agent() {
-  # Always-on Graphiti VPS tunnel via a macOS LaunchAgent (launchd).
-  # Opt-in: GRAPHITI_TUNNEL_AUTOSTART=1 in ~/.cursor/graphiti.env.
-  # Prefers autossh if installed; otherwise plain ssh + keepalive (launchd KeepAlive restarts on exit).
-  local genv="$HOME/.cursor/graphiti.env"
-  if [ ! -f "$genv" ]; then
-    echo "HINT: no graphiti.env — skip Graphiti tunnel agent"
-    return 0
-  fi
-  # shellcheck disable=SC1090
-  set -a && source "$genv" && set +a
-
-  if [ "${GRAPHITI_MEMORY_ENABLED:-0}" != "1" ]; then
-    echo "OK: Graphiti disabled — skip tunnel agent"
-    return 0
-  fi
-  if [ "${GRAPHITI_TUNNEL_AUTOSTART:-0}" != "1" ]; then
-    echo "HINT: set GRAPHITI_TUNNEL_AUTOSTART=1 in graphiti.env for an always-on tunnel LaunchAgent"
-    return 0
-  fi
-
-  local ssh_host="${GRAPHITI_SSH_HOST:-}"
-  if [ -z "$ssh_host" ]; then
-    echo "WARN: GRAPHITI_SSH_HOST unset — cannot install tunnel agent"
-    return 0
-  fi
-  local ssh_user="${GRAPHITI_SSH_USER:-root}"
-  local ssh_key="${GRAPHITI_SSH_KEY:-$HOME/.ssh/Hetzner-C1}"
-  local local_port="${GRAPHITI_TUNNEL_LOCAL_PORT:-8100}"
-  local remote_port="${GRAPHITI_TUNNEL_REMOTE_PORT:-8100}"
-
-  local label="com.cursor.graphiti-tunnel"
-  local plist="$HOME/Library/LaunchAgents/$label.plist"
-  local logdir="$HOME/.cursor/logs_llm"
-  mkdir -p "$(dirname "$plist")" "$logdir"
-
-  local ssh_bin autossh_env=""
-  if command -v autossh >/dev/null 2>&1; then
-    ssh_bin="$(command -v autossh)"
-    autossh_env="    <key>EnvironmentVariables</key>
-    <dict><key>AUTOSSH_GATETIME</key><string>0</string></dict>
-"
-  else
-    ssh_bin="$(command -v ssh)"
-  fi
-
-  cat > "$plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>$label</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>$ssh_bin</string>
-        <string>-N</string>
-        <string>-o</string><string>ServerAliveInterval=30</string>
-        <string>-o</string><string>ServerAliveCountMax=3</string>
-        <string>-o</string><string>ExitOnForwardFailure=yes</string>
-        <string>-o</string><string>StrictHostKeyChecking=accept-new</string>
-        <string>-i</string><string>$ssh_key</string>
-        <string>-L</string><string>${local_port}:127.0.0.1:${remote_port}</string>
-        <string>${ssh_user}@${ssh_host}</string>
-    </array>
-$autossh_env    <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
-    <key>ThrottleInterval</key><integer>10</integer>
-    <key>StandardOutPath</key><string>$logdir/graphiti-tunnel.log</string>
-    <key>StandardErrorPath</key><string>$logdir/graphiti-tunnel.err</string>
-</dict>
-</plist>
-PLIST
-
-  launchctl unload "$plist" 2>/dev/null || true
-  if launchctl load "$plist" 2>/dev/null; then
-    echo "LAUNCHAGENT: $label loaded ($(basename "$ssh_bin") tunnel ${local_port}->${ssh_host}:${remote_port})"
-  else
-    echo "WARN: launchctl load failed for $plist"
-  fi
-}
-
 ensure_global_git_ignores() {
   # Option B machine layer (Cursor-Governance#281): core.excludesFile covers
   # never-owned session paths on this machine. Generated Claude mirrors
@@ -323,8 +241,7 @@ install_session_end_governance_hook() {
     fi
   done
 
-  # memory-bank scaffold retired 2026-08-11 — resume SSOT is Graphiti only.
-  # Template dir may remain as RETIRED.md archival; do not mkdir or copy.
+  # memory-bank scaffold retired 2026-08-11; the resume SSOT is canonical memory.
   if [ -d "$WORKSPACE_DIR/memory-bank" ]; then
     echo "WARN: memory-bank/ present in workspace (deprecated archival); not scaffolded"
   fi
@@ -361,9 +278,6 @@ install_session_end_governance_hook() {
 }
 
 install_session_end_governance_hook
-
-echo ""
-install_graphiti_tunnel_agent
 
 echo ""
 retire_leftover_tenx_launchagents

@@ -826,7 +826,11 @@ class CtoLedgerRecoveryTest(unittest.TestCase):
             self.assertNotIn("cto recovery:", ctx)
 
     def test_root_cto_recovery_block_names_outstanding_or_unknown(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        # The real hook leaves its installer running detached (by design), and it
+        # keeps writing under home/.l9 after the hook returns. Removing the tree
+        # while it writes raised ENOTEMPTY about one run in three, on main too.
+        # Cleanup is not what this test asserts, so a late write must not fail it.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             home = Path(tmp) / "home"
             home.mkdir()
             (home / ".cursor-governance").symlink_to(REPO_ROOT)

@@ -85,7 +85,6 @@
     "ops/scripts/tests/test_validate_workflow_action_pins.py",
     "ops/secrets/test_aws_cli_preflight.py",
     "ops/secrets/test_aws_secrets.py",
-    "ops/secrets/test_capability_exit_codes.py",
     "ops/secrets/test_capability_hosts.py",
     "ops/secrets/test_session_start_secrets.py",
     "ops/ui-operator/test_ui_operator.py",

@@ -36,7 +36,7 @@ reconciles the IDE profile (`environment/ide/` — Biome/Ruff/Pyright extensions
 a managed-key merge into `.vscode/settings.json`), auto-wires symlinks, and makes one
 bounded memory `health` call. SessionStart hydrates nothing (CANONICAL_LAW §8.9). Resume
 is on demand with `python -m ops.memory.cli hydrate "<task>" --workspace <repo>`, and
-`memory-bank/` is retired (`ops/graphiti/MEMORY_BANK_POLICY.md`). Agent memory is the
+`memory-bank/` is retired (`docs/MEMORY_PIPELINE_MAP.md`). Agent memory is the
 canonical `MemoryService`. Claude Code reaches it only through the claude.ai account
 connector (`environment/agents/adapters/claude-code/account/README.md`). There is no
 project stdio Memory server. See `AGENTS.md` §2
