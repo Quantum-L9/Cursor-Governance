@@ -100,9 +100,6 @@ reports/*
 !reports/repo-index/**
 !reports/wip-eviction/
 !reports/wip-eviction/**
-# Exception: reports/legacy-retirement/ holds the revision-bound legacy retirement receipt.
-!reports/legacy-retirement/
-!reports/legacy-retirement/**
 # Exception: published reports (ops/reports/publish.py) ride the PR —
 # reports/gmp/ (GMP executor) and reports/end-session/{session,governance}-handoff/
 # (post-publish handoff Stop hooks).
@@ -110,6 +107,9 @@ reports/*
 !reports/gmp/**
 !reports/end-session/
 !reports/end-session/**
+# Exception: reports/legacy-retirement/ holds the revision-bound legacy retirement receipt.
+!reports/legacy-retirement/
+!reports/legacy-retirement/**
 
 # ── Bounded-autonomy durable state (per-consumer-workspace, never committed) ──
 # environment/claude-code/autonomy/ writes campaign state, leases, and locks
