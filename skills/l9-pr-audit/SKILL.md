@@ -113,6 +113,7 @@ python $S/run_audit.py finalize --run-dir RUN --check --lane NAME   # each lane,
 python $S/run_audit.py post-lane --run-dir RUN --lane NAME [--clone PATH] [--no-post]
 #   -> re-runs that check, then posts one P-rated review thread per finding in the lane
 #      (runs/threads/<lane>.plan.json, <lane>.posted.json). --no-post only plans them.
+#      Exit 5: a finding cites the exact line of one another lane posted; drop it, or --distinct ID.
 # Then write RUN/judgment.json (schemas/judgment.schema.json): authorities (one MUTATION_GUARD),
 # boundary model, reconciliation.
 python $S/run_audit.py close --run-dir RUN [--deliver PATH.zip] [--no-post]
@@ -162,9 +163,11 @@ applicable. Evidence is projected by the property each record declares in `prove
 `prepare` prints a `WARNING` with the refusal reason and its repair when the canonical authority
 is not `ADMITTED_AND_CURRENT` (for example a shallow `--authority-root`): repair it before the
 lanes run, or the run cannot reach CONVERGED. Editing `judgment.json` or a `verify-*.json` after
-`verify` makes the receipt stale, and `finalize` refuses until `verify` runs again. A complete receipt attests the
-heads, the census and an independent verdict on every blocker; it re-runs no lane probe or
-validation command, so those project as `lane-reported`.
+`verify` makes the receipt stale, and `finalize` refuses until `verify` runs again. The receipt attests
+each PR on its own: its head, its census and an independent verdict on each of its blockers. A gap
+withholds READY only from the PRs it concerns. The threads this audit posted are left out of the
+rebuild; a thread anyone else opened since the freeze is a difference. The receipt re-runs no lane
+probe or validation command, so those project as `lane-reported`.
 
 Unadjudicated machine rows and an unadmitted canonical binding become residual Unknowns, so a
 first run is honestly `NOT_CONVERGED`; readiness is still projected per PR from that PR's own
@@ -418,6 +421,13 @@ finished but whose threads were never posted delivered nothing.
    (head moved, REST error). Context pressure, a slow lane or a long run is not a stopping
    point. If the turn must end anyway, the reply is the `status` output and the command
    that resumes the run; it never reports the audit as finished.
+4. **One request, one freeze.** Never run `prepare` again to get around a close that reports a
+   gap: finish the run and report the gap. A PR that merged or closed while the audit ran is
+   `SETTLED`: it keeps its verdict at the audited head, or is named in `U-SETTLED-<n>` when it
+   merged at another one. A PR opened after the freeze is outside this audit: name it in the
+   reply. Audit either again only when the operator asks.
+5. **"What is ready?" asked mid-run** is answered from the lanes that have returned, with their
+   findings and open threads, and says that the close has not run yet.
 
 ## Completion
 

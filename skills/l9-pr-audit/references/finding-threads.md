@@ -80,6 +80,11 @@ A finding repeats on every affected PR whose diff holds its exact line. Otherwis
 once, on the first such PR in the judgment's `merge_order`. A stacked child that only touches
 the same file does not repeat its parent's finding.
 
+Two lanes can report one defect. `post-lane` posts nothing and exits 5 when a finding cites the
+exact `path:line` of a finding another lane already posted, and names the pair. The parent reads
+both: one defect, drop the finding from this lane's file; two defects, run it again with
+`--distinct <finding id>`.
+
 ## Re-audits
 
 | The PR already has… | The audit… |
@@ -101,5 +106,7 @@ unresolve call, so a recurrence is a new thread rather than a reopened one.
   merge call.
 - A failed post is recorded per finding (`ERROR`), and `post-lane` or `finalize` exits 3. The
   audit itself stays valid.
+- A comment holds no path of the auditing machine: the lane check refuses one, and a
+  `run_tests.py` record is named (`audit test record <tree>/<key>`), never linked.
 - `--no-post`, or the variable `L9_PR_AUDIT_NO_POST=1` for test harnesses, writes the plan and
   posts nothing. `post-lane` honors the same flags.

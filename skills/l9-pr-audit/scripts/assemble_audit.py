@@ -743,7 +743,7 @@ def assemble(run: Path) -> dict[str, Any]:
     )
     attested = {n: not gaps_by_pr[n] for n in prs}
     # Merged or closed at another head while the audit ran: nothing is left to re-audit, so its
-    # gap is reported (U-SETTLED-<n>) and withholds its own READY, never the run's convergence.
+    # gap is reported (U-SETTLED-<n>) and withholds its own READY without blocking convergence.
     settled_moved = [
         n for n in prs if receipt and receipt["census"].get(str(n)) == CENSUS_SETTLED_MOVED
     ]
@@ -2352,7 +2352,7 @@ def assemble(run: Path) -> dict[str, Any]:
 
     # Readiness claims of READY PRs: every probe was attacked by the lane's readiness checks
     # and the observed head preconditions above; record that survival on the probes. Survival
-    # is attested only when the verification-run receipt is complete (census rebuilt
+    # is attested only when the verification-run receipt attests the PR (census rebuilt
     # identically, every blocker independently verdicted); the receipt names no claim ids.
     fals = {f["falsification_id"]: f for f in audit["falsification_ledger"]}
     for n in ready_prs:
@@ -2391,7 +2391,7 @@ def assemble(run: Path) -> dict[str, Any]:
                 )
     # A PASSing CHANGE_DISCIPLINE domain mirrors SUPPORTED claims: their probes were attacked by
     # the per-file scope dispositions every lane must give, and survived. Attested only when the
-    # verification-run receipt is complete; the receipt names no claim ids.
+    # verification-run receipt attests the PR; the receipt names no claim ids.
     if not by_domain["CHANGE_DISCIPLINE"]:
         for n in (n for n in prs if attested[n]):
             cids = [
