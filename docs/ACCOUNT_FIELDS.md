@@ -9,7 +9,7 @@ rebuilt — which is the failure this file exists to make detectable.
 
 ## 1. Environment variables
 
-Checksum `4ac879508656e14a` — `verify_account_env.py` confirms a paste by comparing
+Checksum `1bb56ecfdca7394c` — `verify_account_env.py` confirms a paste by comparing
 the live runtime against this set.
 
 ```dotenv
@@ -22,7 +22,6 @@ L9_AUTONOMY_MATURITY=M4_ASSURANCE_GOVERNED
 L9_AUTONOMY_MAX_MUTATION_LANES=128
 L9_AUTONOMY_MAX_PARALLEL=480
 L9_AUTONOMY_PROFILE=pr-convergence
-L9_AUTONOMY_REMEDIATION_SKILL=l9-pr-remediation
 L9_AUTONOMY_STATE_DIR=~/.l9/autonomy
 L9_DISCOVER_BEFORE_ASK=true
 L9_GOVERNANCE_BRANCH=main
