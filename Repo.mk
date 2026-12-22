@@ -238,6 +238,11 @@ REPO_TEST_FAST_PATHS += tests/github_workflows
 # pull-request check; #2270 adds a test file there and the coverage guards fail.
 # Collect the directory here, never on the baseline. 70 passed in about 4s locally.
 REPO_TEST_FAST_PATHS += tests/ops/ci_parity
+# FO-31 (2026-12-22): #2287 added tests/adapters/claude_code/test_cto_wakeup_state.py
+# in no required pull-request check, so the full suite's coverage guard
+# (test_pr_ci_test_coverage) failed Core's 4.0.0 release build (run 50957512085).
+# Collect the file here, never on the baseline.
+REPO_TEST_FAST_PATHS += tests/adapters/claude_code/test_cto_wakeup_state.py
 # CIR-L6 (2026-12-12): ops/graphiti/hydration ran in no required pull-request
 # check; #2033 (MEM-ON) broke two of its tests and merged with Test Suite
 # cancelled, found only by the scheduled run 48943740846. Literal directory:
