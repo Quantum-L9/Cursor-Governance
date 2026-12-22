@@ -55,7 +55,7 @@ When a command needs generator scripts:
 
 ## Available Slash Commands (enabled)
 
-Live commands match `commands/COMMANDS_MANIFEST.yaml` (**27** — skill wrappers retired to `commands/_archived/`). For remediators, planners, CI, wiring, and analysis, invoke the **skill** directly (`skills/<name>/SKILL.md`).
+Live commands match `commands/COMMANDS_MANIFEST.yaml` (**27** — skill wrappers retired and deleted). For remediators, planners, CI, wiring, and analysis, invoke the **skill** directly (`skills/<name>/SKILL.md`).
 
 | Command | File | Description |
 |---------|------|-------------|

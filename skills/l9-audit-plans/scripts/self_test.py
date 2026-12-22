@@ -10,7 +10,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ARCHIVED_SHELF = ROOT / "scripts" / "_archived" / "shelf_plans.py"
 REFINE = ROOT / "scripts" / "refine_plans.py"
 INVOKE = ROOT / "scripts" / "run_audit_plans.py"
 
@@ -84,11 +83,8 @@ def main() -> int:
         source = live.read_text(encoding="utf-8")
         if "import shelf_plans" in source or "from shelf_plans" in source:
             errors.append(f"{live.name} must not import shelf_plans")
-    retired = _run([sys.executable, str(ARCHIVED_SHELF)])
-    if retired.returncode != 2 or "retired" not in retired.stderr:
-        errors.append(
-            f"archived shelf_plans.py must refuse to run: {retired.returncode} {retired.stderr}"
-        )
+    if (ROOT / "scripts" / "_archived").exists():
+        errors.append("scripts/_archived must not return; the retired shelf_plans.py is deleted")
     if "L9_AUDIT_PLANS_REFINE=0" not in skill:
         errors.append("SKILL.md must name the refine kill switch")
     if "SessionStart must not" not in skill and "SessionStart" not in skill:

@@ -60,7 +60,6 @@ make -C "$HOME/.cursor-governance" start WS="$(pwd)"
 ├── workflows/         # DAG definitions + executors
 ├── ops/
 │   ├── scripts/       # Active automation (setup, validation, backup, sync)
-│   ├── scripts/_archived/  # Retired pre-Graphiti / Suite-6 scripts (do not depend on)
 │   ├── hooks/         # sessionStart / sessionEnd hooks
 │   ├── graphiti/      # Memory gate library, hydration, runbooks (provider client deleted)
 │   ├── secrets/       # Infisical secret store bind (capability_bind) + Cursor AWS bootstrap
@@ -86,8 +85,7 @@ make -C "$HOME/.cursor-governance" start WS="$(pwd)"
 └── README.md          # This file
 ```
 
-`foundation/`, `environment/`,
-`telemetry/`, `prompts/`, and `logs/`
+`foundation/`, `environment/`, `prompts/`, and `logs/`
 hold supporting docs, in-progress notes, and legacy scaffolding; treat
 `CANONICAL_LAW.md` and `skills/*/SKILL.md` as the sources of truth over any
 directory listing, including this one. The former nested `operations/ops/`
