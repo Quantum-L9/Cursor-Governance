@@ -5,6 +5,14 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [4.0.1] - 2026-12-22
+
+### Fixed
+- **The governance MCP image runs as numeric `USER 10001:10001`** (#2296), the
+  uid its `useradd` creates. The C2 deploy of v4.0.0 (l9-deploy run
+  51022289937) refused the named user `l9`, because a non-root deployment
+  profile needs a uid it can verify. No other change since `v4.0.0`.
+
 ## [4.0.0] - 2026-12-21
 
 Version `3.2.0` was prepared on 2026-12-18 but never tagged; the operator
