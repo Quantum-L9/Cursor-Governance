@@ -80,6 +80,32 @@ shape (`findings.parse_l9_debt_lsp`).
   another enabled plugin (a type checker such as `pyright-lsp`) already owns
   `.py`, the native plugin is not installed and this lane delivers instead.
 
+## Defense pack (`defense_pack.py`)
+
+The LSP reads its learned rules from an installed, activated defense pack.
+`defense_pack.py ensure` provisions the newest published one with the LSP's own
+commands: it finds the newest `defense-v*` release of
+`Quantum-L9/l9-ci-debt-intelligence`, binds the publisher's public key
+`L9_DEFENSE_PACK_PUBLIC_KEY_PEM` in process (`ops/secrets/capability_bind.py`,
+never printed), writes it to `<state root>/trust/trusted-keys.json`, then runs
+`l9-debt-lsp-contracts install-pack`, `activate-pack` and `active-pack`. The LSP
+verifies the signature, checksums and compatibility; nothing here does.
+
+- **Where it runs.** `install.py` after a full install, SessionStart
+  (`session_deps_cloud.sh`, detached), `lsp_plugin.py ensure` on local
+  terminals, and the `l9-debt-lsp` lane when the last check is over six hours
+  old (detached, so it serves the next edit).
+- **One state root.** `L9_DEBT_LSP_STATE_ROOT` when set, otherwise the LSP's own
+  default. The lane and the plugin's `.lsp.json` both receive it.
+- **Fail-open.** No published pack, no network, an unbound key or a refused pack
+  prints one line and the LSP keeps the pack it had, or its SDK baseline rules.
+- **Rollback stands.** A release already activated here is not activated again,
+  so `rollback-pack` holds until a newer release is published.
+- **Transport.** Plain git and release-asset HTTPS, not the GitHub API: a hosted
+  session's API access covers only the repositories attached to it.
+
+The last result is `~/.local/share/l9-ci-parity/defense-pack.json`.
+
 ## Native plugin on local terminals (`lsp_plugin.py`)
 
 `lsp_plugin.py ensure` (run by `claude_projection.py`'s plugins domain and by

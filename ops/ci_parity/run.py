@@ -23,7 +23,7 @@ import os
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -33,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import defense_pack  # noqa: E402
 import findings as fnd  # noqa: E402
 import fixtures as fixture_contract  # noqa: E402
 import lsp_plugin  # noqa: E402
@@ -79,8 +80,10 @@ class Context:
     notices: list[str] = field(default_factory=list)
 
 
-def _run(argv: Sequence[str], cwd: Path, ctx: Context) -> subprocess.CompletedProcess[str]:
-    child_env = dict(os.environ)
+def _run(
+    argv: Sequence[str], cwd: Path, ctx: Context, extra_env: Mapping[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    child_env = {**os.environ, **(extra_env or {})}
     child_env.pop("SEMGREP_APP_TOKEN", None)
     return subprocess.run(
         list(argv),
@@ -177,11 +180,16 @@ def _lane_l9_debt_lsp(
     # pack and diagnostics as the editor. Its own per-file wait stays inside
     # this lane's subprocess budget so a slow analysis reports `timeout`
     # (incomplete) rather than being killed silently.
+    # The defense pack comes from the state root defense_pack.py provisions; a
+    # stale check is refreshed detached, so it serves the next edit, not this one.
+    if defense_pack.stale(defense_pack.read_record(ctx.loaded)):
+        defense_pack.start(ctx.loaded)
     wait = max(1, ctx.timeout - 2)
     proc = _run(
         [str(binary), "--root", str(ctx.scan_dir), "--timeout", str(wait), *files],
         ctx.scan_dir,
         ctx,
+        defense_pack.lsp_env(ctx.loaded),
     )
     found, notices = fnd.parse_l9_debt_lsp(proc.stdout, ctx.scan_dir, files)
     ctx.notices.extend(f"{lane.name}: {notice}" for notice in notices)
