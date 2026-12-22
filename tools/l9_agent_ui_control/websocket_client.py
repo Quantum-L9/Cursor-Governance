@@ -189,28 +189,6 @@ def create_task_result(
     }
 
 
-def create_error_event(
-    agent_id: str,
-    code: str,
-    message: str,
-    details: dict[str, Any] | None = None,
-    recoverable: bool = True,
-) -> dict:
-    """Create EventMessage with ERROR type."""
-    return {
-        "type": EventType.ERROR,
-        "agent_id": agent_id,
-        "channel": "agent",
-        "payload": {
-            "code": code,
-            "message": message,
-            "details": details or {},
-            "recoverable": recoverable,
-            "timestamp": datetime.now(UTC).isoformat(),
-        },
-    }
-
-
 # =============================================================================
 # Task Executor
 # =============================================================================

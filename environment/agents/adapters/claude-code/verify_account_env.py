@@ -355,6 +355,7 @@ RETIRED_ACCOUNT_FIELDS: dict[str, str] = {
     "L9_MEMORY_SOURCE": "memory identity is derived from host markers (agent_identity.py)",
     "L9_MEMORY_HTTP_URL": "retired ADR-0006 memory side door",
     "L9_CAPABILITY_BROKER_URL": "capability broker retired (never shipped)",
+    "L9_AUTONOMY_REMEDIATION_SKILL": "no code ever read it; remediation is /l9-pr-remediation",
 }
 
 
