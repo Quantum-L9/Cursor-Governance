@@ -4,7 +4,7 @@ version = "4.0.0"
 description = "L9 Governance — rules, skills, commands, and activation automation for Quantum-L9 coding workspaces"
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "Proprietary" }
+license = "LicenseRef-Proprietary"
 authors = [{ name = "Igor Beylin" }]
 
 # Derived from actual imports in ops/graphiti/*.py and workflows/dags/*.py — not
@@ -259,8 +259,18 @@ pythonpath = [
 addopts = "--import-mode=importlib --ignore=workflows/dags/test_pipeline_dag.py --ignore=skills/l9-cli-optimization/scripts/self_test.py --ignore=skills/l9-plan/scripts/self_test.py --ignore=skills/l9-repository-renovation/scripts/self_test.py --ignore=skills/l9-structured-reasoning/scripts/self_test.py --ignore=skills/l9-intelligence-harvest/scripts/self_test.py"
 
 [build-system]
-requires = ["setuptools>=68"]
+# >=77: `project.license` is an SPDX expression (PEP 639), which setuptools
+# understands from v77.0.0.
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
+
+# Core's release engine (.l9/release.json, adapter python-uv) builds one sdist
+# and one wheel for each release. The repository is not an importable package
+# ([tool.uv] package = false), so the distribution declares no packages.
+# Without this, setuptools' flat-layout auto-discovery refuses the many top-level
+# directories, and the 4.0.0 build failed (l9-repo-template run 50977947523).
+[tool.setuptools]
+packages = []
 
 # Cursor Pyright / basedpyright. This clone's `.cursor-commands` symlink points at
 # the full ~/.cursor-governance tree; without include/exclude the language server
