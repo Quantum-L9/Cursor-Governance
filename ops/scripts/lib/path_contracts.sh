@@ -10,4 +10,3 @@ import sys
 print(os.path.realpath(os.path.expanduser(sys.argv[1])))
 PY
 }
-
