@@ -348,10 +348,6 @@ class GeneratorDeclarationRefusals(unittest.TestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class GeneratorOutputPins(unittest.TestCase):
     """[M-127] (d): pins_resolvable attributes the pins of a declared generator's
     REPRODUCED output to that generator; a hand-added pin, or a pin in an output that
@@ -430,3 +426,9 @@ class GeneratorReadsOriginBase(unittest.TestCase):
             f for f in result["declared_check_findings"] if f["gate"] == "generators_reproducible"
         ]
         self.assertEqual(result["gates"]["generators_reproducible"], "PASS", findings)
+
+
+# Last, so a script run (the program-execution-controller suite runs each file as
+# `python -B <file>`) defines every class above before unittest collects them.
+if __name__ == "__main__":
+    unittest.main()
