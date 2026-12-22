@@ -71,4 +71,3 @@ graphiti_state_file() {
   local dir="${L9_MEMORY_SESSION_STATE_DIR:-$HOME/.cursor/l9-memory-session-state}"
   echo "$dir/${conv}.json"
 }
-
