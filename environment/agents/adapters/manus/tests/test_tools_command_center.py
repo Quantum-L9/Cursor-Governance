@@ -1,7 +1,7 @@
-"""command_center_status / command_center_read: one verified snapshot, read-only, bounded.
+"""command_center_status / command_center_read: the hosted snapshot, read-only.
 
 The handlers are exercised directly and through the real HTTP transport with bearer
-authentication and session binding, against a snapshot the collector itself published.
+authentication and session binding, against a stand-in for the hosted service.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import secrets
 import sys
 import threading
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -27,54 +26,33 @@ REPOSITORY = ADAPTER.parents[3]
 if str(REPOSITORY) not in sys.path:
     sys.path.insert(0, str(REPOSITORY))
 
-from ops.command_center import collect, export_brief  # noqa: E402
-from ops.command_center import server as dashboard  # noqa: E402
-from ops.command_center import snapshot as store  # noqa: E402
-from ops.command_center.github_source import Response  # noqa: E402
+from ops import command_center_client as client  # noqa: E402
 
 #: A fresh bearer per test run: no credential-shaped literal lives in the tree.
 BEARER = secrets.token_urlsafe(24)
+DIGEST = "sha256:" + "a" * 64
 
 
-def _fetch(path: str, _headers: dict[str, str]) -> Response:
-    routes: dict[str, Any] = {
-        "rate_limit": {"resources": {"core": {"limit": 5000, "remaining": 4999, "reset": 1}}},
-        "repos/o/r": {"default_branch": "main", "full_name": "o/r", "html_url": "https://x/o/r"},
-        "repos/o/r/pulls": [
-            {
-                "number": 7,
-                "state": "open",
-                "created_at": "2026-12-16T11:30:00Z",
-                "html_url": "https://github.com/o/r/pull/7",
-            }
-        ],
-        "repos/o/r/commits": [],
-        "repos/o/r/releases": [],
-        "repos/o/r/actions/runs": {"workflow_runs": [], "total_count": 0},
-    }
-    base = path.split("?")[0]
-    if base in routes:
-        return Response(200, routes[base], {})
-    return Response(403, {"message": "Resource not accessible by integration"}, {})
+class Hosted:
+    """The hosted Command Center, at the client's one network seam."""
 
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.failure: Exception | None = None
+        self.answer: dict[str, Any] = {"available": True, "digest": DIGEST, "observations": []}
 
-def _refresh(root: Path, window: str = "1h", now: datetime | None = None) -> dict[str, Any]:
-    return collect.refresh(
-        window,
-        repos=["o/r"],
-        job_budget=5,
-        fetch=_fetch,
-        now=now or datetime.now(UTC),
-        root=root,
-        log=lambda _line: None,
-    )
+    def fetch(self, path: str, arguments: dict[str, Any]) -> bytes:
+        self.calls.append((path, arguments))
+        if self.failure is not None:
+            raise self.failure
+        return json.dumps(self.answer).encode()
 
 
 @pytest.fixture
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    root = tmp_path / "command-center"
-    monkeypatch.setenv("L9_COMMAND_CENTER_STATE", str(root))
-    return root
+def hosted(monkeypatch: pytest.MonkeyPatch) -> Hosted:
+    service = Hosted()
+    monkeypatch.setattr(client, "fetch", service.fetch)
+    return service
 
 
 @pytest.fixture
@@ -92,60 +70,39 @@ def test_both_tools_are_registered_read_only(context: RuntimeContext) -> None:
         assert registry[name].input_schema["additionalProperties"] is False
 
 
-def test_no_snapshot_is_unknown_not_healthy(state: Path, context: RuntimeContext) -> None:
+def test_the_published_arguments_did_not_change() -> None:
+    assert set(command_center.STATUS_SCHEMA["properties"]) == {"window"}
+    assert set(command_center.READ_SCHEMA["properties"]) == {
+        "view",
+        "window",
+        "metric",
+        "repository",
+        "include_detail",
+    }
+    assert command_center.READ_SCHEMA["required"] == ["view"]
+    assert command_center.WINDOWS == client.WINDOWS and command_center.VIEWS == client.VIEWS
+
+
+def test_both_tools_return_what_the_hosted_service_answered(
+    hosted: Hosted, context: RuntimeContext
+) -> None:
+    assert command_center.handle_status(context, {"window": "7d"}) == hosted.answer
+    arguments = {"view": "ci", "metric": "ci.x", "repository": "o/r", "include_detail": False}
+    assert command_center.handle_read(context, arguments) == hosted.answer
+    assert hosted.calls == [
+        ("/api/v1/status", {"window": "7d"}),
+        ("/api/v1/read", arguments),
+    ]
+
+
+def test_an_unreachable_service_is_unknown_not_healthy(
+    hosted: Hosted, context: RuntimeContext
+) -> None:
+    hosted.failure = client.Unavailable("Command Center is unreachable")
     status = command_center.handle_status(context, {})
     assert status["available"] is False and "unknown, not healthy" in status["reason"]
-    assert set(status["windows_with_snapshot"].values()) == {False}
     read = command_center.handle_read(context, {"view": "executive"})
     assert read["available"] is False and "observations" not in read
-
-
-def test_status_reports_identity_freshness_and_coverage(
-    state: Path, context: RuntimeContext
-) -> None:
-    snapshot = _refresh(state)
-    status = command_center.handle_status(context, {})
-    assert status["digest"] == snapshot["digest"]
-    assert status["generated_at"] == snapshot["generated_at"]
-    assert status["stale"] is False and status["window"]["kind"] == "1h"
-    assert status["scope"]["selected"] == 1 and status["scope"]["collected"] == 1
-    assert status["last_refresh"]["outcome"] == "published"
-    assert set(status["observation_states_by_view"]) == set(command_center.VIEWS)
-    assert status["windows_with_snapshot"] == {
-        "1h": True,
-        "today": False,
-        "7d": False,
-        "30d": False,
-    }
-
-
-def test_read_never_recollects_and_keeps_provenance(
-    state: Path, context: RuntimeContext, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    snapshot = _refresh(state)
-
-    def forbidden(*_args: Any, **_kwargs: Any) -> None:
-        raise AssertionError("a read tool must not collect")
-
-    monkeypatch.setattr(collect, "refresh", forbidden)
-    read = command_center.handle_read(context, {"view": "executive"})
-    assert read["digest"] == snapshot["digest"]
-    assert command_center.handle_read(context, {"view": "agents"})["truncated"] is False
-    for observation in read["observations"]:
-        assert {"metric_id", "state", "observed_at", "source_locator"} <= set(observation)
-    unavailable = [o for o in read["observations"] if o["state"] == "unavailable"]
-    assert unavailable and all(o.get("value") is None and o["reason"] for o in unavailable)
-
-
-def test_read_filters_by_metric_and_repository(state: Path, context: RuntimeContext) -> None:
-    _refresh(state)
-    one = command_center.handle_read(
-        context, {"view": "executive", "metric": "exec.prs.open_inventory", "repository": "o/r"}
-    )
-    assert [o["metric_id"] for o in one["observations"]] == ["exec.prs.open_inventory"]
-    assert one["observations"][0]["detail"]["by_repository"] == {"o/r": 1}
-    assert one["repository_collection"]["pulls"]["outcome"] == "ok"
-    assert all("o/r" in link["label"] for link in one["observations"][0]["links"])
 
 
 @pytest.mark.parametrize(
@@ -155,65 +112,37 @@ def test_read_filters_by_metric_and_repository(state: Path, context: RuntimeCont
         {"view": "nope"},
         {"view": "ci", "window": "1y"},
         {"view": "ci", "repository": "../../outside/repo"},
-        {"view": "ci", "repository": "o/not-in-scope"},
-        {"view": "ci", "metric": "does.not.exist"},
+        {"view": "ci", "metric": ""},
         {"view": "ci", "include_detail": "yes"},
         {"view": "ci", "path": "/outside/file"},
     ],
 )
-def test_read_rejects_invalid_filters(
-    state: Path, context: RuntimeContext, arguments: dict[str, Any]
+def test_invalid_filters_are_rejected_before_anything_is_sent(
+    hosted: Hosted, context: RuntimeContext, arguments: dict[str, Any]
 ) -> None:
-    _refresh(state)
     with pytest.raises(ToolInputError):
         command_center.handle_read(context, arguments)
+    assert hosted.calls == []
 
 
-def test_status_rejects_unknown_arguments(state: Path, context: RuntimeContext) -> None:
+def test_a_filter_the_service_refuses_is_an_input_error(
+    hosted: Hosted, context: RuntimeContext
+) -> None:
+    hosted.failure = client.RequestRefused("repository is not in this snapshot's scope: o/x")
+    with pytest.raises(ToolInputError, match="not in this snapshot's scope"):
+        command_center.handle_read(context, {"view": "ci", "repository": "o/x"})
+
+
+def test_status_rejects_unknown_arguments(hosted: Hosted, context: RuntimeContext) -> None:
     with pytest.raises(ToolInputError):
         command_center.handle_status(context, {"window": "1h", "recollect": True})
 
 
-def test_read_is_bounded_and_says_what_it_dropped(
-    state: Path, context: RuntimeContext, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _refresh(state)
-    monkeypatch.setattr(command_center, "RESULT_BUDGET", 2500)
-    read = command_center.handle_read(context, {"view": "executive"})
-    assert read["truncated"] is True
-    assert read["detail_dropped_for"] or read["observations_omitted"]
-    assert len(json.dumps(read, indent=2, sort_keys=True)) <= 2500
-    full = command_center.handle_read(context, {"view": "executive"})
-    assert full["digest"] == read["digest"]
-
-
-def test_stale_and_failed_refresh_are_reported(state: Path, context: RuntimeContext) -> None:
-    old = datetime.now(UTC) - timedelta(hours=5)
-    good = _refresh(state, now=old)
-    store.record_status("failed", "RuntimeError: network down", "1h", state)
-    status = command_center.handle_status(context, {})
-    assert status["digest"] == good["digest"] and status["stale"] is True
-    reasons = " ".join(status["stale_reasons"])
-    assert "window superseded" in reasons and "refresh failed" in reasons
-    assert status["last_refresh"]["outcome"] == "failed"
-    assert command_center.handle_read(context, {"view": "ci"})["stale"] is True
-
-
-def test_corrupted_snapshot_is_never_served(state: Path, context: RuntimeContext) -> None:
-    _refresh(state)
-    pointer = json.loads((state / "current-1h.json").read_text())
-    path = state / pointer["snapshot"]
-    document = json.loads(path.read_text())
-    document["views"]["executive"][0]["value"] = 999_999
-    path.write_text(json.dumps(document))
-    assert command_center.handle_status(context, {})["available"] is False
-    assert command_center.handle_read(context, {"view": "executive"})["available"] is False
-
-
-def test_tool_module_exposes_no_write_or_collect_path() -> None:
+def test_tool_module_holds_no_store_and_no_collect_path() -> None:
     source = (ADAPTER / "tools" / "command_center.py").read_text(encoding="utf-8")
-    for forbidden in ("refresh(", "publish(", "write_text", "subprocess", "context.run", "urllib"):
+    for forbidden in ("refresh(", "publish(", "write_text", "subprocess", "context.run"):
         assert forbidden not in source
+    assert "ops.command_center " not in source and "L9_COMMAND_CENTER_STATE" not in source
 
 
 # --- real HTTP transport ------------------------------------------------------------------
@@ -229,7 +158,7 @@ def _load_server_module() -> Any:
 
 
 @pytest.fixture
-def mcp(state: Path) -> Iterator[tuple[int, Any]]:
+def mcp(hosted: Hosted) -> Iterator[tuple[int, Any]]:
     module = _load_server_module()
     server = module.GovernanceMcpHttpServer(
         ("127.0.0.1", 0), module.GovernanceMcpService(REPOSITORY), BEARER
@@ -283,10 +212,9 @@ def _call(port: int, session: str, name: str, arguments: dict[str, Any]) -> dict
 
 
 def test_unauthenticated_requests_get_no_operational_intelligence(
-    state: Path, mcp: tuple[int, Any]
+    hosted: Hosted, mcp: tuple[int, Any]
 ) -> None:
     port, _server = mcp
-    snapshot = _refresh(state)
     for token in (None, "wrong", ""):
         status, body, session = _post(
             port,
@@ -294,7 +222,7 @@ def test_unauthenticated_requests_get_no_operational_intelligence(
             token=token,
         )
         assert status == 401 and session is None
-        assert snapshot["digest"] not in json.dumps(body)
+        assert DIGEST not in json.dumps(body)
     status, _body, _ = _post(port, _rpc("initialize"), token=None)
     assert status == 401
 
@@ -334,9 +262,8 @@ def test_malformed_requests_are_rejected(mcp: tuple[int, Any]) -> None:
     assert result["isError"] is True
 
 
-def test_two_clients_and_every_surface_see_one_digest(state: Path, mcp: tuple[int, Any]) -> None:
+def test_two_clients_and_every_surface_see_one_digest(hosted: Hosted, mcp: tuple[int, Any]) -> None:
     port, _server = mcp
-    snapshot = _refresh(state)
     first, second = _initialize(port), _initialize(port)
     status, listed, _ = _post(port, _rpc("tools/list"), session=first)
     names = {tool["name"] for tool in listed["result"]["tools"]}
@@ -348,10 +275,7 @@ def test_two_clients_and_every_surface_see_one_digest(state: Path, mcp: tuple[in
         digests.add(json.loads(result["content"][0]["text"])["digest"])
         read = _call(port, session, "command_center_read", {"view": "infrastructure"})
         digests.add(json.loads(read["content"][0]["text"])["digest"])
-    _code, api = dashboard.api_payload("1h")
-    exported, fresh = export_brief.load("1h")
-    digests |= {api["snapshot"]["digest"], export_brief.export_json(exported, fresh)["digest"]}
-    assert digests == {snapshot["digest"]}
+    assert digests == {DIGEST}
 
 
 def test_existing_tools_still_work_through_the_bound_session(mcp: tuple[int, Any]) -> None:
@@ -361,18 +285,6 @@ def test_existing_tools_still_work_through_the_bound_session(mcp: tuple[int, Any
     assert result.get("isError") is not True
     status, _body, echoed = _post(port, _rpc("notifications/initialized"), session=session)
     assert status == 202 and echoed == session
-
-
-def test_every_view_fits_the_transport_cap_as_the_transport_serialises_it(
-    state: Path, context: RuntimeContext
-) -> None:
-    """The transport indents the result and cuts it at 16000 characters; never reach the cut."""
-    _refresh(state)
-    for view in command_center.VIEWS:
-        read = command_center.handle_read(context, {"view": view})
-        text = json.dumps(read, indent=2, sort_keys=True)
-        assert len(text) <= 16_000, view
-        json.loads(text)
 
 
 def test_a_crafted_session_header_is_never_reflected(mcp: tuple[int, Any]) -> None:
@@ -392,26 +304,24 @@ def _unauthenticated_server(module: Any, host: str) -> Any:
 
 
 def test_tokenless_deployment_refuses_operational_intelligence(
-    state: Path, monkeypatch: pytest.MonkeyPatch
+    hosted: Hosted, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("L9_COMMAND_CENTER_LOCAL_UNAUTHENTICATED", raising=False)
     module = _load_server_module()
-    snapshot = _refresh(state)
     server = _unauthenticated_server(module, "127.0.0.1")
     try:
         for name in ("command_center_status", "command_center_read"):
             result = server.service.call_tool(name, {})
             assert result["isError"] is True
             assert "bearer-protected" in result["content"][0]["text"]
-            assert snapshot["digest"] not in json.dumps(result)
+            assert DIGEST not in json.dumps(result)
     finally:
         server.server_close()
 
 
-def test_local_opt_in_is_loopback_only(state: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_local_opt_in_is_loopback_only(hosted: Hosted, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("L9_COMMAND_CENTER_LOCAL_UNAUTHENTICATED", "1")
     module = _load_server_module()
-    _refresh(state)
     loopback = _unauthenticated_server(module, "127.0.0.1")
     wildcard = _unauthenticated_server(module, "0.0.0.0")
     try:

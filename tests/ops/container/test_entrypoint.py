@@ -57,7 +57,9 @@ def _governance(tmp_path: Path, status: str = "BOUND", exit_code: int | None = N
         'printf "env_token=%s\\n" "${L9_GOVERNANCE_TOKEN:-<unset>}"\n'
         # GNU stat first (the image), BSD stat as the fallback (a macOS workstation).
         'mode="$(stat -c %a "$token_file" 2>/dev/null || stat -f %Lp "$token_file")"\n'
-        'printf "mode=%s\\n" "$mode"\n',
+        'printf "mode=%s\\n" "$mode"\n'
+        'cc="${L9_COMMAND_CENTER_TOKEN_FILE:-}"\n'
+        'printf "cc_env=%s cc_file=%s\\n" "${L9_COMMAND_CENTER_TOKEN:-<unset>}" "${cc:-<unset>}"\n',
     )
     return root
 
@@ -88,6 +90,24 @@ def test_a_bound_session_serves_with_the_token_in_a_private_file(tmp_path: Path)
     assert f"--governance {root}" in result.stdout
     assert "session binding status=BOUND" in result.stderr
     assert "s3cret" not in result.stderr
+
+
+def test_the_command_center_token_reaches_the_tools_as_a_private_file(tmp_path: Path) -> None:
+    root = _governance(tmp_path, "BOUND")
+    result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret", L9_COMMAND_CENTER_TOKEN="cc-tok")
+    assert result.returncode == 0, result.stderr
+    path = tmp_path / "shm" / "command-center.token"
+    assert f"cc_env=<unset> cc_file={path}" in result.stdout
+    assert path.read_text() == "cc-tok" and path.stat().st_mode & 0o777 == 0o600
+    assert "cc-tok" not in result.stderr
+
+
+def test_without_a_command_center_token_the_mcp_still_serves(tmp_path: Path) -> None:
+    root = _governance(tmp_path, "BOUND")
+    result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret")
+    assert result.returncode == 0, result.stderr
+    assert "cc_env=<unset> cc_file=<unset>" in result.stdout
+    assert "command center tools report unavailable" in result.stderr
 
 
 @pytest.mark.parametrize(
