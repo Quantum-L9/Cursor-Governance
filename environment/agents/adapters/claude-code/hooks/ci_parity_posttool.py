@@ -34,7 +34,9 @@ for _path in (GOV / "ops" / "autonomy", GOV / "ops" / "ci_parity"):
         sys.path.insert(0, str(_path))
 
 EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
-FILE_TIMEOUT = 12
+#: Above the slowest lane budget in ops/ci_parity/tools.yaml (l9-debt-lsp, 15 s),
+#: below the hook's own 20 s in settings.template.json.
+FILE_TIMEOUT = 18
 _PUSH = re.compile(r"(?:^|[;&|(]\s*)git(?:\s+-C\s+\S+|\s+-c\s+\S+)*\s+push\b")
 
 
