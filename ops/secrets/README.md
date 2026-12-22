@@ -47,15 +47,10 @@ environment; Cursor / operator from the profile seeded by the AWS login seed. Se
 | `resolve_secret.py` | Resolve `secret_id#json_key` (`--check` never prints values). **Operator only** |
 | `capabilities.yaml` | Capability registry — maps capability ids to already-registered refs. Not a second inventory |
 | `capability_registry.py` | Loader for `capabilities.yaml` |
-| `capability_client.py` | **Model-side.** Reports capabilities as UNAVAILABLE (broker retired). Has no value-returning call at all |
-| `capability_broker.py` | **Retired stub.** Implementation: `_archived/capability-broker/` |
-| `broker_identity.py` | **Retired stub.** Same archive |
-| `probe_broker.py` | **Retired stub.** Same archive |
 | `surface_trust.py` | The one place that decides model-controlled vs trusted-operator |
-| `bootstrap_agent_env.sh` | Shared capability bootstrap for every surface; denies `--export` on model surfaces |
+| `bootstrap_agent_env.sh` | Shared raw-export gate for every surface; denies `--export` on model surfaces |
 | `hydrate_infisical.py` | Provider layer + **trusted-operator** CLI |
 | `validate_capability_contract.py` | Regression barrier: fails the build on reintroduced secrets |
-| `_archived/capability-broker/` | Never-shipped broker implementation (`git mv`, not a live server) |
 
 ## Box credentials
 `register_box_secrets.sh` runs on the operator's machine, reads the durable
@@ -182,7 +177,7 @@ scrollback.
 ## Architecture
 
 ```text
-agent surface ──(named capability)──▶ capability_client ──▶ UNAVAILABLE (broker retired)
+agent surface ──(credential name)──▶ capability_bind.py ──▶ bound in-process, never printed
 Infisical remains the secret SSOT on the trusted-operator side of the boundary.
 ```
 
@@ -204,9 +199,7 @@ model can spawn cannot promote itself.
 ## Commands
 
 ```bash
-make capability-check REQUIRE=sonar.read_issues,graphiti.query   # status only (UNAVAILABLE)
 make capability-contract-validate                                # regression barrier
-# capability-broker-preflight / broker-serve — retired (exit 2)
 make secrets-check NAME=GITHUB_TOKEN          # Infisical bind check (legacy ref accepted)
 make secrets-aws-sync                          # AWS → local registry (Cursor bootstrap / operator)
 make secrets-aws-check REF='openclaw-igorbot/github#token'   # AWS check (Cursor bootstrap / operator)

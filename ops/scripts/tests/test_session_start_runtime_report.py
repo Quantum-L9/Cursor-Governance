@@ -48,13 +48,6 @@ class PublishPathClassificationTests(unittest.TestCase):
         self.assertTrue(line["include_in_degraded"])
 
 
-class TunnelClassificationTests(unittest.TestCase):
-    def test_retired_slogan_is_na_not_ok(self) -> None:
-        line = report.classify_tunnel("retired (memory control plane; no provider tunnel)")
-        self.assertEqual(line["class"], report.NA)
-        self.assertFalse(line["include_in_degraded"])
-
-
 class ItestClassificationTests(unittest.TestCase):
     def test_refused_neo4j_is_na_not_unavailable_slogan(self) -> None:
         line = report.classify_itest(
@@ -454,7 +447,6 @@ class HydrateCollapseTests(unittest.TestCase):
                 surface="cursor",
                 venv="UV: cached locked environment",
                 ide_profile="applied",
-                tunnel="open",
                 memory_detail="unreachable",
                 memory_stderr="Connection reset by peer",
                 memory_healthy=False,
@@ -485,7 +477,6 @@ class HydrateCollapseTests(unittest.TestCase):
                 surface="cursor",
                 venv="locked",
                 ide_profile="applied",
-                tunnel="open",
                 memory_detail="healthy",
                 memory_stderr="",
                 memory_healthy=True,
@@ -533,7 +524,6 @@ class HydrateCollapseTests(unittest.TestCase):
                 surface="cursor",
                 venv="locked",
                 ide_profile="applied",
-                tunnel="open",
                 memory_detail="healthy",
                 memory_stderr="",
                 memory_healthy=True,
@@ -556,7 +546,6 @@ class HydrateCollapseTests(unittest.TestCase):
                 surface="cursor",
                 venv="locked",
                 ide_profile="applied",
-                tunnel="open",
                 memory_detail="healthy",
                 memory_stderr="",
                 memory_healthy=True,
@@ -1001,9 +990,7 @@ class SessionStartCeremonyTests(unittest.TestCase):
             tmp = Path(raw)
             (tmp / "CANONICAL_LAW.md").write_text("law\n", encoding="utf-8")
             (tmp / "AGENTS.md").write_text("agents\n", encoding="utf-8")
-            names = [
-                item["name"] for item in self._collect(tmp, tunnel="open", codegraph="skipped")
-            ]
+            names = [item["name"] for item in self._collect(tmp, codegraph="skipped")]
         self.assertNotIn("tunnel", names)
         self.assertNotIn("itest/neo4j", names)
 

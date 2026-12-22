@@ -11,7 +11,7 @@ alwaysApply: true
 
 # Cursor Memory Kernel Enforcement
 
-**Updated: 2026-08-06** *(resume-SSOT and tunnel wording superseded 2026-09-06)* — `memory-bank/` (former T0) is **deprecated/archival**. C1 L9 **decommissioned**. See `03-graphiti-memory.mdc` and `ops/graphiti/MEMORY_BANK_POLICY.md`.
+**Updated: 2026-08-06** *(resume-SSOT and tunnel wording superseded 2026-09-06)* — `memory-bank/` (former T0) is **deprecated/archival**. C1 L9 **decommissioned**. See `03-graphiti-memory.mdc` and `docs/MEMORY_PIPELINE_MAP.md`.
 
 **Updated: 2026-08-07** — One agent episodic memory (ADR-0005): CLI + MCP = same store; product/domain graphs (Odoo/consumer product/Gate) are out of band.
 
@@ -36,6 +36,9 @@ alwaysApply: true
 **Updated: 2026-12-11 (MEMORY_ON_V1)** — Memory is ON (operator directive M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1; supersedes the 2026-10-13 health-only paragraph above and Session Start item 1 below). Session start runs one health call and then ONE bounded hydrate (40 records, 2000 tokens) whose sections are injected as resume context (`### memory resume`); hydrating on demand for the task remains required before non-trivial work. The governed Claude settings env sets the automatic memory switches (`L9_MEMORY_SESSION_END_WRITES`, `L9_MEMORY_PR_PUBLISH_WRITES`, `L9_PLAN_MEMORY_PREFETCH`, `L9_MEMORY_PE_INGEST_WRITES`) to `1`. Write lessons, corrections and decisions with `memory.write_agent` as they arise. Continuations append and never send `supersedes`. Memory release pin (M-ASN-CG-30): the pin follows the C1-deployed release automatically; never hand-pin.
 
 **Updated: 2026-12-12 (MEMORY_ON_DEFAULTS_V1)** — Memory is ON in code (CANONICAL_LAW MEMORY_ON_DEFAULTS_V1). The four automatic switches are on unless set to exactly `0`, so Cursor's hooks run them without a governed env; Claude SessionStart hydrates and injects the same bounded resume.
+
+
+**Updated: 2026-12-22 (LEGACY_PROVIDER_AND_BROKER_RETIRED_V1)** — The remaining direct-provider residue is removed: the provider compose and config files, the SSH tunnel hook and LaunchAgent installer, the memory-bank template and policy file, the GATES-002 soak runbook and the `make graphiti-health` alias (use `make memory-readiness`). `ops/graphiti/` keeps session hydration and close, the group registry and the gate library. Receipt: `reports/legacy-retirement/retirement-receipt.json`.
 
 **Effective: 2026-02-14**
 
@@ -247,8 +250,7 @@ Before committing, verify:
 | `l9-graphite-memory` MCP server (`memory.write_agent`, `memory.phase_lock`, `memory.write_governed`, `memory.search`, `memory.hydrate`) | Interactive adapter to the same `MemoryService`; rendered only when `L9_MEMORY_INTERPRETER` is bound |
 | `ops/memory/README.md` | Memory boundary, binding (INV-11), egress firewall (INV-03), caller taxonomy |
 | `environment/agents/adapters/claude-code/memory/memory-enforcement.contract.json` | Machine form of the interactive write contract (`interactive_memory_write`) |
-| `ops/graphiti/MEMORY_BANK_POLICY.md` | Deprecated T0 policy — archival note |
-| `ops/graphiti/GATES-002-ACTIVATION.md` | Soak + gate flip runbook |
+| `skills/l9-graphiti-memory/SKILL.md` | Write-gate (GATES-002) activation and memory procedures |
 
 ## Native Cursor MCP (2026-10-26)
 

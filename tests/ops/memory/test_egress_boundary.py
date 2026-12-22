@@ -155,6 +155,15 @@ def test_legacy_provider_modules_are_gone() -> None:
         "ops/graphiti/hydration/resume_signal_scorer.py",
     ):
         assert not (ROOT / rel).exists(), f"{rel} must stay deleted (stage C15, ADR-0033)"
+    for rel in (
+        "ops/graphiti/docker-compose.yml",
+        "ops/graphiti/config-docker-neo4j.yaml",
+        "ops/graphiti/DEPLOY.md",
+        "ops/graphiti/memory-bank-template",
+        "ops/hooks/ensure_graphiti_tunnel.sh",
+        "intelligence/context-memory/show_context_graphiti.py",
+    ):
+        assert not (ROOT / rel).exists(), f"{rel} must stay deleted (CANONICAL_LAW §8.26)"
 
 
 def test_ops_memory_is_provider_free() -> None:
