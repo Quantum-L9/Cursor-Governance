@@ -15,7 +15,7 @@ other result is UNKNOWN. The only local write is fetching ``refs/pull/<n>/head``
 ``refs/remotes/origin/pr/<n>`` of the given clone.
 
 Usage:
-  collect_snapshot.py --repo OWNER/NAME --clone PATH --out DIR [--pr N ...]
+  collect_snapshot.py --repo OWNER/NAME --clone PATH --out DIR [--pr N ...] [--allow-settled]
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -272,6 +273,22 @@ def blob(clone: Path, rev: str, path: str) -> str | None:
         return None
 
 
+# Review bots that report through a check run even when they leave no review. Matched against the
+# check name; a run by one of them counts only when it concluded ``success`` (a bot that was
+# rate-limited or out of credits reports skipped or neutral and read nothing).
+REVIEW_BOTS = ("coderabbit", "qodo", "copilot", "greptile", "sourcery", "bugbot")
+
+
+def bot_review_ran(runs: list[dict[str, Any]], reviews: list[dict[str, Any]]) -> bool:
+    """Whether a review bot read this PR: "the bot missed it" is a claim only when one did."""
+    if any((r.get("user") or {}).get("type") == "Bot" for r in reviews):
+        return True
+    return any(
+        r.get("conclusion") == "success" and any(b in r["name"].lower() for b in REVIEW_BOTS)
+        for r in runs
+    )
+
+
 def snapshot(repo: str, clone: Path, pr: dict[str, Any]) -> dict[str, Any]:
     n = pr["number"]
     head, base_tip = pr["head"]["sha"], pr["base"]["sha"]
@@ -354,6 +371,7 @@ def snapshot(repo: str, clone: Path, pr: dict[str, Any]) -> dict[str, Any]:
             for w in workflow_runs
         ],
         "approvals": effective_approvals(reviews, head),
+        "bot_review_ran": bot_review_ran(runs, reviews),
         "merge_rules": merge_rules(repo, pr["base"]["ref"]),
     }
 
@@ -485,20 +503,45 @@ def external_bindings(
     return external, on, under
 
 
+SNAPSHOT_WORKERS = 8
+
+
+def settled_state(repo: str, n: int) -> dict[str, Any]:
+    """Where a PR that is no longer open ended: its final head, and whether it merged."""
+    pr = gh(f"repos/{repo}/pulls/{n}")
+    return {
+        "pr": n,
+        "state": pr["state"],
+        "merged": bool(pr.get("merged_at")),
+        "head_sha": pr["head"]["sha"],
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--repo", required=True)
     ap.add_argument("--clone", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--pr", type=int, action="append", default=[])
+    ap.add_argument(
+        "--allow-settled",
+        action="store_true",
+        help="record a selected PR that is no longer open in settled.json instead of refusing "
+        "(verify: a PR merged while its audit ran must not void the other PRs)",
+    )
     args = ap.parse_args()
 
     open_prs = {p["number"]: p for p in gh(f"repos/{args.repo}/pulls?state=open&per_page=100")}
     selected = sorted(args.pr or open_prs)
     missing = [n for n in selected if n not in open_prs]
-    if missing:
+    if missing and not args.allow_settled:
         print(f"FAIL: not open: {missing}", file=sys.stderr)
         return 2
+    if args.allow_settled:
+        args.out.mkdir(parents=True, exist_ok=True)
+        settled = [settled_state(args.repo, n) for n in missing]
+        (args.out / "settled.json").write_text(json.dumps(settled, indent=1))
+        selected = [n for n in selected if n in open_prs]
     default = gh(f"repos/{args.repo}")["default_branch"]
     refspecs = [f"refs/pull/{n}/head:refs/remotes/origin/pr/{n}" for n in selected]
     fetch = git(args.clone, "fetch", "-q", "origin", default, *refspecs)
@@ -512,9 +555,15 @@ def main() -> int:
     frozen = []
     snaps = {}
     try:
-        for n in selected:
-            snap = snaps[n] = snapshot(args.repo, args.clone, open_prs[n])
-            (snap_dir / f"pr-{n}.json").write_text(json.dumps(snap, indent=1))
+        # Each snapshot is a dozen API reads that wait on the network, so PRs are read together.
+        with ThreadPoolExecutor(max_workers=SNAPSHOT_WORKERS) as pool:
+            for n, snap in zip(
+                selected,
+                pool.map(lambda n: snapshot(args.repo, args.clone, open_prs[n]), selected),
+                strict=True,
+            ):
+                snaps[n] = snap
+                (snap_dir / f"pr-{n}.json").write_text(json.dumps(snap, indent=1))
     except ThreadsUnavailable as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 2

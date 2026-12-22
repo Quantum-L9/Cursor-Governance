@@ -20,8 +20,9 @@ Layout under RUN:
   work/slots/<i>.lock           one per running test command (see below)
   runs/tests/<tree>/<key>.json  the record (schemas/test-run.schema.json); <key>.log the output
 
-The command runs inside the checked-out tree with PYTHONDONTWRITEBYTECODE=1 and pytest's cache
-provider off, so the shared tree stays as checked out. A record is written only after the
+The command runs inside the checked-out tree with its bytecode sent to RUN/work/pycache
+(PYTHONPYCACHEPREFIX) and pytest's cache provider off, so the shared tree stays as checked out
+while a second command on it does not compile the same modules again. A record is written only after the
 command exits: an interrupted run leaves none and is re-run. ``--fresh`` re-runs a cached
 pair and keeps the earlier record beside the new one. Two callers of one pair never run it
 twice: the second waits on the first's lock and reads its record.
@@ -300,12 +301,15 @@ def run_once(
         log = out_dir / f"{key}.log"
         child_env = {
             **os.environ,
-            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONPYCACHEPREFIX": str((run / "work" / "pycache").resolve()),
             "PYTEST_ADDOPTS": " ".join(
                 x for x in (os.environ.get("PYTEST_ADDOPTS", ""), "-p no:cacheprovider") if x
             ),
             **env,
         }
+        # A governed session exports PYTHONDONTWRITEBYTECODE=1, which would defeat the prefix.
+        if "PYTHONDONTWRITEBYTECODE" not in env:
+            child_env.pop("PYTHONDONTWRITEBYTECODE", None)
         with Slot(run):
             started = datetime.now(UTC)
             t0 = time.monotonic()
@@ -338,6 +342,17 @@ def run_once(
     return record_path, record
 
 
+def ci_owned(run: Path, ref: str, argv: list[str]) -> bool:
+    """Whether ARGV on REF is exactly the planned run of a tree CI already tested."""
+    path = run / "lanes.plan.json"
+    trees = json.loads(path.read_text()).get("trees", {}) if path.is_file() else {}
+    return any(
+        e.get("ci_owned") and e["ref"] == ref and e["argv"] == argv
+        for entries in trees.values()
+        for e in entries
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -352,6 +367,11 @@ def main() -> int:
     argv = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not argv:
         ap.error("give the command after --")
+    if not args.fresh and ci_owned(args.run_dir, args.ref, argv):
+        ap.error(
+            f"CI already ran this selection on {args.ref} (ci_owned in lanes.plan.json): cite the "
+            "PR's check runs. Pass --fresh to run it here anyway, for example to test for a flake"
+        )
     env = dict(item.split("=", 1) for item in args.env)
     path, record = run_once(args.run_dir, args.clone, args.ref, argv, env, args.fresh)
     print(path.relative_to(args.run_dir).as_posix())

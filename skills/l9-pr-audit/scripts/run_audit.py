@@ -13,8 +13,9 @@
             its exact heads, and the lanes that may not verify it
   (verifier) a lane that judged none of a finding's PRs reproduces it on the exact heads,
             into lanes/verify-<lane>.json
-  verify    re-collect the heads, rebuild each census byte for byte, check the verdicts
-            and write runs/verification/receipt.json (v2) and uncovered.json
+  verify    re-collect the heads, rebuild each census byte for byte (without the threads this
+            audit posted), check the verdicts and write runs/verification/receipt.json (v2)
+            and uncovered.json; a PR merged or closed meanwhile is SETTLED, not a refusal
   finalize  validate lanes + judgment -> assemble audit.json -> derive -> validate
             -> build the bundle -> verify the bundle -> post any finding still without
             an open thread
@@ -27,7 +28,7 @@ Usage:
                         [--law-file PATH ...]
   run_audit.py post-lane --run-dir DIR --lane NAME [--clone PATH] [--no-post]
   run_audit.py status   --run-dir DIR [--json] [--no-post]   # exit 0 only when DONE
-  run_audit.py verify   --run-dir DIR (--clone PATH | --fresh-snapshots DIR) [--plan]
+  run_audit.py verify   --run-dir DIR [--clone PATH | --fresh-snapshots DIR] [--plan]
   run_audit.py finalize --run-dir DIR [--autoremediate 0|1] [--check [--lane NAME]]
 """
 
@@ -43,6 +44,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -55,8 +57,10 @@ sys.dont_write_bytecode = True
 
 
 def step(label: str, *cmd: str | Path, out: Path | None = None) -> str:
-    print(f"== {label}", flush=True)
+    print(f"== {label}", end="", flush=True)
+    started = time.monotonic()
     result = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+    print(f" ({time.monotonic() - started:.1f}s)", flush=True)
     if out is not None:
         out.write_text(result.stdout)
     if result.returncode != 0 and out is None:
@@ -425,6 +429,28 @@ def next_steps(run: Path, authority_id: str) -> str:
     )
 
 
+def plan_summary(run: Path, frozen: dict, lanes: list[dict], trees: dict[str, list[dict]]) -> str:
+    """What the parent needs to launch the lanes; every detail stays in lanes.plan.json."""
+    law = run / "law-seeds.json"
+    seeds = json.loads(law.read_text()).get("prs", {}) if law.is_file() else {}
+    facts = {p["pr"]: p for p in frozen["prs"]}
+    lines = [f"\nplan: {run / 'lanes.plan.json'} ({len(lanes)} lanes; launch them together)"]
+    for lane in lanes:
+        for n in lane["prs"]:
+            row = seeds.get(str(n)) or {}
+            count = len(row.get("seeds", [])) if isinstance(row, dict) else len(row)
+            p = facts[n]
+            conflict = any("merge_conflict" in e for e in trees.get(str(n), []))
+            lines.append(
+                f"  {lane['lane']}: #{n} {p['head_sha'][:12]}, {p.get('files', '?')} files, "
+                f"{count} law seeds, {len(p.get('ci_failures') or [])} failing checks, "
+                f"{p.get('unresolved_threads', 0)} open threads"
+                + (f", tested with {lane['stack_group']}" if lane.get("stack_group") else "")
+                + (", MERGE CONFLICT in its group" if conflict else "")
+            )
+    return "\n".join(lines)
+
+
 def prepare(args: argparse.Namespace) -> None:
     run: Path = args.run_dir
     (run / "ledgers").mkdir(parents=True, exist_ok=True)
@@ -556,7 +582,7 @@ def prepare(args: argparse.Namespace) -> None:
         "clone": str(Path(args.clone).resolve()),
     }
     (run / "lanes.plan.json").write_text(json.dumps(plan, indent=1))
-    print(json.dumps(plan, indent=1))
+    print(plan_summary(run, frozen, lanes, trees))
     if args.warm:
         print("== warm the test-run cache")
         warm(run, args.clone, trees)
@@ -656,6 +682,35 @@ def check_lane(run: Path, name: str, clone: Path | None = None) -> int:
     return 0
 
 
+DUPLICATE_HELD = 5
+
+
+def _posted_twins(run: Path, lane: dict, threads: Any) -> list[tuple[str, str, str, str]]:
+    """This lane's findings that cite the exact line of a finding another lane already posted.
+
+    Only posted findings hold a lane, so of two lanes that report one defect the first posts.
+    A finding this lane has already posted is past the question.
+    """
+    out = run / threads.THREADS_DIR
+
+    def receipt_ids(name: str) -> set[str]:
+        path = out / f"{name}.posted.json"
+        rows = json.loads(path.read_text()).get("results", []) if path.is_file() else []
+        return {str(r["finding_id"]) for r in rows}
+
+    others = []
+    for path in sorted((run / "lanes").glob("*.json")):
+        if path.name.startswith("verify-") or path.stem == lane["lane"]:
+            continue
+        doc = json.loads(path.read_text())
+        done = receipt_ids(path.stem)
+        others.append(
+            {"lane": doc["lane"], "findings": [f for f in doc["findings"] if f["id"] in done]}
+        )
+    mine = receipt_ids(lane["lane"])
+    return [t for t in threads.shared_lines(lane, others) if t[0] not in mine]
+
+
 def post_lane(args: argparse.Namespace) -> None:
     """Check one lane, reproduce its blockers, then post that lane's finding threads.
 
@@ -680,6 +735,16 @@ def post_lane(args: argparse.Namespace) -> None:
     doc = threads.plan_lane(lane, frozen, snaps, run / threads.MACHINE_DIR)
     out = run / threads.THREADS_DIR
     out.mkdir(parents=True, exist_ok=True)
+    twins = [t for t in _posted_twins(run, lane, threads) if t[0] not in (args.distinct or [])]
+    if twins:
+        for mine, other, theirs, at in twins:
+            print(f"possible duplicate: {mine} and {theirs} (lane {other}) both cite {at}")
+        print(
+            "nothing posted for this lane. Read both: if they are one defect, drop yours from "
+            f"lanes/{name}.json (and move what it adds to the other); if they are two, run "
+            "post-lane again with --distinct FINDING_ID"
+        )
+        raise SystemExit(DUPLICATE_HELD)
     plan_path = out / f"{name}.plan.json"
     plan_path.write_text(json.dumps(doc, indent=1))
     if args.no_post or os.environ.get("L9_PR_AUDIT_NO_POST") == "1":
@@ -951,7 +1016,8 @@ def write_verification_plan(run: Path) -> dict:
 def _fresh_snapshots(args: argparse.Namespace, run: Path, frozen: dict, tmp: Path) -> Path:
     if args.fresh_snapshots:
         return args.fresh_snapshots
-    if not args.clone:
+    clone = _reproduce().clone_of(run, args.clone)
+    if clone is None:
         raise SystemExit(
             "FAIL: verify needs --clone PATH (to re-collect the heads) or --fresh-snapshots DIR"
         )
@@ -961,14 +1027,57 @@ def _fresh_snapshots(args: argparse.Namespace, run: Path, frozen: dict, tmp: Pat
         "--repo",
         frozen["repository"],
         "--clone",
-        args.clone,
+        clone,
         "--out",
         tmp,
+        "--allow-settled",
     ]
     for p in frozen["prs"]:
         cmd += ["--pr", str(p["pr"])]
     step("re-collect snapshots at the frozen heads", *cmd)
     return tmp / "snapshots"
+
+
+def _settled(snaps: Path) -> dict[int, dict]:
+    """PRs that were no longer open at re-collection (collect_snapshot.py --allow-settled)."""
+    path = snaps.parent / "settled.json"
+    return {row["pr"]: row for row in json.loads(path.read_text())} if path.is_file() else {}
+
+
+def own_thread_comments(run: Path) -> set[str]:
+    """Comment ids of the finding threads this run's receipts name (posted, or found open)."""
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    threads = importlib.import_module("finding_threads")
+    return {
+        str(row["comment_id"])
+        for path in sorted((run / threads.THREADS_DIR).glob("*posted.json"))
+        for row in json.loads(path.read_text()).get("results", [])
+        if row.get("comment_id")
+    }
+
+
+def without_own_threads(run: Path, n: int, fresh: Path, own: set[str], out: Path) -> Path:
+    """The fresh snapshot of PR N without the threads this audit opened after the freeze.
+
+    The ledger seeds a row per review thread, so posting the audit's own findings would make
+    every later rebuild differ and withhold READY from each PR that has a finding. A thread
+    that was already in the frozen snapshot, or that anyone else opened, stays: it is new
+    information the rebuild must show.
+    """
+    doc = json.loads(fresh.read_text())
+    frozen = json.loads((run / "snapshots" / f"pr-{n}.json").read_text())
+    known = {t["thread_id"] for t in frozen.get("review_threads") or []}
+    kept = [
+        t
+        for t in doc.get("review_threads") or []
+        if t["thread_id"] in known or not own & {str(c) for c in t.get("comment_ids") or []}
+    ]
+    if len(kept) == len(doc.get("review_threads") or []):
+        return fresh
+    doc["review_threads"] = kept
+    out.write_text(json.dumps(doc))
+    return out
 
 
 def _job_head(repo: str, job: str) -> str | None:
@@ -1012,7 +1121,15 @@ def verify(args: argparse.Namespace) -> None:
     with tempfile.TemporaryDirectory(prefix="l9-pr-audit-verify-") as tmp_name:
         tmp = Path(tmp_name)
         snaps = _fresh_snapshots(args, run, frozen, tmp)
+        settled = _settled(snaps)
+        own = own_thread_comments(run)
         for n in prs:
+            if n in settled:
+                # Merged or closed while the audit ran: its head can no longer move, so the
+                # head decides. No rebuild: what it merged as is not the audit's to re-observe.
+                same = settled[n]["head_sha"] == heads[n]
+                census[str(n)] = "SETTLED" if same else "SETTLED_MOVED"
+                continue
             fresh = snaps / f"pr-{n}.json"
             head = json.loads(fresh.read_text()).get("head_sha") if fresh.is_file() else None
             if head != heads[n]:
@@ -1024,6 +1141,7 @@ def verify(args: argparse.Namespace) -> None:
                     }
                 )
                 continue
+            fresh = without_own_threads(run, n, fresh, own, tmp / f"pr-{n}-fresh.json")
             out = tmp / f"pr-{n}-ledger.json"
             done = subprocess.run(
                 [
@@ -1111,24 +1229,40 @@ def verify(args: argparse.Namespace) -> None:
         "test_runs": _test_run_digests(run),
         "head_by_pr": {str(n): heads[n] for n in prs},
         "census": census,
+        "settled": [settled[n] for n in sorted(settled) if n in heads],
         "verdicts": {fid: verdicts[fid] for fid in sorted(verdicts) if fid in required},
         "missing_verdicts": missing,
         "stale": stale,
         "rejected": rejected,
     }
-    uncovered = {"missing_verdicts": missing, "stale": stale, "rejected": rejected}
+    uncovered = {
+        "missing_verdicts": missing,
+        "stale": stale,
+        "rejected": rejected,
+        "census": {n: s for n, s in census.items() if s not in ("REBUILT_IDENTICAL", "SETTLED")},
+    }
     out = run / VERIFY_DIR
     out.mkdir(parents=True, exist_ok=True)
     (out / "receipt.json").write_text(json.dumps(receipt, indent=1))
     (out / "uncovered.json").write_text(json.dumps(uncovered, indent=1))
-    identical = sum(1 for state in census.values() if state == "REBUILT_IDENTICAL")
+    attested = sum(1 for state in census.values() if state in {"REBUILT_IDENTICAL", "SETTLED"})
+    gone = sum(1 for state in census.values() if state.startswith("SETTLED"))
     print(
-        f"receipt: census rebuilt identically for {identical}/{len(prs)} PRs; "
+        f"receipt: head and census attested for {attested}/{len(prs)} PRs"
+        + (f" ({gone} merged or closed during the audit)" if gone else "")
+        + "; "
         f"{len(required) - len(missing)}/{len(required)} blocking findings verdicted; "
         f"{len(stale)} stale, {len(rejected)} rejected"
     )
-    if missing or stale or identical != len(prs):
-        print(f"gaps listed in {out / 'uncovered.json'}; finalize will record U-RECEIPT")
+    drift = {
+        n: state for n, state in census.items() if state not in ("REBUILT_IDENTICAL", "SETTLED")
+    }
+    if missing or stale or drift:
+        shown = "".join(f"; #{n} {state}" for n, state in sorted(drift.items()))
+        print(
+            f"gaps listed in {out / 'uncovered.json'}{shown}; finalize withholds READY from the "
+            "PRs they concern"
+        )
 
 
 def receipt_is_current(run: Path) -> str | None:
@@ -1212,16 +1346,19 @@ def finalize(args: argparse.Namespace) -> None:
     audit = json.loads((run / "audit.json").read_text())
     verdict = audit["executive_verdict"]
     print(f"\nPASS: {zip_path}\n{verdict['summary']}\nconvergence: {verdict['convergence_status']}")
+    why = {
+        u["unknown_id"]: u["description"].split("not established: ", 1)[-1]
+        for u in audit["residual_unknowns"]
+    }
     for v in audit["per_pr_verdicts"]:
-        print(f"  #{v['pr_number']}: {v['merge_readiness']} {v['blocking_finding_ids'] or ''}")
-    caught_only = [
-        f["finding_id"]
-        for f in audit["findings"]
-        if f["detection"]["ci"] != "CAUGHT" and f["detection"]["bot_review"] != "CAUGHT"
-    ]
-    print(
-        f"caught only by audit: {len(caught_only)} of {len(audit['findings'])} {caught_only or ''}"
-    )
+        n = v["pr_number"]
+        because = why.get(f"U-SETTLED-{n}") or why.get(f"U-READY-{n}")
+        print(
+            f"  #{n}: {v['merge_readiness']} {v['blocking_finding_ids'] or ''}"
+            + (f"({because})" if because else "")
+        )
+    caught_only, note = _assembler().caught_only_note(audit["findings"])
+    print(f"{note} {caught_only or ''}")
     gaps = [
         u["unknown_id"]
         for u in audit["residual_unknowns"]
@@ -1323,6 +1460,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="plan this lane's finding threads without posting them",
     )
+    pl.add_argument(
+        "--distinct",
+        action="append",
+        metavar="FINDING_ID",
+        help="this finding shares a cited line with another lane's posted finding and is still "
+        "a separate defect; repeat per finding",
+    )
     st = sub.add_parser(
         "status",
         help="print the next step this run owes; exit 0 only when every finding is posted",
@@ -1377,8 +1521,6 @@ def build_parser() -> argparse.ArgumentParser:
 def close(args: argparse.Namespace) -> None:
     """verify then finalize, as one command: the whole close of an audit after judgment.json."""
     args.plan, args.check, args.lane = False, False, None
-    if args.clone is None and not args.fresh_snapshots:
-        args.clone = _reproduce().clone_of(args.run_dir, None)
     verify(args)
     finalize(args)
 

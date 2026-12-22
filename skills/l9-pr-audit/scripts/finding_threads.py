@@ -58,6 +58,11 @@ _SECTIONS = (
     ("proves_the_fix", PROVES),
 )
 LOCATOR = re.compile(r"^(?P<path>[^:@\s]+?)(?::L?(?P<line>\d+)(?:-L?\d+)?)?(?:@\S+)?$")
+# A run_tests.py record is evidence on the auditing machine, not a file in the repository.
+TEST_RECORD = re.compile(
+    r"(?:[^\s`'\"(]*/)?runs/tests/(?P<tree>[0-9a-f]{40})/(?P<key>[0-9a-f]{32})\.(?:json|log)"
+)
+ABSOLUTE_PATH = re.compile(r"(?<![\w.:/~$}])/(?:[\w.@%+\-]+/)*[\w.@%+\-]*[\w@%+\-]")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,(?P<count>\d+))? @@")
 
 # The one P table (operator decision 2026-12-18). Which levels block merge is the
@@ -98,6 +103,29 @@ def diff_lines(patch: str | None) -> set[int]:
         lines.add(current)
         current += 1
     return lines
+
+
+def name_records(text: str) -> str:
+    """Name each run_tests.py record a reader cannot open instead of printing its local path."""
+    return TEST_RECORD.sub(lambda m: f"audit test record {m['tree'][:8]}/{m['key'][:8]}", text)
+
+
+def local_paths(text: str, roots: list[Path], audited: str = "") -> list[str]:
+    """Absolute paths in TEXT that only exist on the auditing machine.
+
+    A path counts when it lies under one of ROOTS and exists here. One the audited files
+    mention themselves is the repository's subject, not a leak.
+    """
+    found = []
+    for match in ABSOLUTE_PATH.finditer(name_records(text)):
+        token = match.group(0)
+        path = Path(token)
+        if token in audited or not any(path.is_relative_to(root) for root in roots):
+            continue
+        if path not in roots and not path.exists():
+            continue
+        found.append(token)
+    return sorted(set(found))
 
 
 @dataclass(frozen=True)
@@ -141,6 +169,8 @@ def anchor_for(
 
 
 def _link(repo: str, head: str, locator: str | None) -> str:
+    if locator and TEST_RECORD.search(locator):
+        return f"`{name_records(locator)}`"
     path, line = parse_locator(locator)
     if path is None:
         return f"`{locator}`"
@@ -217,7 +247,30 @@ def render(
         + (f" recurrence={recurrence}" if recurrence else "")
         + " -->",
     ]
-    return "\n".join(lines) + FOOTER
+    return name_records("\n".join(lines)) + FOOTER
+
+
+def shared_lines(
+    lane: dict[str, Any], others: list[dict[str, Any]]
+) -> list[tuple[str, str, str, str]]:
+    """(finding, other lane, its finding, path:line) for each exact line two lanes both cite.
+
+    Two lanes that rest a finding on the same line of the same file usually report one defect
+    twice (a stack is audited PR by PR). Sharing only a file says nothing: it is not reported.
+    """
+
+    def cited(finding: dict[str, Any]) -> set[str]:
+        located = (parse_locator(e.get("locator")) for e in finding.get("evidence") or [])
+        return {f"{path}:{line}" for path, line in located if path and line}
+
+    out = []
+    for mine in lane.get("findings") or []:
+        lines = cited(mine)
+        for other in others:
+            for theirs in other.get("findings") or []:
+                for at in sorted(lines & cited(theirs)):
+                    out.append((str(mine["id"]), str(other["lane"]), str(theirs["id"]), at))
+    return out
 
 
 def plan(
