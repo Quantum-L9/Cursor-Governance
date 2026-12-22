@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import socket
 import sys
 from pathlib import Path
 from typing import Any
@@ -755,18 +754,6 @@ def classify_skill_usage(detail: str) -> dict[str, Any]:
             include_in_degraded=False,
         )
     return _line("skill-usage", OK, text or "ok")
-
-
-def probe_neo4j(host: str = "127.0.0.1", port: int = 7687, timeout: float = 0.3) -> str:
-    sock = socket.socket()
-    sock.settimeout(timeout)
-    try:
-        sock.connect((host, port))
-    except OSError as exc:
-        return f"{type(exc).__name__}: {exc}"
-    finally:
-        sock.close()
-    return ""
 
 
 def receipt_log(receipt: dict[str, Any]) -> tuple[str, str]:
