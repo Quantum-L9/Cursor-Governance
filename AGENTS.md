@@ -3293,3 +3293,18 @@ recoverable from the revision it names.
   it once nothing reads it; git history is the store.
 - Not retired: `environment/program-execution/archive/` (immutable evidence)
   and `docs/plans/archive/` (a live plan shelf).
+
+<!-- HISTORICAL_INTELLIGENCE_RETIRED_AGENTS_V1 -->
+## Historical transcripts and the old learning machinery (2026-12-22), the same reading as `CANONICAL_LAW.md` §8.27
+
+Append-only. Supersedes the §7 pointer to
+`ops/scripts/RETIRED_export_chats_and_learning_processor.md`, which is removed.
+
+- The old chat transcripts, session caches and learning logs stay on disk but
+  are no longer tracked. Never delete them. A fresh clone does not have them;
+  restore one with the command in
+  `reports/historical-intelligence-retirement/retirement-receipt.json`.
+- The chat-export, learning-processor and Suite-6 context scripts are gone. Do
+  not recreate them.
+- Record a new lesson in `learning/failures/learned-lessons-corpus.md` and
+  canonical Memory.
