@@ -5,6 +5,16 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [4.0.2] - 2026-12-22
+
+### Fixed
+- **The C2 deployment contract declares its two persistent-volume directories**
+  (`/srv/l9/data/cursor-governance/command-center` and `.../scratch`) owned by
+  uid/gid 10001, through l9-deploy's ADR-0014 host prerequisites. Docker had
+  created them owned by root, so the v4.0.1 container exited 1 with
+  "L9_CONTAINER_SCRATCH is not a writable directory" and the startup probe
+  failed (l9-deploy Deploy Dispatch 51056984557). No other change since `v4.0.1`.
+
 ## [4.0.1] - 2026-12-22
 
 ### Fixed
