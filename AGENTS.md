@@ -3308,3 +3308,24 @@ Append-only. Supersedes the §7 pointer to
   not recreate them.
 - Record a new lesson in `learning/failures/learned-lessons-corpus.md` and
   canonical Memory.
+
+<!-- CI_DEBT_LSP_TELEMETRY_2026_12_22 -->
+## The CI Debt LSP reports what its defense pack flags (2026-12-22)
+
+Append-only. Amends `CI_PARITY_HOSTED_CLAUDE_V1` (CI-parity scanners on hosted
+Claude), which names `semgrep ci --dry-run` as the only `capability-exec.json`
+entry.
+
+- Founder decision D4 of CI-INTELLIGENCE-LOOP-CONVERGENCE-01 (2026-12-22):
+  organization-controlled telemetry on every surface where this repository
+  installs the language server. The policy is
+  `ops/config/ci-debt-lsp-telemetry-policy.json`.
+- The policy applies only while the active defense pack is one
+  `ops/ci_parity/defense_pack.py` installed from a published release. With no
+  published pack nothing is configured, queued or sent.
+- Delivery is the second registered `ops/secrets/capability_exec.py` entry,
+  `ci-debt-lsp-telemetry`: the pinned LSP's own `telemetry-deliver`, with
+  `L9_INTELLIGENCE_INGRESS_TOKEN` in that child's environment only. It runs
+  detached and never blocks an edit or a session.
+- What an event may carry, how to turn it off and the Cursor limit are in
+  `ops/ci_parity/README.md` § Reporting what the pack flags.

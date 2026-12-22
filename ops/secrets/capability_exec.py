@@ -11,7 +11,9 @@ surface:
   A caller cannot add arguments, choose the executable, or pick the secret.
 * The secret is bound in-process by capability_bind (Infisical, as this
   surface's machine identity) and placed only in the child's environment,
-  which is built from nothing (PATH, HOME, LANG + the entry's fixed env).
+  which is built from nothing (PATH, HOME, LANG + the entry's fixed env + the
+  transport variables the entry names in `pass_env`, for a child that must
+  reach a host through this session's proxy).
   It never enters this process's environment, argv, a file or a log.
 * Output that echoes the secret is withheld: stdout/stderr are replaced by a
   literal notice and any declared output file containing it is truncated.
@@ -59,6 +61,10 @@ SAFE_PATH = ":".join(
         Path("/bin"),
     )
 )
+#: Where ops/ci_parity/install.py puts pinned tools (tools.yaml `install_root`).
+TOOL_ROOT = Path.home() / ".local" / "share" / "l9-ci-parity"
+#: The only names an entry may pass through: how to reach the network from here.
+TRANSPORT_ENV = frozenset({"HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE"})
 WITHHELD = "capability_exec: output withheld — it contained the credential"
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
@@ -81,6 +87,21 @@ def _validate(kind: str, value: str) -> str:
         root = CACHE_ROOT.resolve()
         if resolved != root and root not in resolved.parents:
             raise ExecError(f"{kind} must be under the ci-parity cache")
+        return str(resolved)
+    if kind == "ci_debt_lsp_contracts":
+        # The pinned L9 CI Debt LSP's own command, never another executable.
+        resolved = Path(value).expanduser().resolve()
+        if (
+            resolved.name != "l9-debt-lsp-contracts"
+            or TOOL_ROOT.resolve() not in resolved.parents
+            or not resolved.is_file()
+        ):
+            raise ExecError(f"{kind} must be the pinned l9-debt-lsp-contracts")
+        return str(resolved)
+    if kind == "directory":
+        resolved = Path(value).expanduser().resolve()
+        if not resolved.is_dir():
+            raise ExecError(f"{kind} must exist")
         return str(resolved)
     raise ExecError(f"unknown validator {kind!r}")
 
@@ -131,6 +152,10 @@ def plan(
     }
     for key, value in dict(entry.get("fixed_env") or {}).items():  # type: ignore[arg-type]
         env[str(key)] = _substitute(str(value), clean)
+    passed = [str(key) for key in entry.get("pass_env") or []]  # type: ignore[union-attr]
+    if not TRANSPORT_ENV.issuperset(passed):
+        raise ExecError("pass_env may name only transport variables")
+    env.update({key: os.environ[key] for key in passed if os.environ.get(key)})
     return Plan(
         argv=argv,
         env=env,
