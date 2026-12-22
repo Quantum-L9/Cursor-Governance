@@ -40,7 +40,7 @@ Existence is not authority. A second content store fights tip activation and
 - Restore via git or `governance_activate_fresh.sh`
 - Report-only checks may write gitignored logs; they must not overwrite
   tracked files
-- `foundation/security/_archived/signatures/*.sig.json` are basename-keyed
-  hash sidecars, not signatures. Do not revive
-  `governance-integrity.py`. The corpus stays under TODO C2 (cold storage),
-  not a live signer.
+- The `foundation/security/_archived/signatures/*.sig.json` corpus was
+  basename-keyed hash sidecars, not signatures. It was deleted on 2026-12-22
+  (`reports/archive-retirement/retirement-receipt.json`). Do not revive it
+  or `governance-integrity.py`.

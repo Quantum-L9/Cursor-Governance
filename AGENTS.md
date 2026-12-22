@@ -2146,6 +2146,33 @@ on their `WIP/` sentences.
   or `docs/plans/`, never to a recreated `WIP/`.
 - Guard: `tests/ops/scripts/test_makefile_capability_graph.py::test_cursor_governance_has_no_local_wip_subsystem`.
 
+<!-- LEGACY_PROVIDER_AND_BROKER_RETIRED_V1 -->
+## Direct Graphiti provider residue and capability broker removed (2026-12-22) — supersedes the "Capability broker (retired)" paragraph that names `L9_BROKER_FORCE=1`, `make capability-check` and `broker-serve`, the §7 sentences that name `ops/graphiti/docker-compose.yml`, `ops/graphiti/MEMORY_BANK_POLICY.md` and a Graphiti tunnel, and every `make graphiti-health` sentence
+
+Those paragraphs stay on disk (additive_only). Do not act on them.
+
+- **Capability broker.** `capability_broker.py`, `capability_client.py`,
+  `broker_identity.py`, `probe_broker.py`, `ops/secrets/_archived/capability-broker/`
+  and the make targets `capability-check`, `capability-broker-preflight` and
+  `broker-serve` are deleted. `L9_BROKER_FORCE` never had code behind it and
+  means nothing. There is no stub and no flag. A model surface binds a named
+  credential in-process with `ops/secrets/capability_bind.py` (skill
+  `l9-secrets`); `bootstrap_agent_env.sh` is only the raw-export gate.
+- **Direct Graphiti provider.** The provider compose and config files, the
+  provider deploy and instantiation docs, the memory-bank template and policy
+  file, the GATES-002 soak runbook, `ops/hooks/ensure_graphiti_tunnel.sh`, the
+  tunnel LaunchAgent installer, `intelligence/context-memory/show_context_graphiti.py`
+  and the `make graphiti-health` alias are deleted. Memory health is
+  `make memory-readiness`.
+- **Kept.** `ops/memory/**`, `ops/graphiti/hydration/**`,
+  `ops/graphiti/group_registry.yaml`, `ops/graphiti/graphiti_gate_lib.py`, the
+  gate e2e scripts, the `graphiti-*.sh` lifecycle hooks, Infisical binding,
+  `capabilities.yaml` and `surface_trust.py` are live and unchanged.
+- Evidence and the recovery revision:
+  `reports/legacy-retirement/retirement-receipt.json`. Boundary test:
+  `tests/ops/scripts/test_makefile_capability_graph.py`
+  (`test_legacy_provider_and_broker_are_retired`).
+
 <!-- SESSIONSTART_NO_PLAN_LIST_V1 -->
 ## SessionStart does not list plans (2026-09-30)
 
@@ -3247,3 +3274,22 @@ does not run. Founder decision of 2026-12-20 (l9-ci-core
 CI-SELECTIVE-REUSE-01), retiring MB-12 (MC-A371). The record and its evidence
 are in `docs/campaigns/ci/CI-DEDUP-CG.md`; the path `docs/ci/CI-DEDUP-CG.md`
 named above does not exist.
+
+<!-- ARCHIVE_RETIREMENT_2026_12_22 -->
+## Archive retirement (2026-12-22)
+
+Append-only. CG-ARCHIVE-RETIREMENT-01 deleted eleven retired archive
+directories (571 files). The record is
+`reports/archive-retirement/retirement-receipt.json`; every deleted path is
+recoverable from the revision it names.
+
+- `ops/scripts/_archived/`, `commands/_archived/`,
+  `skills/l9-audit-plans/scripts/_archived/` and the old pack at
+  `skills/_archived/l9-plan-audit/` no longer exist. Earlier sections that
+  point at them are superseded by this one.
+- `skills/_archived/` now holds only Program Execution's compile library
+  (`l9-pe-campaign-activate`, `l9-pe-nuggets`).
+- A retired pack or script may still be moved under `_archived/` first. Delete
+  it once nothing reads it; git history is the store.
+- Not retired: `environment/program-execution/archive/` (immutable evidence)
+  and `docs/plans/archive/` (a live plan shelf).

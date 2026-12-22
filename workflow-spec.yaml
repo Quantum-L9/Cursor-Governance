@@ -1,0 +1,106 @@
+schema: l9.workflow-spec/v1
+workflow:
+  id: l9.workflow/governed-publication
+  name: governed-publication
+  version: 1
+  status: candidate
+  semantic_owner: Quantum-L9/Cursor-Governance
+  product_ref: l9.cursor-governance
+  repository_ref: Quantum-L9/Cursor-Governance
+  calculus_ref: l9.workflow-calculus/global@1
+purpose:
+  statement: Publish one finished, authorized tree as a pull request through the single governed path.
+authority:
+  source: CANONICAL_LAW.md
+  grants_merge: false
+inputs:
+  required:
+    committed_tree:
+      exact_revision_required: true
+    release_authorization:
+      exact_tree_binding_required: true
+preconditions:
+- changes_committed_on_a_task_branch
+state_machine:
+  initial_state: finished
+  terminal_states:
+    success:
+    - published
+    non_success:
+    - blocked
+  states:
+    finished:
+      class: pending
+    authorized:
+      class: executing
+    validated:
+      class: executing
+    published:
+      class: terminal_success
+    blocked:
+      class: terminal_failure
+passes:
+- ordinal: 0
+  id: authorize
+  name: authorize_release
+  from_state: finished
+  to_state: authorized
+  operation: authorize_release
+  consumes:
+  - committed_tree
+  produces:
+  - release_authorization
+  success_transition: validate
+  block_conditions:
+  - uncommitted_changes
+- ordinal: 1
+  id: validate
+  name: validate_changed_tree
+  from_state: authorized
+  to_state: validated
+  operation: validate_changed_tree
+  consumes:
+  - committed_tree
+  - release_authorization
+  produces:
+  - validation_result
+  success_transition: publish
+  block_conditions:
+  - validation_failed
+  - authorization_stale
+- ordinal: 2
+  id: publish
+  name: publish_pull_request
+  from_state: validated
+  to_state: published
+  operation: publish_pull_request
+  consumes:
+  - validation_result
+  produces:
+  - pull_request
+  success_transition: published
+  block_conditions:
+  - base_or_open_pull_request_conflict
+  - overlap_undeterminable
+transitions:
+  rules:
+  - declared_order_only
+  - blocked_is_terminal_until_repaired_and_reauthorized
+failure_semantics:
+  default: fail_closed
+recovery:
+  rule: repair_then_authorize_again
+outputs:
+  success:
+  - pull_request
+receipts:
+  emits: []
+validation: {}
+provenance:
+  semantic_owner: Quantum-L9/Cursor-Governance
+  source_repository: Quantum-L9/Cursor-Governance
+  source_revision: a1366ffe8385cafd6462fd2dea3d0a7c8d6364c7
+  current_revision: l9.cursor-governance.root/workflow-spec@0.1.0
+unknowns:
+  material: []
+  non_material: []

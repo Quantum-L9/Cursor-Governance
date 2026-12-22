@@ -77,12 +77,10 @@ IDENTITY_AWS_UNAVAILABLE = "AWS_PREFLIGHT_FAILED"
 def surface_class(env: Mapping[str, str] | None = None) -> str:
     """Classify the surface this plane is running on.
 
-    The ``ccpool_`` / ``cloud_default`` signals and their precedence are taken
-    from ``capability_client.session_identity`` rather than invented: the pool
-    test runs first there and here, so a self-hosted pool is never mistaken for
-    a hosted one. That order is also the safe direction — misreading a pool as
-    model-controlled would silence a real fault, while the reverse only reports
-    one loudly.
+    The ``ccpool_`` test runs before the ``cloud_default`` test, so a
+    self-hosted pool is never mistaken for a hosted one. That order is also the
+    safe direction: misreading a pool as model-controlled would silence a real
+    fault, while the reverse only reports one loudly.
 
     The two are not equivalent, and this is deliberately the broader of the
     two. ``session_identity`` mints a pool identity only when

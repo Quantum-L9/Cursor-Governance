@@ -1,5 +1,5 @@
 {
-  "generation_id": "1f6931be243a3b524efa0a58d98bfdf197d1d4c0149daa64308062a19fc1fe7f",
+  "generation_id": "54c3e329aecba8447fa1d5a79b9f1a521b63d1a0753d36163225482a540d32e4",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -894,7 +894,7 @@
       "path": "skills/l9-audit-plans",
       "reason": "leftover-todo refine mutates docs/plans (fold/compile, harvested omit); slash /l9-audit-plans is the explicit invoke; shelf_plans.py is retired and must not run; disable-model-invocation",
       "skill_md": "skills/l9-audit-plans/SKILL.md",
-      "skill_sha256": "57011b21b53ef3140c8397513a6b4092ecb0c2f7fc701da2a8491052adf3093d",
+      "skill_sha256": "6a24e6eaf07f361879535a461f6c357f9ac6cffabca931fb6ee475ab5c45d724",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1063,7 +1063,7 @@
       "path": "skills/l9-dag-authoring",
       "reason": "creates/updates DAGs \u2014 structural meta tooling",
       "skill_md": "skills/l9-dag-authoring/SKILL.md",
-      "skill_sha256": "5067dcc9712d413c5b4313f88a165e663fc7efc0577a514e8a6e6b396a5c989c",
+      "skill_sha256": "24b5ab1aff2fb28bd2241ca04936e8a26f7678c07c7452b6bced71dc266e702f",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1310,7 +1310,7 @@
       "path": "skills/l9-plan",
       "reason": "Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) \u2014 renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged \u2014 and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; explicit /l9-plan only, never ambient routing. Any agent instructed to use Program Execution may invoke an already planned campaign (CL16); that invocation does not authorize planning, mutation, or publication. The broad planning description would hijack l9-plan-simple routing \u2014 user-invoked only",
       "skill_md": "skills/l9-plan/SKILL.md",
-      "skill_sha256": "37e721447a6503d151a7c368e9b9d69e9715adce73694ad984fc962290028bba",
+      "skill_sha256": "c4bb66abc591485682289be655d6a101a000f2445cd638efd11e93d1d4350efc",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1570,7 +1570,7 @@
       "path": "skills/l9-update-agent-docs",
       "reason": "",
       "skill_md": "skills/l9-update-agent-docs/SKILL.md",
-      "skill_sha256": "c28f0b431376503d27527e3c20c1f3b21c3cde044bf630cac2f4eb3fd1f8d89e",
+      "skill_sha256": "76e5f6b4a110a7754571528e32cf8844b8919b65d2e1549f5b33ec10bc3150ef",
       "user_invocable": true,
       "when_to_use": "refreshing AGENTS.md, CLAUDE.md, or README.md as a pointer stack after CI, hook, or registry changes, or creating root CLAUDE.md / INVARIANTS.md when missing"
     },
@@ -1615,6 +1615,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "feef95e92c96a867709640cb0dfc193b5b21ef579a90c433f4366a3a6946976c",
-  "source_skill_corpus_sha256": "45b67d3b838a42d37aea5893aed247ba3b91957b6c86fa9e2465a99d8dab7279"
+  "source_manifest_sha256": "2ce059a47b10a4be926f065c116d42adea95d4e8bce1d3d5bfb89b9e69394409",
+  "source_skill_corpus_sha256": "adb2ba8fa7d8c75d422b27f729efb922d0d0395760263abbdd54b3cfc94ee501"
 }

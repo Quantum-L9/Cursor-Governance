@@ -39,7 +39,7 @@ workspace through `$(WS)` and does not assume the caller is inside Governance.
 
 `GOVERNANCE_ONLY` targets are intentionally **not** exposed through `l9`; run
 them directly against the Governance clone. Diagnostics that ignore `WS` (e.g.
-`graphiti-health`) are Governance-scoped and likewise not exposed.
+`memory-readiness`) are Governance-scoped and likewise not exposed.
 
 ## Install / verify
 

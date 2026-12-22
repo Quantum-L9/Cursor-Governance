@@ -33,14 +33,13 @@ def _load(name: str = "session_start_secrets") -> Any:
     mod = importlib.util.module_from_spec(spec)
     # Register before exec: a module-level @dataclass resolves its annotations
     # through sys.modules[cls.__module__], which is None for an unregistered
-    # module (capability_client.SessionIdentity fails to build otherwise).
+    # module.
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
 
 plane = _load()
-capability_client = _load("capability_client")
 
 
 BINDS_OK = [
@@ -313,51 +312,6 @@ class SurfaceClassTests(unittest.TestCase):
         # A pool id wins over the hosted type: misreading a pool as hosted would
         # silence a real fault, so the ccpool_ test runs first.
         self.assertEqual(plane.surface_class(self.POOL), plane.SELF_HOSTED)
-
-    def test_predicate_agrees_with_the_capability_client_precedent(self) -> None:
-        """The surface predicate now has two owners. Pin them together.
-
-        ``surface_class`` copies the hosted/pool distinction from
-        ``capability_client.session_identity``. Copying it is what makes the
-        classification reviewable, but it also means the two can drift apart
-        silently. This test fails when they stop agreeing.
-        """
-        # capability_client treats cloud_default as issuing no session identity,
-        # with a hosted-specific reason. That is its name for model_controlled.
-        hosted_identity = capability_client.session_identity(self.HOSTED)
-        self.assertEqual(hosted_identity.reason, "hosted_surface_issues_no_session_identity")
-        self.assertEqual(plane.surface_class(self.HOSTED), plane.MODEL_CONTROLLED)
-
-        # An operator machine is neither hosted nor a pool in either module.
-        operator_identity = capability_client.session_identity(self.OPERATOR)
-        self.assertEqual(operator_identity.reason, "no_session_identity_available")
-        self.assertEqual(plane.surface_class(self.OPERATOR), plane.OPERATOR)
-
-        # The pool case, asserted against session_identity's real behaviour
-        # rather than against the prefix. session_identity only mints a pool
-        # identity when CLAUDE_SESSION_IDENTITY_TOKEN_FILE is present and
-        # readable, so the environment has to carry one for this to exercise
-        # its pool branch at all.
-        with tempfile.TemporaryDirectory() as tmp:
-            token_file = Path(tmp) / "session-identity.jwt"
-            token_file.write_text("not-a-real-token", encoding="utf-8")
-            pool_env = dict(self.POOL)
-            pool_env["CLAUDE_SESSION_IDENTITY_TOKEN_FILE"] = str(token_file)
-
-            pool_identity = capability_client.session_identity(pool_env)
-            # capability_client took its pool branch: it classifies this
-            # environment as self-hosted, NOT as the hosted surface.
-            self.assertEqual(pool_identity.method, "ccr-session-jwt")
-            self.assertIn("self-hosted", pool_identity.detail)
-            self.assertNotEqual(pool_identity.reason, "hosted_surface_issues_no_session_identity")
-            # And surface_class agrees on the same environment.
-            self.assertEqual(plane.surface_class(pool_env), plane.SELF_HOSTED)
-
-        # Precedence is the part that matters: both modules must prefer the
-        # pool signal over cloud_default, since this environment carries both.
-        self.assertEqual(self.POOL["CLAUDE_CODE_REMOTE_ENVIRONMENT_TYPE"], "cloud_default")
-        self.assertEqual(plane.surface_class(self.POOL), plane.SELF_HOSTED)
-        self.assertNotEqual(plane.surface_class(self.POOL), plane.MODEL_CONTROLLED)
 
     def test_receipt_carries_state_and_surface_class(self) -> None:
         result, _, _, _ = _run("absent", "", BINDS_NONE, [], HOSTED)

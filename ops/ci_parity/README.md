@@ -95,6 +95,14 @@ verifies the signature, checksums and compatibility; nothing here does.
   (`session_deps_cloud.sh`, detached), `lsp_plugin.py ensure` on local
   terminals, and the `l9-debt-lsp` lane when the last check is over six hours
   old (detached, so it serves the next edit).
+- **Channel.** A release is on the channel its `publication-manifest.json`
+  names: `experimental`, `shadow` or `stable`. A machine follows `stable`
+  unless `L9_DEFENSE_PACK_CHANNELS` names others, comma separated (for example
+  `experimental,shadow,stable`). The newest release on a followed channel is
+  installed, reading at most five releases newest first; a newer release on
+  another channel is passed over and one line says so. An unknown channel name
+  is reported as a fault and nothing is installed. Retirements do not reach a
+  machine yet: the publisher's retirement ledger has no published location.
 - **One state root.** `L9_DEBT_LSP_STATE_ROOT` when set, otherwise the LSP's own
   default. The lane and the plugin's `.lsp.json` both receive it.
 - **Fail-open.** No published pack, no network, an unbound key or a refused pack

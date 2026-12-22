@@ -225,3 +225,81 @@ def test_with_native_delivery_the_lane_is_silent_so_nothing_runs_twice(
     (repo / "app.py").write_text(EDITED)
     assert run.mode_file(world["loaded"], [str(repo / "app.py")]) == 0
     assert capsys.readouterr().out == ""
+
+
+# --- the lane's own budget ----------------------------------------------------
+
+
+def test_the_lane_budget_fits_the_headless_client_and_the_hook() -> None:
+    # The headless client needs about 6 s cold in a hosted container; the shared
+    # 8 s file-mode budget timed it out on every edit, so nothing reached the
+    # agent. Its own budget must exceed that and stay inside the hook's.
+    lane = manifest.load().lanes["l9-debt-lsp"]
+    budget = run.lane_timeout(lane, run.FILE_MODE_TIMEOUT)
+    assert budget > run.FILE_MODE_TIMEOUT
+    hooks = REPO_ROOT / "environment" / "agents" / "adapters" / "claude-code" / "hooks"
+    if str(hooks) not in sys.path:
+        sys.path.insert(0, str(hooks))
+    import ci_parity_posttool  # noqa: PLC0415
+
+    assert budget < ci_parity_posttool.FILE_TIMEOUT
+    settings = json.loads(
+        (REPO_ROOT / "environment/agents/adapters/claude-code/settings.template.json").read_text()
+    )
+    hook_timeouts = [
+        hook.get("timeout")
+        for group in settings["hooks"]["PostToolUse"]
+        for hook in group["hooks"]
+        if "ci_parity_posttool.py" in hook.get("command", "")
+    ]
+    assert hook_timeouts and all(ci_parity_posttool.FILE_TIMEOUT < t for t in hook_timeouts)
+
+
+def test_a_lane_without_a_budget_keeps_the_default() -> None:
+    lane = manifest.Lane(name="x", tool="t", tier="fast", globs=("*.py",), block=(), weight=1)
+    assert run.lane_timeout(lane, 8) == 8
+
+
+@pytest.mark.parametrize("bad", [0, -1, "15", True, 1.5])
+def test_a_malformed_budget_is_refused(bad: object) -> None:
+    lane = manifest.Lane(
+        name="x", tool="t", tier="fast", globs=("*.py",), block=(), weight=1, extra={"timeout": bad}
+    )
+    with pytest.raises(ValueError, match="positive integer"):
+        run.lane_timeout(lane, 8)
+
+
+def test_a_slow_check_reports_its_own_budget(
+    world: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    loaded = world["loaded"]
+    lane = loaded.lanes["l9-debt-lsp"]
+    lanes = {
+        **loaded.lanes,
+        "l9-debt-lsp": manifest.Lane(
+            name=lane.name,
+            tool=lane.tool,
+            tier=lane.tier,
+            globs=lane.globs,
+            block=lane.block,
+            weight=lane.weight,
+            extra={**lane.extra, "timeout": 15},
+        ),
+    }
+    from dataclasses import replace  # noqa: PLC0415
+
+    seen: list[int] = []
+
+    def slow(argv, cwd, ctx, extra_env=None):  # noqa: ANN001, ANN202
+        seen.append(ctx.timeout)
+        raise subprocess.TimeoutExpired(argv[0], ctx.timeout)
+
+    monkeypatch.setattr(run, "_run", slow)
+    monkeypatch.setenv("L9_NATIVE_LSP_MARKER", str(world["repo"] / "absent.json"))
+    repo = world["repo"]
+    (repo / "app.py").write_text(EDITED)
+    run.mode_file(replace(loaded, lanes=lanes), [str(repo / "app.py")])
+    assert seen == [15]
+    assert "l9-debt-lsp: timed out after 15s" in capsys.readouterr().out

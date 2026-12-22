@@ -8,7 +8,7 @@ This folder holds live slash triggers (`commands/*.md`).
 
 Use **`/docs`** (skill `l9-update-agent-docs`) to update agent-facing docs and to run the wired module README pipeline (`readme-pipeline-v1` → `scripts/generate_subsystem_readmes.py`). This file is not a `/readme` protocol.
 
-Retired command files live in `commands/_archived/`.
+Retired command files are deleted; git history keeps them (`reports/archive-retirement/retirement-receipt.json`).
 
 ## Projection binding commands
 

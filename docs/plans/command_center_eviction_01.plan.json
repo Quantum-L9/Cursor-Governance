@@ -1,0 +1,763 @@
+{
+ "schema_version": "1.0.0",
+ "mode": "plan",
+ "depth": "deep",
+ "title": "COMMAND-CENTER-EVICTION-01: move Command Center into Quantum-L9/l9-command-center",
+ "objective": "Relocate the existing Command Center into its own private repository, deploy it independently to C2, point agents at it through the existing tool names, and then remove the original from Cursor-Governance, with no functional redesign.",
+ "owner": "l9.actor-registry/global@1#claude-code",
+ "estimate": "About 4 to 5 hours of my wall-clock time: roughly 2 hours is the hourly-refresh soak in T10 and most of the rest is CI, birth and deploy waits. Founder setup in T9 is not included.",
+ "success_criteria": [
+  "V1 the new service runs and passes its suite with no Cursor-Governance checkout present (hard gate before birth)",
+  "V2 old and new collectors produce the same six views from one recorded input, apart from the enumerated seam locators",
+  "V3 l9-command-center is BORN through l9-repo-template with a valid birth receipt",
+  "V4 C2 serves the released version over HTTPS and refuses unauthenticated reads",
+  "V5 hourly refresh is live, and page, API, export and agent tools report one digest",
+  "V6 Cursor-Governance holds no collector, dashboard, snapshot store or Command Center deployment configuration",
+  "V7 the remaining governance MCP and container suites pass",
+  "V8 .pre-commit-config.yaml hooks pass through each repository's publish gate"
+ ],
+ "scope": {
+  "in": [
+   "Extraction, birth, deployment and qualification of Quantum-L9/l9-command-center",
+   "Thin remote client behind command_center_status, command_center_read and make cc-export",
+   "Removal of the original application from Cursor-Governance",
+   "ADR, architecture and C2 budget records",
+   "Before and after measurements"
+  ],
+  "out": [
+   "New views, metrics, dashboard redesign or new frameworks",
+   "Gate node registration, Gate SDK or a CTO swarm",
+   "Any Cursor-Governance release or C2 redeploy, and any repair of the 4.0.x hosted governance MCP",
+   "New State, billing or intelligence sources that are unavailable today",
+   "L9-Ops-MCP work",
+   "Merging the Quantum-L9/.github registry PR, which stays with the founder"
+  ]
+ },
+ "code_in_scope": true,
+ "pre_validation": [
+  {
+   "id": "P0",
+   "command_or_action": "Bind workspace Cursor-Governance at origin/main 74902eb, clean tree, coding-agent mode ACTIVE",
+   "pass_criteria": "source SHA pinned and projection ADMITTED_AND_CURRENT",
+   "status": "passed"
+  },
+  {
+   "id": "P1",
+   "command_or_action": "Run the existing Command Center and tool suites in place",
+   "pass_criteria": "baseline green (observed 105 passed)",
+   "status": "passed"
+  },
+  {
+   "id": "P2",
+   "command_or_action": "Run the application outside the checkout to expose real coupling",
+   "pass_criteria": "standalone import succeeds (observed: cli, collect and fleet fail on org_dotgithub; 4 of 5 test modules fail to collect)",
+   "status": "failed"
+  },
+  {
+   "id": "P3",
+   "command_or_action": "Confirm the name is free and the factory and l9-wip are reachable",
+   "pass_criteria": "no l9-command-center in the organization list; both repositories cloned",
+   "status": "passed"
+  },
+  {
+   "id": "P4",
+   "command_or_action": "Check production state of the current Command Center on C2",
+   "pass_criteria": "a live snapshot to preserve (observed: deploys 51022289937 and 51056984557 both failed and the hostname answers 502)",
+   "status": "failed"
+  },
+  {
+   "id": "P5",
+   "command_or_action": "Name the hook catalog .pre-commit-config.yaml and check open PR overlap",
+   "pass_criteria": "PR 2291 touches Repo.mk, which this plan does not edit",
+   "status": "passed"
+  }
+ ],
+ "todos": [
+  {
+   "id": "T0",
+   "task": "Read-only C2 probe before anything ships: dispatch l9-deploy Host Ops Read probes c2-docker-ps and c2-logs-containers. Record why the 4.0.1 container never answered, whether any cursor-governance container or collector is running on C2, which host ports are taken, and whether any snapshot exists on its volume. This is diagnosis only: no Cursor-Governance release or deploy is re-dispatched.",
+   "files": [
+    "docs/plans/command_center_eviction_01.plan.md"
+   ],
+   "effort": "S",
+   "risk": "low",
+   "dependencies": [],
+   "layer": "ops",
+   "operation": "Insert",
+   "anchor": "Host Ops Read c2-docker-ps and c2-logs-containers",
+   "acceptance": "The cause is named or recorded as UNKNOWN, and a free loopback host port is chosen from evidence.",
+   "validation": [
+    "gh api repos/Quantum-L9/l9-deploy/actions/workflows/host-ops-read.yml/runs"
+   ],
+   "leverage_rank": 12
+  },
+  {
+   "id": "T1",
+   "task": "Extract from Cursor-Governance main at 74902eb into an l9-wip payload branch: ops/command_center to src/l9_command_center, web and scopes and the snapshot schema as package data, the five test modules, docs/command-center and the operator make targets. Copy first with import renames only, in its own commit, so the move is reviewable apart from the seam changes. Record the source SHA and per-file digests.",
+   "files": [
+    "Quantum-L9/l9-wip:l9-command-center/src/l9_command_center/",
+    "Quantum-L9/l9-wip:l9-command-center/tests/",
+    "Quantum-L9/l9-wip:l9-command-center/docs/",
+    "Quantum-L9/l9-wip:l9-command-center/pyproject.toml",
+    "Quantum-L9/l9-wip:l9-command-center/.l9/architecture.yaml",
+    "Quantum-L9/l9-wip:l9-command-center/Repo.mk"
+   ],
+   "effort": "M",
+   "risk": "medium",
+   "dependencies": [],
+   "layer": "runtime",
+   "operation": "Create",
+   "anchor": "l9-wip branch agent/claude-code/command-center-core",
+   "acceptance": "Every moved file maps to a source path and digest at the pinned SHA; dashboard bytes are unchanged.",
+   "validation": [
+    "python -m pytest -q"
+   ],
+   "shared_root_cause": "application ownership sits in the governance runtime",
+   "leverage_rank": 2
+  },
+  {
+   "id": "T2",
+   "task": "Cut the import seams. fleet: registry read by GET at a resolved .github commit through the existing budgeted client. foundation_releases, founder_decisions, agent_bindings, campaign_ledger, consumer_bindings: same content by GET at a resolved commit, same locators. cto_registry: port only the read half (find, parse, validate) against the published l9.cto-claims schema. session debt and handoffs: plain JSON read from an explicit path, otherwise unavailable. pr readiness: call pr_board's own CLI when a path is configured, otherwise unavailable with next proof. State: injected reader only, not_configured by default as hosted today. Remove sibling-directory and home-directory discovery.",
+   "files": [
+    "Quantum-L9/l9-wip:l9-command-center/src/l9_command_center/fleet.py",
+    "Quantum-L9/l9-wip:l9-command-center/src/l9_command_center/collect.py",
+    "Quantum-L9/l9-wip:l9-command-center/src/l9_command_center/receipts_source.py",
+    "Quantum-L9/l9-wip:l9-command-center/src/l9_command_center/snapshot.py",
+    "Quantum-L9/l9-wip:l9-command-center/src/l9_command_center/cto_registry.py"
+   ],
+   "effort": "L",
+   "risk": "high",
+   "dependencies": [
+    "T1"
+   ],
+   "layer": "runtime",
+   "operation": "Replace",
+   "anchor": "org_dotgithub, session_debt, cto_claims, cto_state_backend, pr_board and REPO reads",
+   "acceptance": "No import of ops, no read of a governance checkout, and every unreadable source renders unavailable with a next proof, never zero.",
+   "validation": [
+    "python -m pytest -q tests/test_standalone.py"
+   ],
+   "shared_root_cause": "the application reads the governance checkout instead of a published interface",
+   "leverage_rank": 1
+  },
+  {
+   "id": "T3",
+   "task": "Finish the standalone service using existing functions: unauthenticated /health returning status and version; authenticated GET /api/v1/status and /api/v1/read carrying the projections that live in the MCP tool module today; GET /api/v1/export for the daily and weekly brief. Keep the page, CSP, Host allow-list, token rule and GET-only refusal unchanged.",
+   "files": [
+    "Quantum-L9/l9-wip:l9-command-center/src/l9_command_center/server.py",
+    "Quantum-L9/l9-wip:l9-command-center/src/l9_command_center/agent_api.py",
+    "Quantum-L9/l9-wip:l9-command-center/src/l9_command_center/cli.py"
+   ],
+   "effort": "M",
+   "risk": "medium",
+   "dependencies": [
+    "T2"
+   ],
+   "layer": "runtime",
+   "operation": "Replace",
+   "anchor": "server.py route and tools/command_center.py handle_status, handle_read",
+   "acceptance": "The new endpoints return the same payloads as the current tools for the same snapshot; only /health answers without the token.",
+   "validation": [
+    "python -m pytest -q tests/test_server.py tests/test_agent_api.py"
+   ],
+   "shared_root_cause": "application ownership sits in the governance runtime",
+   "leverage_rank": 4
+  },
+  {
+   "id": "T4",
+   "task": "Container and deployment contract: slim image with pinned uv and gh, numeric USER 10001:10001, no .github checkout and no session binding; an entrypoint that carries over the hourly collector loop and then serves. Contract: container-service, C2, Caddy hostname command-center.quantumaipartners.com, host port from T0, read-only root, one snapshot volume with a declared host directory owned by 10001, health version_field, Infisical project l9-command-center.",
+   "files": [
+    "Quantum-L9/l9-wip:l9-command-center/Dockerfile",
+    "Quantum-L9/l9-wip:l9-command-center/ops/entrypoint.sh",
+    "Quantum-L9/l9-wip:l9-command-center/.l9/deployment.yaml"
+   ],
+   "effort": "M",
+   "risk": "high",
+   "dependencies": [
+    "T0",
+    "T3"
+   ],
+   "layer": "ops",
+   "operation": "Create",
+   "anchor": "entrypoint.sh section 3 collector loop; l9-feedback-gateway .l9/deployment.yaml",
+   "acceptance": "The built image is healthy under the rendered C2 settings (read-only root, all capabilities dropped, uid 10001, dummy tokens). This covers the 4.0.0 named-user failure; the 4.0.1 cause depends on T0.",
+   "validation": [
+    "uv run l9-deploy contract validate --path .l9/deployment.yaml --schema deployment-profile"
+   ],
+   "shared_root_cause": "application ownership sits in the governance runtime",
+   "leverage_rank": 5
+  },
+  {
+   "id": "T5",
+   "task": "Prove standalone execution and parity. Run the suite and the image in a clean environment with no Cursor-Governance checkout, no ~/.cursor-governance and no sibling repositories. Replay one recorded GitHub fixture through old and new collectors at one fixed time and compare all six views; differences may only be the enumerated seam locators and limitations.",
+   "files": [
+    "Quantum-L9/l9-wip:l9-command-center/tests/test_standalone.py",
+    "Quantum-L9/l9-wip:l9-command-center/tests/test_parity.py",
+    "Quantum-L9/l9-wip:l9-command-center/tests/fixtures/parity/"
+   ],
+   "effort": "M",
+   "risk": "high",
+   "dependencies": [
+    "T4"
+   ],
+   "layer": "assurance",
+   "operation": "Create",
+   "anchor": "import guard plus golden replay",
+   "acceptance": "Hard gate: birth does not start until this passes.",
+   "validation": [
+    "python -m pytest -q tests/test_standalone.py tests/test_parity.py"
+   ],
+   "shared_root_cause": "the application reads the governance checkout instead of a published interface",
+   "leverage_rank": 3
+  },
+  {
+   "id": "T6",
+   "task": "Birth through the existing factory. Compile with make birth-payload, commit the contract on a separate bundle branch, run make new-repo locally with NO_REMOTE=1, then dispatch the same factory with make birth: private, CLASS non_constellation_python, RELEASE enroll. The dispatch runs make new-repo on a runner because a cloud session cannot create an organization repository. Read the receipt and birth-status; judge by them, not by the run colour.",
+   "files": [
+    "Quantum-L9/l9-wip:birth/l9-command-center.payload.json",
+    "Quantum-L9/l9-command-center:.l9/birth-receipt.json"
+   ],
+   "effort": "M",
+   "risk": "irreversible",
+   "dependencies": [
+    "T5"
+   ],
+   "layer": "external_system",
+   "operation": "Create",
+   "anchor": "l9-repo-template make birth-payload, new-repo, birth",
+   "acceptance": "State PROVISIONAL with a valid receipt; birth's own .github registry PR is open for the founder.",
+   "validation": [
+    "make birth-status REPO=l9-command-center"
+   ],
+   "shared_root_cause": "application ownership sits in the governance runtime",
+   "leverage_rank": 6
+  },
+  {
+   "id": "T7",
+   "task": "First repository PR: add the l9-release workflow in Cursor-Governance's tag-push form with a founder hold variable, the Core pin binding, a decision ledger with the birth coordinates, and an ADR recording ownership and the read-model rules. Its green required check earns BORN.",
+   "files": [
+    "Quantum-L9/l9-command-center:.github/workflows/l9-release.yml",
+    "Quantum-L9/l9-command-center:.l9/bindings.yaml",
+    "Quantum-L9/l9-command-center:docs/DECISIONS.md",
+    "Quantum-L9/l9-command-center:docs/decisions/"
+   ],
+   "effort": "S",
+   "risk": "medium",
+   "dependencies": [
+    "T6"
+   ],
+   "layer": "ops",
+   "operation": "Create",
+   "anchor": "Cursor-Governance .github/workflows/l9-release.yml",
+   "acceptance": "birth-status reports BORN and the PR is merged.",
+   "validation": [
+    "make birth-status REPO=l9-command-center"
+   ],
+   "leverage_rank": 10
+  },
+  {
+   "id": "T8",
+   "task": "Record the C2 budget for the new service as an additive ADR-0013 section in l9-deploy: 0.5 GB from the host line, checked against T0 and against measured use after go-live.",
+   "files": [
+    "Quantum-L9/l9-deploy:docs/adr/0013-two-host-topology-and-security-baseline.md"
+   ],
+   "effort": "S",
+   "risk": "low",
+   "dependencies": [
+    "T0"
+   ],
+   "layer": "docs",
+   "operation": "Insert",
+   "anchor": "after the Feedback Gateway re-budget section",
+   "acceptance": "The ADR names the service, port and budget; no platform code changes.",
+   "validation": [
+    "make validate"
+   ],
+   "leverage_rank": 14
+  },
+  {
+   "id": "T9",
+   "task": "Founder-only setup: Infisical project l9-command-center (prod) holding exactly L9_COMMAND_CENTER_TOKEN and GITHUB_TOKEN with the l9-deploy identity admitted; the same token under one name in the cursor-governance project for agents; a DNS-only A record for command-center.quantumaipartners.com to C2; then the hold variable, last.",
+   "files": [
+    "Quantum-L9/l9-command-center:docs/runbooks/go-live.md"
+   ],
+   "effort": "S",
+   "risk": "medium",
+   "dependencies": [
+    "T7"
+   ],
+   "layer": "external_system",
+   "operation": "Create",
+   "anchor": "founder go-live steps",
+   "acceptance": "DNS resolves to C2 and the founder confirms both secret names exist, without values.",
+   "validation": [
+    "getent hosts command-center.quantumaipartners.com"
+   ],
+   "blocker": "Needs the founder: this session cannot create Infisical projects, DNS records or repository variables.",
+   "leverage_rank": 11
+  },
+  {
+   "id": "T10",
+   "task": "Release and deploy 0.1.0 through Core's release engine, l9-release and l9-deploy. Qualify live: /health version equals the tag, 401 without the token, all six views render, three hourly snapshots and one daily one, one digest across page, API and export. On a failed deploy, diagnose from logs first; no blind re-dispatch.",
+   "files": [
+    "Quantum-L9/l9-command-center:CHANGELOG.md",
+    "Quantum-L9/l9-command-center:docs/evidence/go-live.md"
+   ],
+   "effort": "M",
+   "risk": "high",
+   "dependencies": [
+    "T8",
+    "T9"
+   ],
+   "layer": "external_system",
+   "operation": "Insert",
+   "anchor": "v0.1.0 release section",
+   "acceptance": "Every live check is recorded with run links and digests.",
+   "validation": [
+    "curl -fsS https://command-center.quantumaipartners.com/health"
+   ],
+   "leverage_rank": 7
+  },
+  {
+   "id": "T11",
+   "task": "Switch consumers in Cursor-Governance. Replace the two tool handlers with a thin HTTPS client (fixed base URL, no redirects, bounded time and size, unavailable on failure) and repoint make cc-export at the remote API with the token bound in-process, so Cursor and Claude Code shells work even while the hosted governance MCP is down. Tool names and input schemas do not change.",
+   "files": [
+    "environment/agents/adapters/manus/tools/command_center.py",
+    "environment/agents/adapters/manus/tests/test_tools_command_center.py",
+    "ops/make/command-center.mk",
+    "tests/ops/command_center/test_remote_client.py"
+   ],
+   "effort": "M",
+   "risk": "medium",
+   "dependencies": [
+    "T10"
+   ],
+   "layer": "control_plane",
+   "operation": "Replace",
+   "anchor": "tools/command_center.py handle_status and handle_read",
+   "acceptance": "Tool, API and export report the same digest from a Cursor and a Claude Code session.",
+   "validation": [
+    "python -m pytest -q environment/agents/adapters/manus/tests/test_tools_command_center.py tests/ops/command_center/test_remote_client.py"
+   ],
+   "shared_root_cause": "application ownership sits in the governance runtime",
+   "leverage_rank": 9
+  },
+  {
+   "id": "T12",
+   "task": "Evict the original: delete ops/command_center, its schema and application tests; remove the dashboard routes from the governance MCP, the collector block from the entrypoint, gh and the snapshot directory from the image, and the snapshot environment, volume and directory from the deployment contract. Update the affected container and MCP tests to assert absence. Leave Repo.mk untouched: its two Command Center lines keep pointing at the thin client targets and tests.",
+   "files": [
+    "ops/command_center/",
+    "schemas/command-center/",
+    "tests/ops/command_center/",
+    "environment/agents/adapters/manus/mcp_server.py",
+    "environment/agents/adapters/manus/contracts/tools.v1.yaml",
+    "environment/agents/adapters/manus/tests/test_mcp_server.py",
+    "ops/container/entrypoint.sh",
+    "Dockerfile",
+    ".l9/deployment.yaml",
+    "tests/ops/container/test_entrypoint.py",
+    "tests/ops/container/test_release_declarations.py"
+   ],
+   "effort": "M",
+   "risk": "high",
+   "dependencies": [
+    "T11"
+   ],
+   "layer": "control_plane",
+   "operation": "Delete",
+   "anchor": "every surface named in the founder's extraction table",
+   "acceptance": "No collector, dashboard or snapshot store remains and the governance suites pass.",
+   "validation": [
+    "python -m pytest -q tests/ops/container environment/agents/adapters/manus/tests tests/ops/command_center"
+   ],
+   "shared_root_cause": "application ownership sits in the governance runtime",
+   "leverage_rank": 8
+  },
+  {
+   "id": "T13",
+   "task": "Reconcile ownership documents: append an ADR-0062 amendment moving ownership and superseding the single-container text, an ADR-0061 note, the ARCHITECTURE.md row, the MCP template comment, a pointer from docs/command-center to the new repository, and a CHANGELOG entry.",
+   "files": [
+    "docs/decisions/ADR-0062-founder-command-center-read-model.md",
+    "docs/decisions/ADR-0061-cursor-governance-release-and-c2-deployment.md",
+    "ARCHITECTURE.md",
+    "docs/command-center/README.md",
+    "environment/agents/adapters/claude-code/mcp.template.json",
+    "CHANGELOG.md"
+   ],
+   "effort": "S",
+   "risk": "low",
+   "dependencies": [
+    "T12"
+   ],
+   "layer": "docs",
+   "operation": "Replace",
+   "anchor": "ADR-0062 decision 1 and the 2026-12-20 amendment",
+   "acceptance": "No current document names Cursor-Governance as the owner.",
+   "validation": [
+    "python3 ops/scripts/validate_root_file_protection.py --base origin/main"
+   ],
+   "leverage_rank": 13
+  },
+  {
+   "id": "T14",
+   "task": "Measure before and after with one script: tracked files, runtime dependencies, image size, required-check duration, release duration and governance MCP startup. Report unchanged numbers as unchanged.",
+   "files": [
+    "docs/command-center/eviction-measurements.md"
+   ],
+   "effort": "S",
+   "risk": "low",
+   "dependencies": [
+    "T12"
+   ],
+   "layer": "assurance",
+   "operation": "Create",
+   "anchor": "baseline: 7609 tracked files, 11 direct dependencies, release run 51055632252 at 6m54s",
+   "acceptance": "Each metric has a before, an after and a source, or says UNKNOWN.",
+   "validation": [
+    "git ls-files"
+   ],
+   "leverage_rank": 15
+  }
+ ],
+ "critical_path": [
+  "T1",
+  "T2",
+  "T3",
+  "T4",
+  "T5",
+  "T6",
+  "T7",
+  "T9",
+  "T10",
+  "T11",
+  "T12",
+  "T13"
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "outcome": "Standalone and parity proven in l9-wip",
+   "unlocks": "birth"
+  },
+  {
+   "id": "M2",
+   "outcome": "Repository BORN and release-enrolled",
+   "unlocks": "founder setup and first release"
+  },
+  {
+   "id": "M3",
+   "outcome": "Live on C2 with hourly refresh qualified",
+   "unlocks": "consumer switch"
+  },
+  {
+   "id": "M4",
+   "outcome": "Consumers on the new service",
+   "unlocks": "eviction"
+  },
+  {
+   "id": "M5",
+   "outcome": "Original removed, documents reconciled, deltas measured",
+   "unlocks": "done"
+  }
+ ],
+ "checkpoints": [
+  {
+   "id": "C1",
+   "after": "T5",
+   "evidence_required": "V1 and V2 pass from a clean container",
+   "no_go_action": "Do not birth; fix the remaining seam in l9-wip"
+  },
+  {
+   "id": "C2",
+   "after": "T7",
+   "evidence_required": "birth-status BORN and a valid receipt",
+   "no_go_action": "Preserve the repository, run MODE=reactivate; never delete it"
+  },
+  {
+   "id": "C3",
+   "after": "T9",
+   "evidence_required": "Founder sets the hold variable, which authorizes the first production deploy",
+   "no_go_action": "Release stays held; all other work continues"
+  },
+  {
+   "id": "C4",
+   "after": "T10",
+   "evidence_required": "V4 and V5 recorded from live endpoints",
+   "no_go_action": "Keep the original in place; report the failing step and logs"
+  },
+  {
+   "id": "C5",
+   "after": "T11",
+   "evidence_required": "Same digest from Cursor and Claude Code",
+   "no_go_action": "Revert the client PR; eviction does not start"
+  }
+ ],
+ "doc_root_surface_impact": [
+  {
+   "surface": "ARCHITECTURE.md",
+   "action": "update",
+   "todo_ids": [
+    "T13"
+   ],
+   "reason": "managed file; the ops/command_center row changes owner"
+  },
+  {
+   "surface": "CHANGELOG.md",
+   "action": "update",
+   "todo_ids": [
+    "T13"
+   ],
+   "reason": "managed file"
+  },
+  {
+   "surface": "Repo.mk",
+   "action": "n_a",
+   "reason": "additive_only; its existing include and test path stay valid because the thin client keeps both locations"
+  },
+  {
+   "surface": "AGENTS.md, CANONICAL_LAW.md, Makefile, pyproject.toml",
+   "action": "n_a",
+   "reason": "additive_only and no Command Center content or exclusive dependency to remove"
+  },
+  {
+   "surface": "ADR-0062 and ADR-0061",
+   "action": "update",
+   "todo_ids": [
+    "T13"
+   ],
+   "reason": "ownership and single-container decisions are superseded by amendment"
+  }
+ ],
+ "stress_test": {
+  "disconfirming_questions": [
+   "Does the new service still need Cursor-Governance to run? Today yes: five governance modules plus three on-disk reads. T2 removes them and T5 is the gate.",
+   "Is there production history to preserve? Not observed: it never became healthy on C2. T0 checks the volume; valid snapshots found there or on the founder's workstation are copied and re-verified.",
+   "Does Feedback Gateway prove the C2 path? It proves birth. No L9 Release run was found for it, and its hostname fails TLS from here. The proven C2 deploy precedent is l9-state.",
+   "Can agents consume it while the hosted governance MCP is down? Not through the MCP tools. The repointed make target covers both hosts until that server is live.",
+   "Does deleting this contradict the founder's keep-it-for-now rule of 2026-12-21? This request names the deletion explicitly and wins for these files only."
+  ],
+  "assumed_false_ifs": [
+   "The 4.0.1 startup failure is caused by C2 or l9-deploy rather than by the governance image",
+   "A cursor-governance container on C2 is already collecting",
+   "GitHub reads for the .github and Cursor-Governance files exceed the existing 4000-request budget"
+  ],
+  "blast_radius": "One new repository and one new C2 service; two Cursor-Governance PRs touching the MCP server, image and deployment contract; one additive l9-deploy record. Gate, State, Memory and CI are untouched.",
+  "rollback": "Before T11 nothing in Cursor-Governance has changed. T11 and T12 are separate PRs, each revertible. l9-deploy has no earlier version to restore on the first deploy, so a failed first deploy is stopped, not rolled back. A born repository is preserved, never deleted."
+ },
+ "leverage": {
+  "ranked_todo_ids": [
+   "T2",
+   "T1",
+   "T5",
+   "T3",
+   "T4",
+   "T6",
+   "T10",
+   "T12",
+   "T11",
+   "T7",
+   "T9",
+   "T0",
+   "T13",
+   "T8",
+   "T14"
+  ],
+  "shared_causes": [
+   "application ownership sits in the governance runtime",
+   "the application reads the governance checkout instead of a published interface"
+  ],
+  "deletions_or_consolidations": [
+   "About 5,400 lines under ops/command_center leave Cursor-Governance, plus their schema and tests",
+   "gh, the snapshot volume and the collector leave the governance image",
+   "The projections move server-side, so there is one implementation instead of one per consumer"
+  ]
+ },
+ "risks": [
+  {
+   "risk": "Nominal independence: the new repository still needs the governance checkout",
+   "mitigation": "T5 hard gate: import guard plus a run with no checkout or sibling repositories present"
+  },
+  {
+   "risk": "Foundation, agent and campaign panels silently lose data when disk reads become API reads",
+   "mitigation": "Six-view parity replay; any unreadable source shows unavailable, never zero"
+  },
+  {
+   "risk": "First C2 deploy fails as both governance deploys did",
+   "mitigation": "T0 reads the logs first; T4 boots the image under the rendered C2 settings before release"
+  },
+  {
+   "risk": "Dashboard exposes private repository data",
+   "mitigation": "Private repository, dedicated read-only bearer token, fail-closed non-loopback bind; the governance token is not reused"
+  },
+  {
+   "risk": "Two collectors run at once",
+   "mitigation": "T0 checks C2; the hold variable is set only when no other collector runs"
+  },
+  {
+   "risk": "Birth dispatch reports failure although the repository was born, as with run 50538408196",
+   "mitigation": "Judge by birth-status and the receipt, and reactivate rather than re-birth"
+  }
+ ],
+ "unknowns": [
+  {
+   "id": "U1",
+   "question": "Why did the 4.0.1 container never answer on C2?",
+   "decision_effect": "Decides whether the new service shares the fault",
+   "resolution": "probe"
+  },
+  {
+   "id": "U2",
+   "question": "Are there valid snapshots on the C2 volume or the founder's workstation?",
+   "decision_effect": "Decides whether T10 includes a history copy",
+   "resolution": "probe"
+  },
+  {
+   "id": "U3",
+   "question": "Which credential authenticates readers?",
+   "decision_effect": "Default chosen: a dedicated L9_COMMAND_CENTER_TOKEN, because reusing the governance bearer would let a Command Center compromise reach the governance MCP",
+   "resolution": "accept_bounded"
+  },
+  {
+   "id": "U4",
+   "question": "What are the governance image size and MCP startup time today?",
+   "decision_effect": "Baselines for T14; does not block the move",
+   "resolution": "accept_bounded"
+  }
+ ],
+ "execution_envelope": {
+  "network": {
+   "mode": "bounded_external_write",
+   "allowed_services": [
+    "github.com",
+    "ghcr.io",
+    "pypi.org",
+    "command-center.quantumaipartners.com"
+   ]
+  },
+  "secrets": {
+   "access": "runtime_injected_only"
+  }
+ },
+ "complexity": {
+  "architectural_boundaries_crossed": [
+   "governance runtime to standalone service",
+   "in-process import to authenticated HTTPS read",
+   "shared release to independent release"
+  ],
+  "external_systems_touched": [
+   "GitHub",
+   "GHCR",
+   "l9-deploy and C2",
+   "Infisical",
+   "DNS"
+  ],
+  "migration_required": true
+ },
+ "final_validation": [
+  {
+   "id": "V1",
+   "command": "python -m pytest -q tests/test_standalone.py",
+   "pass_criteria": "passes in a container with no governance checkout",
+   "status": "pending"
+  },
+  {
+   "id": "V2",
+   "command": "python -m pytest -q tests/test_parity.py",
+   "pass_criteria": "six views equal apart from enumerated locators",
+   "status": "pending"
+  },
+  {
+   "id": "V3",
+   "command": "make birth-status REPO=l9-command-center",
+   "pass_criteria": "BORN",
+   "status": "pending"
+  },
+  {
+   "id": "V4",
+   "command": "curl -fsS https://command-center.quantumaipartners.com/health",
+   "pass_criteria": "200 with the released version, and 401 on /api/snapshot without a token",
+   "status": "pending"
+  },
+  {
+   "id": "V5",
+   "command": "make cc-export WINDOW=1h FORMAT=json",
+   "pass_criteria": "digest equals the page, API and tool digest across three hourly refreshes",
+   "status": "pending"
+  },
+  {
+   "id": "V6",
+   "command": "git grep -n ops.command_center -- ops environment tests Dockerfile .l9",
+   "pass_criteria": "no match",
+   "status": "pending"
+  },
+  {
+   "id": "V7",
+   "command": "python -m pytest -q tests/ops/container environment/agents/adapters/manus/tests tests/ops/command_center",
+   "pass_criteria": "all pass",
+   "status": "pending"
+  },
+  {
+   "id": "V8",
+   "command": "pre-commit run --config .pre-commit-config.yaml --files <changed files>, run by make pr",
+   "pass_criteria": "publish gate passes and the PR URL is shown",
+   "status": "pending"
+  }
+ ],
+ "convergence": {
+  "status": "partial",
+  "remaining_unknown_ids": [
+   "U1",
+   "U2",
+   "U3",
+   "U4"
+  ],
+  "next_skill": "gmp",
+  "stop_reason": "Plan complete. T0 to T8 can start on Build; T10 onward waits for the founder steps in T9."
+ },
+ "gmp_handoff": {
+  "may_modify": [
+   "environment/agents/adapters/manus/tools/command_center.py",
+   "environment/agents/adapters/manus/tests/test_tools_command_center.py",
+   "ops/make/command-center.mk",
+   "tests/ops/command_center/test_remote_client.py",
+   "ops/command_center/",
+   "schemas/command-center/",
+   "tests/ops/command_center/",
+   "environment/agents/adapters/manus/mcp_server.py",
+   "environment/agents/adapters/manus/contracts/tools.v1.yaml",
+   "environment/agents/adapters/manus/tests/test_mcp_server.py",
+   "ops/container/entrypoint.sh",
+   "Dockerfile",
+   ".l9/deployment.yaml",
+   "tests/ops/container/test_entrypoint.py",
+   "tests/ops/container/test_release_declarations.py",
+   "docs/decisions/ADR-0062-founder-command-center-read-model.md",
+   "docs/decisions/ADR-0061-cursor-governance-release-and-c2-deployment.md",
+   "ARCHITECTURE.md",
+   "docs/command-center/README.md",
+   "environment/agents/adapters/claude-code/mcp.template.json",
+   "CHANGELOG.md",
+   "docs/command-center/eviction-measurements.md"
+  ],
+  "must_not_modify": [
+   "Repo.mk",
+   "Makefile",
+   "AGENTS.md",
+   "CANONICAL_LAW.md",
+   "pyproject.toml",
+   "ops/autonomy/",
+   "ops/memory/",
+   "generated/governance/"
+  ],
+  "preserved_contracts": [
+   "l9.command-center-snapshot.v1 schema and digest rules",
+   "command_center_status and command_center_read names and input schemas",
+   "ADR-0062 read-model and truth rules",
+   "GET-only collection"
+  ],
+  "validation_commands": [
+   "python -m pytest -q tests/ops/container environment/agents/adapters/manus/tests tests/ops/command_center",
+   "PR_REMEDIATE=0 make pr"
+  ]
+ }
+}

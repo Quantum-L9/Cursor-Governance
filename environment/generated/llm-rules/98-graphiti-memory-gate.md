@@ -14,6 +14,8 @@ description: Memory namespace gate — forbidden namespaces; hydration-only writ
 
 **Updated: 2026-12-12 (MEMORY_ORG_NAMESPACE_V1)** — Memory ADR-111, operator ruling "I feel like namespace should be the org. And get added once. Then repos get treated like you said." (supersedes the namespace-contract line below that makes the shared workspace namespace a read fan-in, and reads "repository namespace" as the organization namespace `quantum-l9`). Agent and hook memory is one namespace; repository identity is the record's `provenance.repository` (`owner/name`), sent on every write. The resolver's write hint is `quantum-l9`, the `l9-workspace` fan-in is no longer requested, and the old per-repository namespaces stay readable. This gate is unchanged: it gates repository edits on hydration only and never gates a memory write (E7, E10).
 
+
+**Updated: 2026-12-22 (LEGACY_PROVIDER_AND_BROKER_RETIRED_V1)** — The remaining direct-provider residue is removed: the provider compose and config files, the SSH tunnel hook and LaunchAgent installer, the memory-bank template and policy file, the GATES-002 soak runbook and the `make graphiti-health` alias (use `make memory-readiness`). `ops/graphiti/` keeps session hydration and close, the group registry and the gate library. Receipt: `reports/legacy-retirement/retirement-receipt.json`.
 ## Namespace contract
 
 - Resolve via `python -m ops.memory.cli resolve`; `L9_MEMORY_NAMESPACE_REQUEST` (legacy `GRAPHITI_GROUP_ID`) is a *request* memory authorizes, never a grant
@@ -45,7 +47,7 @@ gate — see `96-multi-agent-main-bound-execution` (E7). The permitted shape is
 A memory conflict is evidence to reason about, not a repository mutex: it never
 revokes another agent's authority to edit code (E10).
 
-Runbook: `ops/graphiti/GATES-002-ACTIVATION.md`
+Runbook: `skills/l9-graphiti-memory/SKILL.md`
 
 Cite canonical continuation/record ids when planning. `python -m ops.memory.cli conflicts` informs the plan; it does not gate the edit.
 

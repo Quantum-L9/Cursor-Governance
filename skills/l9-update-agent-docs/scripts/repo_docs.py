@@ -14,6 +14,7 @@ import yaml
 from adr_compile import compile_adr_catalog
 from adr_compile import format_findings as format_adr_findings
 from compile_semantic_obligations import compile_harvest_evidence
+from compiled_docs import compiled_document_state
 from consumer_snapshot import build_consumer_snapshot
 from doc_change import (
     automatic_changed_scope,
@@ -449,6 +450,8 @@ def audit_repository(
     snapshot = build_consumer_snapshot(root, policy, revision, changed_files=changed_files)
     adr_catalog = compile_adr_catalog(root, changed_files=changed_files)
     root_contracts = root_contract_validation(root, snapshot)
+    compiled_docs = compiled_document_state(root)
+    verified_compiled = {rel for rel, ok in compiled_docs["documents"].items() if ok}
     impact_internal = dict(impact)
     impact_internal["all_changed_files"] = changed_files
     writes_authorized = write_filetree or write_module_readmes or write_llm
@@ -472,8 +475,14 @@ def audit_repository(
         structural.append(
             _structural_failure("root_contracts", "FAIL", "; ".join(root_contracts["findings"]))
         )
+    if compiled_docs["status"] == "FAIL":
+        structural.append(
+            _structural_failure("compiled_documents", "FAIL", "; ".join(compiled_docs["findings"]))
+        )
+    # A verified compiled document is replaced as a whole by its compiler, so no block inside
+    # it has another owner.
     managed_status, managed_findings = validate_managed_regions(
-        root, base_ref, changed_files, policy
+        root, base_ref, [rel for rel in changed_files if rel not in verified_compiled], policy
     )
     if managed_status == "FAIL":
         structural.append(
@@ -640,6 +649,7 @@ def audit_repository(
     impact["impacted_surfaces"] = sorted(generated_surfaces)
     impact_internal["impacted_surfaces"] = sorted(generated_surfaces)
     semantic_required = semantic_harvest_required(policy, impact, root)
+    path_admissions.update(dict.fromkeys(compiled_docs["documents"], "compiled"))
     owned_admissions = {
         LLM_SURFACE_ID: str(llm.get("admission") or "skipped"),
         FILETREE_SURFACE_ID: str(filetree.get("admission") or "skipped"),
@@ -705,6 +715,11 @@ def audit_repository(
             "name": "root_contracts",
             "status": root_contracts["status"],
             "findings": root_contracts["findings"],
+        },
+        {
+            "name": "compiled_documents",
+            "status": compiled_docs["status"],
+            "findings": compiled_docs["findings"],
         },
         {
             "name": "adr_catalog",
