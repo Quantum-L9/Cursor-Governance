@@ -24,8 +24,7 @@ L9_TARGETS += \
 	rules-contract-shadow \
 	rules-contract-check \
 	skills-check \
-	hygiene \
-	hygiene-fix
+	hygiene
 # ---------------------------------------------------------------------------
 # Architecture / quality
 # ---------------------------------------------------------------------------
@@ -116,5 +115,3 @@ skills-check:
 	$(PYTHON) ops/scripts/check_skills_standard.py
 hygiene:
 	$(PYTHON) tools/check_repo_hygiene.py
-hygiene-fix:
-	@echo "See ops/scripts/REPO_HYGIENE.md"
