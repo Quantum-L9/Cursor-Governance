@@ -276,10 +276,18 @@ def test_a_slow_check_reports_its_own_budget(
 ) -> None:
     loaded = world["loaded"]
     lane = loaded.lanes["l9-debt-lsp"]
-    lanes = {**loaded.lanes, "l9-debt-lsp": manifest.Lane(
-        name=lane.name, tool=lane.tool, tier=lane.tier, globs=lane.globs, block=lane.block,
-        weight=lane.weight, extra={**lane.extra, "timeout": 15},
-    )}
+    lanes = {
+        **loaded.lanes,
+        "l9-debt-lsp": manifest.Lane(
+            name=lane.name,
+            tool=lane.tool,
+            tier=lane.tier,
+            globs=lane.globs,
+            block=lane.block,
+            weight=lane.weight,
+            extra={**lane.extra, "timeout": 15},
+        ),
+    }
     from dataclasses import replace  # noqa: PLC0415
 
     seen: list[int] = []
