@@ -31,7 +31,7 @@ campaign authority. Skill visibility and routing are context, not mutation autho
 
 | Surface | Skills | Slash commands |
 |---|---|---|
-| **Cursor** | Plugin + `.cursor-commands/skills/` (SSOT) | **18** live commands only — executors, DAGs, bootstrap (`commands/COMMANDS_MANIFEST.yaml`). Skill wrappers retired to `commands/_archived/`. |
+| **Cursor** | Plugin + `.cursor-commands/skills/` (SSOT) | **18** live commands only — executors, DAGs, bootstrap (`commands/COMMANDS_MANIFEST.yaml`). Skill wrappers are retired and deleted. |
 | **Claude Code** | Symlinks under `~/.claude/skills/` and `<repo>/.claude/skills/` → `$HOME/.cursor-governance/skills/` | Same **18** non-wrapper commands under `.claude/commands/`. No command file when slash basename equals a registered skill name. |
 
 Invoke remediators and other explicit packs **as skills** (`/l9-issue-remediation`, `/l9-pr-remediation`, …). `validate_commands_manifest.py` fails closed if a new `commands/*.md` duplicates a skill name.
