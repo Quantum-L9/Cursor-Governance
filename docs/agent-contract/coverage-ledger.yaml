@@ -1,7 +1,7 @@
 # Where every section of the hand-written root documents went when they became compiled.
 # Read against the revision below. Section hashes show which entries a later edit invalidates.
 schema: l9.root-document-coverage/v1
-source_revision: a1366ffe8385cafd6462fd2dea3d0a7c8d6364c7
+source_revision: 77cb1e0ea22aba6818d28b1080044c1cd96c56a9
 documents:
   AGENTS.md:
   - section: 1. Mission of this repo
@@ -747,12 +747,28 @@ documents:
       `WIP/` clause in L9_PIPELINE_AUDIT_V1, L9_SESSION_PIPELINE_AUDIT_V1, FF_SHELF_WIP_PLANS_V1, FF_CORPUS_KERNELS_V1,
       FF_SHELF_SCRIPT_V1, FF_SHELF_CORPUS_REMAINDER_V1 and the 2026-09-19 kernel-latch note
     line: 2116
-    sha256: 0a6bb34c4d7937ab
+    sha256: 36f02225f4d5d7b6
     disposition: preserved_in_compiled_output
     rules:
     - task-queue
-  - section: SessionStart does not list plans (2026-09-30)
+  - section: Direct Graphiti provider residue and capability broker removed (2026-12-22) — supersedes
+      the "Capability broker (retired)" paragraph that names `L9_BROKER_FORCE=1`, `make capability-check`
+      and `broker-serve`, the §7 sentences that name `ops/graphiti/docker-compose.yml`, `ops/graphiti/MEMORY_BANK_POLICY.md`
+      and a Graphiti tunnel, and every `make graphiti-health` sentence
     line: 2150
+    sha256: 6d238d84b91e731f
+    disposition: available_through_authoritative_surface
+    rules:
+    - secret-store
+    - memory-pipeline
+    surfaces:
+    - reports/legacy-retirement/retirement-receipt.json
+    - skills/l9-secrets/SKILL.md
+    - docs/MEMORY_PIPELINE_MAP.md
+    note: Names files that no longer exist; what an agent still needs is where credentials bind and where
+      memory health is read
+  - section: SessionStart does not list plans (2026-09-30)
+    line: 2177
     sha256: e7ccae7ac6298a49
     disposition: available_through_authoritative_surface
     rules:
@@ -760,19 +776,19 @@ documents:
     surfaces:
     - skills/l9-pipeline-audit/SKILL.md#SessionStart does not run this pack
   - section: SessionStart reports SSOT divergence and does not pull (2026-09-30)
-    line: 2164
+    line: 2191
     sha256: fe0c1d784dc44000
     disposition: preserved_in_compiled_output
     rules:
     - catch-up
   - section: SessionStart does not name /ff (2026-09-30)
-    line: 2179
+    line: 2206
     sha256: 94bfe9015f84601a
     disposition: preserved_in_compiled_output
     rules:
     - catch-up
   - section: One local sync owner; the gate judges the tree the command runs in (2026-10-04)
-    line: 2190
+    line: 2217
     sha256: 45a890d3993244ec
     disposition: preserved_in_compiled_output
     rules:
@@ -781,7 +797,7 @@ documents:
     - ops/autonomy/local_execution_gate.py#effective_root
   - section: Scope-invariant PR remediation (2026-10-04) — refines `L9_PR_REMEDIATE_SPEED_V1` and §4.0
       item 3
-    line: 2229
+    line: 2256
     sha256: 85adb9d713098de0
     disposition: superseded
     rules:
@@ -789,21 +805,21 @@ documents:
     surfaces:
     - CANONICAL_LAW.md#6.2.24 In-place
   - section: L4 / publication assurance correction (2026-10-06)
-    line: 2248
+    line: 2275
     sha256: bf9a007602472588
     disposition: preserved_in_compiled_output
     rules:
     - one-publish-path
     - gate-only-diagnosis
   - section: Program Execution eviction reachability (2026-10-07)
-    line: 2273
+    line: 2300
     sha256: ae61107c754bef45
     disposition: superseded
     rules:
     - run-campaigns
   - section: Merge authority is a human grant (2026-10-12) — supersedes §3.2 "Invoking `/l9-pr-remediation`
       (Converge) is merge authorization" and every `authorize_merge.py --all-open` instruction
-    line: 2294
+    line: 2321
     sha256: 05ead21e41838a4c
     disposition: available_through_authoritative_surface
     rules:
@@ -813,7 +829,7 @@ documents:
     note: Suspended by the switch; the law keeps the text for when it is re-enabled
   - section: Human merge authorization on GitHub or in the operator's prompt, agent execution (2026-10-15)
       — supersedes the terminal-grant sentences in HUMAN_GATED_MERGE_V1
-    line: 2321
+    line: 2348
     sha256: d972ea181674f255
     disposition: available_through_authoritative_surface
     rules:
@@ -824,7 +840,7 @@ documents:
   - section: An authorized owner's chat instruction is merge authorization (2026-10-16) — supersedes the
       L9-ORG-007, cohort-repository and quoted-example sentences of GITHUB_MERGE_AUTHORIZATION_V1 (CANONICAL_LAW
       §6.2.14)
-    line: 2409
+    line: 2436
     sha256: c066bd5a841c4183
     disposition: available_through_authoritative_surface
     rules:
@@ -836,7 +852,7 @@ documents:
       invocation is not authorization" sentences of HUMAN_GATED_MERGE_V1 and GITHUB_MERGE_AUTHORIZATION_V1,
       §3.2's "--all-open" bullet, and the "§3.2 merge authority is unchanged" line of L9_PR_REMEDIATE_SPEED_V1
       (CANONICAL_LAW §6.2.15)
-    line: 2434
+    line: 2461
     sha256: cc85e05cee47eb14
     disposition: available_through_authoritative_surface
     rules:
@@ -846,7 +862,7 @@ documents:
     note: Same
   - section: Merge-authority kill switch (2026-10-20) — suspends the merge-authorization sections above
       while disabled (CANONICAL_LAW §6.2.16)
-    line: 2460
+    line: 2487
     sha256: a0764e259e043505
     disposition: preserved_in_compiled_output
     rules:
@@ -854,7 +870,7 @@ documents:
   - section: Infisical is the secret store; AWS stays Cursor's bootstrap (2026-11-02) — supersedes §8's
       "AWS name-inventory SSOT" and "Infisical (long-term values)" paragraphs and its GitHub-authority
       ref
-    line: 2474
+    line: 2501
     sha256: 1f96ea17abdf3b86
     disposition: preserved_in_compiled_output
     rules:
@@ -862,7 +878,7 @@ documents:
     - bind-secrets
   - section: '`/l9-audit-plans` is leftover-todo refine only (2026-11-03) — supersedes the shelf-organizer
       phrasing in `L9_AUDIT_PLANS_V1`, `L9_PIPELINE_AUDIT_V1`, `L9_PLAN_AUDIT_ABSORBED_V1` and `SESSIONSTART_NO_PLAN_LIST_V1`'
-    line: 2492
+    line: 2519
     sha256: 69e012129f14b898
     disposition: preserved_in_compiled_output
     rules:
@@ -870,14 +886,14 @@ documents:
   - section: Root Makefile is the make-v1 facade; the capability graph lives in Repo.mk (2026-11-05) —
       supersedes "the root Makefile owns composition, the registry and introspection" wherever stated
       above
-    line: 2509
+    line: 2536
     sha256: 8cf75c2a3c69ef4f
     disposition: superseded
     rules:
     - makefile-generated
   - section: '`make pr` runs Analyze (central Core)''s Biome and SDK Semgrep gate (2026-11-06) — amends
       CI_PARITY_HOSTED_CLAUDE_V1'
-    line: 2531
+    line: 2558
     sha256: 8a333ded85bcf4e2
     disposition: superseded
     surfaces:
@@ -885,7 +901,7 @@ documents:
     note: ADR-0057 retired it from the publish path; AGENTS.md was never corrected
   - section: Program Execution manual stage (2026-11-12) — supersedes "Program Execution eviction reachability
       (2026-10-07)" and item 6 of the 2026-10-06 L4 / publication assurance correction
-    line: 2557
+    line: 2584
     sha256: aa9a8a699b38a52f
     disposition: superseded
     rules:
@@ -895,14 +911,14 @@ documents:
   - section: Program Execution finishes with the SSOT make pr (2026-11-13) — supersedes "A campaign ends
       at verified local commits" in the 2026-11-12 manual-stage section and the §3.3 campaign `PR_BASE`
       rule for Program Execution
-    line: 2583
+    line: 2610
     sha256: 276f1570b07a8a8c
     disposition: preserved_in_compiled_output
     rules:
     - run-campaigns
   - section: Program Execution registered stage (2026-11-13) — supersedes "There is still no `make campaign`"
       in the 2026-11-12 manual-stage section
-    line: 2601
+    line: 2628
     sha256: 69ef2d19a8276c3a
     disposition: superseded
     rules:
@@ -913,21 +929,21 @@ documents:
       "stay archived" clause of the 2026-11-12 manual-stage section, "Program Execution's tests are not
       yet part of the generic `make pr` gate", the 2026-10-07 eviction-reachability section, and the `make
       campaign INTENT=` → `l9-pe-campaign-activate` row
-    line: 2617
+    line: 2644
     sha256: 3eff806a9b9b2be8
     disposition: preserved_in_compiled_output
     rules:
     - campaign-plans
   - section: '`semgrep-l9` stages Core''s constellation-scoped policy (2026-11-13) — amends CI_PARITY_HOSTED_CLAUDE_V1
       and its 2026-11-06 amendment'
-    line: 2640
+    line: 2667
     sha256: aa2e48008ffe8aea
     disposition: superseded
     surfaces:
     - docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md
     note: Same as the 2026-11-06 section
   - section: Memory hook relay on cloud sessions (2026-11-16) — CANONICAL_LAW §8.11
-    line: 2665
+    line: 2692
     sha256: 591f5eacaee098f5
     disposition: superseded
     rules:
@@ -935,13 +951,13 @@ documents:
     surfaces:
     - CANONICAL_LAW.md#8.12 Hosted hook carrier
   - section: Memory 3.0.0 hosted release (2026-11-16)
-    line: 2676
+    line: 2703
     sha256: 9b08a0b76c3c77c6
     disposition: superseded
     rules:
     - memory-release
   - section: A vault name is the grant (2026-11-19)
-    line: 2686
+    line: 2713
     sha256: 9dcbd3adea1e846f
     disposition: superseded
     rules:
@@ -951,14 +967,14 @@ documents:
     note: '"A vault name is the grant" was overruled: a name is a declaration'
   - section: Core's toolchain lock owns CI tool versions (2026-11-20) — supersedes the bandit, pip-audit,
       pre-commit and uv rows of the § toolchain table
-    line: 2706
+    line: 2733
     sha256: 24326ce61bd4a008
     disposition: preserved_in_compiled_output
     rules:
     - tool-versions
   - section: Two dead CI workflows retired (2026-11-20) — supersedes "lint-autofix is the only generated
       janitor" and the `lint-autofix.yml` post-merge-janitor sentence
-    line: 2720
+    line: 2747
     sha256: 85abb63dee1148cb
     disposition: historical_only
     rules:
@@ -966,14 +982,14 @@ documents:
     note: Record of two deleted workflows
   - section: Semgrep 1.186.0 (2026-11-21) — supersedes "Semgrep 1.171.0" in § `make pr` runs Analyze (central
       Core)'s Biome and SDK Semgrep gate
-    line: 2743
+    line: 2770
     sha256: ee6cddaa08367614
     disposition: superseded
     rules:
     - tool-versions
   - section: 'Root Makefile is the make-v2 facade; PR tests are the bounded `test-fast` (2026-11-23, issue
       #1162) — supersedes the facade, phases and `make test` lines of "Root Makefile is the make-v1 facade"'
-    line: 2754
+    line: 2781
     sha256: 71b87c6174bb6e9a
     disposition: preserved_in_compiled_output
     rules:
@@ -981,7 +997,7 @@ documents:
     - bounded-test-list
   - section: '`l9-lint-test-node.yml` retired (2026-11-30) — supersedes the `l9-lint-test-node.yml` "is
       **kept** for now" bullet in § Two dead CI workflows retired (2026-11-20)'
-    line: 2783
+    line: 2810
     sha256: 26fde9a8d9acc211
     disposition: historical_only
     rules:
@@ -990,7 +1006,7 @@ documents:
   - section: Claude Code memory transport (2026-12-01) — supersedes "Cloud Web/Mobile memory uses HTTPS
       Graphiti (`GRAPHITI_MCP_URL=…/graphiti/mcp`); see ADR-0006 + ADR-0051" in § Claude Code gold-standard
       pack
-    line: 2803
+    line: 2830
     sha256: ed7b33c5dbc2baac
     disposition: available_through_authoritative_surface
     rules:
@@ -1000,7 +1016,7 @@ documents:
   - section: One owner per pull-request test and scan (2026-12-02, CI-DEDUP-CG) — supersedes the "`l9-lint-test.yml`
       "Test Suite" runs `make test-fast` on `pull_request`, `merge_group` and `push`" bullet in § Root
       Makefile is the make-v2 facade; PR tests are the bounded `test-fast`
-    line: 2824
+    line: 2851
     sha256: 5541d3e1dcfbf388
     disposition: available_through_authoritative_surface
     rules:
@@ -1008,7 +1024,7 @@ documents:
     surfaces:
     - docs/campaigns/ci/CI-DEDUP-CG.md
   - section: Auditor tests reach a lane PR placeholder-first (2026-12-03, pec-hardening-2026-12 Q14)
-    line: 2846
+    line: 2873
     sha256: b2f4a09e304d6a86
     disposition: superseded
     rules:
@@ -1018,14 +1034,14 @@ documents:
     note: Placeholder-first ended when the gate began verifying registered auditors
   - section: Structural correction amendment (2026-12-06) — CG-ARC-01 MD-08; corrects citations and facts,
       changes no doctrine
-    line: 2875
+    line: 2902
     sha256: f2101312ca1d8f78
     disposition: historical_only
     rules:
     - read-the-owner
     note: Corrections to line numbers and names in other sections
   - section: Org-law conflict rulings (2026-12-06) — CG-ARC-01 ARC-C; CF-01, CF-02, CF-03, CF-05
-    line: 2936
+    line: 2963
     sha256: a57c85d108a27f27
     disposition: preserved_in_compiled_output
     rules:
@@ -1036,7 +1052,7 @@ documents:
   - section: 'GitHub merge-authorization record: issue comments only, app-posted records refused (2026-12-07)
       — CG-ARC-01 D-02 R2a (#1578); supersedes the GitHub-record wording of "Human merge authorization
       on GitHub or in the operator''s prompt, agent execution (2026-10-15)" (lines 2232-2235)'
-    line: 3000
+    line: 3027
     sha256: 205fbcdf28b3471d
     disposition: available_through_authoritative_surface
     rules:
@@ -1046,7 +1062,7 @@ documents:
   - section: Authorized independent verification contributions (2026-12-08) — conformance-auditor-2026-12-08
       lane A2; supersedes "Auditor tests reach a lane PR placeholder-first (2026-12-03, pec-hardening-2026-12
       Q14)" only for verified, authorized independent verification contributions
-    line: 3028
+    line: 3055
     sha256: e9c0d9477acd4599
     disposition: preserved_in_compiled_output
     rules:
@@ -1054,13 +1070,13 @@ documents:
   - section: 'Program Execution: any instructed agent may invoke it (2026-12-08) — CL16; supersedes the
       invocation lines of "Program Execution manual stage (2026-11-12)" (lines 2466-2469) and "Program
       Execution registered stage (2026-11-13)" (lines 2509-2518)'
-    line: 3078
+    line: 3105
     sha256: 3c7c4957c430fc1f
     disposition: preserved_in_compiled_output
     rules:
     - run-campaigns
   - section: Hook lane does not distill (2026-12-09) — MEM23-ROOT; supersedes lines 1803-1804
-    line: 3118
+    line: 3145
     sha256: 9c81bb36bd49b517
     disposition: available_through_authoritative_surface
     rules:
@@ -1069,28 +1085,28 @@ documents:
     - CANONICAL_LAW.md#8.19 Hook principals neither distill
   - section: Bounded decision autonomy (2026-12-10) — UNIVERSAL-AUTONOMY item D; appended, supersedes
       nothing
-    line: 3140
+    line: 3167
     sha256: e7cffc1ce7bca973
     disposition: preserved_in_compiled_output
     rules:
     - decide-what-evidence-decides
   - section: Memory pin correction 3.4.7 (2026-12-10) — MEM-REBIND-347; supersedes the 3.4.5 pin fact
       in `AGENTS_STRUCTURAL_CORRECTIONS_V1` A6
-    line: 3173
+    line: 3200
     sha256: 9de0a647098617e2
     disposition: superseded
     rules:
     - memory-release
   - section: Memory pin correction 3.4.8 (2026-12-11) — MEM-REBIND-348; supersedes the 3.4.7 pin fact
       above
-    line: 3185
+    line: 3212
     sha256: 572cb365cb47200b
     disposition: superseded
     rules:
     - memory-release
   - section: Memory pin correction 3.4.10 (2026-12-17) — MEMPIN (#2182); supersedes the 3.4.8 pin fact
       above
-    line: 3197
+    line: 3224
     sha256: 0f4b86893ff9df68
     disposition: superseded
     rules:
@@ -1099,14 +1115,14 @@ documents:
     - ops/config/memory-binding.json
   - section: Memory ON (2026-12-11) — M-DIR-CG-26; supersedes the default-off and health-only operating
       text for memory, the same reading as `CANONICAL_LAW.md` `MEMORY_ON_V1`
-    line: 3209
+    line: 3236
     sha256: a8122a115e1d49b9
     disposition: preserved_in_compiled_output
     rules:
     - use-memory
     - write-memory
   - section: Memory ON in code (2026-12-12), the same reading as `CANONICAL_LAW.md` `MEMORY_ON_DEFAULTS_V1`
-    line: 3232
+    line: 3259
     sha256: bb3299eadbbf93e7
     disposition: preserved_in_compiled_output
     rules:
@@ -1114,7 +1130,7 @@ documents:
     surfaces:
     - CANONICAL_LAW.md#8.23 Memory ON in code
   - section: Test Suite no longer duplicates Core on default-branch pull requests (2026-12-20)
-    line: 3240
+    line: 3267
     sha256: 0944e7a3c0e0540e
     disposition: available_through_authoritative_surface
     rules:
@@ -1122,7 +1138,7 @@ documents:
     surfaces:
     - docs/campaigns/ci/CI-DEDUP-CG.md#MB-12 retired
   - section: Archive retirement (2026-12-22)
-    line: 3252
+    line: 3279
     sha256: 9c25085783d1236a
     disposition: preserved_in_compiled_output
     rules:
@@ -1175,7 +1191,7 @@ documents:
     note: Compiled purpose plus docs/agent-contract/README.md
   - section: ⚡ Activation (TL;DR)
     line: 27
-    sha256: cb30081f665a1044
+    sha256: e09e8e499d96e2df
     disposition: superseded
     rules:
     - one-activation-path
