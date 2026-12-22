@@ -213,9 +213,9 @@
       "alias": null,
       "class": "always",
       "output": "48-make-pr-remediation.md",
-      "output_sha256": "e2a6a8784e09218329e309a41e00d09f535c78ea658b77fe96c8bf568a007375",
+      "output_sha256": "a2d7de3ebe83efe0e2bec4fc7a3a65e783a68df4dc8e24b1b5684b9e69cd4ef5",
       "source": "rules/48-make-pr-remediation.mdc",
-      "source_sha256": "d57b5d87ad7c5a5930421e2dddd2b4c6b75aef082ddf5da39e2bb5e9603dd98e",
+      "source_sha256": "10f591d32afac9fc92611598eaa518b4574c6372cee3e17b7e99519b94beb42b",
       "stem": "48-make-pr-remediation"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "6437276666ece5faf59d609ef4df65fe005b8e696a4f1c0a9b083c7a1b3a5634"
+  "tree_sha256": "6fd847b1f89c50b40cd2e941e38b58610c3ffd5cf22c77734798f20fc893485b"
 }
