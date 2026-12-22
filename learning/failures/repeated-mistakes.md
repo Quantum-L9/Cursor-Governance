@@ -254,194 +254,33 @@ Before ANY execution task:
 - Updated /pr command v9.0.0 with git-native adoption workflow
 
 
-### **19. Successful solution pattern detected - can be reus...**
-**Mistake:** Successful solution pattern detected - can be reused for similar problems
-**Impact:** Occurred 7 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework | HIGH frequency - significant time waste
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
+## Auto-detected entries 19–36 and 38–45 (consolidated 2026-12-22)
 
-### **20. Authentication failed - used manual Authorization ...**
-**Mistake:** Authentication failed - used manual Authorization headers instead of predefinedCredentialType
-**Impact:** Occurred 7 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework | HIGH frequency - significant time waste
-**Prevention:** Always use predefinedCredentialType + supabaseApi | Never add manual Authorization headers
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
+A retired chat scanner wrote 26 entries here between 2026-01-21 and 2026-03-28.
+Most repeated each other, and their prevention text was a fixed template. Each
+distinct subject is kept once, with the place that holds the usable fix. The
+full originals are in Git history before this change.
 
-### **21. Successful solution pattern - user confirmed solut...**
-**Mistake:** Successful solution pattern - user confirmed solution worked ('that worked', 'perfect', 'great')
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
+| Subject | Old entries | Usable form |
+|---|---|---|
+| Manual `Authorization` headers used instead of `predefinedCredentialType` (n8n + Supabase) | 20, 45 | `learning/solutions/authentication-fixes.md` |
+| JSON string wrapped in quotes needs a second `json.loads()` | 24 | `learning/solutions/json-issues.md` |
+| Spaces inside n8n / template expressions break execution | 25, 43 | `learning/patterns/quick-fixes.md` |
+| Missing node IDs or a wrong n8n workflow format | 27, 35, 38 | `learning/patterns/quick-fixes.md` |
+| Missing module, circular dependency or failed import | 32, 40, 41 | `learned-lessons-corpus.md` § Never Make a Required Import Optional |
+| Fix claimed without proof | 28 | Lesson 8, PROOF REQUIRED |
+| Hardcoded path instead of `$HOME` | 44 | Lesson 10, USE $HOME ALWAYS |
+| User rejected or corrected the action | 22, 26 | Lesson 5, ASK QUESTIONS FIRST |
+| User repeated a correction | 33 | Lesson 11, FRUSTRATION RESPONSE |
+| Symlink requests | 29 | Lesson 18, DISPLAY = SYMLINK |
+| Signals with no lesson attached (success, behavioral, error-relationship, extraction request) | 19, 21, 23, 30, 31, 34, 36, 39, 42 | none recorded |
 
-### **22. User explicitly rejected action - said 'no', 'wron...**
-**Mistake:** User explicitly rejected action - said 'no', 'wrong', 'incorrect', 'stop', or 'don't'
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework
-**Prevention:** Ask clarifying questions BEFORE starting | Confirm understanding of requirements
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **23. Pattern detected: Pattern Behavioral...**
-**Mistake:** Pattern detected: Pattern Behavioral
-**Impact:** Occurred 4 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework | MEDIUM frequency - moderate impact
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **24. JSON parsing error - JSON string wrapped in quotes...**
-**Mistake:** JSON parsing error - JSON string wrapped in quotes, requires double json.loads()
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **25. n8n expression syntax error - spaces in expression...**
-**Mistake:** n8n expression syntax error - spaces in expressions break execution
-**Impact:** Occurred 2 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **26. User clarification required - said 'actually', 'in...**
-**Mistake:** User clarification required - said 'actually', 'instead', 'should be', or 'meant to'
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework
-**Prevention:** Ask clarifying questions BEFORE starting | Confirm understanding of requirements
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **27. n8n workflow structure issue - missing node IDs or...**
-**Mistake:** n8n workflow structure issue - missing node IDs or incorrect workflow format
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **28. Claimed fix without providing proof - said 'should...**
-**Mistake:** Claimed fix without providing proof - said 'should work now', 'try it', or 'let me know'
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **29. Pattern detected: Symlink General...**
-**Mistake:** Pattern detected: Symlink General
-**Impact:** Occurred 3 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework | MEDIUM frequency - moderate impact
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **30. User-initiated lesson request - user explicitly re...**
-**Mistake:** User-initiated lesson request - user explicitly requested lesson extraction with 'LESSON' keyword
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **31. Successful solution pattern - solution provided wi...**
-**Mistake:** Successful solution pattern - solution provided with proof (exit code, test results, verification)
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **32. Dependency or import error - missing modules, circ...**
-**Mistake:** Dependency or import error - missing modules, circular dependencies, or import failures
-**Impact:** Occurred 3 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework | MEDIUM frequency - moderate impact
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **33. Repeated mistake detected - user said 'I told you'...**
-**Mistake:** Repeated mistake detected - user said 'I told you', 'again', or 'still happening'
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-20 to 2026-01-20 | Requires user correction or rework
-**Prevention:** Ask clarifying questions BEFORE starting | Confirm understanding of requirements
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-21
-
-### **34. Successful solution pattern - user confirmed solut...**
-**Mistake:** Successful solution pattern - user confirmed solution worked ('that worked', 'perfect', 'great')
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-22 to 2026-01-22 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-23
-
-### **35. n8n workflow structure issue - missing node IDs or...**
-**Mistake:** n8n workflow structure issue - missing node IDs or incorrect workflow format
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-24 to 2026-01-24 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-25
-
-### **36. Pattern detected: Pattern Behavioral...**
-**Mistake:** Pattern detected: Pattern Behavioral
-**Impact:** Occurred 1 time(s) | Date range: 2026-01-24 to 2026-01-24 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-01-25
 ### **37. Hiding violations with noqa instead of fixing them**
 **Mistake:** Added 1,068 `# noqa: ADR-XXXX` comments to hide ADR violations instead of actually fixing the code. This left 122 SQL injection vulnerabilities and 946 logging inconsistencies in place.
 **Impact:** Occurred 1 time(s) | Date range: 2026-01-31 to 2026-01-31 | CRITICAL - Security vulnerabilities hidden, not fixed
 **Prevention:** When asked to fix violations: FIX THE CODE, not hide it with comments. ASK if hiding is acceptable before adding noqa. NEVER hide security issues (SQL injection, credentials).
 **Rule:** `# noqa` = technical debt, not a fix. Only acceptable for: (1) false positives, (2) explicitly approved debt with tracking. NEVER for security issues.
 **Date Added:** 2026-01-31
-
-
-### **38. n8n workflow structure issue - missing node IDs or...**
-**Mistake:** n8n workflow structure issue - missing node IDs or incorrect workflow format
-**Impact:** Occurred 2 time(s) | Date range: 2026-02-13 to 2026-02-13 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-02-14
-
-### **39. Pattern detected: Error Relationship...**
-**Mistake:** Pattern detected: Error Relationship
-**Impact:** Occurred 1 time(s) | Date range: 2026-02-16 to 2026-02-16 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-02-17
-
-### **40. Dependency or import error - missing modules, circ...**
-**Mistake:** Dependency or import error - missing modules, circular dependencies, or import failures
-**Impact:** Occurred 1 time(s) | Date range: 2026-02-22 to 2026-02-22 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-02-23
-
-### **41. Dependency or import error - missing modules, circ...**
-**Mistake:** Dependency or import error - missing modules, circular dependencies, or import failures
-**Impact:** Occurred 1 time(s) | Date range: 2026-03-04 to 2026-03-04 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-03-05
-
-### **42. Pattern detected: Error Relationship...**
-**Mistake:** Pattern detected: Error Relationship
-**Impact:** Occurred 3 time(s) | Date range: 2026-03-11 to 2026-03-11 | Requires user correction or rework | MEDIUM frequency - moderate impact
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-03-12
-
-### **43. n8n expression syntax error - spaces in expression...**
-**Mistake:** n8n expression syntax error - spaces in expressions break execution
-**Impact:** Occurred 2 time(s) | Date range: 2026-03-18 to 2026-03-18 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-03-19
-
-### **44. Hardcoded path used instead of $HOME - breaks cros...**
-**Mistake:** Hardcoded path used instead of $HOME - breaks cross-machine compatibility
-**Impact:** Occurred 2 time(s) | Date range: 2026-03-18 to 2026-03-18 | Requires user correction or rework
-**Prevention:** Review pattern context before proceeding | Check existing lessons for similar patterns
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-03-19
-
-### **45. Authentication failed - used manual Authorization ...**
-**Mistake:** Authentication failed - used manual Authorization headers instead of predefinedCredentialType
-**Impact:** Occurred 2 time(s) | Date range: 2026-03-26 to 2026-03-26 | Requires user correction or rework
-**Prevention:** Always use predefinedCredentialType + supabaseApi | Never add manual Authorization headers
-**Rule:** Apply prevention protocol before execution | Check existing lessons | Verify approach
-**Date Added:** 2026-03-28
 
 ### **46. Compound `git add && git commit` under memory-lock gate drops the add**
 **Mistake:** Ran `git add ... && git commit ...` as one command under the L9 memory-lock PreToolUse gate; the gate denied the whole call, so `git add` never ran and only previously-staged changes committed — the commit silently diverged from the validated working tree.
