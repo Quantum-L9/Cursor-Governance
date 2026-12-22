@@ -25,7 +25,6 @@ profile owns. Reconciled by `ops/scripts/install_ide_profile.sh`.
 | `extensions.eslint_owned.json` | Extra extensions for ESLint-owned workspaces (adds Prettier) |
 | `settings.base.json` | Editor hygiene keys applied everywhere |
 | `settings.python.json` | Python type-check mode (Pyright basic) and terminal `.env` injection — no formatter keys |
-| `settings.node.json` | Superseded by `policy.json`; kept for reference, read by nothing |
 | `exceptions.yaml` | Repos and heuristics that classify a workspace as `eslint_owned` |
 
 ## Policy vs rendering

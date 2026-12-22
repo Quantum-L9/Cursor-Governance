@@ -934,12 +934,6 @@ def _semantic_blobs(
     return blobs
 
 
-def _bullet_list(items: list[str]) -> str:
-    if not items:
-        return "_none measured_"
-    return "\n".join(f"- {item}" for item in items)
-
-
 def _rows(facts: MechanicalFacts) -> list[DiffRow]:
     return [parse_row(line) for line in facts.changed_files if line.strip()]
 
