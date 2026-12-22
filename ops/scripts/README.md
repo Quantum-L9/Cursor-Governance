@@ -38,27 +38,6 @@ No description
 - File: `ops/scripts/compose_pr_body.py` (L87–90)
 - Methods: _none_
 
-### `OperationalHealth`
-
-Operational health status
-
-- File: `ops/scripts/operational-oversight.py` (L27–37)
-- Methods: _none_
-
-### `AnomalyDetection`
-
-Detected anomaly
-
-- File: `ops/scripts/operational-oversight.py` (L41–49)
-- Methods: _none_
-
-### `OperationalOversight`
-
-Autonomous operational oversight system
-
-- File: `ops/scripts/operational-oversight.py` (L52–364)
-- Methods: `log`, `collect_health_metrics`, `detect_anomalies`, `respond_to_anomalies`, `save_dashboard_state`, `run`
-
 ### `CommandResult`
 
 No description
@@ -108,13 +87,11 @@ No description
 - `ops/scripts/ensure_gov_python.sh`
 - `ops/scripts/ensure_uv_environment.sh`
 - `ops/scripts/ensure_workspace_wired.sh`
-- `ops/scripts/export_chats.sh`
 - `ops/scripts/git_merge_driver_generated.sh`
 - `ops/scripts/governance_activate_fresh.sh`
 - `ops/scripts/governance_sync.sh`
 - `ops/scripts/install_commit_hook.sh`
 - `ops/scripts/install_cursor_hooks_bootstrap.sh`
-- `ops/scripts/install_export_job.sh`
 - `ops/scripts/install_ide_profile.sh`
 
 ## Functions
