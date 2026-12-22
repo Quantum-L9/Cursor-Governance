@@ -14,9 +14,24 @@
     "Founder directive CG-FEEDBACK-RESIDUE-01, 2026-12-22"
   ],
   "removed_files": [
-    {"path": "ops/feedback_gateway/__init__.py", "blob": "ab0d885fb8df9fcdf9cbb5e825c45eab3ce1e9f5", "lines": 25, "bytes": 512},
-    {"path": "ops/feedback_gateway/gate.py", "blob": "a61ef7cf755b93383731a73697b8a05f11f5c6d1", "lines": 948, "bytes": 35609},
-    {"path": "tests/ops/autonomy/test_feedback_gateway_gate.py", "blob": "266c12539582c53017d10543137e9a1359c75696", "lines": 427, "bytes": 16026}
+    {
+      "path": "ops/feedback_gateway/__init__.py",
+      "blob": "ab0d885fb8df9fcdf9cbb5e825c45eab3ce1e9f5",
+      "lines": 25,
+      "bytes": 512
+    },
+    {
+      "path": "ops/feedback_gateway/gate.py",
+      "blob": "a61ef7cf755b93383731a73697b8a05f11f5c6d1",
+      "lines": 948,
+      "bytes": 35609
+    },
+    {
+      "path": "tests/ops/autonomy/test_feedback_gateway_gate.py",
+      "blob": "266c12539582c53017d10543137e9a1359c75696",
+      "lines": 427,
+      "bytes": 16026
+    }
   ],
   "removed_configuration": [
     {
@@ -26,18 +41,174 @@
       "note": "n8n credential names for the inactive L9 Feedback chat workflow; the removed test was its only reader"
     }
   ],
+  "removed_documents": {
+    "removed_at": "2026-12-22",
+    "source_revision": "24e7fcdd748bb1c27ee3c35143afb985ae4c6880",
+    "authority": "l9-feedback-gateway docs/DECISIONS.md D-14; Founder approval of the part 2 plan",
+    "files": [
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4.zip",
+        "blob": "b4e1136554030cbe30d11adfb5d261d73322e721",
+        "bytes": 62509,
+        "identical_in_successor": null
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/ACCEPTANCE.md",
+        "blob": "6a7c6fcdfd8ee7caa4774fff5d6ce8ac06236dfe",
+        "bytes": 21512,
+        "lines": 103,
+        "identical_in_successor": "docs/spec/ACCEPTANCE.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/CONCEPT.md",
+        "blob": "c5491bbf5346daace6cf9ce3caa74a569a05099d",
+        "bytes": 14191,
+        "lines": 105,
+        "identical_in_successor": "docs/spec/CONCEPT.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/CTO_HANDOFF.md",
+        "blob": "b994f1aa936a80708435f2a2b6dc3339b8b9494f",
+        "bytes": 45744,
+        "lines": 186,
+        "identical_in_successor": "docs/spec/CTO_HANDOFF.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/D1-label-pr.md",
+        "blob": "d5785e12461b426ae0b24891343c3846b876d315",
+        "bytes": 1370,
+        "lines": 24,
+        "identical_in_successor": "docs/spec/D1-label-pr.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/D2-ref-hold.md",
+        "blob": "532fc12fc9ee302e9cd67ce867fbf210559c3246",
+        "bytes": 531,
+        "lines": 10,
+        "identical_in_successor": "docs/spec/retired/D2-ref-hold.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/D3-credential-hold.md",
+        "blob": "7637c9ca5511b11bd2b29f79eb39796bce38b324",
+        "bytes": 415,
+        "lines": 7,
+        "identical_in_successor": "docs/spec/retired/D3-credential-hold.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/FILETREE.md",
+        "blob": "56a44a8dd15b941944cbaab636b8eb5890947e23",
+        "bytes": 9634,
+        "lines": 97,
+        "identical_in_successor": "docs/spec/FILETREE.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/INTAKE_PROMPT.md",
+        "blob": "98a78293440ef1998354c3948f7e1618af054f64",
+        "bytes": 13136,
+        "lines": 144,
+        "identical_in_successor": "docs/spec/INTAKE_PROMPT.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/INTAKE_PROMPT_v1.5.0.md",
+        "blob": "4fc32ebc832ec728a32e5356687a2bde311b5c61",
+        "bytes": 27527,
+        "lines": 190,
+        "identical_in_successor": "docs/spec/INTAKE_PROMPT_v1.5.0.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/ISSUE_CONTRACT.md",
+        "blob": "267ca46fe33ff65e5e85375ea50f8a87bd42b085",
+        "bytes": 17637,
+        "lines": 109,
+        "identical_in_successor": "docs/spec/ISSUE_CONTRACT.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/LIVE_PROBE_RECEIPT.md",
+        "blob": "1da410e8521f7eb0766017c56bb79343466c1c20",
+        "bytes": 2487,
+        "lines": 44,
+        "identical_in_successor": "docs/spec/LIVE_PROBE_RECEIPT.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/REALIGNMENT_v1.6.md",
+        "blob": "abe98e2565e6242f0c4cacc503c58de0aa0e2dcb",
+        "bytes": 4540,
+        "lines": 60,
+        "identical_in_successor": "docs/spec/REALIGNMENT_v1.6.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/REQUIREMENTS.md",
+        "blob": "e28f806c4182df43f2ee4c11f5599f4e2cc56c32",
+        "bytes": 19087,
+        "lines": 67,
+        "identical_in_successor": "docs/spec/REQUIREMENTS.md"
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/feedback_gateway_build_cfa20c57.plan.md",
+        "blob": "d4d1f8df12353c51b0abe2e3a6d40a9305583fed",
+        "bytes": 1560,
+        "lines": 24,
+        "identical_in_successor": null
+      },
+      {
+        "path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/workflow.json",
+        "blob": "648c679a926f09f90603b6a9eecfad22d48836a7",
+        "bytes": 42244,
+        "lines": 195,
+        "identical_in_successor": null
+      },
+      {
+        "path": "docs/plans/BUILT/feedback_gateway_build_cfa20c57.plan.md",
+        "blob": "4355b75bd59e12826cc28b6ecaedb895d4589da4",
+        "bytes": 1829,
+        "lines": 27,
+        "identical_in_successor": null
+      }
+    ],
+    "not_byte_identical_in_successor": [
+      "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4.zip",
+      "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/feedback_gateway_build_cfa20c57.plan.md",
+      "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/workflow.json",
+      "docs/plans/BUILT/feedback_gateway_build_cfa20c57.plan.md"
+    ],
+    "recovery": "git show 24e7fcdd748bb1c27ee3c35143afb985ae4c6880:<path>"
+  },
+  "corrected_documents": [
+    {
+      "path": "docs/decisions/ADR-0061-cursor-governance-release-and-c2-deployment.md",
+      "change": "Context no longer says the feedback gateway library is in this repository"
+    }
+  ],
   "consumers_at_removal": {
-    "importers_of_ops_feedback_gateway": ["tests/ops/autonomy/test_feedback_gateway_gate.py"],
+    "importers_of_ops_feedback_gateway": [
+      "tests/ops/autonomy/test_feedback_gateway_gate.py"
+    ],
     "entry_points": [],
     "make_targets": [],
     "workflows": [],
     "runtime": "none; the n8n workflow was recorded active=false (LIVE_PROBE_RECEIPT.md) and retired by D-07"
   },
   "coverage": [
-    {"obligation": "W-01..W-05 predicates, Decision, severity mapping, render_bug, claim_intake, prompt helpers, R-16..R-19 families", "status": "superseded", "evidence": "l9-feedback-gateway src/l9_feedback_gateway/gate.py and tests/test_gate.py"},
-    {"obligation": "n8n JavaScript gate, apply_candidate_export, workflow_blockers, chat credential names", "status": "abandoned", "evidence": "D-07, D-16"},
-    {"obligation": "Odoo destination, evidence/user-intakes ref, deployment-ref guards, evidence_relpath", "status": "abandoned", "evidence": "D-08, D-09, D-16"},
-    {"obligation": "employee intake serving in production", "status": "awaiting_successor_activation", "evidence": "production deployment of the successor was not proven by this campaign; the legacy code never served it either"}
+    {
+      "obligation": "W-01..W-05 predicates, Decision, severity mapping, render_bug, claim_intake, prompt helpers, R-16..R-19 families",
+      "status": "superseded",
+      "evidence": "l9-feedback-gateway src/l9_feedback_gateway/gate.py and tests/test_gate.py"
+    },
+    {
+      "obligation": "n8n JavaScript gate, apply_candidate_export, workflow_blockers, chat credential names",
+      "status": "abandoned",
+      "evidence": "D-07, D-16"
+    },
+    {
+      "obligation": "Odoo destination, evidence/user-intakes ref, deployment-ref guards, evidence_relpath",
+      "status": "abandoned",
+      "evidence": "D-08, D-09, D-16"
+    },
+    {
+      "obligation": "employee intake serving in production",
+      "status": "awaiting_successor_activation",
+      "evidence": "production deployment of the successor was not proven by this campaign; the legacy code never served it either"
+    }
   ],
   "preserved_shared": [
     "ops/scripts/compose_issue_body.py",
@@ -46,10 +217,10 @@
     "GITHUB_TOKEN and DEEPSEEK_API_KEY registrations"
   ],
   "deferred": [
-    {"path": "docs/campaigns/12-07-26/L9-Feedback-Gateway-Spec-v1.4/ and its .zip", "reason": "historical campaign documents; 13 of 15 files are byte-identical to the successor's docs/spec, workflow.json and the build plan are not; owned by the archive and documentation lanes"},
-    {"path": "docs/plans/BUILT/feedback_gateway_build_cfa20c57.plan.md", "reason": "historical plan; differs from the successor copy"},
-    {"path": "docs/decisions/ADR-0061-cursor-governance-release-and-c2-deployment.md", "reason": "its dated Context names ops/feedback_gateway/gate.py; the file is claimed by COMMAND-CENTER-EVICTION-01"},
-    {"path": "mentions in other plans, findings and campaign evidence", "reason": "historical records"}
+    {
+      "path": "mentions in other plans, findings and campaign evidence",
+      "reason": "historical records"
+    }
   ],
   "footprint": {
     "tracked_files_before": 7614,
@@ -57,7 +228,12 @@
     "tracked_files_after_note": "three removed, this receipt added",
     "lines_removed": 1410,
     "lines_removed_code_and_tests": 1400,
-    "bytes_removed_code_and_tests": 52147
+    "bytes_removed_code_and_tests": 52147,
+    "documents_removed": {
+      "files": 17,
+      "lines": 1392,
+      "bytes": 285953
+    }
   },
   "test_reduction": {
     "modules_removed": 1,

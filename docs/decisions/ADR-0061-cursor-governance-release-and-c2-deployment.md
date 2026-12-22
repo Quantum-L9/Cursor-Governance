@@ -19,8 +19,9 @@ systemd unit with a session-binding `ExecStartPre` (`ops/systemd/`), installed
 by hand on a single host. That unit serves streamable HTTP on 8787 with bearer
 auth.
 
-The feedback gateway in this repository (`ops/feedback_gateway/gate.py`) is an
-intake library. It is not a server.
+The feedback gateway was an intake library here, not a server. It was retired
+from this repository on 2026-12-22 (PR #2301) and lives in
+`Quantum-L9/l9-feedback-gateway`.
 
 The Founder ruled on 2026-12-18, as relayed by the CTO: "regardless where
 Cursor-Governance is deployed to now it will need to go to c2 once released
