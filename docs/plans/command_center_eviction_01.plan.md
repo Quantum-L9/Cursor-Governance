@@ -119,8 +119,8 @@ Press **Build**. Plan on the current workspace. Execute on the unique open-PR ch
 | status | `draft` — planning convergence is `partial`; remaining unknowns: U1, U2, U3, U4 |
 | is_project | `false` |
 | owner | l9.actor-registry/global@1#claude-code |
-| created_at | 2026-12-22T12:49:29+00:00 |
-| updated_at | 2026-12-22T12:49:29+00:00 |
+| created_at | 2026-12-22T12:50:18+00:00 |
+| updated_at | 2026-12-22T12:50:18+00:00 |
 | depth | `deep` |
 | estimate | About 4 to 5 hours of my wall-clock time: roughly 2 hours is the hourly-refresh soak in T10 and most of the rest is CI, birth and deploy waits. Founder setup in T9 is not included. |
 
@@ -138,11 +138,11 @@ Press **Build**. Plan on the current workspace. Execute on the unique open-PR ch
 
 | Field | Value |
 |-------|-------|
-| captured_at | `2026-12-22T12:49:29+00:00` |
+| captured_at | `2026-12-22T12:50:18+00:00` |
 | repository | `Quantum-L9/Cursor-Governance` |
 | workspace | `/home/user/Cursor-Governance` |
 | branch | `claude-code-web/clever-edison-ce8dq4` |
-| commit_sha | `74902eb83b3ee3593d5635060003fcf1830a9225` |
+| commit_sha | `ac85b1d0a127debd373b4365c117fd177f62a292` |
 | dirty | `true` |
 | artifact_hashes | `{}` — none pinned by PLAN_DOCUMENT |
 | allowed_local_dirt | none |
@@ -581,7 +581,7 @@ architect_framing:
   follow_on_schema_evolution_separate: true
 immutable_baseline:
   repository: "Quantum-L9/Cursor-Governance"
-  commit_sha: "74902eb83b3ee3593d5635060003fcf1830a9225"
+  commit_sha: "ac85b1d0a127debd373b4365c117fd177f62a292"
   dirty: "true"
   overlap_policy: "stop_if_dirty_overlaps_may_modify"
   verification_rule: "reverify_at_execution_start"
