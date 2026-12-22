@@ -176,10 +176,11 @@ through one client, `ops/command_center_client.py`. The access token
 
 - **Any shell** (Cursor or Claude Code): `make cc-status`, `make cc-read VIEW=…`,
   `make cc-export`. These need no MCP server.
-- **MCP:** the governance server (`environment/agents/adapters/manus/mcp_server.py`)
-  serves `command_center_status` and `command_center_read` with unchanged names and
-  arguments. The container receives the token as `L9_COMMAND_CENTER_TOKEN` from the
-  `cursor-governance-runtime` Infisical project.
+- **MCP:** the service answers `command_center_status` and `command_center_read` itself
+  at `https://command-center.quantumaipartners.com/mcp`. Cursor and Claude Code reach
+  it through the `l9-command-center` bridge (`ops/secrets/vault-mcp-bridges.json`),
+  whether or not the governance MCP is up. The governance server still serves its own
+  copy of the two tools until the old application is removed.
 
 Nothing here collects. Every surface returns the digest the page shows for the same
 snapshot, and an unreachable service is reported as unavailable, never as healthy.
