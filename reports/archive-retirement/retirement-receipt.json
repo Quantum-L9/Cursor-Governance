@@ -1,0 +1,299 @@
+{
+  "schema": "l9.cursor-governance.archive-retirement/v1",
+  "campaign": "CG-ARCHIVE-RETIREMENT-01",
+  "status": "RETIRED",
+  "retired_at": "2026-12-22",
+  "source_repository": "Quantum-L9/Cursor-Governance",
+  "recovery_revision": "4173df82bc96b916077502ea4318faf031095015",
+  "recovery_note": "Every deleted path exists at recovery_revision. Restore one with: git show <recovery_revision>:<path>.",
+  "precedent": "reports/wip-eviction/eviction-receipt.json",
+  "founder_rulings": [
+    "2026-12-22: delete foundation/security/_archived (ends the 'corpus stays, TODO C2' retention)",
+    "2026-12-22: delete skills/_archived/l9-idea-foundry",
+    "2026-12-22: the 2026-12-21 'do not retire anything' rule does not block this campaign"
+  ],
+  "deleted": [
+    {
+      "path": "commands/_archived/",
+      "file_count": 58,
+      "bytes": 110414,
+      "what": "38 retired command wrappers, do-templates/ and the DORA command corpus"
+    },
+    {
+      "path": "environment/_archived/",
+      "file_count": 2,
+      "bytes": 15279,
+      "what": "Suite-6 env-manager.py and env_loader.py"
+    },
+    {
+      "path": "foundation/_archived/",
+      "file_count": 18,
+      "bytes": 107671,
+      "what": "Suite-6 agents and logic kernels"
+    },
+    {
+      "path": "foundation/security/_archived/",
+      "file_count": 331,
+      "bytes": 139361,
+      "what": "331 unsigned hash sidecars; founder ruling 2026-12-22 ended the TODO C2 retention"
+    },
+    {
+      "path": "learning/failures/_archived/",
+      "file_count": 1,
+      "bytes": 2737,
+      "what": "sample of 111 noise entries removed from repeated-mistakes.md"
+    },
+    {
+      "path": "ops/scripts/_archived/",
+      "file_count": 2,
+      "bytes": 2377,
+      "what": "two tombstones for the inline origin-HEAD binder; live authority is ops/scripts/lib/git_remote_head.sh"
+    },
+    {
+      "path": "rules/_archived/",
+      "file_count": 2,
+      "bytes": 7172,
+      "what": "DORA header rule, retired 2026-09-13"
+    },
+    {
+      "path": "skills/_archived/",
+      "file_count": 151,
+      "bytes": 992680,
+      "what": "13 retired skill packs; none registered in ops/generated/skill-registry.json"
+    },
+    {
+      "path": "skills/l9-audit-plans/scripts/_archived/",
+      "file_count": 2,
+      "bytes": 1227,
+      "what": "exit-2 shelf_plans.py stub and its tombstone"
+    },
+    {
+      "path": "telemetry/_archived/",
+      "file_count": 2,
+      "bytes": 44448,
+      "what": "Suite-6 telemetry collector and calibration dashboard"
+    },
+    {
+      "path": "workflows/_archived/",
+      "file_count": 2,
+      "bytes": 22270,
+      "what": "orphan duplicate of workflows/dags/wire_dag.py and the DORA retirement manifest"
+    }
+  ],
+  "retired_skill_packs": [
+    {
+      "pack": "l9-ci-ops",
+      "successor": null
+    },
+    {
+      "pack": "l9-cli-optimization",
+      "successor": null
+    },
+    {
+      "pack": "l9-governance-wiring",
+      "successor": "skills/l9-wire-into-repo, skills/l9-governance-symlinks"
+    },
+    {
+      "pack": "l9-harvest-pipeline",
+      "successor": "/harvest, /use-harvest (workflows/dags/harvest_deploy_dag.py)"
+    },
+    {
+      "pack": "l9-idea-foundry",
+      "successor": null
+    },
+    {
+      "pack": "l9-inspect",
+      "successor": "/inspect (workflows/dags/inspect_dag.py)"
+    },
+    {
+      "pack": "l9-plan-audit",
+      "successor": "skills/l9-pipeline-audit"
+    },
+    {
+      "pack": "l9-pr-analysis",
+      "successor": "skills/l9-pr-remediation"
+    },
+    {
+      "pack": "l9-pr-remediation-deprecated",
+      "successor": "skills/l9-pr-remediation"
+    },
+    {
+      "pack": "l9-setting-up-ci",
+      "successor": null
+    },
+    {
+      "pack": "l9-structured-reasoning-deprecated",
+      "successor": "skills/l9-structured-reasoning"
+    },
+    {
+      "pack": "l9-update-command",
+      "successor": "skills/l9-dag-authoring (COMMAND_BIND)"
+    },
+    {
+      "pack": "l9-wire-skill-into-repo",
+      "successor": "skills/l9-wire-into-repo"
+    }
+  ],
+  "retired_command_wrappers": [
+    "analyze",
+    "analyze_evaluate",
+    "audit-component",
+    "autonomy",
+    "ci-policy",
+    "ci",
+    "clean_compress",
+    "consolidate",
+    "dag-authoring",
+    "docs",
+    "e2e-blockers",
+    "end-session",
+    "evaluate",
+    "extract-chat",
+    "extract-from-chat",
+    "extract_align",
+    "ff",
+    "forge",
+    "gap-analysis-new",
+    "gap-analysis",
+    "git-work-preserve",
+    "governance",
+    "harvest2",
+    "l9-issue-remediation",
+    "l9-pipeline-audit",
+    "l9-plan-simple",
+    "l9-plan",
+    "l9-pr-remediation",
+    "lint",
+    "mem",
+    "probe",
+    "readme-dag",
+    "reasoning",
+    "rules",
+    "update-command",
+    "verify-component",
+    "violation",
+    "ynp"
+  ],
+  "retired_command_sets": [
+    "commands/_archived/do-templates/",
+    "commands/_archived/dora/"
+  ],
+  "test_files_removed_with_archives": [
+    "commands/_archived/do-templates/test_example.py",
+    "skills/_archived/l9-cli-optimization/scripts/self_test.py",
+    "skills/_archived/l9-idea-foundry/scripts/self_test.py",
+    "skills/_archived/l9-idea-foundry/scripts/test_factory_qualification.py"
+  ],
+  "live_tests_changed": [
+    {
+      "path": "tests/ops/scripts/test_repo_hygiene.py",
+      "change": "dropped two assertions on the deleted tombstone; live-code assertions kept"
+    },
+    {
+      "path": "tests/workflows/test_dag_authoring_alignment.py",
+      "change": "removed test_command_trigger_uses_canonical_path, which validated the deleted wrapper"
+    },
+    {
+      "path": "tests/skills/test_l9_plan_campaign_source.py",
+      "change": "asserts the archived command wrapper is absent"
+    },
+    {
+      "path": "tests/ops/scripts/test_skill_path_references.py",
+      "change": "sentinel pack name is now l9-wire-into-repo"
+    },
+    {
+      "path": "skills/l9-audit-plans/scripts/self_test.py",
+      "change": "asserts scripts/_archived stays absent instead of executing the stub"
+    }
+  ],
+  "dora_reactivation_requires": [
+    "architecture_decision_record",
+    "explicit_runtime_consumer",
+    "append_only_external_evidence_store",
+    "security_review",
+    "release_validation"
+  ],
+  "dora_replacement_controls": {
+    "governed_behavior": "rules/00-global.mdc",
+    "observability": "rules/65-observability-performance.mdc",
+    "testing": "rules/50-qa-testing.mdc",
+    "workflow_quality": "workflows/dags/inspect_dag.py",
+    "command_discovery": "commands/COMMANDS_MANIFEST.yaml"
+  },
+  "retained": [
+    {
+      "path": "skills/_archived/l9-pe-campaign-activate/",
+      "reason": "Program Execution compile library, read by path from environment/program-execution/scripts/run_campaign.py"
+    },
+    {
+      "path": "skills/_archived/l9-pe-nuggets/",
+      "reason": "Program Execution nugget extraction, read by path from run_campaign.py"
+    },
+    {
+      "path": "skills/_archived/README.md",
+      "reason": "describes the two packs above"
+    },
+    {
+      "path": "environment/program-execution/archive/",
+      "reason": "retention.mode immutable_evidence; hashed by environment/program-execution/MANIFEST.json and a conformance test"
+    },
+    {
+      "path": "docs/plans/archive/",
+      "reason": "active plan-lifecycle shelf written by skills/l9-pipeline-audit/scripts/shelf_plans.py"
+    }
+  ],
+  "deferred": [
+    {
+      "path": "execution-governance/_archived/",
+      "file_count": 6,
+      "owner": "COMMAND-CENTER-EVICTION-01",
+      "reason": "docs/decisions/ADR-0062 cites its dashboard by line and that campaign amends the ADR"
+    },
+    {
+      "path": "ops/secrets/_archived/",
+      "file_count": 10,
+      "owner": "CG-LEGACY-RETIREMENT-01",
+      "reason": "capability broker and its Graphiti facade"
+    },
+    {
+      "path": "docs/plans/archive/ (contents)",
+      "file_count": 132,
+      "owner": "founder documentation migration",
+      "reason": "99 plans still carry open todos; section receipts hash-bind archived plans"
+    },
+    {
+      "path": "docs/rules-frontmatter-archive.yaml, docs/skills-frontmatter-archive.yaml",
+      "file_count": 2,
+      "owner": "founder documentation migration",
+      "reason": "undo records under docs/"
+    }
+  ],
+  "live_archive_named_files_untouched": [
+    "ops/autonomy/pool_archive.py",
+    "ops/graphiti/hydration/archive_transcript.py",
+    "learning/failures/check-must-not-recreate-archived.md"
+  ],
+  "left_as_found": [
+    "conftest.py collect_ignore entries for deleted archive tests (additive-only root file; entries are inert)",
+    "generic _archived/archive ignore patterns in ruff, biome, semgrep, gitleaks, CodeQL and pyproject (other archives still use them)",
+    "filetree.md (already stale against main before this change; regenerating it rewrites about 1,600 unrelated lines)",
+    "prose that names pre-archive paths: rules/89-constellation-gate-workspace-session.mdc, profiles/session-startup-protocol.md, intelligence/**"
+  ],
+  "measurements": {
+    "before": {
+      "revision": "4173df82bc96b916077502ea4318faf031095015",
+      "tracked_files": 7614,
+      "tracked_bytes": 86117896
+    },
+    "deleted": {
+      "files": 571,
+      "bytes": 1445636
+    },
+    "retired_skill_packs": 13,
+    "retired_command_wrappers": 38,
+    "retired_command_sets": 2,
+    "test_files_removed": 4,
+    "live_tests_removed": 1,
+    "note": "After-counts for the whole tree are in the pull request; this receipt adds one file."
+  }
+}
