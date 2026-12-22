@@ -455,22 +455,6 @@ def resolve_memory_proof(*, raw_proof: str = "", raw_detail: str = "") -> dict[s
     return probe_memory_binding()
 
 
-def classify_tunnel(detail: str) -> dict[str, Any]:
-    """The provider tunnel is retired. A constant slogan is not a live probe."""
-    text = detail or ""
-    lowered = text.lower()
-    if "retired" in lowered or "no provider tunnel" in lowered:
-        return _line(
-            "tunnel",
-            NA,
-            text or "not a plane — memory control plane (no provider tunnel)",
-            evidence="not probed",
-            this_surface=False,
-            include_in_degraded=False,
-        )
-    return classify_simple("tunnel", text, fail_tokens=("fail", "refused", "error", "closed"))
-
-
 def classify_simple(name: str, detail: str, *, fail_tokens: tuple[str, ...] = ()) -> dict[str, Any]:
     text = detail or ""
     lowered = text.lower()
@@ -835,7 +819,6 @@ def collect(
     surface: str,
     venv: str,
     ide_profile: str,
-    tunnel: str = "",
     memory_detail: str,
     memory_stderr: str,
     memory_healthy: bool,
@@ -856,7 +839,7 @@ def collect(
     write_receipt: bool = True,
     plane_state: str = "",
 ) -> list[dict[str, Any]]:
-    del tunnel, codegraph  # retired SessionStart planes (tunnel + Neo4j itest)
+    del codegraph  # retired SessionStart plane (Neo4j itest)
     root = home or Path.home()
     lines: list[dict[str, Any]] = [
         classify_venv(venv),
@@ -1003,7 +986,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--surface", default=os.environ.get("L9_GOVERNANCE_SURFACE", "cursor"))
     parser.add_argument("--venv", default="")
     parser.add_argument("--ide-profile", default="")
-    parser.add_argument("--tunnel", default="")
     parser.add_argument("--memory-detail", default="")
     parser.add_argument("--memory-stderr", default="")
     parser.add_argument("--memory-healthy", default="false")
@@ -1041,7 +1023,6 @@ def main(argv: list[str] | None = None) -> int:
         surface=args.surface,
         venv=args.venv,
         ide_profile=args.ide_profile,
-        tunnel=args.tunnel,
         memory_detail=args.memory_detail,
         memory_stderr=args.memory_stderr,
         memory_healthy=_truthy(args.memory_healthy),

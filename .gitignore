@@ -62,8 +62,7 @@ Thumbs.db
 # ── Stateful Graphiti / runtime isolation ────────────────────────────────────
 # Keep dynamic execution state out of the SSOT clone so guarded auto-sync stays
 # fast-forward-clean and never collides with these per-machine/per-run files.
-# NOTE: memory-bank/ (per-project scaffold) is ignored; ops/graphiti/memory-bank-template/
-# is the tracked source and is intentionally NOT matched by this pattern.
+# memory-bank/ (retired per-project scaffold) is ignored.
 memory-bank/
 .workflow_state_*.json
 *.fallback.log
@@ -101,6 +100,9 @@ reports/*
 !reports/repo-index/**
 !reports/wip-eviction/
 !reports/wip-eviction/**
+# Exception: reports/legacy-retirement/ holds the revision-bound legacy retirement receipt.
+!reports/legacy-retirement/
+!reports/legacy-retirement/**
 # Exception: published reports (ops/reports/publish.py) ride the PR —
 # reports/gmp/ (GMP executor) and reports/end-session/{session,governance}-handoff/
 # (post-publish handoff Stop hooks).

@@ -157,8 +157,8 @@ Two dimensions, kept separate on purpose:
   `ops/memory/namespace_context.py` from the git remote (hints in
   `ops/graphiti/group_registry.yaml`; memory authorizes every request). Sharing it
   is what makes memory shared; it is **not** forked per agent.
-- **Writing-agent identity — DISTINCT from Cursor.** Cursor writes as `cursor_agent`
-  (`ops/graphiti/config-docker-neo4j.yaml`, `${USER_ID:cursor_agent}`). Claude Code
+- **Writing-agent identity — DISTINCT from Cursor.** Cursor writes as `cursor_agent`.
+  Claude Code
   writes as `claude_code_agent` / `agent_id=claude-code`, under its **own** bearer
   token (a separate server principal — `claude-code-memory-client`). Claude Code
   never reuses Cursor's token and never writes under `cursor_agent`, so every

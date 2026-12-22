@@ -62,7 +62,6 @@ One outer budget shared by every child call of a single prefetch.
 
 - `ops/hooks/before-shell-execution-gate.sh`
 - `ops/hooks/before_mcp_code_graph_gate.sh`
-- `ops/hooks/ensure_graphiti_tunnel.sh`
 - `ops/hooks/graphiti-gate-edits.sh`
 - `ops/hooks/graphiti-gate-shell.sh`
 - `ops/hooks/graphiti-gate-subagent.sh`

@@ -96,24 +96,23 @@ possesses, however careful the surrounding code is. So the architecture removes
 raw-secret *possession* rather than discouraging raw-secret *use*.
 
 ```text
-agent surface ──(named capability)──▶ capability_client ──▶ UNAVAILABLE (broker retired)
+agent surface ──(credential name)──▶ capability_bind.py ──▶ bound in-process, never printed
 Infisical remains the secret SSOT on the trusted-operator side of the boundary.
 ```
 
-The capability-broker experiment never shipped. `capability_client.py --check`
-reports every registered capability `UNAVAILABLE`. That is never a reason to
-paste a secret. Implementation: `ops/secrets/_archived/capability-broker/`.
+The capability-broker experiment never shipped and its implementation is
+removed (`ops/secrets/RETIRED.md`). An unbound name is never a reason to paste
+a secret.
 
 `ops/secrets/` remains the SSOT inventory. `ops/secrets/capabilities.yaml` maps
 capability ids onto refs already registered there — it is a mapping, never a
 second inventory.
 
-The bootstrap is shared, not per-surface. Every adapter calls the identical
-entrypoint and passes its own surface id:
+The bind is shared, not per-surface. Every adapter uses the identical
+entrypoint (skill `l9-secrets`):
 
 ```bash
-bash ops/secrets/bootstrap_agent_env.sh --check --surface <surface-id> \
-  --require-capabilities sonar.read_issues,semgrep.appsec_scan
+python3 ops/secrets/capability_bind.py --check GITHUB_TOKEN
 ```
 
 ### Execution classes

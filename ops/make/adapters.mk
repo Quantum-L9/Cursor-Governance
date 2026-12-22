@@ -108,7 +108,6 @@ claude-env:
 	fi; \
 	exit $$runtime
 claude-diagnose:
-	@echo "capability broker experiment retired (never shipped); not probed"
 	$(PYTHON) ops/scripts/probe_network_posture.py
 # Name every Claude hook that was killed, never ended, or outran its registered
 # timeout (the host says only "A hook didn't answer in time"). SINCE=1h,

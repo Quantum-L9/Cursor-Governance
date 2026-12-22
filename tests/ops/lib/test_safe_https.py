@@ -18,7 +18,6 @@ _FETCHERS = (
     REPO / "skills" / "l9-issue-remediation" / "scripts" / "post_issue_comment.py",
     REPO / "ops" / "lib" / "safe_https.py",
     REPO / "ops" / "secrets" / "port_aws_to_infisical.py",
-    REPO / "ops" / "secrets" / "capability_client.py",
     REPO / "ops" / "scripts" / "validate_gh_package_deps.py",
     REPO / "ops" / "scripts" / "probe_network_posture.py",
     REPO / "ops" / "scripts" / "emit_claude_readiness.py",
