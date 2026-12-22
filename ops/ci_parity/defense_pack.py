@@ -7,9 +7,14 @@ Wiring only. Every trust decision is made by the LSP's own
 key to the LSP's trust registry, and calls those commands.
 
 1. The newest ``defense-v*`` tag of ``Quantum-L9/l9-ci-debt-intelligence``
-   (public) by semantic version, over plain git and release-asset HTTPS. The
-   GitHub API is not used: a hosted session's API access is limited to the
-   repositories attached to it, and this one usually is not.
+   (public) by semantic version, on a channel this machine follows, over plain
+   git and release-asset HTTPS. The channel is the one the publisher wrote in
+   the release's ``publication-manifest.json`` (``experimental``, ``shadow`` or
+   ``stable``). A machine follows ``stable`` unless
+   ``L9_DEFENSE_PACK_CHANNELS`` names others (comma separated), so a pack
+   published as experimental does not reach every machine. The GitHub API is
+   not used: a hosted session's API access is limited to the repositories
+   attached to it, and this one usually is not.
 2. The key ``L9_DEFENSE_PACK_PUBLIC_KEY_PEM``, bound in process through
    ``ops/secrets/capability_bind.py`` and never printed. It is bound only when
    there is a pack to install.
@@ -60,6 +65,13 @@ MANIFEST_ASSET = "publication-manifest.json"
 RECORD = "defense-pack.json"
 STALE_AFTER = 6 * 3600
 TIMEOUT = 60
+CHANNELS_ENV = "L9_DEFENSE_PACK_CHANNELS"
+#: The publisher's channels (l9-ci-debt-intelligence publish-defense-pack.yml).
+CHANNELS = ("experimental", "shadow", "stable")
+DEFAULT_CHANNELS = ("stable",)
+#: Releases read, newest first, before giving up on finding one on a followed
+#: channel. Bounds the manifest downloads of one refresh.
+MAX_CANDIDATES = 5
 _TAG = re.compile(
     r"defense-v(?P<core>\d+\.\d+\.\d+)(?:-(?P<pre>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
 )
@@ -86,9 +98,26 @@ def version_key(tag: str) -> tuple[Any, ...] | None:
     return (core, 0, pre)
 
 
-def newest_tag(tags: list[str]) -> str | None:
+def newest_first(tags: list[str]) -> list[str]:
     known = [tag for tag in tags if version_key(tag) is not None]
-    return max(known, key=lambda tag: version_key(tag) or ()) if known else None
+    return sorted(known, key=lambda tag: version_key(tag) or (), reverse=True)
+
+
+def newest_tag(tags: list[str]) -> str | None:
+    ordered = newest_first(tags)
+    return ordered[0] if ordered else None
+
+
+def accepted_channels(env: Mapping[str, str]) -> tuple[str, ...]:
+    """The channels this machine follows; an unknown name is a fault, not a wildcard."""
+    raw = env.get(CHANNELS_ENV, "")
+    names = tuple(dict.fromkeys(part.strip() for part in raw.split(",") if part.strip()))
+    if not names:
+        return DEFAULT_CHANNELS
+    unknown = sorted(name for name in names if name not in CHANNELS)
+    if unknown:
+        raise PackUnavailable(f"{CHANNELS_ENV} names an unknown channel: {', '.join(unknown)}")
+    return names
 
 
 def published_tags() -> list[str]:
@@ -249,34 +278,67 @@ def lsp_env(loaded: manifest.Manifest, env: Mapping[str, str] | None = None) -> 
 
 
 def _provision(lsp: Lsp, previous: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
-    tag = newest_tag(published_tags())
+    tags = newest_first(published_tags())
     active = lsp.active_pack()
-    if tag is None:
+    if not tags:
         return {"status": "none_published", "active_pack": active}
+    channels = accepted_channels(env)
     same_root = previous.get("state_root") == str(lsp.state_root)
     done = str(previous.get("pack_id") or "")
-    if same_root and previous.get("tag") == tag and done and lsp.installed(done):
-        status = "active" if active == done else "held"
-        return {"status": status, "tag": tag, "pack_id": done, "active_pack": active}
     with tempfile.TemporaryDirectory(prefix="l9-defense-pack-") as tmp:
-        published = Path(tmp) / MANIFEST_ASSET
-        download(tag, MANIFEST_ASSET, published)
-        try:
-            document = json.loads(published.read_text(encoding="utf-8"))
-            name, pack_id = str(document["archive_name"]), str(document["pack_id"])
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            raise PackUnavailable(f"{tag}: {MANIFEST_ASSET} is malformed") from exc
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*\.tar\.gz", name):
-            raise PackUnavailable(f"{tag}: refusing archive name in {MANIFEST_ASSET}")
-        archive = Path(tmp) / name
-        download(tag, name, archive)
-        lsp.trust(publisher_key(env))
-        lsp.contracts("install-pack", "--manifest", str(published), "--archive", str(archive))
-    lsp.contracts("activate-pack", "--pack-id", pack_id)
-    active = lsp.active_pack()
-    if active != pack_id:
-        raise PackUnavailable(f"{tag}: active-pack does not report the activated pack")
-    return {"status": "active", "tag": tag, "pack_id": pack_id, "active_pack": active}
+        for index, tag in enumerate(tags[:MAX_CANDIDATES]):
+            followed = previous.get("channel") in channels
+            if (
+                same_root
+                and previous.get("tag") == tag
+                and followed
+                and done
+                and lsp.installed(done)
+            ):
+                status = "active" if active == done else "held"
+                return {
+                    "status": status,
+                    "tag": tag,
+                    "pack_id": done,
+                    "channel": previous["channel"],
+                    "active_pack": active,
+                }
+            published = Path(tmp) / str(index) / MANIFEST_ASSET
+            published.parent.mkdir()
+            download(tag, MANIFEST_ASSET, published)
+            try:
+                document = json.loads(published.read_text(encoding="utf-8"))
+                name, pack_id = str(document["archive_name"]), str(document["pack_id"])
+                channel = document.get("channel")
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                raise PackUnavailable(f"{tag}: {MANIFEST_ASSET} is malformed") from exc
+            if channel not in channels:
+                # Another channel's release, or one that names no channel: not
+                # for this machine. An older release may be.
+                continue
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*\.tar\.gz", name):
+                raise PackUnavailable(f"{tag}: refusing archive name in {MANIFEST_ASSET}")
+            archive = published.parent / name
+            download(tag, name, archive)
+            lsp.trust(publisher_key(env))
+            lsp.contracts("install-pack", "--manifest", str(published), "--archive", str(archive))
+            lsp.contracts("activate-pack", "--pack-id", pack_id)
+            active = lsp.active_pack()
+            if active != pack_id:
+                raise PackUnavailable(f"{tag}: active-pack does not report the activated pack")
+            return {
+                "status": "active",
+                "tag": tag,
+                "pack_id": pack_id,
+                "channel": channel,
+                "active_pack": active,
+            }
+    return {
+        "status": "none_on_channel",
+        "channels": list(channels),
+        "newest_tag": tags[0],
+        "active_pack": active,
+    }
 
 
 def ensure(
@@ -297,7 +359,7 @@ def ensure(
         if if_stale and not stale(previous, source):
             return previous
         record: dict[str, Any] = {
-            k: previous[k] for k in ("state_root", "tag", "pack_id") if k in previous
+            k: previous[k] for k in ("state_root", "tag", "pack_id", "channel") if k in previous
         }
         try:
             lsp = Lsp(client, source)
@@ -323,6 +385,18 @@ def describe(record: Mapping[str, Any]) -> str:
         kept = record.get("active_pack")
         return "defense-pack: none published yet; " + (
             f"{str(kept)[:17]} stays active" if kept else "the LSP runs its SDK baseline rules only"
+        )
+    if status == "none_on_channel":
+        kept = record.get("active_pack")
+        followed = ", ".join(str(name) for name in record.get("channels") or [])
+        return (
+            f"defense-pack: none published on {followed} "
+            f"(newest release {record.get('newest_tag')} is on another channel); "
+            + (
+                f"{str(kept)[:17]} stays active"
+                if kept
+                else "the LSP runs its SDK baseline rules only"
+            )
         )
     if status == "unavailable":
         return f"defense-pack: WARN not provisioned: {record.get('reason')}; continuing without it"

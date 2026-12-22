@@ -29,6 +29,10 @@ import manifest  # noqa: E402
 import run  # noqa: E402
 
 PEM = "-----BEGIN PUBLIC KEY-----\nnot-a-real-key\n-----END PUBLIC KEY-----\n"
+#: The channel each fake release was published on; ``stable`` when not named.
+CHANNEL_OF: dict[str, str] = {}
+#: Every (tag, asset) the step downloaded, in order.
+DOWNLOADS: list[tuple[str, str]] = []
 
 
 class FakeLsp:
@@ -85,9 +89,18 @@ def world(
     monkeypatch: pytest.MonkeyPatch, loaded: manifest.Manifest, tmp_path: Path
 ) -> Callable[..., dict[str, Any]]:
     FakeLsp.calls, FakeLsp.active, FakeLsp.packs, FakeLsp.refuse = [], "", set(), ""
+    CHANNEL_OF.clear()
+    DOWNLOADS.clear()
 
     def download(tag: str, asset: str, dest: Path) -> None:
-        document = {"archive_name": "pack.tar.gz", "pack_id": f"pack_{tag}"}
+        # A real publication manifest always names its channel
+        # (l9-ci-debt-intelligence publication/publisher.py).
+        document = {
+            "archive_name": "pack.tar.gz",
+            "pack_id": f"pack_{tag}",
+            "channel": CHANNEL_OF.get(tag, "stable"),
+        }
+        DOWNLOADS.append((tag, asset))
         dest.write_text(json.dumps(document) if asset == dp.MANIFEST_ASSET else "archive")
 
     monkeypatch.setattr(dp, "Lsp", FakeLsp)
@@ -95,9 +108,10 @@ def world(
     monkeypatch.setattr(dp, "publisher_key", lambda env: PEM)
     env = {"L9_DEBT_LSP_STATE_ROOT": str(tmp_path / "state")}
 
-    def go(tags: list[str], **kwargs: Any) -> dict[str, Any]:
+    def go(tags: list[str], channels: str | None = None, **kwargs: Any) -> dict[str, Any]:
         monkeypatch.setattr(dp, "published_tags", lambda: tags)
-        return dp.ensure(loaded=loaded, env=env, **kwargs)
+        followed = {} if channels is None else {dp.CHANNELS_ENV: channels}
+        return dp.ensure(loaded=loaded, env={**env, **followed}, **kwargs)
 
     return go
 
@@ -118,6 +132,66 @@ def test_newest_release_is_trusted_installed_activated_then_checked(world, loade
     assert "active" in dp.describe(record)
     world(["defense-v0.2.0"])  # same release: nothing is installed again
     assert len(FakeLsp.calls) == 3
+
+
+def test_an_experimental_release_does_not_reach_a_machine_that_follows_stable(
+    world, monkeypatch
+) -> None:
+    monkeypatch.setattr(dp, "publisher_key", lambda env: pytest.fail("key bound for nothing"))
+    CHANNEL_OF["defense-v0.1.0-exp.1"] = "experimental"
+    record = world(["defense-v0.1.0-exp.1"])
+    assert record["status"] == "none_on_channel" and FakeLsp.calls == []
+    assert record["channels"] == ["stable"] and record["newest_tag"] == "defense-v0.1.0-exp.1"
+    assert DOWNLOADS == [("defense-v0.1.0-exp.1", dp.MANIFEST_ASSET)], "no archive is fetched"
+    line = dp.describe(record)
+    assert "none published on stable" in line and "baseline" in line and "WARN" not in line
+
+
+def test_the_newest_release_on_a_followed_channel_is_chosen_over_a_newer_one(world) -> None:
+    CHANNEL_OF["defense-v0.3.0"] = "experimental"
+    CHANNEL_OF["defense-v0.2.0"] = "shadow"
+    record = world(["defense-v0.1.0", "defense-v0.2.0", "defense-v0.3.0"])
+    assert (record["status"], record["tag"], record["channel"]) == (
+        "active",
+        "defense-v0.1.0",
+        "stable",
+    )
+    assert FakeLsp.active == "pack_defense-v0.1.0"
+    calls = len(FakeLsp.calls)
+    world(["defense-v0.1.0", "defense-v0.2.0", "defense-v0.3.0"])  # nothing is installed again
+    assert len(FakeLsp.calls) == calls
+
+
+def test_a_machine_follows_the_channels_it_is_told_to(world) -> None:
+    CHANNEL_OF["defense-v0.2.0"] = "experimental"
+    assert world(["defense-v0.1.0", "defense-v0.2.0"])["tag"] == "defense-v0.1.0"
+    record = world(["defense-v0.1.0", "defense-v0.2.0"], channels="stable, experimental")
+    assert (record["tag"], record["channel"]) == ("defense-v0.2.0", "experimental")
+    assert FakeLsp.active == "pack_defense-v0.2.0"
+
+
+def test_an_unknown_channel_name_is_a_fault_not_a_wildcard(world) -> None:
+    record = world(["defense-v0.1.0"], channels="stable,nightly")
+    assert record["status"] == "unavailable" and FakeLsp.calls == []
+    assert "unknown channel: nightly" in dp.describe(record)
+
+
+def test_a_release_that_names_no_channel_is_not_installed(world, monkeypatch) -> None:
+    def download(tag: str, asset: str, dest: Path) -> None:
+        dest.write_text(json.dumps({"archive_name": "pack.tar.gz", "pack_id": "pack_x"}))
+
+    monkeypatch.setattr(dp, "download", download)
+    record = world(["defense-v0.1.0"])
+    assert record["status"] == "none_on_channel" and FakeLsp.calls == []
+
+
+def test_the_search_for_a_followed_channel_is_bounded(world) -> None:
+    tags = [f"defense-v0.{minor}.0" for minor in range(dp.MAX_CANDIDATES + 3)]
+    for tag in tags:
+        CHANNEL_OF[tag] = "experimental"
+    record = world(tags)
+    assert record["status"] == "none_on_channel"
+    assert len(DOWNLOADS) == dp.MAX_CANDIDATES
 
 
 def test_no_published_pack_is_stated_and_needs_no_key(world, monkeypatch) -> None:
@@ -167,7 +241,8 @@ def test_if_stale_skips_a_fresh_result(world, loaded) -> None:
 
 def test_archive_name_cannot_leave_the_download_directory(world, monkeypatch) -> None:
     def download(tag: str, asset: str, dest: Path) -> None:
-        dest.write_text(json.dumps({"archive_name": "../evil.tar.gz", "pack_id": "p"}))
+        document = {"archive_name": "../evil.tar.gz", "pack_id": "p", "channel": "stable"}
+        dest.write_text(json.dumps(document))
 
     monkeypatch.setattr(dp, "download", download)
     record = world(["defense-v0.1.0"])
