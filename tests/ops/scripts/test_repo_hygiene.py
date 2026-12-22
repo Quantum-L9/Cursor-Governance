@@ -382,7 +382,6 @@ def test_default_branch_binding_has_one_sealed_implementation() -> None:
         encoding="utf-8"
     )
     hygiene = (gov / "ops" / "scripts" / "repo_hygiene.py").read_text(encoding="utf-8")
-    archive = gov / "ops" / "scripts" / "_archived" / "origin-head-python-duplicate" / "RETIRED.md"
     helper_path = gov / "ops" / "scripts" / "lib" / "git_remote_head.sh"
     helper = helper_path.read_text(encoding="utf-8")
 
@@ -400,8 +399,6 @@ def test_default_branch_binding_has_one_sealed_implementation() -> None:
     assert hygiene.count('"fetch", "--prune", "origin"') == 1, (
         "a second prune site would create another incomplete telemetry path"
     )
-    assert archive.is_file()
-    assert "sole executable authority" in archive.read_text(encoding="utf-8")
     assert "_archived" in (gov / "pyproject.toml").read_text(encoding="utf-8")
 
 

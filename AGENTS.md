@@ -3247,3 +3247,22 @@ does not run. Founder decision of 2026-12-20 (l9-ci-core
 CI-SELECTIVE-REUSE-01), retiring MB-12 (MC-A371). The record and its evidence
 are in `docs/campaigns/ci/CI-DEDUP-CG.md`; the path `docs/ci/CI-DEDUP-CG.md`
 named above does not exist.
+
+<!-- ARCHIVE_RETIREMENT_2026_12_22 -->
+## Archive retirement (2026-12-22)
+
+Append-only. CG-ARCHIVE-RETIREMENT-01 deleted eleven retired archive
+directories (571 files). The record is
+`reports/archive-retirement/retirement-receipt.json`; every deleted path is
+recoverable from the revision it names.
+
+- `ops/scripts/_archived/`, `commands/_archived/`,
+  `skills/l9-audit-plans/scripts/_archived/` and the old pack at
+  `skills/_archived/l9-plan-audit/` no longer exist. Earlier sections that
+  point at them are superseded by this one.
+- `skills/_archived/` now holds only Program Execution's compile library
+  (`l9-pe-campaign-activate`, `l9-pe-nuggets`).
+- A retired pack or script may still be moved under `_archived/` first. Delete
+  it once nothing reads it; git history is the store.
+- Not retired: `environment/program-execution/archive/` (immutable evidence)
+  and `docs/plans/archive/` (a live plan shelf).

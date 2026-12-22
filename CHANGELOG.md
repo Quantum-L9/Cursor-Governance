@@ -80,6 +80,16 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
 
 ## [Unreleased]
 
+### Removed
+- **Eleven retired archive directories (571 files, 1.45 MB)**
+  (CG-ARCHIVE-RETIREMENT-01): 13 skill packs under `skills/_archived/`, all of
+  `commands/_archived/`, and the Suite-6 archives under `foundation/`,
+  `environment/`, `telemetry/`, `rules/`, `workflows/`, `learning/failures/`,
+  `ops/scripts/` and `skills/l9-audit-plans/scripts/`. This supersedes the
+  earlier "corpus stays (TODO C2)" note for
+  `foundation/security/_archived/`: those hash sidecars are deleted. Record
+  and recovery revision: `reports/archive-retirement/retirement-receipt.json`.
+
 ### Fixed
 - **Manus session start now binds its machine prerequisites (adapter):** the
   installer is the SessionStart path because Manus fires no hook, but it left

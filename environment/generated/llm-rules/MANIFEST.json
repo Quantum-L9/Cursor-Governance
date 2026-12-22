@@ -24,9 +24,9 @@
       "alias": null,
       "class": "always",
       "output": "02-slash-commands.md",
-      "output_sha256": "c24b204a968e6aacaa8a089b67c4c339a2a5cc34101df25a3a03d3dbc50d96e1",
+      "output_sha256": "e17d6d92da34e685c1a4f0d31b37bc4f54df9e9a81d00f106fb774c9855b4511",
       "source": "rules/02-slash-commands.mdc",
-      "source_sha256": "708c169c20beaf6cd4926fff4eb7ee5f356ae7623e42e83979f06dbba20e0234",
+      "source_sha256": "3dba5eed2fcd3bcb41676fe38159ccf9b497b032b6e7ed8da76e67d6ca06536c",
       "stem": "02-slash-commands"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "6fd847b1f89c50b40cd2e941e38b58610c3ffd5cf22c77734798f20fc893485b"
+  "tree_sha256": "39ce1086cb18b9d141ab2d6ebede45ab3cf019a4affa646d65317f3a4164534a"
 }

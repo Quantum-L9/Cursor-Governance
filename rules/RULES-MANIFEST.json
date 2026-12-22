@@ -1,9 +1,9 @@
 {
   "$schema": "l9.cursor-rules-manifest/v2",
-  "generated_utc": "2026-12-22T13:42:34Z",
+  "generated_utc": "2026-12-22T14:53:45Z",
   "generator": "ops/scripts/generate_rules_manifest.py",
   "rules_directory": "rules",
-  "source_tree_digest": "sha256:c7228c6135737b6faecdf2f80231f0a318b4c4078ff015bcf59318c209c2b207",
+  "source_tree_digest": "sha256:e460a3d3da13119994c4bc74003bfc1805e6ba3c318940cf4efb7fc1683d262a",
   "summary": {
     "total_mdc_files": 68,
     "always_apply_true": 36,
@@ -77,7 +77,7 @@
       "first_heading": "Slash Command Recognition",
       "has_yaml_frontmatter": true,
       "line_count": 139,
-      "content_digest": "sha256:708c169c20beaf6cd4926fff4eb7ee5f356ae7623e42e83979f06dbba20e0234",
+      "content_digest": "sha256:3dba5eed2fcd3bcb41676fe38159ccf9b497b032b6e7ed8da76e67d6ca06536c",
       "authority": "canonical_global",
       "context_cost": "moderate",
       "deprecated": false,

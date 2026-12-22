@@ -27,6 +27,6 @@ invariants:
 absorbs:
   - skill: l9-update-command
     capability: thin_command_trigger_binding
-    disposition: ARCHIVED
-    location: skills/_archived/l9-update-command/
+    disposition: DELETED
+    location: git history (reports/archive-retirement/retirement-receipt.json)
     reachable_as: /dag-authoring --bind-command

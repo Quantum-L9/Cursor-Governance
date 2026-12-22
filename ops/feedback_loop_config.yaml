@@ -231,8 +231,6 @@ wiring:
       purpose: "Lesson database"
     - path: ".cursor-commands/ops/scripts/violation_tracker.py"
       purpose: "Violation logging"
-    - path: ".cursor-commands/commands/_archived/violation.md"
-      purpose: "Archived slash; live path is /governance report-violation"
 
   integration_tests:
     - name: "violation_to_mcp"
