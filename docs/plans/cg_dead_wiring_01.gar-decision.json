@@ -1,0 +1,17 @@
+{
+  "run_id": "gar-cg-dead-wiring-01",
+  "governing_cause": "Configuration and wiring outlive the behaviour they governed: environment variables that no code reads, hook files no surface registers, scripts with no caller and documented switches with no reader stay in templates, docs and the tree, so each is a way to misconfigure the surface or trace a path that leads nowhere.",
+  "intervention": "Architecture is settled; no new framework, configuration system or wrapper. Delete each item proven dead by a repository-wide consumer search, together with the references, tests and documentation tied only to it; regenerate derived artifacts through the existing generators; keep the registry prune entries that stop a retired hook being re-registered; leave every path claimed by another campaign untouched.",
+  "evidence_paths": [
+    "environment/agents/adapters/claude-code/settings.template.json",
+    "environment/agents/adapters/claude-code/overlay_hosted_settings_env.py",
+    "environment/agents/adapters/claude-code/verify_account_env.py",
+    "ops/hooks/plan_kernel_gate.py",
+    "ops/hooks/before_shell_execution_gate.py",
+    "ops/scripts/reconcile_hooks_registry.py",
+    "ops/scripts/setup_workspace_symlinks.sh",
+    "ops/scripts/check_governance_wiring.sh",
+    "ops/config/root-file-protection.json",
+    "ops/make/quality.mk"
+  ]
+}
