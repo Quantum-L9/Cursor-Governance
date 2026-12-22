@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
+from compiled_docs import compiled_document_state
 from doc_filetree import (
     DEFAULT_SKIP_PREFIXES,
     SKIP_DIR_NAMES,
@@ -966,6 +967,7 @@ def plan_module_readmes(
 
     items: list[ReadmePlanItem] = []
     expected: set[str] = set()
+    compiler_owned = compiled_document_state(repo_root)["documents"]
     for model, rendered in outputs:
         target = model.target
         module_dir = resolve_under_root(repo_root, target.path)
@@ -978,7 +980,9 @@ def plan_module_readmes(
         future = (
             marker_version(dest.read_text(encoding="utf-8")) if ownership == "generated" else None
         )
-        if ownership == "missing":
+        if rel_dest in compiler_owned:
+            action, reason = "preserve", "l9-semantic-compiler owns this README"
+        elif ownership == "missing":
             action, reason = "create", "authorized target has no README"
         elif future == UNREADABLE_MARKER_VERSION:
             action, reason = (
