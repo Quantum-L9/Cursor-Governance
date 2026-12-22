@@ -1,0 +1,1295 @@
+# Where every section of the hand-written root documents went when they became compiled.
+# Read against the revision below. Section hashes show which entries a later edit invalidates.
+schema: l9.root-document-coverage/v1
+source_revision: a1366ffe8385cafd6462fd2dea3d0a7c8d6364c7
+documents:
+  AGENTS.md:
+  - section: 1. Mission of this repo
+    line: 13
+    sha256: 612fc3d54e26449b
+    disposition: preserved_in_compiled_output
+    rules:
+    - repository-scope
+  - section: 2. Activation — how a session boots L9 governance
+    line: 33
+    sha256: d46e9825b76855e3
+    disposition: superseded
+    rules:
+    - one-activation-path
+    - surface-bootstrap
+    - gate-only-diagnosis
+    note: Steps 1, 2, 5, 6, 7 and the session-end backup were replaced by later sections; piecewise repair
+      commands name a deleted client
+  - section: 3. Autonomy and merge
+    line: 154
+    sha256: 5e8034941311f701
+    disposition: superseded
+    rules:
+    - autonomy-profile
+    - merge-on-request
+    - never-waived
+    surfaces:
+    - ops/autonomy/surface_profile.yaml#campaign_execution
+    note: Kernel steps, merge-by-invocation and the direct Graphiti URL were all replaced later
+  - section: 4. Publish path (capability graph)
+    line: 223
+    sha256: 3f50cc994058e17f
+    disposition: superseded
+    rules:
+    - one-publish-path
+    - no-raw-first-publication
+    - pr-overlap
+    surfaces:
+    - rules/53-pr-overlap-guardrail.mdc#Wait for merge is forbidden
+    note: '"make improve", stacking by default, "else wait" and fail-open telemetry were replaced'
+  - section: 5. Interpreter
+    line: 321
+    sha256: 7adad053c291a146
+    disposition: preserved_in_compiled_output
+    rules:
+    - locked-interpreter
+  - section: 6. Toolchain pins (local `make pr` / pre-commit)
+    line: 345
+    sha256: e71f17466b51d80a
+    disposition: superseded
+    rules:
+    - tool-versions
+    surfaces:
+    - requirements.txt
+    note: The version table disagrees with Core's lock
+  - section: 7. Graphiti
+    line: 379
+    sha256: 84a99760c33aaaa5
+    disposition: superseded
+    rules:
+    - use-memory
+    - memory-pipeline
+    surfaces:
+    - docs/MEMORY_PIPELINE_MAP.md#l9-chat-transcripts
+    note: Provider image, client and health command were deleted; the transcript archive survives in the
+      map
+  - section: 8. Secrets
+    line: 408
+    sha256: d856ecc63d9850a5
+    disposition: superseded
+    rules:
+    - secret-store
+    - bind-secrets
+    - github-access
+  - section: 9. Source-of-truth files
+    line: 431
+    sha256: e5d0773c25501fa7
+    disposition: available_through_authoritative_surface
+    rules:
+    - workspace-law
+    - read-the-owner
+    surfaces:
+    - filetree.md
+    note: Index only
+  - section: 10. Symlink law (summary — `CANONICAL_LAW.md` §1–3 is authoritative)
+    line: 449
+    sha256: 914d7fd87d54d5ff
+    disposition: available_through_authoritative_surface
+    rules:
+    - wiring-law
+    - shared-capability-first
+    surfaces:
+    - CANONICAL_LAW.md#Required symlinks
+  - section: 11. Workspace kinds
+    line: 474
+    sha256: 5bebf77b55c05784
+    disposition: available_through_authoritative_surface
+    rules:
+    - wiring-repair
+    surfaces:
+    - rules/49-shared-worktree-isolation.mdc#ssot_checkout
+  - section: 12. Change policy
+    line: 489
+    sha256: 42ae8ff9d2be6c6b
+    disposition: preserved_in_compiled_output
+    rules:
+    - high-risk-files
+    - restoring-retired-files
+    - root-files
+    surfaces:
+    - rules/46-kernel-pack-new-branch.mdc
+    - rules/06-governance-ssot-paths.mdc#cloud-storage
+  - section: 13. Program Execution adapter layer
+    line: 532
+    sha256: ae43c3bf6866df8f
+    disposition: available_through_authoritative_surface
+    rules:
+    - campaign-plans
+    surfaces:
+    - environment/program-execution/OWNERSHIP.md
+  - section: 14. Repository-root files are append-only
+    line: 554
+    sha256: e939d4316f6bad50
+    disposition: preserved_in_compiled_output
+    rules:
+    - root-files
+    surfaces:
+    - ops/config/root-file-protection.json#ALLOW-ROOT-DELETION
+  - section: 15. WIP corpus on main
+    line: 598
+    sha256: 9496f9d077a7bcae
+    disposition: superseded
+    rules:
+    - task-queue
+  - section: 16. SessionStart Plan audit
+    line: 616
+    sha256: 648054eaabb187b9
+    disposition: superseded
+    rules:
+    - plan-audits
+  - section: 17. Stack-safe merge + automatic hygiene
+    line: 626
+    sha256: 14db266b0963e487
+    disposition: superseded
+    rules:
+    - branch-from-main
+    - merge-on-request
+    surfaces:
+    - rules/49-shared-worktree-isolation.mdc#sessionEnd must not run
+  - section: 18. pre-commit “files were modified by this hook”
+    line: 640
+    sha256: ea9883e957e16749
+    disposition: preserved_in_compiled_output
+    rules:
+    - hook-modified-files
+  - section: 19. Guidance for AI coding agents
+    line: 658
+    sha256: dafce266b63bb416
+    disposition: preserved_in_compiled_output
+    rules:
+    - restoring-retired-files
+    surfaces:
+    - ops/scripts/adapters/agentdocs.sh
+    note: The note about restoring AGENTS.md after an IDE run ends when agentdocs.sh stops writing to
+      it (stage 5)
+  - section: 20. Final principle
+    line: 671
+    sha256: 8531ef43de81d5a6
+    disposition: preserved_in_compiled_output
+    rules:
+    - one-activation-path
+  - section: Formatter ownership
+    line: 680
+    sha256: 9243f5f53afee209
+    disposition: preserved_in_compiled_output
+    rules:
+    - formatter-ownership
+  - section: Cursor plans store (2026-08-20) — supersedes “not governance SSOT” plans wording
+    line: 698
+    sha256: aa43f5c48ae350f0
+    disposition: preserved_in_compiled_output
+    rules:
+    - plans-store
+  - section: '`make pr` capitalization (2026-08-20)'
+    line: 713
+    sha256: 9ba43261db6df8ca
+    disposition: available_through_authoritative_surface
+    rules:
+    - one-publish-path
+    surfaces:
+    - rules/48-make-pr-remediation.mdc#any capitalization
+  - section: '`make precommit-repo` before `make pr` (2026-08-21)'
+    line: 718
+    sha256: 66122cce9ee144ee
+    disposition: superseded
+    rules:
+    - one-publish-path
+  - section: Two plan skills (2026-08-21)
+    line: 730
+    sha256: 3939800aa352c977
+    disposition: preserved_in_compiled_output
+    rules:
+    - ordinary-plans
+    - campaign-plans
+  - section: PR-gate velocity vs `make pr-full` (2026-08-22)
+    line: 743
+    sha256: d78fa99ec8d5846a
+    disposition: available_through_authoritative_surface
+    rules:
+    - full-suite-is-ci
+    surfaces:
+    - rules/88-l4-local-autonomy.mdc#make pr-full
+  - section: Plan kernel pass (2026-08-21)
+    line: 762
+    sha256: e123d943e34400b9
+    disposition: enforced_by_runtime_capability
+    surfaces:
+    - ops/hooks/plan_kernel_gate.py
+  - section: Root-doc authority map (2026-08-21)
+    line: 778
+    sha256: b853a53ec757a763
+    disposition: superseded
+    rules:
+    - root-documents
+    note: '"Do not fold AGENTS.md" ends with this campaign, on activation and not before'
+  - section: Root-doc repair citation (2026-08-21)
+    line: 797
+    sha256: 6c6d5856b609972c
+    disposition: available_through_authoritative_surface
+    rules:
+    - root-documents
+    surfaces:
+    - skills/l9-update-agent-docs/SKILL.md#Validate & Repair
+  - section: '`/ff` in-place catch-up (2026-08-22)'
+    line: 805
+    sha256: 1586a2f93c918796
+    disposition: preserved_in_compiled_output
+    rules:
+    - catch-up
+  - section: Machine-local keep across `/ff` and sessionStart (2026-08-26)
+    line: 814
+    sha256: 0efefbf63038bc53
+    disposition: available_through_authoritative_surface
+    rules:
+    - catch-up
+    surfaces:
+    - rules/55-ff-only-ssot-sync.mdc#Machine-local keep-list
+  - section: Cursor local commits (2026-08-22)
+    line: 824
+    sha256: 0dcded6ab7ead851
+    disposition: superseded
+    rules:
+    - commit-your-own-paths
+    surfaces:
+    - rules/99-no-auto-commit.mdc
+    note: Ask-first publication was replaced by the standing finish path
+  - section: Commit before you stop (2026-08-27)
+    line: 831
+    sha256: 04df3d87d90126cf
+    disposition: preserved_in_compiled_output
+    rules:
+    - commit-your-own-paths
+  - section: Plans-store audit slash (2026-08-23)
+    line: 841
+    sha256: 47c79cfc9af4a87b
+    disposition: superseded
+    rules:
+    - plan-audits
+  - section: '`/l9-pipeline-audit` (2026-08-28)'
+    line: 852
+    sha256: 535cedff9296fb58
+    disposition: available_through_authoritative_surface
+    rules:
+    - plan-audits
+    surfaces:
+    - skills/l9-pipeline-audit/SKILL.md
+  - section: SessionStart pipeline audit (2026-08-28)
+    line: 864
+    sha256: b10c5b1ada6a4f87
+    disposition: superseded
+    rules:
+    - plan-audits
+  - section: '`/ff` shelves leftover WIP and plans (2026-08-28)'
+    line: 888
+    sha256: 6192a746dfce8588
+    disposition: superseded
+    rules:
+    - catch-up
+    surfaces:
+    - skills/l9-repo-sync/SKILL.md#Do not run `ff_shelf.py`
+    note: The skill no longer shelves; AGENTS.md was never corrected
+  - section: '`/ff` closes the shelf publish loop (2026-08-29)'
+    line: 904
+    sha256: 2adc0fce9fd2ef2e
+    disposition: superseded
+    rules:
+    - catch-up
+    surfaces:
+    - skills/l9-repo-sync/SKILL.md#Do not run `ff_shelf.py`
+    note: Same
+  - section: '`/l9-pr-remediation` publish is not `make pr` (2026-08-28)'
+    line: 921
+    sha256: 813b9715d4b84001
+    disposition: superseded
+    rules:
+    - remediation
+    - fix-on-the-owning-pr
+    surfaces:
+    - skills/l9-pr-remediation/SKILL.md#publish_cycle.py
+  - section: Generated snapshot scope (2026-08-28)
+    line: 941
+    sha256: 31a9773c076de940
+    disposition: superseded
+    rules:
+    - generated-files
+    - ci-ownership
+    note: The janitor workflow it names was deleted. "Append a named fragment" applied to the pull-request
+      train that wrote the section and is not carried forward
+  - section: Ceremony stack-tip and generated heal (2026-08-28)
+    line: 961
+    sha256: aecf86bb1b108173
+    disposition: superseded
+    rules:
+    - branch-from-main
+    - generated-files
+    - pr-overlap
+  - section: '`/ff` switches to `main` (2026-08-28)'
+    line: 983
+    sha256: e3189a728eee450e
+    disposition: available_through_authoritative_surface
+    rules:
+    - catch-up
+    surfaces:
+    - rules/55-ff-only-ssot-sync.mdc#switches to `main`
+  - section: '`/ff` owns WIP / plans / campaign kernels (2026-08-28)'
+    line: 992
+    sha256: ba40dc965142a337
+    disposition: superseded
+    rules:
+    - catch-up
+    surfaces:
+    - skills/l9-repo-sync/SKILL.md#Do not run `ff_shelf.py`
+  - section: Cursor SessionStart does not score Claude cloud (2026-08-29)
+    line: 1007
+    sha256: 53a515b5c54f7bc8
+    disposition: available_through_authoritative_surface
+    rules:
+    - surface-bootstrap
+    surfaces:
+    - environment/agents/SURFACE_BOOTSTRAP_CONTRACT.md
+  - section: Tree kernels are Claude Code ceremony, not Cursor (2026-08-29)
+    line: 1019
+    sha256: 2766aef27334c96b
+    disposition: historical_only
+    note: The kernel latch file no longer exists
+  - section: Capability broker retired (2026-08-29)
+    line: 1028
+    sha256: 04d026d7e8531233
+    disposition: historical_only
+    note: 'Removed; #2305 deletes the remaining files'
+  - section: '`make precommit-repo` on Apple GNU Make 3.81 (2026-08-29)'
+    line: 1038
+    sha256: 083e24701421a0d1
+    disposition: enforced_by_runtime_capability
+    surfaces:
+    - ops/make/publish.mk#export PR_STACK := $(PR_STACK)
+  - section: Finished work → scoped commit → `make pr` (2026-08-29)
+    line: 1043
+    sha256: a8992f555281f220
+    disposition: redundant
+    rules:
+    - one-publish-path
+  - section: One finish path (2026-08-29)
+    line: 1053
+    sha256: a43e3708b1f4be53
+    disposition: preserved_in_compiled_output
+    rules:
+    - one-publish-path
+  - section: '`/ff` pairs this clone + SSOT (2026-08-29)'
+    line: 1073
+    sha256: 9bf44dbf36747dcc
+    disposition: available_through_authoritative_surface
+    rules:
+    - catch-up
+    surfaces:
+    - rules/55-ff-only-ssot-sync.mdc#--clone
+  - section: '`/ff` shelf mutate is `ff_shelf.py` (2026-09-05)'
+    line: 1086
+    sha256: 766d83a2aa31af5e
+    disposition: superseded
+    rules:
+    - catch-up
+    surfaces:
+    - skills/l9-repo-sync/SKILL.md#Do not run `ff_shelf.py`
+  - section: '`/ff` shelf also owns the task-queue file and dirty-tracked corpus (2026-09-05)'
+    line: 1106
+    sha256: 6c43d00add213b19
+    disposition: superseded
+    rules:
+    - catch-up
+    - task-queue
+    surfaces:
+    - skills/l9-repo-sync/SKILL.md#Do not run `ff_shelf.py`
+  - section: '`/issues` remediator (2026-08-29)'
+    line: 1119
+    sha256: 271048064297dc1a
+    disposition: available_through_authoritative_surface
+    rules:
+    - issues
+    surfaces:
+    - skills/l9-issue-remediation/SKILL.md#Converge
+  - section: Issue close-now (2026-08-30)
+    line: 1135
+    sha256: 6c5e6d1fc3da5231
+    disposition: available_through_authoritative_surface
+    rules:
+    - issues
+    surfaces:
+    - skills/l9-issue-remediation/SKILL.md#Close-now law
+  - section: Issue remediation handoff and close evidence (2026-12-12)
+    line: 1147
+    sha256: 468ec5604a00f76f
+    disposition: available_through_authoritative_surface
+    rules:
+    - issues
+    surfaces:
+    - skills/l9-issue-remediation/SKILL.md#Close-now law
+  - section: Issue remediation classifies after verification and closes named repairs (2026-12-12)
+    line: 1169
+    sha256: a8a1b0f29c004776
+    disposition: available_through_authoritative_surface
+    rules:
+    - issues
+    surfaces:
+    - skills/l9-issue-remediation/SKILL.md#already-fixed
+  - section: Issue remediation runs the shared-defect Converge runner (2026-12-13)
+    line: 1190
+    sha256: def0fa405ce73304
+    disposition: available_through_authoritative_surface
+    rules:
+    - issues
+    surfaces:
+    - skills/l9-issue-remediation/SKILL.md
+  - section: Issue remediation derives holds and binds verification (2026-12-13)
+    line: 1212
+    sha256: 19535604cd3a2094
+    disposition: available_through_authoritative_surface
+    rules:
+    - issues
+    surfaces:
+    - skills/l9-issue-remediation/SKILL.md
+  - section: '`l9-plan-audit` absorbed into `l9-pipeline-audit` (2026-08-29)'
+    line: 1243
+    sha256: c23ee2b573c7681b
+    disposition: available_through_authoritative_surface
+    rules:
+    - plan-audits
+    surfaces:
+    - skills/l9-pipeline-audit/SKILL.md
+  - section: Local PR security velocity (2026-08-29)
+    line: 1256
+    sha256: 0223d7b5f6654020
+    disposition: enforced_by_runtime_capability
+    surfaces:
+    - ops/scripts/run_pr_security.sh#PR_SECURITY_PROFILE
+  - section: '`l9-plan-simple` Build publishes a stacked PR (2026-08-29)'
+    line: 1267
+    sha256: 938d17aa2ce80c49
+    disposition: available_through_authoritative_surface
+    rules:
+    - ordinary-plans
+    surfaces:
+    - skills/l9-plan-simple/SKILL.md#never branch from `origin/main`
+  - section: SessionEnd dirt-close is the loop (2026-08-29)
+    line: 1278
+    sha256: 7e846bc44bd822f3
+    disposition: superseded
+    rules:
+    - dirty-file-report
+    surfaces:
+    - rules/49-shared-worktree-isolation.mdc#sessionEnd must not run
+  - section: Hydrate close visibility (2026-08-30)
+    line: 1311
+    sha256: 39c96dbb82291de7
+    disposition: superseded
+    rules:
+    - memory-pipeline
+    surfaces:
+    - docs/MEMORY_PIPELINE_MAP.md#CLOSE_GAP
+  - section: One PR template, autonomous compile (2026-08-30)
+    line: 1330
+    sha256: 8496ef93f1bd0ab6
+    disposition: enforced_by_runtime_capability
+    rules:
+    - pr-report
+    - root-files
+    surfaces:
+    - ops/scripts/compose_pr_body.py#L9_PROTECTED_ROOT_PR
+  - section: '`/l9-pr-remediation` owns PRs until merged (2026-08-30)'
+    line: 1348
+    sha256: 2ff95acbe0202b30
+    disposition: available_through_authoritative_surface
+    rules:
+    - remediation
+    surfaces:
+    - skills/l9-pr-remediation/SKILL.md#Converge
+  - section: The PR board is computed, not judged (2026-08-30)
+    line: 1365
+    sha256: 890ea559d3257262
+    disposition: available_through_authoritative_surface
+    rules:
+    - remediation
+    surfaces:
+    - skills/l9-pr-remediation/SKILL.md#Board verdict per PR
+  - section: Surface-hook divergence (2026-09-04)
+    line: 1405
+    sha256: 45bc03c258e64159
+    disposition: enforced_by_runtime_capability
+    rules:
+    - surface-bootstrap
+    surfaces:
+    - environment/agents/SURFACE_BOOTSTRAP_CONTRACT.md#L9_SURFACE_GUARD=0
+  - section: Virtual Skill Plane v2 — Cursor virtual gateway (2026-09-06)
+    line: 1414
+    sha256: 6a595fdc048f813b
+    disposition: available_through_authoritative_surface
+    rules:
+    - skill-routing
+    surfaces:
+    - rules/23-l9-skill-routing.mdc#l9-skill-gateway
+  - section: '`/pr` runs digest then remediator Diagnose (2026-09-05)'
+    line: 1449
+    sha256: 911f059bcf17c573
+    disposition: available_through_authoritative_surface
+    rules:
+    - remediation
+    surfaces:
+    - skills/l9-pr-digest/SKILL.md
+    note: The digest-before-converge gate was replaced by the audit bind
+  - section: Manual digest streams findings (2026-09-05)
+    line: 1466
+    sha256: 843ae492643c62be
+    disposition: available_through_authoritative_surface
+    surfaces:
+    - skills/l9-pr-digest/SKILL.md#--quiet
+  - section: Plans-store refine (2026-09-05)
+    line: 1477
+    sha256: d25679e47b5a31f9
+    disposition: available_through_authoritative_surface
+    rules:
+    - plan-audits
+    surfaces:
+    - skills/l9-audit-plans/SKILL.md#Status vocabulary
+  - section: Memory control plane (2026-09-06) — supersedes §7 Graphiti
+    line: 1492
+    sha256: daf4b411c2d0697e
+    disposition: available_through_authoritative_surface
+    rules:
+    - use-memory
+    - memory-pipeline
+    surfaces:
+    - CANONICAL_LAW.md#8.2 Memory control plane
+  - section: Interactive memory write contract (2026-09-07) — strengthens "Memory control plane (2026-09-06)"
+    line: 1519
+    sha256: d2ee93700960906d
+    disposition: superseded
+    rules:
+    - write-memory
+    - memory-is-not-permission
+    surfaces:
+    - CANONICAL_LAW.md#8.6 Two lanes
+  - section: SessionStart owns the secrets plane (2026-09-07)
+    line: 1549
+    sha256: d51d287ef9ef1658
+    disposition: superseded
+    rules:
+    - bind-secrets
+    - secret-store
+    surfaces:
+    - ops/secrets/README.md#machine identity
+  - section: Tree kernels fire on Cursor before pytest (2026-09-10)
+    line: 1572
+    sha256: 4428217c715b2fd3
+    disposition: historical_only
+    note: The kernel latch file no longer exists
+  - section: '`/l9-pr-remediation` starts merge trains on `merge_now` (2026-09-10)'
+    line: 1587
+    sha256: 05b09fa1f14a0909
+    disposition: available_through_authoritative_surface
+    rules:
+    - remediation
+    surfaces:
+    - skills/l9-pr-remediation/SKILL.md
+  - section: SessionStart owns the secrets plane (2026-09-07)
+    line: 1607
+    sha256: d425bfbcdd64a36f
+    disposition: redundant
+    rules:
+    - bind-secrets
+    note: Second copy of the section above it
+  - section: Maximum velocity + research fan-out (2026-09-10)
+    line: 1630
+    sha256: dde26ce8f28d8239
+    disposition: preserved_in_compiled_output
+    rules:
+    - parallel-research
+  - section: The tree-kernel latch covers a bare local shell (2026-09-11)
+    line: 1646
+    sha256: b9c5dd5fde8720b5
+    disposition: historical_only
+    note: The kernel latch file no longer exists
+  - section: First publication is gated by effect (2026-09-12) — supersedes §4 item 3 "off doctrine but
+      not blocked"
+    line: 1674
+    sha256: c5d998d1f0234ecb
+    disposition: preserved_in_compiled_output
+    rules:
+    - no-raw-first-publication
+  - section: SessionStart auto-wires links; `/wire` is exhausted-repair fallback (2026-09-13)
+    line: 1691
+    sha256: 528ed09e3f1a19bb
+    disposition: preserved_in_compiled_output
+    rules:
+    - wiring-repair
+  - section: SessionEnd preserve is this conversation only (2026-09-13)
+    line: 1712
+    sha256: 744df140b592d66c
+    disposition: available_through_authoritative_surface
+    rules:
+    - dirty-file-report
+    surfaces:
+    - rules/49-shared-worktree-isolation.mdc#SessionEnd preserve is this conversation only
+  - section: SessionStart emits no plan surface (2026-09-14) — supersedes §16 and the 2026-08-28 "SessionStart
+      pipeline audit" section
+    line: 1740
+    sha256: faafe8ccd196d255
+    disposition: available_through_authoritative_surface
+    rules:
+    - plan-audits
+    surfaces:
+    - skills/l9-pipeline-audit/SKILL.md#SessionStart does not run this pack
+  - section: Kernel receipts are evidence, not stamps (2026-09-15)
+    line: 1758
+    sha256: e10d96ff81969aec
+    disposition: historical_only
+    note: The kernel latch file no longer exists
+  - section: l9.kernel_apply.v2 schema (2026-09-19)
+    line: 1791
+    sha256: 7549d340a4db7268
+    disposition: historical_only
+    note: The kernel latch file no longer exists
+  - section: Raw `git worktree add` is denied; two sanctioned entrances (2026-09-15)
+    line: 1827
+    sha256: 2a95256e6f490535
+    disposition: preserved_in_compiled_output
+    rules:
+    - one-writer-per-worktree
+  - section: A close-gap is lifecycle; an unbound runtime is environment; only memory not answering is
+      DEGRADED (2026-09-15)
+    line: 1845
+    sha256: 02faa5a3dfa5a96d
+    disposition: available_through_authoritative_surface
+    rules:
+    - memory-pipeline
+    surfaces:
+    - docs/MEMORY_PIPELINE_MAP.md#CLOSE_GAP
+  - section: Two lanes, one `MemoryService` (2026-09-15) — supersedes "That is the only model write" in
+      the Interactive memory write contract (2026-09-07)
+    line: 1878
+    sha256: 820749fb357cd0e4
+    disposition: preserved_in_compiled_output
+    rules:
+    - write-memory
+    - memory-pipeline
+    surfaces:
+    - CANONICAL_LAW.md#8.6 Two lanes
+  - section: SessionStart writes the Cursor receipt, prints full hydrate, lists 5 unbuilt plans (2026-09-19)
+    line: 1908
+    sha256: 127539aeda33304f
+    disposition: superseded
+    rules:
+    - surface-bootstrap
+    - use-memory
+    surfaces:
+    - ops/hooks/session_start_bootstrap.sh
+    note: The five-plan list was withdrawn
+  - section: Cursor bootstrap receipt schema is v2 (2026-09-19)
+    line: 1934
+    sha256: d5163e4d0949cc31
+    disposition: enforced_by_runtime_capability
+    surfaces:
+    - ops/scripts/claude_bootstrap_receipt.py#cursor-bootstrap.v2
+  - section: PR stacking is opt-in (2026-09-19) — supersedes §2.1.1 "Default is PR_STACK=auto" and §4.1
+      "`PR_STACK=auto` is the default at start and at `make pr`"
+    line: 1950
+    sha256: 7d7ca8d1a8d14971
+    disposition: preserved_in_compiled_output
+    rules:
+    - branch-from-main
+  - section: SessionStart reads sessionEnd + last-24h agent writes (2026-09-19)
+    line: 1978
+    sha256: 152f679bf3ec93e8
+    disposition: available_through_authoritative_surface
+    rules:
+    - memory-pipeline
+    surfaces:
+    - ops/memory/session_contracts.py#def session_task_objective
+  - section: '`/l9-pr-remediation` binds audit, then concurrent non-overlapping remediations (2026-09-19)'
+    line: 2004
+    sha256: 8caa5e47d8db761a
+    disposition: superseded
+    rules:
+    - required-audit-holds
+    - remediation
+    surfaces:
+    - skills/l9-pr-remediation/SKILL.md#hold_merge
+    note: '"Absent or stale is not a hold" was overruled where an audit is required'
+  - section: '`make pr` is the sole Make publication and diagnosis surface (2026-09-21)'
+    line: 2029
+    sha256: c9d2fe860256eb80
+    disposition: preserved_in_compiled_output
+    rules:
+    - gate-only-diagnosis
+  - section: Claude binds Infisical with a machine identity; Cursor keeps its AWS seed (2026-09-24) —
+      amends "SessionStart owns the secrets plane (2026-09-07)"
+    line: 2040
+    sha256: 2c041005cb64f009
+    disposition: available_through_authoritative_surface
+    rules:
+    - secret-store
+    - bind-secrets
+    surfaces:
+    - ops/secrets/README.md#machine identity
+  - section: CI-parity scanners on hosted Claude; paid tiers through `capability_exec` (2026-09-24) —
+      amends INFISICAL_MACHINE_IDENTITY_V1
+    line: 2073
+    sha256: 82c7f6c68f59d3bf
+    disposition: superseded
+    surfaces:
+    - docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md
+    note: ADR-0057 retired it from the publish path; AGENTS.md was never corrected
+  - section: Local WIP subsystem retired (2026-09-29) — supersedes §15 "WIP corpus on main" and every
+      `WIP/` clause in L9_PIPELINE_AUDIT_V1, L9_SESSION_PIPELINE_AUDIT_V1, FF_SHELF_WIP_PLANS_V1, FF_CORPUS_KERNELS_V1,
+      FF_SHELF_SCRIPT_V1, FF_SHELF_CORPUS_REMAINDER_V1 and the 2026-09-19 kernel-latch note
+    line: 2116
+    sha256: 0a6bb34c4d7937ab
+    disposition: preserved_in_compiled_output
+    rules:
+    - task-queue
+  - section: SessionStart does not list plans (2026-09-30)
+    line: 2150
+    sha256: e7ccae7ac6298a49
+    disposition: available_through_authoritative_surface
+    rules:
+    - surface-bootstrap
+    surfaces:
+    - skills/l9-pipeline-audit/SKILL.md#SessionStart does not run this pack
+  - section: SessionStart reports SSOT divergence and does not pull (2026-09-30)
+    line: 2164
+    sha256: fe0c1d784dc44000
+    disposition: preserved_in_compiled_output
+    rules:
+    - catch-up
+  - section: SessionStart does not name /ff (2026-09-30)
+    line: 2179
+    sha256: 94bfe9015f84601a
+    disposition: preserved_in_compiled_output
+    rules:
+    - catch-up
+  - section: One local sync owner; the gate judges the tree the command runs in (2026-10-04)
+    line: 2190
+    sha256: 45a890d3993244ec
+    disposition: preserved_in_compiled_output
+    rules:
+    - locked-interpreter
+    surfaces:
+    - ops/autonomy/local_execution_gate.py#effective_root
+  - section: Scope-invariant PR remediation (2026-10-04) — refines `L9_PR_REMEDIATE_SPEED_V1` and §4.0
+      item 3
+    line: 2229
+    sha256: 85adb9d713098de0
+    disposition: superseded
+    rules:
+    - fix-on-the-owning-pr
+    surfaces:
+    - CANONICAL_LAW.md#6.2.24 In-place
+  - section: L4 / publication assurance correction (2026-10-06)
+    line: 2248
+    sha256: bf9a007602472588
+    disposition: preserved_in_compiled_output
+    rules:
+    - one-publish-path
+    - gate-only-diagnosis
+  - section: Program Execution eviction reachability (2026-10-07)
+    line: 2273
+    sha256: ae61107c754bef45
+    disposition: superseded
+    rules:
+    - run-campaigns
+  - section: Merge authority is a human grant (2026-10-12) — supersedes §3.2 "Invoking `/l9-pr-remediation`
+      (Converge) is merge authorization" and every `authorize_merge.py --all-open` instruction
+    line: 2294
+    sha256: 05ead21e41838a4c
+    disposition: available_through_authoritative_surface
+    rules:
+    - merge-on-request
+    surfaces:
+    - CANONICAL_LAW.md#6.2.12 Merge authority is a human grant
+    note: Suspended by the switch; the law keeps the text for when it is re-enabled
+  - section: Human merge authorization on GitHub or in the operator's prompt, agent execution (2026-10-15)
+      — supersedes the terminal-grant sentences in HUMAN_GATED_MERGE_V1
+    line: 2321
+    sha256: d972ea181674f255
+    disposition: available_through_authoritative_surface
+    rules:
+    - merge-on-request
+    surfaces:
+    - CANONICAL_LAW.md#6.2.13 Human authorization on GitHub
+    note: Same
+  - section: An authorized owner's chat instruction is merge authorization (2026-10-16) — supersedes the
+      L9-ORG-007, cohort-repository and quoted-example sentences of GITHUB_MERGE_AUTHORIZATION_V1 (CANONICAL_LAW
+      §6.2.14)
+    line: 2409
+    sha256: c066bd5a841c4183
+    disposition: available_through_authoritative_surface
+    rules:
+    - merge-on-request
+    surfaces:
+    - CANONICAL_LAW.md#6.2.14 An authorized owner's chat instruction
+    note: Same
+  - section: A typed `/l9-pr-remediation` authorizes its fleet (2026-10-16) — supersedes the "user-typed
+      invocation is not authorization" sentences of HUMAN_GATED_MERGE_V1 and GITHUB_MERGE_AUTHORIZATION_V1,
+      §3.2's "--all-open" bullet, and the "§3.2 merge authority is unchanged" line of L9_PR_REMEDIATE_SPEED_V1
+      (CANONICAL_LAW §6.2.15)
+    line: 2434
+    sha256: cc85e05cee47eb14
+    disposition: available_through_authoritative_surface
+    rules:
+    - merge-on-request
+    surfaces:
+    - CANONICAL_LAW.md#6.2.15 The operator's direct
+    note: Same
+  - section: Merge-authority kill switch (2026-10-20) — suspends the merge-authorization sections above
+      while disabled (CANONICAL_LAW §6.2.16)
+    line: 2460
+    sha256: a0764e259e043505
+    disposition: preserved_in_compiled_output
+    rules:
+    - merge-on-request
+  - section: Infisical is the secret store; AWS stays Cursor's bootstrap (2026-11-02) — supersedes §8's
+      "AWS name-inventory SSOT" and "Infisical (long-term values)" paragraphs and its GitHub-authority
+      ref
+    line: 2474
+    sha256: 1f96ea17abdf3b86
+    disposition: preserved_in_compiled_output
+    rules:
+    - secret-store
+    - bind-secrets
+  - section: '`/l9-audit-plans` is leftover-todo refine only (2026-11-03) — supersedes the shelf-organizer
+      phrasing in `L9_AUDIT_PLANS_V1`, `L9_PIPELINE_AUDIT_V1`, `L9_PLAN_AUDIT_ABSORBED_V1` and `SESSIONSTART_NO_PLAN_LIST_V1`'
+    line: 2492
+    sha256: 69e012129f14b898
+    disposition: preserved_in_compiled_output
+    rules:
+    - plan-audits
+  - section: Root Makefile is the make-v1 facade; the capability graph lives in Repo.mk (2026-11-05) —
+      supersedes "the root Makefile owns composition, the registry and introspection" wherever stated
+      above
+    line: 2509
+    sha256: 8cf75c2a3c69ef4f
+    disposition: superseded
+    rules:
+    - makefile-generated
+  - section: '`make pr` runs Analyze (central Core)''s Biome and SDK Semgrep gate (2026-11-06) — amends
+      CI_PARITY_HOSTED_CLAUDE_V1'
+    line: 2531
+    sha256: 8a333ded85bcf4e2
+    disposition: superseded
+    surfaces:
+    - docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md
+    note: ADR-0057 retired it from the publish path; AGENTS.md was never corrected
+  - section: Program Execution manual stage (2026-11-12) — supersedes "Program Execution eviction reachability
+      (2026-10-07)" and item 6 of the 2026-10-06 L4 / publication assurance correction
+    line: 2557
+    sha256: aa9a8a699b38a52f
+    disposition: superseded
+    rules:
+    - run-campaigns
+    surfaces:
+    - CANONICAL_LAW.md#explicit operator invocation retired
+  - section: Program Execution finishes with the SSOT make pr (2026-11-13) — supersedes "A campaign ends
+      at verified local commits" in the 2026-11-12 manual-stage section and the §3.3 campaign `PR_BASE`
+      rule for Program Execution
+    line: 2583
+    sha256: 276f1570b07a8a8c
+    disposition: preserved_in_compiled_output
+    rules:
+    - run-campaigns
+  - section: Program Execution registered stage (2026-11-13) — supersedes "There is still no `make campaign`"
+      in the 2026-11-12 manual-stage section
+    line: 2601
+    sha256: 69ef2d19a8276c3a
+    disposition: superseded
+    rules:
+    - run-campaigns
+    surfaces:
+    - ops/make/campaign.mk#make campaign <plan.md>
+  - section: l9-plan plans campaigns; Program Execution eviction withdrawn (2026-11-13) — supersedes the
+      "stay archived" clause of the 2026-11-12 manual-stage section, "Program Execution's tests are not
+      yet part of the generic `make pr` gate", the 2026-10-07 eviction-reachability section, and the `make
+      campaign INTENT=` → `l9-pe-campaign-activate` row
+    line: 2617
+    sha256: 3eff806a9b9b2be8
+    disposition: preserved_in_compiled_output
+    rules:
+    - campaign-plans
+  - section: '`semgrep-l9` stages Core''s constellation-scoped policy (2026-11-13) — amends CI_PARITY_HOSTED_CLAUDE_V1
+      and its 2026-11-06 amendment'
+    line: 2640
+    sha256: aa2e48008ffe8aea
+    disposition: superseded
+    surfaces:
+    - docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md
+    note: Same as the 2026-11-06 section
+  - section: Memory hook relay on cloud sessions (2026-11-16) — CANONICAL_LAW §8.11
+    line: 2665
+    sha256: 591f5eacaee098f5
+    disposition: superseded
+    rules:
+    - memory-pipeline
+    surfaces:
+    - CANONICAL_LAW.md#8.12 Hosted hook carrier
+  - section: Memory 3.0.0 hosted release (2026-11-16)
+    line: 2676
+    sha256: 9b08a0b76c3c77c6
+    disposition: superseded
+    rules:
+    - memory-release
+  - section: A vault name is the grant (2026-11-19)
+    line: 2686
+    sha256: 9dcbd3adea1e846f
+    disposition: superseded
+    rules:
+    - secret-store
+    surfaces:
+    - ops/secrets/capability_bind.py#def allowed_names
+    note: '"A vault name is the grant" was overruled: a name is a declaration'
+  - section: Core's toolchain lock owns CI tool versions (2026-11-20) — supersedes the bandit, pip-audit,
+      pre-commit and uv rows of the § toolchain table
+    line: 2706
+    sha256: 24326ce61bd4a008
+    disposition: preserved_in_compiled_output
+    rules:
+    - tool-versions
+  - section: Two dead CI workflows retired (2026-11-20) — supersedes "lint-autofix is the only generated
+      janitor" and the `lint-autofix.yml` post-merge-janitor sentence
+    line: 2720
+    sha256: 85abb63dee1148cb
+    disposition: historical_only
+    rules:
+    - ci-ownership
+    note: Record of two deleted workflows
+  - section: Semgrep 1.186.0 (2026-11-21) — supersedes "Semgrep 1.171.0" in § `make pr` runs Analyze (central
+      Core)'s Biome and SDK Semgrep gate
+    line: 2743
+    sha256: ee6cddaa08367614
+    disposition: superseded
+    rules:
+    - tool-versions
+  - section: 'Root Makefile is the make-v2 facade; PR tests are the bounded `test-fast` (2026-11-23, issue
+      #1162) — supersedes the facade, phases and `make test` lines of "Root Makefile is the make-v1 facade"'
+    line: 2754
+    sha256: 71b87c6174bb6e9a
+    disposition: preserved_in_compiled_output
+    rules:
+    - makefile-generated
+    - bounded-test-list
+  - section: '`l9-lint-test-node.yml` retired (2026-11-30) — supersedes the `l9-lint-test-node.yml` "is
+      **kept** for now" bullet in § Two dead CI workflows retired (2026-11-20)'
+    line: 2783
+    sha256: 26fde9a8d9acc211
+    disposition: historical_only
+    rules:
+    - ci-ownership
+    note: Record of a deleted workflow
+  - section: Claude Code memory transport (2026-12-01) — supersedes "Cloud Web/Mobile memory uses HTTPS
+      Graphiti (`GRAPHITI_MCP_URL=…/graphiti/mcp`); see ADR-0006 + ADR-0051" in § Claude Code gold-standard
+      pack
+    line: 2803
+    sha256: ed7b33c5dbc2baac
+    disposition: available_through_authoritative_surface
+    rules:
+    - memory-pipeline
+    surfaces:
+    - environment/agents/adapters/claude-code/account/README.md
+  - section: One owner per pull-request test and scan (2026-12-02, CI-DEDUP-CG) — supersedes the "`l9-lint-test.yml`
+      "Test Suite" runs `make test-fast` on `pull_request`, `merge_group` and `push`" bullet in § Root
+      Makefile is the make-v2 facade; PR tests are the bounded `test-fast`
+    line: 2824
+    sha256: 5541d3e1dcfbf388
+    disposition: available_through_authoritative_surface
+    rules:
+    - ci-ownership
+    surfaces:
+    - docs/campaigns/ci/CI-DEDUP-CG.md
+  - section: Auditor tests reach a lane PR placeholder-first (2026-12-03, pec-hardening-2026-12 Q14)
+    line: 2846
+    sha256: b2f4a09e304d6a86
+    disposition: superseded
+    rules:
+    - auditor-tests
+    surfaces:
+    - ops/autonomy/first_publication_gate.py#def _verified_auditor_tests
+    note: Placeholder-first ended when the gate began verifying registered auditors
+  - section: Structural correction amendment (2026-12-06) — CG-ARC-01 MD-08; corrects citations and facts,
+      changes no doctrine
+    line: 2875
+    sha256: f2101312ca1d8f78
+    disposition: historical_only
+    rules:
+    - read-the-owner
+    note: Corrections to line numbers and names in other sections
+  - section: Org-law conflict rulings (2026-12-06) — CG-ARC-01 ARC-C; CF-01, CF-02, CF-03, CF-05
+    line: 2936
+    sha256: a57c85d108a27f27
+    disposition: preserved_in_compiled_output
+    rules:
+    - required-audit-holds
+    - pr-overlap
+    - secret-store
+    - read-the-owner
+  - section: 'GitHub merge-authorization record: issue comments only, app-posted records refused (2026-12-07)
+      — CG-ARC-01 D-02 R2a (#1578); supersedes the GitHub-record wording of "Human merge authorization
+      on GitHub or in the operator''s prompt, agent execution (2026-10-15)" (lines 2232-2235)'
+    line: 3000
+    sha256: 205fbcdf28b3471d
+    disposition: available_through_authoritative_surface
+    rules:
+    - merge-on-request
+    surfaces:
+    - 'CANONICAL_LAW.md#GitHub merge-authorization record: issue comments only'
+  - section: Authorized independent verification contributions (2026-12-08) — conformance-auditor-2026-12-08
+      lane A2; supersedes "Auditor tests reach a lane PR placeholder-first (2026-12-03, pec-hardening-2026-12
+      Q14)" only for verified, authorized independent verification contributions
+    line: 3028
+    sha256: e9c0d9477acd4599
+    disposition: preserved_in_compiled_output
+    rules:
+    - auditor-tests
+  - section: 'Program Execution: any instructed agent may invoke it (2026-12-08) — CL16; supersedes the
+      invocation lines of "Program Execution manual stage (2026-11-12)" (lines 2466-2469) and "Program
+      Execution registered stage (2026-11-13)" (lines 2509-2518)'
+    line: 3078
+    sha256: 3c7c4957c430fc1f
+    disposition: preserved_in_compiled_output
+    rules:
+    - run-campaigns
+  - section: Hook lane does not distill (2026-12-09) — MEM23-ROOT; supersedes lines 1803-1804
+    line: 3118
+    sha256: 9c81bb36bd49b517
+    disposition: available_through_authoritative_surface
+    rules:
+    - memory-pipeline
+    surfaces:
+    - CANONICAL_LAW.md#8.19 Hook principals neither distill
+  - section: Bounded decision autonomy (2026-12-10) — UNIVERSAL-AUTONOMY item D; appended, supersedes
+      nothing
+    line: 3140
+    sha256: e7cffc1ce7bca973
+    disposition: preserved_in_compiled_output
+    rules:
+    - decide-what-evidence-decides
+  - section: Memory pin correction 3.4.7 (2026-12-10) — MEM-REBIND-347; supersedes the 3.4.5 pin fact
+      in `AGENTS_STRUCTURAL_CORRECTIONS_V1` A6
+    line: 3173
+    sha256: 9de0a647098617e2
+    disposition: superseded
+    rules:
+    - memory-release
+  - section: Memory pin correction 3.4.8 (2026-12-11) — MEM-REBIND-348; supersedes the 3.4.7 pin fact
+      above
+    line: 3185
+    sha256: 572cb365cb47200b
+    disposition: superseded
+    rules:
+    - memory-release
+  - section: Memory pin correction 3.4.10 (2026-12-17) — MEMPIN (#2182); supersedes the 3.4.8 pin fact
+      above
+    line: 3197
+    sha256: 0f4b86893ff9df68
+    disposition: superseded
+    rules:
+    - memory-release
+    surfaces:
+    - ops/config/memory-binding.json
+  - section: Memory ON (2026-12-11) — M-DIR-CG-26; supersedes the default-off and health-only operating
+      text for memory, the same reading as `CANONICAL_LAW.md` `MEMORY_ON_V1`
+    line: 3209
+    sha256: a8122a115e1d49b9
+    disposition: preserved_in_compiled_output
+    rules:
+    - use-memory
+    - write-memory
+  - section: Memory ON in code (2026-12-12), the same reading as `CANONICAL_LAW.md` `MEMORY_ON_DEFAULTS_V1`
+    line: 3232
+    sha256: bb3299eadbbf93e7
+    disposition: preserved_in_compiled_output
+    rules:
+    - use-memory
+    surfaces:
+    - CANONICAL_LAW.md#8.23 Memory ON in code
+  - section: Test Suite no longer duplicates Core on default-branch pull requests (2026-12-20)
+    line: 3240
+    sha256: 0944e7a3c0e0540e
+    disposition: available_through_authoritative_surface
+    rules:
+    - ci-ownership
+    surfaces:
+    - docs/campaigns/ci/CI-DEDUP-CG.md#MB-12 retired
+  - section: Archive retirement (2026-12-22)
+    line: 3252
+    sha256: 9c25085783d1236a
+    disposition: preserved_in_compiled_output
+    rules:
+    - archived-content
+  CLAUDE.md:
+  - section: Authority chain
+    line: 7
+    sha256: 0a882a1b1c47938a
+    disposition: preserved_in_compiled_output
+    rules:
+    - authority-order
+    - read-the-owner
+    - workspace-law
+    - autonomy-profile
+  - section: Immediate operating directives
+    line: 33
+    sha256: 62d7d951bae3b592
+    disposition: preserved_in_compiled_output
+    rules:
+    - use-memory
+    - one-activation-path
+    - session-receipts
+    - one-publish-path
+    - no-raw-first-publication
+    - makefile-generated
+    - bind-secrets
+    - degraded-mode
+    - failures-are-evidence
+    - destructive-git
+  - section: Readiness and document ownership
+    line: 59
+    sha256: 22b39462f6bb9b67
+    disposition: available_through_authoritative_surface
+    rules:
+    - root-files
+    - session-receipts
+    surfaces:
+    - ops/make/adapters.mk#claude-env
+  - section: Formatter ownership
+    line: 72
+    sha256: 595a187cd4dd46b1
+    disposition: preserved_in_compiled_output
+    rules:
+    - formatter-ownership
+  README.md:
+  - section: 🎯 Purpose
+    line: 16
+    sha256: b9fdbb0b8f6258af
+    disposition: preserved_in_compiled_output
+    note: Compiled purpose plus docs/agent-contract/README.md
+  - section: ⚡ Activation (TL;DR)
+    line: 27
+    sha256: cb30081f665a1044
+    disposition: superseded
+    rules:
+    - one-activation-path
+    - use-memory
+    note: Says SessionStart hydrates nothing; memory has been on since 2026-12-11
+  - section: 📁 Directory Structure
+    line: 53
+    sha256: 9c0dedb52e34c252
+    disposition: superseded
+    surfaces:
+    - filetree.md
+    note: Lists paths that moved or are being deleted; replaced by docs/agent-contract/ARCHITECTURE.md
+  - section: 🔗 Access Methods
+    line: 94
+    sha256: 3a689085ca3ed821
+    disposition: available_through_authoritative_surface
+    rules:
+    - wiring-law
+    surfaces:
+    - CANONICAL_LAW.md#Required symlinks
+  - section: 📋 Key Files
+    line: 103
+    sha256: ee226ad1145bc718
+    disposition: available_through_authoritative_surface
+    surfaces:
+    - filetree.md
+  - section: 🚀 Usage
+    line: 141
+    sha256: 19fb5354b1909037
+    disposition: preserved_in_compiled_output
+    note: docs/agent-contract/README.md
+  - section: 📊 Status
+    line: 156
+    sha256: aed0d322781b3daf
+    disposition: available_through_authoritative_surface
+    rules:
+    - workspace-law
+    surfaces:
+    - CANONICAL_LAW.md#5. GitHub SSOT
+  - section: Program Execution
+    line: 168
+    sha256: 2e7b54f712bbacac
+    disposition: available_through_authoritative_surface
+    rules:
+    - campaign-plans
+    surfaces:
+    - environment/program-execution/README.md
+  ARCHITECTURE.md:
+  - section: Authority
+    line: 9
+    sha256: 2b9b011b2c8143df
+    disposition: preserved_in_compiled_output
+    rules:
+    - read-the-owner
+  - section: Module index
+    line: 28
+    sha256: 33d3d27d0c3b662d
+    disposition: preserved_in_compiled_output
+    note: docs/agent-contract/ARCHITECTURE.md, without the retired trees
+  - section: Repository documentation obligation compiler
+    line: 58
+    sha256: 039b5343d67ae41d
+    disposition: available_through_authoritative_surface
+    rules:
+    - root-documents
+    surfaces:
+    - skills/l9-update-agent-docs/SKILL.md
+  - section: CI/CD architecture
+    line: 69
+    sha256: a940bea0cd04e905
+    disposition: superseded
+    rules:
+    - one-publish-path
+    - ci-ownership
+    - commit-hook
+    surfaces:
+    - docs/campaigns/ci/CI-DEDUP-CG.md
+    note: Workflow and hook counts were hand-kept
+  - section: Refresh
+    line: 116
+    sha256: 277c3d47ae293f10
+    disposition: superseded
+    rules:
+    - root-documents
+  - section: Make capability graph
+    line: 121
+    sha256: 007836d4f08bf2e3
+    disposition: superseded
+    rules:
+    - makefile-generated
+    note: Says the root Makefile owns composition; Core generates it now
+  llm.txt:
+  - section: Authority
+    line: 5
+    sha256: cbaf5609b9f9c1ed
+    disposition: preserved_in_compiled_output
+    rules:
+    - workspace-law
+    - read-the-owner
+  - section: Canonical capability surfaces
+    line: 13
+    sha256: 30f942d297951e28
+    disposition: preserved_in_compiled_output
+    note: docs/agent-contract/ARCHITECTURE.md
+  - section: Retrieval rules for AI consumers
+    line: 22
+    sha256: 73352f25c9eae2af
+    disposition: preserved_in_compiled_output
+    rules:
+    - archived-content
+    - read-the-owner
+  - section: ChatGPT-specific note
+    line: 33
+    sha256: b349d1d9742b1902
+    disposition: available_through_authoritative_surface
+    surfaces:
+    - environment/program-execution/adapters/chatgpt
