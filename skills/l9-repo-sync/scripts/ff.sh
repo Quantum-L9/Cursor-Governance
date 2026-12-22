@@ -229,6 +229,7 @@ OVERWRITE_UNTRACKED=""
 PARKED_UNTRACKED=0
 PLAN_ASIDE=""
 CORPUS_KEPT=""
+HISTORY_HELD=""
 CLONE_KEY="$(printf '%s' "$CLONE" | shasum -a 256 | awk '{print substr($1,1,12)}')"
 HOLD_ROOT="${HOME}/.cursor/l9-ff-hold/${CLONE_KEY}/${STAMP}"
 
@@ -317,6 +318,49 @@ _restore_plans_in_place() {
     cp -a "$src" "$CLONE/$rel"
     echo "ff: plan path restored in place: $rel"
   done <<<"$PLAN_ASIDE"
+}
+
+# Copy aside each preserved-history path that HEAD tracks and origin no longer
+# does. Copy only: the worktree is not touched here, so a later failure cannot
+# lose local edits (those are parked by _park_dirty_tracked as usual).
+_hold_untracked_history() {
+  local paths=() rel head_has origin_has
+  declare -F ssot_untracked_history_paths >/dev/null 2>&1 || return 0
+  while IFS= read -r rel; do
+    [ -n "$rel" ] && paths+=("$rel")
+  done < <(ssot_untracked_history_paths)
+  [ "${#paths[@]}" -gt 0 ] || return 0
+  head_has="$(git -C "$CLONE" ls-tree -r --name-only HEAD -- "${paths[@]}")"
+  [ -n "$head_has" ] || return 0
+  origin_has="$(git -C "$CLONE" ls-tree -r --name-only "origin/${TARGET_BRANCH}" -- "${paths[@]}")"
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    [ -e "$CLONE/$rel" ] || [ -L "$CLONE/$rel" ] || continue
+    if printf '%s\n' "$origin_has" | grep -Fxq -- "$rel"; then
+      continue
+    fi
+    mkdir -p "$(dirname "$HOLD_ROOT/history/$rel")"
+    cp -a "$CLONE/$rel" "$HOLD_ROOT/history/$rel"
+    HOLD="$HOLD_ROOT"
+    HISTORY_HELD="${HISTORY_HELD}${rel}"$'\n'
+    echo "ff: preserved history held before catch-up: $rel"
+  done <<<"$head_has"
+}
+
+# Runs after the switch back, so a feature branch that still tracks a path keeps
+# its own copy. Only a path the catch-up removed is written back.
+_restore_untracked_history() {
+  local rel
+  [ -n "${HISTORY_HELD:-}" ] || return 0
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    if [ -e "$CLONE/$rel" ] || [ -L "$CLONE/$rel" ]; then
+      continue
+    fi
+    mkdir -p "$(dirname "$CLONE/$rel")"
+    cp -a "$HOLD_ROOT/history/$rel" "$CLONE/$rel"
+    echo "OK: preserved history restored in place (no longer tracked): $rel"
+  done <<<"$HISTORY_HELD"
 }
 
 # mode=always: park even at tip (required before switching off a feature branch).
@@ -558,6 +602,9 @@ print(f"OK: wrote restore receipt {path}")
 PY
 }
 
+# Before any switch or reset: both delete files the target does not track.
+_hold_untracked_history
+
 if [ "$BRANCH_BEFORE" != "$TARGET_BRANCH" ]; then
   echo "ff: step 0 — park then switch to ${TARGET_BRANCH} (do not reset ${BRANCH_BEFORE})"
   _park_dirty_tracked always
@@ -667,6 +714,7 @@ if [ -d "$HOLD_ROOT/machine-local" ] && [ -n "$KEEP_BEFORE" ]; then
 fi
 
 _switch_back_to_prior
+_restore_untracked_history
 _restore_parked_homes
 _write_ff_restore_receipt
 
