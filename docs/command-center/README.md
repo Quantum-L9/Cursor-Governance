@@ -12,7 +12,9 @@ gitignored `.l9/command-center/`, and serves a dashboard on `127.0.0.1` only.
 | `make cc-permissions [REPOS=o/r,…]` | Probes each GitHub endpoint family once with the collector's own credential. Run this first. |
 | `make cc-refresh WINDOW=today\|7d\|30d [REPOS=…] [JOB_BUDGET=n] [PR_READINESS=o/r]` | Collects, validates and atomically publishes one snapshot. |
 | `make cc-verify WINDOW=…` | Re-verifies the current snapshot's schema and digest, and reports freshness. |
-| `make cc-export WINDOW=… FORMAT=md\|json` | Writes the brief export: the same snapshot, with the same digest. |
+| `make cc-status [WINDOW=1h]` | Hosted service: identity, digest, freshness and coverage of the current snapshot. |
+| `make cc-read VIEW=ci [WINDOW=1h] [METRIC=…] [REPOSITORY=o/r]` | Hosted service: one view of the current snapshot. |
+| `make cc-export WINDOW=… FORMAT=md\|json` | Hosted service: writes the brief export, with the snapshot's digest. |
 | `make cc-serve [CC_PORT=8765]` | Serves the dashboard at `http://127.0.0.1:8765/`. GET only. |
 
 Refresh runs only when an operator or agent invokes it. No CI workflow, cron
@@ -165,17 +167,22 @@ configured, not authorized or not verifiable is shown as that, with the reason.
 | l9-deploy | deployment receipts | `L9_DEPLOY_RECEIPTS_ROOT` |
 | Foundation | release records, and the revision each projection bundle is bound to | `L9_AUTHORITY_ROOT` |
 
-## Agent access (MCP)
+## Agent access
 
-The existing governance MCP server (`environment/agents/adapters/manus/mcp_server.py`)
-serves the same verified snapshot through two read-only tools:
+Agents read the hosted service, https://command-center.quantumaipartners.com
+([Quantum-L9/l9-command-center](https://github.com/Quantum-L9/l9-command-center)),
+through one client, `ops/command_center_client.py`. The access token
+`L9_COMMAND_CENTER_TOKEN` is bound in-process from Infisical and never printed.
 
-- `command_center_status`: identity, digest, freshness, coverage and collection status.
-- `command_center_read`: one view, optionally narrowed to one metric or one
-  in-scope repository. Responses are bounded and name what they dropped.
+- **Any shell** (Cursor or Claude Code): `make cc-status`, `make cc-read VIEW=…`,
+  `make cc-export`. These need no MCP server.
+- **MCP:** the governance server (`environment/agents/adapters/manus/mcp_server.py`)
+  serves `command_center_status` and `command_center_read` with unchanged names and
+  arguments. The container receives the token as `L9_COMMAND_CENTER_TOKEN` from the
+  `cursor-governance-runtime` Infisical project.
 
-Neither tool collects. Both return the digest the dashboard and the brief export
-return for the same snapshot.
+Nothing here collects. Every surface returns the digest the page shows for the same
+snapshot, and an unreachable service is reported as unavailable, never as healthy.
 
 ## Brief export seam
 

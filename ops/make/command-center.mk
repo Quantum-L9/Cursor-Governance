@@ -2,6 +2,8 @@ L9_TARGETS += \
 	cc-refresh \
 	cc-verify \
 	cc-export \
+	cc-status \
+	cc-read \
 	cc-permissions \
 	cc-serve
 # ---------------------------------------------------------------------------
@@ -23,8 +25,15 @@ cc-refresh:
 		$(if $(PR_READINESS),--pr-readiness "$(PR_READINESS)",)
 cc-verify:
 	PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center verify --window "$(WINDOW)"
+# The hosted service (Quantum-L9/l9-command-center) answers these three.
 cc-export:
-	PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center export --window "$(WINDOW)" --format "$(FORMAT)"
+	PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center_client export --window "$(WINDOW)" --format "$(FORMAT)"
+cc-status:
+	@PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center_client status --window "$(if $(filter file,$(origin WINDOW)),1h,$(WINDOW))"
+cc-read:
+	@PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center_client read --view "$(VIEW)" \
+		--window "$(if $(filter file,$(origin WINDOW)),1h,$(WINDOW))" \
+		$(if $(METRIC),--metric "$(METRIC)",) $(if $(REPOSITORY),--repository "$(REPOSITORY)",)
 cc-permissions:
 	PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center permissions $(if $(REPOS),--repos "$(REPOS)",)
 cc-serve:

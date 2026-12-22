@@ -72,7 +72,7 @@ tools:
     status: registry
     read_only: true
     max_output_chars: 16000
-    owner: ops/command_center (ADR-0062)
+    owner: Quantum-L9/l9-command-center, through ops/command_center_client.py (ADR-0062)
     test: tests/test_tools_command_center.py
     purpose: Report the verified command center snapshot's identity, digest, freshness, coverage and collection status. Served only behind a bearer token, or on loopback under L9_COMMAND_CENTER_LOCAL_UNAUTHENTICATED=1.
 
@@ -81,7 +81,7 @@ tools:
     status: registry
     read_only: true
     max_output_chars: 16000
-    owner: ops/command_center (ADR-0062)
+    owner: Quantum-L9/l9-command-center, through ops/command_center_client.py (ADR-0062)
     test: tests/test_tools_command_center.py
     purpose: Read a bounded view, metric or repository selection of the verified command center snapshot. Served only behind a bearer token, or on loopback under L9_COMMAND_CENTER_LOCAL_UNAUTHENTICATED=1.
 

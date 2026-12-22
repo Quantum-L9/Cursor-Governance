@@ -115,6 +115,18 @@ rm -f -- "$token_file"
 printf '%s' "$L9_GOVERNANCE_TOKEN" > "$token_file"
 chmod 600 "$token_file"
 unset L9_GOVERNANCE_TOKEN
+# The hosted Command Center's access token, for the two command center tools, takes
+# the same path: a 0600 file on tmpfs, never the MCP's environment. Without it the
+# tools report the service unavailable; the MCP still serves everything else.
+if [ -n "${L9_COMMAND_CENTER_TOKEN:-}" ]; then
+  cc_token_file="$TOKEN_DIR/command-center.token"
+  rm -f -- "$cc_token_file"
+  printf '%s' "$L9_COMMAND_CENTER_TOKEN" > "$cc_token_file"
+  export L9_COMMAND_CENTER_TOKEN_FILE="$cc_token_file"
+else
+  log "L9_COMMAND_CENTER_TOKEN is not set; command center tools report unavailable"
+fi
+unset L9_COMMAND_CENTER_TOKEN
 
 # 3. Command center collector. Absent state root: no collector (local runs). A
 # state root that is not a writable directory refuses to start. No GitHub token:
