@@ -126,12 +126,17 @@ def test_newest_tag_follows_semantic_version_order() -> None:
 
 def test_newest_release_is_trusted_installed_activated_then_checked(world, loaded) -> None:
     record = world(["defense-v0.1.0", "defense-v0.2.0"])
-    assert FakeLsp.calls == ["trust", "install-pack", "activate-pack"]
+    assert FakeLsp.calls == [
+        "trust",
+        "install-pack",
+        "activate-pack",
+        "telemetry-policy-apply",
+    ]
     assert (record["status"], record["pack_id"]) == ("active", "pack_defense-v0.2.0")
     assert dp.read_record(loaded) == record
     assert "active" in dp.describe(record)
-    world(["defense-v0.2.0"])  # same release: nothing is installed again
-    assert len(FakeLsp.calls) == 3
+    world(["defense-v0.2.0"])  # same release: nothing is installed or applied again
+    assert len(FakeLsp.calls) == 4
 
 
 def test_an_experimental_release_does_not_reach_a_machine_that_follows_stable(

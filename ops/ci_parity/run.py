@@ -203,6 +203,8 @@ def _lane_l9_debt_lsp(
         ctx,
         defense_pack.lsp_env(ctx.loaded),
     )
+    # The server spooled what it just showed; a detached worker sends it.
+    defense_pack.start_delivery(ctx.loaded)
     found, notices = fnd.parse_l9_debt_lsp(proc.stdout, ctx.scan_dir, files)
     ctx.notices.extend(f"{lane.name}: {notice}" for notice in notices)
     return found

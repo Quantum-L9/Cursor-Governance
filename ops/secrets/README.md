@@ -36,7 +36,7 @@ environment; Cursor / operator from the profile seeded by the AWS login seed. Se
 | `capability_bind.py` | In-process Infisical bind as the machine identity (never export; `source=aws` is a fault) |
 | `operator_only_iam.py` | Infisical IAM for `operator_only_keys`: `--check` / `--apply` give every `operator_only_iam.hosted_identity_names` identity a forbid privilege; `--probe` / `--self-probe` prove it by HTTP status |
 | `vault_mcp_bridge.py` + `vault-mcp-bridges.json` | stdio bridge for remote MCP servers whose key is bound from Infisical (Context7) |
-| `capability_exec.py` + `capability-exec.json` | Registered child-process runs needing one vault secret in their own env (Semgrep Pro dry-run); fixed argv, output scrubbed (AGENTS.md CI_PARITY_HOSTED_CLAUDE_V1) |
+| `capability_exec.py` + `capability-exec.json` | Registered child-process runs needing one vault secret in their own env (Semgrep Pro dry-run; the CI Debt LSP's telemetry delivery); fixed argv, output scrubbed (AGENTS.md CI_PARITY_HOSTED_CLAUDE_V1) |
 | `infisical-cursor-governance.yaml` | Infisical project inventory (IDs + env key names, no values). `memory_prod_secret_refs` names the Memory project's prod secrets and is outside the bind gate |
 | `register_box_secrets.sh` | Operator-run (macOS Terminal, bash 3.2) upload of the L9 box's durable credentials: host keys/tokens to this project, `SPLITWISELY_*` to the SplitWisely project, decided by name; idempotent, read-back verified, writes nothing to the box or to git |
 | `l9-render-env` | Runs **on the box as root** from a oneshot unit: renders a project's prod secrets into a `0600` systemd `EnvironmentFile` on tmpfs, optionally stripping a namespace prefix. curl + jq only, no CLI, no interactive login, fail-closed |
