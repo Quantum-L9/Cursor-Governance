@@ -3,29 +3,34 @@
 
 The release engine (``tools.l9_release``: plan / build / publish / verify, schema
 ``l9.release/v1``) and the release runner live in Quantum-L9/l9-ci-core. This
-front door holds no engine code. It resolves Core at the revision pinned in
-``ops/config/release-core.json`` and either runs the engine's read-only stages
-locally or asks Core's release runner to release this repository::
+front door holds no engine code. It runs the engine's read-only stages at the
+revision real releases run, asks Core's release runner to release this repository,
+or reads back what the deploy of a release did on its host::
 
-    l9 release                    # plan (read-only): what would be released
-    l9 release DRY_RUN=1          # plan + reproducible build, locally; publishes nothing
-    l9 release DISPATCH=1         # dispatch the factory's release schedule for this repo
-    make -C "$GOV" release WS="$PWD" [DRY_RUN=1] [DISPATCH=1]
+    l9 release                          # plan (read-only): what would be released
+    l9 release DRY_RUN=1                # plan + reproducible build, locally; publishes nothing
+    l9 release DISPATCH=1 [WAIT=1]      # dispatch the factory's release schedule for this repo
+    l9 release DEPLOY_RESULT=v1.2.3 [WAIT=1]  # is that release running on its host?
+    make -C "$GOV" release WS="$PWD" [...]
 
 It never tags, pushes a tag, or creates a Release: publication is Core's runner.
 ``DISPATCH=1`` dispatches the release schedule hosted by the pin's
 ``runner_repository`` (Quantum-L9/l9-repo-template, the holder of the repo-birth
 App credential), which calls Core's reusable ``release-runner.yml``; Core's
 runner is never dispatched directly (it is ``workflow_call`` only).
+``DEPLOY_RESULT`` only reads: the deploy is Quantum-L9/l9-deploy's.
 
 Exit codes: 0 done; 1 refused (engine precondition, or this front door's own
 input checks); 2 engine tool/transport/contract failure; 3 transport failure of
-this front door (Core fetch, dispatch).
+this front door (Core fetch, dispatch, a GitHub read); 4 the followed run failed,
+or the release is not proven to run on its host; 5 not finished yet.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import json
 import os
 import re
@@ -34,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -52,6 +58,22 @@ EXIT_RUN_PENDING = 5
 #: (l9-repo-template release-schedule.yml ``run-name``). A run so named for a
 #: different target is never this dispatch's run.
 _RUN_NAME_PREFIX = "release: "
+
+#: The runner call in the factory's schedule names the Core commit releases run at.
+_RUNNER_CALL = re.compile(
+    r"^\s*uses:\s*(?P<core>[\w.-]+/[\w.-]+)/\.github/workflows/release-runner\.yml@"
+    r"(?P<revision>[0-9a-f]{40})\b",
+    re.MULTILINE,
+)
+
+#: Where every released product is deployed from, and what each of its runs leaves.
+DEPLOY_REPOSITORY = "Quantum-L9/l9-deploy"
+DEPLOY_WORKFLOW = "deploy-dispatch.yml"
+DEPLOY_CONTRACT = ".l9/deployment.yaml"
+DEPLOY_ENVIRONMENTS = ("production", "staging")
+#: A tag whose own workflows finished this long ago without a deploy run asked for none.
+DEPLOY_REQUEST_GRACE = timedelta(minutes=10)
+_TAG = re.compile(r"^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$")
 
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _SLUG = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -142,13 +164,20 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
     A timeout is returned as a failed result (exit ``EXIT_GIT_TIMEOUT``) whose
     stderr names the command and the limit, so every caller's existing
-    ``returncode`` check classifies it as a failure instead of hanging.
+    ``returncode`` check classifies it as a failure instead of hanging. A missing
+    credential fails the same way: git never asks for one at the terminal.
     """
     argv = ["git", *args]
     limit = git_timeout()
     try:
         return subprocess.run(  # noqa: S603 - argv only
-            argv, cwd=cwd, text=True, capture_output=True, check=False, timeout=limit
+            argv,
+            cwd=cwd,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=limit,
         )
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(
@@ -157,6 +186,43 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
             stdout="",
             stderr=f"{' '.join(argv)} timed out after {limit:g}s (L9_RELEASE_GIT_TIMEOUT_S)",
         )
+
+
+def released_pin(pin: dict[str, str]) -> dict[str, str]:
+    """``pin`` at the Core revision real releases run.
+
+    The factory's release schedule calls Core's runner at one commit, and the
+    binding engine moves that commit. A plan made at any other commit can answer
+    differently from the release itself, so the schedule is read over the transport
+    Core is fetched with. The recorded ``revision`` is only the fallback for a
+    schedule that cannot be read, and using it is announced.
+    """
+    workflow = f".github/workflows/{pin['runner_workflow']}"
+    url = f"https://github.com/{pin['runner_repository']}"
+    with tempfile.TemporaryDirectory(prefix="l9-release-runner-") as scratch:
+        for step in (
+            ("init", "--quiet"),
+            ("fetch", "--quiet", "--depth", "1", url, pin["runner_ref"]),
+            ("show", f"FETCH_HEAD:{workflow}"),
+        ):
+            proc = _git(Path(scratch), *step)
+            if proc.returncode != 0:
+                break
+    revisions = {
+        match.group("revision")
+        for match in _RUNNER_CALL.finditer(proc.stdout if proc.returncode == 0 else "")
+        if match.group("core").lower() == pin["repository"].lower()
+    }
+    if len(revisions) == 1:
+        return {**pin, "revision": revisions.pop()}
+    why = proc.stderr.strip() or f"{len(revisions)} runner revisions found"
+    print(
+        f"l9 release: cannot read the revision releases run at from "
+        f"{pin['runner_repository']} {workflow} ({why}); using the recorded fallback "
+        f"{pin['revision'][:12]}, which may plan differently",
+        file=sys.stderr,
+    )
+    return pin
 
 
 def origin_slug(workspace: Path) -> str:
@@ -228,7 +294,11 @@ def run_engine(core: Path, pin: dict[str, str], workspace: Path, slug: str, *sta
 
 
 def _gh(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["gh", *args], text=True, capture_output=True, check=False)  # noqa: S603
+    argv = ["gh", *args]
+    try:
+        return subprocess.run(argv, text=True, capture_output=True, check=False)  # noqa: S603
+    except OSError as exc:
+        return subprocess.CompletedProcess(argv, 127, stdout="", stderr=str(exc))
 
 
 def _run_names_other_target(run: dict[str, Any], slug: str) -> bool:
@@ -333,6 +403,216 @@ def wait_for_run(pin: dict[str, str], run: dict[str, Any], *, poll: float = 30.0
         time.sleep(poll)
 
 
+def _api(path: str, *, absent: str = "", **query: str) -> dict[str, Any]:
+    """GET one GitHub document. ``absent`` is the refusal a 404 means, when it means one."""
+    fields = [part for key, value in query.items() for part in ("-f", f"{key}={value}")]
+    proc = _gh("api", "--method", "GET", path, *fields)
+    if proc.returncode != 0:
+        said = (proc.stderr or proc.stdout).strip()
+        if absent and "HTTP 404" in said:
+            raise Refused(EXIT_REFUSED, absent)
+        raise Refused(EXIT_TRANSPORT, f"cannot read {path}: {said}")
+    try:
+        document = json.loads(proc.stdout)
+    except ValueError as exc:
+        raise Refused(EXIT_TRANSPORT, f"{path} is not JSON: {exc}") from exc
+    if not isinstance(document, dict):
+        raise Refused(EXIT_TRANSPORT, f"{path} is not one document")
+    return document
+
+
+def _items(document: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    return [item for item in document.get(key) or [] if isinstance(item, dict)]
+
+
+def tag_commit(slug: str, tag: str) -> str:
+    """The commit the release tag ``tag`` names."""
+    if not _TAG.match(tag):
+        raise Refused(EXIT_REFUSED, f"{tag!r} is not a release tag (vMAJOR.MINOR.PATCH)")
+    target = _api(f"repos/{slug}/git/ref/tags/{tag}", absent=f"{slug} has no tag {tag}")["object"]
+    if target["type"] != "commit":
+        target = _api(f"repos/{slug}/git/tags/{target['sha']}")["object"]
+    return str(target["sha"])
+
+
+def deploy_title(slug: str, tag: str, environment: str) -> str:
+    """The title l9-deploy gives the run that deploys ``tag`` (its ``run-name``)."""
+    return f"deploy: {slug} refs/tags/{tag} to {environment}"
+
+
+def _deploy_runs(slug: str, tag: str, environment: str) -> list[dict[str, Any]]:
+    """This product's deploy runs to ``environment``, the last started first.
+
+    The list reaches back to the newest run for ``tag`` and is empty when there is
+    none. A re-run counts as a start.
+    """
+    path = f"repos/{DEPLOY_REPOSITORY}/actions/workflows/{DEPLOY_WORKFLOW}/runs"
+    wanted = deploy_title(slug, tag, environment).lower()
+    product, target = f"deploy: {slug} ".lower(), f" to {environment}"
+    seen: list[dict[str, Any]] = []
+    for page in range(1, 6):
+        runs = _items(_api(path, per_page="100", page=str(page)), "workflow_runs")
+        for run in runs:
+            title = str(run.get("display_title") or "").strip().lower()
+            if title.startswith(product) and title.endswith(target):
+                seen.append({**run, "for_tag": title == wanted})
+        if any(run["for_tag"] for run in seen):
+            return sorted(seen, key=lambda run: str(run.get("run_started_at") or ""), reverse=True)
+        if len(runs) < 100:
+            break
+    return []
+
+
+def _not_requested(slug: str, tag: str) -> tuple[int, str]:
+    """What the tag's own workflows say while l9-deploy has no run for it."""
+    latest: dict[Any, dict[str, Any]] = {}
+    listed = _api(f"repos/{slug}/actions/runs", branch=tag, per_page="50")
+    for run in _items(listed, "workflow_runs"):
+        if run.get("head_branch") == tag:
+            latest.setdefault(run.get("workflow_id"), run)
+    for run in latest.values():
+        if run.get("status") != "completed":
+            return EXIT_RUN_PENDING, f"no deploy requested yet, still running: {run['html_url']}"
+    for run in latest.values():
+        if run.get("conclusion") not in {"success", "skipped", "neutral"}:
+            return (
+                EXIT_RUN_FAILED,
+                f"no deploy was requested, and {run.get('name')} on the tag ended in "
+                f"{run.get('conclusion')}: {run['html_url']}",
+            )
+    finished = [at for run in latest.values() if (at := _timestamp(str(run.get("updated_at"))))]
+    if finished and datetime.now(UTC) - max(finished) > DEPLOY_REQUEST_GRACE:
+        return (
+            EXIT_RUN_FAILED,
+            f"no {DEPLOY_REPOSITORY} run is titled for it, and the tag's workflows are finished",
+        )
+    return EXIT_RUN_PENDING, "no deploy requested yet"
+
+
+def deploy_receipt(run_id: Any) -> dict[str, Any] | None:
+    """The newest receipt a deploy run left, or None when it never reached the host.
+
+    A re-run leaves a second artifact under the same name. The receipt is addressed
+    by its own digest, which is recomputed here.
+    """
+    name = f"deployment-receipts-{run_id}"
+    listed = _api(f"repos/{DEPLOY_REPOSITORY}/actions/runs/{run_id}/artifacts", per_page="100")
+    kept = [
+        a for a in _items(listed, "artifacts") if a.get("name") == name and not a.get("expired")
+    ]
+    if not kept:
+        return None
+    newest = max(kept, key=lambda artifact: str(artifact.get("created_at") or ""))
+    path = f"repos/{DEPLOY_REPOSITORY}/actions/artifacts/{newest['id']}/zip"
+    proc = subprocess.run(["gh", "api", "--method", "GET", path], capture_output=True, check=False)  # noqa: S603, S607
+    if proc.returncode != 0:
+        said = proc.stderr.decode(errors="replace").strip()
+        raise Refused(EXIT_TRANSPORT, f"cannot download {path}: {said}")
+    try:
+        with zipfile.ZipFile(io.BytesIO(proc.stdout)) as archive:
+            pointer = json.loads(archive.read("latest/deployment.json"))
+            receipt = json.loads(
+                archive.read(str(pointer["canonical_path"]).removeprefix("receipts/"))
+            )
+        body = {key: value for key, value in receipt.items() if key != "receipt_digest"}
+        canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        digest = "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()
+        if not digest == receipt["receipt_digest"] == pointer["receipt_digest"]:
+            raise ValueError("its digest does not match its content")
+    except (zipfile.BadZipFile, KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise Refused(EXIT_RUN_FAILED, f"the receipt of run {run_id} is unusable: {exc}") from exc
+    return dict(receipt)
+
+
+def _receipt_verdict(
+    receipt: dict[str, Any], commit: str, environment: str
+) -> tuple[list[str], list[str]]:
+    """What keeps a receipt from proving the release runs on its host, and what it says."""
+    steps = {step.get("step_id"): step.get("details") or {} for step in _items(receipt, "steps")}
+    health = steps.get("health", {})
+    container, compared = health.get("container") or {}, health.get("version_check") or {}
+    problems = []
+    if receipt.get("source_commit_sha") != commit:
+        problems.append(f"the receipt is for commit {receipt.get('source_commit_sha')}")
+    if receipt.get("environment") != environment:
+        problems.append(f"the receipt is for {receipt.get('environment')}")
+    if receipt.get("status") != "PASS":
+        failure = steps.get("transaction-failure", {}).get("error")
+        problems.append(str(failure or f"the receipt says {receipt.get('status')}"))
+    elif container.get("state") != "running" or container.get("image") != receipt.get("image_ref"):
+        problems.append("the receipt does not show the released image running")
+    elif compared.get("status") not in {"PASS", "NOT_COMPARED"}:
+        problems.append("the receipt does not show the version check")
+    configured = steps.get("configure", {})
+    sites = _items(configured.get("variables") or {}, "l9_caddy_sites")
+    names = ", ".join(str(site.get("hostname")) for site in sites)
+    version = str(health.get("version") or "not reported")
+    if compared.get("status") == "NOT_COMPARED":
+        version += f" (not compared: {compared.get('reason')})"
+    facts = [
+        f"host     {configured.get('target') or 'not reached'}" + (f" ({names})" if names else ""),
+        f"version  {version}",
+        f"image    {receipt.get('image_ref')}",
+        f"checked  {receipt.get('completed_at')}",
+    ]
+    return problems, facts
+
+
+def deploy_state(slug: str, tag: str, commit: str, environment: str) -> tuple[int, str]:
+    """One look at the deploy of ``tag``: an exit code and what it rests on."""
+    runs = _deploy_runs(slug, tag, environment)
+    run = next((run for run in runs if run["for_tag"]), None)
+    if run is None:
+        return _not_requested(slug, tag)
+    url, conclusion = str(run.get("html_url")), run.get("conclusion")
+    if run.get("status") != "completed":
+        return EXIT_RUN_PENDING, f"still running: {url}"
+    receipt = deploy_receipt(run.get("id"))
+    if receipt is None:
+        return EXIT_RUN_FAILED, f"it ended in {conclusion} before it reached the host: {url}"
+    problems, facts = _receipt_verdict(receipt, commit, environment)
+    if conclusion != "success":
+        problems.append(f"the deploy run ended in {conclusion}")
+    if runs[0] is not run:
+        problems.append(
+            f"a later deploy was started after it ({runs[0].get('display_title')}): "
+            f"{runs[0].get('html_url')}"
+        )
+    lines = [*problems, *facts, f"run      {url}"]
+    return EXIT_RUN_FAILED if problems else EXIT_OK, "\n  ".join(lines)
+
+
+def deploy_result(
+    slug: str, tag: str, environment: str, *, wait_run: bool, poll: float = 30.0
+) -> int:
+    """Report whether ``tag`` runs on its host; 0 only when its deploy receipt proves it."""
+    if environment not in DEPLOY_ENVIRONMENTS:
+        raise Refused(EXIT_REFUSED, f"DEPLOY_ENV is one of {', '.join(DEPLOY_ENVIRONMENTS)}")
+    commit = tag_commit(slug, tag)
+    absent = f"{slug} {tag} declares no host ({DEPLOY_CONTRACT} is absent): nothing deploys it"
+    _api(f"repos/{slug}/contents/{DEPLOY_CONTRACT}", absent=absent, ref=tag)
+    deadline = time.monotonic() + wait_timeout()
+    while True:
+        try:
+            code, detail = deploy_state(slug, tag, commit, environment)
+        except Refused as exc:
+            # A read that failed says nothing about the deploy: look again while waiting.
+            if exc.code != EXIT_TRANSPORT or not wait_run or time.monotonic() >= deadline:
+                raise
+            code, detail = EXIT_RUN_PENDING, str(exc)
+        if code != EXIT_RUN_PENDING or not wait_run or time.monotonic() >= deadline:
+            break
+        time.sleep(poll)
+    said = {EXIT_OK: "DEPLOYED", EXIT_RUN_PENDING: "DEPLOY PENDING"}.get(
+        code, "DEPLOY NOT VERIFIED"
+    )
+    print(
+        f"l9 release: {said}: {slug} {tag} to {environment}\n  {detail}",
+        file=sys.stdout if code == EXIT_OK else sys.stderr,
+    )
+    return code
+
+
 def _runs(text: str) -> list[dict[str, Any]]:
     try:
         document = json.loads(text or "{}")
@@ -355,18 +635,25 @@ def execute(
     dry_run: bool,
     dispatch_run: bool,
     wait_run: bool = False,
+    deploy_tag: str = "",
+    environment: str = DEPLOY_ENVIRONMENTS[0],
     pin_path: Path = PIN_PATH,
 ) -> int:
-    if dry_run and dispatch_run:
-        raise Refused(EXIT_REFUSED, "DRY_RUN=1 and DISPATCH=1 are exclusive; choose one")
-    if wait_run and not dispatch_run:
-        raise Refused(EXIT_REFUSED, "WAIT=1 follows a dispatched run; use it with DISPATCH=1")
+    if sum((dry_run, dispatch_run, bool(deploy_tag))) > 1:
+        raise Refused(
+            EXIT_REFUSED, "DRY_RUN=1, DISPATCH=1 and DEPLOY_RESULT are exclusive; choose one"
+        )
+    if wait_run and not (dispatch_run or deploy_tag):
+        raise Refused(EXIT_REFUSED, "WAIT=1 follows a run; use it with DISPATCH=1 or DEPLOY_RESULT")
+    if deploy_tag:
+        return deploy_result(origin_slug(workspace), deploy_tag, environment, wait_run=wait_run)
     pin = load_pin(pin_path)
     slug = origin_slug(workspace)
     if dispatch_run:
         run = dispatch(pin, slug)
         print(f"l9 release: dispatched {pin['runner_workflow']} for {slug}: {run['html_url']}")
         return wait_for_run(pin, run) if wait_run else EXIT_OK
+    pin = released_pin(pin)
     core = materialize_core(pin)
     code = run_engine(core, pin, workspace, slug, "plan")
     if code != EXIT_OK or not dry_run:
@@ -397,20 +684,38 @@ def execute(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Front door to Core's release engine.")
-    parser.add_argument("--workspace", required=True)
+    parser.add_argument("--workspace", default="")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--dispatch", action="store_true")
     parser.add_argument(
-        "--wait", action="store_true", help="with --dispatch: follow the run to its conclusion"
+        "--deploy-result", default="", metavar="TAG", help="report whether TAG runs on its host"
+    )
+    parser.add_argument("--environment", default=DEPLOY_ENVIRONMENTS[0])
+    parser.add_argument(
+        "--wait",
+        action="store_true",
+        help="with --dispatch or --deploy-result: follow the run to its conclusion",
+    )
+    parser.add_argument(
+        "--core-revision",
+        action="store_true",
+        help="print the Core revision releases run at, and nothing else",
     )
     parser.add_argument("--pin", type=Path, default=PIN_PATH, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if not args.workspace and not args.core_revision:
+        parser.error("--workspace is required")
     try:
+        if args.core_revision:
+            print(released_pin(load_pin(args.pin))["revision"])
+            return EXIT_OK
         return execute(
             Path(args.workspace).resolve(),
             dry_run=args.dry_run,
             dispatch_run=args.dispatch,
             wait_run=args.wait,
+            deploy_tag=args.deploy_result,
+            environment=args.environment,
             pin_path=args.pin,
         )
     except Refused as exc:

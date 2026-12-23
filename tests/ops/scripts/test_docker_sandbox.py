@@ -14,9 +14,13 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[3] / "ops" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
+import docker_sandbox  # noqa: E402
 import pytest  # noqa: E402
 from docker_sandbox import (  # noqa: E402
+    PACKAGES_LABEL,
+    SYSTEM_PACKAGES,
     SandboxError,
+    current_image,
     image_tag,
     parse_lock,
     parse_requirements,
@@ -96,6 +100,28 @@ def test_dockerfile_without_ca_or_semgrep() -> None:
     assert "secret" not in text and "PIP_CERT" not in text and "semgrep" not in text
 
 
+def test_dockerfile_installs_the_runner_commands_and_records_them() -> None:
+    text = render_dockerfile(BASE, CORE_LOCK, with_semgrep=False, with_ca=False, core_sha=CORE_SHA)
+    assert {"curl", "gh", "git", "jq", "make", "python3"} <= set(SYSTEM_PACKAGES)
+    packages = " ".join(SYSTEM_PACKAGES)
+    assert f"apt-get install -y --no-install-recommends {packages} \\\n" in text
+    assert f'{PACKAGES_LABEL}="{packages}"' in text
+
+
+def test_an_image_built_with_other_packages_is_not_reused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    label = {"value": " ".join(SYSTEM_PACKAGES)}
+    monkeypatch.setattr(docker_sandbox, "image_id", lambda ref: "sha256:built")
+    monkeypatch.setattr(docker_sandbox, "image_label", lambda ref, name: label["value"])
+    assert current_image("tag") == "sha256:built"
+    for older in ("", "git make"):
+        label["value"] = older
+        assert current_image("tag") is None
+    monkeypatch.setattr(docker_sandbox, "image_id", lambda ref: None)
+    assert current_image("tag") is None
+
+
 def test_dockerfile_refuses_an_unpinned_base() -> None:
     with pytest.raises(SandboxError, match="pinned by digest"):
         render_dockerfile(
@@ -143,8 +169,6 @@ def test_session_ca_follows_the_exported_trust_variables(
 # --- Registry fallback (Docker Hub rate limits shared hosted IPs) ------------
 
 import subprocess  # noqa: E402
-
-import docker_sandbox  # noqa: E402
 
 DIGEST = "sha256:" + "f" * 64
 

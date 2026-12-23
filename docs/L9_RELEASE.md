@@ -11,25 +11,31 @@ like `make pr`:
 l9 release                 # Core engine `plan` (read-only): what would be released
 l9 release DRY_RUN=1       # `plan` + reproducible `build`, locally; publishes nothing
 l9 release DISPATCH=1      # dispatch the factory's release schedule for this repository
-make -C "$HOME/.cursor-governance" release WS="$PWD" [DRY_RUN=1] [DISPATCH=1]
+l9 release DISPATCH=1 WAIT=1          # ...and follow that run to its conclusion
+l9 release DEPLOY_RESULT=v1.2.3 [WAIT=1] [DEPLOY_ENV=staging]   # does it run on its host?
+make -C "$HOME/.cursor-governance" release WS="$PWD" [DRY_RUN=1] [DISPATCH=1] [WAIT=1]
 ```
 
 | Piece | Path |
 |---|---|
 | Make target | `ops/make/release.mk` (composed by `Repo.mk`; `release` is CONSUMER_SAFE) |
 | Front door | `ops/scripts/l9_release.py` |
-| Core pin | `ops/config/release-core.json` |
+| Core and runner coordinates | `ops/config/release-core.json` |
 | Tests | `tests/ops/scripts/test_l9_release.py` |
 
 ## Core resolution
 
-`ops/config/release-core.json` pins Core by exact commit, the way Cursor-Governance
-pins every other Core tool (workflow `uses:` SHAs, `ops/ci_parity/tools.yaml`). The
-front door fetches exactly that commit into
-`${XDG_CACHE_HOME:-~/.cache}/l9-release/core/<sha>`, verifies `HEAD` and the presence
-of `tools/l9_release`, and reuses the cache afterwards. A revision that is not
-fetchable is a transport failure (exit 3); one that lacks the engine is refused
-(exit 1). Re-pinning is a one-line change to `revision`.
+Local stages run the engine at the exact Core commit real releases run at. The front
+door reads it from the `uses:` of the factory's release schedule (`runner_repository`,
+`runner_workflow` in `ops/config/release-core.json`), which Core's binding engine moves.
+`python ops/scripts/l9_release.py --core-revision` prints it. When the schedule cannot be
+read, the front door says so and uses the recorded `revision` instead, which may plan
+differently.
+
+It fetches exactly that commit into `${XDG_CACHE_HOME:-~/.cache}/l9-release/core/<sha>`,
+verifies `HEAD` and the presence of `tools/l9_release`, and reuses the cache afterwards.
+A revision that is not fetchable is a transport failure (exit 3); one that lacks the
+engine is refused (exit 1).
 
 ## Modes
 
@@ -38,8 +44,12 @@ fetchable is a transport failure (exit 3); one that lacks the engine is refused
 | default | `python -m tools.l9_release --workspace WS --repository <origin slug> plan` |
 | `DRY_RUN=1` | `plan`, then `build --out … --scratch … --phases run` (Core runs the repository's make-v1 phases and two reproducible build rounds). Artifacts land in `${XDG_CACHE_HOME:-~/.cache}/l9-release/build/<owner>__<name>/<commit>/dist`, outside the workspace. |
 | `DISPATCH=1` | `POST repos/Quantum-L9/l9-repo-template/actions/workflows/release-schedule.yml/dispatches` with `ref=main` and `inputs.repo=<origin slug>` over `gh api` (REST), then prints the run URL. That factory workflow calls Core's reusable `release-runner.yml` at a pinned Core commit; Core's runner is `workflow_call` only and is never dispatched directly (pin keys `runner_repository`, `runner_workflow`, `runner_input`, `runner_ref`). |
+| `DEPLOY_RESULT=<tag>` | Read-only. Finds the `Quantum-L9/l9-deploy` run titled for that tag and environment (`DEPLOY_ENV`, default `production`), checks the receipt it left against its own digest and prints the host, version, image and run. |
 
-`DRY_RUN=1` and `DISPATCH=1` are exclusive. The engine runs with Core as its
+`WAIT=1` follows the dispatched run, or the deploy, for up to `L9_RELEASE_WAIT_S` seconds
+(default 9000).
+
+`DRY_RUN=1`, `DISPATCH=1` and `DEPLOY_RESULT` are exclusive. The engine runs with Core as its
 working directory and with the governance invocation state removed from its
 environment (`MAKEFLAGS`, `PYTHON`, `PYTHONPATH`, `VIRTUAL_ENV`, `UV_PROJECT`,
 `UV_PROJECT_ENVIRONMENT`, …), so the released repository's own phases never see
@@ -48,8 +58,33 @@ the governance interpreter or uv project. The engine's own `plan` needs
 environment through and adds no credential.
 
 Exit codes: the engine's (`0` done, `1` refused by a precondition, `2` tool,
-transport or contract failure); the front door adds `1` for its own input checks and
-`3` when Core cannot be fetched or the dispatch is refused.
+transport or contract failure). The front door adds:
+
+| Code | Meaning |
+|---|---|
+| `1` | its own input checks, or a tag that declares no host |
+| `3` | Core, the dispatch or a GitHub read failed |
+| `4` | the followed run failed, or the release is not proven to run on its host |
+| `5` | it has not finished yet |
+
+`make` itself exits `2` on any recipe failure, so read the `l9 release` line.
+
+## Deploy result
+
+A repository with `.l9/deployment.yaml` is deployed by its own release: the tag workflow
+builds the image and asks `Quantum-L9/l9-deploy` to deploy it. That workflow ends when
+GitHub accepts the request, so it says nothing about the host. `DEPLOY_RESULT` prints one
+of:
+
+- `DEPLOYED` (exit 0): the deploy run succeeded, it is the last one started for that
+  product and environment, and its receipt shows the tag's commit, the released image
+  running and, where the contract names a version field, this version reported by the
+  service.
+- `DEPLOY PENDING` (exit 5): the tag workflow or the deploy is still running.
+- `DEPLOY NOT VERIFIED` (exit 4): what failed, and the run.
+
+l9-deploy titles its runs since Quantum-L9/l9-deploy#190. Older runs all share one
+generic title and cannot be looked up by tag.
 
 ## Publication
 
@@ -64,7 +99,7 @@ releases only once it carries a `.l9/release.json` that conforms to Core's
 `ops/autonomy/stack_safe_merge.py --run` dispatches the release of the
 repository it just merged, through the same `dispatch` as `DISPATCH=1`
 (`ops/autonomy/merge_release_dispatch.py`). After the merge is read back from
-GitHub, it runs Core's `plan` (the pinned engine above) on the merge commit
+GitHub, it runs Core's `plan` (the same engine as above) on the merge commit
 and dispatches that one repository only when the plan says it is declared
 (`.l9/release.json`) and the merge commit is an untagged version bump
 (`create_tag` true). An undeclared repository, an already-tagged head, a version

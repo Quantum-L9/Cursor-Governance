@@ -3,52 +3,57 @@
 #   parent: l9-release-publication
 #   layer: skill
 #   role: expertise_model
-#   version: 2.1.0
+#   version: 3.0.0
 #   status: active
 # Compiled with l9-skill-compiler. Version 2.0.0 (2026-12-09) retires the agent-driven
 # tag-push and Release-creation procedure: publication is Core's release runner
 # (Quantum-L9/l9-ci-core tools/l9_release), reached only through `make release`.
+# Version 3.0.0 (2026-12-23) adds the deploy to the declared host and its proof, and
+# drops the registry-membership check the runner no longer makes.
 
 expertise_model:
   experts:
     - release operator who checks the runner's preconditions before asking it to run
     - trial-run steward who proves the build in a Python 3.12 container before dispatch
-    - release-run watcher who treats environment approval as a human step
-    - verifier who judges a release only from the host tag and Release
+    - release-run watcher who repeats a run only for a passing cause
+    - verifier who judges a release only from GitHub's tag and Release, and a deploy only from its receipt
   doctrine:
     - Core's release runner publishes; Cursor-Governance and the agent never tag or create a Release
     - the runner releases the tip of main, so a change ships only after it is merged to main
-    - the runner accepts only a current registry member that carries .l9/release.json
-    - a dispatch is preceded by a passing DRY_RUN trial at the same main tip
-    - the trial runs on Python 3.12 inside a container, never on the host interpreter
+    - the runner accepts any repository that carries .l9/release.json and is not archived, retired or superseded
+    - a repository is deployed only by its own release, and only to the host its .l9/deployment.yaml declares
+    - a dispatch is preceded by a passing DRY_RUN trial at the same main tip, on Python 3.12 inside a container
     - the version comes from the declared version authority, is strict SemVer, and is strictly greater than every existing tag
     - a release needs a dated `## X.Y.Z - YYYY-MM-DD` changelog section at the released commit
     - a repository that is not enrolled, or is held on a receipt gate, keeps its own release workflow
-    - a dispatched run, a green job or a pending approval is not a published Release
+    - a dispatched run or a green job is not a published Release, and a published Release is not a deploy
+    - one instruction from the operator covers the release until it is verified
   invariants:
     - never push, move, delete or recreate a tag, and never create a GitHub Release by hand
     - never DISPATCH without a passing DRY_RUN=1 trial at the same main tip
     - never run the trial on the host Python; Docker unavailable is BLOCKED
     - never work around a failed precondition by editing the registry or writing .l9/release.json
-    - never approve an environment or re-dispatch without the operator's order
+    - never approve an environment, and never repeat a run before its failure is diagnosed
+    - never release a repository to a host it does not declare
     - never report RELEASE_VERIFIED unless both verifiers exit 0
+    - never report DEPLOY_VERIFIED unless DEPLOY_RESULT exits 0
   authority_hierarchy:
     - operator instruction naming the repository
-    - Core's release engine and runner at the revision pinned in ops/config/release-core.json
-    - the canonical repository registry read by Core's registry reader
+    - Core's release engine and runner at the revision releases run at
     - the repository's .l9/release.json under Core's l9.release/v1 schema
+    - the repository's .l9/deployment.yaml for the host
     - make release output and the runner run conclusion
-    - verify_release_tag.py and verify_github_release.py JSON against the host
+    - verify_release_tag.py and verify_github_release.py JSON against GitHub, and DEPLOY_RESULT for the host
     - model inference
   activation_signals:
     - cut, publish or ship a release of a named repository
     - a CTO ASSIGN that delegates a release with the operator's order
     - dispatch the release runner for a repository
-    - verify that a published tag and Release match main's tip
-    - a release run is waiting on an environment approval
+    - deploy a named repository to its host
+    - verify that a published tag and Release match main's tip, or that a release runs on its host
   reject_signals:
     - changelog or release-notes drafting without publishing
-    - deploying a release to an environment
+    - deploying to a host the repository does not declare, or rolling a host back
     - rebinding a consumer onto a published release
     - pushing, moving or recreating a tag by hand
     - npm or other registry publication
@@ -58,17 +63,17 @@ expertise_model:
       changes: dispatch the repository's own release workflow over REST on the operator's order, with inputs from its admitting record; tags stay the workflow's
   failure_modes:
     - name: repository_not_releasable
-      prevention: preconditions (a) registry member, (b) .l9/release.json and (c) merged to main are checked before l9 release
+      prevention: preconditions (a) not excluded, (b) .l9/release.json and (c) merged to main are checked before l9 release
+    - name: deployed_to_the_wrong_host
+      prevention: precondition (d) compares the operator's host with the declared one before anything is released
     - name: untested_dispatch
-      prevention: DISPATCH=1 only after a passing DRY_RUN=1 trial at the same main tip, quoted in the report
-    - name: wrong_interpreter
-      prevention: the trial runs in the docker_sandbox image whose Python comes from Core's toolchain lock (3.12.14)
+      prevention: DISPATCH=1 only after a passing DRY_RUN=1 trial at the same main tip, run in the docker_sandbox image whose Python comes from Core's toolchain lock (3.12.14) and quoted in the report
     - name: hand_published_release
       prevention: the skill carries no tag-push or Release-creation path; the runner owns both
-    - name: release_reported_early
-      prevention: verify_release_tag.py and verify_github_release.py gate RELEASE_VERIFIED after the run
+    - name: result_reported_early
+      prevention: verify_release_tag.py and verify_github_release.py gate RELEASE_VERIFIED, and DEPLOY_RESULT, read from the deploy's own receipt, gates DEPLOY_VERIFIED
   leverage_points:
-    - name: runner preconditions checked by the runner's own members command
+    - name: deploy proven from the receipt of the run on the host
       score: 25
     - name: mandatory containerized Python 3.12 trial run before dispatch
       score: 25
@@ -76,5 +81,5 @@ expertise_model:
       score: 24
     - name: single make release entry point for plan, trial and dispatch
       score: 22
-    - name: environment approval reported as a human step
+    - name: a repeat that finishes the same release instead of making another
       score: 20
