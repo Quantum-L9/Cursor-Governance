@@ -150,20 +150,21 @@ _gate_run_pytest
 
 
 @pytest.mark.parametrize(
-    "path",
+    ("path", "tests"),
     [
-        "Dockerfile",
-        "pyproject.toml",
-        ".l9/release.json",
-        ".l9/deployment.yaml",
-        "ops/container/entrypoint.sh",
+        ("Dockerfile", "test_release_declarations.py"),
+        ("pyproject.toml", "test_release_declarations.py"),
+        (".l9/release.json", "test_release_declarations.py"),
+        (".l9/deployment.yaml", "test_release_declarations.py"),
+        ("ops/container/entrypoint.sh", "test_release_declarations.py"),
+        (".github/workflows/l9-release.yml", "test_release_workflow.py"),
     ],
 )
-def test_a_release_file_alone_runs_the_release_tests(path: str, tmp_path: Path) -> None:
+def test_a_release_file_alone_runs_the_release_tests(path: str, tests: str, tmp_path: Path) -> None:
     """A version bump changes no Python file, so its release was the first to run them."""
 
     assert _runs_suites(path, tmp_path)
-    assert "tests/ops/container/test_release_declarations.py" in select_pr_pytest_paths([path])
+    assert f"tests/ops/container/{tests}" in select_pr_pytest_paths([path])
 
 
 def test_python_runs_suites_and_documentation_does_not(tmp_path: Path) -> None:

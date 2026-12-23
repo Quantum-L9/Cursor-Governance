@@ -1011,7 +1011,7 @@ _gate_run_pytest() {
     echo "OK: skip governance pytest registry (workspace kind=$_pytest_ws_kind)"
     echo "NOTE: consumer tests are owned by the consumer repository and its CI;" \
          "this gate did not run them"
-  elif grep -Eq '\.py$|^(Dockerfile|pyproject\.toml|\.l9/(release\.json|deployment\.yaml)|ops/container/entrypoint\.sh)$' "$changed_file"; then
+  elif grep -Eq '\.py$|^(Dockerfile|pyproject\.toml|\.l9/(release\.json|deployment\.yaml)|ops/container/entrypoint\.sh|\.github/workflows/l9-release\.yml)$' "$changed_file"; then
     # Release files count too. No required check runs their tests, so a version
     # bump could merge green and then fail its own release.
     pytest_args=(--tb=short -q)
