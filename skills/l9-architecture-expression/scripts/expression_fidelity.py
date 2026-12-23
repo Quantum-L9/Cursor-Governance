@@ -395,13 +395,16 @@ def check_files(pack: Pack, baseline: Source | None, review: Review) -> list[Fin
         kind = file.suffix.lower()
         if kind in (".yaml", ".yml", ".json") and not path.startswith("sources/"):
             # No pointer reaches into JSON, so a claim can only be traced in YAML.
-            rewrite = "rewrite it as YAML, declare that in source_surfaces, "
+            first = ""
+            if kind == ".json":
+                first = "rewrite it as YAML, declare that in source_surfaces, "
+            elif kind != file.suffix:
+                first = f"rename it to end in {kind}, "  # only that spelling is parsed
             fail(
                 "UNLISTED_FILE",
                 "the capture record does not list this file, so nobody checked it",
                 path,
-                f"{rewrite if kind == '.json' else ''}add it to artifacts and trace it, "
-                "or remove it",
+                f"{first}add it to artifacts and trace it, or remove it",
             )
         else:
             review.add("files_the_capture_does_not_list", path)

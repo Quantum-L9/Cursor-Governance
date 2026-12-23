@@ -415,6 +415,8 @@ claude_routing:
     # Many tasks mention these files. Only writing them is this skill's work, so a bare file
     # name is no signal, and a tie goes to the other skill. Naming two files scores twice and
     # is no tie, so the negative signals keep requests for a skill or a plan with their owner.
+    # A negative signal blocks the route even when the skill is named, so each one is the whole
+    # request ("create an implementation plan"), never a thing a donor may merely mention.
     priority: -1
     positive_signals:
     - in l9 semantics
@@ -440,9 +442,8 @@ claude_routing:
     - write a semantic specification
     - write the semantic specification
     negative_signals:
-    - create a skill
-    - compile a skill
-    - implementation plan
+    - create a skill that
+    - create an implementation plan
     - compile the semantic compiler input
     supporting:
     - l9-structured-reasoning

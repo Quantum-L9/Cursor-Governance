@@ -179,6 +179,26 @@
       "forbidden": ["l9-architecture-expression"]
     },
     {
+      "prompt": "Use l9-architecture-expression on our implementation plan",
+      "expected_primary": "l9-architecture-expression",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "Build an architecture expression pack from the accepted implementation plan",
+      "expected_primary": "l9-architecture-expression",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "Write a ProductTopology and write a RepositorySpec from the implementation plan we accepted",
+      "expected_primary": "l9-architecture-expression",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "Build an architecture expression pack; one accepted decision is to create a skill",
+      "expected_primary": "l9-architecture-expression",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
       "prompt": "Write a ProductTopology and write a RepositorySpec from the decisions we accepted",
       "expected_primary": "l9-architecture-expression",
       "expected_supporting": ["l9-structured-reasoning"]

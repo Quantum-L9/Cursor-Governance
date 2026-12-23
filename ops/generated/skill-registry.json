@@ -1,5 +1,5 @@
 {
-  "generation_id": "a0ef37f35c6c18b7b2b5026a816f9d656152fcc485bffae264de321385194bcf",
+  "generation_id": "c1718062847240a50031dc952ca7589105d1faaa57a2dee817b107e68fea73f8",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -248,9 +248,8 @@
       {
         "id": "architecture_expression",
         "negative_signals": [
-          "create a skill",
-          "compile a skill",
-          "implementation plan",
+          "create a skill that",
+          "create an implementation plan",
           "compile the semantic compiler input"
         ],
         "positive_signals": [
@@ -1668,6 +1667,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "c1c81cb249def2a19620505f600f074a4a0fb421ae700d4cf05f21ea3481f4bf",
+  "source_manifest_sha256": "1458159b2c5d4ea257ef75a43898c22cca7366cfc7a043579e0ff8953a89d909",
   "source_skill_corpus_sha256": "120c6d435e9315f131f8a311a56dbd76eae845940975f03a988ae0966176ebed"
 }

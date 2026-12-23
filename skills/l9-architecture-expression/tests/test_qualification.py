@@ -386,6 +386,13 @@ class TestCompilerInputs(QualificationCase):
         self.assertEqual(finding["artifact"], f"{S.SOURCE}/contracts/Refund.yaml")
         self.assertNotIn("source_surfaces", finding["repair"])
 
+    def test_capital_yaml_suffix_is_renamed_first(self) -> None:
+        # Regression: tracing cannot start, because only a lower-case suffix is parsed.
+        made = self.specimen().write()
+        (made.pack / S.SOURCE / "contracts/Refund.YAML").write_text("a: integer\n")
+        finding = self.assert_repair(self.qualify(made), "UNLISTED_FILE")
+        self.assertIn("rename it to end in .yaml", finding["repair"])
+
     def test_unlisted_json_gets_a_repair_that_can_be_done(self) -> None:
         # Regression: listing a JSON file only traded this finding for ORPHAN_ARTIFACT.
         for name in ("contracts/refund.json", "contracts/REFUND.JSON"):
