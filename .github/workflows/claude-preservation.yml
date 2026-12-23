@@ -9,8 +9,6 @@
 # the verdict is attributable on its own and the file carries no overlap with
 # concurrent governance work.
 name: claude-preservation
-# The run's name carries the revision it tested; post-merge.yml proves and reuses it.
-run-name: "${{ github.event.pull_request.title || github.workflow }} [${{ github.sha }}]"
 
 on:
   pull_request:
@@ -33,6 +31,9 @@ jobs:
   claude-preservation:
     runs-on: ubuntu-latest
     steps:
+      # Names the revision this run tests; post-merge.yml proves it and reuses the run.
+      - name: Tested revision ${{ github.sha }}
+        run: ":"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Set up Python

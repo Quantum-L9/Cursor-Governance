@@ -10,9 +10,9 @@ for each of ``CHECKS`` to ``$GITHUB_OUTPUT``, and the evidence to the job summar
 
 * the pushed commit is the landing of one pull request, from this repository;
 * a successful ``pull_request`` run of the same workflow at that pull request's head;
-* the revision that run checked out (its name carries it) is a merge GitHub made and
+* the revision that run tested (a step's name carries it) is a merge GitHub made and
   signed, of that head into the pushed commit's first parent, and its **tree** is the
-  pushed commit's tree. The claim in a run's name is thereby proved, never trusted;
+  pushed commit's tree. The claim in that name is thereby proved, never trusted;
 * every job and step of that run succeeded, except the steps in ``NEVER_AT_MERGE``,
   which a push skips as well.
 
@@ -43,7 +43,7 @@ NEVER_AT_MERGE: dict[str, frozenset[str]] = {
     "supply-chain": frozenset(),
 }
 CHECKS = tuple(NEVER_AT_MERGE)
-TESTED = re.compile(r"\[([0-9a-f]{40})\]$")
+TESTED = re.compile(r"Tested revision ([0-9a-f]{40})")
 Api = Callable[[str], Any]
 
 
@@ -68,12 +68,12 @@ def landing(api: Api, repo: str, sha: str) -> tuple[str, str, int, str]:
     raise NotProven("no pull request landed this commit")
 
 
-def tested_tree(api: Api, repo: str, run: dict[str, Any], base: str, head: str) -> str:
-    """The tree *run* tested, once its revision is proved to be that merge."""
-    named = TESTED.search(run["display_title"])
-    if not named:
+def tested_tree(api: Api, repo: str, steps: list[str], base: str, head: str) -> str:
+    """The tree a run tested, once the revision it names is proved to be that merge."""
+    named = {match[1] for step in steps if (match := TESTED.fullmatch(step))}
+    if len(named) != 1:
         raise NotProven("its run does not name the revision it tested")
-    merge = api(f"repos/{repo}/git/commits/{named[1]}")
+    merge = api(f"repos/{repo}/git/commits/{named.pop()}")
     signed = merge["verification"]["verified"] is True
     if not signed or merge["committer"]["email"] != "noreply@github.com":
         raise NotProven("the revision it tested is not a merge GitHub made")
@@ -92,11 +92,10 @@ def prove(api: Api, repo: str, name: str, landed: tuple[str, str, int, str]) -> 
     reason = "the pull request has no successful run of it"
     for run in listing["workflow_runs"]:
         try:
-            if tested_tree(api, repo, run, base, head) != tree:
-                raise NotProven("the landed tree is not the tested one")
             jobs = api(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
-            if not jobs:
-                raise NotProven("its run has no job")
+            steps = [step["name"] for job in jobs for step in job["steps"]]
+            if tested_tree(api, repo, steps, base, head) != tree:
+                raise NotProven("the landed tree is not the tested one")
             for job in jobs:
                 if job["conclusion"] != "success":
                     raise NotProven(f"its job {job['name']!r} was {job['conclusion']}")

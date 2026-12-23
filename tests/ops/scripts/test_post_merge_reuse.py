@@ -39,11 +39,7 @@ def _world() -> dict[str, Any]:
                 "head": {"sha": HEAD, "repo": {"full_name": REPO}},
             }
         ],
-        "runs": {
-            "workflow_runs": [
-                {"id": 1, "html_url": "https://run/1", "display_title": f"fix: x [{MERGE}]"}
-            ]
-        },
+        "runs": {"workflow_runs": [{"id": 1, "html_url": "https://run/1"}]},
         f"git/commits/{MERGE}": {
             "tree": {"sha": "tree"},
             "parents": [{"sha": BASE}, {"sha": HEAD}],
@@ -56,6 +52,7 @@ def _world() -> dict[str, Any]:
                     "name": NAME,
                     "conclusion": "success",
                     "steps": [
+                        {"name": f"Tested revision {MERGE}", "conclusion": "success"},
                         {"name": "gate", "conclusion": "success"},
                         {"name": SKIPPED, "conclusion": "skipped"},
                     ],
@@ -101,7 +98,6 @@ def _set(*path: Any, value: Any) -> Callable[[dict[str, Any]], None]:
     return change
 
 
-RUN = ("runs", "workflow_runs", 0)
 JOB = ("actions/runs/1/jobs?per_page=100", "jobs", 0)
 M = f"git/commits/{MERGE}"
 
@@ -116,14 +112,13 @@ M = f"git/commits/{MERGE}"
         (_set(M, "parents", 1, "sha", value="e" * 40), "main moved"),
         (_set(M, "verification", "verified", value=False), "not a merge GitHub made"),
         (_set(M, "committer", "email", value="x@example.invalid"), "not a merge GitHub made"),
-        (_set(*RUN, "display_title", value="fix: x"), "does not name the revision"),
-        # A title cannot stand in for the run's own suffix.
-        (_set(*RUN, "display_title", value=f"[{MERGE}] fix"), "does not name the revision"),
+        (_set(*JOB, "steps", 0, "name", value="x"), "does not name the revision"),
+        (_set(*JOB, "steps", 1, "name", value=f"Tested revision {'e' * 40}"), "does not name"),
         (_set("runs", "workflow_runs", value=[]), "no successful run"),
         (_set(*JOB, "conclusion", value="skipped"), "was skipped"),
-        (_set(*JOB, "steps", 0, "conclusion", value="skipped"), "was skipped"),
-        (_set(*JOB, "steps", 1, "conclusion", value="failure"), "was failure"),
-        (_set("actions/runs/1/jobs?per_page=100", "jobs", value=[]), "no job"),
+        (_set(*JOB, "steps", 1, "conclusion", value="skipped"), "was skipped"),
+        (_set(*JOB, "steps", 2, "conclusion", value="failure"), "was failure"),
+        (_set("actions/runs/1/jobs?per_page=100", "jobs", value=[]), "does not name"),
         (
             _set(f"commits/{LANDED}/pulls", 0, "head", "repo", "full_name", value="else/where"),
             "comes from a fork",
@@ -171,7 +166,15 @@ def test_each_check_runs_after_a_merge_unless_it_is_proven() -> None:
 @pytest.mark.parametrize("name", reuse.CHECKS)
 def test_a_called_check_names_what_it_tested_and_cannot_cancel_another(name: str) -> None:
     workflow = _load(name)
-    assert workflow["run-name"].endswith(" [${{ github.sha }}]")
+    named = [
+        step
+        for job in workflow["jobs"].values()
+        for step in job["steps"]
+        if step.get("name") == "Tested revision ${{ github.sha }}"
+    ]
+    assert len(named) == 1 and "if" not in named[0]
+    # pr_board tells workflows apart by the run's name, which a run-name replaces.
+    assert "run-name" not in workflow
     triggers = workflow[True]
     assert "workflow_call" in triggers and "pull_request" in triggers
     assert "push" not in triggers, "it would run twice on a merge"

@@ -56,8 +56,6 @@
 # That recipe, not `uv build --build-constraint`, produced the admitted
 # artifact_sha256. A digest mismatch fails the job.
 name: Memory Cross-Repo Proof
-# The run's name carries the revision it tested; post-merge.yml proves and reuses it.
-run-name: "${{ github.event.pull_request.title || github.workflow }} [${{ github.sha }}]"
 
 on:
   # No paths filter: the lock is judged by its memory pins, not by its path.
@@ -93,6 +91,9 @@ jobs:
     outputs:
       run: ${{ steps.scope.outputs.run }}
     steps:
+      # Names the revision this run tests; post-merge.yml proves it and reuses the run.
+      - name: Tested revision ${{ github.sha }}
+        run: ":"
       - name: Checkout the revision and its first parent
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
