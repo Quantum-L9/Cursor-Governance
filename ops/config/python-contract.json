@@ -13,6 +13,7 @@
       "python-contract.json"
     ],
     "shell_owners": {
+      "Dockerfile": ["tests/ops/container/test_release_declarations.py"],
       "environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh": [
         "tests/environment/adapters/test_l9_hook_exec_refresh.py",
         "environment/agents/adapters/claude-code/tests/test_hook_exec_failclosed.py",

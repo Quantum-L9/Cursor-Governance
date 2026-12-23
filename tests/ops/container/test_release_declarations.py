@@ -25,12 +25,13 @@ def _profile() -> dict:
 
 
 def _image_user() -> tuple[int, int]:
-    """The uid and gid the image runs as: its last ``USER uid:gid``."""
+    """The uid and gid the image runs as: its last ``USER``, which must name both."""
     dockerfile = (REPOSITORY / "Dockerfile").read_text(encoding="utf-8")
-    users = re.findall(r"(?m)^USER\s+(\d+):(\d+)\s*$", dockerfile)
-    assert users, "the image declares no numeric USER uid:gid"
-    uid, gid = users[-1]
-    return int(uid), int(gid)
+    users = re.findall(r"(?m)^USER\s+(\S+)\s*$", dockerfile)
+    assert users, "the image declares no USER"
+    match = re.fullmatch(r"(\d+):(\d+)", users[-1])
+    assert match, f"USER {users[-1]!r} is not uid:gid"
+    return int(match[1]), int(match[2])
 
 
 def test_release_declaration_matches_core_engine_fields() -> None:
