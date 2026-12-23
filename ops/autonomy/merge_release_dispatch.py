@@ -17,14 +17,15 @@ schedule, the same path as ``l9 release DISPATCH=1``), only when:
   changelog section, a valid ``.l9/release.json``).
 
 Anything else is ``skipped`` with its reason: an undeclared repository, a head
-whose exact tag already exists (here or elsewhere), a version that is not ahead
-of the latest release (the plan refuses, exit 1), a merge into another branch, a
-pull request that was merged before this call, and a version that was waiting
-before the merge. That last one is a release that is still running (the engine
-tags only after its build), one that stopped, or one nobody asked for yet. It may
-deploy to production, so an unrelated merge must not start it: ``l9 release
+whose exact tag already exists (here or elsewhere), a version the engine refuses
+(exit 1: not ahead of the latest release, without its dated changelog section, or
+under an invalid declaration; the reason quotes the engine), a merge into another
+branch, a pull request that was merged before this call, and a version that was
+waiting before the merge. That last one is a release that is still running (the
+engine tags only after its build), one that stopped, or one nobody asked for yet.
+It may deploy to production, so an unrelated merge must not start it: ``l9 release
 DISPATCH=1`` does, when no run for it is under way. A plan that fails starts
-nothing and is ``failed``.
+nothing and is ``failed``, and so is a merge that nobody can attribute to this call.
 
 A release dispatch never fails or reverts the merge. Every outcome, including
 an error in this module, is one ``RELEASE-DISPATCH`` line on stderr naming the
@@ -82,7 +83,7 @@ def _line(record: dict[str, Any]) -> None:
     detail = (
         f"run={record['run']}"
         if record.get("run")
-        else f"reason={record.get('reason') or 'unknown'}"
+        else f"reason={' '.join(str(record.get('reason') or 'unknown').split())}"
     )
     print(
         f"RELEASE-DISPATCH slug={record['slug']} head={record['head']} "
@@ -123,8 +124,8 @@ def _checkout(repo: str, sha: str, into: Path) -> None:
 
 
 def live_plan(repo: str, sha: str, pin: dict[str, str]) -> tuple[int, dict[str, Any] | None, str]:
-    """Run Core's ``plan`` on ``repo`` at ``sha``: (exit code, plan JSON, output)."""
-    core = l9_release.materialize_core(l9_release.released_pin(pin))
+    """Run the ``plan`` of ``pin``'s Core on ``repo`` at ``sha``: (exit code, plan JSON, output)."""
+    core = l9_release.materialize_core(pin)
     with tempfile.TemporaryDirectory(prefix="l9-merge-release-") as scratch:
         workspace = Path(scratch)
         _checkout(repo, sha, workspace)
@@ -153,7 +154,7 @@ def live_plan(repo: str, sha: str, pin: dict[str, str]) -> tuple[int, dict[str, 
 def decide(code: int, plan: dict[str, Any] | None) -> tuple[bool, str]:
     """Whether a plan result is an untagged version bump of a declared repository."""
     if code == _PLAN_REFUSED:
-        return False, "release plan refused (not a new release)"
+        return False, "release plan refused"
     if code != 0:
         return False, f"release plan failed (exit {code})"
     if plan is None:
@@ -165,6 +166,12 @@ def decide(code: int, plan: dict[str, Any] | None) -> tuple[bool, str]:
         tag = plan.get("exact_tag") or "the exact tag"
         return False, reason or f"{tag} already exists; not an untagged version bump"
     return True, f"untagged version bump to {plan.get('exact_tag') or plan.get('version')}"
+
+
+def _said(output: str) -> str:
+    """The engine's last line: why it refused or failed, in its own words."""
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    return f": {lines[-1]}" if lines else ""
 
 
 def _was_waiting(code: int, before: dict[str, Any] | None, plan: dict[str, Any]) -> bool:
@@ -232,11 +239,16 @@ def after_merge(
                 record["reason"] = "probe supplies no release plan"
                 return record
             code, plan = outcome
+            output = ""
         else:
             pin = l9_release.load_pin(pin_path)
-            code, plan, _ = (planner or live_plan)(repo, merge_sha, pin)
+            if planner is None:
+                # Once, for both plans: a second read can fail and name an older engine,
+                # and what only that one refuses would look like "not waiting before".
+                pin = l9_release.released_pin(pin)
+            code, plan, output = (planner or live_plan)(repo, merge_sha, pin)
         release, reason = decide(code, plan)
-        record["reason"] = reason
+        record["reason"] = reason + (_said(output) if code != 0 else "")
         if not release or plan is None:
             if code != _PLAN_REFUSED and plan is None:
                 record["status"] = FAILED  # no decision, and no later merge makes up for it

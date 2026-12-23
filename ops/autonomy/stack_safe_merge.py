@@ -1094,6 +1094,7 @@ def _execute(selection: dict[str, Any], *, delete_branch: bool, head_sha: str = 
         print(f"FAIL: merge failed on both transports (last exit {rc})", file=sys.stderr)
         return rc
 
+    selection["merged_over_rest"] = True
     if delete_branch:
         if not head:
             print(
@@ -3558,6 +3559,8 @@ def main(argv: list[str] | None = None) -> int:
         rc = _execute(selection, delete_branch=not args.keep_branch, head_sha=bound_sha)
         if rc != 0:
             return rc
+        if merged_before is None and selection.get("merged_over_rest"):
+            merged_before = False  # GitHub answered this call's own request: merged
         # "The merge command returned 0" is not "the pull request merged". Read
         # the result back from GitHub before reporting it.
         try:

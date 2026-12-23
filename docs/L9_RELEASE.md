@@ -121,15 +121,21 @@ merge brought the version, or what the engine needs to release it (its dated
 changelog section, a valid `.l9/release.json`). An undeclared repository, an
 already-tagged head, or a version that is not ahead of the latest release is not
 dispatched, nor is a pull request that was merged before this call. A plan that
-fails starts nothing either, and the record says `failed`. No other repository is
-planned or dispatched, no credential is added beyond the caller's own `gh`, and
-nothing is scheduled.
+fails starts nothing either, and the record says `failed`; it says so too when
+nobody can tell whether this call made the merge. No other repository is planned
+or dispatched, no credential is added beyond the caller's own `gh`, and nothing
+is scheduled.
 
 A version that was already waiting on the commit the merge was made on is
 skipped. Its release is still running (the engine tags only after its build), it
 stopped, or nobody asked for it yet, and it may deploy to production. An
 unrelated merge does not start it: `l9 release DISPATCH=1` does, when no run for
 it is under way.
+
+A release that stopped after its tag is skipped as well: the reason then says that
+its GitHub Release is not complete and that "it is not resumed". That is only this
+step's view, which holds one commit: `l9 release DISPATCH=1` finishes it where Core
+can resume it.
 
 A dispatch never fails or reverts the merge. Every outcome is one stderr line,
 `RELEASE-DISPATCH slug=<owner/name> head=<merge commit> result=<dispatched|skipped|failed> run=<url>|reason=<why>`,

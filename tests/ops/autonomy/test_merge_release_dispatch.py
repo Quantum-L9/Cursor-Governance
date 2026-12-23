@@ -233,6 +233,66 @@ def test_whether_a_pull_request_is_merged_already_comes_from_github(
     assert stack_safe_merge._merged_already(SLUG, "53") is expected
 
 
+@pytest.mark.parametrize(
+    ("rest", "status"), [(0, "dispatched"), (1, "failed")], ids=["REST merged it", "only gh did"]
+)
+def test_an_unread_state_matters_only_when_the_rest_merge_did_not_succeed(
+    tmp_path, monkeypatch, capsys, rest: int, status: str
+) -> None:
+    monkeypatch.setattr(stack_safe_merge, "_merged_already", lambda repo, pr: None)
+    entry = _entry(release_plan=BUMP, release_dispatch={"run": RUN})
+    code, receipt, _ = _merge(tmp_path, monkeypatch, capsys, entry, rest=rest)
+    assert (code, receipt["status"]) == (0, "MERGED")
+    assert receipt["release_dispatch"]["status"] == status
+
+
+def test_both_commits_are_planned_by_the_same_engine(monkeypatch) -> None:
+    """The schedule that names the engine can be unreadable for one of two reads."""
+    monkeypatch.delenv("L9_STACK_PROBE_FILE", raising=False)
+    engines = iter(["a" * 40, "b" * 40])
+    used = []
+
+    def plan(repo: str, sha: str, pin: dict) -> tuple[int, dict | None, str]:
+        used.append(pin["revision"])
+        return 0, BUMP, ""
+
+    monkeypatch.setattr(mrd.l9_release, "load_pin", lambda path=None: {"revision": "0" * 40})
+    monkeypatch.setattr(
+        mrd.l9_release, "released_pin", lambda pin: {**pin, "revision": next(engines)}
+    )
+    monkeypatch.setattr(mrd, "live_plan", plan)
+    github = {
+        f"repos/{SLUG}/pulls/53": {"base": {"ref": "main", "repo": {"default_branch": "main"}}},
+        f"repos/{SLUG}/commits/{MERGE_COMMIT}": {"parents": [{"sha": BASE}]},
+    }
+    monkeypatch.setattr(mrd.l9_release, "_api", github.__getitem__)
+    record = mrd.after_merge(SLUG, "53", MERGE_COMMIT, dispatcher=lambda *a: pytest.fail("asked"))
+    assert record["status"] == "skipped"
+    assert used == ["a" * 40] * 2
+
+
+def test_a_refusal_is_reported_in_the_words_of_the_engine(monkeypatch) -> None:
+    monkeypatch.delenv("L9_STACK_PROBE_FILE", raising=False)
+    said = (
+        "l9-release: refused: no dated CHANGELOG section '## 1.4.0 - YYYY-MM-DD' for this release"
+    )
+    record = mrd.after_merge(SLUG, "53", MERGE_COMMIT, planner=lambda *a: (1, None, said + "\n"))
+    assert (record["status"], record["reason"]) == ("skipped", f"release plan refused: {said}")
+
+
+def test_the_record_is_one_line_whatever_git_wrote(monkeypatch, capsys) -> None:
+    monkeypatch.delenv("L9_STACK_PROBE_FILE", raising=False)
+
+    def broken(*args: object) -> None:
+        raise RuntimeError("cannot check out: error: RPC failed\nfatal: early EOF\n")
+
+    mrd.after_merge(SLUG, "53", MERGE_COMMIT, planner=broken)
+    [line] = capsys.readouterr().err.splitlines()
+    assert line.endswith(
+        "reason=RuntimeError: cannot check out: error: RPC failed fatal: early EOF"
+    )
+
+
 def test_a_merge_nobody_can_attribute_does_not_dispatch() -> None:
     record = mrd.after_merge(
         SLUG,

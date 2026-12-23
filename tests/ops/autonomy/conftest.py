@@ -229,6 +229,7 @@ def _merge_release_dispatch_offline(monkeypatch: pytest.MonkeyPatch) -> None:
         )
 
     monkeypatch.setattr(release, "_gh", _no_github)
+    monkeypatch.setattr(release, "released_pin", lambda pin: pin)
     monkeypatch.setattr(merge_release_dispatch, "live_plan", offline_release_planner)
     monkeypatch.setattr(release, "_git", _guarded_git)
     monkeypatch.setattr(release, "dispatch", _no_dispatch)
