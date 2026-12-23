@@ -555,6 +555,13 @@ def _route(prompt: str):
         # the memory route scores on the repository's name
         "deploy l9-graphiti-memory to C1",
         "release and deploy l9-graphiti-memory to C1",
+        # another skill's word inside a plain request to release
+        "release Cursor-Governance with the new ADR and deploy it to C2",
+        "merge the ADR pull request, then release Cursor-Governance and deploy it to C2",
+        "the root cause is fixed, release Cursor-Governance and deploy it to C2",
+        "release the root cause fix and deploy it to C2",
+        "release l9-state with the security audit fixes and deploy to C2",
+        "release the fix for the production incident and deploy it to C1",
     ],
 )
 def test_release_requests_route_to_this_skill(prompt):
@@ -598,6 +605,12 @@ def test_release_requests_route_to_this_skill(prompt):
         "run a security audit of how we deploy to c2",
         "production incident: the deploy to c2 took the gate down",
         "write a postmortem for the release we deployed to c2",
+        # a fault in something that is deployed
+        "plasticos_logistics was deployed to production and now throws an RPC error",
+        "the memory service deployed to production returns 403 on writes",
+        "the code deployed to production is slow, profile it",
+        "the website we deployed to production shows a 500, fix it",
+        "document how the gate is deployed to production",
     ],
 )
 def test_non_release_prompts_do_not_route_here(prompt):

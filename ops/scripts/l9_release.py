@@ -693,8 +693,8 @@ def deploy_state(slug: str, tag: str, commit: str, environment: str) -> tuple[in
         run = own[0]
     url, conclusion = run["html_url"], run.get("conclusion")
     if receipt is None:
-        left = "left no receipt to judge it by, so what its host runs is unknown"
-        what = left if reached else "never reached the host"
+        unknown = "has no receipt to judge it by, so what its host runs is unknown"
+        what = unknown if reached else "never reached the host"
         return EXIT_RUN_FAILED, f"it ended in {conclusion} and {what}: {url}"
     problems, facts = _receipt_verdict(receipt, commit, environment)
     if conclusion != "success":
@@ -716,19 +716,20 @@ def deploy_result(
     commit = tag_commit(slug, tag)
     absent = f"{slug} {tag} declares no host ({DEPLOY_CONTRACT} is absent): nothing deploys it"
     _api(f"repos/{slug}/contents/{DEPLOY_CONTRACT}", absent=absent, ref=tag)
-    deadline, lost = time.monotonic() + wait_timeout(), ""
+    deadline, lost = time.monotonic() + wait_timeout(), False
     while True:
         try:
             code, detail = deploy_state(slug, tag, commit, environment)
+            lost = False
         except Refused as exc:
             # A read that got lost says nothing about the deploy: look again while waiting.
             again = wait_run and exc.code == EXIT_TRANSPORT and not exc.final
             if not again or time.monotonic() >= deadline:
                 raise
             code, detail = EXIT_RUN_PENDING, str(exc)
-            if detail != lost:
-                lost = detail
-                print(f"l9 release: {lost}; looking again", file=sys.stderr)
+            if not lost:
+                print(f"l9 release: {detail}; looking again", file=sys.stderr)
+            lost = True
         if code != EXIT_RUN_PENDING or not wait_run or time.monotonic() >= deadline:
             break
         time.sleep(poll)

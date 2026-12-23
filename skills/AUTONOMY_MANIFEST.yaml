@@ -527,15 +527,6 @@ claude_routing:
     - publish the release
     - cut a new release
     - advance the major tag
-    - to c1
-    - to c2
-    - on c1
-    - on c2
-    - to production
-    - running in production
-    - live in production
-    - redeploy
-    - and deploy it
     positive_signals:
     - /l9-release-publication
     - release
@@ -557,16 +548,60 @@ claude_routing:
     - github release
     - release.json
     - cto assign
+    negative_signals:
+    - release notes
+    - changelog draft
+    - kubernetes
+    - odoo
+    - odoo.sh
+    - ib-odoo_19
+    - plasticos
+    - vercel
+    - who may deploy
+    - who can deploy
+    - roll back the
+    - rebind memory release
+    - npm publish
+    - release the lock
+    - release the phase lock
+    - phase lock
+    - l4 release
+    - release job
+    - release workflow
+    - release run failed
+    - failed
+    - failing
+    - debug
+    - investigate
+    - red
+    - ci
+    supporting: []
+  - id: release_deploy
+    primary: l9-release-publication
+    signal_weight: 8
+    hint_allowed: true
+    required_any:
+    - to c1
+    - to c2
+    - on c1
+    - on c2
+    - to production
+    - running in production
+    - live in production
+    - redeploy
+    - and deploy it
+    positive_signals:
     - deploy
     - redeploy
     - ship
-    - deployed
     - running on c1
     - running on c2
     - running in production
     - live on c1
     - live on c2
     - live in production
+    - deployed to c1
+    - deployed to c2
     negative_signals:
     - release notes
     - changelog draft

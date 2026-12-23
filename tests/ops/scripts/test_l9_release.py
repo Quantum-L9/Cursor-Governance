@@ -727,7 +727,7 @@ def test_a_failed_deploy_says_what_it_left_on_the_host(env: dict[str, Path], cap
             "never reached the host",
         ),
         # Its jobs have other names, so nothing says that it left its host alone.
-        (_deploy_run(conclusion="failure", job={"name": "release"}), "left no receipt to judge"),
+        (_deploy_run(conclusion="failure", job={"name": "release"}), "has no receipt to judge"),
         (
             _deploy_run(conclusion="cancelled", job={"conclusion": "cancelled", "steps": []}),
             "never reached the host",
@@ -739,16 +739,16 @@ def test_a_failed_deploy_says_what_it_left_on_the_host(env: dict[str, Path], cap
         ),
         (
             _deploy_run(conclusion="failure", again={"started_at": "2026-12-01T06:00:00Z"}),
-            "left no receipt to judge it by, so what its host runs is unknown",
+            "has no receipt to judge it by, so what its host runs is unknown",
         ),
         (
             _deploy_run(conclusion="cancelled", receipts=()),
-            "ended in cancelled and left no receipt to judge it by, so what its host runs",
+            "ended in cancelled and has no receipt to judge it by, so what its host runs",
         ),
         # The last attempt left no receipt. The one there is from the attempt before it.
         (
             _deploy_run(conclusion="failure", job={"started_at": "2026-12-01T06:00:00Z"}),
-            "left no receipt to judge it by, so what its host runs is unknown",
+            "has no receipt to judge it by, so what its host runs is unknown",
         ),
     ],
 )
@@ -942,6 +942,8 @@ def test_waiting_follows_a_release_until_its_deploy_is_proven(
                 {"workflow_runs": []},  # the image is still building
                 502,  # one read is lost
                 {"workflow_runs": [_deploy_run(status="in_progress", conclusion=None)]},
+                502,  # and later two more
+                502,
                 {"workflow_runs": [_deploy_run()]},
             ],
             TAG_RUNS: [{"workflow_runs": [_tag_run(status="in_progress", conclusion=None)]}],
@@ -949,7 +951,7 @@ def test_waiting_follows_a_release_until_its_deploy_is_proven(
     )
     code, said = _deploy_result(env, capsys, "--wait")
     assert code == l9_release.EXIT_OK, said
-    assert said.count("unavailable (HTTP 502); looking again") == 1
+    assert said.count("unavailable (HTTP 502); looking again") == 2
 
 
 @pytest.mark.parametrize(
@@ -968,8 +970,9 @@ def test_waiting_ends_when_github_refuses_the_read(
 ) -> None:
     waits: list[float] = []
     monkeypatch.setattr(l9_release.time, "sleep", waits.append)
-    answers = [{"refused": refused}] * 3 + [{"workflow_runs": [_deploy_run()]}]
-    _serve(env, _deploy_run(), **{DEPLOY_RUNS: answers})
+    # GitHub's rate limit texts carry a request ID, so no two are the same.
+    answers = [{"refused": f"request {n}: {refused}"} for n in range(3)]
+    _serve(env, _deploy_run(), **{DEPLOY_RUNS: [*answers, {"workflow_runs": [_deploy_run()]}]})
     got, said = _deploy_result(env, capsys, "--wait")
     assert (got, waits.count(POLL)) == (code, 3 if code == l9_release.EXIT_OK else 0)
     # Said once, however often it is asked again.

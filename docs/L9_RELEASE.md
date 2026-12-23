@@ -90,9 +90,10 @@ names another product, environment or deploy, its job on the host ran in none of
 attempts, or its receipt is for another product or older. A rollback leaves no such receipt.
 When that cannot be read, the answer is not `DEPLOYED`.
 
-`WAIT=1` asks again after a read that got lost, and says so. A read that GitHub refuses
-(401, 403 or 404) ends the wait at once with exit 3. GitHub deletes receipts after a while;
-from then on the deploy cannot be proven, and the command says that instead.
+While it waits, `WAIT=1` asks again after a read that got lost or hit a rate limit, and says
+so. Any other refusal (401, 403 or 404) ends the wait at once with exit 3. GitHub deletes
+receipts after a while. From then on the deploy cannot be proven: the answer is `DEPLOY NOT
+VERIFIED`, and it names the run that has no receipt.
 
 An empty `DEPLOY_RESULT=` is refused. l9-deploy titles its runs since
 Quantum-L9/l9-deploy#190. Older runs all share one generic title and cannot be looked up by
