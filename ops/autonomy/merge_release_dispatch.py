@@ -3,7 +3,7 @@
 
 ``stack_safe_merge.py --run`` calls :func:`after_merge` once it has read the
 merge back from GitHub. This module then asks Core's release engine, at the
-revision pinned in ``ops/config/release-core.json``, to ``plan`` the merge
+revision releases run at (``l9_release.released_pin``), to ``plan`` the merge
 commit. It dispatches exactly that one repository, through the existing
 ``ops/scripts/l9_release.py`` ``dispatch(pin, slug)`` (the factory's release
 schedule, the same path as ``l9 release DISPATCH=1``), only when the plan says:
@@ -109,7 +109,7 @@ def _checkout(repo: str, sha: str, into: Path) -> None:
 
 def live_plan(repo: str, sha: str, pin: dict[str, str]) -> tuple[int, dict[str, Any] | None, str]:
     """Run Core's ``plan`` on ``repo`` at ``sha``: (exit code, plan JSON, output)."""
-    core = l9_release.materialize_core(pin)
+    core = l9_release.materialize_core(l9_release.released_pin(pin))
     with tempfile.TemporaryDirectory(prefix="l9-merge-release-") as scratch:
         workspace = Path(scratch)
         _checkout(repo, sha, workspace)
@@ -167,7 +167,7 @@ def after_merge(
     pin_path: Path = l9_release.PIN_PATH,
     planner: Callable[[str, str, dict[str, str]], tuple[int, dict[str, Any] | None, str]]
     | None = None,
-    dispatcher: Callable[[dict[str, str], str], str] | None = None,
+    dispatcher: Callable[[dict[str, str], str], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Plan the merged head and dispatch its release when it is an untagged bump.
 
@@ -202,7 +202,8 @@ def after_merge(
                 raise l9_release.Refused(l9_release.EXIT_TRANSPORT, str(dispatched["error"]))
             run = str(dispatched.get("run") or "")
         else:
-            run = (dispatcher or l9_release.dispatch)(l9_release.load_pin(pin_path), repo)
+            pin = l9_release.load_pin(pin_path)
+            run = str((dispatcher or l9_release.dispatch)(pin, repo)["html_url"])
         record.update(status=DISPATCHED, run=run)
         return record
     except Exception as exc:  # noqa: BLE001 - a dispatch failure never fails the merge

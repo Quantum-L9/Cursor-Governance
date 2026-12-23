@@ -290,3 +290,38 @@ def test_a_create_raced_by_another_writer_is_a_conflict_never_an_overwrite(
         backend.write_ledger(store, document, {}, current=None, label="late")
     stored = backend.read_ledger(store, "c1")["payload"]["ledger"]
     assert stored["owner_session"] == "session_rival"
+
+
+def test_an_approval_that_leaves_the_item_text_alone_is_written_to_state(
+    ws: Path, monkeypatch: pytest.MonkeyPatch, state: Any
+) -> None:
+    """2026-12-23: ``ledger set --authorization approved`` printed the item and wrote nothing.
+
+    The document edited was the read result itself, so State's comparison saw no change."""
+    _root_cto(ws, monkeypatch)
+    _state_on(monkeypatch, state)
+    _fx._init(ws)
+    cto_campaign.ledger_add(ws, kind="approval", request="go", source_quote="founder: go")
+    before = len(state.objects[(backend.campaign_scope("c1"), "ledger")])
+    cto_campaign.ledger_set(
+        ws, item_id="L-1", authorization_status="approved", evidence="founder: go"
+    )
+    revisions = state.objects[(backend.campaign_scope("c1"), "ledger")]
+    assert len(revisions) == before + 1
+    item = revisions[-1]["payload"]["ledger"]["items"][0]
+    assert item["authorization"]["status"] == "approved"
+    assert cto_campaign.load_ledger(ws)["items"][0]["authorization"]["status"] == "approved"
+
+
+def test_editing_the_parsed_ledger_never_edits_what_state_returned() -> None:
+    found = {"payload": {"ledger": {"x": 1}, "items": {"L-1": "text"}}}
+    original = json.loads(json.dumps(found))
+    validate = cto_campaign._validate_ledger
+    try:
+        cto_campaign._validate_ledger = lambda document: document
+        document, items = cto_campaign._state_ledger_parts(found)
+    finally:
+        cto_campaign._validate_ledger = validate
+    document["x"] = 2
+    items["L-1"] = "changed"
+    assert found == original

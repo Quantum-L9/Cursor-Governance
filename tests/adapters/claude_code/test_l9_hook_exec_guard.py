@@ -339,3 +339,44 @@ def test_real_memory_gate_evaluates_an_extension_session(monkeypatch) -> None:
     monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "claude-vscode")
     assert memory_gate.main() == 0
     assert seen.get("event") is True
+
+
+def test_the_swarm_gate_stops_waiting_for_the_venv_before_its_timeout(tmp_path: Path) -> None:
+    """The host runs the tool unjudged when it kills a hook, so the launcher must answer first.
+
+    ``venv_ready_exec``'s fourth argument is the wait; empty keeps its 15 s default.
+    """
+    swarm = "swarm_role_gate_wrap.py"
+    home = Path(_home())
+    gov = home / ".cursor-governance"
+    waits = tmp_path / "waits"
+    shim = gov / "ops" / "scripts" / "lib" / "venv_ready.sh"
+    original = shim.read_text(encoding="utf-8")
+    hook = gov / "environment" / "agents" / "adapters" / "claude-code" / "hooks" / swarm
+    hook.write_text("# fixture hook: run by the stub interpreter\n", encoding="utf-8")
+    try:
+        shim.write_text(
+            'venv_ready_exec() { printf "%s=%s\\n" "${3##*/}" "$4"'
+            f' >> "{waits}"; return 1; }}\n',
+            encoding="utf-8",
+        )
+        for name in (swarm, MERGE_GATE):
+            blocked = _run("gate", name, {})
+            assert blocked.returncode == 2, (name, blocked.stderr)  # an unready venv blocks
+    finally:
+        shim.write_text(original, encoding="utf-8")
+        hook.unlink()
+    recorded = dict(line.split("=") for line in waits.read_text(encoding="utf-8").splitlines())
+    settings = json.loads(
+        (ROOT / "environment/agents/adapters/claude-code/settings.template.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    timeouts = [
+        registered["timeout"]
+        for entry in settings["hooks"]["PreToolUse"]
+        for registered in entry["hooks"]
+        if swarm in registered["command"]
+    ]
+    assert timeouts and int(recorded[swarm]) <= min(timeouts) - 3
+    assert recorded[MERGE_GATE] == ""  # every other hook keeps the shared default

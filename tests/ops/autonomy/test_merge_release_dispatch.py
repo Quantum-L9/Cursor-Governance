@@ -177,10 +177,11 @@ def test_live_path_dispatches_through_l9_release_dispatch_once(monkeypatch, caps
         "53",
         MERGE_COMMIT,
         planner=lambda repo, sha, pin: (0, BUMP, ""),
-        dispatcher=lambda pin, slug: calls.append((pin, slug)) or RUN,
+        dispatcher=lambda pin, slug: calls.append((pin, slug)) or {"html_url": RUN, "id": 42},
     )
     assert calls == [({"pin": "x"}, SLUG)]
-    assert record["status"] == "dispatched"
+    assert (record["status"], record["run"]) == ("dispatched", RUN)
+    assert f"result=dispatched run={RUN}\n" in capsys.readouterr().err
 
 
 def test_an_exception_anywhere_is_a_failed_record_never_a_raise(monkeypatch, capsys) -> None:
