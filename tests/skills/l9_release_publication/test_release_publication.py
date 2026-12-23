@@ -358,12 +358,16 @@ def test_skill_never_instructs_a_manual_tag_push_or_release_creation():
     assert not (PACK / "references").exists() and not (PACK / "adapters").exists()
 
 
-def test_skill_states_the_three_runner_preconditions_with_their_sources():
+def test_skill_states_the_four_preconditions_with_their_sources():
     section = SKILL.split("## Preconditions", 1)[1].split("\n## ", 1)[0]
     assert "before the first `l9 release`" in section
-    assert "lifecycle: current" in section
+    # The runner enrolls by declaration and reads the registry only to exclude
+    # (Core tools/l9_release/runner.py, "organization" discovery). Its `members`
+    # command refuses repositories a release accepts, so it is not a check.
     assert "semantics/repository_registry.yaml" in section
-    assert "tools.l9_release.runner members" in FENCES
+    for excluded in ("Core itself", "archived or disabled", "`superseded`", "`retired`"):
+        assert excluded in " ".join(section.split())
+    assert "runner members" not in SKILL and "lifecycle: current" not in SKILL
     assert "`.l9/release.json`" in section and "release.schema.json" in section
     assert "cat-file -e origin/main:.l9/release.json" in FENCES
     assert "tip of `main`" in section and "merged to `main` first" in section
@@ -378,24 +382,42 @@ def test_skill_keeps_the_post_runner_verifiers():
 
 
 def test_trial_run_is_mandatory_before_dispatch_and_quoted():
-    """Addendum (a): no DISPATCH=1 or tag without a passing DRY_RUN=1 at the same main tip."""
+    """Addendum (a): no version is dispatched, or its bump merged, before a passing DRY_RUN=1.
+
+    A trial outlasts the time between two merges to a busy `main`, so it is bound to the
+    version and not to `main`'s tip. The runner repeats the phases at the commit it releases.
+    """
     assert "**Trial run (mandatory).**" in SKILL
-    assert (
-        "No `DISPATCH=1`, and no tag, without a passing trial run at the same `main` tip" in SKILL
-    )
+    step = " ".join(_section("Sequence (enrolled repository)").split())
+    assert "No `DISPATCH=1`, and no merge of a version bump, without a passing trial" in step
+    assert "Any later commit to the pull request needs a new trial." in step
+    assert "Other merges to `main` meanwhile do not void the trial." in step
+    assert "same `main` tip" not in SKILL and "<main tip>" not in SKILL
     assert "its output is quoted in the report" in SKILL
     assert FENCES.index("DRY_RUN=1") < FENCES.index("DISPATCH=1")
 
 
 def test_python_312_requirement_is_cited_to_core():
-    """Addendum (b): the 3.12 requirement names its source in Core, at the pinned revision."""
+    """Addendum (b): the 3.12 requirement names its source in Core, at one exact revision."""
     section = SKILL.split("## Python 3.12 and the container", 1)[1].split("\n## ", 1)[0]
     assert "**Python 3.12**" in section
     assert ".github/workflows/release-runner.yml" in section
     assert 'python-version: "3.12"' in section
+    assert re.search(r"read at\s+`[0-9a-f]{8}`", section)
     pin = json.loads((ROOT / "ops" / "config" / "release-core.json").read_text(encoding="utf-8"))
     assert pin["repository"] == "Quantum-L9/l9-ci-core"
-    assert pin["revision"][:8] in section
+
+
+def test_the_trial_uses_the_core_that_releases_run():
+    """The image and the engine come from the release schedule's Core, not a recorded copy."""
+    assert 'CORE_REV="$("$GOV_PY" "$GOV/ops/scripts/l9_release.py" --core-revision)"' in FENCES
+    assert "release-core.json" not in FENCES
+    trial = FENCES.split("# Trial run", 1)[1].split("\n\n", 1)[0]
+    # The schedule lives in a private repository, so git in the container needs the token.
+    assert "credential.https://github.com.helper" in trial and "\\$GH_TOKEN" in trial
+    assert "announces the recorded fallback did not qualify this release" in _section(
+        "Sequence (enrolled repository)"
+    )
 
 
 def test_dry_run_executes_in_a_python_312_container_never_on_the_host():
@@ -404,6 +426,8 @@ def test_dry_run_executes_in_a_python_312_container_never_on_the_host():
     trial = FENCES.split("# Trial run", 1)[1].split("\n\n", 1)[0]
     assert trial.lstrip().splitlines()[1].startswith("docker run --rm")
     assert '-v "$WS:$WS"' in trial and '-v "$GOV:$GOV:ro"' in trial
+    # A worktree's git directory is outside it; without this mount git finds no repository.
+    assert '-v "$WS_GIT:$WS_GIT"' in trial and "--git-common-dir)" in FENCES
     assert "DRY_RUN=1" in trial
     assert "pinned by registry digest" in SKILL
     assert "**BLOCKED**" in SKILL
@@ -442,7 +466,51 @@ def test_dispatch_is_authorized_and_approvals_are_human_steps():
     sequence = _section("Sequence (enrolled repository)")
     assert "Dispatch only on the operator's order" in sequence
     assert "**human step**" in sequence and "Never approve" in sequence
-    assert "`release-runner` environment" in sequence
+    # No environment on this path has a reviewer (l9-deploy ADR 0010), so none is announced.
+    assert "0010-sole-operator-approval.md" in sequence
+    assert "`repo-birth` environment" in sequence and "required reviewer" not in SKILL
+
+
+def test_a_merge_that_already_dispatched_is_not_dispatched_twice():
+    sequence = _section("Sequence (enrolled repository)")
+    assert "`stack_safe_merge.py --run` already asks for the release" in sequence
+    assert "follow that run and dispatch nothing" in sequence
+    assert "Dispatch once per release commit" in sequence
+
+
+def test_a_release_goes_only_to_the_host_the_repository_declares():
+    section = _section("Preconditions")
+    assert "`targets` in `.l9/deployment.yaml` on `main`" in section
+    assert "The operator named another host: stop before releasing" in section
+    assert "show origin/main:.l9/deployment.yaml" in FENCES
+    assert "The operator named a host the repository does not declare" in _section("Stops")
+
+
+def test_a_deploy_is_reported_only_from_its_result():
+    sequence = _section("Sequence (enrolled repository)")
+    assert 'make -C "$GOV" release WS="$WS" DEPLOY_RESULT=<tag> WAIT=1' in FENCES
+    assert FENCES.index("DISPATCH=1") < FENCES.index("DEPLOY_RESULT=")
+    # An older clone knows no DEPLOY_RESULT and runs a plan instead, which also exits 0.
+    assert "Report `DEPLOY_VERIFIED` only when it prints `DEPLOYED:`" in sequence
+    assert "say nothing about the host" in sequence
+    assert "Compare the host with the one the operator named" in sequence
+
+
+def test_the_skill_never_touches_a_host_or_requests_a_deploy_itself():
+    commands = FENCES.splitlines()
+    assert not [c for c in commands if re.search(r"\bssh\b|docker[ -]compose|\btofu\b", c)]
+    assert not [c for c in commands if "l9-deploy" in c or "repository_dispatch" in c]
+    assert "sends no deploy request of its own" in _section("Sequence (enrolled repository)")
+
+
+def test_a_repeat_finishes_the_same_release():
+    section = _section("Repeating safely")
+    assert "Only a passing cause is repeated" in section
+    assert "once only" in section and "wins" in section
+    assert "repos/Quantum-L9/l9-deploy/actions/runs/<id>/rerun-failed-jobs" in section
+    assert "repos/<owner>/<name>/actions/runs/<id>/rerun-failed-jobs" in section
+    assert "Re-running every job makes a new plan" in section
+    assert "The same cause twice: stop" in section
 
 
 def test_legacy_workflow_only_where_applicable_and_says_why():
@@ -473,6 +541,28 @@ def _route(prompt: str):
         "CTO ASSIGN RELEASE-L9-META-INJECTOR: release Quantum-L9/l9-meta-injector 4.5.0 "
         "through the release runner",
         "/l9-release-publication",
+        "release and deploy Cursor-Governance to C2",
+        "deploy Cursor-Governance to C2",
+        "deploy Constellation.Gate v1.3.3 to production",
+        "deploy the release of l9-command-center to C2",
+        "redeploy l9-state to C1",
+        "is Cursor-Governance 4.0.2 running on C2?",
+        "is v4.0.2 live in production?",
+        "was Gate 1.3.3 deployed to C2?",
+        "redeploy l9-command-center",
+        "publish a new version of l9-state and deploy it",
+        "release and deploy l9-state to C1 and roll back if it fails",
+        # the memory route scores on the repository's name
+        "deploy l9-graphiti-memory to C1",
+        "release and deploy l9-graphiti-memory to C1",
+        # another skill's word inside a plain request to release
+        "release Cursor-Governance with the new ADR and deploy it to C2",
+        "merge the ADR pull request, then release Cursor-Governance and deploy it to C2",
+        "the root cause is fixed, release Cursor-Governance and deploy it to C2",
+        "release the root cause fix and deploy it to C2",
+        "release l9-state with the security audit fixes and deploy to C2",
+        "release the fix for the production incident and deploy it to C1",
+        "run the e2e tests, then release Cursor-Governance and deploy it to C2",
     ],
 )
 def test_release_requests_route_to_this_skill(prompt):
@@ -492,6 +582,49 @@ def test_release_requests_route_to_this_skill(prompt):
         "why is the release run red",
         "CI is failing on the release job",
         "investigate the failed release for l9-graphiti-memory",
+        # a deploy somewhere else, or no deploy of a product at all
+        "deploy the memory host",
+        "deploy the api to production on kubernetes",
+        "deploy the odoo module to production",
+        "deploy IB-Odoo_19 to production",
+        "deploy the plasticos module to production",
+        "who may deploy to production?",
+        "roll back the deploy to C2",
+        "deploy the website to production on vercel",
+        "use harvest to deploy the files",
+        "the deploy to C2 failed in CI, investigate",
+        "ssh to c1 and check the disk",
+        "move CEG and EIE to C2",
+        "add a deploy step to the workflow",
+        "do not deploy it",
+        "don't deploy it yet",
+        "do not deploy anything to C2",
+        "don't deploy to C2 yet",
+        "how do I deploy it with docker compose?",
+        # another skill's work that mentions a deploy or a release in passing
+        "write an ADR about how we deploy to c2",
+        "write an ADR about how we release and deploy to c2",
+        "root cause analysis: why did the deploy to c2 break memory",
+        "run a security audit of how we deploy to c2",
+        "production incident: the deploy to c2 took the gate down",
+        "write a postmortem for the release we deployed to c2",
+        # `deployed` has a route of its own: beside `deploy`, the signal "deployed to c2"
+        # matches "deploy to c2" as well, counts it twice and beats the skill it belongs to
+        "sev1: the deploy to C1 took memory down",
+        "the endpoint returns 404 since the last deploy to C2",
+        "run the e2e tests against the last deploy to C2",
+        "what is missing before we can deploy to C2?",
+        "analyze this code before we deploy to C2",
+        "run a memory prefetch before the deploy to C1",
+        # one signal each: the deploy routes have the lower priority
+        "compare the trade-offs before we deploy to C2",
+        "watch the terminal while the image deployed to C2 starts",
+        # a fault in something that is deployed
+        "plasticos_logistics was deployed to production and now throws an RPC error",
+        "the memory service deployed to production returns 403 on writes",
+        "the code deployed to production is slow, profile it",
+        "the website we deployed to production shows a 500, fix it",
+        "document how the gate is deployed to production",
     ],
 )
 def test_non_release_prompts_do_not_route_here(prompt):

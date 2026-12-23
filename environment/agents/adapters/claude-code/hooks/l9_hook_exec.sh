@@ -415,14 +415,15 @@ record_skip() {
 }
 
 # One exit path for "this hook cannot run", so a gate can never accidentally
-# take the observer branch.
+# take the observer branch. $2 replaces the default repair advice for a gate.
 cannot_run() {
-  local reason="$1"
+  local reason="$1" advice="${2:-}"
+  [ -n "$advice" ] ||
+    advice="repair with: bash $GOV_DIR/environment/agents/adapters/claude-code/install.sh"
   if [ "$HOOK_CLASS" = "gate" ]; then
     printf 'l9-gate: %s cannot evaluate (%s) — BLOCKING (INV-1: gates fail closed)\n' \
       "$HOOK_NAME" "$reason" >&2
-    printf 'l9-gate:   repair with: bash %s/environment/agents/adapters/claude-code/install.sh\n' \
-      "$GOV_DIR" >&2
+    printf 'l9-gate:   %s\n' "$advice" >&2
     exit 2
   fi
   printf 'l9-hook: observer %s did NOT run (%s); logged to %s\n' \
@@ -444,7 +445,7 @@ cannot_run() {
 #   SCOPE   Only SessionStart hooks refresh. This launcher is the choke point
 #           for UserPromptSubmit, PreToolUse, PostToolUse and Stop as well
 #           (SURFACE_BOOTSTRAP_CONTRACT), and a network fetch plus forced
-#           checkout before every 5 s gate spends the gate's budget and can
+#           checkout before every gate spends the gate's budget and can
 #           change the governance revision mid-session. Non-SessionStart
 #           invocations perform no fetch, no checkout and no receipt write.
 #
@@ -788,9 +789,29 @@ if [ ! -f "$GOV_DIR/ops/scripts/lib/venv_ready.sh" ]; then
 fi
 # shellcheck source=/dev/null
 . "$GOV_DIR/ops/scripts/lib/venv_ready.sh"
+#
+# The host kills a hook at its registered timeout. It then runs the tool unjudged,
+# or, where the registration sets onFailure "block", refuses it without the reason.
+# So a gate must stop waiting, and block, before that. Every gate waits at most
+# GATE_VENV_WAIT_S, which fits the two tightest: context7_stack_pretool.py has 5 s
+# in all, and local_execution_gate_wrap.py may need 12 s of its 15 s to decide.
+# Gates on one tool run together and one block refuses the call, so a longer wait in
+# the others would gain nothing. The swarm gate alone guards tools no other gate
+# matches; its deadline counts this wait, so it can afford 10 s of its 15 s.
+# test_l9_hook_exec_guard.py checks these waits against every registered timeout.
+# A gate never reads L9_VENV_READY_WAIT_S, which could stretch the wait past the
+# kill. Observers keep the shared default (empty).
+GATE_VENV_WAIT_S=2
 l9_run_python_hook() {
-  local _ready_rc=0
-  venv_ready_exec "$GOV_DIR" "$PY" "$HOOK_PATH" || _ready_rc=$?
-  cannot_run "governance venv is not safe to execute (venv_ready rc=${_ready_rc})"
+  local _ready_rc=0 _wait="" _advice=""
+  if [ "$HOOK_CLASS" = gate ]; then
+    _wait="$GATE_VENV_WAIT_S"
+    [ "$HOOK_NAME" != swarm_role_gate_wrap.py ] || _wait=10
+  fi
+  venv_ready_exec "$GOV_DIR" "$PY" "$HOOK_PATH" "$_wait" || _ready_rc=$?
+  if [ "$_ready_rc" = 1 ]; then
+    _advice="temporary: a governance venv install is running. Retry the same call in a few seconds; nothing needs repair"
+  fi
+  cannot_run "governance venv is not safe to execute (venv_ready rc=${_ready_rc})" "$_advice"
 }
 l9_dispatch l9_run_python_hook
