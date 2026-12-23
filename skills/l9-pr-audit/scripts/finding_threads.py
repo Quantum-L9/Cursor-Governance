@@ -22,6 +22,7 @@ audits key on it (references/finding-threads.md).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -122,6 +123,28 @@ def diff_lines(patch: str | None) -> set[int]:
 def name_records(text: str) -> str:
     """Name each run_tests.py record a reader cannot open instead of printing its local path."""
     return TEST_RECORD.sub(lambda m: f"audit test record {m['tree'][:8]}/{m['key'][:8]}", text)
+
+
+def identity(title: Any, expected: Any, observed: Any) -> list[str]:
+    """What defect a finding reports: one digest each of its title, expected and observed text.
+
+    Case, spacing and punctuation do not count. Severity, class, blocking and evidence are left
+    out: they change when the same finding is downgraded or proved better.
+    """
+    words = (
+        " ".join(re.findall(r"\w+", str(text or "").lower()))
+        for text in (title, expected, observed)
+    )
+    return [hashlib.sha256(w.encode()).hexdigest()[:16] if w else "" for w in words]
+
+
+def same_finding(posted: list[str] | None, now: list[str]) -> bool:
+    """Whether a thread posted for POSTED still reports NOW: one of the three texts is unchanged.
+
+    A rewording keeps at least one; another defect under the same id keeps none. POSTED is None
+    in a receipt written before the identity was kept, and then the id alone decides.
+    """
+    return posted is None or any(a and a == b for a, b in zip(posted, now, strict=True))
 
 
 def machine_roots(*extra: Path) -> list[Path]:
@@ -355,6 +378,9 @@ def plan(
                     "path": anchor.path,
                     "line": anchor.line,
                     "elsewhere": anchor.elsewhere,
+                    "identity": identity(
+                        f.get("impact"), f.get("expected_behavior"), f.get("observed_behavior")
+                    ),
                     "body": render(
                         f,
                         p,
@@ -667,7 +693,7 @@ def post(
     doc: dict[str, Any],
     client: ThreadClient,
     record: Record = lambda _row: None,
-    attempts: dict[tuple[str, int], str] | None = None,
+    attempts: dict[tuple[str, int], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Write the plan. Returns the posted receipt; never raises for one finding's failure.
 
@@ -675,7 +701,7 @@ def post(
     results by PR number then plan order, the same whatever finished first.
 
     ``record`` gets each result as soon as it is known, and a row before each comment is sent,
-    so a run that dies keeps what it did. ``attempts`` ((finding id, PR) -> attempt id) are the
+    so a run that dies keeps what it did. ``attempts`` ((finding id, PR) -> receipt row) are the
     comments an earlier post sent without learning whether GitHub made them.
     """
     from concurrent.futures import ThreadPoolExecutor
@@ -724,7 +750,7 @@ def _post_pr(
     pr: int,
     planned: list[dict[str, Any]],
     record: Record,
-    attempts: dict[tuple[str, int], str],
+    attempts: dict[tuple[str, int], dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Post one PR's planned threads, in plan order; one result per thread."""
     repo = doc["repository"]
@@ -734,9 +760,9 @@ def _post_pr(
         results.append(row)
         record(row)
 
-    def open_attempt(t: dict[str, Any]) -> dict[str, str]:
-        known = attempts.get((t["finding_id"], pr))
-        return {"attempt": known} if known else {}
+    def open_attempt(t: dict[str, Any], *keys: str) -> dict[str, Any]:
+        known = attempts.get((t["finding_id"], pr), {})
+        return {k: known[k] for k in keys if k in known}
 
     try:
         live = client.live_head(repo, pr)
@@ -745,13 +771,13 @@ def _post_pr(
     except CALL_FAILURES as exc:
         for t in planned:
             row = {"finding_id": t["finding_id"], "pr": pr, "state": "ERROR", "detail": str(exc)}
-            done({**row, **open_attempt(t)})
+            done({**row, **open_attempt(t, "attempt", "identity")})
         return results
     for t in planned:
         row = {"finding_id": t["finding_id"], "pr": pr, "p": t["p"]}
-        sent = _sent(threads, attempts.get((t["finding_id"], pr)))
-        if sent:
-            done({**row, **sent})
+        sent = _sent(threads, open_attempt(t, "attempt").get("attempt"))
+        if sent:  # that comment says what the finding said then
+            done({**row, **sent, **open_attempt(t, "identity")})
             continue
         if live != t["head_sha"]:
             done(
@@ -779,6 +805,8 @@ def _post_pr(
                 f"{head_line}\n_Recurrence {rec}: found again after {previous} was "
                 f"resolved._\n{rest}"
             )
+        if "identity" in t:
+            row["identity"] = t["identity"]
         attempt = uuid.uuid4().hex
         body = f"{body.rstrip()}\n\n{attempt_marker(attempt)}\n"
         payload: dict[str, Any] = {"body": body, "commit_id": t["head_sha"], "path": t["path"]}

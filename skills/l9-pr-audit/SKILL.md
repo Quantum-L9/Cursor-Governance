@@ -167,8 +167,8 @@ lanes run, or the run cannot reach CONVERGED. Editing `judgment.json` or a `veri
 `verify` makes the receipt stale, and `finalize` refuses until `verify` runs again. The receipt attests
 each PR on its own: its head, its census and an independent verdict on each of its blockers. A gap
 withholds READY only from the PRs it concerns; a head that moved, or a PR closed without merging,
-concerns every open PR stacked on it too, and a merge at another head also every open PR that
-overlaps it. The threads this run wrote are left out of the rebuild while the audit still reports
+concerns every open PR stacked on it too, and a merge at another head every open PR of its
+`stack_group`. The threads this run wrote are left out of the rebuild while the audit still reports
 their finding; an open thread of a withdrawn finding is a difference, and so is one anyone else
 opened since the freeze, even when it carries one of this audit's finding ids. The receipt re-runs no lane
 probe or validation command, so those project as `lane-reported`.

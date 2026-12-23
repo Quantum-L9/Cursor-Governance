@@ -110,8 +110,15 @@ state it was created with (`POSTED`, `RECURRENCE_POSTED`) when the finding is po
 write.
 
 The run's own thread is left out only while it agrees with the audit. When a lane drops the
-finding, or moves it to another PR, after posting it, its open thread is a difference: `verify`
-names it and READY is withheld until someone resolves the thread or the finding is restored.
+finding, moves it to another PR, or gives its id to another defect after posting it, its open
+thread is a difference: `verify` names it and READY is withheld until someone resolves the thread
+or the finding is restored. After a resolve, the next post opens a thread for the new defect.
+
+The receipt keeps what a posted finding said as three digests: its title, expected and observed
+text, without case, spacing and punctuation. The thread still stands for the finding while at
+least one of the three is unchanged, so a rewording keeps it, and so does a downgrade: severity,
+class, blocking and evidence are not part of the identity. When all three changed, it is another
+defect. A receipt without the digests goes by the finding id alone.
 
 The shared review routes (`ops/scripts/lib/pr_thread_routes.py`) never construct an
 unresolve call, so a recurrence is a new thread rather than a reopened one.
@@ -131,6 +138,9 @@ unresolve call, so a recurrence is a new thread rather than a reopened one.
   (`<!-- l9-pr-audit:attempt … -->`) that the receipt holds before the comment is sent. After a
   timeout or a failed call the threads are read again, now and at the next post, and the comment
   with that id is the run's own. No other thread is ever claimed that way.
+- One process at a time posts to a receipt (`.<receipt>.lock` beside it). When the lane and the
+  parent post the same lane at once, the second waits and finds the first one's threads. A
+  receipt that cannot be read stops the command, which names the file and what to run.
 - A comment holds no path of the auditing machine. The lane check refuses one in a lane
   finding, and the assembler refuses one in a parent finding of `judgment.json`. The
   "Independently reproduced" line gives the command with each local path cut to its file name

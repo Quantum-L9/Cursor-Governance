@@ -35,6 +35,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import importlib
 import json
@@ -684,11 +685,24 @@ def check_lane(run: Path, name: str, clone: Path | None = None) -> int:
 
 
 DUPLICATE_HELD = 5
+THREAD_RECEIPTS = "runs/threads"
 
 
 def _receipt_rows(path: Path) -> list[dict]:
     """The results of one thread receipt; none when nothing was posted to it."""
-    return json.loads(path.read_text()).get("results", []) if path.is_file() else []
+    if not path.is_file():
+        return []
+    try:
+        return list(json.loads(path.read_text()).get("results", []))
+    except (ValueError, AttributeError, TypeError) as exc:
+        lane = path.name.removesuffix("posted.json").rstrip(".")
+        again = f"run_audit.py post-lane --lane {lane}" if lane else "run_audit.py close"
+        raise SystemExit(
+            f"FAIL: {THREAD_RECEIPTS}/{path.name} is not a readable receipt ({exc}), so the comments "
+            f"this run wrote cannot be told from others. Move it away and run {again} again: a "
+            "finding that is already on its PR is then not posted twice, but its open thread "
+            "counts as someone else's and withholds READY until it is resolved"
+        ) from None
 
 
 def _created_comments(folder: Path, threads: Any) -> set[str]:
@@ -775,11 +789,19 @@ def _post(doc: dict, path: Path, threads: Any, held: list[dict] | None = None) -
 
     HELD are the rows of findings the caller left out of DOC. The receipt is on disk before the
     first comment and after each one, so a post that dies leaves every comment it made and still
-    reads as unfinished. It is replaced whole each time: another lane may be reading it.
+    reads as unfinished. It is replaced whole each time: another lane may be reading it. One
+    process at a time posts to a receipt: the lane and the parent both post the lane, and the
+    second must see the first one's comments and rows. The lock goes with the process.
     """
+    with path.with_name(f".{path.name}.lock").open("w") as held_by:
+        fcntl.flock(held_by, fcntl.LOCK_EX)
+        _post_locked(doc, path, threads, held)
+
+
+def _post_locked(doc: dict, path: Path, threads: Any, held: list[dict] | None) -> None:
     receipts = [p for p in sorted(path.parent.glob("*posted.json")) if p != path] + [path]
     attempts = {
-        (r["finding_id"], r["pr"]): r["attempt"]
+        (r["finding_id"], r["pr"]): {k: r[k] for k in ("attempt", "identity") if k in r}
         for p in receipts
         for r in _receipt_rows(p)
         if "attempt" in r
@@ -787,7 +809,7 @@ def _post(doc: dict, path: Path, threads: Any, held: list[dict] | None = None) -
     rows = {
         key: {"finding_id": key[0], "pr": key[1], "p": t["p"], "state": "NOT_POSTED"}
         | {"detail": "the post stopped before this finding"}
-        | ({"attempt": attempts[key]} if key in attempts else {})
+        | attempts.get(key, {})
         for t in doc["threads"]
         for key in [(t["finding_id"], t["pr"])]
     }
@@ -798,7 +820,7 @@ def _post(doc: dict, path: Path, threads: Any, held: list[dict] | None = None) -
         receipt |= {k: doc[k] for k in ("repository", "audit_id")}
         receipt["results"] = [*rows.values(), *(held or [])]
         receipt = threads.keep_created(receipt, _receipt_rows(path))
-        tmp = path.with_name(f".{path.name}.tmp")
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(receipt, indent=1))
         tmp.replace(path)
         return receipt
@@ -1155,8 +1177,8 @@ def own_threads(run: Path) -> tuple[dict[str, str], dict[str, str]]:
     """The comments this run wrote, id -> "F-1-1 on #1", split in two: (reported, withdrawn).
 
     Reported: the audit still has that finding on that PR, so the thread repeats what the audit
-    says. Withdrawn: a lane dropped it or moved it to another PR, so an open thread says something
-    the audit does not. A thread a receipt only found open is in neither: another audit, or a
+    says. Withdrawn: a lane dropped it, moved it to another PR or gave its id to another defect
+    (``same_finding``), so an open thread says something the audit does not. A thread a receipt only found open is in neither: another audit, or a
     copied marker, can carry the same finding id.
     """
     if str(SCRIPTS) not in sys.path:
@@ -1165,13 +1187,18 @@ def own_threads(run: Path) -> tuple[dict[str, str], dict[str, str]]:
     semantic, _ = _lanes(run)
     parent = json.loads((run / "judgment.json").read_text()).get("parent_findings") or []
     findings = [f for doc in semantic for f in doc["findings"]] + parent
-    audited = {(f["id"], n) for f in findings for n in f["prs"]}
+    audited = {
+        (f["id"], n): threads.identity(f.get("title"), f.get("expected"), f.get("observed"))
+        for f in findings
+        for n in f["prs"]
+    }
     reported: dict[str, str] = {}
     withdrawn: dict[str, str] = {}
     for path in sorted((run / threads.THREADS_DIR).glob("*posted.json")):
         for row in _receipt_rows(path):
             if row["state"] in threads.CREATED and row.get("comment_id"):
-                known = (row["finding_id"], row["pr"]) in audited
+                now = audited.get((row["finding_id"], row["pr"]))
+                known = now is not None and threads.same_finding(row.get("identity"), now)
                 (reported if known else withdrawn)[str(row["comment_id"])] = (
                     f"{row['finding_id']} on #{row['pr']}"
                 )

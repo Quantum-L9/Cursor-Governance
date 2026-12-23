@@ -216,6 +216,136 @@ def test_the_open_thread_of_a_withdrawn_finding_withholds_ready(
     assert census(run_dir)["1"] == "DIFFERS" and readiness(audit_doc)[1] == "UNKNOWN"
 
 
+OTHER_DEFECT = {
+    "title": "typo in a comment",
+    "expected": "the comment is spelled right",
+    "observed": "the comment says teh",
+}
+
+
+@pytest.mark.parametrize(
+    ("change", "want"),
+    [
+        (OTHER_DEFECT, "DIFFERS"),  # the id now names another defect
+        ({"severity": "Low", "finding_class": "CORRECTNESS"}, "REBUILT_IDENTICAL"),
+        ({"title": "b() changed its signature.", "observed": "B(X)  breaks"}, "REBUILT_IDENTICAL"),
+    ],
+)
+def test_a_reused_finding_id_does_not_stand_for_the_posted_finding(
+    run_dir: Path, github: GitHub, change: dict, want: str
+) -> None:
+    note_on_pr_1(run_dir)
+    edit_finding(
+        run_dir, "F-1-1", {"merge_blocking": True, "merge_blocking_basis": "LAW forbids it"}
+    )
+    post_for_real(run_dir)
+    edit_finding(run_dir, "F-1-1", {"merge_blocking": False, **change})
+    post_for_real(run_dir)
+    audit_doc = remediation.produced(run_dir, snapshots=fresh_threads(run_dir, github))
+    assert census(run_dir)["1"] == want
+    ready = "UNKNOWN" if want == "DIFFERS" else "READY_WITH_NON_BLOCKING_NOTES"
+    assert readiness(audit_doc)[1] == ready
+
+
+def test_a_replaced_finding_is_cleared_by_resolving_and_posting_again(
+    run_dir: Path, github: GitHub
+) -> None:
+    note_on_pr_1(run_dir)
+    post_for_real(run_dir)
+    edit_finding(run_dir, "F-1-1", OTHER_DEFECT)
+    github.rows[1][0]["resolved"] = True
+    post_for_real(run_dir)
+    assert OTHER_DEFECT["title"] in github.rows[1][1]["bodies"][0]
+    remediation.produced(run_dir, snapshots=fresh_threads(run_dir, github))
+    assert census(run_dir)["1"] == "REBUILT_IDENTICAL"
+
+
+def test_a_receipt_written_before_identities_goes_by_the_id(run_dir: Path, github: GitHub) -> None:
+    note_on_pr_1(run_dir)
+    post_for_real(run_dir)
+    path = run_dir / "runs" / "threads" / "all.posted.json"
+    doc = json.loads(path.read_text())
+    assert all(len(r.pop("identity")) == 3 for r in doc["results"])
+    path.write_text(json.dumps(doc))
+    edit_finding(run_dir, "F-1-1", OTHER_DEFECT)
+    remediation.produced(run_dir, snapshots=fresh_threads(run_dir, github))
+    assert census(run_dir)["1"] == "REBUILT_IDENTICAL"
+
+
+# ``gh api`` over a GitHub kept in files, so separate processes share it. Every call takes a while.
+GH = """#!{python}
+import json, pathlib, re, sys, time, uuid
+args, root = sys.argv[1:], pathlib.Path({root!r})
+path = next(a for a in args if a.startswith("repos/"))
+pr = int(re.search(r"pulls/(\\d+)", path)[1])
+time.sleep(0.05)
+if "POST" in args:
+    made = {{"id": time.time_ns(), "html_url": "u", "body": json.load(sys.stdin)["body"]}}
+    new = root / f"{{pr}}-{{made['id']}}-{{uuid.uuid4().hex}}"
+    new.with_suffix(".part").write_text(json.dumps(made))
+    new.with_suffix(".part").rename(new.with_suffix(".json"))
+    print(json.dumps(made))
+elif "/comments" in path or "/review_threads" in path:
+    rows = [json.loads(p.read_text()) for p in sorted(root.glob(f"{{pr}}-*.json"))]
+    threads = [{{"resolved": False, "comment_ids": [r["id"]]}} for r in rows]
+    print(json.dumps(rows if "/comments" in path else threads))
+else:
+    print(json.dumps({{"head": {{"sha": {heads!r}[pr]}}}}))
+"""
+
+
+def test_two_processes_posting_one_lane_keep_every_comment(run_dir: Path, tmp_path: Path) -> None:
+    # The lane and the parent both run post-lane for the same lane (semantic-lane.md, Close-out).
+    note_on_pr_1(run_dir)
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    note = next(f for f in lane["findings"] if f["id"] == "F-1-1")
+    lane["findings"] += [{**note, "id": f"F-1-{k}"} for k in range(2, 7)]
+    path.write_text(json.dumps(lane))
+    made, bin_dir = tmp_path / "github", tmp_path / "bin"
+    made.mkdir()
+    bin_dir.mkdir()
+    shim = bin_dir / "gh"
+    shim.write_text(GH.format(python=sys.executable, root=str(made), heads=HEAD))
+    shim.chmod(0o755)
+    env = {k: v for k, v in pipeline.ENV.items() if k != "L9_PR_AUDIT_NO_POST"}
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    cmd = [sys.executable, str(SCRIPTS / "run_audit.py"), "post-lane", "--lane", "all"]
+    both = [
+        subprocess.Popen(
+            [*cmd, "--run-dir", str(run_dir)],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        for _ in range(2)
+    ]
+    out = [p.communicate(timeout=120)[0] for p in both]
+    assert [p.returncode for p in both] == [0, 0], "\n".join(out)
+    folder = run_dir / "runs" / "threads"
+    rows = json.loads((folder / "all.posted.json").read_text())["results"]
+    comments = [json.loads(p.read_text())["id"] for p in made.glob("*.json")]
+    assert len(comments) == 7  # one thread per finding, not one per process
+    assert {r["comment_id"] for r in rows if r["state"] == "POSTED"} == set(comments)
+    assert not list(folder.glob("*.tmp*"))
+
+
+def test_an_unreadable_receipt_is_named_with_what_to_do(run_dir: Path, github: GitHub) -> None:
+    post_for_real(run_dir)
+    path = run_dir / "runs" / "threads" / "all.posted.json"
+    path.write_text(path.read_text() + "}")
+    with pytest.raises(SystemExit) as stopped:
+        post_for_real(run_dir)
+    assert "runs/threads/all.posted.json" in str(stopped.value)
+    assert "post-lane --lane all" in str(stopped.value)
+    done = remediation.verify(
+        run_dir, "--fresh-snapshots", fresh_threads(run_dir, github), "--offline"
+    )
+    text = remediation.output(done)
+    assert done.returncode != 0 and "all.posted.json" in text and "Traceback" not in text
+
+
 def test_resolving_the_thread_of_a_withdrawn_finding_clears_it(
     run_dir: Path, github: GitHub
 ) -> None:
@@ -495,6 +625,29 @@ def test_only_a_merge_at_another_head_reaches_an_overlap_partner(
         "#1 overlaps #2"
         in assembler.receipt_gaps(receipt, "", [1, 2], tested_with=tested_with)[1][0]
     )
+
+
+def test_a_merge_at_another_head_reaches_the_whole_group_tested_as_one_tree(
+    assembler,  # noqa: ANN001
+) -> None:
+    receipt = {
+        "census": {str(n): "REBUILT_IDENTICAL" for n in (1, 2, 4)} | {"3": "SETTLED_MOVED"},
+        "settled": [{"pr": 3, "merged": True, "head_sha": "9" * 40}],
+        "missing_verdicts": [],
+        "stale": [],
+    }
+    prs = [1, 2, 3, 4]
+    # 1 - 2 - 3 overlap in a chain (an unaudited PR can be the link); 4 is on its own.
+    for tested_with in ({1: [2], 2: [1, 3], 3: [2]}, {1: [7], 2: [3], 3: [7]}):
+        gaps = assembler.receipt_gaps(receipt, "", prs, tested_with=tested_with)
+        assert "#1 was tested in one tree with #3" in gaps[1][0]
+        assert "#2 overlaps #3" in gaps[2][0] and not gaps[4]
+    # 3 on 2 on 1: a stacked child is called one.
+    gaps = assembler.receipt_gaps(receipt, "", prs, stacked_on={2: 1, 3: 2}, tested_with={2: [3]})
+    assert "#3 is stacked on #1" in gaps[1][0] and "#3 is stacked on #2" in gaps[2][0]
+    # Only that merge reaches the group: a head that merely moved does not.
+    receipt["census"]["3"] = "STALE"
+    assert not assembler.receipt_gaps(receipt, "", prs, tested_with={1: [2], 2: [3]})[1]
 
 
 @pytest.mark.parametrize("parent_merged", [True, False])

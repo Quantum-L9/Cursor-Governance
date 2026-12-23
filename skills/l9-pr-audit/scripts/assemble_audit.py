@@ -203,9 +203,10 @@ def receipt_gaps(
 
     ``stacked_on`` (child -> parent, from the frozen set) carries the stack: a child's merged-tree
     test ran on the parent's audited head, so it says nothing once that head is gone.
-    ``tested_with`` (PR -> its overlap partners and stacked children) are the other edges of that
-    test. They do not hold the PR's own content, so only a partner that merged at another head
-    counts: its base now holds content nobody tested with the PR. A PR that is no longer open is
+    ``tested_with`` (PR -> its overlap partners, unaudited stack neighbours included) are the other
+    edges of that test, and the lanes test everything they and the stack connect as one tree. The
+    rest of that group is not in the PR's own content, so only a member that merged at another
+    head counts: its base now holds content nobody tested with the PR. A PR that is no longer open is
     past both questions: how it ended decides.
 
     ``computed_missing`` is the assembler's own count of merge-blocking findings with no
@@ -239,6 +240,24 @@ def receipt_gaps(
             left[int(key)] = f"#{key}'s head moved" if state == "STALE" else text
         if state == CENSUS_SETTLED_MOVED and row.get("merged"):
             landed.add(int(key))
+    edges: dict[int, set[int]] = defaultdict(set)
+    for n, others in [
+        *(tested_with or {}).items(),
+        *((c, [p]) for c, p in (stacked_on or {}).items()),
+    ]:
+        for other in others:
+            edges[n].add(other)
+            edges[other].add(n)
+
+    def above(n: int) -> set[int]:
+        found: set[int] = set()
+        todo = [n]
+        while todo:
+            at = todo.pop()
+            todo += [c for c, p in (stacked_on or {}).items() if p == at and c not in found]
+            found |= {c for c, p in (stacked_on or {}).items() if p == at}
+        return found
+
     for n in prs:
         if str(receipt["census"].get(str(n))).startswith(CENSUS_SETTLED):
             continue
@@ -251,10 +270,20 @@ def receipt_gaps(
                 )
             seen.add(parent)
             parent = (stacked_on or {}).get(parent)
-        for other in sorted((set((tested_with or {}).get(n, [])) & landed) - seen):
-            gaps[n].append(
-                f"#{n} overlaps #{other} and was tested with its audited head; {left[other]}"
+        group, todo = {n}, [n]
+        while todo:
+            found = edges[todo.pop()] - group
+            group |= found
+            todo += found
+        for other in sorted((group & landed) - seen):
+            how = (
+                f"#{other} is stacked on #{n}, which"
+                if other in above(n)
+                else f"#{n} overlaps #{other} and"
+                if other in edges[n]
+                else f"#{n} was tested in one tree with #{other} and"
             )
+            gaps[n].append(f"{how} was tested with its audited head; {left[other]}")
     missing = set(receipt["missing_verdicts"])
     for fid in sorted(missing):
         for n in concern(fid):
@@ -824,7 +853,8 @@ def assemble(run: Path) -> dict[str, Any]:
         {
             p["pr"]: [
                 *(p.get("overlaps_with") or []),
-                *(c for c in stacked_on if stacked_on[c] == p["pr"]),
+                *(p.get("stacked_under_external") or []),
+                *([p["stacked_on_external"]] if p.get("stacked_on_external") else []),
             ]
             for p in frozen["prs"]
         },

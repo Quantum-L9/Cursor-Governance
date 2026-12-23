@@ -285,7 +285,7 @@ hand. Verification re-checks only what can change a merge decision:
    | The other PR is… | Withholds the PR when the other one is |
    |---|---|
    | a stack parent, direct or further down | `STALE`, `SETTLED_CLOSED` or `SETTLED_MOVED`: the PR contains a head that is gone |
-   | an overlap partner, or a stacked child | merged at another head (`SETTLED_MOVED`): the base now holds content nobody tested with the PR |
+   | any other PR of its `stack_group`: a stacked child, an overlap partner, or one connected through them | merged at another head (`SETTLED_MOVED`): the base now holds content nobody tested with the PR |
 
    An overlap partner that is `STALE` withholds nothing: the base has not changed, and the partner
    is not READY itself, so it owes the test against this PR on its new head. One closed without
