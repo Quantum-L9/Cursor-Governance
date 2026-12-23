@@ -98,9 +98,11 @@ verifies the signature, checksums and compatibility; nothing here does.
   terminals, and the `l9-debt-lsp` lane when the last check is over six hours
   old (detached, so it serves the next edit).
 - **Channel.** A release is on the channel its `publication-manifest.json`
-  names: `experimental`, `shadow` or `stable`. A machine follows `stable`
-  unless `L9_DEFENSE_PACK_CHANNELS` names others, comma separated (for example
-  `experimental,shadow,stable`). The newest release on a followed channel is
+  names: `experimental`, `shadow` or `stable`. A machine follows `stable`.
+  Hosted Claude Code (`CLAUDE_CODE_REMOTE=true`) follows all three (founder
+  decision, 2026-12-23), so a new pack is proven there first.
+  `L9_DEFENSE_PACK_CHANNELS` overrides both, comma separated (for example
+  `stable`). The newest release on a followed channel is
   installed, reading at most five releases newest first; a newer release on
   another channel is passed over and one line says so. An unknown channel name
   is reported as a fault and nothing is installed. Retirements do not reach a
