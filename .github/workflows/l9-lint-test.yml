@@ -6,8 +6,12 @@
 # on merge_group, Core's required check runs this repository's `make setup`,
 # `make validate` (uv lock --check) and `make check` (ruff check, ruff format
 # --check); the steps that repeat them run here only where Core does not: push,
-# schedule, workflow_dispatch and a pull request into another base. Tests run
-# nightly (founder decision TEST-NIGHTLY), and on a pull request into another base.
+# schedule, workflow_dispatch and a pull request into another base. No pull request
+# into the default branch runs a test, here or in Core: tests run nightly (founder
+# decision TEST-NIGHTLY), and on a pull request into another base.
+#
+# Founder rule, 2026-12-22: "nightly = full scans on whole repo (deep and thorough);
+# pr's = scoped scans on new code (Fast)".
 #
 # v2 conventions preserved:
 #   - immutable event-revision checkout (no floating action ref for source)
@@ -23,7 +27,7 @@ on:
   pull_request:
   # Merge queue: "Lint and Type Check" and "Test Suite" are required contexts and
   # must report on the queued merge commit (github.sha). There Test Suite runs the
-  # same cheap test-topology contract check as on pull_request (CI-DEDUP-CG).
+  # same cheap test-topology contract check as on pull_request.
   merge_group:
     types: [checks_requested]
   push:
@@ -32,6 +36,10 @@ on:
   # The whole registry suite (--profile ci) runs nightly and on demand, never on
   # pull_request, merge_group or push (issue #1162: Core's required expense judge
   # must prove every test run on those events BOUNDED).
+  # Core's nightly-full-suite.yml owns this repository's nightly test run (founder
+  # decision, 2026-12-22). This copy goes once Core's leg here is green after #2298
+  # (its 2026-12-22 leg failed, run 51031810112); the schedule then keeps only the
+  # whole-tree mypy of the lint job.
   schedule:
     - cron: "37 6 * * *"
   workflow_dispatch:
@@ -39,12 +47,11 @@ on:
 # ── Consumer config ─────────────────────────────────────────────────────────
 env:
   PYTHON_VERSION: "3.12"
-  # SOURCE_DIR scopes the lint job's mypy run. Test-suite topology, per-suite
+  # Test-suite topology, per-suite
   # PYTHONPATH, coverage output, and the advisory coverage threshold are NOT set
   # here — they are declared once in ops/config/python-contract.json and executed
   # by ops/scripts/run_python_test_suites.py (the ci profile keeps root coverage.xml
   # + term-missing and the advisory 0% threshold).
-  SOURCE_DIR: "."
 
 permissions:
   contents: read
@@ -77,7 +84,8 @@ jobs:
           git init .
           git remote add origin \
             "https://x-access-token:${TOKEN}@github.com/${REPOSITORY}.git"
-          git -c protocol.version=2 fetch --depth=1 origin "${REVISION}"
+          # Depth 2: the mypy step compares the revision with its first parent.
+          git -c protocol.version=2 fetch --depth=2 origin "${REVISION}"
           git checkout --detach FETCH_HEAD
           git remote set-url origin "https://github.com/${REPOSITORY}.git"
       - name: Set up Python
@@ -118,19 +126,22 @@ jobs:
           github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.base_ref != github.event.repository.default_branch)
         run: uv run --frozen --no-build ruff format --check .
       - name: mypy
-        # Advisory only (2026-07-28): 328 pre-existing type errors across 15 files
-        # (see TODO.md "mypy debt") predate this step ever going green — ruff was
-        # failing first and always short-circuited the job before mypy ran, so this
-        # never actually gated anything. continue-on-error keeps the signal visible
-        # in the Actions UI without blocking merges until the debt pass lands.
+        # Advisory: continue-on-error, and the count is an annotation and a line in
+        # the job summary. The whole tree nightly and on demand (2845 errors in 2152
+        # files, 58 s on 2026-12-23), the files a change touches everywhere else.
+        # `mypy .` checked nothing: it stops at the first repeated module name, and
+        # continue-on-error hid that. The script says how it avoids it, and exits 2
+        # when a run stops. Mirrors `make lint-mypy`.
         continue-on-error: true
+        env:
+          SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'whole' || 'changed' }}
         run: |
-          # Locked mypy==2.3.0 with type stubs (types-PyYAML, types-jsonschema) already
-          # provided by the dev extra — no `--install-types` network fetch needed. Mirrors
-          # `make lint-mypy`.
-          uv run --frozen --no-build mypy "${SOURCE_DIR}" \
-            --show-error-codes --pretty \
-            --ignore-missing-imports
+          set -euo pipefail
+          if [ "${SCOPE}" = "whole" ]; then
+            uv run --frozen --no-build python ops/scripts/run_mypy_tree.py
+          else
+            uv run --frozen --no-build python ops/scripts/run_mypy_tree.py --changed
+          fi
       - name: uv lock --check (lockfile drift guard)
         # L6: `make validate` (Repo.mk repo-validate -> uv-lock-check) runs it in
         # Core's required check on a default-branch pull request and merge_group.
@@ -167,7 +178,9 @@ jobs:
   test:
     name: Test Suite
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The full suite outgrew 30 minutes: runs 50746328098 and 50993093629 were
+    # cancelled there and reported nothing. Every other event ends in seconds.
+    timeout-minutes: 75
     permissions:
       contents: read
     steps:
@@ -188,15 +201,13 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      # CI-DEDUP-CG (docs/campaigns/ci/CI-DEDUP-CG.md): on a pull request into the
-      # default branch, and on merge_group, the tests are owned by Core's required
-      # check (l9-ci-core org-ci.yml, step "Run repository verification
-      # contract"), which selects them per change. They run here only where Core
-      # does not run: a pull request into another base, and push. This job keeps
-      # its required name and always runs and concludes (never skipped, never
-      # pending: #136); on pull_request and merge_group it runs the fail-closed
-      # test-topology drift validator, which needs only the stdlib and no other
-      # job runs.
+      # TEST-NIGHTLY (founder, 2026-12-21): a pull request into the default branch,
+      # merge_group and push run no test, here or in Core. This supersedes
+      # CI-DEDUP-CG (docs/campaigns/ci/CI-DEDUP-CG.md), which had Core run them per
+      # change. This job keeps its required name and always runs and concludes
+      # (never skipped, never pending: #136); on those events it runs the
+      # fail-closed test-topology drift validator, which needs only the stdlib and
+      # no other job runs.
       - name: Test topology contract (pull_request, merge_group and push)
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'push'
         run: python3 ops/scripts/validate_python_contract.py
@@ -227,17 +238,11 @@ jobs:
           # unrelated parallel tests failed together. In CI the wrapper keeps the
           # actions/setup-python interpreter (no --managed-python).
           bash ops/scripts/ensure_gov_python.sh "$PWD"
-      # push, and a pull request into a base other than the default branch, run the
-      # bounded selection: `make test-fast` -> Repo.mk repo-test-fast, a literal list
+      # A pull request into a base other than the default branch runs the bounded
+      # selection: `make test-fast` -> Repo.mk repo-test-fast, a literal list
       # of test paths that Core's required expense judge proves BOUNDED (issue
       # #1162). Core does not run on such a pull request (ruling A+C condition 3).
-      # MB-12 retired (founder, 2026-12-20, l9-ci-core CI-SELECTIVE-REUSE-01): a
-      # pull request into the default branch ran test-fast here and in Core on the
-      # same head, 18-26 minutes each; that second run was 23% of this
-      # repository's CI minutes (lanes/L0-BASELINE.md). Core owns those tests
-      # there. The #2128 mechanism MB-12 guarded against is closed:
-      # L9_CORE_TEST_SCOPE=full (f76b065, d7a0794). A step-level if only: the
-      # required job itself always runs and concludes.
+      # A step-level if only: the required job itself always runs and concludes.
       # TEST-NIGHTLY (founder, 2026-12-21: "Nightly only"): a push to main runs no
       # tests; the landed revision's tests run in the nightly full suite below and in
       # Core's nightly-full-suite.yml. Push keeps lint and the topology contract.

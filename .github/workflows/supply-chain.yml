@@ -4,6 +4,11 @@
 # License install uses pinned uvx tools, not unlocked pip -e ".[dev]".
 # pip-audit stays on make pr (run_pr_security.sh); this workflow is SBOM +
 # dependency-review + license report.
+#
+# A pull request runs the license report and the SBOM only when it changes what they
+# read: the manifest, the lock or this workflow (founder rule, 2026-12-22: "pr's =
+# scoped scans on new code (Fast)"). The scope is a step of Dependency Review, which
+# runs on every pull request. Push, the weekly run and a dispatch run everything.
 
 name: Supply Chain Security
 
@@ -34,6 +39,8 @@ env:
 jobs:
   license-compliance:
     name: License Compliance
+    needs: dependency-review
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.dependency-review.outputs.locked != 'unchanged') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -102,10 +109,28 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+    outputs:
+      locked: ${{ steps.scope.outputs.locked }}
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2  # the merge commit and its first parent, the base
+
+      # Only a comparison that worked and named none of these files says
+      # "unchanged"; an error or an empty output runs the other two jobs.
+      - name: Does the change touch the locked dependencies?
+        id: scope
+        run: |
+          set -euo pipefail
+          locked=changed
+          if changed="$(git diff --name-only HEAD^1 HEAD)" && [ -n "${changed}" ] \
+            && ! grep -qxE 'pyproject\.toml|uv\.lock|requirements\.txt|\.github/workflows/supply-chain\.yml' <<< "${changed}"; then
+            locked=unchanged
+          fi
+          echo "locked=${locked}" >> "$GITHUB_OUTPUT"
+          echo "dependency manifest, lock and this workflow: ${locked}"
 
       - name: Dependency Review
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
@@ -115,6 +140,8 @@ jobs:
 
   cyclonedx-sbom:
     name: CycloneDX SBOM (SOC 2 CC9.2)
+    needs: dependency-review
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.dependency-review.outputs.locked != 'unchanged') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
