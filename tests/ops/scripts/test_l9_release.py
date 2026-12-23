@@ -58,12 +58,21 @@ FAKE_GH = textwrap.dedent(
     if "POST" in args and args[3].endswith("/dispatches"):
         sys.exit(0)
     if "GET" in args and args[3].endswith("/runs"):
-        print(json.dumps({{"workflow_runs": [
-            {{"html_url": "https://github.com/x/old", "created_at": "2020-01-01T00:00:00Z",
-              "head_branch": "main"}},
-            {{"html_url": "https://github.com/{core}/actions/runs/42",
-              "created_at": os.environ["FAKE_GH_NOW"], "head_branch": "main"}},
-        ]}}))
+        now = os.environ["FAKE_GH_NOW"]
+        runs = [{{"html_url": "https://github.com/x/old", "created_at": "2020-01-01T00:00:00Z",
+                 "head_branch": "main"}}]
+        if os.environ.get("FAKE_GH_FOREIGN_RUN"):
+            runs.append({{"html_url": "https://github.com/{core}/actions/runs/41", "id": 41,
+                         "created_at": now, "head_branch": "main",
+                         "display_title": "release: acme/other"}})
+        runs.append({{"html_url": "https://github.com/{core}/actions/runs/42", "id": 42,
+                     "created_at": now, "head_branch": "main",
+                     "display_title": os.environ.get("FAKE_GH_TITLE", "Release schedule")}})
+        print(json.dumps({{"workflow_runs": runs}}))
+        sys.exit(0)
+    if "GET" in args and args[3].endswith("/actions/runs/42"):
+        print(json.dumps({{"status": "completed",
+                          "conclusion": os.environ.get("FAKE_GH_CONCLUSION", "success")}}))
         sys.exit(0)
     sys.exit(2)
     """
@@ -332,12 +341,41 @@ def test_dispatch_refusal_is_reported(env: dict[str, Path], monkeypatch) -> None
     assert _run(env, "--dispatch") == l9_release.EXIT_TRANSPORT
 
 
+def test_dispatch_skips_a_run_named_for_another_repository(
+    env: dict[str, Path], monkeypatch, capsys
+) -> None:
+    monkeypatch.setenv("FAKE_GH_FOREIGN_RUN", "1")
+    monkeypatch.setenv("FAKE_GH_TITLE", "release: acme/widget")
+    assert _run(env, "--dispatch") == 0
+    out = capsys.readouterr().out
+    assert "/actions/runs/42" in out and "/actions/runs/41" not in out
+
+
+def test_wait_follows_the_dispatched_run_to_success(env: dict[str, Path], capsys) -> None:
+    assert _run(env, "--dispatch", "--wait") == l9_release.EXIT_OK
+    assert "run succeeded" in capsys.readouterr().out
+
+
+def test_wait_reports_a_failed_run_as_failure(env: dict[str, Path], monkeypatch) -> None:
+    monkeypatch.setenv("FAKE_GH_CONCLUSION", "failure")
+    assert _run(env, "--dispatch", "--wait") == l9_release.EXIT_RUN_FAILED
+
+
+def test_wait_without_dispatch_is_refused(env: dict[str, Path]) -> None:
+    assert _run(env, "--wait") == l9_release.EXIT_REFUSED
+
+
 # ---------------------------------------------------------------------------
 # Make wiring
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize(
     ("args", "flags"),
-    [((), []), (("DRY_RUN=1",), ["--dry-run"]), (("DISPATCH=1",), ["--dispatch"])],
+    [
+        ((), []),
+        (("DRY_RUN=1",), ["--dry-run"]),
+        (("DISPATCH=1",), ["--dispatch"]),
+        (("DISPATCH=1", "WAIT=1"), ["--dispatch", "--wait"]),
+    ],
 )
 def test_make_target_routes_to_the_front_door(args: tuple[str, ...], flags: list[str]) -> None:
     dry = subprocess.run(
@@ -349,7 +387,7 @@ def test_make_target_routes_to_the_front_door(args: tuple[str, ...], flags: list
     ).stdout
     line = " ".join(dry.replace("\\\n", " ").split())
     assert 'ops/scripts/l9_release.py --workspace "/r"' in line
-    for flag in ("--dry-run", "--dispatch"):
+    for flag in ("--dry-run", "--dispatch", "--wait"):
         assert (flag in line) == (flag in flags)
 
 

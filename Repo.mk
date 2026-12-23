@@ -358,3 +358,5 @@ repo-test-fast: venv ## Run the bounded pull-request test selection (literal pat
 include ops/make/command-center.mk
 # Command center acceptance suite (ADR-0062) joins the pull-request fast path.
 REPO_TEST_FAST_PATHS += tests/ops/command_center
+# #2306 added these tests in a directory no pull-request job collects.
+REPO_TEST_FAST_PATHS += skills/l9-update-agent-docs/tests

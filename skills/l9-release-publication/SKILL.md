@@ -206,10 +206,13 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - No `DISPATCH=1`, and no tag, without a passing trial run at the same `main` tip. If
      `main` moves after the trial, run the trial again.
 5. **Dispatch (authorized).** Dispatch only on the operator's order for this repository
-   (Authority 1): `make -C "$GOV" release WS=<checkout> DISPATCH=1`.
+   (Authority 1): `make -C "$GOV" release WS=<checkout> DISPATCH=1 WAIT=1`.
    - It dispatches the factory's `release-schedule.yml` (`Quantum-L9/l9-repo-template`),
      which calls Core's reusable `release-runner.yml` for this one repository.
-   - It prints the run URL.
+   - It prints the run URL. `WAIT=1` follows that run and exits non-zero unless it
+     succeeds (4: the run failed; 5: still running after `L9_RELEASE_WAIT_S`, default
+     9000 s). A build can outlast one tool call: run it in the background, or
+     dispatch without `WAIT=1` and read the run by its URL.
    - It grants no publication authority; that authority belongs to Core's runner
      environment.
    - Dispatch once per release commit. A rerun needs a new order.
@@ -229,7 +232,14 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - Then run `scripts/verify_github_release.py --remote <owner/name> --tag <tag>
      --peeled-commit <main tip>`, adding `--major-tag <vN>` when `major_tag` is true.
    - Report `RELEASE_VERIFIED` only when both exit 0.
-8. **Close out.** Report the trial output, the run URL, the tag, the Release URL and the
+8. **Deployment is a separate result.** A repository with `.l9/deployment.yaml` has a
+   tag workflow that builds the image and sends a deploy request to
+   `Quantum-L9/l9-deploy`. That workflow ends when GitHub accepts the request, so a
+   green release run and `RELEASE_VERIFIED` say nothing about the host.
+   - This skill does not deploy, approve a deployment or run a host command.
+   - Report deployment as `DEPLOY_REQUESTED`, with the tag workflow's run URL, and
+     never as deployed. The host result belongs to l9-deploy.
+9. **Close out.** Report the trial output, the run URL, the tag, the Release URL and the
    commit. If there is a release issue, close it with the same facts.
 
 ## Legacy repository workflows
