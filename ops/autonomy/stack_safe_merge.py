@@ -1047,6 +1047,17 @@ def _merged_record(repo: str, pr: str, head: str) -> dict[str, Any]:
     }
 
 
+def _merged_already(repo: str, pr: str) -> bool | None:
+    """Whether ``repo#pr`` is merged before this call merges it; None when unreadable."""
+    entry = _probe_file_entry(repo, str(pr))
+    if entry is not None:
+        return bool(entry.get("merged_before"))
+    try:
+        return bool(merged_state(repo, pr)["merged"])
+    except RuntimeError:
+        return None
+
+
 def _execute(selection: dict[str, Any], *, delete_branch: bool, head_sha: str = "") -> int:
     """Merge over REST, falling back to the CLI subcommand. Report honestly.
 
@@ -1083,6 +1094,7 @@ def _execute(selection: dict[str, Any], *, delete_branch: bool, head_sha: str = 
         print(f"FAIL: merge failed on both transports (last exit {rc})", file=sys.stderr)
         return rc
 
+    selection["merged_over_rest"] = True
     if delete_branch:
         if not head:
             print(
@@ -3542,9 +3554,13 @@ def main(argv: list[str] | None = None) -> int:
             print(" ".join(selection["rest_argv"]))
             print(" ".join(command))
             return 0
+        # `gh pr merge` also succeeds on a pull request that is merged already.
+        merged_before = _merged_already(args.repo, str(args.pr))
         rc = _execute(selection, delete_branch=not args.keep_branch, head_sha=bound_sha)
         if rc != 0:
             return rc
+        if merged_before is None and selection.get("merged_over_rest"):
+            merged_before = False  # GitHub answered this call's own request: merged
         # "The merge command returned 0" is not "the pull request merged". Read
         # the result back from GitHub before reporting it.
         try:
@@ -3563,11 +3579,14 @@ def main(argv: list[str] | None = None) -> int:
             )
             return MERGE_UNVERIFIED_EXIT
         # MC-A544: the merge is read back, so the merged head is real. A
-        # declared repository whose merge commit is an untagged version bump
-        # gets its release dispatched; any outcome, a failure included, is only
+        # declared repository gets its release dispatched when this merge brought
+        # it an untagged version; any outcome, a failure included, is only
         # recorded here and never changes this MERGED result.
         release_dispatch = merge_release_dispatch.after_merge(
-            args.repo, str(args.pr), observed.get("merge_commit_sha")
+            args.repo,
+            str(args.pr),
+            observed.get("merge_commit_sha"),
+            merged_before=merged_before,
         )
         children_retargeted = retarget_children(args.repo, str(args.pr))
         print(
