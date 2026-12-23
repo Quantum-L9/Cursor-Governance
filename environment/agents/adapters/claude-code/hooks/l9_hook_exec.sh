@@ -788,9 +788,13 @@ if [ ! -f "$GOV_DIR/ops/scripts/lib/venv_ready.sh" ]; then
 fi
 # shellcheck source=/dev/null
 . "$GOV_DIR/ops/scripts/lib/venv_ready.sh"
+# The swarm gate is registered with a 15 s timeout, and the host runs the tool
+# unjudged when it kills a hook. The default wait is also 15 s, so an install that
+# outlasts it would never be answered. Stop waiting at 10 s and block instead.
 l9_run_python_hook() {
-  local _ready_rc=0
-  venv_ready_exec "$GOV_DIR" "$PY" "$HOOK_PATH" || _ready_rc=$?
+  local _ready_rc=0 _wait=""
+  [ "$HOOK_NAME" != swarm_role_gate_wrap.py ] || _wait=10
+  venv_ready_exec "$GOV_DIR" "$PY" "$HOOK_PATH" "$_wait" || _ready_rc=$?
   cannot_run "governance venv is not safe to execute (venv_ready rc=${_ready_rc})"
 }
 l9_dispatch l9_run_python_hook

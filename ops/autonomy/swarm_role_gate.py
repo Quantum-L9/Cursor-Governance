@@ -948,14 +948,33 @@ WATCHDOG_REASON = (
 #: The deadline while the campaign ledger is read from State. One decision opens a signed Gate
 #: connection, reads the ledger, records the attempt and reads it back (5 to 6 s measured on
 #: 2026-12-23), so under WATCHDOG_S no State-held launch or ASSIGN could ever be decided. It
-#: stays below the hook's registered 15 s timeout, so the gate still answers before the host
-#: could kill it, and a decision that misses this deadline is still a deny.
+#: counts from the start of the hook process, not of main(): the launcher may first wait for a
+#: governance venv install, and the host's registered 15 s timeout covers that wait too. No
+#: deadline ends later than this, so the gate answers before the host could kill it, and a
+#: decision that misses it is still a deny.
 LEDGER_WATCHDOG_S = 11.0
 _ANSWER_LOCK = threading.Lock()
 _answered = False
 _deadline_s = WATCHDOG_S
-_started_at = 0.0
+_hook_started_at: float | None = None
 _timer: threading.Timer | None = None
+
+
+def hook_age_s() -> float | None:
+    """Seconds since this process was created, or None when the host cannot tell.
+
+    ``l9_hook_exec.sh`` waits for the venv lock in the process that then becomes this
+    interpreter (``uv_environment_lock.py exec-shared``), and an exec keeps the process start
+    time, so the age includes that wait. Linux only: elsewhere a State-held ledger keeps
+    WATCHDOG_S, which denies rather than risk outliving the hook.
+    """
+    try:
+        fields = Path("/proc/self/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()
+        ticks = int(fields[19])  # starttime, field 22; the text after ")" begins at field 3
+        age = time.clock_gettime(time.CLOCK_BOOTTIME) - ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, AttributeError, IndexError, ValueError):
+        return None
+    return age if ticks > 0 and age >= 0 else None
 
 
 def _answer(reason: str | None) -> bool:
@@ -983,35 +1002,43 @@ def _watchdog() -> None:
         os._exit(0)  # the decision is printed; nothing still running may change it
 
 
-def _arm_watchdog(seconds: float) -> None:
-    """(Re)start the watchdog so it fires ``seconds`` after main() started."""
+def _arm_watchdog(seconds: float, since: float) -> None:
+    """(Re)start the watchdog: ``seconds`` after ``since``, never past the hook's own limit."""
     global _timer, _deadline_s  # noqa: PLW0603 - one watchdog per process
     if _timer is not None:
         _timer.cancel()
+    fires_at = since + seconds
+    if _hook_started_at is not None and _hook_started_at + LEDGER_WATCHDOG_S < fires_at:
+        seconds, fires_at = LEDGER_WATCHDOG_S, _hook_started_at + LEDGER_WATCHDOG_S
     _deadline_s = seconds
-    _timer = threading.Timer(max(0.0, _started_at + seconds - time.monotonic()), _watchdog)
+    _timer = threading.Timer(max(0.0, fires_at - time.monotonic()), _watchdog)
     _timer.daemon = True
     _timer.start()
 
 
 def _allow_state_ledger_time(cto_campaign: Any, workspace: Path) -> None:
-    """Give a State-held ledger LEDGER_WATCHDOG_S. Only main() arms a watchdog to extend."""
-    if _timer is None:
+    """Give a State-held ledger LEDGER_WATCHDOG_S from the start of the hook.
+
+    Only main() arms a watchdog to extend, and only a known hook start can be extended from.
+    """
+    if _timer is None or _hook_started_at is None:
         return
     try:
         held_by_state = cto_campaign.ledger_authority(workspace) == "state"
     except cto_campaign.LedgerError:
         return  # unreadable: the ledger check itself denies, inside the usual deadline
     if held_by_state:
-        _arm_watchdog(LEDGER_WATCHDOG_S)
+        _arm_watchdog(LEDGER_WATCHDOG_S, _hook_started_at)
 
 
-def main() -> int:
-    global _answered, _started_at, _timer  # noqa: PLW0603 - main() owes exactly one answer
+def main(hook_age: float | None = None) -> int:
+    """Answer one event. ``hook_age``: how long the hook had been running when main() began."""
+    global _answered, _hook_started_at, _timer  # noqa: PLW0603 - main() owes exactly one answer
     with _ANSWER_LOCK:
         _answered = False
-    _started_at = time.monotonic()
-    _arm_watchdog(WATCHDOG_S)
+    started_at = time.monotonic()
+    _hook_started_at = None if hook_age is None else started_at - hook_age
+    _arm_watchdog(WATCHDOG_S, started_at)
     raw = sys.stdin.read()
     reason: str | None
     try:
@@ -1041,4 +1068,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(hook_age_s()))

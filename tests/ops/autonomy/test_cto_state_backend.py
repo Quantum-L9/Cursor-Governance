@@ -1221,8 +1221,11 @@ def test_one_process_opens_one_live_port_and_never_remembers_a_failure(
         second = backend.resolve_backend(env).require()
         assert first is not None and second is not None
         assert first.port is second.port and len(opened) == 2
-        monkeypatch.setenv("GATE_URL", "https://other.invalid")  # another identity, another port
-        third = backend.resolve_backend(env).require()
-        assert third is not None and third.port is not first.port
+        # Anything that can select another identity or key opens another port.
+        for name in ("GATE_URL", "L9_SIGNING_KEY_ID", "L9_NODE_NAME", "CURSOR_AGENT"):
+            monkeypatch.setenv(name, f"other-{name}")
+            other = backend.resolve_backend(env).require()
+            assert other is not None and other.port is not second.port, name
+            second = other
     finally:
         backend._shared_port.cache_clear()

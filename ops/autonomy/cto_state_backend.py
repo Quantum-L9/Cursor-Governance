@@ -858,19 +858,21 @@ class BackendChoice:
 
 
 @functools.lru_cache(maxsize=4)
-def _shared_port(tenant: str, _gate_url: str, _cursor_agent: str) -> StatePort:
-    """One live port per process and Gate identity.
+def _shared_port(tenant: str, _environment: str) -> StatePort:
+    """One live port per process, tenant and environment.
 
     Opening a port binds two credentials and imports the client (about 2.5 s); the launch gate
     needs State twice for one decision. Only the connection is reused: every read still goes to
-    State. The unused arguments are the environment that selects the identity, so a changed one
-    opens its own port. A failure raises and is therefore never remembered.
+    State. The digest covers the whole environment, because that selects the Gate, the signing key
+    and the host identity: any change opens a new port. A failure raises, so it is never
+    remembered.
     """
     return GateStatePort(tenant)
 
 
 def _live_port(tenant: str) -> StatePort:
-    return _shared_port(tenant, os.environ.get("GATE_URL", ""), os.environ.get("CURSOR_AGENT", ""))
+    environment = json.dumps(sorted(os.environ.items()))
+    return _shared_port(tenant, hashlib.sha256(environment.encode("utf-8", "replace")).hexdigest())
 
 
 def _state_first(
