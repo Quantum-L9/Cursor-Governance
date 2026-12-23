@@ -1,5 +1,5 @@
 {
-  "generation_id": "6b10be0a396cd32f8a898dc711151dea1efd1f22bf8305e48b934068418aa844",
+  "generation_id": "2eb00ba38c8b68fa1c494ddd62bb1484bcf42609d936fb4094ba048644715db4",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -448,6 +448,57 @@
       },
       {
         "hint_allowed": true,
+        "id": "release_and_deploy",
+        "negative_signals": [
+          "release notes",
+          "changelog draft",
+          "kubernetes",
+          "odoo",
+          "odoo.sh",
+          "ib-odoo_19",
+          "plasticos",
+          "vercel",
+          "who may deploy",
+          "who can deploy",
+          "adr",
+          "root cause",
+          "security audit",
+          "production incident",
+          "postmortem",
+          "roll back the",
+          "rebind memory release",
+          "npm publish",
+          "release the lock",
+          "release the phase lock",
+          "phase lock",
+          "l4 release",
+          "release job",
+          "release workflow",
+          "release run failed",
+          "failed",
+          "failing",
+          "debug",
+          "investigate",
+          "red",
+          "ci",
+          "do not deploy",
+          "don't deploy",
+          "dont deploy"
+        ],
+        "positive_signals": [
+          "release",
+          "releasing"
+        ],
+        "primary": "l9-release-publication",
+        "priority": 1,
+        "required_any": [
+          "and deploy it"
+        ],
+        "signal_weight": 8,
+        "supporting": []
+      },
+      {
+        "hint_allowed": true,
         "id": "release_deploy",
         "negative_signals": [
           "release notes",
@@ -494,8 +545,7 @@
           "running in production",
           "live on c1",
           "live on c2",
-          "live in production",
-          "and deploy it"
+          "live in production"
         ],
         "primary": "l9-release-publication",
         "priority": -1,
@@ -1746,6 +1796,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "26c994a4701263d04ca26ac7626a57d222eb077f227e4326e7dd84427ae56897",
+  "source_manifest_sha256": "4c8adf43ab92c4708f065410b2094a4ca6bb4e44ad0342699b435fb1e5988904",
   "source_skill_corpus_sha256": "288ea8166f21653bc2a031d8926203f91112722ee50192caec029d4537f7c966"
 }

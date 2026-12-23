@@ -576,6 +576,52 @@ claude_routing:
     - red
     - ci
     supporting: []
+  - id: release_and_deploy
+    primary: l9-release-publication
+    signal_weight: 8
+    priority: 1
+    hint_allowed: true
+    required_any:
+    - and deploy it
+    positive_signals:
+    - release
+    - releasing
+    negative_signals:
+    - release notes
+    - changelog draft
+    - kubernetes
+    - odoo
+    - odoo.sh
+    - ib-odoo_19
+    - plasticos
+    - vercel
+    - who may deploy
+    - who can deploy
+    - adr
+    - root cause
+    - security audit
+    - production incident
+    - postmortem
+    - roll back the
+    - rebind memory release
+    - npm publish
+    - release the lock
+    - release the phase lock
+    - phase lock
+    - l4 release
+    - release job
+    - release workflow
+    - release run failed
+    - failed
+    - failing
+    - debug
+    - investigate
+    - red
+    - ci
+    - do not deploy
+    - don't deploy
+    - dont deploy
+    supporting: []
   - id: release_deploy
     primary: l9-release-publication
     signal_weight: 8
@@ -601,7 +647,6 @@ claude_routing:
     - live on c1
     - live on c2
     - live in production
-    - and deploy it
     negative_signals:
     - release notes
     - changelog draft
