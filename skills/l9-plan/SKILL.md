@@ -9,8 +9,8 @@ metadata:
   tags: [l9, plan, spec, execution, requirements, validation, program-execution, autonomy]
   owner: igor_beylin
   status: active
-  version: 4.4.0
-  updated: 2026-11-19
+  version: 4.5.0
+  updated: 2026-12-23
 ---
 
 # l9-plan (explicit-only)
