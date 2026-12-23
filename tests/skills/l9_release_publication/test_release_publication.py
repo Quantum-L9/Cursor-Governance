@@ -562,6 +562,7 @@ def _route(prompt: str):
         "release the root cause fix and deploy it to C2",
         "release l9-state with the security audit fixes and deploy to C2",
         "release the fix for the production incident and deploy it to C1",
+        "run the e2e tests, then release Cursor-Governance and deploy it to C2",
     ],
 )
 def test_release_requests_route_to_this_skill(prompt):
@@ -597,6 +598,8 @@ def test_release_requests_route_to_this_skill(prompt):
         "add a deploy step to the workflow",
         "do not deploy it",
         "don't deploy it yet",
+        "do not deploy anything to C2",
+        "don't deploy to C2 yet",
         "how do I deploy it with docker compose?",
         # another skill's work that mentions a deploy or a release in passing
         "write an ADR about how we deploy to c2",
@@ -605,6 +608,17 @@ def test_release_requests_route_to_this_skill(prompt):
         "run a security audit of how we deploy to c2",
         "production incident: the deploy to c2 took the gate down",
         "write a postmortem for the release we deployed to c2",
+        # `deployed` has a route of its own: beside `deploy`, the signal "deployed to c2"
+        # matches "deploy to c2" as well, counts it twice and beats the skill it belongs to
+        "sev1: the deploy to C1 took memory down",
+        "the endpoint returns 404 since the last deploy to C2",
+        "run the e2e tests against the last deploy to C2",
+        "what is missing before we can deploy to C2?",
+        "analyze this code before we deploy to C2",
+        "run a memory prefetch before the deploy to C1",
+        # one signal each: the deploy routes have the lower priority
+        "compare the trade-offs before we deploy to C2",
+        "watch the terminal while the image deployed to C2 starts",
         # a fault in something that is deployed
         "plasticos_logistics was deployed to production and now throws an RPC error",
         "the memory service deployed to production returns 403 on writes",

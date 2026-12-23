@@ -92,8 +92,8 @@ When that cannot be read, the answer is not `DEPLOYED`.
 
 While it waits, `WAIT=1` asks again after a read that got lost or hit a rate limit, and says
 so. Any other refusal (401, 403 or 404) ends the wait at once with exit 3. GitHub deletes
-receipts after a while. From then on the deploy cannot be proven: the answer is `DEPLOY NOT
-VERIFIED`, and it names the run that has no receipt.
+receipts after a while. From then on the deploy cannot be proven: the command names the run
+that has no receipt and ends with exit 4.
 
 An empty `DEPLOY_RESULT=` is refused. l9-deploy titles its runs since
 Quantum-L9/l9-deploy#190. Older runs all share one generic title and cannot be looked up by

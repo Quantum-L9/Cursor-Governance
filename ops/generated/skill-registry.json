@@ -1,5 +1,5 @@
 {
-  "generation_id": "1cfef56334a2aa6661b8a2c7b41c786124d2161b66360df15ae9252c4a9fa164",
+  "generation_id": "6b10be0a396cd32f8a898dc711151dea1efd1f22bf8305e48b934068418aa844",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -480,7 +480,10 @@
           "debug",
           "investigate",
           "red",
-          "ci"
+          "ci",
+          "do not deploy",
+          "don't deploy",
+          "dont deploy"
         ],
         "positive_signals": [
           "deploy",
@@ -492,10 +495,10 @@
           "live on c1",
           "live on c2",
           "live in production",
-          "deployed to c1",
-          "deployed to c2"
+          "and deploy it"
         ],
         "primary": "l9-release-publication",
+        "priority": -1,
         "required_any": [
           "to c1",
           "to c2",
@@ -506,6 +509,59 @@
           "live in production",
           "redeploy",
           "and deploy it"
+        ],
+        "signal_weight": 8,
+        "supporting": []
+      },
+      {
+        "hint_allowed": true,
+        "id": "release_deployed",
+        "negative_signals": [
+          "release notes",
+          "changelog draft",
+          "kubernetes",
+          "odoo",
+          "odoo.sh",
+          "ib-odoo_19",
+          "plasticos",
+          "vercel",
+          "who may deploy",
+          "who can deploy",
+          "adr",
+          "root cause",
+          "security audit",
+          "production incident",
+          "postmortem",
+          "roll back the",
+          "rebind memory release",
+          "npm publish",
+          "release the lock",
+          "release the phase lock",
+          "phase lock",
+          "l4 release",
+          "release job",
+          "release workflow",
+          "release run failed",
+          "failed",
+          "failing",
+          "debug",
+          "investigate",
+          "red",
+          "ci",
+          "do not deploy",
+          "don't deploy",
+          "dont deploy"
+        ],
+        "positive_signals": [
+          "deployed"
+        ],
+        "primary": "l9-release-publication",
+        "priority": -1,
+        "required_any": [
+          "to c1",
+          "to c2",
+          "on c1",
+          "on c2"
         ],
         "signal_weight": 8,
         "supporting": []
@@ -1690,6 +1746,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "0767f4d0cc9cee6ca7b165cab94aa910501287828086095dd78fccabf2fd579f",
+  "source_manifest_sha256": "26c994a4701263d04ca26ac7626a57d222eb077f227e4326e7dd84427ae56897",
   "source_skill_corpus_sha256": "288ea8166f21653bc2a031d8926203f91112722ee50192caec029d4537f7c966"
 }
