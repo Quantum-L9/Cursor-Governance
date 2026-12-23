@@ -1682,7 +1682,8 @@ def test_commit_b_wording_markers_are_in_the_contract_and_command() -> None:
     assert "CAPS" in text
     assert "AUDITOR HOLD" in text
     assert "at most five coding agents" in protocol["invariants"]["cto_reports_to_master"]
-    assert "AUDITOR HOLD" in protocol["invariants"]["one_auditor_per_cto"]
+    assert "AUDITOR HOLD LIFTED (2026-12-23)" in text
+    assert "AUDITOR HOLD" not in protocol["invariants"]["one_auditor_per_cto"]
     assert "exactly one auditor" in protocol["invariants"]["one_auditor_per_cto"]
     assert protocol["version"] == 9
     meta = (REPO / "governance" / "cto-mode" / "MODE.yaml").read_text(encoding="utf-8")
