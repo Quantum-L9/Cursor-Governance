@@ -222,6 +222,14 @@ def _merge_release_dispatch_offline(monkeypatch: pytest.MonkeyPatch) -> None:
             pytrace=False,
         )
 
+    def _no_github(*args: str) -> None:
+        pytest.fail(
+            f"hermetic violation: a unit test ran gh on the release path: gh {' '.join(args)}",
+            pytrace=False,
+        )
+
+    monkeypatch.setattr(release, "_gh", _no_github)
+    monkeypatch.setattr(release, "released_pin", lambda pin: pin)
     monkeypatch.setattr(merge_release_dispatch, "live_plan", offline_release_planner)
     monkeypatch.setattr(release, "_git", _guarded_git)
     monkeypatch.setattr(release, "dispatch", _no_dispatch)

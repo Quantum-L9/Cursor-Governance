@@ -24,6 +24,16 @@ def _profile() -> dict:
     return yaml.safe_load(PROFILE.read_text(encoding="utf-8"))
 
 
+def _image_user() -> tuple[int, int]:
+    """The uid and gid the image runs as: its last ``USER``, which must name both."""
+    dockerfile = (REPOSITORY / "Dockerfile").read_text(encoding="utf-8")
+    users = re.findall(r"(?m)^USER\s+(\S+)\s*$", dockerfile)
+    assert users, "the image declares no USER"
+    match = re.fullmatch(r"(\d+):(\d+)", users[-1])
+    assert match, f"USER {users[-1]!r} is not uid:gid"
+    return int(match[1]), int(match[2])
+
+
 def test_release_declaration_matches_core_engine_fields() -> None:
     release = json.loads(RELEASE.read_text(encoding="utf-8"))
     assert release == {
@@ -139,7 +149,26 @@ def test_production_targets_c2_privately_with_a_pinned_host_key_and_public_caddy
     assert server["ssh"] == {"user": "l9deploy", "port": 22}
     # Pinned from Host Ops Read run 50788032357; one ed25519 key, never a fingerprint.
     assert re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,3}", server["host_key"])
-    assert target["host"] == {"docker": "verify", "backup_tools": "none"}
+    # l9-deploy ADR-0014: each persistent volume's host directory is created
+    # owned by the image's numeric uid, or the non_root container cannot write it.
+    uid, gid = _image_user()
+    assert target["host"] == {
+        "docker": "verify",
+        "backup_tools": "none",
+        "prerequisites": {
+            "directories": [
+                {
+                    "path": "/srv/l9/data/cursor-governance/scratch",
+                    "owner": uid,
+                    "group": gid,
+                    "mode": "0700",
+                }
+            ]
+        },
+    }
+    volumes = [v["name"] for v in _profile()["storage"]["persistent_volumes"]]
+    declared = [d["path"] for d in target["host"]["prerequisites"]["directories"]]
+    assert declared == [f"/srv/l9/data/cursor-governance/{name}" for name in volumes]
     assert target["ingress"] == {
         "mode": "caddy",
         "hostnames": ["governance.quantumaipartners.com"],
