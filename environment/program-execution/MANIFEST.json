@@ -363,7 +363,7 @@
     },
     {
       "path": "adapters/github/common/tests/test_auth_probe.py",
-      "sha256": "fbcd8c8b8db74d4be4af07da09e105803d7578d2dc65fe273aacb4e9091f27a8"
+      "sha256": "cbfbdca49aa63c0890f135a2b3e2041cc40c9e9a34586a2c07c169db4f29c353"
     },
     {
       "path": "adapters/github/deployments/ADAPTER.yaml",

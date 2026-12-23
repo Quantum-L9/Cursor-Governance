@@ -13,6 +13,7 @@ gates.
 
 from __future__ import annotations
 
+import fcntl
 import importlib.util
 import io
 import json
@@ -21,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -139,6 +141,35 @@ class HookExecFailClosedTests(unittest.TestCase):
     def test_gate_blocks_when_governance_absent(self) -> None:
         result = self._run("gate", "memory_gate.py")  # nothing materialized
         self.assertEqual(result.returncode, 2)
+
+    def test_gate_blocks_while_a_venv_install_outlasts_its_wait(self) -> None:
+        """The real reader against a held lock: block in time, and say to retry.
+
+        The shortest registered gate timeout is 5 s. An environment that asks for a
+        longer wait must not stretch it.
+        """
+        self._materialize_governance()
+        self._install_interpreter()
+        shutil.copy(
+            REPO / "ops" / "scripts" / "uv_environment_lock.py", self.gov / "ops" / "scripts"
+        )
+        state = self.gov / ".l9"
+        state.mkdir()
+        with (
+            mock.patch.dict(
+                os.environ, {"L9_VENV_READY_WAIT_S": "8", "L9_UV_ENV_STATE_DIR": str(state)}
+            ),
+            (state / "uv-environment.lock").open("w") as lock,
+        ):
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            started = time.monotonic()
+            result = self._run("gate", "merge_gate_wrap.py")
+            elapsed = time.monotonic() - started
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertLess(elapsed, 5)
+        self.assertIn("BLOCKING", result.stderr)
+        self.assertIn("Retry the same call", result.stderr)
+        self.assertNotIn("install.sh", result.stderr)
 
     def test_gate_never_writes_a_skip_log_entry(self) -> None:
         """A blocked gate is not a skip. Logging it as one would understate it."""

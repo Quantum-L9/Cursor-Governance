@@ -157,7 +157,7 @@ def _invoked(normalized: str, names: set[str]) -> bool:
     """Whether one of ``names`` is invoked, not merely mentioned (G24).
 
     An invocation is the name (one or more tokens) at the start of the prompt,
-    or directly after an imperative verb ("run /l9-idea-execute", "use the
+    or directly after an imperative verb ("run /l9-plan-simple", "use the
     l9-repo-birth"). A name inside a sentence, a report or a path is a mention.
     """
     tokens = _tokens(normalized)
