@@ -1,0 +1,90 @@
+# What still has to run after a merge.
+#
+# Founder decision, 2026-12-22: skip a check when the merged code is identical to what
+# the pull request tested, and keep it for a direct push to main. Six checks ran again
+# on every merge, about six minutes of runner time, on a tree their pull request had
+# just passed (45 of the 45 merges before this).
+#
+# `decide` (ops/scripts/post_merge_reuse.py) names, per check, the pull request run
+# that proves it, or says it has to run. A check that is proven is skipped, never
+# reported as passed; the evidence is in `decide`'s summary. If `decide` fails, all of
+# them run. Each check is the pull request's own workflow, called here.
+#
+# Not here: CodeQL, which no pull request runs; L9 Lint and Test, whose pull request
+# run leaves ruff and the lock check to Core, so it proves nothing about them (19 s);
+# and the workflows whose push trigger already has a paths filter.
+name: Post-merge checks
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    name: Which checks did the pull request already pass on this tree?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      claude-preservation: ${{ steps.reuse.outputs.claude-preservation }}
+      governance-self-check: ${{ steps.reuse.outputs.governance-self-check }}
+      memory-cross-repo: ${{ steps.reuse.outputs.memory-cross-repo }}
+      repo-hygiene: ${{ steps.reuse.outputs.repo-hygiene }}
+      state-client-install: ${{ steps.reuse.outputs.state-client-install }}
+      supply-chain: ${{ steps.reuse.outputs.supply-chain }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: reuse
+        name: Decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ops/scripts/post_merge_reuse.py
+
+  claude-preservation:
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.claude-preservation != 'proven' }}
+    uses: ./.github/workflows/claude-preservation.yml
+
+  governance-self-check:
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.governance-self-check != 'proven' }}
+    uses: ./.github/workflows/governance-self-check.yml
+
+  memory-cross-repo:
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.memory-cross-repo != 'proven' }}
+    uses: ./.github/workflows/memory-cross-repo.yml
+    secrets:
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+
+  repo-hygiene:
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.repo-hygiene != 'proven' }}
+    uses: ./.github/workflows/repo-hygiene.yml
+
+  state-client-install:
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.state-client-install != 'proven' }}
+    uses: ./.github/workflows/state-client-install.yml
+    secrets:
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+
+  supply-chain:
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.supply-chain != 'proven' }}
+    uses: ./.github/workflows/supply-chain.yml
+    # What that workflow asks for, its pull-request-only job included.
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      pull-requests: write
+      security-events: write

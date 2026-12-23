@@ -6,14 +6,15 @@
 # dependency-review + license report.
 
 name: Supply Chain Security
+# The run's name carries the revision it tested; post-merge.yml proves and reuses it.
+run-name: "${{ github.event.pull_request.title || github.workflow }} [${{ github.sha }}]"
 
 on:
   pull_request:
     branches:
       - main
-  push:
-    branches:
-      - main
+  # A push to main reaches this through post-merge.yml.
+  workflow_call:
   schedule:
     - cron: "0 3 * * 1"
   workflow_dispatch:

@@ -9,18 +9,21 @@
 # the verdict is attributable on its own and the file carries no overlap with
 # concurrent governance work.
 name: claude-preservation
+# The run's name carries the revision it tested; post-merge.yml proves and reuses it.
+run-name: "${{ github.event.pull_request.title || github.workflow }} [${{ github.sha }}]"
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  # A push to main reaches this through post-merge.yml.
+  workflow_call:
   workflow_dispatch:
 
 # Cancel a superseded run of the same PR (saves CI minutes on rapid pushes).
 # Non-PR events get a unique group, so push/schedule/issue runs never cancel
 # or queue behind one another.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  # A literal name: github.workflow is the caller's when post-merge.yml calls this.
+  group: claude-preservation-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

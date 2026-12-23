@@ -56,13 +56,17 @@
 # That recipe, not `uv build --build-constraint`, produced the admitted
 # artifact_sha256. A digest mismatch fails the job.
 name: Memory Cross-Repo Proof
+# The run's name carries the revision it tested; post-merge.yml proves and reuses it.
+run-name: "${{ github.event.pull_request.title || github.workflow }} [${{ github.sha }}]"
 
 on:
   # No paths filter: the lock is judged by its memory pins, not by its path.
   pull_request:
-  push:
-    branches:
-      - main
+  # A push to main reaches this through post-merge.yml.
+  workflow_call:
+    secrets:
+      GH_TOKEN:
+        required: false
   schedule:
     - cron: "52 4 * * *" # nightly, 04:52 UTC
   workflow_dispatch:

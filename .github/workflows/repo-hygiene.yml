@@ -1,5 +1,7 @@
 # Closes H-03, H-04, H-05 permanently.
 name: repo-hygiene
+# The run's name carries the revision it tested; post-merge.yml proves and reuses it.
+run-name: "${{ github.event.pull_request.title || github.workflow }} [${{ github.sha }}]"
 
 on:
   pull_request:
@@ -7,15 +9,16 @@ on:
   # commit (the checkout's default revision on merge_group) with no PR context.
   merge_group:
     types: [checks_requested]
-  push:
-    branches: [main]
+  # A push to main reaches this through post-merge.yml.
+  workflow_call:
   workflow_dispatch:
 
 # Cancel a superseded run of the same PR (saves CI minutes on rapid pushes).
 # Non-PR events get a unique group, so push/schedule/issue runs never cancel
 # or queue behind one another.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  # A literal name: github.workflow is the caller's when post-merge.yml calls this.
+  group: repo-hygiene-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

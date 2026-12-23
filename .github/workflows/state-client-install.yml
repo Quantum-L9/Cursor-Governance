@@ -23,13 +23,17 @@
 # A run without GH_TOKEN (a Dependabot pull_request reads only the Dependabot
 # secret store) fails with that reason named: it is never reported as a pass.
 name: State Client Install Proof
+# The run's name carries the revision it tested; post-merge.yml proves and reuses it.
+run-name: "${{ github.event.pull_request.title || github.workflow }} [${{ github.sha }}]"
 
 on:
   # No paths filter: a check that never reports cannot be relied on.
   pull_request:
-  push:
-    branches:
-      - main
+  # A push to main reaches this through post-merge.yml.
+  workflow_call:
+    secrets:
+      GH_TOKEN:
+        required: false
   workflow_dispatch:
 
 permissions:
