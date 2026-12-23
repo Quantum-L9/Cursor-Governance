@@ -95,12 +95,11 @@ This section is authentication only. It does not authorize Docker, deploy, git, 
 The operator's chat instruction naming the product and the host, once the agent has
 recorded it in the version's pull request, is the approval for a deploy that
 `Quantum-L9/l9-deploy` carries out, on C1 and C2 alike, safe repeats of the same release
-included, unless the operator set a limit such as "once only". Do not ask again. A merge
-that starts the release of such a product, a version bump above all (§6.2.25 item 9),
-starts its deploy, so it needs the same instruction: a general order to merge,
-`/l9-pr-remediation` included, is not enough. The instruction approves nothing else in
-this rule: Docker and environment files, git on a server, and any command you would run
-on a server yourself still need the approval above.
+included unless the operator set a limit. Do not ask again. A merge that starts such a
+product's release (§6.2.25 item 9) deploys it, so it needs the same instruction: a
+general order to merge, `/l9-pr-remediation` included, is not enough. The instruction
+approves nothing else in this rule: Docker and environment files, git on a server, and
+any command you run on a server yourself still need the approval above.
 
 ---
 
