@@ -24,8 +24,8 @@
 # address). Before the first deploy, the DNS record for the hostname must point at
 # C2's public IPv4 and the runtime Infisical project must exist
 # (docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2-GOLIVE-RUNBOOK.md).
-# .github/workflows/l9-release.yml also holds every release until the Founder
-# sets the repository variable L9_CG_C2_TARGET_CONFIRMED to `true`.
+# .github/workflows/l9-release.yml also holds every release unless the repository
+# variable L9_CG_C2_TARGET_CONFIRMED is `true`, which it is since 2026-12-21.
 #
 # A committed profile deploys nothing by itself: only a release request for an
 # allowed source ref reaches l9-deploy, which then deploys it without waiting for a
