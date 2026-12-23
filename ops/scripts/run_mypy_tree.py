@@ -26,7 +26,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from mypy.find_sources import SourceFinder
+from mypy.find_sources import InvalidSourceList, SourceFinder
 from mypy.fscache import FileSystemCache
 from mypy.options import Options
 
@@ -60,19 +60,28 @@ def python_files(changed: bool) -> list[str]:
 
 
 def groups(names: list[str]) -> list[list[str]]:
-    """*names* split so that no group holds one module name twice."""
+    """*names* split so that no group holds one module name twice.
+
+    A file mypy can give no module name (a package directory that is no identifier, like
+    ``foo-bar/__init__.py``) stops the run it is in, so those share one last group.
+    """
     options = Options()
     options.namespace_packages = options.explicit_package_bases = True
     options.mypy_path = [os.getcwd()]
     finder = SourceFinder(FileSystemCache(), options)
     found: list[dict[str, str]] = []
+    refused: list[str] = []
     for name in names:
-        module, _ = finder.crawl_up(name)
+        try:
+            module, _ = finder.crawl_up(name)
+        except InvalidSourceList:
+            refused.append(name)
+            continue
         free = next((group for group in found if module not in group), None)
         if free is None:
             found.append(free := {})
         free[module] = name
-    return [list(group.values()) for group in found]
+    return [*(list(group.values()) for group in found), *([refused] if refused else [])]
 
 
 def check(names: list[str]) -> tuple[int, int, str]:

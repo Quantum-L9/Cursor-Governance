@@ -88,3 +88,13 @@ def test_a_run_that_stops_is_not_reported_as_clean(repo: Path) -> None:
     code, output = run(repo)
     assert code == 2, output
     assert "NOT CHECKED: 1 file(s)" in output
+
+
+def test_a_package_name_mypy_refuses_does_not_stop_the_other_files(repo: Path) -> None:
+    write(repo, "foo-bar/__init__.py", "")
+    write(repo, "other.py", WRONG)
+    commit(repo)
+    code, output = run(repo)
+    assert code == 2, output
+    assert "mypy: 1 error(s) in 2 tracked file(s)" in output
+    assert "NOT CHECKED: 1 file(s)" in output
