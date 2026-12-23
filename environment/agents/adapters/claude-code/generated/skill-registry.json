@@ -1,5 +1,5 @@
 {
-  "generation_id": "f6ec4c01cecf253cd28de13a18cb3ae171046a8ba9d275a0251124ace8de22cf",
+  "generation_id": "8469eb25ea2ec4fdb86099c0e2b4a2d75a153d67eb04971ba2e29f2ef2364119",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -936,36 +936,6 @@
       },
       {
         "hint_allowed": true,
-        "id": "idea_execute",
-        "negative_signals": [
-          "refine the idea",
-          "brainstorm",
-          "ideaos only"
-        ],
-        "note": "explicit_only + hint_allowed \u2014 Read/attach only. Mutation requires explicit user invoke. Never auto-select as IdeaOS or as a generic coder.\n",
-        "positive_signals": [
-          "/l9-idea-execute",
-          "idea execute",
-          "ideaos execution",
-          "idea-to-execution",
-          "execution envelope",
-          "route this ideaos"
-        ],
-        "primary": "l9-idea-execute",
-        "required_any": [
-          "/l9-idea-execute",
-          "idea execute",
-          "ideaos execution",
-          "idea-to-execution",
-          "execution envelope"
-        ],
-        "signal_weight": 8,
-        "supporting": [
-          "l9-structured-reasoning"
-        ]
-      },
-      {
-        "hint_allowed": true,
         "id": "repo_birth",
         "negative_signals": [
           "brainstorm",
@@ -1353,19 +1323,6 @@
       "when_to_use": "wiring memory, debugging prefetch/bootstrap, GMP Phase 0 MEMORY_PREFETCH, episode/T0 memory-bank writes, or checking Graphiti health"
     },
     {
-      "composition_role": "general",
-      "description": "route a validated ideaos decision into the shortest governed execution owner. use when idea-to-execution work needs a new product repo, website-bot build, or bounded existing-repo change. campaign-shaped work whose only topology was program execution is EXECUTION_TOPOLOGY_UNSUPPORTED. do not use for raw idea refinement or when ideaos has not decided outcomes.",
-      "disable_model_invocation": true,
-      "invocation": "explicit_only",
-      "name": "l9-idea-execute",
-      "path": "skills/l9-idea-execute",
-      "reason": "routes validated IdeaOS decisions into Website-Bot, plan-simple, GAR, or an already-supported bounded repository path; Program Execution is not an execution owner; owner-selection and downstream invocation are high blast radius; disable-model-invocation",
-      "skill_md": "skills/l9-idea-execute/SKILL.md",
-      "skill_sha256": "e0ca32d20009fd5594c5cf9507d2f0ec4f70bf3cf0e81133d07243bf44335d65",
-      "user_invocable": true,
-      "when_to_use": ""
-    },
-    {
       "composition_role": "primary",
       "description": "handle production incidents \u2014 triage, mitigate, communicate, and write postmortems. use when a production incident is active (SEV1\u2013SEV4), coordinating mitigation, or writing a postmortem.",
       "disable_model_invocation": false,
@@ -1491,7 +1448,7 @@
       "path": "skills/l9-plan",
       "reason": "Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) \u2014 renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged \u2014 and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; explicit /l9-plan only, never ambient routing. Any agent instructed to use Program Execution may invoke an already planned campaign (CL16); that invocation does not authorize planning, mutation, or publication. The broad planning description would hijack l9-plan-simple routing \u2014 user-invoked only",
       "skill_md": "skills/l9-plan/SKILL.md",
-      "skill_sha256": "c4bb66abc591485682289be655d6a101a000f2445cd638efd11e93d1d4350efc",
+      "skill_sha256": "48164c17781ddb3b209bf51ca3dadb260d26525a49b2082760aeb5073980b9fe",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1614,14 +1571,14 @@
     },
     {
       "composition_role": "general",
-      "description": "route an explicit repository-birth handoff for a verified local PE/PEC source commit to the factory-owned packager in Quantum-L9/l9-repo-template. Use when an explicit repository-birth request or a validated Idea Execute REQUEST_BIRTH_HANDOFF graph stage requires factory packaging; never invoke after PE by default.",
+      "description": "route an explicit repository-birth handoff for a verified local PE/PEC source commit to the factory-owned packager in Quantum-L9/l9-repo-template. Use when an explicit repository-birth request requires factory packaging; never invoke after PE by default.",
       "disable_model_invocation": true,
       "invocation": "explicit_only",
       "name": "l9-repo-birth",
       "path": "skills/l9-repo-birth",
       "reason": "control surface that routes an exact verified PE/PEC source commit to the l9-repo-template packager; it holds no birth implementation, is an explicit lifecycle boundary and never a default PE successor; disable-model-invocation",
       "skill_md": "skills/l9-repo-birth/SKILL.md",
-      "skill_sha256": "ae6dba475dd3b1fd7a4d8054957fecbfa6e42e0393a199e0660bee4c9d614353",
+      "skill_sha256": "426bd78c5776e74780d875500289604c5ac83f1ee34e3343083960d5d9c7e288",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1796,6 +1753,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "4c8adf43ab92c4708f065410b2094a4ca6bb4e44ad0342699b435fb1e5988904",
-  "source_skill_corpus_sha256": "9974ff9c6eeaedff2466b555553540307bb09527989286f5e2756acfcac6ba9c"
+  "source_manifest_sha256": "69da908f3b738afbd6f96d5a8c3e10638d6877a36ff3e9ea65c4bfb55ba6951d",
+  "source_skill_corpus_sha256": "2e7400fb3a4a77358cc8e52cc095772f03a4025993395107f8d888d2c8007df9"
 }
