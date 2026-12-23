@@ -376,6 +376,25 @@ def tracked_files(root: Path) -> list[str]:
     return [p for p in result.stdout.decode("utf-8").split("\0") if p.endswith(".py")]
 
 
+def pytest_owners(files: Sequence[str], config: PytestConfig, registry: Registry) -> dict[str, str]:
+    """Each file a nightly pytest suite collects, and that suite."""
+
+    owners: dict[str, str] = {}
+    for suite_id, profiles in sorted(registry.pytest_suites.items()):
+        per_profile = []
+        for argv in profiles:
+            got: set[str] = set()
+            for path in argv.paths:
+                got |= collected(files, path, config, argv.ignores)
+            per_profile.append(got)
+        # Covered only when every nightly profile collects the file.
+        for path in set.intersection(*per_profile) if per_profile else set():
+            owners.setdefault(path, f"suite:{suite_id}")
+    for path in collected(files, ".", config, registry.root_ignores):
+        owners[path] = ROOT_SUITE
+    return owners
+
+
 def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
     try:
         makefile = (root / "Repo.mk").read_text(encoding="utf-8")
@@ -405,28 +424,14 @@ def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
     fast_files: set[str] = set()
     for path in fast:
         fast_files |= collected(files, path, config)
-    root_files = collected(files, ".", config, registry.root_ignores)
-    suite_files: dict[str, set[str]] = {}
-    for suite_id, profiles in registry.pytest_suites.items():
-        per_profile = []
-        for argv in profiles:
-            got: set[str] = set()
-            for path in argv.paths:
-                got |= collected(files, path, config, argv.ignores)
-            per_profile.append(got)
-        # Covered only when every nightly profile collects the file.
-        suite_files[suite_id] = set.intersection(*per_profile) if per_profile else set()
+    nightly = pytest_owners(files, config, registry)
 
     owners: dict[str, str] = {}
     uncovered: list[str] = []
     unproven: list[str] = []
     for path in sorted(fast_files):
-        if path in root_files:
-            owners[path] = ROOT_SUITE
-            continue
-        suite = next((s for s, got in sorted(suite_files.items()) if path in got), None)
-        if suite is not None:
-            owners[path] = f"suite:{suite}"
+        if path in nightly:
+            owners[path] = nightly[path]
         elif any(_under(path, p) for owned in registry.opaque_suites.values() for p in owned):
             unproven.append(path)
         else:

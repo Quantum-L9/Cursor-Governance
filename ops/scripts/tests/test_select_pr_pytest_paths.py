@@ -148,8 +148,11 @@ class UncollectableTargetTests(unittest.TestCase):
 
     def test_peer_core_impl_change_emits_no_repo_root_target(self) -> None:
         selected = select_pr_pytest_paths([f"{self.PEER_CORE}/base.py"])
-        self.assertFalse(
-            [item for item in selected if item.startswith(self.PEER_CORE)],
+        targets = [item for item in selected if item.startswith(self.PEER_CORE)]
+        # Its own suite collects them since 2026-12-23; the repo-root suite must not.
+        self.assertEqual(
+            {_pytest_owner_id(item) for item in targets},
+            {"program-execution-packages"},
             msg=f"emitted an uncollectable peer_execution target: {selected}",
         )
 
