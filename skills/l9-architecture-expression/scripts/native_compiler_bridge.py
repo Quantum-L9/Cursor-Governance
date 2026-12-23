@@ -348,17 +348,19 @@ class StandIns:
             for declared_root in structure.get(group) or []:
                 self.fill(str(declared_root))
         for file, bodies in self.bodies.items():
-            target = self.root / file
-            if not target.resolve().is_relative_to(self.root.resolve()):
-                raise ValueError(f"{file} leads outside the disposable copy")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            text = "\n\n".join(dict.fromkeys(bodies)) or "STAND_IN = True"
-            target.write_text(f"{text}\n", encoding="utf-8")
+            self.put(self.root / file, "\n\n".join(dict.fromkeys(bodies)) or "STAND_IN = True")
         # A node's modules must be importable. A dependency's package files are generated.
         if (self.topology.get("product") or {}).get("kind") == "node":
             for file in self.bodies:
                 self.packages(file, import_root)
         return self.listed
+
+    def put(self, target: Path, text: str) -> None:
+        """The only place a file is written: never through a link that leaves the copy."""
+        if not target.resolve().is_relative_to(self.root.resolve()):
+            raise ValueError(f"{target.relative_to(self.root)} leads outside the disposable copy")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(f"{text}\n", encoding="utf-8")
 
     def add(self, file: str, symbol: str, actions: list[str] | None = None) -> None:
         if not file.endswith(".py") or (self.root / file).exists():
@@ -404,7 +406,7 @@ class StandIns:
         folder = (self.root / file).parent
         while import_root and stop in folder.parents:
             if not (folder / "__init__.py").exists():
-                (folder / "__init__.py").write_text("STAND_IN = True\n", encoding="utf-8")
+                self.put(folder / "__init__.py", "STAND_IN = True")
             folder = folder.parent
 
     def registrars(self) -> dict[str, list[str]]:

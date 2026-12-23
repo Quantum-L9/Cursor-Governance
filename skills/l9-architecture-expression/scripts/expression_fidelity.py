@@ -392,12 +392,16 @@ def check_files(pack: Pack, baseline: Source | None, review: Review) -> list[Fin
         before = baseline.base / path.removeprefix(pack.rel("")) if baseline else None
         if before and before.is_file() and before.read_bytes() == file.read_bytes():
             continue
-        if file.suffix in (".yaml", ".yml", ".json") and not path.startswith("sources/"):
+        kind = file.suffix.lower()
+        if kind in (".yaml", ".yml", ".json") and not path.startswith("sources/"):
+            # No pointer reaches into JSON, so a claim can only be traced in YAML.
+            rewrite = "rewrite it as YAML, declare that in source_surfaces, "
             fail(
                 "UNLISTED_FILE",
                 "the capture record does not list this file, so nobody checked it",
                 path,
-                "add it to artifacts and trace it, or remove it",
+                f"{rewrite if kind == '.json' else ''}add it to artifacts and trace it, "
+                "or remove it",
             )
         else:
             review.add("files_the_capture_does_not_list", path)

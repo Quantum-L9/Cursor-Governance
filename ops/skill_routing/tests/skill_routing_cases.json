@@ -152,6 +152,38 @@
       "forbidden": ["l9-architecture-expression"]
     },
     {
+      "prompt": "Create a skill that will write a ProductTopology and write a RepositorySpec",
+      "expected_primary": "l9-skill-compiler",
+      "expected_supporting": ["l9-prompt-engineering"],
+      "forbidden": ["l9-architecture-expression"]
+    },
+    {
+      "prompt": "Create an implementation plan to write the ProductTopology and write the RepositorySpec",
+      "expected_primary": "l9-plan-simple",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "forbidden": ["l9-architecture-expression"]
+    },
+    {
+      "prompt": "Write a workflow spec for our CI pipeline",
+      "expected_primary": null,
+      "forbidden": ["l9-architecture-expression"]
+    },
+    {
+      "prompt": "Write a repository spec for the new repo",
+      "expected_primary": null,
+      "forbidden": ["l9-architecture-expression"]
+    },
+    {
+      "prompt": "Compile the semantic compiler input",
+      "expected_primary": null,
+      "forbidden": ["l9-architecture-expression"]
+    },
+    {
+      "prompt": "Write a ProductTopology and write a RepositorySpec from the decisions we accepted",
+      "expected_primary": "l9-architecture-expression",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
       "prompt": "Compile product-topology.yaml with the semantic compiler",
       "expected_primary": null,
       "forbidden": ["l9-architecture-expression"]

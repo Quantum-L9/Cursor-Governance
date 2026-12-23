@@ -39,6 +39,7 @@ def load(name: str, path: Path) -> Any:
 
 S = load("l9_expression_specimens", TESTS / "specimens.py")
 Q = load("l9_expression_qualification", SKILL / "scripts" / "qualify_compiler_input.py")
+B = load("l9_expression_bridge", SKILL / "scripts" / "native_compiler_bridge.py")
 
 LEDGERS = {
     "product_kinds.yaml": {
@@ -357,6 +358,18 @@ class TestCompilerInputs(QualificationCase):
         self.assertFalse(result.verified(Q.NATIVE))
         self.assert_repair(self.qualify(made), "UNREADABLE_COMPILER_INPUT")
 
+    def test_no_stand_in_is_written_through_a_link(self) -> None:
+        # Regression: package files skipped the check that every other stand-in passes.
+        copy, outside = self.base / "copy", self.base / "real-repository"
+        (copy / "src/tally").mkdir(parents=True)
+        outside.mkdir()
+        (copy / "src/tally/__init__.py").symlink_to(outside / "planted.py")
+        writer = B.StandIns.__new__(B.StandIns)
+        writer.root = copy
+        with self.assertRaisesRegex(ValueError, "outside the disposable copy"):
+            writer.packages("src/tally/service.py", "src")
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_file_the_capture_never_mentions(self) -> None:
         made = self.specimen().write()
         for name in ("sources/brief.txt", f"{S.SOURCE}/src/tool.py", "README.md"):
@@ -371,6 +384,17 @@ class TestCompilerInputs(QualificationCase):
         (made.pack / S.SOURCE / "contracts/Refund.yaml").write_text("fields: {a: integer}\n")
         finding = self.assert_repair(self.qualify(made), "UNLISTED_FILE")
         self.assertEqual(finding["artifact"], f"{S.SOURCE}/contracts/Refund.yaml")
+        self.assertNotIn("source_surfaces", finding["repair"])
+
+    def test_unlisted_json_gets_a_repair_that_can_be_done(self) -> None:
+        # Regression: listing a JSON file only traded this finding for ORPHAN_ARTIFACT.
+        for name in ("contracts/refund.json", "contracts/REFUND.JSON"):
+            with self.subTest(name):
+                made = self.specimen().write()
+                (made.pack / S.SOURCE / name).write_text('{"a": 1}\n')
+                finding = self.assert_repair(self.qualify(made), "UNLISTED_FILE")
+                self.assertIn("rewrite it as YAML", finding["repair"])
+                self.assertIn("source_surfaces", finding["repair"])
 
     def test_unchanged_file_of_the_existing_product_needs_no_mention(self) -> None:
         made, baseline = S.change(self.base, self.authority.first, self.authority.root)
@@ -970,6 +994,12 @@ class TestCompilerIdentity(QualificationCase):
         self.assertEqual(self.select(clone), {**sound, "modified": True})
         # Regression: committing the edit made the checkout look clean again.
         self.run_git(clone, "commit", "-q", "-a", "--no-gpg-sign", "-m", "y")
+        self.assertEqual(self.select(clone), {**sound, "published": False})
+        # Regression: a branch of any other remote counted as published by the compiler.
+        fork = self.base / "fork"
+        self.run_git(self.base, "clone", "-q", "--bare", str(clone), str(fork))
+        self.run_git(clone, "remote", "add", "fork", str(fork))
+        self.run_git(clone, "fetch", "-q", "fork")
         self.assertEqual(self.select(clone), {**sound, "published": False})
         exported = self.base / "exported"
         (exported / "src").mkdir(parents=True)

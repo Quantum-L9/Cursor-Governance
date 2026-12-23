@@ -413,7 +413,8 @@ claude_routing:
     primary: l9-architecture-expression
     signal_weight: 8
     # Many tasks mention these files. Only writing them is this skill's work, so a bare file
-    # name is no signal, and a tie goes to the other skill.
+    # name is no signal, and a tie goes to the other skill. Naming two files scores twice and
+    # is no tie, so the negative signals keep requests for a skill or a plan with their owner.
     priority: -1
     positive_signals:
     - in l9 semantics
@@ -428,20 +429,21 @@ claude_routing:
     - write product-topology.yaml
     - write a repositoryspec
     - write the repositoryspec
-    - write a repository spec
-    - write the repository spec
     - write a repository-spec.yaml
     - write the repository-spec.yaml
     - write repository-spec.yaml
     - write a workflowspec
     - write the workflowspec
-    - write a workflow spec
-    - write the workflow spec
     - write a workflow-spec.yaml
     - write the workflow-spec.yaml
     - write workflow-spec.yaml
     - write a semantic specification
     - write the semantic specification
+    negative_signals:
+    - create a skill
+    - compile a skill
+    - implementation plan
+    - compile the semantic compiler input
     supporting:
     - l9-structured-reasoning
   - id: wire_into_repo

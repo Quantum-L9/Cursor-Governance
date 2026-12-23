@@ -1,5 +1,5 @@
 {
-  "generation_id": "39919f541cb7104efbffeff90aeab8160ffd4bb3047bcef842b6ec1faa567a02",
+  "generation_id": "a0ef37f35c6c18b7b2b5026a816f9d656152fcc485bffae264de321385194bcf",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -247,6 +247,12 @@
       },
       {
         "id": "architecture_expression",
+        "negative_signals": [
+          "create a skill",
+          "compile a skill",
+          "implementation plan",
+          "compile the semantic compiler input"
+        ],
         "positive_signals": [
           "in l9 semantics",
           "expression pack",
@@ -260,15 +266,11 @@
           "write product-topology.yaml",
           "write a repositoryspec",
           "write the repositoryspec",
-          "write a repository spec",
-          "write the repository spec",
           "write a repository-spec.yaml",
           "write the repository-spec.yaml",
           "write repository-spec.yaml",
           "write a workflowspec",
           "write the workflowspec",
-          "write a workflow spec",
-          "write the workflow spec",
           "write a workflow-spec.yaml",
           "write the workflow-spec.yaml",
           "write workflow-spec.yaml",
@@ -1666,6 +1668,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "a748c1a22703b261336d5c46990f8c97f557930423c83c49aca562724d2aa029",
+  "source_manifest_sha256": "c1c81cb249def2a19620505f600f074a4a0fb421ae700d4cf05f21ea3481f4bf",
   "source_skill_corpus_sha256": "120c6d435e9315f131f8a311a56dbd76eae845940975f03a988ae0966176ebed"
 }

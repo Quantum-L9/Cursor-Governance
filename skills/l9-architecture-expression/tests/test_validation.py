@@ -568,6 +568,12 @@ class TestExpression(unittest.TestCase):
         self.assertEqual(unlisted(), [])
         (self.root / "semantics/refund.yaml").write_text("forgotten: true\n")
         self.assertIn("semantics/refund.yaml", unlisted()[0])
+        # Regression: twenty names were shown and the rest were dropped without a word.
+        for number in range(25):
+            (self.root / f"a-{number:02}.py").write_text("x")
+        self.assertIn("semantics/refund.yaml", unlisted()[0])
+        self.assertIn("26 file(s)", unlisted()[0])
+        self.assertIn("6 more", unlisted()[0])
 
 
 if __name__ == "__main__":

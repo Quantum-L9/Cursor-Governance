@@ -560,7 +560,14 @@ def audit(root, reference_donor=None, omission_review=None):
     present = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
     unlisted = [p for p in present if p not in known and not p.startswith("sources/")]
     if unlisted:
-        warn("UNLISTED_FILE", f"in the pack but not in artifacts, so unchecked: {unlisted[:20]}")
+        # Name the files that can hold a contract first, and say how many are not named.
+        unlisted.sort(key=lambda p: not p.lower().endswith((".yaml", ".yml", ".json")))
+        more = f" and {len(unlisted) - 20} more" if len(unlisted) > 20 else ""
+        warn(
+            "UNLISTED_FILE",
+            f"{len(unlisted)} file(s) in the pack but not in artifacts, so unchecked: "
+            f"{unlisted[:20]}{more}",
+        )
     # Reverse direction: every YAML semantic scalar must be traced or openly
     # excluded with an explicit reason. Top-level /schema is only a syntax marker.
     for a in artifacts:

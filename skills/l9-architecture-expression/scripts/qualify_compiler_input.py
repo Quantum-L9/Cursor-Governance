@@ -161,9 +161,10 @@ def select_compiler(args: argparse.Namespace) -> dict[str, Any] | None:
         raise RuntimeError(f"the compiler loaded from {facts['loaded_from']}, not {root}/src")
     checkout = (root / ".git").exists()
     changes = line(root, "status", "--porcelain", "--ignored", "--", "src") if checkout else None
-    # A local commit hides an edit from git status, but no remote branch contains it.
+    # A local commit hides an edit from git status, but no branch of the compiler's own
+    # repository contains it. A fork added as a second remote does not publish it either.
     published = checkout and bool(
-        line(root, "for-each-ref", "--count=1", "--contains", "HEAD", "refs/remotes")
+        line(root, "for-each-ref", "--count=1", "--contains", "HEAD", "refs/remotes/origin")
     )
     return {
         "repository": COMPILER,

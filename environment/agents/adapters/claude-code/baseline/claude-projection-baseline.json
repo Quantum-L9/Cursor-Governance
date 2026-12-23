@@ -125,7 +125,7 @@
   "route_definitions_sha256": {
     "adr": "sha256:4ce72547b0b201a61338e1ed8a47ec6f6f32e59b6a8b9255afc278b8917510e6",
     "api_smoke": "sha256:208674e16af051334d2f8ab431fc8a6300a139f087f620d49c8901afd7a789ce",
-    "architecture_expression": "sha256:40004327cb0afe33a470b5527e8b7c2ab07b4e12a8d4b2e4f86e428ee2972b66",
+    "architecture_expression": "sha256:3fec282bc0c89913b13891838117582988f9c84974edf578ec2e075e831b5ebe",
     "audit_plans_shelf": "sha256:d2b22a5870f41c51dda6630deadf68707985407aad1a47654b1619d3b37a2319",
     "bounded_autonomy": "sha256:4be1400dc1223b05e26223446fb1864e146ccdfa3d94b2e95fd5f36a0b5b9aa8",
     "code_analysis": "sha256:ed8ad1ec4c14531b5026f95eb55d0cbef3bfe50c0aaa69f77d930f31644c8e0b",
