@@ -867,6 +867,7 @@ def _ledger_dispatch_reason(
         import cto_campaign  # noqa: PLC0415
     except Exception:  # noqa: BLE001 - unreadable ledger path refuses
         return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+    _allow_state_ledger_time(cto_campaign, target["workspace"])
     item_id, send_id = _target_ids(cto_campaign, target)
     return cto_campaign.ledger_gate_denial(
         target["workspace"],
@@ -944,8 +945,17 @@ WATCHDOG_REASON = (
     "denied: the swarm role gate did not decide within {seconds:g}s; it answers deny rather "
     "than let the host kill it and run the tool unjudged (#1667, fail closed)."
 )
+#: The deadline while the campaign ledger is read from State. One decision opens a signed Gate
+#: connection, reads the ledger, records the attempt and reads it back (5 to 6 s measured on
+#: 2026-12-23), so under WATCHDOG_S no State-held launch or ASSIGN could ever be decided. It
+#: stays below the hook's registered 15 s timeout, so the gate still answers before the host
+#: could kill it, and a decision that misses this deadline is still a deny.
+LEDGER_WATCHDOG_S = 11.0
 _ANSWER_LOCK = threading.Lock()
 _answered = False
+_deadline_s = WATCHDOG_S
+_started_at = 0.0
+_timer: threading.Timer | None = None
 
 
 def _answer(reason: str | None) -> bool:
@@ -969,17 +979,39 @@ def _answer(reason: str | None) -> bool:
 
 
 def _watchdog() -> None:
-    if _answer(WATCHDOG_REASON.format(seconds=WATCHDOG_S)):
+    if _answer(WATCHDOG_REASON.format(seconds=_deadline_s)):
         os._exit(0)  # the decision is printed; nothing still running may change it
 
 
+def _arm_watchdog(seconds: float) -> None:
+    """(Re)start the watchdog so it fires ``seconds`` after main() started."""
+    global _timer, _deadline_s  # noqa: PLW0603 - one watchdog per process
+    if _timer is not None:
+        _timer.cancel()
+    _deadline_s = seconds
+    _timer = threading.Timer(max(0.0, _started_at + seconds - time.monotonic()), _watchdog)
+    _timer.daemon = True
+    _timer.start()
+
+
+def _allow_state_ledger_time(cto_campaign: Any, workspace: Path) -> None:
+    """Give a State-held ledger LEDGER_WATCHDOG_S. Only main() arms a watchdog to extend."""
+    if _timer is None:
+        return
+    try:
+        held_by_state = cto_campaign.ledger_authority(workspace) == "state"
+    except cto_campaign.LedgerError:
+        return  # unreadable: the ledger check itself denies, inside the usual deadline
+    if held_by_state:
+        _arm_watchdog(LEDGER_WATCHDOG_S)
+
+
 def main() -> int:
-    global _answered  # noqa: PLW0603 - each call to main() owes exactly one answer
+    global _answered, _started_at, _timer  # noqa: PLW0603 - main() owes exactly one answer
     with _ANSWER_LOCK:
         _answered = False
-    timer = threading.Timer(WATCHDOG_S, _watchdog)
-    timer.daemon = True
-    timer.start()
+    _started_at = time.monotonic()
+    _arm_watchdog(WATCHDOG_S)
     raw = sys.stdin.read()
     reason: str | None
     try:
@@ -1001,7 +1033,9 @@ def main() -> int:
                 )
             else:
                 reason = evaluate(tool_name, event)
-    timer.cancel()
+    if _timer is not None:
+        _timer.cancel()
+        _timer = None
     _answer(reason)
     return 0
 

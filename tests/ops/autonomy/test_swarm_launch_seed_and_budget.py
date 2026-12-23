@@ -377,3 +377,72 @@ def test_the_spec_refusal_names_the_expected_spec_file_form(tmp_path: Path) -> N
     )
     (tmp_path / "ok").mkdir()
     assert _launch_spec(tmp_path / "ok", fixed)["brief"]["kind"] == "builder"
+
+
+def _slow_ledger_gate(tmp_path: Path, authority: str, seconds: float) -> dict[str, object]:
+    """Run main() with a ledger whose reads take ``seconds``; shortened deadlines."""
+    script = tmp_path / "slow_ledger.py"
+    gate = str(ROOT / "ops" / "autonomy" / "swarm_role_gate.py")
+    script.write_text(
+        "import importlib.util, sys, time, types\n"
+        f"spec = importlib.util.spec_from_file_location('g', {gate!r})\n"
+        "g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)\n"
+        "g.WATCHDOG_S, g.LEDGER_WATCHDOG_S = 1.0, 3.0\n"
+        "class LedgerError(Exception): pass\n"
+        "ledger = types.SimpleNamespace(LedgerError=LedgerError,\n"
+        f"    ledger_authority=lambda ws: {authority!r})\n"
+        "def evaluate(*a, **k):\n"
+        "    g._allow_state_ledger_time(ledger, None)\n"
+        f"    time.sleep({seconds!r})\n"
+        "    return 'decided'\n"
+        "g.evaluate = evaluate\n"
+        "raise SystemExit(g.main())\n",
+        encoding="utf-8",
+    )
+    event = {"tool_name": PREFIX + "create_session", "session_id": "s", "tool_input": {}}
+    done = subprocess.run(
+        [sys.executable, str(script)],
+        input=json.dumps(event),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "ops" / "autonomy")},
+    )
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    assert len(done.stdout.splitlines()) == 1, done.stdout
+    return json.loads(done.stdout)["hookSpecificOutput"]
+
+
+def test_a_state_held_ledger_gets_time_to_decide(tmp_path: Path) -> None:
+    decision = _slow_ledger_gate(tmp_path, "state", 1.6)
+    assert decision["permissionDecisionReason"] == "decided"
+
+
+def test_a_state_held_ledger_that_misses_its_deadline_is_still_denied(tmp_path: Path) -> None:
+    decision = _slow_ledger_gate(tmp_path, "state", 20.0)
+    assert decision["permissionDecision"] == "deny"
+    assert "did not decide within 3s" in str(decision["permissionDecisionReason"])
+
+
+def test_a_git_held_ledger_keeps_the_short_deadline(tmp_path: Path) -> None:
+    decision = _slow_ledger_gate(tmp_path, "git", 20.0)
+    assert "did not decide within 1s" in str(decision["permissionDecisionReason"])
+
+
+def test_the_ledger_deadline_ends_before_the_host_kills_the_hook() -> None:
+    """A killed hook runs the tool unjudged, so the gate must answer first, with room to start."""
+    spec = importlib.util.spec_from_file_location(
+        "_gate_deadlines", ROOT / "ops" / "autonomy" / "swarm_role_gate.py"
+    )
+    assert spec and spec.loader
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    template = ROOT / "environment" / "agents" / "adapters" / "claude-code"
+    settings = json.loads((template / "settings.template.json").read_text(encoding="utf-8"))
+    timeouts = [
+        hook["timeout"]
+        for entry in settings["hooks"]["PreToolUse"]
+        for hook in entry["hooks"]
+        if "swarm_role_gate" in hook["command"]
+    ]
+    assert timeouts and gate.WATCHDOG_S < gate.LEDGER_WATCHDOG_S <= min(timeouts) - 3

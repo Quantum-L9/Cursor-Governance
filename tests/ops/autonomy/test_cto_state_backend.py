@@ -1198,3 +1198,31 @@ def test_governed_claude_code_settings_turn_the_state_backend_on_and_cursor_stay
     for path in cursor.rglob("*"):
         if path.is_file() and path.suffix in {".json", ".yaml", ".yml", ".sh", ".env"}:
             assert backend.SWITCH_ENV not in path.read_text(encoding="utf-8", errors="ignore"), path
+
+
+def test_one_process_opens_one_live_port_and_never_remembers_a_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[str] = []
+
+    class Port:
+        def __init__(self, tenant: str) -> None:
+            opened.append(tenant)
+            if len(opened) == 1:
+                raise backend.StateUnavailable("Gate unreachable")
+
+    monkeypatch.setattr(backend, "GateStatePort", Port)
+    monkeypatch.delenv("GATE_URL", raising=False)
+    env = {backend.SWITCH_ENV: "1"}
+    backend._shared_port.cache_clear()
+    try:
+        assert backend.resolve_backend(env).store is None  # the failure is reported
+        first = backend.resolve_backend(env).require()
+        second = backend.resolve_backend(env).require()
+        assert first is not None and second is not None
+        assert first.port is second.port and len(opened) == 2
+        monkeypatch.setenv("GATE_URL", "https://other.invalid")  # another identity, another port
+        third = backend.resolve_backend(env).require()
+        assert third is not None and third.port is not first.port
+    finally:
+        backend._shared_port.cache_clear()
