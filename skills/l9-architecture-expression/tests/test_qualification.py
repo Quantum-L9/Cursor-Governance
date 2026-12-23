@@ -444,6 +444,52 @@ class TestDecisions(QualificationCase):
             [e["pointer"] for e in review["values_absent_from_their_evidence"]],
         )
 
+    def test_number_that_contradicts_the_words_behind_it(self) -> None:
+        # A value can be traced to the very claim it contradicts. Pointing is not agreeing.
+        words = "It is version 0.1.0 and needs Python 3.12 or later."
+
+        def say(capture: dict[str, Any]) -> None:
+            claim = next(c for c in capture["claims"] if c["semantic_key"].endswith("#packaging"))
+            claim["statement"] = words
+
+        for version, python, wrong in (
+            ("0.1.0", ">=3.12", []),
+            ("9.9.9", ">=3.12", ["/packaging/version"]),
+            ("0.1.0", ">=3.9", ["/packaging/requires_python"]),
+        ):
+            with self.subTest(version=version, python=python):
+                made = self.specimen().edit(
+                    REPOSITORY,
+                    lambda d, v=version, p=python: d["packaging"].update(
+                        version=v, requires_python=p
+                    ),
+                )
+                report = self.qualify(made.write(say))
+                found = [
+                    f["pointer"]
+                    for f in report["findings"]
+                    if f["code"] == "NUMBER_CONTRADICTS_EVIDENCE"
+                ]
+                self.assertEqual(found, wrong)
+
+    def test_order_that_differs_from_the_words_behind_it_is_shown(self) -> None:
+        def say(capture: dict[str, Any]) -> None:
+            for claim in capture["claims"]:
+                if claim["semantic_key"].endswith("#requirements"):
+                    claim["statement"] = "Whole numbers first, then the total."
+
+        for items, shown in (
+            (["the total", "whole numbers"], True),
+            (["whole numbers", "the total"], False),
+        ):
+            with self.subTest(items):
+                made = self.specimen().edit(
+                    TOPOLOGY, lambda d, i=items: d["requirements"].update(hard_constraints=i)
+                )
+                review = self.assert_sound(self.qualify(made.write(say)))
+                listed = [e["value"] for e in review.get("order_differs_from_the_evidence", [])]
+                self.assertEqual(items in listed, shown)
+
     def test_sentence_cut_into_a_key(self) -> None:
         def split(capture: dict[str, Any]) -> None:
             capture["claims"][0].update({"it is a list of tags": None})

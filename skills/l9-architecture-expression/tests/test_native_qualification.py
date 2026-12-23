@@ -106,6 +106,15 @@ class TestNativeQualification(unittest.TestCase):
             report["qualification"]["compiler_input_compatibility"]["checks"],
         )
 
+    def test_block_the_compiler_never_reads_is_shown(self) -> None:
+        made = self.specimen("node").edit(REPOSITORY, lambda d: d.update(house_rules={"a": "b"}))
+        report = self.qualify(made.write())
+        self.assert_sound(report, "QUALIFIED_FOR_COMPILATION")
+        self.assertIn(
+            {"root": "repository", "block": "house_rules"},
+            report["for_review"]["blocks_the_compiler_never_reads"],
+        )
+
     def test_dependency(self) -> None:
         self.assert_sound(
             self.qualify(self.specimen("dependency").write()), "QUALIFIED_FOR_COMPILATION"
@@ -298,6 +307,32 @@ class TestNativeQualification(unittest.TestCase):
                 said = json.dumps([f["detail"] for f in report["findings"]])
                 self.assertIn(named[why], said)
                 self.assertEqual(report["outcome"], "REPAIR_REQUIRED")
+
+    def test_open_question_is_the_only_thing_left_when_nothing_else_is_wrong(self) -> None:
+        made = self.specimen("node")
+        question = {"id": "U-LIMIT", "question": "Is there a limit?", "owner": "founder"}
+        made.unknowns = [{**question, "blocking": True, "resolution_needed": "a decision"}]
+        entry = {**question, "blocks": ["implementation_build"]}
+        made.edit(TOPOLOGY, lambda d: d["unknowns"]["material"].append(entry))
+        report = self.qualify(made.write())
+        self.assertIn("implementation_build", self.requirements["stages_an_unknown_can_block"])
+        self.assertEqual(
+            {f["code"] for f in report["findings"] if f["owner"] != "compiler"},
+            {"MATERIAL_UNKNOWN"},
+        )
+        self.assertEqual(report["outcome"], "BLOCKED_ON_OWNER")
+
+    def test_callable_at_the_root_of_a_dependency_package(self) -> None:
+        if not self.lowers_workflows:
+            self.skipTest("this compiler cannot build a dependency; its gap is asserted elsewhere")
+        made = self.specimen("dependency").edit(
+            CASES, lambda d: d.update(local_call_surfaces={"tally": "disposable_tally:tally"})
+        )
+        report = self.qualify(made.write())
+        self.assertEqual(
+            [(f["code"], f["owner"]) for f in report["findings"]],
+            [("PACKAGE_ROOT_CALLABLE_UNSUPPORTED", "foundation")],
+        )
 
     def test_target_the_topology_declares_is_the_target_that_is_judged(self) -> None:
         wrong = {"target_binding_refs": ["l9.binding/python-dependency-package@1"]}

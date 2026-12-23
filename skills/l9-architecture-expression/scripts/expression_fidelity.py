@@ -45,6 +45,8 @@ NAMING_KEY = re.compile(
 STAND_IN = re.compile(
     r"^(tbd|todo|fixme|placeholder|xxx|to be (determined|decided|defined))\b", re.I
 )
+NUMBER = re.compile(r"\d+(?:\.\d+)*")
+QUANTITY = re.compile(r"^[<>=~!^ ]*-?\d+(\.\d+)*$")  # a bare number, version or version bound
 DECLARING_KEYS = ("id", "$id", "artifact_id", "coordinate", "port_ref", "adapter_ref")
 DESCRIPTIVE = {
     "$id",
@@ -174,6 +176,26 @@ def leaves(node: Any, pointer: str = "") -> Iterator[tuple[str, Any]]:
             yield from leaves(value, f"{pointer}/{index}")
     else:
         yield pointer or "/", node
+
+
+def sequences(node: Any, pointer: str = "") -> Iterator[tuple[str, list[str]]]:
+    """Every list of two or more different words, whose order may be a decision."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            token = str(key).replace("~", "~0").replace("/", "~1")
+            yield from sequences(value, f"{pointer}/{token}")
+    elif isinstance(node, list):
+        if len(node) > 1 and all(isinstance(item, str) for item in node):
+            yield pointer, node
+        for index, value in enumerate(node):
+            yield from sequences(value, f"{pointer}/{index}")
+
+
+def reordered(items: list[str], text: str) -> bool:
+    """Whether the text names every item, in another order."""
+    words = [item.strip().casefold() for item in items]
+    places = [text.find(word) for word in words]
+    return all(words) and -1 not in places and places != sorted(places)
 
 
 def mappings(node: Any) -> Iterator[dict[str, Any]]:
@@ -405,6 +427,8 @@ class Review:
         self.items: dict[str, list[Any]] = {
             "public_names_the_author_coined": [],
             "exclusions": [],
+            "order_differs_from_the_evidence": [],
+            "blocks_the_compiler_never_reads": [],
             "claims_kept_from_the_compiler": [],
             "empty_declarations": [],
             "values_absent_from_their_evidence": [],
@@ -443,6 +467,11 @@ def check_decisions(
             str(item.get("pointer")): str(item.get("reason") or "")
             for item in entries(artifact.get("non_semantic_pointers"))
         }
+        for pointer, items in sequences(document):
+            texts = evidence.said(support.get((path, f"{pointer}/0"), []))
+            if any(reordered(items, text) for text in texts):
+                item = {"artifact": path, "pointer": pointer, "value": items}
+                review.add("order_differs_from_the_evidence", item)
         for pointer, value in leaves(document):
             if pointer == "/schema":
                 continue
@@ -453,13 +482,27 @@ def check_decisions(
             converged = [c for c in claims if c.get("disposition") == "converged"]
             decided = [c for c in converged if c.get("decision_basis") != "canonical_binding"]
             if decided:
-                if not any(evidence.quotes(claim, value) for claim in decided):
-                    item = {
-                        "artifact": path,
-                        "pointer": pointer,
-                        "claims": [c.get("id") for c in decided],
-                    }
-                    review.add("values_absent_from_their_evidence", item)
+                said = evidence.said(decided)
+                shown = {
+                    "artifact": path,
+                    "pointer": pointer,
+                    "value": value,
+                    "claims": [c.get("id") for c in decided],
+                }
+                stated = {number for text in said for number in NUMBER.findall(text)}
+                quantity = QUANTITY.match(str(value)) and not isinstance(value, bool)
+                if quantity and stated and not stated.issuperset(NUMBER.findall(str(value))):
+                    fail(
+                        "NUMBER_CONTRADICTS_EVIDENCE",
+                        f"{value!r} is traced to words that state {sorted(stated)}",
+                        path,
+                        pointer,
+                        5,
+                        "use the decided number, or state in the claim how this one follows",
+                    )
+                elif not any(str(value).casefold() in text for text in said):
+                    quotes = [text[:160] for text in said[1:3]]
+                    review.add("values_absent_from_their_evidence", {**shown, "evidence": quotes})
             elif converged:
                 problem = evidence.canonical(converged, value)
                 if problem:
@@ -517,9 +560,13 @@ class Evidence:
         self.open = open_pointers(pack)
         self.digests = {hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
 
-    def quotes(self, claim: dict[str, Any], value: Any) -> bool:
-        stated = [claim.get("statement"), *(e.get("quote") for e in entries(claim.get("evidence")))]
-        return str(value).casefold() in " ".join(map(str, stated)).casefold()
+    def said(self, claims: list[dict[str, Any]]) -> list[str]:
+        """Each claim's statement, then the donor's own words behind it."""
+        texts = []
+        for claim in claims:
+            quotes = (entry.get("quote") for entry in entries(claim.get("evidence")))
+            texts += [str(text).casefold() for text in (claim.get("statement"), *quotes)]
+        return texts
 
     def canonical(self, claims: list[dict[str, Any]], value: Any) -> str | None:
         cited = [str(ref) for c in claims for ref in c.get("authority_refs") or []]

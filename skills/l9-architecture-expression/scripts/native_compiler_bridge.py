@@ -76,6 +76,7 @@ class Checks:
         self.compiler_error = compiler_error
         self.rows: list[dict[str, Any]] = []
         self.stand_ins: list[dict[str, str]] = []
+        self.unread: list[dict[str, str]] = []
 
     def add(self, check: str, status: str, **facts: Any) -> None:
         self.rows.append({"check": check, "status": status, **plain(facts)})
@@ -226,6 +227,7 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
         if build is None:
             return
     gate = build.product_manifest.get("resolved_manifest_gate") or {}
+    checks.unread = unread_blocks(documents, Path(str(compiler.__file__)).parents[1])
     checks.rows[-1].update(
         failed_gates=sorted(name for name, passed in gate.items() if not passed),
         root_failures=compiler.declared_root_failures(documents["repository"], root),
@@ -291,6 +293,17 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
         checks.run(
             "package_build", lambda: compiler.compile_package(build, implementation, **lowering)
         )
+
+
+def unread_blocks(documents: dict[str, Any], package: Path) -> list[dict[str, str]]:
+    """Top-level blocks of a root whose name this compiler's source never spells."""
+    source = "".join(path.read_text(encoding="utf-8") for path in package.rglob("*.py"))
+    return [
+        {"root": root, "block": str(block)}
+        for root, document in documents.items()
+        for block in document
+        if f'"{block}"' not in source and f"'{block}'" not in source
+    ]
 
 
 def declared_ir(compiler: Any) -> dict[str, bool]:
@@ -371,7 +384,7 @@ class StandIns:
         if not all(part.isidentifier() for part in name.split(".")):
             return
         if name == (self.repository.get("packaging") or {}).get("import_package"):
-            return  # the package's own file: generated for a dependency, added for a node
+            return  # generated for a dependency, and packages() adds it for a node
         base = f"{import_root.strip('/')}/{name.replace('.', '/')}"
         if not (self.root / base / "__init__.py").exists():
             self.add(f"{base}.py", symbol)
@@ -488,13 +501,15 @@ def main() -> int:
     if args.describe:
         facts["gate_rules"] = gate_rules(compiler)
         facts["input_notes"] = input_notes(Path(facts["loaded_from"]))
+        stages = importlib.import_module("l9_semantic_compiler.passes.implementation")
+        facts["stages_an_unknown_can_block"] = sorted(getattr(stages, "RECOGNIZED_STAGES", ()))
     else:
         root = Path(args.copy).resolve()
         if (root / ROOTS["topology"]).exists() or (root / ROOTS["repository"]).exists():
             product(root, checks, args)
         else:
             workflow_only(root, checks)
-    facts.update(checks=checks.rows, stand_ins=checks.stand_ins)
+    facts.update(checks=checks.rows, stand_ins=checks.stand_ins, unread=checks.unread)
     json.dump(facts, sys.stdout, indent=1, sort_keys=True)
     return 0
 

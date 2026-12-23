@@ -463,6 +463,8 @@ def judge_native(
         {"obligation": f"write {entry['coordinate']}", "detail": "declared, not in the pack"}
         for entry in facts["stand_ins"]
     ]
+    for block in facts["unread"]:
+        result.review.add("blocks_the_compiler_never_reads", block)
     Attribution(result, pack, facts["checks"], args.described["gate_rules"]).run()
 
 
@@ -534,6 +536,9 @@ class Attribution:
         named = {"topology": TOPOLOGY, "repository": REPOSITORY, "workflow": WORKFLOW}
         root = named.get(str(row.get("root")), WORKFLOW if check == "workflow_lowering" else "")
         diagnostics = table(row.get("diagnostics"))
+        failed = [str(f) for f in diagnostics.get("failed") or []]
+        if failed and all(f.startswith("unknown_blocks_stage:") for f in failed):
+            return  # the open questions are findings of their own, owned by whoever decides
         if status == "unavailable":
             self.gap(f"workflow behavior is unchecked: {detail}", root)
         elif status == "crashed":
@@ -657,6 +662,17 @@ class Attribution:
             if stage == "product_gate" or restated or DETAILED.get(stage) in self.refusing:
                 continue  # those rows carry the same refusal with more detail
             detail = reasons.get(field, detail)
+            package = table(self.pack.repository, "packaging").get("import_package")
+            if code == "local_call_callable_not_defined" and detail.startswith(f"{package}:"):
+                self.fail(
+                    "PACKAGE_ROOT_CALLABLE_UNSUPPORTED",
+                    "foundation",
+                    f"{field}: the compiler generates the root module of a dependency package and "
+                    "no admitted contract says which callable it exports",
+                    step=9,
+                    repair="report it; or ask whether callers may import from a named module",
+                )
+                continue
             if unsupported or code.endswith("LOWERING_UNAVAILABLE"):
                 self.gap(f"{field}: {detail}", TOPOLOGY, "/build")
             else:
@@ -802,6 +818,7 @@ def requirements(args: argparse.Namespace) -> dict[str, Any]:
             if path.startswith(("semantics/fixture_ir", "semantics/harness_surface"))
         },
         "compiler_notes": args.described["input_notes"],
+        "stages_an_unknown_can_block": args.described["stages_an_unknown_can_block"],
         "product_gates": args.described["gate_rules"],
         "worked_examples": worked_examples(args, ledgers.revision),
     }

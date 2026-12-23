@@ -54,7 +54,7 @@ Express what was decided where the compiler can act on it. `requirements` prints
 | Authorization limits | WorkflowSpec `authority`; ProductTopology `boundary` and `requirements` |
 | Lifecycle and admission | ProductTopology `lifecycle`, `admission` |
 | Acceptance | ProductTopology `conformance` plus fixture cases: at least one per operation, positive and adversarial |
-| Open question | `unknowns.material` of the root it affects, as `{id, question, pointer}`. Where a value is required, write `Unknown` there and give its pointer |
+| Open question | `unknowns.material` of the root it affects, as `{id, question, pointer, blocks}`; `requirements` lists the stages it can block. Where a value is required, write `Unknown` there and give its pointer. Use one id for the claim, the captured unknown and this entry |
 
 Prose in a typed field is not behavior. A contract that holds only its identity and descriptions, a guard or transition written as a sentence, or a pass whose outputs are a paragraph is refused. Every rule to be proven by fixtures needs a case that cites it.
 
@@ -70,6 +70,8 @@ Every value the compiler reads is traced to a `converged` claim, or excluded wit
 | `baseline:` | the existing product has the same value at the same pointer |
 | `coordinate:` | the value is one word that names something: an id, name, role, path, version, input or output, a reference to a name this pack declares, or the status `candidate` |
 
+A bare number, version or version bound must also appear in the words of its claim when those words state any number. If it follows from them, say so in the claim.
+
 A `converged` claim whose basis is `canonical_binding` needs the same citation, in its `authority_refs`. Kind, archetype and target binding can never be excluded. A value resting only on a `proposed` or `inference` claim is an unauthorized decision.
 
 Coin internal names freely. A name consumers will type or cite is different: use the donor's, ask for it, or expect it under `public_names_the_author_coined`. The import path of a public callable always needs a decision. When the structure forces a choice the donor never made, such as the order of an authority list, cite the ledger that fixes it or ask.
@@ -81,6 +83,8 @@ Coin internal names freely. A name consumers will type or cite is different: use
 | Topic | Question to answer |
 |---|---|
 | `public_names_the_author_coined` | would the owner accept this name? |
+| `order_differs_from_the_evidence` | does the order matter, and is it the decided one? |
+| `blocks_the_compiler_never_reads` | is this block needed, or is its meaning lost here? |
 | `claims_kept_from_the_compiler` | is this requirement really meant only for people? |
 | `empty_declarations` | was "none" decided, or is it missing? |
 | `values_absent_from_their_evidence` | do the claim's words mean this value? |
@@ -119,4 +123,5 @@ Stop as soon as a repair would need a decision the donor does not contain.
 - A namespace that no ledger registers, global capabilities today, cannot be looked up by anyone. Such refs are listed for review and do not fail the pack. A misspelled namespace looks the same, so read them.
 - Tracing proves that a claim points at a value, not that its words mean it. One broad claim could be linked to every value; `values_absent_from_their_evidence` shows where that may have happened.
 - An unknown that both the capture and the roots omit is invisible here. Only the blind omission review can find it.
+- A dependency cannot expose a callable at the root of its package: the compiler generates that module, and no admitted contract says what it exports. Bind the callable in a named module below it, if the owner accepts that import path.
 - Compiler revisions without workflow lowering cannot check workflow behavior. That is reported as the compiler's gap, and the pack is blocked rather than passed.
