@@ -159,9 +159,8 @@
     },
     {
       "prompt": "Run /l9-idea-execute to route this ideaos decision into governed execution",
-      "expected_primary": "l9-idea-execute",
-      "expected_supporting": ["l9-structured-reasoning"],
-      "expected_source": "explicit_hint"
+      "expected_primary": null,
+      "forbidden": ["l9-idea-execute"]
     },
     {
       "prompt": "Use /l9-repo-birth to package this verified PEC commit for local factory validation",
