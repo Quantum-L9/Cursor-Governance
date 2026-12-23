@@ -902,13 +902,23 @@ def test_a_run_is_found_wherever_github_lists_it(env: dict[str, Path], capsys) -
         assert code == expected, said
 
 
+#: Stands for the moment the test runs. A clock read inside parametrize is read at
+#: collection, and a full suite reaches the test after the grace it checks has passed.
+JUST_NOW = "just now"
+
+
+def _dated(run: dict[str, Any]) -> dict[str, Any]:
+    now = datetime.now(UTC).isoformat()
+    return {key: now if value == JUST_NOW else value for key, value in run.items()}
+
+
 @pytest.mark.parametrize(
     ("tag_runs", "code", "reason"),
     [
         ([_tag_run(status="in_progress", conclusion=None)], "pending", "still running"),
         ([], "pending", "no deploy requested yet"),
         (
-            [_tag_run(updated_at=datetime.now(UTC).isoformat())],
+            [_tag_run(updated_at=JUST_NOW)],
             "pending",
             "no deploy requested yet",
         ),
@@ -921,7 +931,8 @@ def test_a_run_is_found_wherever_github_lists_it(env: dict[str, Path], capsys) -
 def test_a_release_with_no_deploy_run_says_what_its_tag_did(
     env: dict[str, Path], capsys, tag_runs: list[dict[str, Any]], code: str, reason: str
 ) -> None:
-    _serve(env, _deploy_run(display_title=UNTITLED), **{TAG_RUNS: [{"workflow_runs": tag_runs}]})
+    served = [{"workflow_runs": [_dated(run) for run in tag_runs]}]
+    _serve(env, _deploy_run(display_title=UNTITLED), **{TAG_RUNS: served})
     expected = {"pending": l9_release.EXIT_RUN_PENDING, "failed": l9_release.EXIT_RUN_FAILED}[code]
     got, said = _deploy_result(env, capsys)
     assert (got, reason in said) == (expected, True), said
@@ -931,7 +942,7 @@ def test_a_release_with_no_deploy_run_says_what_its_tag_did(
     ("staging", "code", "reason"),
     [
         ({"status": "in_progress", "conclusion": None}, "pending", "staging deploy is still"),
-        ({"updated_at": datetime.now(UTC).isoformat()}, "pending", "no promotion yet"),
+        ({"updated_at": JUST_NOW}, "pending", "no promotion yet"),
         ({}, "failed", "nothing promoted it"),
         ({"conclusion": "failure"}, "failed", "its staging run ended in failure"),
     ],
@@ -940,7 +951,7 @@ def test_a_product_that_starts_in_staging_is_followed_through_it(
     env: dict[str, Path], capsys, staging: dict[str, Any], code: str, reason: str
 ) -> None:
     """Its tag's workflows are long finished while staging runs, so they do not decide."""
-    run = _deploy_run(6, display_title=STAGING_TITLE, **staging)
+    run = _deploy_run(6, display_title=STAGING_TITLE, **_dated(staging))
     _serve(env, run)
     expected = {"pending": l9_release.EXIT_RUN_PENDING, "failed": l9_release.EXIT_RUN_FAILED}[code]
     got, said = _deploy_result(env, capsys)

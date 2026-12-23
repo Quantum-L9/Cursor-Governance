@@ -105,6 +105,15 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
 ## [Unreleased]
 
 ### Removed
+- **Skill `l9-idea-execute` (18 files)**, its route and its settings entries.
+  Software that an IdeaOS idea calls for now leaves through GAR,
+  `l9-architecture-expression`, an independent review and the Semantic Compiler
+  Engine (Quantum-L9/IdeaOS#21); nothing replaces the skill. `l9-plan` 4.5.0
+  drops `idea_execute_binding`, which only this skill issued. `l9-repo-birth`
+  3.0.0 drops it as a caller and follows the factory's current packager, which
+  takes no IdeaOS, GAR, Plan or Program Execution history. GAR's decision record
+  keeps its `idea_execute` block: that is the field's name, and IdeaOS fills it
+  in. Recover any file with `git show 2cc08074:<path>`.
 - **Eleven retired archive directories (571 files, 1.45 MB)**
   (CG-ARCHIVE-RETIREMENT-01): 13 skill packs under `skills/_archived/`, all of
   `commands/_archived/`, and the Suite-6 archives under `foundation/`,

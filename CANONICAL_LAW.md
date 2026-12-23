@@ -3274,3 +3274,23 @@ knowledge. Evict the baggage."
 4. Session caches are not a resume fallback.
 
 Evidence: `reports/historical-intelligence-retirement/retirement-receipt.json`.
+
+<!-- TESTS_RUN_NIGHTLY_V1 -->
+## Tests run nightly over the whole repository (2026-12-23) — supersedes item 1 of PROGRAM_EXECUTION_TEST_ROOTS_IN_PR_SELECTION_V1
+
+Append-only. Founder decisions: TEST-NIGHTLY (2026-12-21, "Nightly only") and,
+2026-12-22, "nightly = full scans on whole repo (deep and thorough); pr's = scoped
+scans on new code (Fast)".
+
+1. **Every test file runs in the nightly `make test`.** The suites of
+   `ops/config/python-contract.json` run them, shell tests included. Core's nightly
+   full suite owns that run.
+2. **No suite runs on a pull request into `main`**, here or in Core: neither
+   `make test` nor `make test-fast`. The scoped test jobs that run there stay, the
+   required `governance-self-check` among them; this section does not retire a check.
+   The three Program Execution roots stay in `REPO_TEST_FAST_PATHS`, which runs on a
+   pull request into another base.
+3. **A new test file is registered nowhere.** `REPO_TEST_FAST_PATHS` no longer has to
+   name it. A file no nightly suite reaches fails the guard.
+
+SSOT: this section; `tests/ops/scripts/test_every_test_runs_nightly.py`.

@@ -1,7 +1,7 @@
 # Cursor-Governance — architecture index
 
-**Version:** 1.3.0
-**Updated:** 2026-12-06
+**Version:** 1.4.0
+**Updated:** 2026-12-23
 **Role:** this-repo map. Not Program Execution architecture. Not the L9 Coding Control Plane kernel doc.
 
 This file indexes live trees and owners so an agent can find the right SSOT. It does **not** outrank the authority chain. Do not copy CI tables, skill registries, or PE Controller law here — refresh those from the cited files.
@@ -92,9 +92,15 @@ Index only. Job tables and pin versions live in the workflow files and `AGENTS.m
 - `supply-chain.yml` — jobs `license-compliance`, `dependency-review`, `cyclonedx-sbom`
 - `codeql.yml` — job `codeql` (calls `codeql-reusable.yml`). Pull requests and pushes to `main` use the default query suite. The config sets no `queries` and no `query-filters`, so overlay analysis can reuse the `main` database.
 - `memory-cross-repo.yml` — job `proof` (exact-head memory lifecycle against the
-  wheel rebuilt from `ops/config/memory-binding.json` `source.ref`; required
-  mode, never skips — see `ops/memory/README.md` "Proof")
-- `claude-preservation.yml` — job `claude-preservation` (also push, dispatch)
+  wheel rebuilt from `ops/config/memory-binding.json` `source.ref`; job `scope`
+  runs it on a change to what it covers, and it runs nightly; once it runs it may
+  not skip — see `ops/memory/README.md` "Proof")
+- `claude-preservation.yml` — job `claude-preservation` (also dispatch)
+- `post-merge.yml` — job `decide` names the checks the pull request already passed on
+  the landed tree (`ops/scripts/post_merge_reuse.py`); the other jobs call the rest of
+  `claude-preservation`, `governance-self-check`, `memory-cross-repo`, `repo-hygiene`,
+  `state-client-install` and `supply-chain`, which have no push trigger of their own;
+  `generated-artifacts` covers the whole tree when `governance-self-check` is skipped
 - `l9-canonical-identity-projection.yml` — jobs `verify`, `refresh` (also push, schedule, dispatch, `repository_dispatch`)
 - `l9-projection-bundle-verify.yml` — job `verify` (also push, schedule, dispatch, `repository_dispatch`)
 - `l9-projection-bundle-trusted-replay.yml` — jobs `replay`, `status` (`pull_request`, same-repository only and advisory: no commit status; push and dispatch post the authoritative `l9/projection-bundle-trusted-replay/<bundle>` statuses)
