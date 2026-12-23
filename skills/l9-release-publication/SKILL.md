@@ -325,9 +325,9 @@ not answer, a timeout, a lost runner. A limit the operator set, such as "once on
 - What a failed deploy left on the host is in its receipt, and `DEPLOY_RESULT` prints it.
   `rollback PASS`: the previous release is back and answers its health check. `cleanup
   PASS`: a first deploy was stopped, so nothing runs. Another value, or neither line:
-  nobody has shown what the host runs. Put that first in the report. Only a deploy that
-  was refused because another one held the host's lock prints neither line and changed
-  nothing.
+  nobody has shown what the host runs. Put that first in the report. A deploy that was
+  refused before it changed anything, for example because another one held the host's
+  lock, prints neither line too: the run says so.
 
 ## Legacy repository workflows
 

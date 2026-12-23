@@ -796,8 +796,10 @@ _STOPPED = {"conclusion": "failure", "again": {"conclusion": "skipped"}}
             ),
             "failed",
         ),
-        # It could not be started, so it has no job at all.
-        (_deploy_run(9, **_NEXT, conclusion="failure", attempts=[]), "deployed"),
+        # GitHub lists no job at all only for a run that never started one.
+        (_deploy_run(9, **_NEXT, conclusion="startup_failure", attempts=[]), "deployed"),
+        (_deploy_run(9, **_NEXT, conclusion="cancelled", attempts=[]), "deployed"),
+        (_deploy_run(9, **_NEXT, conclusion="failure", attempts=[]), "failed"),
         # Its last attempt left no receipt; the one there is from before ours.
         (_deploy_run(9, _EARLIER, **_NEXT, conclusion="failure"), "failed"),
         # It left the host before ours and only its later jobs ended after.

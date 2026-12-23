@@ -570,8 +570,10 @@ def host_visit(run: dict[str, Any]) -> tuple[bool, dict[str, Any] | None]:
         and (job.get("conclusion") != "cancelled" or job.get("steps"))
     ]
     if not visits:
-        # Jobs of other names only: nothing says that none of them worked on a host.
-        return bool(jobs) and not host_jobs, None
+        # GitHub lists no job at all only for a run that never started one. Jobs of other
+        # names prove nothing: one of them may have worked on a host.
+        unstarted = not jobs and run["conclusion"] in ("startup_failure", "cancelled")
+        return not host_jobs and not unstarted, None
     receipt = deploy_receipt(run["id"])
     last = max(_at(job, "started_at") for job in visits)
     if receipt is not None and _at(receipt, "completed_at") < last:
