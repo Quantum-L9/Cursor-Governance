@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -341,42 +342,101 @@ def test_real_memory_gate_evaluates_an_extension_session(monkeypatch) -> None:
     assert seen.get("event") is True
 
 
-def test_the_swarm_gate_stops_waiting_for_the_venv_before_its_timeout(tmp_path: Path) -> None:
-    """The host runs the tool unjudged when it kills a hook, so the launcher must answer first.
+#: Seconds a gate keeps, after its longest venv wait, for the launcher, interpreter
+#: start and its own decision. The tightest gate, context7_stack_pretool.py (5 s), took
+#: 2.1 s in all at load average 65 on 2026-12-23; the merge gate took over 5 s there.
+GATE_ROOM_S = 3
+SETTINGS = (
+    ROOT / "environment/agents/adapters/claude-code/settings.template.json",
+    ROOT / ".claude/settings.json",
+)
 
-    ``venv_ready_exec``'s fourth argument is the wait; empty keeps its 15 s default.
+
+def _gate_registrations() -> list[tuple[str, dict[str, object]]]:
+    """Every ``--class gate`` registration in both settings files, by hook name."""
+    found = []
+    for path in SETTINGS:
+        hooks = json.loads(path.read_text(encoding="utf-8"))["hooks"]
+        for registered in (h for event in hooks.values() for e in event for h in e["hooks"]):
+            gate = re.search(r"--class gate ([\w.-]+)", registered["command"])
+            if gate:
+                found.append((gate[1], registered))
+    return found
+
+
+def _registered_gates() -> dict[str, float]:
+    """Every registered gate and its shortest host timeout (60 s when none is declared)."""
+    gates: dict[str, float] = {}
+    for name, registered in _gate_registrations():
+        timeout = float(str(registered.get("timeout", 60)))
+        gates[name] = min(timeout, gates.get(name, timeout))
+    return gates
+
+
+def test_the_host_blocks_when_any_registered_gate_fails() -> None:
+    """Unset, a gate the host kills, cannot start or sees exit 1 lets the tool run unjudged."""
+    registrations = _gate_registrations()
+    assert {MERGE_GATE, GATE, CODING_GATE} <= {name for name, _ in registrations}
+    unguarded = [name for name, hook in registrations if hook.get("onFailure") != "block"]
+    assert unguarded == []
+
+
+def _venv_waits(tmp_path: Path, hooks: dict[str, str], env: dict[str, str]) -> dict[str, str]:
+    """The wait the launcher passes to ``venv_ready_exec`` for each hook (name -> class).
+
+    An empty value is the shared default: ``L9_VENV_READY_WAIT_S``, else 15 s.
     """
-    swarm = "swarm_role_gate_wrap.py"
-    home = Path(_home())
-    gov = home / ".cursor-governance"
+    gov = Path(_home()) / ".cursor-governance"
     waits = tmp_path / "waits"
     shim = gov / "ops" / "scripts" / "lib" / "venv_ready.sh"
     original = shim.read_text(encoding="utf-8")
-    hook = gov / "environment" / "agents" / "adapters" / "claude-code" / "hooks" / swarm
-    hook.write_text("# fixture hook: run by the stub interpreter\n", encoding="utf-8")
+    hook_dir = gov / "environment" / "agents" / "adapters" / "claude-code" / "hooks"
+    added = [hook_dir / name for name in hooks if not (hook_dir / name).exists()]
+    for hook in added:
+        hook.write_text("# fixture hook: run by the stub interpreter\n", encoding="utf-8")
     try:
         shim.write_text(
             'venv_ready_exec() { printf "%s=%s\\n" "${3##*/}" "$4"'
             f' >> "{waits}"; return 1; }}\n',
             encoding="utf-8",
         )
-        for name in (swarm, MERGE_GATE):
-            blocked = _run("gate", name, {})
-            assert blocked.returncode == 2, (name, blocked.stderr)  # an unready venv blocks
+        for name, hook_class in hooks.items():
+            proc = _run(hook_class, name, {"CLAUDECODE": "1", **env})
+            expected = 2 if hook_class == "gate" else 0  # an unready venv blocks gates only
+            assert proc.returncode == expected, (name, proc.stderr)
     finally:
         shim.write_text(original, encoding="utf-8")
-        hook.unlink()
-    recorded = dict(line.split("=") for line in waits.read_text(encoding="utf-8").splitlines())
-    settings = json.loads(
-        (ROOT / "environment/agents/adapters/claude-code/settings.template.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    timeouts = [
-        registered["timeout"]
-        for entry in settings["hooks"]["PreToolUse"]
-        for registered in entry["hooks"]
-        if swarm in registered["command"]
-    ]
-    assert timeouts and int(recorded[swarm]) <= min(timeouts) - 3
-    assert recorded[MERGE_GATE] == ""  # every other hook keeps the shared default
+        for hook in added:
+            hook.unlink()
+    return dict(line.split("=") for line in waits.read_text(encoding="utf-8").splitlines())
+
+
+def test_every_registered_gate_stops_waiting_for_the_venv_before_its_timeout(
+    tmp_path: Path,
+) -> None:
+    """The host runs the tool unjudged when it kills a hook, so the launcher must answer first.
+
+    Reads the registrations, so a new gate, or a shorter timeout, is on trial at once.
+    """
+    gates = _registered_gates()
+    assert {MERGE_GATE, GATE, CODING_GATE, "swarm_role_gate_wrap.py"} <= set(gates)
+    waits = _venv_waits(tmp_path, dict.fromkeys(gates, "gate"), {"L9_VENV_READY_WAIT_S": "600"})
+    assert set(waits) == set(gates)
+    for name, timeout in gates.items():
+        assert waits[name].isdigit(), f"{name} has no bound of its own on its venv wait"
+        assert int(waits[name]) + GATE_ROOM_S <= timeout, (name, waits[name], timeout)
+
+
+def test_the_execution_gate_wait_leaves_room_for_its_whole_decision_budget(
+    tmp_path: Path,
+) -> None:
+    name = "local_execution_gate_wrap.py"
+    source = (HOOK.parent / name).read_text(encoding="utf-8")
+    budget = re.search(r"^DECISION_BUDGET_S = ([\d.]+)$", source, re.M)
+    assert budget
+    wait = int(_venv_waits(tmp_path, {name: "gate"}, {})[name])
+    assert wait + float(budget[1]) < _registered_gates()[name]
+
+
+def test_an_observer_keeps_the_shared_venv_wait(tmp_path: Path) -> None:
+    assert _venv_waits(tmp_path, {OBSERVER: "observer"}, {}) == {OBSERVER: ""}
