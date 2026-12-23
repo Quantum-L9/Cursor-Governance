@@ -74,10 +74,11 @@ def _edit(repo: Path) -> gate.Decision:
     )
 
 
-def test_shipped_hold_is_active_and_names_its_contract() -> None:
+def test_shipped_hold_is_lifted_and_names_its_contract() -> None:
     record = json.loads((REPO / "ops/config/auditor-hold.json").read_text(encoding="utf-8"))
     assert record["schema"] == session_role.AUDITOR_HOLD_SCHEMA
-    assert record["active"] is True
+    assert record["active"] is False
+    assert record["operator_words"][-1]["text"] == "auditor hold is lifted"
     assert "one_auditor_per_cto" in record["contract"]
 
 
