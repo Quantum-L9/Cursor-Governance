@@ -97,6 +97,19 @@ This section is authentication only. It does not authorize Docker, deploy, git, 
 
 ---
 
+## Deploys through l9-deploy (2026-12-23) — CANONICAL_LAW §6.2.25
+
+The operator's chat instruction to release and deploy a named product to a named host,
+once you have recorded it in the version's pull request (item 2), approves the deploy by
+`Quantum-L9/l9-deploy`, on C1 and C2, safe repeats included unless the operator set a
+limit. Do not ask again. It approves nothing else in this rule: Docker and environment
+files, git on a server, and any command you run on a server yourself still need the
+approval above. A merge that starts such a deploy, like a version bump (item 9), needs
+the same instruction: a general order to merge, `/l9-pr-remediation` included, is not
+enough.
+
+---
+
 ## Lesson Learned
 
 **2026-01-31:** Agent modified docker-compose.yml on C1 without authorization, changing port binding from `127.0.0.1:9002` to `0.0.0.0:30902`. This violated protected file rules and required rollback.

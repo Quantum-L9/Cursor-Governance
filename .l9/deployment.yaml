@@ -24,12 +24,13 @@
 # address). Before the first deploy, the DNS record for the hostname must point at
 # C2's public IPv4 and the runtime Infisical project must exist
 # (docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2-GOLIVE-RUNBOOK.md).
-# .github/workflows/l9-release.yml also holds every release until the Founder
-# sets the repository variable L9_CG_C2_TARGET_CONFIRMED to `true`.
+# .github/workflows/l9-release.yml also holds every release unless the repository
+# variable L9_CG_C2_TARGET_CONFIRMED is `true`, which it is since 2026-12-21.
 #
 # A committed profile deploys nothing by itself: only a release request for an
-# allowed source ref reaches l9-deploy, and l9-deploy still requires its
-# protected-environment approval.
+# allowed source ref reaches l9-deploy, which then deploys it without waiting for a
+# person (l9-deploy ADR 0010). The approval is the operator's instruction to release
+# and deploy (CANONICAL_LAW 6.2.25).
 schema: l9.deployment-profile/v2
 project:
   # Compose project name on the host.
@@ -114,8 +115,9 @@ secrets:
   # CG-RELEASE-C2 Q5). Proposed slug; an Infisical project gets its slug at
   # creation, and if it differs this value changes to match.
   project_slug: cursor-governance-runtime
-# Production only, released by a human approval in l9-deploy (CTO ANSWER,
-# CG-RELEASE-C2 Q3): no staging target and no automated qualification for 3.2.0.
+# Production only (CTO ANSWER, CG-RELEASE-C2 Q3): no staging target and no automated
+# qualification. `human` only means no automated qualification; l9-deploy waits for
+# nobody (its ADR 0010).
 autonomy: human
 targets:
   production:

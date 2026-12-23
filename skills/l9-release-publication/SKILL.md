@@ -75,9 +75,10 @@ Do not use it for:
 ## Authority
 
 1. The operator's latest instruction naming the repository, and the host when it is to
-   be deployed, directly or relayed verbatim in a CTO ASSIGN. It is the only
-   publication authority. It covers that one release until it is verified, the repeats
-   under Repeating safely included. Another repository or host needs a new instruction.
+   be deployed, directly or in a CTO ASSIGN that quotes the operator's words and their
+   date (CANONICAL_LAW §6.2.25 item 1). It is the only publication authority. It covers
+   that one release until it is verified, the repeats under Repeating safely included.
+   Another repository or host needs a new instruction.
 2. Core's release engine and runner at the revision releases run at.
 3. The repository's `.l9/release.json` (Core schema
    `tools/l9_release/release.schema.json`, `l9.release/v1`), its version authority and
@@ -244,6 +245,9 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
      at. A trial that announces the recorded fallback did not qualify this release.
    - No `DISPATCH=1`, and no merge of a version bump, without a passing trial of that
      version: the merge may start the release (step 5).
+   - Record the operator's words, their date and this session in the version's pull
+     request, in its description or a comment, before that merge or `DISPATCH=1`
+     (CANONICAL_LAW §6.2.25 item 2).
    - Try a bump at its pull request's head, with `main` merged in when the trial starts.
      Try a bump that is already on `main` at `main`'s tip. Any later commit to the pull
      request needs a new trial.

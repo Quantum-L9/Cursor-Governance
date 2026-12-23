@@ -41,6 +41,7 @@ Every merge or enqueue is `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.c
 - "Any mode" is every value of `ops/config/merge-authority.json` and every base: on a base whose rules carry a merge queue that same command enqueues the PR, and its batch forms (`--queue`, `--train`) are the same executor.
 - Never `gh pr merge`, never a hand-built REST or GraphQL merge or auto-merge call, never an MCP merge tool, never `--admin`, never force-push or hard reset. GitHub's required checks and thread resolution still apply.
 - Merge each ready PR (`pr_board.py` says `merge`) oldest-first, parents before children.
+- Except a PR whose merge starts a release: it brings a new version, or what a version on the default branch still lacks to be released. Invoking this skill is not enough for that merge (CANONICAL_LAW §6.2.25 item 9). Leave it open, report it, and use `l9-release-publication` when the operator asks for the release.
 - Read `ops/config/merge-authority.json` once. `"enforcement": "disabled"` (the shipped default, CANONICAL_LAW §6.2.16): merge authorization is **not checked** on any surface, and any agent (parent or merge worker) may run the command when the operator invokes this skill or asks for merges. `strict`: load the `strict_merge_authority` entry of the manifest before any merge step; its rules are added to this one and change who may cause the command to merge, never the command.
 
 ## Deterministic owners (this host)
