@@ -555,18 +555,18 @@
       "alias": null,
       "class": "always",
       "output": "93-c1-server-protection.md",
-      "output_sha256": "8bb41d29c33eb9ee9a6b5927cccbd67fcfd95bef122d527f3cbabc77adf3a1b1",
+      "output_sha256": "0e89c1e9820fcbea395fd11cc481c24886cc8c001c162321d287d8df9c0b4bba",
       "source": "rules/93-c1-server-protection.mdc",
-      "source_sha256": "d21f3e666f5e4e2e754dbf7743a178eade6632ce8c4d50656d0630eab63572cd",
+      "source_sha256": "9b47fc8a2aff12942216ed75c8fa65dd607beb653b0b668c71da87eeeb00f862",
       "stem": "93-c1-server-protection"
     },
     {
       "alias": null,
       "class": "always",
       "output": "94-deployment-prohibition.md",
-      "output_sha256": "c2e6d8c93220ddb25dd22d893cbee4f0fbfc99f3127f489719ab994413e1a422",
+      "output_sha256": "afa7ad577a7520a055097b5ec002aff8c0c06b3106f7dbdaa0d5fc238ac2b042",
       "source": "rules/94-deployment-prohibition.mdc",
-      "source_sha256": "0a55b4b825a2f51bbeb0285d4bd40e9ca4fb8d25a1f23ed514c6571f2a968e9f",
+      "source_sha256": "ca2e8a2d880f12e21c0dbe752f514dc4f1e9ba6611d373fd067755bd5280ff32",
       "stem": "94-deployment-prohibition"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "b537769cf21bd30744d4996842618fe58dbefc0ad756a5e0710f8d73ab0aa3e0"
+  "tree_sha256": "be755a3a08efdb3b5005bb15d97d0ecc1caa6d106423d549dbdeaa2b1807bc92"
 }

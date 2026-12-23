@@ -92,14 +92,14 @@ This section is authentication only. It does not authorize Docker, deploy, git, 
 
 ## Deploys through l9-deploy (2026-12-23) — CANONICAL_LAW §6.2.25
 
-The operator's chat instruction naming the product and the host, once the agent has
-recorded it in the version's pull request, is the approval for a deploy that
-`Quantum-L9/l9-deploy` carries out, on C1 and C2 alike, safe repeats of the same release
-included unless the operator set a limit. Do not ask again. A merge that starts such a
-product's release (§6.2.25 item 9) deploys it, so it needs the same instruction: a
-general order to merge, `/l9-pr-remediation` included, is not enough. The instruction
-approves nothing else in this rule: Docker and environment files, git on a server, and
-any command you run on a server yourself still need the approval above.
+The operator's chat instruction to release and deploy a named product to a named host,
+once you have recorded it in the version's pull request (item 2), approves the deploy by
+`Quantum-L9/l9-deploy`, on C1 and C2, safe repeats included unless the operator set a
+limit. Do not ask again. It approves nothing else in this rule: Docker and environment
+files, git on a server, and any command you run on a server yourself still need the
+approval above. A merge that starts such a deploy, like a version bump (item 9), needs
+the same instruction: a general order to merge, `/l9-pr-remediation` included, is not
+enough.
 
 ---
 

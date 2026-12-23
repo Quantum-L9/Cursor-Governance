@@ -3223,7 +3223,8 @@ for a named product and host is the approval; Docker file and C1 protections sta
    product that declares a host is then deployed. An agent makes such a merge only under
    item 1's instruction. A general order to merge, `/l9-pr-remediation` included, is not
    enough: for such a merge this overrides §6.2.14 item 1, §6.2.15 item 1 and §6.2.16
-   item 2. A merge that finds a version already waiting for its release starts nothing.
+   item 2. A merge that brings neither starts nothing, even while a version waits for its
+   release.
 10. **Unchanged.** Docker and environment files, git and any other command on a server,
     and the 10X deploy script keep their protection. Releases and deploys that existing
     automation starts by itself keep working as they do.
