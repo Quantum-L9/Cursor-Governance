@@ -322,7 +322,9 @@ def safe_next_action(
     named = re.findall(r"(?<![\w.-])(\d+)(?![\w-]|\.\d)", written["action"] if written else "")
     if written and not settled & set(map(int, named)):
         return written
-    mergeable = [n for n in judgment["merge_order"] if n in ready and n not in settled]
+    # A single-PR audit has no merge order (judgment.schema.json); its one PR is the candidate.
+    order = judgment["merge_order"] or (prs if len(prs) == 1 else [])
+    mergeable = [n for n in order if n in ready and n not in settled]
     if mergeable:
         return {
             "action": f"Merge #{mergeable[0]}.",

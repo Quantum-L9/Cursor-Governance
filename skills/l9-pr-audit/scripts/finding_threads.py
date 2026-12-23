@@ -147,10 +147,13 @@ def same_finding(posted: list[str] | None, now: list[str]) -> bool:
     return posted is None or any(a and a == b for a, b in zip(posted, now, strict=True))
 
 
+#: Directories every machine has. Their bare names say nothing about the auditing one.
+SHARED_ROOTS = tuple(map(Path, ("/tmp", "/home", "/root", "/Users")))
+
+
 def machine_roots(*extra: Path) -> list[Path]:
     """Where the auditing machine keeps homes and scratch files, plus EXTRA."""
-    fixed = ("/tmp", "/home", "/root", "/Users", tempfile.gettempdir())
-    return [*map(Path, fixed), Path.home(), *extra]
+    return [*SHARED_ROOTS, Path(tempfile.gettempdir()), Path.home(), *extra]
 
 
 def name_local(text: str) -> str:
@@ -177,13 +180,16 @@ def local_paths(text: str, roots: list[Path], audited: str = "") -> list[str]:
     """Absolute paths in TEXT that only exist on the auditing machine.
 
     A path counts when it lies under one of ROOTS and exists here. One the audited files
-    mention themselves is the repository's subject, not a leak.
+    mention themselves is the repository's subject, not a leak. Neither is the bare name of a
+    directory every machine has, unless it is this user's home.
     """
     found = []
     for match in ABSOLUTE_PATH.finditer(name_records(text)):
         token = match["path"]
         path = Path(os.path.expanduser(token))
         if token in audited or not any(path.is_relative_to(root) for root in roots):
+            continue
+        if path in SHARED_ROOTS and path != Path.home():
             continue
         if path not in roots and not os.path.exists(path):
             continue

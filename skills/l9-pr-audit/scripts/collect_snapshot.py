@@ -543,7 +543,9 @@ def main() -> int:
         (args.out / "settled.json").write_text(json.dumps(settled, indent=1))
         selected = [n for n in selected if n in open_prs]
     default = gh(f"repos/{args.repo}")["default_branch"]
-    refspecs = [f"refs/pull/{n}/head:refs/remotes/origin/pr/{n}" for n in selected]
+    # "+": a PR head that was force-pushed since the last fetch (a Dependabot rebase) is no
+    # fast-forward; without it git refuses the whole fetch and no PR gets a receipt.
+    refspecs = [f"+refs/pull/{n}/head:refs/remotes/origin/pr/{n}" for n in selected]
     fetch = git(args.clone, "fetch", "-q", "origin", default, *refspecs)
     if fetch.returncode != 0:
         print(f"FAIL: git fetch: {fetch.stderr.decode()[-500:]}", file=sys.stderr)

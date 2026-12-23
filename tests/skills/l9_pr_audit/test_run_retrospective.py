@@ -526,6 +526,15 @@ def test_the_next_action_when_nothing_is_left_to_merge(assembler) -> None:  # no
     assert act(ready=[1], settled={1}, prs=[1, 2, 3], blockers=["F-9"]) == "Remediate F-9."
 
 
+def test_the_next_action_of_a_single_pr_audit_merges_it_once_ready(assembler) -> None:  # noqa: ANN001
+    """F-2316-10: one PR has no merge order, and the action then asked to remediate nothing."""
+    act = lambda ready: assembler.safe_next_action(  # noqa: E731
+        {"merge_order": []}, ready=ready, settled=set(), prs=[7], blockers=[]
+    )["action"]
+    assert act([7]) == "Merge #7."
+    assert act([]) == "Remediate the residual Unknowns."
+
+
 # ---- a stacked PR was tested on its parent's head
 
 
@@ -731,6 +740,43 @@ def test_verify_collects_the_open_prs_and_records_the_settled_one(
     assert [p.name for p in (tmp_path / "out" / "snapshots").iterdir()] == ["pr-1.json"]
 
 
+def test_a_force_pushed_head_does_not_stop_the_collection(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """F-2316-8: a rebased PR head is no fast-forward, and git then refused the whole fetch."""
+
+    def git(where: Path, *arguments: str) -> str:
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+        done = subprocess.run(
+            ["git", "-C", str(where), *identity, *arguments],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return done.stdout.strip()
+
+    remote, clone = tmp_path / "remote", tmp_path / "clone"
+    remote.mkdir()
+    git(remote, "init", "-q", "-b", "main")
+    git(remote, "commit", "-q", "--allow-empty", "-m", "base")
+    first, second = (
+        git(remote, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", name)
+        for name in ("first", "second")
+    )
+    git(remote, "update-ref", "refs/pull/1/head", first)
+    git(tmp_path, "clone", "-q", str(remote), str(clone))
+    git(clone, "fetch", "-q", "origin", "refs/pull/1/head:refs/remotes/origin/pr/1")
+    git(remote, "update-ref", "refs/pull/1/head", second)
+
+    real_git = pipeline.load_script("collect_snapshot").git
+    collect = collector(monkeypatch, tmp_path, "--allow-settled")
+    monkeypatch.setattr(collect, "git", real_git)
+    argv = [str(clone) if arg == str(tmp_path) else arg for arg in sys.argv]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert collect.main() == 0
+    assert git(clone, "rev-parse", "refs/remotes/origin/pr/1") == second
+
+
 def test_verify_defaults_to_the_clone_prepare_recorded(tmp_path: Path) -> None:
     run_audit = pipeline.load_script("run_audit")
     (tmp_path / "lanes.plan.json").write_text(json.dumps({"clone": "/audited/clone"}))
@@ -795,6 +841,20 @@ def test_a_path_the_audited_files_name_or_that_does_not_exist_is_the_subject(
     assert ft.local_paths(f"reads {here}", roots, audited=f'open("{here}")') == []
     assert ft.local_paths("writes /tmp/l9-no-such-file-here and /etc/passwd", roots) == []
     assert ft.local_paths("https://github.com/o/r/blob/x/tmp/a.py and $HOME/tmp", roots) == []
+
+
+def test_a_bare_shared_directory_is_no_local_path_but_the_home_folder_is(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """F-2316-9: naming /tmp says nothing about the machine; its home and run folders do."""
+    ft = runs._load("finding_threads", "_l9_retro_ft", SCRIPTS / "finding_threads.py")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    roots = ft.machine_roots(tmp_path / "run")
+    assert ft.local_paths("scratch goes under /tmp, /home, /root and /Users", roots) == []
+    assert ft.local_paths(f"see {tmp_path}", roots) == [str(tmp_path)]
+    assert ft.local_paths(f"see {tmp_path}/run", roots) == [f"{tmp_path}/run"]
+    monkeypatch.setenv("HOME", "/root")
+    assert ft.local_paths("see /root", roots) == ["/root"]
 
 
 def test_a_test_record_is_named_not_linked() -> None:
