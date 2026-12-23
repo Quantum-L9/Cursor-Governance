@@ -121,8 +121,6 @@ collect_ignore = [
     "skills/l9-issue-remediation/scripts/self_test.py",
     "skills/l9-ynp/scripts/self_test.py",
     "skills/l9-wire-into-repo/scripts/self_test.py",
-    "skills/l9-idea-execute/scripts/self_test.py",
-    "skills/l9-idea-foundry/scripts/self_test.py",
     "skills/l9-plan-simple/scripts/self_test.py",
     "skills/l9-intelligence-harvest/scripts/self_test.py",
     "skills/_archived/l9-plan/scripts/self_test.py",

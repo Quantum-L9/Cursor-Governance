@@ -137,8 +137,6 @@ tiers:
     reason: drives fresh sessions per contract, applies GitHub branch protection, and gates auto-merge with no human tap — high blast radius; merge authority is a human authorization bound to PR and head (§6.2.12–§6.2.15), never this pack; disable-model-invocation
   - skill: l9-global-architect
     reason: experimental GAR runtime bootloader whose broad architect-engineer description would hijack ordinary routing if auto-invoked; load when the user explicitly invokes the global architect runtime, iterates on the pack, or when l9-plan-simple loads it as the required upstream planner; disable-model-invocation
-  - skill: l9-idea-execute
-    reason: routes validated IdeaOS decisions into Website-Bot, plan-simple, GAR, or an already-supported bounded repository path; Program Execution is not an execution owner; owner-selection and downstream invocation are high blast radius; disable-model-invocation
   - skill: l9-repo-birth
     reason: control surface that routes an exact verified PE/PEC source commit to the l9-repo-template packager; it holds no birth implementation, is an explicit lifecycle boundary and never a default PE successor; disable-model-invocation
   - skill: l9-violations
@@ -822,32 +820,6 @@ claude_routing:
     supporting:
     - l9-git-work-preserve
     note: 'explicit_only + hint_allowed — Read/attach only. Mutation is /ff or make ff via scripts/ff.sh. Never activate_fresh. Never delete unique work.
-
-      '
-  - id: idea_execute
-    primary: l9-idea-execute
-    signal_weight: 8
-    hint_allowed: true
-    required_any:
-    - /l9-idea-execute
-    - idea execute
-    - ideaos execution
-    - idea-to-execution
-    - execution envelope
-    positive_signals:
-    - /l9-idea-execute
-    - idea execute
-    - ideaos execution
-    - idea-to-execution
-    - execution envelope
-    - route this ideaos
-    negative_signals:
-    - refine the idea
-    - brainstorm
-    - ideaos only
-    supporting:
-    - l9-structured-reasoning
-    note: 'explicit_only + hint_allowed — Read/attach only. Mutation requires explicit user invoke. Never auto-select as IdeaOS or as a generic coder.
 
       '
   - id: repo_birth

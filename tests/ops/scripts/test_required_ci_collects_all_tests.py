@@ -106,6 +106,8 @@ ALLOWED_UNCOLLECTED = frozenset(
     FROZEN_ALLOWLIST
     # CG-ARC-01 ARC-G: Repo.mk REPO_TEST_FAST_PATHS now collects tests/org_policy.
     - {"tests/org_policy"}
+    # The skill is retired; the directory is gone.
+    - {"skills/l9-idea-execute/scripts"}
 )
 
 
