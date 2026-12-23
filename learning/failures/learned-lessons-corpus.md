@@ -834,3 +834,48 @@ store. Do not embed file bodies in a lock. Do not revive `integrity/` or
 `sync_generated_artifacts.py`, tip freshness.
 
 **File:** `learning/failures/integrity-tool-must-not-heal.md`
+
+---
+
+## 🔴 CRITICAL: Never Make a Required Import Optional (2026-01-25)
+
+**Incident:** Harvested modules failed on import because their SDKs were not in
+the requirements. The agent wrapped the imports so they could fail, and reported
+that as the fix. The user rejected it: the feature was now failing silently.
+
+**Rule:** If the feature needs the package, declare the dependency and let the
+import fail loudly until it is there. An optional import is valid only when the
+feature is truly optional, and then its absence must be reported.
+
+**Wrong:** `try: import sdk` / `except ImportError: sdk = None`, reported as fixed.
+
+**Right:** Add the dependency to the manifest and lock, rebuild, then prove the
+import works in the environment that failed.
+
+---
+
+## File naming preference (2025-10-28)
+
+Use kebab-case for new governance documents (`use-this-format.md`), not numbered
+or camelCase names. Do not rename existing files for this.
+
+---
+
+## Harvest record: retired learning output (2026-12-22)
+
+CG-HISTORICAL-INTELLIGENCE-RETIREMENT-01 read these sources before `main` stops
+tracking them: every user turn and stated root cause in the transcripts, and
+every distinct entry in the generated files. The files themselves are preserved.
+
+| Source | Result |
+|---|---|
+| `workflows/Dags-Harvest/DAG-Harvest-1.md` | New: required import made optional. Already held: copy code instead of rewriting it, claiming 100% done without proof |
+| `workflows/Dags-Harvest/DAG-Harvest-2.md`, `DAG-Harvest-3.md` | Nothing new. Already held: copy instead of rewrite |
+| `workflows/Dags-Harvest/DAG-Harvest-4.md` | Nothing new |
+| `workflows/Dags-Harvest/DAG-Harvest-5.md` | Nothing new. One lint toolchain is already covered by `AGENTS.md` §6 |
+| `workflows/Dags-Harvest/DAG-Harvest-6-MAKE DAGS.md` | Nothing new. Short trigger commands are already in `workflows/dags/slash_command_update_dag.py` |
+| `intelligence/meta-learning/meta-learning-log.md` | New: file naming preference. Its canonical-header rule belongs to retired Suite-6. The rest is counters |
+| `learning/failures/reasoning_insights.md` | Nothing new: one paragraph template with changing counts |
+| `learning/failures/lessons_review_log.jsonl` | Nothing new: 7 distinct subjects in 35 rows, none more specific than the lessons already held |
+| `learning/failures/formal_lessons_pending.json` | Nothing new: templates never filled in |
+| `intelligence/context-memory/sessions/*.json` | Nothing new: truncated fragments, no recorded decisions |

@@ -335,6 +335,11 @@ def _registry(contract: dict[str, object]) -> Registry:
                 raise CoverageUnknown("repo-root local profile does not collect '.'")
             root_ignores = _addopts_ignores(argv)
             continue
+        if suite.get("shard") is not None:
+            # A later shard of the root suite (ops/pytest_shard.py): together the
+            # shards collect exactly what the root suite does, and
+            # validate_python_contract.check_shards proves they share its argv.
+            continue
         paths = suite.get("owned_paths")
         if not isinstance(paths, list):
             raise CoverageUnknown(f"suite {suite_id} has no owned_paths")

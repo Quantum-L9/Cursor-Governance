@@ -208,3 +208,15 @@ stdio-only package is `UPSTREAM_BLOCKED`. Claude uses the account-managed
 connector and does not keep a project Memory server. This amendment does
 not claim Auth0, mobile, or C1 HTTP readiness. Those stay UNKNOWN until
 observed. Closed PR #783 is not a predecessor.
+
+## Amendment (2026-12-22) — provider residue removed
+
+Two consequences above are superseded. `make graphiti-health` no longer exists
+(it had become an alias of `make memory-readiness`, which is the health
+surface). `ops/graphiti/docker-compose.yml` and its config file are deleted
+from this repository at the founder's instruction (CG-LEGACY-RETIREMENT-01);
+that removes the files only and says nothing about any running deployment. The
+Infisical inventory row for the provider bearer stays operator-owned. The
+tunnel hook, the LaunchAgent installer, the memory-bank template and the
+provider deploy docs are deleted with them. Evidence:
+`reports/legacy-retirement/retirement-receipt.json`. Law: CANONICAL_LAW §8.26.

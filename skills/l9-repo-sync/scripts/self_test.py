@@ -1033,6 +1033,103 @@ def test_colliding_plan_stays_in_place_and_reset_proceeds() -> int:
     return 0
 
 
+HISTORY_PATHS = (
+    "workflows/Dags-Harvest/DAG-Harvest-6-MAKE DAGS.md",
+    "intelligence/context-memory/sessions/index.json",
+)
+
+
+def _untrack_fixture(tmp: Path) -> tuple[Path, Path, dict[str, str]]:
+    """Clone tracks history files; origin then untracks and ignores them."""
+    _, clone, other = _origin_clone_and_peer(tmp)
+    ordinary = "docs/ordinary.md"
+    for rel in (*HISTORY_PATHS, ordinary):
+        (other / rel).parent.mkdir(parents=True, exist_ok=True)
+        (other / rel).write_text(f"history of {rel}\n", encoding="utf-8")
+    git(other, "add", "--", *HISTORY_PATHS, ordinary)
+    git(other, "commit", "-m", "track history")
+    git(other, "push")
+    git(clone, "pull", "--ff-only")
+    git(other, "rm", "--cached", "--quiet", "--", *HISTORY_PATHS)
+    git(other, "rm", "--quiet", "--", ordinary)
+    (other / ".gitignore").write_text(
+        ".l9/*\n" + "".join(f"/{rel}\n" for rel in HISTORY_PATHS), encoding="utf-8"
+    )
+    git(other, "add", ".gitignore")
+    git(other, "commit", "-m", "untrack history")
+    git(other, "push")
+    home = tmp / "home"
+    home.mkdir()
+    return clone, other, {"CURSOR_GOVERNANCE_DIR": str(clone), "HOME": str(home)}
+
+
+def _check_history(clone: Path, expected: dict[str, str]) -> str:
+    for rel, body in expected.items():
+        path = clone / rel
+        if not path.is_file():
+            return f"preserved history was deleted: {rel}"
+        if path.read_text(encoding="utf-8") != body:
+            return f"preserved history bytes changed: {rel}"
+    return ""
+
+
+def test_untracked_history_survives_catch_up() -> int:
+    """Origin stops tracking preserved history: the local files must stay.
+
+    An ordinary deleted file still goes away, a local edit is kept, and a second
+    catch-up leaves the now-ignored files alone.
+    """
+    for edited in (False, True):
+        with tempfile.TemporaryDirectory() as raw:
+            clone, other, env = _untrack_fixture(Path(raw))
+            expected = {rel: f"history of {rel}\n" for rel in HISTORY_PATHS}
+            if edited:
+                expected[HISTORY_PATHS[0]] = "local edit\n"
+                (clone / HISTORY_PATHS[0]).write_text("local edit\n", encoding="utf-8")
+            for attempt in ("first", "second"):
+                proc = run(["bash", str(FF)], env=env)
+                if proc.returncode != 0:
+                    return _fail(
+                        f"{attempt} ff.sh rc={proc.returncode}\n{proc.stdout}\n{proc.stderr}"
+                    )
+                problem = _check_history(clone, expected)
+                if problem:
+                    return _fail(f"edited={edited} {attempt}: {problem}\n{proc.stdout}")
+                (other / "tracked.txt").write_text(f"after {attempt}\n", encoding="utf-8")
+                git(other, "add", "tracked.txt")
+                git(other, "commit", "-m", f"after {attempt}")
+                git(other, "push")
+            if (clone / "docs/ordinary.md").exists():
+                return _fail("an ordinary file deleted on origin must still be deleted")
+            tracked = run(["git", "-C", str(clone), "ls-files", "--", *HISTORY_PATHS]).stdout
+            status = run(["git", "-C", str(clone), "status", "--porcelain"]).stdout
+            if tracked or status:
+                return _fail(f"history must be untracked and ignored: {tracked!r} {status!r}")
+    return 0
+
+
+def test_untracked_history_survives_from_feature_branch() -> int:
+    """The step 0 switch and the switch back must not lose history either."""
+    with tempfile.TemporaryDirectory() as raw:
+        clone, _, env = _untrack_fixture(Path(raw))
+        git(clone, "checkout", "-b", "feat/old")
+        (clone / HISTORY_PATHS[0]).write_text("local edit\n", encoding="utf-8")
+        expected = {
+            HISTORY_PATHS[0]: "local edit\n",
+            HISTORY_PATHS[1]: f"history of {HISTORY_PATHS[1]}\n",
+        }
+        proc = run(["bash", str(FF)], env=env)
+        if proc.returncode != 0:
+            return _fail(f"ff.sh rc={proc.returncode}\n{proc.stdout}\n{proc.stderr}")
+        problem = _check_history(clone, expected)
+        if problem:
+            return _fail(f"feature branch: {problem}\n{proc.stdout}")
+        held = Path(env["HOME"]) / ".cursor/l9-ff-hold"
+        if len([p for p in held.rglob("history/**/*") if p.is_file()]) != len(HISTORY_PATHS):
+            return _fail("hold must keep a copy of every preserved history file")
+    return 0
+
+
 def _ff_shelf() -> Path:
     return ROOT / "scripts" / "ff_shelf.py"
 
@@ -1293,6 +1390,8 @@ def main() -> int:
         ("unrelated_history", test_unrelated_history_with_dirty),
         ("keep_env_local", test_origin_tracked_env_local_does_not_clobber),
         ("colliding_plan", test_colliding_plan_stays_in_place_and_reset_proceeds),
+        ("untracked_history", test_untracked_history_survives_catch_up),
+        ("untracked_history_feature", test_untracked_history_survives_from_feature_branch),
         ("feature_branch_switch", test_feature_branch_switches_to_main),
         ("shallow_behind", test_shallow_behind_never_preserves),
         ("shallow_at_tip", test_shallow_at_tip_leaves_dirty),

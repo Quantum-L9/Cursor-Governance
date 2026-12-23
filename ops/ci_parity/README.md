@@ -32,6 +32,9 @@ context. It never blocks. Cursor never invokes any of it.
 | `fixtures.py` | Declared expect-fail fixtures: named rules must fire on fixture paths and do not block |
 | `expect_fail_fixtures.json` | Consumer-repository data for `fixtures.py`: fixture roots and per-file rule ids |
 | `run.py` | `--file PATH...`: the fast lanes on edited files |
+| `lsp_plugin.py` | `ensure [--check]`: the native L9 LSP plugin on local Claude terminals (below) |
+| `defense_pack.py` | `ensure`, `start`, `deliver`: the LSP's defense pack, and sending back what it flags (below) |
+| `lsp_telemetry.py` | When the LSP may report, and when its queue is sent; called by `defense_pack.py` |
 | `sonar_status.py` | Read-only SonarCloud PR quality gate + issues (never a scanner run) |
 | `lanes/yamllint.yaml` | yamllint config for the lane |
 
@@ -45,7 +48,7 @@ wave (`ops/scripts/run_pr_security.sh`) resolves its pinned Semgrep through
 
 | Moment | Trigger | What | Blocks |
 |---|---|---|---|
-| Edit | PostToolUse Edit/Write/MultiEdit/NotebookEdit (`ci_parity_posttool.py`) | fast lanes: ruff, shellcheck, actionlint, zizmor, yamllint, biome, on the edited file in the workspace | no — findings on the edited lines go back to the agent |
+| Edit | PostToolUse Edit/Write/MultiEdit/NotebookEdit (`ci_parity_posttool.py`) | fast lanes: ruff, shellcheck, actionlint, zizmor, yamllint, biome, on the edited file in the workspace; `l9-debt-lsp` where the native plugin is not active (below) | no — findings on the edited lines go back to the agent |
 | After push | PostToolUse Bash on `git push` | SonarCloud PR read (`sonar_status.py --auto`) | no |
 | Publish | `make pr` | no CI-parity job (security wave only, see above) | — |
 | CI / nightly | GitHub | Biome, security scan (Analyze (central Core)); Semgrep, CodeQL (nightly sink) | CI |
@@ -57,6 +60,117 @@ edited file, because Core's `biome ci` fails on any finding in a changed file
 (a whole-file format diagnostic anchors wherever Biome puts it); like Core it
 runs only when the repository root has `biome.json` or `biome.jsonc`. `block`
 only labels a finding; nothing at edit time blocks.
+
+## The `l9-debt-lsp` lane (LSP prevention where native delivery is unavailable)
+
+Hosted Claude Code does not start plugin language servers, so the L9 CI Debt
+language server reaches a hosted agent through this lane
+(LSP-PREVENTION-ACTIVATION L5). The lane runs `l9-debt-lsp-check`, the
+LSP-owned headless client: it starts the real `l9_debt_lsp.server` in the tool's
+own environment (its locked SDK evaluator, the pinned Semgrep on PATH, the
+installed trusted pack) and relays the server's own diagnostics. This package
+does not evaluate anything; it maps the relayed diagnostics to the finding
+shape (`findings.parse_l9_debt_lsp`).
+
+- **Exclusive with native delivery.** On a local Claude terminal,
+  `lsp_plugin.py` (below) installs the same server as a native plugin and
+  records it; `skip_when_native: l9-debt-lsp` then keeps this lane silent, so
+  the same document is never evaluated twice. Cursor never runs this observer
+  (it uses the extension).
+- **Fallback where native cannot run.** Hosted sessions start no plugin
+  servers, and Claude Code gives each file extension to one server, so where
+  another enabled plugin (a type checker such as `pyright-lsp`) already owns
+  `.py`, the native plugin is not installed and this lane delivers instead.
+
+## Defense pack (`defense_pack.py`)
+
+The LSP reads its learned rules from an installed, activated defense pack.
+`defense_pack.py ensure` provisions the newest published one with the LSP's own
+commands: it finds the newest `defense-v*` release of
+`Quantum-L9/l9-ci-debt-intelligence`, binds the publisher's public key
+`L9_DEFENSE_PACK_PUBLIC_KEY_PEM` in process (`ops/secrets/capability_bind.py`,
+never printed), writes it to `<state root>/trust/trusted-keys.json`, then runs
+`l9-debt-lsp-contracts install-pack`, `activate-pack` and `active-pack`. The LSP
+verifies the signature, checksums and compatibility; nothing here does.
+
+- **Where it runs.** `install.py` after a full install, SessionStart
+  (`session_deps_cloud.sh`, detached), `lsp_plugin.py ensure` on local
+  terminals, and the `l9-debt-lsp` lane when the last check is over six hours
+  old (detached, so it serves the next edit).
+- **Channel.** A release is on the channel its `publication-manifest.json`
+  names: `experimental`, `shadow` or `stable`. A machine follows `stable`.
+  Hosted Claude Code (`CLAUDE_CODE_REMOTE=true`) follows all three (founder
+  decision, 2026-12-23), so a new pack is proven there first.
+  `L9_DEFENSE_PACK_CHANNELS` overrides both, comma separated (for example
+  `stable`). The newest release on a followed channel is
+  installed, reading at most five releases newest first; a newer release on
+  another channel is passed over and one line says so. An unknown channel name
+  is reported as a fault and nothing is installed. Retirements do not reach a
+  machine yet: the publisher's retirement ledger has no published location.
+- **One state root.** `L9_DEBT_LSP_STATE_ROOT` when set, otherwise the LSP's own
+  default. The lane and the plugin's `.lsp.json` both receive it.
+- **Fail-open.** No published pack, no network, an unbound key or a refused pack
+  prints one line and the LSP keeps the pack it had, or its SDK baseline rules.
+- **Rollback stands.** A release already activated here is not activated again,
+  so `rollback-pack` holds until a newer release is published.
+- **Transport.** Plain git and release-asset HTTPS, not the GitHub API: a hosted
+  session's API access covers only the repositories attached to it.
+
+The last result is `~/.local/share/l9-ci-parity/defense-pack.json`.
+
+## Reporting what the pack flags (`lsp_telemetry.py`)
+
+A pack is only worth keeping if what it catches is counted. The LSP can queue an
+event for each diagnostic it shows and send the queue to CI intelligence; this
+step decides when, and the LSP does the rest. Founder decision D4 of
+CI-INTELLIGENCE-LOOP-CONVERGENCE-01 (2026-12-22): organization-controlled, on
+every surface where this package installs the LSP.
+
+- **Only with a published pack.** `ops/config/ci-debt-lsp-telemetry-policy.json`
+  is applied (`telemetry-policy-apply`) while the active pack is the one
+  `defense_pack.py` installed from a release, and withdrawn after a rollback or
+  a deactivation. The server reports what it shows with or without a pack, and
+  an event naming no published pack can never become an outcome: it would only
+  pollute an append-only corpus. Until a pack is published, nothing is
+  configured and nothing is queued.
+- **What leaves the machine.** Pack, rule and finding ids, an installation and a
+  session pseudonym. Never source, paths, repository names or a developer's
+  identity: the LSP refuses to queue an event that carries them.
+- **Sending.** A detached worker (`defense_pack.py deliver`) sends one batch,
+  after an edit the LSP checked or at session start, at most once every two
+  minutes. The bearer `L9_INTELLIGENCE_INGRESS_TOKEN` reaches only that command,
+  through `ops/secrets/capability_exec.py`. While it is unbound nothing is sent
+  and the events stay queued. A failed delivery prints one `WARN` line at the
+  next session start (`lsp-telemetry.json` holds the last result).
+- **Turning it off.** For everyone: set `mode` to `disabled` and `consent` to
+  `organization_disabled` in the policy file. On one machine: apply your own
+  policy with `l9-debt-lsp-contracts telemetry-policy-apply`; it stands until
+  the organization's policy or the installed pack changes.
+- **Limit.** Cursor has no install path for the LSP here. A machine where a
+  local Claude terminal provisioned it shares one state root with Cursor's
+  extension, and so one policy; a machine that runs only Cursor is not covered.
+
+## Native plugin on local terminals (`lsp_plugin.py`)
+
+`lsp_plugin.py ensure` (run by `claude_projection.py`'s plugins domain and by
+`setup_claude_code_plugins.sh`) reconciles `plugins.desired.json` `local_lsp`:
+it installs the pinned `l9-debt-lsp-check` runtime and Semgrep with
+`install.py`, renders a local directory marketplace (`l9-local`, under
+`~/.l9/claude/local-marketplace`, or `L9_LOCAL_PLUGIN_ROOT`) whose `.lsp.json`
+names the installed `l9-debt-lsp` server by absolute path for `.py`/`.pyi`,
+installs it at user scope, and writes `~/.l9/claude/native-lsp.json`
+(`L9_NATIVE_LSP_MARKER`). It is idempotent, skips hosted surfaces
+(`CLAUDE_CODE_REMOTE` / `SKIP_PLUGIN_MARKETPLACE`), and uninstalls its own
+plugin rather than displace another server that claims the same extension.
+`ensure --check` reports drift without changing anything.
+- **Never silent when incomplete.** A timeout, an unsupported file, an
+  unavailable server, or the server's own `l9.analysis.incomplete` (for
+  example "only the packaged SDK profile was evaluated" when no pack is
+  active) prints as a `note`, never as a clean result.
+- **Overlap with ruff is intentional.** `E722` (ruff) and
+  `L9-PYTHON-BROAD-EXCEPT` can flag the same line. They are distinct checks:
+  ruff mirrors the CI lint, and the L9 rule carries the canonical rule and pack
+  identity that prevention learning attributes outcomes to.
 
 ## Expect-fail fixtures (canaries and parity witnesses)
 

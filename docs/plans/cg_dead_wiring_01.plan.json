@@ -1,0 +1,375 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "plan",
+  "title": "CG-DEAD-WIRING-01: retire proven-dead configuration and wiring",
+  "objective": "Remove environment variables, flags, hook files, scripts, a Make target and functions that a repository-wide search proves have no consumer, preserving every live capability and fail-closed gate and touching no path claimed by another campaign",
+  "success_criteria": [
+    "Every retired name has zero readers and zero declarations outside the append-only law row, the claimed Manus example and the frozen test baseline (V1)",
+    "Claude Code and Cursor wiring checks pass after the removals (V2)",
+    "Targeted tests for every touched module pass (V3)",
+    "A retired hook registration is still pruned (V4)"
+  ],
+  "scope": {
+    "in": [
+      "unread environment variables and documented switches",
+      "unregistered hook files and their entry points",
+      "unreferenced scripts and settings files",
+      "an echo-only Make target",
+      "functions with no caller"
+    ],
+    "out": [
+      "Command Center, Graphiti provider, capability broker, archived skills and commands, founder docs migration",
+      "ops/memory, ops/autonomy, autonomy, environment/program-execution, ops/ci_parity, ops/secrets, .github/workflows",
+      "paths under a live claim in registry issue 1198: environment/agents/adapters/manus and CANONICAL_LAW.md",
+      "the chat-export chain named in CANONICAL_LAW.md",
+      "test selection and new features"
+    ]
+  },
+  "code_in_scope": true,
+  "pre_validation": [
+    {
+      "id": "P0",
+      "command_or_action": "bind the worktree agent/claude-code/cg-dead-wiring-01 at origin/main 4173df8",
+      "pass_criteria": "agent_worktree_start.sh RESULT: PASS",
+      "status": "passed"
+    },
+    {
+      "id": "P1",
+      "command_or_action": "python3 ops/autonomy/cto_claims.py check --repo Quantum-L9/Cursor-Governance --paths <retire paths>",
+      "pass_criteria": "no live claim on a path this plan edits",
+      "status": "passed"
+    },
+    {
+      "id": "P2",
+      "command_or_action": ".pre-commit-config.yaml is the hook catalog; publication runs make pr",
+      "pass_criteria": "gate passes",
+      "status": "pending"
+    }
+  ],
+  "todos": [
+    {
+      "id": "T1",
+      "task": "Remove L9_AUTONOMY_REMEDIATION_SKILL from the settings template, hosted overlay keys, web env example and doctrine map; list it in RETIRED_ACCOUNT_FIELDS",
+      "files": [
+        "environment/agents/adapters/claude-code/settings.template.json",
+        "environment/agents/adapters/claude-code/overlay_hosted_settings_env.py",
+        "environment/agents/adapters/claude-code/web/environment.env.example",
+        "environment/agents/adapters/claude-code/verify_account_env.py",
+        "skills/l9-bounded-autonomy/references/doctrine-map.md"
+      ],
+      "effort": "S",
+      "risk": "low",
+      "dependencies": [],
+      "operation": "Replace",
+      "anchor": "existing lines named in the task",
+      "layer": "ops",
+      "leverage_rank": 1
+    },
+    {
+      "id": "T2",
+      "task": "Remove the unread switches L9_CI_PARITY_WAIT, L9_GATE_STRICT_LEGACY, GOVERNANCE_HARDENING_ENABLED and L9_ENABLE_WORKFLOWS_*",
+      "files": [
+        "environment/agents/adapters/claude-code/web/environment.env.example",
+        "rules/48-make-pr-remediation.mdc",
+        ".env.example",
+        "workflows/README.md"
+      ],
+      "effort": "S",
+      "risk": "low",
+      "dependencies": [],
+      "operation": "Replace",
+      "anchor": "existing lines named in the task",
+      "layer": "ops",
+      "leverage_rank": 2
+    },
+    {
+      "id": "T3",
+      "task": "Delete the retired sessionEnd hygiene hook, the retired plan-kernel execute gate with its --execute-gate entry, and the hyphen-named code-graph stub; keep execute_verdict and the prune entries",
+      "files": [
+        "ops/hooks/session_end_repo_hygiene.sh",
+        "ops/hooks/plan-kernel-execute-gate.sh",
+        "ops/hooks/pre-tool-use-code-graph-gate.sh",
+        "ops/hooks/plan_kernel_gate.py",
+        "ops/hooks/README.md",
+        "ops/scripts/REPO_HYGIENE.md",
+        "tests/ops/scripts/test_session_end_dirt_close.py"
+      ],
+      "effort": "S",
+      "risk": "medium",
+      "dependencies": [],
+      "operation": "Delete",
+      "anchor": "existing lines named in the task",
+      "layer": "ops",
+      "leverage_rank": 3
+    },
+    {
+      "id": "T4",
+      "task": "Delete settings.node.json, three unreferenced scripts, the broken tool_pattern_extractor.py and the hygiene-fix target",
+      "files": [
+        "environment/ide/settings.node.json",
+        "environment/ide/README.md",
+        "ops/scripts/lib/wave_prefix.py",
+        "ops/scripts/workspace_wire.py",
+        "ops/scripts/tenx_status.sh",
+        "ops/scripts/tool_pattern_extractor.py",
+        "ops/make/quality.mk"
+      ],
+      "effort": "S",
+      "risk": "low",
+      "dependencies": [],
+      "operation": "Delete",
+      "anchor": "existing lines named in the task",
+      "layer": "ops",
+      "leverage_rank": 4
+    },
+    {
+      "id": "T5",
+      "task": "Remove six functions with no caller",
+      "files": [
+        "ops/scripts/compose_pr_body.py",
+        "ops/scripts/scan_launchagents.py",
+        "ops/scripts/session_end_preserve.py",
+        "ops/scripts/session_start_runtime_report.py",
+        "ops/scripts/lib/path_contracts.sh",
+        "tools/l9_agent_ui_control/websocket_client.py"
+      ],
+      "effort": "S",
+      "risk": "low",
+      "dependencies": [],
+      "operation": "Delete",
+      "anchor": "existing lines named in the task",
+      "layer": "ops",
+      "leverage_rank": 5
+    },
+    {
+      "id": "T6",
+      "task": "Regenerate Claude settings, account-field docs, rule projections and rule manifests through their generators",
+      "files": [
+        ".claude/settings.json",
+        "docs/ACCOUNT_FIELDS.md",
+        "docs/account-fields/ENVIRONMENT_VARIABLES.md",
+        "environment/generated/llm-rules/48-make-pr-remediation.md",
+        "environment/generated/llm-rules/MANIFEST.json",
+        "rules/RULES-MANIFEST.json",
+        "rules/RULES-MANIFEST.md",
+        "rules/RULES-MANIFEST.yaml"
+      ],
+      "effort": "S",
+      "risk": "low",
+      "dependencies": [
+        "T1",
+        "T2"
+      ],
+      "operation": "Replace",
+      "anchor": "existing lines named in the task",
+      "layer": "ops",
+      "leverage_rank": 6
+    },
+    {
+      "id": "T7",
+      "task": "Repair the overlay shell test fixture, which failed on main because it did not copy two sourced libraries",
+      "files": [
+        "ops/scripts/tests/test_workspace_rules_overlay.sh"
+      ],
+      "effort": "S",
+      "risk": "low",
+      "dependencies": [
+        "T5"
+      ],
+      "operation": "Replace",
+      "anchor": "existing lines named in the task",
+      "layer": "assurance",
+      "leverage_rank": 7
+    }
+  ],
+  "critical_path": [
+    "T1",
+    "T2",
+    "T6"
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "outcome": "dead declarations and files removed",
+      "unlocks": "regeneration"
+    },
+    {
+      "id": "M2",
+      "outcome": "derived artifacts regenerated and qualification green",
+      "unlocks": "publication"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "after": "M1",
+      "evidence_required": "git grep of each retired name returns only excluded paths",
+      "no_go_action": "restore the item and record it as Retain"
+    },
+    {
+      "id": "C2",
+      "after": "M2",
+      "evidence_required": "V2, V3 and V4 pass",
+      "no_go_action": "stop publication and repair"
+    }
+  ],
+  "doc_root_surface_impact": [
+    {
+      "surface": "AGENTS.md",
+      "action": "n_a",
+      "reason": "append-only and no retired item changes an operating instruction"
+    },
+    {
+      "surface": "CANONICAL_LAW.md",
+      "action": "n_a",
+      "reason": "under a live claim in registry issue 1198; the GOVERNANCE_HARDENING_ENABLED row is deferred to its owner"
+    },
+    {
+      "surface": "ops/hooks/README.md",
+      "action": "update",
+      "todo_ids": [
+        "T3"
+      ]
+    },
+    {
+      "surface": "environment/ide/README.md",
+      "action": "update",
+      "todo_ids": [
+        "T4"
+      ]
+    }
+  ],
+  "stress_test": {
+    "disconfirming_questions": [
+      "Does anything outside this repository read a retired name or call a deleted script?",
+      "Does a stale hooks.json that still names a deleted hook break a session?",
+      "Does removing a key from the account example force a re-paste or fail the account verifier?"
+    ],
+    "assumed_false_ifs": [
+      "an operator shell or another repository sets or calls a retired item, which a static search of this repository cannot see"
+    ],
+    "blast_radius": "Claude settings template and hosted overlay, Cursor hook directory, one Make file; a wrong deletion surfaces as a missing-file error at session start or in the publication gate",
+    "rollback": "revert the pull request; every change is a deletion or a regenerated artifact with no data migration"
+  },
+  "leverage": {
+    "ranked_todo_ids": [
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7"
+    ],
+    "shared_causes": [
+      "retired behaviour left its configuration and entry points behind"
+    ],
+    "deletions_or_consolidations": [
+      "eight files deleted",
+      "twelve environment variable names retired",
+      "one Make target removed",
+      "six functions and one CLI entry removed"
+    ]
+  },
+  "risks": [
+    {
+      "risk": "a consumer outside the repository",
+      "mitigation": "only items with no in-repo consumer and no documented external contract are retired; the chat-export chain with known cross-repo callers is deferred"
+    },
+    {
+      "risk": "weakening a fail-closed gate",
+      "mitigation": "execute_verdict and the combined shell gate are untouched and their tests pass"
+    }
+  ],
+  "unknowns": [],
+  "final_validation": [
+    {
+      "id": "V1",
+      "command": "git grep -n for each retired name",
+      "pass_criteria": "hits only in CANONICAL_LAW.md, the Manus example, the frozen baseline and historical plans",
+      "status": "passed"
+    },
+    {
+      "id": "V2",
+      "command": "bash ops/scripts/check_governance_wiring.sh && make claude-env",
+      "pass_criteria": "RESULT: PASS and STRUCTURAL_PASS",
+      "status": "passed"
+    },
+    {
+      "id": "V3",
+      "command": "pytest on the test modules that own the touched files",
+      "pass_criteria": "all pass",
+      "status": "passed"
+    },
+    {
+      "id": "V4",
+      "command": "bash ops/scripts/tests/test_hooks_registry_prune.sh",
+      "pass_criteria": "retired registrations still pruned",
+      "status": "passed"
+    },
+    {
+      "id": "V5",
+      "command": ".pre-commit-config.yaml via make pr",
+      "pass_criteria": "gate PASS",
+      "status": "pending"
+    }
+  ],
+  "convergence": {
+    "status": "partial",
+    "remaining_unknown_ids": [],
+    "next_skill": "l9-pr-remediation",
+    "stop_reason": "executed locally; publication gate pending"
+  },
+  "gmp_handoff": {
+    "may_modify": [
+      "the files named in T1 to T7"
+    ],
+    "must_not_modify": [
+      "ops/memory/",
+      "ops/autonomy/",
+      "ops/graphiti/",
+      "ops/secrets/",
+      "ops/command_center/",
+      "environment/program-execution/",
+      "environment/agents/adapters/manus/",
+      "CANONICAL_LAW.md",
+      "AGENTS.md",
+      "Makefile",
+      "Repo.mk",
+      ".github/workflows/"
+    ],
+    "preserved_contracts": [
+      "fail-closed execution and merge gates",
+      "registry prune of retired hooks",
+      "append-only root files"
+    ],
+    "validation_commands": [
+      "bash ops/scripts/check_governance_wiring.sh",
+      "make claude-env",
+      ".pre-commit-config.yaml"
+    ]
+  },
+  "depth": "deep",
+  "checklist": [
+    "ownership check",
+    "consumer proof per item",
+    "regeneration",
+    "qualification"
+  ],
+  "estimate": "1 PR",
+  "owner": "igor_beylin",
+  "execution_envelope": {
+    "network": {
+      "mode": "none",
+      "allowed_services": []
+    },
+    "secrets": {
+      "access": "none"
+    }
+  },
+  "complexity": {
+    "architectural_boundaries_crossed": [],
+    "external_systems_touched": [],
+    "migration_required": false
+  }
+}

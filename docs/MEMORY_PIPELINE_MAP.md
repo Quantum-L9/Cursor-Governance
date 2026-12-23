@@ -37,16 +37,16 @@ Authority: CANONICAL_LAW §2.1 / §8 / §8.2 / §8.5, ADR-0005, ADR-0028, ADR-00
                                                        ▲
           ┌──────────────── Hook lane ─────────────────┤
  SessionStart/End ─► bounded write / close ────────────┤   same pipeline, narrower
- automatic hook ───► bounded distill ──────────────────┘   capability envelope
+ automatic hook ───► bounded ingest candidate ─────────┘   capability envelope
 ```
 
 | Producer | Route | Authority |
 |---|---|---|
 | Agent explicit write | public `memory.write_agent` / MCP → `MemoryService` | memory-service contracts (principal, namespace grants, schema, admission) — not a Cursor-Governance wall |
 | Agent real-time handoff | the same call | the same; no phase, receipt, close, PR or queue in front of it |
-| Automatic hook | bounded write / distill / close via `MemoryControlPlaneClient` → `MemoryService` | constrained hook principal + envelope (`ops/config/memory-hook-envelopes.json`) |
+| Automatic hook | bounded write / ingest candidate / close via `MemoryControlPlaneClient` → `MemoryService` | constrained hook principal + envelope (`ops/config/memory-hook-envelopes.json`) |
 
-Cursor-Governance gates **repository edits** on hydration (Claude `memory_gate` on `Edit|Write`, Cursor "edit-other"); it never gates a memory write. `memory_gate.py` exempts `l9-memory` / `python -m ops.memory.cli` from its `Bash` matcher the way it exempts git/gh.
+No repository edit requires hydration: the write gate is off unless `L9_MEMORY_WRITE_GATES=1` (CANONICAL_LAW §8.22 item 4). Cursor-Governance never gates a memory write. `memory_gate.py` exempts `l9-memory` / `python -m ops.memory.cli` from its `Bash` matcher the way it exempts git/gh.
 
 ## Hook carrier (CANONICAL_LAW §8.11–§8.12, ADR-0054, ADR-0055)
 
@@ -118,18 +118,9 @@ sessionEnd (X-out / window_close / completed / aborted)
   → idempotent receipt under .l9/memory/closes/{session_id}.json
     (latches only — not resume SSOT)
   → Phase A (≤8s): heuristic pickup_context + session_summary (capsule *input*, not cognition)
-  → bounded distill (after the close, within the remaining ≤30s budget, ADR-0033):
-    the already-redacted excerpt (≤12k) is written to .l9/memory/distill/<session>.excerpt.txt
-    and handed to memory's own `l9-memory distill <path> --group-id <ns>`; extraction,
-    admission and every record are MemoryService's. NO_HITS / REJECTED / failure never
-    unmakes a canonical close. Kill switch: `L9_MEMORY_DISTILL=0`.
-    Record bound (hook envelope `max_records`): the bound 2.4.0 `distill` parses only
-    `path --group-id --repository --dry-run` (no input cap), so the hook client counts
-    first with the same deterministic `distill --dry-run` (memory extracts, nothing
-    persists) and refuses the committing pass before any write when the count exceeds
-    the surface's remaining slots. Contract: `memory-binding.json`
-    `bounded_hook_cli_commands.distill`; proof against the exact bound parser:
-    `tests/ops/memory/test_cross_repo_lifecycle.py`
+  → distill is not run: the memory server forbids it for every hook principal
+    (CANONICAL_LAW §8.19). The close reports `report["distill"]["status"] == "SKIPPED"`
+    and names it in `warnings`
   → RETIRED at C15: Phase B (fixed-host OpenAI SessionSignalPacket, promotion rules,
     resume-signal scorer) and the S3 distill queue + GHA worker. `closed_enqueue_failed`
     receipts still parse as closes; none is written
@@ -141,7 +132,7 @@ sessionEnd (X-out / window_close / completed / aborted)
 Batch catch-up — RETIRED at C15 (ADR-0033)
   → there is no offline distill lane: `.github/workflows/memory-distill.yml`,
     the S3 job queue (`ops/graphiti/distill_queue/`) and `run_distiller.sh` are
-    deleted; the close distills in-process through `l9-memory distill` above
+    deleted; no hook distills (above)
   → Mac LaunchAgent `com.l9.transcript-distiller` / Dropbox / C1 `save_memory`
     were RETIRED earlier (see `ops/scripts/RETIRED_transcript_distiller_launchagent.md`)
 ```

@@ -18,12 +18,11 @@ python3 ops/scripts/repo_hygiene.py --assert-origin Quantum-L9/Cursor-Governance
 
 It is **on-demand only**. `sessionEnd` must not run this tool or
 `session_end_dirt_close.py` — that pair scooped other chats on a shared
-clone. `ops/hooks/session_end_repo_hygiene.sh` is a retired no-op.
+clone. The retired sessionEnd hook file is deleted;
 `setup_workspace_symlinks.sh` strips `./hooks/session-end-repo-hygiene.sh`
 from a stale `hooks.json`. Receipts land in `<workspace>/.l9/hygiene/`
-when you invoke `--apply` yourself. Kill switch: `L9_REPO_HYGIENE=0`.
-Dirt-close kill switch: `L9_HYGIENE_DIRT_CLOSE=0`. Report-only:
-`L9_REPO_HYGIENE_MODE=--report`.
+when you invoke `--apply` yourself.
+Dirt-close kill switch: `L9_HYGIENE_DIRT_CLOSE=0`.
 
 ## Why deletion is safe here
 

@@ -149,6 +149,8 @@ def _quote(text: Any) -> str:
 
 
 def _pr_key(repo: str | None, number: Any) -> str:
+    if isinstance(number, str) and "#" in number:
+        return number  # C6: already owner/name#n
     return f"{repo}#{int(number)}" if repo else f"#{int(number)}"
 
 

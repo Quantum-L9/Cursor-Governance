@@ -450,8 +450,8 @@ files:
   sha256: 83203a741cab8e49e4a49f7adb313c221f63a9f546448a86ace25960ceabc174
   bytes: 5857
 - path: program-execution-controller-template/scripts/tests/test_declared_verify_checks.py
-  sha256: 547e06a7f422b5fd9e5aec4b4b33e4dee7f18a6dd0d988b3d82c9bb6c3ee6347
-  bytes: 16899
+  sha256: 6f8f69a4dde1ed5952a60aa4345b7ab51871fc4fe27e68f4ebede9c3232011f7
+  bytes: 17065
 - path: program-execution-controller-template/scripts/tests/test_deferral_repairs.py
   sha256: 8fd96068f7442f96de8af2abc401ff1cbf3800cfe227b2bccef55869d2dbeadf
   bytes: 6907
@@ -480,8 +480,8 @@ files:
   sha256: 5ee690f2aec3cd94c76e587d11b788a0bf7fc1abbde594a37b65875ab4341e53
   bytes: 12820
 - path: program-execution-controller-template/scripts/tests/test_generator_reproducibility.py
-  sha256: 5a660b93563c99e03628556e0f445878d0fe40d93cb7a91f539cf13839e5ed0e
-  bytes: 19085
+  sha256: a24ed0f9722d4e0a36dfba2cb49cfef194adc468fc0519d31e09c704b405b7ec
+  bytes: 19246
 - path: program-execution-controller-template/scripts/tests/test_import_graph.py
   sha256: ca6bcfa79727f80b322e47f5fdaa228eaabf96e758e3ba13897aefcbdd734e01
   bytes: 6768
@@ -694,4 +694,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 229
-  total_bytes: 1426268
+  total_bytes: 1426595

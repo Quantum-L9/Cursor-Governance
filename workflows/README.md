@@ -277,15 +277,6 @@ No background tasks. Operations are request-driven.
 
 ## Configuration
 
-### Feature Flags
-
-```yaml
-# Workflows feature flags
-L9_ENABLE_WORKFLOWS_TRACING: true # Enable detailed tracing
-L9_ENABLE_WORKFLOWS_METRICS: true # Enable Prometheus metrics
-L9_ENABLE_WORKFLOWS_AUDIT: true # Enable audit logging
-```
-
 ### Tuning Parameters
 
 ```yaml

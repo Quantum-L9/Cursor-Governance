@@ -1,0 +1,18 @@
+{
+  "run_id": "gar-command-center-eviction-01",
+  "governing_cause": "Command Center ownership sits in Cursor-Governance (ADR-0062 decision 1), so one image, one entrypoint, one deployment contract and one release carry both the governance MCP and an operational application. The code follows that ownership: it imports org_dotgithub, session_debt, cto_claims, cto_state_backend and pr_board, and reads this checkout from disk.",
+  "intervention": "Architecture settled by the founder: move ownership to Quantum-L9/l9-command-center, an independently released non-node container service born through l9-repo-template and deployed by l9-deploy to C2. Replace each checkout import with a GET-only read at an exact commit or an explicit unavailable observation. Cursor-Governance keeps only a thin remote client behind the two existing tool names. No redesign, new framework, second birth path or second deploy path.",
+  "evidence_paths": [
+    "docs/decisions/ADR-0062-founder-command-center-read-model.md",
+    "ops/command_center/fleet.py",
+    "ops/command_center/collect.py",
+    "ops/command_center/receipts_source.py",
+    "ops/command_center/server.py",
+    "ops/container/entrypoint.sh",
+    "Dockerfile",
+    ".l9/deployment.yaml",
+    "environment/agents/adapters/manus/mcp_server.py",
+    "environment/agents/adapters/manus/tools/command_center.py",
+    "ops/config/root-file-protection.json"
+  ]
+}

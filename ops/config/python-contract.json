@@ -96,10 +96,6 @@
       "reason": "Not a pytest test: a DAG module (a 'test pipeline' workflow) that only matches the test_*.py naming convention. Its import chain hits the documented-but-unimplemented tools.validation.validate_external_code gap (2026-07-19 decision: leave broken, do not stub). Ignored via pyproject addopts so root collection does not fail on a dormant path."
     },
     {
-      "path": "skills/_archived/l9-cli-optimization/scripts/self_test.py",
-      "reason": "Not a pytest test: archived l9-cli-optimization self-check script. Ignored via conftest collect_ignore. The pyproject addopts entry for the old live path is left in place."
-    },
-    {
       "path": "skills/l9-plan/scripts/self_test.py",
       "reason": "Not a pytest test: skill pack self-check script. Ignored via pyproject addopts to avoid basename collisions across skills/*/scripts/self_test.py."
     },
@@ -136,6 +132,7 @@
     {
       "id": "repo-root",
       "kind": "pytest",
+      "shard": "1/4",
       "working_directory": ".",
       "owned_paths": ["."],
       "env": {
@@ -167,7 +164,121 @@
           ]
         }
       },
-      "rationale": "Root discovery over the repository with root autonomy/ on PYTHONPATH. PE paths are withheld through root conftest.py collect_ignore because their own suites (claude-code-autonomy, program-execution-controller) own them; the root suite does not execute them. environment/agents/generated-data/tests remains separately owned. Non-test false positives are ignored via pyproject addopts. CI profile keeps root-only coverage XML + terminal coverage, xdist, the 300s per-test timeout, and the existing zero-percent advisory threshold. xdist runs '--dist loadgroup', not the default 'load' scheduler: only loadgroup honors pytest.mark.xdist_group, and the root suite carries files that MUST share one worker (the live_repo_tree group, which points real governance writers at this checkout and then asserts the checkout is unchanged). Under 'load' those marks are silently inert and the group's tests scatter across workers, which is the transient race they exist to prevent. Local make pr must not pass this suite's '.' collection root; it uses --changed-file and select_pr_pytest_paths.py instead. PYTHONDONTWRITEBYTECODE=1 is required because this suite runs first and its tests import and execute skills/*/scripts (in process and in subprocesses that inherit the environment); without it they leave __pycache__ inside skill packs whose own self-tests (skills/l9-pr-audit/scripts/self_test.py) reject bytecode residue, so the later skill-contracts suite fails (Core nightly run 48038205167, NIGHTLY-FIX)."
+      "rationale": "Root discovery over the repository with root autonomy/ on PYTHONPATH. PE paths are withheld through root conftest.py collect_ignore because their own suites (claude-code-autonomy, program-execution-controller) own them; the root suite does not execute them. environment/agents/generated-data/tests remains separately owned. Non-test false positives are ignored via pyproject addopts. CI profile keeps root-only coverage XML + terminal coverage, xdist, the 300s per-test timeout, and the existing zero-percent advisory threshold. xdist runs '--dist loadgroup', not the default 'load' scheduler: only loadgroup honors pytest.mark.xdist_group, and the root suite carries files that MUST share one worker (the live_repo_tree group, which points real governance writers at this checkout and then asserts the checkout is unchanged). Under 'load' those marks are silently inert and the group's tests scatter across workers, which is the transient race they exist to prevent. Local make pr must not pass this suite's '.' collection root; it uses --changed-file and select_pr_pytest_paths.py instead. PYTHONDONTWRITEBYTECODE=1 is required because this suite runs first and its tests import and execute skills/*/scripts (in process and in subprocesses that inherit the environment); without it they leave __pycache__ inside skill packs whose own self-tests (skills/l9-pr-audit/scripts/self_test.py) reject bytecode residue, so the later skill-contracts suite fails (Core nightly run 48038205167, NIGHTLY-FIX). Shard 1 of 4 of the repo-root suite (CC-15 Part C). The repo-root suite outgrew the runner's per-suite backstop (SUITE_TIMEOUT_SECONDS): Core's release builds of 4.0.0 timed it out. Each shard collects exactly the test files whose shard (sha256 of the rootdir-relative path, mod 4, plus 1; ops/pytest_shard.py) is 1: for a full run the runner loads that module as a pytest plugin (-p ops.pytest_shard --l9-shard=1/4), and nothing else loads it, so every test file runs in exactly one shard and a nested pytest a test spawns is unaffected.validate_python_contract.py check_shards proves the shards are one suite: indexes 1..4 each once, every field shared, shard 1 first and the only one starting coverage; the others add --cov-append so the ci profile's coverage.xml still covers the whole root suite. A scoped (--changed-file) run is unchanged: shard 1 runs the scoped paths unsharded and the other shards skip."
+    },
+    {
+      "id": "repo-root-2",
+      "kind": "pytest",
+      "shard": "2/4",
+      "working_directory": ".",
+      "owned_paths": ["."],
+      "env": {
+        "TESTING": "true",
+        "PYTHONPATH": "${REPO_ROOT}",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "append_user_pytest_args": true,
+      "allow_exit_5": true,
+      "profiles": {
+        "local": {
+          "argv": [".", "--ignore=environment/agents/generated-data/tests"]
+        },
+        "ci": {
+          "argv": [
+            ".",
+            "--ignore=environment/agents/generated-data/tests",
+            "-n",
+            "auto",
+            "--dist",
+            "loadgroup",
+            "--cov=.",
+            "--cov-report=xml",
+            "--cov-report=term-missing",
+            "--cov-fail-under=0",
+            "--timeout=300",
+            "--tb=short",
+            "-v",
+            "--cov-append"
+          ]
+        }
+      },
+      "rationale": "Shard 2 of 4 of the repo-root suite (CC-15 Part C). The repo-root suite outgrew the runner's per-suite backstop (SUITE_TIMEOUT_SECONDS): Core's release builds of 4.0.0 timed it out. Each shard collects exactly the test files whose shard (sha256 of the rootdir-relative path, mod 4, plus 1; ops/pytest_shard.py) is 2: for a full run the runner loads that module as a pytest plugin (-p ops.pytest_shard --l9-shard=2/4), and nothing else loads it, so every test file runs in exactly one shard and a nested pytest a test spawns is unaffected.validate_python_contract.py check_shards proves the shards are one suite: indexes 1..4 each once, every field shared, shard 1 first and the only one starting coverage; the others add --cov-append so the ci profile's coverage.xml still covers the whole root suite. A scoped (--changed-file) run is unchanged: shard 1 runs the scoped paths unsharded and the other shards skip. Every other property is the repo-root suite's (see shard 1)."
+    },
+    {
+      "id": "repo-root-3",
+      "kind": "pytest",
+      "shard": "3/4",
+      "working_directory": ".",
+      "owned_paths": ["."],
+      "env": {
+        "TESTING": "true",
+        "PYTHONPATH": "${REPO_ROOT}",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "append_user_pytest_args": true,
+      "allow_exit_5": true,
+      "profiles": {
+        "local": {
+          "argv": [".", "--ignore=environment/agents/generated-data/tests"]
+        },
+        "ci": {
+          "argv": [
+            ".",
+            "--ignore=environment/agents/generated-data/tests",
+            "-n",
+            "auto",
+            "--dist",
+            "loadgroup",
+            "--cov=.",
+            "--cov-report=xml",
+            "--cov-report=term-missing",
+            "--cov-fail-under=0",
+            "--timeout=300",
+            "--tb=short",
+            "-v",
+            "--cov-append"
+          ]
+        }
+      },
+      "rationale": "Shard 3 of 4 of the repo-root suite (CC-15 Part C). The repo-root suite outgrew the runner's per-suite backstop (SUITE_TIMEOUT_SECONDS): Core's release builds of 4.0.0 timed it out. Each shard collects exactly the test files whose shard (sha256 of the rootdir-relative path, mod 4, plus 1; ops/pytest_shard.py) is 3: for a full run the runner loads that module as a pytest plugin (-p ops.pytest_shard --l9-shard=3/4), and nothing else loads it, so every test file runs in exactly one shard and a nested pytest a test spawns is unaffected.validate_python_contract.py check_shards proves the shards are one suite: indexes 1..4 each once, every field shared, shard 1 first and the only one starting coverage; the others add --cov-append so the ci profile's coverage.xml still covers the whole root suite. A scoped (--changed-file) run is unchanged: shard 1 runs the scoped paths unsharded and the other shards skip. Every other property is the repo-root suite's (see shard 1)."
+    },
+    {
+      "id": "repo-root-4",
+      "kind": "pytest",
+      "shard": "4/4",
+      "working_directory": ".",
+      "owned_paths": ["."],
+      "env": {
+        "TESTING": "true",
+        "PYTHONPATH": "${REPO_ROOT}",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "append_user_pytest_args": true,
+      "allow_exit_5": true,
+      "profiles": {
+        "local": {
+          "argv": [".", "--ignore=environment/agents/generated-data/tests"]
+        },
+        "ci": {
+          "argv": [
+            ".",
+            "--ignore=environment/agents/generated-data/tests",
+            "-n",
+            "auto",
+            "--dist",
+            "loadgroup",
+            "--cov=.",
+            "--cov-report=xml",
+            "--cov-report=term-missing",
+            "--cov-fail-under=0",
+            "--timeout=300",
+            "--tb=short",
+            "-v",
+            "--cov-append"
+          ]
+        }
+      },
+      "rationale": "Shard 4 of 4 of the repo-root suite (CC-15 Part C). The repo-root suite outgrew the runner's per-suite backstop (SUITE_TIMEOUT_SECONDS): Core's release builds of 4.0.0 timed it out. Each shard collects exactly the test files whose shard (sha256 of the rootdir-relative path, mod 4, plus 1; ops/pytest_shard.py) is 4: for a full run the runner loads that module as a pytest plugin (-p ops.pytest_shard --l9-shard=4/4), and nothing else loads it, so every test file runs in exactly one shard and a nested pytest a test spawns is unaffected.validate_python_contract.py check_shards proves the shards are one suite: indexes 1..4 each once, every field shared, shard 1 first and the only one starting coverage; the others add --cov-append so the ci profile's coverage.xml still covers the whole root suite. A scoped (--changed-file) run is unchanged: shard 1 runs the scoped paths unsharded and the other shards skip. Every other property is the repo-root suite's (see shard 1)."
     },
     {
       "id": "claude-code-autonomy",

@@ -296,8 +296,16 @@ def compute(
     cap: int,
     open_pr_paths: Mapping[str, Sequence[str]] | None = None,
     halted: str | None = None,
+    dependency_states: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The READY set, each waiting lane's reason, and the idle-capacity verdict.
+
+    ``dependency_states`` (C4, ADR-0063): the campaign lane graph's verdict per lane
+    (``lane_graph.dependency_states``). When given it is the only dependency authority: a
+    dependency is met only when the lane graph says it is satisfied (qualified), whatever the
+    queue's own state says. Path disjointness, the cap and the halt stay this module's.
+    Without it (a container-exit refill outside a campaign tick) the queue's ``done`` decides,
+    and ``dependency_authority`` says so.
 
     ``running`` is the host's running pec-campaign containers (raised to at least
     the queue's own running lanes). ``open_pr_paths`` maps "repo#n" to that open
@@ -323,15 +331,28 @@ def compute(
             waiting[lane_id] = f"not ready: spec not written ({lane.get('spec') or 'none named'})"
             continue
         deps = [str(d) for d in lane.get("depends_on") or []]
-        unknown = [d for d in deps if d not in by_id]
-        if unknown:
-            waiting[lane_id] = f"not ready: unknown dependency {', '.join(unknown)}"
-            continue
-        unmet = [d for d in deps if by_id[d].get("state") != "done"]
-        if unmet:
-            states = ", ".join(f"{d} ({by_id[d].get('state')})" for d in unmet)
-            waiting[lane_id] = f"serial: dependency {states}"
-            continue
+        if dependency_states is not None:
+            unknown = [d for d in deps if d not in dependency_states]
+            if unknown:
+                waiting[lane_id] = (
+                    f"not ready: dependency {', '.join(unknown)} unknown to the lane graph"
+                )
+                continue
+            unmet = [d for d in deps if not dependency_states[d].get("satisfied")]
+            if unmet:
+                states = ", ".join(f"{d} ({dependency_states[d].get('state')})" for d in unmet)
+                waiting[lane_id] = f"serial: dependency {states} (lane graph)"
+                continue
+        else:
+            unknown = [d for d in deps if d not in by_id]
+            if unknown:
+                waiting[lane_id] = f"not ready: unknown dependency {', '.join(unknown)}"
+                continue
+            unmet = [d for d in deps if by_id[d].get("state") != "done"]
+            if unmet:
+                states = ", ".join(f"{d} ({by_id[d].get('state')})" for d in unmet)
+                waiting[lane_id] = f"serial: dependency {states}"
+                continue
         clash = None
         for other_id, other_paths in claimed:
             hit = first_overlap(lane.get("paths") or [], other_paths)
@@ -368,6 +389,7 @@ def compute(
         "halted": halted,
         "idle_capacity": halted is None and running < cap and bool(ready),
         "launch": [] if halted is not None else ready[:free],
+        "dependency_authority": "lane_graph" if dependency_states is not None else "queue",
     }
 
 
@@ -396,6 +418,7 @@ def observe(
     counter: Callable[[], int] | None = None,
     cap: int | None = None,
     open_prs: Callable[[str], Mapping[str, Sequence[str]] | None] | None = None,
+    dependency_states: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Read-only check-in view: the READY set and IDLE_CAPACITY, nothing launched."""
     queue = load_queue(queue_path.expanduser().absolute())
@@ -405,7 +428,14 @@ def observe(
     # No repo is not "no open PRs": it proves nothing (pe-pec-fill-overlap-open-pr).
     pr_paths = (open_prs or gh_open_pr_paths)(repo) if repo else None
     halted = halt_reason(queue, queue_path.expanduser().absolute())
-    result = compute(queue, running=counter(), cap=cap, open_pr_paths=pr_paths, halted=halted)
+    result = compute(
+        queue,
+        running=counter(),
+        cap=cap,
+        open_pr_paths=pr_paths,
+        halted=halted,
+        dependency_states=dependency_states,
+    )
     result["idle_lines"] = idle_capacity_lines(result, queue_path)
     # Read-only: a lost runner is named here; pec-fill releases it.
     result["lost_lines"] = [
@@ -558,6 +588,7 @@ def fill(
     status: str | None = None,
     dry_run: bool = False,
     alive: Callable[[int], bool] | None = None,
+    dependency_states: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Record an exit (when named), compute READY, and launch up to the cap.
 
@@ -600,7 +631,14 @@ def fill(
         halted = halt_reason(queue, queue_path)
         if halted is not None:
             refill = False
-        result = compute(queue, running=counter(), cap=cap, open_pr_paths=pr_paths, halted=halted)
+        result = compute(
+            queue,
+            running=counter(),
+            cap=cap,
+            open_pr_paths=pr_paths,
+            halted=halted,
+            dependency_states=dependency_states,
+        )
         for lane in queue["lanes"]:
             if lane["lane"] in result["waiting"]:
                 lane["wait_reason"] = result["waiting"][lane["lane"]]

@@ -23,7 +23,7 @@ import os
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -33,12 +33,16 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import defense_pack  # noqa: E402
 import findings as fnd  # noqa: E402
 import fixtures as fixture_contract  # noqa: E402
+import lsp_plugin  # noqa: E402
 import manifest  # noqa: E402
 
 YAMLLINT_CONFIG = HERE / "lanes" / "yamllint.yaml"
 FILE_MODE_TIMEOUT = 8
+#: A lane may declare its own budget (`timeout:` in tools.yaml) when its tool
+#: cannot answer inside FILE_MODE_TIMEOUT; it must stay below the hook's own.
 #: Findings printed per edit; the hook's context stays short.
 PRINT_CAP = 20
 
@@ -78,8 +82,10 @@ class Context:
     notices: list[str] = field(default_factory=list)
 
 
-def _run(argv: Sequence[str], cwd: Path, ctx: Context) -> subprocess.CompletedProcess[str]:
-    child_env = dict(os.environ)
+def _run(
+    argv: Sequence[str], cwd: Path, ctx: Context, extra_env: Mapping[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    child_env = {**os.environ, **(extra_env or {})}
     child_env.pop("SEMGREP_APP_TOKEN", None)
     return subprocess.run(
         list(argv),
@@ -90,6 +96,16 @@ def _run(argv: Sequence[str], cwd: Path, ctx: Context) -> subprocess.CompletedPr
         timeout=ctx.timeout,
         check=False,
     )
+
+
+def lane_timeout(lane: manifest.Lane, default: int) -> int:
+    """The lane's declared budget in seconds, else ``default``."""
+    value = lane.extra.get("timeout")
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"lane {lane.name}: timeout must be a positive integer")
+    return value
 
 
 class WeightedSemaphore:
@@ -169,6 +185,31 @@ def _lane_biome(
     return fnd.parse_sarif(data, "biome", ctx.scan_dir, files)
 
 
+def _lane_l9_debt_lsp(
+    ctx: Context, lane: manifest.Lane, binary: Path, files: list[str]
+) -> list[fnd.Finding]:
+    # The headless client of the real L9 CI Debt language server: same engine,
+    # pack and diagnostics as the editor. Its own per-file wait stays inside
+    # this lane's subprocess budget so a slow analysis reports `timeout`
+    # (incomplete) rather than being killed silently.
+    # The defense pack comes from the state root defense_pack.py provisions; a
+    # stale check is refreshed detached, so it serves the next edit, not this one.
+    if defense_pack.stale(defense_pack.read_record(ctx.loaded)):
+        defense_pack.start(ctx.loaded)
+    wait = max(1, ctx.timeout - 2)
+    proc = _run(
+        [str(binary), "--root", str(ctx.scan_dir), "--timeout", str(wait), *files],
+        ctx.scan_dir,
+        ctx,
+        defense_pack.lsp_env(ctx.loaded),
+    )
+    # The server spooled what it just showed; a detached worker sends it.
+    defense_pack.start_delivery(ctx.loaded)
+    found, notices = fnd.parse_l9_debt_lsp(proc.stdout, ctx.scan_dir, files)
+    ctx.notices.extend(f"{lane.name}: {notice}" for notice in notices)
+    return found
+
+
 LANES: dict[str, LaneFn] = {
     "ruff": _lane_ruff,
     "shellcheck": _lane_shellcheck,
@@ -176,6 +217,7 @@ LANES: dict[str, LaneFn] = {
     "zizmor": _lane_zizmor,
     "yamllint": _lane_yamllint,
     "biome": _lane_biome,
+    "l9-debt-lsp": _lane_l9_debt_lsp,
 }
 
 
@@ -260,7 +302,33 @@ def run_lane(ctx: Context, lane: manifest.Lane, sem: WeightedSemaphore) -> dict[
             notice=f"{lane.name}: not applicable — no {listed} at the repository root",
         )
         return record
-    ctx = replace(ctx, notices=[])  # per lane: lanes run concurrently
+    # A lane that only applies on some hosts (the LSP lane: only where the
+    # native language-server plugin cannot run) declares the environment that
+    # marks those hosts; elsewhere it is not applicable and stays silent.
+    wanted = lane.extra.get("requires_env") or {}
+    unmet = [
+        name
+        for name, value in wanted.items()
+        if (os.environ.get(str(name)) or "").strip().lower() != str(value).lower()
+    ]
+    if unmet:
+        record.update(
+            status="skip",
+            notice=f"{lane.name}: not applicable on this host ({', '.join(unmet)})",
+        )
+        return record
+    # A lane that duplicates a native language server is silent wherever that
+    # server is delivered natively (lsp_plugin.py records it), so the same
+    # document is never evaluated twice.
+    native = lane.extra.get("skip_when_native")
+    if native and lsp_plugin.native_active(str(native)):
+        record.update(
+            status="skip",
+            notice=f"{lane.name}: delivered natively by the {native} plugin",
+        )
+        return record
+    # per lane: lanes run concurrently, each inside its own budget
+    ctx = replace(ctx, notices=[], timeout=lane_timeout(lane, ctx.timeout))
     weight = sem.acquire(lane.weight)
     try:
         found = LANES[lane.name](ctx, lane, binary, files)

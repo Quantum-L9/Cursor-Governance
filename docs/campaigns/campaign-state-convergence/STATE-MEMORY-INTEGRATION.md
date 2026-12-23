@@ -219,6 +219,53 @@ lane under the ids `STATE-MEMORY-INTEGRATION`, `L-3`, `CC-LAUNCH-SMI` and
 `state-memory-integration`. The live M1 witness therefore waits for this lane to
 exist as a State lane aggregate (convergence agent / CTO).
 
+### P7 — continuation cutover, isolated (CG #2272; CTO ANSWER CC-22)
+
+- **Q6(a), CC-44:** session close in qualified State scope is State's.
+  `close_session` honours that only when `L9_CTO_STATE_BACKEND`,
+  `L9_SESSION_STATE` and `L9_MEMORY_STATE_SESSION_CLOSE=1` are all set. The last,
+  the cutover switch, is off by default. In that case it admits no continuation
+  capsule and calls no `memory.close`.
+- **Where the close is recorded:** the session record's `ended_at`. The record as
+  first merged (CG #2275) had no such field; CG #2282 adds it. `close_session`
+  reads the record itself (`ops/memory/state_session.py`), so both hooks that call
+  it are covered without a hook change:
+
+  | State shows | Result |
+  |---|---|
+  | the session ended | `state_owned`, naming the exact revision; no CLOSE_GAP |
+  | a record that has not ended | `close_incomplete` / `state_session_not_ended` |
+  | no record | `close_incomplete` / `state_session_unrecorded` |
+  | nothing: State cannot be read | `close_incomplete` / `state_unavailable` |
+
+  The State write and `close_session` run in parallel SessionEnd hooks, so the
+  read is repeated for up to 8 seconds before it reports incomplete. No case
+  falls back to a capsule or claims a close State does not show. With any switch
+  off the legacy close is unchanged.
+- **Still open before the cutover switch may be turned on:** the record has
+  `next_action`, `unfinished_work` and `decisions`, but no hook fills them; they
+  are only carried forward. The capsule does carry that content today, so
+  turning the switch on now would lose it. State parity (mandate §2 M6) is not
+  met until something writes those fields.
+- **A close after a publication** (`memory_writeback.py`, on Stop) runs while the
+  session is still open, so in State scope it reports `state_session_not_ended`
+  until SessionEnd settles it.
+- **Q5(a):** `pr_publish_memory_write.py` and `make pr` are untouched (FO-2).
+  With `L9_CTO_STATE_BACKEND` on, the Claude SessionStart resume labels `episodic`
+  and `meta` sections historical. Pickups and continuations stay as evidence and
+  are never presented as current work.
+- **Residual C2:** unbound and outage still collapse into WARN in the publication
+  adapter. It is a known residual, left in place by CC-22.
+- **Overlap disposition:**
+
+  | Record | Disposition |
+  |---|---|
+  | O1 | already suppressed |
+  | O2 (pickup) | kept, labelled historical |
+  | O3 (capsule) | suppressed in State scope once the cutover switch is on |
+  | O4 (end-session records) | NOT_RUN: still produced by `session_debt.py`, a CTO-mode file outside this lane |
+  | O7 (resume prompt) | NOT_RUN: `MODE.yaml` text, owned by the CTO |
+
 ### Live maintenance evidence (read 2026-12-21, GitHub Actions REST)
 
 - The receipt of nightly run `50748096987` reads `maintenance_status: planned`,
@@ -259,10 +306,10 @@ exist as a State lane aggregate (convergence agent / CTO).
 | Direct agent write | NOT_RUN | live readback through the connector |
 | Replay vs new evidence | NOT_RUN | P2 (D4) and P4 |
 | Evidence link | IMPLEMENTATION PASS (locator round trip, refusal of overlong/unfaithful refs, seven resolution outcomes; P4); live NOT_RUN | live resolution once a State client runs on a qualified surface |
-| Hooks and publication | NOT_RUN | P7 |
-| Parent/subagent and no-PR session | NOT_RUN | P7 |
-| State-disabled and noncampaign scope | NOT_RUN | P5–P7 regression tests |
-| State outage after cutover | NOT_RUN | P7 |
+| Hooks and publication | IMPLEMENTATION PASS for close (no capsule, no memory.close, `state_owned`) and resume labelling (#2272); `make pr` unchanged by design; live NOT_RUN | WP4 wiring, then live cutover after qualification |
+| Parent/subagent and no-PR session | NOT_RUN | after WP4 wiring |
+| State-disabled and noncampaign scope | IMPLEMENTATION PASS: legacy close unchanged with either switch off (3 cases), resume unchanged with State off (#2272) | — |
+| State outage after cutover | IMPLEMENTATION PASS: no State session record → `close_incomplete`, no Memory fallback (#2272); `state_task` STATE_UNAVAILABLE (P6) | live NOT_RUN |
 | Memory outage/unbound/partial/no-hit | IMPLEMENTATION PASS at SessionStart (partial vs down, dropped vs unknown coverage; P5); `make pr` adapter collapse (C2) open | P7 for C2; live NOT_RUN |
 | Temporal and contradictory records | NOT_RUN | P2 (D2) |
 | Cross-repository dedupe/refine/supersede | IMPLEMENTATION PASS (fixtures, memory + sqlite stores, #396); live NOT_RUN | Memory release and a planned run on `quantum-l9` (owner) |

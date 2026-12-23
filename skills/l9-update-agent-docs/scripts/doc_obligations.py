@@ -239,7 +239,8 @@ def build_obligations(
     """Compile obligations. ``owned_admissions`` maps a skill-owned surface
     (llm_txt, filetree) to the owned-write admission observed this run:
     ``preserve`` (unowned target left in place) becomes a terminal PRESERVED
-    obligation; ``unchanged`` (render byte-identical to the target) carries
+    obligation, as does ``compiled`` (the Semantic Compiler owns the target);
+    ``unchanged`` (render byte-identical to the target) carries
     freshness evidence so validation can close it. Every other admission keeps
     strict refresh validation."""
     owned_admissions = dict(owned_admissions or {})
@@ -385,13 +386,18 @@ def build_obligations(
                     "harvest_request_id": None,
                     "concept_ids": [],
                 }
-            elif admission == "preserve":
+            elif admission in {"preserve", "compiled"}:
                 action_type = "PRESERVE"
                 evidence.append(_admission_evidence(admission, "preservation"))
                 lifecycle = {
                     "status": "PRESERVED",
-                    "reason": "existing target is unowned (no generator marker); "
-                    "the skill preserved it instead of overwriting",
+                    "reason": (
+                        "l9-semantic-compiler owns this document; change its declared source "
+                        "and regenerate it"
+                        if admission == "compiled"
+                        else "existing target is unowned (no generator marker); "
+                        "the skill preserved it instead of overwriting"
+                    ),
                     "terminal": True,
                 }
                 qualification = {

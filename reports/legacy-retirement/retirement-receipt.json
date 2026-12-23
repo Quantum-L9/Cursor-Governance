@@ -1,0 +1,230 @@
+{
+  "schema": "l9.cursor-governance.legacy-retirement/v1",
+  "status": "RETIRED",
+  "campaign": "CG-LEGACY-RETIREMENT-01",
+  "retired_at": "2026-12-22",
+  "source_repository": "Quantum-L9/Cursor-Governance",
+  "recovery": {
+    "method": "git-history",
+    "source_revision": "4173df82bc96b916077502ea4318faf031095015",
+    "note": "Every removed file is present at this revision of main. Nothing was migrated elsewhere."
+  },
+  "precedent": "reports/wip-eviction/eviction-receipt.json",
+  "components": [
+    {
+      "id": "direct-graphiti-provider",
+      "superseding_authority": [
+        "docs/decisions/ADR-0030-memory-control-plane-single-front-door.md",
+        "docs/decisions/ADR-0033-two-lanes-one-memoryservice.md",
+        "CANONICAL_LAW.md \u00a78.2, \u00a78.3, \u00a78.6, \u00a78.26"
+      ],
+      "replacement": "Canonical Memory control plane: ops/memory (python -m ops.memory.cli, MemoryControlPlaneClient) and the l9-graphite-memory package; health is make memory-readiness.",
+      "removed_files": [
+        "intelligence/context-memory/show_context_graphiti.py",
+        "ops/graphiti/DEPLOY.md",
+        "ops/graphiti/GATES-002-ACTIVATION.md",
+        "ops/graphiti/MEMORY_BANK_POLICY.md",
+        "ops/graphiti/REUSE_MATRIX.md",
+        "ops/graphiti/config-docker-neo4j.yaml",
+        "ops/graphiti/docker-compose.yml",
+        "ops/graphiti/docs/CURSOR-GRAPHITI-INSTANTIATION-BRIEF.md",
+        "ops/graphiti/docs/MACHINE-ENV-POLICY.md",
+        "ops/graphiti/memory-bank-template/RETIRED.md",
+        "ops/graphiti/memory-bank-template/activeContext.md",
+        "ops/graphiti/memory-bank-template/progress.md",
+        "ops/graphiti/memory-bank-template/tasks.md",
+        "ops/graphiti/memory-bank-template/tech-debt.md",
+        "ops/hooks/ensure_graphiti_tunnel.sh"
+      ],
+      "removed_file_count": 15,
+      "removed_lines": 846,
+      "removed_in_place": [
+        "ops/scripts/setup_workspace_symlinks.sh: install_graphiti_tunnel_agent and its call (it also exported every line of ~/.cursor/graphiti.env)",
+        "ops/hooks/graphiti_common.sh: graphiti_scaffold_memory_bank no-op",
+        "ops/make/memory.mk: graphiti-health alias",
+        "ops/scripts/session_start_runtime_report.py: classify_tunnel, --tunnel, collect(tunnel=)",
+        "ops/scripts/check_governance_wiring.sh: pre-C15 tombstone branch",
+        "ops/config/memory-egress-allowlist.json: compose-file row"
+      ],
+      "removed_tests": [
+        "ops/scripts/tests/test_session_start_runtime_report.py::TunnelClassificationTests"
+      ],
+      "removed_dependencies": [],
+      "retired_make_targets": [
+        "graphiti-health"
+      ],
+      "consumers": [
+        {
+          "consumer": "README.md, INVARIANTS.md, rules/03, rules/87 (memory-bank policy pointer)",
+          "disposition": "repointed to docs/MEMORY_PIPELINE_MAP.md"
+        },
+        {
+          "consumer": "rules/87, rules/98 (GATES-002 runbook pointer)",
+          "disposition": "repointed to skills/l9-graphiti-memory/SKILL.md"
+        },
+        {
+          "consumer": "docs/L9_DISPATCHER.md, intelligence/workspace/SETUP_QUICK_START.md (graphiti-health)",
+          "disposition": "repointed to memory-readiness"
+        },
+        {
+          "consumer": "installed Macs carrying LaunchAgent com.cursor.graphiti-tunnel",
+          "disposition": "label added to ops/scripts/lib/retire_leftover_launchagents.sh"
+        },
+        {
+          "consumer": "AGENTS.md, CANONICAL_LAW.md, ADR-0030 (append-only)",
+          "disposition": "superseded by dated amendment LEGACY_PROVIDER_AND_BROKER_RETIRED_V1 / \u00a78.26"
+        },
+        {
+          "consumer": "intelligence/context-memory/README.md, INSTALLATION.md",
+          "disposition": "client command replaced by the canonical CLI"
+        }
+      ],
+      "preserved": [
+        "ops/memory/**",
+        "ops/graphiti/hydration/**",
+        "ops/graphiti/group_registry.yaml",
+        "ops/graphiti/graphiti_gate_lib.py",
+        "ops/graphiti/test_gate_e2e.sh",
+        "ops/graphiti/test_gate_e2e_full.sh",
+        "ops/hooks/graphiti-*.sh lifecycle hooks",
+        "GRAPHITI_WRITE_GATES and GRAPHITI_MEMORY_ENABLED switch aliases",
+        "negative guards and egress validators",
+        "tests/fixtures/memory/legacy_provider_export.json"
+      ],
+      "left_in_place": [
+        {
+          "path": "ops/secrets/infisical-cursor-governance.yaml (GRAPHITI_MCP_TOKEN row)",
+          "reason": "operator-owned per ADR-0030"
+        },
+        {
+          "path": ".gitleaksignore (entry for ops/graphiti/config-docker-neo4j.yaml)",
+          "reason": "additive_only root file; removing the stale entry needs ALLOW-ROOT-DELETION from the operator"
+        },
+        {
+          "path": "ops/hooks/graphiti-gate-shell.sh, ops/hooks/graphiti-gate-subagent.sh, ops/scripts/transform_learning_to_episodes.py",
+          "reason": "not exclusively provider code"
+        },
+        {
+          "path": "GRAPHITI_GROUP_ID handling in bootstrap_agent_environment.sh and verify_account_env.py",
+          "reason": "guards against a pinned legacy variable"
+        },
+        {
+          "path": "filetree.md",
+          "reason": "generated index, already stale on main; a regeneration is a 1,300-line unrelated diff"
+        }
+      ],
+      "host_effect": "none: files removed from this repository only; whether a provider stack still runs on C1 is UNKNOWN and untouched"
+    },
+    {
+      "id": "capability-broker",
+      "superseding_authority": [
+        "ops/secrets/RETIRED.md (retired 2026-08-29, never shipped)",
+        "docs/DEGRADED_MODE_CONTRACT.md",
+        "docs/decisions/ADR-0053-infisical-is-the-secret-store.md",
+        "CANONICAL_LAW.md \u00a714, \u00a78.26"
+      ],
+      "replacement": "In-process credential binding: ops/secrets/capability_bind.py and capability_exec.py (skill l9-secrets). No brokered capability plane exists.",
+      "removed_files": [
+        "ops/secrets/_archived/capability-broker/CAPABILITY_BROKER_COMPLETE.md",
+        "ops/secrets/_archived/capability-broker/MIGRATION_TO_BROKER.md",
+        "ops/secrets/_archived/capability-broker/RETIRED.md",
+        "ops/secrets/_archived/capability-broker/broker_identity.py",
+        "ops/secrets/_archived/capability-broker/capability_broker.py",
+        "ops/secrets/_archived/capability-broker/deploy/broker-kubernetes.yaml",
+        "ops/secrets/_archived/capability-broker/k8s/broker-deployment.yaml",
+        "ops/secrets/_archived/capability-broker/probe_broker.py",
+        "ops/secrets/_archived/capability-broker/tests/test_broker_mcp_facade.py",
+        "ops/secrets/_archived/capability-broker/tests/test_probe_broker_readiness.py",
+        "ops/secrets/broker_identity.py",
+        "ops/secrets/capability_broker.py",
+        "ops/secrets/capability_client.py",
+        "ops/secrets/probe_broker.py",
+        "ops/secrets/test_capability_exit_codes.py"
+      ],
+      "removed_file_count": 15,
+      "removed_lines": 3024,
+      "removed_in_place": [
+        "ops/secrets/bootstrap_agent_env.sh: --check, --require-capabilities and the capability_client call; the --export denial is kept",
+        "ops/make/security.mk: capability-check, capability-broker-preflight, broker-serve, REQUIRE",
+        "ops/make/adapters.mk: claude-diagnose broker echo",
+        "session_start_claude_governance.sh (both copies): capability_broker=retired status line"
+      ],
+      "removed_tests": [
+        "ops/secrets/test_capability_exit_codes.py",
+        "tests/ops/secrets/test_capability_plane.py::test_client_exposes_no_secret_returning_api",
+        "tests/ops/secrets/test_capability_plane.py::test_retired_broker_stub_serves_no_secret_route",
+        "tests/ops/secrets/test_capability_plane.py::test_retired_broker_is_unavailable_and_never_enabled",
+        "tests/ops/secrets/test_capability_plane.py::test_required_capability_check_is_nonzero_when_not_enabled",
+        "ops/secrets/test_session_start_secrets.py::SurfaceClassTests::test_predicate_agrees_with_the_capability_client_precedent",
+        "ops/secrets/_archived/capability-broker/tests/* (never collected)"
+      ],
+      "removed_dependencies": [],
+      "dependency_note": "cryptography stays pinned: ops/ci_parity/defense_pack_trust.py imports it. The broker used only the standard library.",
+      "retired_make_targets": [
+        "capability-check",
+        "capability-broker-preflight",
+        "broker-serve"
+      ],
+      "retired_flags": [
+        {
+          "name": "L9_BROKER_FORCE",
+          "finding": "no code ever read it; it existed only as text in AGENTS.md and RETIRED.md"
+        }
+      ],
+      "consumers": [
+        {
+          "consumer": "ADAPTER_CONTRACT.md; codex, gemini, generic environment.env.example (--check instruction)",
+          "disposition": "repointed to capability_bind.py --check"
+        },
+        {
+          "consumer": "ops/secrets/README.md, capabilities.yaml comments, hydrate_infisical.py message, session_start_secrets.py docstring",
+          "disposition": "rewritten to the active plane"
+        },
+        {
+          "consumer": "docs/DEGRADED_MODE_CONTRACT.md, environment/mcp/README.md",
+          "disposition": "archive pointer replaced by ops/secrets/RETIRED.md"
+        },
+        {
+          "consumer": "tests/ops/lib/test_safe_https.py, ops/config/pr-test-coverage-baseline.json",
+          "disposition": "entries for removed files dropped"
+        },
+        {
+          "consumer": "AGENTS.md (append-only)",
+          "disposition": "superseded by dated amendment"
+        }
+      ],
+      "preserved": [
+        "ops/secrets/capability_bind.py",
+        "ops/secrets/capability_exec.py",
+        "ops/secrets/capability-exec.json",
+        "ops/secrets/capability_registry.py",
+        "ops/secrets/capabilities.yaml",
+        "ops/secrets/surface_trust.py (unchanged, including its broker and trusted-worker operator classes)",
+        "ops/secrets/validate_capability_contract.py",
+        "ops/secrets/validate_capability_hosts.py",
+        "Infisical, vault and secret-sync files",
+        "every guard asserting the broker is not live"
+      ],
+      "left_in_place": [
+        {
+          "path": "pyproject.toml comment naming broker_identity.py",
+          "reason": "additive_only root file; a dated line was added beside it instead of rewriting"
+        },
+        {
+          "path": "docs/NETWORK_POSTURE.md",
+          "reason": "dated audit record that describes the broker design; not rewritten"
+        },
+        {
+          "path": "ops/scripts/emit_claude_readiness.py 'broker-mediated' label",
+          "reason": "readiness vocabulary, not broker code"
+        }
+      ]
+    }
+  ],
+  "live_stub_or_flag_remaining": false,
+  "boundary_regression_tests": [
+    "tests/ops/scripts/test_makefile_capability_graph.py::test_legacy_provider_and_broker_are_retired",
+    "tests/ops/memory/test_egress_boundary.py::test_legacy_provider_modules_are_gone"
+  ],
+  "measurements": "reports/legacy-retirement/measurements.md"
+}
