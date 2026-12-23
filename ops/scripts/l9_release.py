@@ -288,21 +288,48 @@ def materialize_core(pin: dict[str, str]) -> Path:
     return target
 
 
-def run_engine(core: Path, pin: dict[str, str], workspace: Path, slug: str, *stage: str) -> int:
+def run_engine(
+    core: Path,
+    pin: dict[str, str],
+    workspace: Path,
+    slug: str,
+    *stage: str,
+    commit: str = "HEAD",
+    outputs: Path | None = None,
+) -> int:
     argv = [
         sys.executable,
         "-m",
         pin["engine_module"],
         "--workspace",
         str(workspace),
+        "--commit",
+        commit,
         "--repository",
         slug,
         *stage,
     ]
     print(f"l9 release: {pin['repository']}@{pin['revision'][:12]} {' '.join(stage)}", flush=True)
+    engine = engine_env()
+    if outputs is not None:
+        engine["GITHUB_OUTPUT"] = str(outputs)
     # cwd=Core puts the engine package on sys.path without exporting PYTHONPATH
     # into the released repository's own phases.
-    return subprocess.run(argv, cwd=core, env=engine_env(), check=False).returncode  # noqa: S603
+    return subprocess.run(argv, cwd=core, env=engine, check=False).returncode  # noqa: S603
+
+
+def plan_release(core: Path, pin: dict[str, str], workspace: Path, slug: str) -> tuple[int, str]:
+    """Run the engine's plan: its exit code, and the commit the release is made from.
+
+    That is not always the checkout's commit. A publication that stopped after its
+    tag is finished at the tagged commit, whatever the default branch holds by now.
+    """
+    with tempfile.TemporaryDirectory(prefix="l9-release-plan-") as folder:
+        outputs = Path(folder) / "outputs"
+        outputs.touch()
+        code = run_engine(core, pin, workspace, slug, "plan", outputs=outputs)
+        decided = dict(line.split("=", 1) for line in outputs.read_text("utf-8").splitlines())
+    return code, decided.get("commit") or _git(workspace, "rev-parse", "HEAD").stdout.strip()
 
 
 def _gh(*args: str) -> subprocess.CompletedProcess[str]:
@@ -785,10 +812,9 @@ def execute(
         return wait_for_run(pin, run) if wait_run else EXIT_OK
     pin = released_pin(pin)
     core = materialize_core(pin)
-    code = run_engine(core, pin, workspace, slug, "plan")
+    code, commit = plan_release(core, pin, workspace, slug)
     if code != EXIT_OK or not dry_run:
         return code
-    commit = _git(workspace, "rev-parse", "HEAD").stdout.strip()
     stage_root = cache_root() / "build" / slug.replace("/", "__") / commit
     if stage_root.exists():
         shutil.rmtree(stage_root)
@@ -806,6 +832,7 @@ def execute(
         str(scratch),
         "--phases",
         "run",
+        commit=commit,
     )
     if code == EXIT_OK:
         print(f"l9 release: DRY_RUN artifacts in {out} (nothing tagged or published)")
