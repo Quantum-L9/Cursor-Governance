@@ -13,6 +13,7 @@ the release plan and the dispatch outcome, so nothing is fetched or dispatched.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -61,13 +62,18 @@ def _entry(**release: object) -> dict:
     }
 
 
-def _merge(tmp_path: Path, monkeypatch, capsys, probe: dict) -> tuple[int, dict, str]:
+def _merge(
+    tmp_path: Path, monkeypatch, capsys, probe: dict, rest: int = 0
+) -> tuple[int, dict, str]:
     path = tmp_path / "stack-probe.json"
     path.write_text(json.dumps(probe), encoding="utf-8")
     monkeypatch.setenv("L9_STACK_PROBE_FILE", str(path))
     monkeypatch.delenv("L9_STACK_SAFE_MERGE_DRY_RUN", raising=False)
     monkeypatch.setattr(stack_safe_merge, "_account_grant_path", lambda: tmp_path / "none.json")
-    monkeypatch.setattr(stack_safe_merge, "_run", lambda argv: 0)
+    # The REST merge ends with ``rest``; the CLI behind it always succeeds.
+    monkeypatch.setattr(
+        stack_safe_merge, "_run", lambda argv: 0 if argv[:3] == ["gh", "pr", "merge"] else rest
+    )
     monkeypatch.setattr(
         stack_safe_merge,
         "_github_authorization",
@@ -153,8 +159,8 @@ def test_a_merge_that_finds_the_version_waiting_does_not_dispatch(
         "head": MERGE_COMMIT,
         "status": "skipped",
         "reason": (
-            "v1.4.0 was waiting for its release before this merge; "
-            "`l9 release DISPATCH=1` starts it"
+            "v1.4.0 was waiting for its release before this merge, which starts nothing; "
+            "`l9 release DISPATCH=1` starts it when no run for it is under way"
         ),
     }
     [line] = _dispatch_lines(err)
@@ -193,6 +199,71 @@ def test_an_unreadable_plan_before_the_merge_does_not_dispatch(
     assert "cannot plan the commit before this merge" in receipt["release_dispatch"]["reason"]
 
 
+@pytest.mark.parametrize(
+    ("before", "status"),
+    [(True, "skipped"), (False, "dispatched")],
+    ids=["merged before", "merged by this call, its answer lost"],
+)
+def test_a_repeated_merge_call_does_not_dispatch_again(
+    tmp_path, monkeypatch, capsys, before: bool, status: str
+) -> None:
+    """The REST merge fails on a merged pull request, and ``gh pr merge`` then succeeds."""
+    entry = _entry(release_plan=BUMP, release_dispatch={"run": RUN}, merged_before=before)
+    code, receipt, _ = _merge(tmp_path, monkeypatch, capsys, entry, rest=1)
+    assert (code, receipt["status"]) == (0, "MERGED")
+    assert receipt["release_dispatch"]["status"] == status
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [({"merged": True}, True), ({"merged": False}, False), (RuntimeError("HTTP 502"), None)],
+    ids=["merged", "open", "unreadable"],
+)
+def test_whether_a_pull_request_is_merged_already_comes_from_github(
+    monkeypatch, answer: dict | Exception, expected: bool | None
+) -> None:
+    def read(path: str) -> dict:
+        assert path == f"repos/{SLUG}/pulls/53"
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.delenv("L9_STACK_PROBE_FILE", raising=False)
+    monkeypatch.setattr(stack_safe_merge, "_gh_rest_json", read)
+    assert stack_safe_merge._merged_already(SLUG, "53") is expected
+
+
+def test_a_merge_nobody_can_attribute_does_not_dispatch() -> None:
+    record = mrd.after_merge(
+        SLUG,
+        "53",
+        MERGE_COMMIT,
+        planner=lambda *a: pytest.fail("planned"),
+        dispatcher=lambda *a: pytest.fail("dispatched"),
+        merged_before=None,
+    )
+    assert record["status"] == "failed"
+    assert "cannot tell whether this call merged" in record["reason"]
+
+
+@pytest.mark.parametrize(
+    ("code", "status"), [(1, "skipped"), (2, "failed"), (0, "failed")], ids=str
+)
+def test_a_plan_without_a_decision_is_a_failure_unless_the_engine_refused(
+    monkeypatch, code: int, status: str
+) -> None:
+    monkeypatch.delenv("L9_STACK_PROBE_FILE", raising=False)
+    monkeypatch.setattr(mrd.l9_release, "load_pin", lambda path=None: {"pin": "x"})
+    record = mrd.after_merge(
+        SLUG,
+        "53",
+        MERGE_COMMIT,
+        planner=lambda *a: (code, None, ""),
+        dispatcher=lambda *a: pytest.fail("dispatched"),
+    )
+    assert record["status"] == status
+
+
 def test_an_already_tagged_head_does_not_dispatch(tmp_path, monkeypatch, capsys) -> None:
     code, receipt, _ = _merge(
         tmp_path,
@@ -229,12 +300,14 @@ def test_a_probe_without_a_release_plan_is_offline_and_skipped(
     assert receipt["release_dispatch"]["status"] == "skipped"
 
 
-def _live(monkeypatch, before: dict, into: str = "main") -> tuple[dict, list[tuple]]:
+def _live(
+    monkeypatch, before: dict | None, into: str = "main", default: str = "main"
+) -> tuple[dict, list[tuple]]:
     """``after_merge`` on a merge of ``BUMP`` made on a commit whose plan is ``before``."""
     monkeypatch.delenv("L9_STACK_PROBE_FILE", raising=False)
     monkeypatch.setattr(mrd.l9_release, "load_pin", lambda path=None: {"pin": "x"})
     github = {
-        f"repos/{SLUG}/pulls/53": {"base": {"ref": into, "repo": {"default_branch": "main"}}},
+        f"repos/{SLUG}/pulls/53": {"base": {"ref": into, "repo": {"default_branch": default}}},
         # A merge commit's first parent is the base; the second is the merged head.
         f"repos/{SLUG}/commits/{MERGE_COMMIT}": {"parents": [{"sha": BASE}, {"sha": SHA}]},
     }
@@ -275,6 +348,38 @@ def test_live_path_ignores_a_merge_into_another_branch(monkeypatch) -> None:
     assert calls == []
     assert record["status"] == "skipped"
     assert record["reason"] == "merged into feat/parent; a release is made from main"
+
+
+def test_live_path_reads_the_default_branch_from_github(monkeypatch) -> None:
+    record, calls = _live(monkeypatch, RELEASED, into="trunk", default="trunk")
+    assert (record["status"], len(calls)) == ("dispatched", 1)
+
+
+def test_live_path_without_a_decision_for_the_base_starts_nothing(monkeypatch) -> None:
+    record, calls = _live(monkeypatch, None)
+    assert (record["status"], calls) == ("failed", [])
+
+
+@pytest.mark.parametrize(
+    ("engine", "code"),
+    [
+        ('sys.exit(print("l9-release: refused: no dated section", file=sys.stderr) or 1)', 1),
+        ('raise ConnectionResetError("while reading the answer")', 2),
+    ],
+    ids=["refused", "crashed"],
+)
+def test_a_crash_of_the_engine_is_not_a_refusal(tmp_path, monkeypatch, engine, code) -> None:
+    """Python exits 1 on an uncaught exception, as the engine does when it refuses."""
+    spec = importlib.util.spec_from_file_location("_real_merge_release_dispatch", mrd.__file__)
+    assert spec and spec.loader
+    real = importlib.util.module_from_spec(spec)  # conftest.py stubs live_plan on mrd
+    spec.loader.exec_module(real)
+    (tmp_path / "engine_stub").mkdir()
+    (tmp_path / "engine_stub" / "__main__.py").write_text(f"import sys\n{engine}\n")
+    monkeypatch.setattr(real.l9_release, "released_pin", lambda pin: pin)
+    monkeypatch.setattr(real.l9_release, "materialize_core", lambda pin: tmp_path)
+    monkeypatch.setattr(real, "_checkout", lambda repo, sha, into: None)
+    assert real.live_plan(SLUG, BASE, {"engine_module": "engine_stub"})[0] == code
 
 
 def test_an_exception_anywhere_is_a_failed_record_never_a_raise(monkeypatch, capsys) -> None:

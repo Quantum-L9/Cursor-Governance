@@ -116,15 +116,20 @@ repository it just merged, through the same `dispatch` as `DISPATCH=1`
 GitHub, it runs Core's `plan` (the same engine as above) on the merge commit
 and dispatches that one repository only when the plan says it is declared
 (`.l9/release.json`) and its version is untagged (`create_tag` true), and only
-when this merge brought that version to the default branch. An undeclared
-repository, an already-tagged head, a version that is not ahead of the latest
-release, or a plan that fails is not dispatched. No other repository is planned
-or dispatched, no credential is added beyond the caller's own `gh`, and nothing
-is scheduled.
+when the commit the merge was made on did not have that version waiting: the
+merge brought the version, or what the engine needs to release it (its dated
+changelog section, a valid `.l9/release.json`). An undeclared repository, an
+already-tagged head, or a version that is not ahead of the latest release is not
+dispatched, nor is a pull request that was merged before this call. A plan that
+fails starts nothing either, and the record says `failed`. No other repository is
+planned or dispatched, no credential is added beyond the caller's own `gh`, and
+nothing is scheduled.
 
 A version that was already waiting on the commit the merge was made on is
-skipped. Its release stopped, or nobody asked for it yet, and it may deploy to
-production. An unrelated merge does not start it: `l9 release DISPATCH=1` does.
+skipped. Its release is still running (the engine tags only after its build), it
+stopped, or nobody asked for it yet, and it may deploy to production. An
+unrelated merge does not start it: `l9 release DISPATCH=1` does, when no run for
+it is under way.
 
 A dispatch never fails or reverts the merge. Every outcome is one stderr line,
 `RELEASE-DISPATCH slug=<owner/name> head=<merge commit> result=<dispatched|skipped|failed> run=<url>|reason=<why>`,

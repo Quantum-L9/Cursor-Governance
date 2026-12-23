@@ -24,8 +24,8 @@ repository's `main`.
 
 A repository that declares a host in `.l9/deployment.yaml` is deployed from its release
 tag. A workflow of its own, the one that uses Core's `container-release`, builds the
-image and requests the deploy, and `Quantum-L9/l9-deploy` carries it out. There is no
-other deploy command.
+image and requests the deploy, and `Quantum-L9/l9-deploy` carries it out. This skill
+has no other deploy command.
 
 For an enrolled repository, the preferred path, this skill:
 
@@ -181,7 +181,7 @@ The policy around those side effects:
   is not an error and not a reason to move the tag.
 - A publication that stopped after its tag, while `main` moved on, is finished at the
   tagged commit: `plan` names that commit and its `reason` starts with `resuming`. When
-  the engine cannot finish it, `reason` says why, and the run still ends green.
+  `plan` cannot resume it, `reason` says why, and the run still ends green.
 - The engine creates the exact tag create-only and never replaces an existing asset.
 - A major tag at the same version is held. A major tag ahead of this version refuses
   the release.
@@ -256,8 +256,10 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - `stack_safe_merge.py --run` already asks for the release when it merges a version
      bump. Its `RELEASE-DISPATCH … result=dispatched run=<url>` line is this step done:
      follow that run and dispatch nothing. Any other result, and any merge made another
-     way, still needs the dispatch. So does a version that is already on `main`: no later
-     merge starts its release.
+     way, still needs the dispatch, unless a run for this version is already under way.
+     So does a version that is already on `main`: a later merge starts its release only
+     when it brings what the engine lacked (the dated changelog section, a valid
+     `.l9/release.json`), and that merge's line then says `dispatched`.
    - It dispatches the factory's `release-schedule.yml` (`Quantum-L9/l9-repo-template`),
      which calls Core's reusable `release-runner.yml` for this one repository.
    - It prints the run URL. `WAIT=1` follows that run and exits non-zero unless it
@@ -289,7 +291,8 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - The workflow that requests the deploy normally starts on the tag by itself. Where
      its `on:` names no `push: tags`, start it on the tag once, with the inputs it
      declares: `gh api -X POST
-     repos/<owner>/<name>/actions/workflows/<file>/dispatches -f ref=<tag>`.
+     repos/<owner>/<name>/actions/workflows/<file>/dispatches -f ref=<tag>
+     -f "inputs[<name>]=<value>"`.
    - The tag workflow ends when GitHub accepts its deploy request, so a green release
      run, a green tag workflow and `RELEASE_VERIFIED` say nothing about the host.
    - `DEPLOY_RESULT` finds the l9-deploy run for this tag, follows it and reads the
