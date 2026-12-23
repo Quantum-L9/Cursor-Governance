@@ -93,10 +93,10 @@ jobs:
             echo "refusing: ${SHA} is not on main (compare status ${status})" >&2
             exit 1
           fi
-      # HOLD: .l9/deployment.yaml carries no `targets` until the Founder rules on
-      # ingress and C2 exists (its address and SSH host key come from the C2
-      # apply). No run publishes or requests a deployment until the Founder sets
-      # the repository variable L9_CG_C2_TARGET_CONFIRMED to `true`.
+      # HOLD: a release of this repository is deployed to C2, the target in
+      # .l9/deployment.yaml. No run publishes or requests a deployment unless the
+      # repository variable L9_CG_C2_TARGET_CONFIRMED is `true`. The Founder set it
+      # once C2 was ready (2026-12-21); it stays as a switch, not as a question.
       - name: Hold until the C2 target is operator-confirmed
         shell: bash
         env:
