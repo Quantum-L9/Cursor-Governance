@@ -24,6 +24,15 @@ def _profile() -> dict:
     return yaml.safe_load(PROFILE.read_text(encoding="utf-8"))
 
 
+def _image_user() -> tuple[int, int]:
+    """The uid and gid the image runs as: its last ``USER uid:gid``."""
+    dockerfile = (REPOSITORY / "Dockerfile").read_text(encoding="utf-8")
+    users = re.findall(r"(?m)^USER\s+(\d+):(\d+)\s*$", dockerfile)
+    assert users, "the image declares no numeric USER uid:gid"
+    uid, gid = users[-1]
+    return int(uid), int(gid)
+
+
 def test_release_declaration_matches_core_engine_fields() -> None:
     release = json.loads(RELEASE.read_text(encoding="utf-8"))
     assert release == {
@@ -141,6 +150,7 @@ def test_production_targets_c2_privately_with_a_pinned_host_key_and_public_caddy
     assert re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,3}", server["host_key"])
     # l9-deploy ADR-0014: each persistent volume's host directory is created
     # owned by the image's numeric uid, or the non_root container cannot write it.
+    uid, gid = _image_user()
     assert target["host"] == {
         "docker": "verify",
         "backup_tools": "none",
@@ -148,8 +158,8 @@ def test_production_targets_c2_privately_with_a_pinned_host_key_and_public_caddy
             "directories": [
                 {
                     "path": "/srv/l9/data/cursor-governance/scratch",
-                    "owner": 10001,
-                    "group": 10001,
+                    "owner": uid,
+                    "group": gid,
                     "mode": "0700",
                 }
             ]
