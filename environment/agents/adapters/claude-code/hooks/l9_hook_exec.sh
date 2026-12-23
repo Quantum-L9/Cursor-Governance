@@ -415,14 +415,15 @@ record_skip() {
 }
 
 # One exit path for "this hook cannot run", so a gate can never accidentally
-# take the observer branch.
+# take the observer branch. $2 replaces the default repair advice for a gate.
 cannot_run() {
-  local reason="$1"
+  local reason="$1" advice="${2:-}"
+  [ -n "$advice" ] ||
+    advice="repair with: bash $GOV_DIR/environment/agents/adapters/claude-code/install.sh"
   if [ "$HOOK_CLASS" = "gate" ]; then
     printf 'l9-gate: %s cannot evaluate (%s) — BLOCKING (INV-1: gates fail closed)\n' \
       "$HOOK_NAME" "$reason" >&2
-    printf 'l9-gate:   repair with: bash %s/environment/agents/adapters/claude-code/install.sh\n' \
-      "$GOV_DIR" >&2
+    printf 'l9-gate:   %s\n' "$advice" >&2
     exit 2
   fi
   printf 'l9-hook: observer %s did NOT run (%s); logged to %s\n' \
@@ -788,13 +789,27 @@ if [ ! -f "$GOV_DIR/ops/scripts/lib/venv_ready.sh" ]; then
 fi
 # shellcheck source=/dev/null
 . "$GOV_DIR/ops/scripts/lib/venv_ready.sh"
-# The swarm gate is registered with a 15 s timeout, and the host runs the tool
-# unjudged when it kills a hook. The default wait is also 15 s, so an install that
-# outlasts it would never be answered. Stop waiting at 10 s and block instead.
+#
+# The host kills a hook at its registered timeout and then runs the tool unjudged,
+# so a gate must stop waiting, and block, before that. Every gate waits at most
+# GATE_VENV_WAIT_S: merge_gate_wrap.py's 5 s registration is the tightest, and it
+# matches the same tools as the other gates, so a longer wait in those would only
+# delay a call it has already blocked. The swarm gate alone guards tools no other
+# gate matches; its deadline counts this wait, so it can afford 10 s of its 15 s.
+# test_l9_hook_exec_guard.py checks these waits against every registered timeout.
+# A gate never reads L9_VENV_READY_WAIT_S, which could stretch the wait past the
+# kill. Observers keep the shared default (empty).
+GATE_VENV_WAIT_S=2
 l9_run_python_hook() {
-  local _ready_rc=0 _wait=""
-  [ "$HOOK_NAME" != swarm_role_gate_wrap.py ] || _wait=10
+  local _ready_rc=0 _wait="" _advice=""
+  if [ "$HOOK_CLASS" = gate ]; then
+    _wait="$GATE_VENV_WAIT_S"
+    [ "$HOOK_NAME" != swarm_role_gate_wrap.py ] || _wait=10
+  fi
   venv_ready_exec "$GOV_DIR" "$PY" "$HOOK_PATH" "$_wait" || _ready_rc=$?
-  cannot_run "governance venv is not safe to execute (venv_ready rc=${_ready_rc})"
+  if [ "$_ready_rc" = 1 ]; then
+    _advice="temporary: a governance venv install is running. Retry the same call in a few seconds; nothing needs repair"
+  fi
+  cannot_run "governance venv is not safe to execute (venv_ready rc=${_ready_rc})" "$_advice"
 }
 l9_dispatch l9_run_python_hook
