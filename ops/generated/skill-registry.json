@@ -1,5 +1,5 @@
 {
-  "generation_id": "be9e8cea47b20066d2366c236f699777a321e4e3011a9739fc4ea7224f0ac3ce",
+  "generation_id": "39919f541cb7104efbffeff90aeab8160ffd4bb3047bcef842b6ec1faa567a02",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -249,17 +249,34 @@
         "id": "architecture_expression",
         "positive_signals": [
           "in l9 semantics",
-          "architecture expression",
-          "semantic expression",
           "expression pack",
-          "product topology",
-          "product-topology.yaml",
-          "repository-spec.yaml",
-          "workflow-spec.yaml",
-          "compiler input",
-          "semantic specification"
+          "semantic compiler input",
+          "write a producttopology",
+          "write the producttopology",
+          "write a product topology",
+          "write the product topology",
+          "write a product-topology.yaml",
+          "write the product-topology.yaml",
+          "write product-topology.yaml",
+          "write a repositoryspec",
+          "write the repositoryspec",
+          "write a repository spec",
+          "write the repository spec",
+          "write a repository-spec.yaml",
+          "write the repository-spec.yaml",
+          "write repository-spec.yaml",
+          "write a workflowspec",
+          "write the workflowspec",
+          "write a workflow spec",
+          "write the workflow spec",
+          "write a workflow-spec.yaml",
+          "write the workflow-spec.yaml",
+          "write workflow-spec.yaml",
+          "write a semantic specification",
+          "write the semantic specification"
         ],
         "primary": "l9-architecture-expression",
+        "priority": -1,
         "signal_weight": 8,
         "supporting": [
           "l9-structured-reasoning"
@@ -908,14 +925,14 @@
     },
     {
       "composition_role": "primary",
-      "description": "Express a converged architecture as traceable L9 semantic candidates and, when it is meant to become software, qualify those candidates as native Semantic Compiler input. Use when asked to \"express this chat in L9 semantics\", to build an architecture expression pack, to write a ProductTopology, RepositorySpec or WorkflowSpec from accepted decisions, or to audit what a specification lost from its conversation. Not for deciding architecture, compiling or admission.",
+      "description": "Express a converged architecture as traceable L9 semantic candidates and, when it is meant to become software, qualify those candidates as native Semantic Compiler input before handoff. Use when asked to \"express this chat in L9 semantics\", to build an architecture expression pack, to write a ProductTopology, RepositorySpec or WorkflowSpec from accepted decisions, or to audit what a specification lost from its conversation. Not for deciding architecture, compiling or admission.",
       "disable_model_invocation": false,
       "invocation": "model_allowed",
       "name": "l9-architecture-expression",
       "path": "skills/l9-architecture-expression",
       "reason": "",
       "skill_md": "skills/l9-architecture-expression/SKILL.md",
-      "skill_sha256": "e282f7d08ffb395385a0f5b296baa712f1b7bc2c13260fc1e68030b26d40707a",
+      "skill_sha256": "1cf0df6a9d71b658d4b054761d7cd86fba751317bb933c170758e9651278ec36",
       "user_invocable": true,
       "when_to_use": "a converged architecture or chat must become traceable L9 semantic candidates, or a ProductTopology, RepositorySpec or WorkflowSpec must be written from accepted decisions and qualified as Semantic Compiler input \u2014 it writes candidate files only and mutates no repository or remote"
     },
@@ -1649,6 +1666,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "6a3305463305d77017356b8b5263268c19e02d13cc899ddb8aa2de4dc1e445e7",
-  "source_skill_corpus_sha256": "11dbfa396cc347b1fb5ade89152b08a4045da36c76641369a1ed398f3c2919b0"
+  "source_manifest_sha256": "a748c1a22703b261336d5c46990f8c97f557930423c83c49aca562724d2aa029",
+  "source_skill_corpus_sha256": "120c6d435e9315f131f8a311a56dbd76eae845940975f03a988ae0966176ebed"
 }

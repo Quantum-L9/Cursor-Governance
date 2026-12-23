@@ -119,6 +119,49 @@
       "expected_supporting": ["l9-structured-reasoning"]
     },
     {
+      "prompt": "Write a ProductTopology from our accepted decisions",
+      "expected_primary": "l9-architecture-expression",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "Write a RepositorySpec from accepted decisions",
+      "expected_primary": "l9-architecture-expression",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "Write a WorkflowSpec from accepted decisions",
+      "expected_primary": "l9-architecture-expression",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "Create an implementation plan to update product-topology.yaml",
+      "expected_primary": "l9-plan-simple",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "forbidden": ["l9-architecture-expression"]
+    },
+    {
+      "prompt": "Create a skill that emits workflow-spec.yaml",
+      "expected_primary": "l9-skill-compiler",
+      "expected_supporting": ["l9-prompt-engineering"],
+      "forbidden": ["l9-architecture-expression"]
+    },
+    {
+      "prompt": "Create a skill that will write a ProductTopology",
+      "expected_primary": "l9-skill-compiler",
+      "expected_supporting": ["l9-prompt-engineering"],
+      "forbidden": ["l9-architecture-expression"]
+    },
+    {
+      "prompt": "Compile product-topology.yaml with the semantic compiler",
+      "expected_primary": null,
+      "forbidden": ["l9-architecture-expression"]
+    },
+    {
+      "prompt": "Fix the failing test for workflow-spec.yaml",
+      "expected_primary": null,
+      "forbidden": ["l9-architecture-expression"]
+    },
+    {
       "prompt": "Write product-topology.yaml and workflow-spec.yaml from the decisions we accepted",
       "expected_primary": "l9-architecture-expression",
       "expected_supporting": ["l9-structured-reasoning"]

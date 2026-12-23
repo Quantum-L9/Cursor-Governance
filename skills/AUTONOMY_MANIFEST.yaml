@@ -412,17 +412,36 @@ claude_routing:
   - id: architecture_expression
     primary: l9-architecture-expression
     signal_weight: 8
+    # Many tasks mention these files. Only writing them is this skill's work, so a bare file
+    # name is no signal, and a tie goes to the other skill.
+    priority: -1
     positive_signals:
     - in l9 semantics
-    - architecture expression
-    - semantic expression
     - expression pack
-    - product topology
-    - product-topology.yaml
-    - repository-spec.yaml
-    - workflow-spec.yaml
-    - compiler input
-    - semantic specification
+    - semantic compiler input
+    - write a producttopology
+    - write the producttopology
+    - write a product topology
+    - write the product topology
+    - write a product-topology.yaml
+    - write the product-topology.yaml
+    - write product-topology.yaml
+    - write a repositoryspec
+    - write the repositoryspec
+    - write a repository spec
+    - write the repository spec
+    - write a repository-spec.yaml
+    - write the repository-spec.yaml
+    - write repository-spec.yaml
+    - write a workflowspec
+    - write the workflowspec
+    - write a workflow spec
+    - write the workflow spec
+    - write a workflow-spec.yaml
+    - write the workflow-spec.yaml
+    - write workflow-spec.yaml
+    - write a semantic specification
+    - write the semantic specification
     supporting:
     - l9-structured-reasoning
   - id: wire_into_repo
