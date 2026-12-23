@@ -357,12 +357,12 @@ class TestNativeQualification(unittest.TestCase):
         for gate, stated in self.requirements["product_gates"].items():
             self.assertTrue(stated["rule"] and stated["source"], gate)
         self.assertIn("product_kind_resolved", self.requirements["product_gates"])
-        self.assertIn(
-            "fixture_cases", self.requirements["acceptance_fixtures"]["blocks_the_product_writes"]
-        )
-        for example in self.requirements["worked_examples"]:
-            self.assertTrue(Path(example["path"], TOPOLOGY).is_file())
-        self.assertTrue(self.requirements["worked_examples"])
+        self.assertIn("fixture_cases", self.requirements["compiler_notes"]["fixture_lowering"])
+        examples = self.requirements["worked_examples"]
+        self.assertLessEqual({"node", "dependency"}, {e["kind"] for e in examples})
+        for example in examples:
+            if "path" in example:
+                self.assertTrue(Path(example["path"], TOPOLOGY).is_file())
 
     def test_authority_checkout_without_the_pinned_revision(self) -> None:
         empty = self.base / "empty"

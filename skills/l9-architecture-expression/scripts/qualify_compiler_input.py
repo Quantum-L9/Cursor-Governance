@@ -473,10 +473,14 @@ class Attribution:
         self.result, self.pack, self.rows, self.rules = result, pack, rows, rules
         self.refusing = {r["check"] for r in rows if r["status"] == "refused"}
         self.gates = [g for r in rows for g in r.get("failed_gates") or []]
+        self.undecided = bool(fidelity.open_pointers(pack))
 
     def fail(
         self, code: str, owner: str, detail: str, root: str = "", pointer: str = "", **more: Any
     ) -> None:
+        if owner == "expression" and self.undecided and re.search(r"\bUnknown\b", detail):
+            # The compiler refuses the value an open question left; only a decision repairs it.
+            owner, more["step"] = "architecture", 3
         self.result.add(
             code,
             NATIVE,
@@ -783,29 +787,30 @@ def requirements(args: argparse.Namespace) -> dict[str, Any]:
         "product_kinds": described,
         "schemas": schemas,
         "workflow_calculus": read["semantics/workflow_calculus.yaml"],
-        "acceptance_fixtures": {
-            **args.described["fixture_document"],
-            "schemas": {
-                document["artifact_id"]: {
-                    k: document[k] for k in ("properties", "semantic_rules") if k in document
-                }
-                for path, document in sorted(read.items())
-                if path.startswith(("semantics/fixture_ir", "semantics/harness_surface"))
-            },
+        "acceptance_schemas": {
+            document["artifact_id"]: {
+                k: document[k] for k in ("properties", "semantic_rules") if k in document
+            }
+            for path, document in sorted(read.items())
+            if path.startswith(("semantics/fixture_ir", "semantics/harness_surface"))
         },
+        "compiler_notes": args.described["input_notes"],
         "product_gates": args.described["gate_rules"],
-        "worked_examples": worked_examples(Path(args.compiler_root), args.kind),
+        "worked_examples": worked_examples(args, ledgers.revision),
     }
 
 
-def worked_examples(compiler_root: Path, kind: str | None) -> list[dict[str, Any]]:
-    """Source roots the compiler's own tests compile: a guide to shape, never to decisions."""
+def worked_examples(args: argparse.Namespace, revision: str) -> list[dict[str, Any]]:
+    """Complete source roots to learn shape from, the asked kind first. Never copy decisions."""
     found = []
-    for path in sorted((compiler_root / "tests" / "specimens").glob(f"*/{TOPOLOGY}")):
+    for path in sorted(Path(args.compiler_root, "tests", "specimens").glob(f"*/{TOPOLOGY}")):
         product = table(yaml.load(path.read_bytes(), Loader=fidelity.FAST_LOADER), "product")
-        if kind in (None, product.get("kind")):
-            found.append({"path": str(path.parent), "kind": product.get("kind")})
-    return found
+        found.append({"kind": product.get("kind"), "path": str(path.parent)})
+    builder = SKILL / "tests" / "specimens.py"  # absent from a packaged copy
+    for made in ("node", "dependency") if builder.is_file() else ():
+        command = f"{builder} {made} <new directory> {args.authority_root} {revision}"
+        found.append({"kind": made, "command": command})
+    return sorted(found, key=lambda example: example["kind"] != args.kind)
 
 
 def arguments() -> argparse.ArgumentParser:

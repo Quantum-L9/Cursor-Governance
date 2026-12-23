@@ -6,7 +6,9 @@ every value to that donor, and digests bound by the skill's own ``rebind``.
 
 Run it to write one to disk, as a worked example or for a consumer's own tests:
 
-  specimens.py {node,dependency,workflow,concept} DIRECTORY AUTHORITY_ROOT AUTHORITY_REVISION
+  specimens.py {node,dependency,workflow,concept} DIRECTORY AUTHORITY_ROOT [AUTHORITY_REVISION]
+
+Name the revision the selected compiler pins; without one, the checkout's HEAD is bound.
 """
 
 from __future__ import annotations
@@ -282,7 +284,9 @@ def change(base: Path, revision: str, ledgers: Path | None = None) -> tuple[Spec
 
 
 if __name__ == "__main__":
-    kind, directory, ledgers_root, commit = sys.argv[1:]
+    kind, directory, ledgers_root, *given = sys.argv[1:]
+    head = fidelity.git(Path(ledgers_root), "rev-parse", "HEAD") or b""
+    commit = given[0] if given else head.decode().strip()
     build = {"node": node, "dependency": dependency, "workflow": workflow, "concept": concept}[kind]
     written = build(Path(directory), commit, Path(ledgers_root)).write()
     print(json.dumps({"pack": str(written.pack), "reference_donor": str(written.donor)}))

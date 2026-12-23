@@ -567,12 +567,33 @@ class TestRequirementsAndUnknowns(QualificationCase):
                 else:
                     self.assert_sound(report)
 
+    def test_value_an_open_question_leaves_out_is_the_owners_not_a_defect(self) -> None:
+        pointer = "/purpose/statement"
+        for named, codes in ((pointer, []), ("elsewhere", ["FABRICATED_OR_UNPROVEN_VALUE"])):
+            with self.subTest(named):
+                made = self.specimen()
+                made.unknowns = [self.unknown("U-PURPOSE", blocking=True)]
+                entry = {"id": "U-PURPOSE", "question": "What is it for?", "pointer": named}
+                made.untraced[(TOPOLOGY, pointer)] = "unknown: not decided"
+                made.edit(
+                    TOPOLOGY,
+                    lambda d, e=entry: (
+                        d["purpose"].update(statement="Unknown"),
+                        d["unknowns"]["material"].append(e),
+                    ),
+                )
+                report = self.qualify(made.write())
+                self.assertEqual(self.found(report, "MATERIAL_UNKNOWN")["owner"], "architecture")
+                repairs = [f["code"] for f in report["findings"] if f["owner"] == "expression"]
+                self.assertEqual([c for c in repairs if c != "UNKNOWN_ERASED"], codes)
+
     def test_unresolved_acceptance_is_an_open_question(self) -> None:
         made = self.specimen().edit(
             CASES, lambda d: d["fixture_cases"][0].update(disposition="unresolved")
         )
         report = self.qualify(made.write())
         self.assertEqual(self.found(report, "MATERIAL_UNKNOWN")["pointer"], "/fixture_cases/0")
+        self.assertEqual(report["outcome"], "BLOCKED_ON_OWNER")
 
     def unknown(self, ident: str, *, blocking: bool) -> dict[str, Any]:
         return {
@@ -997,6 +1018,18 @@ class TestNativeAttribution(QualificationCase):
         )
         self.assertEqual([f.split(":")[1] for f in findings], ["expression"] * 3)
         self.assertEqual(pending, [])
+
+    def test_refusal_of_an_undecided_value_belongs_to_whoever_decides(self) -> None:
+        row = self.closure(("local_call_surfaces_malformed", "local_call_surfaces"))
+        row["diagnostics"]["refusals"][0]["detail"] = "'Unknown' is not module:callable"
+        pack = Q.fidelity.open_pack(self.specimen().write().pack)
+        question = {"id": "U1", "pointer": "/local_call_surfaces/tally"}
+        for open_questions, owner in (([], "expression"), ([question], "architecture")):
+            with self.subTest(owner):
+                pack.roots[TOPOLOGY]["unknowns"]["material"] = open_questions
+                result = Q.Qualification()
+                Q.Attribution(result, pack, [row], {}).run()
+                self.assertEqual([f.owner for f in result.findings], [owner])
 
     def test_lowering_the_compiler_lacks_is_its_own_gap(self) -> None:
         code = "l9.semantic-compiler.error/LOWERING_UNAVAILABLE"

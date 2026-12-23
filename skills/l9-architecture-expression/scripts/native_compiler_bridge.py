@@ -27,6 +27,7 @@ import subprocess
 import sys
 import traceback
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,17 @@ ROOTS = {
     "workflow": "workflow-spec.yaml",
 }
 CATALOG = "contracts/compiler-core.yaml"
+# The passes whose own documentation says how an author writes the surface they read.
+AUTHORED = (
+    "declared_sources",
+    "driver_factory",
+    "fixture_lowering",
+    "harness_roots",
+    "harness_surface",
+    "local_call_table",
+    "node_distribution",
+    "workflow_lowering",
+)
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "disposable",
     "GIT_AUTHOR_EMAIL": "disposable@invalid",
@@ -137,11 +149,11 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
         if not path.is_file():
             checks.add("seed", "refused", root=key, code="missing_root", detail=f"no {name}")
             continue
-        loaded = checks.run("parse", lambda path=path: loader.load_document(path), root=key)
+        loaded = checks.run("parse", partial(loader.load_document, path), root=key)
         if loaded is None:
             continue
         documents[key] = loaded.document
-        checks.run("seed", lambda key=key: validate.validate_seed(documents[key]), root=key)
+        checks.run("seed", partial(validate.validate_seed, loaded.document), root=key)
     if len(documents) == len(ROOTS):
         lower_workflow(documents["workflow"], checks)
     if any(r["status"] in ("refused", "crashed") for r in checks.rows):
@@ -431,6 +443,18 @@ def gate_rules(compiler: Any) -> dict[str, dict[str, Any]]:
     return rules
 
 
+def input_notes(source: Path) -> dict[str, str]:
+    """What this revision documents about each surface; a pass it lacks is simply absent."""
+    found = {}
+    for name in AUTHORED:
+        path = source / "l9_semantic_compiler" / "passes" / f"{name}.py"
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        note = ast.get_docstring(ast.parse(text))
+        if note:
+            found[name] = note
+    return found
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("copy", help="disposable copy of the candidate source root; written to")
@@ -448,16 +472,12 @@ def main() -> int:
     facts: dict[str, Any] = {
         "compiler_version": compiler.SemanticCompiler.version,
         "authority_revision": compiler._CANONICAL_AUTHORITY_REVISION,
-        "loaded_from": str(Path(compiler.__file__).resolve().parents[2]),
+        "loaded_from": str(Path(str(compiler.__file__)).resolve().parents[2]),
     }
     checks = Checks(errors.SemanticCompilerError)
     if args.describe:
         facts["gate_rules"] = gate_rules(compiler)
-        fixtures = importlib.import_module("l9_semantic_compiler.passes.fixture_lowering")
-        facts["fixture_document"] = {
-            "blocks_the_product_writes": list(getattr(fixtures, "_PRODUCT_BLOCKS", ())),
-            "blocks_the_compiler_derives": list(getattr(fixtures, "_DERIVED_BLOCKS", ())),
-        }
+        facts["input_notes"] = input_notes(Path(facts["loaded_from"]))
     else:
         root = Path(args.copy).resolve()
         if (root / ROOTS["topology"]).exists() or (root / ROOTS["repository"]).exists():

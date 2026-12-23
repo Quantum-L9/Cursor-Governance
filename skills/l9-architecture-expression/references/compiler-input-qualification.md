@@ -27,7 +27,7 @@ The capture validator proves that a pack is faithful to its donor. It does not r
 
 Python needs PyYAML and jsonschema, which the compiler itself requires. Without a compiler checkout, state 4 stays unverified and the outcome is blocked. Nothing else substitutes for it.
 
-`requirements` is the place to start writing. Besides the schemas it prints `product_gates`, each native gate quoted from the compiler's source with the values and helpers it reads, `acceptance_fixtures`, which says what the product writes in a fixture document and what the compiler derives, and `worked_examples`, the source roots the compiler's own tests compile. Copy shapes from those examples, never decisions.
+`requirements` is the place to start writing. Besides the schemas it prints `product_gates`, each native gate quoted from the compiler's source with the values and helpers it reads, `compiler_notes`, what the compiler documents about each surface an author writes (fixtures, harness, call surfaces, packaging, workflow), and `worked_examples`, the asked kind first: source roots the compiler's own tests compile, and, in the source distribution of this skill, a command that writes a small complete pack of that kind. Copy shapes from those examples, never decisions.
 
 ## Source root
 
@@ -54,7 +54,7 @@ Express what was decided where the compiler can act on it. `requirements` prints
 | Authorization limits | WorkflowSpec `authority`; ProductTopology `boundary` and `requirements` |
 | Lifecycle and admission | ProductTopology `lifecycle`, `admission` |
 | Acceptance | ProductTopology `conformance` plus fixture cases: at least one per operation, positive and adversarial |
-| Open question | `unknowns.material` of the root it affects. A value left `Unknown` names its pointer there |
+| Open question | `unknowns.material` of the root it affects, as `{id, question, pointer}`. Where a value is required, write `Unknown` there and give its pointer |
 
 Prose in a typed field is not behavior. A contract that holds only its identity and descriptions, a guard or transition written as a sentence, or a pass whose outputs are a paragraph is refused. Every rule to be proven by fixtures needs a case that cites it.
 
@@ -66,9 +66,9 @@ Every value the compiler reads is traced to a `converged` claim, or excluded wit
 |---|---|
 | `canonical: semantics/<ledger>.yaml#/<pointer>` | the ledger, at the compiler's pinned commit, has exactly this value there |
 | `derived:` | the value is the SHA-256 of a file in this pack |
-| `unknown:` | the value sits under `/unknowns/` or `/unresolved/` |
+| `unknown:` | the value sits under `/unknowns/` or `/unresolved/`, or is `Unknown` and an `unknowns.material` entry gives its pointer |
 | `baseline:` | the existing product has the same value at the same pointer |
-| `coordinate:` | the value is one word that names something: an id, name, role, path, version, input or output, or a reference to a name this pack declares |
+| `coordinate:` | the value is one word that names something: an id, name, role, path, version, input or output, a reference to a name this pack declares, or the status `candidate` |
 
 A `converged` claim whose basis is `canonical_binding` needs the same citation, in its `authority_refs`. Kind, archetype and target binding can never be excluded. A value resting only on a `proposed` or `inference` claim is an unauthorized decision.
 

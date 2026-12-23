@@ -225,8 +225,8 @@ class Source:
             if (base / name).is_file():
                 self.read(name)
         self.roots = {n: self.visible.get(n) for n in ROOT_SCHEMAS.values() if (base / n).is_file()}
-        for path in self.declared():
-            self.locate(path)
+        for declared in self.declared():
+            self.locate(declared)
 
     def declared(self) -> list[str]:
         surfaces = table(self.roots.get(REPOSITORY), "source_surfaces").get("authoritative")
@@ -368,9 +368,9 @@ def check_inputs(pack: Pack, baseline: Source | None) -> list[Finding]:
     ]
     for path in sorted(contents.opaque):
         before = baseline.base / path if baseline else None
-        unchanged = before and before.is_file()
-        if unchanged and before.read_bytes() == (contents.base / path).read_bytes():
-            continue
+        if before and before.is_file():
+            if before.read_bytes() == (contents.base / path).read_bytes():
+                continue
         findings.append(
             Finding(
                 "UNTRACEABLE_COMPILER_INPUT",
@@ -514,6 +514,7 @@ class Evidence:
         )
         files = (p for p in pack.root.rglob("*") if p.is_file())
         self.names = declared_names(pack)
+        self.open = open_pointers(pack)
         self.digests = {hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
 
     def quotes(self, claim: dict[str, Any], value: Any) -> bool:
@@ -543,7 +544,8 @@ class Evidence:
             return None if known else "it is no pack file's digest"
         if kind == "unknown":
             listed = pointer.startswith(("/unknowns/", "/unresolved/"))
-            return None if listed else "only entries of an unknowns list are unknowns"
+            left_open = str(value).casefold() == "unknown" and pointer in self.open
+            return None if listed or left_open else "no unknowns.material entry names this pointer"
         if kind == "baseline":
             if self.baseline is None:
                 return "no baseline was supplied to compare with"
@@ -557,6 +559,7 @@ class Evidence:
             named = isinstance(value, str) and not re.search(r"\s", value)
             named = named or (key == "version" and isinstance(value, int | float))
             valid = named and (NAMING_KEY.search(key) or value in self.names)
+            valid = valid or (key, value) == ("status", "candidate")  # all that a pack can be
             return None if valid else "it is not a name, reference, path or version"
         return (
             "its reason has no checkable class (canonical, derived, unknown, baseline, coordinate)"
@@ -664,7 +667,7 @@ def check_unknowns(pack: Pack, review: Review) -> list[Finding]:
         if ident in postponed:
             item = {"claim": ident, "deferred_by": postponed[ident]}
             review.add("open_questions", item)
-        elif pack.roots:
+        elif pack.roots and ident not in material:
             open_question(f"claim {ident} is material and unknown", "capture.yaml", "")
     for ident, unknown in captured.items():
         if unknown.get("blocking") is True and ident not in material and pack.roots:
@@ -724,6 +727,13 @@ def declared_names(pack: Pack) -> set[str]:
     provided = entries(table(pack.topology, "capabilities").get("provides"))
     names |= {str(entry.get("capability_ref")) for entry in provided}
     return names | set(pack.contents.visible if pack.contents else ())
+
+
+def open_pointers(pack: Pack) -> set[str]:
+    """Pointers that entries of ``unknowns.material`` say an undecided question leaves open."""
+    blocks = [table(document, "unknowns").get("material") for document in pack.roots.values()]
+    named = " ".join(str(value) for block in blocks for _, value in leaves(block))
+    return {word.rstrip(".,;:)") for word in named.split() if word.startswith("/")}
 
 
 def check_references(pack: Pack, authority: Authority, review: Review) -> list[Finding]:
@@ -792,8 +802,7 @@ def check_behavior(pack: Pack, review: Review) -> list[Finding]:
         for document in pack.visible.values()
         for group in ("fixture_cases", "witnesses")
         for case in entries(table(document).get(group))
-        if case.get("disposition") != "unresolved"
-    ]
+    ]  # an unresolved case already blocks as an open question
     exercised = [
         {str(value) for pointer, value in leaves(case) if pointer.endswith("/operation")}
         for case in cases
