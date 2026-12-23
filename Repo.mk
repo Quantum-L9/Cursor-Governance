@@ -249,6 +249,10 @@ REPO_TEST_FAST_PATHS += tests/ops/ci_parity
 # (test_pr_ci_test_coverage) failed Core's 4.0.0 release build (run 50957512085).
 # Collect the file here, never on the baseline.
 REPO_TEST_FAST_PATHS += tests/adapters/claude_code/test_cto_wakeup_state.py
+# DEPLOY-ROUTES (2026-12-23): #2326 added this file in no required pull-request
+# check, so the coverage guard would have failed the next release's full suite.
+# Collect the file here, never on the baseline.
+REPO_TEST_FAST_PATHS += tests/skills/l9_release_publication/test_deploy_routes.py
 # CIR-L6 (2026-12-12): ops/graphiti/hydration ran in no required pull-request
 # check; #2033 (MEM-ON) broke two of its tests and merged with Test Suite
 # cancelled, found only by the scheduled run 48943740846. Literal directory:

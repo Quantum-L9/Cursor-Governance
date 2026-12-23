@@ -1,6 +1,6 @@
 {
   "schema": "l9.release-core-pin/v1",
-  "description": "Pinned Quantum-L9/l9-ci-core revision whose release engine (tools/l9_release) `make release DRY_RUN=1` runs locally. `make release DISPATCH=1` dispatches the release schedule hosted by runner_repository (the factory, which holds the repo-birth App credential), which calls Core's reusable release-runner.yml; it never dispatches Core directly. Cursor-Governance holds no release engine of its own. Re-pin by changing revision to a Core main commit that carries tools/l9_release.",
+  "description": "Where `make release` finds Core's release engine and runner. Local stages run tools/l9_release at the Core revision runner_repository's release schedule calls; revision here is only the fallback, announced when used, for a schedule that cannot be read. `make release DISPATCH=1` dispatches that schedule (the factory holds the repo-birth App credential), which calls Core's reusable release-runner.yml; it never dispatches Core directly. Cursor-Governance holds no release engine of its own.",
   "repository": "Quantum-L9/l9-ci-core",
   "revision": "c11817bc2113472037ee8c1716337f841f8f203f",
   "engine_module": "tools.l9_release",

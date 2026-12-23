@@ -28,17 +28,25 @@ than grepping for prose:
 
   * a consumer workspace skips the governance registry
   * ssot and ssot_checkout still run it (no coverage lost on this repo)
+  * a release file changed without any Python file runs the release tests
 """
 
 from __future__ import annotations
 
+import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "ops" / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from select_pr_pytest_paths import select_pr_pytest_paths  # noqa: E402
+
 GATE = SCRIPTS / "run_pr_gate.sh"
 RESOLVE = SCRIPTS / "resolve_governance_paths.sh"
 
@@ -110,3 +118,55 @@ def test_registry_kinds_are_spelled_exactly(kind: str) -> None:
     body = GATE.read_text(encoding="utf-8")
     after = body.split("--- pytest ---", 1)[1].split("--- sync-generated-artifacts ---", 1)[0]
     assert f'"{kind}"' in after
+
+
+def _runs_suites(changed: str, tmp_path: Path) -> bool:
+    """Run the gate's real pytest phase for one changed path, with a stand-in interpreter."""
+
+    body = GATE.read_text(encoding="utf-8")
+    phase = re.search(r"^_gate_run_pytest\(\) \{\n.*?^\}\n", body, re.M | re.S)
+    assert phase, "pytest phase missing from the gate"
+    python = tmp_path / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text('#!/bin/sh\necho "RAN $*"\n', encoding="utf-8")
+    python.chmod(0o755)
+    (tmp_path / "changed").write_text(f"{changed}\n", encoding="utf-8")
+    script = f"""
+set -euo pipefail
+classify_workspace_kind() {{ echo ssot; }}
+WS="{ROOT}"; GOV_ROOT="{ROOT}"; SCRIPT_DIR="{SCRIPTS}"
+GOV_TOOLCHAIN_ROOT="{tmp_path}"; changed_file="{tmp_path}/changed"
+{phase.group(0)}
+_gate_run_pytest
+"""
+    out = subprocess.run(
+        ["bash", "-c", script],
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(Path.home())},
+        check=True,
+    )
+    return "RAN " in out.stdout
+
+
+@pytest.mark.parametrize(
+    ("path", "tests"),
+    [
+        ("Dockerfile", "test_release_declarations.py"),
+        ("pyproject.toml", "test_release_declarations.py"),
+        (".l9/release.json", "test_release_declarations.py"),
+        (".l9/deployment.yaml", "test_release_declarations.py"),
+        ("ops/container/entrypoint.sh", "test_release_declarations.py"),
+        (".github/workflows/l9-release.yml", "test_release_workflow.py"),
+    ],
+)
+def test_a_release_file_alone_runs_the_release_tests(path: str, tests: str, tmp_path: Path) -> None:
+    """A version bump changes no Python file, so its release was the first to run them."""
+
+    assert _runs_suites(path, tmp_path)
+    assert f"tests/ops/container/{tests}" in select_pr_pytest_paths([path])
+
+
+def test_python_runs_suites_and_documentation_does_not(tmp_path: Path) -> None:
+    assert _runs_suites("ops/scripts/l9_release.py", tmp_path / "python")
+    assert not _runs_suites("README.md", tmp_path / "documentation")
