@@ -15,9 +15,9 @@
 # pinning the same Core revision. It runs Core's canonical analysis; then Core's
 # container-release action builds one immutable image, binds it to that
 # analysis and sends l9.deployment-request/v2 to Quantum-L9/l9-deploy, which
-# validates it against .l9/deployment.yaml and still requires its
-# protected-environment approval (`autonomy: human`). Nothing here deploys,
-# approves or reaches a server.
+# validates it against .l9/deployment.yaml and deploys it without waiting for a
+# person (l9-deploy ADR 0010). The operator's instruction to release and deploy
+# is the approval (CANONICAL_LAW 6.2.25). Nothing here reaches a server.
 #
 # Core's release engine (l9-ci-core tools/l9_release, .l9/release.json) cuts the
 # v<MAJOR.MINOR.PATCH> tag on main; that tag push starts this workflow.
@@ -93,10 +93,10 @@ jobs:
             echo "refusing: ${SHA} is not on main (compare status ${status})" >&2
             exit 1
           fi
-      # HOLD: .l9/deployment.yaml carries no `targets` until the Founder rules on
-      # ingress and C2 exists (its address and SSH host key come from the C2
-      # apply). No run publishes or requests a deployment until the Founder sets
-      # the repository variable L9_CG_C2_TARGET_CONFIRMED to `true`.
+      # HOLD: a release of this repository is deployed to C2, the target in
+      # .l9/deployment.yaml. No run publishes or requests a deployment unless the
+      # repository variable L9_CG_C2_TARGET_CONFIRMED is `true`. The Founder set it
+      # once C2 was ready (2026-12-21); it stays as a switch, not as a question.
       - name: Hold until the C2 target is operator-confirmed
         shell: bash
         env:
@@ -113,7 +113,7 @@ jobs:
     needs: source
     # On a pull request `source` is skipped by design; the analysis still runs.
     if: ${{ !cancelled() && (needs.source.result == 'success' || github.event_name == 'pull_request') }}
-    uses: Quantum-L9/l9-ci-core/.github/workflows/analyze-semgrep.yml@f0a4e02d65de5fb43cd3fd1dc8decde8f49f6291
+    uses: Quantum-L9/l9-ci-core/.github/workflows/analyze-semgrep.yml@56b0bc6b029341332fdd99c8d09f5e1b1a47f405
     permissions:
       actions: read
       checks: write
@@ -144,7 +144,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Publish and request deployment
-        uses: Quantum-L9/l9-ci-core/.github/actions/container-release@f0a4e02d65de5fb43cd3fd1dc8decde8f49f6291
+        uses: Quantum-L9/l9-ci-core/.github/actions/container-release@56b0bc6b029341332fdd99c8d09f5e1b1a47f405
         with:
           deployment-profile: .l9/deployment.yaml
           image-repository: ghcr.io/quantum-l9/cursor-governance

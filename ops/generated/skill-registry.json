@@ -1,5 +1,5 @@
 {
-  "generation_id": "b69f48e6ad76ef9b0c8cf4bac172e4653955ac920c57caed193000e59dc8beb7",
+  "generation_id": "92358d16dcdfc9ef1394cb5c3ecad1428c22930a2a4f1766b2da1402ef7c7fba",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1565,7 +1565,7 @@
       "path": "skills/l9-pr-remediation",
       "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
-      "skill_sha256": "73b31a1e40bd15378c4c5c4205ae816a32c1ad9400c14153638c7f70f83e1f26",
+      "skill_sha256": "f209ae3e8f48a5bff3de31f8c0a8d0d684f752064b6ce70c4973d9c811777aff",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1617,7 +1617,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release and proves it runs on the host it declares \u2014 checks the preconditions (enrolled by .l9/release.json, merged to main, the declared host), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1, verifies the tag and Release and reads the deploy with DEPLOY_RESULT, routing a non-enrolled or receipt-gated repository to its own workflow; never tags, creates a Release or runs a host command itself; irreversible, so explicit only, hint_allowed so a release or deploy prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "2bf8f5bb8e0d9ac93f1cdf7cdf93b885c111a88ab46e0a6b931ea296aea14ede",
+      "skill_sha256": "17f55195fc972520031ad4b83d97fdae43a81abbb71d17b6fadeec888265e9bf",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1806,5 +1806,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "f09a46d594ffea258cf096127aa7c5dc243f3468e7b69815fcfce9306eaad53b",
-  "source_skill_corpus_sha256": "09d152d92639ac77f804f1a7c10fc29a2e4a09756d422cf0e2c756742cee4aaa"
+  "source_skill_corpus_sha256": "878d33d91e0baff768b9faa6ad7f844bb488c8687020f21fd7d988d1d40b5d1d"
 }
