@@ -477,6 +477,57 @@ def test_the_hook_age_includes_the_wait_for_the_venv_lock(tmp_path: Path) -> Non
     assert 1.4 <= float(out) < 15, out
 
 
+@pytest.mark.skipif(not Path("/proc/self/stat").is_file(), reason="process age needs Linux /proc")
+def test_the_registered_entry_point_passes_the_hook_age(tmp_path: Path) -> None:
+    """Run as the wrapper runs it (``runpy``, ``__main__``) in a process that looks 1000 s old."""
+    script = tmp_path / "aged.py"
+    gate = str(ROOT / "ops" / "autonomy" / "swarm_role_gate.py")
+    script.write_text(
+        "import runpy, time\n"
+        "real = time.clock_gettime\n"
+        "time.clock_gettime = lambda clock: real(clock) + 1000\n"
+        f"runpy.run_path({gate!r}, run_name='__main__')\n",
+        encoding="utf-8",
+    )
+    running = subprocess.Popen(
+        [sys.executable, str(script)],
+        stdin=subprocess.PIPE,  # held open and empty: only the watchdog can answer
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "ops" / "autonomy")},
+    )
+    assert running.stdin and running.stdout
+    try:
+        answer = json.loads(running.stdout.readline())["hookSpecificOutput"]
+    finally:
+        running.stdin.close()
+        running.wait(timeout=20)
+        running.stdout.close()
+    assert answer["permissionDecision"] == "deny"
+    assert "did not decide within 11s" in answer["permissionDecisionReason"]
+
+
+def test_an_impossible_process_age_is_unknown_never_negative(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A negative age would push the deadline past the host's kill, so it must read as unknown."""
+    gate = _this_checkouts("swarm_role_gate")
+
+    def age(start_ticks: int, now: float) -> float | None:
+        stat_text = "7 (a) b) S " + "0 " * 18 + f"{start_ticks} 0"
+        fake = type("Stat", (), {"read_text": lambda self, encoding: stat_text})
+        with monkeypatch.context() as patch:
+            patch.setattr(gate, "Path", lambda _name: fake())
+            patch.setattr(gate.time, "CLOCK_BOOTTIME", 7, raising=False)
+            patch.setattr(gate.time, "clock_gettime", lambda _clock: now, raising=False)
+            return gate.hook_age_s()
+
+    hertz = os.sysconf("SC_CLK_TCK")
+    assert age(10 * hertz, 12.5) == 2.5
+    assert age(10 * hertz, 9.0) is None  # started in the future
+    assert age(0, 9.0) is None  # a host that reports no start time
+
+
 def test_the_ledger_check_asks_for_the_state_deadline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
