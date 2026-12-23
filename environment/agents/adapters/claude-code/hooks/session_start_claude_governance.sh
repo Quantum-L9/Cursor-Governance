@@ -511,7 +511,9 @@ if GOV=$(resolve_governance_dir); then
       if [ "$br" != "main" ]; then
         say "WARN: governance checkout is not on main (branch: $br) — drift is expected for in-flight work; report only"
       fi
-      if git -C "$GOV" fetch --depth 1 origin main >/dev/null 2>&1; then
+      # No --depth: it would make a full developer clone shallow, and once main has
+      # moved, origin/main then shares no history with HEAD.
+      if git -C "$GOV" fetch origin main >/dev/null 2>&1; then
         local_sha=$(git -C "$GOV" rev-parse --short HEAD 2>/dev/null || echo "?")
         remote_sha=$(git -C "$GOV" rev-parse --short FETCH_HEAD 2>/dev/null || echo "?")
         if [ "$local_sha" = "$remote_sha" ]; then

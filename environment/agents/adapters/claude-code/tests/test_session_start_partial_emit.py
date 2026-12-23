@@ -802,6 +802,49 @@ class BudgetRegistrationLockstepTest(unittest.TestCase):
         )
 
 
+class LocalCheckoutHistoryTest(unittest.TestCase):
+    def test_the_drift_report_keeps_a_full_clone_full(self) -> None:
+        """Reporting drift must not cut a developer clone's history.
+
+        The report fetched with ``--depth 1``, which makes a full clone shallow. Once main had
+        moved, ``origin/main`` then shared no history with HEAD and ``origin/main...HEAD`` failed
+        with "no merge base" (governance-self-check on #2316, where the test below runs this hook
+        on the CI checkout itself).
+        """
+
+        def git(repo: Path, *args: str) -> str:
+            ident = ("-c", "user.name=t", "-c", "user.email=t@t.invalid")
+            done = subprocess.run(
+                ["git", "-C", str(repo), *ident, *args], capture_output=True, text=True, check=True
+            )
+            return done.stdout.strip()
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            home, upstream, ws = (Path(tmp) / name for name in ("home", "upstream", "ws"))
+            for path in (home, upstream, ws):
+                path.mkdir()
+            git(upstream, "init", "-q", "-b", "main")
+            (upstream / "CANONICAL_LAW.md").write_text("law\n")
+            git(upstream, "add", "CANONICAL_LAW.md")
+            git(upstream, "commit", "-q", "-m", "one")
+            clone = home / ".cursor-governance"
+            git(Path(tmp), "clone", "-q", upstream.as_uri(), str(clone))
+            git(upstream, "commit", "-q", "--allow-empty", "-m", "main moved")
+
+            env = _base_env(home)
+            env.pop("CLAUDE_CODE_REMOTE", None)
+            env["CLAUDE_PROJECT_DIR"] = str(ws)
+            proc = subprocess.run(
+                ["bash", str(HOOK)], cwd=ws, env=env, capture_output=True, text=True, timeout=90
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("governance drift: local @", _context(proc.stdout))
+            self.assertEqual(git(clone, "rev-parse", "--is-shallow-repository"), "false")
+            self.assertEqual(
+                git(clone, "merge-base", "origin/main", "HEAD"), git(clone, "rev-parse", "HEAD")
+            )
+
+
 class CtoLedgerRecoveryTest(unittest.TestCase):
     def test_ordinary_session_prints_no_recovery(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
