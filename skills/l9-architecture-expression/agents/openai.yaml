@@ -1,0 +1,10 @@
+interface:
+  display_name: L9 Architecture Expression
+  short_description: Reconstruct converged chat architecture into traceable L9 semantic candidate artifacts without forced product classification.
+policy:
+  products:
+    - chatgpt
+    - codex
+    - api
+    - atlas
+  allow_implicit_invocation: true
