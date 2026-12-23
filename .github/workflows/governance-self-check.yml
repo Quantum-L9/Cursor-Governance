@@ -7,15 +7,20 @@ on:
   # the queued merge commit too. Diff-scoped steps use merge_group.base_sha there.
   merge_group:
     types: [checks_requested]
-  push:
-    branches: [main]
+  # A push to main reaches this through post-merge.yml.
+  workflow_call:
+  # Nightly, the whole tree: a pull request checks generated artifacts and the adapter
+  # suite only where it changes them, and a merge reuses its result.
+  schedule:
+    - cron: "14 5 * * *" # 05:14 UTC
   workflow_dispatch:
 
 # Cancel a superseded run of the same PR (saves CI minutes on rapid pushes).
 # Non-PR events get a unique group, so push/schedule/issue runs never cancel
 # or queue behind one another.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  # A literal name: github.workflow is the caller's when post-merge.yml calls this.
+  group: governance-self-check-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -25,6 +30,9 @@ jobs:
   governance-self-check:
     runs-on: ubuntu-latest
     steps:
+      # Names the revision this run tests; post-merge.yml proves it and reuses the run.
+      - name: Tested revision ${{ github.sha }}
+        run: ":"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0

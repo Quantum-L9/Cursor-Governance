@@ -209,6 +209,12 @@ L9_CONSUMER_SAFE_TARGETS += release
 # sits on the shrink-only ops/config/pr-test-coverage-baseline.json. Measured on
 # 4 workers: 5675 passed, 2 skipped, 110 subtests in 222s; coverage of `.` 71%.
 # ---------------------------------------------------------------------------
+# A new test file needs no entry below (2026-12-23). No pull request into main runs
+# this selection since TEST-NIGHTLY, so an entry no longer means "runs on some pull
+# request". The rule is that every test file runs nightly, proved by
+# tests/ops/scripts/test_every_test_runs_nightly.py.
+# test-fast stays: make-v2 requires the phase, and a pull request into another base
+# runs it.
 REPO_TEST_FAST_PATHS := \
 	tests/ops/autonomy \
 	tests/ops/memory \

@@ -426,8 +426,11 @@ with the recorded request. It runs against a real memory runtime when
 environment; `L9_MEMORY_CROSS_REPO_REQUIRED=1` turns an absent runtime into a
 failure and requires the pinned wheel.
 
-`.github/workflows/memory-cross-repo.yml` is that proof as a required,
-non-skippable PR check (audit P2-02 / P1-01): it resolves `memory-binding.json`
+`.github/workflows/memory-cross-repo.yml` is that proof in CI (audit P2-02 /
+P1-01). It runs when a pull request or a push to `main` changes what it covers
+(`ops/scripts/memory_proof_scope.py`), and nightly on `main` (founder decision,
+2026-12-22, narrowing the audit's "required, never skippable"). Once it runs it
+may not skip. It resolves `memory-binding.json`
 `source.ref` on the memory remote (the bound release tag is peeled with
 `git ls-remote`; a bare SHA is taken as is), refuses any commit other than
 `release_evidence.memory_sha` so a moved tag fails rather than rebinds, clones
