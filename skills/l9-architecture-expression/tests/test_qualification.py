@@ -386,6 +386,21 @@ class TestCompilerInputs(QualificationCase):
         self.assertEqual(finding["artifact"], f"{S.SOURCE}/contracts/Refund.yaml")
         self.assertNotIn("source_surfaces", finding["repair"])
 
+    def test_file_named_as_a_donor_that_is_not_in_the_pack(self) -> None:
+        # Regression: source.path hid any file, though it is read only when the donor is bundled.
+        forgotten = f"{S.SOURCE}/contracts/Refund.yaml"
+
+        def external(capture: dict[str, Any]) -> None:
+            capture["source"].update(accessibility="external_exact", path=forgotten)
+
+        made = self.specimen().write(external)
+        (made.pack / forgotten).write_text("fields: {a: integer}\n")
+        report = self.qualify(made)
+        self.assertEqual(self.assert_repair(report, "UNLISTED_FILE")["artifact"], forgotten)
+        warnings = Q.audit(made.pack, str(made.donor))["warnings"]
+        said = [w["message"] for w in warnings if w["code"] == "UNLISTED_FILE"]
+        self.assertTrue(said and forgotten in said[0], warnings)
+
     def test_capital_yaml_suffix_is_renamed_first(self) -> None:
         # Regression: tracing cannot start, because only a lower-case suffix is parsed.
         made = self.specimen().write()
@@ -1014,6 +1029,40 @@ class TestCompilerIdentity(QualificationCase):
             self.select(exported), {"origin_matches": False, "published": False, "modified": None}
         )
 
+    def test_install_metadata_is_no_edit_and_every_edit_is_named(self) -> None:
+        # Regression: an editable install made the checkout "modified", and nothing said why.
+        root = self.base / "compiler"
+        (root / "src/tool.egg-info").mkdir(parents=True)
+        (root / "src/gate.py").write_text("PASS = False\n")
+        self.run_git(root, "init", "-q")
+        self.run_git(root, "add", "src/gate.py")
+        self.run_git(root, "commit", "-q", "--no-gpg-sign", "-m", "x")
+        (root / "src/tool.egg-info/PKG-INFO").write_text("Name: tool\n")
+        self.assertEqual(Q.edited_paths(root), [])
+        (root / ".gitignore").write_text("*.egg-info\nhidden.py\n")
+        self.assertEqual(Q.edited_paths(root), [])
+        (root / "src/tool").mkdir()
+        for name in ("gate.py", "hidden.py", "new file.py", "other.egg-info", "tool/x.py"):
+            (root / "src" / name).write_text("PASS = True\n")
+        edited = ["src/gate.py", "src/hidden.py", "src/new file.py", "src/other.egg-info"]
+        self.assertEqual(sorted(Q.edited_paths(root)), [*edited, "src/tool/"])
+        # Metadata the commit itself holds is the compiler's, so changing it is an edit.
+        self.run_git(root, "add", "-f", "src/tool.egg-info/PKG-INFO")
+        self.assertIn("src/tool.egg-info/PKG-INFO", Q.edited_paths(root))
+
+        made = self.specimen().write()
+        compiler = {"origin_matches": True, "published": True, "modified": True}
+        compiler["modified_paths"] = Q.edited_paths(root)
+        result = Q.Qualification()
+        with mock.patch.object(Q, "bridge", side_effect=InterruptedError):
+            pack = Q.fidelity.open_pack(made.pack)
+            authority = Q.Authority.read(self.authority.root, self.authority.first)
+            args = Namespace(pack=made.pack, target_binding=None)
+            with self.assertRaises(InterruptedError):
+                Q.judge_native(result, pack, args, compiler, authority)
+        detail = next(f.detail for f in result.findings if f.code == "COMPILER_IDENTITY_UNPROVEN")
+        self.assertIn("src/gate.py", detail)
+
 
 class TestExistingProduct(QualificationCase):
     def changed(self) -> tuple[Any, Path]:
@@ -1207,6 +1256,7 @@ class TestNativeAttribution(QualificationCase):
             "status": "passed",
             "requirements": {"conformance": {"required": True}},
         },
+        {"check": "node_build", "status": "passed"},
     )
 
     def test_checks_that_stop_early_without_a_refusal_do_not_pass(self) -> None:
@@ -1217,6 +1267,20 @@ class TestNativeAttribution(QualificationCase):
                 rows = [r for r in self.COMPLETE if r is not missing]
                 Q.Attribution(result, pack, rows, {}).run()
                 self.assertEqual([f.code for f in result.findings], ["NATIVE_CHECKS_INCOMPLETE"])
+
+    def test_blockers_of_a_lowering_that_did_not_refuse_are_defects(self) -> None:
+        # Regression: they were read only when the closure refused too, so the pack passed.
+        code = "implementation_not_realizable"
+        for ref, expected in (
+            ("urn:disposable:tally:port:Tally:1.0", f"{code}:expression"),
+            ("l9.binding/some-target@1#composition_root", "COMPILER_CAPABILITY_GAP:compiler"),
+        ):
+            blocker = {"obligation_ref": ref, "reason": "nothing realizes it"}
+            row = {"check": "implementation_lowering", "status": "passed", "blockers": [blocker]}
+            with self.subTest(ref):
+                self.assertEqual(self.attribute(row)[0], [expected])
+                # The closure's own refusal of the same obligation is not repeated.
+                self.assertEqual(self.attribute(row, self.closure((code, ref)))[0], [expected])
 
     def closure(self, *refusals: tuple[str, str]) -> dict[str, Any]:
         listed = [{"stage": "s", "code": c, "field": f, "detail": "d"} for c, f in refusals]

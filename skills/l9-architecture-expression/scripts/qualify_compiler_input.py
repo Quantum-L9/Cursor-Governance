@@ -54,6 +54,7 @@ DONOR, AUTHORITY = "donor_fidelity", "canonical_authority"
 COMPILER = "Quantum-L9/l9-semantic-compiler-engine"
 STANDS_FOR_THE_COMPILER = re.compile(rf"(^|[/:]){re.escape(COMPILER)}(\.git)?/?$", re.I)
 FOUNDATION = "Quantum-L9/.github"
+INSTALL_METADATA = re.compile(r"(\?\?|!!) src/[^/]+\.egg-info/$")
 # Where a failed native gate is repaired. The compiler decides the gate; this only routes it.
 GATE_SITE = {
     "product_topology_schema_valid": (TOPOLOGY, "/"),
@@ -150,6 +151,23 @@ def line(root: Path, *args: str) -> str | None:
     return answer.decode().strip() if answer is not None else None
 
 
+def edited_paths(root: Path) -> list[str] | None:
+    """Every path under src that is not the commit's own, or None when git cannot tell.
+
+    An editable install leaves setuptools metadata in src/*.egg-info. Python cannot import from
+    a folder of that name, so a wholly untracked one is no edit. Git ends its entry with a slash.
+    """
+    flags = ("--porcelain", "-z", "--no-renames", "--untracked-files=normal", "--ignored")
+    answer = git(root, "status", *flags, "--", "src")
+    if answer is None:
+        return None
+    return [
+        entry[3:]
+        for entry in answer.decode(errors="replace").split("\0")
+        if entry and "__pycache__" not in entry and not INSTALL_METADATA.match(entry)
+    ]
+
+
 def select_compiler(args: argparse.Namespace) -> dict[str, Any] | None:
     """Identify the selected compiler exactly, or None when none was supplied."""
     if not args.compiler_root:
@@ -160,7 +178,7 @@ def select_compiler(args: argparse.Namespace) -> dict[str, Any] | None:
     if Path(facts["loaded_from"]) != root / "src":
         raise RuntimeError(f"the compiler loaded from {facts['loaded_from']}, not {root}/src")
     checkout = (root / ".git").exists()
-    changes = line(root, "status", "--porcelain", "--ignored", "--", "src") if checkout else None
+    edited = edited_paths(root) if checkout else None
     # A local commit hides an edit from git status, but no branch of the compiler's own
     # repository contains it. A fork added as a second remote does not publish it either.
     published = checkout and bool(
@@ -172,9 +190,8 @@ def select_compiler(args: argparse.Namespace) -> dict[str, Any] | None:
         and bool(STANDS_FOR_THE_COMPILER.search(line(root, "remote", "get-url", "origin") or "")),
         "revision": line(root, "rev-parse", "HEAD") if checkout else None,
         "published": published,
-        "modified": None
-        if changes is None
-        else any("__pycache__" not in change for change in changes.splitlines()),
+        "modified": None if edited is None else bool(edited),
+        "modified_paths": edited or [],
         "source_digest": tree_digest(root / "src", caches=False),
         "version": facts["compiler_version"],
         "authority_revision": facts["authority_revision"],
@@ -434,10 +451,13 @@ def judge_native(
         return
     proven = compiler["origin_matches"] and compiler["published"]
     if not proven or compiler["modified"] is not False:
+        paths = compiler.get("modified_paths") or []
+        more = f" and {len(paths) - 5} more" if len(paths) > 5 else ""
+        differing = f"; not in that commit: {', '.join(paths[:5])}{more}" if paths else ""
         stop(
             "COMPILER_IDENTITY_UNPROVEN",
             f"--compiler-root is not an unmodified checkout of a commit {COMPILER} published, so "
-            "its answers prove nothing about that compiler",
+            f"its answers prove nothing about that compiler{differing}",
             "clone the compiler, or fetch the branch that contains this commit, and pass that "
             "checkout unchanged",
         )
@@ -526,10 +546,15 @@ class Attribution:
 
     def run(self) -> None:
         judged = {row["check"] for row in self.rows}
-        stopped = any(row["status"] in ("refused", "crashed") for row in self.rows)
+        stopped = any(
+            row["status"] in ("refused", "crashed") or entries(row.get("blockers"))
+            for row in self.rows
+        )
         needed = {"workflow_lowering"}
         if set(self.pack.roots) - {WORKFLOW}:
+            node = table(self.pack.topology, "product").get("kind") == "node"
             needed |= {"product_build", "conformance_closure"}
+            needed.add("node_build" if node else "package_build")
         if needed - judged and not stopped:
             self.fail(
                 "NATIVE_CHECKS_INCOMPLETE",
@@ -608,6 +633,8 @@ class Attribution:
                     "/conformance/final_conformance_required",
                     repair="declare the accepted acceptance requirement and its fixtures",
                 )
+        elif row["check"] == "implementation_lowering":
+            self.blocked(entries(row.get("blockers")))
         elif row["check"] == "workflow_lowering":
             for residual in row.get("residual_obligations") or []:
                 self.residual(residual)
@@ -657,6 +684,21 @@ class Attribution:
             )
         else:
             self.result.pending.append({"obligation": kind, "detail": detail})
+
+    def blocked(self, blockers: list[dict[str, Any]]) -> None:
+        """Blockers the lowering returned instead of refusing, unless the closure names them."""
+        closures = [r for r in self.rows if r["check"] == "conformance_closure"]
+        listed = [e for r in closures for e in entries(table(r, "diagnostics").get("refusals"))]
+        named = {str(refusal.get("field")) for refusal in listed}
+        refs = [str(b.get("obligation_ref")) for b in blockers]
+        code = "implementation_not_realizable"
+        left = [
+            {"stage": "implementation", "code": code, "field": ref, "detail": "not realizable"}
+            for ref in refs
+            if ref not in named
+        ]
+        if left:
+            self.closure(left, code, "")
 
     def closure(self, refusals: list[dict[str, Any]], code: str, detail: str) -> None:
         if not refusals and not self.gates:

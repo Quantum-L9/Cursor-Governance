@@ -383,7 +383,10 @@ def check_files(pack: Pack, baseline: Source | None, review: Review) -> list[Fin
                 "move the source root out of sources/",
             )
     contents = pack.contents
-    seen = {"capture.yaml", "README.md", str(table(pack.capture, "source").get("path"))}
+    seen = {"capture.yaml", "README.md"}
+    donor = table(pack.capture, "source")
+    if donor.get("accessibility") == "bundled":  # only then is the path read as the donor
+        seen.add(str(donor.get("path")))
     seen |= {*pack.artifacts, *pack.visible, *map(pack.rel, contents.opaque if contents else ())}
     for file in sorted(p for p in pack.root.rglob("*") if p.is_file() and not p.is_symlink()):
         path = file.relative_to(pack.root).as_posix()
