@@ -70,7 +70,8 @@ probes, and judging the PR against what the requester asked for, are the lane's 
 - **Nothing of this machine in public text.** A finding's title, `expected`, `observed`,
   `closure_condition`, closing procedure and evidence become a PR comment. Name repository files,
   commands and test records there, never a scratch script, the run directory or a sibling
-  checkout; `finalize --check --lane` refuses a path that exists only here. Describe what a
+  checkout; `finalize --check --lane` refuses a path that exists only here, and the assembler
+  refuses one in a parent finding. Describe what a
   scratch harness did instead of where it is, and name another repository as `owner/repo@sha path`.
 - **Shell forms the safety hooks refuse.** They read a command before it runs and refuse one they
   cannot read, so a refused probe costs a retry. Write commands and paths out: no command, flag or
@@ -263,18 +264,24 @@ hand. Verification re-checks only what can change a merge decision:
    receipt's digests are plain sha256, checked by `finalize` and by the assembler against later
    edits, not keyed to whoever wrote them. The exclusion holds for an honest verifier.
 3. `verify` re-collects the heads and rebuilds each census ledger, without the review threads
-   this run posted (`runs/threads/*.posted.json`). A byte-identical rebuild re-observes every
-   mechanical row the census seeded (changed files, CI failures, review threads). A PR that is no
-   longer open is not rebuilt: its final head decides. It then checks the verdicts and writes the
-   receipt and `uncovered.json`.
+   this run wrote (the created rows of `runs/threads/*.posted.json`; a thread it only found open
+   stays in). A byte-identical rebuild re-observes every mechanical row the census seeded (changed
+   files, CI failures, review threads). A PR that is no longer open is not rebuilt: its final head,
+   and whether it merged, decide. It then checks the verdicts and writes the receipt and
+   `uncovered.json`.
 
    | `census` | Meaning | Attests the PR |
    |---|---|---|
    | `REBUILT_IDENTICAL` | open, head unmoved, same ledger | yes |
-   | `SETTLED` | merged or closed at the audited head | yes |
-   | `SETTLED_MOVED` | merged or closed at another head | no: `U-SETTLED-<n>`, which adds no convergence block of its own |
+   | `SETTLED` | merged at the audited head | yes |
+   | `SETTLED_CLOSED` | closed at the audited head without merging | no: `U-SETTLED-<n>`, which adds no convergence block of its own |
+   | `SETTLED_MOVED` | merged or closed at another head | no: `U-SETTLED-<n>`, as above |
    | `DIFFERS` | something else changed on the PR since the freeze | no: `U-RECEIPT` |
    | `STALE` | the head moved | no: `U-RECEIPT`; the PR needs its lane on the new head |
+
+   A PR stacked on one that is `STALE`, `SETTLED_CLOSED` or `SETTLED_MOVED`, directly or further
+   down the stack, is not attested either: its merged-tree test ran on a head that is gone.
+   `U-RECEIPT` names the parent. A PR that is not stacked on it keeps its verdict.
 
 The receipt it writes has this shape:
 
@@ -298,7 +305,7 @@ The assembler reads only `runs/verification/receipt.json` (another `runs/*/recei
 this verification) and only schema v2; a v1 receipt is refused with the repair `re-run
 run_audit.py verify`. A receipt that does not bind the frozen heads, or lacks its
 `judgment_sha256` / `verify_sha256` digests, attests no PR. A bound one attests a PR when its
-`census` value does (table above), each of its merge-blocking findings has a decided verdict that
+`census` value and its stack do (above), each of its merge-blocking findings has a decided verdict that
 is not stale, and the assembler's own count of undecided blockers in `lanes/verify-*.json` agrees
 (a blocker the receipt omits is a gap). It attests exactly that: the head, the census, and an
 independent verdict on each blocker. It re-runs no lane probe or validation command; those project

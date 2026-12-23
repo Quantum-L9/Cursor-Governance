@@ -15,7 +15,7 @@
             into lanes/verify-<lane>.json
   verify    re-collect the heads, rebuild each census byte for byte (without the threads this
             audit posted), check the verdicts and write runs/verification/receipt.json (v2)
-            and uncovered.json; a PR merged or closed meanwhile is SETTLED, not a refusal
+            and uncovered.json; a PR merged or closed meanwhile is SETTLED*, not a refusal
   finalize  validate lanes + judgment -> assemble audit.json -> derive -> validate
             -> build the bundle -> verify the bundle -> post any finding still without
             an open thread
@@ -685,30 +685,112 @@ def check_lane(run: Path, name: str, clone: Path | None = None) -> int:
 DUPLICATE_HELD = 5
 
 
-def _posted_twins(run: Path, lane: dict, threads: Any) -> list[tuple[str, str, str, str]]:
-    """This lane's findings that cite the exact line of a finding another lane already posted.
+def _receipt_rows(path: Path) -> list[dict]:
+    """The results of one thread receipt; none when nothing was posted to it."""
+    return json.loads(path.read_text()).get("results", []) if path.is_file() else []
 
-    Only posted findings hold a lane, so of two lanes that report one defect the first posts.
-    A finding this lane has already posted is past the question.
+
+def _created_comments(folder: Path, threads: Any) -> set[str]:
+    """Ids of the comments this run wrote, from every receipt in FOLDER."""
+    return {
+        str(row["comment_id"])
+        for path in sorted(folder.glob("*posted.json"))
+        for row in _receipt_rows(path)
+        if row["state"] in threads.CREATED and row.get("comment_id")
+    }
+
+
+def _distinct(run: Path, name: str, threads: Any, mark: list[str] | None = None) -> set[str]:
+    """Lane NAME's findings the parent marked ``--distinct``; MARK adds to them.
+
+    The mark is kept in the run, so a later post-lane and close honour it too.
+    """
+    path = run / threads.THREADS_DIR / f"{name}.distinct.json"
+    marked = set(json.loads(path.read_text())) if path.is_file() else set()
+    if set(mark or []) - marked:
+        marked |= set(mark or [])
+        path.write_text(json.dumps(sorted(marked)))
+    return marked
+
+
+def _posted_twins(run: Path, lane: dict, threads: Any) -> list[tuple[str, str, str, str]]:
+    """This lane's findings that cite the exact line of a finding another lane has on a PR.
+
+    Only a finding that is on its PR holds another, so of two lanes that report one defect the
+    first posts. One of this lane's that is on its PR, or that the parent marked distinct, is
+    past the question. A lane with nothing on a PR is not read: its file may be half written.
     """
     out = run / threads.THREADS_DIR
 
-    def receipt_ids(name: str) -> set[str]:
-        path = out / f"{name}.posted.json"
-        rows = json.loads(path.read_text()).get("results", []) if path.is_file() else []
-        return {str(r["finding_id"]) for r in rows}
+    def on_pr(receipt: str) -> set[str]:
+        rows = _receipt_rows(out / receipt)
+        return {str(r["finding_id"]) for r in rows if r["state"] in threads.ON_PR}
 
     others = []
     for path in sorted((run / "lanes").glob("*.json")):
         if path.name.startswith("verify-") or path.stem == lane["lane"]:
             continue
-        doc = json.loads(path.read_text())
-        done = receipt_ids(path.stem)
-        others.append(
-            {"lane": doc["lane"], "findings": [f for f in doc["findings"] if f["id"] in done]}
-        )
-    mine = receipt_ids(lane["lane"])
-    return [t for t in threads.shared_lines(lane, others) if t[0] not in mine]
+        done = on_pr(f"{path.stem}.posted.json")
+        if not done:
+            continue
+        try:
+            doc = json.loads(path.read_text())
+            findings = [f for f in doc["findings"] if f["id"] in done]
+        except (ValueError, KeyError, TypeError):
+            print(
+                f"nothing posted: lanes/{path.name} cannot be read and that lane has findings on "
+                "a PR, so a duplicate of one cannot be ruled out. Run this again when it is repaired"
+            )
+            raise SystemExit(DUPLICATE_HELD) from None
+        others.append({"lane": path.stem, "findings": findings})
+    name = lane["lane"]
+    past = on_pr(f"{name}.posted.json") | on_pr("posted.json") | _distinct(run, name, threads)
+    return [t for t in threads.shared_lines(lane, others) if t[0] not in past]
+
+
+def _twin_text(twin: tuple[str, str, str, str]) -> str:
+    mine, other, theirs, at = twin
+    return f"possible duplicate: {mine} and {theirs} (lane {other}) both cite {at}"
+
+
+def _held(run: Path, threads: Any) -> dict[str, str]:
+    """Finding id -> why close leaves it unposted: whatever post-lane holds, in every lane."""
+    semantic, _ = _lanes(run)
+    return {
+        twin[0]: f"held, {_twin_text(twin)}; drop it from lanes/{lane['lane']}.json, or run "
+        f"post-lane --lane {lane['lane']} --distinct {twin[0]}"
+        for lane in semantic
+        for twin in _posted_twins(run, lane, threads)
+    }
+
+
+def _post(doc: dict, path: Path, threads: Any, held: list[dict] | None = None) -> None:
+    """Post DOC, write its receipt to PATH and report it; exit 3 when a finding has no thread.
+
+    HELD are the rows of findings the caller left out of DOC. The receipt is replaced whole:
+    another lane may be reading it.
+    """
+    receipt = threads.post(doc, threads.GhRestClient())
+    receipt["results"] += held or []
+    states: dict[str, int] = defaultdict(int)
+    for r in receipt["results"]:
+        states[r["state"]] += 1
+    receipt = threads.keep_created(receipt, _receipt_rows(path))
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(receipt, indent=1))
+    tmp.replace(path)
+    print("findings posted: " + ", ".join(f"{k} {v}" for k, v in sorted(states.items())))
+    own = _created_comments(path.parent, threads)
+    for r in receipt["results"]:
+        if r["state"] in {"NOT_POSTED", "ERROR"}:
+            print(f"  {r['finding_id']} on #{r['pr']}: {r['state']}: {r.get('detail')}")
+        elif str(r.get("comment_id")) not in own:
+            print(
+                f"  {r['finding_id']} on #{r['pr']}: comment {r.get('comment_id')}, which this run "
+                "did not write, already carries this id and is open; nothing posted"
+            )
+    if not threads.complete(receipt):
+        raise SystemExit(3)
 
 
 def post_lane(args: argparse.Namespace) -> None:
@@ -735,10 +817,11 @@ def post_lane(args: argparse.Namespace) -> None:
     doc = threads.plan_lane(lane, frozen, snaps, run / threads.MACHINE_DIR)
     out = run / threads.THREADS_DIR
     out.mkdir(parents=True, exist_ok=True)
-    twins = [t for t in _posted_twins(run, lane, threads) if t[0] not in (args.distinct or [])]
+    _distinct(run, name, threads, args.distinct)
+    twins = _posted_twins(run, lane, threads)
     if twins:
-        for mine, other, theirs, at in twins:
-            print(f"possible duplicate: {mine} and {theirs} (lane {other}) both cite {at}")
+        for twin in twins:
+            print(_twin_text(twin))
         print(
             "nothing posted for this lane. Read both: if they are one defect, drop yours from "
             f"lanes/{name}.json (and move what it adds to the other); if they are two, run "
@@ -750,18 +833,7 @@ def post_lane(args: argparse.Namespace) -> None:
     if args.no_post or os.environ.get("L9_PR_AUDIT_NO_POST") == "1":
         print(f"findings: {len(doc['threads'])} threads planned, not posted ({plan_path})")
         return
-    receipt = threads.post(doc, threads.GhRestClient())
-    posted_path = out / f"{name}.posted.json"
-    posted_path.write_text(json.dumps(receipt, indent=1))
-    states: dict[str, int] = defaultdict(int)
-    for r in receipt["results"]:
-        states[r["state"]] += 1
-    print("findings posted: " + ", ".join(f"{k} {v}" for k, v in sorted(states.items())))
-    for r in receipt["results"]:
-        if r["state"] in {"NOT_POSTED", "ERROR"}:
-            print(f"  {r['finding_id']} on #{r['pr']}: {r['state']}: {r.get('detail')}")
-    if not threads.complete(receipt):
-        raise SystemExit(3)
+    _post(doc, out / f"{name}.posted.json", threads)
 
 
 STATUS_INCOMPLETE = 4
@@ -1045,16 +1117,15 @@ def _settled(snaps: Path) -> dict[int, dict]:
 
 
 def own_thread_comments(run: Path) -> set[str]:
-    """Comment ids of the finding threads this run's receipts name (posted, or found open)."""
+    """Comment ids of the finding threads this run wrote, from its receipts.
+
+    A thread a receipt only found open is not among them: another audit, or a copied marker, can
+    carry the same finding id.
+    """
     if str(SCRIPTS) not in sys.path:
         sys.path.insert(0, str(SCRIPTS))
     threads = importlib.import_module("finding_threads")
-    return {
-        str(row["comment_id"])
-        for path in sorted((run / threads.THREADS_DIR).glob("*posted.json"))
-        for row in json.loads(path.read_text()).get("results", [])
-        if row.get("comment_id")
-    }
+    return _created_comments(run / threads.THREADS_DIR, threads)
 
 
 def without_own_threads(run: Path, n: int, fresh: Path, own: set[str], out: Path) -> Path:
@@ -1125,10 +1196,12 @@ def verify(args: argparse.Namespace) -> None:
         own = own_thread_comments(run)
         for n in prs:
             if n in settled:
-                # Merged or closed while the audit ran: its head can no longer move, so the
-                # head decides. No rebuild: what it merged as is not the audit's to re-observe.
-                same = settled[n]["head_sha"] == heads[n]
-                census[str(n)] = "SETTLED" if same else "SETTLED_MOVED"
+                # Merged or closed while the audit ran: its head can no longer move, so where it
+                # ended decides. No rebuild: what it merged as is not the audit's to re-observe.
+                if settled[n]["head_sha"] != heads[n]:
+                    census[str(n)] = "SETTLED_MOVED"
+                else:
+                    census[str(n)] = "SETTLED" if settled[n].get("merged") else "SETTLED_CLOSED"
                 continue
             fresh = snaps / f"pr-{n}.json"
             head = json.loads(fresh.read_text()).get("head_sha") if fresh.is_file() else None
@@ -1374,7 +1447,8 @@ def publish_findings(args: argparse.Namespace, run: Path, audit: dict, zip_path:
 
     The audit's only GitHub write (references/finding-threads.md). ``--no-post``, or
     ``L9_PR_AUDIT_NO_POST=1`` for test harnesses, writes the plan and posts nothing. A finding
-    that could not be posted leaves the audit valid and exits 3.
+    that could not be posted, or that post-lane holds as a possible duplicate, leaves the audit
+    valid and exits 3.
     """
     if str(SCRIPTS) not in sys.path:
         sys.path.insert(0, str(SCRIPTS))
@@ -1386,6 +1460,14 @@ def publish_findings(args: argparse.Namespace, run: Path, audit: dict, zip_path:
     }
     judgment = json.loads((run / "judgment.json").read_text())
     doc = threads.plan(audit, snaps, judgment.get("merge_order") or [])
+    why = _held(run, threads)
+    held = [
+        {k: t[k] for k in ("finding_id", "pr", "p")}
+        | {"state": "NOT_POSTED", "detail": why[t["finding_id"]]}
+        for t in doc["threads"]
+        if t["finding_id"] in why
+    ]
+    doc["threads"] = [t for t in doc["threads"] if t["finding_id"] not in why]
     out = run / threads.THREADS_DIR
     out.mkdir(parents=True, exist_ok=True)
     (out / "plan.json").write_text(json.dumps(doc, indent=1))
@@ -1395,18 +1477,12 @@ def publish_findings(args: argparse.Namespace, run: Path, audit: dict, zip_path:
         print(f"delivered: {args.deliver}")
     if args.no_post or os.environ.get("L9_PR_AUDIT_NO_POST") == "1":
         print(f"findings: {len(doc['threads'])} threads planned, not posted ({out / 'plan.json'})")
+        for row in held:
+            print(f"  {row['finding_id']} on #{row['pr']}: {row['detail']}")
+        if held:
+            raise SystemExit(3)
         return
-    receipt = threads.post(doc, threads.GhRestClient())
-    (out / "posted.json").write_text(json.dumps(receipt, indent=1))
-    states: dict[str, int] = defaultdict(int)
-    for r in receipt["results"]:
-        states[r["state"]] += 1
-    print("findings posted: " + ", ".join(f"{k} {v}" for k, v in sorted(states.items())))
-    for r in receipt["results"]:
-        if r["state"] in {"NOT_POSTED", "ERROR"}:
-            print(f"  {r['finding_id']} on #{r['pr']}: {r['state']}: {r.get('detail')}")
-    if not threads.complete(receipt):
-        raise SystemExit(3)
+    _post(doc, out / "posted.json", threads, held)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1465,7 +1541,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="FINDING_ID",
         help="this finding shares a cited line with another lane's posted finding and is still "
-        "a separate defect; repeat per finding",
+        "a separate defect; the mark is kept for close; repeat per finding",
     )
     st = sub.add_parser(
         "status",

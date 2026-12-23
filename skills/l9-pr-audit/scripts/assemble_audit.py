@@ -22,7 +22,7 @@ import copy
 import datetime
 import hashlib
 import json
-import tempfile
+import re
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -89,11 +89,14 @@ VERIFY_PRODUCER = "run_audit.py verify"
 RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v2"
 RECEIPT_REL = Path("runs") / "verification" / "receipt.json"
 CENSUS_IDENTICAL = "REBUILT_IDENTICAL"
-# A PR merged or closed while its audit ran (run_audit.py verify): SETTLED at the audited head,
-# SETTLED_MOVED at another one.
+# A PR that left the open set while its audit ran (run_audit.py verify): SETTLED merged at the
+# audited head, SETTLED_CLOSED closed there without merging, SETTLED_MOVED either at another head.
 CENSUS_SETTLED = "SETTLED"
+CENSUS_SETTLED_CLOSED = "SETTLED_CLOSED"
 CENSUS_SETTLED_MOVED = "SETTLED_MOVED"
 CENSUS_ATTESTED = frozenset({CENSUS_IDENTICAL, CENSUS_SETTLED})
+# The head this PR was audited at will not merge as it was: re-audit it, or it is gone.
+CENSUS_HEAD_GONE = frozenset({"STALE", CENSUS_SETTLED_CLOSED, CENSUS_SETTLED_MOVED})
 
 
 def blocking_findings(
@@ -188,12 +191,16 @@ def receipt_gaps(
     prs: list[int],
     blockers: dict[str, list[int]] | None = None,
     computed_missing: list[str] | None = None,
+    stacked_on: dict[int, int] | None = None,
 ) -> dict[int, list[str]]:
     """PR -> what keeps the receipt from attesting it; an empty list means it is attested.
 
-    A gap withholds only the PRs it concerns: a moved head or a drifted census its own PR, a
-    missing or stale verdict the PRs of that finding. No usable receipt, or a gap that names
-    neither, concerns every PR.
+    A gap withholds only the PRs it concerns: a drifted census its own PR, a moved head its own
+    PR and every PR stacked above it, a missing or stale verdict the PRs of that finding. No
+    usable receipt, or a gap that names neither, concerns every PR.
+
+    ``stacked_on`` (child -> parent, from the frozen set) carries the stack: a child's merged-tree
+    test ran on the parent's audited head, so it says nothing once that head is gone.
 
     ``computed_missing`` is the assembler's own count of merge-blocking findings with no
     decided verdict in the verify files it loaded. The receipt's self-report is never trusted
@@ -206,15 +213,33 @@ def receipt_gaps(
     def concern(fid: object) -> list[int]:
         return [n for n in (blockers or {}).get(str(fid), prs) if n in gaps] or list(prs)
 
+    left: dict[int, str] = {}  # PR -> how its audited head went away
     for key, state in receipt["census"].items():
         if state == CENSUS_SETTLED_MOVED:
             row = next((r for r in receipt.get("settled") or [] if r.get("pr") == int(key)), {})
-            gaps[int(key)].append(
+            text = (
                 f"#{key} {'merged' if row.get('merged') else 'closed'} during the audit at "
                 f"{str(row.get('head_sha'))[:12]}, not at the audited head"
             )
+        elif state == CENSUS_SETTLED_CLOSED:
+            text = f"#{key} was closed without merging during the audit"
         elif state not in CENSUS_ATTESTED:
-            gaps[int(key)].append(f"census not rebuilt identically: #{key} {state}")
+            text = f"census not rebuilt identically: #{key} {state}"
+        else:
+            continue
+        gaps[int(key)].append(text)
+        if state in CENSUS_HEAD_GONE:
+            left[int(key)] = f"#{key}'s head moved" if state == "STALE" else text
+    for n in prs:
+        seen = {n}
+        parent = (stacked_on or {}).get(n)
+        while parent is not None and parent not in seen:
+            if parent in left:
+                gaps[n].append(
+                    f"#{n} is stacked on #{parent} and was tested on its audited head; {left[parent]}"
+                )
+            seen.add(parent)
+            parent = (stacked_on or {}).get(parent)
     missing = set(receipt["missing_verdicts"])
     for fid in sorted(missing):
         for n in concern(fid):
@@ -233,6 +258,45 @@ def receipt_gaps(
         for n in [named] if named in gaps else concern(item.get("finding_id")):
             gaps[n].append(text)
     return gaps
+
+
+def safe_next_action(
+    judgment: dict[str, Any],
+    *,
+    ready: list[int],
+    settled: set[int],
+    prs: list[int],
+    blockers: list[str],
+) -> dict[str, str]:
+    """The one next action. It never merges a PR of SETTLED: those already merged or closed.
+
+    The parent may have written its own in judgment.json before such a PR left the open set; one
+    that merges it is out of date and is derived here instead.
+    """
+    written = judgment.get("minimum_safe_next_action")
+    if written and not (
+        re.search(r"\bmerg(?:e|ing)\b", written["action"], re.IGNORECASE)
+        and settled & {int(n) for n in re.findall(r"(?:#|\bPR )(\d+)\b", written["action"])}
+    ):
+        return written
+    mergeable = [n for n in judgment["merge_order"] if n in ready and n not in settled]
+    if mergeable:
+        return {
+            "action": f"Merge #{mergeable[0]}.",
+            "rationale": "First ready PR in the proven merge order.",
+            "expected_evidence": "Merge commit on the default branch.",
+        }
+    if not blockers and settled >= set(prs):
+        return {
+            "action": "None: every audited PR is already merged or closed.",
+            "rationale": "No finding blocks and nothing is left to merge.",
+            "expected_evidence": "None.",
+        }
+    return {
+        "action": f"Remediate {next(iter(blockers), 'the residual Unknowns')}.",
+        "rationale": "Highest-priority blocker in this audit.",
+        "expected_evidence": "Closing validation passes on the new head.",
+    }
 
 
 def _projected_obligation_ids(
@@ -568,10 +632,7 @@ def public_text_errors(
     f: dict[str, Any], snaps: dict[int, dict[str, Any]], run: Path | None
 ) -> list[str]:
     """Paths of the auditing machine in text that becomes a public review thread."""
-    roots = [Path(p) for p in ("/tmp", "/home", "/root", "/Users", tempfile.gettempdir())]
-    roots.append(Path.home())
-    if run is not None:
-        roots.append(run.resolve())
+    roots = finding_threads.machine_roots(*([run.resolve()] if run is not None else []))
     audited = "\n".join(
         str(part.get(k) or "")
         for n in f["prs"]
@@ -739,14 +800,19 @@ def assemble(run: Path) -> dict[str, Any]:
     }
     computed_missing = sorted(set(blocking_findings(lanes, judgment)) - decided_in_docs)
     gaps_by_pr = receipt_gaps(
-        receipt, receipt_state, prs, blocking_findings(lanes, judgment), computed_missing
+        receipt,
+        receipt_state,
+        prs,
+        blocking_findings(lanes, judgment),
+        computed_missing,
+        {p["pr"]: p["stacked_on"] for p in frozen["prs"] if p.get("stacked_on")},
     )
     attested = {n: not gaps_by_pr[n] for n in prs}
-    # Merged or closed at another head while the audit ran: nothing is left to re-audit, so its
+    census = {n: receipt["census"].get(str(n)) if receipt else None for n in prs}
+    settled = {n for n in prs if str(census[n]).startswith(CENSUS_SETTLED)}
+    # Closed, or merged at another head, while the audit ran: nothing is left to re-audit, so its
     # gap is reported (U-SETTLED-<n>) and withholds its own READY without blocking convergence.
-    settled_moved = [
-        n for n in prs if receipt and receipt["census"].get(str(n)) == CENSUS_SETTLED_MOVED
-    ]
+    settled_out = [n for n in prs if n in settled and census[n] != CENSUS_SETTLED]
 
     # Lane PR records: several lanes may judge one PR; lists merge, the most severe readiness wins.
     lane_pr: dict[int, dict[str, Any]] = {}
@@ -1025,7 +1091,8 @@ def assemble(run: Path) -> dict[str, Any]:
             "beyond-CI probes complete ("
             + ", ".join(probe_gaps[n] or ["all done"])
             + ")": not probe_gaps[n],
-            "complete verification receipt (heads, census, blocker verdicts)": attested[n],
+            "complete verification receipt (heads, census, blocker verdicts)"
+            + "".join(f"; {gap}" for gap in gaps_by_pr[n]): attested[n],
             "classic branch protection resolved (or proven absent)": classic_status != "UNKNOWN",
             "merge rules readable for the base branch": rules_known,
             "required checks green on head": required_green,
@@ -1094,10 +1161,14 @@ def assemble(run: Path) -> dict[str, Any]:
     author = {f["id"]: lane["lane"] for lane in lanes for f in lane["findings"]}
     lane_schema = load(SKILL / "schemas" / "lane-findings.schema.json")
     finding_schema = {**lane_schema["$defs"]["finding"], "$defs": lane_schema["$defs"]}
+    leaks: list[str] = []
     for pf in judgment.get("parent_findings", []):
         Draft202012Validator(finding_schema).validate(pf)
+        leaks += public_text_errors(pf, snaps, run)
         raw[pf["id"]] = pf
         author[pf["id"]] = "parent"
+    if leaks:
+        raise InputError("judgment.json parent_findings:\n" + "\n".join(leaks))
     # Bind every finding's PRs before anything indexes the frozen heads by them.
     external_by_fid = {
         fid: bind_external(fid, f["prs"], f.get("external_prs") or []) for fid, f in raw.items()
@@ -1908,7 +1979,7 @@ def assemble(run: Path) -> dict[str, Any]:
             f"missing={sorted(built_obligations - projected_obligations)} "
             f"extra={sorted(projected_obligations - built_obligations)}"
         )
-    unattested = [n for n in prs if not attested[n] and n not in settled_moved]
+    unattested = [n for n in prs if not attested[n] and n not in settled_out]
     if unattested:
         unknown(
             "U-RECEIPT",
@@ -1920,17 +1991,22 @@ def assemble(run: Path) -> dict[str, Any]:
             True,
             "Run run_audit.py close (or verify): it reproduces scripted findings, re-collects the "
             "heads and rewrites the receipt; runs/verification/uncovered.json names what is left. "
-            "A PR whose head moved needs its lane again on the new head.",
+            "A PR whose head moved, and a PR stacked on it, need their lanes again on the new head.",
             "VALIDATION_ONLY",
         )
-    for n in settled_moved:
+    for n in settled_out:
         unknown(
             f"U-SETTLED-{n}",
             f"PR #{n} left the audited set: " + "; ".join(gaps_by_pr[n]) + ".",
             [n],
             "merge readiness of the head that was audited",
             True,
-            "None for this run: compare the merged content with the audited head if it matters.",
+            "None for this run: "
+            + (
+                "the PR did not merge."
+                if census[n] == CENSUS_SETTLED_CLOSED
+                else "compare the merged content with the audited head if it matters."
+            ),
             "HUMAN",
             convergence=False,
         )
@@ -2147,18 +2223,12 @@ def assemble(run: Path) -> dict[str, Any]:
     )
     ready_note = f"Ready: {sorted(ready_prs) or 'none'}." if ready_prs else "No PR is ready."
     _, caught_note = caught_only_note(findings)
-    next_action = judgment.get("minimum_safe_next_action") or (
-        {
-            "action": f"Merge #{next(n for n in judgment['merge_order'] if n in ready_prs)}.",
-            "rationale": "First ready PR in the proven merge order.",
-            "expected_evidence": "Merge commit on the default branch.",
-        }
-        if any(n in ready_prs for n in judgment["merge_order"])
-        else {
-            "action": f"Remediate {next((f['finding_id'] for f in findings if f['merge_blocking']), 'the residual Unknowns')}.",
-            "rationale": "Highest-priority blocker in this audit.",
-            "expected_evidence": "Closing validation passes on the new head.",
-        }
+    next_action = safe_next_action(
+        judgment,
+        ready=ready_prs,
+        settled=settled,
+        prs=prs,
+        blockers=[f["finding_id"] for f in findings if f["merge_blocking"]],
     )
     audit: dict[str, Any] = {
         "schema_version": bab.SCHEMA_VERSION,
@@ -2560,7 +2630,7 @@ def assemble(run: Path) -> dict[str, Any]:
                 f"verification executed: head and census attested for {sum(attested.values())} of "
                 f"{len(prs)} PRs, {len(receipt['verdicts'])} blocking findings independently "
                 "verdicted."
-                + (f" Merged or closed at another head: {settled_moved}." if settled_moved else "")
+                + (f" Closed, or merged at another head: {settled_out}." if settled_out else "")
                 if receipt is not None and not unattested
                 else f"verification not executed for {unattested}: {receipt_state}."
             ),

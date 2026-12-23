@@ -85,6 +85,15 @@ exact `path:line` of a finding another lane already posted, and names the pair. 
 both: one defect, drop the finding from this lane's file; two defects, run it again with
 `--distinct <finding id>`.
 
+- Only a finding that is on its PR holds another: a receipt row in state `ERROR` or
+  `NOT_POSTED` holds nothing.
+- A lane that has posted nothing is not read, so a lane file still being written or repaired
+  stops no other lane. When the unreadable file belongs to a lane that has posted, a duplicate
+  cannot be ruled out: `post-lane` names the file, posts nothing and exits 5.
+- `close` holds the same findings. It posts the rest, records each held one as `NOT_POSTED` with
+  the pair it belongs to, and exits 3 until the parent drops it or marks it distinct. The mark
+  is kept in `runs/threads/<lane>.distinct.json`.
+
 ## Re-audits
 
 | The PR already has… | The audit… |
@@ -92,6 +101,12 @@ both: one defect, drop the finding from this lane's file; two defects, run it ag
 | an unresolved thread for the finding | posts nothing (`ALREADY_OPEN`) |
 | a resolved thread, and the finding reproduces | posts a new thread marked `recurrence=<n>` that links the resolved one (`RECURRENCE_POSTED`) |
 | a thread for a finding this audit no longer reports | leaves it alone |
+
+`ALREADY_OPEN` goes by the finding id alone, and ids restart in every audit, so the thread may
+be another audit's. Only a comment this run wrote is the run's own: its receipt row keeps the
+state it was created with (`POSTED`, `RECURRENCE_POSTED`) when the finding is posted again, and
+`verify` leaves out only those comments. A post names every open thread that the run did not
+write.
 
 The shared review routes (`ops/scripts/lib/pr_thread_routes.py`) never construct an
 unresolve call, so a recurrence is a new thread rather than a reopened one.
@@ -106,7 +121,10 @@ unresolve call, so a recurrence is a new thread rather than a reopened one.
   merge call.
 - A failed post is recorded per finding (`ERROR`), and `post-lane` or `finalize` exits 3. The
   audit itself stays valid.
-- A comment holds no path of the auditing machine: the lane check refuses one, and a
-  `run_tests.py` record is named (`audit test record <tree>/<key>`), never linked.
+- A comment holds no path of the auditing machine. The lane check refuses one in a lane
+  finding, and the assembler refuses one in a parent finding of `judgment.json`. The
+  "Independently reproduced" line gives the command with each local path cut to its file name
+  (`python -m pytest …`). A `run_tests.py` record is named (`audit test record <tree>/<key>`),
+  never linked.
 - `--no-post`, or the variable `L9_PR_AUDIT_NO_POST=1` for test harnesses, writes the plan and
   posts nothing. `post-lane` honors the same flags.

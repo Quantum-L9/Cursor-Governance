@@ -8,6 +8,7 @@ wrong there. The shared synthetic run and its helpers come from ``test_audit_rem
 from __future__ import annotations
 
 import argparse
+import importlib
 import importlib.util
 import json
 import subprocess
@@ -75,9 +76,8 @@ def receipt_of(run_dir: Path, lane: str, comment: int, state: str = "POSTED") ->
 # ---- the audit's own finding threads must not void its verification
 
 
-@pytest.mark.parametrize("state", ["POSTED", "RECURRENCE_POSTED", "ALREADY_OPEN"])
+@pytest.mark.parametrize("state", ["POSTED", "RECURRENCE_POSTED"])
 def test_a_pr_with_a_posted_finding_can_still_be_ready(run_dir: Path, state: str) -> None:
-    # A second post-lane rewrites the receipt as ALREADY_OPEN; the thread is still this run's.
     receipt_of(run_dir, "all", 501, state)
     audit_doc = remediation.produced(
         run_dir, snapshots=fresh_snapshots(run_dir, {1: [thread(1, 501)]})
@@ -95,12 +95,91 @@ def test_a_thread_someone_else_opened_since_the_freeze_is_still_a_difference(run
     assert remediation.uncovered(run_dir)["census"] == {"1": "DIFFERS"}
 
 
+def test_an_open_thread_this_run_did_not_create_is_a_difference(run_dir: Path) -> None:
+    # Another audit's F-1-1, or a copied marker: found open, so nothing was posted (F-2316-2).
+    receipt_of(run_dir, "all", 501, "ALREADY_OPEN")
+    fresh = fresh_snapshots(run_dir, {1: [thread(1, 501)]})
+    audit_doc = remediation.produced(run_dir, snapshots=fresh)
+    assert census(run_dir)["1"] == "DIFFERS"
+    assert readiness(audit_doc)[1] == "UNKNOWN"
+
+
+class GitHub:
+    """The review threads of every PR, kept between posts as GitHub keeps them."""
+
+    def __init__(self) -> None:
+        self.rows: dict[int, list[dict]] = {1: [], 2: []}
+
+    def live_head(self, _repo: str, pr: int) -> str:
+        return HEAD[pr]
+
+    def threads(self, _repo: str, pr: int) -> list[dict]:
+        return self.rows[pr]
+
+    def post(self, _repo: str, pr: int, payload: dict) -> dict:
+        made = 900 + sum(map(len, self.rows.values()))
+        row = {"resolved": False, "comment_id": made, "url": "u", "bodies": [payload["body"]]}
+        self.rows[pr].append(row)
+        return {"id": made, "html_url": "u"}
+
+
+@pytest.fixture()
+def github(monkeypatch: pytest.MonkeyPatch) -> GitHub:
+    """run_audit.py posting for real, to a GitHub that lives in this test."""
+    monkeypatch.delenv("L9_PR_AUDIT_NO_POST", raising=False)
+    fake = GitHub()
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    monkeypatch.setattr(importlib.import_module("finding_threads"), "GhRestClient", lambda: fake)
+    return fake
+
+
+def post_for_real(run_dir: Path, lane: str = "all", *distinct: str) -> None:
+    args = argparse.Namespace(
+        run_dir=run_dir, lane=lane, clone=None, no_post=False, distinct=list(distinct)
+    )
+    pipeline.load_script("run_audit").post_lane(args)
+
+
+def note_on_pr_1(run_dir: Path) -> None:
+    """Give lane ``all`` a non-blocking F-1-1 on PR 1, beside its F-2-1 on PR 2."""
+    path = run_dir / "lanes" / "all.json"
+    lane = json.loads(path.read_text())
+    note = json.loads(json.dumps(lane["findings"][0]))
+    note.update(id="F-1-1", prs=[1], merge_blocking=False, implementation_surfaces=["src/a.py"])
+    note.pop("merge_blocking_basis")
+    note["evidence"][0].update(
+        locator=f"src/a.py:1@{HEAD[1]}",
+        path="src/a.py",
+        revision=HEAD[1],
+        proves=["implementation_surface", "behavior_mismatch", "finding_origin"],
+    )
+    lane["findings"].append(note)
+    path.write_text(json.dumps(lane))
+
+
+def test_a_second_post_of_the_same_run_keeps_its_threads(run_dir: Path, github: GitHub) -> None:
+    # The lane and the parent both run post-lane, and a resolved thread posts a recurrence: every
+    # comment this run made stays its own, whatever the last post answered.
+    note_on_pr_1(run_dir)
+    post_for_real(run_dir)
+    post_for_real(run_dir)
+    github.rows[1][0]["resolved"] = True
+    post_for_real(run_dir)
+    assert [len(rows) for rows in github.rows.values()] == [2, 1]
+    fresh = fresh_snapshots(
+        run_dir, {n: [thread(n, r["comment_id"]) for r in rows] for n, rows in github.rows.items()}
+    )
+    audit_doc = remediation.produced(run_dir, snapshots=fresh)
+    assert census(run_dir) == {"1": "REBUILT_IDENTICAL", "2": "REBUILT_IDENTICAL"}
+    assert readiness(audit_doc)[1] == "READY_WITH_NON_BLOCKING_NOTES"
+
+
 # ---- a PR merged while the audit runs must not void the others
 
 
-def settle(fresh: Path, n: int, head: str) -> None:
+def settle(fresh: Path, n: int, head: str, merged: bool = True) -> None:
     (fresh / f"pr-{n}.json").unlink()  # GitHub no longer lists it as open
-    row = {"pr": n, "state": "closed", "merged": True, "head_sha": head}
+    row = {"pr": n, "state": "closed", "merged": merged, "head_sha": head}
     (fresh.parent / "settled.json").write_text(json.dumps([row]))
 
 
@@ -124,6 +203,116 @@ def test_a_pr_merged_at_another_head_withholds_only_itself(run_dir: Path) -> Non
     # Nothing is left to re-audit, so it is reported without blocking the run's convergence.
     assert unknown["affected_prs"] == [2] and unknown["blocks_convergence"] is False
     assert remediation.receipt_unknown(audit_doc) is None
+
+
+def test_a_pr_closed_without_merging_is_not_ready(run_dir: Path) -> None:
+    fresh = fresh_snapshots(run_dir, {})
+    settle(fresh, 1, HEAD[1], merged=False)
+    audit_doc = remediation.produced(run_dir, snapshots=fresh)
+    assert census(run_dir)["1"] == "SETTLED_CLOSED"
+    assert readiness(audit_doc)[1] == "UNKNOWN"
+    unknown = next(u for u in audit_doc["residual_unknowns"] if u["unknown_id"] == "U-SETTLED-1")
+    assert "#1 was closed without merging during the audit" in unknown["description"]
+    assert "Merge #1" not in next_action(audit_doc)
+
+
+def next_action(audit_doc: dict) -> str:
+    return audit_doc["executive_verdict"]["minimum_safe_next_action"]["action"]
+
+
+@pytest.mark.parametrize("written", [None, "Merge #1, then #2.", "Start by merging PR 1."])
+def test_no_next_action_merges_a_pr_that_already_merged(run_dir: Path, written: str | None) -> None:
+    if written:  # the parent wrote judgment.json before the merge
+        path = run_dir / "judgment.json"
+        action = {"action": written, "rationale": "first ready", "expected_evidence": "merged"}
+        judgment = {**json.loads(path.read_text()), "minimum_safe_next_action": action}
+        path.write_text(json.dumps(judgment))
+    fresh = fresh_snapshots(run_dir, {})
+    settle(fresh, 1, HEAD[1])
+    audit_doc = remediation.produced(run_dir, snapshots=fresh)
+    assert readiness(audit_doc)[1] == "READY"
+    assert next_action(audit_doc) == "Remediate F-2-1."
+
+
+def test_the_next_action_when_nothing_is_left_to_merge(assembler) -> None:  # noqa: ANN001
+    judgment = {"merge_order": [1, 2, 3]}
+    act = lambda **kw: assembler.safe_next_action(judgment, **kw)["action"]  # noqa: E731
+    assert act(ready=[1, 2], settled=set(), prs=[1, 2, 3], blockers=[]) == "Merge #1."
+    assert act(ready=[1, 2], settled={1}, prs=[1, 2, 3], blockers=[]) == "Merge #2."
+    done = act(ready=[1, 2], settled={1, 2, 3}, prs=[1, 2, 3], blockers=[])
+    assert "already merged or closed" in done and "#" not in done
+    assert act(ready=[1], settled={1}, prs=[1, 2, 3], blockers=["F-9"]) == "Remediate F-9."
+
+
+# ---- a stacked PR was tested on its parent's head
+
+
+@pytest.fixture()
+def assembler(monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201 - the module object
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    return importlib.import_module("assemble_audit")
+
+
+def stack(run_dir: Path, child: int, parent: int) -> None:
+    path = run_dir / "frozen-pr-set.json"
+    frozen = json.loads(path.read_text())
+    next(p for p in frozen["prs"] if p["pr"] == child)["stacked_on"] = parent
+    path.write_text(json.dumps(frozen))
+    lane = json.loads((run_dir / "lanes" / "all.json").read_text())
+    for rec in lane["prs"]:  # an edge makes the merged_tree probe apply
+        rec["probes"]["merged_tree"] = {"status": "DONE", "evidence": "tested merged:1+2"}
+    (run_dir / "lanes" / "all.json").write_text(json.dumps(lane))
+
+
+def parent_gone(run_dir: Path, parent: int, how: str) -> Path:
+    fresh = fresh_snapshots(run_dir, {})
+    if how == "STALE":
+        path = fresh / f"pr-{parent}.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), "head_sha": "4" * 40}))
+    else:
+        settle(
+            fresh,
+            parent,
+            "9" * 40 if how == "SETTLED_MOVED" else HEAD[parent],
+            how != "SETTLED_CLOSED",
+        )
+    return fresh
+
+
+@pytest.mark.parametrize("how", ["STALE", "SETTLED_MOVED", "SETTLED_CLOSED"])
+def test_a_moved_stack_parent_withholds_ready_from_its_child(run_dir: Path, how: str) -> None:
+    stack(run_dir, child=1, parent=2)
+    audit_doc = remediation.produced(run_dir, snapshots=parent_gone(run_dir, 2, how))
+    assert census(run_dir) == {"1": "REBUILT_IDENTICAL", "2": how}
+    assert readiness(audit_doc)[1] == "UNKNOWN"
+    for uid in ("U-RECEIPT", "U-READY-1"):
+        why = next(u for u in audit_doc["residual_unknowns"] if u["unknown_id"] == uid)
+        assert "#1 is stacked on #2" in why["description"] and 1 in why["affected_prs"]
+    assert "Merge #1" not in next_action(audit_doc)
+
+
+@pytest.mark.parametrize("child", [None, 2])
+def test_a_moved_head_leaves_every_pr_not_stacked_on_it_ready(
+    run_dir: Path, child: int | None
+) -> None:
+    if child:  # #2 is stacked on #1: a child that moves says nothing about its parent
+        stack(run_dir, child=2, parent=1)
+    audit_doc = remediation.produced(run_dir, snapshots=parent_gone(run_dir, 2, "STALE"))
+    assert readiness(audit_doc)[1] == "READY"
+
+
+def test_a_moved_head_reaches_the_whole_stack_above_it(assembler) -> None:  # noqa: ANN001
+    receipt = {
+        "census": {"1": "STALE", "2": "REBUILT_IDENTICAL", "3": "REBUILT_IDENTICAL"}
+        | dict.fromkeys(("4", "5", "6"), "REBUILT_IDENTICAL"),
+        "missing_verdicts": [],
+        "stale": [],
+    }
+    # 1 <- 2 <- 3, and a cycle GitHub allows: 5 <-> 6.
+    on = {2: 1, 3: 2, 5: 6, 6: 5}
+    gaps = assembler.receipt_gaps(receipt, "present", [1, 2, 3, 4, 5, 6], stacked_on=on)
+    assert "#3 is stacked on #1" in gaps[3][0] and "#2 is stacked on #1" in gaps[2][0]
+    assert not any(gaps[n] for n in (4, 5, 6))
 
 
 def collector(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *flags: str):  # noqa: ANN202
@@ -248,10 +437,45 @@ def test_a_test_record_is_named_not_linked() -> None:
     assert ft._link("o/r", "c" * 40, "src/a.py:3").startswith("[`src/a.py:3`](https://github.com/")
 
 
+def test_a_parent_finding_with_a_local_path_is_refused_like_a_lanes(run_dir: Path) -> None:
+    script = run_dir / "scratch" / "probe.py"
+    script.parent.mkdir()
+    script.write_text("")
+    finding = json.loads((run_dir / "lanes" / "all.json").read_text())["findings"][0]
+    path = run_dir / "judgment.json"
+    judgment = json.loads(path.read_text())
+    judgment["parent_findings"] = [{**finding, "id": "F-9-1", "observed": f"ran {script} here"}]
+    path.write_text(json.dumps(judgment))
+    refusal = pipeline.refused(run_dir)
+    assert str(script) in refusal and "F-9-1" in refusal and "observed" in refusal
+
+
+def test_the_reproduction_line_names_the_command_not_where_it_lives(tmp_path: Path) -> None:
+    ft = runs._load("finding_threads", "_l9_retro_ft3", SCRIPTS / "finding_threads.py")
+    script = tmp_path / "scratch" / "probe.py"
+    script.parent.mkdir()
+    script.write_text("")
+    # As reproduce_findings.py writes it from the argv lanes.plan.json lists.
+    seen = (
+        f"`{sys.executable} {script} --root={tmp_path}/scratch tests/a.py` on pr/1 (tree "
+        f"{'a' * 12}): FAIL, record runs/tests/{'a' * 40}/{'b' * 32}.json; output matches "
+        r"/CONFLICT \(content\)/"
+    )
+    finding = {"finding_id": "F-1-1", "merge_blocking": True, "severity": "High"}
+    verified = [{"locator": seen, "fact_proven": "REPRODUCED: ran it"}]
+    anchor = ft.Anchor("src/a.py", 1, None)
+    body = ft.render(finding, "P0", "o/r", "c" * 40, "a", [], anchor, verified=verified)
+    line = next(x for x in body.splitlines() if x.startswith("**Independently reproduced:**"))
+    assert f"`{Path(sys.executable).name} probe.py --root=scratch tests/a.py` on pr/1" in line
+    assert "record audit test record aaaaaaaa/bbbbbbbb" in line
+    assert line.endswith(r"output matches /CONFLICT \(content\)/")
+    assert str(tmp_path) not in body and sys.executable not in body
+
+
 # ---- two lanes reporting one defect post one thread
 
 
-def two_lanes(run_dir: Path, locator: str) -> None:
+def two_lanes(run_dir: Path, locator: str, state: str = "POSTED") -> None:
     """Lane ``all`` posted F-2-1; lane ``twin`` has F-1-1 citing LOCATOR."""
     twin = json.loads((run_dir / "lanes" / "all.json").read_text())
     twin["lane"] = "twin"
@@ -260,7 +484,7 @@ def two_lanes(run_dir: Path, locator: str) -> None:
     (run_dir / "lanes" / "twin.json").write_text(json.dumps(twin))
     out = run_dir / "runs" / "threads"
     out.mkdir(parents=True)
-    rows = [{"finding_id": "F-2-1", "pr": 2, "state": "POSTED", "comment_id": 9}]
+    rows = [{"finding_id": "F-2-1", "pr": 2, "state": state, "comment_id": 9}]
     (out / "all.posted.json").write_text(json.dumps({"results": rows}))
 
 
@@ -282,6 +506,88 @@ def test_sharing_only_the_file_holds_nothing(run_dir: Path) -> None:
     two_lanes(run_dir, f"src/b.py:2@{HEAD[2]}")
     done = post_lane(run_dir)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("state", ["ERROR", "NOT_POSTED"])
+def test_a_finding_that_never_reached_the_pr_holds_nothing(run_dir: Path, state: str) -> None:
+    two_lanes(run_dir, f"src/b.py:1@{HEAD[2]}", state)
+    done = post_lane(run_dir)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("unfinished", ['{"lane": "late", "find', '{"lane": "late"}', ""])
+def test_a_lane_file_still_being_written_stops_no_other_lane(
+    run_dir: Path, unfinished: str
+) -> None:
+    two_lanes(run_dir, f"src/b.py:2@{HEAD[2]}")
+    (run_dir / "runs" / "verification" / "receipt.json").unlink()  # sealing it reads every lane
+    (run_dir / "lanes" / "late.json").write_text(unfinished)
+    done = post_lane(run_dir)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_an_unreadable_lane_with_findings_on_the_pr_holds_by_name(run_dir: Path) -> None:
+    # Its cited lines are unknown while it is repaired, so a duplicate cannot be ruled out.
+    two_lanes(run_dir, f"src/b.py:2@{HEAD[2]}")
+    (run_dir / "runs" / "verification" / "receipt.json").unlink()  # sealing it reads every lane
+    (run_dir / "lanes" / "all.json").write_text('{"lane": "all", "find')
+    held = post_lane(run_dir)
+    assert held.returncode == 5, held.stdout + held.stderr
+    assert "lanes/all.json" in held.stdout and "Traceback" not in held.stderr
+
+
+def planned_ids(run_dir: Path) -> set[str]:
+    doc = json.loads((run_dir / "runs" / "threads" / "plan.json").read_text())
+    return {t["finding_id"] for t in doc["threads"]}
+
+
+def test_close_holds_what_post_lane_holds_until_it_is_marked_distinct(run_dir: Path) -> None:
+    two_lanes(run_dir, f"src/b.py:1@{HEAD[2]}")
+    assert post_lane(run_dir).returncode == 5
+    done = remediation.finalized(run_dir)
+    assert done.returncode == 3, remediation.output(done)[-3000:]
+    assert "F-1-1 and F-2-1 (lane all) both cite src/b.py:1" in done.stdout
+    assert planned_ids(run_dir) == {"F-2-1"}
+    assert post_lane(run_dir, "--distinct", "F-1-1").returncode == 0
+    assert post_lane(run_dir).returncode == 0  # the mark is kept
+    done = remediation.finalized(run_dir)
+    assert done.returncode == 0, remediation.output(done)[-3000:]
+    assert planned_ids(run_dir) == {"F-1-1", "F-2-1"}
+
+
+def test_close_plans_the_rest_once_the_duplicate_is_dropped(run_dir: Path) -> None:
+    two_lanes(run_dir, f"src/b.py:1@{HEAD[2]}")
+    assert remediation.finalized(run_dir).returncode == 3
+    path = run_dir / "lanes" / "twin.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "findings": []}))
+    done = remediation.finalized(run_dir)
+    assert done.returncode == 0, remediation.output(done)[-3000:]
+    assert planned_ids(run_dir) == {"F-2-1"}
+
+
+def test_a_held_finding_is_not_posted_and_the_run_still_owes_it(
+    run_dir: Path, github: GitHub
+) -> None:
+    two_lanes(run_dir, f"src/b.py:1@{HEAD[2]}")
+    (run_dir / "lanes.plan.json").write_text(
+        json.dumps({"lanes": [{"lane": "all"}, {"lane": "twin"}]})
+    )
+    assert remediation.finalized(run_dir).returncode == 3  # assembles audit.json, posts nothing
+    run_audit = pipeline.load_script("run_audit")
+    audit_doc = json.loads((run_dir / "audit.json").read_text())
+    args = argparse.Namespace(deliver=None, no_post=False)
+    with pytest.raises(SystemExit) as stopped:
+        run_audit.publish_findings(args, run_dir, audit_doc, "unused.zip")
+    assert stopped.value.code == 3
+    assert ["F-2-1" in r["bodies"][0] for r in github.rows[2]] == [True]
+    posted = json.loads((run_dir / "runs" / "threads" / "posted.json").read_text())
+    held = next(r for r in posted["results"] if r["finding_id"] == "F-1-1")
+    assert held["state"] == "NOT_POSTED" and "both cite src/b.py:1" in held["detail"]
+    owed = run_audit.run_status(run_dir)
+    assert (owed["next"], owed["lanes"]) == ("post-lane", ["twin"])
+    post_for_real(run_dir, "twin", "F-1-1")
+    run_audit.publish_findings(args, run_dir, audit_doc, "unused.zip")
+    assert run_audit.run_status(run_dir)["status"] == "DONE" and len(github.rows[2]) == 2
 
 
 # ---- "the bot missed it" needs a bot review that ran
